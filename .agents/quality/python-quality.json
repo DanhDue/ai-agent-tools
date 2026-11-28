@@ -1,5 +1,6 @@
 {
   "schema_version": 1,
+  "heavy_capabilities": ["test", "architecture"],
   "capabilities": {
     "format": ["ruff", "format", "--check", "skills/web-quality-check", "tests", "skills/dev-implementation/resources/scripts/generate_smoke_checklist.py", "scripts/_state_envelope.py", "scripts/estimate_heartbeat.py"],
     "lint": ["ruff", "check", "skills/web-quality-check", "tests", "skills/dev-implementation/resources/scripts/generate_smoke_checklist.py", "scripts/_state_envelope.py", "scripts/estimate_heartbeat.py"],

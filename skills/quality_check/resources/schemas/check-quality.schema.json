@@ -53,6 +53,10 @@
         }
       }
     },
+    "host_heavy_concurrency": {
+      "type": "integer",
+      "minimum": 0
+    },
     "pool_mounts": {
       "type": "array",
       "items": {
