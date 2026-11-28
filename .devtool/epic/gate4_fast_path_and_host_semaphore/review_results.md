@@ -26,3 +26,25 @@ Raw output:
 ```text
 Verdict: CHANGES REQUIRED
 ```
+
+## Round 2
+
+- **Date**: 2026-11-28T10:53:19Z
+- **SHA**: 1a96d32aa353451222c85d1423daaaea670def25
+- **Base**: main
+- **CLI**: claude
+- **Model**: opus
+- **Thinking**: high
+- **Status**: completed
+- **Verdict**: PASS
+- **Scope**: delta from round 1 (74de6d6)
+- **Raw log**: `build/reviews/gate4_fast_path_and_host_semaphore_code_round2_1a96d32.raw.log`
+
+| # | Severity | Location | Problem | Decision |
+|---|----------|----------|---------|----------|
+
+Raw output:
+
+```text
+Verdict: PASS
+```
