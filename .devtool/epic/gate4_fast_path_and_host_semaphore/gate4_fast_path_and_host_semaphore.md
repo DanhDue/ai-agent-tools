@@ -20,7 +20,7 @@
 ## Meta Data
 
 - **Epic name**: `gate4_fast_path_and_host_semaphore`
-- **Status**: In Progress
+- **Status**: Done
 - **PIC**: `tess`
 - **Target release**: Next `d3nexus` plugin release (`v1.37.0`)
 - **Platform**: Python 3 stdlib CLI tooling, JSON Schemas, and Markdown skills (`ai-agent-tools`)
