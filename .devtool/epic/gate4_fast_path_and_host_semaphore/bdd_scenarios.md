@@ -30,10 +30,10 @@ Scenario: [GFHS-HP-03] [Tier C - Integration] Worker-slot sync_window_title skip
 Given a tracked ".vscode/settings.json" containing {"editor.formatOnSave": true, "window.title": "Original"} in both a "-slot-1" pool worktree and an epic review worktree
 When resume_context.py::sync_window_title() runs against the "-slot-1" worktree and a fake review CLI mutates only "window.title" to "Updated By Hook" during run_external_review.py
 Then the "-slot-1/.vscode/settings.json" file remains byte-for-byte unchanged
-And run_external_review.py restores ".vscode/settings.json" to exact before_vscode_settings bytes, records round status "completed" with verdict "PASS", and leaves "git status --porcelain -uno" empty
+And run_external_review.py restores ".vscode/settings.json" to exact before_vscode_settings bytes, records round status "completed" with verdict "PASS", and leaves "git status --porcelain -uall" empty
 
 Scenario: [GFHS-HP-04] [Tier C - Integration] Complete Gate 4 receipt certification (--mark-gate4-complete) enables lifecycle_runner to skip redundant Gate 4 on AUTO_PASS_CLEAN while provider-only receipts remain ineligible
-Given a git repository where verify_polyglot_registry.py --profile epic --execute passed on SHA_1 (writing gate4_receipt.json with gate4_complete=False) and run_gate4() subsequently certified complete Gate 4 acceptance via --mark-gate4-complete (setting gate4_complete=True)
+Given a git repository with ".agents/quality/check_quality.json" where _build_gate4_verifier_prompt() emits "verify_polyglot_registry.py .agents/quality/check_quality.json --profile epic --execute", verify_polyglot_registry.py writes gate4_receipt.json on SHA_1 with gate4_complete=False, and run_gate4() stamps mark_gate4_complete_on_receipt(SHA_1, base_branch) BEFORE sync_gate_ledger(4) (setting gate4_complete=True)
 When lifecycle_runner.py::step_cross_model_review() commits only ".devtool/epic/<slug>/review_results.md" at SHA_2 with triage action "AUTO_PASS_CLEAN"
 Then --rebind-if-code-unchanged rejects any receipt where gate4_complete is False (e.g. provider PASS followed by integration/BDD failure), and once gate4_complete is True, step_cross_model_review() verifies review_results.md and audit_epic.py, re-binds gate4_receipt.json repository_sha to SHA_2 (preserving verified_code_sha=SHA_1), invokes run_gate4() 0 additional times, and transitions state to "awaiting_finish"
 

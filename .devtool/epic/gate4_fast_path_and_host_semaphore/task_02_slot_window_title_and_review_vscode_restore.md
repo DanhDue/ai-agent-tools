@@ -58,7 +58,7 @@ Scenario: [GFHS-HP-03] [Tier C - Integration] Worker-slot sync_window_title skip
 Given a tracked ".vscode/settings.json" containing {"editor.formatOnSave": true, "window.title": "Original"} in both a "-slot-1" pool worktree and an epic review worktree
 When resume_context.py::sync_window_title() runs against the "-slot-1" worktree and a fake review CLI mutates only "window.title" to "Updated By Hook" during run_external_review.py
 Then the "-slot-1/.vscode/settings.json" file remains byte-for-byte unchanged
-And run_external_review.py restores ".vscode/settings.json" to exact before_vscode_settings bytes, records round status "completed" with verdict "PASS", and leaves "git status --porcelain -uno" empty
+And run_external_review.py restores ".vscode/settings.json" to exact before_vscode_settings bytes, records round status "completed" with verdict "PASS", and leaves "git status --porcelain -uall" empty
 
 Scenario: [GFHS-EC-03] [Tier C - Integration] run_external_review unlinks newly created window.title-only .vscode/settings.json when absent before review
 Given a clean git repository where ".vscode/settings.json" does not exist prior to launching run_external_review.py
