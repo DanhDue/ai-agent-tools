@@ -19,7 +19,7 @@ Epic: [gate4_fast_path_and_host_semaphore](gate4_fast_path_and_host_semaphore.md
 
 ## Requirement Analysis
 
-Synchronize `skills/quality_check/SKILL.md`, `skills/dev-implementation/SKILL.md`, `skills/cross-model-review/SKILL.md`, `skills/finishing-a-development-branch/SKILL.md`, and `skills/dev-lifecycle/SKILL.md` to document `_host_heavy_semaphore.py`, `host_heavy_concurrency`, `heavy_capabilities`, `--rebind-if-code-unchanged`, and tier-consistent `noop` Stage 4 receipt reuse while removing contradictory Gate 4 / `Test All` sentences (`#0021`, `#2028`); format `tests/test_check_tasks_server.py` (`[SE-02]`) so workspace `ruff format --check` passes cleanly; register all four `tests/test_gfhs_*.py` suites under Section 28 of `scripts/verify.sh`; and add `tests/test_gfhs_end_to_end_acceptance.py` validating caps, reachability, document contracts, and personal-path confidentiality.
+Synchronize `skills/quality_check/SKILL.md`, `skills/dev-implementation/SKILL.md`, `skills/cross-model-review/SKILL.md`, `skills/cross-model-review/references/review-triage.md`, `skills/finishing-a-development-branch/SKILL.md`, `skills/dev-lifecycle/SKILL.md`, `skills/dev-lifecycle/references/governance-checklists.md`, `skills/dev-lifecycle/references/orchestration-roles.md`, and `rules/CRITICAL_RULES.md` to document `_host_heavy_semaphore.py`, `host_heavy_concurrency`, `heavy_capabilities`, `--rebind-if-code-unchanged` (the eligible receipt-rebind exception across both interactive and autonomous flows), and tier-consistent `noop` Stage 4 receipt reuse while removing contradictory intermediate Gate 4 / unconditional `Test All` sentences (`#0021`, `#2028`); format `tests/test_check_tasks_server.py` (`[SE-02]`) so workspace `ruff format --check` passes cleanly; register all four `tests/test_gfhs_*.py` suites under Section 28 of `scripts/verify.sh`; and add `tests/test_gfhs_end_to_end_acceptance.py` validating caps, reachability, governance/lifecycle document contracts, and personal-path confidentiality.
 
 ## Files
 
@@ -27,8 +27,12 @@ Allowed files:
 - `skills/quality_check/SKILL.md`
 - `skills/dev-implementation/SKILL.md`
 - `skills/cross-model-review/SKILL.md`
+- `skills/cross-model-review/references/review-triage.md`
 - `skills/finishing-a-development-branch/SKILL.md`
 - `skills/dev-lifecycle/SKILL.md`
+- `skills/dev-lifecycle/references/governance-checklists.md`
+- `skills/dev-lifecycle/references/orchestration-roles.md`
+- `rules/CRITICAL_RULES.md`
 - `scripts/verify.sh`
 - `tests/test_check_tasks_server.py`
 - `tests/test_gfhs_end_to_end_acceptance.py` (new)
@@ -37,6 +41,8 @@ Read-only context:
 - `.devtool/epic/gate4_fast_path_and_host_semaphore/gate4_fast_path_and_host_semaphore.md`
 - `.devtool/epic/gate4_fast_path_and_host_semaphore/bdd_scenarios.md`
 - `scripts/test_lifecycle_document_contract.py`
+- `tests/test_fpg_governance_text.py`
+- `tests/test_trc_reviewer_briefs_and_governance.py`
 - `tests/test_tto_docs_and_slimming.py`
 - `tests/test_plq_end_to_end_acceptance.py`
 - `tests/test_slqr_end_to_end_acceptance.py`
@@ -45,20 +51,20 @@ Read-only context:
 
 - Apply `d3nexus:test-driven-development`, `d3nexus:doc_quality_check`, and `d3nexus:quality_check`.
 - `scripts/verify.sh` §8 requires every supporting file under `skills/` (including `_host_heavy_semaphore.py`) to be referenced by at least one tracked text file; documenting `_host_heavy_semaphore.py`, `host_heavy_concurrency`, and `--rebind-if-code-unchanged` concisely in `skills/quality_check/SKILL.md` satisfies §8 reachability cleanly.
-- Preserving every contract substring checked by `scripts/test_lifecycle_document_contract.py` (such as `"Gate 4 in full"` when code/test fixes occur, `"Cross-Model Review"`, `"Gate 4 grants `🟢 LGTM`"`, and `dev-lifecycle/SKILL.md <= 2500` words / `dev-implementation/SKILL.md <= 4500` words) prevents lifecycle contract drift.
+- Updating `rules/CRITICAL_RULES.md`, `governance-checklists.md`, `orchestration-roles.md`, and `review-triage.md` alongside the five `SKILL.md` files eliminates governance contradictions across interactive and autonomous modes while preserving every contract substring checked by `scripts/test_lifecycle_document_contract.py`, `tests/test_fpg_governance_text.py`, `tests/test_fpg_english_only_text.py`, and `tests/test_trc_reviewer_briefs_and_governance.py`.
 
 ## Impact Analysis & Blast Radius
 
 - **Target Files & Symbols**:
   - `skills/quality_check/SKILL.md` (`L1-L220`): document `_host_heavy_semaphore.py` (`K=2` default via `host_heavy_concurrency` / `D3NEXUS_HEAVY_QUALITY_SLOTS`, `heavy_capabilities`) and `--rebind-if-code-unchanged` (`verified_code_sha` + `code_tree_sha`).
-  - `skills/dev-implementation/SKILL.md` (`L295-L315`): keep `"Gate 4 in full"` for rounds that modify code/test files while specifying the `< 2s` Code-Tree Equivalence Fast-Path (`--rebind-if-code-unchanged` + `run_external_review.py check` + `audit_epic.py`) when Cross-Model Review converges with zero changes outside `.devtool/` and `docs/`.
-  - `skills/cross-model-review/SKILL.md` (`L87-L112`): remove the contradictory sub-bullet `3. After every fix a fresh gate4-verifier reruns Gate 4 in full.` (`L90`) so intermediate rounds run Tier 1 scoped checks only, and update `Final Convergence Gate` (`L102`) to use `--rebind-if-code-unchanged` when zero non-`.devtool/`/`docs/` files changed since `verified_code_sha`, running a fresh `gate4-verifier` in full when code/tests changed.
+  - `skills/dev-implementation/SKILL.md` (`L295-L315`): keep `"Gate 4 in full"` for rounds that modify code/test files while specifying the `< 2s` Code-Tree Equivalence Fast-Path (`--rebind-if-code-unchanged` + `run_external_review.py check` + `audit_epic.py`) when Cross-Model Review converges with zero changes outside `.devtool/` and `docs/` and `git status --porcelain -uall` is clean.
+  - `skills/cross-model-review/SKILL.md` (`L87-L112`) and `skills/cross-model-review/references/review-triage.md` (`L27-L50`): remove the contradictory sub-bullet `3. After every fix a fresh gate4-verifier reruns Gate 4 in full.` (`L90`) so intermediate rounds run Tier 1 scoped checks only, and update `Final Convergence Gate` (`L102`) & `review-triage.md` (`L27, L50`) to authorize `--rebind-if-code-unchanged` when zero non-`.devtool/`/`docs/` files changed since `verified_code_sha`, running a fresh `gate4-verifier` in full when code/tests changed.
   - `skills/finishing-a-development-branch/SKILL.md` (`L47-L55`, `L196-L201`): replace `"The single full-repository Level 3 Test All run executes once in Step 5"` (`L50`) with tier-accurate wording (`verify-tier == noop` reuses valid `gate4_receipt.json` in `0s` when only archival `.devtool/`/`docs/` commits were added; `clean`/`conflicts` run Step 5 verification).
-  - `skills/dev-lifecycle/SKILL.md` (`L24-L27`, `L115-L136`): replace `"verify by tier (Test All once)"` (`L26`) with `"verify by tier (noop reuses receipt; clean/conflicts run Tier 3)"`, and note `--rebind-if-code-unchanged` on unchanged code trees while keeping `"Gate 4 in full"` for code-modifying review rounds and keeping word count `<= 2500`.
+  - `skills/dev-lifecycle/SKILL.md` (`L24-L27`, `L115-L136`), `skills/dev-lifecycle/references/governance-checklists.md` (`L20-L34`), `skills/dev-lifecycle/references/orchestration-roles.md` (`L96`), and `rules/CRITICAL_RULES.md` (`L41`): replace `"verify by tier (Test All once)"` (`L26`), remove the duplicate intermediate `L28` `"After every fix, a fresh gate4-verifier reruns Gate 4 in full."` in `governance-checklists.md`, and explicitly define the eligible `--rebind-if-code-unchanged` receipt-rebind exception in `CRITICAL_RULES.md:L41`, `governance-checklists.md:L22`, and `orchestration-roles.md:L96` (keeping `"Gate 4 in full"` for code-modifying rounds, preserving `rules/CRITICAL_RULES.md` YAML frontmatter, and keeping `dev-lifecycle/SKILL.md <= 2500` words).
   - `scripts/verify.sh` (`L495-L510`): register all 4 `tests/test_gfhs_*.py` suites under Section `"28"` (`affects_doc_only=True` on `test_gfhs_end_to_end_acceptance.py`).
   - `tests/test_check_tasks_server.py` (`L685-L735`): run `ruff format tests/test_check_tasks_server.py` (`[SE-02]`) so workspace `ruff format --check` in `.agents/quality/python-quality.json` passes `0` diffs.
   - `tests/test_gfhs_end_to_end_acceptance.py` (new): acceptance suite covering `GFHS-HP-05` and `GFHS-AR-03`.
-- **Downstream Callers**: `scripts/test_lifecycle_document_contract.py`, `tests/test_tto_docs_and_slimming.py`, `tests/test_fpg_english_only_text.py`, `tests/test_plq_end_to_end_acceptance.py`, `tests/test_slqr_end_to_end_acceptance.py`.
+- **Downstream Callers**: `scripts/test_lifecycle_document_contract.py`, `tests/test_fpg_governance_text.py`, `tests/test_trc_reviewer_briefs_and_governance.py`, `tests/test_tto_docs_and_slimming.py`, `tests/test_fpg_english_only_text.py`, `tests/test_plq_end_to_end_acceptance.py`, `tests/test_slqr_end_to_end_acceptance.py`.
 - **Cross-Platform Bridges**: None.
 - **Target Coverage Threshold**: 100% pass across all 4 `GFHS` suites and `scripts/verify.sh`.
 
@@ -72,10 +78,10 @@ Given updated skill documents ("quality_check", "dev-implementation", "cross-mod
 When check_document.py, test_lifecycle_document_contract.py, word/byte cap assertions, verify.sh §8 reachability, and confidentiality scans execute
 Then "_host_heavy_semaphore.py" is reachable from tracked documentation, contradictory "After every fix a fresh gate4-verifier reruns Gate 4 in full" prose is absent from cross-model-review/SKILL.md, dev-lifecycle/SKILL.md stays <= 2500 words, and all 4 GFHS test suites are registered under Section 28 of scripts/verify.sh
 
-Scenario: [GFHS-AR-03] [Tier C - Integration] Tracked repository files contain zero personal path leaks and preserve all lifecycle document contract tokens
-Given all modified skill, schema, script, and test files in the repository
-When scanned against PERSONAL_LEAK_PATTERNS ("/Users/<name>", "<profile_homes>/<name>", author handle) and scripts/test_lifecycle_document_contract.py
-Then 0 personal-path matches are found and 100% of lifecycle document contract assertions pass
+Scenario: [GFHS-AR-03] [Tier C - Integration] Tracked repository files contain zero personal path leaks and preserve all lifecycle and governance document contracts
+Given all modified skill, rule, reference, schema, script, and test files in the repository
+When scanned against PERSONAL_LEAK_PATTERNS ("/Users/<name>", "<profile_homes>/<name>", author handle), scripts/test_lifecycle_document_contract.py, tests/test_fpg_governance_text.py, and tests/test_trc_reviewer_briefs_and_governance.py
+Then 0 personal-path matches are found and 100% of lifecycle and governance document contract assertions pass
 ```
 
 ## Verification
@@ -84,8 +90,8 @@ Then 0 personal-path matches are found and 100% of lifecycle document contract a
 |----|-------|---------|--------|-------|
 | V1 | RED | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_gfhs_end_to_end_acceptance.py::test_gfhs_hp_05_skills_sync_verify_section_28_and_caps` | exit 1; contains "FAILED" | — |
 | V2 | GREEN | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_gfhs_end_to_end_acceptance.py` | exit 0; contains "passed" | — |
-| V3 | REGRESSION | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_tto_docs_and_slimming.py tests/test_fpg_english_only_text.py tests/test_plq_end_to_end_acceptance.py tests/test_slqr_end_to_end_acceptance.py tests/test_check_tasks_server.py && python3 scripts/test_lifecycle_document_contract.py` | exit 0 | — |
-| V4 | TIER-B | `ruff format --check skills/web-quality-check tests skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py tests/test_check_tasks_server.py tests/test_gfhs_end_to_end_acceptance.py && ruff check skills/web-quality-check tests skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py tests/test_check_tasks_server.py tests/test_gfhs_end_to_end_acceptance.py && mypy skills/web-quality-check/resources/scripts/validate_web_quality.py skills/web-quality-check/resources/scripts/run_playwright_harness.py skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/web-quality-check/resources/scripts/check_vanilla_js.py skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py tests/test_check_tasks_server.py tests/test_gfhs_end_to_end_acceptance.py --ignore-missing-imports --follow-imports=silent && python3 skills/doc_quality_check/resources/scripts/check_document.py skills/quality_check/SKILL.md skills/dev-implementation/SKILL.md skills/cross-model-review/SKILL.md skills/finishing-a-development-branch/SKILL.md skills/dev-lifecycle/SKILL.md && bash scripts/verify.sh --quiet` | exit 0 | — |
+| V3 | REGRESSION | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_tto_docs_and_slimming.py tests/test_fpg_governance_text.py tests/test_trc_reviewer_briefs_and_governance.py tests/test_fpg_english_only_text.py tests/test_plq_end_to_end_acceptance.py tests/test_slqr_end_to_end_acceptance.py tests/test_check_tasks_server.py && python3 scripts/test_lifecycle_document_contract.py` | exit 0 | — |
+| V4 | TIER-B | `ruff format --check skills/web-quality-check tests skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py tests/test_check_tasks_server.py tests/test_gfhs_end_to_end_acceptance.py && ruff check skills/web-quality-check tests skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py tests/test_check_tasks_server.py tests/test_gfhs_end_to_end_acceptance.py && mypy skills/web-quality-check/resources/scripts/validate_web_quality.py skills/web-quality-check/resources/scripts/run_playwright_harness.py skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/web-quality-check/resources/scripts/check_vanilla_js.py skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py tests/test_check_tasks_server.py tests/test_gfhs_end_to_end_acceptance.py --ignore-missing-imports --follow-imports=silent && python3 skills/doc_quality_check/resources/scripts/check_document.py skills/quality_check/SKILL.md skills/dev-implementation/SKILL.md skills/cross-model-review/SKILL.md skills/cross-model-review/references/review-triage.md skills/finishing-a-development-branch/SKILL.md skills/dev-lifecycle/SKILL.md skills/dev-lifecycle/references/governance-checklists.md skills/dev-lifecycle/references/orchestration-roles.md rules/CRITICAL_RULES.md && bash scripts/verify.sh --quiet` | exit 0 | — |
 | V5 | TIER-C | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_gfhs_semaphore_and_estimator.py tests/test_gfhs_vscode_settings_guard.py tests/test_gfhs_fast_path_and_runner.py tests/test_gfhs_end_to_end_acceptance.py --junitxml=build/test-results/gate4-fast-path-and-host-semaphore.xml` | exit 0; results build/test-results/gate4-fast-path-and-host-semaphore.xml | — |
 
 ## Stop and Report If
@@ -98,7 +104,7 @@ Then 0 personal-path matches are found and 100% of lifecycle document contract a
 
 ## Decisions Already Made
 
-- **Source (`scripts/test_lifecycle_document_contract.py` `L75-L141`, `L286-L292`, `tests/test_plq_end_to_end_acceptance.py` `L299-L314`)**: `test_lmr_st_03_local_model_review_returns_to_gate_4` asserts `"Gate 4 in full"` appears in BOTH `skills/dev-implementation/SKILL.md` and `skills/dev-lifecycle/SKILL.md`! Keep the exact substring `"Gate 4 in full"` in both files (e.g. `"runs Gate 4 in full when code/test files changed, or `--rebind-if-code-unchanged` when zero files outside `.devtool/` and `docs/` changed"`). Also preserve every token asserted by `test_plq_hp_06` in `skills/quality_check/SKILL.md` and keep `dev-lifecycle/SKILL.md <= 2500` words and `dev-implementation/SKILL.md <= 4500` words, with zero Mermaid/DOT fences in `dev-lifecycle/SKILL.md` or `dev-implementation/SKILL.md` (`test_mvls_ec_05`).
+- **Source (`scripts/test_lifecycle_document_contract.py` `L75-L141`, `L286-L292`, `tests/test_fpg_governance_text.py`, `tests/test_trc_reviewer_briefs_and_governance.py`, `tests/test_plq_end_to_end_acceptance.py` `L299-L314`)**: `test_lmr_st_03_local_model_review_returns_to_gate_4` asserts `"Gate 4 in full"` appears in BOTH `skills/dev-implementation/SKILL.md` and `skills/dev-lifecycle/SKILL.md`! Keep `"Gate 4 in full"` in both files (and in `CRITICAL_RULES.md` / `governance-checklists.md` for rounds where code/test files changed, paired with the `--rebind-if-code-unchanged` fast-path exception when zero files outside `.devtool/` and `docs/` changed and `git status --porcelain -uall` is clean). Preserve YAML `---` frontmatter at line 1 of `rules/CRITICAL_RULES.md` (`verify.sh` §5b), preserve all Rule 11 tokens checked by `test_fpg_english_only_text.py`, preserve all tokens checked by `test_fpg_governance_text.py` and `test_trc_reviewer_briefs_and_governance.py`, and keep `dev-lifecycle/SKILL.md <= 2500` words and `dev-implementation/SKILL.md <= 4500` words with zero Mermaid/DOT fences.
 - **New contract**:
   - Format `tests/test_check_tasks_server.py` via `ruff format` (`[SE-02]`) so workspace `ruff format --check` in `.agents/quality/python-quality.json` exits `0` during Gate 4 `verify_polyglot_registry.py --profile epic`.
   - Register all 4 suites in `scripts/verify.sh` under Section `"28"`:

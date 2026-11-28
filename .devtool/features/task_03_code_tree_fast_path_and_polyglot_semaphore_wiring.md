@@ -75,25 +75,25 @@ Given a passing gate4_receipt.json at SHA_1 followed by a review-fixer commit SH
 When verify_polyglot_registry.py --rebind-if-code-unchanged and lifecycle_runner.py evaluate SHA_2
 Then --rebind-if-code-unchanged exits 1 with status "REBIND_INELIGIBLE" without mutating gate4_receipt.json, and lifecycle_runner.py executes full run_gate4() once on SHA_2
 
-Scenario: [GFHS-ST-03] [Tier C - Integration] Benign window.title mutation during review restores clean tracked tree so immediate Unit 1 receipt re-bind succeeds
+Scenario: [GFHS-ST-03] [Tier C - Integration] Benign window.title mutation during review restores clean working tree so immediate Unit 1 receipt re-bind succeeds
 Given a repository with a tracked ".vscode/settings.json" and a valid gate4_receipt.json at SHA_1
 When run_external_review.py runs a PASS round during which a background hook rewrites "window.title" in ".vscode/settings.json", commits ".devtool/epic/demo/review_results.md" at SHA_2, and verify_polyglot_registry.py --rebind-if-code-unchanged runs immediately on SHA_2
-Then ".vscode/settings.json" matches before_vscode_settings byte-for-byte, "git status --porcelain -uno" is empty, and --rebind-if-code-unchanged exits 0 updating gate4_receipt.json repository_sha to SHA_2
+Then ".vscode/settings.json" matches before_vscode_settings byte-for-byte, "git status --porcelain -uall" is empty, and --rebind-if-code-unchanged exits 0 updating gate4_receipt.json repository_sha to SHA_2
 
 Scenario: [GFHS-ST-04] [Tier C - Integration] Queued polyglot provider refreshes quality_active.json heartbeat while waiting for a busy host heavy slot
 Given slot_count=1 where heavy_quality_slot_1.lock is held by an external process for 0.60 seconds and heartbeat_interval=0.15 seconds
 When verify_polyglot_registry.py executes a heavy "test" capability on a synthetic provider manifest
 Then coordinator heartbeats update quality_active.json at least once with waiting_for_host_slot=True before the lock releases, and the capability subsequently acquires slot 1 and completes with status "PASS"
 
-Scenario: [GFHS-AR-02] [Tier C - Integration] validate_web_quality shares the identical host flock pool with verify_polyglot_registry
-Given slot_count=1 in a shared D3NEXUS_LOCK_DIR where slot 1 is held for 0.35 seconds by verify_polyglot_registry.py running a Python "coverage" capability
-When validate_web_quality.run_capabilities() concurrently executes a Web "test_unit" capability
-Then validate_web_quality waits until slot 1 is released before spawning the "test_unit" subprocess and never executes concurrently in the critical section
+Scenario: [GFHS-AR-02] [Tier C - Integration] validate_web_quality shares the host flock pool across peer processes while nested child executions avoid self-deadlock at K=1
+Given slot_count=1 in a shared D3NEXUS_LOCK_DIR
+When peer verify_polyglot_registry.py and validate_web_quality.run_capabilities() processes contend concurrently, AND an outer verify_polyglot_registry.py (host_heavy_concurrency=1) spawns a "test" subprocess that invokes a nested heavy provider inheriting D3NEXUS_HEAVY_SLOT_HELD="1"
+Then peer processes serialize strictly without overlapping in the critical section, while the nested child provider reuses the outer held slot and completes in under 2.0 seconds without deadlocking
 
-Scenario: [GFHS-FR-04] [Tier C - Integration] --rebind-if-code-unchanged fails closed on dirty tracked working tree, base_ref mismatch, or corrupt receipt
+Scenario: [GFHS-FR-04] [Tier C - Integration] --rebind-if-code-unchanged fails closed on dirty tracked files, non-ignored untracked test files, base_ref mismatch, or corrupt receipt
 Given a repository with a passing gate4_receipt.json at SHA_1 and a ".devtool/epic/demo/review_results.md" commit at SHA_2
-When --rebind-if-code-unchanged runs with either (a) an uncommitted edit to a tracked file, (b) a mismatched --base-ref, or (c) corrupt JSON in gate4_receipt.json
-Then all three invocations exit 1 without mutating a valid receipt or forging a PASS verdict
+When --rebind-if-code-unchanged runs with either (a) an uncommitted edit to a tracked file, (b) an untracked "tests/test_rogue.py" file, (c) a mismatched --base-ref, or (d) corrupt JSON in gate4_receipt.json
+Then all four invocations exit 1 without mutating a valid receipt or forging a PASS verdict
 ```
 
 ## Verification
@@ -116,19 +116,20 @@ Then all three invocations exit 1 without mutating a valid receipt or forging a 
 
 ## Decisions Already Made
 
-- **Source (`verify_polyglot_registry.py` `L897-L1095`, `L1581-L1603`; `validate_web_quality.py` `L267-L470`; `lifecycle_runner.py` `L3935-L3942`)**: `verify_polyglot_execution()` writes `gate4_receipt.json` without `verified_code_sha` or `code_tree_sha`; `lifecycle_runner.py::step_cross_model_review()` unconditionally invokes `self.run_gate4()` on `AUTO_PASS_CLEAN`.
+- **Source (`verify_polyglot_registry.py` `L897-L1095`, `L1581-L1603`; `validate_web_quality.py` `L267-L470`; `lifecycle_runner.py` `L3092-L3099`, `L3935-L3942`)**: `verify_polyglot_execution()` writes `gate4_receipt.json` without `verified_code_sha` or `code_tree_sha`; `lifecycle_runner.py::step_cross_model_review()` unconditionally invokes `self.run_gate4()` on `AUTO_PASS_CLEAN`.
 - **New contract**:
-  - **Test Isolation Guard**: Existing regression suites (`test_polyglot_gate4.py`, `test_web_quality_provider.py`, `test_rsdh_heartbeat_quality.py`) run concurrently in `verify.sh` across 14 workers! To ensure existing tests never contend on host `~/.d3nexus/locks/` during `verify.sh` (`export VERIFY_SH_ACTIVE=1`), `_host_heavy_semaphore` or `verify_polyglot_registry.py` / `validate_web_quality.py` MUST check: when `os.environ.get("VERIFY_SH_ACTIVE") == "1"` AND neither `D3NEXUS_LOCK_DIR` nor `D3NEXUS_HEAVY_QUALITY_SLOTS` is explicitly set in `os.environ` AND `"host_heavy_concurrency"` is not set in `registry_data`, bypass host lock acquisition (`slot_count = 0`) so parallel `verify.sh` unit suites stay 100% isolated from live host locks while explicit semaphore tests setting `D3NEXUS_LOCK_DIR` / `D3NEXUS_HEAVY_QUALITY_SLOTS` exercise real `fcntl.flock` contention!
+  - **Nested Re-Entrancy & Every-Pytest-Entrypoint Isolation**: Whenever `_run_capability_subprocess` (`verify_polyglot_registry.py`) or `run_capabilities` (`validate_web_quality.py`) acquires a host heavy slot (`slot_idx is not None`), inject `D3NEXUS_HEAVY_SLOT_HELD="1"` into the child subprocess environment (`child_env`), so when `.agents/quality/python-quality.json`'s `test` capability launches `python3 -m pytest tests` (even at `K=1`), nested `verify_polyglot_registry.py` / `validate_web_quality.py` calls inside tests inherit `D3NEXUS_HEAVY_SLOT_HELD="1"` and never self-deadlock on the outer slot (combined with `PYTEST_CURRENT_TEST` + `VERIFY_SH_ACTIVE` isolation in `resolve_heavy_slot_count()` from Task 01; isolated contention tests explicitly set `D3NEXUS_LOCK_DIR=str(tmp_path / "locks")` and `env.pop("D3NEXUS_HEAVY_SLOT_HELD", None)` when testing peer contention). If `HeavySlotAbortedError` is raised while waiting for a slot, return `"FAIL"`, `f"{cap_name}: aborted by signal"`, `cap_duration` cleanly.
   - `compute_code_tree_fingerprint(repo_root: Path, ref: str = "HEAD") -> str`: executes `git -C <repo_root> ls-tree -r -z <ref>`, parses `<meta>\t<path>` entries, excludes paths starting with `".devtool/"` or `"docs/"`, sorts remaining entries deterministically, and returns SHA-256 hex digest.
+  - **Full Porcelain Cleanliness (`-uall`)**: `rebind_gate4_receipt_if_code_unchanged` runs `git -C <repo_root> status --porcelain -uall` and rejects any output line whose path does not start with `".devtool/state/"` (matching `lifecycle_runner.py:L3092-L3099` and rejecting non-ignored untracked files such as `tests/test_rogue.py`, not merely `-uno` tracked edits!).
   - `verify_polyglot_registry.py` CLI: `registry_file` becomes `nargs="?"` (default `".agents/quality/check_quality.json"`) when `--rebind-if-code-unchanged` is passed (preserving positional `registry_file` compatibility for all existing callers). When `--rebind-if-code-unchanged` is passed, runs `rebind_gate4_receipt_if_code_unchanged(repo_root, profile=args.profile, base_ref=args.base_ref, target_sha=sha)`, prints JSON (or `GATE_PASS: gate4_receipt_rebound` under `--compact`), and exits `0` on `PASS` or `1` on `REBIND_INELIGIBLE`.
-  - In `lifecycle_runner.py`: `_try_fast_path_gate4_rebind()` runs ONLY when a valid `gate4_receipt.json` already exists on disk (remember many unit tests in `tests/test_lifecycle_runner.py` mock `self.run_gate4` without writing `gate4_receipt.json` — when `gate4_receipt.json` does not exist on disk, `_try_fast_path_gate4_rebind()` immediately returns `False` and falls through to `self.run_gate4()`, keeping 100% of existing `test_lifecycle_runner.py` unit tests green!). When `gate4_receipt.json` exists and `rebind_gate4_receipt_if_code_unchanged` + `run_external_review.py check` + `audit_epic.py` all exit `0`, `_try_fast_path_gate4_rebind()` returns `True` and `step_cross_model_review` transitions to `StageName.AWAITING_FINISH` without calling `self.run_gate4()`.
+  - In `lifecycle_runner.py`: `_try_fast_path_gate4_rebind()` runs ONLY when a valid `gate4_receipt.json` already exists on disk (when absent in mock-based `test_lifecycle_runner.py` unit tests, it returns `False` and falls through to `self.run_gate4()`). When `gate4_receipt.json` exists and `rebind_gate4_receipt_if_code_unchanged` + `run_external_review.py check` + `audit_epic.py` all exit `0`, `_try_fast_path_gate4_rebind()` returns `True` and `step_cross_model_review` transitions to `StageName.AWAITING_FINISH` without calling `self.run_gate4()`.
 
 ## Definition of Done
 
-- [ ] `verify_polyglot_registry.py` writes `verified_code_sha` and `code_tree_sha` into `gate4_receipt.json` and implements `rebind_gate4_receipt_if_code_unchanged` / `--rebind-if-code-unchanged` failing closed on any code/test/dirty-tree drift (V2, V3, V5)
-- [ ] `verify_polyglot_registry.py` and `validate_web_quality.py` share `_host_heavy_semaphore` around heavy capabilities with live `waiting_for_host_slot=True` heartbeats in `quality_active.json` (V2, V3, V5)
+- [ ] `verify_polyglot_registry.py` writes `verified_code_sha` and `code_tree_sha` into `gate4_receipt.json` and implements `rebind_gate4_receipt_if_code_unchanged` / `--rebind-if-code-unchanged` failing closed on code/test commits, dirty tracked edits, and non-ignored untracked files (`git status --porcelain -uall`) (V2, V3, V5)
+- [ ] `verify_polyglot_registry.py` and `validate_web_quality.py` share `_host_heavy_semaphore` around heavy capabilities, propagate `D3NEXUS_HEAVY_SLOT_HELD="1"` to prevent nested `K=1` self-deadlock, and emit live `waiting_for_host_slot=True` heartbeats in `quality_active.json` (V2, V3, V5)
 - [ ] `lifecycle_runner.py::step_cross_model_review()` skips redundant `run_gate4()` via `_try_fast_path_gate4_rebind()` on unchanged code trees while falling back to `run_gate4()` when code changed or receipt is absent (V2, V3, V5)
-- [ ] Cross-unit scenario `GFHS-ST-03` verifies that after a benign `"window.title"`-only mutation during `run_external_review.py`, `.vscode/settings.json` is restored, `git status --porcelain -uno` is empty, and `--rebind-if-code-unchanged` succeeds; all 7 assigned scenarios pass with JUnit XML at `build/test-results/gfhs_task_03.xml` (V2, V5)
+- [ ] Cross-unit scenario `GFHS-ST-03` verifies that after a benign `"window.title"`-only mutation during `run_external_review.py`, `.vscode/settings.json` is restored, `git status --porcelain -uall` is empty, and `--rebind-if-code-unchanged` succeeds; all 7 assigned scenarios pass with JUnit XML at `build/test-results/gfhs_task_03.xml` (V2, V5)
 - [ ] `ruff check`, `ruff format --check`, and `mypy` pass across all Allowed Python files (V4)
 
 ## Dependencies & Blockers

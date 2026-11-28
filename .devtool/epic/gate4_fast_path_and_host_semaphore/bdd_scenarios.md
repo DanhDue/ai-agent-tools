@@ -71,20 +71,20 @@ Then both re-bind calls exit 0, setting repository_sha=SHA_3 and rebound_from_sh
 ## Dimension 3 State Transitions and Idempotency
 
 ```gherkin
-Scenario: [GFHS-ST-01] [Tier C - Integration] Non-window.title mutation in .vscode/settings.json is never overwritten and discards the review round
-Given a tracked ".vscode/settings.json" containing {"editor.tabSize": 2, "window.title": "Original"}
-When a rogue review subprocess modifies ".vscode/settings.json" to {"editor.tabSize": 4, "window.title": "Updated"}
-Then run_external_review.py does NOT overwrite the modified ".vscode/settings.json", records round status containing "discarded: tree modified (.vscode/settings.json)", and leaves the dirty file visible to git status
+Scenario: [GFHS-ST-01] [Tier C - Integration] Non-window.title key or JSON scalar-type mutation in .vscode/settings.json is never overwritten and discards the review round
+Given a tracked ".vscode/settings.json" containing {"editor.tabSize": 1, "window.title": "Original"}
+When a rogue review subprocess modifies ".vscode/settings.json" to either {"editor.tabSize": 4, "window.title": "Updated"} or {"editor.tabSize": true, "window.title": "Updated"} (int-to-bool type change)
+Then in both cases run_external_review.py does NOT overwrite the modified ".vscode/settings.json", records round status containing "discarded: tree modified (.vscode/settings.json)", and leaves the dirty file visible to git status
 
 Scenario: [GFHS-ST-02] [Tier C - Integration] Source-file fix during Cross-Model Review invalidates code-tree equivalence and forces a full Gate 4 run
 Given a passing gate4_receipt.json at SHA_1 followed by a review-fixer commit SHA_2 modifying "src/app.py" and ".devtool/epic/demo/review_results.md"
 When verify_polyglot_registry.py --rebind-if-code-unchanged and lifecycle_runner.py evaluate SHA_2
 Then --rebind-if-code-unchanged exits 1 with status "REBIND_INELIGIBLE" without mutating gate4_receipt.json, and lifecycle_runner.py executes full run_gate4() once on SHA_2
 
-Scenario: [GFHS-ST-03] [Tier C - Integration] Benign window.title mutation during review restores clean tracked tree so immediate Unit 1 receipt re-bind succeeds
+Scenario: [GFHS-ST-03] [Tier C - Integration] Benign window.title mutation during review restores clean working tree so immediate Unit 1 receipt re-bind succeeds
 Given a repository with a tracked ".vscode/settings.json" and a valid gate4_receipt.json at SHA_1
 When run_external_review.py runs a PASS round during which a background hook rewrites "window.title" in ".vscode/settings.json", commits ".devtool/epic/demo/review_results.md" at SHA_2, and verify_polyglot_registry.py --rebind-if-code-unchanged runs immediately on SHA_2
-Then ".vscode/settings.json" matches before_vscode_settings byte-for-byte, "git status --porcelain -uno" is empty, and --rebind-if-code-unchanged exits 0 updating gate4_receipt.json repository_sha to SHA_2
+Then ".vscode/settings.json" matches before_vscode_settings byte-for-byte, "git status --porcelain -uall" is empty, and --rebind-if-code-unchanged exits 0 updating gate4_receipt.json repository_sha to SHA_2
 
 Scenario: [GFHS-ST-04] [Tier C - Integration] Queued polyglot provider refreshes quality_active.json heartbeat while waiting for a busy host heavy slot
 Given slot_count=1 where heavy_quality_slot_1.lock is held by an external process for 0.60 seconds and heartbeat_interval=0.15 seconds
@@ -100,37 +100,37 @@ Given "skills/quality_check/resources/scripts/_host_heavy_semaphore.py"
 When its AST imports are inspected and the module is imported in a clean Python 3 environment
 Then 100% of imported modules belong to the Python 3 standard library and it imports neither verify_polyglot_registry, validate_web_quality, check_task_contract, nor lifecycle_runner
 
-Scenario: [GFHS-AR-02] [Tier C - Integration] validate_web_quality shares the identical host flock pool with verify_polyglot_registry
-Given slot_count=1 in a shared D3NEXUS_LOCK_DIR where slot 1 is held for 0.35 seconds by verify_polyglot_registry.py running a Python "coverage" capability
-When validate_web_quality.run_capabilities() concurrently executes a Web "test_unit" capability
-Then validate_web_quality waits until slot 1 is released before spawning the "test_unit" subprocess and never executes concurrently in the critical section
+Scenario: [GFHS-AR-02] [Tier C - Integration] validate_web_quality shares the host flock pool across peer processes while nested child executions avoid self-deadlock at K=1
+Given slot_count=1 in a shared D3NEXUS_LOCK_DIR
+When peer verify_polyglot_registry.py and validate_web_quality.run_capabilities() processes contend concurrently, AND an outer verify_polyglot_registry.py (host_heavy_concurrency=1) spawns a "test" subprocess that invokes a nested heavy provider inheriting D3NEXUS_HEAVY_SLOT_HELD="1"
+Then peer processes serialize strictly without overlapping in the critical section, while the nested child provider reuses the outer held slot and completes in under 2.0 seconds without deadlocking
 
-Scenario: [GFHS-AR-03] [Tier C - Integration] Tracked repository files contain zero personal path leaks and preserve all lifecycle document contract tokens
-Given all modified skill, schema, script, and test files in the repository
-When scanned against PERSONAL_LEAK_PATTERNS ("/Users/<name>", "<profile_homes>/<name>", author handle) and scripts/test_lifecycle_document_contract.py
-Then 0 personal-path matches are found and 100% of lifecycle document contract assertions pass
+Scenario: [GFHS-AR-03] [Tier C - Integration] Tracked repository files contain zero personal path leaks and preserve all lifecycle and governance document contracts
+Given all modified skill, rule, reference, schema, script, and test files in the repository
+When scanned against PERSONAL_LEAK_PATTERNS ("/Users/<name>", "<profile_homes>/<name>", author handle), scripts/test_lifecycle_document_contract.py, tests/test_fpg_governance_text.py, and tests/test_trc_reviewer_briefs_and_governance.py
+Then 0 personal-path matches are found and 100% of lifecycle and governance document contract assertions pass
 ```
 
 ## Dimension 5 Fault Resilience and Fail-Closed Contract Guards
 
 ```gherkin
-Scenario: [GFHS-FR-01] [Tier C - Integration] Read-only lock directory degrades gracefully with stderr warning instead of crashing quality execution
-Given a read-only lock directory (chmod 0500) where creating "heavy_quality_slot_1.lock" raises PermissionError
-When acquire_heavy_capability_slot(slot_count=2, lock_dir=ro_dir) executes around a passing capability
-Then it emits a warning to stderr, yields slot_index=None without raising an unhandled exception, and allows the capability to finish with status "PASS"
+Scenario: [GFHS-FR-01] [Tier C - Integration] Lock-infrastructure open/mkdir failure degrades gracefully with stderr warning while normal flock contention continues polling
+Given a lock path blocked by an unopenable path (non-directory file or read-only directory) versus a valid lock file held by another process returning EAGAIN/BlockingIOError
+When acquire_heavy_capability_slot executes against both cases
+Then the lock-infrastructure open/mkdir error emits one warning to stderr and yields slot_index=None allowing the capability to pass, whereas normal flock EAGAIN/BlockingIOError contention never falls back unlocked and polls until the holder releases
 
-Scenario: [GFHS-FR-02] [Tier C - Integration] Aborted waiter exits within 0.50 seconds while all host heavy slots remain locked
+Scenario: [GFHS-FR-02] [Tier C - Integration] Aborted waiter raises HeavySlotAbortedError within 0.50 seconds without triggering unlocked OSError fallback
 Given slot_count=1 where heavy_quality_slot_1.lock is held indefinitely by another process
 When a waiting caller sets is_aborted() to True after 0.15 seconds
-Then acquire_heavy_capability_slot aborts waiting within 0.50 seconds without deadlocking or corrupting the external holder's lock
+Then acquire_heavy_capability_slot raises HeavySlotAbortedError (not OSError) within 0.50 seconds without running the guarded body unlocked or corrupting the external holder's lock
 
 Scenario: [GFHS-FR-03] [Tier C - Integration] Validator rejects negative or boolean host_heavy_concurrency and malformed heavy_capabilities
 Given a check_quality.json with "host_heavy_concurrency": -1 (or true) and a provider manifest with "heavy_capabilities": ["../bad"]
 When validate_quality_contract.py and validate_additive_provider_fields() run
 Then both fail closed with status "BLOCKED" and finding codes "invalid_host_heavy_concurrency" and "invalid_heavy_capabilities" respectively
 
-Scenario: [GFHS-FR-04] [Tier C - Integration] --rebind-if-code-unchanged fails closed on dirty tracked working tree, base_ref mismatch, or corrupt receipt
+Scenario: [GFHS-FR-04] [Tier C - Integration] --rebind-if-code-unchanged fails closed on dirty tracked files, non-ignored untracked test files, base_ref mismatch, or corrupt receipt
 Given a repository with a passing gate4_receipt.json at SHA_1 and a ".devtool/epic/demo/review_results.md" commit at SHA_2
-When --rebind-if-code-unchanged runs with either (a) an uncommitted edit to a tracked file, (b) a mismatched --base-ref, or (c) corrupt JSON in gate4_receipt.json
-Then all three invocations exit 1 without mutating a valid receipt or forging a PASS verdict
+When --rebind-if-code-unchanged runs with either (a) an uncommitted edit to a tracked file, (b) an untracked "tests/test_rogue.py" file, (c) a mismatched --base-ref, or (d) corrupt JSON in gate4_receipt.json
+Then all four invocations exit 1 without mutating a valid receipt or forging a PASS verdict
 ```
