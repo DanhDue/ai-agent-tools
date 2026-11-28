@@ -1,13 +1,13 @@
 ---
 id: "task_03_code_tree_fast_path_and_polyglot_semaphore_wiring"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "gate4_fast_path_and_host_semaphore"
 dueDate: null
 created: "2026-11-28T14:26:30+07:00"
-modified: "2026-11-28T14:26:30+07:00"
-completedAt: null
+modified: "2026-11-28T09:03:34Z"
+completedAt: "2026-11-28T09:03:34Z"
 labels: ["architecture", "concurrency", "contract", "gate4"]
 order: "a03"
 review_tier: "full"
@@ -130,11 +130,11 @@ Then all five invocations exit 1 without mutating a valid receipt or forging a P
 
 ## Definition of Done
 
-- [ ] `verify_polyglot_registry.py` writes `verified_code_sha`, `code_tree_sha`, `base_sha`, `merge_base_sha`, and `gate4_complete: False` into `gate4_receipt.json`, exposes `--mark-gate4-complete` (`gate4_complete: True`), and implements `--rebind-if-code-unchanged` failing closed on `gate4_complete != True`, `bdd_scenarios.md`/`task_*.md`/code commits, `base_ref` movement, dirty tracked edits, and untracked files (`git status --porcelain -uall`) (V2, V3, V5)
-- [ ] `verify_polyglot_registry.py` and `validate_web_quality.py` share `_host_heavy_semaphore` around heavy capabilities, propagate `D3NEXUS_HEAVY_SLOT_HELD_DIR` to prevent nested `K=1` self-deadlock even with explicit `D3NEXUS_LOCK_DIR`, and emit live `waiting_for_host_slot=True` heartbeats in `quality_active.json` (V2, V3, V5)
-- [ ] `lifecycle_runner.py::step_cross_model_review()` skips redundant `run_gate4()` via `_try_fast_path_gate4_rebind()` on unchanged code trees while falling back to `run_gate4()` when code changed or receipt is absent (V2, V3, V5)
-- [ ] Cross-unit scenario `GFHS-ST-03` verifies that after a benign `"window.title"`-only mutation during `run_external_review.py`, `.vscode/settings.json` is restored, `git status --porcelain -uall` is empty, and `--rebind-if-code-unchanged` succeeds; all 7 assigned scenarios pass with JUnit XML at `build/test-results/gfhs_task_03.xml` (V2, V5)
-- [ ] `ruff check`, `ruff format --check`, and `mypy` pass across all Allowed Python files (V4)
+- [x] `verify_polyglot_registry.py` writes `verified_code_sha`, `code_tree_sha`, `base_sha`, `merge_base_sha`, and `gate4_complete: False` into `gate4_receipt.json`, exposes `--mark-gate4-complete` (`gate4_complete: True`), and implements `--rebind-if-code-unchanged` failing closed on `gate4_complete != True`, `bdd_scenarios.md`/`task_*.md`/code commits, `base_ref` movement, dirty tracked edits, and untracked files (`git status --porcelain -uall`) (V2, V3, V5) — exit 0, 9 passed (V2/V5), regression suite PASS (V3)
+- [x] `verify_polyglot_registry.py` and `validate_web_quality.py` share `_host_heavy_semaphore` around heavy capabilities, propagate `D3NEXUS_HEAVY_SLOT_HELD_DIR` to prevent nested `K=1` self-deadlock even with explicit `D3NEXUS_LOCK_DIR`, and emit live `waiting_for_host_slot=True` heartbeats in `quality_active.json` (V2, V3, V5) — exit 0, 9 passed (V2/V5), regression suite PASS (V3)
+- [x] `lifecycle_runner.py::step_cross_model_review()` skips redundant `run_gate4()` via `_try_fast_path_gate4_rebind()` on unchanged code trees while falling back to `run_gate4()` when code changed or receipt is absent (V2, V3, V5) — exit 0, 9 passed (V2/V5), lifecycle regression suite PASS (V3)
+- [x] Cross-unit scenario `GFHS-ST-03` verifies that after a benign `"window.title"`-only mutation during `run_external_review.py`, `.vscode/settings.json` is restored, `git status --porcelain -uall` is empty, and `--rebind-if-code-unchanged` succeeds; all 7 assigned scenarios pass with JUnit XML at `build/test-results/gfhs_task_03.xml` (V2, V5) — exit 0, 9 passed, 7/7 BDD scenarios PASS with Tier C JUnit provenance
+- [x] `ruff check`, `ruff format --check`, and `mypy` pass across all Allowed Python files (V4) — exit 0, 0 ruff issues, 4 files formatted, 9 files mypy clean
 
 ## Dependencies & Blockers
 

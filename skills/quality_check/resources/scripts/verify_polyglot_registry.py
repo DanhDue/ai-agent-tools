@@ -13,11 +13,12 @@ import concurrent.futures
 import contextlib
 from datetime import datetime, timezone
 import fcntl
+import hashlib
 import importlib
 import inspect
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import re
 import signal
 import socket
@@ -34,7 +35,26 @@ KIT_ROOT = Path(__file__).resolve().parents[4]
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
+from _host_heavy_semaphore import (  # type: ignore[import-not-found]  # noqa: E402
+    HeavySlotAbortedError,
+    acquire_heavy_capability_slot,
+    is_heavy_capability,
+    resolve_heavy_slot_count,
+    resolve_lock_dir,
+)
+
 _IN_PROCESS_STATE_LOCK = threading.Lock()
+
+REBIND_ALLOWED_METADATA_PATTERNS: tuple[str, ...] = (
+    ".devtool/epic/<slug>/review_results.md",
+    ".devtool/epic/<slug>/principal_review.md",
+    ".devtool/epic/<slug>/fix_plan_round*.md",
+    ".devtool/GATE_LEDGER.md",
+    ".devtool/PROJECT_LEDGER.md",
+    ".devtool/state/**",
+    ".devtool/logs/**",
+    "docs/** (excluding docs/superpowers/**)",
+)
 
 
 class _SignalAbort(BaseException):
@@ -575,14 +595,22 @@ class _QualityRunCoordinator:
             finished_at=None,
         )
 
-    def emit_heartbeat(self, provider: str, capability: str, step_index: int) -> None:
+    def emit_heartbeat(
+        self,
+        provider: str,
+        capability: str,
+        step_index: int,
+        *,
+        waiting_for_host_slot: bool = False,
+    ) -> None:
         elapsed = max(0.0, time.monotonic() - self.start_monotonic)
         elapsed_str = (
             f"{round(elapsed)}" if self.heartbeat_interval >= 1.0 else f"{elapsed:.1f}"
         )
+        wait_suffix = " [waiting for host slot]" if waiting_for_host_slot else ""
         sys.stderr.write(
             f"[quality_check] {step_index}/{self.step_total} "
-            f"{provider}:{capability} ({elapsed_str}s elapsed)\n"
+            f"{provider}:{capability} ({elapsed_str}s elapsed){wait_suffix}\n"
         )
         sys.stderr.flush()
         self._write_run_state(
@@ -591,6 +619,7 @@ class _QualityRunCoordinator:
             capability=capability,
             step_index=step_index,
             finished_at=None,
+            waiting_for_host_slot=waiting_for_host_slot,
         )
 
     def finalize(self, status: str) -> None:
@@ -620,6 +649,7 @@ class _QualityRunCoordinator:
         capability: str,
         step_index: int,
         finished_at: str | None,
+        waiting_for_host_slot: bool = False,
     ) -> None:
         if self.repo_root is None:
             return
@@ -648,6 +678,7 @@ class _QualityRunCoordinator:
             "updated_at": now_iso,
             "finished_at": finished_at,
             "elapsed_sec": elapsed,
+            "waiting_for_host_slot": bool(waiting_for_host_slot),
         }
 
         def _mutate(current: dict[str, Any]) -> dict[str, Any]:
@@ -714,6 +745,416 @@ def _get_git_head(repo_path: Path) -> str:
     except (subprocess.SubprocessError, OSError):
         pass
     return ""
+
+
+def _normalize_repo_rel_path(rel_path: str) -> str:
+    norm = rel_path.replace("\\", "/")
+    while norm.startswith("./"):
+        norm = norm[2:]
+    while "//" in norm:
+        norm = norm.replace("//", "/")
+    return norm
+
+
+def _is_rebind_allowed_metadata_path(rel_path: str) -> bool:
+    """Return True ONLY for archival review/ledger/state/logs/docs metadata paths.
+
+    Grading and contract files (bdd_scenarios.md, <epic_dir>.md, task_*.md,
+    .devtool/features/**, manual_smoke_checklist.md, docs/superpowers/**) return False.
+    """
+    if not rel_path:
+        return False
+    raw = rel_path.replace("\\", "/")
+    if raw.startswith("/"):
+        return False
+    norm = _normalize_repo_rel_path(raw)
+    if not norm:
+        return False
+    parts = PurePosixPath(norm).parts
+    if not parts or ".." in parts:
+        return False
+    if norm in (".devtool/GATE_LEDGER.md", ".devtool/PROJECT_LEDGER.md"):
+        return True
+    if norm.startswith((".devtool/state/", ".devtool/logs/")):
+        return True
+    if norm.startswith("docs/"):
+        return not (norm == "docs/superpowers" or norm.startswith("docs/superpowers/"))
+    if len(parts) == 4 and parts[0] == ".devtool" and parts[1] == "epic" and parts[2]:
+        fname = parts[3]
+        if fname in ("review_results.md", "principal_review.md"):
+            return True
+        if fname.startswith("fix_plan_round") and fname.endswith(".md"):
+            return True
+    return False
+
+
+def compute_code_tree_fingerprint(repo_root: Path, ref: str = "HEAD") -> str:
+    """Compute SHA-256 over git ls-tree -r -z <ref> excluding only allowed metadata paths."""
+    proc = subprocess.run(
+        ["git", "-C", str(repo_root), "ls-tree", "-r", "-z", ref],
+        capture_output=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        err = proc.stderr.decode("utf-8", errors="replace").strip()
+        raise RuntimeError(f"git ls-tree failed for ref '{ref}': {err}")
+    kept: list[tuple[str, bytes]] = []
+    for raw_entry in proc.stdout.split(b"\x00"):
+        if not raw_entry:
+            continue
+        meta_bytes, sep, path_bytes = raw_entry.partition(b"\t")
+        if not sep:
+            continue
+        rel_path = path_bytes.decode("utf-8", errors="surrogateescape")
+        if _is_rebind_allowed_metadata_path(rel_path):
+            continue
+        kept.append((rel_path, meta_bytes + b"\t" + path_bytes))
+    hasher = hashlib.sha256()
+    for _, entry_bytes in sorted(kept, key=lambda item: item[0]):
+        hasher.update(entry_bytes)
+        hasher.update(b"\x00")
+    return hasher.hexdigest()
+
+
+def _resolve_base_and_merge_base(
+    repo_root: Path,
+    base_ref: str,
+    target_ref: str = "HEAD",
+) -> tuple[str, str]:
+    """Resolve (base_commit_sha, merge_base_sha) for base_ref against target_ref."""
+    ref_clean = (base_ref or "").strip()
+    target_clean = (target_ref or "HEAD").strip()
+    if not ref_clean:
+        return "", ""
+    try:
+        base_proc = subprocess.run(
+            [
+                "git",
+                "-C",
+                str(repo_root),
+                "rev-parse",
+                "--verify",
+                f"{ref_clean}^{{commit}}",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except (subprocess.SubprocessError, OSError):
+        return "", ""
+    if base_proc.returncode != 0 or not base_proc.stdout.strip():
+        return "", ""
+    base_sha = base_proc.stdout.strip()
+    try:
+        mb_proc = subprocess.run(
+            ["git", "-C", str(repo_root), "merge-base", base_sha, target_clean],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except (subprocess.SubprocessError, OSError):
+        return base_sha, ""
+    merge_base_sha = (
+        mb_proc.stdout.strip()
+        if mb_proc.returncode == 0 and mb_proc.stdout.strip()
+        else ""
+    )
+    return base_sha, merge_base_sha
+
+
+def _is_devtool_state_path(rel_path: str) -> bool:
+    norm = _normalize_repo_rel_path(rel_path)
+    return norm == ".devtool/state" or norm.startswith(".devtool/state/")
+
+
+def _check_clean_working_tree(repo_root: Path) -> tuple[bool, list[str]]:
+    """Verify git status --porcelain -uall is clean (excluding only .devtool/state/)."""
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(repo_root), "status", "--porcelain", "-z", "-uall"],
+            capture_output=True,
+            check=False,
+        )
+    except (subprocess.SubprocessError, OSError) as exc:
+        return False, [f"git status error: {exc}"]
+    if proc.returncode != 0:
+        err = proc.stderr.decode("utf-8", errors="replace").strip()
+        return False, [f"git status failed: {err}"]
+    tokens = proc.stdout.split(b"\x00")
+    dirty: list[str] = []
+    idx = 0
+    while idx < len(tokens):
+        raw = tokens[idx]
+        idx += 1
+        if not raw:
+            continue
+        if len(raw) < 4:
+            dirty.append(raw.decode("utf-8", errors="replace"))
+            continue
+        status_xy = raw[:2].decode("ascii", errors="replace")
+        path1 = raw[3:].decode("utf-8", errors="surrogateescape")
+        if not _is_devtool_state_path(path1):
+            dirty.append(path1)
+        if status_xy[0] in ("R", "C") or status_xy[1] in ("R", "C"):
+            if idx < len(tokens):
+                path2 = tokens[idx].decode("utf-8", errors="surrogateescape")
+                idx += 1
+                if path2 and not _is_devtool_state_path(path2):
+                    dirty.append(path2)
+    return len(dirty) == 0, dirty
+
+
+def mark_gate4_complete_on_receipt(
+    repo_root: Path,
+    *,
+    sha: str = "",
+    base_ref: str = "",
+) -> dict[str, Any]:
+    """Certify an existing PASS gate4_receipt.json as complete after all Gate 4 checks pass."""
+    root = repo_root.resolve()
+    receipt_file = root / "build" / "quality" / "gate4_receipt.json"
+
+    def _fail(reason: str) -> dict[str, Any]:
+        return {"status": "FAIL", "gate4_complete": False, "reason": reason}
+
+    if not receipt_file.is_file():
+        return _fail("missing_receipt")
+    try:
+        receipt = json.loads(receipt_file.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return _fail("corrupt_receipt")
+    if not isinstance(receipt, dict):
+        return _fail("corrupt_receipt")
+    if receipt.get("status") != "PASS":
+        return _fail("receipt_status_not_pass")
+
+    head_sha = _get_git_head(root)
+    if not head_sha:
+        return _fail("git_head_unavailable")
+    req_sha = (sha or "").strip()
+    if req_sha and req_sha != "0" * 40 and req_sha != head_sha:
+        return _fail(f"sha_mismatch: requested={req_sha} head={head_sha}")
+    if receipt.get("repository_sha") != head_sha:
+        return _fail(
+            f"receipt_sha_mismatch: receipt={receipt.get('repository_sha')} head={head_sha}"
+        )
+
+    is_clean, dirty_paths = _check_clean_working_tree(root)
+    if not is_clean:
+        return _fail(f"dirty_working_tree: {', '.join(dirty_paths[:5])}")
+
+    req_base = (base_ref or "").strip()
+    rec_base = str(receipt.get("base_ref") or "").strip()
+    if req_base:
+        if rec_base != req_base:
+            return _fail(f"base_ref_mismatch: receipt={rec_base} requested={req_base}")
+        cur_base_sha, cur_mb_sha = _resolve_base_and_merge_base(
+            root, req_base, head_sha
+        )
+        if not cur_base_sha or not cur_mb_sha:
+            return _fail(f"base_ref_unresolvable: {req_base}")
+        rec_base_sha = str(receipt.get("base_sha") or "").strip()
+        rec_mb_sha = str(receipt.get("merge_base_sha") or "").strip()
+        if rec_base_sha != cur_base_sha or rec_mb_sha != cur_mb_sha:
+            return _fail("base_binding_mismatch")
+    elif rec_base and receipt.get("base_sha"):
+        cur_base_sha, cur_mb_sha = _resolve_base_and_merge_base(
+            root, rec_base, head_sha
+        )
+        if not cur_base_sha or not cur_mb_sha:
+            return _fail(f"base_ref_unresolvable: {rec_base}")
+        if (
+            str(receipt.get("base_sha") or "").strip() != cur_base_sha
+            or str(receipt.get("merge_base_sha") or "").strip() != cur_mb_sha
+        ):
+            return _fail("base_binding_mismatch")
+
+    rec_code_tree = str(receipt.get("code_tree_sha") or "").strip()
+    if not rec_code_tree:
+        return _fail("missing_code_tree_sha")
+    try:
+        cur_code_tree = compute_code_tree_fingerprint(root, head_sha)
+    except RuntimeError as exc:
+        return _fail(f"code_tree_fingerprint_failed: {exc}")
+    if cur_code_tree != rec_code_tree:
+        return _fail("code_tree_sha_mismatch")
+
+    updated = dict(receipt)
+    if not str(updated.get("verified_code_sha") or "").strip():
+        updated["verified_code_sha"] = head_sha
+    updated["gate4_complete"] = True
+    updated["gate4_completed_at"] = time.time()
+    try:
+        _atomic_write_json(receipt_file, updated)
+    except OSError as exc:
+        return _fail(f"write_failed: {exc}")
+
+    return {
+        "status": "PASS",
+        "gate4_complete": True,
+        "repository_sha": head_sha,
+        "verified_code_sha": updated["verified_code_sha"],
+        "code_tree_sha": rec_code_tree,
+        "base_ref": updated.get("base_ref", ""),
+        "base_sha": updated.get("base_sha", ""),
+        "merge_base_sha": updated.get("merge_base_sha", ""),
+        "receipt_path": str(receipt_file),
+    }
+
+
+def rebind_gate4_receipt_if_code_unchanged(
+    repo_root: Path,
+    *,
+    profile: str = "epic",
+    base_ref: str = "develop",
+    target_sha: str = "",
+) -> dict[str, Any]:
+    """Re-bind a complete PASS gate4_receipt.json to HEAD iff non-metadata code tree is unchanged."""
+    root = repo_root.resolve()
+    receipt_file = root / "build" / "quality" / "gate4_receipt.json"
+
+    def _ineligible(reason: str) -> dict[str, Any]:
+        return {"status": "REBIND_INELIGIBLE", "rebound": False, "reason": reason}
+
+    if not receipt_file.is_file():
+        return _ineligible("missing_receipt")
+    try:
+        receipt = json.loads(receipt_file.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return _ineligible("corrupt_receipt")
+    if not isinstance(receipt, dict):
+        return _ineligible("corrupt_receipt")
+
+    if receipt.get("status") != "PASS":
+        return _ineligible("receipt_status_not_pass")
+    if receipt.get("gate4_complete") is not True:
+        return _ineligible("gate4_incomplete")
+    if receipt.get("profile") != profile:
+        return _ineligible(
+            f"profile_mismatch: receipt={receipt.get('profile')} requested={profile}"
+        )
+
+    req_base = (base_ref or "").strip()
+    rec_base = str(receipt.get("base_ref") or "").strip()
+    if not req_base or rec_base != req_base:
+        return _ineligible(
+            f"base_ref_mismatch: receipt={rec_base} requested={req_base}"
+        )
+
+    raw_verified = receipt.get("verified_code_sha")
+    raw_code_tree = receipt.get("code_tree_sha")
+    if not isinstance(raw_verified, str) or not raw_verified.strip():
+        return _ineligible("missing_verified_code_sha")
+    if not isinstance(raw_code_tree, str) or not raw_code_tree.strip():
+        return _ineligible("missing_code_tree_sha")
+    verified_code_sha = raw_verified.strip()
+    receipt_code_tree_sha = raw_code_tree.strip()
+
+    head_sha = _get_git_head(root)
+    if not head_sha:
+        return _ineligible("git_head_unavailable")
+    req_target = (target_sha or "").strip()
+    if req_target and req_target != "0" * 40 and req_target != head_sha:
+        return _ineligible(
+            f"target_sha_mismatch: requested={req_target} head={head_sha}"
+        )
+
+    rec_base_sha = str(receipt.get("base_sha") or "").strip()
+    rec_mb_sha = str(receipt.get("merge_base_sha") or "").strip()
+    if not rec_base_sha or not rec_mb_sha:
+        return _ineligible("missing_base_binding")
+    cur_base_sha, cur_mb_sha = _resolve_base_and_merge_base(root, req_base, head_sha)
+    if not cur_base_sha or not cur_mb_sha:
+        return _ineligible(f"base_ref_unresolvable: {req_base}")
+    if cur_base_sha != rec_base_sha or cur_mb_sha != rec_mb_sha:
+        return _ineligible(
+            f"base_ref_moved: expected=({rec_base_sha},{rec_mb_sha}) actual=({cur_base_sha},{cur_mb_sha})"
+        )
+
+    is_clean, dirty_paths = _check_clean_working_tree(root)
+    if not is_clean:
+        return _ineligible(f"dirty_working_tree: {', '.join(dirty_paths[:5])}")
+
+    try:
+        anc_proc = subprocess.run(
+            [
+                "git",
+                "-C",
+                str(root),
+                "merge-base",
+                "--is-ancestor",
+                verified_code_sha,
+                head_sha,
+            ],
+            capture_output=True,
+            check=False,
+        )
+    except (subprocess.SubprocessError, OSError) as exc:
+        return _ineligible(f"git_ancestor_error: {exc}")
+    if anc_proc.returncode != 0:
+        return _ineligible(f"not_ancestor: {verified_code_sha}..{head_sha}")
+
+    try:
+        diff_proc = subprocess.run(
+            [
+                "git",
+                "-C",
+                str(root),
+                "diff",
+                "--name-only",
+                "-z",
+                verified_code_sha,
+                head_sha,
+            ],
+            capture_output=True,
+            check=False,
+        )
+    except (subprocess.SubprocessError, OSError) as exc:
+        return _ineligible(f"git_diff_error: {exc}")
+    if diff_proc.returncode != 0:
+        return _ineligible("git_diff_failed")
+
+    changed_files = [
+        tok.decode("utf-8", errors="surrogateescape")
+        for tok in diff_proc.stdout.split(b"\x00")
+        if tok
+    ]
+    disallowed = [p for p in changed_files if not _is_rebind_allowed_metadata_path(p)]
+    if disallowed:
+        return _ineligible(f"non_metadata_paths_changed: {', '.join(disallowed[:5])}")
+
+    try:
+        cur_code_tree_sha = compute_code_tree_fingerprint(root, head_sha)
+    except RuntimeError as exc:
+        return _ineligible(f"code_tree_fingerprint_failed: {exc}")
+    if cur_code_tree_sha != receipt_code_tree_sha:
+        return _ineligible("code_tree_sha_mismatch")
+
+    prev_repo_sha = str(receipt.get("repository_sha") or "").strip()
+    updated = dict(receipt)
+    updated["repository_sha"] = head_sha
+    updated["rebound_from_sha"] = prev_repo_sha
+    updated["rebound_at"] = time.time()
+    try:
+        _atomic_write_json(receipt_file, updated)
+    except OSError as exc:
+        return _ineligible(f"write_failed: {exc}")
+
+    return {
+        "status": "PASS",
+        "rebound": True,
+        "profile": profile,
+        "repository_sha": head_sha,
+        "verified_code_sha": verified_code_sha,
+        "rebound_from_sha": prev_repo_sha,
+        "code_tree_sha": cur_code_tree_sha,
+        "base_ref": req_base,
+        "base_sha": cur_base_sha,
+        "merge_base_sha": cur_mb_sha,
+        "gate4_complete": True,
+        "changed_metadata_files": changed_files,
+        "receipt_path": str(receipt_file),
+    }
 
 
 def _get_validator() -> Callable[..., dict[str, Any]]:
@@ -894,6 +1335,19 @@ def _build_capability_env(
     return None
 
 
+def _is_lock_dir_already_held(resolved_lock_dir: Path) -> bool:
+    held_dir = (os.environ.get("D3NEXUS_HEAVY_SLOT_HELD_DIR") or "").strip()
+    if not held_dir:
+        return False
+    effective = str(resolved_lock_dir.resolve())
+    if held_dir == effective:
+        return True
+    try:
+        return str(Path(held_dir).resolve()) == effective
+    except OSError:
+        return False
+
+
 def _run_capability_subprocess(
     *,
     substituted_cmd: list[str],
@@ -904,53 +1358,117 @@ def _run_capability_subprocess(
     provider_id: str,
     cap_name: str,
     step_idx: int,
+    manifest_data: Mapping[str, Any] | None = None,
+    host_slot_count: int | None = None,
 ) -> tuple[str, str, float]:
-    """Execute one capability via Popen(start_new_session=True) with heartbeat polling."""
+    """Execute one capability via Popen(start_new_session=True) with host heavy-slot and heartbeat polling."""
     cap_start = time.time()
     poll_interval = coordinator.heartbeat_interval
     poll_slice = min(poll_interval, 0.25)
 
     run_log_file.parent.mkdir(parents=True, exist_ok=True)
-    child_env = _build_capability_env(substituted_cmd)
+    resolved_lock_dir = resolve_lock_dir()
+    heavy = is_heavy_capability(cap_name, manifest_data)
+    if heavy:
+        if host_slot_count is not None:
+            effective_slots = (
+                0
+                if _is_lock_dir_already_held(resolved_lock_dir)
+                else max(0, int(host_slot_count))
+            )
+        else:
+            effective_slots = resolve_heavy_slot_count(lock_dir=resolved_lock_dir)
+    else:
+        effective_slots = 0
+
+    waited_for_slot = False
+
+    def _on_wait_tick() -> None:
+        nonlocal waited_for_slot
+        waited_for_slot = True
+        coordinator.emit_heartbeat(
+            provider=provider_id,
+            capability=cap_name,
+            step_index=step_idx,
+            waiting_for_host_slot=True,
+        )
+
+    slot_cm: contextlib.AbstractContextManager[int | None] = (
+        acquire_heavy_capability_slot(
+            slot_count=effective_slots,
+            lock_dir=resolved_lock_dir,
+            provider_id=provider_id,
+            capability=cap_name,
+            repo_root=root,
+            poll_interval=min(0.25, poll_interval),
+            heartbeat_interval=poll_interval,
+            is_aborted=lambda: coordinator.aborted,
+            on_wait_tick=_on_wait_tick,
+        )
+        if effective_slots > 0
+        else contextlib.nullcontext(None)
+    )
+
     proc: subprocess.Popen[Any] | None = None
     unwound = False
     try:
-        with run_log_file.open("w", encoding="utf-8") as log_fh:
-            log_fh.write(f"$ {' '.join(substituted_cmd)}\n\n--- OUTPUT ---\n")
-            log_fh.flush()
-            proc = subprocess.Popen(
-                substituted_cmd,
-                cwd=str(root),
-                stdout=log_fh,
-                stderr=subprocess.STDOUT,
-                env=child_env,
-                start_new_session=True,
-            )
-            if not coordinator.register_proc(proc):
-                _terminate_process_group(proc)
-                c_status = "FAIL"
-                summary = f"{cap_name}: aborted by signal"
-                cap_duration = round(time.time() - cap_start, 3)
-                return c_status, summary, cap_duration
-
-            last_tick = time.monotonic()
-            while True:
-                if coordinator.aborted:
+        with slot_cm as slot_idx:
+            if waited_for_slot:
+                coordinator.mark_running(provider_id, cap_name)
+            child_env = _build_capability_env(substituted_cmd)
+            if slot_idx is not None:
+                child_env = (
+                    dict(child_env) if child_env is not None else dict(os.environ)
+                )
+                child_env["D3NEXUS_HEAVY_SLOT_HELD_DIR"] = str(
+                    resolved_lock_dir.resolve()
+                )
+            with run_log_file.open("w", encoding="utf-8") as log_fh:
+                log_fh.write(f"$ {' '.join(substituted_cmd)}\n\n--- OUTPUT ---\n")
+                log_fh.flush()
+                proc = subprocess.Popen(
+                    substituted_cmd,
+                    cwd=str(root),
+                    stdout=log_fh,
+                    stderr=subprocess.STDOUT,
+                    env=child_env,
+                    start_new_session=True,
+                )
+                if not coordinator.register_proc(proc):
                     _terminate_process_group(proc)
-                    returncode = proc.returncode if proc.returncode is not None else -15
-                    break
-                try:
-                    returncode = proc.wait(timeout=poll_slice)
-                    break
-                except subprocess.TimeoutExpired:
-                    now_mono = time.monotonic()
-                    if now_mono - last_tick >= poll_interval:
-                        last_tick = now_mono
-                        coordinator.emit_heartbeat(
-                            provider=provider_id,
-                            capability=cap_name,
-                            step_index=step_idx,
+                    c_status = "FAIL"
+                    summary = f"{cap_name}: aborted by signal"
+                    cap_duration = round(time.time() - cap_start, 3)
+                    return c_status, summary, cap_duration
+
+                last_tick = time.monotonic()
+                while True:
+                    if coordinator.aborted:
+                        _terminate_process_group(proc)
+                        returncode = (
+                            proc.returncode if proc.returncode is not None else -15
                         )
+                        break
+                    try:
+                        returncode = proc.wait(timeout=poll_slice)
+                        break
+                    except subprocess.TimeoutExpired:
+                        now_mono = time.monotonic()
+                        if now_mono - last_tick >= poll_interval:
+                            last_tick = now_mono
+                            coordinator.emit_heartbeat(
+                                provider=provider_id,
+                                capability=cap_name,
+                                step_index=step_idx,
+                            )
+    except HeavySlotAbortedError:
+        cap_duration = round(time.time() - cap_start, 3)
+        run_log_file.write_text(
+            f"$ {' '.join(substituted_cmd)}\n\n--- ABORTED ---\n{cap_name}: aborted by signal\n",
+            encoding="utf-8",
+        )
+        _copy_file_atomic(run_log_file, compat_log_file)
+        return "FAIL", f"{cap_name}: aborted by signal", cap_duration
     except OSError as exc:
         cap_duration = round(time.time() - cap_start, 3)
         run_log_file.write_text(
@@ -989,19 +1507,38 @@ def _execute_web_provider(
     root: Path,
     skills_dir: Path,
     coordinator: _QualityRunCoordinator,
+    registry_data: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Run web-quality provider with periodic heartbeat thread and run-isolated log copies."""
     p_id = provider_item.get("id", "")
     step_idx = coordinator.start_step(p_id, "web")
     stop_event = threading.Event()
+    waiting_slot_event = threading.Event()
 
     def _ticker() -> None:
         while not stop_event.wait(timeout=coordinator.heartbeat_interval):
             if coordinator.aborted:
                 return
             coordinator.emit_heartbeat(
-                provider=p_id, capability="web", step_index=step_idx
+                provider=p_id,
+                capability="web",
+                step_index=step_idx,
+                waiting_for_host_slot=waiting_slot_event.is_set(),
             )
+
+    def _on_web_wait_tick() -> None:
+        waiting_slot_event.set()
+        coordinator.emit_heartbeat(
+            provider=p_id,
+            capability="web",
+            step_index=step_idx,
+            waiting_for_host_slot=True,
+        )
+
+    def _on_web_slot_acquired() -> None:
+        if waiting_slot_event.is_set():
+            waiting_slot_event.clear()
+            coordinator.mark_running(p_id, "web")
 
     ticker_thread = threading.Thread(target=_ticker, daemon=True)
     ticker_thread.start()
@@ -1014,6 +1551,7 @@ def _execute_web_provider(
         run_log_dir.mkdir(parents=True, exist_ok=True)
         p_log_dir = root / "build" / "quality" / p_id
         p_log_dir.mkdir(parents=True, exist_ok=True)
+        slot_count = resolve_heavy_slot_count(registry_data)
         run_caps_kwargs: dict[str, Any] = {
             "config": manifest_data,
             "profile": profile,
@@ -1030,12 +1568,17 @@ def _execute_web_provider(
             sig_params = {}
         if "log_dir" in sig_params:
             run_caps_kwargs["log_dir"] = run_log_dir
+        if "host_slot_count" in sig_params:
+            run_caps_kwargs["host_slot_count"] = slot_count
         if "proc_hooks" in sig_params:
             run_caps_kwargs["proc_hooks"] = {
                 "register_proc": coordinator.register_proc,
                 "unregister_proc": coordinator.unregister_proc,
                 "is_aborted": lambda: coordinator.aborted,
                 "terminate_group": _terminate_process_group,
+                "on_wait_tick": _on_web_wait_tick,
+                "on_slot_acquired": _on_web_slot_acquired,
+                "heartbeat_interval": coordinator.heartbeat_interval,
             }
         web_res: dict[str, Any] = web_mod.run_capabilities(**run_caps_kwargs)
         check_ev_map: dict[str, str] = {}
@@ -1168,6 +1711,7 @@ def execute_provider(
     epic_slug: str | None = None,
     run_id: str | None = None,
     _coordinator: _QualityRunCoordinator | None = None,
+    registry_data: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Execute one provider's profile capabilities with isolated logs and live heartbeats."""
     root = repo_root or Path.cwd()
@@ -1229,6 +1773,7 @@ def execute_provider(
                 root=root,
                 skills_dir=skills_dir,
                 coordinator=coordinator,
+                registry_data=registry_data,
             )
 
         validator_warnings: list[str] = []
@@ -1345,6 +1890,7 @@ def execute_provider(
             step_idx = coordinator.start_step(p_id, cap_name)
             run_log_file = run_log_dir / f"{cap_name}.log"
             compat_log_file = compat_log_dir / f"{cap_name}.log"
+            slot_count = resolve_heavy_slot_count(registry_data)
             c_status, summary, cap_duration = _run_capability_subprocess(
                 substituted_cmd=substituted_cmd,
                 root=root,
@@ -1354,6 +1900,8 @@ def execute_provider(
                 provider_id=p_id,
                 cap_name=cap_name,
                 step_idx=step_idx,
+                manifest_data=manifest_data,
+                host_slot_count=slot_count,
             )
             coordinator.complete_step(
                 p_id,
@@ -1531,6 +2079,7 @@ def verify_polyglot_execution(
                         epic_slug=coordinator.epic_slug,
                         run_id=coordinator.run_id,
                         _coordinator=coordinator,
+                        registry_data=registry_data,
                     )
                     for plan_item in plan_providers
                 ]
@@ -1581,22 +2130,29 @@ def verify_polyglot_execution(
     if repo_root is not None and requested_profile in ("epic", "release"):
         receipt_file = repo_root / "build" / "quality" / "gate4_receipt.json"
         if out_res.get("status") == "PASS":
-            with contextlib.suppress(OSError):
-                receipt_file.parent.mkdir(parents=True, exist_ok=True)
-                receipt_file.write_text(
-                    json.dumps(
-                        {
-                            "status": "PASS",
-                            "profile": requested_profile,
-                            "repository_sha": repository_sha,
-                            "base_ref": base_ref,
-                            "timestamp": time.time(),
-                        },
-                        indent=2,
+            code_tree_sha = ""
+            if repository_sha and repository_sha != "0" * 40:
+                with contextlib.suppress(RuntimeError, OSError):
+                    code_tree_sha = compute_code_tree_fingerprint(
+                        repo_root, repository_sha
                     )
-                    + "\n",
-                    encoding="utf-8",
-                )
+            base_sha, merge_base_sha = _resolve_base_and_merge_base(
+                repo_root, base_ref, repository_sha or "HEAD"
+            )
+            receipt_payload: dict[str, Any] = {
+                "status": "PASS",
+                "profile": requested_profile,
+                "repository_sha": repository_sha,
+                "verified_code_sha": repository_sha,
+                "code_tree_sha": code_tree_sha,
+                "base_ref": base_ref,
+                "base_sha": base_sha,
+                "merge_base_sha": merge_base_sha,
+                "gate4_complete": False,
+                "timestamp": time.time(),
+            }
+            with contextlib.suppress(OSError):
+                _atomic_write_json(receipt_file, receipt_payload)
         else:
             with contextlib.suppress(OSError):
                 receipt_file.unlink(missing_ok=True)
@@ -1683,19 +2239,46 @@ def format_compact_output(res: dict[str, Any], repo_root: Path) -> str:
     return "\n".join(lines)
 
 
+def _resolve_cli_repo_root(registry_file: str) -> Path:
+    default_rel = ".agents/quality/check_quality.json"
+    candidate = Path(registry_file)
+    if registry_file == default_rel and not candidate.is_file():
+        try:
+            top = subprocess.run(
+                ["git", "rev-parse", "--show-toplevel"],
+                cwd=str(Path.cwd()),
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if top.returncode == 0 and top.stdout.strip():
+                return Path(top.stdout.strip()).resolve()
+        except (subprocess.SubprocessError, OSError):
+            pass
+        return Path.cwd().resolve()
+    return _resolve_repo_root(candidate.resolve())
+
+
 def main(argv: list[str] | None = None) -> int:
     """CLI entry point for polyglot quality verification and live fanout."""
     parser = argparse.ArgumentParser(
         description="Verify polyglot quality registry and multi-provider results."
     )
-    parser.add_argument("registry_file", help="Path to check_quality.json")
+    parser.add_argument(
+        "registry_file",
+        nargs="?",
+        default=".agents/quality/check_quality.json",
+        help="Path to check_quality.json (optional for --mark-gate4-complete / --rebind-if-code-unchanged)",
+    )
     parser.add_argument(
         "--profile", default="epic", help="Quality profile (pr, epic, release)"
     )
     parser.add_argument(
         "--sha", default="", help="Commit SHA (defaults to git rev-parse HEAD)"
     )
-    parser.add_argument("--base-ref", default="main", help="Base reference for diffs")
+    parser.add_argument(
+        "--base-ref", default=None, help="Base reference for diffs (default: main)"
+    )
     parser.add_argument(
         "--results", nargs="*", default=None, help="Paths to provider result JSON files"
     )
@@ -1720,8 +2303,42 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="Optional epic slug for quality_active.json telemetry (auto-resolved when omitted)",
     )
+    receipt_group = parser.add_mutually_exclusive_group()
+    receipt_group.add_argument(
+        "--mark-gate4-complete",
+        action="store_true",
+        help="Certify an existing PASS build/quality/gate4_receipt.json as gate4_complete=True on a clean tree",
+    )
+    receipt_group.add_argument(
+        "--rebind-if-code-unchanged",
+        action="store_true",
+        help="Re-bind a complete gate4_receipt.json to HEAD when only allowed metadata files changed",
+    )
 
     args = parser.parse_args(argv)
+    if args.mark_gate4_complete:
+        repo_root = _resolve_cli_repo_root(args.registry_file)
+        res = mark_gate4_complete_on_receipt(
+            repo_root,
+            sha=args.sha,
+            base_ref=args.base_ref or "",
+        )
+        print(json.dumps(res, indent=2))
+        return 0 if res.get("status") == "PASS" else 1
+
+    if args.rebind_if_code_unchanged:
+        repo_root = _resolve_cli_repo_root(args.registry_file)
+        rebind_base = args.base_ref if args.base_ref is not None else "main"
+        res = rebind_gate4_receipt_if_code_unchanged(
+            repo_root,
+            profile=args.profile,
+            base_ref=rebind_base,
+            target_sha=args.sha,
+        )
+        print(json.dumps(res, indent=2))
+        return 0 if res.get("status") == "PASS" else 1
+
+    effective_base_ref = args.base_ref if args.base_ref is not None else "main"
     reg_path = Path(args.registry_file).resolve()
     repo_root = _resolve_repo_root(reg_path)
     sha = args.sha
@@ -1754,7 +2371,7 @@ def main(argv: list[str] | None = None) -> int:
                 registry_data=data,
                 requested_profile=args.profile,
                 repository_sha=sha,
-                base_ref=args.base_ref,
+                base_ref=effective_base_ref,
                 provider_results=provider_results,
                 repo_root=git_root,
             )
@@ -1765,7 +2382,7 @@ def main(argv: list[str] | None = None) -> int:
                 repository_sha=sha,
                 provider_results=None,
                 repo_root=repo_root,
-                base_ref=args.base_ref,
+                base_ref=effective_base_ref,
                 execute=bool(args.execute or not args.results),
                 heartbeat_interval=args.heartbeat_interval,
                 epic_slug=args.epic,
