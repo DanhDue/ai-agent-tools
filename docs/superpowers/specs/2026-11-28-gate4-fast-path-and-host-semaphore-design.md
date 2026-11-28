@@ -1,0 +1,140 @@
+# Gate 4 Code-Tree Equivalence Fast-Path and Host Heavy-Capability Semaphore Design Spec
+
+- **Date**: 2026-11-28
+- **Topic / Epic Slug**: `gate4_fast_path_and_host_semaphore`
+- **PIC**: `tess`
+- **Status**: Draft (Awaiting Gate 1 Review)
+- **Target Runtime**: Python 3.11+ standard library across `d3nexus` (`ai-agent-tools`)
+
+## Table of Contents
+
+- [1 Problem Statement and Goals](#1-problem-statement-and-goals)
+- [2 Shared Contract Warnings](#2-shared-contract-warnings)
+- [3 Alternatives Considered and Architectural Decision](#3-alternatives-considered-and-architectural-decision)
+- [4 Component Design](#4-component-design)
+- [5 Data Flow and Error Handling](#5-data-flow-and-error-handling)
+- [6 Testing Strategy and Acceptance Criteria](#6-testing-strategy-and-acceptance-criteria)
+- [7 Dependencies Risks and Scope Boundaries](#7-dependencies-risks-and-scope-boundaries)
+
+## 1 Problem Statement and Goals
+
+Across multi-repository polyglot execution (`D3Nexus`, `lyrics-sync`, `nexus`, `android_digital_wallet`, and `ios_digital_wallet`), three operational bottlenecks remain open in the observation backlog (`#0021`/`#2028`, `#0026`, and `#2035`):
+
+1. **Redundant Full Gate 4 Reruns on Metadata-Only Commits (`#0021`, `#2028`)**:
+   - At the end of Stage 3, a fresh `gate4-verifier` executes full Gate 4 (`@quality_check --profile epic`, `238–242s` on polyglot repos) on `SHA_1` and writes `build/quality/gate4_receipt.json`.
+   - Immediately afterward, `run_external_review.py run` writes `.devtool/epic/<epic_dir>/review_results.md` and commits `[EPIC_NAME] Record cross-model review round 1` (`SHA_2`). Even when Round 1 returns `AUTO_PASS_CLEAN` (`0` code/test changes — 100% of `SHA_1..SHA_2` touches `.devtool/`), [lifecycle_runner.py](../../../skills/dev-lifecycle/resources/scripts/lifecycle_runner.py) (`step_cross_model_review`) and [dev-implementation/SKILL.md](../../../skills/dev-implementation/SKILL.md) re-execute full Gate 4 on `SHA_2`.
+   - In addition, prose in [cross-model-review/SKILL.md](../../../skills/cross-model-review/SKILL.md) (`After every fix a fresh gate4-verifier reruns Gate 4 in full`) contradicts its own `FINAL GATE ONLY` Tier 1 rule, and prose in [finishing-a-development-branch/SKILL.md](../../../skills/finishing-a-development-branch/SKILL.md) and [dev-lifecycle/SKILL.md](../../../skills/dev-lifecycle/SKILL.md) unconditionally mentions running `Test All once` at Step 5 despite `verify-tier == noop` already authorizing `gate4_receipt.json` reuse when only archival `.devtool/`/`docs/` commits were added.
+2. **Cross-Repository Heavy-Capability CPU Starvation and Linear Wave Estimation (`#0026`)**:
+   - When multiple repositories execute `verify_polyglot_registry.py --profile epic --execute` concurrently on one host (`cargo llvm-cov` + `pytest -n 4 --cov` + `node --test` + Playwright + Gradle/SwiftPM), host 1-minute CPU load exceeds `90`, starving wall-clock latency assertions and real-timer browser/JS ramps even when all functional logic is sound.
+   - Meanwhile, [estimate_heartbeat.py](../../../scripts/estimate_heartbeat.py) computes wave workload duration by summing `PER_TASK_SEC * resolved_tasks` linearly rather than accounting for concurrent 2-slot worker pool execution via `max()` per slot batch.
+3. **Ephemeral `.vscode/settings.json` Fingerprint and Review Discard Friction (`#2035`)**:
+   - Calling [resume_context.py](../../../scripts/resume_context.py) inside an ephemeral `-slot-<N>` pool worktree mutates tracked `.vscode/settings.json` (`window.title`), invalidating `check_task_contract.py` verification fingerprints prior to `finalize-slot`.
+   - During `run_external_review.py`, a concurrent session hook updating only `"window.title"` inside `.vscode/settings.json` causes [run_external_review.py](../../../skills/dev-implementation/resources/scripts/run_external_review.py) to discard a clean `PASS` review round as `discarded: tree modified (.vscode/settings.json)`.
+
+### Goals
+
+- Eliminate redundant full Gate 4 executions (`240s` -> `< 2s`) after `AUTO_PASS_CLEAN` Cross-Model Review commits and during `verify-tier == noop` Stage 4 finishes while preserving 100% cryptographic non-drift guarantees on all non-`.devtool/` and non-`docs/` files.
+- Bound concurrent heavy test/coverage capabilities across all repositories on a single host using a stdlib `fcntl.flock` slot semaphore (`K = 2` default, zero daemon, live heartbeats, signal-safe) while letting fast static checks run immediately without waiting.
+- Upgrade `estimate_heartbeat.py` to model parallel worker-slot batches via `max()` across concurrent tasks in a wave.
+- Prevent `window.title` updates in `.vscode/settings.json` from dirtying `-slot-<N>` worktrees or discarding clean external review rounds.
+
+## 2 Shared Contract Warnings
+
+- `shared-contracts/` is absent at the `ai-agent-tools` repository root (`sync_contracts.py` check: clean / not applicable).
+- All changes to `.agents/quality/check_quality.json` (`host_heavy_concurrency`), `.agents/quality/<stack>-quality.json` (`heavy_capabilities`), and `build/quality/gate4_receipt.json` (`verified_code_sha`, `code_tree_sha`, `rebound_from_sha`) are strictly additive and backward-compatible with `d3nexus v1.36.0` manifests across all 5 downstream repositories.
+
+## 3 Alternatives Considered and Architectural Decision
+
+| Approach | Summary | Pros | Cons | Decision |
+| :--- | :--- | :--- | :--- | :--- |
+| **Approach A (Selected)** | Receipt-backed `code_tree_sha` + `verified_code_sha` re-binding (`< 2s`) paired with `fcntl.flock` slot files (`~/.d3nexus/locks/heavy_quality_slot_<1..K>.lock`, `K=2` default, `0.25s` heartbeat-preserving poll) and `.vscode/settings.json` `window.title` isolation. | Zero external dependencies, kernel-guaranteed lock release on `SIGKILL`, preserves live `quality_active.json` heartbeats while queued, and works identically in autonomous and interactive modes. | Slot acquisition under heavy contention (>2 waiters) is near-FIFO (`250ms` polling jitter), which is negligible for multi-minute test suites. | **Selected** |
+| **Approach B** | Ad-hoc `git diff` checks without receipt metadata + atomic `mkdir` lock directories. | Simple implementation. | `mkdir` locks leak stale directories on `SIGKILL`/power loss and require fragile PID-reuse heuristics. | Rejected |
+| **Approach C** | Persistent local Unix domain socket coordinator daemon scheduling jobs by live `os.getloadavg()`. | Exact FIFO ordering and dynamic load-average throttling. | Introduces daemon lifecycle management, startup races, and socket cleanup complexity disproportionate to workstation needs. | Rejected |
+
+## 4 Component Design
+
+```mermaid
+flowchart TD
+    subgraph FastPath["Unit 1: Code-Tree Equivalence Fast-Path"]
+        R1["verify_polyglot_registry.py\nwrites gate4_receipt.json\n(repository_sha + verified_code_sha + code_tree_sha)"] --> CMR["Cross-Model Review\ncommits .devtool/epic/<slug>/review_results.md"]
+        CMR --> REBIND["rebind-receipt / lifecycle_runner.py\nverifies code_tree_sha unchanged + clean tree\n+ run_external_review.py check + audit_epic.py"]
+        REBIND -->|"Unchanged (<2s)"| G5["Re-bind receipt to HEAD\nand advance to Stage 4 noop Finish"]
+        REBIND -->|"Code/test changed"| FULL["Dispatch fresh gate4-verifier\nfor full Gate 4"]
+    end
+
+    subgraph Semaphore["Unit 2: Host Heavy-Capability Semaphore (K=2)"]
+        CAP["Provider Capability Runner\n(verify_polyglot_registry.py & validate_web_quality.py)"] --> KIND{"Heavy capability?\n(coverage, diff_coverage, test,\ntest_unit, test_e2e, acceptance, wasm, ffi)"}
+        KIND -->|"No (Static Check)"| IMM["Execute immediately (0s wait)"]
+        KIND -->|"Yes"| LOCK["Acquire fcntl.flock on\n~/.d3nexus/locks/heavy_quality_slot_1..K.lock\n(0.25s poll + live heartbeat + SIGINT/SIGTERM)"]
+        LOCK --> RUN["Execute heavy subprocess &\nrelease flock in finally"]
+    end
+```
+
+### 4.1 Unit 1 — Receipt-Backed Code-Tree Equivalence Fast-Path (`#0021`, `#2028`)
+
+- **Receipt Schema Extension (`skills/quality_check/resources/scripts/verify_polyglot_registry.py`)**:
+  - Add deterministic helper `compute_code_tree_fingerprint(repo_root: Path, ref: str = "HEAD") -> str` that hashes the git tree state of all tracked paths outside `.devtool/` and `docs/` (`git ls-tree -r <ref>` filtered to exclude `.devtool/` and `docs/` prefixes, SHA-256).
+  - When `verify_polyglot_registry.py` writes `build/quality/gate4_receipt.json` on `PASS` (`epic`/`release`), include:
+    - `"repository_sha"`: `<HEAD>`
+    - `"verified_code_sha"`: `<HEAD>`
+    - `"code_tree_sha"`: `<64-hex SHA-256>`
+  - Add CLI sub-mode / flag `--rebind-if-code-unchanged` on `verify_polyglot_registry.py` (and callable Python helper `rebind_gate4_receipt_if_code_unchanged(repo_root, profile, base_ref)`):
+    1. Verifies `build/quality/gate4_receipt.json` exists, has `status == "PASS"`, matches `profile` and `base_ref`, and has a valid `verified_code_sha` ancestor of `HEAD`.
+    2. Verifies tracked working tree is clean (`git status --porcelain -uno` empty) and `git diff --name-only <verified_code_sha>..HEAD` contains exclusively `.devtool/` or `docs/` paths, AND `compute_code_tree_fingerprint(repo_root, "HEAD") == receipt["code_tree_sha"]`.
+    3. Atomically updates `gate4_receipt.json` with `"repository_sha": <HEAD>`, `"rebound_from_sha": receipt["repository_sha"]`, preserving `"verified_code_sha"` and `"code_tree_sha"`; exits `0` on fast-path re-bind, or exits `1` (`REBIND_INELIGIBLE: <reason>`) without mutating the receipt when full Gate 4 is required.
+- **Orchestrator & Runner Integration (`lifecycle_runner.py` & Lifecycle Docs)**:
+  - In `skills/dev-lifecycle/resources/scripts/lifecycle_runner.py` (`step_cross_model_review`), when `action == "AUTO_PASS_CLEAN"` (or after `AUTO_PASS_FINAL_MINOR_SWEEP` if zero non-`.devtool/`/`docs/` files changed since `verified_code_sha`): run `run_external_review.py check` + `audit_epic.py` + `rebind_gate4_receipt_if_code_unchanged(...)`; when all three pass, record `--gate 4` for `HEAD` and transition directly to `StageName.AWAITING_FINISH` without calling `self.run_gate4()`. Fall back to full `self.run_gate4()` whenever any code/test/config file changed or no valid receipt exists.
+  - Synchronize [dev-implementation/SKILL.md](../../../skills/dev-implementation/SKILL.md), [cross-model-review/SKILL.md](../../../skills/cross-model-review/SKILL.md) (removing contradictory line 90), [finishing-a-development-branch/SKILL.md](../../../skills/finishing-a-development-branch/SKILL.md) (aligning Step 1 line 50 with Step 5 `verify-tier == noop` line 198), and [dev-lifecycle/SKILL.md](../../../skills/dev-lifecycle/SKILL.md) (line 26).
+
+### 4.2 Unit 2 — Host Heavy-Capability Semaphore (`K=2`) and Parallel Wave Estimator (`#0026`)
+
+- **Shared Host Semaphore Module (`skills/quality_check/resources/scripts/_host_heavy_semaphore.py`)**:
+  - Default heavy capability set: `{"coverage", "diff_coverage", "test", "test_unit", "test_e2e", "acceptance", "wasm", "ffi"}` (overridable per provider manifest via optional `"heavy_capabilities": ["..."]` validated in `_provider_manifest_common.py` and the 6 `*-quality.schema.json` files).
+  - Slot count resolution (`resolve_heavy_slot_count`):
+    1. `D3NEXUS_HEAVY_QUALITY_SLOTS` environment variable (integer; `<= 0` disables locking for isolated unit tests or explicit opt-out).
+    2. Optional `"host_heavy_concurrency"` integer (`>= 0`) in `.agents/quality/check_quality.json` (validated in `validate_quality_contract.py`).
+    3. Default **`2`** (`K = 2`).
+  - Lock directory resolution: `D3NEXUS_LOCK_DIR` env override -> `Path(os.environ.get("REAL_HOME") or Path.home()) / ".d3nexus" / "locks"` (so multi-profile `antigravity_homes/*` sessions on the same workstation share one physical host lock directory!).
+  - Context manager `acquire_heavy_capability_slot(...)`:
+    - Iterates `heavy_quality_slot_1.lock` .. `heavy_quality_slot_K.lock` attempting `fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)`.
+    - While all `K` slots are busy, sleeps in `0.25s` slices, checks `is_aborted()` on every slice (raising/returning cleanly on `SIGINT`/`SIGTERM`), and invokes `on_wait_tick()` at `heartbeat_interval` cadence so `quality_active.json` records live progress (`waiting_for_host_slot: True`) and never expires its lease TTL while queued!
+    - Writes diagnostic metadata (`pid`, `repo_root`, `provider_id`, `capability`, `acquired_at`) into the held slot file and releases `LOCK_UN` + closes the descriptor in `finally`.
+    - Wired into both `verify_polyglot_registry.py` (`_run_capability_subprocess`) and `validate_web_quality.py` (`run_capabilities`).
+- **Parallel Wave `max()` Estimator (`scripts/estimate_heartbeat.py`)**:
+  - Add `--parallel-slots <int>` CLI/API parameter (default `2` when `epic_dir` or `wave` is supplied, `1` when only flat `--tasks-count` is passed unless `--parallel-slots` is explicit).
+  - When computing duration across pending tasks in a wave (or layered waves of an epic), partition each wave's pending tasks into batches of size `parallel_slots`, taking `max(task_cost)` per concurrent slot batch (`task_cost = PER_TASK_SEC + PER_FILE_SEC * len(task.allowed_files)`) instead of summing every parallel task sequentially, while preserving backward compatibility for flat `--tasks-count` callers.
+
+### 4.3 Unit 3 — Worker-Slot and External-Review `.vscode/settings.json` Guard (`#2035`)
+
+- **Slot Worktree Exemption (`scripts/resume_context.py`)**:
+  - Add `_is_pool_slot_worktree(path: Path) -> bool` detecting `-slot-<N>` worktree directory names or `.git/worktrees/*-slot-*` gitdir paths.
+  - Return early at the top of `sync_window_title()` when `root` is a pool slot worktree so tracked `.vscode/settings.json` inside worker slots is never mutated.
+- **Benign `window.title` Diff Filter (`skills/dev-implementation/resources/scripts/run_external_review.py`)**:
+  - Snapshot `.vscode/settings.json` content (when present) alongside `before = status_lines(root)` prior to launching the external review CLI.
+  - In `tree_changes(root, before, sha, before_vscode_settings=...)`, if `.vscode/settings.json` is reported changed in `status_lines(root)` (and `HEAD` did not change), parse the before/after JSON objects: if both parse cleanly as JSON objects and are byte-for-byte / key-for-key identical after removing `"window.title"`, restore `before_vscode_settings` (or ignore `.vscode/settings.json` in `changed`) so the clean review round is preserved rather than discarded. Any change to any other key in `.vscode/settings.json`, invalid JSON, deletion, or any other modified file still triggers `discarded: tree modified (...)` immediately.
+
+## 5 Data Flow and Error Handling
+
+- **Read-Only Sandbox Fallback**: If creating or opening `~/.d3nexus/locks/heavy_quality_slot_<i>.lock` raises `PermissionError` or `OSError` (for example inside a strict read-only container), `acquire_heavy_capability_slot` logs a one-line warning to `stderr` and yields `slot_index=None` (unlocked fallback) rather than crashing or blocking Gate 4.
+- **Fail-Closed Fast-Path**: Any git error, missing/corrupt `gate4_receipt.json`, `base_ref` mismatch, uncommitted tracked edit, or single changed byte outside `.devtool/` and `docs/` causes `--rebind-if-code-unchanged` to return non-zero (`REBIND_INELIGIBLE`) without modifying `gate4_receipt.json`, forcing a full `gate4-verifier` execution.
+- **Lease TTL Extension Under Contention**: While waiting for a host heavy slot, `coordinator.emit_heartbeat()` refreshes `updated_at` and `expires_at` in `quality_active.json`, preventing false `STALE` alerts on the Check-Tasks Dashboard when 3 repos queue behind `K=2` slots.
+
+## 6 Testing Strategy and Acceptance Criteria
+
+1. **Tier A Unit Suites**:
+   - `compute_code_tree_fingerprint` and `rebind_gate4_receipt_if_code_unchanged`: unchanged `.devtool/`/`docs/` commits succeed in `< 1s`; any `src/`, `tests/`, `pyproject.toml`, or dirty tracked edit fails closed; missing/mismatched receipt fails closed.
+   - `_host_heavy_semaphore.py`: `K=2` bounds 4 concurrent worker processes to `max_concurrent <= 2` (verified via high-water-mark shared counter); static capabilities bypass lock (`0ms` wait while all `K` slots are held by dummy sleepers); `SIGINT`/`abort` exits within `< 0.5s` while waiting; `REAL_HOME` shares locks across `antigravity_homes/<profile>` `HOME` overrides; read-only lock dir degrades gracefully with warning.
+   - `estimate_heartbeat.py`: 2-task parallel wave with disjoint 4-file tasks estimates `max(task1, task2)` rather than `task1 + task2`, while 3-task wave on 2 slots estimates `batch1_max + batch2_max`.
+   - `resume_context.py` & `run_external_review.py`: `sync_window_title` leaves `-slot-1/.vscode/settings.json` untouched; `run_external_review.py` ignores `"window.title"`-only mutations in `.vscode/settings.json` while still discarding mutations to `"editor.tabSize"` or `src/app.py`.
+2. **Tier B Static & Schema Gates**:
+   - `ruff check`, `ruff format --check`, `mypy --strict`, `validate_quality_contract.py`, and all 6 `validate_<stack>_quality.py` suites pass.
+3. **Tier C1 Subcutaneous Integration & End-to-End Acceptance**:
+   - Full `lifecycle_runner.py` `step_cross_model_review` `AUTO_PASS_CLEAN` fast-path test proving `run_gate4()` is invoked `0` additional times when `review_results.md` is the sole commit after a passing Gate 4 receipt, and invoked `1` time when `review-fixer` modifies source/test files.
+   - Registered in `scripts/verify.sh` Section 28 and passing `bash scripts/verify.sh --full`.
+
+## 7 Dependencies Risks and Scope Boundaries
+
+- **Depends on epic**: None (`shift_left_quality_resolver` and `polyglot_lifecycle_and_quality_architecture` are already merged into `main` at `v1.36.0`).
+- **Out of Scope**:
+  - Distributed cross-machine build queues or persistent background daemons.
+  - Skipping Gate 4 when `pyproject.toml`, `package.json`, `.agents/quality/*.json`, `skills/`, `scripts/`, `rules/`, or any non-`.devtool/`/`docs/` path changes.
