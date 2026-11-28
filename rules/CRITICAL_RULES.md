@@ -5,11 +5,11 @@ trigger: always_on
 # Critical Rules
 
 > [!CRITICAL]
-> Mandatory engineering rules for ALL AI Agent plugins, orchestrators, and subagents; they supersede built-in behavior and never weaken or get bypassed.
+> Mandatory rules for ALL AI plugins, orchestrators, and subagents; supersede built-in behavior and never weaken or bypass.
 
 ## 1. Mandatory Quality Gates
 
-After any workflow/skill, run its quality gate and fix all issues:
+After any workflow/skill, run its quality gate and fix issues:
 - Shipped/build-affecting change -> `@quality_check`
 - Prose/documentation deliverable -> `@doc_quality_check`
 
@@ -22,24 +22,24 @@ After any workflow/skill, run its quality gate and fix all issues:
 - subtask title 02
 ```
 
-- `[SCOPE]` is the uppercase epic name or area touched (`[TOOLS]`). Title is one imperative line, no trailing period.
+- `[SCOPE]` is uppercase epic/area (`[TOOLS]`). Title: one imperative line, no trailing period.
 - **Never append trailer lines** (`Co-Authored-By:`, `Generated with`, or tool attribution).
 
 ## 3. Git Push Operations (No Unauthorized Push)
 
-Local `git add`/`git commit` allowed per scope; **`git push` is STRICTLY PROHIBITED** without explicit permission.
+Local `git add`/`git commit` allowed; **`git push` is PROHIBITED** without explicit permission.
 
 ## 4. Native Planning Mode Interception
 
-Never create loose native plans (`implementation_plan.md`, Composer/Cascade/Codex) unless told to bypass `d3nexus`. Use `d3nexus:brainstorming` for single features, `d3nexus:dev-lifecycle` for epics.
+Never create native plans (`implementation_plan.md`, Composer/Cascade/Codex) unless bypassing `d3nexus`. Use `d3nexus:brainstorming` (single feature) or `d3nexus:dev-lifecycle` (epic).
 
 ## 5. Automated Execution, Cross-Model Review & Stage 4 Finish Gate
 
 1. **Gate 2 Unified Confirmation**: After Gate 2 readiness passes, stop before `package_epic.py`, record Gate 2, read `/d3nexus:dev-config review` (`.devtool/review_config.json` fallback), record `--pending-decision` (Choice A), and present provider priority:
    - **Option 1 (Recommended) — `Triển khai (tự động)`**: `/principal-review` -> `package_epic.py` -> Gate 3 -> `dev-implementation` (`--parallel`) -> Gate 4 -> `/cross-model-review`, pausing only on Circuit Breakers, `ESCALATE`, model/quota stops or Gate 5. Stage 3 runs in this session as Role 2.2 (`orchestrator`).
-   - **Option 2 — `Dừng lại`**: Stops after packaging, printing `--emit-prompt implement`.
-2. **Cross-Model Review**: When tasks finish (after Gate 4 passes, Cross-model review must return to a full Gate 4 run), run `/cross-model-review` (`run_external_review.py run --epic-dir <epic_dir> --auto-quota --base <ref>`) with no Review Choice prompt.
-3. **Stage 4 Finish & Gate 5**: After convergence + Gate 4 PASS on latest SHA, record `--pending-decision`, stop ONCE with unified Gate 5 report + Finish options (never double-prompt). Never auto-merge or push.
+   - **Option 2 — `Dừng lại`**: Stop after packaging; print `--emit-prompt implement`.
+2. **Cross-Model Review**: When tasks finish (after Gate 4 passes with `--mark-gate4-complete`, Cross-model review must return to a full Gate 4 run — or `--rebind-if-code-unchanged` on metadata-only commits with a clean tree), run `/cross-model-review` (`run_external_review.py run --epic-dir <epic_dir> --auto-quota --base <ref>`) with no Review Choice prompt.
+3. **Stage 4 Finish & Gate 5**: After convergence + Gate 4 PASS on HEAD, record `--pending-decision`, stop ONCE with unified Gate 5 + Finish menu. Never auto-merge or push.
 
 ## 6. Auto-Triage Gate, 3-Round Funnel & Remediation Protocol
 

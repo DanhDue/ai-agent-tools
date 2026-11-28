@@ -1,13 +1,13 @@
 ---
 id: "task_04_lifecycle_skill_sync_verify_registry_and_acceptance"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "gate4_fast_path_and_host_semaphore"
 dueDate: null
 created: "2026-11-28T14:26:30+07:00"
-modified: "2026-11-28T14:26:30+07:00"
-completedAt: null
+modified: "2026-11-28T09:27:04Z"
+completedAt: "2026-11-28T09:27:04Z"
 labels: ["documentation", "governance", "acceptance", "quality"]
 order: "a04"
 review_tier: "full"
@@ -116,10 +116,10 @@ Then 0 personal-path matches are found and 100% of lifecycle and governance docu
 
 ## Definition of Done
 
-- [ ] `quality_check/SKILL.md`, `dev-implementation/SKILL.md`, `cross-model-review/SKILL.md`, `finishing-a-development-branch/SKILL.md`, and `dev-lifecycle/SKILL.md` synchronize fast-path, semaphore, and `noop` receipt-reuse rules while passing `check_document.py`, word limits, and `test_lifecycle_document_contract.py` (V2, V3, V4)
-- [ ] `tests/test_check_tasks_server.py` is formatted cleanly with `ruff format` so workspace `ruff format --check` passes with 0 diffs (V3, V4)
-- [ ] `scripts/verify.sh` registers all 4 `tests/test_gfhs_*.py` suites under Section 28 and `bash scripts/verify.sh --quiet` exits `0` (V4)
-- [ ] All 2 assigned scenarios (`GFHS-HP-05`, `GFHS-AR-03`) and the full 20-scenario epic suite pass with JUnit XML written to `build/test-results/gate4-fast-path-and-host-semaphore.xml` (V2, V5)
+- [x] `quality_check/SKILL.md`, `dev-implementation/SKILL.md`, `cross-model-review/SKILL.md`, `finishing-a-development-branch/SKILL.md`, and `dev-lifecycle/SKILL.md` synchronize fast-path, semaphore, and `noop` receipt-reuse rules while passing `check_document.py`, word limits, and `test_lifecycle_document_contract.py` (V2, V3, V4) — exit 0, 3 passed (V2), 78 pytest + 22 unittest passed (V3), 9 docs 0 findings, caps clean
+- [x] `tests/test_check_tasks_server.py` is formatted cleanly with `ruff format` so workspace `ruff format --check` passes with 0 diffs (V3, V4) — exit 0, 107 files formatted, ruff check and mypy clean
+- [x] `scripts/verify.sh` registers all 4 `tests/test_gfhs_*.py` suites under Section 28 and `bash scripts/verify.sh --quiet` exits `0` (V4) — exit 0, 118 test suites passed
+- [x] All 2 assigned scenarios (`GFHS-HP-05`, `GFHS-AR-03`) and the full 20-scenario epic suite pass with JUnit XML written to `build/test-results/gate4-fast-path-and-host-semaphore.xml` (V2, V5) — exit 0, 32 passed, 20/20 BDD scenarios PASS
 
 ## Dependencies & Blockers
 

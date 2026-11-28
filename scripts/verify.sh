@@ -500,6 +500,12 @@ SUITES = [
     ("27", "pytest", "tests/test_slqr_quality_plan_resolver.py", 15, False),
     ("27", "pytest", "tests/test_slqr_task_and_plan_contracts.py", 20, False),
     ("27", "pytest", "tests/test_slqr_end_to_end_acceptance.py", 25, True),
+
+    # 28. Gate 4 Fast-Path & Host Heavy-Capability Semaphore suites
+    ("28", "pytest", "tests/test_gfhs_semaphore_and_estimator.py", 20, False),
+    ("28", "pytest", "tests/test_gfhs_vscode_settings_guard.py", 15, False),
+    ("28", "pytest", "tests/test_gfhs_fast_path_and_runner.py", 25, False),
+    ("28", "pytest", "tests/test_gfhs_end_to_end_acceptance.py", 20, True),
 ]
 
 active_suites = [

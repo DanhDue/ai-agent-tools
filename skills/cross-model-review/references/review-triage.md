@@ -24,7 +24,7 @@ Every cross-model review round (Claude CLI, Codex CLI, Kiro CLI, Antigravity CLI
    • Thinking Level: <Light | Low | Medium | High | Extra High | None>
    • Verdict: <VERDICT> (<count> <Severity> findings)
    ```
-   - **`AUTO_PASS_CLEAN` (`0 findings`)** / **`AUTO_PASS_FINAL_MINOR_SWEEP` (`0 Critical`, `0 Important`)**: Sweep valid `Minor` items once, pass full Gate 4, and finish the stage without another CLI round.
+   - **`AUTO_PASS_CLEAN` (`0 findings`)** / **`AUTO_PASS_FINAL_MINOR_SWEEP` (`0 Critical`, `0 Important`)**: Sweep valid `Minor` items once; if only allowed review/ledger/docs metadata changed since `verified_code_sha` on a certified `gate4_complete=true` receipt with a clean tree, verify `run_external_review.py check` + `audit_epic.py` and re-bind via `verify_polyglot_registry.py --rebind-if-code-unchanged` (`< 2s`), otherwise pass full Gate 4 (`--mark-gate4-complete`), and finish the stage without another CLI round.
    - **`AUTO_FIX_ELIGIBLE` (Rounds 1–2 with `Critical`/`Important`, no contract conflict/Fix Loop)**: In AUTO MODE (Gate 2 `Triển khai (tự động)` or `lifecycle_runner.py`), route by risk without pausing for confirmation (low risk -> `review-fixer` `fast-track`; high risk -> `fix-planner` -> `PLANNED` -> `apply-plan`), record `fixed in <sha>`, run **scoped tests only**, and advance to Round `N+1` (max 3 rounds); halt ONLY on `ESCALATE` or a Circuit Breaker. Only in standalone/ad-hoc interactive mode (outside AUTO MODE) wait for developer decision.
    - **`CIRCUIT_BREAKER_HALT (SHARED_CONTRACT_CONFLICT)`**: Immediate stop if any `Critical`/`Important` finding conflicts with `shared-contracts/` (never auto-fix or revert approved HLD).
    - **`CIRCUIT_BREAKER_HALT (FIX_LOOP)`**: Immediate stop if a file marked `fixed in <sha>` in Round $N-1$ receives a `Critical`/`Important` finding in Round $N$.
@@ -47,4 +47,4 @@ Every cross-model review round (Claude CLI, Codex CLI, Kiro CLI, Antigravity CLI
 
 - Commit each fix as `[<EPIC_NAME>] Fix <what>`.
 - Record Decision cells in `review_results.md` verbatim (`fixed in <sha>`, developer-supplied `dismissed: <reason>`, or `deferred: out-of-scope epic doc (§4.4)` strictly for `Minor` code-review findings on immutable `.devtool/epic/` files) and commit `[<EPIC_NAME>] Record review decisions for round <n>`.
-- Validate intermediate rounds with **scoped tests only**; run Phase 4 / Gate 4 in full only at final convergence, then present Stage 4 Finish Decision.
+- Validate intermediate rounds with **scoped tests only**; at final convergence, authorize `verify_polyglot_registry.py --rebind-if-code-unchanged` (`< 2s`) when only allowed review/ledger/docs metadata changed since `verified_code_sha` on a `gate4_complete=true` receipt with clean `git status --porcelain -uall`, otherwise run Phase 4 / Gate 4 in full (with `--mark-gate4-complete`), then present Stage 4 Finish Decision.
