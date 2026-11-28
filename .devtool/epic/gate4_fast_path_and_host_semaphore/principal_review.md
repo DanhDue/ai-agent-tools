@@ -1,0 +1,30 @@
+# Principal Review: gate4_fast_path_and_host_semaphore
+
+## Round 1
+
+- **Date**: 2026-11-28T07:40:09Z
+- **SHA**: 93c88d3bd4fce5a96952b22a2e87ab8988a45241
+- **Base**: v1.36.0
+- **CLI**: codex
+- **Model**: gpt-6.1-sol
+- **Thinking**: high
+- **Status**: discarded: tree modified (skills/check-quota/resources/dashboard/quota_dashboard.html)
+- **Verdict**: CHANGES REQUIRED
+- **Kind**: principal
+- **Raw log**: `build/reviews/gate4_fast_path_and_host_semaphore_principal_round1_93c88d3.raw.log`
+
+| # | Severity | Location | Problem | Decision |
+|---|----------|----------|---------|----------|
+| 1 | Critical | .devtool/epic/gate4_fast_path_and_host_semaphore/task_03_code_tree_fast_path_and_polyglot_semaphore_wiring.md:121 | Decisions Already Made: isolation applies only under `VERIFY_SH_ACTIVE`. Normal quality execution launches pytest (`.agents/quality/python-quality.json:7`), whose tests execute nested heavy providers (`tests/test_web_quality_provider.py:67–79`). With K=1, the outer test capability holds the sole slot while its nested provider waits indefinitely; two outer runs can exhaust default K=2 similarly. Proposed: authorize an isolated lock-directory fixture covering existing provider tests under every pytest entry point, and add nested-execution regression coverage. |  |
+| 2 | Important | .devtool/epic/gate4_fast_path_and_host_semaphore/task_01_host_heavy_semaphore_schemas_and_wave_estimator.md:143 | Decisions Already Made: unlocked fallback on any locking `OSError` includes normal contention (`BlockingIOError`); the specified abort exception also inherits `OSError`. Read-only probes confirmed both classifications. This conflicts with bounded waiting and cancellation. Proposed: handle contention by trying remaining slots/polling, propagate cancellation, and restrict unlocked fallback to explicitly identified lock-infrastructure failures. |  |
+| 3 | Important | .devtool/epic/gate4_fast_path_and_host_semaphore/task_02_slot_window_title_and_review_vscode_restore.md:46 | Impact Analysis & Blast Radius: `cmd_principal`, `cmd_diff`, and `run_round` do not exist. Actual capture sites include `run_principal_doc:1505`, `run_principal:1862`, `run_adhoc_code:1896`, `run:2102`, and `run_local:2165` in `skills/dev-implementation/resources/scripts/run_external_review.py`; the main epic review path is omitted. Snapshot contracts also alternate between bytes, two-element tuples, and three-element tuples at lines 46/97/98. Proposed: name all five actual sites and standardize one snapshot representation and sentinel contract across spec, HLD, and task. |  |
+| 4 | Important | .devtool/epic/gate4_fast_path_and_host_semaphore/task_02_slot_window_title_and_review_vscode_restore.md:98 | Decisions Already Made: restoration requires the settings filename to appear in porcelain changes, but `status_lines()` uses default directory-collapsing porcelain (`skills/dev-implementation/resources/scripts/run_external_review.py:675–682`). A new settings file can appear only as `?? .vscode/`; the read-only probe bypassed the proposed guard, contradicting GFHS-EC-03. Proposed: detect settings changes directly from the captured snapshot, or obtain individual untracked paths, while preserving unrelated files in that directory. |  |
+| 5 | Important | .devtool/epic/gate4_fast_path_and_host_semaphore/gate4_fast_path_and_host_semaphore.md:130 | Module Contracts and CLI Interfaces: ordinary Python dictionary equality accepts non-title JSON type changes. The probe classified `{"editor.tabSize":1}` and `{"editor.tabSize":true}` as equal, authorizing restoration that overwrites a real settings edit. Proposed: require recursive type-sensitive equality outside `window.title`, reject nonstandard JSON constants, and add adversarial preservation tests. |  |
+| 6 | Important | .devtool/epic/gate4_fast_path_and_host_semaphore/gate4_fast_path_and_host_semaphore.md:138 | Module Contracts and CLI Interfaces: `git status --porcelain -uno` ignores untracked executable inputs. An untracked failing `tests/test_*.py` leaves both the tracked-tree fingerprint and eligibility check unchanged, although the configured pytest command collects it (`.agents/quality/python-quality.json:7`). Existing Gate 4 requires full porcelain cleanliness (`skills/dev-lifecycle/resources/scripts/lifecycle_runner.py:3092–3099`). Proposed: reject nonignored untracked inputs outside explicitly permitted metadata directories and add an untracked-test rejection scenario. |  |
+| 7 | Important | .devtool/epic/gate4_fast_path_and_host_semaphore/task_04_lifecycle_skill_sync_verify_registry_and_acceptance.md:26 | Files / Impact Analysis & Blast Radius: synchronization omits governing documents that still mandate full verification: `rules/CRITICAL_RULES.md:41`, `skills/dev-lifecycle/references/governance-checklists.md:28`, and `skills/dev-lifecycle/references/orchestration-roles.md:96`. These retain unconditional reruns or require a fresh verifier and current-SHA quality report, conflicting with the proposed receipt-only transition. Proposed: add these paths and affected review-triage references to Allowed files, explicitly define the eligible receipt-rebind exception, and verify consistent evidence requirements across interactive and autonomous flows. |  |
+
+Raw output:
+
+```text
+Verdict: CHANGES REQUIRED
+```
