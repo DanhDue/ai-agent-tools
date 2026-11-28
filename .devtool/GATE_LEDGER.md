@@ -80,3 +80,8 @@
 | 2026-11-28T03:14:57.660296+00:00 | shift_left_quality_resolver | 2 | 52aaaa3 | 5-task 4-wave HLD and Kanban breakdown ready |  | developer |
 | 2026-11-28T04:02:57.604800+00:00 | shift_left_quality_resolver | 2 | 64ed5c6 | Passed Principal Review round 3 and packaged |  | developer |
 | 2026-11-28T04:04:25.890684+00:00 | shift_left_quality_resolver | 3 | 64ed5c6 | Wave 1 (task_01 \|\| task_02) -> Wave 2 (task_03) -> Wave 3 (task_04) -> Wave 4 (task_05) |  | developer |
+| 2026-11-28T05:37:52.091511+00:00 | shift_left_quality_resolver | 4 | 81464d4 | Gate 4 Local PASS (ce86d18) |  | developer |
+| 2026-11-28T06:26:28.240294+00:00 | shift_left_quality_resolver | 4 | 81464d4 | Final Post-Convergence Gate 4 PASS (f6016d7) |  | developer |
+| 2026-11-28T06:32:19.993637+00:00 | shift_left_quality_resolver | 5 | 81464d4 | Gate 5 Approved — Option 1 Merge locally into main |  | developer |
+| 2026-11-28T07:25:37.362784+00:00 | gate4_fast_path_and_host_semaphore | 1 | c655a48 | Spec approved with mandatory before_vscode_settings restoration ([SE-01]) |  | developer |
+| 2026-11-28T07:32:11.249355+00:00 | gate4_fast_path_and_host_semaphore | 2 | b587842 | 4 Kanban tasks across 3 waves verified ready (0 FAIL, 0 WARN) |  | developer |
