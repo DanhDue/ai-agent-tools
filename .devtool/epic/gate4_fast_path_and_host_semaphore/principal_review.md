@@ -28,3 +28,31 @@ Raw output:
 ```text
 Verdict: CHANGES REQUIRED
 ```
+
+## Round 2
+
+- **Date**: 2026-11-28T07:54:48Z
+- **SHA**: 06e46796d59dcae7c4fc98e939d96ec9010ba695
+- **Base**: v1.36.0
+- **CLI**: codex
+- **Model**: gpt-6.1-sol
+- **Thinking**: high
+- **Status**: completed
+- **Verdict**: CHANGES REQUIRED
+- **Kind**: principal
+- **Raw log**: `build/reviews/gate4_fast_path_and_host_semaphore_principal_round2_06e4679.raw.log`
+
+| # | Severity | Location | Problem | Decision |
+|---|----------|----------|---------|----------|
+| 1 | Critical | .devtool/epic/gate4_fast_path_and_host_semaphore/task_03_code_tree_fast_path_and_polyglot_semaphore_wiring.md:125, Decisions Already Made | A provider-quality receipt is treated as proof of complete Gate 4 acceptance. `verify_polyglot_registry.py:1583` writes it independently of the integration, BDD, and verifier-report checks required by `lifecycle_runner.py:3013–3032,3111–3135`. An in-memory probe confirmed provider aggregation alone creates the receipt. Proposed: require a separate, SHA-bound complete-Gate-4 acceptance record before rebinding; test that provider PASS followed by integration failure remains ineligible. |  |
+| 2 | Important | .devtool/epic/gate4_fast_path_and_host_semaphore/gate4_fast_path_and_host_semaphore.md:147, Module Contracts and CLI Interfaces §4 | Excluding all `.devtool/` content permits rebinding after BDD or execution-contract amendments. `audit_epic.py:328–330` reports grader amendments without making them failures; a read-only probe confirmed this. Proposed: separately fingerprint scenario and grading inputs, rerun affected Gate 4 checks when they change, and preserve fast rebinding for archival review records. |  |
+| 3 | Important | .devtool/epic/gate4_fast_path_and_host_semaphore/task_01_host_heavy_semaphore_schemas_and_wave_estimator.md:143, Decisions Already Made | Reentrancy is disabled whenever `D3NEXUS_LOCK_DIR` exists, contradicting GFHS-AR-02’s shared-directory nested execution. Probing the specified resolver with the inherited held marker, explicit lock directory, and K=1 returned K=1: the child waits indefinitely for its parent’s slot. Proposed: propagate the held lock-directory identity and bypass reacquisition when it matches the child’s effective directory; test this exact environment. |  |
+| 4 | Important | .devtool/epic/gate4_fast_path_and_host_semaphore/gate4_fast_path_and_host_semaphore.md:113, Module Contracts and CLI Interfaces §1 | The default heavy set excludes this repository’s expensive `architecture` capability. `.agents/quality/python-quality.json:8` launches `scripts/verify.sh`, whose suite executor uses CPU-count concurrency at `scripts/verify.sh:528–532`; classification probing confirmed it bypasses the semaphore. Proposed: configure this manifest’s `heavy_capabilities` to include `test` and `architecture`, add the manifest to task ownership, and test that concurrent architecture runs acquire slots. |  |
+| 5 | Important | .devtool/epic/gate4_fast_path_and_host_semaphore/gate4_fast_path_and_host_semaphore.md:147, Module Contracts and CLI Interfaces §4 | Comparing only the `base_ref` string misses changes to its resolved commit. `check_diff_coverage.py:799–827` resolves that ref and derives the coverage comparison target dynamically; probing confirmed identical ref names can select different targets. Proposed: bind the receipt to the resolved base commit and effective comparison target, rejecting rebinding when either changes. |  |
+| 6 | Important | .devtool/epic/gate4_fast_path_and_host_semaphore/task_02_slot_window_title_and_review_vscode_restore.md:98–102, Decisions Already Made | Type-exact comparison still loses numeric changes through default floating-point JSON parsing. Probes showed `9007199254740992.0` and `9007199254740993.0` compare equal, as do `1e400` and `2e400`; restoration would overwrite a non-title edit. Proposed: parse fractional numbers losslessly, reject nonfinite values, and add both cases to GFHS-ST-01. |  |
+
+Raw output:
+
+```text
+Verdict: CHANGES REQUIRED
+```
