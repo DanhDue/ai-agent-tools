@@ -85,3 +85,5 @@
 | 2026-11-28T06:32:19.993637+00:00 | shift_left_quality_resolver | 5 | 81464d4 | Gate 5 Approved — Option 1 Merge locally into main |  | developer |
 | 2026-11-28T07:25:37.362784+00:00 | gate4_fast_path_and_host_semaphore | 1 | c655a48 | Spec approved with mandatory before_vscode_settings restoration ([SE-01]) |  | developer |
 | 2026-11-28T07:32:11.249355+00:00 | gate4_fast_path_and_host_semaphore | 2 | b587842 | 4 Kanban tasks across 3 waves verified ready (0 FAIL, 0 WARN) |  | developer |
+| 2026-11-28T08:15:32.047833+00:00 | gate4_fast_path_and_host_semaphore | 2 | 4659212 | Passed Principal Review round 3 and packaged |  | developer |
+| 2026-11-28T08:16:32.315726+00:00 | gate4_fast_path_and_host_semaphore | 3 | 4659212 | Wave 1 (task_01, task_02) -> Wave 2 (task_03) -> Wave 3 (task_04) |  | developer |
