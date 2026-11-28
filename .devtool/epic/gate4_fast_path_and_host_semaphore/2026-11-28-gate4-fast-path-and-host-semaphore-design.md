@@ -3,7 +3,7 @@
 - **Date**: 2026-11-28
 - **Topic / Epic Slug**: `gate4_fast_path_and_host_semaphore`
 - **PIC**: `tess`
-- **Status**: Draft (Awaiting Gate 1 Review)
+- **Status**: Approved (Gate 1)
 - **Target Runtime**: Python 3.11+ standard library across `d3nexus` (`ai-agent-tools`)
 
 ## Table of Contents
@@ -29,14 +29,14 @@ Across multi-repository polyglot execution (`D3Nexus`, `lyrics-sync`, `nexus`, `
    - Meanwhile, [estimate_heartbeat.py](../../../scripts/estimate_heartbeat.py) computes wave workload duration by summing `PER_TASK_SEC * resolved_tasks` linearly rather than accounting for concurrent 2-slot worker pool execution via `max()` per slot batch.
 3. **Ephemeral `.vscode/settings.json` Fingerprint and Review Discard Friction (`#2035`)**:
    - Calling [resume_context.py](../../../scripts/resume_context.py) inside an ephemeral `-slot-<N>` pool worktree mutates tracked `.vscode/settings.json` (`window.title`), invalidating `check_task_contract.py` verification fingerprints prior to `finalize-slot`.
-   - During `run_external_review.py`, a concurrent session hook updating only `"window.title"` inside `.vscode/settings.json` causes [run_external_review.py](../../../skills/dev-implementation/resources/scripts/run_external_review.py) to discard a clean `PASS` review round as `discarded: tree modified (.vscode/settings.json)`.
+   - During `run_external_review.py`, a concurrent session hook updating only `"window.title"` inside `.vscode/settings.json` causes [run_external_review.py](../../../skills/dev-implementation/resources/scripts/run_external_review.py) to discard a clean `PASS` review round as `discarded: tree modified (.vscode/settings.json)` — and if `.vscode/settings.json` were left dirty on disk, Unit 1's clean tracked working-tree gate (`git status --porcelain -uno` empty) would fail closed immediately afterward.
 
 ### Goals
 
 - Eliminate redundant full Gate 4 executions (`240s` -> `< 2s`) after `AUTO_PASS_CLEAN` Cross-Model Review commits and during `verify-tier == noop` Stage 4 finishes while preserving 100% cryptographic non-drift guarantees on all non-`.devtool/` and non-`docs/` files.
 - Bound concurrent heavy test/coverage capabilities across all repositories on a single host using a stdlib `fcntl.flock` slot semaphore (`K = 2` default, zero daemon, live heartbeats, signal-safe) while letting fast static checks run immediately without waiting.
 - Upgrade `estimate_heartbeat.py` to model parallel worker-slot batches via `max()` across concurrent tasks in a wave.
-- Prevent `window.title` updates in `.vscode/settings.json` from dirtying `-slot-<N>` worktrees or discarding clean external review rounds.
+- Prevent `window.title` updates in `.vscode/settings.json` from dirtying `-slot-<N>` worktrees, and **mandatorily restore `before_vscode_settings`** after benign `"window.title"`-only mutations during `run_external_review.py` so `git status --porcelain -uno` stays clean for Unit 1 fast-path re-binding.
 
 ## 2 Shared Contract Warnings
 
@@ -47,7 +47,7 @@ Across multi-repository polyglot execution (`D3Nexus`, `lyrics-sync`, `nexus`, `
 
 | Approach | Summary | Pros | Cons | Decision |
 | :--- | :--- | :--- | :--- | :--- |
-| **Approach A (Selected)** | Receipt-backed `code_tree_sha` + `verified_code_sha` re-binding (`< 2s`) paired with `fcntl.flock` slot files (`~/.d3nexus/locks/heavy_quality_slot_<1..K>.lock`, `K=2` default, `0.25s` heartbeat-preserving poll) and `.vscode/settings.json` `window.title` isolation. | Zero external dependencies, kernel-guaranteed lock release on `SIGKILL`, preserves live `quality_active.json` heartbeats while queued, and works identically in autonomous and interactive modes. | Slot acquisition under heavy contention (>2 waiters) is near-FIFO (`250ms` polling jitter), which is negligible for multi-minute test suites. | **Selected** |
+| **Approach A (Selected)** | Receipt-backed `code_tree_sha` + `verified_code_sha` re-binding (`< 2s`) paired with `fcntl.flock` slot files (`~/.d3nexus/locks/heavy_quality_slot_1..K.lock`, `K=2` default, `0.25s` heartbeat-preserving poll) and mandatory `.vscode/settings.json` `before_vscode_settings` restoration. | Zero external dependencies, kernel-guaranteed lock release on `SIGKILL`, preserves live `quality_active.json` heartbeats while queued, keeps working tree clean for immediate fast-path receipt re-binding, and works identically in autonomous and interactive modes. | Slot acquisition under heavy contention (>2 waiters) is near-FIFO (`250ms` polling jitter), which is negligible for multi-minute test suites. | **Selected** |
 | **Approach B** | Ad-hoc `git diff` checks without receipt metadata + atomic `mkdir` lock directories. | Simple implementation. | `mkdir` locks leak stale directories on `SIGKILL`/power loss and require fragile PID-reuse heuristics. | Rejected |
 | **Approach C** | Persistent local Unix domain socket coordinator daemon scheduling jobs by live `os.getloadavg()`. | Exact FIFO ordering and dynamic load-average throttling. | Introduces daemon lifecycle management, startup races, and socket cleanup complexity disproportionate to workstation needs. | Rejected |
 
@@ -56,7 +56,7 @@ Across multi-repository polyglot execution (`D3Nexus`, `lyrics-sync`, `nexus`, `
 ```mermaid
 flowchart TD
     subgraph FastPath["Unit 1: Code-Tree Equivalence Fast-Path"]
-        R1["verify_polyglot_registry.py\nwrites gate4_receipt.json\n(repository_sha + verified_code_sha + code_tree_sha)"] --> CMR["Cross-Model Review\ncommits .devtool/epic/<slug>/review_results.md"]
+        R1["verify_polyglot_registry.py\nwrites gate4_receipt.json\n(repository_sha + verified_code_sha + code_tree_sha)"] --> CMR["Cross-Model Review\nrestores benign window.title & commits review_results.md"]
         CMR --> REBIND["rebind-receipt / lifecycle_runner.py\nverifies code_tree_sha unchanged + clean tree\n+ run_external_review.py check + audit_epic.py"]
         REBIND -->|"Unchanged (<2s)"| G5["Re-bind receipt to HEAD\nand advance to Stage 4 noop Finish"]
         REBIND -->|"Code/test changed"| FULL["Dispatch fresh gate4-verifier\nfor full Gate 4"]
@@ -92,26 +92,28 @@ flowchart TD
   - Default heavy capability set: `{"coverage", "diff_coverage", "test", "test_unit", "test_e2e", "acceptance", "wasm", "ffi"}` (overridable per provider manifest via optional `"heavy_capabilities": ["..."]` validated in `_provider_manifest_common.py` and the 6 `*-quality.schema.json` files).
   - Slot count resolution (`resolve_heavy_slot_count`):
     1. `D3NEXUS_HEAVY_QUALITY_SLOTS` environment variable (integer; `<= 0` disables locking for isolated unit tests or explicit opt-out).
-    2. Optional `"host_heavy_concurrency"` integer (`>= 0`) in `.agents/quality/check_quality.json` (validated in `validate_quality_contract.py`).
+    2. Optional `"host_heavy_concurrency"` integer (`>= 0`) in `.agents/quality/check_quality.json` (validated in `validate_quality_contract.py` and `check-quality.schema.json`).
     3. Default **`2`** (`K = 2`).
-  - Lock directory resolution: `D3NEXUS_LOCK_DIR` env override -> `Path(os.environ.get("REAL_HOME") or Path.home()) / ".d3nexus" / "locks"` (so multi-profile `antigravity_homes/*` sessions on the same workstation share one physical host lock directory!).
+  - Lock directory resolution: `D3NEXUS_LOCK_DIR` env override -> `Path(os.environ.get("REAL_HOME") or Path.home()) / ".d3nexus" / "locks"` (so isolated multi-profile `HOME` sessions on the same workstation share one physical host lock directory).
   - Context manager `acquire_heavy_capability_slot(...)`:
     - Iterates `heavy_quality_slot_1.lock` .. `heavy_quality_slot_K.lock` attempting `fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)`.
-    - While all `K` slots are busy, sleeps in `0.25s` slices, checks `is_aborted()` on every slice (raising/returning cleanly on `SIGINT`/`SIGTERM`), and invokes `on_wait_tick()` at `heartbeat_interval` cadence so `quality_active.json` records live progress (`waiting_for_host_slot: True`) and never expires its lease TTL while queued!
+    - While all `K` slots are busy, sleeps in `0.25s` slices, checks `is_aborted()` on every slice (raising/returning cleanly on `SIGINT`/`SIGTERM`), and invokes `on_wait_tick()` at `heartbeat_interval` cadence so `quality_active.json` records live progress (`waiting_for_host_slot: True`) and never expires its lease TTL while queued.
     - Writes diagnostic metadata (`pid`, `repo_root`, `provider_id`, `capability`, `acquired_at`) into the held slot file and releases `LOCK_UN` + closes the descriptor in `finally`.
     - Wired into both `verify_polyglot_registry.py` (`_run_capability_subprocess`) and `validate_web_quality.py` (`run_capabilities`).
 - **Parallel Wave `max()` Estimator (`scripts/estimate_heartbeat.py`)**:
   - Add `--parallel-slots <int>` CLI/API parameter (default `2` when `epic_dir` or `wave` is supplied, `1` when only flat `--tasks-count` is passed unless `--parallel-slots` is explicit).
   - When computing duration across pending tasks in a wave (or layered waves of an epic), partition each wave's pending tasks into batches of size `parallel_slots`, taking `max(task_cost)` per concurrent slot batch (`task_cost = PER_TASK_SEC + PER_FILE_SEC * len(task.allowed_files)`) instead of summing every parallel task sequentially, while preserving backward compatibility for flat `--tasks-count` callers.
 
-### 4.3 Unit 3 — Worker-Slot and External-Review `.vscode/settings.json` Guard (`#2035`)
+### 4.3 Unit 3 — Worker-Slot and Mandatory External-Review `.vscode/settings.json` Restore (`#2035`)
 
 - **Slot Worktree Exemption (`scripts/resume_context.py`)**:
   - Add `_is_pool_slot_worktree(path: Path) -> bool` detecting `-slot-<N>` worktree directory names or `.git/worktrees/*-slot-*` gitdir paths.
   - Return early at the top of `sync_window_title()` when `root` is a pool slot worktree so tracked `.vscode/settings.json` inside worker slots is never mutated.
-- **Benign `window.title` Diff Filter (`skills/dev-implementation/resources/scripts/run_external_review.py`)**:
-  - Snapshot `.vscode/settings.json` content (when present) alongside `before = status_lines(root)` prior to launching the external review CLI.
-  - In `tree_changes(root, before, sha, before_vscode_settings=...)`, if `.vscode/settings.json` is reported changed in `status_lines(root)` (and `HEAD` did not change), parse the before/after JSON objects: if both parse cleanly as JSON objects and are byte-for-byte / key-for-key identical after removing `"window.title"`, restore `before_vscode_settings` (or ignore `.vscode/settings.json` in `changed`) so the clean review round is preserved rather than discarded. Any change to any other key in `.vscode/settings.json`, invalid JSON, deletion, or any other modified file still triggers `discarded: tree modified (...)` immediately.
+- **Mandatory `before_vscode_settings` Restoration on Benign `window.title` Diff (`skills/dev-implementation/resources/scripts/run_external_review.py`)**:
+  - Capture `before_vscode_settings: bytes | None` (`(root / ".vscode" / "settings.json").read_bytes()` when present, else `None`) alongside `before = status_lines(root)` prior to launching the external review CLI across all review execution entry points (`principal`, `ad-hoc`, and `epic` code review).
+  - In `tree_changes(root, before, sha, before_vscode_settings=...)`, if `.vscode/settings.json` changed while `HEAD == sha`, verify whether the mutation is strictly a benign `"window.title"`-only JSON update (both before and after parse as JSON `dict` objects and are equal after popping `"window.title"`, or `.vscode/settings.json` was absent before and the newly created JSON object contains exclusively `"window.title"`).
+  - When verified as a benign `"window.title"`-only mutation, **mandatorily restore `before_vscode_settings` on disk** (writing the exact `before_vscode_settings` bytes back to `.vscode/settings.json`, or unlinking `.vscode/settings.json` if `before_vscode_settings is None`, and removing any empty `.vscode` directory created solely for it) BEFORE re-computing `status_lines(root)`. Never leave `.vscode/settings.json` dirty and merely filter it from `changed`: restoring `before_vscode_settings` guarantees `git status --porcelain -uno` is empty immediately after review so Unit 1 (`rebind_gate4_receipt_if_code_unchanged`) succeeds without failing closed.
+  - Any change to any other key in `.vscode/settings.json`, malformed JSON, unexpected file deletion, or any other modified file is left untouched (never overwritten) and triggers `discarded: tree modified (...)` immediately.
 
 ## 5 Data Flow and Error Handling
 
@@ -123,12 +125,13 @@ flowchart TD
 
 1. **Tier A Unit Suites**:
    - `compute_code_tree_fingerprint` and `rebind_gate4_receipt_if_code_unchanged`: unchanged `.devtool/`/`docs/` commits succeed in `< 1s`; any `src/`, `tests/`, `pyproject.toml`, or dirty tracked edit fails closed; missing/mismatched receipt fails closed.
-   - `_host_heavy_semaphore.py`: `K=2` bounds 4 concurrent worker processes to `max_concurrent <= 2` (verified via high-water-mark shared counter); static capabilities bypass lock (`0ms` wait while all `K` slots are held by dummy sleepers); `SIGINT`/`abort` exits within `< 0.5s` while waiting; `REAL_HOME` shares locks across `antigravity_homes/<profile>` `HOME` overrides; read-only lock dir degrades gracefully with warning.
+   - `_host_heavy_semaphore.py`: `K=2` bounds 4 concurrent worker processes to `max_concurrent <= 2` (verified via high-water-mark shared counter); static capabilities bypass lock (`0ms` wait while all `K` slots are held by dummy sleepers); `SIGINT`/`abort` exits within `< 0.5s` while waiting; `REAL_HOME` shares locks across isolated profile `HOME` overrides; read-only lock dir degrades gracefully with warning.
    - `estimate_heartbeat.py`: 2-task parallel wave with disjoint 4-file tasks estimates `max(task1, task2)` rather than `task1 + task2`, while 3-task wave on 2 slots estimates `batch1_max + batch2_max`.
-   - `resume_context.py` & `run_external_review.py`: `sync_window_title` leaves `-slot-1/.vscode/settings.json` untouched; `run_external_review.py` ignores `"window.title"`-only mutations in `.vscode/settings.json` while still discarding mutations to `"editor.tabSize"` or `src/app.py`.
+   - `resume_context.py` & `run_external_review.py`: `sync_window_title` leaves `-slot-1/.vscode/settings.json` untouched; `run_external_review.py` mandatorily restores `before_vscode_settings` after a `"window.title"`-only mutation (leaving `git status --porcelain -uno` empty) while still discarding and preserving mutations to `"editor.tabSize"` or `src/app.py`.
 2. **Tier B Static & Schema Gates**:
-   - `ruff check`, `ruff format --check`, `mypy --strict`, `validate_quality_contract.py`, and all 6 `validate_<stack>_quality.py` suites pass.
+   - `ruff check`, `ruff format --check`, `mypy`, `validate_quality_contract.py`, `check-quality.schema.json`, and all 6 `validate_<stack>_quality.py` + `*-quality.schema.json` suites pass.
 3. **Tier C1 Subcutaneous Integration & End-to-End Acceptance**:
+   - Cross-unit integration test verifying that a benign `"window.title"`-only mutation during `run_external_review.py` restores `.vscode/settings.json` to `before_vscode_settings`, leaves `git status --porcelain -uno` empty, commits `review_results.md`, and enables `rebind_gate4_receipt_if_code_unchanged` to succeed on the new `HEAD` without triggering a full Gate 4 rerun.
    - Full `lifecycle_runner.py` `step_cross_model_review` `AUTO_PASS_CLEAN` fast-path test proving `run_gate4()` is invoked `0` additional times when `review_results.md` is the sole commit after a passing Gate 4 receipt, and invoked `1` time when `review-fixer` modifies source/test files.
    - Registered in `scripts/verify.sh` Section 28 and passing `bash scripts/verify.sh --full`.
 
