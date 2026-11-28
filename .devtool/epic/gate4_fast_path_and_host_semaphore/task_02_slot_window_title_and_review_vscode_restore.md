@@ -1,13 +1,13 @@
 ---
 id: "task_02_slot_window_title_and_review_vscode_restore"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "gate4_fast_path_and_host_semaphore"
 dueDate: null
 created: "2026-11-28T14:26:30+07:00"
-modified: "2026-11-28T14:26:30+07:00"
-completedAt: null
+modified: "2026-11-28T08:36:54Z"
+completedAt: "2026-11-28T08:36:54Z"
 labels: ["architecture", "contract", "review", "worktree"]
 order: "a02"
 review_tier: "full"
@@ -105,11 +105,11 @@ Then in all four cases run_external_review.py does NOT overwrite the modified ".
 
 ## Definition of Done
 
-- [ ] `scripts/resume_context.py::sync_window_title()` skips `-slot-<N>` pool worktrees without creating or mutating `.vscode/settings.json` (V2, V3, V5)
-- [ ] `run_external_review.py` captures `VsCodeSettingsSnapshot` across all 5 review execution sites (`run_principal_doc`, `run_principal`, `run_adhoc_code`, `run`, `run_local`) and mandatorily restores `raw_bytes` (or unlinks newly created title-only file without clobbering sibling `.vscode/*` files) using strict type-exact JSON comparison while discarding key/type mutations (V2, V3, V5)
-- [ ] All 3 assigned scenarios (`GFHS-HP-03`, `GFHS-EC-03`, `GFHS-ST-01`) pass with JUnit XML written to `build/test-results/gfhs_task_02.xml` (V2, V5)
-- [ ] Existing `test_resume_context.py`, `test_run_external_review.py`, and `test_urc_external_review_integration.py` regression suites pass (V3)
-- [ ] `ruff check`, `ruff format --check`, and `mypy` pass across all Allowed Python files (V4)
+- [x] `scripts/resume_context.py::sync_window_title()` skips `-slot-<N>` pool worktrees without creating or mutating `.vscode/settings.json` (V2, V3, V5) — exit 0, 11 passed in `tests/test_gfhs_vscode_settings_guard.py`
+- [x] `run_external_review.py` captures `VsCodeSettingsSnapshot` across all 5 review execution sites (`run_principal_doc`, `run_principal`, `run_adhoc_code`, `run`, `run_local`) and mandatorily restores `raw_bytes` (or unlinks newly created title-only file without clobbering sibling `.vscode/*` files) using strict type-exact JSON comparison while discarding key/type mutations (V2, V3, V5) — exit 0, 11 passed across all 5 execution sites and 4 mutation cases
+- [x] All 3 assigned scenarios (`GFHS-HP-03`, `GFHS-EC-03`, `GFHS-ST-01`) pass with JUnit XML written to `build/test-results/gfhs_task_02.xml` (V2, V5) — exit 0, 11 passed, JUnit XML verified
+- [x] Existing `test_resume_context.py`, `test_run_external_review.py`, and `test_urc_external_review_integration.py` regression suites pass (V3) — exit 0, 101 unittest OK + 12 pytest passed
+- [x] `ruff check`, `ruff format --check`, and `mypy` pass across all Allowed Python files (V4) — exit 0, All checks passed, 3 files formatted, 0 mypy issues
 
 ## Dependencies & Blockers
 

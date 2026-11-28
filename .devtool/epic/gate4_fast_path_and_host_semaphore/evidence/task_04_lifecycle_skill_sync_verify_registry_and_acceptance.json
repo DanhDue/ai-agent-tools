@@ -1,0 +1,307 @@
+{
+  "schema": 1,
+  "task": "task_04_lifecycle_skill_sync_verify_registry_and_acceptance",
+  "runs": {
+    "red": {
+      "head": "216014c6a0ae77bc987753551cac75ec98dabfc4",
+      "tree": "be42a6cea8ef048c68a285eeec328304764711f6",
+      "patch_id": "862debaecbfa2c003344158e36a6d4fab28bb113",
+      "started": "2026-11-28T09:07:56Z",
+      "finished": "2026-11-28T09:07:57Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_gfhs_end_to_end_acceptance.py::test_gfhs_hp_05_skills_sync_verify_section_28_and_caps",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-11-28T09:07:56Z",
+          "finished": "2026-11-28T09:07:56Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "____________ test_gfhs_hp_05_skills_sync_verify_section_28_and_caps ____________",
+            "tests/test_gfhs_end_to_end_acceptance.py:193: in test_gfhs_hp_05_skills_sync_verify_section_28_and_caps",
+            "    assert token in quality_check, (",
+            "E   AssertionError: skills/quality_check/SKILL.md missing required token '_host_heavy_semaphore.py'",
+            "E   assert '_host_heavy_semaphore.py' in '---\\nname: quality_check\\ndescription: Platform-neutral quality gatekeeper and orchestrator that discovers project-re...ance Suite](resources/scripts/test_quality_provider_acceptance.py): End-to-end multi-provider acceptance test suite.\\n'",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_gfhs_end_to_end_acceptance.py::test_gfhs_hp_05_skills_sync_verify_section_28_and_caps",
+            "1 failed in 0.03s"
+          ],
+          "output_sha256": "74cd128cfd03327c681410eba746f89ba3a5bf86ffe79111ab94585229e45f03"
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "216014c6a0ae77bc987753551cac75ec98dabfc4",
+      "tree": "5f9d19608328b1d82bdf6d480163f848c3f3789a",
+      "patch_id": "d7393b3cc4530c173bb07498d4df9f303c2cac72",
+      "started": "2026-11-28T09:17:13Z",
+      "finished": "2026-11-28T09:18:57Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_gfhs_end_to_end_acceptance.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-11-28T09:17:13Z",
+          "finished": "2026-11-28T09:17:23Z",
+          "output_tail": [
+            "...                                                                      [100%]",
+            "3 passed in 9.05s"
+          ],
+          "output_sha256": "6a3b777969d8da14db5053891e1552303dd7430a726e170ccc79fe0a1405adf4"
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_tto_docs_and_slimming.py tests/test_fpg_governance_text.py tests/test_trc_reviewer_briefs_and_governance.py tests/test_fpg_english_only_text.py tests/test_plq_end_to_end_acceptance.py tests/test_slqr_end_to_end_acceptance.py tests/test_check_tasks_server.py && python3 scripts/test_lifecycle_document_contract.py",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-11-28T09:17:23Z",
+          "finished": "2026-11-28T09:18:09Z",
+          "output_tail": [
+            "........................................................................ [ 92%]",
+            "......                                                                   [100%]",
+            "78 passed in 45.65s",
+            "......................",
+            "----------------------------------------------------------------------",
+            "Ran 22 tests in 0.015s",
+            "OK"
+          ],
+          "output_sha256": "1fb629aa9410347bce2a5089f8117007d2dbd9d70ed224393d995db00710727e"
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff format --check skills/web-quality-check tests skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py tests/test_check_tasks_server.py tests/test_gfhs_end_to_end_acceptance.py && ruff check skills/web-quality-check tests skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py tests/test_check_tasks_server.py tests/test_gfhs_end_to_end_acceptance.py && mypy skills/web-quality-check/resources/scripts/validate_web_quality.py skills/web-quality-check/resources/scripts/run_playwright_harness.py skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/web-quality-check/resources/scripts/check_vanilla_js.py skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py tests/test_check_tasks_server.py tests/test_gfhs_end_to_end_acceptance.py --ignore-missing-imports --follow-imports=silent && python3 skills/doc_quality_check/resources/scripts/check_document.py skills/quality_check/SKILL.md skills/dev-implementation/SKILL.md skills/cross-model-review/SKILL.md skills/cross-model-review/references/review-triage.md skills/finishing-a-development-branch/SKILL.md skills/dev-lifecycle/SKILL.md skills/dev-lifecycle/references/governance-checklists.md skills/dev-lifecycle/references/orchestration-roles.md rules/CRITICAL_RULES.md && bash scripts/verify.sh --quiet",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-11-28T09:18:09Z",
+          "finished": "2026-11-28T09:18:17Z",
+          "output_tail": [
+            "107 files already formatted",
+            "All checks passed!",
+            "Success: no issues found in 9 source files",
+            "  checked 9 documents, 0 findings",
+            "  ok   == 1. JSON manifests parse & 1b. Runtime versions and Codex marketplace agree ==",
+            "  ok   == 2. Skill frontmatter is exactly name + description ==",
+            "  ok   == 3. Relative links resolve ==",
+            "  ok   == 4. ToC anchors match headings ==",
+            "  ok   == 5. No stale cross-namespace references ==",
+            "  ok   == 5b. Rule files start with frontmatter ==",
+            "  ok   == 6. Session-start hook emits valid JSON for both runtimes ==",
+            "  ok   == 7. Methodology skills stay faithful to their sources ==",
+            "  ok   == 8. Every supporting skill file is referenced by something ==",
+            "  ok   == 9. The dev-* rename is complete ==",
+            "  ok   == 10. Orchestrators route to a variant, never the router ==",
+            "  ok   == 11–16. Python test suites (CACHED) ==",
+            "PASS — safe to publish"
+          ],
+          "output_sha256": "a9a8a61e1f66f14948b81223807aefc4274c168afb00d355ef4cb2d5997108e9"
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_gfhs_semaphore_and_estimator.py tests/test_gfhs_vscode_settings_guard.py tests/test_gfhs_fast_path_and_runner.py tests/test_gfhs_end_to_end_acceptance.py --junitxml=build/test-results/gate4-fast-path-and-host-semaphore.xml",
+          "expect": "exit 0; results build/test-results/gate4-fast-path-and-host-semaphore.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-11-28T09:18:17Z",
+          "finished": "2026-11-28T09:18:57Z",
+          "output_tail": [
+            "................................                                         [100%]",
+            "32 passed in 39.14s"
+          ],
+          "output_sha256": "eb9fd5aa5486626c21f420bc3a5638531452568f85eec82d8786eb1fe265cd9e",
+          "results": {
+            "path": "build/test-results/gate4-fast-path-and-host-semaphore.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 27,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_gfhs_hp_01_semaphore_bounds_concurrency_and_bypasses_static",
+                  "classname": "tests.test_gfhs_semaphore_and_estimator",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gfhs_hp_01_semaphore_bounds_concurrency_and_bypasses_static",
+                  "classname": "tests.test_gfhs_semaphore_and_estimator.TestGfhsSemaphoreAndEstimator_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gfhs_hp_02_schemas_validators_repo_python_and_wave_estimator",
+                  "classname": "tests.test_gfhs_semaphore_and_estimator.TestGfhsSemaphoreAndEstimator_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gfhs_ec_01_zero_slots_disables_lock_and_real_home_unifies_profiles",
+                  "classname": "tests.test_gfhs_semaphore_and_estimator.TestGfhsSemaphoreAndEstimator_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gfhs_ec_02_estimate_heartbeat_flat_backward_compat_and_odd_wave_batching",
+                  "classname": "tests.test_gfhs_semaphore_and_estimator.TestGfhsSemaphoreAndEstimator_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gfhs_ar_01_semaphore_stdlib_purity_and_no_upward_imports",
+                  "classname": "tests.test_gfhs_semaphore_and_estimator.TestGfhsSemaphoreAndEstimator_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gfhs_fr_01_infra_error_fallback_vs_flock_contention_polling",
+                  "classname": "tests.test_gfhs_semaphore_and_estimator.TestGfhsSemaphoreAndEstimator_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gfhs_fr_02_aborted_waiter_raises_custom_error_without_fallback",
+                  "classname": "tests.test_gfhs_semaphore_and_estimator.TestGfhsSemaphoreAndEstimator_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gfhs_fr_03_validators_reject_invalid_concurrency_and_heavy_capabilities",
+                  "classname": "tests.test_gfhs_semaphore_and_estimator.TestGfhsSemaphoreAndEstimator_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gfhs_hp_03_slot_skip_and_mandatory_vscode_restore",
+                  "classname": "tests.test_gfhs_vscode_settings_guard",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gfhs_hp_03_slot_skip_and_mandatory_vscode_restore_integration",
+                  "classname": "tests.test_gfhs_vscode_settings_guard.TestGfhsVscodeSettings_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gfhs_ec_03_unlinks_newly_created_window_title_only_vscode_settings",
+                  "classname": "tests.test_gfhs_vscode_settings_guard.TestGfhsVscodeSettings_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gfhs_st_01_rejects_key_type_precision_and_overflow_mutations[key_value_change-{\"editor.tabSize\": 4, \"zoom\": 9007199254740992.0, \"huge\": 1e400, \"window.title\": \"Updated\"}\\n]",
+                  "classname": "tests.test_gfhs_vscode_settings_guard.TestGfhsVscodeSettings_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gfhs_st_01_rejects_key_type_precision_and_overflow_mutations[int_to_bool_type_change-{\"editor.tabSize\": true, \"zoom\": 9007199254740992.0, \"huge\": 1e400, \"window.title\": \"Updated\"}\\n]",
+                  "classname": "tests.test_gfhs_vscode_settings_guard.TestGfhsVscodeSettings_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gfhs_st_01_rejects_key_type_precision_and_overflow_mutations[high_precision_float_change-{\"editor.tabSize\": 1, \"zoom\": 9007199254740993.0, \"huge\": 1e400, \"window.title\": \"Updated\"}\\n]",
+                  "classname": "tests.test_gfhs_vscode_settings_guard.TestGfhsVscodeSettings_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gfhs_st_01_rejects_key_type_precision_and_overflow_mutations[ieee754_exponent_overflow_change-{\"editor.tabSize\": 1, \"zoom\": 9007199254740992.0, \"huge\": 2e400, \"window.title\": \"Updated\"}\\n]",
+                  "classname": "tests.test_gfhs_vscode_settings_guard.TestGfhsVscodeSettings_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gfhs_hp_04_receipt_code_tree_sha_and_runner_fast_path",
+                  "classname": "tests.test_gfhs_fast_path_and_runner",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gfhs_hp_04_receipt_code_tree_sha_and_runner_fast_path_integration",
+                  "classname": "tests.test_gfhs_fast_path_and_runner.TestGfhsFastPathAndRunner_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gfhs_ec_04_multi_commit_metadata_chain_rebind_idempotent",
+                  "classname": "tests.test_gfhs_fast_path_and_runner.TestGfhsFastPathAndRunner_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gfhs_st_02_code_or_contract_edit_invalidates_rebind_and_forces_gate4",
+                  "classname": "tests.test_gfhs_fast_path_and_runner.TestGfhsFastPathAndRunner_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gfhs_st_03_benign_vscode_restore_enables_immediate_receipt_rebind",
+                  "classname": "tests.test_gfhs_fast_path_and_runner.TestGfhsFastPathAndRunner_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gfhs_st_04_queued_polyglot_provider_refreshes_waiting_heartbeat",
+                  "classname": "tests.test_gfhs_fast_path_and_runner.TestGfhsFastPathAndRunner_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gfhs_ar_02_web_peer_serialization_and_nested_reentrancy_no_deadlock",
+                  "classname": "tests.test_gfhs_fast_path_and_runner.TestGfhsFastPathAndRunner_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gfhs_fr_04_rebind_fails_closed_on_dirty_untracked_base_move_mismatch_corrupt",
+                  "classname": "tests.test_gfhs_fast_path_and_runner.TestGfhsFastPathAndRunner_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gfhs_hp_05_skills_sync_verify_section_28_and_caps",
+                  "classname": "tests.test_gfhs_end_to_end_acceptance",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gfhs_hp_05_integration",
+                  "classname": "tests.test_gfhs_end_to_end_acceptance.TestGFHSEndToEndAcceptance_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gfhs_ar_03_zero_personal_path_leaks_and_governance_contracts",
+                  "classname": "tests.test_gfhs_end_to_end_acceptance.TestGFHSEndToEndAcceptance_Integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "rules/CRITICAL_RULES.md",
+            "scripts/verify.sh",
+            "skills/cross-model-review/SKILL.md",
+            "skills/cross-model-review/references/review-triage.md",
+            "skills/dev-implementation/SKILL.md",
+            "skills/dev-lifecycle/SKILL.md",
+            "skills/dev-lifecycle/references/governance-checklists.md",
+            "skills/dev-lifecycle/references/orchestration-roles.md",
+            "skills/finishing-a-development-branch/SKILL.md",
+            "skills/quality_check/SKILL.md",
+            "tests/test_check_tasks_server.py",
+            "tests/test_gfhs_end_to_end_acceptance.py"
+          ],
+          "violations": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
+import os
 import subprocess
 import sys
 import time
@@ -17,6 +19,14 @@ _QC_SCRIPTS_DIR = (
 if str(_QC_SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(_QC_SCRIPTS_DIR))
 
+from _host_heavy_semaphore import (  # type: ignore[import-not-found]  # noqa: E402
+    HeavySlotAbortedError,
+    acquire_heavy_capability_slot,
+    is_heavy_capability,
+    is_lock_dir_already_held,
+    resolve_heavy_slot_count,
+    resolve_lock_dir,
+)
 from _provider_manifest_common import (  # type: ignore[import-not-found]  # noqa: E402
     format_validator_cli_output,
     validate_additive_provider_fields,
@@ -275,6 +285,7 @@ def run_capabilities(
     check_watchdog_evidence: bool = True,
     log_dir: Path | str | None = None,
     proc_hooks: dict[str, Any] | None = None,
+    host_slot_count: int | None = None,
 ) -> dict[str, Any]:
     """Execute capabilities for the requested profile and return a Provider Result Contract v1 document."""
     start_time = time.time()
@@ -361,81 +372,138 @@ def run_capabilities(
         summary = f"Capability '{cap_name}' passed"
         log_file = resolved_log_dir / f"{cap_name}.log"
 
-        try:
-            if proc_hooks is not None:
-                proc: subprocess.Popen[Any] | None = None
-                unwound = False
-                is_aborted = proc_hooks["is_aborted"]
-                register_proc = proc_hooks["register_proc"]
-                unregister_proc = proc_hooks["unregister_proc"]
-                terminate_group = proc_hooks["terminate_group"]
-                returncode = 0
-                aborted_run = False
-                try:
-                    with log_file.open("w", encoding="utf-8") as log_fh:
-                        log_fh.write(f"$ {' '.join(substituted_cmd)}\n--- OUTPUT ---\n")
-                        log_fh.flush()
-                        proc = subprocess.Popen(
-                            substituted_cmd,
-                            cwd=str(root_path),
-                            stdout=log_fh,
-                            stderr=subprocess.STDOUT,
-                            start_new_session=True,
-                        )
-                        if not register_proc(proc):
-                            terminate_group(proc)
-                            aborted_run = True
-                            returncode = -15
-                        else:
-                            while True:
-                                if is_aborted():
-                                    terminate_group(proc)
-                                    aborted_run = True
-                                    returncode = (
-                                        proc.returncode
-                                        if proc.returncode is not None
-                                        else -15
-                                    )
-                                    break
-                                try:
-                                    returncode = proc.wait(timeout=0.1)
-                                    break
-                                except subprocess.TimeoutExpired:
-                                    continue
-                except BaseException:
-                    unwound = True
-                    raise
-                finally:
-                    if proc is not None and not unwound and not is_aborted():
-                        unregister_proc(proc)
-                check_duration = round(time.time() - check_start, 3)
-                output_text = log_file.read_text(encoding="utf-8")
-                res_returncode = returncode
-                stdout_text = output_text
-                stderr_text = ""
-                if aborted_run or is_aborted():
-                    check_status = "FAIL"
-                    summary = f"Capability '{cap_name}' aborted by signal"
-                    res_returncode = returncode or -15
+        resolved_lock_dir = resolve_lock_dir()
+        heavy = is_heavy_capability(cap_name, config)
+        if heavy:
+            if host_slot_count is not None:
+                effective_slots = (
+                    0
+                    if is_lock_dir_already_held(resolved_lock_dir)
+                    else max(0, int(host_slot_count))
+                )
             else:
-                res = subprocess.run(
-                    substituted_cmd,
-                    cwd=str(root_path),
-                    capture_output=True,
-                    text=True,
-                    check=False,
-                )
-                check_duration = round(time.time() - check_start, 3)
-                log_content = (
-                    f"$ {' '.join(substituted_cmd)}\n"
-                    f"[exit_code: {res.returncode}]\n"
-                    f"--- STDOUT ---\n{res.stdout}\n"
-                    f"--- STDERR ---\n{res.stderr}\n"
-                )
-                log_file.write_text(log_content, encoding="utf-8")
-                res_returncode = res.returncode
-                stdout_text = res.stdout
-                stderr_text = res.stderr
+                effective_slots = resolve_heavy_slot_count(lock_dir=resolved_lock_dir)
+        else:
+            effective_slots = 0
+
+        is_aborted_hook = (
+            proc_hooks.get("is_aborted") if proc_hooks is not None else None
+        )
+        on_wait_tick_hook = (
+            proc_hooks.get("on_wait_tick") if proc_hooks is not None else None
+        )
+        on_slot_acquired_hook = (
+            proc_hooks.get("on_slot_acquired") if proc_hooks is not None else None
+        )
+        hb_interval = (
+            float(proc_hooks.get("heartbeat_interval", 15.0))
+            if proc_hooks is not None
+            else 15.0
+        )
+        slot_cm: contextlib.AbstractContextManager[int | None] = (
+            acquire_heavy_capability_slot(
+                slot_count=effective_slots,
+                lock_dir=resolved_lock_dir,
+                provider_id=provider_id,
+                capability=cap_name,
+                repo_root=root_path,
+                poll_interval=min(0.25, hb_interval),
+                heartbeat_interval=hb_interval,
+                is_aborted=is_aborted_hook,
+                on_wait_tick=on_wait_tick_hook,
+            )
+            if effective_slots > 0
+            else contextlib.nullcontext(None)
+        )
+
+        try:
+            with slot_cm as slot_idx:
+                if on_slot_acquired_hook is not None:
+                    on_slot_acquired_hook()
+                child_env: dict[str, str] | None = None
+                if slot_idx is not None:
+                    child_env = dict(os.environ)
+                    child_env["D3NEXUS_HEAVY_SLOT_HELD_DIR"] = str(
+                        resolved_lock_dir.resolve()
+                    )
+                if proc_hooks is not None:
+                    proc: subprocess.Popen[Any] | None = None
+                    unwound = False
+                    is_aborted = proc_hooks["is_aborted"]
+                    register_proc = proc_hooks["register_proc"]
+                    unregister_proc = proc_hooks["unregister_proc"]
+                    terminate_group = proc_hooks["terminate_group"]
+                    returncode = 0
+                    aborted_run = False
+                    try:
+                        with log_file.open("w", encoding="utf-8") as log_fh:
+                            log_fh.write(
+                                f"$ {' '.join(substituted_cmd)}\n--- OUTPUT ---\n"
+                            )
+                            log_fh.flush()
+                            proc = subprocess.Popen(
+                                substituted_cmd,
+                                cwd=str(root_path),
+                                stdout=log_fh,
+                                stderr=subprocess.STDOUT,
+                                env=child_env,
+                                start_new_session=True,
+                            )
+                            if not register_proc(proc):
+                                terminate_group(proc)
+                                aborted_run = True
+                                returncode = -15
+                            else:
+                                while True:
+                                    if is_aborted():
+                                        terminate_group(proc)
+                                        aborted_run = True
+                                        returncode = (
+                                            proc.returncode
+                                            if proc.returncode is not None
+                                            else -15
+                                        )
+                                        break
+                                    try:
+                                        returncode = proc.wait(timeout=0.1)
+                                        break
+                                    except subprocess.TimeoutExpired:
+                                        continue
+                    except BaseException:
+                        unwound = True
+                        raise
+                    finally:
+                        if proc is not None and not unwound and not is_aborted():
+                            unregister_proc(proc)
+                    check_duration = round(time.time() - check_start, 3)
+                    output_text = log_file.read_text(encoding="utf-8")
+                    res_returncode = returncode
+                    stdout_text = output_text
+                    stderr_text = ""
+                    if aborted_run or is_aborted():
+                        check_status = "FAIL"
+                        summary = f"Capability '{cap_name}' aborted by signal"
+                        res_returncode = returncode or -15
+                else:
+                    res = subprocess.run(
+                        substituted_cmd,
+                        cwd=str(root_path),
+                        capture_output=True,
+                        text=True,
+                        env=child_env,
+                        check=False,
+                    )
+                    check_duration = round(time.time() - check_start, 3)
+                    log_content = (
+                        f"$ {' '.join(substituted_cmd)}\n"
+                        f"[exit_code: {res.returncode}]\n"
+                        f"--- STDOUT ---\n{res.stdout}\n"
+                        f"--- STDERR ---\n{res.stderr}\n"
+                    )
+                    log_file.write_text(log_content, encoding="utf-8")
+                    res_returncode = res.returncode
+                    stdout_text = res.stdout
+                    stderr_text = res.stderr
 
             if check_status != "FAIL":
                 if "contract" in cap_name:
@@ -458,6 +526,14 @@ def run_capabilities(
                         check_status = "NOT_APPLICABLE"
                         summary = stdout_text.strip()
 
+        except HeavySlotAbortedError:
+            check_duration = round(time.time() - check_start, 3)
+            check_status = "FAIL"
+            summary = f"{cap_name}: aborted by signal"
+            log_file.write_text(
+                f"$ {' '.join(substituted_cmd)}\nERROR: {summary}\n",
+                encoding="utf-8",
+            )
         except (FileNotFoundError, PermissionError) as e:
             check_duration = round(time.time() - check_start, 3)
             check_status = "BLOCKED"

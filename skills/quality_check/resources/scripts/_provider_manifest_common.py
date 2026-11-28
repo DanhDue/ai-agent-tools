@@ -33,6 +33,7 @@ UNIFIED_CAPABILITIES: tuple[str, ...] = (
     "license",
 )
 EXTENSION_PATTERN = re.compile(r"^\.[a-z0-9]+$")
+CAPABILITY_NAME_PATTERN = re.compile(r"^[a-z0-9_]+$")
 _WINDOWS_DRIVE_RE = re.compile(r"^[A-Za-z]:")
 
 TASK_TIER_B_LIST_KEYS: tuple[str, ...] = (
@@ -389,6 +390,29 @@ def validate_additive_provider_fields(config: dict[str, Any]) -> list[dict[str, 
                                     field=f"test_routing.{key}[{idx}]",
                                 )
                             )
+
+    if "heavy_capabilities" in config:
+        heavy_caps = config["heavy_capabilities"]
+        if not isinstance(heavy_caps, list):
+            findings.append(
+                _finding(
+                    "invalid_heavy_capabilities",
+                    "Optional 'heavy_capabilities' must be an array of capability name strings matching ^[a-z0-9_]+$",
+                    field="heavy_capabilities",
+                )
+            )
+        else:
+            for idx, cap_name in enumerate(heavy_caps):
+                if not isinstance(cap_name, str) or not CAPABILITY_NAME_PATTERN.match(
+                    cap_name
+                ):
+                    findings.append(
+                        _finding(
+                            "invalid_heavy_capabilities",
+                            f"heavy_capabilities[{idx}] '{cap_name}' must be a non-empty capability name matching ^[a-z0-9_]+$",
+                            field=f"heavy_capabilities[{idx}]",
+                        )
+                    )
 
     return findings
 

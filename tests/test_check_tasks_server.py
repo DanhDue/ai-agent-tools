@@ -7,6 +7,9 @@ Covers BDD Scenarios:
 - CTD-FR-02: Server recovers gracefully from stale or orphan PID files
 """
 
+# mypy: disable-error-code="attr-defined"
+# scripts/{tasks_server,check_tasks}.py wrappers shadow skills/check-tasks/resources/scripts/ in multi-root mypy runs.
+
 import json
 from pathlib import Path
 import socket
@@ -685,9 +688,7 @@ class TestCheckTasksServer_Integration(unittest.TestCase):
                 target_py.write_text(src_py, encoding="utf-8")
                 target_json.write_text(json.dumps(src_json, indent=2), encoding="utf-8")
                 st = target_py.stat()
-                os.utime(
-                    target_py, ns=(st.st_atime_ns, st.st_mtime_ns + 2_000_000_000)
-                )
+                os.utime(target_py, ns=(st.st_atime_ns, st.st_mtime_ns + 2_000_000_000))
 
                 bindings_v2, err_v2 = check_tasks._resolve_persona_bindings(
                     self.workspace_root
@@ -718,11 +719,19 @@ class TestCheckTasksServer_Integration(unittest.TestCase):
         tmp_ct_scripts.mkdir(parents=True)
         tmp_ct_dash.mkdir(parents=True)
 
-        (tmp_ct_scripts / "tasks_server.py").write_text("# server v1\n", encoding="utf-8")
+        (tmp_ct_scripts / "tasks_server.py").write_text(
+            "# server v1\n", encoding="utf-8"
+        )
         (tmp_ct_scripts / "check_tasks.py").write_text("# check v1\n", encoding="utf-8")
-        (tmp_ct_dash / "tasks_dashboard.html").write_text("<html>v1</html>", encoding="utf-8")
-        (tmp_scripts / "persona_config.py").write_text("# persona v1\n", encoding="utf-8")
-        (tmp_scripts / "agy_profile_pool.py").write_text("# pool v1\n", encoding="utf-8")
+        (tmp_ct_dash / "tasks_dashboard.html").write_text(
+            "<html>v1</html>", encoding="utf-8"
+        )
+        (tmp_scripts / "persona_config.py").write_text(
+            "# persona v1\n", encoding="utf-8"
+        )
+        (tmp_scripts / "agy_profile_pool.py").write_text(
+            "# pool v1\n", encoding="utf-8"
+        )
         (tmp_scripts / "_state_envelope.py").write_text("# env v1\n", encoding="utf-8")
 
         with patch.object(tasks_server, "SCRIPT_DIR", tmp_ct_scripts):

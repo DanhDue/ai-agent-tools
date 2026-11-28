@@ -5,16 +5,16 @@ description: Use this skill to orchestrate epic-scale work from idea to merged b
 
 # Development Lifecycle
 
-The orchestrator for epic-scale work. It owns **sequence and gates only** — each stage's *how* stays in that stage's own skill.
+Epic-scale orchestrator owning **sequence and gates only**; each stage's *how* stays in its skill.
 
 **Announce at start:** "I'm using the dev-lifecycle skill to orchestrate the `<epic_slug>` epic."
 
-**Every stage is entered by invoking its skill.** Doing a stage's work yourself skips its gate.
+**Enter every stage via its skill.** Doing its work yourself skips its gate.
 
 ## When NOT to use this
 
-- Single-component feature, bugfix, or one implementation plan → `dev-brainstorming` then `writing-plans` (no epic).
-- Already mid-stage → invoke that stage's skill directly.
+- Single feature, bugfix, or one plan → `dev-brainstorming` then `writing-plans`.
+- Already mid-stage → invoke its skill directly.
 
 ## The Sequence
 
@@ -23,7 +23,7 @@ Lifecycle diagrams: [lifecycles.en.md](../../docs/lifecycles.en.md). Runtime seq
 1. **Stage 1 (Inception & Spec)**: `dev-brainstorming` -> Gate 1 approval -> Route to `dev-designer` (epic) or `writing-plans` (non-epic).
 2. **Stage 2 (Architecture & Tasks)**: `dev-designer` (Role 2.1) -> Gate 2 Unified Confirmation (`--checkpoint gate2_tasks_locked`, provider priority + **Triển khai (tự động)** vs **Dừng lại**) -> `/principal-review` (max 3 rounds, zero-pause on `Valid`) -> `package_epic.py` & implement prompt -> auto-enter Stage 3 if **Triển khai (tự động)** (else stop).
 3. **Stage 3 (Automated Execution & Audit)**: Role 2.2 Orchestrator coordinates only -> `dev-implementation` -> Automated Gate 3 (wave order & 2-slot pool) -> dispatches Role 2.3 Programmer subagents (`dev_config.py dispatch`; default `gemini-4-hydrogen-xhigh`) for `task-implementer`, `review-fixer` and fresh `gate4-verifier`, plus Role 2.1 `task-reviewer` and `fix-planner` (`/cross-model-review`, max 3 rounds) -> full Gate 4 convergence.
-4. **Stage 4 (Finish Decision, Integration & Archival)**: Prompt Human Architect for Finish Decision & Gate 5 Sign-off -> `finishing-a-development-branch` -> Archive tasks into `.devtool/epic/<slug>/`, rebase, verify by tier (`Test All` once), `--no-ff` or squash merge, explicit Git push confirmation.
+4. **Stage 4 (Finish Decision, Integration & Archival)**: Prompt Human Architect for Gate 5 Sign-off & Finish -> `finishing-a-development-branch` -> Archive tasks into `.devtool/epic/<slug>/`, rebase, verify by tier (`noop` reuses receipt in `0s`; `clean`/`conflicts` verify), `--no-ff`/squash merge, explicit push confirmation.
 
 <HARD-GATE>
 - **Orchestrator boundary (Role 2.2, Stage 3)**: never read/edit `src/` or `tests/`, never edit task Verification tables / DoD / `Allowed files`, never run tests, linters, type checkers, `run_task_checks.py` or `verify-tier` in the main session. Delegate TDD tasks, fixes and Gate 4 to Role 2.3 subagents and reviews/fix plans to Role 2.1 subagents on their `dev_config.py resolve` bindings (never `Model="flash"`), verifying claims independently. Matrix: [orchestration-roles.md](references/orchestration-roles.md).
@@ -36,11 +36,11 @@ Lifecycle diagrams: [lifecycles.en.md](../../docs/lifecycles.en.md). Runtime seq
 
 Every dev artefact is English-only and a single file. Specs, HLDs, BDD scenarios and non-epic plans carry a linked ToC covering every `##` section: `YYYY-MM-DD-<topic>-design.md`, `<epic_dir>.md`, `bdd_scenarios.md`, `docs/superpowers/plans/YYYY-MM-DD-<feature>.md`; legacy `.en.md` files are accepted, not produced. `task_*.md` and `handoff.md` stay English-only (`handoff.md` still requires a ToC). Vietnamese mirrors are not SSOT: never open or create one unless Role 1.0 asks ([rule 11](../../rules/CRITICAL_RULES.md#11-english-ssot-and-vietnamese-mirror-isolation)).
 
-Authoring standards (Markdown quality, `Depends on epic` declaration) — read when authoring or reviewing an HLD or a human-facing document: [governance-checklists.md](references/governance-checklists.md#8-authoring-standards-from-the-dev-lifecycle-skill).
+Authoring standards (Markdown quality, `Depends on epic`): [governance-checklists.md](references/governance-checklists.md#8-authoring-standards-from-the-dev-lifecycle-skill).
 
 ## The Five Gates
 
-Every gate except Gate 4 (machine verdict) requires **human approval**. Never cross one on your own judgement. Record and query approvals in `.devtool/GATE_LEDGER.md` via `resume_context.py --gate <1..5>` and `--check-gate <1..5>`.
+Every gate except Gate 4 requires **human approval**; never self-approve. Record/query `.devtool/GATE_LEDGER.md` via `resume_context.py --gate <1..5>` and `--check-gate <1..5>`.
 
 | Gate | Name | Approver | Enforced in | Handoff artefact |
 |------|------|----------|-------------|------------------|
@@ -115,7 +115,7 @@ Follow [references/principal-review.md](references/principal-review.md) across S
 **Automated Review Pipeline (Gate 4 Local PASS → Automatic Cross-Model Review)**:
 When Gate 4 returns `PASS` (🟢 LGTM):
 1. **Zero-Pause Transition**: Record `--gate 4` and run `run_external_review.py run --epic-dir <epic_dir> --base <base_ref> --auto-quota` & `triage`.
-2. **Fixer Loop (Max 3 Rounds)**: Route by risk: `fast-track` `review-fixer` (all `Valid`, no escalation marker) or Role 2.1 `fix-planner` returning `plan_markdown` (Orchestrator writes `fix_plan_round<N>.md`; `PLANNED` -> `apply-plan`; `ESCALATE` -> stop for Role 1.0). Role 2.3 fixer applies fixes, runs **Tier 1 scoped tests only**, commits `[<EPIC_NAME>] Fix ...`, records `fixed in <sha>` in `review_results.md`; Orchestrator scope-checks `git diff --name-only`. On convergence a fresh `gate4-verifier` runs full Gate 4. Halt on `SHARED_CONTRACT_CONFLICT`, `FIX_LOOP`, or Critical findings after Round 3.
+2. **Fixer Loop (Max 3 Rounds)**: Route by risk: `fast-track` `review-fixer` (all `Valid`, no escalation marker) or Role 2.1 `fix-planner` returning `plan_markdown` (Orchestrator writes `fix_plan_round<N>.md`; `PLANNED` -> `apply-plan`; `ESCALATE` -> stop for Role 1.0). Role 2.3 fixer applies fixes, runs **Tier 1 scoped tests only**, commits `[<EPIC_NAME>] Fix ...`, records `fixed in <sha>` in `review_results.md`; Orchestrator scope-checks `git diff --name-only`. On convergence, authorize `--rebind-if-code-unchanged` (`< 2s`) when only allowed review/ledger/docs metadata changed on a `gate4_complete=true` receipt with clean tree, else fresh `gate4-verifier` runs Gate 4 in full. Halt on `SHARED_CONTRACT_CONFLICT`, `FIX_LOOP`, or Critical findings after Round 3.
 3. **Transition to Stage 4**: On convergence + Gate 4 PASS, render Top 3 Highest-Risk Findings and prompt Human Architect for **Stage 4 Finish Decision & Gate 5 Sign-off**.
 
 - **Zero-Pause, Test Efficiency & Anti-Test-Bloat**: Finish belongs in Stage 4 / Gate 5. Require `@pytest.mark.parametrize` (no copy-pasted per-input tests), ban boilerplate language/Pydantic-default/getter tests, enforce `scope="module"`/`scope="session"` read-only/server/browser fixtures, and follow Tier 1 (`uv run pytest <changed_test_files> -n auto --timeout=30 -q --tb=short`), Tier 2 (`--ignore=tests/e2e -n auto --dist loadscope --timeout=30 -q --tb=short`), and Tier 3 (Tier 2 + session `tests/e2e` + `quality_check` once per epic). Never delete deps/reports or fake fixtures. See [governance-checklists.md](references/governance-checklists.md).
@@ -124,7 +124,7 @@ When Gate 4 returns `PASS` (🟢 LGTM):
 Gate 4 grants `🟢 LGTM` only when:
 1. `audit_epic.py` exits 0 (committed evidence matches Verification tables, DoD checkboxes ticked, graders disclosed).
 2. Enforce result-based traceability: `check_bdd_traceability.py tests --results` exits 0.
-3. `@quality_check` returns aggregated verdict of **PASS** with `profile: "epic"` against `<base_ref>` bound to candidate `repository_sha`.
+3. `@quality_check` returns aggregated verdict of **PASS** with `profile: "epic"` against `<base_ref>` bound to candidate `repository_sha`, certified via `--mark-gate4-complete`.
 
 Gate 4 conditions:
 1. **Contract**: profile `epic`, `base_ref`, candidate `repository_sha`.

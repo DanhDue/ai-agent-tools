@@ -646,12 +646,40 @@ def extract_email_id_from_profile(profile_dir: Path) -> str | None:
     return None
 
 
+def _is_pool_slot_worktree(root: Path) -> bool:
+    """Return True when root is an ephemeral worker-pool slot or replay worktree."""
+    if _state_envelope._is_slot_worktree(root):
+        return True
+    try:
+        resolved = root.resolve()
+    except OSError:
+        resolved = root
+    if resolved != root and _state_envelope._is_slot_worktree(resolved):
+        return True
+    git_marker = root / ".git"
+    if git_marker.is_file():
+        try:
+            for line in git_marker.read_text(
+                encoding="utf-8", errors="replace"
+            ).splitlines():
+                stripped = line.strip()
+                if stripped.startswith("gitdir:"):
+                    gitdir_text = stripped[len("gitdir:") :].strip().replace("\\", "/")
+                    if re.search(r"-slot-\d+(/|$)", gitdir_text):
+                        return True
+        except OSError:
+            return False
+    return False
+
+
 def sync_window_title(
     root: Path,
     epic_slug: str | None = None,
     stage_override: str | None = None,
     profile_override: str | None = None,
 ) -> None:
+    if _is_pool_slot_worktree(root):
+        return
     vscode_dir = root / ".vscode"
     settings_file = vscode_dir / "settings.json"
     vscode_dir.mkdir(parents=True, exist_ok=True)

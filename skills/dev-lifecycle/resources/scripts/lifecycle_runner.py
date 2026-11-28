@@ -114,6 +114,13 @@ def _manage_worker_pool() -> Any:
     )
 
 
+def _verify_polyglot_registry() -> Any:
+    return _load_kit_module(
+        "verify_polyglot_registry",
+        "skills/quality_check/resources/scripts/verify_polyglot_registry.py",
+    )
+
+
 def normalize_agy_effort(raw: str) -> str:
     """Normalize reasoning effort aliases ('extra', 'extra-high', 'xhigh') for agy CLI."""
     cleaned = raw.strip().lower()
@@ -3024,13 +3031,31 @@ class LifecycleRunner:
             lines.append(
                 "4a. Execute any `Integration results:` command declared in the epic HLD."
             )
+        has_quality_registry = (
+            self.root / ".agents" / "quality" / "check_quality.json"
+        ).is_file()
+        if has_quality_registry:
+            step5_line = (
+                "5. `python3 skills/quality_check/resources/scripts/verify_polyglot_registry.py "
+                f".agents/quality/check_quality.json --profile epic --execute --base-ref {self.config.base_branch}`"
+            )
+            report_line = (
+                'Report `"quality_check_report": "build/quality/gate4_receipt.json"`.'
+            )
+        else:
+            step5_line = "5. `bash scripts/verify.sh --quiet`"
+            report_line = ""
         lines.extend(
             [
                 f"4b. `{bdd_cmd}`",
-                "5. `bash scripts/verify.sh --quiet`",
+                step5_line,
                 "Ensure `git status --porcelain` is empty and report `candidate_sha` equal to `git rev-parse HEAD`.",
-                'End your response with one fenced `json` block: `{"candidate_sha": "...", "verdict": "PASS|FAIL", "audit_exit": 0, "quality_check_report": "...", "failures": []}`',
             ]
+        )
+        if report_line:
+            lines.append(report_line)
+        lines.append(
+            'End your response with one fenced `json` block: `{"candidate_sha": "...", "verdict": "PASS|FAIL", "audit_exit": 0, "quality_check_report": "...", "failures": []}`'
         )
         return "\n".join(lines) + "\n"
 
@@ -3127,6 +3152,26 @@ class LifecycleRunner:
                     reasons.append(report_reason)
 
                 if not reasons:
+                    receipt_file = (
+                        self.root / "build" / "quality" / "gate4_receipt.json"
+                    )
+                    if receipt_file.is_file():
+                        vpr = _verify_polyglot_registry()
+                        mark_res = vpr.mark_gate4_complete_on_receipt(
+                            self.root,
+                            sha=candidate_sha,
+                            base_ref=self.config.base_branch,
+                        )
+                        if mark_res.get("status") != "PASS":
+                            last_detail = (
+                                "Gate 4 receipt certification rejected ("
+                                + str(
+                                    mark_res.get("reason")
+                                    or "mark_gate4_complete_failed"
+                                )
+                                + ")"
+                            )
+                            continue
                     self.state.last_commit_sha = candidate_sha
                     self.sync_gate_ledger(
                         4,
@@ -3643,6 +3688,56 @@ class LifecycleRunner:
                 )
         return True
 
+    def _commit_clean_review_artifact(self, round_num: int) -> bool:
+        """Commit only review_results.md on AUTO_PASS_CLEAN so fast-path Gate 4 rebind sees a clean tree."""
+        review_rel = f".devtool/epic/{self.epic_slug}/review_results.md"
+        review_file = self.root / review_rel
+        if not review_file.is_file():
+            return True
+        resolved_root = self.root.resolve()
+        if not any(
+            (p / ".git").exists() for p in (resolved_root, *resolved_root.parents)
+        ):
+            return True
+
+        status_res = subprocess.run(
+            ["git", "status", "--porcelain", "-uall", "--", review_rel],
+            cwd=self.root,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if status_res.returncode != 0 or not status_res.stdout.strip():
+            return True
+
+        add_res = subprocess.run(
+            ["git", "add", "--", review_rel],
+            cwd=self.root,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if add_res.returncode != 0:
+            detail = (add_res.stderr or add_res.stdout or "").strip()
+            self.state.last_error = f"Failed to stage {review_rel} for round {round_num}: {detail or f'exit {add_res.returncode}'}"
+            return False
+
+        commit_title = (
+            f"[{self.epic_slug.upper()}] Record cross-model review round {round_num}"
+        )
+        commit_res = subprocess.run(
+            ["git", "commit", "-m", commit_title, "--", review_rel],
+            cwd=self.root,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if commit_res.returncode != 0:
+            detail = (commit_res.stderr or commit_res.stdout or "").strip()
+            self.state.last_error = f"Failed to commit {review_rel} for round {round_num}: {detail or f'exit {commit_res.returncode}'}"
+            return False
+        return True
+
     def _parse_finding_rows(
         self,
         markdown_text: str,
@@ -3865,16 +3960,112 @@ class LifecycleRunner:
 
         return True
 
+    def _resolve_kit_script(self, rel_path: str) -> Path:
+        """Resolve a kit script from self.root first, falling back to KIT_ROOT."""
+        local = self.root / rel_path
+        if local.is_file():
+            return local
+        return KIT_ROOT / rel_path
+
+    def _try_fast_path_gate4_rebind(self) -> tuple[bool, str]:
+        """Attempt <2s Gate 4 fast-path receipt re-bind when code tree is unchanged."""
+        receipt_file = self.root / "build" / "quality" / "gate4_receipt.json"
+        if not receipt_file.is_file():
+            return False, "missing_receipt"
+        try:
+            raw_receipt = json.loads(receipt_file.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return False, "corrupt_receipt"
+        if (
+            not isinstance(raw_receipt, dict)
+            or raw_receipt.get("status") != "PASS"
+            or raw_receipt.get("gate4_complete") is not True
+        ):
+            return False, "gate4_incomplete"
+
+        review_script = self._resolve_kit_script(
+            "skills/dev-implementation/resources/scripts/run_external_review.py"
+        )
+        audit_script = self._resolve_kit_script(
+            "skills/dev-implementation/resources/scripts/audit_epic.py"
+        )
+        if not review_script.is_file() or not audit_script.is_file():
+            return False, "missing_gate4_check_scripts"
+
+        check_res = subprocess.run(
+            [
+                sys.executable,
+                str(review_script),
+                "check",
+                "--epic-dir",
+                self.epic_slug,
+                "--kind",
+                "code",
+            ],
+            cwd=self.root,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if check_res.returncode != 0:
+            return False, f"review_check_failed: exit {check_res.returncode}"
+
+        audit_res = subprocess.run(
+            [
+                sys.executable,
+                str(audit_script),
+                "--epic-dir",
+                self.epic_slug,
+                "--base",
+                self.config.base_branch,
+            ],
+            cwd=self.root,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if audit_res.returncode != 0:
+            return False, f"audit_epic_failed: exit {audit_res.returncode}"
+
+        vpr = _verify_polyglot_registry()
+        rebind_res = vpr.rebind_gate4_receipt_if_code_unchanged(
+            self.root,
+            profile="epic",
+            base_ref=self.config.base_branch,
+        )
+        if rebind_res.get("status") != "PASS" or not rebind_res.get("rebound"):
+            return False, str(rebind_res.get("reason") or "rebind_ineligible")
+
+        head_sha = str(rebind_res.get("repository_sha") or "").strip() or (
+            self._git_head_sha(self.root)
+        )
+        return True, head_sha
+
+    def _complete_post_review_gate4(self) -> bool:
+        """Complete post-review Gate 4 via fast-path receipt rebind when eligible, else full run_gate4."""
+        fast_ok, detail = self._try_fast_path_gate4_rebind()
+        if fast_ok:
+            head_sha = detail or self._git_head_sha(self.root)
+            self.state.last_commit_sha = head_sha
+            self.sync_gate_ledger(
+                4,
+                f"Gate 4 fast-path receipt re-bound for SHA {head_sha}",
+            )
+            self.state.active_stage = StageName.AWAITING_FINISH.value
+            self.save_state()
+            return True
+        gate4_ok, _ = self.run_gate4()
+        if gate4_ok:
+            self.state.active_stage = StageName.AWAITING_FINISH.value
+            self.save_state()
+            return True
+        return False
+
     def step_cross_model_review(self) -> bool:
         """Execute Stage 3 Cross-Model Review loop with risk-routed fix planning."""
         self.state.active_stage = StageName.CROSS_MODEL_REVIEW.value
-        review_script = (
-            self.root
-            / "skills"
-            / "dev-implementation"
-            / "resources"
-            / "scripts"
-            / "run_external_review.py"
+        review_script = self._resolve_kit_script(
+            "skills/dev-implementation/resources/scripts/run_external_review.py"
         )
 
         max_rounds = self._resolve_external_review_bounds("code")
@@ -3933,13 +4124,11 @@ class LifecycleRunner:
             action = action_match.group(1).strip() if action_match else ""
 
             if action == "AUTO_PASS_CLEAN":
-                print("AUTO_PASS_CLEAN: 0 findings. Running Gate 4...")
-                gate4_ok, _ = self.run_gate4()
-                if gate4_ok:
-                    self.state.active_stage = StageName.AWAITING_FINISH.value
+                print("AUTO_PASS_CLEAN: 0 findings. Finalizing Gate 4...")
+                if not self._commit_clean_review_artifact(round_num):
                     self.save_state()
-                    return True
-                return False
+                    return False
+                return self._complete_post_review_gate4()
 
             review_artifact = (
                 self.root / ".devtool" / "epic" / self.epic_slug / "review_results.md"
@@ -3963,12 +4152,7 @@ class LifecycleRunner:
                     self.save_state()
                     return False
                 self._record_review_decisions(round_num)
-                gate4_ok, _ = self.run_gate4()
-                if gate4_ok:
-                    self.state.active_stage = StageName.AWAITING_FINISH.value
-                    self.save_state()
-                    return True
-                return False
+                return self._complete_post_review_gate4()
 
             if action == "AUTO_PASS_FINAL_SWEEP":
                 print("AUTO_PASS_FINAL_SWEEP: Final review round sweep...")
@@ -3985,12 +4169,7 @@ class LifecycleRunner:
                     self.save_state()
                     return False
                 self._record_review_decisions(round_num)
-                gate4_ok, _ = self.run_gate4()
-                if gate4_ok:
-                    self.state.active_stage = StageName.AWAITING_FINISH.value
-                    self.save_state()
-                    return True
-                return False
+                return self._complete_post_review_gate4()
 
             if action == "AUTO_FIX_ELIGIBLE":
                 fast_track = self._can_fast_track_code_findings(findings, triage_stdout)

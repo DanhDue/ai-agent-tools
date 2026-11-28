@@ -74,7 +74,12 @@ def validate_registry(
     findings: list[dict[str, Any]] = []
 
     # Check top-level fields
-    allowed_top = {"schema_version", "providers", "pool_mounts"}
+    allowed_top = {
+        "schema_version",
+        "providers",
+        "pool_mounts",
+        "host_heavy_concurrency",
+    }
     for k in sorted(registry_data.keys()):
         if k not in allowed_top:
             findings.append(
@@ -83,6 +88,17 @@ def validate_registry(
 
     if "pool_mounts" in registry_data:
         findings.extend(validate_pool_mounts(registry_data["pool_mounts"]))
+
+    if "host_heavy_concurrency" in registry_data:
+        hhc = registry_data["host_heavy_concurrency"]
+        if isinstance(hhc, bool) or not isinstance(hhc, int) or hhc < 0:
+            findings.append(
+                _finding(
+                    "invalid_host_heavy_concurrency",
+                    "Optional 'host_heavy_concurrency' must be a non-negative integer",
+                    field="host_heavy_concurrency",
+                )
+            )
 
     for req in ("schema_version", "providers"):
         if req not in registry_data:
