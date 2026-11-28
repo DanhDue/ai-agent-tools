@@ -56,3 +56,29 @@ Raw output:
 ```text
 Verdict: CHANGES REQUIRED
 ```
+
+## Round 3
+
+- **Date**: 2026-11-28T08:11:23Z
+- **SHA**: 4fcb0ee9fd3632f71db913d441505fa33353a655
+- **Base**: v1.36.0
+- **CLI**: claude
+- **Model**: opus
+- **Thinking**: high
+- **Status**: completed
+- **Verdict**: CHANGES REQUIRED
+- **Kind**: principal
+- **Scope**: convergence from round 2 (06e4679)
+- **Raw log**: `build/reviews/gate4_fast_path_and_host_semaphore_principal_round3_4fcb0ee.raw.log`
+
+| # | Severity | Location | Problem | Decision |
+|---|----------|----------|---------|----------|
+| 1 | Important | .devtool/epic/gate4_fast_path_and_host_semaphore/task_03_code_tree_fast_path_and_polyglot_semaphore_wiring.md:Decisions Already Made (Complete Gate 4 Certification) | Incomplete fix of Round 2 #1: run_gate4() is told to mark gate4_complete after @quality_check passes, but its gate4-verifier prompt (lifecycle_runner.py:3014-3032) runs only `bash scripts/verify.sh --quiet` and never `verify_polyglot_registry.py --profile epic`, the only receipt writer (verify_polyglot_registry.py:1581-1597); _validate_gate4_report (:3040-3061) does not require a receipt, and sync_gate_ledger(4) at :3124 dirties tracked GATE_LEDGER.md, so marking never succeeds and the AUTO_PASS_CLEAN fast path can never fire in autonomous mode. Proposed: in task_03 Decisions and HLD Module Contracts §4, require `_build_gate4_verifier_prompt` step 5 to run `python3 skills/quality_check/resources/scripts/verify_polyglot_registry.py .agents/quality/check_quality.json --profile epic --execute --base-ref <base_branch>` and report `quality_check_report: build/quality/gate4_receipt.json`; have run_gate4() call mark_gate4_complete_on_receipt(candidate_sha, base_branch) after all candidate checks pass and BEFORE sync_gate_ledger(4); add a GFHS-HP-04 assertion that the built verifier prompt contains `--profile epic` and that marking happens before the ledger write. |  |
+| 2 | Minor | .devtool/epic/gate4_fast_path_and_host_semaphore/task_03_code_tree_fast_path_and_polyglot_semaphore_wiring.md:Requirement Analysis / Design Rationale | Still says code_tree_sha excludes all of `.devtool/` and `docs/` and uses `git status --porcelain -uno`, which contradicts the revised REBIND_ALLOWED_METADATA_PATTERNS and `-uall` contract in Decisions Already Made. Proposed: replace both with the allowed-metadata-paths and `-uall` wording. |  |
+| 3 | Minor | .devtool/epic/gate4_fast_path_and_host_semaphore/bdd_scenarios.md:GFHS-HP-03 | Still asserts `git status --porcelain -uno` empty, while the revised spec and HLD goals require `-uall`. Proposed: change it to `"git status --porcelain -uall"`, here and in the task_02 copy. |  |
+
+Raw output:
+
+```text
+Verdict: CHANGES REQUIRED
+```
