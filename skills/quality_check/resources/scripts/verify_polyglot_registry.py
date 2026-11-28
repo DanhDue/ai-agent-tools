@@ -39,6 +39,7 @@ from _host_heavy_semaphore import (  # type: ignore[import-not-found]  # noqa: E
     HeavySlotAbortedError,
     acquire_heavy_capability_slot,
     is_heavy_capability,
+    is_lock_dir_already_held,
     resolve_heavy_slot_count,
     resolve_lock_dir,
 )
@@ -1335,19 +1336,6 @@ def _build_capability_env(
     return None
 
 
-def _is_lock_dir_already_held(resolved_lock_dir: Path) -> bool:
-    held_dir = (os.environ.get("D3NEXUS_HEAVY_SLOT_HELD_DIR") or "").strip()
-    if not held_dir:
-        return False
-    effective = str(resolved_lock_dir.resolve())
-    if held_dir == effective:
-        return True
-    try:
-        return str(Path(held_dir).resolve()) == effective
-    except OSError:
-        return False
-
-
 def _run_capability_subprocess(
     *,
     substituted_cmd: list[str],
@@ -1373,7 +1361,7 @@ def _run_capability_subprocess(
         if host_slot_count is not None:
             effective_slots = (
                 0
-                if _is_lock_dir_already_held(resolved_lock_dir)
+                if is_lock_dir_already_held(resolved_lock_dir)
                 else max(0, int(host_slot_count))
             )
         else:

@@ -257,13 +257,18 @@ def _write_clean_review_results(repo: Path, epic_slug: str = "demo") -> Path:
     return review_md
 
 
-def _fake_auto_pass_clean_subprocess() -> Any:
+def _fake_auto_pass_clean_subprocess(
+    repo: Path | None = None,
+    epic_slug: str = "demo",
+) -> Any:
     real_run = subprocess.run
 
     def _side_effect(cmd: Any, **kwargs: Any) -> Any:
         cmd_list = [str(c) for c in cmd]
         if any("run_external_review.py" in c for c in cmd_list):
             if "run" in cmd_list:
+                if repo is not None:
+                    _write_clean_review_results(repo, epic_slug)
                 return MagicMock(returncode=0, stdout="PASS\n", stderr="")
             if "triage" in cmd_list:
                 return MagicMock(
@@ -432,15 +437,17 @@ def test_gfhs_hp_04_receipt_code_tree_sha_and_runner_fast_path(
     assert certified["gate4_complete"] is True
     assert isinstance(certified.get("gate4_completed_at"), float)
 
-    # Review round commits ONLY review_results.md -> SHA_2 with AUTO_PASS_CLEAN
-    _write_clean_review_results(repo, "demo")
-    _git(repo, "add", "-A")
-    _git(repo, "commit", "-q", "-m", "[DEMO] Record clean review round")
-    sha2 = _git(repo, "rev-parse", "HEAD")
-    assert sha2 != sha1
+    # Review round writes review_results.md WITHOUT committing (matching live run_external_review.py run);
+    # AUTO_PASS_CLEAN must commit ONLY review_results.md -> SHA_2 before fast-path receipt rebind.
+    review_md = repo / ".devtool" / "epic" / "demo" / "review_results.md"
+    assert not review_md.exists()
+    assert _git(repo, "rev-parse", "HEAD") == sha1
 
     with (
-        patch("subprocess.run", side_effect=_fake_auto_pass_clean_subprocess()),
+        patch(
+            "subprocess.run",
+            side_effect=_fake_auto_pass_clean_subprocess(repo=repo, epic_slug="demo"),
+        ),
         patch.object(
             runner, "run_gate4", return_value=(True, "Gate 4 PASS")
         ) as mock_g4,
@@ -450,6 +457,13 @@ def test_gfhs_hp_04_receipt_code_tree_sha_and_runner_fast_path(
         mock_g4.assert_not_called()
         mock_sync.assert_called_once()
 
+    sha2 = _git(repo, "rev-parse", "HEAD")
+    assert sha2 != sha1
+    assert _git_porcelain_uall(repo) == ""
+    assert (
+        _git(repo, "diff", "--name-only", f"{sha1}..{sha2}")
+        == ".devtool/epic/demo/review_results.md"
+    )
     assert runner.state.active_stage == lr.StageName.AWAITING_FINISH.value
     assert runner.state.last_commit_sha == sha2
 
@@ -459,6 +473,65 @@ def test_gfhs_hp_04_receipt_code_tree_sha_and_runner_fast_path(
     assert rebound["rebound_from_sha"] == sha1
     assert rebound["code_tree_sha"] == receipt["code_tree_sha"]
     assert rebound["gate4_complete"] is True
+
+
+def test_auto_pass_clean_commits_only_review_results_and_fails_closed_on_dirty_files(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Regression: AUTO_PASS_CLEAN commits only review_results.md, leaves unrelated dirty files uncommitted,
+    and falls back to full run_gate4() without mutating gate4_receipt.json.
+    """
+    lr = _load_module("lifecycle_runner", RUNNER_SCRIPT)
+
+    fake_home = tmp_path / "home"
+    fake_home.mkdir()
+    monkeypatch.setenv("HOME", str(fake_home))
+    monkeypatch.setenv("REAL_HOME", str(fake_home))
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    monkeypatch.setenv("D3NEXUS_HEAVY_QUALITY_SLOTS", "0")
+
+    ctx = _init_gfhs_repo(tmp_path / "repo_dirty_auto_pass", base_branch="develop")
+    repo: Path = ctx["repo"]
+    sha1: str = ctx["sha1"]
+
+    _create_complete_receipt(repo, ctx["reg_file"], base_ref="develop")
+    receipt_path = repo / "build" / "quality" / "gate4_receipt.json"
+    receipt_before = receipt_path.read_bytes()
+
+    # Introduce an unrelated dirty untracked file and dirty tracked file alongside uncommitted review_results.md
+    (repo / "src" / "rogue.py").write_text("ROGUE = 1\n", encoding="utf-8")
+    (repo / "src" / "app.py").write_text("VALUE = 99\n", encoding="utf-8")
+
+    runner = lr.LifecycleRunner(
+        root=repo,
+        epic_slug="demo",
+        config=lr.RunnerConfig(base_branch="develop"),
+    )
+    with (
+        patch(
+            "subprocess.run",
+            side_effect=_fake_auto_pass_clean_subprocess(repo=repo, epic_slug="demo"),
+        ),
+        patch.object(
+            runner, "run_gate4", return_value=(True, "Gate 4 PASS")
+        ) as mock_g4,
+    ):
+        assert runner.step_cross_model_review() is True
+        mock_g4.assert_called_once()
+
+    sha2 = _git(repo, "rev-parse", "HEAD")
+    assert sha2 != sha1
+    assert (
+        _git(repo, "diff", "--name-only", f"{sha1}..{sha2}")
+        == ".devtool/epic/demo/review_results.md"
+    )
+    porcelain = _git_porcelain_uall(repo)
+    assert "src/rogue.py" in porcelain
+    assert "src/app.py" in porcelain
+    assert "review_results.md" not in porcelain
+    assert receipt_path.read_bytes() == receipt_before
 
 
 def _run_gfhs_ec_04_multi_commit_metadata_chain_rebind_idempotent(

@@ -62,6 +62,25 @@ def resolve_lock_dir(env: Mapping[str, str] | None = None) -> Path:
     return base_home / ".d3nexus" / "locks"
 
 
+def is_lock_dir_already_held(
+    lock_dir: Path | None = None,
+    env: Mapping[str, str] | None = None,
+) -> bool:
+    """Return True when D3NEXUS_HEAVY_SLOT_HELD_DIR matches lock_dir."""
+    active_env = os.environ if env is None else env
+    held_dir = (active_env.get("D3NEXUS_HEAVY_SLOT_HELD_DIR") or "").strip()
+    if not held_dir:
+        return False
+    target_dir = lock_dir if lock_dir is not None else resolve_lock_dir(active_env)
+    effective_lock_dir = str(target_dir.resolve())
+    if held_dir == effective_lock_dir:
+        return True
+    try:
+        return str(Path(held_dir).resolve()) == effective_lock_dir
+    except OSError:
+        return False
+
+
 def resolve_heavy_slot_count(
     registry_data: Mapping[str, Any] | None = None,
     env: Mapping[str, str] | None = None,
@@ -70,18 +89,10 @@ def resolve_heavy_slot_count(
     """Resolve effective heavy-capability concurrency slots (0 disables locking)."""
     active_env = os.environ if env is None else env
     effective_dir = lock_dir if lock_dir is not None else resolve_lock_dir(active_env)
-    effective_lock_dir = str(effective_dir.resolve())
 
     # 1. Lock-directory-scoped re-entrancy guard: nested child inherits parent's slot.
-    held_dir = (active_env.get("D3NEXUS_HEAVY_SLOT_HELD_DIR") or "").strip()
-    if held_dir:
-        if held_dir == effective_lock_dir:
-            return 0
-        try:
-            if str(Path(held_dir).resolve()) == effective_lock_dir:
-                return 0
-        except OSError:
-            pass
+    if is_lock_dir_already_held(effective_dir, env=active_env):
+        return 0
 
     # 2. Hermetic test-runner isolation when no explicit lock config is provided.
     has_explicit_lock_dir = bool((active_env.get("D3NEXUS_LOCK_DIR") or "").strip())

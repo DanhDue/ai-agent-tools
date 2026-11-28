@@ -265,8 +265,8 @@ def test_gfhs_hp_03_slot_skip_and_mandatory_vscode_restore(
     assert (slot_wt / ".vscode" / "settings.json").read_bytes() == original_bytes
     assert _git_porcelain_uall(slot_wt) == ""
 
-    empty_slot_wt = tmp_path / "standalone-slot-2"
-    empty_slot_wt.mkdir()
+    empty_slot_wt = tmp_path / ".worktrees" / "standalone-slot-2"
+    empty_slot_wt.mkdir(parents=True)
     resume_context.sync_window_title(empty_slot_wt, epic_slug="demo")
     assert not (empty_slot_wt / ".vscode").exists()
 
@@ -567,10 +567,18 @@ class TestGfhsVscodeSettings_Integration:
 
 
 def test_is_pool_slot_worktree_detection_cases(tmp_path: Path) -> None:
-    """Verify _is_pool_slot_worktree detects both directory suffix and .git gitdir marker."""
-    slot_dir = tmp_path / "epic_alpha-slot-3"
-    slot_dir.mkdir()
+    """Verify _is_pool_slot_worktree detects .worktrees slot dirs, replay_worktree, and .git gitdir markers."""
+    slot_dir = tmp_path / ".worktrees" / "epic_alpha-slot-3"
+    slot_dir.mkdir(parents=True)
     assert resume_context._is_pool_slot_worktree(slot_dir) is True
+
+    replay_dir = tmp_path / "replay_worktree"
+    replay_dir.mkdir()
+    assert resume_context._is_pool_slot_worktree(replay_dir) is True
+
+    non_worktree_slot = tmp_path / "app-slot-1"
+    non_worktree_slot.mkdir()
+    assert resume_context._is_pool_slot_worktree(non_worktree_slot) is False
 
     normal_dir = tmp_path / "epic_alpha"
     normal_dir.mkdir()

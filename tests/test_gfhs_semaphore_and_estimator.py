@@ -515,6 +515,9 @@ def _verify_gfhs_ec_01_zero_slots_disables_lock_and_real_home_unifies_profiles(
         "D3NEXUS_HEAVY_SLOT_HELD_DIR": str(explicit_dir.resolve()),
         "D3NEXUS_HEAVY_QUALITY_SLOTS": "1",
     }
+    assert sem.is_lock_dir_already_held(explicit_dir, env=reentrant_env) is True
+    assert sem.is_lock_dir_already_held(env=reentrant_env) is True
+    assert sem.is_lock_dir_already_held(explicit_dir, env={}) is False
     assert (
         sem.resolve_heavy_slot_count(
             registry_data={"host_heavy_concurrency": 1},
@@ -527,6 +530,7 @@ def _verify_gfhs_ec_01_zero_slots_disables_lock_and_real_home_unifies_profiles(
         "D3NEXUS_LOCK_DIR": str(explicit_dir),
         "D3NEXUS_HEAVY_SLOT_HELD_DIR": str(other_dir.resolve()),
     }
+    assert sem.is_lock_dir_already_held(explicit_dir, env=distinct_dir_env) is False
     assert (
         sem.resolve_heavy_slot_count(
             registry_data={"host_heavy_concurrency": 1},
@@ -669,6 +673,7 @@ def _verify_gfhs_ar_01_semaphore_stdlib_purity_and_no_upward_imports() -> None:
                 "assert hasattr(m, 'HeavySlotAbortedError'); "
                 "assert hasattr(m, 'DEFAULT_HEAVY_CAPABILITIES'); "
                 "assert hasattr(m, 'resolve_lock_dir'); "
+                "assert hasattr(m, 'is_lock_dir_already_held'); "
                 "assert hasattr(m, 'resolve_heavy_slot_count'); "
                 "assert hasattr(m, 'is_heavy_capability'); "
                 "assert hasattr(m, 'acquire_heavy_capability_slot'); "

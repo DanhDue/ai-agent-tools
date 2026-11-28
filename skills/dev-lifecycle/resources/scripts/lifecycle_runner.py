@@ -3688,6 +3688,56 @@ class LifecycleRunner:
                 )
         return True
 
+    def _commit_clean_review_artifact(self, round_num: int) -> bool:
+        """Commit only review_results.md on AUTO_PASS_CLEAN so fast-path Gate 4 rebind sees a clean tree."""
+        review_rel = f".devtool/epic/{self.epic_slug}/review_results.md"
+        review_file = self.root / review_rel
+        if not review_file.is_file():
+            return True
+        resolved_root = self.root.resolve()
+        if not any(
+            (p / ".git").exists() for p in (resolved_root, *resolved_root.parents)
+        ):
+            return True
+
+        status_res = subprocess.run(
+            ["git", "status", "--porcelain", "-uall", "--", review_rel],
+            cwd=self.root,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if status_res.returncode != 0 or not status_res.stdout.strip():
+            return True
+
+        add_res = subprocess.run(
+            ["git", "add", "--", review_rel],
+            cwd=self.root,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if add_res.returncode != 0:
+            detail = (add_res.stderr or add_res.stdout or "").strip()
+            self.state.last_error = f"Failed to stage {review_rel} for round {round_num}: {detail or f'exit {add_res.returncode}'}"
+            return False
+
+        commit_title = (
+            f"[{self.epic_slug.upper()}] Record cross-model review round {round_num}"
+        )
+        commit_res = subprocess.run(
+            ["git", "commit", "-m", commit_title, "--", review_rel],
+            cwd=self.root,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if commit_res.returncode != 0:
+            detail = (commit_res.stderr or commit_res.stdout or "").strip()
+            self.state.last_error = f"Failed to commit {review_rel} for round {round_num}: {detail or f'exit {commit_res.returncode}'}"
+            return False
+        return True
+
     def _parse_finding_rows(
         self,
         markdown_text: str,
@@ -4075,6 +4125,9 @@ class LifecycleRunner:
 
             if action == "AUTO_PASS_CLEAN":
                 print("AUTO_PASS_CLEAN: 0 findings. Finalizing Gate 4...")
+                if not self._commit_clean_review_artifact(round_num):
+                    self.save_state()
+                    return False
                 return self._complete_post_review_gate4()
 
             review_artifact = (
