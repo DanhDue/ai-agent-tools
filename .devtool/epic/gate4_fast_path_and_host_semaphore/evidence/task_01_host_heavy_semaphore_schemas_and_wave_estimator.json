@@ -1,0 +1,205 @@
+{
+  "schema": 1,
+  "task": "task_01_host_heavy_semaphore_schemas_and_wave_estimator",
+  "runs": {
+    "red": {
+      "head": "24d984a7a627d3d9fcaab079fd156d92faf6cdaf",
+      "tree": "c5a3d92579657b5c14cedb71fbff27bb88aa8673",
+      "patch_id": "cb85479934c67bcebbd3def69475d2cf5ef871d2",
+      "started": "2026-11-28T08:22:08Z",
+      "finished": "2026-11-28T08:22:10Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_gfhs_semaphore_and_estimator.py::test_gfhs_hp_01_semaphore_bounds_concurrency_and_bypasses_static",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-11-28T08:22:08Z",
+          "finished": "2026-11-28T08:22:08Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_______ test_gfhs_hp_01_semaphore_bounds_concurrency_and_bypasses_static _______",
+            "tests/test_gfhs_semaphore_and_estimator.py:60: in test_gfhs_hp_01_semaphore_bounds_concurrency_and_bypasses_static",
+            "    sem = _load_semaphore_module()",
+            "          ^^^^^^^^^^^^^^^^^^^^^^^^",
+            "tests/test_gfhs_semaphore_and_estimator.py:34: in _load_semaphore_module",
+            "    assert SEMAPHORE_SCRIPT.is_file(), f\"Missing implementation: {SEMAPHORE_SCRIPT}\"",
+            "E   AssertionError: Missing implementation: /Users/danhdueexoictif/AllProjects/ai-agent-tools/.worktrees/gate4_fast_path_and_host_semaphore-slot-1/skills/quality_check/resources/scripts/_host_heavy_semaphore.py",
+            "E   assert False",
+            "E    +  where False = is_file()",
+            "E    +    where is_file = PosixPath('/Users/danhdueexoictif/AllProjects/ai-agent-tools/.worktrees/gate4_fast_path_and_host_semaphore-slot-1/skills/quality_check/resources/scripts/_host_heavy_semaphore.py').is_file",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_gfhs_semaphore_and_estimator.py::test_gfhs_hp_01_semaphore_bounds_concurrency_and_bypasses_static",
+            "1 failed in 0.05s"
+          ],
+          "output_sha256": "03dc4e1e03a038ec8713f251d747d4f2cfe7d84c31648c4c3d891e4f083d3226"
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "24d984a7a627d3d9fcaab079fd156d92faf6cdaf",
+      "tree": "76eba68c131c10bcfdad7b73c03bc1ad1626282d",
+      "patch_id": "b8da5901538fba43a8e8949027c279e5701b6905",
+      "started": "2026-11-28T08:33:32Z",
+      "finished": "2026-11-28T08:34:11Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_gfhs_semaphore_and_estimator.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-11-28T08:33:32Z",
+          "finished": "2026-11-28T08:33:35Z",
+          "output_tail": [
+            ".........                                                                [100%]",
+            "9 passed in 2.28s"
+          ],
+          "output_sha256": "ca9464bdd08ff7613dc76b33d980a83b9ddbf4bacb5da326944ab30aeb7fec6e"
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 skills/quality_check/resources/scripts/test_validate_quality_contract.py tests/test_plq_quality_contracts_and_scaffolder.py tests/test_slqr_registry_and_schemas.py tests/test_runtime_sync_and_dashboard_hardening.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-11-28T08:33:35Z",
+          "finished": "2026-11-28T08:34:07Z",
+          "output_tail": [
+            ".............................................................. [ 82%]",
+            ".............                                                            [100%]",
+            "75 passed, 10 subtests passed in 32.37s"
+          ],
+          "output_sha256": "e7ffa06bbc85478a1c9785d42c3e8afc5dac9e062e79460c00b4357fbbf489e1"
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check skills/web-quality-check tests skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py skills/quality_check/resources/scripts/_host_heavy_semaphore.py skills/quality_check/resources/scripts/_provider_manifest_common.py skills/quality_check/resources/scripts/validate_quality_contract.py tests/test_gfhs_semaphore_and_estimator.py && ruff format --check scripts/estimate_heartbeat.py skills/quality_check/resources/scripts/_host_heavy_semaphore.py skills/quality_check/resources/scripts/_provider_manifest_common.py skills/quality_check/resources/scripts/validate_quality_contract.py tests/test_gfhs_semaphore_and_estimator.py && mypy skills/web-quality-check/resources/scripts/validate_web_quality.py skills/web-quality-check/resources/scripts/run_playwright_harness.py skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/web-quality-check/resources/scripts/check_vanilla_js.py skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py skills/quality_check/resources/scripts/_host_heavy_semaphore.py skills/quality_check/resources/scripts/_provider_manifest_common.py skills/quality_check/resources/scripts/validate_quality_contract.py tests/test_gfhs_semaphore_and_estimator.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-11-28T08:34:07Z",
+          "finished": "2026-11-28T08:34:08Z",
+          "output_tail": [
+            "All checks passed!",
+            "5 files already formatted",
+            "Success: no issues found in 11 source files"
+          ],
+          "output_sha256": "17d5b1a627abd23c3f6e8439de500c053e3953997ee9b4aca56f6af0e62fef71"
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_gfhs_semaphore_and_estimator.py --junitxml=build/test-results/gfhs_task_01.xml",
+          "expect": "exit 0; results build/test-results/gfhs_task_01.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-11-28T08:34:08Z",
+          "finished": "2026-11-28T08:34:10Z",
+          "output_tail": [
+            ".........                                                                [100%]",
+            "9 passed in 2.32s"
+          ],
+          "output_sha256": "5cbb1022ab50bbce9c4acaaaf48994a88e0827d02b119691b20dac1740926fe0",
+          "results": {
+            "path": "build/test-results/gfhs_task_01.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 9,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_gfhs_hp_01_semaphore_bounds_concurrency_and_bypasses_static",
+                  "classname": "tests.test_gfhs_semaphore_and_estimator",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gfhs_hp_01_semaphore_bounds_concurrency_and_bypasses_static",
+                  "classname": "tests.test_gfhs_semaphore_and_estimator.TestGfhsSemaphoreAndEstimator_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gfhs_hp_02_schemas_validators_repo_python_and_wave_estimator",
+                  "classname": "tests.test_gfhs_semaphore_and_estimator.TestGfhsSemaphoreAndEstimator_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gfhs_ec_01_zero_slots_disables_lock_and_real_home_unifies_profiles",
+                  "classname": "tests.test_gfhs_semaphore_and_estimator.TestGfhsSemaphoreAndEstimator_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gfhs_ec_02_estimate_heartbeat_flat_backward_compat_and_odd_wave_batching",
+                  "classname": "tests.test_gfhs_semaphore_and_estimator.TestGfhsSemaphoreAndEstimator_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gfhs_ar_01_semaphore_stdlib_purity_and_no_upward_imports",
+                  "classname": "tests.test_gfhs_semaphore_and_estimator.TestGfhsSemaphoreAndEstimator_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gfhs_fr_01_infra_error_fallback_vs_flock_contention_polling",
+                  "classname": "tests.test_gfhs_semaphore_and_estimator.TestGfhsSemaphoreAndEstimator_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gfhs_fr_02_aborted_waiter_raises_custom_error_without_fallback",
+                  "classname": "tests.test_gfhs_semaphore_and_estimator.TestGfhsSemaphoreAndEstimator_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gfhs_fr_03_validators_reject_invalid_concurrency_and_heavy_capabilities",
+                  "classname": "tests.test_gfhs_semaphore_and_estimator.TestGfhsSemaphoreAndEstimator_Integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            ".agents/quality/python-quality.json",
+            "scripts/estimate_heartbeat.py",
+            "skills/android-quality-check/resources/schemas/android-quality.schema.json",
+            "skills/flutter-quality-check/resources/schemas/flutter-quality.schema.json",
+            "skills/ios-quality-check/resources/schemas/ios-quality.schema.json",
+            "skills/python-quality-check/resources/schemas/python-quality.schema.json",
+            "skills/quality_check/resources/schemas/check-quality.schema.json",
+            "skills/quality_check/resources/scripts/_host_heavy_semaphore.py",
+            "skills/quality_check/resources/scripts/_provider_manifest_common.py",
+            "skills/quality_check/resources/scripts/validate_quality_contract.py",
+            "skills/rust-quality-check/resources/schemas/rust-quality.schema.json",
+            "skills/web-quality-check/resources/schemas/web-quality.schema.json",
+            "tests/test_gfhs_semaphore_and_estimator.py"
+          ],
+          "violations": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

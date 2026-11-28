@@ -179,7 +179,9 @@ def _find_epic_and_features_dirs(
     )
 
 
-def _resolve_epic_counts(epic_dir: str | Path, wave: int | None) -> tuple[int, int]:
+def _resolve_epic_wave_batches(
+    epic_dir: str | Path, wave: int | None
+) -> tuple[int, int, list[list[dict[str, Any]]]]:
     epic_path, features_dir, slug_hint = _find_epic_and_features_dirs(epic_dir)
     target_norm = _normalize_slug(slug_hint)
 
@@ -201,33 +203,88 @@ def _resolve_epic_counts(epic_dir: str | Path, wave: int | None) -> tuple[int, i
                 tasks[entry["id"]] = entry
 
     if not tasks:
-        return 0, 0
+        return 0, 0, []
 
-    selected_ids: list[str]
-    if wave is None:
-        selected_ids = list(tasks)
-    elif any(task["wave"] is not None for task in tasks.values()):
-        selected_ids = [tid for tid, task in tasks.items() if task["wave"] == wave]
+    selected_id_layers: list[list[str]]
+    if any(task["wave"] is not None for task in tasks.values()):
+        if wave is not None:
+            matched = [tid for tid, task in tasks.items() if task["wave"] == wave]
+            selected_id_layers = [matched] if matched else []
+        else:
+            grouped: dict[int, list[str]] = {}
+            unassigned: list[str] = []
+            for tid, task in tasks.items():
+                if task["wave"] is None:
+                    unassigned.append(tid)
+                else:
+                    grouped.setdefault(int(task["wave"]), []).append(tid)
+            selected_id_layers = [grouped[k] for k in sorted(grouped)]
+            if unassigned:
+                selected_id_layers.append(unassigned)
     else:
         layers = _compute_layers(tasks)
-        if wave < 0:
-            selected_ids = []
+        if wave is None:
+            selected_id_layers = layers
+        elif wave < 0:
+            selected_id_layers = []
         elif wave == 0:
-            selected_ids = layers[0] if layers else []
+            selected_id_layers = [layers[0]] if layers else []
         elif wave <= len(layers):
-            selected_ids = layers[wave - 1]
+            selected_id_layers = [layers[wave - 1]]
         else:
-            selected_ids = []
+            selected_id_layers = []
 
-    pending_tasks = [
-        tasks[tid]
-        for tid in selected_ids
-        if tasks[tid]["status"] not in COMPLETED_STATUSES
-    ]
+    pending_layers: list[list[dict[str, Any]]] = []
+    pending_count = 0
     unique_files: set[str] = set()
-    for task in pending_tasks:
-        unique_files.update(task["allowed_files"])
-    return len(pending_tasks), len(unique_files)
+    for id_layer in selected_id_layers:
+        layer_tasks = [
+            tasks[tid]
+            for tid in sorted(id_layer, key=_task_sort_key)
+            if tasks[tid]["status"] not in COMPLETED_STATUSES
+        ]
+        if not layer_tasks:
+            continue
+        pending_layers.append(layer_tasks)
+        pending_count += len(layer_tasks)
+        for task in layer_tasks:
+            unique_files.update(task["allowed_files"])
+    return pending_count, len(unique_files), pending_layers
+
+
+def _resolve_epic_counts(epic_dir: str | Path, wave: int | None) -> tuple[int, int]:
+    pending_count, unique_files_count, _ = _resolve_epic_wave_batches(epic_dir, wave)
+    return pending_count, unique_files_count
+
+
+def _batched_wave_work_sec(
+    pending_layers: list[list[dict[str, Any]]], parallel_slots: int
+) -> int:
+    total = 0
+    for layer in pending_layers:
+        for start in range(0, len(layer), parallel_slots):
+            batch = layer[start : start + parallel_slots]
+            total += max(
+                PER_TASK_SEC + PER_FILE_SEC * len(set(task["allowed_files"]))
+                for task in batch
+            )
+    return total
+
+
+def _batched_flat_work_sec(
+    resolved_tasks: int, resolved_files: int, parallel_slots: int
+) -> int:
+    if resolved_tasks <= 0:
+        return PER_FILE_SEC * resolved_files
+    base_files, remainder = divmod(resolved_files, resolved_tasks)
+    costs = [
+        PER_TASK_SEC + PER_FILE_SEC * (base_files + (1 if idx < remainder else 0))
+        for idx in range(resolved_tasks)
+    ]
+    return sum(
+        max(costs[start : start + parallel_slots])
+        for start in range(0, len(costs), parallel_slots)
+    )
 
 
 def estimate_workload(
@@ -238,6 +295,7 @@ def estimate_workload(
     wave: int | None = None,
     quality_profile: str | None = None,
     has_e2e: bool = False,
+    parallel_slots: int | None = None,
 ) -> dict[str, Any]:
     """Compute deterministic workload duration estimate and heartbeat tier."""
     if quality_profile is not None and quality_profile not in PROFILE_BASELINES:
@@ -246,23 +304,37 @@ def estimate_workload(
             f"Unsupported quality_profile '{quality_profile}'; expected one of: {valid}"
         )
 
+    use_epic_batches = (
+        epic_dir is not None and tasks_count is None and files_count is None
+    )
+    if use_epic_batches:
+        effective_slots = 2 if parallel_slots is None else max(1, int(parallel_slots))
+    else:
+        effective_slots = 1 if parallel_slots is None else max(1, int(parallel_slots))
+
     derived_tasks = 0
     derived_files = 0
+    pending_layers: list[list[dict[str, Any]]] = []
     if epic_dir is not None and (tasks_count is None or files_count is None):
-        derived_tasks, derived_files = _resolve_epic_counts(epic_dir, wave)
+        derived_tasks, derived_files, pending_layers = _resolve_epic_wave_batches(
+            epic_dir, wave
+        )
 
     resolved_tasks = max(0, int(derived_tasks if tasks_count is None else tasks_count))
     resolved_files = max(0, int(derived_files if files_count is None else files_count))
     profile_sec = PROFILE_BASELINES[quality_profile] if quality_profile else 0
     e2e_sec = E2E_BONUS_SEC if has_e2e else 0
 
-    estimated_sec = (
-        BASE_SEC
-        + (PER_TASK_SEC * resolved_tasks)
-        + (PER_FILE_SEC * resolved_files)
-        + profile_sec
-        + e2e_sec
-    )
+    if use_epic_batches and effective_slots >= 2:
+        work_sec = _batched_wave_work_sec(pending_layers, effective_slots)
+    elif effective_slots >= 2:
+        work_sec = _batched_flat_work_sec(
+            resolved_tasks, resolved_files, effective_slots
+        )
+    else:
+        work_sec = (PER_TASK_SEC * resolved_tasks) + (PER_FILE_SEC * resolved_files)
+
+    estimated_sec = BASE_SEC + work_sec + profile_sec + e2e_sec
 
     if estimated_sec < 60:
         tier = "light"
@@ -274,9 +346,15 @@ def estimate_workload(
         tier = "heavy"
         recommended_interval_sec = 300 if has_e2e else 240
 
+    if effective_slots >= 2:
+        work_desc = f"work={work_sec}s(tasks={resolved_tasks},files={resolved_files},slots={effective_slots})"
+    else:
+        work_desc = (
+            f"tasks={resolved_tasks}*{PER_TASK_SEC}s "
+            f"+ files={resolved_files}*{PER_FILE_SEC}s"
+        )
     reason = (
-        f"base={BASE_SEC}s + tasks={resolved_tasks}*{PER_TASK_SEC}s "
-        f"+ files={resolved_files}*{PER_FILE_SEC}s "
+        f"base={BASE_SEC}s + {work_desc} "
         f"+ profile={quality_profile or 'none'}({profile_sec}s) "
         f"+ e2e={e2e_sec}s -> {estimated_sec}s ({tier})"
     )
@@ -286,6 +364,7 @@ def estimate_workload(
         "recommended_interval_sec": recommended_interval_sec,
         "tasks_count": resolved_tasks,
         "files_count": resolved_files,
+        "parallel_slots": effective_slots,
         "quality_profile": quality_profile,
         "has_e2e": has_e2e,
         "reason": reason,
@@ -321,6 +400,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Optional wave number when inspecting --epic-dir",
     )
     parser.add_argument(
+        "--parallel-slots",
+        type=int,
+        default=None,
+        help="Concurrent worker slots for wave batching (default: 2 for --epic-dir, 1 for flat counts)",
+    )
+    parser.add_argument(
         "--quality-profile",
         choices=("fast", "pr", "epic", "release", "full"),
         default=None,
@@ -351,6 +436,7 @@ def main(argv: list[str] | None = None) -> int:
             wave=args.wave,
             quality_profile=args.quality_profile,
             has_e2e=args.has_e2e,
+            parallel_slots=args.parallel_slots,
         )
     except ValueError as exc:
         print(f"error: {exc}", file=sys.stderr)

@@ -1,13 +1,13 @@
 ---
 id: "task_01_host_heavy_semaphore_schemas_and_wave_estimator"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "gate4_fast_path_and_host_semaphore"
 dueDate: null
 created: "2026-11-28T14:26:30+07:00"
-modified: "2026-11-28T14:26:30+07:00"
-completedAt: null
+modified: "2026-11-28T08:38:43Z"
+completedAt: "2026-11-28T08:38:43Z"
 labels: ["architecture", "concurrency", "contract", "schema"]
 order: "a01"
 review_tier: "full"
@@ -150,11 +150,11 @@ Then both fail closed with status "BLOCKED" and finding codes "invalid_host_heav
 
 ## Definition of Done
 
-- [ ] `_host_heavy_semaphore.py` implements `K=2` `fcntl.flock` slot acquisition, `$REAL_HOME` lock directory unification, `D3NEXUS_HEAVY_QUALITY_SLOTS=0` bypass, `0.25s` abort/heartbeat-aware polling, and read-only `OSError` fallback using 100% Python 3 stdlib (V2, V5)
-- [ ] `validate_quality_contract.py`, `check-quality.schema.json`, `_provider_manifest_common.py`, and all 6 `*-quality.schema.json` files accept `host_heavy_concurrency` and `heavy_capabilities` and fail closed on invalid values (V2, V3, V5)
-- [ ] `scripts/estimate_heartbeat.py` supports `--parallel-slots` wave `max()` batching while preserving flat-call backward compatibility (V2, V3, V5)
-- [ ] All 8 assigned scenarios (`GFHS-HP-01`, `GFHS-HP-02`, `GFHS-EC-01`, `GFHS-EC-02`, `GFHS-AR-01`, `GFHS-FR-01`, `GFHS-FR-02`, `GFHS-FR-03`) pass with JUnit XML written to `build/test-results/gfhs_task_01.xml` (V2, V5)
-- [ ] `ruff check`, `ruff format --check`, and `mypy` pass across all Allowed Python files (V4)
+- [x] `_host_heavy_semaphore.py` implements `K=2` `fcntl.flock` slot acquisition, `$REAL_HOME` lock directory unification, `D3NEXUS_HEAVY_QUALITY_SLOTS=0` bypass, `0.25s` abort/heartbeat-aware polling, and read-only `OSError` fallback using 100% Python 3 stdlib (V2, V5) — exit 0, 9 passed
+- [x] `validate_quality_contract.py`, `check-quality.schema.json`, `_provider_manifest_common.py`, and all 6 `*-quality.schema.json` files accept `host_heavy_concurrency` and `heavy_capabilities` and fail closed on invalid values (V2, V3, V5) — exit 0, 9 passed (V2/V5), 75 passed + 10 subtests (V3)
+- [x] `scripts/estimate_heartbeat.py` supports `--parallel-slots` wave `max()` batching while preserving flat-call backward compatibility (V2, V3, V5) — exit 0, 9 passed (V2/V5), 75 passed + 10 subtests (V3)
+- [x] All 8 assigned scenarios (`GFHS-HP-01`, `GFHS-HP-02`, `GFHS-EC-01`, `GFHS-EC-02`, `GFHS-AR-01`, `GFHS-FR-01`, `GFHS-FR-02`, `GFHS-FR-03`) pass with JUnit XML written to `build/test-results/gfhs_task_01.xml` (V2, V5) — exit 0, 9 passed, 8/8 BDD scenarios PASS
+- [x] `ruff check`, `ruff format --check`, and `mypy` pass across all Allowed Python files (V4) — exit 0, 0 ruff issues, 5 formatted, 11 files mypy clean
 
 ## Dependencies & Blockers
 

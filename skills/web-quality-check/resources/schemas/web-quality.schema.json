@@ -26,6 +26,14 @@
         "pattern": "^\\.[a-z0-9]+$"
       }
     },
+    "heavy_capabilities": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z0-9_]+$"
+      }
+    },
     "task_tier_b": {
       "type": "object",
       "additionalProperties": false,
