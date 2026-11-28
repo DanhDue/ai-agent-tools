@@ -1,0 +1,186 @@
+{
+  "schema": 1,
+  "task": "task_02_slot_window_title_and_review_vscode_restore",
+  "runs": {
+    "red": {
+      "head": "24d984a7a627d3d9fcaab079fd156d92faf6cdaf",
+      "tree": "180a5724b19a01ee29fae877a80eb9852efcfe7c",
+      "patch_id": "a6f2771fc908e648829b241de6307b6e927b8b13",
+      "started": "2026-11-28T08:22:13Z",
+      "finished": "2026-11-28T08:22:14Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_gfhs_vscode_settings_guard.py::test_gfhs_hp_03_slot_skip_and_mandatory_vscode_restore",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-11-28T08:22:13Z",
+          "finished": "2026-11-28T08:22:13Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "____________ test_gfhs_hp_03_slot_skip_and_mandatory_vscode_restore ____________",
+            "tests/test_gfhs_vscode_settings_guard.py:252: in test_gfhs_hp_03_slot_skip_and_mandatory_vscode_restore",
+            "    assert (slot_wt / \".vscode\" / \"settings.json\").read_bytes() == original_bytes",
+            "E   assert b'{\\n  \"edito...cc\"\\n  }\\n}\\n' == b'{\\n  \"edito...riginal\"\\n}\\n'",
+            "E     ",
+            "E     At index 52 diff: b'\\xf0' != b'O'",
+            "E     Use -v to get more diff",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_gfhs_vscode_settings_guard.py::test_gfhs_hp_03_slot_skip_and_mandatory_vscode_restore",
+            "1 failed in 0.42s"
+          ],
+          "output_sha256": "91cc8222370afb2ae72f4861c5011f54a54f0134891d85706309e1d8c9c97d7c"
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "24d984a7a627d3d9fcaab079fd156d92faf6cdaf",
+      "tree": "20888859dd3d9e157ce468439d59301dd2526632",
+      "patch_id": "004be427845cf922754bd73c653b39a5f69704df",
+      "started": "2026-11-28T08:31:40Z",
+      "finished": "2026-11-28T08:33:29Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_gfhs_vscode_settings_guard.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-11-28T08:31:40Z",
+          "finished": "2026-11-28T08:32:01Z",
+          "output_tail": [
+            "...........                                                              [100%]",
+            "11 passed in 20.80s"
+          ],
+          "output_sha256": "e177fdc2f19f2155917e0289b0015e7c048ea818915ebf9f7d66af7b1287b755"
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m unittest scripts/test_resume_context.py skills/dev-implementation/resources/scripts/test_run_external_review.py && python3 -m pytest -q --tb=short --maxfail=3 tests/test_tto_external_review.py tests/test_urc_external_review_integration.py",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-11-28T08:32:01Z",
+          "finished": "2026-11-28T08:33:18Z",
+          "output_tail": [
+            "....................................................................................\u001b[1;36m⚡ [check-quota]\u001b[0m Selected provider: codex (codex: ELIGIBLE (5H=90.0%, 7D=80.0%, status=ACTIVE))",
+            ".................",
+            "----------------------------------------------------------------------",
+            "Ran 101 tests in 65.647s",
+            "OK",
+            "............                                                             [100%]",
+            "12 passed in 10.98s"
+          ],
+          "output_sha256": "721efc1d26bc6521c4118701ee2768dad4f9bf1d3a18d42f6690eb1991bc5f74"
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check skills/web-quality-check tests skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py scripts/resume_context.py skills/dev-implementation/resources/scripts/run_external_review.py tests/test_gfhs_vscode_settings_guard.py && ruff format --check scripts/resume_context.py skills/dev-implementation/resources/scripts/run_external_review.py tests/test_gfhs_vscode_settings_guard.py && mypy skills/web-quality-check/resources/scripts/validate_web_quality.py skills/web-quality-check/resources/scripts/run_playwright_harness.py skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/web-quality-check/resources/scripts/check_vanilla_js.py skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py scripts/resume_context.py skills/dev-implementation/resources/scripts/run_external_review.py tests/test_gfhs_vscode_settings_guard.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-11-28T08:33:18Z",
+          "finished": "2026-11-28T08:33:18Z",
+          "output_tail": [
+            "All checks passed!",
+            "3 files already formatted",
+            "Success: no issues found in 10 source files"
+          ],
+          "output_sha256": "a055c79c32ba9317c4a57778b5d466ef576d88ec355e7f0818236e93805cb535"
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_gfhs_vscode_settings_guard.py --junitxml=build/test-results/gfhs_task_02.xml",
+          "expect": "exit 0; results build/test-results/gfhs_task_02.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-11-28T08:33:18Z",
+          "finished": "2026-11-28T08:33:28Z",
+          "output_tail": [
+            "...........                                                              [100%]",
+            "11 passed in 9.83s"
+          ],
+          "output_sha256": "8c226f160ea09a9584d071be599117b9c157ccf727cae5e0873c35e92765188d",
+          "results": {
+            "path": "build/test-results/gfhs_task_02.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 7,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_gfhs_hp_03_slot_skip_and_mandatory_vscode_restore",
+                  "classname": "tests.test_gfhs_vscode_settings_guard",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gfhs_hp_03_slot_skip_and_mandatory_vscode_restore_integration",
+                  "classname": "tests.test_gfhs_vscode_settings_guard.TestGfhsVscodeSettings_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gfhs_ec_03_unlinks_newly_created_window_title_only_vscode_settings",
+                  "classname": "tests.test_gfhs_vscode_settings_guard.TestGfhsVscodeSettings_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gfhs_st_01_rejects_key_type_precision_and_overflow_mutations[key_value_change-{\"editor.tabSize\": 4, \"zoom\": 9007199254740992.0, \"huge\": 1e400, \"window.title\": \"Updated\"}\\n]",
+                  "classname": "tests.test_gfhs_vscode_settings_guard.TestGfhsVscodeSettings_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gfhs_st_01_rejects_key_type_precision_and_overflow_mutations[int_to_bool_type_change-{\"editor.tabSize\": true, \"zoom\": 9007199254740992.0, \"huge\": 1e400, \"window.title\": \"Updated\"}\\n]",
+                  "classname": "tests.test_gfhs_vscode_settings_guard.TestGfhsVscodeSettings_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gfhs_st_01_rejects_key_type_precision_and_overflow_mutations[high_precision_float_change-{\"editor.tabSize\": 1, \"zoom\": 9007199254740993.0, \"huge\": 1e400, \"window.title\": \"Updated\"}\\n]",
+                  "classname": "tests.test_gfhs_vscode_settings_guard.TestGfhsVscodeSettings_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gfhs_st_01_rejects_key_type_precision_and_overflow_mutations[ieee754_exponent_overflow_change-{\"editor.tabSize\": 1, \"zoom\": 9007199254740992.0, \"huge\": 2e400, \"window.title\": \"Updated\"}\\n]",
+                  "classname": "tests.test_gfhs_vscode_settings_guard.TestGfhsVscodeSettings_Integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "scripts/resume_context.py",
+            "skills/dev-implementation/resources/scripts/run_external_review.py",
+            "tests/test_gfhs_vscode_settings_guard.py"
+          ],
+          "violations": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

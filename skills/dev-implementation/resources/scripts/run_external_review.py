@@ -31,6 +31,7 @@ import tempfile
 import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from decimal import Decimal, InvalidOperation, Overflow
 
 try:
     from datetime import UTC
@@ -1503,13 +1504,14 @@ def run_principal_doc(root: Path, args: argparse.Namespace, sha: str) -> int:
     )
 
     before = status_lines(root)
+    before_vscode = snapshot_vscode_settings(root)
     code, out, _err = execute(
         cli_command(args.cli, args.model, getattr(args, "thinking_level", None)),
         root,
         args.timeout,
         prompt,
     )
-    changed = tree_changes(root, before, sha)
+    changed = tree_changes(root, before, sha, before_vscode_settings=before_vscode)
     if changed:
         print(
             f"error: tree modified during review: {', '.join(changed)}", file=sys.stderr
@@ -1860,13 +1862,14 @@ def run_principal(root: Path, args: argparse.Namespace, sha: str) -> int:
         model=effective_model(args.cli, getattr(args, "model", None)),
     )
     before = status_lines(root)
+    before_vscode = snapshot_vscode_settings(root)
     code, out, err = execute(
         cli_command(args.cli, args.model, getattr(args, "thinking_level", None)),
         root,
         args.timeout,
         prompt,
     )
-    changed = tree_changes(root, before, sha)
+    changed = tree_changes(root, before, sha, before_vscode_settings=before_vscode)
     return record_round(
         root,
         args,
@@ -1894,13 +1897,14 @@ def run_adhoc_code(root: Path, args: argparse.Namespace, sha: str) -> int:
     )
 
     before = status_lines(root)
+    before_vscode = snapshot_vscode_settings(root)
     code, out, _err = execute(
         cli_command(args.cli, args.model, getattr(args, "thinking_level", None)),
         root,
         args.timeout,
         prompt,
     )
-    changed = tree_changes(root, before, sha)
+    changed = tree_changes(root, before, sha, before_vscode_settings=before_vscode)
     if changed:
         print(
             f"error: tree modified during review: {', '.join(changed)}", file=sys.stderr
@@ -2102,13 +2106,14 @@ def run(args: argparse.Namespace) -> int:
     before = status_lines(
         root
     )  # after the facts: running the test commands may write build output
+    before_vscode = snapshot_vscode_settings(root)
     code, out, err = execute(
         cli_command(args.cli, args.model, args.thinking_level),
         root,
         args.timeout,
         prompt,
     )
-    changed = tree_changes(root, before, sha)
+    changed = tree_changes(root, before, sha, before_vscode_settings=before_vscode)
     return record_round(
         root, args, sha, [Pass("review", code, out, err, prompt)], changed, scope
     )
@@ -2163,6 +2168,7 @@ def run_local(
     logs.mkdir(parents=True, exist_ok=True)
     print(f"{CYAN}Live logs:{RESET} {logs}", file=sys.stderr, flush=True)
     before = status_lines(root)
+    before_vscode = snapshot_vscode_settings(root)
     passes: list[Pass] = []
     for number, (slice_, system) in enumerate(planned, 1):
         user = local_review.render_user(slice_)
@@ -2216,7 +2222,7 @@ def run_local(
             file=sys.stderr,
             flush=True,
         )
-    changed = tree_changes(root, before, sha)
+    changed = tree_changes(root, before, sha, before_vscode_settings=before_vscode)
     return record_round(
         root,
         args,
@@ -2225,6 +2231,110 @@ def run_local(
         changed,
         {"Passes": str(len(planned)), "Context": str(ctx)},
     )
+
+
+@dataclass(frozen=True)
+class VsCodeSettingsSnapshot:
+    existed: bool
+    raw_bytes: bytes | None
+    vscode_dir_existed: bool
+
+
+def snapshot_vscode_settings(root: Path) -> VsCodeSettingsSnapshot:
+    """Capture raw bytes and directory presence of `.vscode/settings.json` before review."""
+    vscode_dir = root / ".vscode"
+    settings_path = vscode_dir / "settings.json"
+    existed = settings_path.is_file()
+    raw_bytes = settings_path.read_bytes() if existed else None
+    return VsCodeSettingsSnapshot(
+        existed=existed,
+        raw_bytes=raw_bytes,
+        vscode_dir_existed=vscode_dir.exists(),
+    )
+
+
+def _reject_nonstandard_json_constant(token: str) -> Any:
+    """Reject non-standard JSON constants such as NaN and Infinity."""
+    raise ValueError(f"non-standard JSON constant: {token}")
+
+
+def _parse_strict_json_decimal(token: str) -> Decimal:
+    """Parse JSON floating/exponent literals losslessly into finite Decimal values."""
+    try:
+        value = Decimal(token)
+    except (InvalidOperation, Overflow) as exc:
+        raise ValueError(f"invalid JSON decimal number: {token}") from exc
+    if not value.is_finite():
+        raise ValueError(f"non-finite JSON number: {token}")
+    return value
+
+
+def _parse_strict_json_object(raw: bytes) -> dict[str, Any] | None:
+    """Decode UTF-8 JSON strictly as a top-level object using lossless Decimal floats."""
+    try:
+        parsed = json.loads(
+            raw.decode("utf-8"),
+            parse_float=_parse_strict_json_decimal,
+            parse_constant=_reject_nonstandard_json_constant,
+        )
+    except (UnicodeDecodeError, ValueError):
+        return None
+    return parsed if isinstance(parsed, dict) else None
+
+
+def _json_strict_equal(a: Any, b: Any) -> bool:
+    """Recursively compare parsed JSON values with exact runtime type matching."""
+    if type(a) is not type(b):
+        return False
+    if isinstance(a, dict):
+        if set(a.keys()) != set(b.keys()):
+            return False
+        return all(_json_strict_equal(a[k], b[k]) for k in a)
+    if isinstance(a, list):
+        if len(a) != len(b):
+            return False
+        return all(_json_strict_equal(x, y) for x, y in zip(a, b))
+    return bool(a == b)
+
+
+def restore_benign_vscode_window_title(
+    root: Path, snapshot: VsCodeSettingsSnapshot
+) -> bool:
+    """Restore `.vscode/settings.json` on disk when only `window.title` changed benignly."""
+    vscode_dir = root / ".vscode"
+    settings_path = vscode_dir / "settings.json"
+    cur_bytes = settings_path.read_bytes() if settings_path.is_file() else None
+    if cur_bytes == snapshot.raw_bytes:
+        return False
+    if cur_bytes is None or settings_path.is_symlink():
+        return False
+    cur_obj = _parse_strict_json_object(cur_bytes)
+    if cur_obj is None:
+        return False
+    if "window.title" in cur_obj and not isinstance(cur_obj["window.title"], str):
+        return False
+    if snapshot.existed:
+        if snapshot.raw_bytes is None:
+            return False
+        prev_obj = _parse_strict_json_object(snapshot.raw_bytes)
+        if prev_obj is None:
+            return False
+        cur_rest = {k: v for k, v in cur_obj.items() if k != "window.title"}
+        prev_rest = {k: v for k, v in prev_obj.items() if k != "window.title"}
+        if not _json_strict_equal(cur_rest, prev_rest):
+            return False
+        settings_path.write_bytes(snapshot.raw_bytes)
+        return True
+    if not (set(cur_obj.keys()) <= {"window.title"}):
+        return False
+    settings_path.unlink()
+    if (
+        not snapshot.vscode_dir_existed
+        and vscode_dir.is_dir()
+        and not any(vscode_dir.iterdir())
+    ):
+        vscode_dir.rmdir()
+    return True
 
 
 @dataclass(frozen=True)
@@ -2238,10 +2348,18 @@ class Pass:
     done_reason: str | None = None
 
 
-def tree_changes(root: Path, before: list[str], sha: str) -> list[str]:
+def tree_changes(
+    root: Path,
+    before: list[str],
+    sha: str,
+    before_vscode_settings: VsCodeSettingsSnapshot | None = None,
+) -> list[str]:
     """Status lines that appeared or vanished since `before`, led by HEAD when it moved."""
+    head_moved = head_of(root) != sha
+    if before_vscode_settings is not None and not head_moved:
+        restore_benign_vscode_window_title(root, before_vscode_settings)
     changed = sorted(set(status_lines(root)) ^ set(before))
-    if head_of(root) != sha:
+    if head_moved:
         changed.insert(0, "HEAD")
     return changed
 
