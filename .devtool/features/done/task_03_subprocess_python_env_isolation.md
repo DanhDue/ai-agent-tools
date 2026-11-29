@@ -1,13 +1,13 @@
 ---
 id: "task_03_subprocess_python_env_isolation"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "apfs_worktree_storage_optimization"
 dueDate: null
 created: "2026-11-29T14:00:00+07:00"
-modified: "2026-11-29T09:00:00Z"
-completedAt: null
+modified: "2026-11-29T11:47:52Z"
+completedAt: "2026-11-29T11:47:52Z"
 labels: ["architecture", "contract", "isolation", "worktree"]
 order: "a03"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 03: Subproject-Aware Python Environment Isolation in Runners
 
-Epic: [apfs_worktree_storage_optimization](../epic/apfs_worktree_storage_optimization/apfs_worktree_storage_optimization.md)
+Epic: [apfs_worktree_storage_optimization](../../epic/apfs_worktree_storage_optimization/apfs_worktree_storage_optimization.md)
 
 ## Requirement Analysis
 
@@ -140,18 +140,18 @@ Then kit_env carries D3NEXUS_KIT and a kit-bin-first PATH without a PYTHONPATH c
 
 ## Definition of Done
 
-- [ ] `run_task_checks.run_command` rows, Python-provider capabilities in `verify_polyglot_registry.py` (including `uv --directory` subprojects), and both `agy_dispatch.py` launch paths receive engine isolation (V2, V5)
-- [ ] Legacy calls without `root` keep their results, recognise `uv --directory <dir> run`, and an unavailable engine falls back cleanly (V2, V3)
-- [ ] Verification rows naming one `uv --directory/--project` subproject get that subproject's isolation, and ambiguous rows get only `UV_NO_SYNC=1` with inherited injection stripped (V2, V5)
-- [ ] All seven assigned scenarios pass with JUnit XML at `build/test-results/awso_task_03.xml` (V2, V5)
-- [ ] Runner, Gate 4, and dispatch regression suites pass (V3)
-- [ ] `ruff check`, `ruff format --check`, and `mypy` pass across all Allowed Python files (V4)
+- [x] `run_task_checks.run_command` rows, Python-provider capabilities in `verify_polyglot_registry.py` (including `uv --directory` subprojects), and both `agy_dispatch.py` launch paths receive engine isolation (V2, V5) — exit 0, 24 passed
+- [x] Legacy calls without `root` keep their results, recognise `uv --directory <dir> run`, and an unavailable engine falls back cleanly (V2, V3) — exit 0, 24 passed + 53 unittest + 80 pytest passed
+- [x] Verification rows naming one `uv --directory/--project` subproject get that subproject's isolation, and ambiguous rows get only `UV_NO_SYNC=1` with inherited injection stripped (V2, V5) — exit 0, 24 passed
+- [x] All seven assigned scenarios pass with JUnit XML at `build/test-results/awso_task_03.xml` (V2, V5) — exit 0, 7/7 scenarios in JUnit XML
+- [x] Runner, Gate 4, and dispatch regression suites pass (V3) — exit 0, 53 unittest + 80 pytest passed
+- [x] `ruff check`, `ruff format --check`, and `mypy` pass across all Allowed Python files (V4) — exit 0, ruff + format + mypy 10 source files clean
 
 ## Dependencies & Blockers
 
-- Blocked by [Task 01](../epic/apfs_worktree_storage_optimization/task_01_worktree_storage_engine.md) (`build_isolated_python_env` and `parse_uv_command` must exist).
+- Blocked by [Task 01](../../epic/apfs_worktree_storage_optimization/task_01_worktree_storage_engine.md) (`build_isolated_python_env` and `parse_uv_command` must exist).
 
 ## References & Rollback
 
-- Reference HLD: [apfs_worktree_storage_optimization.md](../epic/apfs_worktree_storage_optimization/apfs_worktree_storage_optimization.md)
+- Reference HLD: [apfs_worktree_storage_optimization.md](../../epic/apfs_worktree_storage_optimization/apfs_worktree_storage_optimization.md)
 - Rollback: revert the three runner files and delete `tests/test_awso_subprocess_env_isolation.py`.

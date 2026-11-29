@@ -60,6 +60,31 @@ def _load_module_by_path(
 _pc = _load_module_by_path("persona_config", _SCRIPTS_DIR / "persona_config.py")
 _pool = _load_module_by_path("agy_profile_pool", _SCRIPTS_DIR / "agy_profile_pool.py")
 
+
+_WORKTREE_STORAGE_LOCK = threading.Lock()
+
+
+def _load_worktree_storage() -> Any | None:
+    with _WORKTREE_STORAGE_LOCK:
+        existing = sys.modules.get("_worktree_storage")
+        if existing is not None:
+            return existing
+        try:
+            return _load_module_by_path(
+                "_worktree_storage", _SCRIPTS_DIR / "_worktree_storage.py"
+            )
+        except (ImportError, OSError, SyntaxError, RuntimeError):
+            return None
+
+
+def _isolate_launch_env(cwd_path: Path, env: dict[str, str]) -> dict[str, str]:
+    ws = _load_worktree_storage()
+    if ws is None:
+        return env
+    isolated: dict[str, str] = ws.build_command_python_env(cwd_path, env)[0]
+    return isolated
+
+
 _AUTO_HOST = object()
 
 _QUOTA_STDERR_PATTERNS: tuple[re.Pattern[str], ...] = tuple(
@@ -402,6 +427,7 @@ def _dispatch_direct_non_pool(
     base_env = dict(os.environ)
     if extra_env:
         base_env.update(extra_env)
+    base_env = _isolate_launch_env(cwd_path, base_env)
     launch_env = _pc.build_dispatch_env(argv, base_env)
 
     holder: list[subprocess.Popen[str] | None] = [None]
@@ -500,6 +526,7 @@ def _run_single_attempt(
         launch_env = dict(os.environ)
         if extra_env:
             launch_env.update(extra_env)
+        launch_env = _isolate_launch_env(cwd_path, launch_env)
         if via_ag_run:
             launch_env["REAL_HOME"] = str(resolved_real_home)
             if not preflight_passed:

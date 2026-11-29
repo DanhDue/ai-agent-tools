@@ -17,12 +17,14 @@ import argparse
 import contextlib
 import hashlib
 import importlib
+import importlib.util
 import os
 import re
 import shlex
 import signal
 import subprocess
 import sys
+import threading
 import time
 from datetime import datetime, timezone
 
@@ -65,11 +67,53 @@ save_evidence: Any = _tc.save_evidence
 KIT_ROOT = Path(__file__).resolve().parents[4]
 
 
-def kit_env() -> dict[str, str]:
+_WORKTREE_STORAGE_LOCK = threading.Lock()
+
+
+def _load_worktree_storage() -> Any | None:
+    with _WORKTREE_STORAGE_LOCK:
+        existing = sys.modules.get("_worktree_storage")
+        if existing is not None:
+            return existing
+        module_path = KIT_ROOT / "scripts" / "_worktree_storage.py"
+        if not module_path.is_file():
+            return None
+        try:
+            spec = importlib.util.spec_from_file_location(
+                "_worktree_storage", module_path
+            )
+            if spec is None or spec.loader is None:
+                return None
+            mod = importlib.util.module_from_spec(spec)
+            sys.modules["_worktree_storage"] = mod
+            try:
+                spec.loader.exec_module(mod)
+            except Exception:
+                sys.modules.pop("_worktree_storage", None)
+                raise
+            return mod
+        except (ImportError, OSError, SyntaxError, RuntimeError):
+            return None
+
+
+def kit_env(root: Path | None = None, command: str | None = None) -> dict[str, str]:
     env = dict(os.environ)
+    if root is not None:
+        ws = _load_worktree_storage()
+        if ws is not None:
+            command_projects = ws.uv_projects_in_shell(command) if command else ()
+            env, outcome = ws.build_command_python_env(
+                root, env, command_projects=command_projects
+            )
+            if outcome == "ambiguous":
+                print(
+                    "run_task_checks: python isolation not applied (ambiguous project); "
+                    "name it with uv --directory <dir>",
+                    file=sys.stderr,
+                )
     env["D3NEXUS_KIT"] = str(KIT_ROOT)
     bin_dir = str(KIT_ROOT / "bin")
-    current_path = os.environ.get("PATH", "")
+    current_path = env.get("PATH", "")
     env["PATH"] = f"{bin_dir}{os.pathsep}{current_path}" if current_path else bin_dir
     return env
 
@@ -266,7 +310,7 @@ def run_command(command: str, root: Path, timeout: int) -> tuple[int | None, byt
         start_new_session=True,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
-        env=kit_env(),
+        env=kit_env(root, command),
     )
     effective_timeout = timeout if timeout > 0 else None
     try:
