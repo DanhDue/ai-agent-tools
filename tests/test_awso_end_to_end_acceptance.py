@@ -546,3 +546,51 @@ def test_awso_ar_07_bridge_symlinks_never_scanned_as_worktrees(
     TestAwsoEndToEndAcceptance_Integration().test_awso_ar_07_bridge_symlinks_never_scanned_as_worktrees(
         tmp_path, monkeypatch, capsys
     )
+
+
+@pytest.mark.parametrize(
+    "scanner_name",
+    ["_has_epic_active_tasks", "extract_task_progress"],
+)
+def test_awso_ar_07_remaining_worktree_scans_ignore_bridge_symlinks(
+    tmp_path: Path,
+    scanner_name: str,
+) -> None:
+    """[AWSO-AR-07] Remaining check_tasks .worktrees scans skip bridge symlinks before touching target tasks."""
+    ws = tmp_path / "ws"
+    ws.mkdir(parents=True, exist_ok=True)
+
+    sibling = _init_repo(ws / "D3Nexus")
+    _write(
+        sibling,
+        ".devtool/features/task_01_bridge.md",
+        '---\nid: "task_01_bridge"\nstatus: "in-progress"\nepic: "D3Nexus"\n---\n# Bridge Active Task\n',
+    )
+    _write(
+        sibling,
+        ".devtool/epic/D3Nexus/task_02_bridge.md",
+        '---\nid: "task_02_bridge"\nstatus: "review"\nepic: "D3Nexus"\n---\n# Bridge Review Task\n',
+    )
+    _commit_all(sibling, "sibling initial")
+
+    repo = _init_repo(ws / "nexus", gitignore=".worktrees/\n.devtool/state/\n")
+    _write(repo, ".devtool/features/.gitkeep", "")
+    _commit_all(repo, "repo initial")
+
+    bridge_link = repo / ".worktrees" / "D3Nexus"
+    bridge_link.parent.mkdir(parents=True, exist_ok=True)
+    os.symlink("../../D3Nexus", bridge_link)
+    assert bridge_link.is_symlink()
+
+    if str(CHECK_TASKS_SCRIPTS) not in sys.path:
+        sys.path.insert(0, str(CHECK_TASKS_SCRIPTS))
+    check_tasks = _load_module("check_tasks", CHECK_TASKS_SCRIPT)
+
+    if scanner_name == "_has_epic_active_tasks":
+        assert check_tasks._has_epic_active_tasks(repo, "D3Nexus") is False
+    elif scanner_name == "extract_task_progress":
+        progress = check_tasks.extract_task_progress(repo, "D3Nexus")
+        assert progress.total_tasks == 0
+        assert progress.tasks == []
+    else:
+        pytest.fail(f"Unexpected scanner_name: {scanner_name}")

@@ -1391,6 +1391,8 @@ def _has_epic_active_tasks(repo_path: Path, slug: str) -> bool:
     if wt_root.is_dir():
         with contextlib.suppress(OSError):
             for wt in wt_root.iterdir():
+                if wt.is_symlink():
+                    continue
                 if wt.is_dir() and _normalize_slug(wt.name) == _normalize_slug(slug):
                     task_dirs.extend(
                         [
@@ -2198,6 +2200,8 @@ def extract_task_progress(
     wt_dir = repo_path / ".worktrees"
     if wt_dir.is_dir():
         for item in sorted(wt_dir.iterdir()):
+            if item.is_symlink():
+                continue
             if item.is_dir() and not item.name.startswith("."):
                 _register_wt(item.name, item)
 
