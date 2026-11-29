@@ -90,6 +90,25 @@ that directory and the identity root are both "stable"; anchor inside the
 managed directory when one exists, otherwise on the identity root — never
 both.
 
+**Two anchoring modes — choose by what is observed, never mix them.**
+
+1. *Global skills* (a plugin or user-level install observed from many
+   projects): one absolute path, the same for every project, tool and agent
+   profile. Pin it where it does not travel with a repository — a
+   user-level config, or a shell environment variable that a session-start
+   hook injects (this kit's hook reads `D3NEXUS_OBS_DIR`). Where agent
+   profiles run with different `HOME` values, write the real home path,
+   never `~`.
+2. *Project-only skills, log committed with the repository*: a
+   version-controlled CLAUDE.md / AGENTS.md cannot carry a host path — it
+   breaks on every other machine and container. Resolve the main checkout
+   instead, which also survives worktrees:
+   `$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/skill-observations/observation-log/`.
+
+Using mode 2 for global skills is the fork described below: each repository
+grows its own log, ids restart at 1 in each, and every consolidation needs a
+mapping table.
+
 **Before creating a log, search for one.** Check the plausible anchor
 candidates — the pinned path, the project identity root, the
 environment-managed persistence directory, the shared folder, the other

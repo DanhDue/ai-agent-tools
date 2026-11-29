@@ -524,6 +524,10 @@ SUITES = [
     ("30", "pytest", "tests/test_rwc_flutter_cache_env.py", 3, False),
     ("30", "pytest", "tests/test_rwc_python_cache_env.py", 3, False),
     ("30", "pytest", "tests/test_rwc_python_gating.py", 3, False),
+
+    # 31. Shared bookkeeping-path exemptions for review and Gate 4 dirty-tree checks
+    ("31", "pytest", "tests/test_bookkeeping_paths.py", 3, False),
+    ("31", "pytest", "tests/test_task_observer_id_allocator.py", 1, False),
 ]
 
 active_suites = [

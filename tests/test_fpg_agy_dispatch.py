@@ -699,6 +699,79 @@ raise SystemExit(dc.main(sys.argv[1:]))
         assert all(entry["leased_by"] == [] for entry in st_after_boom["profiles"])
 
 
+@pytest.mark.parametrize(
+    ("nested_mode", "same_cwd", "expected_status"),
+    [
+        ("write", True, "slot_busy"),
+        ("read-only", True, "ok"),
+        ("write", False, "ok"),
+    ],
+)
+def test_dispatch_write_mode_is_exclusive_per_cwd(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    nested_mode: str,
+    same_cwd: bool,
+    expected_status: str,
+) -> None:
+    """A retried write dispatch into a checkout that already has a live writer fast-fails with slot_busy (obs #2049)."""
+    _pool_mod()
+    _dispatch_mod()
+    dc = _load_module("dev_config", DEV_CONFIG_SCRIPT)
+    real_home = tmp_path / "real_home"
+    repo = tmp_path / "repo"
+    other = tmp_path / "other"
+    _make_profile_dirs(real_home, ("p1", "p2"))
+    _init_git_repo(repo)
+    _init_git_repo(other)
+    prompt_file = tmp_path / "prompt.txt"
+    prompt_file.write_text("work\n", encoding="utf-8")
+    _write_json(
+        real_home / ".d3nexus" / "agy_profiles.json",
+        {
+            "schema_version": 1,
+            "pool": [
+                {"profile": "p1", "priority": 1},
+                {"profile": "p2", "priority": 2},
+            ],
+        },
+    )
+    common: dict[str, Any] = {
+        "persona": "programmer",
+        "prompt_file": prompt_file,
+        "real_home": real_home,
+        "fetcher": _healthy_fetcher,
+        "resident_probe": lambda _p: False,
+        "preflight": lambda: 0,
+    }
+    nested: dict[str, Any] = {}
+
+    def outer_launcher(argv: list[str], **kw: Any) -> tuple[int, str, str]:
+        _ = (argv, kw)
+        nested["rc"] = dc.cmd_dispatch(
+            repo,
+            mode=nested_mode,
+            cwd=repo if same_cwd else other,
+            log=tmp_path / "nested.log",
+            launcher=lambda *_a, **_k: (0, "ok\n", ""),
+            **common,
+        )
+        nested["out"] = json.loads(capsys.readouterr().out)
+        return (0, "ok\n", "")
+
+    rc_outer = dc.cmd_dispatch(
+        repo,
+        mode="write",
+        cwd=repo,
+        log=tmp_path / "outer.log",
+        launcher=outer_launcher,
+        **common,
+    )
+    assert rc_outer == 0
+    assert nested["out"]["status"] == expected_status
+    assert nested["rc"] == (1 if expected_status == "slot_busy" else 0)
+
+
 def test_fpg_fr_05_non_git_cwd_and_empty_pool_and_non_agy_dispatch(
     tmp_path: Path,
 ) -> None:

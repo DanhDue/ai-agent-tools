@@ -48,7 +48,7 @@ python3 scripts/dev_config.py <args>
 | `profiles discover [--json]` | List the Antigravity profiles you could add to the pool (read-only; fetches no quota and writes nothing) |
 | `dispatch --persona P [--mode write\|read-only] --prompt-file F --cwd D --log L [--epic E] [--task T] [--slot N] [--role orchestrator\|runner] [--wait SECONDS]` | Dispatch a persona task through the `agy` profile pool (or directly for `claude`/`codex`/`kiro`) and print JSON `DispatchResult` |
 
-Default `--scope` is `global` for `preset`, `--provider`, `set`, `reset`, `models add`, `models remove`, `checkpoint`, mutating `limits`, and mutating `review` subcommands. Exit codes are `0` (success / sufficient or unknown quota), `1` (validation, usage, `task_failure`, `model_unavailable`, or `preflight_failed`), and `2` (insufficient quota, `no_profile`, or `quota_midrun`).
+Default `--scope` is `global` for `preset`, `--provider`, `set`, `reset`, `models add`, `models remove`, `checkpoint`, mutating `limits`, and mutating `review` subcommands. Exit codes are `0` (success / sufficient or unknown quota), `1` (validation, usage, `task_failure`, `model_unavailable`, `preflight_failed`, or `slot_busy` — a write-mode `dispatch` into a checkout another writer already holds), and `2` (insufficient quota, `no_profile`, or `quota_midrun`).
 
 ## Interactive `--models` Flow
 

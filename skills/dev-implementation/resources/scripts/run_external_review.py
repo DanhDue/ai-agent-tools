@@ -68,6 +68,9 @@ REVIEW_RUNTIME_FILE = ".devtool/state/review_runtime.json"
 _PERSONA_CONFIG_PATH = (
     Path(__file__).resolve().parents[4] / "scripts" / "persona_config.py"
 )
+_BOOKKEEPING_PATH = (
+    Path(__file__).resolve().parents[4] / "scripts" / "_bookkeeping_paths.py"
+)
 THINKING_LEVELS = ("none", "light", "low", "medium", "high", "xhigh", "extra-high")
 LEGACY_PROGRAMMER_MODELS = frozenset({"gemini-3.8-flash", "gemini-3.8-flash-high"})
 DEFAULT_PROGRAMMER_MODEL = "gemini-4-hydrogen-xhigh"
@@ -673,13 +676,47 @@ def print_gate_banner(error: PreconditionFailedError, cli: str) -> None:
     print("\n".join(lines), file=sys.stderr, flush=True)
 
 
-def status_lines(root: Path) -> list[str]:
+def _bookkeeping() -> Any:
+    """The kit's shared bookkeeping-path list (scripts/_bookkeeping_paths.py)."""
+    cached = sys.modules.get("_bookkeeping_paths")
+    if cached is not None:
+        return cached
+    spec = importlib.util.spec_from_file_location(
+        "_bookkeeping_paths", _BOOKKEEPING_PATH
+    )
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"Failed to create import spec for {_BOOKKEEPING_PATH}")
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["_bookkeeping_paths"] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def status_lines(root: Path, active_epic: str | None = None) -> list[str]:
+    """`git status --porcelain` minus bookkeeping paths (state, dashboard, sibling epics)."""
+    bookkeeping = _bookkeeping()
     return [
         line
         for line in git_run(root, "status", "--porcelain")
         .decode("utf-8", "replace")
         .splitlines()
-        if not line[3:].strip().startswith(".devtool/state")
+        if not bookkeeping.is_bookkeeping_path(line[3:], active_epic)
+    ]
+
+
+def blocking_changes(root: Path, active_epic: str | None = None) -> list[str]:
+    """Uncommitted changes that must be committed or stashed before a review starts.
+
+    A `window.title`-only edit of `.vscode/settings.json` (session title sync) never blocks.
+    """
+    bookkeeping = _bookkeeping()
+    return [
+        line
+        for line in status_lines(root, active_epic)
+        if not (
+            line[3:].strip() == bookkeeping.VSCODE_SETTINGS
+            and bookkeeping.is_title_only_settings_change(root)
+        )
     ]
 
 
@@ -1861,7 +1898,7 @@ def run_principal(root: Path, args: argparse.Namespace, sha: str) -> int:
         cli=args.cli,
         model=effective_model(args.cli, getattr(args, "model", None)),
     )
-    before = status_lines(root)
+    before = status_lines(root, args.epic_dir)
     before_vscode = snapshot_vscode_settings(root)
     code, out, err = execute(
         cli_command(args.cli, args.model, getattr(args, "thinking_level", None)),
@@ -1869,7 +1906,13 @@ def run_principal(root: Path, args: argparse.Namespace, sha: str) -> int:
         args.timeout,
         prompt,
     )
-    changed = tree_changes(root, before, sha, before_vscode_settings=before_vscode)
+    changed = tree_changes(
+        root,
+        before,
+        sha,
+        before_vscode_settings=before_vscode,
+        active_epic=args.epic_dir,
+    )
     return record_round(
         root,
         args,
@@ -1999,7 +2042,7 @@ def run(args: argparse.Namespace) -> int:
     elif not resolve_cli_binary(args.cli):
         print(f"{args.cli} not found on PATH", file=sys.stderr)
         return 2
-    if status_lines(root):
+    if blocking_changes(root, getattr(args, "epic_dir", None)):
         print("commit or stash your changes before a review", file=sys.stderr)
         return 2
     max_rounds = resolve_effective_max_rounds(
@@ -2104,7 +2147,7 @@ def run(args: argparse.Namespace) -> int:
         model=effective_model(args.cli, getattr(args, "model", None)),
     )
     before = status_lines(
-        root
+        root, args.epic_dir
     )  # after the facts: running the test commands may write build output
     before_vscode = snapshot_vscode_settings(root)
     code, out, err = execute(
@@ -2113,7 +2156,13 @@ def run(args: argparse.Namespace) -> int:
         args.timeout,
         prompt,
     )
-    changed = tree_changes(root, before, sha, before_vscode_settings=before_vscode)
+    changed = tree_changes(
+        root,
+        before,
+        sha,
+        before_vscode_settings=before_vscode,
+        active_epic=args.epic_dir,
+    )
     return record_round(
         root, args, sha, [Pass("review", code, out, err, prompt)], changed, scope
     )
@@ -2167,7 +2216,7 @@ def run_local(
     logs = live_log_dir(root, args.epic_dir)
     logs.mkdir(parents=True, exist_ok=True)
     print(f"{CYAN}Live logs:{RESET} {logs}", file=sys.stderr, flush=True)
-    before = status_lines(root)
+    before = status_lines(root, args.epic_dir)
     before_vscode = snapshot_vscode_settings(root)
     passes: list[Pass] = []
     for number, (slice_, system) in enumerate(planned, 1):
@@ -2222,7 +2271,13 @@ def run_local(
             file=sys.stderr,
             flush=True,
         )
-    changed = tree_changes(root, before, sha, before_vscode_settings=before_vscode)
+    changed = tree_changes(
+        root,
+        before,
+        sha,
+        before_vscode_settings=before_vscode,
+        active_epic=args.epic_dir,
+    )
     return record_round(
         root,
         args,
@@ -2353,12 +2408,13 @@ def tree_changes(
     before: list[str],
     sha: str,
     before_vscode_settings: VsCodeSettingsSnapshot | None = None,
+    active_epic: str | None = None,
 ) -> list[str]:
     """Status lines that appeared or vanished since `before`, led by HEAD when it moved."""
     head_moved = head_of(root) != sha
     if before_vscode_settings is not None and not head_moved:
         restore_benign_vscode_window_title(root, before_vscode_settings)
-    changed = sorted(set(status_lines(root)) ^ set(before))
+    changed = sorted(set(status_lines(root, active_epic)) ^ set(before))
     if head_moved:
         changed.insert(0, "HEAD")
     return changed

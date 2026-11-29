@@ -53,7 +53,7 @@ Invoked on-demand to review a feature branch, pull request diff, or specific com
 ## Preconditions & Safeguards
 
 1. **Clean Working Tree & Fast Mechanical Pre-Checks (< 5s, 0 Credits on Failure)**:
-   - The runner enforces a clean git working tree before invoking any model (`commit or stash your changes before a review`).
+   - The runner enforces a clean git working tree before invoking any model (`commit or stash your changes before a review`). Bookkeeping paths in `scripts/_bookkeeping_paths.py` (`.devtool/state/`, sibling `.devtool/epic/<other>/`, `quota_dashboard.html`, a `window.title`-only `.vscode/settings.json` edit) never count; the Gate 4 clean-tree check uses the same list.
    - Before invoking any external reviewer CLI, `run_external_review.py` runs fast mechanical pre-checks:
      - **Max Rounds Guard (`max_cross_model_review_passes`, default `3`)**: Refuses a round beyond the resolved `max_cross_model_review_passes` limit (configured via `/d3nexus:dev-config limits --cross-model-review N`, or `--max-rounds N`) unless `--force` is passed (`[PRECONDITION BLOCKED] — Max review rounds (<N>) reached`).
      - **Gate 4 Epic Audit (`audit_epic.py`)**: Including the **Anti-Stub Enforcer** (`! git grep -n -E "def .+_stub\(|raise NotImplementedError|# STUB" src/`).

@@ -17,7 +17,7 @@ def valid_config() -> dict:
     return {
         "schema_version": 1,
         "capabilities": {
-            "format": ["./scripts/dartfmt.sh"],
+            "format": ["./scripts/dartfmt.sh", "--set-exit-if-changed", "-o", "none"],
             "analyze": ["fvm", "flutter", "analyze"],
             "boundaries": ["./scripts/check_module_boundaries.sh"],
             "license": ["./scripts/check_license_header.sh"],

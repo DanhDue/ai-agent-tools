@@ -899,8 +899,35 @@ def _is_devtool_state_path(rel_path: str) -> bool:
     return norm == ".devtool/state" or norm.startswith(".devtool/state/")
 
 
+def _load_bookkeeping_paths() -> Any | None:
+    """Import scripts/_bookkeeping_paths lazily when present in KIT_ROOT."""
+    scripts_dir = KIT_ROOT / "scripts"
+    if not (scripts_dir / "_bookkeeping_paths.py").is_file():
+        return None
+    if str(scripts_dir) not in sys.path:
+        sys.path.insert(0, str(scripts_dir))
+    try:
+        return importlib.import_module("_bookkeeping_paths")
+    except ImportError:
+        return None
+
+
+def _is_clean_check_exempt(repo_root: Path, rel_path: str) -> bool:
+    """Bookkeeping paths shared with run_external_review.py (obs #2047, #2040)."""
+    bookkeeping = _load_bookkeeping_paths()
+    if bookkeeping is None:
+        return _is_devtool_state_path(rel_path)
+    if bookkeeping.is_bookkeeping_path(rel_path):
+        return True
+    return _normalize_repo_rel_path(
+        rel_path
+    ) == bookkeeping.VSCODE_SETTINGS and bookkeeping.is_title_only_settings_change(
+        repo_root
+    )
+
+
 def _check_clean_working_tree(repo_root: Path) -> tuple[bool, list[str]]:
-    """Verify git status --porcelain -uall is clean (excluding only .devtool/state/)."""
+    """Verify git status --porcelain -uall is clean, ignoring shared bookkeeping paths."""
     try:
         proc = subprocess.run(
             ["git", "-C", str(repo_root), "status", "--porcelain", "-z", "-uall"],
@@ -925,13 +952,13 @@ def _check_clean_working_tree(repo_root: Path) -> tuple[bool, list[str]]:
             continue
         status_xy = raw[:2].decode("ascii", errors="replace")
         path1 = raw[3:].decode("utf-8", errors="surrogateescape")
-        if not _is_devtool_state_path(path1):
+        if not _is_clean_check_exempt(repo_root, path1):
             dirty.append(path1)
         if status_xy[0] in ("R", "C") or status_xy[1] in ("R", "C"):
             if idx < len(tokens):
                 path2 = tokens[idx].decode("utf-8", errors="surrogateescape")
                 idx += 1
-                if path2 and not _is_devtool_state_path(path2):
+                if path2 and not _is_clean_check_exempt(repo_root, path2):
                     dirty.append(path2)
     return len(dirty) == 0, dirty
 

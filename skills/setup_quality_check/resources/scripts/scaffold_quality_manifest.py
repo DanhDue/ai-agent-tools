@@ -107,7 +107,12 @@ PLATFORM_CONFIGS: dict[str, dict[str, Any]] = {
             "schema_version": 1,
             "standards_catalog": STANDARDS_CATALOG_REL_PATH,
             "capabilities": {
-                "format": ["./scripts/dartfmt.sh"],
+                "format": [
+                    "./scripts/dartfmt.sh",
+                    "--set-exit-if-changed",
+                    "-o",
+                    "none",
+                ],
                 "analyze": ["fvm", "flutter", "analyze"],
                 "boundaries": ["./scripts/check_module_boundaries.sh"],
                 "license": ["./scripts/check_license_header.sh"],

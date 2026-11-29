@@ -50,7 +50,7 @@ Execute commands declared in `capabilities` for the target profile:
 5. If a command succeeds (zero exit code): record check status as `PASS`.
 
 Standard capabilities modeled after `bloc_digital_wallet`:
-- **Format**: `./scripts/dartfmt.sh` (or `fvm dart format -l 99`)
+- **Format**: `./scripts/dartfmt.sh --set-exit-if-changed -o none` (or `fvm dart format --set-exit-if-changed -o none -l 99`); never bare `dart format`, which rewrites files and exits `0`
 - **Analyze**: `fvm flutter analyze` with strict `analysis_options.yaml`
 - **Boundaries**: `./scripts/check_module_boundaries.sh` (with `scripts/module_boundary_whitelist.txt`)
 - **License**: `./scripts/check_license_header.sh` (`addlicense` with `header_template.txt`)

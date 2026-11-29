@@ -372,7 +372,7 @@ def id_floor_from(paths):
                                     hi = max(hi, int(m.group(1)))
                     except OSError:
                         pass
-                mm = re.match(r"^(\d+)-", f)
+                mm = re.match(r"^(?!\d{4}-\d{2}-\d{2}-)(\d+)-", f)
                 if mm:
                     hi = max(hi, int(mm.group(1)))
     return hi

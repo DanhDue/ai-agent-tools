@@ -125,6 +125,11 @@ class TestScaffoldQualityManifests(unittest.TestCase):
         for profile in ALL_PROFILES:
             res = validate_flutter_config(manifest_data, profile)
             self.assertEqual("PASS", res["status"], res["findings"])
+        # Certification is read-only: bare `dart format` rewrites files and exits 0 (obs #2045).
+        self.assertEqual(
+            ["./scripts/dartfmt.sh", "--set-exit-if-changed", "-o", "none"],
+            manifest_data["capabilities"]["format"],
+        )
 
     def test_scaffold_android_generates_valid_files(self) -> None:
         (self.root / "build.gradle.kts").write_text("// build gradle\n")
