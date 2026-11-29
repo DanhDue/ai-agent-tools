@@ -82,7 +82,7 @@ def _isolate_launch_env(cwd_path: Path, env: dict[str, str]) -> dict[str, str]:
     if ws is None:
         return env
     isolated: dict[str, str] = ws.build_command_python_env(cwd_path, env)[0]
-    limited: dict[str, str] = ws.build_rust_cache_env(isolated)
+    limited: dict[str, str] = ws.build_toolchain_env(isolated)
     return limited
 
 

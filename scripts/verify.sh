@@ -513,6 +513,14 @@ SUITES = [
     ("29", "pytest", "tests/test_awso_subprocess_env_isolation.py", 15, False),
     ("29", "pytest", "tests/test_awso_worktree_gc_and_disk_guard.py", 25, False),
     ("29", "pytest", "tests/test_awso_end_to_end_acceptance.py", 25, True),
+
+    # 30. Rust/Dart worktree build caches (mtime mirror, warm-base, codegen seed, env hooks)
+    ("30", "pytest", "tests/test_rwc_rust_warm_cache.py", 5, False),
+    ("30", "pytest", "tests/test_rwc_rust_concurrency.py", 5, False),
+    ("30", "pytest", "tests/test_rwc_rust_cache_env.py", 3, False),
+    ("30", "pytest", "tests/test_rwc_codegen_seed.py", 5, False),
+    ("30", "pytest", "tests/test_rwc_dart_warm.py", 5, False),
+    ("30", "pytest", "tests/test_rwc_flutter_cache_env.py", 3, False),
 ]
 
 active_suites = [

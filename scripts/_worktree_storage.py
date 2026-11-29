@@ -19,6 +19,7 @@ from decimal import Decimal, InvalidOperation, Overflow
 import errno
 import fcntl
 import fnmatch
+import functools
 import hashlib
 import json
 import math
@@ -1366,6 +1367,11 @@ def seed_build_caches(repo_root: Path, worktree: Path) -> dict[str, CloneResult]
 # ---------------------------------------------------------------------------
 
 WARM_STAMP_REL = "target/.d3nexus-warm.json"
+WARM_STAMP_RELS: dict[str, str] = {
+    "rust": WARM_STAMP_REL,
+    "dart": ".dart_tool/.d3nexus-codegen-warm.json",
+}
+FLUTTER_MANIFEST_REL = ".agents/quality/flutter-quality.json"
 WARM_STAMP_SCHEMA = 1
 WARM_BRANCH_DEFAULT = "develop"
 WarmStep = tuple[tuple[str, ...], bool]
@@ -1504,13 +1510,52 @@ def warm_lock_path(
     return d3nexus_cache_root(env) / stack / "warm" / f"{_repo_slug(repo_root)}.lock"
 
 
-def read_warm_stamp(repo_root: Path) -> dict[str, Any] | None:
-    """Return the warm stamp stored in `repo_root/target`, or None."""
+def read_warm_stamp(repo_root: Path, stack: str = "rust") -> dict[str, Any] | None:
+    """Return the warm stamp `warm-base --stack <stack>` stored in `repo_root`, or None."""
     try:
-        raw = json.loads((repo_root / WARM_STAMP_REL).read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        raw = json.loads(
+            (repo_root / WARM_STAMP_RELS[stack]).read_text(encoding="utf-8")
+        )
+    except (KeyError, OSError, UnicodeDecodeError, json.JSONDecodeError):
         return None
     return raw if isinstance(raw, dict) else None
+
+
+def _manifest_codegen_steps(repo_root: Path) -> tuple[WarmStep, ...] | None:
+    """Return the project's `codegen` capability from flutter-quality.json as warm steps."""
+    try:
+        data = json.loads(
+            (repo_root / FLUTTER_MANIFEST_REL).read_text(encoding="utf-8")
+        )
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        return None
+    caps = data.get("capabilities") if isinstance(data, dict) else None
+    cap = caps.get("codegen") if isinstance(caps, dict) else None
+    cmd = cap.get("command") if isinstance(cap, dict) else cap
+    if isinstance(cmd, list) and cmd and all(isinstance(part, str) for part in cmd):
+        return ((tuple(cmd), True),)
+    return None
+
+
+def _resolve_warm_steps(repo_root: Path, stack: str) -> Sequence[WarmStep] | None:
+    if stack == "dart":
+        return _manifest_codegen_steps(repo_root)
+    return WARM_STEPS.get(stack)
+
+
+def _warm_blockers(repo_root: Path, stack: str, dirty: set[str] | None) -> str | None:
+    """Return why the base cannot be warmed for `stack`, or None when it can."""
+    if dirty is None:
+        return "git status failed"
+    if stack != "dart":
+        return "tracked changes present" if dirty else None
+    untracked = _git_untracked_paths(repo_root)
+    if untracked is None:
+        return "git status failed"
+    stale = _codegen_stale_packages(dirty | untracked, _dart_package_dirs(repo_root))
+    if stale:
+        return "codegen inputs changed in: " + ",".join(p or "." for p in sorted(stale))
+    return None
 
 
 def _default_warm_runner(argv: tuple[str, ...], cwd: Path) -> int:
@@ -1520,15 +1565,15 @@ def _default_warm_runner(argv: tuple[str, ...], cwd: Path) -> int:
             ["nice", "-n", "10", *argv],
             cwd=cwd,
             check=False,
-            env=build_rust_cache_env(os.environ, job_limits=False),
+            env=build_toolchain_env(os.environ, job_limits=False),
         ).returncode
     except OSError as exc:
         print(f"warm-base: cannot run {argv[0]}: {exc}", file=sys.stderr)
         return 127
 
 
-def _write_warm_stamp(repo_root: Path, payload: Mapping[str, Any]) -> None:
-    stamp_path = repo_root / WARM_STAMP_REL
+def _write_warm_stamp(repo_root: Path, payload: Mapping[str, Any], rel: str) -> None:
+    stamp_path = repo_root / rel
     stamp_path.parent.mkdir(parents=True, exist_ok=True)
     tmp_path = stamp_path.with_name(f"{stamp_path.name}.{os.getpid()}.tmp")
     tmp_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
@@ -1544,12 +1589,15 @@ def _warm_locked(
 ) -> WarmResult:
     if _git_stdout(repo_root, "rev-parse", "--abbrev-ref", "HEAD") != branch:
         return WarmResult("skipped_branch", f"repo is not on {branch}")
-    if _git_dirty_paths(repo_root) != set():
-        return WarmResult("skipped_dirty", "tracked changes present")
+    dirty_before = _git_dirty_paths(repo_root)
+    blocker = _warm_blockers(repo_root, stack, dirty_before)
+    if blocker is not None:
+        return WarmResult("skipped_dirty", blocker)
     sha = _git_stdout(repo_root, "rev-parse", "HEAD") or ""
+    stamp_rel = WARM_STAMP_RELS[stack]
 
     with contextlib.suppress(FileNotFoundError):
-        (repo_root / WARM_STAMP_REL).unlink()
+        (repo_root / stamp_rel).unlink()
     started_at = time.time()
     optional_failures: list[str] = []
     for argv, required in steps:
@@ -1562,9 +1610,9 @@ def _warm_locked(
 
     if (
         _git_stdout(repo_root, "rev-parse", "HEAD") != sha
-        or _git_dirty_paths(repo_root) != set()
+        or _git_dirty_paths(repo_root) != dirty_before
     ):
-        return WarmResult("skipped_moved", "HEAD or tree changed during warm")
+        return WarmResult("skipped_moved", "HEAD or tracked files changed during warm")
     _write_warm_stamp(
         repo_root,
         {
@@ -1576,6 +1624,7 @@ def _warm_locked(
             "finished_at": time.time(),
             "optional_failures": optional_failures,
         },
+        stamp_rel,
     )
     return WarmResult("warmed", sha)
 
@@ -1589,10 +1638,18 @@ def warm_base(
     env: Mapping[str, str] | None = None,
     runner: Callable[[tuple[str, ...], Path], int] | None = None,
 ) -> WarmResult:
-    """Rebuild the base checkout's build tree on a clean `branch` and stamp its SHA."""
-    active_steps = WARM_STEPS.get(stack) if steps is None else steps
-    if active_steps is None:
+    """Rebuild the base checkout's build tree on a clean `branch` and stamp its SHA.
+
+    `rust` runs the built-in Cargo steps and requires no tracked changes at all. `dart`
+    runs the project's `codegen` capability from flutter-quality.json and requires only
+    that no codegen input is changed or untracked; a step that modifies a tracked file
+    leaves the base unstamped.
+    """
+    if stack not in WARM_STAMP_RELS:
         return WarmResult("unsupported_stack", stack)
+    active_steps = _resolve_warm_steps(repo_root, stack) if steps is None else steps
+    if active_steps is None:
+        return WarmResult("unsupported_stack", f"{stack}: no steps configured")
     lock_path = warm_lock_path(repo_root, stack, env)
     lock_path.parent.mkdir(parents=True, exist_ok=True)
     with lock_path.open("a", encoding="utf-8") as lock_fh:
@@ -1663,6 +1720,154 @@ def maybe_trigger_warm_base(
 
 
 # ---------------------------------------------------------------------------
+# Dart Codegen Output Seeding
+# ---------------------------------------------------------------------------
+
+CODEGEN_SUFFIXES: tuple[str, ...] = (
+    ".g.dart",
+    ".freezed.dart",
+    ".gr.dart",
+    ".config.dart",
+    ".mocks.dart",
+    ".gen.dart",
+)
+CODEGEN_DIR_NAME = "generated"
+CODEGEN_PATHSPECS: tuple[str, ...] = (
+    *(f":(glob)**/*{suffix}" for suffix in CODEGEN_SUFFIXES),
+    f":(glob)**/{CODEGEN_DIR_NAME}/**",
+)
+CODEGEN_SKIP_SEGMENTS = frozenset(
+    {
+        "build",
+        ".dart_tool",
+        ".worktrees",
+        ".fvm",
+        "Pods",
+        ".gradle",
+        "node_modules",
+        ".symlinks",
+    }
+)
+CODEGEN_INPUT_DIRS = frozenset(
+    {"lib", "test", "assets", "integration_test", "test_driver"}
+)
+CODEGEN_INPUT_FILES = frozenset(
+    {"pubspec.yaml", "build.yaml", "slang.yaml", "l10n.yaml", "pubspec.lock"}
+)
+
+
+@dataclass(frozen=True)
+class CodegenSeedResult:
+    """Outcome of seeding gitignored Dart codegen outputs into a worktree."""
+
+    status: str
+    seeded: int = 0
+    stale_packages: tuple[str, ...] = ()
+
+
+def _git_untracked_paths(repo_dir: Path) -> set[str] | None:
+    return _git_z_paths(repo_dir, "ls-files", "-z", "--others", "--exclude-standard")
+
+
+def _dart_package_dirs(repo_dir: Path) -> list[str]:
+    """Return tracked pubspec.yaml directories ("" is the root), longest first."""
+    pubspecs = (
+        _git_z_paths(repo_dir, "ls-files", "-z", "--", ":(glob)**/pubspec.yaml")
+        or set()
+    )
+    dirs = {posixpath.dirname(p) for p in pubspecs}
+    dirs = {d for d in dirs if not CODEGEN_SKIP_SEGMENTS & set(d.split("/"))}
+    return sorted(dirs | {""}, key=len, reverse=True)
+
+
+def _owning_package(rel: str, packages: Sequence[str]) -> str:
+    for pkg in packages:
+        if not pkg or rel.startswith(pkg + "/"):
+            return pkg
+    return ""
+
+
+def _is_codegen_input(rel: str, pkg: str) -> bool:
+    inner = rel[len(pkg) + 1 :] if pkg else rel
+    head, _, _ = inner.partition("/")
+    return head in CODEGEN_INPUT_DIRS or inner in CODEGEN_INPUT_FILES
+
+
+def _is_codegen_output(rel: str) -> bool:
+    parts = rel.split("/")
+    if CODEGEN_SKIP_SEGMENTS & set(parts[:-1]):
+        return False
+    return rel.endswith(CODEGEN_SUFFIXES) or CODEGEN_DIR_NAME in parts[:-1]
+
+
+def _codegen_stale_packages(changed: set[str], packages: Sequence[str]) -> set[str]:
+    """Return packages whose codegen inputs appear in `changed`; a lockfile change hits all."""
+    stale: set[str] = set()
+    for rel in changed:
+        if rel == "pubspec.lock":
+            stale.update(packages)
+            continue
+        pkg = _owning_package(rel, packages)
+        if _is_codegen_input(rel, pkg):
+            stale.add(pkg)
+    return stale
+
+
+def seed_codegen_outputs(repo_root: Path, worktree: Path) -> CodegenSeedResult:
+    """Copy gitignored Dart codegen outputs from `repo_root` into a fresh worktree.
+
+    `git worktree add` never brings generated `*.g.dart`, `*.freezed.dart`, `*.gr.dart`,
+    `*.config.dart` or `generated/` files, so analyze and tests fail until a full codegen
+    pass runs. Outputs are copied per package (directory with `pubspec.yaml`) only when
+    none of that package's codegen inputs differ between the base checkout (HEAD, dirty
+    or untracked) and the worktree; a root `pubspec.lock` change marks every package
+    stale. Existing worktree files are never overwritten, and mtimes are preserved.
+    """
+    if not (repo_root / "pubspec.yaml").is_file():
+        return CodegenSeedResult("not_dart")
+    base_head = _git_stdout(repo_root, "rev-parse", "HEAD")
+    wt_head = _git_stdout(worktree, "rev-parse", "HEAD")
+    if not base_head or not wt_head:
+        return CodegenSeedResult("skipped_git")
+    committed = _git_z_paths(worktree, "diff", "--name-only", "-z", base_head, wt_head)
+    base_dirty = _git_dirty_paths(repo_root)
+    base_untracked = _git_untracked_paths(repo_root)
+    wt_dirty = _git_dirty_paths(worktree)
+    outputs = _git_z_paths(
+        repo_root,
+        "ls-files",
+        "-z",
+        "--others",
+        "--ignored",
+        "--exclude-standard",
+        "--",
+        *CODEGEN_PATHSPECS,
+    )
+    if None in (committed, base_dirty, base_untracked, wt_dirty, outputs):
+        return CodegenSeedResult("skipped_git")
+
+    packages = _dart_package_dirs(repo_root)
+    changed = committed | base_dirty | base_untracked | wt_dirty  # type: ignore[operator]
+    stale = _codegen_stale_packages(changed, packages)
+
+    seeded = 0
+    for rel in sorted(outputs or ()):
+        if not _is_codegen_output(rel) or _owning_package(rel, packages) in stale:
+            continue
+        src = repo_root / rel
+        dst = worktree / rel
+        if src.is_symlink() or not src.is_file() or dst.exists() or dst.is_symlink():
+            continue
+        try:
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, dst)
+        except OSError:
+            continue
+        seeded += 1
+    return CodegenSeedResult("seeded", seeded, tuple(sorted(stale)))
+
+
+# ---------------------------------------------------------------------------
 # Rust Build Environment (job limits, shared homes, sccache)
 # ---------------------------------------------------------------------------
 
@@ -1696,6 +1901,78 @@ def _same_path(raw: str, target: Path) -> bool:
         return False
 
 
+RUST_SHARED_HOMES: tuple[tuple[str, str], ...] = (
+    ("CARGO_HOME", ".cargo"),
+    ("RUSTUP_HOME", ".rustup"),
+)
+FLUTTER_SHARED_HOMES: tuple[tuple[str, str], ...] = (
+    ("PUB_CACHE", ".pub-cache"),
+    ("FVM_CACHE_PATH", "fvm"),
+    ("GRADLE_USER_HOME", ".gradle"),
+    ("ANDROID_HOME", "Library/Android/sdk"),
+    ("ANDROID_SDK_ROOT", "Library/Android/sdk"),
+    ("CP_HOME_DIR", ".cocoapods"),
+)
+
+
+def _pin_shared_homes(out: dict[str, str], pairs: Sequence[tuple[str, str]]) -> None:
+    """Pin each `key` to `$REAL_HOME/<rel>` in place.
+
+    A per-profile symlink spelling of the same directory is replaced and an unset key is
+    filled when the directory exists; a value pointing anywhere else is a deliberate
+    override and is kept. Absolute paths written into lockfiles and caches (pub's
+    package_config.json, sccache keys) then match across agy profiles.
+    """
+    real_home = _warm_real_home(out)
+    for key, rel in pairs:
+        canonical = real_home / rel
+        current = (out.get(key) or "").strip()
+        if current and not _same_path(current, canonical):
+            continue
+        if current or canonical.is_dir():
+            out[key] = str(canonical)
+
+
+@functools.lru_cache(maxsize=1)
+def _system_java_home() -> str | None:
+    """Return macOS's default JDK (`/usr/libexec/java_home`), the one ~/.zshrc exports."""
+    tool = Path("/usr/libexec/java_home")
+    if not tool.exists():
+        return None
+    try:
+        found = subprocess.run(
+            [str(tool)], capture_output=True, text=True, check=False, timeout=10
+        ).stdout.strip()
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return found if found and Path(found).is_dir() else None
+
+
+def build_flutter_cache_env(env: Mapping[str, str]) -> dict[str, str]:
+    """Return a child env with shared Flutter, Android and iOS toolchain homes.
+
+    Pins `PUB_CACHE`, `FVM_CACHE_PATH`, `GRADLE_USER_HOME`, `ANDROID_HOME`,
+    `ANDROID_SDK_ROOT` and `CP_HOME_DIR` to their REAL_HOME locations (see
+    `_pin_shared_homes`), so `pub get` in a profile shell writes the same
+    package_config.json paths as the IDE, and fills an unset `JAVA_HOME` with the
+    system default JDK so Gradle daemons stay compatible across shells.
+    """
+    out = dict(env)
+    _pin_shared_homes(out, FLUTTER_SHARED_HOMES)
+    if not (out.get("JAVA_HOME") or "").strip():
+        java_home = _system_java_home()
+        if java_home:
+            out["JAVA_HOME"] = java_home
+    return out
+
+
+def build_toolchain_env(
+    env: Mapping[str, str], *, job_limits: bool = True
+) -> dict[str, str]:
+    """Return a child env with every shared toolchain setting (Rust, then Flutter)."""
+    return build_flutter_cache_env(build_rust_cache_env(env, job_limits=job_limits))
+
+
 def build_rust_cache_env(
     env: Mapping[str, str], *, job_limits: bool = True
 ) -> dict[str, str]:
@@ -1709,14 +1986,7 @@ def build_rust_cache_env(
     `D3NEXUS_SCCACHE=0` opts out. `CARGO_INCREMENTAL` is deliberately left alone.
     """
     out = dict(env)
-    real_home = _warm_real_home(out)
-    for key, rel in (("CARGO_HOME", ".cargo"), ("RUSTUP_HOME", ".rustup")):
-        canonical = real_home / rel
-        current = (out.get(key) or "").strip()
-        if current and not _same_path(current, canonical):
-            continue
-        if current or canonical.is_dir():
-            out[key] = str(canonical)
+    _pin_shared_homes(out, RUST_SHARED_HOMES)
 
     if out.get("D3NEXUS_SCCACHE") != "0":
         wrapper = (out.get("RUSTC_WRAPPER") or "").strip()
@@ -2596,6 +2866,18 @@ def _cmd_bootstrap_seed(ns: argparse.Namespace) -> int:
         mirror = mirror_source_mtimes(repo_root, worktree)
         print(f"MTIME_MIRROR_STATUS={mirror.status}")
         print(f"MTIME_MIRRORED_FILES={mirror.mirrored}")
+    if repo_root != worktree and os.environ.get("D3NEXUS_CODEGEN_SEED") != "0":
+        codegen = seed_codegen_outputs(repo_root, worktree)
+        if codegen.status != "not_dart":
+            print(f"CODEGEN_SEED_STATUS={codegen.status}")
+            print(f"CODEGEN_SEEDED_FILES={codegen.seeded}")
+            print(
+                f"CODEGEN_STALE_PACKAGES={','.join(p or '.' for p in codegen.stale_packages)}"
+            )
+            stamp = read_warm_stamp(repo_root, "dart")
+            base_head = _git_stdout(repo_root, "rev-parse", "HEAD")
+            fresh = stamp is not None and stamp.get("sha") == base_head
+            print(f"CODEGEN_BASE_FRESH={1 if fresh else 0}")
     print(f"WARM_BASE_TRIGGER={maybe_trigger_warm_base(repo_root)}")
     return 0
 
@@ -2680,7 +2962,7 @@ def _build_parser() -> argparse.ArgumentParser:
     p_warm.add_argument(
         "--repo-root", required=True, help="Primary repository checkout."
     )
-    p_warm.add_argument("--stack", choices=sorted(WARM_STEPS), default="rust")
+    p_warm.add_argument("--stack", choices=sorted(WARM_STAMP_RELS), default="rust")
     p_warm.add_argument(
         "--branch",
         default=os.environ.get("D3NEXUS_WARM_BRANCH") or WARM_BRANCH_DEFAULT,

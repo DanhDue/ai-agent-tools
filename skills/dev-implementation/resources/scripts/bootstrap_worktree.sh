@@ -18,17 +18,22 @@ if [ "$#" -ne 1 ]; then
 fi
 
 WORKTREE_PATH="$1"
-# --git-common-dir points at the MAIN checkout's .git directory from every
-# worktree, so its parent is the main checkout. --show-toplevel would give
-# whichever worktree is the current directory instead -- and since
-# using-git-worktrees ends by cd-ing into the NEW worktree, that is the
-# common case and it has no secureFiles/ yet.
-REPO_ROOT="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"
 
 if [ ! -d "$WORKTREE_PATH" ]; then
   echo "Worktree path does not exist: $WORKTREE_PATH" >&2
   exit 1
 fi
+
+# --git-common-dir points at the MAIN checkout's .git directory from every
+# worktree, so its parent is the main checkout. --show-toplevel would give
+# the worktree itself instead, which has no secureFiles/ yet. Resolve it
+# from WORKTREE_PATH, never from the current directory: run from another
+# repository, the current directory would seed that repository's caches.
+GIT_COMMON_DIR="$(git -C "$WORKTREE_PATH" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || {
+  echo "Not a git checkout: $WORKTREE_PATH" >&2
+  exit 1
+}
+REPO_ROOT="$(dirname "$GIT_COMMON_DIR")"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 KIT_ROOT="$(cd "$SCRIPT_DIR/../../../.." && pwd)"
@@ -166,6 +171,17 @@ if [ -f "$STORAGE_ENGINE" ]; then
     NODE_SUBPROJECTS="$(printf '%s\n' "$SEED_OUTPUT" | sed -n 's/^NODE_SUBPROJECTS=//p' | tail -n 1)"
     if [ "$PYTHON_VENV_SEEDED" = "1" ]; then
       echo "CoW-seeded Python .venv for: $PYTHON_SEEDED_PROJECTS"
+    fi
+    _codegen_seeded="$(printf '%s\n' "$SEED_OUTPUT" | sed -n 's/^CODEGEN_SEEDED_FILES=//p' | tail -n 1)"
+    _codegen_stale="$(printf '%s\n' "$SEED_OUTPUT" | sed -n 's/^CODEGEN_STALE_PACKAGES=//p' | tail -n 1)"
+    if [ -n "$_codegen_seeded" ]; then
+      echo "Seeded $_codegen_seeded Dart codegen files from the main checkout${_codegen_stale:+ (stale, regenerate: $_codegen_stale)}"
+    fi
+    _codegen_fresh="$(printf '%s\n' "$SEED_OUTPUT" | sed -n 's/^CODEGEN_BASE_FRESH=//p' | tail -n 1)"
+    if [ "$_codegen_fresh" = "0" ]; then
+      echo "Warning: the main checkout's generated code has no warm stamp for its HEAD, so seeded" >&2
+      echo "codegen files may be stale. Refresh it with:" >&2
+      echo "  python3 $KIT_ROOT/scripts/_worktree_storage.py warm-base --repo-root $REPO_ROOT --stack dart" >&2
     fi
   fi
 fi

@@ -1367,9 +1367,11 @@ def _build_capability_env(
     root: Path | None = None,
     python_provider: bool = False,
     rust_provider: bool = False,
+    flutter_provider: bool = False,
 ) -> dict[str, str] | None:
-    """Inject Python isolation for Python-provider capabilities, Rust job limits for
-    Rust-provider capabilities, or UV_NO_SYNC=1 for `uv run`."""
+    """Inject Python isolation for Python-provider capabilities, the shared toolchain
+    env (homes, sccache, job limits) for Rust- and Flutter-provider capabilities, or
+    UV_NO_SYNC=1 for `uv run`."""
     if root is not None and python_provider:
         env = dict(os.environ if base_env is None else base_env)
         ws = _load_worktree_storage()
@@ -1383,12 +1385,12 @@ def _build_capability_env(
             env, _ = ws.build_command_python_env(root, env, command_projects=projects)
         env.setdefault("UV_NO_SYNC", "1")
         return env
-    if rust_provider:
+    if rust_provider or flutter_provider:
         env = dict(os.environ if base_env is None else base_env)
         if _is_uv_run(substituted_cmd):
             env.setdefault("UV_NO_SYNC", "1")
         ws = _load_worktree_storage()
-        limited: dict[str, str] = env if ws is None else ws.build_rust_cache_env(env)
+        limited: dict[str, str] = env if ws is None else ws.build_toolchain_env(env)
         return limited
     if _is_uv_run(substituted_cmd):
         env = dict(os.environ if base_env is None else base_env)
@@ -1411,6 +1413,7 @@ def _run_capability_subprocess(
     host_slot_count: int | None = None,
     python_provider: bool = False,
     rust_provider: bool = False,
+    flutter_provider: bool = False,
 ) -> tuple[str, str, float]:
     """Execute one capability via Popen(start_new_session=True) with host heavy-slot and heartbeat polling."""
     cap_start = time.time()
@@ -1471,6 +1474,7 @@ def _run_capability_subprocess(
                 root=root,
                 python_provider=python_provider,
                 rust_provider=rust_provider,
+                flutter_provider=flutter_provider,
             )
             if slot_idx is not None:
                 child_env = (
@@ -1960,6 +1964,7 @@ def execute_provider(
                 host_slot_count=slot_count,
                 python_provider=(skill == "d3nexus:python-quality-check"),
                 rust_provider=(skill == "d3nexus:rust-quality-check"),
+                flutter_provider=(skill == "d3nexus:flutter-quality-check"),
             )
             coordinator.complete_step(
                 p_id,

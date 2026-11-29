@@ -138,6 +138,11 @@
           "minItems": 1,
           "items": { "type": "string" }
         },
+        "codegen": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string" }
+        },
         "architecture": {
           "type": "array",
           "minItems": 1,

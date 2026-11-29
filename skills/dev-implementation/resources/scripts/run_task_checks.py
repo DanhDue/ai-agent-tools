@@ -112,7 +112,7 @@ def kit_env(root: Path | None = None, command: str | None = None) -> dict[str, s
                 file=sys.stderr,
             )
     if ws is not None:
-        env = ws.build_rust_cache_env(env)
+        env = ws.build_toolchain_env(env)
     env["D3NEXUS_KIT"] = str(KIT_ROOT)
     bin_dir = str(KIT_ROOT / "bin")
     current_path = env.get("PATH", "")
