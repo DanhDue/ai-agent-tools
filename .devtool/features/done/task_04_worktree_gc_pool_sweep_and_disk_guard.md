@@ -1,13 +1,13 @@
 ---
 id: "task_04_worktree_gc_pool_sweep_and_disk_guard"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "apfs_worktree_storage_optimization"
 dueDate: null
 created: "2026-11-29T14:00:00+07:00"
-modified: "2026-11-29T09:00:00Z"
-completedAt: null
+modified: "2026-11-29T12:21:38Z"
+completedAt: "2026-11-29T12:21:38Z"
 labels: ["architecture", "concurrency", "storage", "worktree"]
 order: "a04"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 04: `d3nexus worktree-gc`, Pool Ghost Sweep, and Disk Guard
 
-Epic: [apfs_worktree_storage_optimization](../epic/apfs_worktree_storage_optimization/apfs_worktree_storage_optimization.md)
+Epic: [apfs_worktree_storage_optimization](../../epic/apfs_worktree_storage_optimization/apfs_worktree_storage_optimization.md)
 
 ## Requirement Analysis
 
@@ -175,18 +175,18 @@ And (c) with D3NEXUS_DISK_MIN_GB "5", D3NEXUS_DISK_WARN_GB "15", and _worktree_s
 
 ## Definition of Done
 
-- [ ] `d3nexus worktree-gc` checks symlinks first, classifies the five buckets, is read-only by default, revalidates before every mutation, and removes or prunes only what the contract allows (V2, V5)
-- [ ] `init_slots` enforces the disk guard, creates `.metadata_never_index`, sweeps ghosts, and publishes `initializing` slot entries under the pool state lock before slot creation; `init` exits 3 on BLOCK (V2, V3)
-- [ ] `cleanup_slots_report` restores verified IDE title noise only on merged slots with a successful status, stays fail-closed otherwise, evaluates and removes each slot under the pool state lock without `--force` unless `discard_unmerged`, and reports `ghosts_removed` (V2, V3)
-- [ ] `LifecycleRunner` halts with `LOW_DISK_SPACE`, checkpoint `low_disk_space`, and a `blocker` pending decision on BLOCK — including a BLOCK raised inside `init_slots` — and continues on WARN (V2, V3)
-- [ ] All ten assigned scenarios pass with JUnit XML at `build/test-results/awso_task_04.xml` (V2, V5)
-- [ ] `ruff`, `mypy`, and `mypy --strict scripts/worktree_gc.py` pass across all Allowed files (V4)
+- [x] `d3nexus worktree-gc` checks symlinks first, classifies the five buckets, is read-only by default, revalidates before every mutation, and removes or prunes only what the contract allows (V2, V5) — exit 0, 19 passed
+- [x] `init_slots` enforces the disk guard, creates `.metadata_never_index`, sweeps ghosts, and publishes `initializing` slot entries under the pool state lock before slot creation; `init` exits 3 on BLOCK (V2, V3) — exit 0, 19 passed + 170 pytest + 28 unittest passed
+- [x] `cleanup_slots_report` restores verified IDE title noise only on merged slots with a successful status, stays fail-closed otherwise, evaluates and removes each slot under the pool state lock without `--force` unless `discard_unmerged`, and reports `ghosts_removed` (V2, V3) — exit 0, 19 passed + 170 pytest + 28 unittest passed
+- [x] `LifecycleRunner` halts with `LOW_DISK_SPACE`, checkpoint `low_disk_space`, and a `blocker` pending decision on BLOCK — including a BLOCK raised inside `init_slots` — and continues on WARN (V2, V3) — exit 0, 19 passed + 170 pytest + 28 unittest passed
+- [x] All ten assigned scenarios pass with JUnit XML at `build/test-results/awso_task_04.xml` (V2, V5) — exit 0, 10/10 scenarios in JUnit XML
+- [x] `ruff`, `mypy`, and `mypy --strict scripts/worktree_gc.py` pass across all Allowed files (V4) — exit 0, ruff + format + mypy 11 files + strict clean
 
 ## Dependencies & Blockers
 
-- Blocked by [Task 01](../epic/apfs_worktree_storage_optimization/task_01_worktree_storage_engine.md) (`check_disk_budget`, `DiskBudgetError`, `ghost_reason`, and the IDE-noise helper must exist).
+- Blocked by [Task 01](../../epic/apfs_worktree_storage_optimization/task_01_worktree_storage_engine.md) (`check_disk_budget`, `DiskBudgetError`, `ghost_reason`, and the IDE-noise helper must exist).
 
 ## References & Rollback
 
-- Reference HLD: [apfs_worktree_storage_optimization.md](../epic/apfs_worktree_storage_optimization/apfs_worktree_storage_optimization.md)
+- Reference HLD: [apfs_worktree_storage_optimization.md](../../epic/apfs_worktree_storage_optimization/apfs_worktree_storage_optimization.md)
 - Rollback: revert `bin/d3nexus`, `manage_worker_pool.py`, and `lifecycle_runner.py`; delete `scripts/worktree_gc.py` and `tests/test_awso_worktree_gc_and_disk_guard.py`.

@@ -121,6 +121,10 @@ def _verify_polyglot_registry() -> Any:
     )
 
 
+def _worktree_storage() -> Any:
+    return _load_kit_module("_worktree_storage", "scripts/_worktree_storage.py")
+
+
 def normalize_agy_effort(raw: str) -> str:
     """Normalize reasoning effort aliases ('extra', 'extra-high', 'xhigh') for agy CLI."""
     cleaned = raw.strip().lower()
@@ -1051,6 +1055,29 @@ class LifecycleRunner:
         )
         return True
 
+    def _halt_low_disk(
+        self, budget: Any, *, wave: int | None = None, context: str
+    ) -> None:
+        self._halt_with_decision(
+            halt_reason="LOW_DISK_SPACE",
+            checkpoint_event="low_disk_space",
+            decision_kind="blocker",
+            decision_reason=f"{budget.message} ({context})",
+            wave=wave,
+        )
+
+    def _check_disk_budget_stop(
+        self, *, wave: int | None = None, context: str = "before worker pool init"
+    ) -> bool:
+        budget = _worktree_storage().check_disk_budget(self.root)
+        if budget.status == "WARN":
+            print(f"⚠️ {budget.message}")
+            return False
+        if budget.status == "BLOCK":
+            self._halt_low_disk(budget, wave=wave, context=context)
+            return True
+        return False
+
     def _dispatch_persona(
         self,
         persona: str,
@@ -1421,6 +1448,7 @@ class LifecycleRunner:
         spec = importlib.util.spec_from_file_location("manage_worker_pool", pool_path)
         if spec is None or spec.loader is None:
             return None
+        _worktree_storage()
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         return module
@@ -2913,16 +2941,27 @@ class LifecycleRunner:
         epic_branch = self._resolve_epic_base_ref(repo_root, epic_wt)
         pool_size = max(2, max((len(b) for _, b in pending_batches), default=2))
 
-        pool_mod.init_slots(
-            repo_root,
-            self.epic_slug,
-            self.epic_slug,
-            pool_size=pool_size,
-            base_ref=epic_branch,
-            epic_worktree_root=epic_wt,
-        )
+        if self._check_disk_budget_stop():
+            return False
+
+        try:
+            pool_mod.init_slots(
+                repo_root,
+                self.epic_slug,
+                self.epic_slug,
+                pool_size=pool_size,
+                base_ref=epic_branch,
+                epic_worktree_root=epic_wt,
+            )
+        except _worktree_storage().DiskBudgetError as exc:
+            self._halt_low_disk(exc.budget, context="during worker pool init")
+            return False
         try:
             for wave_num, pending_batch in pending_batches:
+                if self._check_disk_budget_stop(
+                    wave=wave_num, context=f"before wave {wave_num}"
+                ):
+                    return False
                 if self._check_low_quota_stop(
                     wave=wave_num, context=f"before wave {wave_num}"
                 ):
