@@ -173,11 +173,11 @@ Given the AWSO-EC-09 main checkout and a linked worktree with identical lockfile
 When "bash bootstrap_worktree.sh <worktree>" runs with D3NEXUS_DISK_MIN_GB "0" and D3NEXUS_DISK_WARN_GB "0"
 Then it exits 0, the fake uv recorded exactly one invocation with argv ["--directory", "apps/align-worker", "sync", "--check"], the fake npm recorded exactly ["--prefix", "apps/learning-web", "install"], and the fake cargo recorded ["check", "--workspace"]
 
-Scenario: [AWSO-EC-12] [Tier C - Integration] run_task_checks takes the project from each row's uv command in a multi-subproject monorepo and strips inherited isolation when the project is ambiguous
+Scenario: [AWSO-EC-12] [Tier C - Integration] run_task_checks takes the project from each row's uv command in a multi-subproject monorepo, including operators without spaces and a literal cd, and strips inherited isolation when the project is ambiguous
 Given a pool slot with no root pyproject.toml and two Python subprojects "apps/a" and "apps/b", each holding pyproject.toml, uv.lock, "src/", and a ".venv" symlink to its own epic-worktree venv with an executable "bin/python", and a test process environment set to build_isolated_python_env(slot, {"PATH": <PATH>}, project_subdir="apps/a")
-When run_task_checks.run_command runs, in the slot with timeout 30, (a) "printf '%s|%s|%s' \"$UV_NO_SYNC\" \"$UV_PROJECT_ENVIRONMENT\" \"$PYTHONPATH\"; true || uv --directory apps/b run pytest" and (b) the same printf followed by "; true || uv --directory apps/a run pytest; true || uv --directory apps/b run pytest"
-Then (a) prints UV_NO_SYNC "1", UV_PROJECT_ENVIRONMENT equal to the resolved "apps/b" epic venv, and a PYTHONPATH whose first entry is "<slot>/apps/b/src"
-And (b) prints UV_NO_SYNC "1", an empty UV_PROJECT_ENVIRONMENT, and a PYTHONPATH containing neither "<slot>/apps/a/src" nor the isolation shim directory, and run_task_checks writes one stderr line containing "python isolation not applied"
+When run_task_checks.run_command runs, in the slot with timeout 30, the command "printf '%s|%s|%s' \"$UV_NO_SYNC\" \"$UV_PROJECT_ENVIRONMENT\" \"$PYTHONPATH\"" followed by (a) "; true || uv --directory apps/b run pytest", (b) "; true || uv --directory apps/a run pytest; true || uv --directory apps/b run pytest", (c) ";false&&uv --directory apps/a run pytest;true||uv --directory apps/b run pytest", and (d) "; cd apps/b&&true||uv run pytest"
+Then (a) and (d) print UV_NO_SYNC "1", UV_PROJECT_ENVIRONMENT equal to the resolved "apps/b" epic venv, and a PYTHONPATH whose first entry is "<slot>/apps/b/src"
+And (b) and (c) print UV_NO_SYNC "1", an empty UV_PROJECT_ENVIRONMENT, and a PYTHONPATH containing neither "<slot>/apps/a/src" nor the isolation shim directory, and run_task_checks writes one stderr line containing "python isolation not applied" for each of them
 And the agy_dispatch direct non-pool launch env with the slot as cwd carries UV_NO_SYNC "1" and no UV_PROJECT_ENVIRONMENT or D3NEXUS_EDITABLE_REMAP key
 ```
 
@@ -210,10 +210,11 @@ Given ".worktrees/<epic>-slot-1" exists unregistered and holds only ".devtool/fe
 When "manage_worker_pool.py init <epic> --pool-size 1" runs
 Then it exits 0, "git worktree list --porcelain" lists "<epic>-slot-1" on branch "refs/heads/epic/<slug>-slot-1", the slot holds the tracked "README.md", ".worktrees/<epic>-slot-1/.devtool/features/done" does not exist, and ".worktrees/.metadata_never_index" exists
 
-Scenario: [AWSO-ST-05] [Tier C - Integration] Shared marker locks block writers during the clone, and a writer that appears mid-clone or an unreadable marker discards it
+Scenario: [AWSO-ST-05] [Tier C - Integration] Shared marker locks block writers during the clone and its fallback copy, and a writer that appears mid-copy or an unreadable marker discards it
 Given a source "target" with an unlocked "debug/.cargo-lock", and a fake "cp" first on PATH that records whether a non-blocking LOCK_EX on "debug/.cargo-lock" is refused, then creates "release/.cargo-lock" held by a child through fcntl.flock LOCK_EX, then runs "/bin/cp" with its arguments
 When clone_apfs_tree_safe(src, dst) runs
 Then the fake cp recorded that the LOCK_EX attempt was refused, and the call returns status "skipped_locked" with detail "writer_started_during_clone" while dst does not exist
+And with a fresh source and a fake "cp" that instead creates "release/.cargo-lock" held by a child through fcntl.flock LOCK_EX and exits 1 without copying, clone_apfs_tree_safe(src, dst) takes the copytree fallback, records from inside that copy that a non-blocking LOCK_EX on "debug/.cargo-lock" is refused, and returns status "skipped_locked" with detail "writer_started_during_clone" while dst does not exist
 And when "debug/.cargo-lock" has mode 000, a fresh clone_apfs_tree_safe returns status "skipped_locked" with detail "lock_probe_error"
 
 Scenario: [AWSO-ST-06] [Tier C - Integration] worktree-gc revalidates each worktree immediately before mutating it
