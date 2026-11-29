@@ -13,10 +13,10 @@ manage_worker_pool.py to prevent circular imports.
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import re
 import shlex
-import shutil
 import subprocess
 import sys
 from collections.abc import Iterable, Mapping, Sequence
@@ -42,13 +42,11 @@ SURFACE_CATEGORIES: tuple[str, ...] = (
 )
 
 DEFAULT_SYMLINK_MOUNTS: tuple[str, ...] = (
-    "target",
     "node_modules",
-    ".astro",
-    ".venv",
-    ".gradle",
-    ".build",
+    "apps/*/node_modules",
     "Pods",
+    ".venv",
+    "apps/*/.venv",
 )
 
 DEFAULT_COW_COPY_MOUNTS: tuple[str, ...] = (
@@ -62,7 +60,20 @@ DEFAULT_COW_COPY_MOUNTS: tuple[str, ...] = (
     "*.xcconfig",
     "ios/Flutter/*.xcconfig",
     "macos/Flutter/*.xcconfig",
+    ".astro",
+    "apps/*/.astro",
+    "target",
+    ".gradle",
+    "android/.gradle",
+    "packages/*/android/.gradle",
+    "packages/*/android/local.properties",
+    ".build",
+    ".pytest_cache",
+    ".mypy_cache",
+    ".ruff_cache",
 )
+
+POOL_MOUNT_ENTRY_KEYS: frozenset[str] = frozenset({"path", "mode", "optional"})
 
 EXPLICIT_TIER_C2_RE: re.Pattern[str] = re.compile(r"#\s*tier:\s*C2\b", re.IGNORECASE)
 
@@ -1849,31 +1860,39 @@ def _is_untracked_and_gitignored(repo_dir: Path, rel_path: str) -> bool:
     return False
 
 
-def _remove_path(path: Path) -> None:
-    if path.is_symlink() or path.is_file():
-        path.unlink(missing_ok=True)
-    elif path.is_dir():
-        shutil.rmtree(path, ignore_errors=True)
+def _load_worktree_storage() -> Any | None:
+    """Load the stdlib-only `_worktree_storage` engine, returning None when unavailable."""
+    existing = sys.modules.get("_worktree_storage")
+    if existing is not None:
+        return existing
+    engine_path = (
+        Path(__file__).resolve().parents[4] / "scripts" / "_worktree_storage.py"
+    )
+    if not engine_path.is_file():
+        return None
+    try:
+        spec = importlib.util.spec_from_file_location("_worktree_storage", engine_path)
+        if spec is None or spec.loader is None:
+            return None
+        module = importlib.util.module_from_spec(spec)
+        sys.modules["_worktree_storage"] = module
+        spec.loader.exec_module(module)
+    except (ImportError, OSError, SyntaxError):
+        sys.modules.pop("_worktree_storage", None)
+        return None
+    return module
 
 
 def _copy_cow_tree(src: Path, dst: Path) -> None:
-    """Copy `src` to `dst` using APFS clone (`cp -c -R`) on Darwin with shutil fallback."""
-    dst.parent.mkdir(parents=True, exist_ok=True)
-    if sys.platform == "darwin":
-        res = subprocess.run(
-            ["cp", "-c", "-R", str(src), str(dst)],
-            check=False,
-            capture_output=True,
+    """Copy `src` to `dst` by delegating to `_worktree_storage.clone_apfs_tree_safe`."""
+    ws = _load_worktree_storage()
+    if ws is None:
+        print(
+            f"_stack_lifecycle_registry: _worktree_storage.py unavailable; skipped cow_copy {src}",
+            file=sys.stderr,
         )
-        if res.returncode == 0 and dst.exists() and not dst.is_symlink():
-            return
-        if dst.exists() or dst.is_symlink():
-            _remove_path(dst)
-
-    if src.is_dir():
-        shutil.copytree(src, dst, symlinks=False, dirs_exist_ok=True)
-    else:
-        shutil.copy2(src, dst)
+        return
+    ws.clone_apfs_tree_safe(src, dst)
 
 
 def _expand_rule_paths(
@@ -1945,6 +1964,11 @@ def _load_pool_mounts_with_errors(
         if not isinstance(item, dict):
             errors.append(f"check_quality.json:pool_mounts[{idx}] must be an object")
             continue
+        for key in sorted(item.keys()):
+            if key not in POOL_MOUNT_ENTRY_KEYS:
+                errors.append(
+                    f"check_quality.json:pool_mounts[{idx}] unknown field {key!r}"
+                )
         raw_path = item.get("path")
         raw_mode = item.get("mode")
         if raw_mode not in ("symlink", "cow_copy"):
@@ -1961,11 +1985,20 @@ def _load_pool_mounts_with_errors(
                 f"(path traversal or outside repo root)"
             )
             continue
+        if "optional" in item:
+            raw_optional = item["optional"]
+            if not isinstance(raw_optional, bool):
+                errors.append(
+                    f"check_quality.json:pool_mounts[{idx}] optional must be a boolean"
+                )
+                continue
+            optional = raw_optional
+        else:
+            optional = True
         norm_path = raw_path.strip().replace("\\", "/").rstrip("/")
         mode_lit: Literal["symlink", "cow_copy"] = (
             "symlink" if raw_mode == "symlink" else "cow_copy"
         )
-        optional = bool(item.get("optional", True))
         if norm_path not in by_path:
             order.append(norm_path)
         by_path[norm_path] = PoolMountRule(

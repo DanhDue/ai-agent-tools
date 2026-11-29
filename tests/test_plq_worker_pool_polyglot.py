@@ -261,18 +261,15 @@ def _setup_slot_in_fix_pass_1(
 
 def test_plq_hp_05_worker_pool_symlink_and_cow_mounts(tmp_path: Path) -> None:
     """[PLQ-HP-05] Worker pool materializes symlink caches and APFS/copytree COW trees without symlinking .dart_tool."""
-    # Verify symlink-only CACHE_DIR_CANDIDATES omits .dart_tool and includes .astro
+    # Verify symlink-only CACHE_DIR_CANDIDATES contains only package stores
     assert ".dart_tool" not in manage_worker_pool.CACHE_DIR_CANDIDATES
-    for expected_symlink_cache in (
-        "target",
+    assert set(manage_worker_pool.CACHE_DIR_CANDIDATES) == {
         "node_modules",
-        ".astro",
-        ".venv",
-        ".gradle",
-        ".build",
+        "apps/*/node_modules",
         "Pods",
-    ):
-        assert expected_symlink_cache in manage_worker_pool.CACHE_DIR_CANDIDATES
+        ".venv",
+        "apps/*/.venv",
+    }
 
     repo, main_wt, home = _init_polyglot_pool_repo(tmp_path)
 
@@ -331,11 +328,15 @@ def test_plq_hp_05_worker_pool_symlink_and_cow_mounts(tmp_path: Path) -> None:
 
     slot1 = manage_worker_pool.get_slot_path(repo, "plq_pool_demo", 1)
 
-    # Heavy binary/package caches are O(1) symlinks pointing to main_wt
-    for sym_rel in ("target", "node_modules"):
-        dst = slot1 / sym_rel
-        assert dst.is_symlink(), f"{sym_rel} must be a symlink in slot 1"
-        assert dst.resolve() == (main_wt / sym_rel).resolve()
+    # Package stores are O(1) symlinks pointing to main_wt; mutable target is a real CoW clone
+    node_dst = slot1 / "node_modules"
+    assert node_dst.is_symlink(), "node_modules must be a symlink in slot 1"
+    assert node_dst.resolve() == (main_wt / "node_modules").resolve()
+
+    target_dst = slot1 / "target"
+    assert target_dst.is_dir(), "target must be a directory in slot 1"
+    assert not target_dst.is_symlink(), "target must be a real non-symlink CoW clone"
+    assert (target_dst / "debug" / "artifact.bin").read_text(encoding="utf-8") == "bin"
 
     # .dart_tool trees and gitignored secrets/configs are real non-symlink copies
     expected_cow_files: dict[str, str] = {
@@ -700,10 +701,10 @@ def _verify_plq_fr_05_apfs_cow_failure_falls_back_to_shutil_copy(
     def failing_cp_run(
         cmd: Any, *args: Any, **kwargs: Any
     ) -> subprocess.CompletedProcess[Any]:
-        if isinstance(cmd, list) and cmd[:3] == ["cp", "-c", "-R"]:
+        if isinstance(cmd, list) and cmd[:3] == ["cp", "-c", "-a"]:
             cp_calls.append(list(cmd))
             return subprocess.CompletedProcess(
-                cmd, 1, b"", b"cp: -c: cross-device link / unsupported filesystem"
+                cmd, 1, "", "cp: -c: cross-device link / unsupported filesystem"
             )
         return real_run(cmd, *args, **kwargs)
 
@@ -715,7 +716,7 @@ def _verify_plq_fr_05_apfs_cow_failure_falls_back_to_shutil_copy(
     )
     slot1 = created[0]
 
-    assert len(cp_calls) >= 3, f"Expected cp -c -R fallback attempts, got {cp_calls}"
+    assert len(cp_calls) >= 3, f"Expected cp -c -a fallback attempts, got {cp_calls}"
     for rel_dir in (".dart_tool", "secureFiles"):
         dst = slot1 / rel_dir
         assert dst.is_dir() and not dst.is_symlink()
