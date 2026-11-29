@@ -60,3 +60,28 @@ Raw output:
 ```text
 Verdict: CHANGES REQUIRED
 ```
+
+## Round 3
+
+- **Date**: 2026-11-29T09:51:31Z
+- **SHA**: 053eb8cee77976f0f877827537e3cdf410e70579
+- **Base**: b3672430
+- **CLI**: codex
+- **Model**: gpt-6.1-sol
+- **Thinking**: high
+- **Status**: completed
+- **Verdict**: CHANGES REQUIRED
+- **Kind**: principal
+- **Scope**: convergence from round 2 (f8dd88b)
+- **Raw log**: `build/reviews/apfs_worktree_storage_optimization_principal_round3_053eb8c.raw.log`
+
+| # | Severity | Location | Problem | Decision |
+|---|----------|----------|---------|----------|
+| 1 | Important | .devtool/epic/apfs_worktree_storage_optimization/task_01_worktree_storage_engine.md:185 | Decisions Already Made, cloning — [INCOMPLETE_FIX] Round 1 #2 remains unresolved for byte-copy fallback: step 7 releases shared locks before step 8 runs copytree/copy2. The read-only lock probe confirmed a writer can acquire its exclusive lock during that interval, violating HLD SE-20. Proposed: hold locks through fallback copying and recheck markers afterwards; extend AWSO-ST-05 to cover failed-cp fallback. |  |
+| 2 | Important | .devtool/epic/apfs_worktree_storage_optimization/task_01_worktree_storage_engine.md:208 | Decisions Already Made, environment isolation — [INCOMPLETE_FIX] Round 2 #4 remains unresolved for valid shell rows without spaces around operators. The probe parsed `uv --directory apps/a run pytest&&uv --directory apps/b run pytest` as only apps/a, selecting its environment for both commands. The runner executes Bash syntax directly (`skills/dev-implementation/resources/scripts/run_task_checks.py:264`), contradicting HLD SE-25 and AWSO-EC-12’s ambiguous-project fallback. Proposed: recognize shell command boundaries and executable positions; extend AWSO-EC-12 with adjacent `&&` and `;` operators and require the stripped ambiguous environment. |  |
+
+Raw output:
+
+```text
+Verdict: CHANGES REQUIRED
+```
