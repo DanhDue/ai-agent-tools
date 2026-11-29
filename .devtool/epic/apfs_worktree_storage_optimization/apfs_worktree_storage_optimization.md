@@ -21,7 +21,7 @@
 ## Meta Data
 
 - **Epic name**: `apfs_worktree_storage_optimization`
-- **Status**: Packaged (2026-11-29)
+- **Status**: In Progress
 - **PIC**: `danhdue`
 - **Target release**: Next `d3nexus` plugin release
 - **Platform**: Python 3 stdlib CLI tooling, Bash, JSON Schema, and Markdown skills (`ai-agent-tools`, Workstream A); consumer layouts of `D3Nexus` (Rust + Astro + `uv` subproject), `nexus` (Flutter FVM + Dart Pub Workspace), and `lyrics-sync` (Python media pipeline) are covered by kit-side fixtures
