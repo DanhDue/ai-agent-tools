@@ -123,11 +123,12 @@ Ensure the work happens in an isolated workspace: use
 d3nexus:using-git-worktrees to create one or verify the existing one.
 Never start implementation on a main/master branch without your human
 partner's explicit consent. For Python linked worktrees that reuse a
-symlinked parent `.venv` instead of an isolated venv, require every
-subagent test and quality command to run with
-`UV_NO_SYNC=1 PYTHONPATH="$WORKTREE_ROOT/src"` so editable `.pth`
-pointers never shadow the worktree's `src/` and `uv run` never prunes
-shared optional extras.
+symlinked parent `.venv` instead of an isolated venv, kit runners and
+`agy_dispatch.py` inject isolation automatically through
+`build_isolated_python_env()`. Native subagents running commands outside
+them should invoke `_worktree_storage.py exec --worktree <path> -- <cmd>`,
+since `UV_NO_SYNC=1 PYTHONPATH="$WORKTREE_ROOT/src"` alone loads no
+isolation shim and cannot block parent-only modules.
 
 - **Isolated Multi-Profile Browser Verification Fallback:** when a plan
   step requests interactive Chrome DevTools (`browser_subagent`) in an
@@ -472,7 +473,7 @@ Use d3nexus:finishing-a-development-branch.
 
 ## Example Workflow
 
-```
+```text
 You: I'm using Subagent-Driven Development to execute this plan.
 
 [Setup: worktree verified]

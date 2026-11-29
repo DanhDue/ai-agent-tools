@@ -897,6 +897,8 @@ def _collect_matching_worktrees_with_branches(
         if wt_dir.is_dir():
             with contextlib.suppress(OSError):
                 for d in sorted(wt_dir.iterdir()):
+                    if d.is_symlink():
+                        continue
                     if not d.is_dir() or d.name.startswith("."):
                         continue
                     _maybe_add(d)
@@ -1137,6 +1139,8 @@ def resolve_active_epic(repo_path: Path) -> str | None:
     wt_dir = repo_path / ".worktrees"
     if wt_dir.is_dir():
         for d in sorted(wt_dir.iterdir()):
+            if d.is_symlink():
+                continue
             if not d.is_dir() or d.name.startswith("."):
                 continue
 
@@ -1282,6 +1286,8 @@ def resolve_active_epic(repo_path: Path) -> str | None:
     # 5. Fallback: check unverified .worktrees directory names (where .devtool/epic/<name> does not exist)
     if wt_dir.is_dir():
         for d in sorted(wt_dir.iterdir()):
+            if d.is_symlink():
+                continue
             if d.is_dir() and not d.name.startswith("."):
                 base_name = _strip_slot_suffix(d.name)
                 if base_name and _is_epic_eligible_for_active(

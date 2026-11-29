@@ -54,6 +54,7 @@ CHECKPOINT_EVENTS: tuple[str, ...] = (
     "turn_budget",
     "low_quota_stop",
     "quota_low",
+    "low_disk_space",
 )
 ROLE_CHOICES: tuple[str, ...] = (
     "architect",
@@ -1628,6 +1629,8 @@ def scan_active_tasks(root: Path, epic_filter: str | None = None) -> None:
         worktrees_dir = r_path / ".worktrees"
         if worktrees_dir.is_dir():
             for wt_dir in sorted(worktrees_dir.iterdir()):
+                if wt_dir.is_symlink():
+                    continue
                 wt_features = wt_dir / ".devtool" / "features"
                 if not wt_dir.is_dir() or not wt_features.is_dir():
                     continue

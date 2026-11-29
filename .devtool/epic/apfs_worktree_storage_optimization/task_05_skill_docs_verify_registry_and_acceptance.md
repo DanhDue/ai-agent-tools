@@ -1,13 +1,13 @@
 ---
 id: "task_05_skill_docs_verify_registry_and_acceptance"
-status: "todo"
+status: "done"
 priority: "medium"
 assignee: null
 epic: "apfs_worktree_storage_optimization"
 dueDate: null
 created: "2026-11-29T14:00:00+07:00"
-modified: "2026-11-29T09:00:00Z"
-completedAt: null
+modified: "2026-11-29T13:00:45Z"
+completedAt: "2026-11-29T13:00:45Z"
 labels: ["architecture", "documentation", "integration", "worktree"]
 order: "a05"
 review_tier: "full"
@@ -138,13 +138,13 @@ Then the nexus scan output names "feature_a" and never attributes "task_01_x" to
 
 ## Definition of Done
 
-- [ ] `resume_context.py` and `check_tasks.py` are formatted in a behaviour-free commit, then skip `.worktrees/*` symlinks first in all three loops; `low_disk_space` is an accepted checkpoint (V2, V3, V4)
-- [ ] The four skills describe the new mount split, automatic isolation, and `d3nexus worktree-gc`, keep the pinned literal, and pass `check_document.py` (V2, V3, V4)
-- [ ] `dev-implementation/SKILL.md` stays `<= 4500` words and no longer says "symlinks for `target`" (V2, V3)
-- [ ] `scripts/verify.sh` registers the five AWSO suites under Section 29 and passes `bash -n` (V2, V4)
-- [ ] `AWSO-HP-10`, `AWSO-AR-05`, and `AWSO-AR-07` pass, and the Level 2 run of all five AWSO suites writes `build/test-results/apfs-worktree-storage-optimization.xml` (V2, V5)
-- [ ] `check_bdd_traceability.py plan` assigns all 41 scenarios to exactly one task (V4)
-- [ ] Scanner, checkpoint, documentation, and acceptance regression suites pass (V3)
+- [x] `resume_context.py` and `check_tasks.py` are formatted in a behaviour-free commit, then skip `.worktrees/*` symlinks first in all three loops; `low_disk_space` is an accepted checkpoint (V2, V3, V4) — exit 0, commit 1e610da + V2 4 passed + V4 ruff/mypy clean
+- [x] The four skills describe the new mount split, automatic isolation, and `d3nexus worktree-gc`, keep the pinned literal, and pass `check_document.py` (V2, V3, V4) — exit 0, check_document.py + V2/V3/V4 pass
+- [x] `dev-implementation/SKILL.md` stays `<= 4500` words and no longer says "symlinks for `target`" (V2, V3) — exit 0, 4341 words (+52)
+- [x] `scripts/verify.sh` registers the five AWSO suites under Section 29 and passes `bash -n` (V2, V4) — exit 0, 5 suites under §29, bash -n clean
+- [x] `AWSO-HP-10`, `AWSO-AR-05`, and `AWSO-AR-07` pass, and the Level 2 run of all five AWSO suites writes `build/test-results/apfs-worktree-storage-optimization.xml` (V2, V5) — exit 0, V2 4 passed, V5 96 passed (48 JUnit cases)
+- [x] `check_bdd_traceability.py plan` assigns all 41 scenarios to exactly one task (V4) — exit 0, 43/43 covered — PASS
+- [x] Scanner, checkpoint, documentation, and acceptance regression suites pass (V3) — exit 0, 27 unittest + 90 pytest (14 subtests) + 22 contract tests passed
 
 ## Dependencies & Blockers
 

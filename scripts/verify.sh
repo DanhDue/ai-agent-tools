@@ -506,6 +506,13 @@ SUITES = [
     ("28", "pytest", "tests/test_gfhs_vscode_settings_guard.py", 15, False),
     ("28", "pytest", "tests/test_gfhs_fast_path_and_runner.py", 25, False),
     ("28", "pytest", "tests/test_gfhs_end_to_end_acceptance.py", 20, True),
+
+    # 29. APFS Worktree Storage Optimization suites
+    ("29", "pytest", "tests/test_awso_storage_engine.py", 25, False),
+    ("29", "pytest", "tests/test_awso_pool_mounts_and_bootstrap.py", 30, False),
+    ("29", "pytest", "tests/test_awso_subprocess_env_isolation.py", 15, False),
+    ("29", "pytest", "tests/test_awso_worktree_gc_and_disk_guard.py", 25, False),
+    ("29", "pytest", "tests/test_awso_end_to_end_acceptance.py", 25, True),
 ]
 
 active_suites = [
