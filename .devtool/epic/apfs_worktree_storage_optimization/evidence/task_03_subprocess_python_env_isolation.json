@@ -1,0 +1,193 @@
+{
+  "schema": 1,
+  "task": "task_03_subprocess_python_env_isolation",
+  "runs": {
+    "red": {
+      "head": "776100eea08c6a3dbc7df92d428781c634e5c10f",
+      "tree": "211a08a11077c58e3c785af7a2c150792547492c",
+      "patch_id": "27d60747bb5453240fe12dce123e322cbce3101c",
+      "started": "2026-11-29T11:23:07Z",
+      "finished": "2026-11-29T11:23:08Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_awso_subprocess_env_isolation.py::test_awso_hp_06_run_task_checks_slot_first_isolation",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-11-29T11:23:07Z",
+          "finished": "2026-11-29T11:23:08Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_____________ test_awso_hp_06_run_task_checks_slot_first_isolation _____________",
+            "tests/test_awso_subprocess_env_isolation.py:734: in test_awso_hp_06_run_task_checks_slot_first_isolation",
+            "    TestAwsoSubprocessEnvIsolation_Integration().test_awso_hp_06_run_task_checks_slot_first_isolation(",
+            "tests/test_awso_subprocess_env_isolation.py:270: in test_awso_hp_06_run_task_checks_slot_first_isolation",
+            "    assert uv_no_sync == \"1\"",
+            "E   AssertionError: assert '' == '1'",
+            "E     ",
+            "E     - 1",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_awso_subprocess_env_isolation.py::test_awso_hp_06_run_task_checks_slot_first_isolation",
+            "1 failed in 0.38s"
+          ],
+          "output_sha256": "70042b203280822b86a5367bee6d2cdc660ecc090431bf7cb1289f55f1c9cdf7"
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "776100eea08c6a3dbc7df92d428781c634e5c10f",
+      "tree": "f6acef527d4d2906134ad2323cdb0289518fe079",
+      "patch_id": "3dea1accd0cbb855fdba86ac8467d7dd811657a8",
+      "started": "2026-11-29T11:42:05Z",
+      "finished": "2026-11-29T11:42:55Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_awso_subprocess_env_isolation.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-11-29T11:42:05Z",
+          "finished": "2026-11-29T11:42:06Z",
+          "output_tail": [
+            "........................                                                 [100%]",
+            "24 passed in 1.46s"
+          ],
+          "output_sha256": "9047d9b7950444d227a549196770d643900b4efd7174d93968810a98e8b7158a"
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m unittest skills/dev-implementation/resources/scripts/test_run_task_checks.py && python3 -m pytest -q --tb=short --maxfail=3 tests/test_polyglot_gate4.py tests/test_ohk_python_env_and_doc_refusal.py tests/test_gfhs_fast_path_and_runner.py tests/test_web_quality_provider.py tests/test_fpg_agy_dispatch.py tests/test_fpg_dispatch_and_quota.py",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-11-29T11:42:06Z",
+          "finished": "2026-11-29T11:42:52Z",
+          "output_tail": [
+            ".....................................................",
+            "----------------------------------------------------------------------",
+            "Ran 53 tests in 12.131s",
+            "OK",
+            "........................................................................ [ 90%]",
+            "........                                                                 [100%]",
+            "80 passed in 33.84s"
+          ],
+          "output_sha256": "08d1cd2168b1f1bb4005e10ea6c218271e313552d318c14a3d103a3a756f9f1d"
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check skills/web-quality-check tests skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py skills/dev-implementation/resources/scripts/run_task_checks.py skills/quality_check/resources/scripts/verify_polyglot_registry.py scripts/agy_dispatch.py tests/test_awso_subprocess_env_isolation.py && ruff format --check skills/dev-implementation/resources/scripts/run_task_checks.py skills/quality_check/resources/scripts/verify_polyglot_registry.py scripts/agy_dispatch.py tests/test_awso_subprocess_env_isolation.py && mypy skills/web-quality-check/resources/scripts/validate_web_quality.py skills/web-quality-check/resources/scripts/run_playwright_harness.py skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/web-quality-check/resources/scripts/check_vanilla_js.py skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py skills/dev-implementation/resources/scripts/run_task_checks.py scripts/agy_dispatch.py tests/test_awso_subprocess_env_isolation.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-11-29T11:42:52Z",
+          "finished": "2026-11-29T11:42:53Z",
+          "output_tail": [
+            "All checks passed!",
+            "4 files already formatted",
+            "Success: no issues found in 10 source files"
+          ],
+          "output_sha256": "2a793275803cb333b69254473f47d06c13d840df89fbbdc1d5149be3faaf9c3c"
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_awso_subprocess_env_isolation.py --junitxml=build/test-results/awso_task_03.xml",
+          "expect": "exit 0; results build/test-results/awso_task_03.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-11-29T11:42:53Z",
+          "finished": "2026-11-29T11:42:54Z",
+          "output_tail": [
+            "........................                                                 [100%]",
+            "24 passed in 1.56s"
+          ],
+          "output_sha256": "683f5027933c8f5edc38e22a3b57aa37d9138d1cafdafdd81847a2aca93e8bd8",
+          "results": {
+            "path": "build/test-results/awso_task_03.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 8,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_awso_hp_06_run_task_checks_slot_first_isolation",
+                  "classname": "tests.test_awso_subprocess_env_isolation.TestAwsoSubprocessEnvIsolation_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_hp_07_verify_polyglot_registry_isolates_python_wrappers",
+                  "classname": "tests.test_awso_subprocess_env_isolation.TestAwsoSubprocessEnvIsolation_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_hp_13_runners_isolate_uv_directory_and_single_python_subproject",
+                  "classname": "tests.test_awso_subprocess_env_isolation.TestAwsoSubprocessEnvIsolation_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_ec_06_backward_compatible_and_ambiguous_monorepo_conservative",
+                  "classname": "tests.test_awso_subprocess_env_isolation.TestAwsoSubprocessEnvIsolation_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_ec_12_run_task_checks_per_row_uv_project_and_strips_ambiguous",
+                  "classname": "tests.test_awso_subprocess_env_isolation.TestAwsoSubprocessEnvIsolation_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_ar_03_agy_dispatch_isolates_both_launch_paths_without_mutating_environ",
+                  "classname": "tests.test_awso_subprocess_env_isolation.TestAwsoSubprocessEnvIsolation_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_fr_03_runners_fallback_when_storage_engine_unavailable",
+                  "classname": "tests.test_awso_subprocess_env_isolation.TestAwsoSubprocessEnvIsolation_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_hp_06_run_task_checks_slot_first_isolation",
+                  "classname": "tests.test_awso_subprocess_env_isolation",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "scripts/agy_dispatch.py",
+            "skills/dev-implementation/resources/scripts/run_task_checks.py",
+            "skills/quality_check/resources/scripts/verify_polyglot_registry.py",
+            "tests/test_awso_subprocess_env_isolation.py"
+          ],
+          "violations": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}
