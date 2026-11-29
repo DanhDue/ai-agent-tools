@@ -1,13 +1,13 @@
 ---
 id: "task_02_pool_mount_split_and_bootstrap_seed"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "apfs_worktree_storage_optimization"
 dueDate: null
 created: "2026-11-29T14:00:00+07:00"
-modified: "2026-11-29T09:00:00Z"
-completedAt: null
+modified: "2026-11-29T11:50:10Z"
+completedAt: "2026-11-29T11:50:10Z"
 labels: ["architecture", "concurrency", "contract", "storage", "worktree"]
 order: "a02"
 review_tier: "full"
@@ -185,12 +185,12 @@ And (b) exits 0 and the fake uv recorded exactly one invocation whose first argv
 
 ## Definition of Done
 
-- [ ] Pool slots CoW-clone the eleven mutable trees and symlink only the five package stores; `_copy_cow_tree` delegates to the engine and `_remove_path` is gone (V2, V5)
-- [ ] `pool_mounts` uses the same `{"path", "mode", "optional"}` key set in the validator, schema, and registry, with boolean-only `optional` (V2, V3, V5)
-- [ ] `bootstrap_worktree.sh` strips inherited isolation variables, seeds via `bootstrap-seed`, verifies seeded subprojects with `--check`, bootstraps monorepo subprojects and FVM / Pub Workspace projects, halts with exit 3 on BLOCK, and keeps legacy behaviour without the engine (V2, V3, V5)
-- [ ] The four superseded assertions and the scaffolder `cow_copy` pins are updated and all nine assigned scenarios pass with JUnit XML at `build/test-results/awso_task_02.xml` (V2, V5)
-- [ ] Validator, pool, bootstrap, and worker-pool regression suites pass (V3)
-- [ ] `ruff`, `mypy`, schema JSON parsing, `bash -n`, and `shellcheck` pass across all Allowed files (V4)
+- [x] Pool slots CoW-clone the eleven mutable trees and symlink only the five package stores; `_copy_cow_tree` delegates to the engine and `_remove_path` is gone (V2, V5) — exit 0, 42 passed (V2), 13 passed (V5)
+- [x] `pool_mounts` uses the same `{"path", "mode", "optional"}` key set in the validator, schema, and registry, with boolean-only `optional` (V2, V3, V5) — exit 0, 24 unittest + 43 pytest + 13 Tier C passed
+- [x] `bootstrap_worktree.sh` strips inherited isolation variables, seeds via `bootstrap-seed`, verifies seeded subprojects with `--check`, bootstraps monorepo subprojects and FVM / Pub Workspace projects, halts with exit 3 on BLOCK, and keeps legacy behaviour without the engine (V2, V3, V5) — exit 0, 42 GREEN + bootstrap validation + 13 Tier C passed
+- [x] The four superseded assertions and the scaffolder `cow_copy` pins are updated and all nine assigned scenarios pass with JUnit XML at `build/test-results/awso_task_02.xml` (V2, V5) — exit 0, 42 passed (V2), 9/9 scenarios in JUnit XML (V5)
+- [x] Validator, pool, bootstrap, and worker-pool regression suites pass (V3) — exit 0, 24 unittest + 43 pytest + shell validation passed
+- [x] `ruff`, `mypy`, schema JSON parsing, `bash -n`, and `shellcheck` pass across all Allowed files (V4) — exit 0, ruff + format + mypy + json.tool + bash -n + shellcheck clean
 
 ## Dependencies & Blockers
 

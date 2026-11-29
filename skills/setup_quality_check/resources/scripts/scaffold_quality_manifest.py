@@ -79,16 +79,16 @@ _STACK_POOL_MOUNTS: dict[str, list[dict[str, str]]] = {
         {"path": "secureFiles", "mode": "cow_copy"},
     ],
     "android": [
-        {"path": ".gradle", "mode": "symlink"},
+        {"path": ".gradle", "mode": "cow_copy"},
         {"path": "local.properties", "mode": "cow_copy"},
         {"path": "android/local.properties", "mode": "cow_copy"},
     ],
     "ios": [
         {"path": "Pods", "mode": "symlink"},
-        {"path": ".build", "mode": "symlink"},
+        {"path": ".build", "mode": "cow_copy"},
     ],
     "rust": [
-        {"path": "target", "mode": "symlink"},
+        {"path": "target", "mode": "cow_copy"},
     ],
     "web": [
         {"path": "node_modules", "mode": "symlink"},

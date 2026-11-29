@@ -17,7 +17,7 @@
   "pool_mounts": [
     {
       "path": "target",
-      "mode": "symlink"
+      "mode": "cow_copy"
     },
     {
       "path": "node_modules",

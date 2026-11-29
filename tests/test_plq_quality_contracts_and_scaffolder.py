@@ -246,7 +246,7 @@ def test_plq_hp_03_scaffolder_generates_4_profile_manifests_and_compact_validato
     mount_map = {m["path"]: m["mode"] for m in reg_data["pool_mounts"]}
     assert mount_map.get(".dart_tool") == "cow_copy"
     assert mount_map.get("packages/*/.dart_tool") == "cow_copy"
-    assert mount_map.get("target") == "symlink"
+    assert mount_map.get("target") == "cow_copy"
     assert mount_map.get("node_modules") == "symlink"
 
     # Validate each generated stack manifest contents

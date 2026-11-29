@@ -723,7 +723,11 @@ def _verify_plq_st_05_end_to_end_polyglot_lifecycle_pipeline(tmp_path: Path) -> 
     assert pool_sync_work.returncode == 0, pool_sync_work.stdout + pool_sync_work.stderr
 
     slot1 = repo / ".worktrees" / f"{epic_dir}-slot-1"
-    assert (slot1 / "target").is_symlink()
+    assert (slot1 / "target").is_dir()
+    assert not (slot1 / "target").is_symlink()
+    assert (slot1 / "target" / "debug" / "marker").read_text(
+        encoding="utf-8"
+    ) == "rust-cache\n"
     assert (slot1 / ".venv").is_symlink()
     for cow_rel in (".dart_tool", "packages/core/.dart_tool", "secureFiles"):
         cow_path = slot1 / cow_rel

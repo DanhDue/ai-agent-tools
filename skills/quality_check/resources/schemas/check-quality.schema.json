@@ -77,6 +77,9 @@
               "symlink",
               "cow_copy"
             ]
+          },
+          "optional": {
+            "type": "boolean"
           }
         }
       }
