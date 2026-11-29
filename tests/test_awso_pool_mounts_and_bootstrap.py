@@ -277,17 +277,21 @@ class TestAwsoPoolMountsAndBootstrap_Integration:
                 b"sdk.dir=/sdk\n",
             ),
         }
+        venv_files: dict[str, tuple[str, bytes]] = {
+            ".venv": (".venv/bin/python", b"#!/bin/sh\n"),
+            "apps/worker/.venv": ("apps/worker/.venv/bin/python", b"#!/bin/sh\n"),
+        }
         symlink_files: dict[str, tuple[str, bytes]] = {
             "node_modules": ("node_modules/pkg/index.js", b"module.exports = 1;\n"),
             "apps/web/node_modules": (
                 "apps/web/node_modules/pkg/index.js",
                 b"module.exports = 2;\n",
             ),
-            ".venv": (".venv/bin/python", b"#!/bin/sh\n"),
-            "apps/worker/.venv": ("apps/worker/.venv/bin/python", b"#!/bin/sh\n"),
         }
 
         for rel_file, content in cow_files.values():
+            _write(epic_wt, rel_file, content)
+        for rel_file, content in venv_files.values():
             _write(epic_wt, rel_file, content)
         for rel_file, content in symlink_files.values():
             _write(epic_wt, rel_file, content)
@@ -322,6 +326,16 @@ class TestAwsoPoolMountsAndBootstrap_Integration:
                 f"{mount_root} must be a real non-symlink entry"
             )
             assert (slot1 / rel_file).read_bytes() == expected_bytes
+
+        # A slot .venv is a CoW clone, never a symlink; it is skipped (main venv is
+        # then used read-only) when the slot path is too long for a portable #! line.
+        ws = _load_registry()._load_worktree_storage()
+        for mount_root, (rel_file, expected_bytes) in venv_files.items():
+            dst = slot1 / mount_root
+            assert not dst.is_symlink(), f"{mount_root} must never be a symlink"
+            assert dst.is_dir() == ws.venv_path_relocatable(dst.parent), mount_root
+            if dst.is_dir():
+                assert (slot1 / rel_file).read_bytes() == expected_bytes
 
         for mount_root in symlink_files:
             dst = slot1 / mount_root
@@ -818,8 +832,6 @@ class TestAwsoPoolMountsAndBootstrap_Integration:
             "node_modules",
             "apps/*/node_modules",
             "Pods",
-            ".venv",
-            "apps/*/.venv",
         )
         expected_cow_tail = (
             ".astro",
@@ -833,6 +845,8 @@ class TestAwsoPoolMountsAndBootstrap_Integration:
             ".pytest_cache",
             ".mypy_cache",
             ".ruff_cache",
+            ".venv",
+            "apps/*/.venv",
         )
         assert (
             reg.DEFAULT_COW_COPY_MOUNTS[-len(expected_cow_tail) :] == expected_cow_tail

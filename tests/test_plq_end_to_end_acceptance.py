@@ -728,7 +728,13 @@ def _verify_plq_st_05_end_to_end_polyglot_lifecycle_pipeline(tmp_path: Path) -> 
     assert (slot1 / "target" / "debug" / "marker").read_text(
         encoding="utf-8"
     ) == "rust-cache\n"
-    assert (slot1 / ".venv").is_symlink()
+    # A slot .venv is a relinked CoW clone (skipped when the path is too long for #!)
+    if str(REPO_ROOT / "scripts") not in sys.path:
+        sys.path.insert(0, str(REPO_ROOT / "scripts"))
+    import _worktree_storage as ws_engine
+
+    assert not (slot1 / ".venv").is_symlink()
+    assert (slot1 / ".venv").is_dir() == ws_engine.venv_path_relocatable(slot1)
     for cow_rel in (".dart_tool", "packages/core/.dart_tool", "secureFiles"):
         cow_path = slot1 / cow_rel
         assert cow_path.is_dir() and not cow_path.is_symlink(), (

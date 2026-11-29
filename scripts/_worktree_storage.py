@@ -1270,6 +1270,15 @@ def relink_venv_paths(venv: Path, old_root: Path, new_root: Path) -> list[str]:
     return sorted(modified)
 
 
+def venv_path_relocatable(project_dir: Path) -> bool:
+    """Return True when `<project_dir>/.venv/bin/python` fits a portable `#!` line."""
+    new_python = str(project_dir.resolve() / ".venv" / "bin" / "python")
+    return (
+        not any(ch.isspace() for ch in new_python)
+        and len(("#!" + new_python).encode("utf-8")) <= 127
+    )
+
+
 def seed_python_venv(
     repo_root: Path,
     worktree: Path,
@@ -1299,11 +1308,7 @@ def seed_python_venv(
     if not _is_executable_file(src_venv / "bin" / "python"):
         return CloneResult("skipped_missing", "none", "python_not_executable")
 
-    new_python = str(dst_dir.resolve() / ".venv" / "bin" / "python")
-    if (
-        any(ch.isspace() for ch in new_python)
-        or len(("#!" + new_python).encode("utf-8")) > 127
-    ):
+    if not venv_path_relocatable(dst_dir):
         return CloneResult("skipped_mismatch", "none", "nonrelocatable_path")
 
     result = clone_apfs_tree_safe(src_venv, dst_venv, max_fallback_bytes=0)
@@ -1344,9 +1349,15 @@ def seed_build_caches(repo_root: Path, worktree: Path) -> dict[str, CloneResult]
     if _files_equal_bytes(repo_root / "pubspec.lock", worktree / "pubspec.lock"):
         candidates.append(".dart_tool")
 
-    for sub in discover_subprojects(repo_root).node:
+    subprojects = discover_subprojects(repo_root)
+    for sub in subprojects.node:
         if _node_lockfiles_match(repo_root / sub, worktree / sub):
             candidates.append(_join_subpath(sub, "node_modules"))
+
+    # mypy revalidates each cached module by size, mtime, then content hash, so a cache
+    # seeded from another checkout path is safe and turns a cold strict run warm.
+    for sub in subprojects.python:
+        candidates.append(_join_subpath(sub, ".mypy_cache"))
 
     results: dict[str, CloneResult] = {}
     for rel in candidates:
@@ -1913,6 +1924,22 @@ FLUTTER_SHARED_HOMES: tuple[tuple[str, str], ...] = (
     ("ANDROID_SDK_ROOT", "Library/Android/sdk"),
     ("CP_HOME_DIR", ".cocoapods"),
 )
+PYTHON_SHARED_HOMES: tuple[tuple[str, str], ...] = (
+    ("UV_CACHE_DIR", ".cache/uv"),
+    ("HF_HOME", ".cache/huggingface"),
+    ("TORCH_HOME", ".cache/torch"),
+    ("UV_PYTHON_INSTALL_DIR", ".local/share/uv/python"),
+)
+# Quality-check only (never agy_dispatch): 2 heavy slots x 4 xdist workers x 2 threads
+# stays near the core count, and unit suites must not reach the model hub.
+PYTHON_QUALITY_ENV_DEFAULTS: tuple[tuple[str, str], ...] = (
+    ("OMP_NUM_THREADS", "2"),
+    ("VECLIB_MAXIMUM_THREADS", "2"),
+    ("MKL_NUM_THREADS", "2"),
+    ("TOKENIZERS_PARALLELISM", "false"),
+    ("HF_HUB_OFFLINE", "1"),
+    ("TRANSFORMERS_OFFLINE", "1"),
+)
 
 
 def _pin_shared_homes(out: dict[str, str], pairs: Sequence[tuple[str, str]]) -> None:
@@ -1966,11 +1993,41 @@ def build_flutter_cache_env(env: Mapping[str, str]) -> dict[str, str]:
     return out
 
 
+def build_python_cache_env(env: Mapping[str, str]) -> dict[str, str]:
+    """Return a child env with shared uv, Hugging Face, Torch and uv-Python homes.
+
+    Pins `UV_CACHE_DIR`, `HF_HOME`, `TORCH_HOME` and `UV_PYTHON_INSTALL_DIR` to their
+    REAL_HOME locations (see `_pin_shared_homes`), so a non-interactive profile shell,
+    which never reads ~/.zshrc, still shares one wheel cache and one model cache.
+    """
+    out = dict(env)
+    _pin_shared_homes(out, PYTHON_SHARED_HOMES)
+    return out
+
+
+def apply_python_quality_limits(env: Mapping[str, str]) -> dict[str, str]:
+    """Default Python thread caps and offline model hubs for quality-check children.
+
+    Explicit values win; `D3NEXUS_PY_QUALITY_LIMITS=0` opts out. Applied only to
+    quality capabilities and task-check rows, never to agent launch envs, so real
+    inference keeps every core and can still download models.
+    """
+    out = dict(env)
+    if out.get("D3NEXUS_PY_QUALITY_LIMITS") == "0":
+        return out
+    for key, value in PYTHON_QUALITY_ENV_DEFAULTS:
+        if not (out.get(key) or "").strip():
+            out[key] = value
+    return out
+
+
 def build_toolchain_env(
     env: Mapping[str, str], *, job_limits: bool = True
 ) -> dict[str, str]:
-    """Return a child env with every shared toolchain setting (Rust, then Flutter)."""
-    return build_flutter_cache_env(build_rust_cache_env(env, job_limits=job_limits))
+    """Return a child env with every shared toolchain setting (Rust, Flutter, Python)."""
+    return build_python_cache_env(
+        build_flutter_cache_env(build_rust_cache_env(env, job_limits=job_limits))
+    )
 
 
 def build_rust_cache_env(

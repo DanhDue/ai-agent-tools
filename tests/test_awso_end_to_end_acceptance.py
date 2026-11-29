@@ -262,7 +262,7 @@ class TestAwsoEndToEndAcceptance_Integration:
         slot_legacy.unlink()
         assert (demo_wt / "src" / "legacy_mod.py").is_file()
 
-        # Verify seeded epic .venv, relinked .pth, symlinked slot .venv, and non-symlink slot target.
+        # Verify seeded epic .venv, relinked .pth, CoW-cloned slot .venv, and non-symlink slot target.
         demo_venv = demo_wt / ".venv"
         assert demo_venv.is_dir() and not demo_venv.is_symlink()
         demo_pth = (
@@ -273,9 +273,21 @@ class TestAwsoEndToEndAcceptance_Integration:
         expected_demo_src = f"{repo_resolved}/.worktrees/demo/src"
         assert expected_demo_src in demo_pth.read_text(encoding="utf-8").splitlines()
 
+        if str(SCRIPTS_DIR) not in sys.path:
+            sys.path.insert(0, str(SCRIPTS_DIR))
+        import _worktree_storage as ws_engine
+
         slot_venv = slot / ".venv"
-        assert slot_venv.is_symlink()
-        assert slot_venv.resolve() == demo_venv.resolve()
+        assert not slot_venv.is_symlink()
+        assert slot_venv.is_dir() == ws_engine.venv_path_relocatable(slot)
+        if slot_venv.is_dir():
+            slot_pth = (
+                next((slot_venv / "lib").glob("python*/site-packages"))
+                / "_editable_impl_demo.pth"
+            )
+            slot_lines = slot_pth.read_text(encoding="utf-8").splitlines()
+            assert f"{slot.resolve()}/src" in slot_lines
+            assert expected_demo_src not in slot_lines
 
         slot_target = slot / "target"
         assert slot_target.is_dir() and not slot_target.is_symlink()

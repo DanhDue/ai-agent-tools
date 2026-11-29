@@ -261,14 +261,13 @@ def _setup_slot_in_fix_pass_1(
 
 def test_plq_hp_05_worker_pool_symlink_and_cow_mounts(tmp_path: Path) -> None:
     """[PLQ-HP-05] Worker pool materializes symlink caches and APFS/copytree COW trees without symlinking .dart_tool."""
-    # Verify symlink-only CACHE_DIR_CANDIDATES contains only package stores
+    # Verify symlink-only CACHE_DIR_CANDIDATES contains only package stores; a slot
+    # .venv is a relinked CoW clone, never a symlink into the main checkout
     assert ".dart_tool" not in manage_worker_pool.CACHE_DIR_CANDIDATES
     assert set(manage_worker_pool.CACHE_DIR_CANDIDATES) == {
         "node_modules",
         "apps/*/node_modules",
         "Pods",
-        ".venv",
-        "apps/*/.venv",
     }
 
     repo, main_wt, home = _init_polyglot_pool_repo(tmp_path)

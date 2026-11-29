@@ -118,8 +118,8 @@ class TestEnvHooks:
         ("(cd crates/a; cargo check)", True),
         ("cargo fmt --all -- --check", False),
         ("cargo deny check", False),
-        ("python3 -m pytest tests", False),
-        ("uv run pytest", False),
+        ("python3 -m pytest tests", True),
+        ("uv run pytest", True),
         ("my-cargo test", False),
     ],
 )

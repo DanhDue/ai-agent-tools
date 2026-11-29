@@ -94,7 +94,7 @@ _STACK_POOL_MOUNTS: dict[str, list[dict[str, str]]] = {
         {"path": "node_modules", "mode": "symlink"},
     ],
     "python": [
-        {"path": ".venv", "mode": "symlink"},
+        {"path": ".venv", "mode": "cow_copy"},
     ],
 }
 

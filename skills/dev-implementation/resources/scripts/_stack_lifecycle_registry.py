@@ -45,8 +45,6 @@ DEFAULT_SYMLINK_MOUNTS: tuple[str, ...] = (
     "node_modules",
     "apps/*/node_modules",
     "Pods",
-    ".venv",
-    "apps/*/.venv",
 )
 
 DEFAULT_COW_COPY_MOUNTS: tuple[str, ...] = (
@@ -71,6 +69,10 @@ DEFAULT_COW_COPY_MOUNTS: tuple[str, ...] = (
     ".pytest_cache",
     ".mypy_cache",
     ".ruff_cache",
+    # A slot `.venv` is a relinked CoW clone, never a symlink: a `uv sync` in a slot
+    # must not repoint the main checkout's editable install.
+    ".venv",
+    "apps/*/.venv",
 )
 
 POOL_MOUNT_ENTRY_KEYS: frozenset[str] = frozenset({"path", "mode", "optional"})
@@ -1892,7 +1894,25 @@ def _copy_cow_tree(src: Path, dst: Path) -> None:
             file=sys.stderr,
         )
         return
+    if src.name == ".venv":
+        _copy_cow_venv(ws, src, dst)
+        return
     ws.clone_apfs_tree_safe(src, dst)
+
+
+def _copy_cow_venv(ws: Any, src: Path, dst: Path) -> None:
+    """CoW-clone a `.venv` (never a byte copy) and relink it to the slot checkout.
+
+    Launcher headers, editable `.pth` pointers and `direct_url.json` then name the
+    slot, so the slot's interpreter and any `uv sync` there stay inside the slot. A
+    slot path too long for a `#!` line gets no `.venv`; Python isolation then falls
+    back to the main venv read-only under `UV_NO_SYNC=1`.
+    """
+    if not ws.venv_path_relocatable(dst.parent):
+        return
+    result = ws.clone_apfs_tree_safe(src, dst, max_fallback_bytes=0)
+    if result.status == "cloned":
+        ws.relink_venv_paths(dst, src.parent, dst.parent)
 
 
 def _expand_rule_paths(

@@ -112,7 +112,7 @@ def kit_env(root: Path | None = None, command: str | None = None) -> dict[str, s
                 file=sys.stderr,
             )
     if ws is not None:
-        env = ws.build_toolchain_env(env)
+        env = ws.apply_python_quality_limits(ws.build_toolchain_env(env))
     env["D3NEXUS_KIT"] = str(KIT_ROOT)
     bin_dir = str(KIT_ROOT / "bin")
     current_path = env.get("PATH", "")
@@ -308,6 +308,9 @@ _HEAVY_CARGO_RE = re.compile(
     r"(?:^|[\s;&|(])cargo(?:\s+\+\S+)?\s+"
     r"(?:test|nextest|clippy|check|build|run|bench|doc|llvm-cov|xtask)\b"
 )
+# pytest and mypy as a word of their own: `uv run pytest`, `python -m mypy`,
+# `.venv/bin/pytest`; never `pytest-cov`, `dmypy` or `tests/test_mypy.py`.
+_HEAVY_PYTHON_RE = re.compile(r"(?:^|[\s;&|(/])(pytest|py\.test|mypy)(?=$|[\s;&|)])")
 _HEAVY_SEMAPHORE_PATH = (
     KIT_ROOT
     / "skills"
@@ -318,9 +321,19 @@ _HEAVY_SEMAPHORE_PATH = (
 )
 
 
+def heavy_command_tool(command: str) -> str | None:
+    """Return the heavy tool a row runs (`cargo`, `pytest`, `mypy`), or None."""
+    if _HEAVY_CARGO_RE.search(command) is not None:
+        return "cargo"
+    match = _HEAVY_PYTHON_RE.search(command)
+    if match is None:
+        return None
+    return "pytest" if match.group(1) == "py.test" else match.group(1)
+
+
 def is_heavy_command(command: str) -> bool:
-    """Return True when a row's shell command compiles or tests Rust through cargo."""
-    return _HEAVY_CARGO_RE.search(command) is not None
+    """Return True when a row compiles or tests Rust, or runs pytest or mypy."""
+    return heavy_command_tool(command) is not None
 
 
 def _load_heavy_semaphore() -> Any | None:
@@ -346,8 +359,9 @@ def _load_heavy_semaphore() -> Any | None:
 
 @contextlib.contextmanager
 def heavy_slot(command: str, root: Path) -> Iterator[Path | None]:
-    """Hold a host heavy slot for cargo rows; yield the lock dir while one is held."""
-    sem = _load_heavy_semaphore() if is_heavy_command(command) else None
+    """Hold a host heavy slot for cargo, pytest and mypy rows; yield the held lock dir."""
+    tool = heavy_command_tool(command)
+    sem = _load_heavy_semaphore() if tool is not None else None
     if sem is None:
         yield None
         return
@@ -367,7 +381,7 @@ def heavy_slot(command: str, root: Path) -> Iterator[Path | None]:
         slot_count=sem.resolve_heavy_slot_count(lock_dir=lock_dir),
         lock_dir=lock_dir,
         provider_id="run_task_checks",
-        capability="cargo",
+        capability=tool or "cargo",
         repo_root=root,
         on_wait_tick=_announce_wait,
     ) as slot_idx:

@@ -27,6 +27,10 @@ if str(SCRIPTS_DIR) not in sys.path:
 import manage_worker_pool  # noqa: E402
 import sync_task_status  # noqa: E402
 
+if str(REPO_ROOT / "scripts") not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT / "scripts"))
+import _worktree_storage  # noqa: E402
+
 STANDARD_GITIGNORE = (
     ".worktrees/\n"
     ".devtool/.memory.lock\n"
@@ -312,7 +316,7 @@ class Test_Integration:
         _git(main_wt, "add", "-A")
         _git(main_wt, "commit", "-q", "-m", "Seed pool epic")
 
-        # Create gitignored .venv in main_wt so init_slots symlinks it into slot 1
+        # Create gitignored .venv in main_wt so init_slots CoW-clones it into slot 1
         (main_wt / ".venv" / "bin").mkdir(parents=True, exist_ok=True)
         (main_wt / ".venv" / "bin" / "python").write_text(
             "#!/bin/sh\n", encoding="utf-8"
@@ -324,7 +328,9 @@ class Test_Integration:
         assert init_res.returncode == 0, init_res.stderr
 
         slot1 = manage_worker_pool.get_slot_path(repo, epic_dir, 1)
-        assert (slot1 / ".venv").is_symlink()
+        venv_cloned = _worktree_storage.venv_path_relocatable(slot1)
+        assert not (slot1 / ".venv").is_symlink()
+        assert (slot1 / ".venv").is_dir() == venv_cloned
         assert (slot1 / "shared-contracts").is_symlink()
 
         # Valid code edit + leftover review_audit_notes file that must be excluded
@@ -363,14 +369,15 @@ class Test_Integration:
         assert ".venv" not in committed_files
         assert not any("review_audit_notes" in name for name in committed_files)
 
-        # Tracked shared-contracts symlink stays intact in HEAD and on disk; .venv symlink untouched on disk
+        # Tracked shared-contracts symlink stays intact in HEAD and on disk; slot .venv clone untouched on disk
         sc_entry = _git(main_wt, "ls-tree", "HEAD", "shared-contracts")
         assert sc_entry.startswith("120000 "), (
             f"Expected git symlink entry, got {sc_entry!r}"
         )
         assert (main_wt / "shared-contracts").is_symlink()
         assert (slot1 / "shared-contracts").is_symlink()
-        assert (slot1 / ".venv").is_symlink()
+        assert not (slot1 / ".venv").is_symlink()
+        assert (slot1 / ".venv").is_dir() == venv_cloned
         assert _git(main_wt, "ls-files", ".venv") == ""
 
     def test_ohk_st_01_archive_done_and_promote_isolate_sibling_epic_worktrees(

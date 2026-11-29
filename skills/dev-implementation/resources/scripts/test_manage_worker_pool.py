@@ -61,14 +61,17 @@ class SharedCacheLinkTests(unittest.TestCase):
             (main_wt / ".venv" / "bin").mkdir()
 
             linked = link_shared_caches(main_wt, slot_wt)
-            self.assertEqual(linked, [".venv", "node_modules"])
+            # .venv is a cow_copy mount: it needs an untracked, git-ignored source, so
+            # a non-git main_wt shares only the symlinked package store.
+            self.assertEqual(linked, ["node_modules"])
             self.assertNotIn(".dart_tool", CACHE_DIR_CANDIDATES)
             self.assertNotIn(".astro", CACHE_DIR_CANDIDATES)
+            self.assertNotIn(".venv", CACHE_DIR_CANDIDATES)
             self.assertIn("node_modules", CACHE_DIR_CANDIDATES)
 
-            # Slot should now have access to those directories
+            # Slot should now have access to the package store, never a .venv symlink
             self.assertTrue((slot_wt / "node_modules" / "test_pkg.txt").exists())
-            self.assertTrue((slot_wt / ".venv" / "bin").exists())
+            self.assertFalse((slot_wt / ".venv").is_symlink())
 
 
 class GitWorkerPoolLifecycleTests(unittest.TestCase):
@@ -442,13 +445,14 @@ class GitWorkerPoolLifecycleTests(unittest.TestCase):
             check=True,
         )
 
-        # Create cache directories in main_wt so init_slots symlinks both into slot 1
+        # Create cache directories in main_wt: init_slots symlinks node_modules and
+        # CoW-clones (never symlinks) .venv into slot 1
         (self.main_wt / ".venv" / "bin").mkdir(parents=True)
         (self.main_wt / "node_modules" / "pkg").mkdir(parents=True)
         init_slots(self.repo, self.epic_dir, self.epic_slug, pool_size=1)
 
         slot1 = get_slot_path(self.repo, self.epic_dir, 1)
-        self.assertTrue((slot1 / ".venv").is_symlink())
+        self.assertFalse((slot1 / ".venv").is_symlink())
         self.assertTrue((slot1 / "node_modules").is_symlink())
         self.assertTrue((slot1 / "shared-contracts").is_symlink())
 
@@ -501,7 +505,7 @@ class GitWorkerPoolLifecycleTests(unittest.TestCase):
             check=True,
         ).stdout.strip()
         self.assertTrue(sc_tree.startswith("120000 "), sc_tree)
-        self.assertTrue((slot1 / ".venv").is_symlink())
+        self.assertFalse((slot1 / ".venv").is_symlink())
         self.assertTrue((slot1 / "node_modules").is_symlink())
         self.assertTrue((slot1 / "shared-contracts").is_symlink())
 

@@ -1369,9 +1369,10 @@ def _build_capability_env(
     rust_provider: bool = False,
     flutter_provider: bool = False,
 ) -> dict[str, str] | None:
-    """Inject Python isolation for Python-provider capabilities, the shared toolchain
-    env (homes, sccache, job limits) for Rust- and Flutter-provider capabilities, or
-    UV_NO_SYNC=1 for `uv run`."""
+    """Inject Python isolation, shared Python cache homes and quality thread/offline
+    limits for Python-provider capabilities, the shared toolchain env (homes, sccache,
+    job limits) for Rust- and Flutter-provider capabilities, or UV_NO_SYNC=1 for
+    `uv run`."""
     if root is not None and python_provider:
         env = dict(os.environ if base_env is None else base_env)
         ws = _load_worktree_storage()
@@ -1383,6 +1384,7 @@ def _build_capability_env(
             else:
                 projects = ()
             env, _ = ws.build_command_python_env(root, env, command_projects=projects)
+            env = ws.apply_python_quality_limits(ws.build_python_cache_env(env))
         env.setdefault("UV_NO_SYNC", "1")
         return env
     if rust_provider or flutter_provider:

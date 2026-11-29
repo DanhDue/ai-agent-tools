@@ -447,7 +447,15 @@ class TestAwsoSubprocessEnvIsolation_Integration:
             root=multi_slot,
             python_provider=True,
         )
-        assert ambiguous == {"A": "1", "UV_NO_SYNC": "1"}
+        # Ambiguous project: no venv isolation; only shared Python cache homes and
+        # quality thread/offline defaults may be added on top of the caller's env.
+        ws = _ws_mod()
+        allowed_extra = {key for key, _ in ws.PYTHON_SHARED_HOMES} | {
+            key for key, _ in ws.PYTHON_QUALITY_ENV_DEFAULTS
+        }
+        assert ambiguous is not None
+        assert ambiguous["A"] == "1" and ambiguous["UV_NO_SYNC"] == "1"
+        assert set(ambiguous) - {"A", "UV_NO_SYNC"} <= allowed_extra
 
     def test_awso_ec_12_run_task_checks_per_row_uv_project_and_strips_ambiguous(
         self,
