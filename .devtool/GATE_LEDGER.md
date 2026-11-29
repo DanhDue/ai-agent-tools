@@ -90,3 +90,4 @@
 | 2026-11-28T10:00:12.007060+00:00 | gate4_fast_path_and_host_semaphore | 4 | c6d63ff1 | Gate 4 Local PASS (74de6d6) |  | developer |
 | 2026-11-28T11:07:24.477503+00:00 | gate4_fast_path_and_host_semaphore | 4 | c6d63ff1 | Gate 4 Final PASS (77d14bb) after Cross-Model Review Round 2 PASS |  | developer |
 | 2026-11-28T11:09:08.527290+00:00 | gate4_fast_path_and_host_semaphore | 5 | c6d63ff1 | Gate 5 Kanban sign-off approved; Option 1: Merge locally to main |  | developer |
+| 2026-11-29T07:01:51.481399+00:00 | apfs_worktree_storage_optimization | 2 | b3672430 | Gate 2 task breakdown confirmed by Role 1.0: 5 tasks (T01 _worktree_storage.py engine; T02 pool mount split + bootstrap-seed; T03 runner env isolation; T04 worktree-gc + pool sweep + disk guard; T05 skills + verify.sh S29 + acceptance), 31 AWSO BDD scenarios, readiness PASS |  | developer |
