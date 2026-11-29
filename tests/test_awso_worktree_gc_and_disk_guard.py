@@ -1106,3 +1106,110 @@ def test_worktree_gc_apply_dry_run_and_runner_before_wave_block(
     )["decisions"][epic]
     assert pd["kind"] == "blocker"
     assert "before wave 2" in pd["reason"]
+
+
+def test_unregistered_initializing_slot_protected_in_gc_and_pool_sweep(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Unregistered directories claimed by a live heartbeat are DIRTY_PROTECTED in worktree-gc and preserved during init_slots."""
+    monkeypatch.setenv("D3NEXUS_DISK_MIN_GB", "0")
+    monkeypatch.setenv("D3NEXUS_DISK_WARN_GB", "0")
+    gc = _load_worktree_gc()
+    pool_mod = _load_pool_module()
+
+    repo = _init_repo(tmp_path / "repo", branch="main")
+    (repo / ".gitignore").write_text(".worktrees/\n.devtool/state/\n", encoding="utf-8")
+    (repo / "README.md").write_text("# Base\n", encoding="utf-8")
+    _commit_all(repo, "init")
+    _git(repo, "branch", "epic/beta")
+
+    # Unregistered initializing directory for epic alpha (not yet registered in git worktree list).
+    alpha_slot = repo / ".worktrees" / "alpha-slot-1"
+    alpha_slot.mkdir(parents=True)
+    alpha_hb = repo / ".devtool" / "state" / "alpha.heartbeat.json"
+    alpha_hb.parent.mkdir(parents=True, exist_ok=True)
+    alpha_hb.write_text(
+        json.dumps(
+            {
+                "epic_slug": "alpha",
+                "updated_at": "2020-01-01T00:00:00+00:00",
+                "slots": {
+                    "slot-1": {
+                        "status": "initializing",
+                        "path": str(alpha_slot.resolve()),
+                    }
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    # Also test stale-classification revalidation: a ghost directory that gains an initializing heartbeat before apply.
+    raced_slot = repo / ".worktrees" / "gamma-slot-1"
+    (raced_slot / ".devtool").mkdir(parents=True)
+
+    entries = gc.classify_worktrees(repo)
+    by_name = {e.name: e for e in entries}
+    assert by_name["alpha-slot-1"].bucket == "DIRTY_PROTECTED"
+    assert by_name["alpha-slot-1"].reason == "live_heartbeat"
+    assert by_name["alpha-slot-1"].registered is False
+    assert by_name["gamma-slot-1"].bucket == "GHOST_UNREGISTERED"
+
+    gamma_hb = repo / ".devtool" / "state" / "gamma.heartbeat.json"
+    gamma_hb.write_text(
+        json.dumps(
+            {
+                "epic_slug": "gamma",
+                "updated_at": "2020-01-01T00:00:00+00:00",
+                "slots": {
+                    "slot-1": {
+                        "status": "initializing",
+                        "path": str(raced_slot.resolve()),
+                    }
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    gc.apply_removals(repo, entries, dry_run=False)
+    assert alpha_slot.is_dir()
+    assert raced_slot.is_dir()
+    assert "skipped:changed_since_classification" in by_name["gamma-slot-1"].actions
+
+    # CLI --apply also protects the unregistered initializing directory.
+    proc = _run_gc("--repo-root", str(repo), "--apply", "--json")
+    assert proc.returncode == 0, proc.stderr
+    cli_by_name = {e["name"]: e for e in json.loads(proc.stdout)["repos"][0]["entries"]}
+    assert cli_by_name["alpha-slot-1"]["bucket"] == "DIRTY_PROTECTED"
+    assert cli_by_name["alpha-slot-1"]["reason"] == "live_heartbeat"
+    assert alpha_slot.is_dir()
+
+    # init_slots for epic beta still reclaims a ghost occupying its OWN slot path (even with a prior slot heartbeat),
+    # while preserving alpha's live initializing slot directory.
+    beta_ghost = repo / ".worktrees" / "beta-slot-1"
+    (beta_ghost / ".devtool" / "features").mkdir(parents=True)
+    beta_hb = repo / ".devtool" / "state" / "beta.heartbeat.json"
+    beta_hb.write_text(
+        json.dumps(
+            {
+                "epic_slug": "beta",
+                "slots": {
+                    "slot-1": {
+                        "status": "initializing",
+                        "path": str(beta_ghost.resolve()),
+                    }
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    pool_mod.init_slots(repo, "beta", "beta", pool_size=1)
+    assert alpha_slot.is_dir()
+    assert (beta_ghost / "README.md").read_text(encoding="utf-8") == "# Base\n"
+    assert not (beta_ghost / ".devtool" / "features").exists()
+    assert (
+        str(beta_ghost.resolve())
+        in _git(repo, "worktree", "list", "--porcelain").stdout
+    )

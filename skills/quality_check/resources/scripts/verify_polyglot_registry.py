@@ -1372,11 +1372,12 @@ def _build_capability_env(
         env = dict(os.environ if base_env is None else base_env)
         ws = _load_worktree_storage()
         if ws is not None:
-            projects: tuple[str, ...] = (
-                (ws.parse_uv_command(substituted_cmd).project_subdir,)
-                if substituted_cmd and Path(substituted_cmd[0]).name == "uv"
-                else ()
-            )
+            projects: tuple[str, ...] | None
+            if substituted_cmd and Path(substituted_cmd[0]).name == "uv":
+                uv_proj = ws.resolve_uv_command_project(substituted_cmd, root)
+                projects = (uv_proj,) if uv_proj is not None else None
+            else:
+                projects = ()
             env, _ = ws.build_command_python_env(root, env, command_projects=projects)
         env.setdefault("UV_NO_SYNC", "1")
         return env

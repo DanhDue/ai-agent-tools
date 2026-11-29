@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation, Overflow
 import errno
 import fcntl
+import fnmatch
 import hashlib
 import json
 import math
@@ -190,6 +191,28 @@ TITLE_SYNC_KEYS: tuple[str, ...] = (
 _ENV_ASSIGN_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 _SHELL_PUNCT_CHARS = frozenset("();<>|&`")
 _CD_UNSAFE_CHARS = frozenset("$~*?[]")
+_LIVE_SLOT_STATUSES: frozenset[str] = frozenset({"working", "review", "initializing"})
+_MULTI_CHAR_SHELL_OPS: tuple[str, ...] = (
+    ";;&",
+    ";&",
+    ";;",
+    "&&",
+    "||",
+    "|&",
+    "&>>",
+    "&>",
+    "<<-",
+    "<<<",
+    ">>",
+    "<<",
+    ">&",
+    "<&",
+    "<>",
+)
+_REDIR_SHELL_OPS: frozenset[str] = frozenset(
+    {"&>>", "&>", "<<-", "<<<", ">>", "<<", ">&", "<&", "<>", ">", "<"}
+)
+_CASE_SHELL_OPS: frozenset[str] = frozenset({";;&", ";&", ";;"})
 _PYISO_PYTHONPATH_KEY = "D3NEXUS_PYISO_PYTHONPATH"
 _PYISO_PATH_KEY = "D3NEXUS_PYISO_PATH"
 _PYISO_VENV_KEY = "D3NEXUS_PYISO_VENV"
@@ -345,6 +368,103 @@ def _release_marker_locks(held: dict[Path, tuple[int, tuple[int, int]]]) -> None
     held.clear()
 
 
+def _has_symlink_component(root: Path, path: Path) -> bool:
+    """Return True if `path` is outside `root` or any component below `root` is a symlink."""
+    try:
+        rel = path.relative_to(root)
+    except ValueError:
+        return True
+    cur = root
+    for part in rel.parts:
+        cur = cur / part
+        try:
+            st = cur.lstat()
+        except OSError:
+            return True
+        if stat.S_ISLNK(st.st_mode):
+            return True
+    return False
+
+
+def _iter_safe_marker_matches(
+    root: Path,
+    patterns: Sequence[str],
+    *,
+    suppress_errors: bool = False,
+) -> list[Path]:
+    """Expand relative marker glob patterns under `root` without following directory or leaf symlinks."""
+    if root.is_symlink() or not root.is_dir():
+        return []
+
+    seen: set[Path] = set()
+    matches: list[Path] = []
+    for pattern in patterns:
+        parts = [p for p in PurePosixPath(pattern).parts if p not in ("", ".")]
+        if not parts:
+            continue
+
+        current_dirs: list[Path] = [root]
+        for dir_pat in parts[:-1]:
+            next_dirs: list[Path] = []
+            for cur in current_dirs:
+                try:
+                    with os.scandir(cur) as it:
+                        entries = sorted(it, key=lambda e: e.name)
+                except FileNotFoundError:
+                    continue
+                except OSError:
+                    if suppress_errors:
+                        continue
+                    raise
+                for entry in entries:
+                    if not fnmatch.fnmatchcase(entry.name, dir_pat):
+                        continue
+                    try:
+                        est = entry.stat(follow_symlinks=False)
+                    except FileNotFoundError:
+                        continue
+                    except OSError:
+                        if suppress_errors:
+                            continue
+                        raise
+                    if stat.S_ISDIR(est.st_mode):
+                        next_dirs.append(Path(entry.path))
+            current_dirs = next_dirs
+            if not current_dirs:
+                break
+
+        leaf_pat = parts[-1]
+        for cur in current_dirs:
+            try:
+                with os.scandir(cur) as it:
+                    entries = sorted(it, key=lambda e: e.name)
+            except FileNotFoundError:
+                continue
+            except OSError:
+                if suppress_errors:
+                    continue
+                raise
+            for entry in entries:
+                if not fnmatch.fnmatchcase(entry.name, leaf_pat):
+                    continue
+                try:
+                    est = entry.stat(follow_symlinks=False)
+                except FileNotFoundError:
+                    continue
+                except OSError:
+                    if suppress_errors:
+                        continue
+                    raise
+                if stat.S_ISLNK(est.st_mode) or not stat.S_ISREG(est.st_mode):
+                    continue
+                match_path = Path(entry.path)
+                if match_path not in seen:
+                    seen.add(match_path)
+                    matches.append(match_path)
+
+    return matches
+
+
 def _acquire_marker_locks_once(
     src: Path,
 ) -> tuple[Literal["ok", "busy", "error"], dict[Path, tuple[int, tuple[int, int]]]]:
@@ -355,17 +475,13 @@ def _acquire_marker_locks_once(
 
     nofollow = int(getattr(os, "O_NOFOLLOW", 0))
     try:
-        candidates: list[Path] = []
-        seen: set[Path] = set()
-        for pattern in patterns:
-            for match in sorted(src.glob(pattern)):
-                if match not in seen:
-                    seen.add(match)
-                    candidates.append(match)
+        candidates = _iter_safe_marker_matches(src, patterns, suppress_errors=False)
     except OSError:
         return "error", held
 
     for match in candidates:
+        if _has_symlink_component(src, match):
+            continue
         try:
             st = match.lstat()
         except FileNotFoundError:
@@ -418,21 +534,22 @@ def _markers_changed_during_copy(
     if not patterns or src.is_symlink() or not src.is_dir():
         return False
     try:
-        for pattern in patterns:
-            for match in sorted(src.glob(pattern)):
-                try:
-                    st = match.lstat()
-                except FileNotFoundError:
-                    continue
-                if stat.S_ISLNK(st.st_mode) or not stat.S_ISREG(st.st_mode):
-                    continue
-                if match.name.endswith(".db-wal"):
-                    return True
-                entry = held.get(match)
-                if entry is None:
-                    return True
-                if (st.st_dev, st.st_ino) != entry[1]:
-                    return True
+        for match in _iter_safe_marker_matches(src, patterns, suppress_errors=False):
+            if _has_symlink_component(src, match):
+                continue
+            try:
+                st = match.lstat()
+            except FileNotFoundError:
+                continue
+            if stat.S_ISLNK(st.st_mode) or not stat.S_ISREG(st.st_mode):
+                continue
+            if match.name.endswith(".db-wal"):
+                return True
+            entry = held.get(match)
+            if entry is None:
+                return True
+            if (st.st_dev, st.st_ino) != entry[1]:
+                return True
     except OSError:
         return True
     return False
@@ -487,17 +604,18 @@ def scrub_ephemeral_locks(dst: Path, marker_key: str) -> list[str]:
         return []
 
     removed: set[str] = set()
-    for pattern in ACTIVE_LOCK_MARKERS.get(marker_key, ()):
-        with contextlib.suppress(OSError):
-            for match in dst.glob(pattern):
-                try:
-                    st = match.lstat()
-                except OSError:
-                    continue
-                if stat.S_ISREG(st.st_mode):
-                    with contextlib.suppress(OSError):
-                        match.unlink(missing_ok=True)
-                        removed.add(match.relative_to(dst).as_posix())
+    patterns = ACTIVE_LOCK_MARKERS.get(marker_key, ())
+    for match in _iter_safe_marker_matches(dst, patterns, suppress_errors=True):
+        if _has_symlink_component(dst, match):
+            continue
+        try:
+            st = match.lstat()
+        except OSError:
+            continue
+        if stat.S_ISREG(st.st_mode):
+            with contextlib.suppress(OSError):
+                match.unlink(missing_ok=True)
+                removed.add(match.relative_to(dst).as_posix())
 
     stack: list[tuple[Path, int]] = [(dst, 1)]
     while stack:
@@ -734,14 +852,15 @@ def check_disk_budget(
 # ---------------------------------------------------------------------------
 
 
-def parse_uv_command(argv: Sequence[str]) -> UvCommand:
-    """Parse a `uv` command argv into its subcommand and normalized project subdir."""
+def _parse_uv_raw(argv: Sequence[str]) -> tuple[str | None, str | None, bool]:
+    """Return `(subcommand, raw_target, missing_target_value)` for a `uv` command argv."""
     if not argv or Path(argv[0]).name != "uv":
-        return UvCommand(subcommand=None, project_subdir=".")
+        return None, None, False
 
     subcommand: str | None = None
     directory_val: str | None = None
     project_val: str | None = None
+    missing_target = False
 
     idx = 1
     total = len(argv)
@@ -766,6 +885,8 @@ def parse_uv_command(argv: Sequence[str]) -> UvCommand:
                     project_val = val
                 idx += 2
             else:
+                if tok in ("--directory", "--project"):
+                    missing_target = True
                 idx += 1
             continue
         if tok.startswith("-") and tok != "-":
@@ -778,6 +899,64 @@ def parse_uv_command(argv: Sequence[str]) -> UvCommand:
         break
 
     chosen = project_val if project_val is not None else directory_val
+    return subcommand, chosen, missing_target
+
+
+def _resolve_abs_to_worktree_subdir(raw: str, worktree_root: Path) -> str | None:
+    if not raw or "\x00" in raw or "\\" in raw:
+        return None
+    if not PurePosixPath(raw).is_absolute():
+        return None
+    try:
+        wt_res = worktree_root.resolve()
+        target_res = Path(raw).resolve()
+    except OSError:
+        return None
+    if not target_res.is_relative_to(wt_res):
+        return None
+    rel = target_res.relative_to(wt_res).as_posix()
+    return "." if rel in ("", ".") else rel
+
+
+def resolve_uv_command_project(
+    argv: Sequence[str],
+    worktree_root: Path | None = None,
+    *,
+    cwd: str = ".",
+    shell_context: bool = False,
+) -> str | None:
+    """Resolve a `uv` command's `--project`/`--directory` target relative to `worktree_root`, or None if unknown/unsafe."""
+    if not argv or Path(argv[0]).name != "uv":
+        return None
+
+    _, chosen, missing_target = _parse_uv_raw(argv)
+    if missing_target:
+        return None
+    if chosen is None:
+        return _normalize_safe_rel_subdir(cwd)
+
+    if not chosen or "\x00" in chosen or "\\" in chosen:
+        return None
+    if shell_context and any(ch in _CD_UNSAFE_CHARS for ch in chosen):
+        return None
+
+    if PurePosixPath(chosen).is_absolute():
+        if worktree_root is not None:
+            return _resolve_abs_to_worktree_subdir(chosen, worktree_root)
+        return chosen
+
+    norm = _normalize_safe_rel_subdir(chosen)
+    if norm is None:
+        return None
+    joined = posixpath.normpath(posixpath.join(cwd, norm))
+    if joined == ".." or joined.startswith("../"):
+        return None
+    return joined
+
+
+def parse_uv_command(argv: Sequence[str]) -> UvCommand:
+    """Parse a `uv` command argv into its subcommand and normalized project subdir."""
+    subcommand, chosen, _ = _parse_uv_raw(argv)
     norm = _normalize_safe_rel_subdir(chosen) if chosen is not None else "."
     return UvCommand(subcommand=subcommand, project_subdir=norm or ".")
 
@@ -880,7 +1059,9 @@ def discover_subprojects(root: Path) -> Subprojects:
         for key in ("bootstrap", "capabilities"):
             for cmd in _iter_manifest_commands(py_manifest.get(key)):
                 if cmd and Path(cmd[0]).name == "uv":
-                    py_candidates.add(parse_uv_command(cmd).project_subdir)
+                    proj = resolve_uv_command_project(cmd, root)
+                    if proj is not None:
+                        py_candidates.add(proj)
 
     web_manifest = _load_json_dict(qdir / "web-quality.json")
     if web_manifest is not None:
@@ -1348,78 +1529,358 @@ def build_isolated_python_env(
     return env
 
 
-def uv_projects_in_shell(command: str) -> tuple[str, ...] | None:
-    """Return relative start directories for each `uv` invocation in a Bash command, or None."""
+def _split_shell_punct_token(tok: str) -> list[str]:
+    out: list[str] = []
+    idx = 0
+    total = len(tok)
+    while idx < total:
+        matched = False
+        for op in _MULTI_CHAR_SHELL_OPS:
+            if tok.startswith(op, idx):
+                out.append(op)
+                idx += len(op)
+                matched = True
+                break
+        if not matched:
+            out.append(tok[idx])
+            idx += 1
+    return out
+
+
+def _tokenize_shell_items(command: str) -> list[tuple[str, bool]] | None:
     try:
         lex = shlex.shlex(command, posix=True, punctuation_chars="();<>|&`")
         lex.whitespace_split = True
-        tokens = list(lex)
+        raw_tokens = list(lex)
     except ValueError:
         return None
 
-    has_paren = any(
-        bool(tok) and "(" in tok and set(tok) <= _SHELL_PUNCT_CHARS for tok in tokens
+    items: list[tuple[str, bool]] = []
+    for tok in raw_tokens:
+        if tok and set(tok) <= _SHELL_PUNCT_CHARS:
+            for op in _split_shell_punct_token(tok):
+                if op in _CASE_SHELL_OPS:
+                    return None
+                items.append((op, True))
+        else:
+            items.append((tok, False))
+    return items
+
+
+def _split_top_level(
+    items: Sequence[tuple[str, bool]],
+    separators: frozenset[str],
+) -> list[tuple[list[tuple[str, bool]], str | None]] | None:
+    chunks: list[tuple[list[tuple[str, bool]], str | None]] = []
+    current: list[tuple[str, bool]] = []
+    paren_depth = 0
+    in_backtick = False
+
+    for tok, is_op in items:
+        if is_op:
+            if tok == "`":
+                in_backtick = not in_backtick
+                current.append((tok, True))
+                continue
+            if not in_backtick:
+                if tok == "(":
+                    paren_depth += 1
+                    current.append((tok, True))
+                    continue
+                if tok == ")":
+                    if paren_depth == 0:
+                        return None
+                    paren_depth -= 1
+                    current.append((tok, True))
+                    continue
+                if paren_depth == 0 and tok in separators:
+                    chunks.append((current, tok))
+                    current = []
+                    continue
+        current.append((tok, is_op))
+
+    if paren_depth != 0 or in_backtick:
+        return None
+    if current:
+        chunks.append((current, None))
+    return chunks
+
+
+def _eval_shell_stage(
+    stage: Sequence[tuple[str, bool]],
+    cwd: str,
+    cwd_unknown: bool,
+    *,
+    in_subshell: bool,
+    worktree_root: Path | None,
+    projects: list[str],
+    seen_projects: set[str],
+) -> tuple[str, bool] | None:
+    seg: list[str] = []
+    idx = 0
+    total = len(stage)
+    while idx < total:
+        tok, is_op = stage[idx]
+        if is_op:
+            if tok in _REDIR_SHELL_OPS:
+                idx += 1
+                if idx < total and not stage[idx][1]:
+                    idx += 1
+                continue
+            if tok == "(":
+                depth = 1
+                in_bt = False
+                end = idx + 1
+                while end < total and depth > 0:
+                    t_i, op_i = stage[end]
+                    if op_i:
+                        if t_i == "`":
+                            in_bt = not in_bt
+                        elif not in_bt:
+                            if t_i == "(":
+                                depth += 1
+                            elif t_i == ")":
+                                depth -= 1
+                    end += 1
+                if depth != 0 or in_bt:
+                    return None
+                inner = stage[idx + 1 : end - 1]
+                inner_res = _eval_shell_list(
+                    inner,
+                    cwd,
+                    cwd_unknown,
+                    in_subshell=True,
+                    worktree_root=worktree_root,
+                    projects=projects,
+                    seen_projects=seen_projects,
+                )
+                if inner_res is None:
+                    return None
+                if seg and seg[-1] == "$":
+                    seg.append("$()")
+                idx = end
+                continue
+            if tok == "`":
+                end = idx + 1
+                while end < total and not (stage[end][1] and stage[end][0] == "`"):
+                    end += 1
+                if end >= total:
+                    return None
+                inner = stage[idx + 1 : end]
+                inner_res = _eval_shell_list(
+                    inner,
+                    cwd,
+                    cwd_unknown,
+                    in_subshell=True,
+                    worktree_root=worktree_root,
+                    projects=projects,
+                    seen_projects=seen_projects,
+                )
+                if inner_res is None:
+                    return None
+                seg.append("$()")
+                idx = end + 1
+                continue
+            return None
+        seg.append(tok)
+        idx += 1
+
+    body_idx = 0
+    while body_idx < len(seg) and _ENV_ASSIGN_RE.match(seg[body_idx]):
+        body_idx += 1
+    body = seg[body_idx:]
+    if not body:
+        return cwd, cwd_unknown
+
+    cmd_name = body[0]
+    if cmd_name in ("pushd", "popd"):
+        cwd_unknown = True
+    elif cmd_name == "cd":
+        if in_subshell or len(body) != 2:
+            cwd_unknown = True
+        else:
+            arg = body[1]
+            if (
+                not arg
+                or arg.startswith(("-", "/"))
+                or any(ch in _CD_UNSAFE_CHARS for ch in arg)
+            ):
+                cwd_unknown = True
+            elif not cwd_unknown:
+                next_cwd = posixpath.normpath(posixpath.join(cwd, arg))
+                if next_cwd == ".." or next_cwd.startswith("../"):
+                    cwd_unknown = True
+                else:
+                    cwd = next_cwd
+
+    for tok_idx, tok in enumerate(seg):
+        if Path(tok).name == "uv":
+            if cwd_unknown:
+                return None
+            resolved = resolve_uv_command_project(
+                seg[tok_idx:],
+                worktree_root=worktree_root,
+                cwd=cwd,
+                shell_context=True,
+            )
+            if resolved is None:
+                return None
+            if resolved not in seen_projects:
+                seen_projects.add(resolved)
+                projects.append(resolved)
+
+    return cwd, cwd_unknown
+
+
+def _eval_shell_pipeline(
+    chunk: Sequence[tuple[str, bool]],
+    cwd: str,
+    cwd_unknown: bool,
+    *,
+    in_subshell: bool,
+    worktree_root: Path | None,
+    projects: list[str],
+    seen_projects: set[str],
+) -> tuple[str, bool] | None:
+    stages = _split_top_level(chunk, frozenset({"|", "|&"}))
+    if stages is None:
+        return None
+    if len(stages) > 1 or (len(stages) == 1 and stages[0][1] is not None):
+        if stages[-1][1] is not None or any(not stage for stage, _ in stages):
+            return None
+        for stage, _ in stages:
+            if (
+                _eval_shell_stage(
+                    stage,
+                    cwd,
+                    cwd_unknown,
+                    in_subshell=True,
+                    worktree_root=worktree_root,
+                    projects=projects,
+                    seen_projects=seen_projects,
+                )
+                is None
+            ):
+                return None
+        return cwd, cwd_unknown
+    if not stages:
+        return cwd, cwd_unknown
+    return _eval_shell_stage(
+        stages[0][0],
+        cwd,
+        cwd_unknown,
+        in_subshell=in_subshell,
+        worktree_root=worktree_root,
+        projects=projects,
+        seen_projects=seen_projects,
     )
 
-    segments: list[list[str]] = []
-    current: list[str] = []
-    for tok in tokens:
-        if tok and set(tok) <= _SHELL_PUNCT_CHARS:
-            if current:
-                segments.append(current)
-                current = []
-        else:
-            current.append(tok)
-    if current:
-        segments.append(current)
 
-    cwd = "."
-    cwd_unknown = False
+def _eval_shell_and_or(
+    chunk: Sequence[tuple[str, bool]],
+    cwd: str,
+    cwd_unknown: bool,
+    *,
+    in_subshell: bool,
+    worktree_root: Path | None,
+    projects: list[str],
+    seen_projects: set[str],
+) -> tuple[str, bool] | None:
+    pipelines = _split_top_level(chunk, frozenset({"&&", "||"}))
+    if pipelines is None:
+        return None
+    for pipeline, _ in pipelines:
+        res = _eval_shell_pipeline(
+            pipeline,
+            cwd,
+            cwd_unknown,
+            in_subshell=in_subshell,
+            worktree_root=worktree_root,
+            projects=projects,
+            seen_projects=seen_projects,
+        )
+        if res is None:
+            return None
+        cwd, cwd_unknown = res
+    return cwd, cwd_unknown
+
+
+def _eval_shell_list(
+    items: Sequence[tuple[str, bool]],
+    cwd: str,
+    cwd_unknown: bool,
+    *,
+    in_subshell: bool,
+    worktree_root: Path | None,
+    projects: list[str],
+    seen_projects: set[str],
+) -> tuple[str, bool] | None:
+    chunks = _split_top_level(items, frozenset({";", "&"}))
+    if chunks is None:
+        return None
+    for chunk, term in chunks:
+        if term == "&":
+            if (
+                _eval_shell_and_or(
+                    chunk,
+                    cwd,
+                    cwd_unknown,
+                    in_subshell=True,
+                    worktree_root=worktree_root,
+                    projects=projects,
+                    seen_projects=seen_projects,
+                )
+                is None
+            ):
+                return None
+            continue
+        res = _eval_shell_and_or(
+            chunk,
+            cwd,
+            cwd_unknown,
+            in_subshell=in_subshell,
+            worktree_root=worktree_root,
+            projects=projects,
+            seen_projects=seen_projects,
+        )
+        if res is None:
+            return None
+        cwd, cwd_unknown = res
+    return cwd, cwd_unknown
+
+
+def uv_projects_in_shell(
+    command: str,
+    *,
+    worktree_root: Path | None = None,
+) -> tuple[str, ...] | None:
+    """Return start directories for each `uv` invocation in a Bash command, or None when ambiguous."""
+    items = _tokenize_shell_items(command)
+    if items is None:
+        return None
+
     projects: list[str] = []
     seen_projects: set[str] = set()
-
-    for seg in segments:
-        idx = 0
-        while idx < len(seg) and _ENV_ASSIGN_RE.match(seg[idx]):
-            idx += 1
-        body = seg[idx:]
-        if not body:
-            continue
-
-        cmd_name = body[0]
-        if cmd_name in ("pushd", "popd"):
-            cwd_unknown = True
-        elif cmd_name == "cd":
-            if has_paren or len(body) != 2:
-                cwd_unknown = True
-            else:
-                arg = body[1]
-                if (
-                    not arg
-                    or arg.startswith(("-", "/"))
-                    or any(ch in _CD_UNSAFE_CHARS for ch in arg)
-                ):
-                    cwd_unknown = True
-                elif not cwd_unknown:
-                    next_cwd = posixpath.normpath(posixpath.join(cwd, arg))
-                    if next_cwd == ".." or next_cwd.startswith("../"):
-                        cwd_unknown = True
-                    else:
-                        cwd = next_cwd
-
-        for tok_idx, tok in enumerate(seg):
-            if Path(tok).name == "uv":
-                if cwd_unknown:
-                    return None
-                uv_sub = parse_uv_command(seg[tok_idx:]).project_subdir
-                resolved = posixpath.normpath(posixpath.join(cwd, uv_sub))
-                if resolved == ".." or resolved.startswith("../"):
-                    return None
-                if resolved not in seen_projects:
-                    seen_projects.add(resolved)
-                    projects.append(resolved)
-
+    res = _eval_shell_list(
+        items,
+        ".",
+        False,
+        in_subshell=False,
+        worktree_root=worktree_root,
+        projects=projects,
+        seen_projects=seen_projects,
+    )
+    if res is None:
+        return None
     return tuple(projects)
+
+
+def _resolve_command_project_entry(worktree_root: Path, entry: str) -> str | None:
+    if not entry or "\x00" in entry or "\\" in entry:
+        return None
+    if PurePosixPath(entry).is_absolute():
+        return _resolve_abs_to_worktree_subdir(entry, worktree_root)
+    return _normalize_safe_rel_subdir(entry)
 
 
 def _nearest_pyproject_subdir(worktree_root: Path, rel_dir: str) -> str | None:
@@ -1464,7 +1925,12 @@ def build_command_python_env(
 
     named: list[str] = []
     seen_named: set[str] = set()
-    for rel_dir in command_projects:
+    for raw_dir in command_projects:
+        rel_dir = _resolve_command_project_entry(worktree_root, raw_dir)
+        if rel_dir is None:
+            if not py_subs:
+                return env, "none"
+            return _ambiguous_fallback_env(worktree_root, env, py_subs), "ambiguous"
         owner = _nearest_pyproject_subdir(worktree_root, rel_dir)
         if owner is not None and owner not in seen_named:
             seen_named.add(owner)
@@ -1587,12 +2053,67 @@ def find_ghost_worktrees(repo_root: Path) -> list[Path]:
     return ghosts
 
 
-def sweep_ghost_worktrees(repo_root: Path) -> list[str]:
-    """Re-verify and remove ghost directories under `<repo_root>/.worktrees`."""
+def _live_heartbeat_slot_paths(repo_root: Path) -> set[Path]:
+    """Return resolved paths claimed by live heartbeat slot entries (working/review/initializing)."""
+    state_dir = repo_root / ".devtool" / "state"
+    if state_dir.is_symlink() or not state_dir.is_dir():
+        return set()
+    claimed: set[Path] = set()
+    try:
+        hb_files = sorted(state_dir.glob("*.heartbeat.json"), key=lambda p: p.name)
+    except OSError:
+        return claimed
+    for hb_file in hb_files:
+        if hb_file.is_symlink() or not hb_file.is_file():
+            continue
+        data = _load_json_dict(hb_file)
+        if data is None:
+            continue
+        slots = data.get("slots")
+        if not isinstance(slots, dict):
+            continue
+        for slot_info in slots.values():
+            if not isinstance(slot_info, dict):
+                continue
+            status_val = slot_info.get("status")
+            if (
+                not isinstance(status_val, str)
+                or status_val.strip().lower() not in _LIVE_SLOT_STATUSES
+            ):
+                continue
+            raw_path = slot_info.get("path")
+            if not isinstance(raw_path, str) or not raw_path.strip():
+                continue
+            try:
+                p = Path(raw_path)
+                claimed.add((p if p.is_absolute() else repo_root / p).resolve())
+            except OSError:
+                continue
+    return claimed
+
+
+def sweep_ghost_worktrees(
+    repo_root: Path,
+    *,
+    reclaimable_paths: Sequence[Path] = (),
+) -> list[str]:
+    """Re-verify and remove ghost directories under `<repo_root>/.worktrees`, preserving live heartbeat slots."""
+    reclaimable: set[Path] = set()
+    for path in reclaimable_paths:
+        with contextlib.suppress(OSError):
+            reclaimable.add(path.resolve())
+
     removed: list[str] = []
     for ghost in find_ghost_worktrees(repo_root):
         if ghost.is_symlink() or ghost_reason(ghost) is None:
             continue
+        try:
+            ghost_resolved = ghost.resolve()
+        except OSError:
+            continue
+        if ghost_resolved not in reclaimable:
+            if ghost_resolved in _live_heartbeat_slot_paths(repo_root):
+                continue
         try:
             shutil.rmtree(ghost)
         except OSError:
@@ -1718,10 +2239,12 @@ def _cmd_exec(ns: argparse.Namespace) -> int:
         print("_worktree_storage: exec requires a command after --", file=sys.stderr)
         return 2
 
+    projects: Sequence[str] | None
     if ns.project is not None:
-        projects: Sequence[str] = (ns.project,)
+        projects = (ns.project,)
     elif Path(cmd[0]).name == "uv":
-        projects = (parse_uv_command(cmd).project_subdir,)
+        uv_proj = resolve_uv_command_project(cmd, worktree)
+        projects = (uv_proj,) if uv_proj is not None else None
     else:
         projects = ()
 

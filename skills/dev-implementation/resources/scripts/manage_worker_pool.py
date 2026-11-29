@@ -787,7 +787,10 @@ def init_slots(
         }
 
     with _pool_state_lock(repo_root):
-        _ws.sweep_ghost_worktrees(repo_root)
+        _ws.sweep_ghost_worktrees(
+            repo_root,
+            reclaimable_paths=[Path(u["path"]) for u in init_slot_updates.values()],
+        )
         _emit_pool_heartbeat(
             root,
             repo_root,

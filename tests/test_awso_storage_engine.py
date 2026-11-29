@@ -2030,3 +2030,295 @@ def test_inprocess_shim_and_edge_guards(
     assert (
         engine.uv_projects_in_shell("A=1; cd apps/a && cd ../../.. && uv run x") is None
     )
+
+
+def test_clone_and_scrub_ignore_symlinked_marker_ancestors(tmp_path: Path) -> None:
+    """Marker lock probing, re-checking, and lock scrubbing never traverse symlinked directory components."""
+    engine = _load_engine()
+
+    outside = tmp_path / "outside_debug"
+    outside.mkdir()
+    outside_lock = outside / ".cargo-lock"
+    outside_lock.write_text("external-lock\n", encoding="utf-8")
+
+    src = tmp_path / "target"
+    src.mkdir()
+    os.symlink(str(outside), src / "debug")
+    real_release = src / "release"
+    real_release.mkdir()
+    (real_release / ".cargo-lock").write_text("real-lock\n", encoding="utf-8")
+
+    # Even while outside/.cargo-lock is exclusively locked, symlinked target/debug is ignored.
+    with _hold_flock_in_child(outside_lock):
+        assert engine.probe_active_writer_lock(src) is False
+        dst = tmp_path / "cloned" / "target"
+        res = engine.clone_apfs_tree_safe(
+            src, dst, lock_wait_polls=1, lock_poll_interval=0.01
+        )
+
+    assert res.status == "cloned"
+    assert (dst / "debug").is_symlink()
+    assert outside_lock.is_file()
+    assert outside_lock.read_text(encoding="utf-8") == "external-lock\n"
+    assert not (dst / "release" / ".cargo-lock").exists()
+    assert (real_release / ".cargo-lock").is_file()
+
+    # Direct scrub_ephemeral_locks also skips symlinked directory components (including nested .gradle links).
+    outside_gradle = tmp_path / "outside_gradle"
+    outside_gradle.mkdir()
+    outside_glock = outside_gradle / "journal.lock"
+    outside_glock.write_text("gradle-lock\n", encoding="utf-8")
+
+    g_dst = tmp_path / ".gradle"
+    (g_dst / "caches").mkdir(parents=True)
+    os.symlink(str(outside_gradle), g_dst / "caches" / "modules-2")
+    assert engine.scrub_ephemeral_locks(g_dst, ".gradle") == []
+    assert outside_glock.is_file()
+    assert outside_glock.read_text(encoding="utf-8") == "gradle-lock\n"
+
+
+def test_sweep_ghost_worktrees_protects_live_heartbeat_slots_and_reclaims_explicit(
+    tmp_path: Path,
+) -> None:
+    """sweep_ghost_worktrees skips unregistered directories claimed by live heartbeat slots unless reclaimable."""
+    engine = _load_engine()
+    repo = _init_repo(tmp_path / "repo")
+    (repo / ".gitignore").write_text(".worktrees/\n.devtool/state/\n", encoding="utf-8")
+    (repo / "README.md").write_text("hi\n", encoding="utf-8")
+    _commit_all(repo)
+
+    wt_dir = repo / ".worktrees"
+    init_dir = wt_dir / "alpha-slot-1"
+    work_dir = wt_dir / "alpha-slot-2"
+    rev_dir = wt_dir / "alpha-slot-3"
+    idle_dir = wt_dir / "alpha-slot-4"
+    orphan_dir = wt_dir / "orphan_ghost"
+    for d in (init_dir, work_dir, rev_dir, idle_dir, orphan_dir):
+        (d / ".devtool").mkdir(parents=True)
+
+    hb = repo / ".devtool" / "state" / "alpha.heartbeat.json"
+    hb.parent.mkdir(parents=True, exist_ok=True)
+    hb.write_text(
+        json.dumps(
+            {
+                "epic_slug": "alpha",
+                "slots": {
+                    "slot-1": {
+                        "status": "initializing",
+                        "path": str(init_dir.resolve()),
+                    },
+                    "slot-2": {"status": "working", "path": str(work_dir.resolve())},
+                    "slot-3": {"status": "review", "path": str(rev_dir.resolve())},
+                    "slot-4": {"status": "idle", "path": str(idle_dir.resolve())},
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    swept = engine.sweep_ghost_worktrees(repo)
+    assert swept == ["alpha-slot-4", "orphan_ghost"]
+    assert init_dir.is_dir()
+    assert work_dir.is_dir()
+    assert rev_dir.is_dir()
+    assert not idle_dir.exists()
+    assert not orphan_dir.exists()
+
+    # Explicitly reclaiming one slot path removes only that path while preserving the others.
+    reclaimed = engine.sweep_ghost_worktrees(repo, reclaimable_paths=[init_dir])
+    assert reclaimed == ["alpha-slot-1"]
+    assert not init_dir.exists()
+    assert work_dir.is_dir()
+    assert rev_dir.is_dir()
+
+
+def test_absolute_and_unsafe_uv_targets_in_shell_and_exec(tmp_path: Path) -> None:
+    """Absolute uv --directory/--project targets map inside the worktree; outside or unsafe targets become ambiguous."""
+    engine = _load_engine()
+    repo = _init_repo(tmp_path / "root_and_sub")
+    (repo / ".gitignore").write_text(".venv/\napps/*/.venv/\n", encoding="utf-8")
+    (repo / "src").mkdir()
+    (repo / "src" / "__init__.py").write_text("", encoding="utf-8")
+    (repo / "pyproject.toml").write_text('[project]\nname = "root"\n', encoding="utf-8")
+    (repo / "uv.lock").write_text("v = 1\n", encoding="utf-8")
+    for sub_name in ("a", "b"):
+        sub = repo / "apps" / sub_name
+        (sub / "src").mkdir(parents=True)
+        (sub / "src" / "__init__.py").write_text("", encoding="utf-8")
+        (sub / "tests").mkdir(parents=True)
+        (sub / "tests" / "__init__.py").write_text("", encoding="utf-8")
+        (sub / "pyproject.toml").write_text(
+            f'[project]\nname = "{sub_name}"\n', encoding="utf-8"
+        )
+        (sub / "uv.lock").write_text("v = 1\n", encoding="utf-8")
+    qdir = repo / ".agents" / "quality"
+    qdir.mkdir(parents=True)
+    (qdir / "check_quality.json").write_text(
+        json.dumps(
+            {
+                "pool_mounts": [
+                    {"path": ".venv", "mode": "symlink"},
+                    {"path": "apps/a/.venv", "mode": "symlink"},
+                    {"path": "apps/b/.venv", "mode": "symlink"},
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    _commit_all(repo)
+
+    venv_root = _create_venv(repo / ".venv")
+    venv_a = _create_venv(repo / "apps" / "a" / ".venv")
+    venv_b = _create_venv(repo / "apps" / "b" / ".venv")
+
+    slot = _add_worktree(repo, repo / ".worktrees" / "slot-1", "epic/abs-slot-1")
+    os.symlink(str(venv_root), slot / ".venv")
+    os.symlink(str(venv_a), slot / "apps" / "a" / ".venv")
+    os.symlink(str(venv_b), slot / "apps" / "b" / ".venv")
+
+    outside = tmp_path / "outside_proj"
+    outside.mkdir()
+    (outside / "pyproject.toml").write_text(
+        '[project]\nname = "outside"\n', encoding="utf-8"
+    )
+
+    abs_b = str(slot / "apps" / "b")
+    abs_b_tests = str(slot / "apps" / "b" / "tests")
+
+    assert engine.uv_projects_in_shell(
+        f"uv --directory {abs_b} run pytest", worktree_root=slot
+    ) == ("apps/b",)
+    assert engine.uv_projects_in_shell(
+        f"cd apps/a && uv --project {abs_b_tests} run pytest", worktree_root=slot
+    ) == ("apps/b/tests",)
+    assert (
+        engine.uv_projects_in_shell(
+            f"uv --directory {outside} run pytest", worktree_root=slot
+        )
+        is None
+    )
+    assert engine.uv_projects_in_shell("uv --directory ../escape run pytest") is None
+    assert engine.uv_projects_in_shell("uv --directory $OTHER run pytest") is None
+    assert engine.uv_projects_in_shell("uv --directory") is None
+
+    # Without worktree_root, uv_projects_in_shell preserves the absolute path for build_command_python_env.
+    projs_in = engine.uv_projects_in_shell(f"uv --directory {abs_b} run pytest")
+    assert projs_in is not None and projs_in != (".",)
+    env_b, outcome_b = engine.build_command_python_env(
+        slot, {"PATH": "/usr/bin"}, command_projects=projs_in
+    )
+    assert outcome_b == "explicit"
+    assert env_b["UV_PROJECT_ENVIRONMENT"] == str(venv_b.resolve())
+
+    projs_out = engine.uv_projects_in_shell(f"uv --directory {outside} run pytest")
+    env_out, outcome_out = engine.build_command_python_env(
+        slot, env_b, command_projects=projs_out
+    )
+    assert outcome_out == "ambiguous"
+    assert "UV_PROJECT_ENVIRONMENT" not in env_out
+    assert env_out["UV_NO_SYNC"] == "1"
+
+    # exec CLI: fake `uv` prints UV_PROJECT_ENVIRONMENT and UV_NO_SYNC.
+    fake_bin = tmp_path / "fake_bin"
+    fake_bin.mkdir()
+    fake_uv = fake_bin / "uv"
+    fake_uv.write_text(
+        f"#!{sys.executable}\n"
+        "import os, sys\n"
+        "print(f\"{os.environ.get('UV_NO_SYNC', '')}|{os.environ.get('UV_PROJECT_ENVIRONMENT', '')}\")\n",
+        encoding="utf-8",
+    )
+    fake_uv.chmod(0o755)
+
+    base_cli_env = _clean_git_env(
+        {"PATH": f"{fake_bin}{os.pathsep}{os.environ.get('PATH', '')}"}
+    )
+
+    proc_in = subprocess.run(
+        [
+            sys.executable,
+            str(ENGINE_PATH),
+            "exec",
+            "--worktree",
+            str(slot),
+            "--",
+            "uv",
+            "--directory",
+            abs_b,
+            "run",
+            "pytest",
+        ],
+        env=base_cli_env,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+    assert proc_in.returncode == 0, proc_in.stderr
+    assert proc_in.stdout.strip() == f"1|{venv_b.resolve()}"
+    assert "ambiguous" not in proc_in.stderr
+
+    for bad_arg in (str(outside), "../escape"):
+        proc_bad = subprocess.run(
+            [
+                sys.executable,
+                str(ENGINE_PATH),
+                "exec",
+                "--worktree",
+                str(slot),
+                "--",
+                "uv",
+                "--directory",
+                bad_arg,
+                "run",
+                "pytest",
+            ],
+            env=base_cli_env,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=30,
+        )
+        assert proc_bad.returncode == 0, proc_bad.stderr
+        assert proc_bad.stdout.strip() == "1|"
+        assert "ambiguous project" in proc_bad.stderr
+
+
+@pytest.mark.parametrize(
+    ("shell_cmd", "expected"),
+    [
+        ("cd apps/a & uv run pytest", (".",)),
+        ("cd apps/a&uv run pytest", (".",)),
+        ("cd apps/a && echo ok & uv run pytest", (".",)),
+        ("pushd apps/a & uv run pytest", (".",)),
+        ("cd apps/b; cd apps/a & uv run pytest", ("apps/b",)),
+        ("cd apps/a && uv run pytest &", None),
+        ("cd apps/a &>/dev/null && uv run pytest", ("apps/a",)),
+        ("cd apps/a | uv run pytest", (".",)),
+        ("cd apps/a|uv run pytest", (".",)),
+        ("cd apps/a |& uv run pytest", (".",)),
+        ("echo hi | cd apps/a; uv run pytest", (".",)),
+        ("pushd apps/a | uv run pytest", (".",)),
+        ("cd apps/b && cd apps/a | uv run pytest", ("apps/b",)),
+        ("(cd apps/a); uv run pytest", (".",)),
+        ("(cd apps/a) && uv run pytest", (".",)),
+        ("(cd apps/a)&uv run pytest", (".",)),
+        ("(pushd apps/a) && uv run pytest", (".",)),
+        ("(popd) && uv run pytest", (".",)),
+        ("cd apps/b && (cd apps/a) && uv run pytest", ("apps/b",)),
+        ("(cd apps/a && uv run pytest)", None),
+        ("(cd apps/a && uv run pytest); uv run mypy", None),
+        ("(cd apps/a", None),
+        ("cd apps/a) && uv run pytest", None),
+        ("echo $(cd apps/a; pwd) && uv run pytest", (".",)),
+        ("cd $(echo apps/a) && uv run pytest", None),
+        ("echo `cd apps/a; pwd` && uv run pytest", (".",)),
+        ("cd `echo apps/a` && uv run pytest", None),
+    ],
+)
+def test_uv_projects_in_shell_operator_semantics(
+    shell_cmd: str, expected: tuple[str, ...] | None
+) -> None:
+    """uv_projects_in_shell preserves &, |, and ( ... ) subshell boundaries for cd/pushd/popd."""
+    engine = _load_engine()
+    assert engine.uv_projects_in_shell(shell_cmd) == expected

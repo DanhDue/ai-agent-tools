@@ -191,7 +191,11 @@ def _has_live_heartbeat(repo_root: Path, child: Path, *, now: datetime) -> bool:
                 if not isinstance(raw_path, str) or not raw_path.strip():
                     continue
                 try:
-                    if Path(raw_path).resolve() == child_resolved:
+                    slot_p = Path(raw_path)
+                    resolved_slot = (
+                        slot_p if slot_p.is_absolute() else repo_root / slot_p
+                    ).resolve()
+                    if resolved_slot == child_resolved:
                         return True
                 except OSError:
                     continue
@@ -269,9 +273,37 @@ def classify_entry(
             logical_bytes=logical_bytes,
         )
 
-    # (3) Unregistered -> ghost iff ghost_reason is non-None, else DIRTY_PROTECTED.
     child_resolved = child.resolve()
-    if child_resolved not in registered:
+    is_registered = child_resolved in registered
+    branch: str | None = None
+    head: str | None = None
+    if is_registered:
+        branch, head = registered[child_resolved]
+        if head is None:
+            head_proc = _run_git(child, "rev-parse", "--verify", "--quiet", "HEAD")
+            if (
+                head_proc is not None
+                and head_proc.returncode == 0
+                and head_proc.stdout.strip()
+            ):
+                head = head_proc.stdout.strip()
+
+    # (3) Live heartbeat -> DIRTY_PROTECTED / live_heartbeat (also protects unregistered initializing slots).
+    effective_now = now if now is not None else datetime.now(timezone.utc)
+    if _has_live_heartbeat(repo_root, child, now=effective_now):
+        return WorktreeEntry(
+            name=child.name,
+            path=child,
+            bucket="DIRTY_PROTECTED",
+            reason="live_heartbeat",
+            registered=is_registered,
+            branch=branch,
+            head=head,
+            logical_bytes=logical_bytes,
+        )
+
+    # (4) Unregistered -> ghost iff ghost_reason is non-None, else DIRTY_PROTECTED.
+    if not is_registered:
         g_reason = _worktree_storage.ghost_reason(child)
         if g_reason is not None:
             return WorktreeEntry(
@@ -292,30 +324,6 @@ def classify_entry(
             registered=False,
             branch=None,
             head=None,
-            logical_bytes=logical_bytes,
-        )
-
-    branch, head = registered[child_resolved]
-    if head is None:
-        head_proc = _run_git(child, "rev-parse", "--verify", "--quiet", "HEAD")
-        if (
-            head_proc is not None
-            and head_proc.returncode == 0
-            and head_proc.stdout.strip()
-        ):
-            head = head_proc.stdout.strip()
-
-    # (4) Live heartbeat -> DIRTY_PROTECTED / live_heartbeat.
-    effective_now = now if now is not None else datetime.now(timezone.utc)
-    if _has_live_heartbeat(repo_root, child, now=effective_now):
-        return WorktreeEntry(
-            name=child.name,
-            path=child,
-            bucket="DIRTY_PROTECTED",
-            reason="live_heartbeat",
-            registered=True,
-            branch=branch,
-            head=head,
             logical_bytes=logical_bytes,
         )
 

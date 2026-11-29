@@ -897,3 +897,133 @@ def test_is_uv_run_matrix(
     if not engine_available:
         monkeypatch.setattr(vpr, "_load_worktree_storage", lambda: None)
     assert vpr._is_uv_run(cmd) is expected
+
+
+def test_absolute_uv_targets_and_shell_operators_in_runners(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """verify_polyglot_registry and run_task_checks resolve in-worktree absolute uv paths, reject outside/unsafe values, and honour shell operators."""
+    vpr = _vpr_mod()
+    rtc = _rtc_mod()
+    ws = _ws_mod()
+
+    repo = _init_repo(tmp_path / "root_and_sub_runners")
+    (repo / ".gitignore").write_text(".venv/\napps/*/.venv/\n", encoding="utf-8")
+    (repo / "src").mkdir()
+    (repo / "src" / "__init__.py").write_text("", encoding="utf-8")
+    (repo / "pyproject.toml").write_text('[project]\nname = "root"\n', encoding="utf-8")
+    (repo / "uv.lock").write_text("v = 1\n", encoding="utf-8")
+    for sub_name in ("a", "b"):
+        sub = repo / "apps" / sub_name
+        (sub / "src").mkdir(parents=True)
+        (sub / "src" / "__init__.py").write_text("", encoding="utf-8")
+        (sub / "pyproject.toml").write_text(
+            f'[project]\nname = "app-{sub_name}"\n', encoding="utf-8"
+        )
+        (sub / "uv.lock").write_text("v = 1\n", encoding="utf-8")
+    _write_json(
+        repo / ".agents" / "quality" / "python-quality.json",
+        {
+            "schema_version": 1,
+            "bootstrap": [
+                ["uv", "sync"],
+                ["uv", "--directory", "apps/a", "sync"],
+                ["uv", "--directory", "apps/b", "sync"],
+            ],
+            "capabilities": {
+                "test_a": ["uv", "--directory", "apps/a", "run", "pytest"],
+                "test_b": ["uv", "--directory", "apps/b", "run", "pytest"],
+            },
+            "profiles": {"pr": ["test_a", "test_b"]},
+        },
+    )
+    _commit_all(repo)
+
+    epic_wt = _add_worktree(repo, repo / ".worktrees" / "epic", "epic/abs_runners")
+    venv_root = _make_fake_venv(epic_wt / ".venv")
+    venv_a = _make_fake_venv(epic_wt / "apps" / "a" / ".venv")
+    venv_b = _make_fake_venv(epic_wt / "apps" / "b" / ".venv")
+
+    slot = _add_worktree(
+        repo, repo / ".worktrees" / "epic-slot-1", "epic/abs_runners-slot-1"
+    )
+    os.symlink(str(venv_root), slot / ".venv")
+    os.symlink(str(venv_a), slot / "apps" / "a" / ".venv")
+    os.symlink(str(venv_b), slot / "apps" / "b" / ".venv")
+
+    outside = tmp_path / "outside_other"
+    outside.mkdir()
+    abs_b = str(slot / "apps" / "b")
+
+    # 1. verify_polyglot_registry._build_capability_env: absolute inside selects apps/b, outside/unsafe -> ambiguous (not root)
+    cap_in = vpr._build_capability_env(
+        ["uv", "--directory", abs_b, "run", "pytest"],
+        {"A": "1"},
+        root=slot,
+        python_provider=True,
+    )
+    assert cap_in is not None
+    assert Path(cap_in["UV_PROJECT_ENVIRONMENT"]).resolve() == venv_b.resolve()
+    assert (
+        Path(cap_in["PYTHONPATH"].split(os.pathsep)[0]).resolve()
+        == (slot / "apps" / "b" / "src").resolve()
+    )
+
+    inherited_root = ws.build_isolated_python_env(
+        slot, {"PATH": os.environ.get("PATH", "")}, project_subdir="."
+    )
+    for bad_cmd in (
+        ["uv", "--project", str(outside), "run", "pytest"],
+        ["uv", "--directory", "../escape", "run", "pytest"],
+    ):
+        cap_bad = vpr._build_capability_env(
+            bad_cmd,
+            inherited_root,
+            root=slot,
+            python_provider=True,
+        )
+        assert cap_bad is not None
+        assert cap_bad["UV_NO_SYNC"] == "1"
+        assert "UV_PROJECT_ENVIRONMENT" not in cap_bad
+        assert "D3NEXUS_EDITABLE_REMAP" not in cap_bad
+
+    # 2. run_task_checks.kit_env: absolute inside selects apps/b, outside/unsafe -> ambiguous (not root)
+    for key, val in inherited_root.items():
+        monkeypatch.setenv(key, val)
+
+    capsys.readouterr()
+    kit_in = rtc.kit_env(slot, f"uv --directory {abs_b} run pytest")
+    assert capsys.readouterr().err == ""
+    assert Path(kit_in["UV_PROJECT_ENVIRONMENT"]).resolve() == venv_b.resolve()
+    assert (
+        Path(kit_in["PYTHONPATH"].split(os.pathsep)[0]).resolve()
+        == (slot / "apps" / "b" / "src").resolve()
+    )
+
+    for bad_shell in (
+        f"uv --directory {outside} run pytest",
+        "uv --directory ../escape run pytest",
+    ):
+        capsys.readouterr()
+        kit_bad = rtc.kit_env(slot, bad_shell)
+        assert "python isolation not applied" in capsys.readouterr().err
+        assert kit_bad["UV_NO_SYNC"] == "1"
+        assert "UV_PROJECT_ENVIRONMENT" not in kit_bad
+        assert "D3NEXUS_EDITABLE_REMAP" not in kit_bad
+
+    # 3. run_task_checks.kit_env: background &, pipe |, and subshell ( ... ) cd do not select apps/a
+    for op_shell in (
+        "cd apps/a & uv run pytest",
+        "cd apps/a | uv run pytest",
+        "(cd apps/a); uv run pytest",
+    ):
+        capsys.readouterr()
+        kit_op = rtc.kit_env(slot, op_shell)
+        assert capsys.readouterr().err == ""
+        assert Path(kit_op["UV_PROJECT_ENVIRONMENT"]).resolve() == venv_root.resolve()
+        assert (
+            Path(kit_op["PYTHONPATH"].split(os.pathsep)[0]).resolve()
+            == (slot / "src").resolve()
+        )
