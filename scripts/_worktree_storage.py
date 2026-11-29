@@ -4,8 +4,9 @@
 Provides race-safe CoW cloning with shared writer-lock guards, Spotlight no-index
 suppression, two-tier disk budget checks, monorepo subproject discovery, `.venv`
 fingerprinting/seeding/relinking, lockfile-gated cache seeding, subprocess Python
-environment isolation, ghost worktree detection/sweeping, verified IDE title-noise
-restoration, and the `bootstrap-seed` / `exec` CLI subcommands.
+environment isolation, source-mtime mirroring onto seeded worktrees, base-pool warming,
+ghost worktree detection/sweeping, verified IDE title-noise restoration, and the
+`bootstrap-seed` / `warm-base` / `exec` CLI subcommands.
 """
 
 from __future__ import annotations
@@ -1361,6 +1362,377 @@ def seed_build_caches(repo_root: Path, worktree: Path) -> dict[str, CloneResult]
 
 
 # ---------------------------------------------------------------------------
+# Source mtime mirroring & base-pool warming
+# ---------------------------------------------------------------------------
+
+WARM_STAMP_REL = "target/.d3nexus-warm.json"
+WARM_STAMP_SCHEMA = 1
+WARM_BRANCH_DEFAULT = "develop"
+WarmStep = tuple[tuple[str, ...], bool]
+WARM_STEPS: dict[str, tuple[WarmStep, ...]] = {
+    "rust": (
+        (("cargo", "fetch", "--locked"), True),
+        (("cargo", "build", "--workspace", "--all-targets"), True),
+        (("cargo", "test", "--workspace", "--no-run"), True),
+        (
+            ("cargo", "clippy", "--workspace", "--all-targets", "--", "-D", "warnings"),
+            False,
+        ),
+    ),
+}
+
+
+@dataclass(frozen=True)
+class MirrorResult:
+    """Outcome of mirroring base-checkout mtimes onto a worktree."""
+
+    status: str
+    mirrored: int = 0
+    skipped: int = 0
+
+
+@dataclass(frozen=True)
+class WarmResult:
+    """Outcome of one base-pool warm run."""
+
+    status: str
+    detail: str = ""
+
+
+def _git_stdout(repo_dir: Path, *args: str) -> str | None:
+    proc = _run_git(repo_dir, *args)
+    if proc is None or proc.returncode != 0:
+        return None
+    return proc.stdout.strip()
+
+
+def _git_z_paths(repo_dir: Path, *args: str) -> set[str] | None:
+    proc = _run_git(repo_dir, *args)
+    if proc is None or proc.returncode != 0:
+        return None
+    return {p for p in proc.stdout.split("\0") if p}
+
+
+def _git_dirty_paths(repo_dir: Path) -> set[str] | None:
+    """Return tracked paths with staged or unstaged changes, both sides of renames."""
+    proc = _run_git(repo_dir, "status", "--porcelain=v1", "-z", "--untracked-files=no")
+    if proc is None or proc.returncode != 0:
+        return None
+    out: set[str] = set()
+    tokens = proc.stdout.split("\0")
+    idx = 0
+    while idx < len(tokens):
+        entry = tokens[idx]
+        idx += 1
+        if len(entry) < 4:
+            continue
+        out.add(entry[3:])
+        if "R" in entry[:2] or "C" in entry[:2]:
+            if idx < len(tokens) and tokens[idx]:
+                out.add(tokens[idx])
+            idx += 1
+    return out
+
+
+def mirror_source_mtimes(repo_root: Path, worktree: Path) -> MirrorResult:
+    """Copy base-checkout mtimes onto content-identical tracked files in `worktree`.
+
+    A CoW-seeded `target/` keeps the base build's mtimes while `git worktree add` stamps
+    every source with checkout time, so Cargo marks every workspace crate stale. Mirroring
+    the base file mtimes makes mtime-keyed caches judge the worktree exactly as they judge
+    `repo_root`; files that differ (committed since base HEAD, or dirty on either side)
+    keep their checkout mtime and rebuild normally.
+    """
+    base_head = _git_stdout(repo_root, "rev-parse", "HEAD")
+    wt_head = _git_stdout(worktree, "rev-parse", "HEAD")
+    if not base_head or not wt_head:
+        return MirrorResult("skipped_git")
+    tracked = _git_z_paths(worktree, "ls-files", "-z")
+    committed = _git_z_paths(worktree, "diff", "--name-only", "-z", base_head, wt_head)
+    base_dirty = _git_dirty_paths(repo_root)
+    wt_dirty = _git_dirty_paths(worktree)
+    if tracked is None or committed is None or base_dirty is None or wt_dirty is None:
+        return MirrorResult("skipped_git")
+
+    excluded = committed | base_dirty | wt_dirty
+    mirrored = 0
+    skipped = 0
+    for rel in tracked:
+        if rel in excluded:
+            skipped += 1
+            continue
+        try:
+            st = os.lstat(repo_root / rel)
+            os.utime(
+                worktree / rel,
+                ns=(st.st_atime_ns, st.st_mtime_ns),
+                follow_symlinks=False,
+            )
+        except (OSError, NotImplementedError):
+            skipped += 1
+            continue
+        mirrored += 1
+    return MirrorResult("mirrored", mirrored, skipped)
+
+
+def _warm_real_home(env: Mapping[str, str]) -> Path:
+    explicit = (env.get("REAL_HOME") or "").strip()
+    if explicit:
+        return Path(explicit)
+    home = (env.get("HOME") or "").strip() or str(Path.home())
+    return Path(home.split("/antigravity_homes/", 1)[0])
+
+
+def d3nexus_cache_root(env: Mapping[str, str] | None = None) -> Path:
+    """Return the cross-profile build cache root (outside any per-profile HOME)."""
+    active = os.environ if env is None else env
+    explicit = (active.get("D3NEXUS_CACHE_ROOT") or "").strip()
+    if explicit:
+        return Path(explicit)
+    return _warm_real_home(active) / ".cache" / "d3nexus"
+
+
+def _repo_slug(repo_root: Path) -> str:
+    digest = hashlib.sha1(str(repo_root.resolve()).encode("utf-8")).hexdigest()[:10]
+    return f"{repo_root.resolve().name}-{digest}"
+
+
+def warm_lock_path(
+    repo_root: Path, stack: str, env: Mapping[str, str] | None = None
+) -> Path:
+    """Return the per-repo warm lock path under the shared cache root."""
+    return d3nexus_cache_root(env) / stack / "warm" / f"{_repo_slug(repo_root)}.lock"
+
+
+def read_warm_stamp(repo_root: Path) -> dict[str, Any] | None:
+    """Return the warm stamp stored in `repo_root/target`, or None."""
+    try:
+        raw = json.loads((repo_root / WARM_STAMP_REL).read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        return None
+    return raw if isinstance(raw, dict) else None
+
+
+def _default_warm_runner(argv: tuple[str, ...], cwd: Path) -> int:
+    print(f"$ {' '.join(argv)}", flush=True)
+    try:
+        return subprocess.run(
+            ["nice", "-n", "10", *argv],
+            cwd=cwd,
+            check=False,
+            env=build_rust_cache_env(os.environ, job_limits=False),
+        ).returncode
+    except OSError as exc:
+        print(f"warm-base: cannot run {argv[0]}: {exc}", file=sys.stderr)
+        return 127
+
+
+def _write_warm_stamp(repo_root: Path, payload: Mapping[str, Any]) -> None:
+    stamp_path = repo_root / WARM_STAMP_REL
+    stamp_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = stamp_path.with_name(f"{stamp_path.name}.{os.getpid()}.tmp")
+    tmp_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    os.replace(tmp_path, stamp_path)
+
+
+def _warm_locked(
+    repo_root: Path,
+    stack: str,
+    branch: str,
+    steps: Sequence[WarmStep],
+    runner: Callable[[tuple[str, ...], Path], int],
+) -> WarmResult:
+    if _git_stdout(repo_root, "rev-parse", "--abbrev-ref", "HEAD") != branch:
+        return WarmResult("skipped_branch", f"repo is not on {branch}")
+    if _git_dirty_paths(repo_root) != set():
+        return WarmResult("skipped_dirty", "tracked changes present")
+    sha = _git_stdout(repo_root, "rev-parse", "HEAD") or ""
+
+    with contextlib.suppress(FileNotFoundError):
+        (repo_root / WARM_STAMP_REL).unlink()
+    started_at = time.time()
+    optional_failures: list[str] = []
+    for argv, required in steps:
+        rc = runner(argv, repo_root)
+        if rc == 0:
+            continue
+        if required:
+            return WarmResult("failed", f"{' '.join(argv)} exited {rc}")
+        optional_failures.append(" ".join(argv))
+
+    if (
+        _git_stdout(repo_root, "rev-parse", "HEAD") != sha
+        or _git_dirty_paths(repo_root) != set()
+    ):
+        return WarmResult("skipped_moved", "HEAD or tree changed during warm")
+    _write_warm_stamp(
+        repo_root,
+        {
+            "schema_version": WARM_STAMP_SCHEMA,
+            "stack": stack,
+            "branch": branch,
+            "sha": sha,
+            "started_at": started_at,
+            "finished_at": time.time(),
+            "optional_failures": optional_failures,
+        },
+    )
+    return WarmResult("warmed", sha)
+
+
+def warm_base(
+    repo_root: Path,
+    *,
+    stack: str = "rust",
+    branch: str = WARM_BRANCH_DEFAULT,
+    steps: Sequence[WarmStep] | None = None,
+    env: Mapping[str, str] | None = None,
+    runner: Callable[[tuple[str, ...], Path], int] | None = None,
+) -> WarmResult:
+    """Rebuild the base checkout's build tree on a clean `branch` and stamp its SHA."""
+    active_steps = WARM_STEPS.get(stack) if steps is None else steps
+    if active_steps is None:
+        return WarmResult("unsupported_stack", stack)
+    lock_path = warm_lock_path(repo_root, stack, env)
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    with lock_path.open("a", encoding="utf-8") as lock_fh:
+        try:
+            fcntl.flock(lock_fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as exc:
+            if exc.errno in (errno.EAGAIN, errno.EWOULDBLOCK, errno.EACCES):
+                return WarmResult("skipped_running", str(lock_path))
+            return WarmResult("skipped_lock_unsupported", str(exc))
+        return _warm_locked(
+            repo_root, stack, branch, active_steps, runner or _default_warm_runner
+        )
+
+
+def _spawn_detached(argv: list[str], cwd: Path, log_path: Path) -> None:
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    with log_path.open("a", encoding="utf-8") as log_fh:
+        subprocess.Popen(  # noqa: S603 - fixed argv built from this module's own path
+            argv,
+            cwd=str(cwd),
+            stdin=subprocess.DEVNULL,
+            stdout=log_fh,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+            close_fds=True,
+        )
+
+
+def maybe_trigger_warm_base(
+    repo_root: Path,
+    *,
+    env: Mapping[str, str] | None = None,
+    spawn: Callable[[list[str], Path, Path], None] | None = None,
+) -> str:
+    """Start a detached Rust `warm-base` when the base stamp lags the warm branch HEAD."""
+    active = os.environ if env is None else env
+    flag = (active.get("D3NEXUS_WARM_BASE") or "").strip()
+    if flag == "0" or (active.get("PYTEST_CURRENT_TEST") and flag != "1"):
+        return "disabled"
+    if not (repo_root / "Cargo.toml").is_file():
+        return "not_rust"
+    branch = (active.get("D3NEXUS_WARM_BRANCH") or "").strip() or WARM_BRANCH_DEFAULT
+    if _git_stdout(repo_root, "rev-parse", "--abbrev-ref", "HEAD") != branch:
+        return "skipped_branch"
+    stamp = read_warm_stamp(repo_root)
+    if stamp is not None and stamp.get("sha") == _git_stdout(
+        repo_root, "rev-parse", "HEAD"
+    ):
+        return "fresh"
+
+    argv = [
+        sys.executable,
+        str(Path(__file__).resolve()),
+        "warm-base",
+        "--repo-root",
+        str(repo_root),
+        "--stack",
+        "rust",
+        "--branch",
+        branch,
+    ]
+    log_path = warm_lock_path(repo_root, "rust", active).with_suffix(".log")
+    try:
+        (spawn or _spawn_detached)(argv, repo_root, log_path)
+    except OSError:
+        return "spawn_failed"
+    return "spawned"
+
+
+# ---------------------------------------------------------------------------
+# Rust Build Environment (job limits, shared homes, sccache)
+# ---------------------------------------------------------------------------
+
+RUST_JOB_LIMIT_DEFAULTS: tuple[tuple[str, int], ...] = (
+    ("CARGO_BUILD_JOBS", 6),
+    ("RUST_TEST_THREADS", 4),
+    ("NEXTEST_TEST_THREADS", 4),
+)
+
+
+def apply_rust_job_limits(env: Mapping[str, str]) -> dict[str, str]:
+    """Default per-process Cargo and test parallelism so concurrent slots share the host.
+
+    Explicit values win; `D3NEXUS_RUST_JOB_LIMITS=0` opts out. Defaults are capped at
+    the CPU count so small hosts are never oversubscribed by the defaults themselves.
+    """
+    out = dict(env)
+    if out.get("D3NEXUS_RUST_JOB_LIMITS") == "0":
+        return out
+    cpus = os.cpu_count() or 1
+    for key, cap in RUST_JOB_LIMIT_DEFAULTS:
+        if not (out.get(key) or "").strip():
+            out[key] = str(max(1, min(cap, cpus)))
+    return out
+
+
+def _same_path(raw: str, target: Path) -> bool:
+    try:
+        return os.path.realpath(raw) == os.path.realpath(target)
+    except (OSError, ValueError):
+        return False
+
+
+def build_rust_cache_env(
+    env: Mapping[str, str], *, job_limits: bool = True
+) -> dict[str, str]:
+    """Return a child env with shared Rust homes, the sccache wrapper and job limits.
+
+    `CARGO_HOME`/`RUSTUP_HOME` are pinned to the REAL_HOME spelling (a per-profile
+    symlink path is replaced; a deliberately different home is kept) so absolute
+    registry paths, and therefore sccache keys, match across agy profiles. When an
+    sccache binary resolves on the env's PATH and no wrapper is set, `RUSTC_WRAPPER`
+    gets its absolute path and `SCCACHE_DIR` points at the shared cache root.
+    `D3NEXUS_SCCACHE=0` opts out. `CARGO_INCREMENTAL` is deliberately left alone.
+    """
+    out = dict(env)
+    real_home = _warm_real_home(out)
+    for key, rel in (("CARGO_HOME", ".cargo"), ("RUSTUP_HOME", ".rustup")):
+        canonical = real_home / rel
+        current = (out.get(key) or "").strip()
+        if current and not _same_path(current, canonical):
+            continue
+        if current or canonical.is_dir():
+            out[key] = str(canonical)
+
+    if out.get("D3NEXUS_SCCACHE") != "0":
+        wrapper = (out.get("RUSTC_WRAPPER") or "").strip()
+        if not wrapper:
+            found = shutil.which("sccache", path=out.get("PATH"))
+            if found:
+                out["RUSTC_WRAPPER"] = wrapper = found
+        if wrapper and Path(wrapper).name == "sccache":
+            if not (out.get("SCCACHE_DIR") or "").strip():
+                out["SCCACHE_DIR"] = str(d3nexus_cache_root(out) / "rust" / "sccache")
+            out.setdefault("SCCACHE_CACHE_SIZE", "40G")
+
+    return apply_rust_job_limits(out) if job_limits else out
+
+
+# ---------------------------------------------------------------------------
 # Subprocess Python Environment Isolation
 # ---------------------------------------------------------------------------
 
@@ -2220,6 +2592,11 @@ def _cmd_bootstrap_seed(ns: argparse.Namespace) -> int:
                 seeded_paths.append(rel)
 
     print(f"SEEDED_PATHS={','.join(seeded_paths)}")
+    if "target" in seeded_paths and os.environ.get("D3NEXUS_MTIME_MIRROR") != "0":
+        mirror = mirror_source_mtimes(repo_root, worktree)
+        print(f"MTIME_MIRROR_STATUS={mirror.status}")
+        print(f"MTIME_MIRRORED_FILES={mirror.mirrored}")
+    print(f"WARM_BASE_TRIGGER={maybe_trigger_warm_base(repo_root)}")
     return 0
 
 
@@ -2264,6 +2641,22 @@ def _cmd_exec(ns: argparse.Namespace) -> int:
         return 127
 
 
+def _cmd_warm_base(ns: argparse.Namespace) -> int:
+    repo_root = Path(ns.repo_root)
+    if not repo_root.is_dir():
+        print(
+            f"_worktree_storage: --repo-root is not a directory: {repo_root}",
+            file=sys.stderr,
+        )
+        return 2
+    stamp = time.strftime("%Y-%m-%dT%H:%M:%S")
+    print(f"WARM_STARTED={stamp} repo={repo_root.resolve()}", flush=True)
+    result = warm_base(repo_root.resolve(), stack=ns.stack, branch=ns.branch)
+    print(f"WARM_STATUS={result.status}")
+    print(f"WARM_DETAIL={result.detail}")
+    return 1 if result.status == "failed" else 0
+
+
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="_worktree_storage.py",
@@ -2279,6 +2672,20 @@ def _build_parser() -> argparse.ArgumentParser:
         "--repo-root", required=True, help="Primary repository checkout."
     )
     p_seed.add_argument("--worktree", required=True, help="Target worktree checkout.")
+
+    p_warm = sub.add_parser(
+        "warm-base",
+        help="Rebuild the base checkout's build tree on a clean branch and stamp its SHA.",
+    )
+    p_warm.add_argument(
+        "--repo-root", required=True, help="Primary repository checkout."
+    )
+    p_warm.add_argument("--stack", choices=sorted(WARM_STEPS), default="rust")
+    p_warm.add_argument(
+        "--branch",
+        default=os.environ.get("D3NEXUS_WARM_BRANCH") or WARM_BRANCH_DEFAULT,
+        help="Only warm when the base checkout is on this branch.",
+    )
 
     p_exec = sub.add_parser(
         "exec",
@@ -2302,6 +2709,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _cmd_bootstrap_seed(ns)
     if ns.subcommand == "exec":
         return _cmd_exec(ns)
+    if ns.subcommand == "warm-base":
+        return _cmd_warm_base(ns)
     return 2
 
 

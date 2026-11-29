@@ -26,6 +26,7 @@ import subprocess
 import sys
 import threading
 import time
+from collections.abc import Iterator
 from datetime import datetime, timezone
 
 try:
@@ -98,19 +99,20 @@ def _load_worktree_storage() -> Any | None:
 
 def kit_env(root: Path | None = None, command: str | None = None) -> dict[str, str]:
     env = dict(os.environ)
-    if root is not None:
-        ws = _load_worktree_storage()
-        if ws is not None:
-            command_projects = ws.uv_projects_in_shell(command) if command else ()
-            env, outcome = ws.build_command_python_env(
-                root, env, command_projects=command_projects
+    ws = _load_worktree_storage()
+    if root is not None and ws is not None:
+        command_projects = ws.uv_projects_in_shell(command) if command else ()
+        env, outcome = ws.build_command_python_env(
+            root, env, command_projects=command_projects
+        )
+        if outcome == "ambiguous":
+            print(
+                "run_task_checks: python isolation not applied (ambiguous project); "
+                "name it with uv --directory <dir>",
+                file=sys.stderr,
             )
-            if outcome == "ambiguous":
-                print(
-                    "run_task_checks: python isolation not applied (ambiguous project); "
-                    "name it with uv --directory <dir>",
-                    file=sys.stderr,
-                )
+    if ws is not None:
+        env = ws.build_rust_cache_env(env)
     env["D3NEXUS_KIT"] = str(KIT_ROOT)
     bin_dir = str(KIT_ROOT / "bin")
     current_path = env.get("PATH", "")
@@ -302,24 +304,98 @@ def ensure_output_dirs(command: str, root: Path) -> None:
         i += 1
 
 
+_HEAVY_CARGO_RE = re.compile(
+    r"(?:^|[\s;&|(])cargo(?:\s+\+\S+)?\s+"
+    r"(?:test|nextest|clippy|check|build|run|bench|doc|llvm-cov|xtask)\b"
+)
+_HEAVY_SEMAPHORE_PATH = (
+    KIT_ROOT
+    / "skills"
+    / "quality_check"
+    / "resources"
+    / "scripts"
+    / "_host_heavy_semaphore.py"
+)
+
+
+def is_heavy_command(command: str) -> bool:
+    """Return True when a row's shell command compiles or tests Rust through cargo."""
+    return _HEAVY_CARGO_RE.search(command) is not None
+
+
+def _load_heavy_semaphore() -> Any | None:
+    existing = sys.modules.get("_host_heavy_semaphore")
+    if existing is not None:
+        return existing
+    if not _HEAVY_SEMAPHORE_PATH.is_file():
+        return None
+    spec = importlib.util.spec_from_file_location(
+        "_host_heavy_semaphore", _HEAVY_SEMAPHORE_PATH
+    )
+    if spec is None or spec.loader is None:
+        return None
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["_host_heavy_semaphore"] = mod
+    try:
+        spec.loader.exec_module(mod)
+    except (ImportError, OSError, SyntaxError):
+        sys.modules.pop("_host_heavy_semaphore", None)
+        return None
+    return mod
+
+
+@contextlib.contextmanager
+def heavy_slot(command: str, root: Path) -> Iterator[Path | None]:
+    """Hold a host heavy slot for cargo rows; yield the lock dir while one is held."""
+    sem = _load_heavy_semaphore() if is_heavy_command(command) else None
+    if sem is None:
+        yield None
+        return
+    lock_dir = sem.resolve_lock_dir()
+    announced: list[bool] = []
+
+    def _announce_wait() -> None:
+        if not announced:
+            announced.append(True)
+            print(
+                "run_task_checks: waiting for a host heavy slot",
+                file=sys.stderr,
+                flush=True,
+            )
+
+    with sem.acquire_heavy_capability_slot(
+        slot_count=sem.resolve_heavy_slot_count(lock_dir=lock_dir),
+        lock_dir=lock_dir,
+        provider_id="run_task_checks",
+        capability="cargo",
+        repo_root=root,
+        on_wait_tick=_announce_wait,
+    ) as slot_idx:
+        yield None if slot_idx is None else lock_dir.resolve()
+
+
 def run_command(command: str, root: Path, timeout: int) -> tuple[int | None, bytes]:
     """Run one row; the exit code is None when the process group had to be killed."""
-    process = subprocess.Popen(
-        ["bash", "-o", "pipefail", "-c", command],
-        cwd=root,
-        start_new_session=True,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        env=kit_env(root, command),
-    )
-    effective_timeout = timeout if timeout > 0 else None
-    try:
-        output, _ = process.communicate(timeout=effective_timeout)
-        return process.returncode, output
-    except subprocess.TimeoutExpired:
-        os.killpg(process.pid, signal.SIGKILL)
-        output, _ = process.communicate()
-        return None, output
+    env = kit_env(root, command)
+    with heavy_slot(command, root) as held_dir:
+        if held_dir is not None:
+            env["D3NEXUS_HEAVY_SLOT_HELD_DIR"] = str(held_dir)
+        process = subprocess.Popen(
+            ["bash", "-o", "pipefail", "-c", command],
+            cwd=root,
+            start_new_session=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            env=env,
+        )
+        effective_timeout = timeout if timeout > 0 else None
+        try:
+            output, _ = process.communicate(timeout=effective_timeout)
+            return process.returncode, output
+        except subprocess.TimeoutExpired:
+            os.killpg(process.pid, signal.SIGKILL)
+            output, _ = process.communicate()
+            return None, output
 
 
 def mismatch(row: Row, code: int, text: str) -> str | None:

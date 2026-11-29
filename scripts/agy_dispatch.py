@@ -82,7 +82,8 @@ def _isolate_launch_env(cwd_path: Path, env: dict[str, str]) -> dict[str, str]:
     if ws is None:
         return env
     isolated: dict[str, str] = ws.build_command_python_env(cwd_path, env)[0]
-    return isolated
+    limited: dict[str, str] = ws.build_rust_cache_env(isolated)
+    return limited
 
 
 _AUTO_HOST = object()
