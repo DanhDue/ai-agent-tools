@@ -921,6 +921,9 @@ def test_run_on_pool_enforces_timeout_and_process_group_isolation(
 
     (bin_dir / "agy").write_text(
         f"""#!/bin/sh
+case "$1" in
+  --test-warmup) exit 0 ;;
+esac
 sleep 3 &
 echo "$!" > {str(gc_pid_file)!r}
 ps -o pid=,pgid= -p $$ > {str(pgid_file)!r}
@@ -942,6 +945,19 @@ wait
         encoding="utf-8",
     )
     (bin_dir / "zsh").chmod(0o755)
+
+    # Warm both newly written stubs before starting the 0.5s timeout window so
+    # macOS first-exec provenance assessment does not consume the timeout budget.
+    subprocess.run(
+        [str(bin_dir / "agy"), "--test-warmup"],
+        check=True,
+        capture_output=True,
+    )
+    subprocess.run(
+        [str(bin_dir / "zsh"), "-ic", "typeset"],
+        check=True,
+        capture_output=True,
+    )
 
     hb_calls = 0
     orig_hb = pool_mod.heartbeat
