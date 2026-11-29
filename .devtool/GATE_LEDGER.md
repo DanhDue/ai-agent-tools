@@ -91,3 +91,8 @@
 | 2026-11-28T11:07:24.477503+00:00 | gate4_fast_path_and_host_semaphore | 4 | c6d63ff1 | Gate 4 Final PASS (77d14bb) after Cross-Model Review Round 2 PASS |  | developer |
 | 2026-11-28T11:09:08.527290+00:00 | gate4_fast_path_and_host_semaphore | 5 | c6d63ff1 | Gate 5 Kanban sign-off approved; Option 1: Merge locally to main |  | developer |
 | 2026-11-29T07:01:51.481399+00:00 | apfs_worktree_storage_optimization | 2 | b3672430 | Gate 2 task breakdown confirmed by Role 1.0: 5 tasks (T01 _worktree_storage.py engine; T02 pool mount split + bootstrap-seed; T03 runner env isolation; T04 worktree-gc + pool sweep + disk guard; T05 skills + verify.sh S29 + acceptance), 31 AWSO BDD scenarios, readiness PASS |  | developer |
+| 2026-11-29T10:39:56.728947+00:00 | apfs_worktree_storage_optimization | 2 | 4b5cf2a8 | Passed Principal Review round 3 (Role 1.0 accepted round 3 fixes without a fourth round) and packaged at 4b5cf2a8 |  | developer |
+| 2026-11-29T10:41:09.769094+00:00 | apfs_worktree_storage_optimization | 3 | 4b5cf2a8 | Execution order auto-resolved: W1 task_01; W2 task_02 + task_03 (parallel); W3 task_04; W4 task_05 |  | developer |
+| 2026-11-29T13:40:40.976376+00:00 | apfs_worktree_storage_optimization | 4 | 4b5cf2a8 | Gate 4 Local PASS (e67bc065); round 1 failure was a pre-existing timing flake in test_fpg_runner_personas, not epic-related |  | developer |
+| 2026-11-29T15:07:15.540166+00:00 | apfs_worktree_storage_optimization | 4 | 4b5cf2a8 | Gate 4 Local PASS (2895a961) after cross-model review round 1 fixes |  | developer |
+| 2026-11-29T15:20:21.844337+00:00 | apfs_worktree_storage_optimization | 5 | 4b5cf2a8 | Role 1.0 sign-off: Gate 5 Kanban review passed; Stage 4 option 1 (merge back to main locally) |  | developer |
