@@ -46,10 +46,11 @@ Then in "<epic>-slot-1" the paths "target", ".gradle", "android/.gradle", ".buil
 And writing "slot" to "<epic>-slot-1/target/debug/app.bin" leaves "<epic_wt>/target/debug/app.bin" unchanged
 And a second "sync ... --status working" keeps "<epic>-slot-1/target/debug/app.bin" reading "slot" and "git status --porcelain" in the slot prints nothing
 
-Scenario: [AWSO-HP-05] [Tier C - Integration] bootstrap_worktree.sh replaces redundant uv sync with a verified check after a CoW seed while still running custom bootstrap commands
-Given a main checkout and a linked worktree with identical uv.lock and pyproject installation sections, a healthy "<repo_root>/.venv", and ".agents/quality/python-quality.json" whose "bootstrap" is [["uv", "sync", "--all-extras"], ["python3", "-c", "open('custom.marker','w').write('ok')"]], with a recording fake "uv" first on PATH that exits 0 when its argv contains "--check"
-When "bash bootstrap_worktree.sh <worktree>" runs with D3NEXUS_DISK_MIN_GB "0" and D3NEXUS_DISK_WARN_GB "0"
+Scenario: [AWSO-HP-05] [Tier C - Integration] bootstrap_worktree.sh strips inherited isolation and replaces redundant uv sync with a verified check after a CoW seed while still running custom bootstrap commands
+Given a main checkout and a linked worktree with identical uv.lock and pyproject installation sections, a healthy "<repo_root>/.venv", and ".agents/quality/python-quality.json" whose "bootstrap" is [["uv", "sync", "--all-extras"], ["python3", "-c", "open('custom.marker','w').write('ok')"]], with a recording fake "uv" first on PATH that exits 0 when its argv contains "--check" and records UV_PROJECT_ENVIRONMENT, VIRTUAL_ENV, UV_NO_SYNC, D3NEXUS_EDITABLE_REMAP, and PYTHONPATH
+When "bash bootstrap_worktree.sh <worktree>" runs with D3NEXUS_DISK_MIN_GB "0", D3NEXUS_DISK_WARN_GB "0", and a parent-injected environment carrying UV_PROJECT_ENVIRONMENT, VIRTUAL_ENV, and D3NEXUS_PYISO_VENV "<repo_root>/.venv", UV_NO_SYNC "1", D3NEXUS_EDITABLE_REMAP "<repo_root>=<other>", PYTHONPATH "<repo_root>/src:<shim_dir>:/extra", and D3NEXUS_PYISO_PYTHONPATH "<repo_root>/src:<shim_dir>"
 Then it exits 0, "<worktree>/.venv/bin/python" exists, the fake uv recorded exactly one invocation with argv ["sync", "--all-extras", "--check"], and "<worktree>/custom.marker" reads "ok"
+And that invocation saw no UV_PROJECT_ENVIRONMENT, VIRTUAL_ENV, UV_NO_SYNC, or D3NEXUS_EDITABLE_REMAP and a PYTHONPATH of exactly "/extra"
 
 Scenario: [AWSO-HP-06] [Tier C - Integration] run_task_checks runs verification rows with slot-first Python isolation and the kit bin first on PATH
 Given a pool slot with a "src/" directory, a root pyproject.toml, and a ".venv" symlink to an epic-worktree venv containing an executable "bin/python"
@@ -79,12 +80,13 @@ When bootstrap_worktree.sh bootstraps ".worktrees/demo", "manage_worker_pool.py 
 Then "<repo>/.worktrees/demo/.venv" is a real directory whose "_editable_impl_demo.pth" holds "<resolved repo>/.worktrees/demo/src", "<repo>/.worktrees/demo-slot-1/.venv" is a symlink resolving to it, and "<repo>/.worktrees/demo-slot-1/target" is a non-symlink directory
 And the first command prints "<resolved slot>/src/demo/__init__.py", the second exits 1 with "ModuleNotFoundError" although "<repo>/.worktrees/demo/src/legacy_mod.py" exists, ".worktrees/.metadata_never_index" exists, and worktree-gc lists both "demo" and "demo-slot-1" as "DIRTY_PROTECTED" with reason "live_heartbeat"
 
-Scenario: [AWSO-HP-11] [Tier C - Integration] The isolation shim remaps shared editable paths so parent-only modules cannot leak into a slot, including nested dispatch
-Given an epic worktree with a root pyproject.toml, committed "src/demo/__init__.py" and "src/legacy_mod.py", and a functional venv whose site-packages holds "_editable_impl_demo.pth" pointing at "<epic_wt>/src", and a pool slot whose ".venv" symlinks to that venv and whose "src/" lacks "legacy_mod.py"
-When "<slot>/.venv/bin/python" imports "demo" and "legacy_mod" (a) with the environment from build_isolated_python_env(slot), (b) with the plain inherited environment, and (c) after build_isolated_python_env(epic_wt, base_env=<the slot environment>)
-Then (a) resolves "demo" to "<slot>/src/demo/__init__.py" and fails "import legacy_mod" with "ModuleNotFoundError"
-And (b) imports "legacy_mod" from "<epic_wt>/src/legacy_mod.py", proving the shim is what blocks it
+Scenario: [AWSO-HP-11] [Tier C - Integration] The isolation shim remaps shared editable paths so parent-only modules cannot leak into a slot nested under the main checkout, including nested dispatch and the exec launcher
+Given a main checkout "<main>" whose linked epic worktree "<main>/.worktrees/epic" has a root pyproject.toml, committed "src/demo/__init__.py", "src/legacy_mod.py", and "ext/extpkg/__init__.py", and a functional venv whose site-packages holds "_editable_impl_demo.pth" pointing at "<epic_wt>/src" plus a setuptools-style editable finder, installed from a .pth, whose MAPPING maps 'extpkg' to '<epic_wt>/ext/extpkg', and a linked pool slot "<main>/.worktrees/epic-slot-1" whose ".venv" symlinks to that venv and whose "src/" lacks "legacy_mod.py"
+When "<slot>/.venv/bin/python" imports "demo", "extpkg", and "legacy_mod" (a) with the environment from build_isolated_python_env(slot), (b) with the plain inherited environment, (c) after build_isolated_python_env(epic_wt, base_env=<the slot environment>), and (d) through "python3 scripts/_worktree_storage.py exec --worktree <slot> -- <slot>/.venv/bin/python" with the plain inherited environment
+Then (a) and (d) keep "<slot>/src" in sys.path, resolve "demo" to "<slot>/src/demo/__init__.py" and "extpkg" to "<slot>/ext/extpkg/__init__.py", and fail "import legacy_mod" with "ModuleNotFoundError"
+And (b) imports "legacy_mod" from "<epic_wt>/src/legacy_mod.py" and "extpkg" from "<epic_wt>/ext/extpkg/__init__.py", proving the shim is what remaps them
 And (c) yields a PYTHONPATH without "<slot>/src" and without the shim directory, no D3NEXUS_EDITABLE_REMAP key, and UV_PROJECT_ENVIRONMENT "<epic_wt>/.venv"
+And remap_path with destination root "<main>" and foreign root "<main>/.worktrees/epic" maps "<main>/.worktrees/epic/src" to "<main>/src" and returns "<main>/tools" unchanged
 
 Scenario: [AWSO-HP-12] [Tier C - Integration] Flutter worktrees honour .fvmrc and Dart Pub Workspaces and seed .dart_tool from a matching pubspec.lock
 Given a main checkout shaped like nexus — ".fvmrc" pinning "3.47.0", a root "pubspec.yaml" with "workspace:" members "packages/core" and "packages/plugin", a committed "pubspec.lock", gitignored "secureFiles/dev.json" and ".dart_tool/package_config.json", no "melos.yaml", and a committed stub ".agents/skills/copy_secure_configurations/resources/scripts/copy_secure_files.sh" — and a linked worktree with an identical "pubspec.lock", with recording fakes "fvm", "flutter", and "melos" first on PATH
@@ -160,16 +162,23 @@ When bootstrap-seed runs for A and then for B with D3NEXUS_DISK_MIN_GB "0" and D
 Then for A stdout carries "PYTHON_SUBPROJECTS=apps/align-worker", "NODE_SUBPROJECTS=apps/learning-web", "PYTHON_SEEDED_PROJECTS=apps/align-worker", and a "SEEDED_PATHS" line containing "apps/align-worker/.venv" and "apps/learning-web/node_modules", and both directories exist in A
 And for B "apps/align-worker/.venv" is created while "apps/learning-web/node_modules" is not
 
-Scenario: [AWSO-EC-10] [Tier C - Integration] Seeding refuses non-relocatable targets and never writes through symlinks inside the cloned venv
+Scenario: [AWSO-EC-10] [Tier C - Integration] Seeding refuses non-relocatable targets and replaces, never writes through, symlinked pointers inside the cloned venv
 Given a matching main checkout and worktree where (a) the worktree path contains a space, (b) the worktree path makes "#!<wt>/.venv/bin/python" longer than 127 bytes, and (c) the source venv's "site-packages/_link.pth" is a symlink to a file outside the venv that contains "<repo_root>/src"
 When bootstrap-seed runs for each
 Then (a) and (b) print "PYTHON_VENV_SEEDED=0" and no "<wt>/.venv" is created
-And (c) prints "PYTHON_VENV_SEEDED=1", the outside file keeps its original bytes, and "<wt>/.venv/lib/python3.12/site-packages/_link.pth" is still a symlink
+And (c) prints "PYTHON_VENV_SEEDED=1", the outside file keeps its original bytes, and "<wt>/.venv/lib/python3.12/site-packages/_link.pth" is a regular file, not a symlink, holding the line "<wt>/src"
 
 Scenario: [AWSO-EC-11] [Tier C - Integration] bootstrap_worktree.sh bootstraps a polyglot monorepo without root Python or Web manifests
 Given the AWSO-EC-09 main checkout and a linked worktree with identical lockfiles, with recording fakes "uv" (exit 0 when its argv contains "--check"), "npm", and "cargo" first on PATH
 When "bash bootstrap_worktree.sh <worktree>" runs with D3NEXUS_DISK_MIN_GB "0" and D3NEXUS_DISK_WARN_GB "0"
 Then it exits 0, the fake uv recorded exactly one invocation with argv ["--directory", "apps/align-worker", "sync", "--check"], the fake npm recorded exactly ["--prefix", "apps/learning-web", "install"], and the fake cargo recorded ["check", "--workspace"]
+
+Scenario: [AWSO-EC-12] [Tier C - Integration] run_task_checks takes the project from each row's uv command in a multi-subproject monorepo and strips inherited isolation when the project is ambiguous
+Given a pool slot with no root pyproject.toml and two Python subprojects "apps/a" and "apps/b", each holding pyproject.toml, uv.lock, "src/", and a ".venv" symlink to its own epic-worktree venv with an executable "bin/python", and a test process environment set to build_isolated_python_env(slot, {"PATH": <PATH>}, project_subdir="apps/a")
+When run_task_checks.run_command runs, in the slot with timeout 30, (a) "printf '%s|%s|%s' \"$UV_NO_SYNC\" \"$UV_PROJECT_ENVIRONMENT\" \"$PYTHONPATH\"; true || uv --directory apps/b run pytest" and (b) the same printf followed by "; true || uv --directory apps/a run pytest; true || uv --directory apps/b run pytest"
+Then (a) prints UV_NO_SYNC "1", UV_PROJECT_ENVIRONMENT equal to the resolved "apps/b" epic venv, and a PYTHONPATH whose first entry is "<slot>/apps/b/src"
+And (b) prints UV_NO_SYNC "1", an empty UV_PROJECT_ENVIRONMENT, and a PYTHONPATH containing neither "<slot>/apps/a/src" nor the isolation shim directory, and run_task_checks writes one stderr line containing "python isolation not applied"
+And the agy_dispatch direct non-pool launch env with the slot as cwd carries UV_NO_SYNC "1" and no UV_PROJECT_ENVIRONMENT or D3NEXUS_EDITABLE_REMAP key
 ```
 
 ## Dimension 3 State Transitions and Idempotency
@@ -211,6 +220,14 @@ Scenario: [AWSO-ST-06] [Tier C - Integration] worktree-gc revalidates each workt
 Given a classification taken by classify_worktrees where "merged_epic" is "MERGED_CLEAN" and "paused_epic" is "INACTIVE_UNMERGED" with a "target/debug/a" cache
 When, after classification, "merged_epic" gains a modified tracked "src/app.py" and "paused_epic" gains a heartbeat slot entry with status "working" pointing at it, and apply_removals and prune_caches then run on the stale entries with dry_run False
 Then "merged_epic" still exists with its modification, "paused_epic/target/debug/a" still exists, and both entries record the action "skipped:changed_since_classification"
+
+Scenario: [AWSO-ST-07] [Tier C - Integration] Pool slot creation and cleanup are serialized with worktree-gc and never force-remove a late-edited slot
+Given a repository on "main" with no ".devtool/state/*.heartbeat.json" file, an epic "demo" whose branch "epic/demo" equals the tip of main, and manage_worker_pool.link_shared_caches patched to run classify_worktrees and then apply_removals with dry_run False for the repository before delegating
+When init_slots(repo, "demo", "demo", pool_size=1) runs
+Then the patched classification reports "demo-slot-1" as "DIRTY_PROTECTED" with reason "live_heartbeat", and afterwards "demo-slot-1" is a registered worktree holding the tracked "README.md" whose heartbeat slot "slot-1" has status "idle"
+When "git worktree remove" is intercepted so that it first modifies the slot's tracked "README.md", and cleanup_slots_report(repo, "demo", "demo", pool_size=1) runs on the merged, clean slot
+Then the intercepted argv contains no "--force", "preserved_dirty" contains "epic/demo-slot-1", and the slot keeps its "README.md" modification
+And a second cleanup_slots_report with discard_unmerged True passes "--force" to "git worktree remove"
 ```
 
 ## Dimension 4 Architecture Isolation and Zero-Bloat Boundaries
@@ -244,7 +261,7 @@ And (d) is "BRIDGE_SYMLINK_PROTECTED" with reason "symlink" and a null "logical_
 Scenario: [AWSO-AR-05] [Tier C - Integration] Skill docs describe the new mount split, automatic isolation, and worktree-gc, and verify.sh registers every AWSO suite
 Given the updated skill documents and "scripts/verify.sh"
 When check_document.py, word counts, and token assertions run
-Then "skills/dev-implementation/SKILL.md", "skills/using-git-worktrees/SKILL.md", and "skills/subagent-driven-development/SKILL.md" each still contain 'UV_NO_SYNC=1 PYTHONPATH="$WORKTREE_ROOT/src"' and mention "build_isolated_python_env"
+Then "skills/dev-implementation/SKILL.md", "skills/using-git-worktrees/SKILL.md", and "skills/subagent-driven-development/SKILL.md" each still contain 'UV_NO_SYNC=1 PYTHONPATH="$WORKTREE_ROOT/src"' and mention "build_isolated_python_env" and "_worktree_storage.py exec"
 And "skills/dev-implementation/SKILL.md" and "skills/using-git-worktrees/SKILL.md" mention "d3nexus worktree-gc", "skills/using-git-worktrees/SKILL.md" mentions "BRIDGE_SYMLINK_PROTECTED", "skills/dev-implementation/SKILL.md" no longer contains "symlinks for `target`" and stays at or below 4500 words
 And "scripts/verify.sh" registers all five "tests/test_awso_*.py" suites under section "29"
 
@@ -280,10 +297,11 @@ Given the "_load_worktree_storage" loaders of run_task_checks, verify_polyglot_r
 When kit_env(slot), _build_capability_env(["uv", "run", "pytest"], {"A": "1"}, root=slot, python_provider=True), and the agy direct non-pool launch env run
 Then kit_env carries D3NEXUS_KIT and a kit-bin-first PATH without a PYTHONPATH change, the capability env equals {"A": "1", "UV_NO_SYNC": "1"}, the agy env has no UV_PROJECT_ENVIRONMENT key, and no exception is raised
 
-Scenario: [AWSO-FR-04] [Tier C - Integration] Disk BLOCK halts pool init and the lifecycle runner with a remediation decision, while WARN continues
+Scenario: [AWSO-FR-04] [Tier C - Integration] Disk BLOCK halts pool init and the lifecycle runner with a remediation decision, including a BLOCK raised inside init_slots, while WARN continues
 Given an epic fixture packaged for Stage 3
 When "manage_worker_pool.py init <epic> --pool-size 1" and LifecycleRunner.step_implementation() run (a) with D3NEXUS_DISK_MIN_GB "1000000", and (b) with D3NEXUS_DISK_MIN_GB "0" and D3NEXUS_DISK_WARN_GB "1000000"
 Then under (a) init exits 3, creates no "<epic>-slot-1", and prints "d3nexus worktree-gc --all-repos --apply --prune-caches"
 And under (a) step_implementation returns False with state.halt_reason "LOW_DISK_SPACE", heartbeat checkpoint event "low_disk_space", and a pending decision of kind "blocker" whose reason contains "d3nexus worktree-gc --all-repos --apply --prune-caches" and "d3nexus clean-cache"
 And under (b) init exits 0, creates "<epic>-slot-1", and prints a line containing "WARN"
+And (c) with D3NEXUS_DISK_MIN_GB "5", D3NEXUS_DISK_WARN_GB "15", and _worktree_storage.check_disk_budget patched to measure 20 GiB free on its first call and 1 GiB on every later call, step_implementation returns False with state.halt_reason "LOW_DISK_SPACE", checkpoint event "low_disk_space", a "blocker" pending decision whose reason contains "during worker pool init", and no "<epic>-slot-1"
 ```
