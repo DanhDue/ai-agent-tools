@@ -15,6 +15,7 @@ from typing import Any
 
 ALLOWED_PROFILES: tuple[str, ...] = ("pr", "epic", "scheduled", "release")
 POOL_MOUNT_MODES: tuple[str, ...] = ("symlink", "cow_copy")
+POOL_MOUNT_ENTRY_KEYS: frozenset[str] = frozenset({"path", "mode", "optional"})
 TRIAGE_SURFACE_CATEGORIES: tuple[str, ...] = (
     "signature",
     "api_wire",
@@ -87,13 +88,12 @@ def validate_pool_mounts(pool_mounts: Any) -> list[dict[str, Any]]:
         findings.append(
             _finding(
                 "invalid_pool_mounts_format",
-                "Optional 'pool_mounts' must be an array of {path, mode} objects",
+                "Optional 'pool_mounts' must be an array of {path, mode, optional} objects",
                 field="pool_mounts",
             )
         )
         return findings
 
-    allowed_entry_keys = {"path", "mode"}
     for idx, entry in enumerate(pool_mounts):
         if not isinstance(entry, dict):
             findings.append(
@@ -106,7 +106,7 @@ def validate_pool_mounts(pool_mounts: Any) -> list[dict[str, Any]]:
             continue
 
         for key in sorted(entry.keys()):
-            if key not in allowed_entry_keys:
+            if key not in POOL_MOUNT_ENTRY_KEYS:
                 findings.append(
                     _finding(
                         "unknown_field",
@@ -132,6 +132,15 @@ def validate_pool_mounts(pool_mounts: Any) -> list[dict[str, Any]]:
                     "invalid_pool_mount_mode",
                     f"pool_mounts[{idx}].mode '{mount_mode}' must be one of {list(POOL_MOUNT_MODES)}",
                     field=f"pool_mounts[{idx}].mode",
+                )
+            )
+
+        if "optional" in entry and not isinstance(entry["optional"], bool):
+            findings.append(
+                _finding(
+                    "invalid_pool_mount_optional",
+                    f"pool_mounts[{idx}].optional must be a boolean",
+                    field=f"pool_mounts[{idx}].optional",
                 )
             )
 

@@ -1,0 +1,2309 @@
+#!/usr/bin/env python3
+"""Stdlib-only APFS/reflink worktree storage engine and Python isolation layer.
+
+Provides race-safe CoW cloning with shared writer-lock guards, Spotlight no-index
+suppression, two-tier disk budget checks, monorepo subproject discovery, `.venv`
+fingerprinting/seeding/relinking, lockfile-gated cache seeding, subprocess Python
+environment isolation, ghost worktree detection/sweeping, verified IDE title-noise
+restoration, and the `bootstrap-seed` / `exec` CLI subcommands.
+"""
+
+from __future__ import annotations
+
+import argparse
+from collections.abc import Callable, Iterator, Mapping, Sequence
+import contextlib
+from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation, Overflow
+import errno
+import fcntl
+import fnmatch
+import hashlib
+import json
+import math
+import os
+from pathlib import Path, PurePosixPath
+import posixpath
+import re
+import shlex
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+import tomllib
+from typing import Any, Literal, Protocol
+
+CloneStatus = Literal[
+    "cloned",
+    "copied_fallback",
+    "skipped_locked",
+    "skipped_unsupported_fs",
+    "skipped_missing",
+    "skipped_exists",
+    "skipped_mismatch",
+]
+CloneMethod = Literal["cp_clone", "reflink", "copytree", "copy2", "none"]
+
+
+@dataclass(frozen=True)
+class CloneResult:
+    """Outcome of a safe CoW/reflink clone or seed operation."""
+
+    status: CloneStatus
+    method: CloneMethod
+    detail: str = ""
+
+
+DEFAULT_MAX_FALLBACK_BYTES = 64 * 1024 * 1024
+LOCK_WAIT_POLLS = 4
+LOCK_POLL_INTERVAL_SEC = 0.5
+SCRUB_MAX_DEPTH = 3
+ACTIVE_LOCK_MARKERS: dict[str, tuple[str, ...]] = {
+    "target": ("*/.cargo-lock",),
+    ".venv": (".lock",),
+    ".gradle": ("*/*.lock", "*/*/*.lock"),
+    ".build": (".lock", "*.db-wal"),
+}
+
+DISK_WARN_GB_DEFAULT = 15.0
+DISK_MIN_GB_DEFAULT = 5.0
+RECLAIMABLE_CACHE_DIRS: tuple[str, ...] = (
+    ".venv",
+    "target",
+    ".gradle",
+    ".build",
+    "build",
+    ".dart_tool",
+    ".pytest_cache",
+    ".mypy_cache",
+    ".ruff_cache",
+)
+REGENERABLE_CACHE_NAMES: frozenset[str] = frozenset(
+    {
+        *RECLAIMABLE_CACHE_DIRS,
+        "node_modules",
+        ".astro",
+        ".next",
+        ".nuxt",
+        ".svelte-kit",
+        ".turbo",
+        ".vite",
+        ".parcel-cache",
+    }
+)
+
+
+@dataclass(frozen=True)
+class DiskBudget:
+    """Result of evaluating free volume capacity against WARN and BLOCK floors."""
+
+    status: Literal["OK", "WARN", "BLOCK"]
+    free_bytes: int
+    free_gb: float
+    warn_gb: float
+    min_gb: float
+    message: str
+
+
+class DiskBudgetError(RuntimeError):
+    """Raised when a DiskBudget check hits the BLOCK floor."""
+
+    def __init__(self, budget: DiskBudget) -> None:
+        super().__init__(budget.message)
+        self.budget = budget
+
+
+class _DiskUsageLike(Protocol):
+    @property
+    def free(self) -> int: ...
+
+
+@dataclass(frozen=True)
+class Subprojects:
+    """Discovered Python and Node subproject relative directories."""
+
+    python: tuple[str, ...]
+    node: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class UvCommand:
+    """Parsed `uv` subcommand and target project directory."""
+
+    subcommand: str | None
+    project_subdir: str
+
+
+UV_VALUE_OPTIONS: frozenset[str] = frozenset(
+    {
+        "--directory",
+        "--project",
+        "--python",
+        "-p",
+        "--config-file",
+        "--cache-dir",
+        "--color",
+        "--index",
+        "--default-index",
+        "--index-url",
+        "--extra-index-url",
+        "--find-links",
+        "-f",
+        "--with",
+        "--group",
+        "--extra",
+        "--package",
+        "--env-file",
+    }
+)
+
+DESCRIPTIVE_PROJECT_KEYS: frozenset[str] = frozenset(
+    {
+        "description",
+        "readme",
+        "authors",
+        "maintainers",
+        "keywords",
+        "classifiers",
+        "urls",
+        "license",
+        "license-files",
+    }
+)
+
+NODE_LOCKFILES: tuple[str, ...] = (
+    "pnpm-lock.yaml",
+    "package-lock.json",
+    "yarn.lock",
+    "bun.lock",
+    "bun.lockb",
+)
+
+SHIM_DIR = Path(__file__).resolve().parent / "_isolation_site"
+
+TITLE_SYNC_KEYS: tuple[str, ...] = (
+    "window.title",
+    "workbench.colorCustomizations",
+)
+
+_ENV_ASSIGN_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
+_SHELL_PUNCT_CHARS = frozenset("();<>|&`")
+_CD_UNSAFE_CHARS = frozenset("$~*?[]")
+_LIVE_SLOT_STATUSES: frozenset[str] = frozenset({"working", "review", "initializing"})
+_MULTI_CHAR_SHELL_OPS: tuple[str, ...] = (
+    ";;&",
+    ";&",
+    ";;",
+    "&&",
+    "||",
+    "|&",
+    "&>>",
+    "&>",
+    "<<-",
+    "<<<",
+    ">>",
+    "<<",
+    ">&",
+    "<&",
+    "<>",
+)
+_REDIR_SHELL_OPS: frozenset[str] = frozenset(
+    {"&>>", "&>", "<<-", "<<<", ">>", "<<", ">&", "<&", "<>", ">", "<"}
+)
+_CASE_SHELL_OPS: frozenset[str] = frozenset({";;&", ";&", ";;"})
+_PYISO_PYTHONPATH_KEY = "D3NEXUS_PYISO_PYTHONPATH"
+_PYISO_PATH_KEY = "D3NEXUS_PYISO_PATH"
+_PYISO_VENV_KEY = "D3NEXUS_PYISO_VENV"
+_EDITABLE_REMAP_KEY = "D3NEXUS_EDITABLE_REMAP"
+
+
+# ---------------------------------------------------------------------------
+# Private Helpers (git, path cleanup, JSON strictness)
+# ---------------------------------------------------------------------------
+
+
+def _run_git(repo_dir: Path, *args: str) -> subprocess.CompletedProcess[str] | None:
+    try:
+        return subprocess.run(
+            ["git", "-C", str(repo_dir), *args],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=30,
+        )
+    except (OSError, subprocess.TimeoutExpired, UnicodeDecodeError):
+        return None
+
+
+def _is_untracked_and_gitignored(repo_dir: Path, rel_path: str) -> bool:
+    """Return True iff `rel_path` has zero tracked files and is gitignored."""
+    inside = _run_git(repo_dir, "rev-parse", "--is-inside-work-tree")
+    if inside is None or inside.returncode != 0 or inside.stdout.strip() != "true":
+        return False
+
+    tracked = _run_git(repo_dir, "ls-files", "--", rel_path)
+    if tracked is None or tracked.returncode != 0 or tracked.stdout.strip():
+        return False
+
+    ignored = _run_git(repo_dir, "check-ignore", "-q", "--", rel_path)
+    if ignored is not None and ignored.returncode == 0:
+        return True
+
+    target = repo_dir / rel_path
+    if target.is_dir():
+        ignored_dir = _run_git(
+            repo_dir, "check-ignore", "-q", "--", rel_path.rstrip("/") + "/"
+        )
+        if ignored_dir is not None and ignored_dir.returncode == 0:
+            return True
+        unignored_children = _run_git(
+            repo_dir, "ls-files", "--others", "--exclude-standard", "--", rel_path
+        )
+        ignored_children = _run_git(
+            repo_dir,
+            "ls-files",
+            "--others",
+            "--ignored",
+            "--exclude-standard",
+            "--",
+            rel_path,
+        )
+        if (
+            unignored_children is not None
+            and unignored_children.returncode == 0
+            and not unignored_children.stdout.strip()
+            and ignored_children is not None
+            and ignored_children.returncode == 0
+            and bool(ignored_children.stdout.strip())
+        ):
+            return True
+
+    return False
+
+
+def _remove_path(path: Path) -> None:
+    if path.is_symlink() or path.is_file():
+        with contextlib.suppress(OSError):
+            path.unlink(missing_ok=True)
+    elif path.is_dir():
+        shutil.rmtree(path, ignore_errors=True)
+
+
+def _normalize_safe_rel_subdir(raw: str) -> str | None:
+    if not raw or "\x00" in raw or "\\" in raw:
+        return None
+    if PurePosixPath(raw).is_absolute():
+        return None
+    if ".." in raw.split("/"):
+        return None
+    norm = posixpath.normpath(raw)
+    if norm == "." or norm == "":
+        return "."
+    if norm == ".." or norm.startswith(("../", "/")):
+        return None
+    return norm
+
+
+def _join_subpath(sub: str, leaf: str) -> str:
+    return leaf if sub == "." else f"{sub}/{leaf}"
+
+
+def _is_executable_file(path: Path) -> bool:
+    return path.is_file() and os.access(path, os.X_OK)
+
+
+def _reject_nonstandard_json_constant(token: str) -> Any:
+    raise ValueError(f"non-standard JSON constant: {token}")
+
+
+def _parse_strict_json_decimal(token: str) -> Decimal:
+    try:
+        value = Decimal(token)
+    except (InvalidOperation, Overflow) as exc:
+        raise ValueError(f"invalid JSON decimal number: {token}") from exc
+    if not value.is_finite():
+        raise ValueError(f"non-finite JSON number: {token}")
+    return value
+
+
+def _parse_strict_json_object(raw: bytes) -> dict[str, Any] | None:
+    try:
+        parsed = json.loads(
+            raw.decode("utf-8"),
+            parse_float=_parse_strict_json_decimal,
+            parse_constant=_reject_nonstandard_json_constant,
+        )
+    except (UnicodeDecodeError, ValueError):
+        return None
+    return parsed if isinstance(parsed, dict) else None
+
+
+def _json_strict_equal(a: Any, b: Any) -> bool:
+    if type(a) is not type(b):
+        return False
+    if isinstance(a, dict):
+        if set(a.keys()) != set(b.keys()):
+            return False
+        return all(_json_strict_equal(a[k], b[k]) for k in a)
+    if isinstance(a, list):
+        if len(a) != len(b):
+            return False
+        return all(_json_strict_equal(x, y) for x, y in zip(a, b, strict=True))
+    return bool(a == b)
+
+
+# ---------------------------------------------------------------------------
+# Cloning, Marker Locking, and Post-Clone Scrubbing
+# ---------------------------------------------------------------------------
+
+
+def _release_marker_locks(held: dict[Path, tuple[int, tuple[int, int]]]) -> None:
+    for fd, _ in held.values():
+        with contextlib.suppress(OSError):
+            fcntl.flock(fd, fcntl.LOCK_UN)
+        with contextlib.suppress(OSError):
+            os.close(fd)
+    held.clear()
+
+
+def _has_symlink_component(root: Path, path: Path) -> bool:
+    """Return True if `path` is outside `root` or any component below `root` is a symlink."""
+    try:
+        rel = path.relative_to(root)
+    except ValueError:
+        return True
+    cur = root
+    for part in rel.parts:
+        cur = cur / part
+        try:
+            st = cur.lstat()
+        except OSError:
+            return True
+        if stat.S_ISLNK(st.st_mode):
+            return True
+    return False
+
+
+def _iter_safe_marker_matches(
+    root: Path,
+    patterns: Sequence[str],
+    *,
+    suppress_errors: bool = False,
+) -> list[Path]:
+    """Expand relative marker glob patterns under `root` without following directory or leaf symlinks."""
+    if root.is_symlink() or not root.is_dir():
+        return []
+
+    seen: set[Path] = set()
+    matches: list[Path] = []
+    for pattern in patterns:
+        parts = [p for p in PurePosixPath(pattern).parts if p not in ("", ".")]
+        if not parts:
+            continue
+
+        current_dirs: list[Path] = [root]
+        for dir_pat in parts[:-1]:
+            next_dirs: list[Path] = []
+            for cur in current_dirs:
+                try:
+                    with os.scandir(cur) as it:
+                        entries = sorted(it, key=lambda e: e.name)
+                except FileNotFoundError:
+                    continue
+                except OSError:
+                    if suppress_errors:
+                        continue
+                    raise
+                for entry in entries:
+                    if not fnmatch.fnmatchcase(entry.name, dir_pat):
+                        continue
+                    try:
+                        est = entry.stat(follow_symlinks=False)
+                    except FileNotFoundError:
+                        continue
+                    except OSError:
+                        if suppress_errors:
+                            continue
+                        raise
+                    if stat.S_ISDIR(est.st_mode):
+                        next_dirs.append(Path(entry.path))
+            current_dirs = next_dirs
+            if not current_dirs:
+                break
+
+        leaf_pat = parts[-1]
+        for cur in current_dirs:
+            try:
+                with os.scandir(cur) as it:
+                    entries = sorted(it, key=lambda e: e.name)
+            except FileNotFoundError:
+                continue
+            except OSError:
+                if suppress_errors:
+                    continue
+                raise
+            for entry in entries:
+                if not fnmatch.fnmatchcase(entry.name, leaf_pat):
+                    continue
+                try:
+                    est = entry.stat(follow_symlinks=False)
+                except FileNotFoundError:
+                    continue
+                except OSError:
+                    if suppress_errors:
+                        continue
+                    raise
+                if stat.S_ISLNK(est.st_mode) or not stat.S_ISREG(est.st_mode):
+                    continue
+                match_path = Path(entry.path)
+                if match_path not in seen:
+                    seen.add(match_path)
+                    matches.append(match_path)
+
+    return matches
+
+
+def _acquire_marker_locks_once(
+    src: Path,
+) -> tuple[Literal["ok", "busy", "error"], dict[Path, tuple[int, tuple[int, int]]]]:
+    held: dict[Path, tuple[int, tuple[int, int]]] = {}
+    patterns = ACTIVE_LOCK_MARKERS.get(src.name, ())
+    if not patterns or src.is_symlink() or not src.is_dir():
+        return "ok", held
+
+    nofollow = int(getattr(os, "O_NOFOLLOW", 0))
+    try:
+        candidates = _iter_safe_marker_matches(src, patterns, suppress_errors=False)
+    except OSError:
+        return "error", held
+
+    for match in candidates:
+        if _has_symlink_component(src, match):
+            continue
+        try:
+            st = match.lstat()
+        except FileNotFoundError:
+            continue
+        except OSError:
+            _release_marker_locks(held)
+            return "error", held
+
+        if stat.S_ISLNK(st.st_mode) or not stat.S_ISREG(st.st_mode):
+            continue
+
+        if match.name.endswith(".db-wal"):
+            _release_marker_locks(held)
+            return "busy", held
+
+        try:
+            fd = os.open(match, os.O_RDONLY | nofollow)
+        except OSError:
+            _release_marker_locks(held)
+            return "error", held
+
+        try:
+            fst = os.fstat(fd)
+            if not stat.S_ISREG(fst.st_mode):
+                os.close(fd)
+                continue
+            fcntl.flock(fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        except BlockingIOError:
+            with contextlib.suppress(OSError):
+                os.close(fd)
+            _release_marker_locks(held)
+            return "busy", held
+        except OSError as exc:
+            with contextlib.suppress(OSError):
+                os.close(fd)
+            _release_marker_locks(held)
+            if exc.errno in (errno.EAGAIN, errno.EWOULDBLOCK):
+                return "busy", held
+            return "error", held
+
+        held[match] = (fd, (fst.st_dev, fst.st_ino))
+
+    return "ok", held
+
+
+def _markers_changed_during_copy(
+    src: Path, held: Mapping[Path, tuple[int, tuple[int, int]]]
+) -> bool:
+    patterns = ACTIVE_LOCK_MARKERS.get(src.name, ())
+    if not patterns or src.is_symlink() or not src.is_dir():
+        return False
+    try:
+        for match in _iter_safe_marker_matches(src, patterns, suppress_errors=False):
+            if _has_symlink_component(src, match):
+                continue
+            try:
+                st = match.lstat()
+            except FileNotFoundError:
+                continue
+            if stat.S_ISLNK(st.st_mode) or not stat.S_ISREG(st.st_mode):
+                continue
+            if match.name.endswith(".db-wal"):
+                return True
+            entry = held.get(match)
+            if entry is None:
+                return True
+            if (st.st_dev, st.st_ino) != entry[1]:
+                return True
+    except OSError:
+        return True
+    return False
+
+
+def _logical_size_within_limit(src: Path, limit_bytes: int) -> bool:
+    try:
+        st = src.lstat()
+    except OSError:
+        return False
+    if not stat.S_ISDIR(st.st_mode):
+        return st.st_size <= limit_bytes
+
+    total = 0
+    stack: list[Path] = [src]
+    while stack:
+        cur = stack.pop()
+        try:
+            with os.scandir(cur) as it:
+                for entry in it:
+                    est = entry.stat(follow_symlinks=False)
+                    if stat.S_ISDIR(est.st_mode):
+                        stack.append(Path(entry.path))
+                    else:
+                        total += est.st_size
+                        if total > limit_bytes:
+                            return False
+        except OSError:
+            return False
+    return True
+
+
+def _log_clone_skip(src: Path, dst: Path, result: CloneResult) -> CloneResult:
+    if result.status in ("skipped_locked", "skipped_unsupported_fs"):
+        print(
+            f"_worktree_storage: {result.status} {src} -> {dst}: {result.detail}",
+            file=sys.stderr,
+        )
+    return result
+
+
+def probe_active_writer_lock(src: Path) -> bool:
+    """Return True if an active writer lock or lock probe error is present on `src`."""
+    state, held = _acquire_marker_locks_once(src)
+    _release_marker_locks(held)
+    return state != "ok"
+
+
+def scrub_ephemeral_locks(dst: Path, marker_key: str) -> list[str]:
+    """Remove cloned lock marker files and FIFOs/sockets within SCRUB_MAX_DEPTH."""
+    if dst.is_symlink() or not dst.is_dir():
+        return []
+
+    removed: set[str] = set()
+    patterns = ACTIVE_LOCK_MARKERS.get(marker_key, ())
+    for match in _iter_safe_marker_matches(dst, patterns, suppress_errors=True):
+        if _has_symlink_component(dst, match):
+            continue
+        try:
+            st = match.lstat()
+        except OSError:
+            continue
+        if stat.S_ISREG(st.st_mode):
+            with contextlib.suppress(OSError):
+                match.unlink(missing_ok=True)
+                removed.add(match.relative_to(dst).as_posix())
+
+    stack: list[tuple[Path, int]] = [(dst, 1)]
+    while stack:
+        cur, depth = stack.pop()
+        try:
+            with os.scandir(cur) as it:
+                for entry in it:
+                    try:
+                        est = entry.stat(follow_symlinks=False)
+                    except OSError:
+                        continue
+                    entry_path = Path(entry.path)
+                    if stat.S_ISFIFO(est.st_mode) or stat.S_ISSOCK(est.st_mode):
+                        with contextlib.suppress(OSError):
+                            entry_path.unlink(missing_ok=True)
+                            removed.add(entry_path.relative_to(dst).as_posix())
+                    elif stat.S_ISDIR(est.st_mode) and depth < SCRUB_MAX_DEPTH:
+                        stack.append((entry_path, depth + 1))
+        except OSError:
+            continue
+
+    return sorted(removed)
+
+
+def clone_apfs_tree_safe(
+    src: Path,
+    dst: Path,
+    *,
+    max_fallback_bytes: int = DEFAULT_MAX_FALLBACK_BYTES,
+    lock_wait_polls: int = LOCK_WAIT_POLLS,
+    lock_poll_interval: float = LOCK_POLL_INTERVAL_SEC,
+) -> CloneResult:
+    """Safely CoW-clone `src` to `dst` under shared marker locks with bounded fallback."""
+    if not src.exists() and not src.is_symlink():
+        return CloneResult("skipped_missing", "none", "source_missing")
+    if dst.exists() or dst.is_symlink():
+        return CloneResult("skipped_exists", "none", "destination_exists")
+
+    dst.parent.mkdir(parents=True, exist_ok=True)
+
+    held: dict[Path, tuple[int, tuple[int, int]]] = {}
+    for attempt in range(max(0, lock_wait_polls) + 1):
+        state, held = _acquire_marker_locks_once(src)
+        if state == "ok":
+            break
+        if state == "error":
+            return _log_clone_skip(
+                src, dst, CloneResult("skipped_locked", "none", "lock_probe_error")
+            )
+        if attempt < lock_wait_polls:
+            time.sleep(lock_poll_interval)
+    else:
+        return _log_clone_skip(
+            src, dst, CloneResult("skipped_locked", "none", "active_writer")
+        )
+
+    copied_by_cp = False
+    cp_method: CloneMethod = "cp_clone" if sys.platform == "darwin" else "reflink"
+    fallback_method: CloneMethod = "none"
+    detail = ""
+
+    try:
+        try:
+            same_dev = os.lstat(src).st_dev == os.stat(dst.parent).st_dev
+        except OSError as exc:
+            same_dev = False
+            detail = str(exc)
+
+        if not same_dev:
+            detail = detail or "cross_device"
+        else:
+            cp_cmd = (
+                ["cp", "-c", "-a", str(src), str(dst)]
+                if sys.platform == "darwin"
+                else ["cp", "--reflink=always", "-a", str(src), str(dst)]
+            )
+            try:
+                proc = subprocess.run(
+                    cp_cmd, capture_output=True, text=True, check=False
+                )
+                if proc.returncode == 0 and (dst.exists() or dst.is_symlink()):
+                    copied_by_cp = True
+                else:
+                    detail = proc.stderr.strip() or f"cp_exit_{proc.returncode}"
+            except OSError as exc:
+                detail = str(exc)
+
+        if not copied_by_cp:
+            _remove_path(dst)
+            if max_fallback_bytes > 0 and _logical_size_within_limit(
+                src, max_fallback_bytes
+            ):
+                try:
+                    if src.is_dir() and not src.is_symlink():
+                        shutil.copytree(
+                            src, dst, symlinks=True, ignore_dangling_symlinks=True
+                        )
+                        fallback_method = "copytree"
+                    else:
+                        shutil.copy2(src, dst, follow_symlinks=False)
+                        fallback_method = "copy2"
+                except (OSError, shutil.Error) as exc:
+                    _remove_path(dst)
+                    detail = str(exc)
+            if fallback_method == "none":
+                _remove_path(dst)
+                return _log_clone_skip(
+                    src,
+                    dst,
+                    CloneResult(
+                        "skipped_unsupported_fs",
+                        "none",
+                        detail or "fallback_refused",
+                    ),
+                )
+
+        if _markers_changed_during_copy(src, held):
+            _remove_path(dst)
+            return _log_clone_skip(
+                src,
+                dst,
+                CloneResult("skipped_locked", "none", "writer_started_during_clone"),
+            )
+    finally:
+        _release_marker_locks(held)
+
+    scrub_ephemeral_locks(dst, src.name)
+    if copied_by_cp:
+        return CloneResult("cloned", cp_method, "")
+    return CloneResult("copied_fallback", fallback_method, detail)
+
+
+# ---------------------------------------------------------------------------
+# Housekeeping: Spotlight Suppression & Disk Budget Guard
+# ---------------------------------------------------------------------------
+
+
+def ensure_worktrees_spotlight_noindex(worktrees_dir: Path) -> bool:
+    """Atomically create `.metadata_never_index` under `worktrees_dir`."""
+    worktrees_dir.mkdir(parents=True, exist_ok=True)
+    marker = worktrees_dir / ".metadata_never_index"
+    try:
+        fd = os.open(marker, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
+    except FileExistsError:
+        return False
+    os.close(fd)
+    return True
+
+
+def _parse_gb_threshold(raw: str | None, default: float) -> float:
+    if raw is None:
+        return default
+    text = raw.strip()
+    if not text:
+        return default
+    try:
+        value = float(text)
+    except ValueError:
+        return default
+    if not math.isfinite(value) or value < 0.0:
+        return default
+    return value
+
+
+def _list_reclaimable_cache_paths(root: Path, limit: int = 10) -> list[str]:
+    wt_dir = root / ".worktrees"
+    if wt_dir.is_symlink() or not wt_dir.is_dir():
+        return []
+    found: list[str] = []
+    try:
+        entries = sorted(wt_dir.iterdir(), key=lambda p: p.name)
+    except OSError:
+        return []
+    for entry in entries:
+        if entry.is_symlink() or not entry.is_dir():
+            continue
+        for cache_name in RECLAIMABLE_CACHE_DIRS:
+            candidate = entry / cache_name
+            if candidate.exists() or candidate.is_symlink():
+                found.append(str(candidate))
+                if len(found) >= limit:
+                    return found
+    return found
+
+
+def check_disk_budget(
+    path: Path,
+    *,
+    env: Mapping[str, str] | None = None,
+    disk_usage: Callable[[Path], _DiskUsageLike] = shutil.disk_usage,
+) -> DiskBudget:
+    """Measure free space on the volume containing `path` against WARN/BLOCK floors."""
+    source_env: Mapping[str, str] = os.environ if env is None else env
+    warn_gb = _parse_gb_threshold(
+        source_env.get("D3NEXUS_DISK_WARN_GB"), DISK_WARN_GB_DEFAULT
+    )
+    min_gb = _parse_gb_threshold(
+        source_env.get("D3NEXUS_DISK_MIN_GB"), DISK_MIN_GB_DEFAULT
+    )
+
+    probe = Path(os.path.abspath(str(path)))
+    while not probe.exists():
+        parent = probe.parent
+        if parent == probe:
+            break
+        probe = parent
+
+    free_bytes = int(disk_usage(probe).free)
+    free_gb = free_bytes / float(1024**3)
+
+    if min_gb > 0.0 and free_gb < min_gb:
+        msg = (
+            f"BLOCK: {free_gb:.1f} GiB free (< {min_gb:g} GiB). "
+            "Refusing to create worktrees or start worker waves. "
+            "Run: d3nexus worktree-gc --all-repos --apply --prune-caches && d3nexus clean-cache"
+        )
+        return DiskBudget("BLOCK", free_bytes, free_gb, warn_gb, min_gb, msg)
+
+    if warn_gb > 0.0 and free_gb < warn_gb:
+        msg = (
+            f"WARN: {free_gb:.1f} GiB free (< {warn_gb:g} GiB). "
+            "Reclaim space with: d3nexus worktree-gc --all-repos --prune-caches"
+        )
+        caches = _list_reclaimable_cache_paths(path, limit=10)
+        if caches:
+            msg += "; reclaimable caches: " + ", ".join(caches)
+        return DiskBudget("WARN", free_bytes, free_gb, warn_gb, min_gb, msg)
+
+    return DiskBudget("OK", free_bytes, free_gb, warn_gb, min_gb, "")
+
+
+# ---------------------------------------------------------------------------
+# Subproject Discovery and `uv` Command Parsing
+# ---------------------------------------------------------------------------
+
+
+def _parse_uv_raw(argv: Sequence[str]) -> tuple[str | None, str | None, bool]:
+    """Return `(subcommand, raw_target, missing_target_value)` for a `uv` command argv."""
+    if not argv or Path(argv[0]).name != "uv":
+        return None, None, False
+
+    subcommand: str | None = None
+    directory_val: str | None = None
+    project_val: str | None = None
+    missing_target = False
+
+    idx = 1
+    total = len(argv)
+    while idx < total:
+        tok = argv[idx]
+        if tok == "--":
+            break
+        if tok.startswith("--") and "=" in tok:
+            opt, val = tok.split("=", 1)
+            if opt == "--directory":
+                directory_val = val
+            elif opt == "--project":
+                project_val = val
+            idx += 1
+            continue
+        if tok in UV_VALUE_OPTIONS:
+            if idx + 1 < total:
+                val = argv[idx + 1]
+                if tok == "--directory":
+                    directory_val = val
+                elif tok == "--project":
+                    project_val = val
+                idx += 2
+            else:
+                if tok in ("--directory", "--project"):
+                    missing_target = True
+                idx += 1
+            continue
+        if tok.startswith("-") and tok != "-":
+            idx += 1
+            continue
+        if subcommand is None:
+            subcommand = tok
+            idx += 1
+            continue
+        break
+
+    chosen = project_val if project_val is not None else directory_val
+    return subcommand, chosen, missing_target
+
+
+def _resolve_abs_to_worktree_subdir(raw: str, worktree_root: Path) -> str | None:
+    if not raw or "\x00" in raw or "\\" in raw:
+        return None
+    if not PurePosixPath(raw).is_absolute():
+        return None
+    try:
+        wt_res = worktree_root.resolve()
+        target_res = Path(raw).resolve()
+    except OSError:
+        return None
+    if not target_res.is_relative_to(wt_res):
+        return None
+    rel = target_res.relative_to(wt_res).as_posix()
+    return "." if rel in ("", ".") else rel
+
+
+def resolve_uv_command_project(
+    argv: Sequence[str],
+    worktree_root: Path | None = None,
+    *,
+    cwd: str = ".",
+    shell_context: bool = False,
+) -> str | None:
+    """Resolve a `uv` command's `--project`/`--directory` target relative to `worktree_root`, or None if unknown/unsafe."""
+    if not argv or Path(argv[0]).name != "uv":
+        return None
+
+    _, chosen, missing_target = _parse_uv_raw(argv)
+    if missing_target:
+        return None
+    if chosen is None:
+        return _normalize_safe_rel_subdir(cwd)
+
+    if not chosen or "\x00" in chosen or "\\" in chosen:
+        return None
+    if shell_context and any(ch in _CD_UNSAFE_CHARS for ch in chosen):
+        return None
+
+    if PurePosixPath(chosen).is_absolute():
+        if worktree_root is not None:
+            return _resolve_abs_to_worktree_subdir(chosen, worktree_root)
+        return chosen
+
+    norm = _normalize_safe_rel_subdir(chosen)
+    if norm is None:
+        return None
+    joined = posixpath.normpath(posixpath.join(cwd, norm))
+    if joined == ".." or joined.startswith("../"):
+        return None
+    return joined
+
+
+def parse_uv_command(argv: Sequence[str]) -> UvCommand:
+    """Parse a `uv` command argv into its subcommand and normalized project subdir."""
+    subcommand, chosen, _ = _parse_uv_raw(argv)
+    norm = _normalize_safe_rel_subdir(chosen) if chosen is not None else "."
+    return UvCommand(subcommand=subcommand, project_subdir=norm or ".")
+
+
+def _load_json_dict(path: Path) -> dict[str, Any] | None:
+    try:
+        raw = path.read_text(encoding="utf-8")
+        data = json.loads(raw)
+    except (OSError, UnicodeDecodeError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def _iter_manifest_commands(obj: Any) -> Iterator[list[str]]:
+    if isinstance(obj, list):
+        if obj and all(isinstance(x, str) for x in obj):
+            yield list(obj)
+            return
+        for item in obj:
+            yield from _iter_manifest_commands(item)
+    elif isinstance(obj, dict):
+        cmd = obj.get("command")
+        if isinstance(cmd, list) and cmd and all(isinstance(x, str) for x in cmd):
+            yield list(cmd)
+        else:
+            for val in obj.values():
+                yield from _iter_manifest_commands(val)
+
+
+def _node_subdirs_from_command(argv: Sequence[str]) -> list[str]:
+    if not argv:
+        return []
+    tool = Path(argv[0]).name
+    flags: tuple[str, ...]
+    if tool == "npm":
+        flags = ("--prefix",)
+    elif tool == "pnpm":
+        flags = ("--dir", "-C")
+    elif tool == "yarn":
+        flags = ("--cwd",)
+    else:
+        return []
+
+    found: list[str] = []
+    idx = 1
+    total = len(argv)
+    while idx < total:
+        tok = argv[idx]
+        if tok == "--":
+            break
+        matched = False
+        for flag in flags:
+            if tok == flag and idx + 1 < total:
+                found.append(argv[idx + 1])
+                idx += 2
+                matched = True
+                break
+            if flag.startswith("--") and tok.startswith(flag + "="):
+                found.append(tok.split("=", 1)[1])
+                idx += 1
+                matched = True
+                break
+        if not matched:
+            idx += 1
+    return found
+
+
+def _order_subprojects(
+    candidates: set[str], root: Path, manifest: str
+) -> tuple[str, ...]:
+    valid: set[str] = set()
+    for raw in candidates:
+        norm = _normalize_safe_rel_subdir(raw)
+        if norm is None:
+            continue
+        if (root / norm / manifest).is_file():
+            valid.add(norm)
+    ordered: list[str] = []
+    if "." in valid:
+        ordered.append(".")
+        valid.remove(".")
+    ordered.extend(sorted(valid))
+    return tuple(ordered)
+
+
+def discover_subprojects(root: Path) -> Subprojects:
+    """Discover valid Python and Node subprojects from manifests and pool_mounts."""
+    py_candidates: set[str] = set()
+    node_candidates: set[str] = set()
+
+    if (root / "pyproject.toml").is_file():
+        py_candidates.add(".")
+    if (root / "package.json").is_file():
+        node_candidates.add(".")
+
+    qdir = root / ".agents" / "quality"
+
+    py_manifest = _load_json_dict(qdir / "python-quality.json")
+    if py_manifest is not None:
+        for key in ("bootstrap", "capabilities"):
+            for cmd in _iter_manifest_commands(py_manifest.get(key)):
+                if cmd and Path(cmd[0]).name == "uv":
+                    proj = resolve_uv_command_project(cmd, root)
+                    if proj is not None:
+                        py_candidates.add(proj)
+
+    web_manifest = _load_json_dict(qdir / "web-quality.json")
+    if web_manifest is not None:
+        for key in ("bootstrap", "capabilities"):
+            for cmd in _iter_manifest_commands(web_manifest.get(key)):
+                node_candidates.update(_node_subdirs_from_command(cmd))
+
+    check_manifest = _load_json_dict(qdir / "check_quality.json")
+    if check_manifest is not None and isinstance(
+        check_manifest.get("pool_mounts"), list
+    ):
+        for entry in check_manifest["pool_mounts"]:
+            raw_path = entry.get("path") if isinstance(entry, dict) else None
+            if not isinstance(raw_path, str) or any(ch in raw_path for ch in "*?["):
+                continue
+            norm = _normalize_safe_rel_subdir(raw_path)
+            if norm is None:
+                continue
+            parts = PurePosixPath(norm).parts
+            if not parts:
+                continue
+            parent = posixpath.dirname(norm) or "."
+            if parts[-1] == ".venv":
+                py_candidates.add(parent)
+            elif parts[-1] == "node_modules":
+                node_candidates.add(parent)
+
+    return Subprojects(
+        python=_order_subprojects(py_candidates, root, "pyproject.toml"),
+        node=_order_subprojects(node_candidates, root, "package.json"),
+    )
+
+
+def default_python_project(root: Path) -> str | None:
+    """Return '.' if root pyproject.toml exists, else sole discovered Python subproject."""
+    if (root / "pyproject.toml").is_file():
+        return "."
+    py_subs = discover_subprojects(root).python
+    if len(py_subs) == 1:
+        return py_subs[0]
+    return None
+
+
+# ---------------------------------------------------------------------------
+# Fingerprinting, `.venv` Seeding & Relinking, and Cache Seeding
+# ---------------------------------------------------------------------------
+
+
+def dependency_fingerprint(project_dir: Path) -> str | None:
+    """Compute a deterministic SHA-256 over uv.lock and installation pyproject sections."""
+    uv_lock = project_dir / "uv.lock"
+    pyproject = project_dir / "pyproject.toml"
+    if not uv_lock.is_file() or not pyproject.is_file():
+        return None
+    try:
+        lock_bytes = uv_lock.read_bytes()
+        toml_data = tomllib.loads(pyproject.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError):
+        return None
+
+    raw_project = toml_data.get("project")
+    project_section: dict[str, Any] | None = (
+        {k: v for k, v in raw_project.items() if k not in DESCRIPTIVE_PROJECT_KEYS}
+        if isinstance(raw_project, dict)
+        else None
+    )
+    raw_tool = toml_data.get("tool")
+    tool_uv = raw_tool.get("uv", None) if isinstance(raw_tool, dict) else None
+
+    payload = {
+        "build-system": toml_data.get("build-system", None),
+        "project": project_section,
+        "dependency-groups": toml_data.get("dependency-groups", None),
+        "tool.uv": tool_uv,
+    }
+    meta = json.dumps(
+        payload, sort_keys=True, separators=(",", ":"), default=str
+    ).encode("utf-8")
+    return hashlib.sha256(lock_bytes + b"\0" + meta).hexdigest()
+
+
+def _parent_inside_venv(target: Path, venv_resolved: Path) -> bool:
+    try:
+        return target.parent.resolve().is_relative_to(venv_resolved)
+    except OSError:
+        return False
+
+
+def _atomic_replace_venv_file(target: Path, content: bytes) -> bool:
+    try:
+        mode = stat.S_IMODE(os.stat(target).st_mode)
+    except OSError:
+        return False
+
+    tmp_fd, tmp_name = tempfile.mkstemp(prefix=".relink.", dir=str(target.parent))
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(tmp_fd, "wb") as handle:
+            handle.write(content)
+        os.chmod(tmp_path, mode)
+        os.replace(tmp_path, target)
+    except OSError:
+        with contextlib.suppress(OSError):
+            tmp_path.unlink()
+        return False
+    return True
+
+
+def relink_venv_paths(venv: Path, old_root: Path, new_root: Path) -> list[str]:
+    """Relink editable pointers, direct URLs, and launcher headers inside a cloned venv."""
+    venv_resolved = venv.resolve()
+    old_forms = sorted({str(old_root), str(old_root.resolve())}, key=len, reverse=True)
+    old_forms = [f for f in old_forms if f]
+    if not old_forms:
+        return []
+
+    new_str = str(new_root.resolve())
+    alternation = "|".join(re.escape(form) for form in old_forms)
+    pattern = re.compile(
+        rf"(?<![A-Za-z0-9_./-])({alternation})(?=/|$|[\"\'\s:;,)\]])",
+        re.MULTILINE,
+    )
+
+    modified: set[str] = set()
+
+    # 1. site-packages/*.pth and __editable__*finder.py (whole text)
+    text_targets: list[Path] = []
+    for glob_pat in (
+        "lib/python*/site-packages/*.pth",
+        "lib/python*/site-packages/__editable__*finder.py",
+    ):
+        text_targets.extend(sorted(venv.glob(glob_pat)))
+
+    for target in text_targets:
+        if not _parent_inside_venv(target, venv_resolved):
+            continue
+        if not target.is_file():
+            continue
+        try:
+            text = target.read_bytes().decode("utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        rewritten = pattern.sub(lambda _m: new_str, text)
+        if rewritten != text:
+            if _atomic_replace_venv_file(target, rewritten.encode("utf-8")):
+                modified.add(target.relative_to(venv).as_posix())
+
+    # 2. *.dist-info/direct_url.json (JSON url field)
+    for target in sorted(
+        venv.glob("lib/python*/site-packages/*.dist-info/direct_url.json")
+    ):
+        if not _parent_inside_venv(target, venv_resolved):
+            continue
+        if not target.is_file():
+            continue
+        try:
+            data = json.loads(target.read_bytes().decode("utf-8"))
+        except (OSError, UnicodeDecodeError, ValueError):
+            continue
+        if not isinstance(data, dict):
+            continue
+        url = data.get("url")
+        if not isinstance(url, str):
+            continue
+        new_url: str | None = None
+        for old in old_forms:
+            prefix = f"file://{old}"
+            if url == prefix:
+                new_url = f"file://{new_str}"
+                break
+            if url.startswith(prefix + "/"):
+                new_url = f"file://{new_str}" + url[len(prefix) :]
+                break
+        if new_url is not None and new_url != url:
+            data["url"] = new_url
+            encoded = (json.dumps(data, indent=2) + "\n").encode("utf-8")
+            if _atomic_replace_venv_file(target, encoded):
+                modified.add(target.relative_to(venv).as_posix())
+
+    # 3. bin/* launchers starting with b"#!" (first three lines only)
+    bin_dir = venv / "bin"
+    if bin_dir.is_dir() and _parent_inside_venv(bin_dir / "x", venv_resolved):
+        for entry in sorted(bin_dir.iterdir(), key=lambda p: p.name):
+            if not entry.is_file():
+                continue
+            try:
+                raw = entry.read_bytes()
+            except OSError:
+                continue
+            if not raw.startswith(b"#!"):
+                continue
+            try:
+                text = raw.decode("utf-8")
+            except UnicodeDecodeError:
+                continue
+            lines = text.splitlines(keepends=True)
+            head = "".join(lines[:3])
+            tail = "".join(lines[3:])
+            new_head = pattern.sub(lambda _m: new_str, head)
+            if new_head != head:
+                if _atomic_replace_venv_file(entry, (new_head + tail).encode("utf-8")):
+                    modified.add(entry.relative_to(venv).as_posix())
+
+    return sorted(modified)
+
+
+def seed_python_venv(
+    repo_root: Path,
+    worktree: Path,
+    *,
+    project_subdir: str = ".",
+) -> CloneResult:
+    """CoW-seed a matching `.venv` from `repo_root` to `worktree` and relink pointers."""
+    src_dir = repo_root / project_subdir
+    dst_dir = worktree / project_subdir
+
+    if src_dir.resolve() == dst_dir.resolve():
+        return CloneResult("skipped_exists", "none", "self")
+
+    dst_venv = dst_dir / ".venv"
+    if dst_venv.exists() or dst_venv.is_symlink():
+        return CloneResult("skipped_exists", "none", "destination_exists")
+
+    src_venv = src_dir / ".venv"
+    if src_venv.is_symlink() or not src_venv.is_dir():
+        return CloneResult("skipped_mismatch", "none", "source_not_real_dir")
+
+    src_fp = dependency_fingerprint(src_dir)
+    dst_fp = dependency_fingerprint(dst_dir)
+    if src_fp is None or dst_fp is None or src_fp != dst_fp:
+        return CloneResult("skipped_mismatch", "none", "fingerprint")
+
+    if not _is_executable_file(src_venv / "bin" / "python"):
+        return CloneResult("skipped_missing", "none", "python_not_executable")
+
+    new_python = str(dst_dir.resolve() / ".venv" / "bin" / "python")
+    if (
+        any(ch.isspace() for ch in new_python)
+        or len(("#!" + new_python).encode("utf-8")) > 127
+    ):
+        return CloneResult("skipped_mismatch", "none", "nonrelocatable_path")
+
+    result = clone_apfs_tree_safe(src_venv, dst_venv, max_fallback_bytes=0)
+    if result.status == "cloned":
+        relink_venv_paths(dst_venv, src_dir, dst_dir)
+    return result
+
+
+def _files_equal_bytes(a: Path, b: Path) -> bool:
+    if not a.is_file() or not b.is_file():
+        return False
+    try:
+        return a.read_bytes() == b.read_bytes()
+    except OSError:
+        return False
+
+
+def _node_lockfiles_match(src_sub: Path, dst_sub: Path) -> bool:
+    any_present = False
+    for name in NODE_LOCKFILES:
+        src_lf = src_sub / name
+        dst_lf = dst_sub / name
+        src_exists = src_lf.is_file()
+        dst_exists = dst_lf.is_file()
+        if src_exists != dst_exists:
+            return False
+        if src_exists:
+            if not _files_equal_bytes(src_lf, dst_lf):
+                return False
+            any_present = True
+    return any_present
+
+
+def seed_build_caches(repo_root: Path, worktree: Path) -> dict[str, CloneResult]:
+    """Seed gitignored build and dependency caches from `repo_root` to `worktree`."""
+    candidates: list[str] = ["target", ".gradle", "secureFiles"]
+
+    if _files_equal_bytes(repo_root / "pubspec.lock", worktree / "pubspec.lock"):
+        candidates.append(".dart_tool")
+
+    for sub in discover_subprojects(repo_root).node:
+        if _node_lockfiles_match(repo_root / sub, worktree / sub):
+            candidates.append(_join_subpath(sub, "node_modules"))
+
+    results: dict[str, CloneResult] = {}
+    for rel in candidates:
+        src = repo_root / rel
+        dst = worktree / rel
+        if not src.exists():
+            continue
+        if dst.exists() or dst.is_symlink():
+            continue
+        if not _is_untracked_and_gitignored(repo_root, rel):
+            continue
+        results[rel] = clone_apfs_tree_safe(src, dst)
+    return results
+
+
+# ---------------------------------------------------------------------------
+# Subprocess Python Environment Isolation
+# ---------------------------------------------------------------------------
+
+
+def _prepend_path_entries(existing: str, prepend: Sequence[str]) -> str:
+    prep_unique: list[str] = []
+    prep_set: set[str] = set()
+    for item in prepend:
+        if item and item not in prep_set:
+            prep_set.add(item)
+            prep_unique.append(item)
+    tail = [
+        item for item in existing.split(os.pathsep) if item and item not in prep_set
+    ]
+    return os.pathsep.join([*prep_unique, *tail])
+
+
+def strip_isolation_env(env: Mapping[str, str]) -> dict[str, str]:
+    """Remove previously injected isolation variables and prepended path entries."""
+    out = dict(env)
+
+    rm_pp = {p for p in out.get(_PYISO_PYTHONPATH_KEY, "").split(os.pathsep) if p}
+    if "PYTHONPATH" in out and rm_pp:
+        remaining_pp = [
+            p for p in out["PYTHONPATH"].split(os.pathsep) if p and p not in rm_pp
+        ]
+        if remaining_pp:
+            out["PYTHONPATH"] = os.pathsep.join(remaining_pp)
+        else:
+            out.pop("PYTHONPATH", None)
+
+    rm_path = {p for p in out.get(_PYISO_PATH_KEY, "").split(os.pathsep) if p}
+    if "PATH" in out and rm_path:
+        remaining_path = [
+            p for p in out["PATH"].split(os.pathsep) if p and p not in rm_path
+        ]
+        out["PATH"] = os.pathsep.join(remaining_path)
+
+    prev_venv = out.get(_PYISO_VENV_KEY)
+    if prev_venv:
+        if out.get("UV_PROJECT_ENVIRONMENT") == prev_venv:
+            out.pop("UV_PROJECT_ENVIRONMENT", None)
+        if out.get("VIRTUAL_ENV") == prev_venv:
+            out.pop("VIRTUAL_ENV", None)
+
+    for key in (
+        _EDITABLE_REMAP_KEY,
+        _PYISO_PYTHONPATH_KEY,
+        _PYISO_PATH_KEY,
+        _PYISO_VENV_KEY,
+    ):
+        out.pop(key, None)
+    return out
+
+
+def _inject_python_env(
+    base_env: Mapping[str, str],
+    root: Path,
+    proj: Path,
+    venv_dir: Path,
+    *,
+    shared: bool,
+    worktree_root: Path,
+) -> dict[str, str]:
+    env = strip_isolation_env(base_env)
+    venv_str = str(venv_dir)
+    env["UV_PROJECT_ENVIRONMENT"] = venv_str
+    env["VIRTUAL_ENV"] = venv_str
+
+    src_dir = proj / "src"
+    src_entry = str(src_dir) if src_dir.is_dir() else str(proj)
+
+    path_prepend = [str(venv_dir / "bin")]
+    env["PATH"] = _prepend_path_entries(env.get("PATH", ""), path_prepend)
+
+    if shared:
+        env["UV_NO_SYNC"] = "1"
+        py_prepend = [src_entry, str(SHIM_DIR)]
+        registered = list_registered_worktrees(worktree_root)
+        foreign_paths: list[Path] = []
+        if registered is not None:
+            foreign_paths = sorted(p for p in registered if p != root)
+        else:
+            owner = venv_dir.parent.resolve()
+            if owner != root:
+                foreign_paths = [owner]
+        if foreign_paths:
+            env[_EDITABLE_REMAP_KEY] = os.pathsep.join(
+                f"{p}={root}" for p in foreign_paths
+            )
+    else:
+        env.setdefault("UV_NO_SYNC", "1")
+        py_prepend = [src_entry]
+
+    env["PYTHONPATH"] = _prepend_path_entries(env.get("PYTHONPATH", ""), py_prepend)
+    env[_PYISO_PYTHONPATH_KEY] = os.pathsep.join(py_prepend)
+    env[_PYISO_PATH_KEY] = os.pathsep.join(path_prepend)
+    env[_PYISO_VENV_KEY] = venv_str
+    return env
+
+
+def build_isolated_python_env(
+    worktree_root: Path,
+    base_env: Mapping[str, str] | None = None,
+    *,
+    project_subdir: str | None = None,
+) -> dict[str, str]:
+    """Build a deterministic isolated Python environment without mutating `os.environ`."""
+    env = dict(os.environ if base_env is None else base_env)
+    sub = (
+        project_subdir
+        if project_subdir is not None
+        else default_python_project(worktree_root)
+    )
+    if sub is None:
+        return env
+
+    root = worktree_root.resolve()
+    proj = (root / sub).resolve()
+    venv = worktree_root / sub / ".venv"
+
+    # (a) Symlinked .venv
+    if venv.is_symlink():
+        target = venv.resolve()
+        if not _is_executable_file(target / "bin" / "python"):
+            return env
+        return _inject_python_env(
+            env, root, proj, target, shared=True, worktree_root=worktree_root
+        )
+
+    # (b) Real directory .venv
+    if venv.is_dir():
+        if not _is_executable_file(venv / "bin" / "python"):
+            return env
+        return _inject_python_env(
+            env, root, proj, venv.resolve(), shared=False, worktree_root=worktree_root
+        )
+
+    # (c) Absent .venv in a linked git worktree
+    if not venv.exists():
+        common = _run_git(
+            worktree_root, "rev-parse", "--path-format=absolute", "--git-common-dir"
+        )
+        if common is None or common.returncode != 0 or not common.stdout.strip():
+            return env
+        main_root = Path(common.stdout.strip()).resolve().parent.resolve()
+        if main_root == root:
+            return env
+        main_proj = (main_root / sub).resolve()
+        main_venv = main_proj / ".venv"
+        if not _is_executable_file(main_venv / "bin" / "python"):
+            return env
+        wt_fp = dependency_fingerprint(proj)
+        main_fp = dependency_fingerprint(main_proj)
+        if wt_fp is None or main_fp is None or wt_fp != main_fp:
+            return env
+        return _inject_python_env(
+            env,
+            root,
+            proj,
+            main_venv.resolve(),
+            shared=True,
+            worktree_root=worktree_root,
+        )
+
+    return env
+
+
+def _split_shell_punct_token(tok: str) -> list[str]:
+    out: list[str] = []
+    idx = 0
+    total = len(tok)
+    while idx < total:
+        matched = False
+        for op in _MULTI_CHAR_SHELL_OPS:
+            if tok.startswith(op, idx):
+                out.append(op)
+                idx += len(op)
+                matched = True
+                break
+        if not matched:
+            out.append(tok[idx])
+            idx += 1
+    return out
+
+
+def _tokenize_shell_items(command: str) -> list[tuple[str, bool]] | None:
+    try:
+        lex = shlex.shlex(command, posix=True, punctuation_chars="();<>|&`")
+        lex.whitespace_split = True
+        raw_tokens = list(lex)
+    except ValueError:
+        return None
+
+    items: list[tuple[str, bool]] = []
+    for tok in raw_tokens:
+        if tok and set(tok) <= _SHELL_PUNCT_CHARS:
+            for op in _split_shell_punct_token(tok):
+                if op in _CASE_SHELL_OPS:
+                    return None
+                items.append((op, True))
+        else:
+            items.append((tok, False))
+    return items
+
+
+def _split_top_level(
+    items: Sequence[tuple[str, bool]],
+    separators: frozenset[str],
+) -> list[tuple[list[tuple[str, bool]], str | None]] | None:
+    chunks: list[tuple[list[tuple[str, bool]], str | None]] = []
+    current: list[tuple[str, bool]] = []
+    paren_depth = 0
+    in_backtick = False
+
+    for tok, is_op in items:
+        if is_op:
+            if tok == "`":
+                in_backtick = not in_backtick
+                current.append((tok, True))
+                continue
+            if not in_backtick:
+                if tok == "(":
+                    paren_depth += 1
+                    current.append((tok, True))
+                    continue
+                if tok == ")":
+                    if paren_depth == 0:
+                        return None
+                    paren_depth -= 1
+                    current.append((tok, True))
+                    continue
+                if paren_depth == 0 and tok in separators:
+                    chunks.append((current, tok))
+                    current = []
+                    continue
+        current.append((tok, is_op))
+
+    if paren_depth != 0 or in_backtick:
+        return None
+    if current:
+        chunks.append((current, None))
+    return chunks
+
+
+def _eval_shell_stage(
+    stage: Sequence[tuple[str, bool]],
+    cwd: str,
+    cwd_unknown: bool,
+    *,
+    in_subshell: bool,
+    worktree_root: Path | None,
+    projects: list[str],
+    seen_projects: set[str],
+) -> tuple[str, bool] | None:
+    seg: list[str] = []
+    idx = 0
+    total = len(stage)
+    while idx < total:
+        tok, is_op = stage[idx]
+        if is_op:
+            if tok in _REDIR_SHELL_OPS:
+                idx += 1
+                if idx < total and not stage[idx][1]:
+                    idx += 1
+                continue
+            if tok == "(":
+                depth = 1
+                in_bt = False
+                end = idx + 1
+                while end < total and depth > 0:
+                    t_i, op_i = stage[end]
+                    if op_i:
+                        if t_i == "`":
+                            in_bt = not in_bt
+                        elif not in_bt:
+                            if t_i == "(":
+                                depth += 1
+                            elif t_i == ")":
+                                depth -= 1
+                    end += 1
+                if depth != 0 or in_bt:
+                    return None
+                inner = stage[idx + 1 : end - 1]
+                inner_res = _eval_shell_list(
+                    inner,
+                    cwd,
+                    cwd_unknown,
+                    in_subshell=True,
+                    worktree_root=worktree_root,
+                    projects=projects,
+                    seen_projects=seen_projects,
+                )
+                if inner_res is None:
+                    return None
+                if seg and seg[-1] == "$":
+                    seg.append("$()")
+                idx = end
+                continue
+            if tok == "`":
+                end = idx + 1
+                while end < total and not (stage[end][1] and stage[end][0] == "`"):
+                    end += 1
+                if end >= total:
+                    return None
+                inner = stage[idx + 1 : end]
+                inner_res = _eval_shell_list(
+                    inner,
+                    cwd,
+                    cwd_unknown,
+                    in_subshell=True,
+                    worktree_root=worktree_root,
+                    projects=projects,
+                    seen_projects=seen_projects,
+                )
+                if inner_res is None:
+                    return None
+                seg.append("$()")
+                idx = end + 1
+                continue
+            return None
+        seg.append(tok)
+        idx += 1
+
+    body_idx = 0
+    while body_idx < len(seg) and _ENV_ASSIGN_RE.match(seg[body_idx]):
+        body_idx += 1
+    body = seg[body_idx:]
+    if not body:
+        return cwd, cwd_unknown
+
+    cmd_name = body[0]
+    if cmd_name in ("pushd", "popd"):
+        cwd_unknown = True
+    elif cmd_name == "cd":
+        if in_subshell or len(body) != 2:
+            cwd_unknown = True
+        else:
+            arg = body[1]
+            if (
+                not arg
+                or arg.startswith(("-", "/"))
+                or any(ch in _CD_UNSAFE_CHARS for ch in arg)
+            ):
+                cwd_unknown = True
+            elif not cwd_unknown:
+                next_cwd = posixpath.normpath(posixpath.join(cwd, arg))
+                if next_cwd == ".." or next_cwd.startswith("../"):
+                    cwd_unknown = True
+                else:
+                    cwd = next_cwd
+
+    for tok_idx, tok in enumerate(seg):
+        if Path(tok).name == "uv":
+            if cwd_unknown:
+                return None
+            resolved = resolve_uv_command_project(
+                seg[tok_idx:],
+                worktree_root=worktree_root,
+                cwd=cwd,
+                shell_context=True,
+            )
+            if resolved is None:
+                return None
+            if resolved not in seen_projects:
+                seen_projects.add(resolved)
+                projects.append(resolved)
+
+    return cwd, cwd_unknown
+
+
+def _eval_shell_pipeline(
+    chunk: Sequence[tuple[str, bool]],
+    cwd: str,
+    cwd_unknown: bool,
+    *,
+    in_subshell: bool,
+    worktree_root: Path | None,
+    projects: list[str],
+    seen_projects: set[str],
+) -> tuple[str, bool] | None:
+    stages = _split_top_level(chunk, frozenset({"|", "|&"}))
+    if stages is None:
+        return None
+    if len(stages) > 1 or (len(stages) == 1 and stages[0][1] is not None):
+        if stages[-1][1] is not None or any(not stage for stage, _ in stages):
+            return None
+        for stage, _ in stages:
+            if (
+                _eval_shell_stage(
+                    stage,
+                    cwd,
+                    cwd_unknown,
+                    in_subshell=True,
+                    worktree_root=worktree_root,
+                    projects=projects,
+                    seen_projects=seen_projects,
+                )
+                is None
+            ):
+                return None
+        return cwd, cwd_unknown
+    if not stages:
+        return cwd, cwd_unknown
+    return _eval_shell_stage(
+        stages[0][0],
+        cwd,
+        cwd_unknown,
+        in_subshell=in_subshell,
+        worktree_root=worktree_root,
+        projects=projects,
+        seen_projects=seen_projects,
+    )
+
+
+def _eval_shell_and_or(
+    chunk: Sequence[tuple[str, bool]],
+    cwd: str,
+    cwd_unknown: bool,
+    *,
+    in_subshell: bool,
+    worktree_root: Path | None,
+    projects: list[str],
+    seen_projects: set[str],
+) -> tuple[str, bool] | None:
+    pipelines = _split_top_level(chunk, frozenset({"&&", "||"}))
+    if pipelines is None:
+        return None
+    for pipeline, _ in pipelines:
+        res = _eval_shell_pipeline(
+            pipeline,
+            cwd,
+            cwd_unknown,
+            in_subshell=in_subshell,
+            worktree_root=worktree_root,
+            projects=projects,
+            seen_projects=seen_projects,
+        )
+        if res is None:
+            return None
+        cwd, cwd_unknown = res
+    return cwd, cwd_unknown
+
+
+def _eval_shell_list(
+    items: Sequence[tuple[str, bool]],
+    cwd: str,
+    cwd_unknown: bool,
+    *,
+    in_subshell: bool,
+    worktree_root: Path | None,
+    projects: list[str],
+    seen_projects: set[str],
+) -> tuple[str, bool] | None:
+    chunks = _split_top_level(items, frozenset({";", "&"}))
+    if chunks is None:
+        return None
+    for chunk, term in chunks:
+        if term == "&":
+            if (
+                _eval_shell_and_or(
+                    chunk,
+                    cwd,
+                    cwd_unknown,
+                    in_subshell=True,
+                    worktree_root=worktree_root,
+                    projects=projects,
+                    seen_projects=seen_projects,
+                )
+                is None
+            ):
+                return None
+            continue
+        res = _eval_shell_and_or(
+            chunk,
+            cwd,
+            cwd_unknown,
+            in_subshell=in_subshell,
+            worktree_root=worktree_root,
+            projects=projects,
+            seen_projects=seen_projects,
+        )
+        if res is None:
+            return None
+        cwd, cwd_unknown = res
+    return cwd, cwd_unknown
+
+
+def uv_projects_in_shell(
+    command: str,
+    *,
+    worktree_root: Path | None = None,
+) -> tuple[str, ...] | None:
+    """Return start directories for each `uv` invocation in a Bash command, or None when ambiguous."""
+    items = _tokenize_shell_items(command)
+    if items is None:
+        return None
+
+    projects: list[str] = []
+    seen_projects: set[str] = set()
+    res = _eval_shell_list(
+        items,
+        ".",
+        False,
+        in_subshell=False,
+        worktree_root=worktree_root,
+        projects=projects,
+        seen_projects=seen_projects,
+    )
+    if res is None:
+        return None
+    return tuple(projects)
+
+
+def _resolve_command_project_entry(worktree_root: Path, entry: str) -> str | None:
+    if not entry or "\x00" in entry or "\\" in entry:
+        return None
+    if PurePosixPath(entry).is_absolute():
+        return _resolve_abs_to_worktree_subdir(entry, worktree_root)
+    return _normalize_safe_rel_subdir(entry)
+
+
+def _nearest_pyproject_subdir(worktree_root: Path, rel_dir: str) -> str | None:
+    norm = _normalize_safe_rel_subdir(rel_dir)
+    if norm is None:
+        return None
+    cur = norm
+    while True:
+        if (worktree_root / cur / "pyproject.toml").is_file():
+            return cur
+        if cur == ".":
+            return None
+        parent = posixpath.dirname(cur)
+        cur = parent if parent else "."
+
+
+def _ambiguous_fallback_env(
+    worktree_root: Path, env: Mapping[str, str], py_subs: tuple[str, ...]
+) -> dict[str, str]:
+    fallback = strip_isolation_env(env)
+    if any((worktree_root / sub / ".venv").is_symlink() for sub in py_subs):
+        fallback["UV_NO_SYNC"] = "1"
+    else:
+        fallback.setdefault("UV_NO_SYNC", "1")
+    return fallback
+
+
+def build_command_python_env(
+    worktree_root: Path,
+    base_env: Mapping[str, str] | None = None,
+    *,
+    command_projects: Sequence[str] | None = (),
+) -> tuple[dict[str, str], str]:
+    """Select and build a per-command Python isolation env with an outcome label."""
+    env = dict(os.environ if base_env is None else base_env)
+    py_subs = discover_subprojects(worktree_root).python
+
+    if command_projects is None:
+        if not py_subs:
+            return env, "none"
+        return _ambiguous_fallback_env(worktree_root, env, py_subs), "ambiguous"
+
+    named: list[str] = []
+    seen_named: set[str] = set()
+    for raw_dir in command_projects:
+        rel_dir = _resolve_command_project_entry(worktree_root, raw_dir)
+        if rel_dir is None:
+            if not py_subs:
+                return env, "none"
+            return _ambiguous_fallback_env(worktree_root, env, py_subs), "ambiguous"
+        owner = _nearest_pyproject_subdir(worktree_root, rel_dir)
+        if owner is not None and owner not in seen_named:
+            seen_named.add(owner)
+            named.append(owner)
+
+    if len(named) == 1:
+        return (
+            build_isolated_python_env(worktree_root, env, project_subdir=named[0]),
+            "explicit",
+        )
+
+    if not named:
+        sub = default_python_project(worktree_root)
+        if sub is not None:
+            return (
+                build_isolated_python_env(worktree_root, env, project_subdir=sub),
+                "auto",
+            )
+        if not py_subs:
+            return env, "none"
+
+    return _ambiguous_fallback_env(worktree_root, env, py_subs), "ambiguous"
+
+
+# ---------------------------------------------------------------------------
+# Ghost Worktree Detection, Sweeping, and IDE Title-Noise Restoration
+# ---------------------------------------------------------------------------
+
+
+def ghost_reason(path: Path) -> str | None:
+    """Classify an unregistered worktree directory as a safe ghost, or None if non-ghost."""
+    if path.is_symlink() or not path.is_dir():
+        return None
+
+    has_nonempty_cache = False
+    stack: list[tuple[Path, bool]] = [(path, False)]
+    while stack:
+        cur, in_devtool = stack.pop()
+        try:
+            with os.scandir(cur) as it:
+                for entry in it:
+                    try:
+                        st = entry.stat(follow_symlinks=False)
+                    except OSError:
+                        return None
+                    if stat.S_ISLNK(st.st_mode):
+                        return None
+                    entry_path = Path(entry.path)
+                    if in_devtool:
+                        if stat.S_ISDIR(st.st_mode):
+                            stack.append((entry_path, True))
+                        elif not stat.S_ISREG(st.st_mode):
+                            return None
+                        continue
+
+                    if stat.S_ISDIR(st.st_mode):
+                        if entry.name in REGENERABLE_CACHE_NAMES:
+                            try:
+                                with os.scandir(entry.path) as cache_it:
+                                    if any(True for _ in cache_it):
+                                        has_nonempty_cache = True
+                            except OSError:
+                                return None
+                        elif entry.name == ".devtool":
+                            stack.append((entry_path, True))
+                        else:
+                            stack.append((entry_path, False))
+                    elif stat.S_ISREG(st.st_mode):
+                        if entry.name not in (".DS_Store", ".metadata_never_index"):
+                            return None
+                    else:
+                        return None
+        except OSError:
+            return None
+
+    return "regenerable_cache_only" if has_nonempty_cache else "metadata_only"
+
+
+def is_ghost_worktree_dir(path: Path) -> bool:
+    """Return True iff `ghost_reason(path)` is not None."""
+    return ghost_reason(path) is not None
+
+
+def list_registered_worktrees(repo_root: Path) -> set[Path] | None:
+    """Return resolved checkout paths registered in `git worktree list`, or None on error."""
+    proc = _run_git(repo_root, "worktree", "list", "--porcelain")
+    if proc is None or proc.returncode != 0:
+        return None
+    registered: set[Path] = set()
+    for line in proc.stdout.splitlines():
+        if line.startswith("worktree "):
+            raw_path = line[len("worktree ") :].strip()
+            if raw_path:
+                registered.add(Path(raw_path).resolve())
+    return registered
+
+
+def find_ghost_worktrees(repo_root: Path) -> list[Path]:
+    """List unregistered ghost directories under `<repo_root>/.worktrees` (symlinks skipped)."""
+    wt_root = repo_root / ".worktrees"
+    if wt_root.is_symlink() or not wt_root.is_dir():
+        return []
+    registered = list_registered_worktrees(repo_root)
+    if registered is None:
+        return []
+    ghosts: list[Path] = []
+    try:
+        children = sorted(wt_root.iterdir(), key=lambda p: p.name)
+    except OSError:
+        return []
+    for child in children:
+        if child.is_symlink():
+            continue
+        if not child.is_dir():
+            continue
+        if child.resolve() in registered:
+            continue
+        if ghost_reason(child) is not None:
+            ghosts.append(child)
+    return ghosts
+
+
+def _live_heartbeat_slot_paths(repo_root: Path) -> set[Path]:
+    """Return resolved paths claimed by live heartbeat slot entries (working/review/initializing)."""
+    state_dir = repo_root / ".devtool" / "state"
+    if state_dir.is_symlink() or not state_dir.is_dir():
+        return set()
+    claimed: set[Path] = set()
+    try:
+        hb_files = sorted(state_dir.glob("*.heartbeat.json"), key=lambda p: p.name)
+    except OSError:
+        return claimed
+    for hb_file in hb_files:
+        if hb_file.is_symlink() or not hb_file.is_file():
+            continue
+        data = _load_json_dict(hb_file)
+        if data is None:
+            continue
+        slots = data.get("slots")
+        if not isinstance(slots, dict):
+            continue
+        for slot_info in slots.values():
+            if not isinstance(slot_info, dict):
+                continue
+            status_val = slot_info.get("status")
+            if (
+                not isinstance(status_val, str)
+                or status_val.strip().lower() not in _LIVE_SLOT_STATUSES
+            ):
+                continue
+            raw_path = slot_info.get("path")
+            if not isinstance(raw_path, str) or not raw_path.strip():
+                continue
+            try:
+                p = Path(raw_path)
+                claimed.add((p if p.is_absolute() else repo_root / p).resolve())
+            except OSError:
+                continue
+    return claimed
+
+
+def sweep_ghost_worktrees(
+    repo_root: Path,
+    *,
+    reclaimable_paths: Sequence[Path] = (),
+) -> list[str]:
+    """Re-verify and remove ghost directories under `<repo_root>/.worktrees`, preserving live heartbeat slots."""
+    reclaimable: set[Path] = set()
+    for path in reclaimable_paths:
+        with contextlib.suppress(OSError):
+            reclaimable.add(path.resolve())
+
+    removed: list[str] = []
+    for ghost in find_ghost_worktrees(repo_root):
+        if ghost.is_symlink() or ghost_reason(ghost) is None:
+            continue
+        try:
+            ghost_resolved = ghost.resolve()
+        except OSError:
+            continue
+        if ghost_resolved not in reclaimable:
+            if ghost_resolved in _live_heartbeat_slot_paths(repo_root):
+                continue
+        try:
+            shutil.rmtree(ghost)
+        except OSError:
+            continue
+        removed.append(ghost.name)
+    return sorted(removed)
+
+
+def restore_ide_title_noise(worktree: Path) -> bool:
+    """Restore `.vscode/settings.json` iff only `TITLE_SYNC_KEYS` changed relative to HEAD."""
+    status_proc = _run_git(worktree, "status", "--porcelain")
+    if status_proc is None or status_proc.returncode != 0:
+        return False
+    lines = [line for line in status_proc.stdout.splitlines() if line]
+    if lines != [" M .vscode/settings.json"]:
+        return False
+
+    settings_path = worktree / ".vscode" / "settings.json"
+    if settings_path.is_symlink() or not settings_path.is_file():
+        return False
+    try:
+        cur_bytes = settings_path.read_bytes()
+    except OSError:
+        return False
+
+    head_proc = _run_git(worktree, "show", "HEAD:.vscode/settings.json")
+    if head_proc is None or head_proc.returncode != 0:
+        return False
+
+    head_obj = _parse_strict_json_object(head_proc.stdout.encode("utf-8"))
+    cur_obj = _parse_strict_json_object(cur_bytes)
+    if head_obj is None or cur_obj is None:
+        return False
+
+    head_stripped = {k: v for k, v in head_obj.items() if k not in TITLE_SYNC_KEYS}
+    cur_stripped = {k: v for k, v in cur_obj.items() if k not in TITLE_SYNC_KEYS}
+    if not _json_strict_equal(head_stripped, cur_stripped):
+        return False
+
+    restore_proc = _run_git(
+        worktree,
+        "-c",
+        "core.hooksPath=/dev/null",
+        "checkout",
+        "--",
+        ".vscode/settings.json",
+    )
+    return restore_proc is not None and restore_proc.returncode == 0
+
+
+# ---------------------------------------------------------------------------
+# CLI Entrypoint (`bootstrap-seed` and `exec`)
+# ---------------------------------------------------------------------------
+
+
+def _cmd_bootstrap_seed(ns: argparse.Namespace) -> int:
+    repo_raw = Path(ns.repo_root)
+    wt_raw = Path(ns.worktree)
+    if not repo_raw.is_dir():
+        print(
+            f"_worktree_storage: --repo-root is not a directory: {repo_raw}",
+            file=sys.stderr,
+        )
+        return 2
+    if not wt_raw.is_dir():
+        print(
+            f"_worktree_storage: --worktree is not a directory: {wt_raw}",
+            file=sys.stderr,
+        )
+        return 2
+
+    repo_root = repo_raw.resolve()
+    worktree = wt_raw.resolve()
+
+    budget = check_disk_budget(repo_root)
+    print(f"DISK_STATUS={budget.status}")
+    if budget.status == "BLOCK":
+        print(budget.message, file=sys.stderr)
+        return 3
+    if budget.status == "WARN":
+        print(budget.message, file=sys.stderr)
+
+    if worktree.parent == (repo_root / ".worktrees").resolve():
+        ensure_worktrees_spotlight_noindex(worktree.parent)
+
+    subs = discover_subprojects(repo_root)
+    print(f"PYTHON_SUBPROJECTS={','.join(subs.python)}")
+    print(f"NODE_SUBPROJECTS={','.join(subs.node)}")
+
+    seeded_python: list[str] = []
+    for sub in subs.python:
+        res = seed_python_venv(repo_root, worktree, project_subdir=sub)
+        if res.status == "cloned":
+            seeded_python.append(sub)
+
+    print(f"PYTHON_SEEDED_PROJECTS={','.join(seeded_python)}")
+    print(f"PYTHON_VENV_SEEDED={1 if seeded_python else 0}")
+
+    seeded_paths = [_join_subpath(sub, ".venv") for sub in seeded_python]
+    if repo_root != worktree:
+        cache_results = seed_build_caches(repo_root, worktree)
+        for rel, res in cache_results.items():
+            if res.status in ("cloned", "copied_fallback"):
+                seeded_paths.append(rel)
+
+    print(f"SEEDED_PATHS={','.join(seeded_paths)}")
+    return 0
+
+
+def _cmd_exec(ns: argparse.Namespace) -> int:
+    worktree = Path(ns.worktree)
+    if not worktree.is_dir():
+        print(
+            f"_worktree_storage: --worktree is not a directory: {worktree}",
+            file=sys.stderr,
+        )
+        return 2
+
+    cmd = list(ns.cmd)
+    if cmd and cmd[0] == "--":
+        cmd = cmd[1:]
+    if not cmd:
+        print("_worktree_storage: exec requires a command after --", file=sys.stderr)
+        return 2
+
+    projects: Sequence[str] | None
+    if ns.project is not None:
+        projects = (ns.project,)
+    elif Path(cmd[0]).name == "uv":
+        uv_proj = resolve_uv_command_project(cmd, worktree)
+        projects = (uv_proj,) if uv_proj is not None else None
+    else:
+        projects = ()
+
+    env, outcome = build_command_python_env(
+        worktree, dict(os.environ), command_projects=projects
+    )
+    if outcome == "ambiguous":
+        print(
+            "_worktree_storage: python isolation not applied (ambiguous project); pass --project",
+            file=sys.stderr,
+        )
+
+    try:
+        os.execvpe(cmd[0], cmd, env)
+    except OSError as exc:
+        print(f"_worktree_storage: exec failed: {exc}", file=sys.stderr)
+        return 127
+
+
+def _build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="_worktree_storage.py",
+        description="APFS/reflink worktree storage engine and Python isolation CLI.",
+    )
+    sub = parser.add_subparsers(dest="subcommand", required=True)
+
+    p_seed = sub.add_parser(
+        "bootstrap-seed",
+        help="Check disk budget, seed matching .venv and build caches into a worktree.",
+    )
+    p_seed.add_argument(
+        "--repo-root", required=True, help="Primary repository checkout."
+    )
+    p_seed.add_argument("--worktree", required=True, help="Target worktree checkout.")
+
+    p_exec = sub.add_parser(
+        "exec",
+        help="Execute a command with isolated Python environment for a worktree.",
+    )
+    p_exec.add_argument("--worktree", required=True, help="Target worktree checkout.")
+    p_exec.add_argument(
+        "--project", default=None, help="Explicit Python subproject directory."
+    )
+    p_exec.add_argument(
+        "cmd", nargs=argparse.REMAINDER, help="Command and arguments after --."
+    )
+    return parser
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """CLI entrypoint for `bootstrap-seed` and `exec`."""
+    parser = _build_parser()
+    ns = parser.parse_args(list(argv) if argv is not None else None)
+    if ns.subcommand == "bootstrap-seed":
+        return _cmd_bootstrap_seed(ns)
+    if ns.subcommand == "exec":
+        return _cmd_exec(ns)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

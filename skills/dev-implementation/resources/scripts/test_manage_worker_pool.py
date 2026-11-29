@@ -63,7 +63,8 @@ class SharedCacheLinkTests(unittest.TestCase):
             linked = link_shared_caches(main_wt, slot_wt)
             self.assertEqual(linked, [".venv", "node_modules"])
             self.assertNotIn(".dart_tool", CACHE_DIR_CANDIDATES)
-            self.assertIn(".astro", CACHE_DIR_CANDIDATES)
+            self.assertNotIn(".astro", CACHE_DIR_CANDIDATES)
+            self.assertIn("node_modules", CACHE_DIR_CANDIDATES)
 
             # Slot should now have access to those directories
             self.assertTrue((slot_wt / "node_modules" / "test_pkg.txt").exists())

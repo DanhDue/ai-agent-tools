@@ -1,13 +1,13 @@
 ---
 id: "task_01_worktree_storage_engine"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "apfs_worktree_storage_optimization"
 dueDate: null
 created: "2026-11-29T14:00:00+07:00"
-modified: "2026-11-29T09:00:00Z"
-completedAt: null
+modified: "2026-11-29T11:15:51Z"
+completedAt: "2026-11-29T11:15:51Z"
 labels: ["architecture", "concurrency", "storage", "worktree"]
 order: "a01"
 review_tier: "full"
@@ -218,10 +218,10 @@ And (b) exits 3, writes "BLOCK" and "d3nexus worktree-gc --all-repos --apply --p
 
 ## Definition of Done
 
-- [ ] `scripts/_worktree_storage.py` and `scripts/_isolation_site/sitecustomize.py` implement every contract above with stdlib imports only and pass `mypy --strict` (V2, V4)
-- [ ] All fourteen assigned scenarios pass with JUnit XML at `build/test-results/awso_task_01.xml` (V2, V5)
-- [ ] Registry and bootstrap regression suites still pass with the new modules present (V3)
-- [ ] `ruff check`, `ruff format --check`, and `mypy` pass across all Allowed Python files (V4)
+- [x] `scripts/_worktree_storage.py` and `scripts/_isolation_site/sitecustomize.py` implement every contract above with stdlib imports only and pass `mypy --strict` (V2, V4) — exit 0, 36 passed, mypy --strict 2 source files clean
+- [x] All fourteen assigned scenarios pass with JUnit XML at `build/test-results/awso_task_01.xml` (V2, V5) — exit 0, 36 passed, 14/14 scenarios in JUnit XML
+- [x] Registry and bootstrap regression suites still pass with the new modules present (V3) — exit 0, 17 passed
+- [x] `ruff check`, `ruff format --check`, and `mypy` pass across all Allowed Python files (V4) — exit 0, ruff + format + mypy 9/2 files clean
 
 ## Dependencies & Blockers
 

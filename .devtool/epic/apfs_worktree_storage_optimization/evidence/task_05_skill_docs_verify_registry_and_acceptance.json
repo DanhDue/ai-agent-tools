@@ -1,0 +1,426 @@
+{
+  "schema": 1,
+  "task": "task_05_skill_docs_verify_registry_and_acceptance",
+  "runs": {
+    "red": {
+      "head": "1e610daa66c178545c1917a7cc0833c6613378ed",
+      "tree": "8984facda34e828640f3c9099eef29c91c8a1269",
+      "patch_id": "4c42ae2aaffc6c432680a559fd70478bb5b5ee03",
+      "started": "2026-11-29T12:29:18Z",
+      "finished": "2026-11-29T12:29:19Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_awso_end_to_end_acceptance.py::test_awso_ar_07_bridge_symlinks_never_scanned_as_worktrees",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-11-29T12:29:18Z",
+          "finished": "2026-11-29T12:29:18Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "__________ test_awso_ar_07_bridge_symlinks_never_scanned_as_worktrees __________",
+            "tests/test_awso_end_to_end_acceptance.py:451: in test_awso_ar_07_bridge_symlinks_never_scanned_as_worktrees",
+            "    assert \"[nexus worktree:D3Nexus]\" not in scan_output",
+            "E   AssertionError: assert '[nexus worktree:D3Nexus]' not in '\\n=========...n worktree\\n'",
+            "E     ",
+            "E     '[nexus worktree:D3Nexus]' is contained here:",
+            "E       sk 01 X",
+            "E       🌿 [nexus worktree:D3Nexus] Branch progress: 0/1 done, uncommitted dirty: 1 files",
+            "E     ?   ++++++++++++++++++++++++",
+            "E       🌿 [nexus worktree:feature_a] Branch progress: 0/1 done, clean worktree",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_awso_end_to_end_acceptance.py::test_awso_ar_07_bridge_symlinks_never_scanned_as_worktrees",
+            "1 failed in 0.27s"
+          ],
+          "output_sha256": "323e4ab265758f581ebe614cf977375e7fcf03cd31bc569c2bc81b1ea71e3cb3"
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "1e610daa66c178545c1917a7cc0833c6613378ed",
+      "tree": "660721c6adf8c0183db77c2630874e3d7d453bf9",
+      "patch_id": "056387344cbfd830c7edc30e322d87219c7173ed",
+      "started": "2026-11-29T12:47:57Z",
+      "finished": "2026-11-29T12:50:58Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_awso_end_to_end_acceptance.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-11-29T12:47:57Z",
+          "finished": "2026-11-29T12:48:00Z",
+          "output_tail": [
+            "....                                                                     [100%]",
+            "4 passed in 2.95s"
+          ],
+          "output_sha256": "1fb274872cfc67ceeaeb263622fe2363ffb334a8bce81d9d70f9ff67bd3cdbc2"
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m unittest scripts/test_resume_context.py && python3 -m pytest -q --tb=short --maxfail=3 tests/test_fpg_checkpoint_and_briefs.py tests/test_check_tasks_harvester.py tests/test_check_tasks_cli.py tests/test_check_tasks_fsm.py tests/test_check_tasks_standalone_plans.py tests/test_ohk_docs_and_acceptance.py tests/test_tto_docs_and_slimming.py tests/test_trc_reviewer_briefs_and_governance.py tests/test_gfhs_end_to_end_acceptance.py tests/test_plq_end_to_end_acceptance.py tests/test_token_throttling_acceptance.py && python3 scripts/test_lifecycle_document_contract.py",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-11-29T12:48:00Z",
+          "finished": "2026-11-29T12:50:27Z",
+          "output_tail": [
+            "...........................",
+            "----------------------------------------------------------------------",
+            "Ran 27 tests in 8.949s",
+            "OK",
+            ".......................................................... [ 64%]",
+            "................................                                         [100%]",
+            "90 passed, 14 subtests passed in 137.52s (0:02:17)",
+            "......................",
+            "----------------------------------------------------------------------",
+            "Ran 22 tests in 0.004s",
+            "OK"
+          ],
+          "output_sha256": "23487036f72d7b14250c332d27558d2f2cee7e68426a1582e4c13728cfc64509"
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check skills/web-quality-check tests skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py scripts/resume_context.py skills/check-tasks/resources/scripts/check_tasks.py tests/test_awso_end_to_end_acceptance.py && ruff format --check scripts/resume_context.py skills/check-tasks/resources/scripts/check_tasks.py tests/test_awso_end_to_end_acceptance.py && mypy skills/web-quality-check/resources/scripts/validate_web_quality.py skills/web-quality-check/resources/scripts/run_playwright_harness.py skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/web-quality-check/resources/scripts/check_vanilla_js.py skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py scripts/resume_context.py skills/check-tasks/resources/scripts/check_tasks.py tests/test_awso_end_to_end_acceptance.py --ignore-missing-imports --follow-imports=silent && bash -n scripts/verify.sh && python3 skills/doc_quality_check/resources/scripts/check_document.py skills/dev-implementation/SKILL.md skills/using-git-worktrees/SKILL.md skills/subagent-driven-development/SKILL.md skills/python-quality-check/SKILL.md && python3 skills/dev-implementation/resources/scripts/check_bdd_traceability.py plan --scenarios .devtool/epic/apfs_worktree_storage_optimization/bdd_scenarios.md --tasks .devtool/epic/apfs_worktree_storage_optimization/task_01_worktree_storage_engine.md .devtool/epic/apfs_worktree_storage_optimization/task_02_pool_mount_split_and_bootstrap_seed.md .devtool/epic/apfs_worktree_storage_optimization/task_03_subprocess_python_env_isolation.md .devtool/epic/apfs_worktree_storage_optimization/task_04_worktree_gc_pool_sweep_and_disk_guard.md .devtool/epic/apfs_worktree_storage_optimization/task_05_skill_docs_verify_registry_and_acceptance.md",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-11-29T12:50:27Z",
+          "finished": "2026-11-29T12:50:27Z",
+          "output_tail": [
+            "AWSO-EC-07    task_04_worktree_gc_pool_sweep_and_disk_guard.md",
+            "AWSO-EC-08    task_04_worktree_gc_pool_sweep_and_disk_guard.md",
+            "AWSO-EC-09    task_01_worktree_storage_engine.md",
+            "AWSO-EC-10    task_01_worktree_storage_engine.md",
+            "AWSO-EC-11    task_02_pool_mount_split_and_bootstrap_seed.md",
+            "AWSO-EC-12    task_03_subprocess_python_env_isolation.md",
+            "AWSO-ST-01    task_01_worktree_storage_engine.md",
+            "AWSO-ST-02    task_02_pool_mount_split_and_bootstrap_seed.md",
+            "AWSO-ST-03    task_04_worktree_gc_pool_sweep_and_disk_guard.md",
+            "AWSO-ST-04    task_04_worktree_gc_pool_sweep_and_disk_guard.md",
+            "AWSO-ST-05    task_01_worktree_storage_engine.md",
+            "AWSO-ST-06    task_04_worktree_gc_pool_sweep_and_disk_guard.md",
+            "AWSO-ST-07    task_04_worktree_gc_pool_sweep_and_disk_guard.md",
+            "AWSO-AR-01    task_01_worktree_storage_engine.md",
+            "AWSO-AR-02    task_02_pool_mount_split_and_bootstrap_seed.md",
+            "AWSO-AR-03    task_03_subprocess_python_env_isolation.md",
+            "AWSO-AR-04    task_04_worktree_gc_pool_sweep_and_disk_guard.md",
+            "AWSO-AR-05    task_05_skill_docs_verify_registry_and_acceptance.md",
+            "AWSO-AR-06    task_02_pool_mount_split_and_bootstrap_seed.md",
+            "AWSO-AR-07    task_05_skill_docs_verify_registry_and_acceptance.md",
+            "AWSO-FR-01    task_01_worktree_storage_engine.md",
+            "AWSO-FR-02    task_02_pool_mount_split_and_bootstrap_seed.md",
+            "AWSO-FR-03    task_03_subprocess_python_env_isolation.md",
+            "AWSO-FR-04    task_04_worktree_gc_pool_sweep_and_disk_guard.md",
+            "Result: 43/43 covered — PASS"
+          ],
+          "output_sha256": "2d76bfdbe86472de98442d039af68c2f44e93f86210565f4c8aadefbc152b37c"
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/apfs-worktree-storage-optimization.xml tests/test_awso_storage_engine.py tests/test_awso_pool_mounts_and_bootstrap.py tests/test_awso_subprocess_env_isolation.py tests/test_awso_worktree_gc_and_disk_guard.py tests/test_awso_end_to_end_acceptance.py",
+          "expect": "exit 0; results build/test-results/apfs-worktree-storage-optimization.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-11-29T12:50:27Z",
+          "finished": "2026-11-29T12:50:57Z",
+          "output_tail": [
+            "........................................................................ [ 75%]",
+            "........................                                                 [100%]",
+            "96 passed in 30.36s"
+          ],
+          "output_sha256": "0ad62081200f9b34a8639e69cd78e7bc82c59a3ef552d8891afde24900a97203",
+          "results": {
+            "path": "build/test-results/apfs-worktree-storage-optimization.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 48,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_awso_hp_01_clone_preserves_mtime_and_relative_symlinks",
+                  "classname": "tests.test_awso_storage_engine.TestAwsoStorageEngine_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_hp_02_build_isolated_python_env_all_three_venv_states",
+                  "classname": "tests.test_awso_storage_engine.TestAwsoStorageEngine_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_hp_03_bootstrap_seed_clones_and_relinks_venv_with_boundary_safety",
+                  "classname": "tests.test_awso_storage_engine.TestAwsoStorageEngine_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_hp_11_isolation_shim_remaps_shared_editable_paths_and_exec",
+                  "classname": "tests.test_awso_storage_engine.TestAwsoStorageEngine_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_ec_01_bounded_fallback_and_non_darwin_reflink",
+                  "classname": "tests.test_awso_storage_engine.TestAwsoStorageEngine_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_ec_02_check_disk_budget_thresholds_overrides_and_remediation",
+                  "classname": "tests.test_awso_storage_engine.TestAwsoStorageEngine_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_ec_03_bootstrap_seed_refusals_and_descriptive_only_edits",
+                  "classname": "tests.test_awso_storage_engine.TestAwsoStorageEngine_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_ec_04_build_isolated_python_env_edge_cases",
+                  "classname": "tests.test_awso_storage_engine.TestAwsoStorageEngine_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_ec_09_bootstrap_seed_monorepo_subprojects_and_lockfile_gating",
+                  "classname": "tests.test_awso_storage_engine.TestAwsoStorageEngine_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_ec_10_non_relocatable_targets_and_symlinked_pointers",
+                  "classname": "tests.test_awso_storage_engine.TestAwsoStorageEngine_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_st_01_active_writer_lock_defers_and_scrubs_ephemeral_artifacts",
+                  "classname": "tests.test_awso_storage_engine.TestAwsoStorageEngine_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_st_05_shared_marker_locks_mid_copy_writer_and_unreadable_marker",
+                  "classname": "tests.test_awso_storage_engine.TestAwsoStorageEngine_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_ar_01_stdlib_only_leaves_and_no_environ_mutation",
+                  "classname": "tests.test_awso_storage_engine.TestAwsoStorageEngine_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_fr_01_bootstrap_seed_no_venv_byte_copy_and_disk_block",
+                  "classname": "tests.test_awso_storage_engine.TestAwsoStorageEngine_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_hp_01_clone_preserves_mtime_and_relative_symlinks",
+                  "classname": "tests.test_awso_storage_engine",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_hp_04_slots_cow_clone_mutable_build_trees",
+                  "classname": "tests.test_awso_pool_mounts_and_bootstrap.TestAwsoPoolMountsAndBootstrap_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_hp_05_bootstrap_strips_isolation_and_checks_seeded_venv",
+                  "classname": "tests.test_awso_pool_mounts_and_bootstrap.TestAwsoPoolMountsAndBootstrap_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_hp_12_flutter_fvm_pub_workspace_and_dart_tool_seed",
+                  "classname": "tests.test_awso_pool_mounts_and_bootstrap.TestAwsoPoolMountsAndBootstrap_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_ec_05_materialize_mounts_replaces_legacy_symlinks_and_skips_tracked",
+                  "classname": "tests.test_awso_pool_mounts_and_bootstrap.TestAwsoPoolMountsAndBootstrap_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_ec_11_bootstrap_polyglot_monorepo_without_root_manifests",
+                  "classname": "tests.test_awso_pool_mounts_and_bootstrap.TestAwsoPoolMountsAndBootstrap_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_st_02_changed_lockfile_failed_check_and_rust_target_seed",
+                  "classname": "tests.test_awso_pool_mounts_and_bootstrap.TestAwsoPoolMountsAndBootstrap_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_ar_02_pool_strategy_delegates_clone_and_refuses_heavy_symlink",
+                  "classname": "tests.test_awso_pool_mounts_and_bootstrap.TestAwsoPoolMountsAndBootstrap_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_ar_06_pool_mounts_optional_boolean_schema_parity",
+                  "classname": "tests.test_awso_pool_mounts_and_bootstrap.TestAwsoPoolMountsAndBootstrap_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_fr_02_bootstrap_halts_on_disk_block_and_falls_back_without_engine",
+                  "classname": "tests.test_awso_pool_mounts_and_bootstrap.TestAwsoPoolMountsAndBootstrap_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_hp_04_slots_cow_clone_mutable_build_trees",
+                  "classname": "tests.test_awso_pool_mounts_and_bootstrap",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_hp_06_run_task_checks_slot_first_isolation",
+                  "classname": "tests.test_awso_subprocess_env_isolation.TestAwsoSubprocessEnvIsolation_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_hp_07_verify_polyglot_registry_isolates_python_wrappers",
+                  "classname": "tests.test_awso_subprocess_env_isolation.TestAwsoSubprocessEnvIsolation_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_hp_13_runners_isolate_uv_directory_and_single_python_subproject",
+                  "classname": "tests.test_awso_subprocess_env_isolation.TestAwsoSubprocessEnvIsolation_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_ec_06_backward_compatible_and_ambiguous_monorepo_conservative",
+                  "classname": "tests.test_awso_subprocess_env_isolation.TestAwsoSubprocessEnvIsolation_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_ec_12_run_task_checks_per_row_uv_project_and_strips_ambiguous",
+                  "classname": "tests.test_awso_subprocess_env_isolation.TestAwsoSubprocessEnvIsolation_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_ar_03_agy_dispatch_isolates_both_launch_paths_without_mutating_environ",
+                  "classname": "tests.test_awso_subprocess_env_isolation.TestAwsoSubprocessEnvIsolation_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_fr_03_runners_fallback_when_storage_engine_unavailable",
+                  "classname": "tests.test_awso_subprocess_env_isolation.TestAwsoSubprocessEnvIsolation_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_hp_06_run_task_checks_slot_first_isolation",
+                  "classname": "tests.test_awso_subprocess_env_isolation",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_hp_08_dry_run_classifies_four_buckets",
+                  "classname": "tests.test_awso_worktree_gc_and_disk_guard.TestAwsoWorktreeGcAndDiskGuard_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_hp_09_apply_removes_ghosts_merged_clean_and_slot_branches",
+                  "classname": "tests.test_awso_worktree_gc_and_disk_guard.TestAwsoWorktreeGcAndDiskGuard_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_ec_07_prune_caches_removes_only_regenerable_and_honours_dry_run",
+                  "classname": "tests.test_awso_worktree_gc_and_disk_guard.TestAwsoWorktreeGcAndDiskGuard_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_ec_08_all_repos_scans_git_with_worktrees_and_ghost_reasons",
+                  "classname": "tests.test_awso_worktree_gc_and_disk_guard.TestAwsoWorktreeGcAndDiskGuard_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_st_03_cleanup_slots_restores_verified_ide_noise_only",
+                  "classname": "tests.test_awso_worktree_gc_and_disk_guard.TestAwsoWorktreeGcAndDiskGuard_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_st_04_init_slots_sweeps_ghost_before_creating_slot",
+                  "classname": "tests.test_awso_worktree_gc_and_disk_guard.TestAwsoWorktreeGcAndDiskGuard_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_st_06_worktree_gc_revalidates_before_mutating",
+                  "classname": "tests.test_awso_worktree_gc_and_disk_guard.TestAwsoWorktreeGcAndDiskGuard_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_st_07_pool_serialization_and_no_force_on_late_edit",
+                  "classname": "tests.test_awso_worktree_gc_and_disk_guard.TestAwsoWorktreeGcAndDiskGuard_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_ar_04_symlinks_checked_first_and_protected_never_deleted",
+                  "classname": "tests.test_awso_worktree_gc_and_disk_guard.TestAwsoWorktreeGcAndDiskGuard_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_fr_04_disk_block_halts_pool_and_runner_while_warn_continues",
+                  "classname": "tests.test_awso_worktree_gc_and_disk_guard.TestAwsoWorktreeGcAndDiskGuard_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_hp_08_dry_run_classifies_four_buckets",
+                  "classname": "tests.test_awso_worktree_gc_and_disk_guard",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_hp_10_seeded_worktree_isolated_slot_and_gc_report",
+                  "classname": "tests.test_awso_end_to_end_acceptance.TestAwsoEndToEndAcceptance_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_ar_05_skill_docs_and_verify_section_29",
+                  "classname": "tests.test_awso_end_to_end_acceptance.TestAwsoEndToEndAcceptance_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_ar_07_bridge_symlinks_never_scanned_as_worktrees",
+                  "classname": "tests.test_awso_end_to_end_acceptance.TestAwsoEndToEndAcceptance_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_ar_07_bridge_symlinks_never_scanned_as_worktrees",
+                  "classname": "tests.test_awso_end_to_end_acceptance",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "scripts/resume_context.py",
+            "scripts/verify.sh",
+            "skills/check-tasks/resources/scripts/check_tasks.py",
+            "skills/dev-implementation/SKILL.md",
+            "skills/python-quality-check/SKILL.md",
+            "skills/subagent-driven-development/SKILL.md",
+            "skills/using-git-worktrees/SKILL.md",
+            "tests/test_awso_end_to_end_acceptance.py"
+          ],
+          "violations": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

@@ -1,0 +1,229 @@
+{
+  "schema": 1,
+  "task": "task_04_worktree_gc_pool_sweep_and_disk_guard",
+  "runs": {
+    "red": {
+      "head": "d7147e357e69631c90168d409d3ca2993b866222",
+      "tree": "43a4e5ef54fa82da2b891fc86584933f6ac0ed24",
+      "patch_id": "20867c16fea43c2e9c1c08543a07bdf06fd6466a",
+      "started": "2026-11-29T11:59:15Z",
+      "finished": "2026-11-29T11:59:15Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_awso_worktree_gc_and_disk_guard.py::test_awso_hp_08_dry_run_classifies_four_buckets",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-11-29T11:59:15Z",
+          "finished": "2026-11-29T11:59:15Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_______________ test_awso_hp_08_dry_run_classifies_four_buckets ________________",
+            "tests/test_awso_worktree_gc_and_disk_guard.py:256: in test_awso_hp_08_dry_run_classifies_four_buckets",
+            "    assert proc.returncode == 0, f\"stdout={proc.stdout}\\nstderr={proc.stderr}\"",
+            "E   AssertionError: stdout=",
+            "E     stderr=d3nexus: unknown subcommand 'worktree-gc'",
+            "E     Available subcommands: audit-account-block, audit-epic, check-bdd, check-contract, check-doc, check-impact, check-quota, check-readiness, clean-cache, integrate, package-epic, quality-check, resolve-quality, resume-context, run-checks, run-external-review, sync-status",
+            "E     ",
+            "E   assert 2 == 0",
+            "E    +  where 2 = CompletedProcess(args=['/opt/homebrew/opt/python@3.15/bin/python3.15', '/Users/danhdueexoictif/AllProjects/ai-agent-to...tegrate, package-epic, quality-check, resolve-quality, resume-context, run-checks, run-external-review, sync-status\\n\").returncode",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_awso_worktree_gc_and_disk_guard.py::test_awso_hp_08_dry_run_classifies_four_buckets",
+            "1 failed in 0.31s"
+          ],
+          "output_sha256": "d0c22a3b46138d629ea4e109572d840e1867c782fc50037417c9b3573db2c8f2"
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "d7147e357e69631c90168d409d3ca2993b866222",
+      "tree": "c1311ccde639064111fa723d31d12063b7865a4c",
+      "patch_id": "a50fe95a61ad84e614591d15fe3db35f9d02a145",
+      "started": "2026-11-29T12:11:10Z",
+      "finished": "2026-11-29T12:13:44Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_awso_worktree_gc_and_disk_guard.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-11-29T12:11:10Z",
+          "finished": "2026-11-29T12:11:20Z",
+          "output_tail": [
+            "...................                                                      [100%]",
+            "19 passed in 10.16s"
+          ],
+          "output_sha256": "f8b52273a2475b4d4113eb59139cea05f617c3abbcddb878a01e97654c2d9996"
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 skills/dev-implementation/resources/scripts/test_manage_worker_pool.py tests/test_rsdh_orchestration.py tests/test_ohk_worktree_and_pool.py tests/test_trc_worker_pool_triage.py tests/test_plq_worker_pool_polyglot.py tests/test_fpg_runner_personas.py tests/test_fpg_checkpoint_and_briefs.py tests/test_slqr_quality_plan_resolver.py && python3 -m unittest tests/test_lifecycle_runner.py",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-11-29T12:11:20Z",
+          "finished": "2026-11-29T12:13:33Z",
+          "output_tail": [
+            "..........................                                               [100%]",
+            "170 passed in 127.24s (0:02:07)",
+            "............................",
+            "----------------------------------------------------------------------",
+            "Ran 28 tests in 5.490s",
+            "OK",
+            "AUTO_PASS_CLEAN: 0 findings",
+            "AUTO_PASS_FINAL_MINOR_SWEEP: 0 Critical and 0 Important findings",
+            "AUTO_PASS_CLEAN: 0 findings. Finalizing Gate 4...",
+            "🛑 CIRCUIT_BREAKER_HALT (SHARED_CONTRACT_CONFLICT)",
+            "🛑 CIRCUIT_BREAKER_HALT (FIX_LOOP)",
+            "🛑 FIX_PLAN_ESCALATE (CRITICAL_CONFLICT)",
+            "# Executive Review Report",
+            "======================================================================",
+            "🏁 Stage 3 completed. All tasks verified and Gate 4 PASS bound to candidate SHA.",
+            "Candidate readiness for Gate 5 recorded in .devtool/state/<epic>.pipeline.json.",
+            "Proceed to /finishing-a-development-branch to merge to local base branch.",
+            "======================================================================",
+            "AUTO_PASS_CLEAN: 0 findings",
+            "AUTO_PASS_CLEAN: 0 findings. Finalizing Gate 4...",
+            "AUTO_PASS_CLEAN: 0 findings. Finalizing Gate 4...",
+            "AUTO_PASS_CLEAN: 0 findings. Finalizing Gate 4...",
+            "🛑 FIX_PLAN_ESCALATE (SHARED_CONTRACT_CONFLICT)",
+            "AUTO_PASS_CLEAN: 0 findings. Finalizing Gate 4...",
+            "AUTO_PASS_CLEAN: 0 findings. Finalizing Gate 4..."
+          ],
+          "output_sha256": "65f77d6032bc090f9a0e0f79e73cf1e57725b9cdae0b438914ff2fe9fa11d92c"
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check skills/web-quality-check tests skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py scripts/worktree_gc.py skills/dev-implementation/resources/scripts/manage_worker_pool.py skills/dev-lifecycle/resources/scripts/lifecycle_runner.py tests/test_awso_worktree_gc_and_disk_guard.py bin/d3nexus && ruff format --check scripts/worktree_gc.py skills/dev-implementation/resources/scripts/manage_worker_pool.py skills/dev-lifecycle/resources/scripts/lifecycle_runner.py tests/test_awso_worktree_gc_and_disk_guard.py && mypy skills/web-quality-check/resources/scripts/validate_web_quality.py skills/web-quality-check/resources/scripts/run_playwright_harness.py skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/web-quality-check/resources/scripts/check_vanilla_js.py skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py scripts/worktree_gc.py skills/dev-implementation/resources/scripts/manage_worker_pool.py skills/dev-lifecycle/resources/scripts/lifecycle_runner.py tests/test_awso_worktree_gc_and_disk_guard.py --ignore-missing-imports --follow-imports=silent && mypy --strict scripts/worktree_gc.py --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-11-29T12:13:33Z",
+          "finished": "2026-11-29T12:13:34Z",
+          "output_tail": [
+            "All checks passed!",
+            "4 files already formatted",
+            "Success: no issues found in 11 source files",
+            "Success: no issues found in 1 source file"
+          ],
+          "output_sha256": "e3002d001fbc12ad056a08eacb0ea8bcc770615746b937cb3ff972f3369e7f76"
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_awso_worktree_gc_and_disk_guard.py --junitxml=build/test-results/awso_task_04.xml",
+          "expect": "exit 0; results build/test-results/awso_task_04.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-11-29T12:13:34Z",
+          "finished": "2026-11-29T12:13:44Z",
+          "output_tail": [
+            "...................                                                      [100%]",
+            "19 passed in 9.87s"
+          ],
+          "output_sha256": "850e608d11f92b5ec6f5697f265de8d4e9bb31b96dd06f31f93fd983c046c11e",
+          "results": {
+            "path": "build/test-results/awso_task_04.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 11,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_awso_hp_08_dry_run_classifies_four_buckets",
+                  "classname": "tests.test_awso_worktree_gc_and_disk_guard.TestAwsoWorktreeGcAndDiskGuard_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_hp_09_apply_removes_ghosts_merged_clean_and_slot_branches",
+                  "classname": "tests.test_awso_worktree_gc_and_disk_guard.TestAwsoWorktreeGcAndDiskGuard_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_ec_07_prune_caches_removes_only_regenerable_and_honours_dry_run",
+                  "classname": "tests.test_awso_worktree_gc_and_disk_guard.TestAwsoWorktreeGcAndDiskGuard_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_ec_08_all_repos_scans_git_with_worktrees_and_ghost_reasons",
+                  "classname": "tests.test_awso_worktree_gc_and_disk_guard.TestAwsoWorktreeGcAndDiskGuard_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_st_03_cleanup_slots_restores_verified_ide_noise_only",
+                  "classname": "tests.test_awso_worktree_gc_and_disk_guard.TestAwsoWorktreeGcAndDiskGuard_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_st_04_init_slots_sweeps_ghost_before_creating_slot",
+                  "classname": "tests.test_awso_worktree_gc_and_disk_guard.TestAwsoWorktreeGcAndDiskGuard_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_st_06_worktree_gc_revalidates_before_mutating",
+                  "classname": "tests.test_awso_worktree_gc_and_disk_guard.TestAwsoWorktreeGcAndDiskGuard_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_st_07_pool_serialization_and_no_force_on_late_edit",
+                  "classname": "tests.test_awso_worktree_gc_and_disk_guard.TestAwsoWorktreeGcAndDiskGuard_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_ar_04_symlinks_checked_first_and_protected_never_deleted",
+                  "classname": "tests.test_awso_worktree_gc_and_disk_guard.TestAwsoWorktreeGcAndDiskGuard_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_fr_04_disk_block_halts_pool_and_runner_while_warn_continues",
+                  "classname": "tests.test_awso_worktree_gc_and_disk_guard.TestAwsoWorktreeGcAndDiskGuard_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_hp_08_dry_run_classifies_four_buckets",
+                  "classname": "tests.test_awso_worktree_gc_and_disk_guard",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "bin/d3nexus",
+            "scripts/worktree_gc.py",
+            "skills/dev-implementation/resources/scripts/manage_worker_pool.py",
+            "skills/dev-lifecycle/resources/scripts/lifecycle_runner.py",
+            "tests/test_awso_worktree_gc_and_disk_guard.py"
+          ],
+          "violations": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

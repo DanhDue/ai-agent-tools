@@ -41,6 +41,7 @@ from _stack_lifecycle_registry import (  # noqa: E402
     PoolWorkspaceStrategy,
     TriageSurfaceRegistry,
 )
+import _worktree_storage as _ws  # noqa: E402
 
 _STATE_ENVELOPE: Any | None = None
 try:
@@ -762,8 +763,43 @@ def init_slots(
     """Create isolated worktrees for worker pool slots, link caches, and seed heartbeat."""
     repo_root, default_wt = resolve_pool_roots(root, epic_dir)
     main_wt = epic_worktree_root if epic_worktree_root is not None else default_wt
+
+    budget = _ws.check_disk_budget(repo_root)
+    if budget.status == "BLOCK":
+        raise _ws.DiskBudgetError(budget)
+    if budget.status == "WARN":
+        print(budget.message, file=sys.stderr)
+
+    _ws.ensure_worktrees_spotlight_noindex(repo_root / ".worktrees")
+
     target_base = base_ref or f"epic/{epic_slug}"
     created_paths: list[Path] = []
+    init_slot_updates: dict[str, dict[str, Any]] = {}
+    for slot in range(1, pool_size + 1):
+        slot_path = get_slot_path(repo_root, epic_dir, slot)
+        slot_branch = get_slot_branch(epic_slug, slot)
+        init_slot_updates[f"slot-{slot}"] = {
+            "status": "initializing",
+            "branch": slot_branch,
+            "path": str(slot_path),
+            "task_id": None,
+            **_default_slot_counters(),
+        }
+
+    with _pool_state_lock(repo_root):
+        _ws.sweep_ghost_worktrees(
+            repo_root,
+            reclaimable_paths=[Path(u["path"]) for u in init_slot_updates.values()],
+        )
+        _emit_pool_heartbeat(
+            root,
+            repo_root,
+            epic_slug,
+            active_wave=active_wave,
+            slot_updates=init_slot_updates,
+            last_event=f"Initializing {pool_size} worker slots",
+        )
+
     slot_updates: dict[str, dict[str, Any]] = {}
 
     for slot in range(1, pool_size + 1):
@@ -806,15 +842,16 @@ def init_slots(
         }
         created_paths.append(slot_path)
 
-    _emit_pool_heartbeat(
-        root,
-        repo_root,
-        epic_slug,
-        active_wave=active_wave,
-        slot_updates=slot_updates,
-        last_event=f"Initialized {pool_size} worker slots",
-        clear_pending=True,
-    )
+    with _pool_state_lock(repo_root):
+        _emit_pool_heartbeat(
+            root,
+            repo_root,
+            epic_slug,
+            active_wave=active_wave,
+            slot_updates=slot_updates,
+            last_event=f"Initialized {pool_size} worker slots",
+            clear_pending=True,
+        )
     return created_paths
 
 
@@ -2002,78 +2039,102 @@ def cleanup_slots_report(
     preserved_unmerged: list[str] = []
 
     for branch, (slot_key, _, default_path) in candidates.items():
-        wt_path = wt_by_branch.get(branch, default_path)
-        wt_exists = wt_path is not None and wt_path.is_dir()
-        branch_exists = _ref_exists(repo_root, branch)
+        with _pool_state_lock(repo_root):
+            wt_path = wt_by_branch.get(branch, default_path)
+            wt_exists = wt_path is not None and wt_path.is_dir()
+            branch_exists = _ref_exists(repo_root, branch)
 
-        if not wt_exists and not branch_exists:
-            if slot_key:
-                removed_slots.append(slot_key)
-            continue
-
-        if stale_only and wt_exists:
-            # Stale-only mode leaves live slot worktrees intact.
-            continue
-
-        dirty = False
-        if wt_exists:
-            st = subprocess.run(
-                ["git", "status", "--porcelain"],
-                cwd=wt_path,
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-            dirty = st.returncode != 0 or bool(st.stdout.strip())
-
-        unmerged = branch_exists and not _is_ancestor(
-            repo_root, branch, integration_ref
-        )
-
-        if (dirty or unmerged) and not discard_unmerged:
-            if dirty:
-                preserved_dirty.append(branch)
-            if unmerged:
-                preserved_unmerged.append(branch)
-            continue
-
-        if wt_exists and wt_path is not None:
-            rm_res = subprocess.run(
-                ["git", "worktree", "remove", "--force", str(wt_path)],
-                cwd=repo_root,
-                capture_output=True,
-                check=False,
-            )
-            if rm_res.returncode != 0:
-                preserved_dirty.append(branch)
+            if not wt_exists and not branch_exists:
+                if slot_key:
+                    removed_slots.append(slot_key)
                 continue
 
-        if branch_exists:
-            if not wt_exists:
-                subprocess.run(
-                    ["git", "worktree", "prune"],
+            if stale_only and wt_exists:
+                # Stale-only mode leaves live slot worktrees intact.
+                continue
+
+            dirty = False
+            status_ok = False
+            status_lines: list[str] = []
+            if wt_exists and wt_path is not None:
+                st = subprocess.run(
+                    ["git", "status", "--porcelain"],
+                    cwd=wt_path,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                status_ok = st.returncode == 0
+                status_lines = [line for line in st.stdout.splitlines() if line]
+                dirty = (not status_ok) or bool(status_lines)
+
+            unmerged = branch_exists and not _is_ancestor(
+                repo_root, branch, integration_ref
+            )
+
+            if (
+                dirty
+                and not unmerged
+                and status_ok
+                and wt_path is not None
+                and status_lines == [" M .vscode/settings.json"]
+            ):
+                if _ws.restore_ide_title_noise(wt_path):
+                    dirty = False
+
+            if (dirty or unmerged) and not discard_unmerged:
+                if dirty:
+                    preserved_dirty.append(branch)
+                if unmerged:
+                    preserved_unmerged.append(branch)
+                continue
+
+            if wt_exists and wt_path is not None:
+                rm_cmd = ["git", "worktree", "remove"]
+                if discard_unmerged:
+                    rm_cmd.append("--force")
+                rm_cmd.append(str(wt_path))
+                rm_res = subprocess.run(
+                    rm_cmd,
                     cwd=repo_root,
                     capture_output=True,
                     check=False,
                 )
-            # Ancestor check against integration_ref already guarded safety unless discard_unmerged is True.
-            br_res = subprocess.run(
-                ["git", "branch", "-D", branch],
-                cwd=repo_root,
-                capture_output=True,
-                check=False,
-            )
-            if br_res.returncode != 0:
-                preserved_unmerged.append(branch)
-                continue
+                if rm_res.returncode != 0:
+                    preserved_dirty.append(branch)
+                    continue
 
-        removed.append(branch)
-        if slot_key:
-            removed_slots.append(slot_key)
+            if branch_exists:
+                if not wt_exists:
+                    subprocess.run(
+                        ["git", "worktree", "prune"],
+                        cwd=repo_root,
+                        capture_output=True,
+                        check=False,
+                    )
+                # Ancestor check against integration_ref already guarded safety unless discard_unmerged is True.
+                br_res = subprocess.run(
+                    ["git", "branch", "-D", branch],
+                    cwd=repo_root,
+                    capture_output=True,
+                    check=False,
+                )
+                if br_res.returncode != 0:
+                    preserved_unmerged.append(branch)
+                    continue
 
-    subprocess.run(
-        ["git", "worktree", "prune"], cwd=repo_root, capture_output=True, check=False
-    )
+            removed.append(branch)
+            if slot_key:
+                removed_slots.append(slot_key)
+
+    with _pool_state_lock(repo_root):
+        subprocess.run(
+            ["git", "worktree", "prune"],
+            cwd=repo_root,
+            capture_output=True,
+            check=False,
+        )
+        ghosts_removed = _ws.sweep_ghost_worktrees(repo_root)
 
     if removed_slots:
         _emit_pool_heartbeat(
@@ -2090,6 +2151,7 @@ def cleanup_slots_report(
         "removed": removed,
         "preserved_dirty": sorted(set(preserved_dirty)),
         "preserved_unmerged": sorted(set(preserved_unmerged)),
+        "ghosts_removed": ghosts_removed,
     }
 
 
@@ -2368,14 +2430,18 @@ def main(argv: list[str] | None = None) -> int:
     root = resolve_repo_root(Path.cwd())
 
     if args.command == "init":
-        paths = init_slots(
-            root,
-            epic_dir,
-            epic_slug,
-            pool_size=args.pool_size,
-            base_ref=args.base,
-            active_wave=args.wave,
-        )
+        try:
+            paths = init_slots(
+                root,
+                epic_dir,
+                epic_slug,
+                pool_size=args.pool_size,
+                base_ref=args.base,
+                active_wave=args.wave,
+            )
+        except _ws.DiskBudgetError as exc:
+            print(str(exc), file=sys.stderr)
+            return 3
         print(f"Initialized {len(paths)} worker pool slots:")
         for p in paths:
             print(f"  {p}")

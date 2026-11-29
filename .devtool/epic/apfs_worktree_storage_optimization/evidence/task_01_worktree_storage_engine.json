@@ -1,0 +1,225 @@
+{
+  "schema": 1,
+  "task": "task_01_worktree_storage_engine",
+  "runs": {
+    "red": {
+      "head": "fe92c0bed09d531ff2a812e4ab36c8bef33e5b5b",
+      "tree": "1932addc37753fbb77c3a8ba5f2e442ef1563383",
+      "patch_id": "b4dd77d8039f61058df8534612fad75f6fb25974",
+      "started": "2026-11-29T10:52:41Z",
+      "finished": "2026-11-29T10:52:41Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_awso_storage_engine.py::test_awso_hp_01_clone_preserves_mtime_and_relative_symlinks",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-11-29T10:52:41Z",
+          "finished": "2026-11-29T10:52:41Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_________ test_awso_hp_01_clone_preserves_mtime_and_relative_symlinks __________",
+            "tests/test_awso_storage_engine.py:215: in test_awso_hp_01_clone_preserves_mtime_and_relative_symlinks",
+            "    engine = _load_engine()",
+            "             ^^^^^^^^^^^^^^",
+            "tests/test_awso_storage_engine.py:40: in _load_engine",
+            "    return _load_module(ENGINE_PATH, \"_awso_test_worktree_storage\")",
+            "           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+            "tests/test_awso_storage_engine.py:30: in _load_module",
+            "    pytest.fail(f\"expected module missing: {path}\")",
+            "E   Failed: expected module missing: /Users/danhdueexoictif/AllProjects/ai-agent-tools/.worktrees/apfs_worktree_storage_optimization-slot-1/scripts/_worktree_storage.py",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_awso_storage_engine.py::test_awso_hp_01_clone_preserves_mtime_and_relative_symlinks",
+            "1 failed in 0.14s"
+          ],
+          "output_sha256": "d27fde64ac0cb1e421c48c8af806e150cfa00958b293d8e733f040c01fe012bf"
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "fe92c0bed09d531ff2a812e4ab36c8bef33e5b5b",
+      "tree": "13a961fb0b5c685c7287cf2210fec8c4456f22c3",
+      "patch_id": "5c24d6bf6a5737284101fee14631d47b7166d77a",
+      "started": "2026-11-29T11:06:22Z",
+      "finished": "2026-11-29T11:06:43Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_awso_storage_engine.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-11-29T11:06:22Z",
+          "finished": "2026-11-29T11:06:27Z",
+          "output_tail": [
+            "....................................                                     [100%]",
+            "36 passed in 4.94s"
+          ],
+          "output_sha256": "e316a6f3ae4a4225cfbe31f7f6187c7136a04f09102a4be2a095ee490326adfb"
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_stack_lifecycle_registry.py tests/test_ohk_python_env_and_doc_refusal.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-11-29T11:06:27Z",
+          "finished": "2026-11-29T11:06:37Z",
+          "output_tail": [
+            ".................                                                        [100%]",
+            "17 passed in 10.35s"
+          ],
+          "output_sha256": "1f2984da7edf34926ddb168bed741ea06cb15e827a9b3feead55f452b8909385"
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check skills/web-quality-check tests skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py scripts/_worktree_storage.py scripts/_isolation_site/sitecustomize.py tests/test_awso_storage_engine.py && ruff format --check scripts/_worktree_storage.py scripts/_isolation_site/sitecustomize.py tests/test_awso_storage_engine.py && mypy skills/web-quality-check/resources/scripts/validate_web_quality.py skills/web-quality-check/resources/scripts/run_playwright_harness.py skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/web-quality-check/resources/scripts/check_vanilla_js.py skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py scripts/_worktree_storage.py tests/test_awso_storage_engine.py --ignore-missing-imports --follow-imports=silent && mypy --strict scripts/_worktree_storage.py scripts/_isolation_site/sitecustomize.py",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-11-29T11:06:37Z",
+          "finished": "2026-11-29T11:06:38Z",
+          "output_tail": [
+            "All checks passed!",
+            "3 files already formatted",
+            "Success: no issues found in 9 source files",
+            "Success: no issues found in 2 source files"
+          ],
+          "output_sha256": "57cb0db3494437307ba389219356e88e0bc3c2a4e553a5d1a6fe1057f2cd0e4e"
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_awso_storage_engine.py --junitxml=build/test-results/awso_task_01.xml",
+          "expect": "exit 0; results build/test-results/awso_task_01.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-11-29T11:06:38Z",
+          "finished": "2026-11-29T11:06:43Z",
+          "output_tail": [
+            "....................................                                     [100%]",
+            "36 passed in 5.13s"
+          ],
+          "output_sha256": "06fbd260e6dad3d7a55a891bcfbc8beb60af33a65059b81f3e834095a2e7c944",
+          "results": {
+            "path": "build/test-results/awso_task_01.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 15,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_awso_hp_01_clone_preserves_mtime_and_relative_symlinks",
+                  "classname": "tests.test_awso_storage_engine.TestAwsoStorageEngine_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_hp_02_build_isolated_python_env_all_three_venv_states",
+                  "classname": "tests.test_awso_storage_engine.TestAwsoStorageEngine_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_hp_03_bootstrap_seed_clones_and_relinks_venv_with_boundary_safety",
+                  "classname": "tests.test_awso_storage_engine.TestAwsoStorageEngine_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_hp_11_isolation_shim_remaps_shared_editable_paths_and_exec",
+                  "classname": "tests.test_awso_storage_engine.TestAwsoStorageEngine_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_ec_01_bounded_fallback_and_non_darwin_reflink",
+                  "classname": "tests.test_awso_storage_engine.TestAwsoStorageEngine_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_ec_02_check_disk_budget_thresholds_overrides_and_remediation",
+                  "classname": "tests.test_awso_storage_engine.TestAwsoStorageEngine_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_ec_03_bootstrap_seed_refusals_and_descriptive_only_edits",
+                  "classname": "tests.test_awso_storage_engine.TestAwsoStorageEngine_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_ec_04_build_isolated_python_env_edge_cases",
+                  "classname": "tests.test_awso_storage_engine.TestAwsoStorageEngine_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_ec_09_bootstrap_seed_monorepo_subprojects_and_lockfile_gating",
+                  "classname": "tests.test_awso_storage_engine.TestAwsoStorageEngine_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_ec_10_non_relocatable_targets_and_symlinked_pointers",
+                  "classname": "tests.test_awso_storage_engine.TestAwsoStorageEngine_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_st_01_active_writer_lock_defers_and_scrubs_ephemeral_artifacts",
+                  "classname": "tests.test_awso_storage_engine.TestAwsoStorageEngine_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_st_05_shared_marker_locks_mid_copy_writer_and_unreadable_marker",
+                  "classname": "tests.test_awso_storage_engine.TestAwsoStorageEngine_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_ar_01_stdlib_only_leaves_and_no_environ_mutation",
+                  "classname": "tests.test_awso_storage_engine.TestAwsoStorageEngine_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_fr_01_bootstrap_seed_no_venv_byte_copy_and_disk_block",
+                  "classname": "tests.test_awso_storage_engine.TestAwsoStorageEngine_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_hp_01_clone_preserves_mtime_and_relative_symlinks",
+                  "classname": "tests.test_awso_storage_engine",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "scripts/_isolation_site/sitecustomize.py",
+            "scripts/_worktree_storage.py",
+            "tests/test_awso_storage_engine.py"
+          ],
+          "violations": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

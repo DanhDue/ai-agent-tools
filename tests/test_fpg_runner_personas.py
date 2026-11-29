@@ -2343,6 +2343,9 @@ def test_model_dispatcher_pooled_dispatch_honors_timeout_seconds(
     gc_pid_file = tmp_path / "gc_pid.txt"
     (bin_dir / "agy").write_text(
         f"""#!/bin/sh
+case "$1" in
+  --test-warmup) exit 0 ;;
+esac
 sleep 3 &
 echo "$!" > {str(gc_pid_file)!r}
 wait
@@ -2350,6 +2353,14 @@ wait
         encoding="utf-8",
     )
     (bin_dir / "agy").chmod(0o755)
+
+    # Warm the newly written stub before starting the 0.5s timeout window so
+    # macOS first-exec provenance assessment does not consume the timeout budget.
+    subprocess.run(
+        [str(bin_dir / "agy"), "--test-warmup"],
+        check=True,
+        capture_output=True,
+    )
 
     monkeypatch.setenv("AGY_PROFILE", "p1")
     monkeypatch.setenv("PATH", f"{bin_dir}:{os.environ.get('PATH', '')}")

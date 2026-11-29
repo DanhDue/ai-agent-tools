@@ -127,7 +127,7 @@ REPO_ROOT="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
 for f in .env .env.local; do [ -f "$REPO_ROOT/$f" ] && [ ! -f "$f" ] && cp "$REPO_ROOT/$f" "$f"; done
 ```
 
-**Shared `.venv` Symlink Isolation (Python):** Whenever a linked worktree reuses a symlinked parent `.venv` instead of provisioning an isolated venv via `uv sync --all-extras`, export `UV_NO_SYNC=1 PYTHONPATH="$WORKTREE_ROOT/src"` for every test, lint, and type-check invocation so mutable editable `.pth` pointers never import from the parent checkout's `src/` and `uv run` never mutates or prunes the shared `.venv`.
+**Shared `.venv` Symlink Isolation (Python):** Kit runners inject isolation automatically through `build_isolated_python_env()` whenever a linked worktree shares a `.venv`. For commands run by hand outside kit runners, launch them through `_worktree_storage.py exec --worktree <path> -- <cmd>`, because exporting `UV_NO_SYNC=1 PYTHONPATH="$WORKTREE_ROOT/src"` alone loads no isolation shim and cannot block parent-only modules (even though it keeps `uv run` from pruning shared extras). Run `d3nexus worktree-gc` (`--dry-run` default, `--prune-caches`, `--apply`) to inspect and reclaim ghost, merged, and cache space; `.worktrees/*` symlinks are reported as `BRIDGE_SYMLINK_PROTECTED` and never touched.
 
 ## Step 3: Verify Clean Baseline
 
@@ -144,7 +144,7 @@ npm test / cargo test / pytest / go test ./...
 
 ### Report
 
-```
+```text
 Worktree ready at <full-path>
 Tests passing (<N> tests, 0 failures)
 Ready to implement <feature-name>

@@ -15,6 +15,7 @@ from datetime import datetime, timezone
 import fcntl
 import hashlib
 import importlib
+import importlib.util
 import inspect
 import json
 import os
@@ -86,6 +87,36 @@ def _load_state_envelope() -> Any | None:
         return importlib.import_module("_state_envelope")
     except ImportError:
         return None
+
+
+_WORKTREE_STORAGE_LOCK = threading.Lock()
+
+
+def _load_worktree_storage() -> Any | None:
+    """Import scripts/_worktree_storage lazily when present in KIT_ROOT."""
+    with _WORKTREE_STORAGE_LOCK:
+        existing = sys.modules.get("_worktree_storage")
+        if existing is not None:
+            return existing
+        module_path = KIT_ROOT / "scripts" / "_worktree_storage.py"
+        if not module_path.is_file():
+            return None
+        try:
+            spec = importlib.util.spec_from_file_location(
+                "_worktree_storage", module_path
+            )
+            if spec is None or spec.loader is None:
+                return None
+            mod = importlib.util.module_from_spec(spec)
+            sys.modules["_worktree_storage"] = mod
+            try:
+                spec.loader.exec_module(mod)
+            except Exception:
+                sys.modules.pop("_worktree_storage", None)
+                raise
+            return mod
+        except (ImportError, OSError, SyntaxError, RuntimeError):
+            return None
 
 
 def _estimate_ttl_sec(profile: str, has_e2e: bool = False) -> int:
@@ -1320,16 +1351,37 @@ def fanout_and_aggregate(
     }
 
 
+def _is_uv_run(cmd: list[str]) -> bool:
+    if not cmd:
+        return False
+    ws = _load_worktree_storage()
+    if ws is not None:
+        return bool(ws.parse_uv_command(cmd).subcommand == "run")
+    return len(cmd) >= 2 and Path(cmd[0]).name == "uv" and cmd[1] == "run"
+
+
 def _build_capability_env(
     substituted_cmd: list[str],
     base_env: Mapping[str, str] | None = None,
+    *,
+    root: Path | None = None,
+    python_provider: bool = False,
 ) -> dict[str, str] | None:
-    """Inject UV_NO_SYNC=1 for `uv run` capabilities while preserving caller overrides."""
-    if (
-        len(substituted_cmd) >= 2
-        and Path(substituted_cmd[0]).name == "uv"
-        and substituted_cmd[1] == "run"
-    ):
+    """Inject Python isolation for Python-provider capabilities or UV_NO_SYNC=1 for `uv run`."""
+    if root is not None and python_provider:
+        env = dict(os.environ if base_env is None else base_env)
+        ws = _load_worktree_storage()
+        if ws is not None:
+            projects: tuple[str, ...] | None
+            if substituted_cmd and Path(substituted_cmd[0]).name == "uv":
+                uv_proj = ws.resolve_uv_command_project(substituted_cmd, root)
+                projects = (uv_proj,) if uv_proj is not None else None
+            else:
+                projects = ()
+            env, _ = ws.build_command_python_env(root, env, command_projects=projects)
+        env.setdefault("UV_NO_SYNC", "1")
+        return env
+    if _is_uv_run(substituted_cmd):
         env = dict(os.environ if base_env is None else base_env)
         env.setdefault("UV_NO_SYNC", "1")
         return env
@@ -1348,6 +1400,7 @@ def _run_capability_subprocess(
     step_idx: int,
     manifest_data: Mapping[str, Any] | None = None,
     host_slot_count: int | None = None,
+    python_provider: bool = False,
 ) -> tuple[str, str, float]:
     """Execute one capability via Popen(start_new_session=True) with host heavy-slot and heartbeat polling."""
     cap_start = time.time()
@@ -1403,7 +1456,9 @@ def _run_capability_subprocess(
         with slot_cm as slot_idx:
             if waited_for_slot:
                 coordinator.mark_running(provider_id, cap_name)
-            child_env = _build_capability_env(substituted_cmd)
+            child_env = _build_capability_env(
+                substituted_cmd, root=root, python_provider=python_provider
+            )
             if slot_idx is not None:
                 child_env = (
                     dict(child_env) if child_env is not None else dict(os.environ)
@@ -1890,6 +1945,7 @@ def execute_provider(
                 step_idx=step_idx,
                 manifest_data=manifest_data,
                 host_slot_count=slot_count,
+                python_provider=(skill == "d3nexus:python-quality-check"),
             )
             coordinator.complete_step(
                 p_id,

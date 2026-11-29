@@ -26,6 +26,7 @@ SUBCOMMANDS: dict[str, str] = {
     "run-checks": "skills/dev-implementation/resources/scripts/run_task_checks.py",
     "run-external-review": "skills/dev-implementation/resources/scripts/run_external_review.py",
     "sync-status": "skills/dev-implementation/resources/scripts/sync_task_status.py",
+    "worktree-gc": "scripts/worktree_gc.py",
 }
 
 

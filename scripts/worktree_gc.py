@@ -1,0 +1,801 @@
+#!/usr/bin/env python3
+"""Safe multi-repo `.worktrees/*` classifier, cache pruner, and garbage collector.
+
+Exposed via `d3nexus worktree-gc`. Classifies `.worktrees/*` entries into five
+buckets (checking `is_symlink()` first so bridge symlinks are never traversed or
+mutated), defaults to read-only dry-run, and re-classifies every entry under the
+pool state lock immediately before mutating it.
+"""
+
+from __future__ import annotations
+
+import argparse
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import stat
+import subprocess
+import sys
+from typing import Any
+
+_SCRIPTS_DIR = str(Path(__file__).resolve().parent)
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+import _state_envelope  # noqa: E402
+import _worktree_storage  # noqa: E402
+
+BUCKETS: tuple[str, ...] = (
+    "BRIDGE_SYMLINK_PROTECTED",
+    "GHOST_UNREGISTERED",
+    "MERGED_CLEAN",
+    "INACTIVE_UNMERGED",
+    "DIRTY_PROTECTED",
+)
+PRUNABLE_CACHE_DIRS: tuple[str, ...] = _worktree_storage.RECLAIMABLE_CACHE_DIRS
+LIVE_HEARTBEAT_WINDOW_SEC: int = 6 * 3600
+SLOT_BRANCH_RE: re.Pattern[str] = re.compile(r"-slot-\d+$")
+_LIVE_SLOT_STATUSES: frozenset[str] = frozenset({"working", "review", "initializing"})
+
+
+@dataclass
+class WorktreeEntry:
+    """Classification and action report for a single `.worktrees/*` entry."""
+
+    name: str
+    path: Path
+    bucket: str
+    reason: str
+    registered: bool
+    branch: str | None
+    head: str | None
+    logical_bytes: int | None = None
+    actions: list[str] = field(default_factory=list)
+
+
+def _run_git(cwd: Path, *args: str) -> subprocess.CompletedProcess[str] | None:
+    try:
+        return subprocess.run(
+            ["git", "-C", str(cwd), *args],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=30,
+        )
+    except (OSError, subprocess.TimeoutExpired, UnicodeDecodeError):
+        return None
+
+
+def _resolve_main_checkout(start: Path) -> Path:
+    proc = _run_git(start, "rev-parse", "--path-format=absolute", "--git-common-dir")
+    if proc is not None and proc.returncode == 0 and proc.stdout.strip():
+        return Path(proc.stdout.strip()).resolve().parent.resolve()
+    return start.resolve()
+
+
+def resolve_integration_ref(repo_root: Path, base: str | None = None) -> str:
+    """Resolve the repository integration ref (`base`, else develop > main > master > HEAD)."""
+    if base:
+        return base
+    for candidate in ("develop", "main", "master"):
+        proc = _run_git(
+            repo_root, "show-ref", "--verify", "--quiet", f"refs/heads/{candidate}"
+        )
+        if proc is not None and proc.returncode == 0:
+            return candidate
+    return "HEAD"
+
+
+def _load_registered_worktrees(
+    repo_root: Path,
+) -> dict[Path, tuple[str | None, str | None]] | None:
+    """Map resolved registered worktree paths to `(branch, head)` tuples, or None on git error."""
+    reg_paths = _worktree_storage.list_registered_worktrees(repo_root)
+    if reg_paths is None:
+        return None
+
+    proc = _run_git(repo_root, "worktree", "list", "--porcelain")
+    meta: dict[Path, tuple[str | None, str | None]] = {}
+    if proc is not None and proc.returncode == 0:
+        cur_path: Path | None = None
+        cur_branch: str | None = None
+        cur_head: str | None = None
+        for line in proc.stdout.splitlines() + [""]:
+            if not line:
+                if cur_path is not None:
+                    meta[cur_path.resolve()] = (cur_branch, cur_head)
+                cur_path = None
+                cur_branch = None
+                cur_head = None
+                continue
+            if line.startswith("worktree "):
+                raw = line[len("worktree ") :].strip()
+                if raw:
+                    cur_path = Path(raw)
+            elif line.startswith("HEAD "):
+                cur_head = line[len("HEAD ") :].strip() or None
+            elif line.startswith("branch "):
+                raw_br = line[len("branch ") :].strip()
+                cur_branch = raw_br.removeprefix("refs/heads/") if raw_br else None
+            elif line == "detached":
+                cur_branch = None
+
+    return {path: meta.get(path, (None, None)) for path in reg_paths}
+
+
+def _parse_iso_utc(raw: object) -> datetime | None:
+    if not isinstance(raw, str) or not raw.strip():
+        return None
+    text = raw.strip()
+    if text.endswith("Z"):
+        text = text[:-1] + "+00:00"
+    try:
+        parsed = datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        return parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
+
+
+def _has_live_heartbeat(repo_root: Path, child: Path, *, now: datetime) -> bool:
+    """Return True if any heartbeat file marks `child` as live (`[SE-01]`)."""
+    state_dir = repo_root / ".devtool" / "state"
+    if state_dir.is_symlink() or not state_dir.is_dir():
+        return False
+
+    try:
+        child_resolved = child.resolve()
+    except OSError:
+        return False
+
+    wt_base_norm = SLOT_BRANCH_RE.sub("", child.name).replace("-", "_")
+    now_utc = (
+        now.replace(tzinfo=timezone.utc)
+        if now.tzinfo is None
+        else now.astimezone(timezone.utc)
+    )
+
+    try:
+        hb_files = sorted(state_dir.glob("*.heartbeat.json"), key=lambda p: p.name)
+    except OSError:
+        return False
+
+    for hb_file in hb_files:
+        if hb_file.is_symlink() or not hb_file.is_file():
+            continue
+        try:
+            data = json.loads(hb_file.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, ValueError):
+            continue
+        if not isinstance(data, dict):
+            continue
+
+        slots = data.get("slots")
+        if isinstance(slots, dict):
+            for slot_info in slots.values():
+                if not isinstance(slot_info, dict):
+                    continue
+                status_val = slot_info.get("status")
+                if (
+                    not isinstance(status_val, str)
+                    or status_val.strip().lower() not in _LIVE_SLOT_STATUSES
+                ):
+                    continue
+                raw_path = slot_info.get("path")
+                if not isinstance(raw_path, str) or not raw_path.strip():
+                    continue
+                try:
+                    slot_p = Path(raw_path)
+                    resolved_slot = (
+                        slot_p if slot_p.is_absolute() else repo_root / slot_p
+                    ).resolve()
+                    if resolved_slot == child_resolved:
+                        return True
+                except OSError:
+                    continue
+
+        hb_stem = hb_file.name.removesuffix(".heartbeat.json")
+        if hb_stem.replace("-", "_") == wt_base_norm:
+            updated = _parse_iso_utc(data.get("updated_at"))
+            if (
+                updated is not None
+                and abs((now_utc - updated).total_seconds())
+                <= LIVE_HEARTBEAT_WINDOW_SEC
+            ):
+                return True
+
+    return False
+
+
+def _logical_tree_bytes(path: Path) -> int:
+    """Compute logical byte total via `lstat` walk without following symlinks."""
+    total = 0
+    stack: list[Path] = [path]
+    while stack:
+        cur = stack.pop()
+        try:
+            with os.scandir(cur) as it:
+                for item in it:
+                    try:
+                        st = item.stat(follow_symlinks=False)
+                    except OSError:
+                        continue
+                    if stat.S_ISDIR(st.st_mode):
+                        stack.append(Path(item.path))
+                    else:
+                        total += st.st_size
+        except OSError:
+            continue
+    return total
+
+
+def classify_entry(
+    repo_root: Path,
+    child: Path,
+    *,
+    registered: dict[Path, tuple[str | None, str | None]] | None,
+    integration_ref: str,
+    now: datetime | None = None,
+    with_sizes: bool = False,
+) -> WorktreeEntry:
+    """Classify one `.worktrees/*` entry in strict priority order (symlinks first)."""
+    # (1) Bridge symlinks are checked first and never traversed or sized.
+    if child.is_symlink():
+        return WorktreeEntry(
+            name=child.name,
+            path=child,
+            bucket="BRIDGE_SYMLINK_PROTECTED",
+            reason="symlink",
+            registered=False,
+            branch=None,
+            head=None,
+            logical_bytes=None,
+        )
+
+    logical_bytes = _logical_tree_bytes(child) if with_sizes else None
+
+    # (2) Registration unknown -> fail closed.
+    if registered is None:
+        return WorktreeEntry(
+            name=child.name,
+            path=child,
+            bucket="DIRTY_PROTECTED",
+            reason="unexpected_files",
+            registered=False,
+            branch=None,
+            head=None,
+            logical_bytes=logical_bytes,
+        )
+
+    child_resolved = child.resolve()
+    is_registered = child_resolved in registered
+    branch: str | None = None
+    head: str | None = None
+    if is_registered:
+        branch, head = registered[child_resolved]
+        if head is None:
+            head_proc = _run_git(child, "rev-parse", "--verify", "--quiet", "HEAD")
+            if (
+                head_proc is not None
+                and head_proc.returncode == 0
+                and head_proc.stdout.strip()
+            ):
+                head = head_proc.stdout.strip()
+
+    # (3) Live heartbeat -> DIRTY_PROTECTED / live_heartbeat (also protects unregistered initializing slots).
+    effective_now = now if now is not None else datetime.now(timezone.utc)
+    if _has_live_heartbeat(repo_root, child, now=effective_now):
+        return WorktreeEntry(
+            name=child.name,
+            path=child,
+            bucket="DIRTY_PROTECTED",
+            reason="live_heartbeat",
+            registered=is_registered,
+            branch=branch,
+            head=head,
+            logical_bytes=logical_bytes,
+        )
+
+    # (4) Unregistered -> ghost iff ghost_reason is non-None, else DIRTY_PROTECTED.
+    if not is_registered:
+        g_reason = _worktree_storage.ghost_reason(child)
+        if g_reason is not None:
+            return WorktreeEntry(
+                name=child.name,
+                path=child,
+                bucket="GHOST_UNREGISTERED",
+                reason=g_reason,
+                registered=False,
+                branch=None,
+                head=None,
+                logical_bytes=logical_bytes,
+            )
+        return WorktreeEntry(
+            name=child.name,
+            path=child,
+            bucket="DIRTY_PROTECTED",
+            reason="unexpected_files",
+            registered=False,
+            branch=None,
+            head=None,
+            logical_bytes=logical_bytes,
+        )
+
+    # (5) Working-tree cleanliness check (only empty or exact IDE settings noise passes).
+    status_proc = _run_git(child, "status", "--porcelain")
+    if status_proc is None or status_proc.returncode != 0:
+        return WorktreeEntry(
+            name=child.name,
+            path=child,
+            bucket="DIRTY_PROTECTED",
+            reason="uncommitted_changes",
+            registered=True,
+            branch=branch,
+            head=head,
+            logical_bytes=logical_bytes,
+        )
+    status_lines = [line for line in status_proc.stdout.splitlines() if line]
+    is_ide_noise = status_lines == [" M .vscode/settings.json"]
+    if status_lines and not is_ide_noise:
+        return WorktreeEntry(
+            name=child.name,
+            path=child,
+            bucket="DIRTY_PROTECTED",
+            reason="uncommitted_changes",
+            registered=True,
+            branch=branch,
+            head=head,
+            logical_bytes=logical_bytes,
+        )
+
+    # (6) Ancestry check against integration ref.
+    merged = False
+    if head is not None:
+        anc = _run_git(repo_root, "merge-base", "--is-ancestor", head, integration_ref)
+        merged = anc is not None and anc.returncode == 0
+    if merged:
+        return WorktreeEntry(
+            name=child.name,
+            path=child,
+            bucket="MERGED_CLEAN",
+            reason="merged_ide_title_noise" if is_ide_noise else "merged_clean",
+            registered=True,
+            branch=branch,
+            head=head,
+            logical_bytes=logical_bytes,
+        )
+
+    # (7) Unmerged clean worktree.
+    return WorktreeEntry(
+        name=child.name,
+        path=child,
+        bucket="INACTIVE_UNMERGED",
+        reason="unmerged_commits",
+        registered=True,
+        branch=branch,
+        head=head,
+        logical_bytes=logical_bytes,
+    )
+
+
+def classify_worktrees(
+    repo_root: Path,
+    *,
+    base_ref: str | None = None,
+    now: datetime | None = None,
+    with_sizes: bool = False,
+) -> list[WorktreeEntry]:
+    """Classify all symlink and directory children under `<repo_root>/.worktrees`."""
+    wt_dir = repo_root / ".worktrees"
+    if wt_dir.is_symlink() or not wt_dir.is_dir():
+        return []
+
+    integration_ref = resolve_integration_ref(repo_root, base_ref)
+    effective_now = now if now is not None else datetime.now(timezone.utc)
+    registered = _load_registered_worktrees(repo_root)
+
+    try:
+        children = sorted(wt_dir.iterdir(), key=lambda p: p.name)
+    except OSError:
+        return []
+
+    entries: list[WorktreeEntry] = []
+    for child in children:
+        if not child.is_symlink() and not child.is_dir():
+            continue
+        entries.append(
+            classify_entry(
+                repo_root,
+                child,
+                registered=registered,
+                integration_ref=integration_ref,
+                now=effective_now,
+                with_sizes=with_sizes,
+            )
+        )
+    return entries
+
+
+def _reclassify_matches(
+    repo_root: Path,
+    entry: WorktreeEntry,
+    *,
+    integration_ref: str,
+) -> bool:
+    if not entry.path.exists() and not entry.path.is_symlink():
+        return False
+    fresh = classify_entry(
+        repo_root,
+        entry.path,
+        registered=_load_registered_worktrees(repo_root),
+        integration_ref=integration_ref,
+        now=datetime.now(timezone.utc),
+        with_sizes=False,
+    )
+    return (
+        fresh.bucket == entry.bucket
+        and fresh.reason == entry.reason
+        and fresh.head == entry.head
+    )
+
+
+def _prune_caches_unlocked(
+    repo_root: Path,
+    entry: WorktreeEntry,
+    *,
+    dry_run: bool,
+    integration_ref: str,
+) -> None:
+    if entry.bucket != "INACTIVE_UNMERGED":
+        return
+
+    if not dry_run and not _reclassify_matches(
+        repo_root, entry, integration_ref=integration_ref
+    ):
+        entry.actions.append("skipped:changed_since_classification")
+        return
+
+    for cache_name in PRUNABLE_CACHE_DIRS:
+        target = entry.path / cache_name
+        if not target.exists() and not target.is_symlink():
+            continue
+        tracked = _run_git(entry.path, "ls-files", "--", cache_name)
+        if tracked is None or tracked.returncode != 0 or tracked.stdout.strip():
+            continue
+        if dry_run:
+            entry.actions.append(f"would_prune:{cache_name}")
+            continue
+        try:
+            if target.is_symlink():
+                target.unlink()
+            elif target.is_dir():
+                shutil.rmtree(target)
+            else:
+                continue
+        except OSError as exc:
+            entry.actions.append(f"failed:prune:{cache_name}:{exc}")
+        else:
+            entry.actions.append(f"pruned:{cache_name}")
+
+
+def prune_caches(
+    repo_root: Path,
+    entry: WorktreeEntry,
+    *,
+    dry_run: bool,
+    base_ref: str | None = None,
+) -> None:
+    """Prune regenerable caches inside an `INACTIVE_UNMERGED` worktree (revalidated under lock)."""
+    if entry.bucket != "INACTIVE_UNMERGED":
+        return
+    integration_ref = resolve_integration_ref(repo_root, base_ref)
+    if dry_run:
+        _prune_caches_unlocked(
+            repo_root, entry, dry_run=True, integration_ref=integration_ref
+        )
+        return
+    with _state_envelope._state_lock((repo_root / ".devtool").resolve()):
+        _prune_caches_unlocked(
+            repo_root, entry, dry_run=False, integration_ref=integration_ref
+        )
+
+
+def _apply_removals_unlocked(
+    repo_root: Path,
+    entries: Sequence[WorktreeEntry],
+    *,
+    integration_ref: str,
+) -> None:
+    for entry in entries:
+        if entry.bucket not in ("GHOST_UNREGISTERED", "MERGED_CLEAN"):
+            continue
+
+        if not _reclassify_matches(repo_root, entry, integration_ref=integration_ref):
+            entry.actions.append("skipped:changed_since_classification")
+            continue
+
+        if entry.bucket == "GHOST_UNREGISTERED":
+            try:
+                shutil.rmtree(entry.path)
+            except OSError as exc:
+                entry.actions.append(f"failed:remove:{exc}")
+            else:
+                entry.actions.append("removed")
+            continue
+
+        if entry.reason == "merged_ide_title_noise":
+            if not _worktree_storage.restore_ide_title_noise(entry.path):
+                entry.actions.append("failed:restore_ide_title_noise")
+                continue
+
+        rm_proc = _run_git(repo_root, "worktree", "remove", str(entry.path))
+        if rm_proc is None or rm_proc.returncode != 0:
+            detail = (
+                rm_proc.stderr.strip()
+                or rm_proc.stdout.strip()
+                or f"exit_{rm_proc.returncode}"
+                if rm_proc is not None
+                else "git_error"
+            )
+            entry.actions.append(f"failed:worktree_remove:{detail}")
+            continue
+        entry.actions.append("removed")
+
+        if entry.branch and SLOT_BRANCH_RE.search(entry.branch):
+            anc = _run_git(
+                repo_root,
+                "merge-base",
+                "--is-ancestor",
+                f"refs/heads/{entry.branch}",
+                integration_ref,
+            )
+            if anc is not None and anc.returncode == 0:
+                br_proc = _run_git(repo_root, "branch", "-D", entry.branch)
+                if br_proc is not None and br_proc.returncode == 0:
+                    entry.actions.append(f"branch_deleted:{entry.branch}")
+                else:
+                    detail = (
+                        br_proc.stderr.strip()
+                        or br_proc.stdout.strip()
+                        or f"exit_{br_proc.returncode}"
+                        if br_proc is not None
+                        else "git_error"
+                    )
+                    entry.actions.append(
+                        f"failed:branch_delete:{entry.branch}:{detail}"
+                    )
+            else:
+                entry.actions.append(f"skipped:branch_not_merged:{entry.branch}")
+
+    _run_git(repo_root, "worktree", "prune")
+
+
+def apply_removals(
+    repo_root: Path,
+    entries: Sequence[WorktreeEntry],
+    *,
+    dry_run: bool,
+    base_ref: str | None = None,
+) -> None:
+    """Remove `GHOST_UNREGISTERED` and `MERGED_CLEAN` worktrees (revalidated under lock)."""
+    if dry_run:
+        for entry in entries:
+            if entry.bucket in ("GHOST_UNREGISTERED", "MERGED_CLEAN"):
+                entry.actions.append("would_remove")
+        return
+
+    integration_ref = resolve_integration_ref(repo_root, base_ref)
+    with _state_envelope._state_lock((repo_root / ".devtool").resolve()):
+        _apply_removals_unlocked(repo_root, entries, integration_ref=integration_ref)
+
+
+def discover_repos(workspace_root: Path) -> list[Path]:
+    """Return sorted immediate child git checkouts under `workspace_root` holding `.worktrees/`."""
+    if workspace_root.is_symlink() or not workspace_root.is_dir():
+        return []
+    try:
+        children = sorted(workspace_root.iterdir(), key=lambda p: p.name)
+    except OSError:
+        return []
+    repos: list[Path] = []
+    for child in children:
+        if child.is_symlink() or not child.is_dir():
+            continue
+        git_entry = child / ".git"
+        wt_dir = child / ".worktrees"
+        if (
+            (git_entry.exists() or git_entry.is_symlink())
+            and not wt_dir.is_symlink()
+            and wt_dir.is_dir()
+        ):
+            repos.append(child.resolve())
+    return repos
+
+
+def _format_size(logical_bytes: int | None) -> str:
+    if logical_bytes is None:
+        return "-"
+    gib = logical_bytes / float(1024**3)
+    if gib >= 1.0:
+        return f"{gib:.2f} GiB"
+    mib = logical_bytes / float(1024**2)
+    if mib >= 1.0:
+        return f"{mib:.1f} MiB"
+    kib = logical_bytes / 1024.0
+    if kib >= 1.0:
+        return f"{kib:.1f} KiB"
+    return f"{logical_bytes} B"
+
+
+def _serialize_entry(entry: WorktreeEntry) -> dict[str, Any]:
+    return {
+        "name": entry.name,
+        "path": str(entry.path),
+        "bucket": entry.bucket,
+        "reason": entry.reason,
+        "registered": entry.registered,
+        "branch": entry.branch,
+        "logical_bytes": entry.logical_bytes,
+        "actions": list(entry.actions),
+    }
+
+
+def _print_text_report(mode: str, repo_reports: Sequence[dict[str, Any]]) -> None:
+    print(f"worktree-gc mode={mode} repos={len(repo_reports)}")
+    for rep in repo_reports:
+        print(f"repo: {rep['repo_root']} (base={rep['integration_ref']})")
+        for entry in rep["entries"]:
+            size_str = _format_size(entry["logical_bytes"])
+            suffix = (
+                f" actions={','.join(entry['actions'])}" if entry["actions"] else ""
+            )
+            print(
+                f"  {entry['bucket']} {entry['name']} {entry['reason']} {size_str}{suffix}"
+            )
+        before_gb = rep["free_bytes_before"] / float(1024**3)
+        after_gb = rep["free_bytes_after"] / float(1024**3)
+        print(
+            f"  free space: before={before_gb:.2f} GiB ({rep['free_bytes_before']} B), "
+            f"after={after_gb:.2f} GiB ({rep['free_bytes_after']} B)"
+        )
+
+
+def _build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="worktree-gc",
+        description="Inspect and safely reclaim git worktrees and regenerable caches.",
+    )
+    scope = parser.add_mutually_exclusive_group()
+    scope.add_argument(
+        "--repo-root",
+        default=None,
+        help="Target repository root (default: main checkout of current directory).",
+    )
+    scope.add_argument(
+        "--all-repos",
+        action="store_true",
+        help="Scan all sibling git repositories with `.worktrees/` under --workspace-root.",
+    )
+    parser.add_argument(
+        "--workspace-root",
+        default=None,
+        help="Workspace directory containing sibling repositories for --all-repos.",
+    )
+    parser.add_argument(
+        "--base",
+        default=None,
+        help="Integration ref override (default: develop > main > master > HEAD).",
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Report actions without mutating the filesystem or git state.",
+    )
+    parser.add_argument(
+        "--apply",
+        action="store_true",
+        help="Remove GHOST_UNREGISTERED and MERGED_CLEAN worktrees (plus merged slot branches).",
+    )
+    parser.add_argument(
+        "--prune-caches",
+        action="store_true",
+        help="Prune regenerable caches inside INACTIVE_UNMERGED worktrees.",
+    )
+    parser.add_argument(
+        "--json",
+        action="store_true",
+        dest="json_output",
+        help="Emit structured JSON output.",
+    )
+    return parser
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """CLI entrypoint for `d3nexus worktree-gc`."""
+    parser = _build_parser()
+    ns = parser.parse_args(list(argv) if argv is not None else None)
+
+    is_dry_run = bool(ns.dry_run or (not ns.apply and not ns.prune_caches))
+    if is_dry_run:
+        mode = "dry-run"
+    elif ns.apply and ns.prune_caches:
+        mode = "apply+prune-caches"
+    elif ns.apply:
+        mode = "apply"
+    else:
+        mode = "prune-caches"
+
+    if ns.all_repos:
+        ws_root = (
+            Path(ns.workspace_root).resolve()
+            if ns.workspace_root
+            else _resolve_main_checkout(Path.cwd()).parent
+        )
+        repos = discover_repos(ws_root)
+    else:
+        target = Path(ns.repo_root) if ns.repo_root else Path.cwd()
+        if not target.is_dir():
+            print(
+                f"worktree-gc: --repo-root is not a directory: {target}",
+                file=sys.stderr,
+            )
+            return 2
+        repos = [_resolve_main_checkout(target)]
+
+    repo_reports: list[dict[str, Any]] = []
+    any_failed = False
+
+    for repo in repos:
+        free_before = int(shutil.disk_usage(repo).free)
+        integration_ref = resolve_integration_ref(repo, ns.base)
+        entries = classify_worktrees(repo, base_ref=ns.base, with_sizes=True)
+
+        if is_dry_run:
+            if ns.apply:
+                apply_removals(repo, entries, dry_run=True, base_ref=ns.base)
+            if ns.prune_caches:
+                for entry in entries:
+                    prune_caches(repo, entry, dry_run=True, base_ref=ns.base)
+        else:
+            with _state_envelope._state_lock((repo / ".devtool").resolve()):
+                if ns.apply:
+                    apply_removals(repo, entries, dry_run=False, base_ref=ns.base)
+                if ns.prune_caches:
+                    for entry in entries:
+                        prune_caches(repo, entry, dry_run=False, base_ref=ns.base)
+                wt_dir = repo / ".worktrees"
+                if not wt_dir.is_symlink():
+                    _worktree_storage.ensure_worktrees_spotlight_noindex(wt_dir)
+
+        free_after = int(shutil.disk_usage(repo).free)
+        serialized_entries = [_serialize_entry(e) for e in entries]
+        for item in serialized_entries:
+            if any(act.startswith("failed:") for act in item["actions"]):
+                any_failed = True
+
+        repo_reports.append(
+            {
+                "repo_root": str(repo),
+                "integration_ref": integration_ref,
+                "free_bytes_before": free_before,
+                "free_bytes_after": free_after,
+                "entries": serialized_entries,
+            }
+        )
+
+    if ns.json_output:
+        print(json.dumps({"mode": mode, "repos": repo_reports}, indent=2))
+    else:
+        _print_text_report(mode, repo_reports)
+
+    return 1 if any_failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

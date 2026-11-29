@@ -1,0 +1,238 @@
+{
+  "schema": 1,
+  "task": "task_02_pool_mount_split_and_bootstrap_seed",
+  "runs": {
+    "red": {
+      "head": "89a30f439b3dcc6aa54f15d6dc0d55a8a6789704",
+      "tree": "baa9f172de7d3207a334c48442770a87d134517a",
+      "patch_id": "c38ab0e86cd8b90b6f22f8500839f5f8046fcc8f",
+      "started": "2026-11-29T11:40:07Z",
+      "finished": "2026-11-29T11:40:08Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_awso_pool_mounts_and_bootstrap.py::test_awso_hp_04_slots_cow_clone_mutable_build_trees",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-11-29T11:40:07Z",
+          "finished": "2026-11-29T11:40:08Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_____________ test_awso_hp_04_slots_cow_clone_mutable_build_trees ______________",
+            "tests/test_awso_pool_mounts_and_bootstrap.py:1108: in test_awso_hp_04_slots_cow_clone_mutable_build_trees",
+            "    TestAwsoPoolMountsAndBootstrap_Integration().test_awso_hp_04_slots_cow_clone_mutable_build_trees(",
+            "tests/test_awso_pool_mounts_and_bootstrap.py:321: in test_awso_hp_04_slots_cow_clone_mutable_build_trees",
+            "    assert not dst.is_symlink(), (",
+            "E   AssertionError: target must be a real non-symlink entry",
+            "E   assert not True",
+            "E    +  where True = is_symlink()",
+            "E    +    where is_symlink = PosixPath('/private/tmp/ag_tess/pytest-of-danhdueexoictif/pytest-26/test_awso_hp_04_slots_cow_clon0/repo/.worktrees/awso_demo-slot-1/target').is_symlink",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_awso_pool_mounts_and_bootstrap.py::test_awso_hp_04_slots_cow_clone_mutable_build_trees",
+            "1 failed in 0.74s"
+          ],
+          "output_sha256": "610188f213dde1650aea3ce086108084554664568f9aadbf7a29aba88c9698d5"
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "89a30f439b3dcc6aa54f15d6dc0d55a8a6789704",
+      "tree": "9ff054496bd474797d39d2272ed0803a92810779",
+      "patch_id": "caaa5ae7f9230c623dfb239c1cf4804f3be29d94",
+      "started": "2026-11-29T11:40:19Z",
+      "finished": "2026-11-29T11:41:48Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_awso_pool_mounts_and_bootstrap.py tests/test_stack_lifecycle_registry.py tests/test_plq_worker_pool_polyglot.py tests/test_plq_end_to_end_acceptance.py skills/dev-implementation/resources/scripts/test_manage_worker_pool.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-11-29T11:40:19Z",
+          "finished": "2026-11-29T11:40:52Z",
+          "output_tail": [
+            "..........................................                               [100%]",
+            "42 passed in 33.51s"
+          ],
+          "output_sha256": "92844c35fe1547669d04c234d2b0ecca2c40c3ca23777b6e556f097c1b55225d"
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m unittest skills/quality_check/resources/scripts/test_validate_quality_contract.py && python3 -m pytest -q --tb=short --maxfail=3 tests/test_plq_quality_contracts_and_scaffolder.py tests/test_ohk_python_env_and_doc_refusal.py tests/test_ohk_worktree_and_pool.py tests/test_trc_worker_pool_triage.py && bash skills/dev-implementation/resources/scripts/test_bootstrap_worktree_validation.sh",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-11-29T11:40:52Z",
+          "finished": "2026-11-29T11:41:36Z",
+          "output_tail": [
+            "........................",
+            "----------------------------------------------------------------------",
+            "Ran 24 tests in 0.001s",
+            "OK",
+            "...........................................                              [100%]",
+            "43 passed in 42.69s",
+            "PASS: no arguments",
+            "PASS: nonexistent worktree path",
+            "PASS: missing secureFiles/ at repo root",
+            "PASS: EVI-HP-01 polyglot bootstrap executes python bootstrap commands and web dependency install",
+            "All checks passed"
+          ],
+          "output_sha256": "7891d4d833f16b39b187079cda369d67c55c1a0a7d36e23d38cf456cda3faa71"
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check skills/web-quality-check tests skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py skills/setup_quality_check/resources/scripts/scaffold_quality_manifest.py skills/dev-implementation/resources/scripts/_stack_lifecycle_registry.py skills/quality_check/resources/scripts/_provider_manifest_common.py skills/dev-implementation/resources/scripts/test_manage_worker_pool.py tests/test_stack_lifecycle_registry.py tests/test_plq_worker_pool_polyglot.py tests/test_plq_end_to_end_acceptance.py tests/test_awso_pool_mounts_and_bootstrap.py && ruff format --check skills/setup_quality_check/resources/scripts/scaffold_quality_manifest.py tests/test_plq_quality_contracts_and_scaffolder.py skills/dev-implementation/resources/scripts/_stack_lifecycle_registry.py skills/quality_check/resources/scripts/_provider_manifest_common.py skills/dev-implementation/resources/scripts/test_manage_worker_pool.py tests/test_stack_lifecycle_registry.py tests/test_plq_worker_pool_polyglot.py tests/test_plq_end_to_end_acceptance.py tests/test_awso_pool_mounts_and_bootstrap.py && mypy skills/web-quality-check/resources/scripts/validate_web_quality.py skills/web-quality-check/resources/scripts/run_playwright_harness.py skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/web-quality-check/resources/scripts/check_vanilla_js.py skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py skills/setup_quality_check/resources/scripts/scaffold_quality_manifest.py tests/test_plq_quality_contracts_and_scaffolder.py skills/dev-implementation/resources/scripts/_stack_lifecycle_registry.py skills/quality_check/resources/scripts/_provider_manifest_common.py skills/dev-implementation/resources/scripts/test_manage_worker_pool.py tests/test_stack_lifecycle_registry.py tests/test_plq_worker_pool_polyglot.py tests/test_plq_end_to_end_acceptance.py tests/test_awso_pool_mounts_and_bootstrap.py --ignore-missing-imports --follow-imports=silent && python3 -m json.tool skills/quality_check/resources/schemas/check-quality.schema.json && python3 -m json.tool skills/setup_quality_check/resources/templates/polyglot-check-quality.template.json && bash -n skills/dev-implementation/resources/scripts/bootstrap_worktree.sh && shellcheck skills/dev-implementation/resources/scripts/bootstrap_worktree.sh",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-11-29T11:41:36Z",
+          "finished": "2026-11-29T11:41:36Z",
+          "output_tail": [
+            "            ]",
+            "        },",
+            "        {",
+            "            \"id\": \"learning-web\",",
+            "            \"skill\": \"d3nexus:web-quality-check\",",
+            "            \"required\": true,",
+            "            \"profiles\": [",
+            "                \"pr\",",
+            "                \"epic\",",
+            "                \"scheduled\",",
+            "                \"release\"",
+            "            ]",
+            "        }",
+            "    ],",
+            "    \"pool_mounts\": [",
+            "        {",
+            "            \"path\": \"target\",",
+            "            \"mode\": \"cow_copy\"",
+            "        },",
+            "        {",
+            "            \"path\": \"node_modules\",",
+            "            \"mode\": \"symlink\"",
+            "        }",
+            "    ]",
+            "}"
+          ],
+          "output_sha256": "a7872b764d0d26b0737ab8afae1fbbd3a032b86bd267559e55376efe2e2966c2"
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_awso_pool_mounts_and_bootstrap.py --junitxml=build/test-results/awso_task_02.xml",
+          "expect": "exit 0; results build/test-results/awso_task_02.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-11-29T11:41:36Z",
+          "finished": "2026-11-29T11:41:48Z",
+          "output_tail": [
+            ".............                                                            [100%]",
+            "13 passed in 11.29s"
+          ],
+          "output_sha256": "291838f6ed9507e1aa4d61a87fa884449eb0b96c01ab322f5252c10b2f3b2acd",
+          "results": {
+            "path": "build/test-results/awso_task_02.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 10,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_awso_hp_04_slots_cow_clone_mutable_build_trees",
+                  "classname": "tests.test_awso_pool_mounts_and_bootstrap.TestAwsoPoolMountsAndBootstrap_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_hp_05_bootstrap_strips_isolation_and_checks_seeded_venv",
+                  "classname": "tests.test_awso_pool_mounts_and_bootstrap.TestAwsoPoolMountsAndBootstrap_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_hp_12_flutter_fvm_pub_workspace_and_dart_tool_seed",
+                  "classname": "tests.test_awso_pool_mounts_and_bootstrap.TestAwsoPoolMountsAndBootstrap_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_ec_05_materialize_mounts_replaces_legacy_symlinks_and_skips_tracked",
+                  "classname": "tests.test_awso_pool_mounts_and_bootstrap.TestAwsoPoolMountsAndBootstrap_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_ec_11_bootstrap_polyglot_monorepo_without_root_manifests",
+                  "classname": "tests.test_awso_pool_mounts_and_bootstrap.TestAwsoPoolMountsAndBootstrap_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_st_02_changed_lockfile_failed_check_and_rust_target_seed",
+                  "classname": "tests.test_awso_pool_mounts_and_bootstrap.TestAwsoPoolMountsAndBootstrap_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_ar_02_pool_strategy_delegates_clone_and_refuses_heavy_symlink",
+                  "classname": "tests.test_awso_pool_mounts_and_bootstrap.TestAwsoPoolMountsAndBootstrap_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_ar_06_pool_mounts_optional_boolean_schema_parity",
+                  "classname": "tests.test_awso_pool_mounts_and_bootstrap.TestAwsoPoolMountsAndBootstrap_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_fr_02_bootstrap_halts_on_disk_block_and_falls_back_without_engine",
+                  "classname": "tests.test_awso_pool_mounts_and_bootstrap.TestAwsoPoolMountsAndBootstrap_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_awso_hp_04_slots_cow_clone_mutable_build_trees",
+                  "classname": "tests.test_awso_pool_mounts_and_bootstrap",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/dev-implementation/resources/scripts/_stack_lifecycle_registry.py",
+            "skills/dev-implementation/resources/scripts/bootstrap_worktree.sh",
+            "skills/dev-implementation/resources/scripts/test_manage_worker_pool.py",
+            "skills/quality_check/resources/schemas/check-quality.schema.json",
+            "skills/quality_check/resources/scripts/_provider_manifest_common.py",
+            "skills/setup_quality_check/resources/scripts/scaffold_quality_manifest.py",
+            "skills/setup_quality_check/resources/templates/polyglot-check-quality.template.json",
+            "tests/test_awso_pool_mounts_and_bootstrap.py",
+            "tests/test_plq_end_to_end_acceptance.py",
+            "tests/test_plq_quality_contracts_and_scaffolder.py",
+            "tests/test_plq_worker_pool_polyglot.py",
+            "tests/test_stack_lifecycle_registry.py"
+          ],
+          "violations": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

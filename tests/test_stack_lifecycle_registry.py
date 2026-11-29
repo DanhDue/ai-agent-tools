@@ -756,21 +756,22 @@ def test_pool_workspace_strategy_symlink_cow_copy_and_tracked_xcconfig_protectio
         },
     )
 
-    # Simulate cp -c -R failure to verify shutil fallback works cleanly
+    # Simulate cp -c -a failure to verify bounded shutil fallback works cleanly
     real_run = subprocess.run
 
     def fake_run(
         cmd: Any, *args: Any, **kwargs: Any
     ) -> subprocess.CompletedProcess[Any]:
-        if isinstance(cmd, list) and cmd[:3] == ["cp", "-c", "-R"]:
-            return subprocess.CompletedProcess(cmd, 1, b"", b"cp: -c not supported")
+        if isinstance(cmd, list) and cmd[:3] == ["cp", "-c", "-a"]:
+            return subprocess.CompletedProcess(cmd, 1, "", "cp: -c not supported")
         return real_run(cmd, *args, **kwargs)
 
     monkeypatch.setattr(reg.subprocess, "run", fake_run)
 
     materialized = reg.PoolWorkspaceStrategy.materialize_mounts(main_wt, slot_wt)
-    assert "target" in materialized["symlink"]
-    assert (slot_wt / "target").is_symlink()
+    assert "target" in materialized["cow_copy"]
+    assert (slot_wt / "target").is_dir()
+    assert not (slot_wt / "target").is_symlink()
 
     for expected_cow in (
         ".dart_tool",
@@ -1355,11 +1356,11 @@ def test_registry_security_and_override_coverage(tmp_path: Path) -> None:
     # Symlink mount idempotency when symlink already exists
     slot_dir = tmp_path / "git_slot"
     _git(git_dir, "worktree", "add", "-q", str(slot_dir), "-b", "slot-idem", "main")
-    (git_dir / "target").mkdir()
+    (git_dir / "node_modules").mkdir()
     first = reg.PoolWorkspaceStrategy.materialize_mounts(git_dir, slot_dir)
     second = reg.PoolWorkspaceStrategy.materialize_mounts(git_dir, slot_dir)
-    assert first["symlink"] == ["target"]
-    assert second["symlink"] == ["target"]
+    assert first["symlink"] == ["node_modules"]
+    assert second["symlink"] == ["node_modules"]
 
     # TierCTaxonomy active_stacks precedence, non-TIER-C row skip, empty root skip
     active_web = [reg.BUILTIN_STACKS["web"]]
