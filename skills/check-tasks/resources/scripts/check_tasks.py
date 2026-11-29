@@ -803,7 +803,7 @@ class _NormalizedSlugSet(set[str]):
         super().update(*others)
         self._norm = {_normalize_slug(s) for s in self}
 
-    def discard(self, element: str) -> None:
+    def discard(self, element: object) -> None:
         super().discard(element)
         self._norm = {_normalize_slug(s) for s in self}
 
@@ -2429,16 +2429,18 @@ def extract_task_progress(
         )
         top_completed = completed_entries[:_RECENTLY_COMPLETED_LIMIT]
         plans_by_norm = {_normalize_slug(str(p["slug"])): p for p in discovered_plans}
-        for ep in top_completed:
-            ep_slug = str(ep.get("slug") or "")
-            source_kind = str(ep.get("source_kind") or "epic")
+        for completed_ep in top_completed:
+            ep_slug = str(completed_ep.get("slug") or "")
+            source_kind = str(completed_ep.get("source_kind") or "epic")
             comp_time = str(
-                ep.get("completed_date") or ep.get("last_updated_human") or ""
+                completed_ep.get("completed_date")
+                or completed_ep.get("last_updated_human")
+                or ""
             )
             if source_kind == "plan":
-                plan = plans_by_norm.get(_normalize_slug(ep_slug))
-                if plan:
-                    for pt in plan["tasks"]:
+                matched_plan = plans_by_norm.get(_normalize_slug(ep_slug))
+                if matched_plan:
+                    for pt in matched_plan["tasks"]:
                         completed_tasks.append(
                             {
                                 "id": str(pt["id"]),
@@ -2963,9 +2965,12 @@ def _derive_active_auto_decision(
     if isinstance(rev_state, dict):
         rev_phase = str(rev_state.get("phase") or "").strip().lower()
         rev_action = str(rev_state.get("action") or "").strip()
-        if rev_phase in ("reviewing", "triage", "fixing", "verifying") and not rev_action.startswith(
-            "CIRCUIT_BREAKER_HALT"
-        ):
+        if rev_phase in (
+            "reviewing",
+            "triage",
+            "fixing",
+            "verifying",
+        ) and not rev_action.startswith("CIRCUIT_BREAKER_HALT"):
             rev_kind = str(rev_state.get("kind") or "").strip().lower()
             label = str(rev_state.get("label") or last_event or "").strip()
             if rev_kind == "principal":
@@ -2997,7 +3002,8 @@ def _derive_active_auto_decision(
         or "wave " in stage_low
         or "implement" in stage_low
         or "tdd" in stage_low
-        or sub_step_low in ("working", "review", "resumed", "running", "fixing", "verifying")
+        or sub_step_low
+        in ("working", "review", "resumed", "running", "fixing", "verifying")
     )
     if has_active_slot or has_active_tasks or is_active_stage:
         return LifecycleDecision(
@@ -3265,7 +3271,9 @@ def _find_epic_dirs_for_checkout(checkout_root: Path, active_epic: str) -> list[
                 with contextlib.suppress(OSError):
                     for entry in sorted(epic_base.iterdir()):
                         if entry.is_dir():
-                            idx.setdefault(_normalize_slug(entry.name), []).append(entry)
+                            idx.setdefault(_normalize_slug(entry.name), []).append(
+                                entry
+                            )
             cache[idx_key] = idx
         candidates = idx.get(target_norm)
         if not candidates:
@@ -5902,7 +5910,9 @@ def _sanitize_project_name(
         base = "project"
     if base not in existing_names:
         return base
-    clean_parent = re.sub(r"[^a-zA-Z0-9._-]+", "-", str(parent_name or "").strip()).strip("-")
+    clean_parent = re.sub(
+        r"[^a-zA-Z0-9._-]+", "-", str(parent_name or "").strip()
+    ).strip("-")
     if clean_parent and clean_parent not in (".", ".."):
         prefixed = f"{clean_parent}-{base}"
         if prefixed not in existing_names:
@@ -5920,7 +5930,11 @@ def build_initial_tracked_projects(workspace_root: Path) -> list[dict[str, str]]
     discovered: dict[str, Path] = {}
     with contextlib.suppress(OSError):
         for entry in sorted(workspace_root.iterdir(), key=lambda p: p.name.lower()):
-            if entry.is_dir() and not entry.name.startswith(".") and (entry / ".git").exists():
+            if (
+                entry.is_dir()
+                and not entry.name.startswith(".")
+                and (entry / ".git").exists()
+            ):
                 discovered[entry.name] = entry.resolve()
     seeded: list[dict[str, str]] = [
         {"name": name, "path": str(discovered[name])}
@@ -6161,11 +6175,11 @@ def harvest_dashboard_graph(
     else:
         repo_dirs: list[Path] = []
         if root_path.is_dir():
-            for entry in root_path.iterdir():
-                if entry.is_dir() and not entry.name.startswith("."):
+            for repo_entry in root_path.iterdir():
+                if repo_entry.is_dir() and not repo_entry.name.startswith("."):
                     # Must be a git repo or have .git directory/file
-                    if (entry / ".git").exists():
-                        repo_dirs.append(entry)
+                    if (repo_entry / ".git").exists():
+                        repo_dirs.append(repo_entry)
 
         repo_dirs.sort(
             key=lambda d: (
@@ -6174,8 +6188,8 @@ def harvest_dashboard_graph(
         )
 
         with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as executor:
-            futures = {executor.submit(scan_repo, d): d for d in repo_dirs}
-            for future in concurrent.futures.as_completed(futures):
+            dir_futures = {executor.submit(scan_repo, d): d for d in repo_dirs}
+            for future in concurrent.futures.as_completed(dir_futures):
                 with contextlib.suppress(Exception):
                     meta = future.result()
                     repos.append(meta)

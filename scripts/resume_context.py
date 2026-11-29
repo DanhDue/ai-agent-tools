@@ -90,7 +90,9 @@ def _load_module_by_path(module_name: str, module_path: Path) -> Any:
 
 def _load_persona_config() -> Any:
     """Load scripts/persona_config.py by explicit path."""
-    return _load_module_by_path("persona_config", _KIT_SCRIPTS_DIR / "persona_config.py")
+    return _load_module_by_path(
+        "persona_config", _KIT_SCRIPTS_DIR / "persona_config.py"
+    )
 
 
 def _load_epic_docs() -> Any:
@@ -129,7 +131,9 @@ def print_role_banner(role: str) -> None:
     elif norm_role == "orchestrator":
         print("=" * 65)
         print("🎭 [PERSONA: Role 2.2 Orchestrator]")
-        print("⛔ NO IMPLEMENTATION: Strictly prohibited from reading/editing src/ or tests/")
+        print(
+            "⛔ NO IMPLEMENTATION: Strictly prohibited from reading/editing src/ or tests/"
+        )
         print(
             "   or running test suites in main session. Coordinates & verifies Role 2.1/2.3."
         )
@@ -535,9 +539,10 @@ def detect_current_profile(
 ) -> str:
     """Resolve active profile identifier prioritizing env and folder names before email or fallback."""
     env_profile = (
-        os.environ.get("AGY_PROFILE", "")
-        or os.environ.get("ANTIGRAVITY_PROFILE", "")
-    ).strip().lstrip("@")
+        (os.environ.get("AGY_PROFILE", "") or os.environ.get("ANTIGRAVITY_PROFILE", ""))
+        .strip()
+        .lstrip("@")
+    )
     if env_profile:
         return env_profile
 
@@ -554,10 +559,7 @@ def detect_current_profile(
                 if (
                     ("agy" in line or "Antigravity IDE" in line)
                     and "antigravity_homes" in line
-                    and (
-                        f"--add-dir={target_root}" in line
-                        or str(target_root) in line
-                    )
+                    and (f"--add-dir={target_root}" in line or str(target_root) in line)
                 ):
                     m = re.search(r"antigravity_homes/([^/\s]+)", line)
                     if m:
@@ -565,13 +567,19 @@ def detect_current_profile(
         except Exception:  # noqa: S110
             pass
 
-    base_home = Path(real_home).expanduser() if real_home else Path(os.path.expanduser("~"))
+    base_home = (
+        Path(real_home).expanduser() if real_home else Path(os.path.expanduser("~"))
+    )
     homes_dir = (
         base_home
         if base_home.parent.name == "antigravity_homes"
         else base_home / "antigravity_homes"
     )
-    if homes_dir.name == "antigravity_homes" and homes_dir.is_dir() and target_root is not None:
+    if (
+        homes_dir.name == "antigravity_homes"
+        and homes_dir.is_dir()
+        and target_root is not None
+    ):
         try:
             target_uri = f"file://{target_root}"
             matching: list[tuple[float, Path]] = []
@@ -704,9 +712,7 @@ def sync_window_title(
         "ai-agent-tools": ("🟠", "AGENT-TOOLS", "#b45309"),
     }
     repo_name = (
-        primary_for_root.name
-        if primary_for_root.name in REPO_SIGNATURES
-        else root.name
+        primary_for_root.name if primary_for_root.name in REPO_SIGNATURES else root.name
     )
     icon, tag, theme_color = REPO_SIGNATURES.get(
         repo_name, ("📁", repo_name.upper(), None)
@@ -732,7 +738,9 @@ def sync_window_title(
                     continue
                 for stem in ("handoff", variant):
                     resolved_doc = epic_docs.resolve_epic_doc(ep_dir, stem)
-                    if resolved_doc is not None and not resolved_doc.name.endswith(".vi.md"):
+                    if resolved_doc is not None and not resolved_doc.name.endswith(
+                        ".vi.md"
+                    ):
                         epic_candidates.append(resolved_doc)
         for cand_f in epic_candidates:
             if cand_f.is_file():
@@ -916,8 +924,12 @@ def _matching_epic_worktrees(root: Path, epic_slug: str) -> list[Path]:
         )
         if wt_res.returncode == 0 and wt_res.stdout:
             target_branch = f"refs/heads/epic/{epic_slug}"
-            for wt_path, branch in _state_envelope._parse_worktree_branches(wt_res.stdout):
-                if branch == target_branch and not _state_envelope._is_slot_worktree(wt_path):
+            for wt_path, branch in _state_envelope._parse_worktree_branches(
+                wt_res.stdout
+            ):
+                if branch == target_branch and not _state_envelope._is_slot_worktree(
+                    wt_path
+                ):
                     _consider(wt_path)
     except OSError:
         pass
@@ -972,7 +984,9 @@ def _read_existing_epic_state_fields(
         "next_step": [],
         "prompt": [],
     }
-    for raw_line in state_file.read_text(encoding="utf-8", errors="replace").splitlines():
+    for raw_line in state_file.read_text(
+        encoding="utf-8", errors="replace"
+    ).splitlines():
         stripped = raw_line.strip()
         role_match = re.match(r"^-\s*Role:\s*([^|\n]+)", stripped)
         if role_match:
@@ -997,7 +1011,9 @@ def _read_existing_epic_state_fields(
             sections[section].append(stripped)
     decisions = "\n".join(sections["decisions"])
     status = " ".join(ln.lstrip("- ").strip() for ln in sections["status"]).strip()
-    next_step = " ".join(ln.lstrip("- ").strip() for ln in sections["next_step"]).strip()
+    next_step = " ".join(
+        ln.lstrip("- ").strip() for ln in sections["next_step"]
+    ).strip()
     prompt = "\n".join(sections["prompt"])
     return (role, decisions, status, next_step, prompt)
 
@@ -1041,9 +1057,10 @@ def write_epic_state(
         for mr in mirror_roots:
             _add_devtool_dir(mr if mr.name == ".devtool" else mr / ".devtool")
     elif repo is None:
-        if primary_root.resolve() != devtool_dir.parent.resolve() and (
-            primary_root / ".devtool"
-        ).is_dir():
+        if (
+            primary_root.resolve() != devtool_dir.parent.resolve()
+            and (primary_root / ".devtool").is_dir()
+        ):
             _add_devtool_dir(primary_root / ".devtool")
         matching_wts = _matching_epic_worktrees(primary_root, epic_slug)
         for wt in matching_wts:
@@ -1195,12 +1212,19 @@ def complete_feature_and_rotate(
         raw_candidates: list[Path] = (
             [root / ".devtool", primary_root / ".devtool"]
             + [root / r / ".devtool" for r in REPOS]
-            + [wt / ".devtool" for wt in _matching_epic_worktrees(primary_root, epic_slug)]
+            + [
+                wt / ".devtool"
+                for wt in _matching_epic_worktrees(primary_root, epic_slug)
+            ]
         )
         if (primary_root / ".git").exists():
-            wt_out = _state_envelope._run_git(primary_root, "worktree", "list", "--porcelain")
+            wt_out = _state_envelope._run_git(
+                primary_root, "worktree", "list", "--porcelain"
+            )
             if wt_out:
-                for wt_path, _branch in _state_envelope._parse_worktree_branches(wt_out):
+                for wt_path, _branch in _state_envelope._parse_worktree_branches(
+                    wt_out
+                ):
                     if _state_envelope._is_slot_worktree(wt_path):
                         continue
                     wt_dt = wt_path / ".devtool"
@@ -1304,7 +1328,11 @@ def record_gate_approval(
         with jsonl_path.open("a", encoding="utf-8") as f:
             f.write(json.dumps(entry) + "\n")
         render_gate_ledger_markdown(devtool_dir)
-        shared_dt = list(dict.fromkeys([devtool_dir, *_state_envelope.resolve_shared_devtool_dirs(root)]))
+        shared_dt = list(
+            dict.fromkeys(
+                [devtool_dir, *_state_envelope.resolve_shared_devtool_dirs(root)]
+            )
+        )
         _state_envelope.clear_pending_decision(
             root,
             epic_slug,
@@ -1586,7 +1614,9 @@ def scan_active_tasks(root: Path, epic_filter: str | None = None) -> None:
                 total_count += 1
 
         if total_count > 0:
-            print(f"📊 [{repo_name} (base branch)] Progress: {done_count}/{total_count} done")
+            print(
+                f"📊 [{repo_name} (base branch)] Progress: {done_count}/{total_count} done"
+            )
             for t_name, t_status, t_title in active_tasks:
                 print(f"  [{repo_name}] {t_name} ({t_status}) -> {t_title}")
                 found = True
@@ -1610,7 +1640,13 @@ def scan_active_tasks(root: Path, epic_filter: str | None = None) -> None:
                 for tf in epic_docs.iter_task_files(wt_features):
                     lines = tf.read_text(encoding="utf-8").splitlines()[:15]
                     st_line = next((l for l in lines if "status:" in l.lower()), "")
-                    st_val = st_line.replace("status:", "").strip().strip('"').strip("'").lower()
+                    st_val = (
+                        st_line.replace("status:", "")
+                        .strip()
+                        .strip('"')
+                        .strip("'")
+                        .lower()
+                    )
                     if st_val == "done":
                         wt_done += 1
                     else:
@@ -1623,7 +1659,11 @@ def scan_active_tasks(root: Path, epic_filter: str | None = None) -> None:
                     check=False,
                 )
                 dirty_lines = [l for l in dirty_res.stdout.splitlines() if l.strip()]
-                dirty_tag = f", uncommitted dirty: {len(dirty_lines)} files" if dirty_lines else ", clean worktree"
+                dirty_tag = (
+                    f", uncommitted dirty: {len(dirty_lines)} files"
+                    if dirty_lines
+                    else ", clean worktree"
+                )
                 if wt_total > 0 or dirty_lines:
                     print(
                         f"🌿 [{repo_name} worktree:{wt_dir.name}] Branch progress: {wt_done}/{wt_total} done{dirty_tag}"
@@ -1754,9 +1794,7 @@ def collect_harvest_data(
                 )
 
     gate_approvals = scan_gate_ledger(root, epic_slug=epic_filter)
-    checkpoints = {
-        epic_name: cp for epic_name, cp in _collect_epic_checkpoints(root)
-    }
+    checkpoints = {epic_name: cp for epic_name, cp in _collect_epic_checkpoints(root)}
 
     return {
         "ledger": ledger_text,
@@ -1867,7 +1905,9 @@ def _collect_compact_snapshot(
     tail_lines: int,
 ) -> list[str]:
     lines: list[str] = []
-    norm_epic = _normalize_epic(epic_slug) if epic_slug and epic_slug != "general" else None
+    norm_epic = (
+        _normalize_epic(epic_slug) if epic_slug and epic_slug != "general" else None
+    )
 
     state_found = False
     for r in roots:
@@ -1877,7 +1917,11 @@ def _collect_compact_snapshot(
         for sf in sorted(state_dir.glob("*.md")):
             if norm_epic and _normalize_epic(sf.stem) != norm_epic:
                 continue
-            raw_lines = [ln.strip() for ln in sf.read_text(encoding="utf-8", errors="replace").splitlines() if ln.strip()]
+            raw_lines = [
+                ln.strip()
+                for ln in sf.read_text(encoding="utf-8", errors="replace").splitlines()
+                if ln.strip()
+            ]
             if raw_lines:
                 lines.extend(ln[:160] for ln in raw_lines[:8])
                 state_found = True
@@ -1891,7 +1935,9 @@ def _collect_compact_snapshot(
             if active_state.is_file():
                 raw_lines = [
                     ln.strip()
-                    for ln in active_state.read_text(encoding="utf-8", errors="replace").splitlines()
+                    for ln in active_state.read_text(
+                        encoding="utf-8", errors="replace"
+                    ).splitlines()
                     if ln.strip()
                 ]
                 filtered = [
@@ -1920,11 +1966,17 @@ def _collect_compact_snapshot(
                 if hld_path is not None and not hld_path.name.endswith(".vi.md"):
                     meta = [
                         ln.strip()[:140]
-                        for ln in hld_path.read_text(encoding="utf-8", errors="replace").splitlines()[:35]
-                        if ln.strip().startswith(("# ", "- **Epic", "- **Status", "- **Depends"))
+                        for ln in hld_path.read_text(
+                            encoding="utf-8", errors="replace"
+                        ).splitlines()[:35]
+                        if ln.strip().startswith(
+                            ("# ", "- **Epic", "- **Status", "- **Depends")
+                        )
                     ]
                     if meta:
-                        lines.append(f"HLD ({hld_path.relative_to(r)}): " + " | ".join(meta[:4]))
+                        lines.append(
+                            f"HLD ({hld_path.relative_to(r)}): " + " | ".join(meta[:4])
+                        )
                         hld_found = True
                 break
             if hld_found:
@@ -1956,7 +2008,11 @@ def _collect_compact_snapshot(
                 slug_part = lf.stem.removeprefix("activity_")
                 if _normalize_epic(slug_part) != norm_epic:
                     continue
-                tail = [ln.strip()[:140] for ln in read_tail(lf, log_limit).splitlines() if ln.strip()]
+                tail = [
+                    ln.strip()[:140]
+                    for ln in read_tail(lf, log_limit).splitlines()
+                    if ln.strip()
+                ]
                 if tail:
                     lines.extend(f"Log: {ln}" for ln in tail)
                     break
@@ -1965,14 +2021,20 @@ def _collect_compact_snapshot(
     if ledger.is_file():
         ledger_lines = ledger.read_text(encoding="utf-8", errors="replace").splitlines()
         matched_ledger = (
-            [ln.strip()[:140] for ln in ledger_lines if norm_epic and norm_epic in _normalize_epic(ln)][:2]
+            [
+                ln.strip()[:140]
+                for ln in ledger_lines
+                if norm_epic and norm_epic in _normalize_epic(ln)
+            ][:2]
             if norm_epic
             else []
         )
         if matched_ledger:
             lines.extend(f"Ledger: {ln}" for ln in matched_ledger)
         else:
-            lines.append("Ledger: .devtool/PROJECT_LEDGER.md (historical milestones omitted)")
+            lines.append(
+                "Ledger: .devtool/PROJECT_LEDGER.md (historical milestones omitted)"
+            )
     return lines
 
 
@@ -2021,7 +2083,9 @@ def _collect_compact_tasks(
     roots: list[Path],
     epic_slug: str | None,
 ) -> tuple[int, int, list[str]]:
-    norm_filter = _normalize_epic(epic_slug) if epic_slug and epic_slug != "general" else None
+    norm_filter = (
+        _normalize_epic(epic_slug) if epic_slug and epic_slug != "general" else None
+    )
     done_count = 0
     total_count = 0
     active_lines: list[str] = []
@@ -2039,7 +2103,11 @@ def _collect_compact_tasks(
                 continue
             head = tf.read_text(encoding="utf-8", errors="replace").splitlines()[:20]
             epic_line = next((ln for ln in head if ln.startswith("epic:")), "")
-            epic_val = epic_line.split(":", 1)[1].strip().strip('"').strip("'") if ":" in epic_line else ""
+            epic_val = (
+                epic_line.split(":", 1)[1].strip().strip('"').strip("'")
+                if ":" in epic_line
+                else ""
+            )
             if norm_filter and _normalize_epic(epic_val) != norm_filter:
                 continue
             seen_files.add(key)
@@ -2047,8 +2115,14 @@ def _collect_compact_tasks(
                 done_count += 1
                 total_count += 1
                 continue
-            status_line = next((ln for ln in head if "status:" in ln.lower()), "status: todo")
-            st_val = status_line.split(":", 1)[1].strip().strip('"').strip("'").lower() if ":" in status_line else "todo"
+            status_line = next(
+                (ln for ln in head if "status:" in ln.lower()), "status: todo"
+            )
+            st_val = (
+                status_line.split(":", 1)[1].strip().strip('"').strip("'").lower()
+                if ":" in status_line
+                else "todo"
+            )
             total_count += 1
             if st_val == "done":
                 done_count += 1
@@ -2082,7 +2156,9 @@ def _collect_compact_rfcs(
     workspace_base: Path | None,
     epic_slug: str | None,
 ) -> list[str]:
-    norm_epic = _normalize_epic(epic_slug) if epic_slug and epic_slug != "general" else None
+    norm_epic = (
+        _normalize_epic(epic_slug) if epic_slug and epic_slug != "general" else None
+    )
     contract_dirs: list[Path] = []
     seen_dirs: set[Path] = set()
     candidates = [r / "shared-contracts" for r in roots]
@@ -2098,7 +2174,9 @@ def _collect_compact_rfcs(
     matched_rfcs: list[str] = []
     generic_rfcs: list[str] = []
     for cdir in contract_dirs:
-        rfc_files = sorted(set(cdir.glob("*/gaps_and_rfcs.md")) | set(cdir.glob("gaps_and_rfcs.md")))
+        rfc_files = sorted(
+            set(cdir.glob("*/gaps_and_rfcs.md")) | set(cdir.glob("gaps_and_rfcs.md"))
+        )
         for rfc_file in rfc_files:
             rel = str(rfc_file.relative_to(cdir))
             text = rfc_file.read_text(encoding="utf-8", errors="replace")
@@ -2118,15 +2196,29 @@ def _collect_compact_rfcs(
                 sec_text = "\n".join(sec)
                 if "OPEN" not in sec_text.upper():
                     continue
-                if "STATUS: CLOSED" in sec_text.upper() or "STATUS: RESOLVED" in sec_text.upper():
+                if (
+                    "STATUS: CLOSED" in sec_text.upper()
+                    or "STATUS: RESOLVED" in sec_text.upper()
+                ):
                     continue
-                epic_line = next((ln for ln in sec if ln.lower().startswith(("- epic:", "epic:"))), "")
-                sec_epic = epic_line.split(":", 1)[1].strip() if ":" in epic_line else ""
+                epic_line = next(
+                    (ln for ln in sec if ln.lower().startswith(("- epic:", "epic:"))),
+                    "",
+                )
+                sec_epic = (
+                    epic_line.split(":", 1)[1].strip() if ":" in epic_line else ""
+                )
                 if norm_epic and sec_epic and _normalize_epic(sec_epic) != norm_epic:
                     continue
                 heading = sec[0][:100]
-                meta = [ln for ln in sec[1:] if ln.startswith(("- Status:", "Status:", "- Epic:", "Epic:"))][:2]
-                entry = f"- [{rel}] {heading}" + (f" | {' | '.join(meta)}" if meta else "")
+                meta = [
+                    ln
+                    for ln in sec[1:]
+                    if ln.startswith(("- Status:", "Status:", "- Epic:", "Epic:"))
+                ][:2]
+                entry = f"- [{rel}] {heading}" + (
+                    f" | {' | '.join(meta)}" if meta else ""
+                )
                 if norm_epic and norm_epic in _normalize_epic(sec_text):
                     matched_rfcs.append(entry[:180])
                 else:
@@ -2154,7 +2246,9 @@ def _render_compact_sections(
     git_slice = git_lines[:max_git] if max_git is not None else git_lines
     rfc_slice = rfc_lines[:max_rfcs] if max_rfcs is not None else rfc_lines
     if max_tasks is not None and len(task_lines) > max_tasks:
-        shown_tasks = task_lines[:max_tasks] + [f"- ... (+{len(task_lines) - max_tasks} more tasks)"]
+        shown_tasks = task_lines[:max_tasks] + [
+            f"- ... (+{len(task_lines) - max_tasks} more tasks)"
+        ]
     else:
         shown_tasks = task_lines
 
@@ -2247,7 +2341,9 @@ def build_compact_json(
         rendered = json.dumps(payload, indent=2, ensure_ascii=False)
         if len(rendered.encode("utf-8")) <= max_bytes:
             return rendered
-        compact_rendered = json.dumps(payload, separators=(",", ":"), ensure_ascii=False)
+        compact_rendered = json.dumps(
+            payload, separators=(",", ":"), ensure_ascii=False
+        )
         if len(compact_rendered.encode("utf-8")) <= max_bytes:
             return compact_rendered
 
@@ -2282,7 +2378,7 @@ _BRIEF_ROLE_CONTRACTS: dict[str, tuple[str, str]] = {
         "Report all BLOCKER defects upfront (`category` in `BDD_VIOLATION`, "
         "`CONTRACT_SCHEMA_VIOLATION`, `RUNTIME_SAFETY`, `OWNERSHIP_ARCHITECTURE_VIOLATION`) to return "
         "`CHANGES_REQUESTED`; log minor refinements/style nits as `NON_BLOCKING_OBSERVATION` under "
-        "`Observations (Non-Blocking)` / `\"observations\"` with `\"verdict\": \"APPROVED\"`.",
+        '`Observations (Non-Blocking)` / `"observations"` with `"verdict": "APPROVED"`.',
         '{"task_id": "...", "pass": 1, "verdict": "APPROVED|CHANGES_REQUESTED", "head_sha": "...", '
         '"done_gate": "PASS|FAIL", "blockers": [...], "observations": [...]}',
     ),
@@ -2443,7 +2539,9 @@ def emit_handoff_prompt(
     prompt_note = f"\nNote: {custom_prompt}\n" if custom_prompt else ""
 
     pc = _load_persona_config()
-    arch_binding = pc.resolve_persona("ai_architect_reviewer", project_root, real_home=real_home)
+    arch_binding = pc.resolve_persona(
+        "ai_architect_reviewer", project_root, real_home=real_home
+    )
     orch_binding = pc.resolve_persona("orchestrator", project_root, real_home=real_home)
     prog_binding = pc.resolve_persona("programmer", project_root, real_home=real_home)
 
@@ -2688,7 +2786,11 @@ def sync_profile_symlinks(prof: Path, main_hist: Path, ws_root: Path) -> None:
 def _real_home() -> Path:
     """Host user's real HOME, derived (never hard-coded); strips /antigravity_homes/<profile> when inside a profile."""
     home = os.environ.get("REAL_HOME") or str(Path.home())
-    return Path(home.split("/antigravity_homes")[0]) if "/antigravity_homes" in home else Path(home)
+    return (
+        Path(home.split("/antigravity_homes")[0])
+        if "/antigravity_homes" in home
+        else Path(home)
+    )
 
 
 def sync_shell_env(
@@ -2722,7 +2824,18 @@ def sync_shell_env(
                 and not prof.is_symlink()
                 and not prof.name.startswith(".")
                 and not prof.name.startswith("-")
-                and prof.name not in {"Library", "System", "Shared", "AllProjects", "Projects", "fvm", "claude", "codex", "kiro"}
+                and prof.name
+                not in {
+                    "Library",
+                    "System",
+                    "Shared",
+                    "AllProjects",
+                    "Projects",
+                    "fvm",
+                    "claude",
+                    "codex",
+                    "kiro",
+                }
             ):
                 merge_profile_history(prof / ".zsh_history", main_hist, seen_cmds)
                 sync_profile_symlinks(prof, main_hist, ws_root)
@@ -2763,9 +2876,7 @@ def _parse_task_id_epic_status(tf: Path) -> tuple[str, str, str]:
         elif stripped.startswith("epic:"):
             epic_val = stripped.split(":", 1)[1].strip().strip('"').strip("'")
         elif stripped.startswith("status:"):
-            status_val = (
-                stripped.split(":", 1)[1].strip().strip('"').strip("'").lower()
-            )
+            status_val = stripped.split(":", 1)[1].strip().strip('"').strip("'").lower()
     return task_id, epic_val, status_val
 
 
@@ -2785,7 +2896,11 @@ def _collect_checkpoint_task_lists(
             return
         for tf in epic_docs.iter_task_files(task_dir):
             task_id, epic_val, status_val = _parse_task_id_epic_status(tf)
-            if norm_epic and norm_epic != "general" and _normalize_epic(epic_val) != norm_epic:
+            if (
+                norm_epic
+                and norm_epic != "general"
+                and _normalize_epic(epic_val) != norm_epic
+            ):
                 continue
             if force_done or status_val == "done":
                 done_list.append(task_id)
@@ -2808,7 +2923,12 @@ def _collect_checkpoint_task_lists(
                 continue
             slot_status = str(slot_val.get("status") or "").lower()
             task_id = str(slot_val.get("task_id") or "")
-            if task_id and slot_status in ("working", "review", "in-progress", "in_progress"):
+            if task_id and slot_status in (
+                "working",
+                "review",
+                "in-progress",
+                "in_progress",
+            ):
                 in_flight_list.append(task_id)
 
     tasks_done = list(dict.fromkeys(done_list))
@@ -3193,7 +3313,9 @@ def main() -> None:
     else:
         repo_root = target_root
 
-    active_epic = args.epic or resolve_current_epic_slug(repo_root if args.repo else title_target)
+    active_epic = args.epic or resolve_current_epic_slug(
+        repo_root if args.repo else title_target
+    )
 
     if args.detect_profile:
         print(detect_current_profile(title_target, real_home=args.real_home))
