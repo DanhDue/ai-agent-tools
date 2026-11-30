@@ -3,7 +3,7 @@
 - **Date**: 2026-11-30
 - **Repository**: `ai-agent-tools`
 - **PIC**: peter
-- **Status**: Draft (Pending Gate 1 Review)
+- **Status**: Approved (Gate 1)
 
 ## Table of Contents
 
@@ -80,6 +80,7 @@ flowchart TD
 ### Frontend Interaction
 
 - Uses a `500ms` `pointerdown` long-press recognizer (`initAgyPoolLongPress`) matching the existing `#repo-tab-bar` edit-mode convention (`initRepoTabBarLongPress`).
+- Applies `user-select: none` on the pool container/table while the `500ms` long-press gesture is active (restored immediately on `pointerup`, `pointercancel`, `pointerleave`, or timer completion) so holding on a profile row never highlights text.
 - `pointerdown` events originating inside `select`, `button`, `a`, `input`, `.agy-profile-remove-btn`, or `.agy-pool-add-btn` are ignored so priority/concurrency dropdowns and header buttons never trigger edit mode accidentally.
 - Holding for `500ms` without moving more than `10px` toggles `isAgyPoolEditMode`, applies `.edit-mode` styling on `#agy-profiles-<repo>`, and renders a compact `✕` remove button inside `td[data-agy-col="profile"]` right beside each profile name.
 - Keeping the button inside `td[data-agy-col="profile"]` preserves the exact 7-column cell order (`profile`, `status`, `priority`, `concurrency`, `quota-5h`, `quota-weekly`, `task`).
@@ -96,6 +97,7 @@ flowchart TD
   - Writes `rec["quota"] = sanitized` atomically under `_with_file_lock(leases_path, ...)`.
   - Clears stale `exhausted_until`, `exhausted_checked_at`, and `exhausted_reason` only when `sanitized.get("status") == "ACTIVE"` and `evaluate_agy_quota(...)` confirms the previously exhausted quota window has recovered above `DEFAULT_QUOTA_THRESHOLDS`. Never wipes active exhaustion when a window remains below threshold or status is `DISABLED`.
 - Hook `scripts/agy_quota.py` `update_cached_profile(profile, data)` to call `sync_cached_quota` (best-effort, isolated against missing pool files) so refreshes from `/api/refresh`, `/api/refresh-all`, and `check-quota refresh` synchronize immediately into `agy_profile_leases.json`.
+- Ensure `tasks_server.py` checks the `mtime_ns` / `size` of `agy_profile_leases.json` (alongside `agy_profiles.json` and `personas.json`) before serving any cached `/api/tasks` warmup payload so refreshes triggered from the CLI or a separate browser tab (without `postMessage`) synchronize cleanly on the next dashboard poll.
 
 ### Cross-Window Dashboard Notification
 
@@ -115,7 +117,7 @@ flowchart TD
   - **Cached Fast Path (`discover_available_models(..., live_scan=False)`)**:
     - **`agy`**: Reads `availableModels` and `modelCatalog` strictly for the single chosen `agy_profile` from `agy_quota.load_cached_profiles()` (zero CLI spawns).
     - **`codex`**: Reads `$REAL_HOME/.codex/models_cache.json` (`models` where `visibility != "hide"` -> `slug` and `supported_reasoning_levels`), falling back to `agy_quota` cached `codex.availableModels`.
-    - **`claude`**: Reads `$REAL_HOME/.claude/settings.json` active `model` and `agy_quota` cached `claude.availableModels` mapped cleanly from display names (`"Claude Opus 4.6"` -> `claude-opus-4-6`, `"Claude Sonnet 4.6"` -> `claude-sonnet-4-6`, `"Claude Haiku 4.5"` -> `claude-haiku-4-5`) alongside canonical aliases (`opus`, `sonnet`, `haiku`).
+    - **`claude`**: Reads `$REAL_HOME/.claude/settings.json` active `model` and `agy_quota` cached `claude.availableModels`, normalizing display names dynamically with a regex (`^Claude\s+(Opus|Sonnet|Haiku)\s+(\d+(?:\.\d+)?)$` -> `claude-<family>-<major>-<minor>`, supporting `4.5`, `4.6`, `5.5`, and newer releases) alongside canonical aliases (`opus`, `sonnet`, `haiku`).
     - **Fallback Merge**: Always merges configured models from `personas.default.json`, `$REAL_HOME/.d3nexus/personas.json`, and `<repo>/.agents/config/personas.json` (`agy`, `claude`, `codex`, `kiro`) so offline/unauthenticated environments never lose valid choices.
     - **Server Mtime Cache**: `tasks_server.py` caches the assembled response keyed by `(agy_profile, repo_key, mtimes...)` so repeated reads complete in a few milliseconds.
   - **Live Rescan Path (`discover_available_models(..., live_scan=True)`)**:
