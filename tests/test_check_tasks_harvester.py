@@ -380,6 +380,7 @@ class TestCheckTasksHarvester_Integration(unittest.TestCase):
                 "## Status\nApproved — ready for writing-plans / supersedes the current scope.\n",
                 "unstarted",
             ),
+            ("proposed_gate_2", "- **Status**: Proposed (Gate 2 Review)\n", "unstarted"),
             ("negated_incomplete", "- **Status**: Incomplete — not done yet\n", None),
         ]
         for slug, body, expected in cases:
@@ -390,6 +391,27 @@ class TestCheckTasksHarvester_Integration(unittest.TestCase):
                     f"# {slug}\n\n{body}", encoding="utf-8"
                 )
                 self.assertEqual(extract_epic_hld_status(epic_dir, slug), expected)
+
+    def test_extract_epic_hld_status_ignores_review_and_bdd_sidecars(self) -> None:
+        """Review logs and BDD scenario files never mark an unstarted epic as done."""
+        from check_tasks import extract_epic_hld_status
+
+        slug = "sidecar_review_epic"
+        epic_dir = self.workspace_root / "variants" / ".devtool" / "epic" / slug
+        epic_dir.mkdir(parents=True, exist_ok=True)
+        (epic_dir / f"{slug}.md").write_text(
+            f"# {slug}\n\n- **Status**: Custom Unrecognized Label\n", encoding="utf-8"
+        )
+        (epic_dir / "principal_review.md").write_text(
+            "## Round 1\n\n- **Status**: completed\n", encoding="utf-8"
+        )
+        (epic_dir / "cross_model_review.md").write_text(
+            "## Round 1\n\n- **Status**: completed\n", encoding="utf-8"
+        )
+        (epic_dir / "bdd_scenarios.md").write_text(
+            "- **Status**: Done\n", encoding="utf-8"
+        )
+        self.assertIsNone(extract_epic_hld_status(epic_dir, slug))
 
     def test_heartbeat_slots_overlay_todo_to_in_progress_and_review_without_dirtying_worktree(
         self,

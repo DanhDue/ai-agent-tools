@@ -638,6 +638,7 @@ def _classify_hld_status_value(raw: str) -> str | None:
             "design",
             "thiết kế",
             "draft",
+            "proposed",
             "planning",
             "queued",
             "ready",
@@ -649,6 +650,17 @@ def _classify_hld_status_value(raw: str) -> str | None:
     ):
         return "unstarted"
     return None
+
+
+_NON_HLD_STATUS_FILES = frozenset(
+    {
+        "handoff.md",
+        "principal_review.md",
+        "cross_model_review.md",
+        "bdd_scenarios.md",
+        "bdd_scenarios.en.md",
+    }
+)
 
 
 def extract_epic_hld_status(epic_dir: Path, slug: str) -> str | None:
@@ -667,7 +679,7 @@ def extract_epic_hld_status(epic_dir: Path, slug: str) -> str | None:
                 f not in candidates
                 and not f.name.endswith(".vi.md")
                 and not f.name.startswith("task_")
-                and f.name != "handoff.md"
+                and f.name not in _NON_HLD_STATUS_FILES
             ):
                 candidates.append(f)
 

@@ -676,9 +676,42 @@ def check_metadata(ctx: Context) -> list[Finding]:
 
     status_match = re.search(r"^- \*\*Status\*\*:\s*(.*)$", ctx.hld_text, re.MULTILINE)
     hld_status = status_match.group(1).strip() if status_match else ""
+    normalized_hld_status = re.sub(r"[*_`]+", "", hld_status).strip()
 
     if hld_status.startswith("Packaged") and not has_handoff:
         findings.append(Finding("R7", "FAIL", "Status starts with Packaged but handoff.md is missing"))
+    elif not has_handoff and not ctx.baseline:
+        valid_initial_prefixes = (
+            "Draft",
+            "Design",
+            "Proposed",
+            "Planning",
+            "Planned",
+            "Queued",
+            "Todo",
+            "Backlog",
+            "Ready",
+            "Inception",
+            "Unstarted",
+            "In Progress",
+            "Done",
+            "Completed",
+        )
+        initial_pattern = re.compile(
+            r"^(?:" + "|".join(re.escape(p) for p in valid_initial_prefixes) + r")(?:\b|$)",
+            re.IGNORECASE,
+        )
+        if not normalized_hld_status or not initial_pattern.match(normalized_hld_status):
+            findings.append(
+                Finding(
+                    "R7",
+                    "FAIL",
+                    "Initial Status before packaging must start with a valid token "
+                    "(Draft, Design, Proposed, Planning, Planned, Queued, Todo, "
+                    "Backlog, Ready, Inception, Unstarted, In Progress, Done, or Completed)"
+                    f"; got '{hld_status or '<missing>'}'",
+                )
+            )
 
     if has_handoff:
         valid_prefixes = ("Packaged", "In Progress", "Done")

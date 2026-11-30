@@ -1156,6 +1156,38 @@ class ReadinessGroundingTest(unittest.TestCase):
         self.assertEqual(code_status, 1, stdout_status)
         self.assertIn("handoff.md exists but Status is", stdout_status)
 
+    def test_r7_initial_status_before_handoff_requires_valid_token(self) -> None:
+        """Unpackaged HLD Status accepts documented Stage 2 tokens and rejects arbitrary labels."""
+        hld_path = self.root / ".devtool" / "epic" / "demo_epic" / "demo_epic.en.md"
+        original = hld_path.read_text(encoding="utf-8")
+        for valid_status in (
+            "Draft (Gate 2 Review)",
+            "Design (Stage 2)",
+            "Proposed (Gate 2 Review)",
+            "Queued (backlog) — behind other_epic",
+        ):
+            with self.subTest(valid_status=valid_status):
+                hld_path.write_text(
+                    original.replace("- **Status**: Planned", f"- **Status**: {valid_status}"),
+                    encoding="utf-8",
+                )
+                code, stdout, _ = self.run_check("demo_epic")
+                self.assertEqual(code, 0, f"Expected valid Status '{valid_status}' to pass:\n{stdout}")
+
+        hld_path.write_text(
+            original.replace("- **Status**: Planned", "- **Status**: Arbitrary Review Label"),
+            encoding="utf-8",
+        )
+        code_bad, stdout_bad, _ = self.run_check("demo_epic")
+        self.assertEqual(code_bad, 1, stdout_bad)
+        self.assertTrue(
+            any(
+                line.startswith("R7 FAIL") and "Initial Status before packaging" in line
+                for line in stdout_bad.splitlines()
+            ),
+            f"Expected R7 FAIL for invalid initial Status, got:\n{stdout_bad}",
+        )
+
     def test_r8_replay_skips_uncreated_new_test_targets(self) -> None:
         """has_uncreated_new_test_targets and --replay emit R8 SKIP for contract-based (new) tasks."""
         import replay_task_text as rtt
