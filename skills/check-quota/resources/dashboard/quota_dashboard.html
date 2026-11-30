@@ -268,6 +268,13 @@
               <span id="statProvidersCount">3 Providers</span>
             </button>
 
+            <button type="button" onclick="setStatusFilter('POOL')" id="statBtnPool"
+              class="text-[11px] px-2.5 py-0.5 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/40 font-mono font-bold transition-all flex items-center gap-1.5 cursor-pointer shadow-sm hover:scale-105 select-none"
+              title="Bấm để lọc: Xem các tài khoản có trong Agy Profile Pool (~/.d3nexus/agy_profiles.json)">
+              <span class="w-1.5 h-1.5 rounded-full bg-cyan-400"></span>
+              <span id="statPoolCount">0 Pool Profiles</span>
+            </button>
+
             <button type="button" onclick="setStatusFilter('ACTIVE')" id="statBtnActive"
               class="text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/40 font-mono font-bold transition-all flex items-center gap-1.5 cursor-pointer shadow-sm hover:scale-105 select-none"
               title="Bấm để lọc: Xem các tài khoản đang hoạt động (Active Profiles)">
@@ -319,6 +326,7 @@
           class="bg-[var(--background)] text-[var(--foreground)] border border-[var(--border)] text-xs rounded-lg px-2.5 py-1.5 font-medium outline-none cursor-pointer hover:border-sky-500/50 transition-colors">
           <option value="ALL" id="optFilterAll">Tất cả mục (26)</option>
           <option value="PROVIDERS" id="optFilterProviders">AI Providers</option>
+          <option value="POOL" id="optFilterPool">Pool Profiles</option>
           <option value="ACTIVE" id="optFilterActive">Active Profiles</option>
           <option value="ARGON" id="optFilterArgon">Argon Profiles</option>
           <option value="AUTH NEEDED" id="optFilterAuthNeeded">Needed Login Profiles</option>
@@ -7906,9 +7914,25 @@
       filterProfiles();
     }
 
-    function updateStatisticBadges(active, disabled, authNeeded, exhausted, providers, profiles, argon) {
+    let POOL_PROFILES_SET = new Set();
+
+    function syncPoolProfilesList(rawList) {
+      if (!Array.isArray(rawList)) return;
+      POOL_PROFILES_SET = new Set(
+        rawList.map(p => String(p || "").trim()).filter(Boolean)
+      );
+    }
+
+    function isProfileInPool(profile, data) {
+      if (data && data.isProvider) return false;
+      if (POOL_PROFILES_SET.has(profile)) return true;
+      return Boolean(data && data.inPool);
+    }
+
+    function updateStatisticBadges(active, disabled, authNeeded, exhausted, providers, profiles, argon, poolCount = 0) {
       const elAll = document.getElementById("statAllCount");
       const elProviders = document.getElementById("statProvidersCount");
+      const elPool = document.getElementById("statPoolCount");
       const elActive = document.getElementById("statActiveCount");
       const elArgon = document.getElementById("statArgonCount");
       const elDisabled = document.getElementById("statDisabledCount");
@@ -7919,6 +7943,7 @@
       const total = (providers || 0) + (profiles || 0);
       if (elAll) elAll.textContent = `Tất cả (${total})`;
       if (elProviders) elProviders.textContent = `${providers || 3} Providers`;
+      if (elPool) elPool.textContent = `${poolCount || 0} Pool Profiles`;
       if (elActive) elActive.textContent = `${active} Active Profiles`;
       if (elArgon) elArgon.textContent = `${argon || 0} Argon Profiles`;
       if (elDisabled) elDisabled.textContent = `${disabled} Blocked Profiles`;
@@ -7932,6 +7957,7 @@
       // Update dropdown option labels
       const optAll = document.getElementById("optFilterAll");
       const optProv = document.getElementById("optFilterProviders");
+      const optPool = document.getElementById("optFilterPool");
       const optAct = document.getElementById("optFilterActive");
       const optArgon = document.getElementById("optFilterArgon");
       const optDis = document.getElementById("optFilterDisabled");
@@ -7940,6 +7966,7 @@
 
       if (optAll) optAll.textContent = `Tất cả mục (${total})`;
       if (optProv) optProv.textContent = `AI Providers (${providers || 0})`;
+      if (optPool) optPool.textContent = `Pool Profiles (${poolCount || 0})`;
       if (optAct) optAct.textContent = `Active Profiles (${active})`;
       if (optArgon) optArgon.textContent = `Argon Profiles (${argon || 0})`;
       if (optAuth) optAuth.textContent = `Needed Login Profiles (${authNeeded})`;
@@ -7952,6 +7979,7 @@
 
       const btnAll = document.getElementById("statBtnAll");
       const btnProv = document.getElementById("statBtnProviders");
+      const btnPool = document.getElementById("statBtnPool");
       const btnA = document.getElementById("statBtnActive");
       const btnArgon = document.getElementById("statBtnArgon");
       const btnAuth = document.getElementById("statBtnAuthNeeded");
@@ -7965,6 +7993,10 @@
       if (btnProv) {
         if (curFilter === "PROVIDERS") btnProv.classList.add("ring-2", "ring-purple-400", "bg-purple-500/30");
         else btnProv.classList.remove("ring-2", "ring-purple-400", "bg-purple-500/30");
+      }
+      if (btnPool) {
+        if (curFilter === "POOL") btnPool.classList.add("ring-2", "ring-cyan-400", "bg-cyan-500/30");
+        else btnPool.classList.remove("ring-2", "ring-cyan-400", "bg-cyan-500/30");
       }
       if (btnA) {
         if (curFilter === "ACTIVE") btnA.classList.add("ring-2", "ring-emerald-400", "bg-emerald-500/30");
@@ -8043,6 +8075,8 @@
         if (statusFilter && statusFilter !== "ALL") {
           if (statusFilter === "PROVIDERS") {
             if (!data.isProvider) return;
+          } else if (statusFilter === "POOL") {
+            if (!isProfileInPool(profile, data)) return;
           } else if (statusFilter === "ACTIVE") {
             if (data.isProvider || data.status === "DISABLED" || data.isAppeal || data.status === "AUTH NEEDED" || data.status === "NEED_LOGIN" || data.status === "NOT LOGGED IN" || data.status === "EXHAUSTED") return;
           } else if (statusFilter === "ARGON") {
@@ -8090,7 +8124,7 @@
 
       // Compute global statistics across all accounts:
       // Separate AI Providers from Satellite Antigravity Profiles
-      let sActive = 0, sDisabled = 0, sAuthNeeded = 0, sExhausted = 0, sProviders = 0, sProfiles = 0, sArgon = 0;
+      let sActive = 0, sDisabled = 0, sAuthNeeded = 0, sExhausted = 0, sProviders = 0, sProfiles = 0, sArgon = 0, sPool = 0;
       Object.keys(PROFILES_DATA).forEach(p => {
         const d = PROFILES_DATA[p];
         if (!d) return;
@@ -8098,6 +8132,7 @@
           sProviders++;
         } else {
           sProfiles++;
+          if (isProfileInPool(p, d)) sPool++;
           if (matchesArgonFilter(d)) sArgon++;
           if (d.status === "DISABLED" || d.isAppeal) sDisabled++;
           else if (d.status === "AUTH NEEDED" || d.status === "NEED_LOGIN" || d.status === "NOT LOGGED IN") sAuthNeeded++;
@@ -8105,7 +8140,7 @@
           else sActive++;
         }
       });
-      updateStatisticBadges(sActive, sDisabled, sAuthNeeded, sExhausted, sProviders, sProfiles, sArgon);
+      updateStatisticBadges(sActive, sDisabled, sAuthNeeded, sExhausted, sProviders, sProfiles, sArgon, sPool);
 
       const filterState = getFilteredProfilesState();
       const { matchingProfiles } = filterState;
@@ -8385,6 +8420,19 @@
       exitBatchSelectMode();
     }
 
+    function notifyParentQuotaRefreshed(detail) {
+      try {
+        if (window.parent && window.parent !== window) {
+          window.parent.postMessage(
+            Object.assign({ action: 'quota_refreshed', timestamp: Date.now() }, detail || {}),
+            '*'
+          );
+        }
+      } catch (_err) {
+        // Ignore cross-origin postMessage restrictions
+      }
+    }
+
     /**
      * Action 1: Trigger Quick Refresh (⚡ Refresh nhanh)
      * Calls 1-token pre-warm isolation engine via Live Server /api/refresh
@@ -8433,6 +8481,7 @@
             renderAllProfiles();
     updateLiveCountdowns();
             updateLiveCountdowns();
+            notifyParentQuotaRefreshed({ profile });
             showToast(`✅ Đã làm mới ${profile} (${json.duration_ms || 110}ms)!`, "success");
             return;
           } else {
@@ -8692,6 +8741,7 @@
                 Object.assign(PROFILES_DATA, json.profiles);
                 renderAllProfiles();
                 updateLiveCountdowns();
+                notifyParentQuotaRefreshed({ profiles: Object.keys(json.profiles) });
               }
               if (!useFilteredTargets) {
                 localStorage.setItem("last_global_refresh_time", Date.now().toString());
@@ -9824,6 +9874,9 @@
           serverStatus = await res.json();
           if (serverStatus && serverStatus.success) {
             syncSchedulesFromPayload(serverStatus);
+            if (Array.isArray(serverStatus.pool_profiles)) {
+              syncPoolProfilesList(serverStatus.pool_profiles);
+            }
             if (serverStatus.profiles && Object.keys(serverStatus.profiles).length > 0) {
               Object.assign(PROFILES_DATA, serverStatus.profiles);
             }
@@ -9983,8 +10036,14 @@
 
     window.addEventListener("message", (e) => {
       if (!isTrustedParentMessage(e)) return;
-      if (e.data && typeof e.data === "object" && e.data.action === "reset_quota_submodals") {
-        closeAllInnerModals();
+      if (e.data && typeof e.data === "object") {
+        if (e.data.action === "reset_quota_submodals") {
+          closeAllInnerModals();
+        } else if (e.data.action === "sync_pool_profiles" && Array.isArray(e.data.pool_profiles)) {
+          syncPoolProfilesList(e.data.pool_profiles);
+          renderAllProfiles();
+          updateLiveCountdowns();
+        }
       }
     });
 

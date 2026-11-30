@@ -370,3 +370,83 @@ def test_http_persona_models_rescan_and_binding_endpoints(
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+def test_selectable_profiles_and_scan_isolation_guards(tmp_path: Path) -> None:
+    """Selectable profile discovery and live scan guard against reserved dirs, ToS disabled, rogue symlinks, and Keychain leaks."""
+    homes = tmp_path / "antigravity_homes"
+    for name in ("AllProjects", "Library", "fvm", "Projects", "clean_prof"):
+        (homes / name).mkdir(parents=True)
+
+    disabled = homes / "blocked_prof" / ".gemini" / "antigravity"
+    disabled.mkdir(parents=True)
+    (disabled / "tos_disabled.json").write_text(
+        '{"error_id":"tos-1"}', encoding="utf-8"
+    )
+
+    assert model_discovery.list_selectable_agy_profiles(tmp_path) == ["clean_prof"]
+
+    with pytest.raises(RuntimeError, match="disabled"):
+        model_discovery._validate_profile_scan_isolation(
+            homes / "blocked_prof", "blocked_prof"
+        )
+
+    rogue = homes / "rogue_prof"
+    (rogue / ".gemini").mkdir(parents=True)
+    host_gemini = tmp_path / ".gemini" / "antigravity"
+    host_gemini.mkdir(parents=True)
+    (rogue / ".gemini" / "antigravity").symlink_to(host_gemini)
+    with pytest.raises(RuntimeError, match="symlink isolation"):
+        model_discovery._validate_profile_scan_isolation(rogue, "rogue_prof")
+
+    leaked = homes / "leaked_prof"
+    plist_dir = leaked / "Library" / "Preferences"
+    plist_dir.mkdir(parents=True)
+    (plist_dir / "com.apple.security.plist").write_text(
+        "<plist><string>/Users/test/Library/Keychains/login.keychain-db</string></plist>",
+        encoding="utf-8",
+    )
+    with pytest.raises(RuntimeError, match="Keychain search-list isolation"):
+        model_discovery._validate_profile_scan_isolation(leaked, "leaked_prof")
+
+
+def test_claude_and_codex_scanners_never_invoke_security_keychain(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Claude and Codex scanners read local JSON caches without invoking macOS `security`."""
+    import subprocess
+
+    real_run = subprocess.run
+
+    def _forbid_security(cmd: object, *args: object, **kwargs: object) -> object:
+        if isinstance(cmd, (list, tuple)) and cmd and str(cmd[0]) == "security":
+            raise AssertionError(f"Unexpected macOS security invocation: {cmd}")
+        return real_run(cmd, *args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(subprocess, "run", _forbid_security)
+
+    (tmp_path / ".claude.json").write_text(
+        json.dumps(
+            {
+                "oauthAccount": {"subscriptionType": "max_20x"},
+                "cachedUsageUtilization": {
+                    "utilization": {
+                        "limits": [
+                            {"scope": {"model": {"display_name": "Claude Opus 5.5"}}}
+                        ]
+                    }
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    (tmp_path / ".codex").mkdir(parents=True)
+    (tmp_path / ".codex" / "models_cache.json").write_text(
+        json.dumps({"models": [{"slug": "gpt-5.4", "supported_reasoning_levels": []}]}),
+        encoding="utf-8",
+    )
+
+    claude_models = model_discovery._default_claude_scanner(tmp_path)
+    codex_models = model_discovery._default_codex_scanner(tmp_path)
+    assert "Claude Opus 5.5" in claude_models
+    assert "gpt-5.4" in codex_models

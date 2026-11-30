@@ -356,6 +356,8 @@ def chrome_cdp_session(
             "--no-first-run",
             "--no-default-browser-check",
             "--disable-extensions",
+            "--use-mock-keychain",
+            "--password-store=basic",
             "--window-size=1600,1000",
             f"--user-data-dir={user_data_dir}",
             f"--remote-debugging-port={debug_port}",

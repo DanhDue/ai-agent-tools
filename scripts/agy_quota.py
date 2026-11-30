@@ -2229,6 +2229,30 @@ def get_dashboard_html_path() -> Path:
     return candidates[0]
 
 
+def _load_configured_pool_profiles(real_home: str | Path | None = None) -> list[str]:
+    """Return ordered profile names currently configured in ~/.d3nexus/agy_profiles.json."""
+    base_home = Path(real_home) if real_home is not None else Path(REAL_HOME)
+    cfg_path = base_home / ".d3nexus" / "agy_profiles.json"
+    if not cfg_path.is_file():
+        return []
+    try:
+        raw = json.loads(cfg_path.read_text(encoding="utf-8"))
+        if not isinstance(raw, dict) or not isinstance(raw.get("pool"), list):
+            return []
+        seen: set[str] = set()
+        out: list[str] = []
+        for entry in raw["pool"]:
+            if not isinstance(entry, dict):
+                continue
+            prof = str(entry.get("profile") or "").strip()
+            if prof and prof not in seen:
+                seen.add(prof)
+                out.append(prof)
+        return out
+    except Exception:
+        return []
+
+
 CACHED_PROFILES_DATA: dict = {}
 CACHED_HTML_MTIME: float = 0.0
 
@@ -5638,6 +5662,7 @@ class QuotaDashboardHandler(http.server.BaseHTTPRequestHandler):
                 "success": True,
                 "server_code_mtime": SERVER_STARTUP_MTIME,
                 "profiles": load_cached_profiles(),
+                "pool_profiles": _load_configured_pool_profiles(),
                 "last_refresh_all": last_rf,
                 "elapsed_seconds": elapsed,
                 "can_auto_refresh": can_auto,
@@ -6101,7 +6126,7 @@ def start_server_daemon(port: int = 8765, auto_open: bool = True):
             print(f"\n{BOLD}{GREEN}⚡ Quota Web Server đã đang hoạt động{pid_str} tại:{RESET} {WHITE}http://127.0.0.1:{port}{RESET}")
             if auto_open:
                 print(f"  {CYAN}🌐 Đang mở Quota Dashboard trong trình duyệt...{RESET}\n")
-                subprocess.run(["open", f"http://127.0.0.1:{port}"])
+                subprocess.run(["open", f"http://127.0.0.1:{port}"], env=build_clean_host_env())
             print(f"  {GRAY}💡 Dừng server bất cứ lúc nào bằng lệnh: {WHITE}check-quota --stop{RESET}\n")
             return
         stop_server(port)
@@ -6155,7 +6180,7 @@ def start_server_daemon(port: int = 8765, auto_open: bool = True):
 
     if auto_open:
         print(f"  {CYAN}🌐 Đang mở Quota Dashboard trong trình duyệt mặc định...{RESET}\n")
-        subprocess.run(["open", url])
+        subprocess.run(["open", url], env=build_clean_host_env())
 
 
 def run_internal_serve(port: int = 8765):
@@ -6205,7 +6230,7 @@ def run_quota_web_server(port: int = 8765, auto_open: bool = True):
         print(f"\n{BOLD}{GREEN}⚡ Quota Web Server đã đang hoạt động{pid_str} tại:{RESET} {WHITE}http://127.0.0.1:{port}{RESET}")
         if auto_open:
             print(f"  {CYAN}🌐 Đang mở Quota Dashboard trong trình duyệt...{RESET}\n")
-            subprocess.run(["open", f"http://127.0.0.1:{port}"])
+            subprocess.run(["open", f"http://127.0.0.1:{port}"], env=build_clean_host_env())
         print(f"  {GRAY}💡 Dừng server bất cứ lúc nào bằng lệnh: {WHITE}check-quota --stop{RESET}\n")
         return
 
@@ -6240,7 +6265,7 @@ def run_quota_web_server(port: int = 8765, auto_open: bool = True):
     print(f"  💡 Nhấn {AMBER}Ctrl + C{RESET} trong Terminal để dừng server bất kỳ lúc nào.\n")
 
     if auto_open:
-        subprocess.run(["open", url])
+        subprocess.run(["open", url], env=build_clean_host_env())
 
     try:
         httpd.serve_forever()
@@ -6298,7 +6323,7 @@ def main():
             found_dash = get_dashboard_html_path()
             if found_dash.is_file():
                 print(f"\n{GREEN}🌐 Opening Quota Dashboard file in browser: {found_dash}{RESET}\n")
-                subprocess.run(["open", str(found_dash)])
+                subprocess.run(["open", str(found_dash)], env=build_clean_host_env())
             else:
                 print(f"\n{RED}❌ Quota dashboard file not found.{RESET}\n")
             return

@@ -13,10 +13,40 @@ from pathlib import Path
 import re
 import sys
 import tempfile
+import threading
 from types import ModuleType
 from typing import Any
 
 _SCRIPTS_DIR = Path(__file__).resolve().parent
+_SCAN_LOCK = threading.Lock()
+_RESERVED_NON_PROFILES: frozenset[str] = frozenset(
+    {
+        "Library",
+        "System",
+        "Shared",
+        "AllProjects",
+        "Projects",
+        "fvm",
+        "claude",
+        "codex",
+        "kiro",
+        "anthropic",
+        "openai",
+        ".gemini",
+        ".antigravity",
+        ".antigravity-ide",
+        "bin",
+        "etc",
+        "var",
+        "tmp",
+        "opt",
+        ".Trash",
+    }
+)
+_ROGUE_RUNTIME_DIRS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    (".gemini", ("antigravity", "antigravity-cli", "antigravity-ide")),
+    (".antigravity", ("antigravity", "antigravity-cli", "antigravity-ide")),
+)
 
 _CLAUDE_DISPLAY_RE: re.Pattern[str] = re.compile(
     r"^Claude\s+(Opus|Sonnet|Haiku)\s+(\d+(?:\.\d+)?)$",
@@ -143,16 +173,24 @@ def read_cached_quota_profiles() -> dict[str, dict[str, Any]]:
 def list_selectable_agy_profiles(
     real_home: Path | str | None = None,
 ) -> list[str]:
-    """Return valid non-symlink Antigravity profile directories under REAL_HOME/antigravity_homes."""
+    """Return valid non-symlink, non-disabled Antigravity profile directories under REAL_HOME/antigravity_homes."""
     r_home = _pc.get_real_home(real_home)
     homes_dir = r_home / "antigravity_homes"
     if not homes_dir.is_dir():
         return []
     found: list[str] = []
     for entry in sorted(homes_dir.iterdir(), key=lambda p: p.name):
-        if entry.name.startswith(".") or entry.is_symlink() or not entry.is_dir():
+        if (
+            entry.name.startswith(".")
+            or entry.name.startswith("-")
+            or entry.name in _RESERVED_NON_PROFILES
+            or entry.is_symlink()
+            or not entry.is_dir()
+        ):
             continue
         if not _pool.PROFILE_NAME_RE.fullmatch(entry.name):
+            continue
+        if (entry / ".gemini" / "antigravity" / "tos_disabled.json").is_file():
             continue
         found.append(entry.name)
     return found
@@ -209,74 +247,168 @@ def choose_default_agy_profile(
     return profiles[0]
 
 
+def _validate_profile_scan_isolation(profile_dir: Path, profile: str) -> None:
+    """Enforce profile isolation boundaries before running live CLI commands."""
+    if profile in _RESERVED_NON_PROFILES:
+        raise RuntimeError(f"'{profile}' is a reserved non-profile directory")
+    tos_marker = profile_dir / ".gemini" / "antigravity" / "tos_disabled.json"
+    if tos_marker.is_file():
+        raise RuntimeError(
+            f"Profile '{profile}' is disabled (ToS appeal required); skipping live scan"
+        )
+    if profile == "danhdue":
+        return
+
+    for parent_rel, runtime_names in _ROGUE_RUNTIME_DIRS:
+        parent_dir = profile_dir / parent_rel
+        for name in runtime_names:
+            cand = parent_dir / name
+            if cand.is_symlink():
+                raise RuntimeError(
+                    f"Profile '{profile}' fails runtime symlink isolation: {cand}"
+                )
+            if cand.is_dir():
+                with contextlib.suppress(OSError):
+                    for sub in cand.iterdir():
+                        if sub.is_symlink():
+                            target = os.readlink(sub)
+                            if (
+                                "/.gemini/antigravity" in target
+                                or "/.antigravity/antigravity" in target
+                            ):
+                                raise RuntimeError(
+                                    f"Profile '{profile}' fails nested runtime symlink isolation: {sub}"
+                                )
+
+    plist_path = profile_dir / "Library" / "Preferences" / "com.apple.security.plist"
+    if plist_path.is_file():
+        with contextlib.suppress(OSError):
+            cnt = plist_path.read_text(encoding="utf-8", errors="ignore")
+            if (
+                "/Library/Keychains/login.keychain" in cnt
+                and "~/Library/Keychains" not in cnt
+            ) or ("DefaultKeychain" in cnt and "login.keychain" in cnt):
+                raise RuntimeError(
+                    f"Profile '{profile}' fails Keychain search-list isolation (host login.keychain leak)"
+                )
+
+
 def _default_agy_scanner(
     profile: str,
     *,
     real_home: Path | str | None = None,
     update_cache: bool = True,
 ) -> list[str]:
-    """Run live `agy models` for the single selected profile with safe auth and timeout guards."""
-    _pool.validate_profile_dir(profile, real_home=real_home)
+    """Run live `agy models` for the single selected profile with strict Keychain/profile isolation."""
+    profile_dir = _pool.validate_profile_dir(profile, real_home=real_home)
+    _validate_profile_scan_isolation(profile_dir, profile)
+
     quota_path = _SCRIPTS_DIR / "agy_quota.py"
     if not quota_path.is_file():
         raise RuntimeError("scripts/agy_quota.py not found")
-    quota_mod = _load_module_by_path("agy_quota", quota_path)
+    quota_mod: Any = _load_module_by_path("agy_quota", quota_path)
 
     r_home = _pc.get_real_home(real_home)
-    old_real_home = getattr(quota_mod, "REAL_HOME", None)
-    try:
-        quota_mod.REAL_HOME = str(r_home)
-        if not quota_mod.check_profile_auth_token(profile):
-            raise RuntimeError(
-                f"Profile '{profile}' is not authenticated for live agy models scan"
-            )
-        env = quota_mod.build_profile_cli_env(profile)
-        with tempfile.TemporaryDirectory(prefix=f"agy_models_{profile}_") as tmp_cwd:
-            stdout = quota_mod._query_agy_models_stdout(env, tmp_cwd)
-        if stdout is None:
-            raise RuntimeError(f"Live 'agy models' scan failed for profile '{profile}'")
-        parsed_ids = quota_mod.parse_agy_models_output(stdout)
-        parsed_catalog = quota_mod.parse_agy_models_catalog(stdout)
-        if update_cache and parsed_ids and str(old_real_home or "") == str(r_home):
-            existing = quota_mod._peek_cached_profile(profile)
-            if isinstance(existing, dict) and existing:
-                updated = dict(existing)
-                updated["availableModels"] = list(parsed_ids)
-                updated["modelCatalog"] = list(parsed_catalog)
-                updated["modelsFetchedAt"] = datetime.now(timezone.utc).strftime(
-                    "%Y-%m-%dT%H:%M:%SZ"
+    with _SCAN_LOCK:
+        old_real_home = getattr(quota_mod, "REAL_HOME", None)
+        try:
+            quota_mod.REAL_HOME = str(r_home)
+            quota_mod.wait_for_launch_lock()
+            if not quota_mod.check_profile_auth_token(profile):
+                raise RuntimeError(
+                    f"Profile '{profile}' is not authenticated for live agy models scan"
                 )
-                quota_mod.update_cached_profile(profile, updated)
-        return [str(m) for m in parsed_ids if str(m).strip()]
-    finally:
-        if old_real_home is not None:
-            quota_mod.REAL_HOME = old_real_home
+            quota_mod.wait_for_launch_lock()
+            env = quota_mod.build_profile_cli_env(profile)
+            with tempfile.TemporaryDirectory(
+                prefix=f"agy_models_{profile}_"
+            ) as tmp_cwd:
+                stdout = quota_mod._query_agy_models_stdout(env, tmp_cwd)
+            if stdout is None:
+                raise RuntimeError(
+                    f"Live 'agy models' scan failed for profile '{profile}'"
+                )
+            parsed_ids = quota_mod.parse_agy_models_output(stdout)
+            parsed_catalog = quota_mod.parse_agy_models_catalog(stdout)
+            if update_cache and parsed_ids and str(old_real_home or "") == str(r_home):
+                existing = quota_mod._peek_cached_profile(profile)
+                if isinstance(existing, dict) and existing:
+                    updated = dict(existing)
+                    updated["availableModels"] = list(parsed_ids)
+                    updated["modelCatalog"] = list(parsed_catalog)
+                    updated["modelsFetchedAt"] = datetime.now(timezone.utc).strftime(
+                        "%Y-%m-%dT%H:%M:%SZ"
+                    )
+                    quota_mod.update_cached_profile(profile, updated)
+            return [str(m) for m in parsed_ids if str(m).strip()]
+        finally:
+            if old_real_home is not None:
+                quota_mod.REAL_HOME = old_real_home
 
 
-def _default_claude_scanner() -> list[str]:
+def _default_claude_scanner(real_home: Path | str | None = None) -> list[str]:
+    """Read Claude models from host ~/.claude.json & .credentials.json without touching OS Keychain."""
+    r_home = _pc.get_real_home(real_home)
     quota_path = _SCRIPTS_DIR / "agy_quota.py"
     if not quota_path.is_file():
         return []
     quota_mod = _load_module_by_path("agy_quota", quota_path)
-    res = quota_mod.fetch_claude_quota()
-    if isinstance(res, Mapping):
-        models = res.get("availableModels")
-        if isinstance(models, list):
-            return [str(m) for m in models if str(m).strip()]
-    return []
 
+    file_hints: dict[str, str] = {}
+    cred_file = r_home / ".claude" / ".credentials.json"
+    if cred_file.is_file():
+        with contextlib.suppress(Exception):
+            c_json = json.loads(cred_file.read_text(encoding="utf-8"))
+            if isinstance(c_json, Mapping):
+                file_hints = quota_mod._extract_non_secret_claude_oauth_fields(
+                    c_json.get("claudeAiOauth"), "credentials_file"
+                )
 
-def _default_codex_scanner() -> list[str]:
-    quota_path = _SCRIPTS_DIR / "agy_quota.py"
-    if not quota_path.is_file():
+    oauth_acc: dict[str, Any] = {}
+    util_data: dict[str, Any] = {}
+    claude_json_path = r_home / ".claude.json"
+    if claude_json_path.is_file():
+        with contextlib.suppress(Exception):
+            c_data = json.loads(claude_json_path.read_text(encoding="utf-8"))
+            if isinstance(c_data, Mapping):
+                if isinstance(c_data.get("oauthAccount"), Mapping):
+                    oauth_acc = dict(c_data["oauthAccount"])
+                cuu = c_data.get("cachedUsageUtilization")
+                if isinstance(cuu, Mapping) and isinstance(
+                    cuu.get("utilization"), Mapping
+                ):
+                    util_data = dict(cuu["utilization"])
+
+    if not file_hints and not oauth_acc and not util_data:
         return []
-    quota_mod = _load_module_by_path("agy_quota", quota_path)
-    res = quota_mod.fetch_codex_quota()
-    if isinstance(res, Mapping):
-        models = res.get("availableModels")
-        if isinstance(models, list):
-            return [str(m) for m in models if str(m).strip()]
+    norm = quota_mod.normalize_claude_account(
+        file_hints, oauth_acc, util_data, is_live=False
+    )
+    models = norm.get("availableModels") if isinstance(norm, Mapping) else None
+    if isinstance(models, list):
+        return [str(m) for m in models if str(m).strip()]
     return []
+
+
+def _default_codex_scanner(real_home: Path | str | None = None) -> list[str]:
+    """Read Codex models from host ~/.codex caches/auth without touching OS Keychain."""
+    r_home = _pc.get_real_home(real_home)
+    cached_items = _read_codex_models_cache(r_home)
+    found = [str(item["id"]) for item in cached_items if item.get("id")]
+    quota_path = _SCRIPTS_DIR / "agy_quota.py"
+    if quota_path.is_file():
+        auth_json_path = r_home / ".codex" / "auth.json"
+        if auth_json_path.is_file():
+            with contextlib.suppress(Exception):
+                quota_mod = _load_module_by_path("agy_quota", quota_path)
+                auth_data = json.loads(auth_json_path.read_text(encoding="utf-8"))
+                if isinstance(auth_data, dict):
+                    norm = quota_mod.normalize_codex_account({}, auth_data)
+                    for m in norm.get("availableModels") or []:
+                        mid = str(m).strip()
+                        if mid and mid not in found:
+                            found.append(mid)
+    return found
 
 
 def _sort_efforts(efforts: Sequence[str]) -> list[str]:
@@ -600,7 +732,7 @@ def discover_available_models(
             live_claude = (
                 list(claude_scanner())
                 if claude_scanner is not None
-                else _default_claude_scanner()
+                else _default_claude_scanner(real_home)
             )
             if live_claude:
                 claude_raw = [*live_claude, *claude_raw]
@@ -661,7 +793,7 @@ def discover_available_models(
             live_codex = (
                 list(codex_scanner())
                 if codex_scanner is not None
-                else _default_codex_scanner()
+                else _default_codex_scanner(real_home)
             )
             for raw_x in live_codex:
                 x_id = str(raw_x).strip()
@@ -884,10 +1016,9 @@ def update_persona_binding(
             raise _pc.PersonaConfigError(
                 "Invalid 'overrides' section in persona config"
             )
-        prev_override = (
-            overrides.get(clean_persona)
-            if isinstance(overrides.get(clean_persona), Mapping)
-            else {}
+        raw_prev = overrides.get(clean_persona)
+        prev_override: Mapping[str, Any] = (
+            raw_prev if isinstance(raw_prev, Mapping) else {}
         )
         new_override: dict[str, Any] = {
             "model": target_alias,

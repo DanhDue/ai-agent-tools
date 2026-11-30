@@ -646,6 +646,8 @@ def quota_cdp_harness(tmp_path_factory: pytest.TempPathFactory) -> Iterator[CdpH
             "--disable-gpu",
             "--no-first-run",
             "--no-default-browser-check",
+            "--use-mock-keychain",
+            "--password-store=basic",
             "--window-size=1440,900",
             f"--user-data-dir={chrome_profile_dir}",
             f"--remote-debugging-port={cdp_port}",

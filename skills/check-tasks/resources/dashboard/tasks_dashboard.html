@@ -780,7 +780,8 @@
     }
 
     @media (max-width: 1100px) {
-      .epics-overview-grid {
+      .epics-overview-grid,
+      .orchestration-panel-grid {
         grid-template-columns: 1fr !important;
       }
     }
@@ -1134,6 +1135,119 @@
       border-color: #f87171;
       background-color: rgba(248, 113, 113, 0.16);
       box-shadow: 0 0 8px rgba(248, 113, 113, 0.2);
+    }
+    .agy-pool-card {
+      transition: border-color 0.18s ease, box-shadow 0.18s ease;
+    }
+    .agy-pool-card.edit-mode {
+      border-color: rgba(248, 113, 113, 0.65) !important;
+      box-shadow: 0 0 0 2px rgba(248, 113, 113, 0.15);
+    }
+    .agy-pool-card.agy-pool-pressing,
+    .agy-pool-card.agy-pool-pressing * {
+      user-select: none !important;
+      -webkit-user-select: none !important;
+    }
+    .agy-pool-add-btn,
+    .btn-rescan-persona-models {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 9px;
+      border-radius: 6px;
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      background: rgba(56, 189, 248, 0.12);
+      color: #7dd3fc;
+      font-size: 10px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      font-family: inherit;
+      transition: all 0.15s ease;
+    }
+    .agy-pool-add-btn:hover,
+    .btn-rescan-persona-models:hover:not(:disabled) {
+      background: rgba(56, 189, 248, 0.24);
+      border-color: #7dd3fc;
+      color: #f0f9ff;
+    }
+    .btn-rescan-persona-models:disabled {
+      opacity: 0.55;
+      cursor: wait;
+    }
+    .agy-profile-remove-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 16px;
+      height: 16px;
+      margin-right: 6px;
+      padding: 0;
+      border-radius: 9999px;
+      border: 1px solid rgba(248, 113, 113, 0.75);
+      background: rgba(239, 68, 68, 0.18);
+      color: #fca5a5;
+      font-size: 10px;
+      font-weight: 800;
+      line-height: 1;
+      cursor: pointer;
+      vertical-align: middle;
+      transition: all 0.15s ease;
+    }
+    .agy-profile-remove-btn:hover {
+      background: #ef4444;
+      color: #ffffff;
+      border-color: #f87171;
+    }
+    .select-persona-cli,
+    .select-persona-model,
+    .select-persona-effort,
+    .select-persona-scope,
+    .select-persona-agy-profile {
+      box-sizing: border-box;
+      width: calc(var(--sel-ch, 8) * 1ch + 19px);
+      padding: 2px 13px 2px 5px;
+      border-radius: 5px;
+      border: 1px solid #283347;
+      background-color: #0d121f;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5' viewBox='0 0 8 5'%3E%3Cpath fill='none' stroke='%2364748b' stroke-width='1.3' stroke-linecap='round' stroke-linejoin='round' d='m1 1 3 3 3-3'/%3E%3C/svg%3E");
+      background-position: right 4px center;
+      background-size: 7px 4px;
+      color: #e2e8f0;
+      font-size: 11px;
+      font-family: monospace;
+      font-weight: 600;
+      cursor: pointer;
+      outline: none;
+      max-width: 100%;
+    }
+    .select-persona-cli {
+      color: #7dd3fc;
+      border-color: rgba(56, 189, 248, 0.32);
+    }
+    .select-persona-effort {
+      color: #fbbf24;
+      border-color: rgba(251, 191, 36, 0.32);
+    }
+    .select-persona-scope {
+      color: #94a3b8;
+      font-size: 10px;
+    }
+    .select-persona-agy-profile {
+      color: #cbd5e1;
+      font-size: 10px;
+      padding: 2px 13px 2px 5px;
+    }
+    .select-persona-cli:hover,
+    .select-persona-model:hover,
+    .select-persona-effort:hover,
+    .select-persona-scope:hover,
+    .select-persona-agy-profile:hover {
+      border-color: #38bdf8;
+    }
+    .select-persona-effort:disabled {
+      opacity: 0.65;
+      cursor: default;
     }
   </style>
 </head>
@@ -1509,6 +1623,83 @@ Loading evidence data...
     </div>
   </div>
 
+  <!-- MODAL 7: ADD AGY PROFILE TO POOL DIALOG -->
+  <div id="modal-add-agy-profile" class="modal-backdrop" onclick="if (event.target === this) closeAddAgyProfileModal();">
+    <div class="modal-box" style="max-width: 520px; width: 92%; border-color: #38bdf8;">
+      <div class="modal-header">
+        <div style="display: flex; align-items: center; gap: 10px;">
+          <span style="font-size: 18px;">🔑</span>
+          <div>
+            <div style="font-size: 15px; font-weight: 700; color: #f8fafc;">Add Antigravity Profile to Pool</div>
+            <div style="font-size: 11px; color: #94a3b8; font-family: monospace;">Select a profile discovered from ~/antigravity_homes</div>
+          </div>
+        </div>
+        <button type="button" onclick="closeAddAgyProfileModal()" class="modal-close-btn" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body" style="padding: 16px 20px; display: flex; flex-direction: column; gap: 14px;">
+        <div style="display: flex; flex-direction: column; gap: 6px;">
+          <label for="add-agy-profile-select" style="font-size: 11px; font-weight: 700; color: #e2e8f0; text-transform: uppercase; letter-spacing: 0.04em;">
+            Available Profiles
+          </label>
+          <select id="add-agy-profile-select"
+                  onchange="clearAddAgyProfileError()"
+                  style="width: 100%; background: #0b0e17; border: 1px solid #334155; border-radius: 6px; padding: 8px 12px; color: #f8fafc; font-size: 12px; font-family: monospace; outline: none;">
+            <option value="">Loading profiles...</option>
+          </select>
+          <div id="add-agy-profile-error" style="display: none; font-size: 11px; color: #f87171; font-weight: 600;"></div>
+        </div>
+
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+          <div style="display: flex; flex-direction: column; gap: 6px;">
+            <label for="add-agy-profile-priority" style="font-size: 11px; font-weight: 700; color: #e2e8f0; text-transform: uppercase; letter-spacing: 0.04em;">
+              Priority
+            </label>
+            <select id="add-agy-profile-priority"
+                    style="background: #0b0e17; border: 1px solid #334155; border-radius: 6px; padding: 7px 10px; color: #f8fafc; font-size: 12px; font-family: monospace;">
+              <option value="1" selected>P1 (Highest)</option>
+              <option value="2">P2</option>
+              <option value="3">P3</option>
+              <option value="4">P4</option>
+              <option value="5">P5</option>
+              <option value="6">P6</option>
+            </select>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 6px;">
+            <label for="add-agy-profile-concurrency" style="font-size: 11px; font-weight: 700; color: #e2e8f0; text-transform: uppercase; letter-spacing: 0.04em;">
+              Max Concurrency
+            </label>
+            <select id="add-agy-profile-concurrency"
+                    style="background: #0b0e17; border: 1px solid #334155; border-radius: 6px; padding: 7px 10px; color: #f8fafc; font-size: 12px; font-family: monospace;">
+              <option value="0">0x (Disabled)</option>
+              <option value="1">1x</option>
+              <option value="2" selected>2x</option>
+              <option value="3">3x</option>
+              <option value="4">4x</option>
+              <option value="5">5x</option>
+              <option value="6">6x</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="add-agy-profile-chips-wrap" style="display: none; flex-direction: column; gap: 6px;">
+          <div style="font-size: 11px; font-weight: 700; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.04em;">
+            Quick Pick (antigravity_homes)
+          </div>
+          <div id="add-agy-profile-chips" style="display: flex; flex-wrap: wrap; gap: 6px; max-height: 140px; overflow-y: auto;"></div>
+        </div>
+
+        <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; padding-top: 10px; border-top: 1px solid #1e293b;">
+          <button type="button" onclick="closeAddAgyProfileModal()" class="btn-action-neutral" style="font-size: 12px; padding: 6px 14px; border-radius: 5px;">
+            Cancel
+          </button>
+          <button type="button" id="btn-submit-add-agy-profile" onclick="submitAddAgyProfileModal()" class="btn-action-primary" style="font-size: 12px; padding: 6px 14px; border-radius: 5px;">
+            + Add Profile
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast Notification -->
   <div id="toast">
     <span id="toast-icon">ℹ️</span>
@@ -1543,6 +1734,23 @@ Loading evidence data...
       }
     }
 
+    function postSyncQuotaPoolProfiles() {
+      const iframe = document.getElementById('quota-iframe');
+      try {
+        if (iframe && iframe.contentWindow && typeof iframe.contentWindow.postMessage === 'function') {
+          const sampleRepo = (currentReposData || [])[0];
+          const poolList = Array.isArray(sampleRepo?.agy_profiles)
+            ? sampleRepo.agy_profiles.map(p => String(p?.profile || '').trim()).filter(Boolean)
+            : null;
+          if (poolList !== null) {
+            iframe.contentWindow.postMessage({ action: 'sync_pool_profiles', pool_profiles: poolList }, '*');
+          }
+        }
+      } catch (_err) {
+        // Ignore unloaded or cross-origin iframe state gracefully
+      }
+    }
+
     function postResetQuotaSubmodals() {
       const iframe = document.getElementById('quota-iframe');
       try {
@@ -1552,7 +1760,10 @@ Loading evidence data...
       } catch (err) {
         // Ignore unloaded or cross-origin iframe state gracefully
       }
+      postSyncQuotaPoolProfiles();
     }
+
+    let hasQuotaModalRefreshed = false;
 
     function closeLiveModal(modalId) {
       const modal = document.getElementById(modalId);
@@ -1560,6 +1771,10 @@ Loading evidence data...
         modal.style.display = 'none';
         if (modalId === 'modal-quota') {
           postResetQuotaSubmodals();
+          if (hasQuotaModalRefreshed && typeof pollDashboard === 'function') {
+            hasQuotaModalRefreshed = false;
+            pollDashboard();
+          }
         }
         if (modalId === 'modal-epic-history' && typeof abortEpicHistoryModalState === 'function') {
           abortEpicHistoryModalState();
@@ -1591,10 +1806,16 @@ Loading evidence data...
 
       if (!window._cehmPostMessageBound) {
         window._cehmPostMessageBound = true;
-        // Listen for close message from embedded iframes (e.g. Quota Dashboard)
+        // Listen for close and quota-refresh messages from embedded iframes (e.g. Quota Dashboard)
         window.addEventListener('message', (e) => {
           if (e.data && (e.data.action === 'close_quota_modal' || e.data.action === 'close_modal')) {
             closeLiveModal(e.data.modalId || 'modal-quota');
+          } else if (e.data && e.data.action === 'quota_refreshed') {
+            hasQuotaModalRefreshed = true;
+            const pollFn = typeof window.pollDashboard === 'function' ? window.pollDashboard : pollDashboard;
+            if (typeof pollFn === 'function') {
+              pollFn();
+            }
           }
         });
       }
@@ -1612,6 +1833,9 @@ Loading evidence data...
             });
             if (!closedModal && typeof isRepoBarEditMode !== 'undefined' && isRepoBarEditMode) {
               setRepoBarEditMode(false);
+            }
+            if (!closedModal && typeof isAgyPoolEditMode !== 'undefined' && isAgyPoolEditMode) {
+              setAgyPoolEditMode(false);
             }
           }
         });
@@ -3066,6 +3290,551 @@ Loading evidence data...
       `;
     }
 
+    let isAgyPoolEditMode = false;
+    let isAgyPoolLongPressBound = false;
+    const AGY_POOL_LONG_PRESS_MS = 500;
+    const PERSONA_AGY_PROFILE_STORAGE_KEY = 'tasks_dashboard_agy_model_scan_profile';
+    window.personaModelsCatalog = null;
+    let personaModelsCatalogVersion = 0;
+    let selectedPersonaAgyProfile = '';
+    try {
+      selectedPersonaAgyProfile = localStorage.getItem(PERSONA_AGY_PROFILE_STORAGE_KEY) || '';
+    } catch (e) {}
+    const pendingPersonaDrafts = {};
+    const selectedPersonaScopes = {};
+    const personaSaveSeq = {};
+
+    function rerenderActiveOrchestrationPanel() {
+      const targetName = activeFocusTab || (currentReposData && currentReposData[0] ? currentReposData[0].name : '');
+      if (!targetName) return;
+      const panelEl = document.getElementById('orchestration-panel-' + targetName);
+      const repoObj = (currentReposData || []).find(r => r.name === targetName);
+      if (!panelEl || !repoObj) return;
+      if (typeof isOrchestrationSelectFocused === 'function' && isOrchestrationSelectFocused(panelEl)) {
+        pendingOrchestrationRenderRepos[targetName] = repoObj;
+        return;
+      }
+      delete pendingOrchestrationRenderRepos[targetName];
+      panelEl.innerHTML = renderOrchestrationPanel(repoObj);
+      panelEl.dataset.sig = buildOrchestrationSig(repoObj);
+    }
+
+    function setAgyPoolEditMode(enabled) {
+      const next = Boolean(enabled);
+      if (isAgyPoolEditMode === next) return;
+      isAgyPoolEditMode = next;
+      rerenderActiveOrchestrationPanel();
+    }
+    window.setAgyPoolEditMode = setAgyPoolEditMode;
+
+    function initAgyPoolLongPress() {
+      if (isAgyPoolLongPressBound || typeof document === 'undefined' || typeof document.addEventListener !== 'function') {
+        return;
+      }
+      isAgyPoolLongPressBound = true;
+      let pressTimer = null;
+      let activeCard = null;
+      let startX = 0;
+      let startY = 0;
+
+      const cancelPress = () => {
+        if (pressTimer) {
+          clearTimeout(pressTimer);
+          pressTimer = null;
+        }
+        if (activeCard) {
+          activeCard.classList.remove('agy-pool-pressing');
+          activeCard = null;
+        }
+      };
+
+      document.addEventListener('pointerdown', (e) => {
+        const target = e && e.target && typeof e.target.closest === 'function' ? e.target : null;
+        const card = target ? target.closest('.agy-pool-card') : null;
+        if (!card) {
+          if (isAgyPoolEditMode && target) {
+            const addModal = document.getElementById('modal-add-agy-profile');
+            const toastEl = document.getElementById('toast');
+            if ((addModal && addModal.contains(target)) || (toastEl && toastEl.contains(target))) {
+              return;
+            }
+            setAgyPoolEditMode(false);
+          }
+          return;
+        }
+        if (e && typeof e.button === 'number' && e.button !== 0) return;
+        if (target.closest('select, button, a, input, .agy-pool-add-btn, .agy-profile-remove-btn')) {
+          return;
+        }
+        cancelPress();
+        activeCard = card;
+        card.classList.add('agy-pool-pressing');
+        try {
+          if (window.getSelection) {
+            window.getSelection().removeAllRanges();
+          }
+        } catch (err) {}
+        startX = Number((e && (e.clientX ?? (e.touches && e.touches[0]?.clientX))) || 0);
+        startY = Number((e && (e.clientY ?? (e.touches && e.touches[0]?.clientY))) || 0);
+        pressTimer = setTimeout(() => {
+          pressTimer = null;
+          if (activeCard) {
+            activeCard.classList.remove('agy-pool-pressing');
+            activeCard = null;
+          }
+          setAgyPoolEditMode(!isAgyPoolEditMode);
+        }, AGY_POOL_LONG_PRESS_MS);
+      });
+
+      document.addEventListener('pointermove', (e) => {
+        if (!pressTimer) return;
+        const curX = Number((e && (e.clientX ?? (e.touches && e.touches[0]?.clientX))) || 0);
+        const curY = Number((e && (e.clientY ?? (e.touches && e.touches[0]?.clientY))) || 0);
+        if (Math.hypot(curX - startX, curY - startY) > 10) {
+          cancelPress();
+        }
+      });
+
+      document.addEventListener('pointerup', cancelPress);
+      document.addEventListener('pointercancel', cancelPress);
+    }
+
+    function clearAddAgyProfileError() {
+      const errEl = document.getElementById('add-agy-profile-error');
+      if (errEl) {
+        errEl.textContent = '';
+        errEl.style.display = 'none';
+      }
+    }
+
+    function showAddAgyProfileError(msg) {
+      const errEl = document.getElementById('add-agy-profile-error');
+      if (errEl) {
+        errEl.textContent = String(msg || 'Failed to add profile.');
+        errEl.style.display = 'block';
+      }
+    }
+
+    function openAddAgyProfileModal() {
+      clearAddAgyProfileError();
+      const sel = document.getElementById('add-agy-profile-select');
+      const chipsWrap = document.getElementById('add-agy-profile-chips-wrap');
+      const chipsEl = document.getElementById('add-agy-profile-chips');
+      const submitBtn = document.getElementById('btn-submit-add-agy-profile');
+      if (sel) {
+        sel.innerHTML = '<option value="">Scanning ~/antigravity_homes...</option>';
+        sel.disabled = true;
+      }
+      if (chipsWrap) chipsWrap.style.display = 'none';
+      if (chipsEl) chipsEl.innerHTML = '';
+      if (submitBtn) submitBtn.disabled = true;
+      openLiveModal('modal-add-agy-profile');
+
+      return fetch(getApiUrl('/api/agy-pool/discover'))
+        .then(res => res.json())
+        .then(data => {
+          if (!sel) return;
+          const entries = Array.isArray(data?.profiles) ? data.profiles : [];
+          const availableEntries = entries.filter(item => !item.in_pool);
+          if (availableEntries.length === 0) {
+            sel.innerHTML = '<option value="">All discovered profiles are already in the pool</option>';
+            sel.disabled = true;
+            if (submitBtn) submitBtn.disabled = true;
+            return;
+          }
+          sel.innerHTML = availableEntries.map(item => {
+            const pName = escapeHtml(item.profile || '');
+            const metaBits = [];
+            if (item.tier) metaBits.push(String(item.tier));
+            if (item.is_host) metaBits.push('host');
+            if (item.has_quota_cache) metaBits.push('quota cached');
+            const suffix = metaBits.length ? ` (${escapeHtml(metaBits.join(', '))})` : '';
+            return `<option value="${pName}">${pName}${suffix}</option>`;
+          }).join('');
+          if (chipsWrap && chipsEl) {
+            chipsWrap.style.display = 'flex';
+            chipsEl.innerHTML = availableEntries.map(item => {
+              const pName = escapeHtml(item.profile || '');
+              return `<button type="button" class="project-suggestion-chip" data-add-agy-chip="${pName}" onclick="selectAddAgyProfileChip('${pName}')"><span>+</span><span>${pName}</span></button>`;
+            }).join('');
+          }
+          sel.disabled = false;
+          if (submitBtn) submitBtn.disabled = false;
+        })
+        .catch(() => {
+          if (sel) {
+            sel.innerHTML = '<option value="">Failed to discover profiles</option>';
+            sel.disabled = true;
+          }
+          showAddAgyProfileError('Could not fetch profiles from server.');
+        });
+    }
+
+    function selectAddAgyProfileChip(profileName) {
+      const sel = document.getElementById('add-agy-profile-select');
+      if (sel) {
+        sel.value = profileName;
+        clearAddAgyProfileError();
+      }
+    }
+
+    function closeAddAgyProfileModal() {
+      clearAddAgyProfileError();
+      closeLiveModal('modal-add-agy-profile');
+    }
+
+    function submitAddAgyProfileModal() {
+      clearAddAgyProfileError();
+      const sel = document.getElementById('add-agy-profile-select');
+      const prioEl = document.getElementById('add-agy-profile-priority');
+      const concEl = document.getElementById('add-agy-profile-concurrency');
+      const submitBtn = document.getElementById('btn-submit-add-agy-profile');
+      const profileName = sel ? String(sel.value || '').trim() : '';
+      if (!profileName) {
+        showAddAgyProfileError('Please select a profile to add.');
+        return Promise.resolve(false);
+      }
+      const priority = prioEl ? Number.parseInt(prioEl.value, 10) : 1;
+      const maxConcurrent = concEl ? Number.parseInt(concEl.value, 10) : 2;
+      if (submitBtn) submitBtn.disabled = true;
+
+      return fetch(getApiUrl('/api/agy-pool/add'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          profile: profileName,
+          priority: Number.isInteger(priority) ? priority : 1,
+          max_concurrent: Number.isInteger(maxConcurrent) ? maxConcurrent : 2,
+        }),
+      })
+      .then(async res => {
+        const data = await res.json().catch(() => ({}));
+        return { ok: res.ok, data };
+      })
+      .then(({ ok, data }) => {
+        if (submitBtn) submitBtn.disabled = false;
+        if (!ok || data.status !== 'ok') {
+          showAddAgyProfileError(data?.error || 'Failed to add profile.');
+          return false;
+        }
+        closeAddAgyProfileModal();
+        showToast(`✅ Added @${profileName} to Agy Profile Pool`, 'success');
+        if (typeof pollDashboard === 'function') {
+          pollDashboard();
+        }
+        return true;
+      })
+      .catch(() => {
+        if (submitBtn) submitBtn.disabled = false;
+        showAddAgyProfileError('Could not connect to server.');
+        return false;
+      });
+    }
+
+    function removeAgyPoolProfile(profileName) {
+      const cleanProfile = String(profileName || '').trim();
+      if (!cleanProfile) return Promise.resolve(false);
+      showToast(`⏳ Removing @${cleanProfile} from pool...`, 'info');
+      return fetch(getApiUrl('/api/agy-pool/remove'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ profile: cleanProfile }),
+      })
+      .then(async res => {
+        const data = await res.json().catch(() => ({}));
+        return { ok: res.ok, data };
+      })
+      .then(({ ok, data }) => {
+        if (!ok || data.status !== 'ok') {
+          showToast(`❌ ${data?.error || 'Failed to remove profile'}`, 'danger');
+          return false;
+        }
+        (currentReposData || []).forEach(r => {
+          if (Array.isArray(r.agy_profiles)) {
+            r.agy_profiles = r.agy_profiles.filter(p => p.profile !== cleanProfile);
+          }
+        });
+        rerenderActiveOrchestrationPanel();
+        showToast(`✅ Removed @${cleanProfile} from Agy Profile Pool`, 'success');
+        if (typeof pollDashboard === 'function') {
+          pollDashboard();
+        }
+        return true;
+      })
+      .catch(() => {
+        showToast('❌ Could not connect to server to remove profile', 'danger');
+        return false;
+      });
+    }
+
+    function fetchPersonaModels(repoName, agyProfileOverride = null) {
+      const params = new URLSearchParams();
+      const targetProfile = agyProfileOverride !== null ? agyProfileOverride : selectedPersonaAgyProfile;
+      if (targetProfile) params.set('agy_profile', targetProfile);
+      const activeRepo = repoName || activeFocusTab || '';
+      if (activeRepo) params.set('repo', activeRepo);
+      const qs = params.toString() ? `?${params.toString()}` : '';
+      return fetch(getApiUrl(`/api/personas/models${qs}`))
+        .then(res => (res.ok ? res.json() : null))
+        .then(data => {
+          if (!data || data.status !== 'ok') return null;
+          window.personaModelsCatalog = data;
+          if (data.agy_profile && !selectedPersonaAgyProfile) {
+            selectedPersonaAgyProfile = data.agy_profile;
+          }
+          personaModelsCatalogVersion += 1;
+          rerenderActiveOrchestrationPanel();
+          return data;
+        })
+        .catch(() => null);
+    }
+
+    function syncSelectTightWidth(selectEl) {
+      if (!selectEl || !selectEl.options) return;
+      const opt = selectEl.options[selectEl.selectedIndex];
+      const txt = opt ? String(opt.textContent || '').trim() : String(selectEl.value || '').trim();
+      if (txt) {
+        selectEl.style.setProperty('--sel-ch', String(Math.max(3, txt.length)));
+      }
+    }
+
+    function handlePersonaAgyProfileChange(profileName, selectEl) {
+      syncSelectTightWidth(selectEl);
+      const clean = String(profileName || '').trim();
+      selectedPersonaAgyProfile = clean;
+      try {
+        if (clean) {
+          localStorage.setItem(PERSONA_AGY_PROFILE_STORAGE_KEY, clean);
+        }
+      } catch (e) {}
+      return fetchPersonaModels(activeFocusTab, clean);
+    }
+
+    function rescanPersonaModels(repoName, btnEl) {
+      const activeRepo = repoName || activeFocusTab || '';
+      const scanProfile = selectedPersonaAgyProfile || '';
+      if (btnEl) {
+        btnEl.disabled = true;
+        btnEl.textContent = '⏳ Scanning...';
+      }
+      showToast(`🔄 Scanning models (${scanProfile || 'auto'} + claude + codex)...`, 'info');
+      return fetch(getApiUrl('/api/personas/models/rescan'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          agy_profile: scanProfile || null,
+          repo: activeRepo || null,
+        }),
+      })
+      .then(async res => {
+        const data = await res.json().catch(() => ({}));
+        return { ok: res.ok, data };
+      })
+      .then(({ ok, data }) => {
+        if (btnEl) {
+          btnEl.disabled = false;
+          btnEl.textContent = '↻ Rescan';
+        }
+        if (!ok || data.status !== 'ok') {
+          showToast(`❌ Model rescan failed: ${data?.error || 'Unknown error'}`, 'danger');
+          return null;
+        }
+        window.personaModelsCatalog = data;
+        if (data.agy_profile) {
+          selectedPersonaAgyProfile = data.agy_profile;
+          try {
+            localStorage.setItem(PERSONA_AGY_PROFILE_STORAGE_KEY, data.agy_profile);
+          } catch (e) {}
+        }
+        personaModelsCatalogVersion += 1;
+        rerenderActiveOrchestrationPanel();
+        const fallbacks = Object.entries(data.cli_status || {})
+          .filter(([, st]) => st && st.status === 'fallback')
+          .map(([cli]) => cli);
+        if (fallbacks.length > 0) {
+          showToast(`⚠️ Models scanned (fallback for ${fallbacks.join(', ')})`, 'warning');
+        } else {
+          showToast(`✅ Scanned models (${data.agy_profile || 'agy'} + claude + codex)`, 'success');
+        }
+        return data;
+      })
+      .catch(() => {
+        if (btnEl) {
+          btnEl.disabled = false;
+          btnEl.textContent = '↻ Rescan';
+        }
+        showToast('❌ Could not connect to server to rescan models', 'danger');
+        return null;
+      });
+    }
+
+    function getPersonaModelsForCli(cli, currentBinding) {
+      const catalog = window.personaModelsCatalog;
+      const list = Array.isArray(catalog?.models_by_cli?.[cli])
+        ? catalog.models_by_cli[cli].map(item => Object.assign({}, item))
+        : [];
+      if (currentBinding && currentBinding.cli === cli) {
+        const curId = String(currentBinding.model_id || '');
+        const curEff = String(currentBinding.effort || 'none');
+        const matched = list.some(item => {
+          if (item.id === curId) return true;
+          if (item.id && item.id.includes('{effort}')) {
+            return item.id.replace('{effort}', curEff) === curId;
+          }
+          return false;
+        });
+        if (!matched && curId) {
+          list.unshift({
+            alias: currentBinding.alias || curId,
+            cli,
+            id: curId,
+            label: currentBinding.alias || curId,
+            efforts: curEff === 'none' ? ['none'] : [curEff],
+            source: 'current',
+            in_catalogue: true,
+          });
+        }
+      }
+      return list;
+    }
+
+    function findMatchingModelEntry(modelsList, binding) {
+      if (!Array.isArray(modelsList) || !modelsList.length) return null;
+      const targetId = String(binding?.model_id || '');
+      const targetEff = String(binding?.effort || 'none');
+      const targetAlias = String(binding?.alias || '');
+      return (
+        modelsList.find(m => m.id === targetId) ||
+        modelsList.find(m => m.id && m.id.includes('{effort}') && m.id.replace('{effort}', targetEff) === targetId) ||
+        modelsList.find(m => targetAlias && m.alias === targetAlias) ||
+        modelsList[0]
+      );
+    }
+
+    function savePersonaBinding(repoName, persona, cli, modelId, efforts, effort, alias, scope) {
+      const targetScope = scope || selectedPersonaScopes[persona] || 'global';
+      pendingPersonaDrafts[persona] = { cli, model_id: modelId, effort, alias, scope: targetScope };
+      showToast(`⏳ Saving ${personaRoleLabel(persona)}...`, 'info');
+      return fetch(getApiUrl('/api/personas/binding'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          persona,
+          cli,
+          model_id: modelId,
+          efforts,
+          effort,
+          alias: alias || null,
+          scope: targetScope,
+          repo: repoName || activeFocusTab || null,
+        }),
+      })
+      .then(async res => {
+        const data = await res.json().catch(() => ({}));
+        return { ok: res.ok, data };
+      })
+      .then(({ ok, data }) => {
+        delete pendingPersonaDrafts[persona];
+        if (!ok || data.status !== 'ok') {
+          showToast(`❌ Failed to update binding: ${data?.error || 'Unknown error'}`, 'danger');
+          rerenderActiveOrchestrationPanel();
+          return false;
+        }
+        if (Array.isArray(data.persona_bindings)) {
+          const targetRepo = (currentReposData || []).find(r => r.name === (repoName || activeFocusTab));
+          if (targetRepo) {
+            targetRepo.persona_bindings = data.persona_bindings;
+          }
+        }
+        rerenderActiveOrchestrationPanel();
+        if (data.warning) {
+          showToast(`⚠️ ${data.warning}`, 'warning');
+        } else {
+          showToast(`✅ Updated ${personaRoleLabel(persona)} → ${modelId} (${effort})`, 'success');
+        }
+        if (typeof pollDashboard === 'function') {
+          pollDashboard();
+        }
+        return true;
+      })
+      .catch(() => {
+        delete pendingPersonaDrafts[persona];
+        showToast('❌ Could not connect to server to save binding', 'danger');
+        rerenderActiveOrchestrationPanel();
+        return false;
+      });
+    }
+
+    function handlePersonaCliChange(repoName, persona, newCli, selectEl) {
+      syncSelectTightWidth(selectEl);
+      const repo = (currentReposData || []).find(r => r.name === repoName);
+      const binding = (repo?.persona_bindings || []).find(b => b.persona === persona) || { persona };
+      const draft = { ...binding, cli: newCli };
+      const models = getPersonaModelsForCli(newCli, draft);
+      const firstModel = models[0];
+      const nextEffort = firstModel && Array.isArray(firstModel.efforts) && firstModel.efforts.length
+        ? firstModel.efforts[0]
+        : 'none';
+      const scope = selectedPersonaScopes[persona] || (binding.sources?.model === 'project' ? 'project' : 'global');
+      if (firstModel) {
+        pendingPersonaDrafts[persona] = {
+          cli: newCli,
+          model_id: firstModel.id,
+          effort: nextEffort,
+          alias: firstModel.alias,
+          scope,
+        };
+        rerenderActiveOrchestrationPanel();
+        return savePersonaBinding(repoName, persona, newCli, firstModel.id, firstModel.efforts, nextEffort, firstModel.alias, scope);
+      }
+      rerenderActiveOrchestrationPanel();
+      return Promise.resolve(false);
+    }
+
+    function handlePersonaModelChange(repoName, persona, selectedModelId, selectEl) {
+      syncSelectTightWidth(selectEl);
+      const repo = (currentReposData || []).find(r => r.name === repoName);
+      const binding = (repo?.persona_bindings || []).find(b => b.persona === persona) || { persona };
+      const draft = pendingPersonaDrafts[persona] || {};
+      const activeCli = draft.cli || binding.cli || 'agy';
+      const models = getPersonaModelsForCli(activeCli, { ...binding, cli: activeCli });
+      const chosen = models.find(m => m.id === selectedModelId) || { id: selectedModelId, efforts: ['none'] };
+      const curEffort = draft.effort || binding.effort || 'none';
+      const effList = Array.isArray(chosen.efforts) && chosen.efforts.length ? chosen.efforts : ['none'];
+      const nextEffort = effList.includes(curEffort) ? curEffort : effList[0];
+      const scope = selectedPersonaScopes[persona] || (binding.sources?.model === 'project' ? 'project' : 'global');
+      return savePersonaBinding(repoName, persona, activeCli, chosen.id, effList, nextEffort, chosen.alias, scope);
+    }
+
+    function handlePersonaEffortChange(repoName, persona, selectedEffort, selectEl) {
+      syncSelectTightWidth(selectEl);
+      const repo = (currentReposData || []).find(r => r.name === repoName);
+      const binding = (repo?.persona_bindings || []).find(b => b.persona === persona) || { persona };
+      const draft = pendingPersonaDrafts[persona] || {};
+      const activeCli = draft.cli || binding.cli || 'agy';
+      const models = getPersonaModelsForCli(activeCli, { ...binding, cli: activeCli });
+      const chosen = findMatchingModelEntry(models, { ...binding, ...draft, cli: activeCli });
+      const modelId = chosen ? chosen.id : (draft.model_id || binding.model_id || '');
+      const effList = chosen && Array.isArray(chosen.efforts) ? chosen.efforts : [selectedEffort];
+      const scope = selectedPersonaScopes[persona] || (binding.sources?.model === 'project' ? 'project' : 'global');
+      return savePersonaBinding(repoName, persona, activeCli, modelId, effList, selectedEffort, chosen?.alias || binding.alias, scope);
+    }
+
+    function handlePersonaScopeChange(repoName, persona, newScope, selectEl) {
+      syncSelectTightWidth(selectEl);
+      selectedPersonaScopes[persona] = newScope;
+      const repo = (currentReposData || []).find(r => r.name === repoName);
+      const binding = (repo?.persona_bindings || []).find(b => b.persona === persona) || { persona };
+      const draft = pendingPersonaDrafts[persona] || {};
+      const activeCli = draft.cli || binding.cli || 'agy';
+      const models = getPersonaModelsForCli(activeCli, { ...binding, cli: activeCli });
+      const chosen = findMatchingModelEntry(models, { ...binding, ...draft, cli: activeCli });
+      const modelId = chosen ? chosen.id : (draft.model_id || binding.model_id || '');
+      const effList = chosen && Array.isArray(chosen.efforts) ? chosen.efforts : [binding.effort || 'none'];
+      const effort = draft.effort || binding.effort || effList[0] || 'none';
+      return savePersonaBinding(repoName, persona, activeCli, modelId, effList, effort, chosen?.alias || binding.alias, newScope);
+    }
+
     function buildPersonaBindingsHtml(repo) {
       if (repo && repo.persona_config_error) {
         return `<div style="font-size: 11px; color: #fcd34d; font-family: monospace; line-height: 1.4;">⚠ Persona configuration invalid: ${escapeHtml(repo.persona_config_error)}</div>`;
@@ -3074,26 +3843,112 @@ Loading evidence data...
       if (bindings.length === 0) {
         return '<div style="font-size: 11px; color: #64748b;">No persona bindings resolved</div>';
       }
+      const repoName = escapeHtml(repo?.name || '');
+      const cliChoices = ['agy', 'claude', 'codex', 'kiro'];
       const rows = bindings.map(b => {
+        const persona = String(b.persona || '');
+        const safePersona = escapeHtml(persona);
+        const draft = pendingPersonaDrafts[persona] || null;
+        const activeCli = String(draft?.cli || b.cli || 'agy');
+        const activeEffort = String(draft?.effort || b.effort || 'none');
+        const models = getPersonaModelsForCli(activeCli, { ...b, ...draft, cli: activeCli });
+        const matchedModel = findMatchingModelEntry(models, { ...b, ...draft, cli: activeCli });
+        const selectedModelId = matchedModel ? matchedModel.id : String(draft?.model_id || b.model_id || '');
+        const efforts = matchedModel && Array.isArray(matchedModel.efforts) && matchedModel.efforts.length
+          ? matchedModel.efforts
+          : [activeEffort];
+        const isFixedEffort = efforts.length === 1 && efforts[0] === 'none';
+
         const src = b && b.sources && typeof b.sources === 'object' ? (b.sources.model || '') : '';
+        const activeScope = selectedPersonaScopes[persona] || (src === 'project' ? 'project' : 'global');
         const fallback = b && b.fallback_alias ? ` → ${escapeHtml(b.fallback_alias)}` : '';
+
+        const cliOptsHtml = cliChoices.map(c => `<option value="${c}"${c === activeCli ? ' selected' : ''}>${c}</option>`).join('');
+        let selectedModelDisp = selectedModelId;
+        const modelOptsHtml = models.map(m => {
+          const hasDistinctLabel = m.label && m.label !== m.id && !String(m.id).toLowerCase().includes(String(m.label).toLowerCase());
+          const disp = hasDistinctLabel ? `${m.id} (${m.label})` : m.id;
+          if (m.id === selectedModelId) selectedModelDisp = disp;
+          return `<option value="${escapeHtml(m.id)}"${m.id === selectedModelId ? ' selected' : ''}>${escapeHtml(disp)}</option>`;
+        }).join('');
+        const effOptsHtml = efforts.map(ef => `<option value="${escapeHtml(ef)}"${ef === activeEffort ? ' selected' : ''}>${escapeHtml(ef)}</option>`).join('');
+        const cliCh = Math.max(3, activeCli.length);
+        const modelCh = Math.max(6, selectedModelDisp.length);
+        const effCh = Math.max(3, activeEffort.length);
+        const scopeCh = Math.max(6, activeScope.length);
+
         return `
-          <tr>
-            <td style="padding: 3px 8px 3px 0; color: #f1f5f9; font-weight: 700;">${escapeHtml(personaRoleLabel(b.persona))}</td>
-            <td style="padding: 3px 8px; color: #7dd3fc;">${escapeHtml(b.alias || '')} <span style="color: #64748b;">(${escapeHtml(b.cli || '')})</span></td>
-            <td style="padding: 3px 8px; color: #cbd5e1;">${escapeHtml(b.model_id || '')}</td>
-            <td style="padding: 3px 8px; color: #fbbf24;">${escapeHtml(b.effort || '')}</td>
-            <td style="padding: 3px 0 3px 8px; color: #94a3b8;">${escapeHtml(src)}${fallback}</td>
+          <tr data-persona-row="${safePersona}">
+            <td style="padding: 3px 8px 3px 0; color: #f1f5f9; font-weight: 700; white-space: nowrap;">${escapeHtml(personaRoleLabel(persona))}</td>
+            <td style="padding: 3px 3px; white-space: nowrap;">
+              <select class="custom-select select-persona-cli"
+                      style="--sel-ch: ${cliCh};"
+                      data-persona="${safePersona}"
+                      aria-label="CLI for ${safePersona}"
+                      onchange="handlePersonaCliChange('${repoName}', '${safePersona}', this.value, this)">${cliOptsHtml}</select>
+            </td>
+            <td style="padding: 3px 3px; white-space: nowrap;">
+              <select class="custom-select select-persona-model"
+                      style="--sel-ch: ${modelCh};"
+                      data-persona="${safePersona}"
+                      aria-label="Model for ${safePersona}"
+                      onchange="handlePersonaModelChange('${repoName}', '${safePersona}', this.value, this)">${modelOptsHtml}</select>
+            </td>
+            <td style="padding: 3px 3px; white-space: nowrap;">
+              <select class="custom-select select-persona-effort"
+                      style="--sel-ch: ${effCh};"
+                      data-persona="${safePersona}"
+                      aria-label="Effort for ${safePersona}"
+                      ${isFixedEffort ? 'disabled' : ''}
+                      onchange="handlePersonaEffortChange('${repoName}', '${safePersona}', this.value, this)">${effOptsHtml}</select>
+            </td>
+            <td style="padding: 3px 0 3px 3px; color: #94a3b8; white-space: nowrap;">
+              <select class="custom-select select-persona-scope"
+                      style="--sel-ch: ${scopeCh};"
+                      data-persona="${safePersona}"
+                      aria-label="Scope for ${safePersona}"
+                      onchange="handlePersonaScopeChange('${repoName}', '${safePersona}', this.value, this)">
+                <option value="global"${activeScope === 'global' ? ' selected' : ''}>global</option>
+                <option value="project"${activeScope === 'project' ? ' selected' : ''}>project</option>
+              </select><span style="margin-left: 4px;">${fallback}</span>
+            </td>
           </tr>`;
       }).join('');
-      return `<table style="width: 100%; border-collapse: collapse; font-size: 11px; font-family: monospace;"><tbody>${rows}</tbody></table>`;
+      return `<table style="width: auto; border-collapse: collapse; font-size: 11px; font-family: monospace;"><tbody>${rows}</tbody></table>`;
     }
 
     function renderPersonaBindings(repo) {
       const name = escapeHtml(repo?.name || '');
+      const catalog = window.personaModelsCatalog;
+      const profiles = Array.isArray(catalog?.agy_profiles_available) && catalog.agy_profiles_available.length
+        ? catalog.agy_profiles_available
+        : (typeof AVAILABLE_PROFILES !== 'undefined' && Array.isArray(AVAILABLE_PROFILES) ? AVAILABLE_PROFILES : []);
+      const activeProf = selectedPersonaAgyProfile || catalog?.agy_profile || (profiles[0] || '');
+      const scanProfLabel = activeProf ? `agy: ${activeProf}` : 'agy: auto';
+      const scanProfCh = Math.max(8, scanProfLabel.length);
+      const profOptions = profiles.length
+        ? profiles.map(p => `<option value="${escapeHtml(p)}"${p === activeProf ? ' selected' : ''}>agy: ${escapeHtml(p)}</option>`).join('')
+        : '<option value="">agy: auto</option>';
       return `
-        <div id="persona-bindings-${name}" style="background: #141722; border: 1px solid #1e2638; border-radius: 8px; padding: 12px 16px;">
-          <div style="font-size: 11px; font-weight: 800; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 8px;">🎭 Persona Bindings</div>
+        <div id="persona-bindings-${name}" style="background: #141722; border: 1px solid #1e2638; border-radius: 8px; padding: 12px 14px;">
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 8px;">
+            <div style="font-size: 11px; font-weight: 800; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.05em;">🎭 Persona Bindings</div>
+            <div style="display: inline-flex; align-items: center; gap: 6px;">
+              <select id="persona-agy-scan-profile-${name}"
+                      class="custom-select select-persona-agy-profile"
+                      style="--sel-ch: ${scanProfCh};"
+                      data-persona-agy-profile
+                      aria-label="Agy profile for model scan"
+                      title="Select Antigravity profile for scanning agy models"
+                      onchange="handlePersonaAgyProfileChange(this.value, this)">${profOptions}</select>
+              <button type="button"
+                      id="btn-rescan-persona-models-${name}"
+                      class="btn-rescan-persona-models"
+                      data-action="rescan-persona-models"
+                      onclick="rescanPersonaModels('${name}', this)"
+                      title="Rescan available models from selected agy profile, claude, and codex">↻ Rescan</button>
+            </div>
+          </div>
           ${buildPersonaBindingsHtml(repo)}
         </div>`;
     }
@@ -3318,6 +4173,9 @@ Loading evidence data...
 
     function buildAgyProfilesHtml(repo) {
       const profiles = Array.isArray(repo?.agy_profiles) ? repo.agy_profiles : [];
+      if (profiles.length === 0) {
+        return '<div style="font-size: 11px; color: #64748b; font-family: monospace;">No profiles in pool yet — click + Add Profile to add one.</div>';
+      }
       const rows = profiles.map(p => {
         const holders = Array.isArray(p.leased_by) ? p.leased_by : [];
         const holderText = holders.map(h => {
@@ -3340,9 +4198,13 @@ Loading evidence data...
           state = '<span style="color: #fbbf24;">🔒 in use</span>';
         }
         const rowOpacity = isDisabled && holders.length === 0 ? ' opacity: 0.65;' : '';
+        const safeProf = escapeHtml(p.profile || '');
+        const removeBtn = isAgyPoolEditMode
+          ? `<button type="button" class="agy-profile-remove-btn" data-remove-agy-profile="${safeProf}" onclick="event.stopPropagation(); removeAgyPoolProfile(this.getAttribute('data-remove-agy-profile'))" title="Remove ${safeProf} from pool">✕</button>`
+          : '';
         return `
-          <tr data-agy-profile-row="${escapeHtml(p.profile || '')}" data-agy-disabled="${isDisabled ? '1' : '0'}" style="border-bottom: 1px solid rgba(30, 38, 56, 0.55);${rowOpacity}">
-            <td data-agy-col="profile" style="padding: 6px 12px 6px 0; color: #f1f5f9; font-weight: 700; white-space: nowrap; vertical-align: middle;">${escapeHtml(p.profile || '')}</td>
+          <tr data-agy-profile-row="${safeProf}" data-agy-disabled="${isDisabled ? '1' : '0'}" style="border-bottom: 1px solid rgba(30, 38, 56, 0.55);${rowOpacity}">
+            <td data-agy-col="profile" style="padding: 6px 12px 6px 0; color: #f1f5f9; font-weight: 700; white-space: nowrap; vertical-align: middle;">${removeBtn}<span>${safeProf}</span></td>
             <td data-agy-col="status" style="padding: 6px 12px; white-space: nowrap; vertical-align: middle;">${state}</td>
             <td data-agy-col="priority" style="padding: 6px 4px 6px 8px; white-space: nowrap; text-align: center; vertical-align: middle;">${renderAgyPrioritySelect(p.profile || '', p.priority)}</td>
             <td data-agy-col="concurrency" style="padding: 6px 10px 6px 4px; white-space: nowrap; text-align: center; vertical-align: middle;">${renderAgyConcurrencySelect(p.profile || '', p.max_concurrent)}</td>
@@ -3355,12 +4217,21 @@ Loading evidence data...
     }
 
     function renderAgyProfiles(repo) {
-      if (!Array.isArray(repo?.agy_profiles) || repo.agy_profiles.length === 0) return '';
-      const name = escapeHtml(repo.name || '');
-      const poolState = repo.agy_pool && repo.agy_pool.state ? ` (${escapeHtml(repo.agy_pool.state)})` : '';
+      const name = escapeHtml(repo?.name || '');
+      const poolState = repo?.agy_pool && repo.agy_pool.state ? ` (${escapeHtml(repo.agy_pool.state)})` : '';
+      const editClass = isAgyPoolEditMode ? ' edit-mode' : '';
+      const editHint = isAgyPoolEditMode ? '<span style="font-weight: 500; color: #fca5a5; text-transform: none; margin-left: 8px;">(Edit mode • Esc or click outside to finish)</span>' : '';
       return `
-        <div id="agy-profiles-${name}" style="background: #141722; border: 1px solid #1e2638; border-radius: 8px; padding: 12px 16px; grid-column: 1 / -1;">
-          <div style="font-size: 11px; font-weight: 800; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 8px;">🔑 Agy Profile Pool${poolState}</div>
+        <div id="agy-profiles-${name}" class="agy-pool-card${editClass}" style="background: #141722; border: 1px solid #1e2638; border-radius: 8px; padding: 12px 16px; grid-column: 1 / -1;">
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px;">
+            <div class="agy-pool-title" style="font-size: 11px; font-weight: 800; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.05em;">🔑 Agy Profile Pool${poolState}${editHint}</div>
+            <button type="button"
+                    id="btn-add-agy-profile-${name}"
+                    class="agy-pool-add-btn"
+                    data-action="add-agy-profile"
+                    onclick="event.stopPropagation(); openAddAgyProfileModal()"
+                    title="Add Antigravity profile from ~/antigravity_homes">＋ Add Profile</button>
+          </div>
           ${buildAgyProfilesHtml(repo)}
         </div>`;
     }
@@ -3373,6 +4244,11 @@ Loading evidence data...
         lq: repo?.low_quota || null,
         pool: repo?.agy_pool || null,
         ap: repo?.agy_profiles || [],
+        edit: isAgyPoolEditMode ? 1 : 0,
+        mVer: personaModelsCatalogVersion,
+        scanProf: selectedPersonaAgyProfile,
+        drafts: pendingPersonaDrafts,
+        scopes: selectedPersonaScopes,
       });
     }
 
@@ -5411,7 +6287,12 @@ Loading evidence data...
         activeEl.classList &&
         (
           activeEl.classList.contains('select-agy-priority') ||
-          activeEl.classList.contains('select-agy-concurrency')
+          activeEl.classList.contains('select-agy-concurrency') ||
+          activeEl.classList.contains('select-persona-cli') ||
+          activeEl.classList.contains('select-persona-model') ||
+          activeEl.classList.contains('select-persona-effort') ||
+          activeEl.classList.contains('select-persona-scope') ||
+          activeEl.classList.contains('select-persona-agy-profile')
         )
       );
     }
@@ -5865,7 +6746,7 @@ Loading evidence data...
             </div>
 
             <!-- PERSONA BINDINGS, CHECKPOINT STATUS & AGY PROFILE POOL -->
-            <div id="orchestration-panel-${escapeHtml(repo.name)}" data-sig="${escapeHtml(initOrchestrationSig)}" style="display: grid; grid-template-columns: 1.6fr 1fr; gap: 14px; margin-bottom: 18px;">
+            <div id="orchestration-panel-${escapeHtml(repo.name)}" class="orchestration-panel-grid" data-sig="${escapeHtml(initOrchestrationSig)}" style="display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 14px; margin-bottom: 18px;">
               ${renderOrchestrationPanel(repo)}
             </div>
 
@@ -7252,6 +8133,7 @@ let currentReviewRepo = null;
         return undefined;
       });
     }
+    window.pollDashboard = pollDashboard;
 
     let activeFetchTasksPromise = null;
 
@@ -7299,6 +8181,7 @@ let currentReviewRepo = null;
             applyPendingAgyPoolUpdates(r);
           });
           currentReposData = focused;
+          postSyncQuotaPoolProfiles();
 
           // Recover activeFocusTab from localStorage or present focused repos before defaulting
           const savedTab = localStorage.getItem('check_tasks_active_focus_tab');
@@ -7385,7 +8268,9 @@ let currentReviewRepo = null;
       initDragAndDrop();
       initModalClickOutside();
       initRepoTabBarLongPress();
+      initAgyPoolLongPress();
       ensureKanbanHorizontalWheelBridge();
+      fetchPersonaModels(activeFocusTab);
       setInterval(updateAgyQuotaCountdowns, 30000);
       // 1. Fetch from tasks server
       fetch(getApiUrl('/api/profiles'))

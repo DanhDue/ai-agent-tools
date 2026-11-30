@@ -528,6 +528,12 @@ SUITES = [
     # 31. Shared bookkeeping-path exemptions for review and Gate 4 dirty-tree checks
     ("31", "pytest", "tests/test_bookkeeping_paths.py", 3, False),
     ("31", "pytest", "tests/test_task_observer_id_allocator.py", 1, False),
+
+    # 32. Tasks Dashboard Pool CRUD, Quota Sync, and Chosen-Profile Persona Selector suites
+    ("32", "pytest", "tests/test_tdp_pool_quota_sync.py", 5, False),
+    ("32", "pytest", "tests/test_tdp_pool_crud_api.py", 5, False),
+    ("32", "pytest", "tests/test_tdp_model_discovery_and_bindings.py", 10, False),
+    ("32", "pytest", "tests/test_tasks_dashboard_pool_persona_e2e.py", 25, False),
 ]
 
 active_suites = [

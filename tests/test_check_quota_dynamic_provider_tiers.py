@@ -2019,6 +2019,8 @@ def test_e2e_chrome_cdp_quota_provider_tiers_modal_and_sort(
             "--disable-gpu",
             "--no-first-run",
             "--no-default-browser-check",
+            "--use-mock-keychain",
+            "--password-store=basic",
             "--window-size=1440,1000",
             f"--user-data-dir={chrome_profile_dir}",
             f"--remote-debugging-port={cdp_port}",

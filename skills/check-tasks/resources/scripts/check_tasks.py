@@ -63,12 +63,13 @@ def _load_state_envelope() -> Any | None:
 
 
 def _real_home() -> Path:
-    """Host user's real HOME, derived (never hard-coded); strips /antigravity_homes/<profile> when inside a profile."""
-    home = str(Path.home())
+    """Host user's real HOME, honoring REAL_HOME override and stripping /antigravity_homes/<profile>."""
+    override = os.environ.get("REAL_HOME", "").strip()
+    raw = override or str(Path.home())
     return (
-        Path(home.split("/antigravity_homes")[0])
-        if "/antigravity_homes" in home
-        else Path(home)
+        Path(raw.split("/antigravity_homes")[0])
+        if "/antigravity_homes" in raw
+        else Path(raw)
     )
 
 
@@ -163,7 +164,9 @@ def design_spec_paths(directory: Path) -> list[Path]:
 def discover_antigravity_profiles(real_home: str | Path | None = None) -> list[str]:
     """Discover all actual Antigravity profile accounts following /check-quota mechanism."""
     # 1. Try delegating to scripts/agy_quota.py (check-quota Single Source of Truth) if on default host home
-    if real_home is None:
+    default_host_home = str(Path.home()).split("/antigravity_homes")[0]
+    env_real_home = os.environ.get("REAL_HOME", "").strip().split("/antigravity_homes")[0]
+    if real_home is None and (not env_real_home or env_real_home == default_host_home):
         for parent in [SCRIPT_DIR] + list(SCRIPT_DIR.parents):
             cand_scripts = parent / "scripts"
             if (cand_scripts / "agy_quota.py").is_file():
@@ -6466,8 +6469,6 @@ def main(argv: list[str] | None = None) -> int:
             cmd.append("--status")
         ret = subprocess.call(cmd, env=_build_clean_host_env())
         if args.ui and ret == 0 and not args.foreground:
-            import webbrowser
-
             target_port = 8766
             meta_file = Path("/tmp/agy_tasks_server.pid.meta.json")
             if meta_file.is_file():
@@ -6475,7 +6476,17 @@ def main(argv: list[str] | None = None) -> int:
                     meta = json.loads(meta_file.read_text(encoding="utf-8"))
                     if isinstance(meta, dict) and isinstance(meta.get("port"), int):
                         target_port = meta["port"]
-            webbrowser.open(f"http://localhost:{target_port}/")
+            target_url = f"http://localhost:{target_port}/"
+            if sys.platform == "darwin":
+                subprocess.run(
+                    ["open", target_url],
+                    env=_build_clean_host_env(),
+                    check=False,
+                )
+            else:
+                import webbrowser
+
+                webbrowser.open(target_url)
         return ret
 
     target = args.target or ("all" if args.all else None)

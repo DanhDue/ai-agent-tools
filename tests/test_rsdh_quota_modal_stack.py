@@ -447,6 +447,8 @@ export async function launchHeadlessChromeCdp(chromeBin) {
       '--no-first-run',
       '--no-default-browser-check',
       '--disable-background-networking',
+      '--use-mock-keychain',
+      '--password-store=basic',
       '--remote-debugging-port=0',
       `--user-data-dir=${userDataDir}`,
       'about:blank',
@@ -454,8 +456,22 @@ export async function launchHeadlessChromeCdp(chromeBin) {
     { stdio: ['ignore', 'ignore', 'pipe'] },
   );
 
+  const killChromeOnExit = () => {
+    try {
+      chrome.kill('SIGKILL');
+    } catch {}
+  };
+  process.once('exit', killChromeOnExit);
+  process.once('SIGTERM', killChromeOnExit);
+  process.once('SIGINT', killChromeOnExit);
+
   const exitPromise = new Promise((resolve) => {
-    chrome.once('exit', () => resolve());
+    chrome.once('exit', () => {
+      process.removeListener('exit', killChromeOnExit);
+      process.removeListener('SIGTERM', killChromeOnExit);
+      process.removeListener('SIGINT', killChromeOnExit);
+      resolve();
+    });
   });
 
   const wsEndpoint = await new Promise((resolve, reject) => {
