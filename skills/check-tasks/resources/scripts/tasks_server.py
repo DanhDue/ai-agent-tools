@@ -200,6 +200,175 @@ def update_agy_profile_priority(
     )
 
 
+def _find_quota_dashboard_html(workspace_root: Path | None = None) -> Path | None:
+    """Locate skills/check-quota/resources/dashboard/quota_dashboard.html cleanly."""
+    candidates: list[Path] = []
+    for parent in [SCRIPT_DIR, *SCRIPT_DIR.parents]:
+        candidates.append(
+            parent
+            / "skills"
+            / "check-quota"
+            / "resources"
+            / "dashboard"
+            / "quota_dashboard.html"
+        )
+    if workspace_root is not None:
+        q_script = find_quota_script(workspace_root)
+        if q_script is not None:
+            candidates.append(
+                q_script.parent.parent
+                / "skills"
+                / "check-quota"
+                / "resources"
+                / "dashboard"
+                / "quota_dashboard.html"
+            )
+    for cand in candidates:
+        if cand.is_file():
+            return cand
+    return None
+
+
+def _load_cached_quota_profiles_map(
+    workspace_root: Path | None = None,
+) -> dict[str, dict[str, Any]]:
+    """Read PROFILES_DATA JSON from quota_dashboard.html without network calls or side effects."""
+    html_path = _find_quota_dashboard_html(workspace_root)
+    if html_path is None:
+        return {}
+    try:
+        content = html_path.read_text(encoding="utf-8")
+        marker = "const PROFILES_DATA ="
+        end_marker = "\n};"
+        idx1 = content.find(marker)
+        if idx1 == -1:
+            return {}
+        idx2 = content.find(end_marker, idx1)
+        if idx2 == -1:
+            return {}
+        raw_json = content[idx1 + len(marker) : idx2 + len(end_marker)].strip()
+        if raw_json.endswith(";"):
+            raw_json = raw_json[:-1].strip()
+        parsed = json.loads(raw_json)
+        if isinstance(parsed, dict):
+            return {
+                str(k): dict(v)
+                for k, v in parsed.items()
+                if isinstance(k, str) and isinstance(v, dict)
+            }
+    except Exception:
+        return {}
+    return {}
+
+
+def discover_agy_pool_candidates(
+    *,
+    real_home: Path | str | None = None,
+    workspace_root: Path | None = None,
+) -> dict[str, Any]:
+    """Scan antigravity_homes profiles and annotate pool membership and cached quota."""
+    r_home = Path(real_home) if real_home is not None else Path(get_real_home())
+    discovered = discover_antigravity_profiles(r_home if real_home is not None else None)
+    pool_mod = _load_agy_profile_pool()
+    cfg = pool_mod.load_pool_config(real_home=r_home)
+    in_pool_set = {str(entry.get("profile") or "") for entry in cfg.get("pool", [])}
+    host_profile = pool_mod.detect_host_profile()
+    cached_map = _load_cached_quota_profiles_map(workspace_root)
+
+    profiles_out: list[dict[str, Any]] = []
+    available: list[str] = []
+    for prof_name in discovered:
+        in_pool = prof_name in in_pool_set
+        if not in_pool:
+            available.append(prof_name)
+        c_entry = cached_map.get(prof_name) or {}
+        has_quota = isinstance(c_entry.get("gemini5h"), dict) or isinstance(
+            c_entry.get("geminiWeekly"), dict
+        )
+        profiles_out.append(
+            {
+                "profile": prof_name,
+                "in_pool": in_pool,
+                "is_host": host_profile is not None and prof_name == host_profile,
+                "tier": c_entry.get("tier") or c_entry.get("planLabel") or None,
+                "status": c_entry.get("status") or None,
+                "has_quota_cache": has_quota,
+            }
+        )
+    return {
+        "status": "ok",
+        "profiles": profiles_out,
+        "available": available,
+    }
+
+
+def add_agy_pool_profile(
+    profile: str,
+    *,
+    priority: Any = 1,
+    max_concurrent: Any = 2,
+    real_home: Path | str | None = None,
+    workspace_root: Path | None = None,
+) -> dict[str, Any]:
+    """Add a discovered profile to agy_profiles.json and seed cached quota if available."""
+    clean_profile = str(profile or "").strip()
+    if not clean_profile:
+        raise ValueError("Missing required field: profile")
+    parsed_priority = _parse_int_field(
+        1 if priority is None else priority, "priority", min_value=1
+    )
+    parsed_max_concurrent = _parse_int_field(
+        2 if max_concurrent is None else max_concurrent,
+        "max_concurrent",
+        min_value=0,
+    )
+    pool_mod = _load_agy_profile_pool()
+    try:
+        updated_cfg = pool_mod.add_profile(
+            clean_profile,
+            priority=parsed_priority,
+            max_concurrent=parsed_max_concurrent,
+            real_home=real_home,
+        )
+    except pool_mod.AgyPoolError as exc:
+        raise ValueError(str(exc)) from exc
+
+    cached_map = _load_cached_quota_profiles_map(workspace_root)
+    cached_entry = cached_map.get(clean_profile)
+    if isinstance(cached_entry, dict) and hasattr(pool_mod, "sync_cached_quota"):
+        with contextlib.suppress(Exception):
+            pool_mod.sync_cached_quota(
+                clean_profile, cached_entry, real_home=real_home
+            )
+
+    return {
+        "status": "ok",
+        "profile": clean_profile,
+        "pool": updated_cfg.get("pool", []),
+    }
+
+
+def remove_agy_pool_profile(
+    profile: str,
+    *,
+    real_home: Path | str | None = None,
+) -> dict[str, Any]:
+    """Remove an idle profile from agy_profiles.json under file lock."""
+    clean_profile = str(profile or "").strip()
+    if not clean_profile:
+        raise ValueError("Missing required field: profile")
+    pool_mod = _load_agy_profile_pool()
+    try:
+        updated_cfg = pool_mod.remove_profile(clean_profile, real_home=real_home)
+    except pool_mod.AgyPoolError as exc:
+        raise ValueError(str(exc)) from exc
+    return {
+        "status": "ok",
+        "profile": clean_profile,
+        "pool": updated_cfg.get("pool", []),
+    }
+
+
 def _assert_contained(path: Path, boundary: Path, label: str) -> Path:
     """Verify resolved `path` remains inside resolved `boundary`, raising ValueError on escape."""
     resolved = path.resolve()
@@ -2505,6 +2674,18 @@ class TasksHandler(http.server.BaseHTTPRequestHandler):
             self._send_json(200, {"profiles": profiles})
             return
 
+        if path == "/api/agy-pool/discover":
+            try:
+                res = discover_agy_pool_candidates(
+                    real_home=getattr(self.server, "agy_pool_real_home", None),
+                    workspace_root=self.server.workspace_root,
+                )
+            except (ValueError, RuntimeError) as exc:
+                self._send_json(500, {"status": "error", "error": str(exc)})
+                return
+            self._send_json(200, res)
+            return
+
         if path == "/api/status":
             self._send_json(
                 200,
@@ -2665,6 +2846,67 @@ class TasksHandler(http.server.BaseHTTPRequestHandler):
             except ValueError as exc:
                 msg = str(exc)
                 code = 404 if "not in the pool" in msg.lower() else 400
+                self._send_json(code, {"status": "error", "error": msg})
+                return
+            except RuntimeError as exc:
+                self._send_json(500, {"status": "error", "error": str(exc)})
+                return
+            self.server.invalidate_warmup_cache()
+            self._send_json(200, result)
+            return
+
+        if path == "/api/agy-pool/add":
+            profile_name = str(payload.get("profile") or "").strip()
+            raw_priority = payload.get("priority", 1)
+            raw_max_concurrent = payload.get("max_concurrent", 2)
+            if not profile_name:
+                self._send_json(
+                    400,
+                    {"status": "error", "error": "Missing required field: profile"},
+                )
+                return
+            try:
+                result = add_agy_pool_profile(
+                    profile_name,
+                    priority=raw_priority,
+                    max_concurrent=raw_max_concurrent,
+                    real_home=getattr(self.server, "agy_pool_real_home", None),
+                    workspace_root=self.server.workspace_root,
+                )
+            except ValueError as exc:
+                msg = str(exc)
+                code = 409 if "already in the pool" in msg.lower() else 400
+                self._send_json(code, {"status": "error", "error": msg})
+                return
+            except RuntimeError as exc:
+                self._send_json(500, {"status": "error", "error": str(exc)})
+                return
+            self.server.invalidate_warmup_cache()
+            self._send_json(200, result)
+            return
+
+        if path == "/api/agy-pool/remove":
+            profile_name = str(payload.get("profile") or "").strip()
+            if not profile_name:
+                self._send_json(
+                    400,
+                    {"status": "error", "error": "Missing required field: profile"},
+                )
+                return
+            try:
+                result = remove_agy_pool_profile(
+                    profile_name,
+                    real_home=getattr(self.server, "agy_pool_real_home", None),
+                )
+            except ValueError as exc:
+                msg = str(exc)
+                low = msg.lower()
+                if "not in the pool" in low:
+                    code = 404
+                elif "live lease" in low:
+                    code = 409
+                else:
+                    code = 400
                 self._send_json(code, {"status": "error", "error": msg})
                 return
             except RuntimeError as exc:
