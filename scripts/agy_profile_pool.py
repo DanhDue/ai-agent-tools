@@ -1842,6 +1842,87 @@ def probe_profiles(
     return probed
 
 
+def sync_cached_quota(
+    profile: str,
+    payload: Mapping[str, Any] | None,
+    *,
+    thresholds: Mapping[str, float] | None = None,
+    real_home: Path | str | None = None,
+    now: datetime | None = None,
+) -> bool:
+    """Sync a refreshed Check Quota payload into agy_profile_leases.json for a pool profile."""
+    if not isinstance(profile, str):
+        return False
+    clean_name = profile.strip()
+    if (
+        not clean_name
+        or clean_name in ("claude", "codex", "kiro", "anthropic", "openai")
+        or not PROFILE_NAME_RE.fullmatch(clean_name)
+    ):
+        return False
+    if not isinstance(payload, Mapping):
+        return False
+
+    try:
+        cfg = load_pool_config(real_home=real_home)
+    except Exception:
+        return False
+    pool_names = {str(entry.get("profile") or "") for entry in cfg.get("pool", [])}
+    if clean_name not in pool_names:
+        return False
+
+    current_now = _coerce_now(now)
+    sanitized = _sanitize_quota_payload(payload, fetched_at=current_now)
+    if not sanitized:
+        return False
+
+    active_thresholds = dict(
+        thresholds if thresholds is not None else DEFAULT_QUOTA_THRESHOLDS
+    )
+    leases_path = leases_file_path(real_home)
+
+    def _store() -> None:
+        doc = _load_or_init_leases_doc(leases_path)
+        rec = _ensure_profile_record(doc, clean_name)
+        rec["quota"] = sanitized
+
+        ex_until = rec.get("exhausted_until")
+        ex_reason = str(rec.get("exhausted_reason") or "").strip()
+        if (ex_until or ex_reason) and sanitized.get("status") == "ACTIVE":
+            recovered = False
+            if ex_reason == "argonWeekly":
+                has_argon = isinstance(sanitized.get("argonWeekly"), Mapping)
+                if has_argon:
+                    recovered = (
+                        evaluate_agy_quota(
+                            sanitized, "argonWeekly", active_thresholds
+                        ).sufficient
+                        and evaluate_agy_quota(
+                            sanitized, "gemini5h", active_thresholds
+                        ).sufficient
+                    )
+            else:
+                has_5h = isinstance(sanitized.get("gemini5h"), Mapping)
+                has_7d = isinstance(sanitized.get("geminiWeekly"), Mapping)
+                if ex_reason == "weekly" and not has_7d:
+                    recovered = False
+                elif ex_reason == "5h" and not has_5h:
+                    recovered = False
+                elif has_5h or has_7d:
+                    recovered = evaluate_agy_quota(
+                        sanitized, "gemini5h", active_thresholds
+                    ).sufficient
+            if recovered:
+                rec["exhausted_until"] = None
+                rec["exhausted_checked_at"] = None
+                rec["exhausted_reason"] = None
+
+        _pc._atomic_write_json(leases_path, doc)
+
+    _with_file_lock(leases_path, _store)
+    return True
+
+
 def pool_status(
     real_home: Path | str | None = None,
     *,

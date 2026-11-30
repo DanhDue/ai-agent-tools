@@ -2849,26 +2849,56 @@ class TasksServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
         self._tasks_inflight_error: BaseException | None = None
         self._warmup_payload: Any = None
         self._warmup_expires_at: float = 0.0
+        self._warmup_files_sig: tuple[tuple[int, int] | None, ...] | None = None
         available_port = find_available_port(port)
         super().__init__((host, available_port), TasksHandler)
+
+    def _warmup_state_fingerprint(self) -> tuple[tuple[int, int] | None, ...]:
+        """Return (mtime_ns, st_size) snapshots for shared pool and persona state files."""
+        r_home = (
+            Path(self.agy_pool_real_home)
+            if self.agy_pool_real_home is not None
+            else Path(get_real_home())
+        )
+        d3_dir = r_home / ".d3nexus"
+        sig: list[tuple[int, int] | None] = []
+        for fname in (
+            "agy_profile_leases.json",
+            "agy_profiles.json",
+            "personas.json",
+        ):
+            target = d3_dir / fname
+            try:
+                st = target.stat()
+                sig.append((st.st_mtime_ns, st.st_size))
+            except OSError:
+                sig.append(None)
+        return tuple(sig)
 
     def invalidate_warmup_cache(self) -> None:
         """Clear any startup warmup snapshot immediately after a mutating API call."""
         with self._tasks_inflight_lock:
             self._warmup_payload = None
             self._warmup_expires_at = 0.0
+            self._warmup_files_sig = None
 
     def get_focus_repo_tasks_payload(self, repo_name: str) -> Any:
         """Fast single-repo cold-start scan for the active tab, triggering background full warmup."""
+        current_files_sig = self._warmup_state_fingerprint()
         with self._tasks_inflight_lock:
             if (
                 self._warmup_payload is not None
                 and time.monotonic() < self._warmup_expires_at
             ):
-                cached = self._warmup_payload
+                if self._warmup_files_sig == current_files_sig:
+                    cached = self._warmup_payload
+                    self._warmup_payload = None
+                    self._warmup_expires_at = 0.0
+                    self._warmup_files_sig = None
+                    return cached
                 self._warmup_payload = None
                 self._warmup_expires_at = 0.0
-                return cached
+                self._warmup_files_sig = None
 
         clean_name = str(repo_name or "").strip()
         if (
@@ -2929,16 +2959,22 @@ class TasksServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
 
     def get_coalesced_tasks_payload(self, *, store_warmup_ttl: float = 0.0) -> Any:
         """Coalesce concurrent /api/tasks requests into a single in-flight harvest."""
+        current_files_sig = self._warmup_state_fingerprint()
         with self._tasks_inflight_lock:
             if (
                 store_warmup_ttl <= 0.0
                 and self._warmup_payload is not None
                 and time.monotonic() < self._warmup_expires_at
             ):
-                cached = self._warmup_payload
+                if self._warmup_files_sig == current_files_sig:
+                    cached = self._warmup_payload
+                    self._warmup_payload = None
+                    self._warmup_expires_at = 0.0
+                    self._warmup_files_sig = None
+                    return cached
                 self._warmup_payload = None
                 self._warmup_expires_at = 0.0
-                return cached
+                self._warmup_files_sig = None
             existing_event = self._tasks_inflight_event
             if existing_event is None:
                 my_event = threading.Event()
@@ -2962,11 +2998,13 @@ class TasksServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
                 projects_config_path=self.projects_config_path,
             )
             payload = sanitize_paths_to_tilde(graph)
+            updated_files_sig = self._warmup_state_fingerprint()
             with self._tasks_inflight_lock:
                 self._tasks_inflight_result = payload
                 if store_warmup_ttl > 0.0:
                     self._warmup_payload = payload
                     self._warmup_expires_at = time.monotonic() + store_warmup_ttl
+                    self._warmup_files_sig = updated_files_sig
             return payload
         except BaseException as exc:
             self._tasks_inflight_error = exc

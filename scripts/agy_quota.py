@@ -4266,11 +4266,33 @@ def _preserve_cached_model_meta(target: dict, cached_entry: dict) -> dict:
     return target
 
 
+def _sync_pool_quota_cache(profile: str, data: dict) -> None:
+    """Best-effort sync of refreshed agy profile quota into agy_profile_leases.json."""
+    try:
+        pool_path = Path(__file__).resolve().with_name("agy_profile_pool.py")
+        if not pool_path.is_file():
+            return
+        mod = sys.modules.get("agy_profile_pool")
+        if mod is None or getattr(mod, "__file__", None) != str(pool_path):
+            spec = importlib.util.spec_from_file_location("agy_profile_pool", str(pool_path))
+            if spec is None or spec.loader is None:
+                return
+            mod = importlib.util.module_from_spec(spec)
+            sys.modules["agy_profile_pool"] = mod
+            spec.loader.exec_module(mod)
+        sync_fn = getattr(mod, "sync_cached_quota", None)
+        if callable(sync_fn):
+            sync_fn(profile, data, real_home=REAL_HOME)
+    except Exception:
+        pass
+
+
 def update_cached_profile(profile: str, data: dict):
     global CACHED_PROFILES_DATA, CACHED_HTML_MTIME
     if not CACHED_PROFILES_DATA:
         load_cached_profiles()
     CACHED_PROFILES_DATA[profile] = data
+    _sync_pool_quota_cache(profile, data)
     try:
         p = get_dashboard_html_path()
         if p.is_file():
