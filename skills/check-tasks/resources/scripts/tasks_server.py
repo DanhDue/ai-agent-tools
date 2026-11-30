@@ -69,6 +69,8 @@ DEFAULT_PID_FILE = Path("/tmp/agy_tasks_server.pid")
 _STATE_ENVELOPE_MOD: Any | None = None
 _AGY_PROFILE_POOL_SIG: tuple[str, int, int] | None = None
 _AGY_PROFILE_POOL_MOD: Any | None = None
+_MODEL_DISCOVERY_SIG: tuple[str, int, int] | None = None
+_MODEL_DISCOVERY_MOD: Any | None = None
 
 
 def _load_state_envelope() -> Any | None:
@@ -122,6 +124,38 @@ def _load_agy_profile_pool() -> Any:
         _AGY_PROFILE_POOL_SIG = sig
         return module
     raise RuntimeError("agy_profile_pool module unavailable")
+
+
+def _load_model_discovery() -> Any:
+    """Lazily load shared `scripts/model_discovery.py`, reloading when its disk file changes."""
+    global _MODEL_DISCOVERY_MOD, _MODEL_DISCOVERY_SIG
+    for parent in [SCRIPT_DIR, *SCRIPT_DIR.parents]:
+        candidate = parent / "scripts" / "model_discovery.py"
+        if not candidate.is_file():
+            continue
+        resolved_str = str(candidate.resolve())
+        st = candidate.stat()
+        sig = (resolved_str, st.st_mtime_ns, st.st_size)
+        existing = sys.modules.get("model_discovery")
+        if existing is not None and getattr(existing, "__file__", None):
+            with contextlib.suppress(OSError):
+                if str(Path(str(existing.__file__)).resolve()) == resolved_str:
+                    if _MODEL_DISCOVERY_SIG is None or _MODEL_DISCOVERY_SIG == sig:
+                        _MODEL_DISCOVERY_MOD = existing
+                        _MODEL_DISCOVERY_SIG = sig
+                        return existing
+        if _MODEL_DISCOVERY_MOD is not None and _MODEL_DISCOVERY_SIG == sig:
+            return _MODEL_DISCOVERY_MOD
+        spec = importlib.util.spec_from_file_location("model_discovery", str(candidate))
+        if spec is None or spec.loader is None:
+            continue
+        module = importlib.util.module_from_spec(spec)
+        sys.modules["model_discovery"] = module
+        spec.loader.exec_module(module)
+        _MODEL_DISCOVERY_MOD = module
+        _MODEL_DISCOVERY_SIG = sig
+        return module
+    raise RuntimeError("model_discovery module unavailable")
 
 
 def _parse_int_field(raw: Any, field_name: str, *, min_value: int) -> int:
@@ -434,6 +468,7 @@ def compute_server_code_fingerprint() -> str:
                 "persona_config.py",
                 "personas.default.json",
                 "agy_profile_pool.py",
+                "model_discovery.py",
                 "_state_envelope.py",
             ):
                 candidates.append((f"scripts/{rel_mod}", cand_scripts / rel_mod))
@@ -2686,6 +2721,31 @@ class TasksHandler(http.server.BaseHTTPRequestHandler):
             self._send_json(200, res)
             return
 
+        if path == "/api/personas/models":
+            query = urllib.parse.parse_qs(parsed.query)
+            raw_profile = query.get("agy_profile", [""])[0].strip() or None
+            repo_name = query.get("repo", [""])[0].strip()
+            repo_dir = self.server.workspace_root
+            if repo_name:
+                resolved_repo, repo_err = self._resolve_repo_for_query(repo_name)
+                if repo_err is not None or resolved_repo is None:
+                    code, msg = repo_err or (400, "Invalid repository")
+                    self._send_json(code, {"status": "error", "error": msg})
+                    return
+                repo_dir = resolved_repo
+            try:
+                res = self.server.get_persona_models_payload(
+                    repo_dir, agy_profile=raw_profile
+                )
+            except ValueError as exc:
+                self._send_json(400, {"status": "error", "error": str(exc)})
+                return
+            except RuntimeError as exc:
+                self._send_json(500, {"status": "error", "error": str(exc)})
+                return
+            self._send_json(200, res)
+            return
+
         if path == "/api/status":
             self._send_json(
                 200,
@@ -2916,6 +2976,87 @@ class TasksHandler(http.server.BaseHTTPRequestHandler):
             self._send_json(200, result)
             return
 
+        if path == "/api/personas/models/rescan":
+            raw_profile = str(payload.get("agy_profile") or "").strip() or None
+            repo_name = str(payload.get("repo") or "").strip()
+            repo_dir = self.server.workspace_root
+            if repo_name:
+                resolved_repo, repo_err = self._resolve_repo_for_query(repo_name)
+                if repo_err is not None or resolved_repo is None:
+                    code, msg = repo_err or (400, "Invalid repository")
+                    self._send_json(code, {"status": "error", "error": msg})
+                    return
+                repo_dir = resolved_repo
+            try:
+                md = _load_model_discovery()
+                r_home = getattr(self.server, "agy_pool_real_home", None)
+                result = md.discover_available_models(
+                    repo_dir,
+                    agy_profile=raw_profile,
+                    live_scan=True,
+                    real_home=r_home,
+                )
+            except ValueError as exc:
+                self._send_json(400, {"status": "error", "error": str(exc)})
+                return
+            except RuntimeError as exc:
+                self._send_json(500, {"status": "error", "error": str(exc)})
+                return
+            self.server.invalidate_models_cache()
+            self._send_json(200, result)
+            return
+
+        if path == "/api/personas/binding":
+            persona_name = str(payload.get("persona") or "").strip()
+            cli_name = str(payload.get("cli") or "").strip()
+            model_id = str(payload.get("model_id") or "").strip()
+            effort = str(payload.get("effort") or "").strip() or "none"
+            alias = payload.get("alias")
+            efforts = payload.get("efforts")
+            scope = str(payload.get("scope") or "global").strip() or "global"
+            repo_name = str(payload.get("repo") or "").strip()
+            repo_dir = self.server.workspace_root
+            if repo_name:
+                resolved_repo, repo_err = self._resolve_repo_for_query(repo_name)
+                if repo_err is not None or resolved_repo is None:
+                    code, msg = repo_err or (400, "Invalid repository")
+                    self._send_json(code, {"status": "error", "error": msg})
+                    return
+                repo_dir = resolved_repo
+            elif scope == "project":
+                self._send_json(
+                    400,
+                    {
+                        "status": "error",
+                        "error": "Missing required field 'repo' for project scope",
+                    },
+                )
+                return
+            try:
+                md = _load_model_discovery()
+                r_home = getattr(self.server, "agy_pool_real_home", None)
+                result = md.update_persona_binding(
+                    repo_dir,
+                    persona=persona_name,
+                    cli=cli_name,
+                    model_id=model_id,
+                    effort=effort,
+                    efforts=efforts if isinstance(efforts, list) else None,
+                    alias=str(alias) if isinstance(alias, str) else None,
+                    scope=scope,
+                    real_home=r_home,
+                )
+            except ValueError as exc:
+                self._send_json(400, {"status": "error", "error": str(exc)})
+                return
+            except RuntimeError as exc:
+                self._send_json(500, {"status": "error", "error": str(exc)})
+                return
+            self.server.invalidate_warmup_cache()
+            self.server.invalidate_models_cache()
+            self._send_json(200, result)
+            return
+
         if path == "/api/epic/execution-state":
             repo_name = payload.get("repo", "")
             epic_slug = payload.get("epic", "")
@@ -3092,8 +3233,68 @@ class TasksServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
         self._warmup_payload: Any = None
         self._warmup_expires_at: float = 0.0
         self._warmup_files_sig: tuple[tuple[int, int] | None, ...] | None = None
+        self._models_cache_lock = threading.Lock()
+        self._models_cache: dict[
+            tuple[str, str], tuple[tuple[tuple[int, int] | None, ...], dict[str, Any]]
+        ] = {}
         available_port = find_available_port(port)
         super().__init__((host, available_port), TasksHandler)
+
+    def _models_state_fingerprint(
+        self, repo_dir: Path
+    ) -> tuple[tuple[int, int] | None, ...]:
+        """Return (mtime_ns, st_size) snapshots for persona and model cache sources."""
+        r_home = (
+            Path(self.agy_pool_real_home)
+            if self.agy_pool_real_home is not None
+            else Path(get_real_home())
+        )
+        targets: list[Path | None] = [
+            r_home / ".d3nexus" / "tasks_dashboard_prefs.json",
+            r_home / ".d3nexus" / "personas.json",
+            r_home / ".codex" / "models_cache.json",
+            r_home / ".claude" / "settings.json",
+            repo_dir / ".agents" / "config" / "personas.json",
+            _find_quota_dashboard_html(self.workspace_root),
+        ]
+        sig: list[tuple[int, int] | None] = []
+        for target in targets:
+            if target is None:
+                sig.append(None)
+                continue
+            try:
+                st = target.stat()
+                sig.append((st.st_mtime_ns, st.st_size))
+            except OSError:
+                sig.append(None)
+        return tuple(sig)
+
+    def invalidate_models_cache(self) -> None:
+        """Clear cached discovered models immediately after rescan or binding changes."""
+        with self._models_cache_lock:
+            self._models_cache.clear()
+
+    def get_persona_models_payload(
+        self, repo_dir: Path, *, agy_profile: str | None = None
+    ) -> dict[str, Any]:
+        """Return cached model discovery payload, rebuilding when source mtimes change."""
+        cache_key = (str(repo_dir), str(agy_profile or ""))
+        sig = self._models_state_fingerprint(repo_dir)
+        with self._models_cache_lock:
+            cached = self._models_cache.get(cache_key)
+            if cached is not None and cached[0] == sig:
+                return copy.deepcopy(cached[1])
+        md = _load_model_discovery()
+        r_home = getattr(self, "agy_pool_real_home", None)
+        payload = md.discover_available_models(
+            repo_dir,
+            agy_profile=agy_profile,
+            live_scan=False,
+            real_home=r_home,
+        )
+        with self._models_cache_lock:
+            self._models_cache[cache_key] = (sig, copy.deepcopy(payload))
+        return payload
 
     def _warmup_state_fingerprint(self) -> tuple[tuple[int, int] | None, ...]:
         """Return (mtime_ns, st_size) snapshots for shared pool and persona state files."""
