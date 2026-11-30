@@ -8,6 +8,38 @@ every installed machine on the old cached copy.
 
 ---
 
+## 1.37.0 — 2026-11-30
+
+Delivers **APFS Worktree Storage Optimization (`apfs_worktree_storage_optimization`)**, **Cross-Stack Rust/Flutter/Python Build Cache & Mtime Mirroring**, **Receipt-Backed Gate 4 Fast-Path & Host Heavy-Capability Semaphore (`gate4_fast_path_and_host_semaphore`)**, **Tasks Dashboard Pool Management, Quota Sync & Chosen-Profile Persona Selector (`tasks_dashboard_pool_quota_persona`)**, and **Dispatch & Observer Anchoring Hardening**.
+
+### Added
+
+- **APFS Worktree Storage Engine & Garbage Collection (`scripts/_worktree_storage.py`, `scripts/_isolation_site/sitecustomize.py`, `scripts/worktree_gc.py`, `bin/d3nexus`)**:
+  - Implements APFS copy-on-write (`cp -c -R`) worktree seeding (`bootstrap-seed`), writer locks, disk-space guardrails, import-isolated `sitecustomize.py` subprocess execution (`exec`), `pool_mounts` optional parity (`cow_copy` / `symlink`), and `d3nexus worktree-gc` with bridge-symlink protection (`tests/test_awso_*.py`, Section 29 in `scripts/verify.sh`).
+- **Rust, Flutter & Python Build Cache Optimization (`scripts/_worktree_storage.py`, `run_task_checks.py`, `verify_polyglot_registry.py`, `bootstrap_worktree.sh`, `scripts/agy_dispatch.py`)**:
+  - Mirrors base-checkout mtimes onto content-identical worktree files after seeding `target/`, adds `warm-base` (Rust & Dart `codegen`), and pins shared `CARGO_HOME`, `RUSTUP_HOME`, `PUB_CACHE`, `FVM_CACHE_PATH`, `GRADLE_USER_HOME`, `ANDROID_HOME`, `CP_HOME_DIR`, `JAVA_HOME`, and Python/ML cache homes.
+  - CoW-clones pool `.venv`s, seeds `.mypy_cache`, adds optional `codegen` capability to `flutter-quality.schema.json`, and gates `cargo`, `pytest`, and `mypy` via host heavy slots (`tests/test_rwc_*.py`, Section 30 in `scripts/verify.sh`).
+- **Gate 4 Code-Tree Equivalence Fast-Path & Host Heavy Semaphore (`skills/quality_check/resources/scripts/_host_heavy_semaphore.py`, `verify_polyglot_registry.py`, `scripts/estimate_heartbeat.py`)**:
+  - Adds `fcntl.flock`-backed cross-repo heavy-capability serialization (`K=2` default via `host_heavy_concurrency` / `D3NEXUS_HEAVY_QUALITY_SLOTS`), wave `max()` duration estimation, and `build/quality/gate4_receipt.json` certification (`--mark-gate4-complete`) plus metadata-only rebinding (`--rebind-if-code-unchanged`) (`tests/test_gfhs_*.py`, Section 28 in `scripts/verify.sh`).
+- **Tasks Dashboard Pool CRUD, Quota Sync & Chosen-Profile Persona Selector (`scripts/model_discovery.py`, `scripts/agy_profile_pool.py`, `scripts/agy_quota.py`, `skills/check-tasks/`, `skills/check-quota/`)**:
+  - Adds `GET /api/agy-pool/discover`, `POST /api/agy-pool/add`, and `POST /api/agy-pool/remove`, top-right `+ Add Profile` modal (`#modal-add-agy-profile`), and `500ms` `user-select: none` long-click profile removal preserving the 7-column table layout.
+  - Adds `agy_profile_pool.sync_cached_quota`, `agy_profile_leases.json` `mtime_ns`/`size` warmup cache invalidation in `TasksServer`, `Pool Profiles` quick filter pill, and `postMessage({ action: "quota_refreshed" })` refresh notifications from `quota_dashboard.html`.
+  - Adds `scripts/model_discovery.py`, `GET /api/personas/models`, `POST /api/personas/models/rescan`, and `POST /api/personas/binding` for chosen-profile `agy` + dynamic-regex `claude` + `codex` scanning, auto-registration, stale-response sequence guards, and compact inline `Persona Bindings` selectors (`tests/test_tdp_*.py`, `tests/test_tasks_dashboard_pool_persona_e2e.py`, Section 32 in `scripts/verify.sh`).
+- **Shared Bookkeeping Exemptions (`scripts/_bookkeeping_paths.py`)**:
+  - Centralizes clean-tree bookkeeping exemptions shared across `run_external_review.py` and `verify_polyglot_registry.py` (`tests/test_bookkeeping_paths.py`, Section 31 in `scripts/verify.sh`).
+
+### Changed
+
+- **Worker Slot Window Title & Settings Restoration (`scripts/resume_context.py`, `run_external_review.py`)**:
+  - Skips `window.title` mutations inside ephemeral worker slots and losslessly restores `before_vscode_settings` after external review runs.
+- **Dispatch & Observation Anchoring Hardening (`hooks/session-start`, `scripts/dev_config.py`, `skills/flutter-quality-check/`, `skills/task-observer/`)**:
+  - Fast-fails a second write-mode `dev_config.py dispatch` into a checkout with a live writer (`slot_busy`), enforces read-only Flutter formatting (`--set-exit-if-changed -o none`), skips date-named files when allocating `task-observer` IDs (`tests/test_task_observer_id_allocator.py`), and injects `D3NEXUS_OBS_DIR` from `hooks/session-start`.
+
+### Fixed
+
+- **Formatting Hygiene & Symlink-First Worktree Scans (`tests/test_rwc_python_cache_env.py`, `tests/test_rwc_python_gating.py`, `scripts/_worktree_storage.py`, `scripts/worktree_gc.py`)**:
+  - Fixes symlink-first traversal guards in worktree scanners and formats `test_rwc_python_cache_env.py` and `test_rwc_python_gating.py` so `ruff format --check` passes across all 124 Python targets.
+
 ## 1.36.0 — 2026-11-28
 
 Delivers the **Open-Closed 6-Stack Polyglot Quality & Lifecycle Architecture**, **Shift-Left `QualityPlanResolver` (`d3nexus resolve-quality`) & Fail-Closed Gate 2 / Plan Contract Guards**, **Unified Layered External Review Configuration (`/d3nexus:dev-config review`)**, **Priority-Only Profile Pool Routing**, and **Observer Hardening Batches 1 & 2**.

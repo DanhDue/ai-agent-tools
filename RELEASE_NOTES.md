@@ -1,35 +1,35 @@
-# Release Notes: d3nexus v1.36.0
+# Release Notes: d3nexus v1.37.0
 
-**Release Date:** November 28, 2026  
-**Version:** `1.36.0`  
-**Git Tag:** `v1.36.0`, `d3nexus--v1.36.0`
+**Release Date:** November 30, 2026  
+**Version:** `1.37.0`  
+**Git Tag:** `v1.37.0`, `d3nexus--v1.37.0`
 
 ---
 
 ## Executive Summary
 
-`v1.36.0` promotes the **Open-Closed 6-Stack Polyglot Lifecycle & Quality Architecture**, the **Shift-Left `QualityPlanResolver` (`d3nexus resolve-quality`)**, **Fail-Closed Gate 2 & Standalone Plan Contract Guards**, **Unified Layered External Review Configuration (`/d3nexus:dev-config review`)**, and **Priority-Only Pool Routing** into the shared `d3nexus` plugin across Antigravity, Claude Code, Codex, and Kiro CLI.
+`v1.37.0` delivers **APFS Worktree Storage Optimization**, **Cross-Stack Rust/Flutter/Python Build Cache & Mtime Mirroring**, **Receipt-Backed Gate 4 Fast-Path & Host Heavy-Capability Semaphore**, **Tasks Dashboard Pool Management, Quota Sync & Chosen-Profile Persona Selector**, and **Dispatch & Observation Anchoring Hardening** across Antigravity, Claude Code, Codex, and Kiro CLI.
 
 ---
 
 ## Key Highlights
 
-### 1. Shift-Left `QualityPlanResolver` & Fail-Closed Pre-Code Guards (`skills/dev-implementation/`, `bin/d3nexus`)
-- **On-Demand Mechanical Quality Brief (`d3nexus resolve-quality --files ...`)**: Resolves planned file lists in `< 0.10s` (Python 3 stdlib, zero LLM tokens) into 5–10 stack-filtered lines covering canonical/forbidden test directories, source-to-test pairing rules, Web V8 LCOV unit + Playwright `# tier: C2` requirements, monotonic `coverage_floors.json` ratchets, referencing `?v=` cache-bust templates, and `$D3NEXUS_KIT/skills`-interpolated `<allowed_files>`-scoped `TIER-B` commands.
-- **Fail-Closed Contract Enforcement (`check_task_contract.py --design` & `--check-plan`)**: Rejects unexpanded `{skills_dir}`/`{base_ref}` placeholders, bare `npx` without `--no-install`, full-repo Python `ruff`/`mypy` commands on intermediate tasks (`Task 1..N-1`), missing JS LCOV unit tests, malformed `*-quality.json` manifests, `test_routing` violations, and missing `?v=` template co-edits before any subagent starts coding.
+### 1. APFS Worktree Storage & Cross-Stack Build Cache Optimization (`scripts/_worktree_storage.py`, `scripts/worktree_gc.py`, `bin/d3nexus`)
+- **APFS Copy-on-Write Engine & Garbage Collection**: Adds `bootstrap-seed`, writer locks, disk-space guardrails, import-isolated `sitecustomize.py` execution (`exec`), `pool_mounts` (`cow_copy` / `symlink`) parity, and `d3nexus worktree-gc` with bridge-symlink protection.
+- **Rust, Flutter & Python Cache Seeding**: Mirrors base-checkout mtimes onto content-identical Rust worktree files, adds `warm-base` (Rust & Dart `codegen`), CoW-clones pool `.venv`s, seeds `.mypy_cache`, shares toolchain/ML caches across profiles under `$REAL_HOME`, and gates `cargo`, `pytest`, and `mypy` on host heavy slots.
 
-### 2. Open-Closed 6-Stack Polyglot Quality Providers & Monotonic Floor Ratchets (`skills/quality_check/`, `skills/*-quality-check/`)
-- **Six-Stack Schema & Registry Parity**: Standardizes `TierBContractAdapter`, `PoolWorkspaceStrategy` (symlinked binary caches + macOS APFS copy-on-write `.dart_tool/` trees), suffix-scoped `TriageSurfaceRegistry`, `TierCTaxonomy` (`Tier C1` `< 5s` vs `Tier C2`), `test_routing`, and `coverage.package_floors` across Python, Flutter, Rust, Web, Android, and iOS.
-- **Portable Hunk Diff Coverage & Receipt Hygiene**: `check_diff_coverage.py` validates LCOV, Cobertura XML, and JaCoCo XML workspace/package/hunk thresholds plus `--package-floors <coverage_floors.json>` (`enforced_coverage_pct`); `verify_polyglot_registry.py` automatically deletes stale `build/quality/gate4_receipt.json` on non-passing `epic`/`release` runs; `scaffold_quality_manifest.py` emits deduplicated 4-profile manifests (`pr_*` in `pr` only; `workspace_*` in `epic`/`scheduled`/`release`).
+### 2. Gate 4 Fast-Path, Host Semaphore & Dispatch Hardening (`skills/quality_check/`, `scripts/`)
+- **Host Heavy-Capability Semaphore & Receipt Fast-Path**: Adds cross-repo `fcntl.flock` serialization (`_host_heavy_semaphore.py`, default `K=2`), wave `max()` estimation in `estimate_heartbeat.py`, and `build/quality/gate4_receipt.json` certification (`--mark-gate4-complete`) with `< 2s` metadata-only rebinding (`--rebind-if-code-unchanged`).
+- **Checkout & Observation Guards**: Fast-fails concurrent write-mode `dev_config.py dispatch` (`slot_busy`), shares bookkeeping clean-tree exemptions (`_bookkeeping_paths.py`), skips ephemeral slot `window.title` edits, restores `before_vscode_settings`, skips date-named files in `task-observer` ID allocation, and sets `D3NEXUS_OBS_DIR` in `hooks/session-start`.
 
-### 3. Unified Review Config, Priority-Only Pool Routing & Dashboard Portability (`scripts/`, `skills/check-tasks/`)
-- **Unified External Review Config**: `/d3nexus:dev-config review`, `limits`, and `thresholds` manage external reviewer priority, round caps, and auto-triage thresholds across global and per-repo configs.
-- **Priority-Only Pool Acquisition & Hot Reload**: Retires `dev-config set --profile` overrides in favor of strict priority-order pool routing and hot-reloads kit modules in `tasks_server.py` with zero hardcoded host paths.
+### 3. Tasks Dashboard Pool CRUD, Quota Sync & Persona Model Selector (`skills/check-tasks/`, `skills/check-quota/`, `scripts/model_discovery.py`)
+- **Agy Profile Pool CRUD**: Adds `/api/agy-pool/discover`, `/api/agy-pool/add`, `/api/agy-pool/remove`, top-right `+ Add Profile` modal, and `500ms` `user-select: none` long-click profile removal preserving the 7-column table layout.
+- **Bidirectional Quota Sync**: Synchronizes refreshed Check Quota payloads into `agy_profile_leases.json` (`sync_cached_quota`), invalidates `TasksServer` warmup caches on `mtime_ns`/`size` changes, adds `Pool Profiles` quick filtering, and fires `postMessage({ action: "quota_refreshed" })`.
+- **Chosen-Profile Model Discovery & Bindings**: Adds `scripts/model_discovery.py` and `/api/personas/models`, `/api/personas/models/rescan`, and `/api/personas/binding` for single chosen-profile `agy` + dynamic-regex `claude` + `codex` scanning, auto-registration, stale-response guards, and compact inline `Persona Bindings` selectors.
 
 ---
 
 ## Verifications & Quality Gates Passed
 
-- `python3 skills/doc_quality_check/resources/scripts/check_document.py --require-toc docs/architecture/polyglot-quality-lifecycle-handoff.md docs/architecture/shift_left_upgrade_and_ecosystem_coverage_report.md` (`0 findings`)
-- `python3 -m pytest -q tests/test_slqr_*.py tests/test_plq_*.py tests/test_urc_*.py` (`PASS`)
-- `bash scripts/verify.sh` (all manifest, frontmatter, link, anchor, fidelity, reachability, and parallel Python test suites: `PASS — safe to publish`)
+- `bash scripts/verify.sh --full`: **137 test suites PASS** in `91.11s` (`PASS — safe to publish`).
+- `@quality_check` (`profile: epic` on `1d07b7c5`): **`GATE_VERDICT: PASS`** (`format` 124 files formatted, `lint` All checks passed, `type_check` 7 files clean, `test` `1625 passed, 24 subtests passed`, `architecture` `PASS — safe to publish`).
