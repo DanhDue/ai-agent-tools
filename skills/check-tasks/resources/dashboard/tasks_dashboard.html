@@ -3567,7 +3567,10 @@ Loading evidence data...
       });
     }
 
+    let personaModelsRequestSeq = 0;
+
     function fetchPersonaModels(repoName, agyProfileOverride = null) {
+      const reqSeq = ++personaModelsRequestSeq;
       const params = new URLSearchParams();
       const targetProfile = agyProfileOverride !== null ? agyProfileOverride : selectedPersonaAgyProfile;
       if (targetProfile) params.set('agy_profile', targetProfile);
@@ -3577,6 +3580,7 @@ Loading evidence data...
       return fetch(getApiUrl(`/api/personas/models${qs}`))
         .then(res => (res.ok ? res.json() : null))
         .then(data => {
+          if (reqSeq !== personaModelsRequestSeq) return null;
           if (!data || data.status !== 'ok') return null;
           window.personaModelsCatalog = data;
           if (data.agy_profile && !selectedPersonaAgyProfile) {
@@ -3611,6 +3615,7 @@ Loading evidence data...
     }
 
     function rescanPersonaModels(repoName, btnEl) {
+      const reqSeq = ++personaModelsRequestSeq;
       const activeRepo = repoName || activeFocusTab || '';
       const scanProfile = selectedPersonaAgyProfile || '';
       if (btnEl) {
@@ -3635,6 +3640,7 @@ Loading evidence data...
           btnEl.disabled = false;
           btnEl.textContent = '↻ Rescan';
         }
+        if (reqSeq !== personaModelsRequestSeq) return null;
         if (!ok || data.status !== 'ok') {
           showToast(`❌ Model rescan failed: ${data?.error || 'Unknown error'}`, 'danger');
           return null;
