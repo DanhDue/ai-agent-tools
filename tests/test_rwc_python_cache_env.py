@@ -151,9 +151,10 @@ class TestPythonQualityLimits:
         assert out["VECLIB_MAXIMUM_THREADS"] == "2"
 
     def test_blank_value_counts_as_unset(self) -> None:
-        assert ws.apply_python_quality_limits({"OMP_NUM_THREADS": " "})[
-            "OMP_NUM_THREADS"
-        ] == "2"
+        assert (
+            ws.apply_python_quality_limits({"OMP_NUM_THREADS": " "})["OMP_NUM_THREADS"]
+            == "2"
+        )
 
     def test_opt_out_leaves_env_untouched(self) -> None:
         base = {"D3NEXUS_PY_QUALITY_LIMITS": "0", "PATH": "/usr/bin"}

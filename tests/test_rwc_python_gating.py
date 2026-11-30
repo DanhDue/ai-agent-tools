@@ -252,8 +252,10 @@ class TestPoolVenvCowClone:
         assert ".venv" in mounted["cow_copy"] and ".venv" not in mounted["symlink"]
         assert venv.is_dir() and not venv.is_symlink()
         site = venv / "lib" / "python3.12" / "site-packages"
-        assert (venv / "bin" / "pytest").read_text(encoding="utf-8").startswith(
-            f"#!{slot}/.venv/bin/python\n"
+        assert (
+            (venv / "bin" / "pytest")
+            .read_text(encoding="utf-8")
+            .startswith(f"#!{slot}/.venv/bin/python\n")
         )
         assert (site / "_editable_impl_demo.pth").read_text(
             encoding="utf-8"
