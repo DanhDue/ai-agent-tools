@@ -43,7 +43,7 @@ def test_obs18_skills_require_hermetic_playwright_primary_and_devtools_preflight
     assert "Playwright" in task_examples
     assert "DevToolsActivePort" in task_examples
 
-    sdd = _read("skills/subagent-driven-development/SKILL.md")
+    sdd = _read("skills/subagent-driven-development/references/setup.md")
     assert "DevToolsActivePort" in sdd
     assert "Playwright" in sdd
     assert "Ruling:" in sdd

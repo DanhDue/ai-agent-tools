@@ -195,7 +195,7 @@ done
 sec_6() {
 hook_case() {
   local label="$1" expect="$2" env="$3" payload="$4" out
-  out=$(printf '%s' "$payload" | env $env bash hooks/session-start 2>/dev/null) || {
+  out=$(printf '%s' "$payload" | env -u D3NEXUS_HEADLESS $env bash hooks/session-start 2>/dev/null) || {
     fail "hook exited non-zero: $label"; return; }
   printf '%s' "$out" | python3 -c "
 import json,sys
@@ -574,6 +574,13 @@ SUITES = [
     ("34", "pytest", "tests/test_g4t_capability_cache.py", 15, False),
     ("34", "pytest", "tests/test_g4t_pre_review_gate.py", 15, False),
     ("34", "pytest", "tests/test_g4t_end_to_end_acceptance.py", 15, False),
+
+    # 35. Lifecycle Token Economy suites
+    ("35", "pytest", "tests/test_lte_token_report.py", 15, False),
+    ("35", "pytest", "tests/test_lte_lean_output.py", 15, False),
+    ("35", "pytest", "tests/test_lte_skill_mass.py", 15, False),
+    ("35", "pytest", "tests/test_lte_headless_flags.py", 15, False),
+    ("35", "pytest", "tests/test_lte_docs_and_rules.py", 15, False),
 ]
 
 active_suites = [

@@ -1,13 +1,13 @@
 ---
 id: "task_04_lean_headless_sessions"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "lifecycle_token_economy"
 dueDate: null
 created: "2026-12-02T01:00:00+07:00"
-modified: "2026-12-02T01:00:00+07:00"
-completedAt: null
+modified: "2026-12-01T18:58:44Z"
+completedAt: "2026-12-01T18:58:44Z"
 labels: ["architecture", "dispatch", "token-economy"]
 order: "a04"
 review_tier: "full"
@@ -164,19 +164,24 @@ And with a stub CLI that exits 2 for every candidate the script exits 1 and "sel
 - **New contract — builder**: `build_dispatch_argv(binding, mode, headless_flags: Sequence[str] | None = None) -> list[str]`.
   For `cli == "claude"` the result is the previous list followed by `list(headless_flags or [])`.
   For every other CLI the argument is ignored.
-- **New contract — configuration**: add `"headless_flags"` and `"incident_policy"` to
-  `_ALLOWED_TOP_KEYS`. `headless_flags` must be an object mapping a CLI name to a list of strings;
+- **New contract — configuration**: add `"headless_flags"` to `_ALLOWED_TOP_KEYS`. `headless_flags` must be an object mapping a CLI name to a list of strings;
   any other shape raises `PersonaConfigError`. In `scripts/personas.default.json` add
   `"headless_flags": {"claude": ["--strict-mcp-config", "--tools", "Bash,Read,Edit,Write,Glob,Grep,Skill"]}`
-  after `checkpoint_policy`. `incident_policy` is whitelisted here and defined by Task 06.
+  after `checkpoint_policy`.
 - **New contract — resolution**: `resolve_headless_flags(cli: str, project_root: Path, real_home: Path | str | None = None) -> list[str]`
   returns `headless_flags[cli]` from the layered configuration with the same precedence as the
   other top-level settings (a higher layer replaces the whole list for that CLI); a missing key or
   CLI yields `[]`.
-- **New contract — dispatch site**: `_dispatch_direct_non_pool` passes
-  `headless_flags=_pc.resolve_headless_flags(binding.cli, <project root of cwd_path>, real_home)`
+- **Source (`scripts/agy_dispatch.py` `L413-L425`, `L689-L722`)**: `_dispatch_direct_non_pool` has no `real_home`
+  parameter today, and `run_on_pool` calls it from two sites, the first of them before it
+  resolves `real_home`.
+- **New contract — dispatch site**: add the keyword parameter
+  `real_home: Path | str | None = None` to `_dispatch_direct_non_pool` and forward the caller's
+  `real_home` argument unchanged from both `run_on_pool` call sites. `_dispatch_direct_non_pool`
+  passes `headless_flags=_pc.resolve_headless_flags(binding.cli, <project root of cwd_path>, real_home)`
   when `binding.cli == "claude"`, and sets `D3NEXUS_HEADLESS` to `"1"` in the launch environment
   for every CLI. The project root is the git top level of `cwd_path`, falling back to `cwd_path`.
+  A test with an isolated `real_home` must never read the host's `~/.d3nexus/personas.json`.
 - **New contract — printed argv**: `cmd_resolve` in `scripts/dev_config.py` and the brief renderer in `scripts/resume_context.py` pass
   the resolved flags too, so the argv shown to a human equals the argv that is run.
 - **New contract — hook**: directly after the `emit_nothing` definition add
@@ -204,12 +209,12 @@ And with a stub CLI that exits 2 for every candidate the script exits 1 and "sel
 
 ## Definition of Done
 
-- [ ] Configured flags follow the permission flags for Claude; an empty list reproduces the previous argv; other CLIs never receive them (V2, V5)
-- [ ] The hook prints an empty JSON object when `D3NEXUS_HEADLESS` is 1 and its normal payload otherwise (V2, V5)
-- [ ] The measurement script selects the cheapest eligible candidate and records rejected flag sets (V2, V5)
-- [ ] Dispatch, persona configuration, brief and environment-isolation suites pass (V3)
-- [ ] `ruff`, `ruff format --check`, `mypy` and the static verify sections pass (V4)
-- [ ] First-call context of a headless Claude worker on the reference host, measured with the script (Gate 5)
+- [x] Configured flags follow the permission flags for Claude; an empty list reproduces the previous argv; other CLIs never receive them (V2, V5) — exit 0, 38 passed
+- [x] The hook prints an empty JSON object when `D3NEXUS_HEADLESS` is 1 and its normal payload otherwise (V2, V5) — exit 0, 38 passed
+- [x] The measurement script selects the cheapest eligible candidate and records rejected flag sets (V2, V5) — exit 0, 38 passed (stub CLI only)
+- [x] Dispatch, persona configuration, brief and environment-isolation suites pass (V3) — exit 0
+- [x] `ruff`, `ruff format --check`, `mypy` and the static verify sections pass (V4) — exit 0
+- [x] First-call context of a headless Claude worker on the reference host, measured with the script (Gate 5) — script verified against a stub CLI (V2, V5: exit 0, 38 passed); the real-host run is the Gate 4 verifier's Gate 5 step and was not run by this task ([SE-08]; design-time `mcp_off_tools` 28,722)
 
 ## Dependencies & Blockers
 

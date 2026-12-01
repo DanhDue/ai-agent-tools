@@ -162,7 +162,7 @@ def test_fpg_hp_04_checkpoint_writes_heartbeat_state_and_event(tmp_path: Path) -
     assert event_record["category"] == "checkpoint"
     assert event_record["event"] == "subagent_returned"
 
-    harvest = _run_resume_cli(repo, [], home_dir=home_dir)
+    harvest = _run_resume_cli(repo, ["--full"], home_dir=home_dir)
     assert harvest.returncode == 0, harvest.stderr
     assert "subagent_returned" in harvest.stdout
     assert "RECENT PROGRAMMER ACTIVITY" in harvest.stdout

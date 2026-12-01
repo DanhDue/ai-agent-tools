@@ -567,6 +567,34 @@ def _append_epic_event_stream(
             continue
 
 
+def append_dispatch_record(
+    root: Path, epic: str | None, record: Mapping[str, Any]
+) -> None:
+    """Append one compact JSONL dispatch record to the primary `.devtool/logs/dispatch_<safe_slug>.jsonl`.
+
+    Best-effort telemetry: returns without writing when `epic` is empty or the kit's own
+    checkout is under a test harness, and never raises.
+    """
+    if not epic:
+        return
+    try:
+        devtool_dir = resolve_shared_devtool_dirs(root)[0]
+        if is_kit_telemetry_suppressed(devtool_dir):
+            return
+        line = (
+            json.dumps(
+                dict(record), ensure_ascii=False, separators=(",", ":"), default=str
+            )
+            + "\n"
+        )
+        log_path = devtool_dir / "logs" / f"dispatch_{_sanitize_epic_slug(epic)}.jsonl"
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        with log_path.open("a", encoding="utf-8") as handle:
+            handle.write(line)
+    except (OSError, ValueError):
+        return
+
+
 def _default_heartbeat_payload(epic_slug: str) -> dict[str, Any]:
     """Return initial heartbeat envelope structure for `epic_slug`."""
     return {

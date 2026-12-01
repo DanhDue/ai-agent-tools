@@ -14,7 +14,10 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SKILL_DIR = REPO_ROOT / "skills" / "task-observer"
-DOCS = (SKILL_DIR / "SKILL.md", SKILL_DIR / "references" / "observation-log.md")
+DOCS = (
+    SKILL_DIR / "references" / "how-to-log.md",
+    SKILL_DIR / "references" / "observation-log.md",
+)
 
 
 def _id_snippet(doc: Path) -> str:
@@ -65,7 +68,11 @@ def test_migrate_id_floor_skips_date_prefixed_files(workspace: Path) -> None:
 def test_session_start_hook_injects_pinned_observation_log(
     tmp_path: Path, pinned: bool
 ) -> None:
-    env = {k: v for k, v in os.environ.items() if k != "D3NEXUS_OBS_DIR"}
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if k not in ("D3NEXUS_OBS_DIR", "D3NEXUS_HEADLESS")
+    }
     env["CLAUDE_PLUGIN_ROOT"] = str(REPO_ROOT)
     obs_dir = tmp_path / "shared" / "skill-observations"
     obs_dir.mkdir(parents=True)

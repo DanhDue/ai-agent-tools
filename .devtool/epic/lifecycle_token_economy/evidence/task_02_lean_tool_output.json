@@ -1,0 +1,212 @@
+{
+  "schema": 1,
+  "task": "task_02_lean_tool_output",
+  "runs": {
+    "red": {
+      "head": "768016b9d1fa07626c8485c58d3585e270bb2e26",
+      "tree": "616eaf33bcc1ea9af5a6d4b8374aaef0eaed4031",
+      "patch_id": "519c5c999fc405b6b83d9d17501b4a6c4538207e",
+      "started": "2026-12-01T18:37:36Z",
+      "finished": "2026-12-01T18:37:37Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_lte_lean_output.py::TestLteLeanOutput_Integration::test_lte_hp_03_default_output_is_compact",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-01T18:37:36Z",
+          "finished": "2026-12-01T18:37:37Z",
+          "output_tail": [
+            "E                              [--next NEXT] [--prompt PROMPT] [--log] [--task TASK]",
+            "E                              [--request REQUEST] [--action ACTION] [--note NOTE]",
+            "E                              [--complete COMPLETE [COMPLETE ...]]",
+            "E                              [--checkpoint {gate2_tasks_locked,subagent_returned,wave_merged,model_unavailable,turn_budget,low_quota_stop,quota_low,low_disk_space}]",
+            "E                              [--emit-prompt {principal-review,implement,cross-review,finish,assistant,brief}]",
+            "E                              [--brief-role {task-implementer,task-reviewer,fix-planner,review-fixer,gate4-verifier}]",
+            "E                              [--review-pass {1,2}]",
+            "E                              [--pass1-tree-sha PASS1_TREE_SHA]",
+            "E                              [--blockers-file BLOCKERS_FILE] [--epic-dir EPIC_DIR]",
+            "E                              [--sync-zshrc] [--sync-title] [--stage STAGE]",
+            "E                              [--profile PROFILE] [--all-repos]",
+            "E                              [--gate {1,2,3,4,5}] [--approved APPROVED]",
+            "E                              [--deviations DEVIATIONS] [--by BY]",
+            "E                              [--check-gate {1,2,3,4,5}] [--detect-profile]",
+            "E                              [--pending-decision PENDING_DECISION]",
+            "E                              [--decision-kind DECISION_KIND]",
+            "E                              [--decision-id DECISION_ID] [--clear-decision]",
+            "E                              [--wave WAVE]",
+            "E     resume_context.py: error: unrecognized arguments: --full",
+            "E     ",
+            "E   assert 2 == 0",
+            "E    +  where 2 = CompletedProcess(args=['/opt/homebrew/opt/python@3.15/bin/python3.15', '/Users/danhdueexoictif/AllProjects/ai-agent-to...--clear-decision]\\n                         [--wave WAVE]\\nresume_context.py: error: unrecognized arguments: --full\\n').returncode",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_lte_lean_output.py::TestLteLeanOutput_Integration::test_lte_hp_03_default_output_is_compact",
+            "1 failed in 0.51s"
+          ],
+          "output_sha256": "e121e5ea58b7e41c2447320285efb6a6b938c5b829380d6685f6c1c7071ffe06"
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "768016b9d1fa07626c8485c58d3585e270bb2e26",
+      "tree": "81af50b11614e748b3f91589b03e9f10c8440e02",
+      "patch_id": "41d97eea90d107e9a91cb22ba14cb128d5b391c5",
+      "started": "2026-12-01T18:37:47Z",
+      "finished": "2026-12-01T18:38:38Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_lte_lean_output.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-01T18:37:47Z",
+          "finished": "2026-12-01T18:37:51Z",
+          "output_tail": [
+            ".......                                                                  [100%]",
+            "7 passed in 3.45s"
+          ],
+          "output_sha256": "5932c4d1402e616721fa5057ecb0337d2683f4d00b4dc9e43ee4906e34dc76ca"
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m unittest scripts/test_resume_context.py && python3 -m pytest -q --tb=short --maxfail=3 tests/test_fpg_checkpoint_and_briefs.py tests/test_rsdh_harvester_and_pic.py tests/test_ltsp_harvester_pipeline.py",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-01T18:37:51Z",
+          "finished": "2026-12-01T18:38:32Z",
+          "output_tail": [
+            "...........................",
+            "----------------------------------------------------------------------",
+            "Ran 27 tests in 11.145s",
+            "OK",
+            "..........................................                               [100%]",
+            "42 passed in 29.39s"
+          ],
+          "output_sha256": "b38cc79edfbabeaad7d1c010455b2d269671b50e0ee1419dc15384dfd7fb5144"
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check skills/web-quality-check tests skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py scripts/resume_context.py scripts/test_resume_context.py && ruff format --check scripts/resume_context.py tests/test_fpg_checkpoint_and_briefs.py tests/test_lte_lean_output.py && mypy skills/web-quality-check/resources/scripts/validate_web_quality.py skills/web-quality-check/resources/scripts/run_playwright_harness.py skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/web-quality-check/resources/scripts/check_vanilla_js.py skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py scripts/resume_context.py scripts/test_resume_context.py tests/test_fpg_checkpoint_and_briefs.py tests/test_lte_lean_output.py --ignore-missing-imports --follow-imports=silent && bash scripts/verify.sh --static-only --quiet",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-01T18:38:32Z",
+          "finished": "2026-12-01T18:38:34Z",
+          "output_tail": [
+            "All checks passed!",
+            "3 files already formatted",
+            "Success: no issues found in 11 source files",
+            "  ok   == 1. JSON manifests parse & 1b. Runtime versions and Codex marketplace agree ==",
+            "  ok   == 2. Skill frontmatter is exactly name + description ==",
+            "  ok   == 3. Relative links resolve ==",
+            "  ok   == 4. ToC anchors match headings ==",
+            "  ok   == 5. No stale cross-namespace references ==",
+            "  ok   == 5b. Rule files start with frontmatter ==",
+            "  ok   == 6. Session-start hook emits valid JSON for both runtimes ==",
+            "  ok   == 7. Methodology skills stay faithful to their sources ==",
+            "  ok   == 8. Every supporting skill file is referenced by something ==",
+            "  ok   == 9. The dev-* rename is complete ==",
+            "  ok   == 10. Orchestrators route to a variant, never the router ==",
+            "PASS — safe to publish"
+          ],
+          "output_sha256": "65b9a5896f3ede53f5b98e3f8da2998a600ce78242f5eabef729ce0105143036"
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_lte_lean_output.py --junitxml=build/test-results/lte_task_02.xml",
+          "expect": "exit 0; results build/test-results/lte_task_02.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-01T18:38:34Z",
+          "finished": "2026-12-01T18:38:38Z",
+          "output_tail": [
+            ".......                                                                  [100%]",
+            "7 passed in 3.30s"
+          ],
+          "output_sha256": "93b77313c8371251646bf1569859693a16172d389204109ab4cb35717c1db318",
+          "results": {
+            "path": "build/test-results/lte_task_02.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 7,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_lte_hp_03_default_output_is_compact",
+                  "classname": "tests.test_lte_lean_output.TestLteLeanOutput_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_hp_03_default_path_migrates_legacy_storage",
+                  "classname": "tests.test_lte_lean_output.TestLteLeanOutput_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_hp_03_default_path_syncs_window_title",
+                  "classname": "tests.test_lte_lean_output.TestLteLeanOutput_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_hp_03_default_path_runs_side_effects_before_rendering",
+                  "classname": "tests.test_lte_lean_output.TestLteLeanOutput_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_hp_04_state_writing_modes_print_one_line",
+                  "classname": "tests.test_lte_lean_output.TestLteLeanOutput_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_hp_04_role_banner_moves_to_stderr_for_state_writing_modes",
+                  "classname": "tests.test_lte_lean_output.TestLteLeanOutput_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_ec_04_full_and_compact_are_mutually_exclusive",
+                  "classname": "tests.test_lte_lean_output.TestLteLeanOutput_Integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "scripts/resume_context.py",
+            "scripts/test_resume_context.py",
+            "skills/resume-context/SKILL.md",
+            "tests/test_fpg_checkpoint_and_briefs.py",
+            "tests/test_lte_lean_output.py"
+          ],
+          "violations": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

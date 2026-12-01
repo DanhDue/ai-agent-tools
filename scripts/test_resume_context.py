@@ -110,7 +110,7 @@ class TestResumeContext(unittest.TestCase):
         self.assertEqual(res.returncode, 0, f"stderr: {res.stderr}")
 
         # 2. Harvest context - should print 6 canonical sections and include both epics
-        harvest = self.run_cli([])
+        harvest = self.run_cli(["--full"])
         self.assertEqual(harvest.returncode, 0)
         out = harvest.stdout
         self.assertIn("0. PROJECT ARCHITECTURAL LEDGER", out)
@@ -458,7 +458,7 @@ ag_run() {
         non_git_repo = self.workspace / "lyrics-sync"
         non_git_repo.mkdir(parents=True, exist_ok=True)
 
-        harvest = self.run_cli(["--workspace-root", str(self.workspace)], cwd=self.workspace)
+        harvest = self.run_cli(["--workspace-root", str(self.workspace), "--full"], cwd=self.workspace)
         self.assertEqual(harvest.returncode, 0, f"stderr: {harvest.stderr}")
         out = harvest.stdout
         self.assertIn("(D3Nexus/shared-contracts not initialized yet.)", out)

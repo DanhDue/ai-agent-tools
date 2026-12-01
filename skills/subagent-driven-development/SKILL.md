@@ -119,116 +119,14 @@ digraph process {
 
 ## Setup
 
-Ensure the work happens in an isolated workspace: use
-d3nexus:using-git-worktrees to create one or verify the existing one.
-Never start implementation on a main/master branch without your human
-partner's explicit consent. For Python linked worktrees that reuse a
-symlinked parent `.venv` instead of an isolated venv, kit runners and
-`agy_dispatch.py` inject isolation automatically through
-`build_isolated_python_env()`. Native subagents running commands outside
-them should invoke `_worktree_storage.py exec --worktree <path> -- <cmd>`,
-since `UV_NO_SYNC=1 PYTHONPATH="$WORKTREE_ROOT/src"` alone loads no
-isolation shim and cannot block parent-only modules.
-
-- **Isolated Multi-Profile Browser Verification Fallback:** when a plan
-  step requests interactive Chrome DevTools (`browser_subagent`) in an
-  isolated multi-profile `HOME` environment, pre-flight check
-  `DevToolsActivePort` first; if absent (`ENOENT`), execute the hermetic
-  Playwright E2E + screenshot gate instead, record
-  `Ruling: Fell back from interactive Chrome DevTools (DevToolsActivePort ENOENT in isolated HOME) to hermetic Playwright E2E + screenshots — <why> — <cost if wrong>`
-  in `<workspace>/progress.md`, and continue without stalling.
-
-Conversation memory does not survive compaction. In real sessions,
-controllers that lost their place have re-dispatched entire completed task
-sequences — the single most expensive failure observed. Track progress in
-a ledger file, not only in todos.
-
-- Each plan owns a workspace: at skill start, run this skill's
-  `scripts/sdd-workspace PLAN_FILE` — it prints the plan's git-ignored
-  directory (`<repo-root>/.superpowers/sdd/<plan-basename>/`), home to
-  every artifact for THIS plan: ledger, briefs, reports, review packages.
-  Another plan's directory is never yours to read or write.
-- Check for this plan's ledger at `<workspace>/progress.md`. If its first
-  line names your plan file, tasks with a `Task <N>: complete` line are DONE
-  — do not re-dispatch them; resume at the first task without one. A task
-  whose last line is a fix round is mid-loop: resume the loop at the next
-  round. A ledger whose first line names a different plan file — or a stray
-  ledger at the old flat path `.superpowers/sdd/progress.md` — is another
-  plan's progress: leave it in place and start your own, fresh.
-- Create the ledger with its identity as the first line:
-  `# SDD ledger — plan: <plan file path>`.
-- The ledger is your recovery map: the commits it names exist in git even
-  when your context no longer remembers creating them. After compaction,
-  trust the ledger and `git log` over your own recollection.
-- `git clean -fdx` will destroy the workspace (it's git-ignored scratch); if
-  that happens, recover from `git log`.
-
-Read the plan once, note its context and Global Constraints, and create a
-todo per task. If the plan names a Spec, read that too: the spec is the
-authority the plan argues from, and conflicts inside the plan resolve
-against it. A plan with no reachable spec gets a ledger note saying so —
-rulings made without one are provisional.
-
-Before dispatching Task 1, scan the plan once for conflicts, writing down
-what you checked as you check it:
-
-- tasks that contradict each other or the plan's Global Constraints
-- anything the plan explicitly mandates that the review rubric treats as a
-  defect (a test that asserts nothing, verbatim duplication of a logic block)
-
-The scan's output is a table, not a verdict. One row for every pair of tasks
-that share a file or an interface: the two tasks, what one produces against
-what the other consumes, and what you found. One row for every task: whether
-its own text agrees with itself — the tests it specifies against the code it
-specifies, the files it creates against the files it later touches. "The scan
-is clean" without those rows is not a scan you ran.
-
-Write the table to the ledger. Rule on everything you find before execution
-begins — each finding against the plan text that mandates it — and record
-each ruling in the ledger. If the scan is clean, proceed without comment.
-Rule on each conflict it surfaces — the spec is the binding authority, the
-plan is its argument — record the ruling beside its row, and dispatch
-Task 1. The review loop remains the net for conflicts that only emerge from
-implementation.
+Read [references/setup.md](references/setup.md) before dispatching Task 1: the isolated
+workspace, the plan's ledger, and the pre-flight conflict scan.
 
 ## Model Selection
 
-**Inside an epic (`d3nexus:dev-implementation`), models are bound to personas, not chosen per task.** Resolve each subagent's binding with `python3 scripts/dev_config.py resolve <persona> --format argv --mode <read-only|write>`: Role 2.3 Programmer (`programmer`, `--mode write`) for `task-implementer`, `review-fixer` and `gate4-verifier`; Role 2.1 AI Architect & Reviewer (`ai_architect_reviewer`, `--mode read-only`) for `task-reviewer` and `fix-planner`. Dispatch Role 2.3 through `dev_config.py dispatch` (agy profile pool, lease file `agy_profile_leases.json`). Never substitute a lighter model, and never fall back or retry on a missing CLI, failed auth or exhausted quota: checkpoint `model_unavailable`, record a blocker with the fallback command, stop. The tiers below apply only to standalone use outside an epic.
-
-Use the least powerful model that can handle each role to conserve cost and increase speed.
-
-**Mechanical implementation tasks** (isolated functions, clear specs, 1-2 files): use a fast, cheap model. Most implementation tasks are mechanical when the plan is well-specified.
-
-**Integration and judgment tasks** (multi-file coordination, pattern matching, debugging): use a standard model.
-
-**Architecture and design tasks**: use the most capable available model.
-The final whole-branch review is one of these — dispatch it on the most
-capable available model, not the session default.
-
-**Review tasks**: choose the model with the same judgment, scaled to the
-diff's size, complexity, and risk. A small mechanical diff does not need the
-most capable model; a subtle concurrency change does. Scoped re-reviews of
-small fix diffs take a cheap-to-mid tier.
-
-**Fix-loop escalation (rounds 4-5)**: use a model at least one tier above
-the implementer that got stuck.
-
-**Always specify the model explicitly when dispatching a subagent.** An
-omitted model inherits your session's model — often the most capable and
-most expensive — which silently defeats this section.
-
-**Turn count beats token price.** Wall-clock and context cost scale with how
-many turns a subagent takes, and the cheapest models routinely take 2-3× the
-turns on multi-step work — costing more overall. Use a mid-tier model as the
-floor for reviewers and for implementers working from prose descriptions.
-When the task's plan text contains the complete code to write, the
-implementation is transcription plus testing: use the cheapest tier for
-that implementer. Single-file mechanical fixes also take the cheapest tier.
-
-**Task complexity signals (implementation tasks):**
-- Touches 1-2 files with a complete spec → cheap model
-- Touches multiple files with integration concerns → standard model
-- Requires design judgment or broad codebase understanding → most capable model
+Read [references/model-selection.md](references/model-selection.md) before every dispatch: in an
+epic the Role 2.3 and Role 2.1 bindings come from `dev_config.py resolve`; outside one,
+the tiers there apply.
 
 ## The Task Loop
 
@@ -337,77 +235,13 @@ rush it into implementation.
 
 ### 3. Review the task
 
-Per-task reviews are selective, task-scoped gates. The broad review happens once, at the final whole-branch review.
-
-- **Pre-Review Status Gate (tasks with a Verification table):** Whenever `task-reviewer` IS dispatched, transition task status to `review` BEFORE spawning the reviewer:
-  - *2-slot pool mode (preserves uncommitted slot changes and keeps `main_wt` clean)*: `python3 skills/dev-implementation/resources/scripts/manage_worker_pool.py sync --epic-dir <epic_dir> --epic-slug <epic_slug> --slot <1|2> --task <id> [--wave <k>] --status review`
-  - *Single-worktree / non-pool mode*: `python3 skills/dev-implementation/resources/scripts/sync_task_status.py task <id> review`
-  If review enters Step 4 (fix loop), immediately return status to `in-progress` (`manage_worker_pool.py sync ... --status working --no-reset` in pool mode, or `sync_task_status.py task <id> in-progress` in single-worktree mode), then flip back to `review` (`--status review`) before re-review.
-
-- **Reviewer persona & Blocker-Only rubric:** In an epic, `task-reviewer` is a Role 2.1 AI Architect & Reviewer subagent on the `ai_architect_reviewer` binding (`--mode read-only`). It reads the slot diff, `src/`/`tests/`, the task file and evidence, runs only `run_task_checks.py status` and `check_bdd_traceability.py`, and never edits, commits or runs test suites. Pass 1 (`--review-pass 1`) audits comprehensively (`max_task_review_passes = 2`, `max_fix_passes = 1`): `CHANGES_REQUESTED` requires at least one `BLOCKER` (`BDD_VIOLATION`, `CONTRACT_SCHEMA_VIOLATION`, `RUNTIME_SAFETY`, `OWNERSHIP_ARCHITECTURE_VIOLATION`); minor refinements are logged as `NON_BLOCKING_OBSERVATION` under `Observations (Non-Blocking)` / `"observations"` with verdict `APPROVED`. On `APPROVED`, the Orchestrator finalizes (`finalize-slot --mode pass1-approved`).
-- **Selective `task-reviewer` gating:** Dispatch `task-reviewer` **ONLY** when `review_tier: "full"` in task frontmatter, OR task labels include any high-risk trigger (`security`, `architecture`, `concurrency`, `contract`), OR the task modifies `> 2` non-test modules. For trivial single-file or routine tasks without high-risk triggers (where `review_tier` is unset or `skip`), skip `task-reviewer` and rely on implementer self-review, `run_task_checks.py verify`, and the final whole-branch review. Whenever a `task-reviewer` IS dispatched, never accept a report missing spec compliance, task quality, or the structured JSON contract.
-- **Rule 3 & Rule 5 discipline:** Require bounded reads (`StartLine`/`EndLine` or `sed -n 'X,Yp'` with symbol search on files `> 200` lines) and enforce the Zero-Fluff Output Cap for subagent narration while preserving Verdicts, Findings tables, gate results, and status contracts.
-- Hand the reviewer its diff as a file: run this skill's
-  `scripts/review-package PLAN_FILE BASE HEAD` and pass the reviewer the file path
-  it prints (or, without bash: `git log --oneline`, `git diff --stat`,
-  and `git diff -U5` for the range, redirected to one uniquely named
-  file). For a task with a Verification table the change is uncommitted:
-  run `scripts/review-package PLAN_FILE BASE WORKTREE`, which packages the
-  working tree against BASE through a temporary index (the real index is
-  never touched) and prints the tree id it packaged — keep that id for the
-  fix loop. The output never enters your own context, and the reviewer sees
-  the commit list, stat summary, and full diff with context in one Read
-  call. Use the BASE you recorded before dispatching the implementer —
-  never `HEAD~1`, which silently truncates multi-commit tasks. Never
-  dispatch a task reviewer without a diff file.
-- **Reviewer inputs:** the task reviewer gets three paths — the same brief
-  file, the report file, and the review package — plus the global
-  constraints that bind the task.
-- The global-constraints block you hand the reviewer is its attention
-  lens. Copy the binding requirements verbatim from the plan's Global
-  Constraints section or the spec: exact values, exact formats, and the
-  stated relationships between components ("same layout as X", "matches
-  Y"). The reviewer's template already carries the process rules (YAGNI,
-  test hygiene, review method) — the constraints block is for what THIS
-  project's spec demands.
-- Do not add open-ended directives like "check all uses" or "run race tests
-  if useful" without a concrete, task-specific reason
-- Do not ask a reviewer to re-run tests the implementer already ran on the
-  same code — the implementer's report carries the test evidence
-- Do not pre-judge findings for the reviewer — never instruct a reviewer to
-  ignore or not flag a specific issue. If you believe a finding would be a
-  false positive, let the reviewer raise it and adjudicate it in the review
-  loop. If the prompt you are writing contains "do not flag," "don't treat X
-  as a defect," "at most Minor," or "the plan chose" — stop: you are
-  pre-judging, usually to spare yourself a review loop.
-The task reviewer may report "⚠️ Cannot verify from diff" items — requirements
-that live in unchanged code or span tasks. These do not block the rest of the
-review, but you must resolve each one yourself before marking the task
-complete: you hold the plan and cross-task context the reviewer
-lacks. If you confirm an item is a real gap, treat it as a failed spec
-review — it enters the fix loop with the other findings.
-
-Template: [task-reviewer-prompt.md](task-reviewer-prompt.md)
+Read [references/task-review.md](references/task-review.md) whenever a task reaches review: when a
+`task-reviewer` is dispatched, the Role 2.1 Blocker-Only rubric, and the review package.
 
 ### 4. The fix loop
 
-The loop triggers only when Pass 1 reports `CHANGES_REQUESTED` with `>= 1` `BLOCKER` (or an unconfirmed ⚠️ item in standalone mode). Hard cap: `max_task_review_passes = 2` and `max_fix_passes = 1` (zero Fix Pass 2).
-
-Before the loop starts, two routes leave it immediately:
-
-- Log `NON_BLOCKING_OBSERVATION` / Minor findings under `Observations (Non-Blocking)` / `"observations"` (and record deferred minors in the ledger in standalone mode). Non-blocking observations never trigger `CHANGES_REQUESTED` or a fix pass.
-- A finding labeled plan-mandated — or any finding that conflicts with what the plan's text requires — is yours to rule on in standalone mode: weigh the finding against the plan text, decide with the spec as the binding authority, and ledger the ruling before you act on it.
-
-**Epic lifecycle routing (Two-Tier Risk Assessment Gate + `max_task_review_passes = 2`, `max_fix_passes = 1`).** In an epic:
-- On Pass 1 `CHANGES_REQUESTED` (`>= 1` `BLOCKER`), run `manage_worker_pool.py sync ... --status working --no-reset --review-file <p1.json>` (`fix = 1`) and dispatch Role 2.3 `task-implementer` with `pass1_blockers` only (`run_task_checks.py verify`, uncommitted).
-- Run Tier 1 `manage_worker_pool.py triage-fix <epic> --slot <N> --task <id>` against `pass1_tree_sha`. When `ELIGIBLE_FOR_SHORT_CIRCUIT` (`<= 30` non-test lines), Role 2.2 evaluates `bounded_diff` vs. `pass1_blockers` (Tier 2 `RiskAssessment`): `LOW` calls `finalize-slot --mode tier2-short-circuit --risk-level LOW` (skipping Pass 2); `MEDIUM`/`HIGH` runs `triage-fix --record-tier2` and enters Pass 2.
-- On Tier 1 `HIGH_RISK` or Tier 2 `MEDIUM`/`HIGH`, run `sync ... --status review` (`review = 2`) and dispatch fresh Role 2.1 `task-reviewer` (`--review-pass 2 --pass1-tree-sha <sha> --blockers-file <p1_blockers.json>`; Delta-Only scope, `DIRECT_REGRESSION` only). Once Pass 2 finishes with green mechanical gates, call `finalize-slot --mode pass2-complete --review-file <p2.json>` (logs residual remarks to `review_audit_notes.jsonl`, zero Fix Pass 2).
-- For Cross-Model Review or Gate 4 failures, route by risk: low risk (all `Valid`, no escalation marker, first check failure) -> `review-fixer` `fast-track`; high risk (any `Critical`, escalation marker, twice-failing check) -> Role 2.1 `fix-planner` (`--mode read-only`) returning `plan_markdown` and `PLANNED` (Orchestrator writes `fix_plan_round<N>.md`; `review-fixer` runs `apply-plan`) or `ESCALATE` (`--pending-decision`, stop for Role 1.0). Write `--checkpoint subagent_returned` after each return.
-
-**Standalone fix round (`max_fix_passes = 1`, `max_task_review_passes = 2`):**
-Send the open `BLOCKER` findings verbatim to the implementer (or fresh implementer), re-run the covering tests / `run_task_checks.py verify`, append the fix report, confirm the covering tests/command/output, package `scripts/review-package PLAN_FILE FIX_BASE HEAD` (or `WORKTREE`), and dispatch [re-review-prompt.md](re-review-prompt.md) in **Delta-Only** mode (`DIRECT_REGRESSION` only). After Pass 2, finalize with green gates (or park any residual findings with explicit rulings at the cap — never run a second fix pass). Append to the ledger: `Task <N>: fix round 1/1 (<X> addressed, <Y> open — <finding one-liners>; commits <a7>..<b7>)`.
-
-Never fix findings yourself in the controller session — your context stays clean for coordination, and controller fixes skip review.
+Read [references/fix-loop.md](references/fix-loop.md) when Pass 1 returns `CHANGES_REQUESTED`: the
+Role 2.2 Tier 1 and Tier 2 routing, and the standalone fix round.
 
 ### 5. Complete the task
 
@@ -459,81 +293,10 @@ Use d3nexus:finishing-a-development-branch.
 
 ## Common Rationalizations
 
-| Excuse | Reality |
-|--------|---------|
-| "Close enough on spec compliance" | Reviewer found spec gaps = not done. Fix or hit the cap and adjudicate — those are the only exits. |
-| "I'll fix it myself, dispatching is overhead" | Controller fixes pollute your context and skip review. Resume the implementer. |
-| "One more round will converge" | Past the cap, rounds don't converge — the failure is structural. Adjudicate and route. |
-| "The reviewer will just find something new anyway" | Scoped re-reviews verify fixes; they cannot wander. New findings on untouched code go to the ledger, not the loop. |
-| "This finding is obviously wrong, I'll drop it" | You adjudicate only at the cap, and every ruling is a ledger entry. Silent discards are forbidden. |
-| "The fix was small, skip the re-review" | Use Tier 1 `triage-fix` + Tier 2 `RiskAssessment` (`<= 30` non-test lines, `LOW` risk) to short-circuit cleanly via `finalize-slot`, or run Pass 2 Delta-Only. |
-| "Reviews slow the loop down" | The loop without reviews is just unverified churn. Reviews are the loop's brakes and steering. |
-| "Ledger bookkeeping is overhead" | The ledger is what survives compaction. Controllers without one have re-dispatched entire completed task sequences. |
-| "The implementer spawned its own reviewer — free extra assurance" | It's a duplicate seat reviewing the same diff; the task review is the gate. A worker-spawned reviewer is a defect to flag, not rigor. |
+Read [references/common-rationalizations.md](references/common-rationalizations.md) when tempted to
+skip a review, fix a finding yourself, or stop the loop early.
 
 ## Example Workflow
 
-```text
-You: I'm using Subagent-Driven Development to execute this plan.
-
-[Setup: worktree verified]
-[Read plan file once: docs/superpowers/plans/feature-plan.md]
-[Resolve workspace: scripts/sdd-workspace docs/superpowers/plans/feature-plan.md — no ledger inside, fresh start]
-[Create todos for all tasks]
-
-Task 1: Hook installation script
-
-[Run task-brief for Task 1; dispatch implementer with brief + report paths + context]
-
-Implementer: "Before I begin - should the hook be installed at user or system level?"
-
-You: "User level (~/.config/superpowers/hooks/)"
-
-Implementer: [Later]
-  - Implemented install-hook command
-  - Added tests, 5/5 passing
-  - Self-review: Found I missed --force flag, added it
-  - Committed
-
-[Run review-package PLAN_FILE BASE HEAD; dispatch task reviewer with the printed path]
-Task reviewer: Spec ✅ - all requirements met, nothing extra.
-  Strengths: Good test coverage, clean. Issues: None. Task quality: Approved.
-
-[Ledger: Task 1: complete (commits a1b2c3d..d4e5f6a, review clean)]
-
-Task 2: Recovery modes
-
-[Run task-brief for Task 2; dispatch implementer with brief + report paths + context]
-
-Implementer: [No questions]
-  - Added verify/repair modes
-  - 8/8 tests passing
-  - Committed
-
-[Run review-package PLAN_FILE BASE HEAD; dispatch task reviewer with the printed path]
-Task reviewer: Spec ❌:
-  - Missing: Progress reporting (spec says "report every 100 items")
-  Issues (Important): Magic number (100)
-
-[Fix round 1: resume the implementer with both findings]
-Implementer: Added progress reporting, extracted PROGRESS_INTERVAL constant.
-  Re-ran test/recovery.test.js — 10/10 passing. Fix report appended.
-
-[Run review-package PLAN_FILE FIX_BASE HEAD; dispatch scoped re-review]
-Re-reviewer: Missing progress reporting — ADDRESSED (src/recovery.js:41).
-  Magic number — ADDRESSED (src/recovery.js:7). New breakage: none.
-  Verdict: all findings addressed.
-
-[Ledger: Task 2: fix round 1/1 (2 addressed, 0 open; commits d4e5f6a..b7c8d9e)]
-[Ledger: Task 2: complete (commits d4e5f6a..b7c8d9e, review clean)]
-
-...
-
-[After all tasks]
-[Run review-package PLAN_FILE MERGE_BASE HEAD; dispatch final code-reviewer, most capable model]
-Final reviewer: All requirements met. Deferred minors triaged: none block merge.
-
-[Delete this plan's workspace — the record now lives in git]
-
-Done! Using d3nexus:finishing-a-development-branch.
-```
+Read [references/example-workflow.md](references/example-workflow.md) for a worked run of two tasks,
+one with a fix round.

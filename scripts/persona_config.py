@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 import copy
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -87,6 +87,7 @@ _ALLOWED_TOP_KEYS: frozenset[str] = frozenset(
         "max_principal_review_passes",
         "max_cross_model_review_passes",
         "review",
+        "headless_flags",
     }
 )
 _ALLOWED_REVIEW_KEYS: frozenset[str] = frozenset(
@@ -264,6 +265,20 @@ def _validate_task_review_limits(cfg: Mapping[str, Any]) -> None:
             f"Invalid max_cross_model_review_passes '{max_cross}'; "
             "must be a positive integer"
         )
+
+
+def _validate_headless_flags(cfg: Mapping[str, Any]) -> None:
+    flags = cfg.get("headless_flags", {})
+    if not isinstance(flags, Mapping):
+        raise PersonaConfigError(
+            "Configuration 'headless_flags' must be an object mapping a CLI name "
+            "to a list of strings"
+        )
+    for cli, values in flags.items():
+        if not isinstance(values, list) or not all(isinstance(v, str) for v in values):
+            raise PersonaConfigError(
+                f"Invalid headless_flags for '{cli}'; must be a list of strings"
+            )
 
 
 def _is_valid_ollama_host(value: Any) -> bool:
@@ -485,6 +500,7 @@ def _read_layer_json(path: Path, *, required: bool = False) -> dict[str, Any]:
         bad = min(unknown_keys)
         raise PersonaConfigError(f"Unknown top-level key '{bad}' in '{path}'")
     _validate_task_review_limits(raw)
+    _validate_headless_flags(raw)
     if "review" in raw:
         _validate_review_section(raw["review"], models=None, partial=True)
     return raw
@@ -762,6 +778,7 @@ def validate_merged_config(cfg: Mapping[str, Any]) -> None:
         _validate_model_entry(alias, entry)
     _validate_presets_and_overrides(cfg, models)
     _validate_policy_and_low_quota(cfg)
+    _validate_headless_flags(cfg)
     if "review" in cfg:
         _validate_review_section(cfg["review"], models=models, partial=False)
 
@@ -795,6 +812,16 @@ def load_persona_config(
     """Load, deep-merge, and validate kit, global, and project persona configurations."""
     layers = _load_layers(project_root, real_home=real_home)
     return _merge_and_validate(layers)
+
+
+def resolve_headless_flags(
+    cli: str,
+    project_root: Path,
+    real_home: Path | str | None = None,
+) -> list[str]:
+    """Return the layered `headless_flags[cli]`; a missing key or CLI yields `[]`."""
+    cfg = load_persona_config(project_root, real_home=real_home)
+    return list(cfg.get("headless_flags", {}).get(cli, []))
 
 
 def _max_layer(first: str, second: str) -> str:
@@ -1295,8 +1322,15 @@ def resolve_cli_binary(cli: str) -> str | None:
     return shutil.which(cli)
 
 
-def build_dispatch_argv(binding: PersonaBinding, mode: str) -> list[str]:
-    """Build headless CLI argv for `binding` in 'read-only' or 'write' mode."""
+def build_dispatch_argv(
+    binding: PersonaBinding,
+    mode: str,
+    headless_flags: Sequence[str] | None = None,
+) -> list[str]:
+    """Build headless CLI argv for `binding` in 'read-only' or 'write' mode.
+
+    `headless_flags` follow the permission flags of a Claude command; other CLIs ignore them.
+    """
     if mode not in ("read-only", "write"):
         raise PersonaConfigError(
             f"Invalid dispatch mode '{mode}'; expected 'read-only' or 'write'"
@@ -1324,7 +1358,15 @@ def build_dispatch_argv(binding: PersonaBinding, mode: str) -> list[str]:
             if mode == "read-only"
             else ["--dangerously-skip-permissions"]
         )
-        return ["claude", "-p", "--model", model_id, *effort_args, *perm_flags]
+        return [
+            "claude",
+            "-p",
+            "--model",
+            model_id,
+            *effort_args,
+            *perm_flags,
+            *(headless_flags or []),
+        ]
     if cli == "codex":
         sandbox = "read-only" if mode == "read-only" else "workspace-write"
         mapped_effort = _CODEX_EFFORT_MAP.get(effort.lower(), effort)

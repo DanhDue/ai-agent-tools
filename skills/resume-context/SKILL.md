@@ -41,7 +41,9 @@ resume
 python3 scripts/resume_context.py [--role architect|orchestrator|programmer] [--epic <slug>]
 ```
 
-The CLI outputs 6 canonical sections:
+By default the CLI prints the compact summary: epic-scoped and at most 4096 bytes. `--compact` is an alias of that default. `--full` prints the complete harvest and cannot be combined with `--compact`. State-writing modes (`--state`, `--gate`, `--checkpoint`, `--pending-decision`, `--clear-decision`) print one confirmation line, and the role banner goes to stderr.
+
+`--full` outputs 6 canonical sections:
 0. `PROJECT ARCHITECTURAL LEDGER` (`.devtool/PROJECT_LEDGER.md`) — Permanent system invariants and completed milestones.
 1. `ACTIVE EPIC STATE` (`.devtool/state/<epic_slug>.md` & `.devtool/assistant_state.md`) — High-level decisions and immediate next steps ($\le 20$ lines per epic).
 2. `RECENT PROGRAMMER ACTIVITY` (`.devtool/logs/activity_<epic_slug>.log`) — Tail of recent file changes and tests.

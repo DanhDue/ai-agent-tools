@@ -178,6 +178,9 @@
   "checkpoint_policy": {
     "max_orchestrator_turns_before_checkpoint": 8
   },
+  "headless_flags": {
+    "claude": ["--strict-mcp-config", "--tools", "Bash,Read,Edit,Write,Glob,Grep,Skill"]
+  },
   "low_quota": {},
   "max_task_review_passes": 2,
   "max_fix_passes": 1,
