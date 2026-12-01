@@ -1,0 +1,302 @@
+{
+  "schema": 1,
+  "task": "task_01_token_report_and_dispatch_ledger",
+  "runs": {
+    "red": {
+      "head": "768016b9d1fa07626c8485c58d3585e270bb2e26",
+      "tree": "3c32ea79c430fe2158147eb655ca160278309cf8",
+      "patch_id": "84775d0e27b1c83fadc2301114d51a26f9820e18",
+      "started": "2026-12-01T18:41:11Z",
+      "finished": "2026-12-01T18:41:12Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_lte_token_report.py::TestLteTokenReport_Integration::test_lte_hp_01_report_totals_by_role",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-01T18:41:11Z",
+          "finished": "2026-12-01T18:41:12Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_____ TestLteTokenReport_Integration.test_lte_hp_01_report_totals_by_role ______",
+            "tests/test_lte_token_report.py:301: in test_lte_hp_01_report_totals_by_role",
+            "    assert proc.returncode == 0, proc.stderr",
+            "E   AssertionError: /opt/homebrew/Cellar/python@3.15/3.15.2/Frameworks/Python.framework/Versions/3.15/Resources/Python.app/Contents/MacOS/Python: can't open file '/Users/danhdueexoictif/AllProjects/ai-agent-tools/.worktrees/lifecycle_token_economy-slot-1/scripts/token_report.py': [Errno 2] No such file or directory",
+            "E     ",
+            "E   assert 2 == 0",
+            "E    +  where 2 = CompletedProcess(args=['/opt/homebrew/opt/python@3.15/bin/python3.15', '/Users/danhdueexoictif/AllProjects/ai-agent-to...agent-tools/.worktrees/lifecycle_token_economy-slot-1/scripts/token_report.py': [Errno 2] No such file or directory\\n\").returncode",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_lte_token_report.py::TestLteTokenReport_Integration::test_lte_hp_01_report_totals_by_role",
+            "1 failed in 0.07s"
+          ],
+          "output_sha256": "d9c87d6530f2cf28017ba22899944b9cbd7b3e802e35f54a7329f4393c156f46"
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "768016b9d1fa07626c8485c58d3585e270bb2e26",
+      "tree": "6e9e43b4bf53d2013655c0ef228fad511dcf6a9b",
+      "patch_id": "3ea4534b40178610ebdef3edb69d0e64995a9558",
+      "started": "2026-12-01T18:44:19Z",
+      "finished": "2026-12-01T18:44:49Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_lte_token_report.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-01T18:44:19Z",
+          "finished": "2026-12-01T18:44:21Z",
+          "output_tail": [
+            "............................                                             [100%]",
+            "28 passed in 1.35s"
+          ],
+          "output_sha256": "70a8d7dfc3a68fd23535e7d9a7dd6bdaede94c2a12c0839818081d2cc7a0cd84"
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_fpg_agy_dispatch.py tests/test_fpg_set_provider_model_profile.py tests/test_awso_subprocess_env_isolation.py tests/test_g4t_telemetry_guard.py tests/test_rsdh_state_envelope.py tests/test_g4t_verify_flags.py",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-01T18:44:21Z",
+          "finished": "2026-12-01T18:44:45Z",
+          "output_tail": [
+            "........................................................................ [ 71%]",
+            ".............................                                            [100%]",
+            "101 passed in 24.01s"
+          ],
+          "output_sha256": "cd68475beb88df1f4b8eb0850d7dec46880e4ccc116279cdd1a0ddd8007c25cc"
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check skills/web-quality-check tests skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py scripts/token_report.py scripts/agy_dispatch.py && ruff format --check scripts/token_report.py scripts/agy_dispatch.py scripts/_state_envelope.py tests/test_lte_token_report.py && mypy skills/web-quality-check/resources/scripts/validate_web_quality.py skills/web-quality-check/resources/scripts/run_playwright_harness.py skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/web-quality-check/resources/scripts/check_vanilla_js.py skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py scripts/token_report.py scripts/agy_dispatch.py tests/test_lte_token_report.py --ignore-missing-imports --follow-imports=silent && bash scripts/verify.sh --static-only --quiet",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-01T18:44:45Z",
+          "finished": "2026-12-01T18:44:47Z",
+          "output_tail": [
+            "All checks passed!",
+            "4 files already formatted",
+            "Success: no issues found in 10 source files",
+            "  ok   == 1. JSON manifests parse & 1b. Runtime versions and Codex marketplace agree ==",
+            "  ok   == 2. Skill frontmatter is exactly name + description ==",
+            "  ok   == 3. Relative links resolve ==",
+            "  ok   == 4. ToC anchors match headings ==",
+            "  ok   == 5. No stale cross-namespace references ==",
+            "  ok   == 5b. Rule files start with frontmatter ==",
+            "  ok   == 6. Session-start hook emits valid JSON for both runtimes ==",
+            "  ok   == 7. Methodology skills stay faithful to their sources ==",
+            "  ok   == 8. Every supporting skill file is referenced by something ==",
+            "  ok   == 9. The dev-* rename is complete ==",
+            "  ok   == 10. Orchestrators route to a variant, never the router ==",
+            "PASS — safe to publish"
+          ],
+          "output_sha256": "93b41c403e72301e2b6b82dacb1e0de24ca50d5d66229004d26414827f7d3a08"
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_lte_token_report.py --junitxml=build/test-results/lte_task_01.xml",
+          "expect": "exit 0; results build/test-results/lte_task_01.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-01T18:44:47Z",
+          "finished": "2026-12-01T18:44:49Z",
+          "output_tail": [
+            "............................                                             [100%]",
+            "28 passed in 1.35s"
+          ],
+          "output_sha256": "70a8d7dfc3a68fd23535e7d9a7dd6bdaede94c2a12c0839818081d2cc7a0cd84",
+          "results": {
+            "path": "build/test-results/lte_task_01.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 28,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_lte_hp_01_report_totals_by_role",
+                  "classname": "tests.test_lte_token_report.TestLteTokenReport_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_hp_01_d3nexus_token_report_subcommand_runs_the_script",
+                  "classname": "tests.test_lte_token_report.TestLteTokenReport_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_hp_02_dispatches_are_recorded_and_name_the_persona",
+                  "classname": "tests.test_lte_token_report.TestLteTokenReport_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_hp_02_persona_comes_from_the_record_covering_the_first_timestamp[inside-a-dispatch-interval]",
+                  "classname": "tests.test_lte_token_report.TestLteTokenReport_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_hp_02_persona_comes_from_the_record_covering_the_first_timestamp[outside-every-interval]",
+                  "classname": "tests.test_lte_token_report.TestLteTokenReport_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_ec_01_repeated_message_id_is_counted_once",
+                  "classname": "tests.test_lte_token_report.TestLteTokenReport_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_ec_02_sessions_outside_the_window_are_excluded",
+                  "classname": "tests.test_lte_token_report.TestLteTokenReport_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_ec_03_epic_name_prefix_is_not_mixed_with_another_epic",
+                  "classname": "tests.test_lte_token_report.TestLteTokenReport_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_ec_13_calls_are_counted_by_their_own_timestamp[ledger-window]",
+                  "classname": "tests.test_lte_token_report.TestLteTokenReport_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_ec_13_calls_are_counted_by_their_own_timestamp[since-override]",
+                  "classname": "tests.test_lte_token_report.TestLteTokenReport_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_ec_12_explicit_session_survives_a_stale_gate_ledger",
+                  "classname": "tests.test_lte_token_report.TestLteTokenReport_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_ec_12_explicit_session_is_filtered_only_by_explicit_bounds",
+                  "classname": "tests.test_lte_token_report.TestLteTokenReport_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_ar_01_report_holds_counts_and_no_transcript_text",
+                  "classname": "tests.test_lte_token_report.TestLteTokenReport_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_ar_02_recording_never_writes_into_the_kit_or_fails_the_dispatch",
+                  "classname": "tests.test_lte_token_report.TestLteTokenReport_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_ar_02_string_owner_and_unserialisable_record_write_nothing_or_stringify",
+                  "classname": "tests.test_lte_token_report.TestLteTokenReport_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_fr_01_missing_store_yields_a_report",
+                  "classname": "tests.test_lte_token_report.TestLteTokenReport_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_fr_01_damaged_lines_and_unreadable_files_are_skipped",
+                  "classname": "tests.test_lte_token_report.TestLteTokenReport_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_fr_02_session_id_that_is_a_path_is_rejected",
+                  "classname": "tests.test_lte_token_report.TestLteTokenReport_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_fr_02_malformed_bound_is_a_usage_error[--since]",
+                  "classname": "tests.test_lte_token_report.TestLteTokenReport_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_fr_02_malformed_bound_is_a_usage_error[--until]",
+                  "classname": "tests.test_lte_token_report.TestLteTokenReport_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_hp_01_default_projects_dir_follows_the_claude_config_dir",
+                  "classname": "tests.test_lte_token_report.TestLteTokenReport_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_hp_01_report_goes_to_the_requested_out_path",
+                  "classname": "tests.test_lte_token_report.TestLteTokenReport_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_ec_13_ledger_window_ignores_other_epics_and_damaged_rows",
+                  "classname": "tests.test_lte_token_report.TestLteTokenReport_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_ec_13_window_is_open_without_ledger_records",
+                  "classname": "tests.test_lte_token_report.TestLteTokenReport_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_ec_01_session_without_calls_in_the_window_is_not_counted",
+                  "classname": "tests.test_lte_token_report.TestLteTokenReport_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_ec_03_session_without_cwd_is_only_attributed_when_explicit",
+                  "classname": "tests.test_lte_token_report.TestLteTokenReport_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_ec_03_session_naming_two_epics_counts_for_both",
+                  "classname": "tests.test_lte_token_report.TestLteTokenReport_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_hp_01_peak_and_mean_are_integers",
+                  "classname": "tests.test_lte_token_report.TestLteTokenReport_Integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "bin/d3nexus",
+            "scripts/_state_envelope.py",
+            "scripts/agy_dispatch.py",
+            "scripts/token_report.py",
+            "scripts/verify.sh",
+            "tests/test_lte_token_report.py"
+          ],
+          "violations": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

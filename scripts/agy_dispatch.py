@@ -6,7 +6,8 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 import contextlib
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timezone
+import functools
 import importlib.util
 import os
 from pathlib import Path
@@ -59,6 +60,9 @@ def _load_module_by_path(
 
 _pc = _load_module_by_path("persona_config", _SCRIPTS_DIR / "persona_config.py")
 _pool = _load_module_by_path("agy_profile_pool", _SCRIPTS_DIR / "agy_profile_pool.py")
+_state_envelope = _load_module_by_path(
+    "_state_envelope", _SCRIPTS_DIR / "_state_envelope.py"
+)
 
 
 _WORKTREE_STORAGE_LOCK = threading.Lock()
@@ -658,6 +662,57 @@ def _run_single_attempt(
         _pool.release(owner_id, real_home=resolved_real_home, now=now)
 
 
+def _record_dispatch(
+    binding: PersonaBinding,
+    mode: str,
+    kwargs: Mapping[str, Any],
+    started: datetime,
+    result: DispatchResult,
+) -> None:
+    """Append one ledger record for a dispatch whose owner names an epic; best-effort, never raises."""
+    owner = kwargs.get("owner")
+    if not isinstance(owner, Mapping):
+        return
+    epic = owner.get("epic")
+    if not isinstance(epic, str) or not epic:
+        return
+    try:
+        cwd = Path(kwargs["cwd"]).resolve()
+        _state_envelope.append_dispatch_record(
+            cwd,
+            epic,
+            {
+                "ts_start": started.isoformat(),
+                "ts_end": datetime.now(timezone.utc).isoformat(),
+                "epic": epic,
+                "task": owner.get("task"),
+                "slot": owner.get("slot"),
+                "persona": binding.persona,
+                "cli": binding.cli,
+                "mode": mode,
+                "cwd": str(cwd),
+                "status": result.status,
+                "exit_code": result.exit_code,
+            },
+        )
+    except Exception:  # telemetry must never change a dispatch result
+        return
+
+
+def _ledgered(func: Callable[..., DispatchResult]) -> Callable[..., DispatchResult]:
+    """Record every dispatch that returns through `func` in its epic's dispatch ledger."""
+
+    @functools.wraps(func)
+    def wrapper(binding: PersonaBinding, mode: str, **kwargs: Any) -> DispatchResult:
+        started = datetime.now(timezone.utc)
+        result = func(binding, mode, **kwargs)
+        _record_dispatch(binding, mode, kwargs, started, result)
+        return result
+
+    return wrapper
+
+
+@_ledgered
 def run_on_pool(
     binding: PersonaBinding,
     mode: str,

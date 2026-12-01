@@ -1,13 +1,13 @@
 ---
 id: "task_01_token_report_and_dispatch_ledger"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "lifecycle_token_economy"
 dueDate: null
 created: "2026-12-02T01:00:00+07:00"
-modified: "2026-12-02T01:00:00+07:00"
-completedAt: null
+modified: "2026-12-01T18:48:27Z"
+completedAt: "2026-12-01T18:48:27Z"
 labels: ["tooling", "telemetry", "measurement"]
 order: "a01"
 review_tier: "full"
@@ -260,13 +260,13 @@ Then the exit code is 2, stderr contains "invalid session id" and no report file
 
 ## Definition of Done
 
-- [ ] The report totals a fixture projects tree by role with the exact counters of LTE-HP-01 (V2, V5)
-- [ ] Duplicate message ids, the per-call time window, quoted and prefix-named epics, explicit sessions and damaged stores behave as specified (V2, V5)
-- [ ] Every dispatch with an epic owner appends one ledger record; the report names personas and lists non-Claude dispatches (V2, V5)
-- [ ] The ledger never writes into the kit under a test harness and never changes a dispatch result (V2, V3, V5)
-- [ ] `d3nexus token-report` resolves to the new script and all five test files are registered once (V3, V4)
-- [ ] Dispatch, state envelope and registry suites pass (V3)
-- [ ] `ruff`, `ruff format --check`, `mypy` and the static verify sections pass (V4)
+- [x] The report totals a fixture projects tree by role with the exact counters of LTE-HP-01 (V2, V5) — exit 0, 28 passed
+- [x] Duplicate message ids, the per-call time window, quoted and prefix-named epics, explicit sessions and damaged stores behave as specified (V2, V5) — exit 0, 28 passed
+- [x] Every dispatch with an epic owner appends one ledger record; the report names personas and lists non-Claude dispatches (V2, V5) — exit 0, 28 passed
+- [x] The ledger never writes into the kit under a test harness and never changes a dispatch result (V2, V3, V5) — exit 0, 28 passed; V3 101 passed
+- [x] `d3nexus token-report` resolves to the new script and all five test files are registered once (V3, V4) — V3 exit 0, 101 passed; V4 exit 0, verify.sh --static-only PASS
+- [x] Dispatch, state envelope and registry suites pass (V3) — exit 0, 101 passed
+- [x] `ruff`, `ruff format --check`, `mypy` and the static verify sections pass (V4) — exit 0, PASS — safe to publish
 
 ## Dependencies & Blockers
 
