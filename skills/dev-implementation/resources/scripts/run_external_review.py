@@ -590,6 +590,7 @@ NEXT_STEPS = (
     "then Gate 4 in full."
 )
 BLOCKING = ("Critical", "Important")
+FIX_LOOP_TAG_RE = re.compile(r"\[(?:INCOMPLETE_FIX|NEW_REGRESSION)\]")
 FENCE = re.compile(r"^(`{3,})")
 
 MAX_DIFF_LINES = 1500
@@ -2876,6 +2877,7 @@ def auto_triage_section(
         cells for cells in blocking_rows if is_shared_contract_conflict(cells)
     ]
     fix_loop_paths: list[str] = []
+    fix_loop_rows: list[tuple[str, str]] = []
     if len(rounds) >= 2 and blocking_rows:
         prev_fixed_paths = {
             path_of(prev[2])
@@ -2884,8 +2886,10 @@ def auto_triage_section(
         }
         for row in blocking_rows:
             p = path_of(row[2])
-            if p and p in prev_fixed_paths and p not in fix_loop_paths:
-                fix_loop_paths.append(p)
+            if p and p in prev_fixed_paths and FIX_LOOP_TAG_RE.search(row[3]):
+                fix_loop_rows.append((row[0], p))
+                if p not in fix_loop_paths:
+                    fix_loop_paths.append(p)
 
     if not blocking_rows:
         if actionable_minors:
@@ -2946,13 +2950,17 @@ def auto_triage_section(
             "revise docs in Role 2.1 AI Architect & Reviewer (or fix code in Role 2.3 Programmer), run local quality gate, "
             "and advance to next review round."
         )
-    return [
+    lines = [
         "## Auto-Triage Gate",
         "",
         f"- **Action**: {action}",
         f"- **Round**: {number} / {max_rounds}",
         f"- **Directive**: {reason}",
     ]
+    if action == "CIRCUIT_BREAKER_HALT (FIX_LOOP)":
+        counted = ", ".join(f"#{n} ({p})" for n, p in fix_loop_rows)
+        lines.append(f"- **Fix-loop findings**: {counted}")
+    return lines
 
 
 def triage(args: argparse.Namespace) -> int:

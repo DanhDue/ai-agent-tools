@@ -1535,7 +1535,7 @@ class TestReviewConfigAndHeader(ReviewCase):
             main(["triage", "--epic-dir", "demo"])
         self.assertIn("AUTO_FIX_ELIGIBLE", out2.getvalue())
 
-        # 3. Fix loop (same file fixed in Round 1, re-reported as Important in Round 2) -> CIRCUIT_BREAKER_HALT
+        # 3. Fix loop (same file fixed in Round 1, re-reported in Round 2 as a tagged repeat) -> CIRCUIT_BREAKER_HALT
         self.results.write_text(
             "# Cross-Model Review: demo\n\n"
             "## Round 1\n\n- **SHA**: 1111111\n- **CLI**: kiro\n- **Model**: claude-opus-5.5\n"
@@ -1548,7 +1548,7 @@ class TestReviewConfigAndHeader(ReviewCase):
             "- **Thinking**: high\n- **Status**: completed\n- **Verdict**: CHANGES REQUIRED\n\n"
             "| # | Severity | Location | Problem | Decision |\n"
             "|---|----------|----------|---------|----------|\n"
-            "| 1 | Important | src/a.py:14 | still broken |  |\n\n"
+            "| 1 | Important | src/a.py:14 | [INCOMPLETE_FIX] still broken |  |\n\n"
             "Raw output:\n\n```text\nVerdict: CHANGES REQUIRED\n```\n",
             encoding="utf-8",
         )

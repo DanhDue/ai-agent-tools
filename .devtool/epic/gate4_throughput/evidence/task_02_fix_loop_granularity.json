@@ -1,0 +1,194 @@
+{
+  "schema": 1,
+  "task": "task_02_fix_loop_granularity",
+  "runs": {
+    "red": {
+      "head": "c07eb6dd44a3b97733a543341dc8e7bd8c8d0bb5",
+      "tree": "d4db41da32b41986c5df10aba57a7ab023849dbf",
+      "patch_id": "d237ab1f5f7de739125bc3ed5ae20f407887fcc2",
+      "started": "2026-12-01T11:03:26Z",
+      "finished": "2026-12-01T11:03:27Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_g4t_fix_loop_granularity.py::test_g4t_hp_01_untagged_finding_in_fixed_file_stays_auto_fixable",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-01T11:03:26Z",
+          "finished": "2026-12-01T11:03:27Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_______ test_g4t_hp_01_untagged_finding_in_fixed_file_stays_auto_fixable _______",
+            "tests/test_g4t_fix_loop_granularity.py:66: in test_g4t_hp_01_untagged_finding_in_fixed_file_stays_auto_fixable",
+            "    assert \"AUTO_FIX_ELIGIBLE\" in text",
+            "E   AssertionError: assert 'AUTO_FIX_ELIGIBLE' in '## Auto-Triage Gate\\n\\n- **Action**: CIRCUIT_BREAKER_HALT (FIX_LOOP)\\n- **Round**: 2 / 3\\n- **Directive**: Fix Loop d...ounds on scripts/a.py. STOP IMMEDIATELY — halt auto-pilot and escalate Top 3 Highest-Risk Findings to Human Architect.'",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_g4t_fix_loop_granularity.py::test_g4t_hp_01_untagged_finding_in_fixed_file_stays_auto_fixable",
+            "1 failed in 0.04s"
+          ],
+          "output_sha256": "7c6d289b8937265c45f96fd8b80f29d0e8388b1c0f50a586e34c89d3b020f912"
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "c07eb6dd44a3b97733a543341dc8e7bd8c8d0bb5",
+      "tree": "50e116b2d5b19b2582233c2da8309d16695dae7a",
+      "patch_id": "2fbc5da9735f54a3d5db49b1b4c015befe681b8b",
+      "started": "2026-12-01T11:10:17Z",
+      "finished": "2026-12-01T11:12:31Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_g4t_fix_loop_granularity.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-01T11:10:17Z",
+          "finished": "2026-12-01T11:10:17Z",
+          "output_tail": [
+            "........                                                                 [100%]",
+            "8 passed in 0.03s"
+          ],
+          "output_sha256": "1698cf53738fece3fc128f68a2005bf90098cb09ffc528d80a18fe683159d622"
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m unittest skills/dev-implementation/resources/scripts/test_run_external_review.py && python3 -m pytest -q --tb=short --maxfail=3 tests/test_lifecycle_runner.py tests/test_fpg_runner_personas.py tests/test_tto_external_review.py tests/test_trc_runner_and_acceptance.py",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-01T11:10:17Z",
+          "finished": "2026-12-01T11:12:31Z",
+          "output_tail": [
+            ".........................................................\u001b[1;36m⚡ [check-quota]\u001b[0m Selected provider: codex (codex: ELIGIBLE (5H=90.0%, 7D=80.0%, status=ACTIVE))",
+            ".................",
+            "----------------------------------------------------------------------",
+            "Ran 74 tests in 51.052s",
+            "OK",
+            "........................................................................ [ 67%]",
+            "...................................                                      [100%]",
+            "107 passed in 82.44s (0:01:22)"
+          ],
+          "output_sha256": "e330739552ac467b1a132f65c9c4afced1ef34598c3852d3f000ab76031a38f5"
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check skills/web-quality-check tests skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py skills/dev-implementation/resources/scripts/run_external_review.py skills/dev-implementation/resources/scripts/test_run_external_review.py && ruff format --check skills/dev-implementation/resources/scripts/run_external_review.py skills/dev-implementation/resources/scripts/test_run_external_review.py tests/test_g4t_fix_loop_granularity.py && mypy skills/web-quality-check/resources/scripts/validate_web_quality.py skills/web-quality-check/resources/scripts/run_playwright_harness.py skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/web-quality-check/resources/scripts/check_vanilla_js.py skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py skills/dev-implementation/resources/scripts/run_external_review.py skills/dev-implementation/resources/scripts/test_run_external_review.py tests/test_g4t_fix_loop_granularity.py --ignore-missing-imports --follow-imports=silent && python3 \"$D3NEXUS_KIT/skills/doc_quality_check/resources/scripts/check_document.py\" skills/dev-lifecycle/references/governance-checklists.md skills/principal-review/references/document-triage.md skills/cross-model-review/references/review-triage.md skills/dev-lifecycle/references/autonomous-mode.md",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-01T11:12:31Z",
+          "finished": "2026-12-01T11:12:31Z",
+          "output_tail": [
+            "All checks passed!",
+            "3 files already formatted",
+            "Success: no issues found in 10 source files",
+            "  checked 4 documents, 0 findings"
+          ],
+          "output_sha256": "92ed31f57a478d2a78bfa9136d5c1b381a298529e40aa2af6a1dd279e67e5690"
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_g4t_fix_loop_granularity.py --junitxml=build/test-results/g4t_task_02.xml",
+          "expect": "exit 0; results build/test-results/g4t_task_02.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-01T11:12:31Z",
+          "finished": "2026-12-01T11:12:31Z",
+          "output_tail": [
+            "........                                                                 [100%]",
+            "8 passed in 0.02s"
+          ],
+          "output_sha256": "ad42a2ab3afa6fc6ecbb7c0942cf2d35150abbe8069bddd5d9cf3e35e8f08d9f",
+          "results": {
+            "path": "build/test-results/g4t_task_02.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 8,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_g4t_hp_01_untagged_finding_in_fixed_file_stays_auto_fixable",
+                  "classname": "tests.test_g4t_fix_loop_granularity",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_g4t_hp_01_untagged_finding_in_fixed_file_stays_auto_fixable",
+                  "classname": "tests.test_g4t_fix_loop_granularity.TestFixLoopGranularity_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_g4t_ec_01_tagged_repeat_on_fixed_path_halts_with_fix_loop",
+                  "classname": "tests.test_g4t_fix_loop_granularity.TestFixLoopGranularity_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_g4t_ec_01_new_regression_tag_also_halts_and_lists_every_counted_finding",
+                  "classname": "tests.test_g4t_fix_loop_granularity.TestFixLoopGranularity_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_g4t_ec_02_repeat_tag_on_path_not_fixed_last_round_is_not_a_fix_loop",
+                  "classname": "tests.test_g4t_fix_loop_granularity.TestFixLoopGranularity_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_g4t_st_01_shared_contract_conflict_keeps_precedence_over_fix_loop",
+                  "classname": "tests.test_g4t_fix_loop_granularity.TestFixLoopGranularity_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_g4t_st_01_max_rounds_critical_on_a_never_fixed_path_still_halts",
+                  "classname": "tests.test_g4t_fix_loop_granularity.TestFixLoopGranularity_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_g4t_ar_01_repeat_tags_match_literally_and_only_in_the_problem_cell",
+                  "classname": "tests.test_g4t_fix_loop_granularity.TestFixLoopGranularity_Integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/cross-model-review/references/review-triage.md",
+            "skills/dev-implementation/resources/scripts/run_external_review.py",
+            "skills/dev-implementation/resources/scripts/test_run_external_review.py",
+            "skills/dev-lifecycle/references/autonomous-mode.md",
+            "skills/dev-lifecycle/references/governance-checklists.md",
+            "skills/principal-review/references/document-triage.md",
+            "tests/test_g4t_fix_loop_granularity.py"
+          ],
+          "violations": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

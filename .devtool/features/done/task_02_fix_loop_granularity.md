@@ -1,20 +1,20 @@
 ---
 id: "task_02_fix_loop_granularity"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "gate4_throughput"
 dueDate: null
 created: "2026-12-01T17:30:00+07:00"
-modified: "2026-12-01T17:30:00+07:00"
-completedAt: null
+modified: "2026-12-01T11:12:38Z"
+completedAt: "2026-12-01T11:12:38Z"
 labels: ["review", "triage"]
 order: "a02"
 ---
 
 # Task 02: Fix-Loop Breaker Counts Tagged Repeats Only
 
-Epic: [gate4_throughput](../epic/gate4_throughput/gate4_throughput.md)
+Epic: [gate4_throughput](../../epic/gate4_throughput/gate4_throughput.md)
 
 ## Requirement Analysis
 
@@ -168,18 +168,18 @@ Then the joined output contains "AUTO_FIX_ELIGIBLE" and does not contain "FIX_LO
 
 ## Definition of Done
 
-- [ ] An untagged blocking finding on a previously fixed path yields `AUTO_FIX_ELIGIBLE` (V2, V5)
-- [ ] A tagged repeat on a previously fixed path halts with `FIX_LOOP` and prints the `Fix-loop findings` line (V2, V5)
-- [ ] Shared-contract and max-round breakers keep their precedence (V2, V5)
-- [ ] All five assigned scenarios pass with JUnit XML at `build/test-results/g4t_task_02.xml` (V5)
-- [ ] Existing review, runner and persona suites pass, with the pinned classification case now using a tagged repeat (V3)
-- [ ] `ruff`, `ruff format --check`, `mypy` and `check_document.py` pass for the Allowed files (V4)
+- [x] An untagged blocking finding on a previously fixed path yields `AUTO_FIX_ELIGIBLE` (V2, V5) — exit 0, 8 passed
+- [x] A tagged repeat on a previously fixed path halts with `FIX_LOOP` and prints the `Fix-loop findings` line (V2, V5) — exit 0, 8 passed
+- [x] Shared-contract and max-round breakers keep their precedence (V2, V5) — exit 0, 8 passed
+- [x] All five assigned scenarios pass with JUnit XML at `build/test-results/g4t_task_02.xml` (V5) — exit 0, 8 passed, XML written
+- [x] Existing review, runner and persona suites pass, with the pinned classification case now using a tagged repeat (V3) — exit 0, 74 unittest OK, 107 passed
+- [x] `ruff`, `ruff format --check`, `mypy` and `check_document.py` pass for the Allowed files (V4) — exit 0
 
 ## Dependencies & Blockers
 
-- Blocked by [Task 01](../epic/gate4_throughput/task_01_restore_green_baseline.md).
+- Blocked by [Task 01](../../epic/gate4_throughput/task_01_restore_green_baseline.md).
 
 ## References & Rollback
 
-- Reference HLD: [gate4_throughput.md](../epic/gate4_throughput/gate4_throughput.md)
+- Reference HLD: [gate4_throughput.md](../../epic/gate4_throughput/gate4_throughput.md)
 - Rollback: revert `skills/dev-implementation/resources/scripts/run_external_review.py`, the pinned row in `test_run_external_review.py` and the four reference documents, delete `tests/test_g4t_fix_loop_granularity.py`.
