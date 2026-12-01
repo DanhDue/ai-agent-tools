@@ -349,9 +349,10 @@ When the run is started with "--detach" and "--wait" runs
 Then the waiter exits 0 with last line "RUNNER_EXIT stage=awaiting_finish status=0"
 And the final block contains the line prefix "Incidents: 1" and the text "DIAGNOSE_FIX"
 
-Scenario: [LTE-FR-09] [Tier C - Integration] A principal review run that fails is a failure, not a clean pass
+Scenario: [LTE-FR-09] [Tier C - Integration] A principal review run that could not complete is a failure, while a completed review with findings still goes to triage
 Given a fixture epic and a stub review runner that returns exit code 2 with stderr "error: boom" for the "run" command
 When step_principal_review runs
 Then it returns False and state.last_error contains "principal review run exited 2"
 And the stub review runner received no "triage" command and no packaging command was run
+And given instead a stub review runner that returns exit code 1 for the "run" command and a triage output with the action "AUTO_FIX_ELIGIBLE", the stub receives the "triage" command and state.last_error does not contain "principal review run exited"
 ```

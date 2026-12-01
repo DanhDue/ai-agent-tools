@@ -132,11 +132,12 @@ Given a fixture repository with no "demo.runner.json"
 When "lifecycle_runner.py --epic demo --root repo --wait" runs
 Then it exits 2 and stderr contains "no detached run recorded"
 
-Scenario: [LTE-FR-09] [Tier C - Integration] A principal review run that fails is a failure, not a clean pass
+Scenario: [LTE-FR-09] [Tier C - Integration] A principal review run that could not complete is a failure, while a completed review with findings still goes to triage
 Given a fixture epic and a stub review runner that returns exit code 2 with stderr "error: boom" for the "run" command
 When step_principal_review runs
 Then it returns False and state.last_error contains "principal review run exited 2"
 And the stub review runner received no "triage" command and no packaging command was run
+And given instead a stub review runner that returns exit code 1 for the "run" command and a triage output with the action "AUTO_FIX_ELIGIBLE", the stub receives the "triage" command and state.last_error does not contain "principal review run exited"
 ```
 
 ## Verification
@@ -177,7 +178,9 @@ And the stub review runner received no "triage" command and no packaging command
 - **Source (`skills/dev-lifecycle/resources/scripts/lifecycle_runner.py` `L4128-L4190`)**: `step_cross_model_review` builds the same `run` command
   with `--kind code`, checks `returncode`, then runs `triage`.
 - **Source (`run_external_review.py`)**: the `run` subcommand requires `--base`; without it the
-  script exits 2 with "the following arguments are required: --base". Its parser is built by a
+  script exits 2 with "the following arguments are required: --base". A `run` that completes
+  returns 0 when the review has no blocking finding and 1 when it has Critical or Important
+  findings; it returns 2 when the review did not complete. Its parser is built by a
   function in that module and can parse a list of arguments without running a review.
 - **Source (`skills/dev-lifecycle/resources/scripts/lifecycle_runner.py` `L4016-L4022`, `L304`)**: `_resolve_kit_script(rel_path)` returns
   `self.root / rel_path` when that file exists and `KIT_ROOT / rel_path` otherwise;
@@ -189,9 +192,11 @@ And the stub review runner received no "triage" command and no packaging command
   working. Every `run_external_review.py` invocation in `step_principal_review` and
   `step_cross_model_review` (`run`, `triage`, `check`) goes through `self.review_runner`.
 - **New contract — review commands**: both `run` commands gain `"--base", self.config.base_branch`.
-  In `step_principal_review`, a `run` whose return code is not 0 sets `state.last_error` to
-  `principal review run exited <rc>: <last 25 lines of its output>`, saves the state and returns
-  `False` before any `triage` or packaging command. The code step's existing check is kept.
+  In `step_principal_review`, return codes 0 and 1 both mean a completed review and continue to
+  `triage` exactly as today, so findings keep their existing remediation path. Any other return
+  code sets `state.last_error` to `principal review run exited <rc>: <last 25 lines of its
+  output>`, saves the state and returns `False` before any `triage` or packaging command. The code
+  step's existing check is kept.
 - **New contract — kit scripts**: `step_principal_review`, `evaluate_circuit_breakers` and
   `_run_package_epic_revise` obtain script paths from `_resolve_kit_script(<relative path>)`
   instead of joining `self.root` with `skills/...`.
@@ -236,7 +241,7 @@ And the stub review runner received no "triage" command and no packaging command
   `--timeout` without `--wait` is an argparse error (exit 2).
 - **New contract — unchanged**: the stage order, the triage handling and every stage decision
   keep their behaviour. A run started without the new flags differs from before only in that its
-  review commands now carry `--base` and a failed principal `run` fails the step.
+  review commands now carry `--base` and a principal `run` that did not complete fails the step.
 - **New contract — tests**: every test is a method of the named `_Integration` class and its
   docstring starts with its bracketed scenario ID. Everything is built under `tmp_path` with
   `GIT_CONFIG_GLOBAL=/dev/null`; production modules are loaded by path under a private name so a
@@ -253,7 +258,7 @@ And the stub review runner received no "triage" command and no packaging command
 - [ ] `--wait` prints at most 40 log lines and the `RUNNER_EXIT` line, returns the run's exit code, 124 on timeout, 1 for a dead run and 2 with no recorded run (V2, V5)
 - [ ] `--status` prints at most 15 lines with the stage and runner liveness (V2, V5)
 - [ ] A second `--detach` refuses with exit 3 while a run is alive and replaces a stale file otherwise (V2, V5)
-- [ ] Both review `run` commands carry `--base` and parse with the review script's own parser; a failed principal run fails the step before triage (V2, V5)
+- [ ] Both review `run` commands carry `--base` and parse with the review script's own parser; a principal run that did not complete (exit code other than 0 or 1) fails the step before triage, and exit code 1 still goes to triage (V2, V5)
 - [ ] A fixture epic in a temporary repository runs every stage through the review runner seam and the kit script fallback (V2, V5)
 - [ ] Existing runner suites pass unchanged (V3)
 - [ ] `ruff`, `ruff format --check`, `mypy` and the static verify sections pass (V4)

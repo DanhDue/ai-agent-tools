@@ -162,7 +162,7 @@ Design points:
 | `headless_flags` in `personas.default.json` | `{"claude": ["--strict-mcp-config", "--tools", "Bash,Read,Edit,Write,Glob,Grep,Skill"]}`, the `mcp_off_tools` candidate (`[SE-08]`). `headless_flags` and `incident_policy` join `_ALLOWED_TOP_KEYS` in `persona_config.py` |
 | `lifecycle_runner.py --epic <slug> --detach` | Starts the run in a new session and process group with stdin closed and output appended to `.devtool/logs/runner_<safe_slug>.log`. The child is the only writer of `.devtool/state/<epic>.runner.json`: it writes `pid`, `log`, `started_at` and `argv` when it starts and adds `exit_code` and `finished_at` when it ends. The parent holds a lock file while it checks for a live run and until the child's file names the child's pid, then exits 0. Exit 3 with "already running" when the file names a live pid; a `PermissionError` from the liveness probe means alive, a pid of 0 or less means not running |
 | `LifecycleRunner.review_runner` | A callable `(cmd: list[str], cwd: Path) -> subprocess.CompletedProcess[str]` used for every `run_external_review.py` invocation of the two review steps. The default calls `subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, check=False)` through the module attribute at call time |
-| Review `run` commands | Both steps pass `--base <config.base_branch>`. A principal review `run` that exits non-zero sets `last_error` to `principal review run exited <rc>` plus the output tail and fails the step; triage and packaging do not run |
+| Review `run` commands | Both steps pass `--base <config.base_branch>`. `run_external_review.py run` exits 0 for a clean completed review, 1 for a completed review with blocking findings and 2 when the review did not complete. In the principal step exit codes 0 and 1 continue to triage as before; any other exit code sets `last_error` to `principal review run exited <rc>` plus the output tail and fails the step, and triage and packaging do not run |
 | Kit script resolution | `step_principal_review`, `evaluate_circuit_breakers` and `_run_package_epic_revise` find kit scripts through `_resolve_kit_script` (the root first, then the kit) |
 | `D3NEXUS_RUNNER_TEST_HOOK=<path>` | Honoured only while `PYTEST_CURRENT_TEST` is set: the run loads the file and calls its `configure(runner)` before `run()`. Ignored otherwise |
 | `lifecycle_runner.py --epic <slug> --wait [--timeout <seconds>]` | Blocks until the detached run ends. Prints the last 40 log lines at most and a final line `RUNNER_EXIT stage=<stage> status=<exit_code or died>`; exits with the run's exit code, or 1 when the pid is gone without an `exit_code`. On timeout prints one line `RUNNER_WAIT_TIMEOUT stage=<stage>` and exits 124. Exit 2 with "no detached run recorded" when the file is absent |
@@ -318,7 +318,8 @@ across the `HP`, `EC`, `ST`, `AR` and `FR` dimensions, each proven by one integr
   that both `run_external_review.py run` commands omit the required `--base`, and Principal Review
   round 1 showed that the review steps cannot be driven in a temporary repository because they
   call `subprocess.run` directly and look for kit scripts under the root only. Task 05 adds
-  `--base`, the failure check on the principal `run`, the `review_runner` seam, kit script
+  `--base`, the check for a principal `run` that did not complete (exit code other than 0 or 1;
+  exit code 1 is a completed review with findings and still goes to triage), the `review_runner` seam, kit script
   resolution and the test hook. Scenarios `LTE-AR-09` and `LTE-FR-09` cover them. Role 1.0 chose
   Task 08 for the `--base` fix; it moved to Task 05 because Task 05's own detached-run scenarios
   need it.
