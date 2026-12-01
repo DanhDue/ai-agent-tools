@@ -12,6 +12,15 @@
 
 ---
 
+## Gate 4 throughput
+
+- **Fail-fast**: in profiles `pr` and `epic`, a provider skips its next heavy capability and every later one after a failure (`BLOCKED`, blocker code `skipped_after_failure`); `--no-fail-fast` restores the full run.
+- **Capability cache**: the optional top-level `capability_cache` manifest key (`closure`, `artifacts`, `key_commands`) reuses an earlier PASS while the tracked closure is unchanged; the six `*-quality.schema.json` files and the validators accept it. Repository-local validators must update their manifest key whitelist to accept `capability_cache` before a manifest declares it. See `skills/quality_check/references/gate4-speed-guide.md`.
+- **Pre-Review Gate order**: a passing `quality_check` profile `pr` run (the Pre-Review Gate) precedes `/cross-model-review`, and Gate 4 (profile `epic`) runs once on the converged SHA.
+- **`verify.sh` flags**: `--static-only` runs the static sections only; `--suites-only [--full] [--quiet]` runs the suite scheduler only, so the kit manifest runs every suite once per Gate 4.
+
+---
+
 ## Key Highlights
 
 ### 1. APFS Worktree Storage & Cross-Stack Build Cache Optimization (`scripts/_worktree_storage.py`, `scripts/worktree_gc.py`, `bin/d3nexus`)

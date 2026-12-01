@@ -14,6 +14,11 @@ The quality governance model requires deterministic, SHA-bound quality verificat
 or PR is merged. Setting up quality checking ensures that:
 - Every platform present in the repository is discovered and registered in `.agents/quality/check_quality.json` across all 4 profiles (`pr`, `epic`, `scheduled`, `release`) with stack-appropriate `pool_mounts` (`symlink` caches and `cow_copy` local/untracked trees).
 - Platform-specific quality manifests (`flutter-quality.json`, `android-quality.json`, `ios-quality.json`, `rust-quality.json`, `python-quality.json`, `web-quality.json`) are populated with canonical additive v1 toolchains, deduplicated profiles (`pr_diff_audit` + `pr_impact` in `pr` only; `workspace_audit` + `workspace_impact` in `epic`, `scheduled`, and `release`; offline-safe `npx --no-install` and `security_deps` isolation), unified capabilities (`anti_stub`, `security`, `security_deps`, `pr_diff_audit`, `workspace_audit`, `pr_impact`, `workspace_impact`, `license`), dual-floor coverage powered by `{skills_dir}/quality_check/resources/scripts/check_diff_coverage.py` (with optional `package_floors` / `--package-floors` ratchets), and optional `task_tier_b`/`test_routing`/`triage_surfaces` hooks.
+- Provider manifests may add an optional top-level `capability_cache` map after scaffolding: `{"<capability>": {"closure": [...], "artifacts": [...], "key_commands": [[...]]}}`. Every entry needs a
+  `closure` of tracked directories or files (no globs), so an unchanged closure reuses an earlier PASS;
+  `artifacts` and `key_commands` are optional and the scaffolder never writes the key. A
+  repository-local manifest key whitelist must accept it first. See the
+  [Gate 4 Speed Guide](../quality_check/references/gate4-speed-guide.md).
 - A starter `.agents/quality/standards_catalog.json` (ISO 25010, ISO 27001/27002, OWASP, CWE) is created when absent and never overwritten (even with `--force`).
 - Code generation agents and developers are constrained by automated quality gates from day one.
 

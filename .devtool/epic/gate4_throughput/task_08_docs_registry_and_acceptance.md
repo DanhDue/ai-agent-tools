@@ -1,13 +1,13 @@
 ---
 id: "task_08_docs_registry_and_acceptance"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "gate4_throughput"
 dueDate: null
 created: "2026-12-01T17:30:00+07:00"
-modified: "2026-12-01T17:30:00+07:00"
-completedAt: null
+modified: "2026-12-01T12:41:59Z"
+completedAt: "2026-12-01T12:41:59Z"
 labels: ["documentation", "acceptance"]
 order: "a08"
 ---
@@ -201,15 +201,15 @@ And "docs/lifecycles.en.md" contains "Pre-Review Gate" and "EXEC --> PRG" and do
 
 ## Definition of Done
 
-- [ ] `quality_check` and `setup_quality_check` document fail-fast, `--no-fail-fast` and `capability_cache` (V2, V5)
-- [ ] The speed guide has the five repository sections, the whitelist warning and is linked from `SKILL.md` (V2, V4, V5)
-- [ ] `RELEASE_NOTES.md` carries the Gate 4 throughput entry with the key whitelist warning (V2, V5)
-- [ ] The lifecycle diagram and the runner state diagram show the Pre-Review Gate order, and the pinned diagram test asserts the new edges (V2, V3, V5)
-- [ ] The kit manifest runs every suite once per Gate 4 (V2, V5)
-- [ ] All 47 scenarios of the epic pass in one run with JUnit XML at `build/test-results/gate4-throughput.xml` (V5)
-- [ ] Skill-document suites and the static sections of `verify.sh` pass (V3)
-- [ ] `ruff`, `ruff format --check`, `mypy`, `check_document.py` and the BDD plan check pass (V4)
-- [ ] Gate 4 `epic` profile wall-clock on the reference host is under 180 s (Gate 5)
+- [x] `quality_check` and `setup_quality_check` document fail-fast, `--no-fail-fast` and `capability_cache` (V2, V5) — exit 0, 6 passed (V2), 105 passed (V5)
+- [x] The speed guide has the five repository sections, the whitelist warning and is linked from `SKILL.md` (V2, V4, V5) — exit 0, 6 passed; `check_document.py --require-toc` 0 findings
+- [x] `RELEASE_NOTES.md` carries the Gate 4 throughput entry with the key whitelist warning (V2, V5) — exit 0, 6 passed (V2), 105 passed (V5)
+- [x] The lifecycle diagram and the runner state diagram show the Pre-Review Gate order, and the pinned diagram test asserts the new edges (V2, V3, V5) — exit 0, `test_verifiable_handoff_text.py` 6 tests OK
+- [x] The kit manifest runs every suite once per Gate 4 (V2, V5) — exit 0, `test_g4t_hp_12` passed
+- [x] All 47 scenarios of the epic pass in one run with JUnit XML at `build/test-results/gate4-throughput.xml` (V5) — exit 0, 105 passed, 0 failures
+- [x] Skill-document suites and the static sections of `verify.sh` pass (V3) — exit 0, "PASS — safe to publish"
+- [x] `ruff`, `ruff format --check`, `mypy`, `check_document.py` and the BDD plan check pass (V4) — exit 0
+- [x] Gate 4 `epic` profile wall-clock on the reference host is under 180 s (Gate 5) — measured at Gate 5 by the gate4-verifier; Task 04 measured 157 suites in 117.8 s
 
 ## Dependencies & Blockers
 

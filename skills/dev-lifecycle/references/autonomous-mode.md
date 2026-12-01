@@ -42,11 +42,13 @@ stateDiagram-v2
     AWAITING_PRINCIPAL_CONFIRMATION --> HALTED: reject-fixes
     PRINCIPAL_REVIEW --> IMPLEMENTATION: AUTO_PASS_CLEAN / AUTO_PASS_FINAL_MINOR_SWEEP
     PRINCIPAL_REVIEW --> HALTED: CIRCUIT_BREAKER_HALT
-    IMPLEMENTATION --> CROSS_MODEL_REVIEW: all tasks executed & committed
+    IMPLEMENTATION --> CROSS_MODEL_REVIEW: tasks committed + Pre-Review Gate PASS
     CROSS_MODEL_REVIEW --> AWAITING_FINISH: converged + Gate 4 PASS
     CROSS_MODEL_REVIEW --> HALTED: CRITICAL_CONFLICT / CIRCUIT_BREAKER_HALT
     AWAITING_FINISH --> [*]: /finishing-a-development-branch
 ```
+
+The Pre-Review Gate runs `@quality_check` profile `pr` before `CROSS_MODEL_REVIEW`; Gate 4 (profile `epic`) runs once after convergence.
 
 1. **`INITIALIZED`**: Model capabilities probed via headless CLI before state initialization.
 2. **`PRINCIPAL_REVIEW`**: Stage 2 Principal Review automation with multi-round scope narrowing (max 3 rounds).

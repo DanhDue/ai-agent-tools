@@ -1,0 +1,103 @@
+# Gate 4 Speed Guide
+
+Measured and configuration-based recommendations for the repositories that run `quality_check`. They
+are inputs for a plan inside each repository; this kit changes none of them. Measurements come from
+the 2026-12-01 telemetry of the `gate4_throughput` epic.
+
+## Table of Contents
+
+- [Reading timings and declaring speed-ups](#reading-timings-and-declaring-speed-ups)
+- [D3Nexus](#d3nexus)
+- [lyrics-sync](#lyrics-sync)
+- [nexus](#nexus)
+- [android_digital_wallet](#android_digital_wallet)
+- [ios_digital_wallet](#ios_digital_wallet)
+
+## Reading timings and declaring speed-ups
+
+- **Where the time goes**: `.devtool/state/quality_active.json` records one step per capability with
+  its duration, and `build/quality/<provider>/runs/<run_id>/<cap>.log` keeps its output. The web
+  provider reports each web capability as its own step, not one `web` step. Rank capabilities by
+  their share of a provider's time across runs, and look at which capability failed in the failed runs.
+- **Capability order**: a provider runs its capabilities in the declared order. In profiles `pr` and
+  `epic`, once a capability has failed, the next heavy capability and every later one are recorded
+  `BLOCKED` with blocker code `skipped_after_failure`; `--no-fail-fast` runs them all, and profiles
+  `scheduled` and `release` always do. List cheap static capabilities before heavy ones.
+- **`heavy_capabilities`**: the capabilities that take a host heavy slot (`host_heavy_concurrency`,
+  default 2) and that fail-fast treats as expensive. Without the key only `test`, `coverage`,
+  `diff_coverage` and `acceptance` are heavy; name every other slow capability explicitly.
+- **`capability_cache`**: an optional top-level map from capability name to `closure` (required),
+  `artifacts` and `key_commands`. A passing run is reused while the tracked `closure` is unchanged;
+  the check then reports `cache_hit: reused PASS from <sha>`. Records live under
+  `<git common dir>/d3nexus/quality-cache/` and are shared by every worktree; profiles `scheduled`
+  and `release` never read them.
+  - `closure`: repo-relative paths whose content decides the result. Entries are tracked
+    directories or files; no glob or pathspec syntax (`*`, `?`, `[`, a leading `:`). A path that is
+    not tracked at `HEAD` leaves the capability uncached and it runs live.
+  - `artifacts`: repo-relative files the capability writes; they are restored on a hit.
+  - `key_commands`: argv lists whose output joins the key, for toolchain versions the runner cannot see.
+- Repository-local manifest key whitelists must accept `capability_cache` before a manifest
+  declares it.
+- After per-capability web events, re-measure the web provider before changing its profile.
+
+```json
+{
+  "heavy_capabilities": ["test", "coverage"],
+  "capability_cache": {
+    "coverage": {
+      "closure": ["src", "tests", "pyproject.toml"],
+      "artifacts": ["coverage.xml"],
+      "key_commands": [["python3", "--version"]]
+    }
+  }
+}
+```
+
+## D3Nexus
+
+- **Measured**: `rust-core` ran 79 times, median 162 s, p90 736 s, 18% failed; `acceptance` is 37%
+  and `coverage` 27% of repository time. `web-quality` ran 60 times, median 98 s, 35% failed, as a
+  single `web` step. Since `scripts/quality/cached_cap_runner.py` landed, `acceptance` and `coverage`
+  hit its cache in 0 of 6 runs.
+- **Bottleneck**: the one per-stack closure, `RUST_CLOSURE_PATHS`, includes `apps/learning-web/src`,
+  so a web change invalidates Rust results.
+- **Recommendation**: declare a `capability_cache` entry with its own `closure` for each of
+  `acceptance`, `coverage`, `wasm`, `ffi`, web `coverage` and `test_e2e`; then retire the
+  repository-local cache runner.
+
+## lyrics-sync
+
+- **Measured**: `python-core` ran 117 times, median 183 s, p90 249 s, 51% failed; `coverage` is 52%
+  and `test` 25% of its time. `web-quality` ran 95 times, median 13 s, 21% failed. Later capabilities
+  spent 34 minutes after a cheap capability had already failed.
+- **Bottleneck**: most failures happen inside `coverage` after about three minutes.
+- **Recommendation**: make `scripts/run_python_coverage.py` report test failures and threshold
+  misses with distinct exit codes; declare `capability_cache` for `coverage` and `acceptance`; measure
+  eight test workers (`-n 8`) against the current four (`-n 4`).
+
+## nexus
+
+- **Measured**: `flutter-core` ran 42 times, median 34 s, p90 102 s, 21% failed; `test` is 76% of
+  its time.
+- **Bottleneck**: `test`.
+- **Recommendation**: declare `capability_cache` for `test` with `closure` `lib`, `packages`, `test`
+  and `pubspec.lock`. The data justifies no other change.
+
+## android_digital_wallet
+
+- **Measured**: 3 recorded runs, all under 25 s. That is too thin to rank bottlenecks.
+- **Configuration**: the manifest declares no `heavy_capabilities`, so only `test`, `coverage`,
+  `diff_coverage` and `acceptance` are heavy. `spotlessCheck`, `detekt`, `apiCheck` and
+  `:konsist-test:test` run as four separate Gradle invocations before `test`.
+- **Recommendation**: declare `heavy_capabilities` so the Gradle-backed `format`, `lint`, `bcv` and
+  `architecture` capabilities are bounded by the host slot limit together with `test` and `coverage`.
+  Rely on Gradle's own up-to-date checks rather than `capability_cache` for Gradle tasks.
+
+## ios_digital_wallet
+
+- **Measured**: 27 recorded runs on one day, all under 25 s. That is too thin to rank bottlenecks.
+- **Configuration**: `architecture` (`swift test --package-path ArchTests`) is the slowest recorded
+  capability and is not heavy by default.
+- **Recommendation**: declare `heavy_capabilities` including `architecture`, so a failed `format` or
+  `lint` stops before it; consider `capability_cache` for `architecture` with `closure` `ArchTests`,
+  `Packages` and `Features`.
