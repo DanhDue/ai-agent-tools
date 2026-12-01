@@ -3,7 +3,7 @@
 - **Date**: 2026-12-01
 - **Topic / Epic Slug**: `gate4_throughput`
 - **PIC**: `huynhminhtien0510`
-- **Status**: Draft (awaiting Gate 1)
+- **Status**: Approved (Gate 1)
 - **Target Runtime**: Python 3.11+ standard library across `d3nexus` (`ai-agent-tools`)
 
 ## Table of Contents
@@ -287,7 +287,8 @@ file). C6 after C5. Documentation, `verify.sh` registration and acceptance last.
 
 **Dependencies.** `main` currently fails
 `tests/test_token_throttling_acceptance.py::test_tto_hp_08_end_to_end_pipeline` since `d2e5773b`
-(fixture lacks an HLD `Status`). That fix lands on `main` before this epic's worktree is created.
+(fixture lacks an HLD `Status`). The fix is the first task of this epic and blocks every other
+task, because C2 edits the same test file and every task's regression rows need a green baseline.
 
 **Risks.**
 
