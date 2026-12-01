@@ -1,13 +1,13 @@
 ---
 id: "task_02_lean_tool_output"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "lifecycle_token_economy"
 dueDate: null
 created: "2026-12-02T01:00:00+07:00"
-modified: "2026-12-02T01:00:00+07:00"
-completedAt: null
+modified: "2026-12-01T18:38:56Z"
+completedAt: "2026-12-01T18:38:56Z"
 labels: ["tooling", "token-economy"]
 order: "a02"
 ---
@@ -157,11 +157,11 @@ Then the exit code is 2 and stderr contains "not allowed with argument"
 
 ## Definition of Done
 
-- [ ] With no mode flag the script prints the compact summary, identical to `--compact` and under 2500 bytes on the fixture (V2, V5)
-- [ ] `--full` prints the three previous section titles; `--full --compact` exits 2 (V2, V5)
-- [ ] The five state-writing modes exit 0 with exactly one stdout line, also with `--role`; legacy storage is still migrated by the default path (V2, V3, V5)
-- [ ] Existing resume-context and harvester suites pass (V3)
-- [ ] `ruff`, `ruff format --check`, `mypy` and the static verify sections pass (V4)
+- [x] With no mode flag the script prints the compact summary, identical to `--compact` and under 2500 bytes on the fixture (V2, V5) — V2 exit 0, 7 passed; V5 exit 0, 7 passed
+- [x] `--full` prints the three previous section titles; `--full --compact` exits 2 (V2, V5) — V2 exit 0, 7 passed; V5 exit 0, 7 passed
+- [x] The five state-writing modes exit 0 with exactly one stdout line, also with `--role`; legacy storage is still migrated by the default path (V2, V3, V5) — V2 7 passed; V3 exit 0, 42 passed (incl. test_cmm_fr_01_legacy_migration); V5 7 passed
+- [x] Existing resume-context and harvester suites pass (V3) — exit 0, unittest OK and 42 passed
+- [x] `ruff`, `ruff format --check`, `mypy` and the static verify sections pass (V4) — exit 0, PASS — safe to publish
 
 ## Dependencies & Blockers
 

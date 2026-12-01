@@ -277,6 +277,13 @@ def migrate_legacy_storage(devtool_dir: Path) -> None:
             gen_log.write_text(legacy_log.read_text(encoding="utf-8"), encoding="utf-8")
 
 
+def migrate_harvest_storage(root: Path) -> None:
+    """Migrate legacy storage in every .devtool directory the full harvest scans."""
+    for d_dir in [root / ".devtool"] + [root / r / ".devtool" for r in REPOS]:
+        if d_dir.exists():
+            migrate_legacy_storage(d_dir)
+
+
 def ensure_ledger(root: Path) -> Path:
     devtool_dir = root / ".devtool"
     devtool_dir.mkdir(parents=True, exist_ok=True)
@@ -3045,10 +3052,16 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--json", action="store_true", help="Output harvest in JSON format"
     )
-    parser.add_argument(
+    output_mode = parser.add_mutually_exclusive_group()
+    output_mode.add_argument(
         "--compact",
         action="store_true",
-        help="Emit epic-scoped compact context bounded to <= 4096 UTF-8 bytes",
+        help="Emit epic-scoped compact context bounded to <= 4096 UTF-8 bytes (default)",
+    )
+    output_mode.add_argument(
+        "--full",
+        action="store_true",
+        help="Print the complete multi-section harvest instead of the compact summary",
     )
 
     parser.add_argument(
@@ -3324,8 +3337,16 @@ def main() -> None:
         print(detect_current_profile(title_target, real_home=args.real_home))
         return
 
+    state_writing = bool(
+        args.state
+        or args.gate is not None
+        or args.checkpoint
+        or args.pending_decision is not None
+        or args.clear_decision
+    )
     if args.role:
-        print_role_banner(args.role)
+        with contextlib.redirect_stdout(sys.stderr if state_writing else sys.stdout):
+            print_role_banner(args.role)
 
     if args.emit_prompt:
         if args.emit_prompt == "brief" and not args.brief_role:
@@ -3474,6 +3495,7 @@ def main() -> None:
             repo=args.repo,
             active_wave=args.wave,
         )
+        print(f"Recorded state for epic '{active_epic}'")
         return
 
     if args.wave is not None:
@@ -3533,8 +3555,17 @@ def main() -> None:
             )
             sys.exit(1)
 
-    # Default: Harvest context
-    if args.compact:
+    # Default: compact summary; --full (or --json) runs the complete harvest
+    if args.compact or not (args.full or args.json):
+        if not args.json:
+            # Same side effects, in the same order, as the previous default harvest.
+            migrate_harvest_storage(target_root)
+            sync_window_title(
+                title_target,
+                epic_slug=active_epic,
+                stage_override=args.stage or None,
+                profile_override=args.profile or None,
+            )
         wt_for_compact: Path | None = None
         if (args.workspace_root is None and args.repo is None) or (
             resolve_primary_repo_root(current_worktree).resolve() == repo_root.resolve()
