@@ -98,3 +98,4 @@
 | 2026-11-29T15:20:21.844337+00:00 | apfs_worktree_storage_optimization | 5 | 4b5cf2a8 | Role 1.0 sign-off: Gate 5 Kanban review passed; Stage 4 option 1 (merge back to main locally) |  | developer |
 | 2026-11-30T04:55:33.669866+00:00 | tasks_dashboard_pool_quota_persona | 1 | c0b0a42a | Spec approved with 3 additions |  | developer |
 | 2026-12-01T09:14:28.569574+00:00 | gate4_throughput | 1 | 876bd508 | Spec approved |  | developer |
+| 2026-12-01T09:38:43.599236+00:00 | gate4_throughput | 2 | 6628f1c9 | 8 Kanban tasks across 5 waves, 46 BDD scenarios, check_epic_readiness 0 FAIL 0 WARN; scope extended to Android and iOS providers |  | developer |
