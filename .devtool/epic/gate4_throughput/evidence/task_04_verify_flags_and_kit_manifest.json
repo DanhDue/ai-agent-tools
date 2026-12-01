@@ -1,0 +1,240 @@
+{
+  "schema": 1,
+  "task": "task_04_verify_flags_and_kit_manifest",
+  "runs": {
+    "red": {
+      "head": "79aae76a38f51df5e684ca1d4a650e36cb0d9d3f",
+      "tree": "cb5eeee48f80d823e30a02870017818acaf6e5e2",
+      "patch_id": "f2e930fff680b13ad833bba9c4362238363532d3",
+      "started": "2026-12-01T11:37:50Z",
+      "finished": "2026-12-01T11:39:37Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_g4t_verify_flags.py::test_g4t_hp_04_static_only_runs_no_suite",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-01T11:37:50Z",
+          "finished": "2026-12-01T11:39:36Z",
+          "output_tail": [
+            "E     E           actual: 'gemini-4-hydrogen-xhigh',",
+            "E     E           expected: 'gpt-6.2-sol',",
+            "E     E           operator: 'strictEqual',",
+            "E     E           diff: 'simple'",
+            "E     E         }",
+            "E     E         ",
+            "E     E         Node.js v25.6.0",
+            "E     E         ",
+            "E     E       assert 1 == 0",
+            "E     E        +  where 1 = CompletedProcess(args=['/opt/homebrew/bin/node', '/tmp/ag_huynhminhtien0510/tmppu7bthxo.mjs'], returncode=1, stdout=''...-4-hydrogen-xhigh',\\n  expected: 'gpt-6.2-sol',\\n  operator: 'strictEqual',\\n  diff: 'simple'\\n}\\n\\nNode.js v25.6.0\\n\").returncode",
+            "E     ",
+            "E     tests/test_rsdh_tasks_dashboard_ui.py:90: AssertionError",
+            "E     =========================== short test summary info ============================",
+            "E     FAILED tests/test_tasks_dashboard_pool_persona_e2e.py::test_tasks_dashboard_pool_quota_sync_and_persona_selector_e2e",
+            "E     1 failed in 3.32s",
+            "E     ",
+            "E       Ran 137 test suites in 104.11s across 14 workers.",
+            "E     ",
+            "E     FAILED — fix the above before publishing",
+            "E     ",
+            "E   assert 1 == 0",
+            "E    +  where 1 = CompletedProcess(args=['bash', '/Users/danhdueexoictif/AllProjects/ai-agent-tools/.worktrees/gate4_throughput-slot-1/s...3.32s\\n\\n  Ran 137 test suites in 104.11s across 14 workers.\\n\\nFAILED — fix the above before publishing\\n', stderr='').returncode",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_g4t_verify_flags.py::test_g4t_hp_04_static_only_runs_no_suite",
+            "1 failed in 106.46s (0:01:46)"
+          ],
+          "output_sha256": "53a99617309b753ce0dd1f61e9125de00fadffa41569e3d15945bdaa9cf53e36"
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "79aae76a38f51df5e684ca1d4a650e36cb0d9d3f",
+      "tree": "b47d3b8c4bd77882065ef35cc472842359715234",
+      "patch_id": "4a123ac66c29c922300d65329c83b9d3bf5cbaf5",
+      "started": "2026-12-01T11:39:56Z",
+      "finished": "2026-12-01T11:43:28Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_g4t_verify_flags.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-01T11:39:56Z",
+          "finished": "2026-12-01T11:40:01Z",
+          "output_tail": [
+            "........                                                                 [100%]",
+            "8 passed in 4.83s"
+          ],
+          "output_sha256": "674b895374e2fc5effff61415103bf5884f0c3a3e7f2dc897ca2c16415bdf0a4"
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "env VERIFY_SH_ACTIVE=1 python3 -m pytest -q --tb=short --maxfail=3 tests/test_token_throttling_acceptance.py tests/test_ohk_docs_and_acceptance.py tests/test_polyglot_gate4.py tests/test_gfhs_semaphore_and_estimator.py tests/test_gfhs_end_to_end_acceptance.py tests/test_runtime_sync_and_dashboard_hardening.py tests/test_lifecycle_runner.py tests/test_plq_end_to_end_acceptance.py tests/test_slqr_end_to_end_acceptance.py tests/test_urc_end_to_end_acceptance.py",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-01T11:40:01Z",
+          "finished": "2026-12-01T11:41:24Z",
+          "output_tail": [
+            "........................................................................ [ 80%]",
+            ".................                                                        [100%]",
+            "89 passed in 82.90s (0:01:22)"
+          ],
+          "output_sha256": "8110081bb525cc820a3016e7696874904c4766e5f835896cfccadf7454624737"
+        },
+        {
+          "id": "V4",
+          "phase": "REGRESSION",
+          "command": "bash scripts/verify.sh --suites-only --full --quiet",
+          "expect": "exit 0; contains \"PASS — safe to publish\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-01T11:41:24Z",
+          "finished": "2026-12-01T11:43:22Z",
+          "output_tail": [
+            "  ok   == 11–16. Passed 157 test suites in 117.82s across 14 workers ==",
+            "PASS — safe to publish"
+          ],
+          "output_sha256": "2dd0a7a5b39303829aea5e0116bc90d496bd3fbcb7c6590038eb745097726d26"
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-B",
+          "command": "ruff check skills/web-quality-check tests skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py && ruff format --check tests/test_polyglot_gate4.py tests/test_g4t_verify_flags.py && mypy skills/web-quality-check/resources/scripts/validate_web_quality.py skills/web-quality-check/resources/scripts/run_playwright_harness.py skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/web-quality-check/resources/scripts/check_vanilla_js.py skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py tests/test_polyglot_gate4.py tests/test_g4t_verify_flags.py --ignore-missing-imports --follow-imports=silent && bash -n scripts/verify.sh && python3 -m json.tool .agents/quality/python-quality.json",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-01T11:43:22Z",
+          "finished": "2026-12-01T11:43:22Z",
+          "output_tail": [
+            "            \"test\"",
+            "        ],",
+            "        \"epic\": [",
+            "            \"format\",",
+            "            \"lint\",",
+            "            \"type_check\",",
+            "            \"test\",",
+            "            \"architecture\"",
+            "        ],",
+            "        \"release\": [",
+            "            \"format\",",
+            "            \"lint\",",
+            "            \"type_check\",",
+            "            \"test\",",
+            "            \"architecture\"",
+            "        ],",
+            "        \"scheduled\": [",
+            "            \"format\",",
+            "            \"lint\",",
+            "            \"type_check\",",
+            "            \"test\",",
+            "            \"architecture\"",
+            "        ]",
+            "    }",
+            "}"
+          ],
+          "output_sha256": "6871d91c897dac16b4f8315797bd0a05aca6083e32e5df94bcee69b2ab32be12"
+        },
+        {
+          "id": "V6",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_g4t_verify_flags.py --junitxml=build/test-results/g4t_task_04.xml",
+          "expect": "exit 0; results build/test-results/g4t_task_04.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-01T11:43:22Z",
+          "finished": "2026-12-01T11:43:27Z",
+          "output_tail": [
+            "........                                                                 [100%]",
+            "8 passed in 5.20s"
+          ],
+          "output_sha256": "439814a3c30f0f3a2d64baa3acf4bae2aa646d1b98e16eac831271efb25ab5b6",
+          "results": {
+            "path": "build/test-results/g4t_task_04.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 8,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_g4t_hp_04_static_only_runs_no_suite",
+                  "classname": "tests.test_g4t_verify_flags",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_g4t_hp_04_static_only_runs_no_suite",
+                  "classname": "tests.test_g4t_verify_flags.TestVerifyFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_g4t_hp_05_suites_only_runs_no_static_section",
+                  "classname": "tests.test_g4t_verify_flags.TestVerifyFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_g4t_ec_04_scope_flags_are_mutually_exclusive",
+                  "classname": "tests.test_g4t_verify_flags.TestVerifyFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_g4t_ec_05_every_test_file_is_registered_exactly_once",
+                  "classname": "tests.test_g4t_verify_flags.TestVerifyFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_g4t_st_03_manifest_keeps_profiles_and_heavy_capabilities",
+                  "classname": "tests.test_g4t_verify_flags.TestVerifyFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_g4t_st_03_manifest_commands_use_the_scope_flags",
+                  "classname": "tests.test_g4t_verify_flags.TestVerifyFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_g4t_fr_02_failing_suite_fails_and_records_no_cache",
+                  "classname": "tests.test_g4t_verify_flags.TestVerifyFlags_Integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            ".agents/quality/python-quality.json",
+            "scripts/verify.sh",
+            "tests/test_g4t_verify_flags.py",
+            "tests/test_polyglot_gate4.py"
+          ],
+          "violations": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

@@ -1,13 +1,13 @@
 ---
 id: "task_04_verify_flags_and_kit_manifest"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "gate4_throughput"
 dueDate: null
 created: "2026-12-01T17:30:00+07:00"
-modified: "2026-12-01T17:30:00+07:00"
-completedAt: null
+modified: "2026-12-01T11:45:51Z"
+completedAt: "2026-12-01T11:45:51Z"
 labels: ["architecture", "quality-gate", "tooling"]
 order: "a04"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 04: verify.sh Scope Flags and Kit Manifest Without Duplicate Suites
 
-Epic: [gate4_throughput](../epic/gate4_throughput/gate4_throughput.md)
+Epic: [gate4_throughput](../../epic/gate4_throughput/gate4_throughput.md)
 
 ## Requirement Analysis
 
@@ -196,19 +196,19 @@ And "<git dir>/.verify_tests_tree_cache" does not exist
 
 ## Definition of Done
 
-- [ ] `--static-only` runs sections 1-10 and no suite; `--suites-only` runs the scheduler and no static section; both together exit 2 (V2, V6)
-- [ ] A failing suite fails `--suites-only` and leaves no passing cache file (V2, V6)
-- [ ] Every tracked `tests/test_*.py` file is registered exactly once, including the 16 previously unregistered files and the seven epic suites (V2, V6)
-- [ ] The manifest's `test` and `architecture` commands use the two flags with `--quiet`; profiles and `heavy_capabilities` are unchanged; the pinned quiet-flags test checks `--quiet` for the kit manifest (V2, V3, V6)
-- [ ] Suites that read `verify.sh` or the manifest pass (V3)
-- [ ] The full suite scheduler passes through the new flag (V4)
-- [ ] `ruff`, `ruff format --check`, `mypy`, `bash -n` and JSON parsing pass for the Allowed files (V5)
+- [x] `--static-only` runs sections 1-10 and no suite; `--suites-only` runs the scheduler and no static section; both together exit 2 (V2, V6) — exit 0, 8 passed
+- [x] A failing suite fails `--suites-only` and leaves no passing cache file (V2, V6) — exit 0, 8 passed
+- [x] Every tracked `tests/test_*.py` file is registered exactly once, including the 16 previously unregistered files and the seven epic suites (V2, V6) — exit 0, 8 passed
+- [x] The manifest's `test` and `architecture` commands use the two flags with `--quiet`; profiles and `heavy_capabilities` are unchanged; the pinned quiet-flags test checks `--quiet` for the kit manifest (V2, V3, V6) — exit 0, 8 passed (V2); exit 0, 89 passed (V3)
+- [x] Suites that read `verify.sh` or the manifest pass (V3) — exit 0, 89 passed
+- [x] The full suite scheduler passes through the new flag (V4) — exit 0, 157 suites passed, PASS — safe to publish
+- [x] `ruff`, `ruff format --check`, `mypy`, `bash -n` and JSON parsing pass for the Allowed files (V5) — exit 0
 
 ## Dependencies & Blockers
 
-- Blocked by [Task 01](../epic/gate4_throughput/task_01_restore_green_baseline.md).
+- Blocked by [Task 01](../../epic/gate4_throughput/task_01_restore_green_baseline.md).
 
 ## References & Rollback
 
-- Reference HLD: [gate4_throughput.md](../epic/gate4_throughput/gate4_throughput.md)
+- Reference HLD: [gate4_throughput.md](../../epic/gate4_throughput/gate4_throughput.md)
 - Rollback: revert `scripts/verify.sh`, `.agents/quality/python-quality.json` and the manifest assertion in `tests/test_polyglot_gate4.py`, delete `tests/test_g4t_verify_flags.py`.

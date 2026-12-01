@@ -395,14 +395,13 @@ def test_tto_ec_02_tail_lines_25_and_python_quiet_flags():
             encoding="utf-8"
         )
     )
-    for cmd_tokens in (
-        py_manifest["capabilities"]["test"],
-        __import__("scaffold_quality_manifest").PLATFORM_CONFIGS["python"]["manifest"][
-            "capabilities"
-        ]["test"],
-    ):
-        for flag in ("-q", "--tb=short", "--maxfail=3"):
-            assert flag in cmd_tokens
+    for token in ("scripts/verify.sh", "--suites-only", "--quiet"):
+        assert token in py_manifest["capabilities"]["test"]
+    scaffold_tokens = __import__("scaffold_quality_manifest").PLATFORM_CONFIGS[
+        "python"
+    ]["manifest"]["capabilities"]["test"]
+    for flag in ("-q", "--tb=short", "--maxfail=3"):
+        assert flag in scaffold_tokens
 
 
 def test_tto_fr_02_compact_gate4_failure_tail_25_and_verify_quiet():

@@ -5,17 +5,27 @@
 #   bash scripts/verify.sh          # Fast parallel check + smart 2-tier content-hash cache
 #   bash scripts/verify.sh --full   # Force full re-run of all Python unit & pytest suites
 #   bash scripts/verify.sh --quiet  # Emit 1-line summaries on pass and <=25 trailing lines on fail
+#   bash scripts/verify.sh --static-only   # Run only the static sections 1-10, no test suite
+#   bash scripts/verify.sh --suites-only   # Run only the parallel suite scheduler, no static section
 set -uo pipefail
 export VERIFY_SH_ACTIVE=1
 
 FORCE_FULL=0
 QUIET_MODE=0
+STATIC_ONLY=0
+SUITES_ONLY=0
 for arg in "$@"; do
   case "$arg" in
     --full) FORCE_FULL=1 ;;
     --quiet) QUIET_MODE=1 ;;
+    --static-only) STATIC_ONLY=1 ;;
+    --suites-only) SUITES_ONLY=1 ;;
   esac
 done
+if [ "$STATIC_ONLY" -eq 1 ] && [ "$SUITES_ONLY" -eq 1 ]; then
+  echo "verify.sh: --static-only and --suites-only are mutually exclusive" >&2
+  exit 2
+fi
 
 KIT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$KIT_DIR"
@@ -277,6 +287,7 @@ else
 fi
 }
 
+if [ "$SUITES_ONLY" -eq 0 ]; then
 run_sec "== 1. JSON manifests parse & 1b. Runtime versions and Codex marketplace agree ==" sec_1
 run_sec "== 2. Skill frontmatter is exactly name + description ==" sec_2
 run_sec "== 3. Relative links resolve ==" sec_3
@@ -289,10 +300,12 @@ run_sec "== 8. Every supporting skill file is referenced by something ==" sec_8
 run_sec "== 9. The dev-* rename is complete ==" sec_9
 echo
 run_sec "== 10. Orchestrators route to a variant, never the router ==" sec_10
+fi
 
 # ==============================================================================
 # Sections 11–16: Parallel Python Test Execution + Two-Tier Content-Hash Cache
 # ==============================================================================
+if [ "$STATIC_ONLY" -eq 0 ]; then
 echo
 GIT_DIR_PATH="$(git rev-parse --git-dir 2>/dev/null || echo ".git")"
 CACHE_FILE="$GIT_DIR_PATH/.verify_tests_tree_cache"
@@ -534,6 +547,33 @@ SUITES = [
     ("32", "pytest", "tests/test_tdp_pool_crud_api.py", 5, False),
     ("32", "pytest", "tests/test_tdp_model_discovery_and_bindings.py", 10, False),
     ("32", "pytest", "tests/test_tasks_dashboard_pool_persona_e2e.py", 25, False),
+
+    # 33. Previously unregistered tests/ suites
+    ("33", "pytest", "tests/test_assistant_orchestrator_handoff.py", 3, False),
+    ("33", "pytest", "tests/test_check_tasks_cli.py", 3, False),
+    ("33", "pytest", "tests/test_check_tasks_e2e.py", 3, False),
+    ("33", "pytest", "tests/test_check_tasks_fsm.py", 3, False),
+    ("33", "pytest", "tests/test_check_tasks_server.py", 3, False),
+    ("33", "pytest", "tests/test_claude_quota.py", 3, False),
+    ("33", "pytest", "tests/test_execution_infra_acceptance.py", 3, False),
+    ("33", "pytest", "tests/test_gate_approval_ledger.py", 3, False),
+    ("33", "pytest", "tests/test_multi_epic_governance_acceptance.py", 10, False),
+    ("33", "pytest", "tests/test_playwright_watchdog.py", 3, False),
+    ("33", "pytest", "tests/test_smoke_checklist_generator.py", 3, False),
+    ("33", "pytest", "tests/test_task_contract_ergonomics_e2e.py", 3, False),
+    ("33", "pytest", "tests/test_tasks_ui_enhancements.py", 10, False),
+    ("33", "pytest", "tests/test_vanilla_js_checker.py", 3, False),
+    ("33", "pytest", "tests/test_web_quality_integration.py", 3, False),
+    ("33", "pytest", "tests/test_workflow_anti_rationalization.py", 3, False),
+
+    # 34. Gate 4 Throughput suites
+    ("34", "pytest", "tests/test_g4t_fix_loop_granularity.py", 15, False),
+    ("34", "pytest", "tests/test_g4t_telemetry_guard.py", 15, False),
+    ("34", "pytest", "tests/test_g4t_verify_flags.py", 15, False),
+    ("34", "pytest", "tests/test_g4t_fail_fast_and_web_steps.py", 15, False),
+    ("34", "pytest", "tests/test_g4t_capability_cache.py", 15, False),
+    ("34", "pytest", "tests/test_g4t_pre_review_gate.py", 15, False),
+    ("34", "pytest", "tests/test_g4t_end_to_end_acceptance.py", 15, False),
 ]
 
 active_suites = [
@@ -597,6 +637,7 @@ PY
   if [ "$FAILED" -eq 0 ] && [ -n "$GIT_DIR_PATH" ]; then
     printf '%s:%s\n' "$FULL_HASH" "$CODE_HASH" > "$CACHE_FILE"
   fi
+fi
 fi
 
 if [ "$QUIET_MODE" -eq 0 ]; then
