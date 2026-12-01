@@ -151,3 +151,15 @@ Enforce heading hierarchy, valid code block tags, resolving links, no trailing w
 
 ### Epic Dependencies
 Declare `- **Depends on epic**: <epic_slug_or_dir>[, ...]` in HLD Meta Data when an epic depends on others.
+
+---
+
+## 9. Token Economy Tools
+
+Read when you need to measure what an epic cost in tokens, read more context than the default summary gives, or change what a headless Claude worker loads at start.
+
+- **`d3nexus token-report --epic <slug>`**: use it at Gate 5, or whenever an epic's cost is in question. It reads the Claude Code transcripts, writes `.devtool/epic/<slug>/token_report.json` (counts by role and persona, never transcript text) and ends its output with a `Token report:` line. The window defaults to the epic's first to last `GATE_LEDGER.md` record; pass `--since` and `--until` for explicit bounds and `--session <id>` for a session the working-directory rules do not attribute.
+- **`python3 scripts/resume_context.py --full`**: the default output is the compact summary (at most 4096 bytes); use `--full` when the summary lacks what you need, such as the cross-repo git status or open RFCs. `--full` and `--compact` together exit 2. The state-writing modes (`--state`, `--gate`, `--checkpoint`, `--pending-decision`, `--clear-decision`) print one line.
+- **`headless_flags`**: the `headless_flags` key of `scripts/personas.default.json` holds the flags appended to every headless Claude command after the permission flags; the shipped value is `--strict-mcp-config --tools Bash,Read,Edit,Write,Glob,Grep,Skill`. Dispatch also sets `D3NEXUS_HEADLESS=1`, which silences the session-start hook. To clear it, set `"headless_flags": {"claude": []}` in `.agents/config/personas.json` (project) or `~/.d3nexus/personas.json` (user); an empty list restores the previous command.
+- **`python3 scripts/measure_headless_baseline.py --out <file>`**: use it before changing `headless_flags` and after a Claude Code upgrade. It runs each candidate flag set once, records the first-call context of each, and names the eligible candidate with the lowest context. It starts real model calls, so run it on the reference host, not in a worker.
+- Never poll a background job with repeated short waits: wait with one blocking command, or for its completion notice, and read the result once.

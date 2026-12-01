@@ -21,6 +21,18 @@
 
 ---
 
+## Lifecycle token economy
+
+Epic `lifecycle_token_economy`: measure what an epic costs in tokens and cut the fixed overhead of every session. Usage is in section 9 of `skills/dev-lifecycle/references/governance-checklists.md`.
+
+- **Token report**: `d3nexus token-report --epic <slug>` (`scripts/token_report.py`) writes `.devtool/epic/<slug>/token_report.json` with calls, cached and uncached input, mean and peak context by role and persona. Every pool dispatch that names an epic appends a line to `.devtool/logs/dispatch_<slug>.jsonl`.
+- **Compact `resume_context.py`**: the default output is the compact summary, at most 4096 bytes; `--full` prints the previous complete harvest. The state-writing modes (`--state`, `--gate`, `--checkpoint`, `--pending-decision`, `--clear-decision`) print one line.
+- **`headless_flags`**: the new `personas.default.json` key appends `--strict-mcp-config --tools Bash,Read,Edit,Write,Glob,Grep,Skill` to headless Claude commands, and dispatch sets `D3NEXUS_HEADLESS=1` so the session-start hook stays silent. Measured first-call context (Claude Code 2.1.311, `claude-sonnet-5-5`, 2026-12-01): 48,166 tokens before, 28,722 with the shipped flags. An empty list restores the previous command; `scripts/measure_headless_baseline.py --out <file>` re-measures on your host.
+- **Slimmed skills**: `skills/task-observer/SKILL.md` (31,799 to 5,295 bytes) and `skills/subagent-driven-development/SKILL.md` (38,538 to 19,663 bytes) keep a stub and a link per section; the moved text lives in each skill's `references/`.
+- **Not in this release**: the runner-first AUTO MODE. `lifecycle_runner.py` is unchanged and moves to a follow-up epic; `rules/CRITICAL_RULES.md` and the two lifecycle skills are not edited.
+
+---
+
 ## Key Highlights
 
 ### 1. APFS Worktree Storage & Cross-Stack Build Cache Optimization (`scripts/_worktree_storage.py`, `scripts/worktree_gc.py`, `bin/d3nexus`)

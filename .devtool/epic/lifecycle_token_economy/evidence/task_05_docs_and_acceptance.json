@@ -1,0 +1,556 @@
+{
+  "schema": 1,
+  "task": "task_05_docs_and_acceptance",
+  "runs": {
+    "red": {
+      "head": "d272ea859c311eba6283de38b07b92123a8acc3a",
+      "tree": "d474a2a8ecc90b895b4e1785585dc9c664bb1b86",
+      "patch_id": "7fbae2895d8dc4eddd40e2cba8218408cfa733d7",
+      "started": "2026-12-01T19:00:03Z",
+      "finished": "2026-12-01T19:00:04Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_lte_docs_and_rules.py::TestLteDocsAndRules_Integration::test_lte_hp_13_checklist_documents_the_token_tools",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-01T19:00:03Z",
+          "finished": "2026-12-01T19:00:04Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_ TestLteDocsAndRules_Integration.test_lte_hp_13_checklist_documents_the_token_tools _",
+            "tests/test_lte_docs_and_rules.py:77: in test_lte_hp_13_checklist_documents_the_token_tools",
+            "    level, section = _token_economy_section(text)",
+            "                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+            "tests/test_lte_docs_and_rules.py:54: in _token_economy_section",
+            "    assert len(matching) == 1, f\"expected one heading containing {SECTION_TITLE!r}, found {len(matching)}\"",
+            "E   AssertionError: expected one heading containing 'Token Economy Tools', found 0",
+            "E   assert 0 == 1",
+            "E    +  where 0 = len([])",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_lte_docs_and_rules.py::TestLteDocsAndRules_Integration::test_lte_hp_13_checklist_documents_the_token_tools",
+            "1 failed in 0.02s"
+          ],
+          "output_sha256": "972a31c78495edb47677620f917f71858b2ea0afd05ee0d664c541145dca2b8e"
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "d272ea859c311eba6283de38b07b92123a8acc3a",
+      "tree": "86f82a789b04b78605e5e5d0b446aa9fdaa92ccc",
+      "patch_id": "b7fd7f833950af2d44595b9a37a05a3be7a5da4b",
+      "started": "2026-12-01T19:02:09Z",
+      "finished": "2026-12-01T19:02:59Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_lte_docs_and_rules.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-01T19:02:09Z",
+          "finished": "2026-12-01T19:02:09Z",
+          "output_tail": [
+            "...                                                                      [100%]",
+            "3 passed in 0.02s"
+          ],
+          "output_sha256": "bf22e88f0e3a0e89eddb09d252b1661a48c9dfc4bd5aa177b5efca41f2700a18"
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_g4t_pre_review_gate.py tests/test_gfhs_end_to_end_acceptance.py tests/test_g4t_verify_flags.py",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-01T19:02:09Z",
+          "finished": "2026-12-01T19:02:35Z",
+          "output_tail": [
+            ".................................                                        [100%]",
+            "33 passed in 25.61s"
+          ],
+          "output_sha256": "7db0fd38196375425c76a32df51ec863aad3eefc654ae6785b6b152780b53cb7"
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check skills/web-quality-check tests skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py && ruff format --check tests/test_lte_docs_and_rules.py && mypy skills/web-quality-check/resources/scripts/validate_web_quality.py skills/web-quality-check/resources/scripts/run_playwright_harness.py skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/web-quality-check/resources/scripts/check_vanilla_js.py skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py tests/test_lte_docs_and_rules.py --ignore-missing-imports --follow-imports=silent && bash scripts/verify.sh --static-only --quiet",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-01T19:02:35Z",
+          "finished": "2026-12-01T19:02:38Z",
+          "output_tail": [
+            "All checks passed!",
+            "1 file already formatted",
+            "Success: no issues found in 8 source files",
+            "  ok   == 1. JSON manifests parse & 1b. Runtime versions and Codex marketplace agree ==",
+            "  ok   == 2. Skill frontmatter is exactly name + description ==",
+            "  ok   == 3. Relative links resolve ==",
+            "  ok   == 4. ToC anchors match headings ==",
+            "  ok   == 5. No stale cross-namespace references ==",
+            "  ok   == 5b. Rule files start with frontmatter ==",
+            "  ok   == 6. Session-start hook emits valid JSON for both runtimes ==",
+            "  ok   == 7. Methodology skills stay faithful to their sources ==",
+            "  ok   == 8. Every supporting skill file is referenced by something ==",
+            "  ok   == 9. The dev-* rename is complete ==",
+            "  ok   == 10. Orchestrators route to a variant, never the router ==",
+            "PASS — safe to publish"
+          ],
+          "output_sha256": "9374a6e74dff8339868dccb5b08fb5afdb8480d31c1757b25a86c424d209dd94"
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/lifecycle-token-economy.xml tests/test_lte_token_report.py tests/test_lte_lean_output.py tests/test_lte_skill_mass.py tests/test_lte_headless_flags.py tests/test_lte_docs_and_rules.py",
+          "expect": "exit 0; results build/test-results/lifecycle-token-economy.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-01T19:02:38Z",
+          "finished": "2026-12-01T19:02:58Z",
+          "output_tail": [
+            "........................................................................ [ 91%]",
+            ".......                                                                  [100%]",
+            "79 passed in 19.36s"
+          ],
+          "output_sha256": "020ff777167073057cf2a1c2647cc263140824aec6abcf982725294fc10db90a",
+          "results": {
+            "path": "build/test-results/lifecycle-token-economy.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 79,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_lte_hp_01_report_totals_by_role",
+                  "classname": "tests.test_lte_token_report.TestLteTokenReport_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_hp_01_d3nexus_token_report_subcommand_runs_the_script",
+                  "classname": "tests.test_lte_token_report.TestLteTokenReport_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_hp_02_dispatches_are_recorded_and_name_the_persona",
+                  "classname": "tests.test_lte_token_report.TestLteTokenReport_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_hp_02_persona_comes_from_the_record_covering_the_first_timestamp[inside-a-dispatch-interval]",
+                  "classname": "tests.test_lte_token_report.TestLteTokenReport_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_hp_02_persona_comes_from_the_record_covering_the_first_timestamp[outside-every-interval]",
+                  "classname": "tests.test_lte_token_report.TestLteTokenReport_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_ec_01_repeated_message_id_is_counted_once",
+                  "classname": "tests.test_lte_token_report.TestLteTokenReport_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_ec_02_sessions_outside_the_window_are_excluded",
+                  "classname": "tests.test_lte_token_report.TestLteTokenReport_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_ec_03_epic_name_prefix_is_not_mixed_with_another_epic",
+                  "classname": "tests.test_lte_token_report.TestLteTokenReport_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_ec_13_calls_are_counted_by_their_own_timestamp[ledger-window]",
+                  "classname": "tests.test_lte_token_report.TestLteTokenReport_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_ec_13_calls_are_counted_by_their_own_timestamp[since-override]",
+                  "classname": "tests.test_lte_token_report.TestLteTokenReport_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_ec_12_explicit_session_survives_a_stale_gate_ledger",
+                  "classname": "tests.test_lte_token_report.TestLteTokenReport_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_ec_12_explicit_session_is_filtered_only_by_explicit_bounds",
+                  "classname": "tests.test_lte_token_report.TestLteTokenReport_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_ar_01_report_holds_counts_and_no_transcript_text",
+                  "classname": "tests.test_lte_token_report.TestLteTokenReport_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_ar_02_recording_never_writes_into_the_kit_or_fails_the_dispatch",
+                  "classname": "tests.test_lte_token_report.TestLteTokenReport_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_ar_02_string_owner_and_unserialisable_record_write_nothing_or_stringify",
+                  "classname": "tests.test_lte_token_report.TestLteTokenReport_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_fr_01_missing_store_yields_a_report",
+                  "classname": "tests.test_lte_token_report.TestLteTokenReport_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_fr_01_damaged_lines_and_unreadable_files_are_skipped",
+                  "classname": "tests.test_lte_token_report.TestLteTokenReport_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_fr_02_session_id_that_is_a_path_is_rejected",
+                  "classname": "tests.test_lte_token_report.TestLteTokenReport_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_fr_02_malformed_bound_is_a_usage_error[--since]",
+                  "classname": "tests.test_lte_token_report.TestLteTokenReport_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_fr_02_malformed_bound_is_a_usage_error[--until]",
+                  "classname": "tests.test_lte_token_report.TestLteTokenReport_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_hp_01_default_projects_dir_follows_the_claude_config_dir",
+                  "classname": "tests.test_lte_token_report.TestLteTokenReport_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_hp_01_report_goes_to_the_requested_out_path",
+                  "classname": "tests.test_lte_token_report.TestLteTokenReport_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_ec_13_ledger_window_ignores_other_epics_and_damaged_rows",
+                  "classname": "tests.test_lte_token_report.TestLteTokenReport_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_ec_13_window_is_open_without_ledger_records",
+                  "classname": "tests.test_lte_token_report.TestLteTokenReport_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_ec_01_session_without_calls_in_the_window_is_not_counted",
+                  "classname": "tests.test_lte_token_report.TestLteTokenReport_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_ec_03_session_without_cwd_is_only_attributed_when_explicit",
+                  "classname": "tests.test_lte_token_report.TestLteTokenReport_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_ec_03_session_naming_two_epics_counts_for_both",
+                  "classname": "tests.test_lte_token_report.TestLteTokenReport_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_hp_01_peak_and_mean_are_integers",
+                  "classname": "tests.test_lte_token_report.TestLteTokenReport_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_hp_03_default_output_is_compact",
+                  "classname": "tests.test_lte_lean_output.TestLteLeanOutput_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_hp_03_default_path_migrates_legacy_storage",
+                  "classname": "tests.test_lte_lean_output.TestLteLeanOutput_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_hp_03_default_path_syncs_window_title",
+                  "classname": "tests.test_lte_lean_output.TestLteLeanOutput_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_hp_03_default_path_runs_side_effects_before_rendering",
+                  "classname": "tests.test_lte_lean_output.TestLteLeanOutput_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_hp_04_state_writing_modes_print_one_line",
+                  "classname": "tests.test_lte_lean_output.TestLteLeanOutput_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_hp_04_role_banner_moves_to_stderr_for_state_writing_modes",
+                  "classname": "tests.test_lte_lean_output.TestLteLeanOutput_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_ec_04_full_and_compact_are_mutually_exclusive",
+                  "classname": "tests.test_lte_lean_output.TestLteLeanOutput_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_hp_05_slimmed_skills_stay_under_their_caps",
+                  "classname": "tests.test_lte_skill_mass.TestLteSkillMass_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_st_05_moved_sections_exist_once_and_are_linked",
+                  "classname": "tests.test_lte_skill_mass.TestLteSkillMass_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_ar_07_links_and_anchors_resolve_after_the_skill_text_moves",
+                  "classname": "tests.test_lte_skill_mass.TestLteSkillMass_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_hp_06_configured_flags_are_appended_for_claude",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_hp_06_flags_are_copied_not_aliased",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_ec_05_empty_flag_list_reproduces_the_previous_claude_command",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_ec_06_flags_are_never_added_to_another_cli[agy]",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_ec_06_flags_are_never_added_to_another_cli[codex]",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_ec_06_flags_are_never_added_to_another_cli[kiro]",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_hp_06_shipped_default_is_the_mcp_off_tools_candidate",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_hp_06_layers_replace_the_whole_list_for_one_cli",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_hp_06_malformed_headless_flags_are_rejected[list]",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_hp_06_malformed_headless_flags_are_rejected[string]",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_hp_06_malformed_headless_flags_are_rejected[string-value]",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_hp_06_malformed_headless_flags_are_rejected[null-value]",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_hp_06_malformed_headless_flags_are_rejected[non-string-item]",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_hp_06_direct_dispatch_runs_the_resolved_argv",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_hp_06_direct_dispatch_falls_back_to_cwd_outside_git",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_hp_06_empty_configured_list_runs_the_previous_command",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_ec_06_direct_dispatch_of_another_cli_keeps_its_argv",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_hp_06_both_run_on_pool_sites_forward_real_home",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_ec_06_agy_direct_dispatch_runs_without_claude_flags",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_hp_06_dev_config_resolve_prints_the_flags",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_hp_06_dev_config_resolve_leaves_other_clis_untouched",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_hp_06_brief_prints_the_flags_it_will_run",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_hp_07_session_start_hook_is_silent_for_a_headless_dispatch",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_ar_03_session_start_hook_is_unchanged_for_interactive_sessions",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_ec_11_measurement_selects_the_cheapest_eligible_flag_set",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_ec_11_ties_go_to_the_later_candidate",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_ec_11_model_and_cwd_options_reach_the_cli",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_fr_07_a_rejected_flag_set_is_recorded_and_never_selected",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_fr_07_no_measurable_candidate_exits_1_with_null_selection",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_fr_07_unusable_output_makes_the_candidate_ineligible[not-json]",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_fr_07_unusable_output_makes_the_candidate_ineligible[not-an-object]",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_fr_07_unusable_output_makes_the_candidate_ineligible[is-error]",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_fr_07_unusable_output_makes_the_candidate_ineligible[no-usage]",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_fr_07_unusable_output_makes_the_candidate_ineligible[string-counter]",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_fr_07_unusable_output_makes_the_candidate_ineligible[bool-counter]",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_fr_07_missing_cli_is_recorded_for_every_candidate",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_fr_07_a_candidate_that_times_out_is_ineligible",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_ec_11_out_is_required",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_hp_13_checklist_documents_the_token_tools",
+                  "classname": "tests.test_lte_docs_and_rules.TestLteDocsAndRules_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_st_07_release_notes_and_checklist_forbid_polling",
+                  "classname": "tests.test_lte_docs_and_rules.TestLteDocsAndRules_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_ar_06_size_caps_hold_after_the_documentation_change",
+                  "classname": "tests.test_lte_docs_and_rules.TestLteDocsAndRules_Integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "RELEASE_NOTES.md",
+            "skills/dev-lifecycle/references/governance-checklists.md",
+            "tests/test_lte_docs_and_rules.py"
+          ],
+          "violations": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}
