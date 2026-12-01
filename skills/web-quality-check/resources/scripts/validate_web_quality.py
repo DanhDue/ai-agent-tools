@@ -420,6 +420,7 @@ def run_capabilities(
         uses_base_ref = any("{base_ref}" in arg for arg in cmd)
         head_before_run = ""
         closure_clean_before_run = False
+        key_before_run: str | None = None
         if (
             cache_mod is not None
             and isinstance(cache_entry, dict)
@@ -464,6 +465,14 @@ def run_capabilities(
                 encoding="utf-8",
             )
         else:
+            if cache_outcome is not None and closure_clean_before_run:
+                key_before_run = cache_mod.compute_key(
+                    root_path,
+                    cache_entry,
+                    substituted_cmd,
+                    base_ref,
+                    uses_base_ref=uses_base_ref,
+                )
             resolved_lock_dir = resolve_lock_dir()
             if heavy:
                 if host_slot_count is not None:
@@ -645,7 +654,7 @@ def run_capabilities(
         if cache_outcome is not None and not cache_outcome["hit"]:
             if (
                 check_status == "PASS"
-                and closure_clean_before_run
+                and key_before_run is not None
                 and _get_git_head(root_path) == head_before_run
             ):
                 cache_mod.store(
@@ -657,6 +666,7 @@ def run_capabilities(
                     base_ref,
                     check_duration,
                     uses_base_ref=uses_base_ref,
+                    expected_key=key_before_run,
                 )
             if cache_outcome["reason"] == "dirty_closure":
                 summary += " cache_skipped: dirty_closure"

@@ -325,14 +325,21 @@ def store(
     duration: float,
     *,
     uses_base_ref: bool,
+    expected_key: str | None = None,
 ) -> dict[str, Any]:
-    """Store a passing run with its artifacts, or return {"stored": False, "reason": ...}."""
+    """Store a passing run with its artifacts, or return {"stored": False, "reason": ...}.
+
+    expected_key is the key compute_key returned before the run started; when given, a run whose
+    key inputs changed while it executed is refused with reason key_changed.
+    """
     prepared = _prepare(
         repo_root, provider_id, capability, entry, command, base_ref, uses_base_ref
     )
     if isinstance(prepared, str):
         return {"stored": False, "reason": prepared}
     root, key = prepared
+    if expected_key is not None and key != expected_key:
+        return {"stored": False, "reason": "key_changed"}
     artifacts = _paths(entry, "artifacts")
     head_sha = _git(repo_root, "rev-parse", "HEAD")
     if head_sha is None:

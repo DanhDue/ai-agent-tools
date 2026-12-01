@@ -190,7 +190,11 @@ def _cache_repo(root: Path, manifest: Mapping[str, Any] | None = None) -> Path:
     return repo
 
 
-def _web_cache_repo(root: Path, coverage_command: Sequence[str] | None = None) -> Path:
+def _web_cache_repo(
+    root: Path,
+    coverage_command: Sequence[str] | None = None,
+    cache_entry: Mapping[str, Any] = CACHE_ENTRY,
+) -> Path:
     repo = _plain_repo(root)
     names = ["type_check", "lint", "test_unit"]
     capabilities: dict[str, Any] = {name: _command(name) for name in names}
@@ -209,7 +213,7 @@ def _web_cache_repo(root: Path, coverage_command: Sequence[str] | None = None) -
             "schema_version": 1,
             "capabilities": capabilities,
             "profiles": {"pr": [*names, "coverage"], "scheduled": ["coverage"]},
-            "capability_cache": {"coverage": dict(CACHE_ENTRY)},
+            "capability_cache": {"coverage": dict(cache_entry)},
         },
     )
     _commit_all(repo, "Add web quality manifest")
@@ -220,12 +224,17 @@ PROFILE_BY_FLAVOR = {"python": "epic", "web": "pr"}
 PROVIDER_BY_FLAVOR = {"python": PROVIDER_ID, "web": "web-quality"}
 
 
-def _hooked_coverage_repo(root: Path, flavor: str, hook: Sequence[str]) -> Path:
+def _hooked_coverage_repo(
+    root: Path,
+    flavor: str,
+    hook: Sequence[str],
+    cache_entry: Mapping[str, Any] = CACHE_ENTRY,
+) -> Path:
     """Create a python or web cache fixture whose coverage command also runs the hook lines."""
     command = _command("coverage", artifact="build/cov.xml", after=hook)
     if flavor == "web":
-        return _web_cache_repo(root, command)
-    manifest = _python_manifest()
+        return _web_cache_repo(root, command, cache_entry)
+    manifest = _python_manifest(cache=cache_entry)
     manifest["capabilities"]["coverage"]["command"] = command
     return _cache_repo(root, manifest)
 
@@ -334,7 +343,9 @@ def _store(
     *,
     command: Sequence[str] = ("tool",),
     duration: float = 1.0,
+    expected_key: str | None = None,
 ) -> dict[str, Any]:
+    extra = {} if expected_key is None else {"expected_key": expected_key}
     result: dict[str, Any] = _engine().store(
         repo,
         "prov",
@@ -344,6 +355,7 @@ def _store(
         "main",
         duration,
         uses_base_ref=False,
+        **extra,
     )
     return result
 
@@ -1210,6 +1222,62 @@ class TestCapabilityCache_Integration:
         assert shrunk["hit"] is True
         assert (repo / "build" / "cov.xml").read_text() == "fresher"
         assert not (repo / "build" / "extra.txt").exists()
+
+    def test_g4t_ar_04_engine_refuses_a_key_that_changed_since_the_run_started(
+        self, tmp_path: Path
+    ) -> None:
+        """[G4T-AR-04] A passing run is stored only under the key captured before it started."""
+        repo = _artifact_repo(tmp_path / "repo")
+        probe = [sys.executable, "-c", "print(open('toolchain.txt').read())"]
+        entry = {**CACHE_ENTRY, "key_commands": [probe]}
+        (repo / "toolchain.txt").write_text("1")
+        started = _engine().compute_key(
+            repo, entry, ["tool"], "main", uses_base_ref=False
+        )
+        (repo / "toolchain.txt").write_text("2")
+
+        refused = _store(repo, entry, expected_key=started)
+
+        assert refused == {"stored": False, "reason": "key_changed"}
+        assert not _cache_dir(repo).exists()
+        assert _lookup(repo, entry)["reason"] == "no_record"
+        current = _engine().compute_key(
+            repo, entry, ["tool"], "main", uses_base_ref=False
+        )
+        assert _store(repo, entry, expected_key=current)["stored"] is True
+        assert _lookup(repo, entry)["hit"] is True
+
+    @pytest.mark.parametrize("flavor", ["python", "web"])
+    def test_g4t_ar_04_key_changed_during_the_run_is_never_stored(
+        self, tmp_path: Path, flavor: str
+    ) -> None:
+        """[G4T-AR-04] A run whose key inputs changed while it executed stores nothing, so the next run executes instead of serving an untested key."""
+        probe = [sys.executable, "-c", "print(open('toolchain.txt').read())"]
+        bump = ["pathlib.Path('toolchain.txt').write_text('2')"]
+        repo = _hooked_coverage_repo(
+            tmp_path / "repo", flavor, bump, {**CACHE_ENTRY, "key_commands": [probe]}
+        )
+        (repo / "toolchain.txt").write_text("1")
+        profile = PROFILE_BY_FLAVOR[flavor]
+        provider_id = PROVIDER_BY_FLAVOR[flavor]
+
+        proc, _ = _run(repo, profile)
+
+        assert proc.returncode == 0
+        assert _marker_lines(repo, "coverage") == 1
+        assert not _cache_dir(repo).exists()
+
+        proc, result = _run(repo, profile)
+
+        assert proc.returncode == 0
+        assert _marker_lines(repo, "coverage") == 2
+        assert not _is_hit(_coverage_check(result, provider_id))
+        assert list(_cache_dir(repo).glob("*.json"))
+
+        _, result = _run(repo, profile)
+
+        assert _marker_lines(repo, "coverage") == 2
+        assert _is_hit(_coverage_check(result, provider_id))
 
     def test_g4t_hp_09_engine_keeps_permission_bits_and_refreshes_mtime(
         self, tmp_path: Path

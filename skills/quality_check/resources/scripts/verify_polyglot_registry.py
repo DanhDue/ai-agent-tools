@@ -2074,6 +2074,17 @@ def execute_provider(
                 summary = f"cache_hit: reused PASS from {cache_outcome['head_sha']}"
                 cap_duration = cache_outcome["duration"]
             else:
+                key_before_run = (
+                    cache_mod.compute_key(
+                        root,
+                        cache_entry,
+                        substituted_cmd,
+                        base_ref,
+                        uses_base_ref=uses_base_ref,
+                    )
+                    if cache_outcome is not None and closure_clean_before_run
+                    else None
+                )
                 c_status, summary, cap_duration = _run_capability_subprocess(
                     substituted_cmd=substituted_cmd,
                     root=root,
@@ -2092,7 +2103,7 @@ def execute_provider(
                 if cache_outcome is not None:
                     if (
                         c_status == "PASS"
-                        and closure_clean_before_run
+                        and key_before_run is not None
                         and _get_git_head(root) == head_before_run
                     ):
                         cache_mod.store(
@@ -2104,6 +2115,7 @@ def execute_provider(
                             base_ref,
                             cap_duration,
                             uses_base_ref=uses_base_ref,
+                            expected_key=key_before_run,
                         )
                     if cache_outcome["reason"] == "dirty_closure":
                         summary += " cache_skipped: dirty_closure"
