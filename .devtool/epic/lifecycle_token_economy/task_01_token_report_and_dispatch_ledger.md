@@ -58,13 +58,13 @@ Read-only context:
 
 - **Target Files & Symbols**:
   - `scripts/token_report.py` (new): `main`, `build_report`.
-  - `bin/d3nexus` (57 lines): the `SUBCOMMANDS` mapping (`L17-L31`).
+  - `bin/d3nexus` (57 lines): the `SUBCOMMANDS` mapping (`L11-L31`).
   - `scripts/agy_dispatch.py` (823 lines): `DispatchResult` (`L104-L112`), `_dispatch_direct_non_pool` (`L413-L484`),
     `run_on_pool` (`L661-L823`).
   - `scripts/_state_envelope.py` (1342 lines): `is_kit_telemetry_suppressed` (`L321-L334`), `_append_epic_event_stream`
     (`L549-L567`); add new `append_dispatch_record`.
   - `scripts/verify.sh`: the `SUITES` list, section 34 (`L569-L577`); add section 35.
-  - `tests/test_lte_token_report.py` (new): Tier C1 tests for the ten covered scenarios.
+  - `tests/test_lte_token_report.py` (new): Tier C1 tests for the eleven covered scenarios.
 - **Downstream Callers**: `scripts/dev_config.py` (`_run_dispatch`), `skills/dev-lifecycle/resources/scripts/lifecycle_runner.py` (`ModelDispatcher._dispatch_via_pool`);
   suites `tests/test_fpg_agy_dispatch.py`, `tests/test_fpg_set_provider_model_profile.py`,
   `tests/test_awso_subprocess_env_isolation.py`, `tests/test_g4t_telemetry_guard.py`,
@@ -74,7 +74,7 @@ Read-only context:
 
 ### BDD SCENARIOS
 
-Covers: LTE-HP-01, LTE-HP-02, LTE-EC-01, LTE-EC-02, LTE-EC-03, LTE-EC-12, LTE-AR-01, LTE-AR-02, LTE-FR-01, LTE-FR-02
+Covers: LTE-HP-01, LTE-HP-02, LTE-EC-01, LTE-EC-02, LTE-EC-03, LTE-EC-12, LTE-EC-13, LTE-AR-01, LTE-AR-02, LTE-FR-01, LTE-FR-02
 
 ```gherkin
 Scenario: [LTE-HP-01] [Tier C - Integration] The token report totals an epic by role
@@ -113,6 +113,13 @@ Scenario: [LTE-EC-12] [Tier C - Integration] A stale gate ledger does not hide a
 Given a projects tree with a session "s-9" in an unrelated project directory and no gate ledger records for epic "demo"
 When the token report runs with "--epic demo --session s-9"
 Then roles.orchestrator.sessions is 1 and the report's "reason" is null
+
+Scenario: [LTE-EC-13] [Tier C - Integration] Calls are counted by their own timestamp, so a session that starts before the window is kept
+Given a gate ledger whose records for epic "demo" are timestamped "2026-01-01T10:00:00.123456+00:00" and "2026-01-01T12:00:00.000000+00:00"
+And one orchestrator session for epic "demo", its tool input written as --epic "demo" in double quotes, with assistant lines at 2026-01-01T09:00:00Z and 2026-01-01T09:30:00Z of context 500 each and at 2026-01-01T10:30:00Z, 2026-01-01T11:00:00Z and 2026-01-01T11:30:00Z of context 100 each
+When the token report runs for epic "demo"
+Then roles.orchestrator has sessions 1, calls 3 and mean_context 100
+And with "--since 2026-01-01T08:00:00Z" roles.orchestrator has calls 5
 
 Scenario: [LTE-AR-01] [Tier C - Integration] The token report holds counts and no transcript text
 Given a projects tree whose assistant and user lines all contain the text "SENTINEL-7f3a" in their message content and tool inputs
@@ -170,7 +177,7 @@ Then the exit code is 2, stderr contains "invalid session id" and no report file
   returns through `_dispatch_direct_non_pool`. `DispatchResult` has `status`, `profile_used`,
   `attempts`, `exit_code`, `reason`, `report`. `PersonaBinding` has `persona`, `cli`, `model_id`.
 - **Source (`scripts/_state_envelope.py` `L321-L334`)**: `is_kit_telemetry_suppressed(devtool_dir, env=None) -> bool`.
-- **Source (`bin/d3nexus` `L17-L31`)**: `SUBCOMMANDS` maps a subcommand name to a script path
+- **Source (`bin/d3nexus` `L11-L31`)**: `SUBCOMMANDS` maps a subcommand name to a script path
   relative to the kit root.
 - **Source (`scripts/verify.sh` `L569-L577`, `L579-L583`)**: each registry entry is
   `("<section>", "pytest", "<path>", <weight>, <quick>)`; `active_suites` keeps only entries whose
@@ -200,14 +207,21 @@ Then the exit code is 2, stderr contains "invalid session id" and no report file
 - **New contract — attribution**: by the `cwd` of a session's first line that has one.
   `<root>/.worktrees/<slug>` or `<root>/.worktrees/<slug>-slot-<digits>` (exact match after
   resolving): headless. `<root>` itself, when any tool input string of the session matches the
-  regular expression `--epic[ =]<slug>(?![A-Za-z0-9_-])`: orchestrator. A `--session` id is
+  regular expression `--epic[ =]['"]?<slug>(?![A-Za-z0-9_-])`: orchestrator. A `--session` id is
   attributed wherever its file is found: headless when its `cwd` is one of the epic's worktrees,
   otherwise orchestrator. No other session is attributed.
-- **New contract — window**: automatic attribution keeps a session only when its first timestamp
-  lies inside the window. The default window runs from the first to the last record for the epic
-  in `<root>/.devtool/GATE_LEDGER.md` (rows whose second cell is the slug; the first cell is the
-  timestamp). `--since` and `--until` each override one bound. With no ledger record and no
-  override the window is open. `--session` ids ignore the window.
+- **New contract — window**: calls are filtered one by one. A call counts when its own timestamp
+  lies inside the window; a session counts, and is listed, when at least one of its calls does.
+  The default window runs from the first to the last record for the epic in
+  `<root>/.devtool/GATE_LEDGER.md` (rows whose second cell equals the slug after treating `-` and
+  `_` as the same character; the first cell is the timestamp). `--since` and `--until` each
+  override one bound. With no ledger record and no override the window is open. Every timestamp,
+  from the ledger (`+00:00` offset with microseconds) and from transcripts (`Z` suffix), is parsed
+  into an aware `datetime` before comparison; strings are never compared. A `--session` id is
+  attributed even when the window would exclude all of its calls; its calls are filtered only by
+  bounds given explicitly on the command line.
+- **New contract — shared sessions**: a session whose tool inputs name two epics is attributed to
+  both. The report does not split it beyond the window; this is stated in the script's help text.
 - **New contract — personas**: a headless session gets the `persona` of the ledger record with the
   same resolved `cwd` whose `ts_start <= first timestamp <= ts_end`; with no such record it is
   `unattributed`.
@@ -250,7 +264,7 @@ Then the exit code is 2, stderr contains "invalid session id" and no report file
 ## Definition of Done
 
 - [ ] The report totals a fixture projects tree by role with the exact counters of LTE-HP-01 (V2, V5)
-- [ ] Duplicate message ids, the time window, prefix-named epics, explicit sessions and damaged stores behave as specified (V2, V5)
+- [ ] Duplicate message ids, the per-call time window, quoted and prefix-named epics, explicit sessions and damaged stores behave as specified (V2, V5)
 - [ ] Every dispatch with an epic owner appends one ledger record; the report names personas and lists non-Claude dispatches (V2, V5)
 - [ ] The ledger never writes into the kit under a test harness and never changes a dispatch result (V2, V3, V5)
 - [ ] `d3nexus token-report` resolves to the new script and all eight test files are registered once (V3, V4)

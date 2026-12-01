@@ -47,6 +47,9 @@ Read-only context:
 - `skills/dev-lifecycle/references/incident-resolver-brief.md`
 - `scripts/personas.default.json`
 - `CLAUDE.md`
+- `tests/test_fpg_governance_text.py`
+- `tests/test_trc_reviewer_briefs_and_governance.py`
+- `tests/test_urc_end_to_end_acceptance.py`
 
 ## Design Rationale & Applicable Skills
 
@@ -76,7 +79,8 @@ Read-only context:
 - **Downstream Callers**: text tests `scripts/test_lifecycle_document_contract.py`,
   `tests/test_g4t_pre_review_gate.py`, `tests/test_gfhs_end_to_end_acceptance.py` (in Allowed
   files), `tests/test_fpg_governance_text.py`, `tests/test_tto_docs_and_slimming.py`,
-  `tests/test_token_throttling_acceptance.py`, `scripts/test_verifiable_handoff_text.py`
+  `tests/test_token_throttling_acceptance.py`, `tests/test_trc_reviewer_briefs_and_governance.py`,
+  `tests/test_urc_end_to_end_acceptance.py`, `scripts/test_verifiable_handoff_text.py`
   (read-only); `scripts/verify.sh` sections 1 to 10.
 - **Cross-Platform Bridges**: none.
 - **Target Coverage Threshold**: not applicable (documentation).
@@ -112,7 +116,7 @@ And dev-lifecycle/SKILL.md is at most 2500 words and dev-implementation/SKILL.md
 |----|-------|---------|--------|-------|
 | V1 | RED | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_lte_docs_and_rules.py::TestLteDocsAndRules_Integration::test_lte_hp_13_documents_describe_runner_first_auto_mode` | exit 1; contains "FAILED" | — |
 | V2 | GREEN | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_lte_docs_and_rules.py` | exit 0; contains "passed" | — |
-| V3 | REGRESSION | `python3 -m unittest scripts/test_lifecycle_document_contract.py scripts/test_verifiable_handoff_text.py && env VERIFY_SH_ACTIVE=1 python3 -m pytest -q --tb=short --maxfail=3 tests/test_g4t_pre_review_gate.py tests/test_gfhs_end_to_end_acceptance.py tests/test_fpg_governance_text.py tests/test_tto_docs_and_slimming.py tests/test_token_throttling_acceptance.py tests/test_lte_skill_mass.py` | exit 0 | — |
+| V3 | REGRESSION | `python3 -m unittest scripts/test_lifecycle_document_contract.py scripts/test_verifiable_handoff_text.py && env VERIFY_SH_ACTIVE=1 python3 -m pytest -q --tb=short --maxfail=3 tests/test_g4t_pre_review_gate.py tests/test_gfhs_end_to_end_acceptance.py tests/test_fpg_governance_text.py tests/test_tto_docs_and_slimming.py tests/test_token_throttling_acceptance.py tests/test_lte_skill_mass.py tests/test_trc_reviewer_briefs_and_governance.py tests/test_urc_end_to_end_acceptance.py` | exit 0 | — |
 | V4 | TIER-B | `ruff check skills/web-quality-check tests skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py && ruff format --check scripts/test_lifecycle_document_contract.py tests/test_g4t_pre_review_gate.py tests/test_gfhs_end_to_end_acceptance.py tests/test_lte_docs_and_rules.py && mypy skills/web-quality-check/resources/scripts/validate_web_quality.py skills/web-quality-check/resources/scripts/run_playwright_harness.py skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/web-quality-check/resources/scripts/check_vanilla_js.py skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py scripts/test_lifecycle_document_contract.py tests/test_g4t_pre_review_gate.py tests/test_gfhs_end_to_end_acceptance.py tests/test_lte_docs_and_rules.py --ignore-missing-imports --follow-imports=silent && bash scripts/verify.sh --static-only --quiet` | exit 0 | — |
 | V5 | TIER-C | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_lte_docs_and_rules.py --junitxml=build/test-results/lte_task_07.xml` | exit 0; results build/test-results/lte_task_07.xml | — |
 
@@ -141,13 +145,25 @@ And dev-lifecycle/SKILL.md is at most 2500 words and dev-implementation/SKILL.md
   (already running), 124 (wait timeout); actions `RETRY`, `DIAGNOSE_FIX`, `WAIT_HOST`, `ESCALATE`;
   halt reasons `INCIDENT_ESCALATED`, `INCIDENT_REPEATED`, `INCIDENT_BUDGET_EXHAUSTED`,
   `INCIDENT_SCOPE_VIOLATION`; configuration `incident_policy` and `headless_flags`.
+- **Source (`tests/test_fpg_governance_text.py` `L140-L163`, read-only)**: section 8 of
+  `rules/CRITICAL_RULES.md` must contain the tokens `ai_architect_reviewer`, `orchestrator`,
+  `programmer`, `dev-config`, `--checkpoint`, `gate2_tasks_locked`, `subagent_returned`,
+  `wave_merged`, `model_unavailable`, `turn_budget`, `low_quota_stop`, `quota_low`, `low-quota`,
+  `quota-check` and the words "session map" (any case); section 5 must contain "Role 2.2" and
+  "orchestrator"; section 6 must contain "Role 2.1", "Role 2.3" and "fix-planner".
+  `tests/test_trc_reviewer_briefs_and_governance.py` (`L323-L473`) and
+  `tests/test_urc_end_to_end_acceptance.py` assert further substrings of the rules and skills.
 - **New contract — CRITICAL_RULES section 5 item 1**: Option 1 states that the session starts
   `lifecycle_runner.py --epic <slug> --detach`, arms `--wait`, and stops until the runner halts or
-  reaches Gate 5; the sentence "Stage 3 runs here as Role 2.2 (`orchestrator`)." is removed. The
-  file contains the literal `lifecycle_runner.py` in section 5.
+  reaches Gate 5, and that the runner is Role 2.2 (`orchestrator`). The sentence "Stage 3 runs
+  here as Role 2.2 (`orchestrator`)." is replaced, so section 5 still contains "Role 2.2",
+  "orchestrator" and the literal `lifecycle_runner.py`.
 - **New contract — CRITICAL_RULES section 8**: Role 2.2 is described as the runner in AUTO MODE
-  and as the session only in manual mode. Text displaced to stay within the caps moves verbatim to
-  `governance-checklists.md` under a heading that the rule links to.
+  and as the session only in manual mode. Every token and substring that a read-only test asserts
+  in sections 5, 6 and 8 stays in its section: before moving or rewording a sentence, search the
+  three read-only governance suites for its words. Text displaced to stay within the caps moves
+  verbatim to `governance-checklists.md` under a heading that the rule links to, and only text
+  that no read-only test asserts may be displaced.
 - **New contract — dev-lifecycle skill**: "Handoff Choice" option 1 names `--detach` and `--wait`
   and says the session makes no orchestration calls while the runner owns the epic. "Autonomous
   Mode" becomes the description of the default path and names the incident step in one sentence

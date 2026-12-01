@@ -60,7 +60,8 @@ Read-only context:
 ## Impact Analysis & Blast Radius
 
 - **Target Files & Symbols**:
-  - `skills/dev-lifecycle/resources/scripts/lifecycle_runner.py` (4560 lines before Task 05): `_extract_last_fenced_json` (`L149-L162`),
+  - `skills/dev-lifecycle/resources/scripts/lifecycle_runner.py` (4560 lines before Task 05): `RunnerConfig.base_branch` (`L304`), `run_gate4`
+    (`L3130-L3295`), `_extract_last_fenced_json` (`L149-L162`),
     `_halt_with_decision` (`L884-L916`), `_dispatch_persona` (`L1081-L1250`), `run`
     (`L1312-L1426`), `_resolve_epic_base_ref` (`L2698-L2720`), `_find_task_file`
     (`L1514-L1526`). Task 05 adds lines to `main` only; re-locate symbols by name.
@@ -90,18 +91,18 @@ And the run reaches stage "awaiting_finish"
 And the incident journal has 1 line with kind "implementation", action "RETRY" and outcome "resolved"
 
 Scenario: [LTE-HP-11] [Tier C - Integration] DIAGNOSE_FIX dispatches a fixer inside the epic's files and re-runs the step
-Given a fixture epic whose branch already changed "src/a.py", a stub Gate check that fails once, a resolver stub returning {"action": "DIAGNOSE_FIX", "rationale": "r", "fixer_brief": "Find the cause in src/a.py"} and a fixer stub that commits a change to "src/a.py"
+Given a fixture epic whose branch already changed "src/a.py" against the base branch, run_gate4(profile="pr") scripted to return (False, "format check failed") on its first call and (True, "Pre-Review Gate PASS") on its second, a resolver stub returning {"action": "DIAGNOSE_FIX", "rationale": "r", "fixer_brief": "Find the cause in src/a.py"} and a fixer stub that commits a change to "src/a.py" and adds the new file "tests/test_new.py"
 When the runner runs
 Then a "programmer" dispatch in "write" mode receives a prompt containing "Find the cause in src/a.py"
-And the failed check is run exactly 2 times and the run reaches stage "awaiting_finish"
-And the incident journal line has action "DIAGNOSE_FIX" and outcome "resolved"
+And run_gate4 is called exactly 2 times and the run reaches stage "awaiting_finish"
+And the incident journal line has kind "pre_review_gate", last_error "format check failed", action "DIAGNOSE_FIX" and outcome "resolved"
 
 Scenario: [LTE-EC-09] [Tier C - Integration] WAIT_HOST waits for a calm host and stops waiting at its cap
 Given incident_policy with host_calm_load_per_cpu 0.5, wait_host_poll_seconds 0 and wait_host_max_seconds 30, a cpu count of 4 and a load provider returning 9.0, 9.0, 1.0, 1.0, 1.0, 1.0
-And a resolver stub returning {"action": "WAIT_HOST", "rationale": "busy"} for a failed Gate check that passes on its second run
+And a resolver stub returning {"action": "WAIT_HOST", "rationale": "busy"} for a run_gate4(profile="pr") call scripted to return (False, "host busy") once and (True, "Pre-Review Gate PASS") afterwards
 When the runner handles the incident
-Then the load provider is read exactly 6 times before the check is run again and the run continues
-And with a load provider that always returns 9.0 and an injected clock that passes 31 seconds, the check is still run a second time exactly once
+Then the load provider is read exactly 6 times before run_gate4 is called again and the run continues
+And with a load provider that always returns 9.0 and an injected clock that passes 31 seconds, run_gate4 is still called a second time exactly once
 
 Scenario: [LTE-EC-10] [Tier C - Integration] The incident budget escalates without asking the resolver
 Given incident_policy with max_incidents_per_epic 2 and an incident journal that already holds 2 lines for epic "demo"
@@ -147,6 +148,7 @@ When the runner handles the incident
 Then the pipeline state has halt_reason "INCIDENT_SCOPE_VIOLATION" and the failed step was not run again
 And "git rev-parse HEAD" still names the fixer's commit
 And the pending decision text contains "src/unrelated.py"
+And given instead a fixer stub that modifies the existing file "tests/test_old.py", which the epic branch did not change, the halt reason is also "INCIDENT_SCOPE_VIOLATION"
 
 Scenario: [LTE-FR-05] [Tier C - Integration] A resolver that cannot run is a model stop, not an escalation by guess
 Given a fixture epic with a failing step and a dispatcher that reports "model_unavailable" for persona "ai_architect_reviewer"
@@ -186,9 +188,20 @@ And the incident journal line has action null and outcome "resolver_unavailable"
   `LOW_DISK_SPACE`, `MODEL_UNAVAILABLE`, `FIX_PLAN_ESCALATE`, `CIRCUIT_BREAKER_HALT (...)`) and the
   stage becomes `halted` or `awaiting_principal_confirmation`. Every other failure sets only
   `state.last_error` (for example "Task execution failed: <task>") and leaves the stage unchanged.
-- **Source (`skills/dev-lifecycle/resources/scripts/lifecycle_runner.py` `L1081-L1250`)**: `_dispatch_persona` resolves a persona binding, builds the
-  argv, dispatches through `self.dispatcher` and returns `(rc, out, err)`; it halts with
-  `MODEL_UNAVAILABLE` or `QUOTA_LOW` itself when the dispatch reports those.
+- **Source (`skills/dev-lifecycle/resources/scripts/lifecycle_runner.py` `L1081-L1250`)**: `_dispatch_persona(persona, mode, prompt, *, brief_role="", task_id="", ...)`
+  resolves a persona binding, builds the argv, dispatches through `self.dispatcher` and returns
+  the 4-tuple `(exit_code, stdout, stderr, disp_ok)`; it halts with `MODEL_UNAVAILABLE` or
+  `QUOTA_LOW` itself when the dispatch reports those, and then `disp_ok` is `False`.
+- **Source (`skills/dev-lifecycle/resources/scripts/lifecycle_runner.py` `L3130-L3295`)**: `run_gate4(profile)` dispatches a `gate4-verifier` up to
+  `max(4, <code review rounds> + 1)` times and applies its own fast-track fixes between
+  attempts. It returns `(True, "Pre-Review Gate PASS")` or `(False, <message>)`; `run()` reads
+  only the boolean (`gate4_ok, _ = self.run_gate4(profile="pr")`) and leaves `state.last_error`
+  as it was. An incident at the Pre-Review Gate therefore means that those attempts are
+  exhausted.
+- **Source (`skills/dev-lifecycle/resources/scripts/lifecycle_runner.py` `L2698-L2720`, `L304`)**: `_resolve_epic_base_ref` returns the epic branch
+  (`epic/<slug>` or `HEAD`), not the base branch; the base branch is `self.config.base_branch`.
+- **Source (instance overrides)**: `step_implementation` already checks
+  `"_execute_single_task" not in self.__dict__`, so tests replace step methods on the instance.
 - **Source (`skills/dev-lifecycle/resources/scripts/lifecycle_runner.py` `L149-L162`)**: `_extract_last_fenced_json(text) -> dict | None`.
 - **New contract — policy**: `incident_policy` in `scripts/personas.default.json`:
   `{"max_incidents_per_epic": 6, "wait_host_max_seconds": 1800, "wait_host_poll_seconds": 15, "host_calm_load_per_cpu": 0.6, "host_calm_samples": 4}`.
@@ -196,7 +209,10 @@ And the incident journal line has action null and outcome "resolver_unavailable"
   values with these defaults; a non-object value, a non-integer or negative count, or a
   non-positive load factor raises `PersonaConfigError`. The key was whitelisted by Task 04.
 - **New contract — incident detection**: `run()` calls each of the four step sites through one
-  helper. Before the call it remembers `state.halt_reason`. An incident exists when the step
+  helper that looks the step up on the instance at call time (`self.step_principal_review`,
+  `self.step_implementation`, `self.run_gate4`, `self.step_cross_model_review`). When
+  `run_gate4(profile="pr")` returns a false value without a named stop, the helper stores the
+  returned message in `state.last_error` first. Before the call it remembers `state.halt_reason`. An incident exists when the step
   returns a false value, `state.active_stage` is neither `halted` nor
   `awaiting_principal_confirmation`, and `state.halt_reason` is unchanged. Otherwise the existing
   return path is taken untouched. The kind is `principal_review`, `implementation`,
@@ -214,9 +230,10 @@ And the incident journal line has action null and outcome "resolver_unavailable"
 - **New contract — resolver dispatch**: `resolve_incident` renders `skills/dev-lifecycle/references/incident-resolver-brief.md` with the incident record
   as JSON, the task's `Allowed files` when `last_error` names a task file that `_find_task_file`
   resolves, and the four action names, truncates `log_tail` so the prompt is at most 6,000 bytes,
-  and dispatches persona `ai_architect_reviewer` in `read-only` mode through `_dispatch_persona`.
-  If that call halted the run (model or quota), the journal line has `action` null and outcome
-  `resolver_unavailable` and the halt reason set by `_dispatch_persona` is kept.
+  and dispatches persona `ai_architect_reviewer` in `read-only` mode through `_dispatch_persona`,
+  unpacking all four return values. If `disp_ok` is `False` and the run is halted (model or
+  quota), the journal line has `action` null and outcome `resolver_unavailable` and the halt
+  reason set by `_dispatch_persona` is kept.
 - **New contract — answer**: the last fenced JSON block of the output. `action` must be one of
   `RETRY`, `DIAGNOSE_FIX`, `WAIT_HOST`, `ESCALATE`; `DIAGNOSE_FIX` needs a non-empty string
   `fixer_brief`; `ESCALATE` needs `options`, a list of 2 to 4 strings. Anything else, including no
@@ -225,16 +242,20 @@ And the incident journal line has action null and outcome "resolver_unavailable"
   - `RETRY`: call the same step once more.
   - `WAIT_HOST`: read the 1-minute load (`os.getloadavg()[0]`, injectable) every
     `wait_host_poll_seconds` until `host_calm_samples` consecutive readings are below
-    `host_calm_load_per_cpu * os.cpu_count()` or `wait_host_max_seconds` have passed (clock
-    injectable), then call the same step once more.
-  - `DIAGNOSE_FIX`: remember `HEAD`, dispatch persona `programmer` in `write` mode with a prompt
-    that contains `fixer_brief` verbatim plus the fixed lines "Change only files this epic branch
-    already changed, or add tests under tests/. Commit as `[<EPIC>] Fix <what>` with no trailer
-    lines. Never push.". Then compute `git diff --name-only <remembered HEAD>..HEAD`. Every path
-    must be in `git diff --name-only <base ref>...<remembered HEAD>` (the files the epic branch
-    already changed) or be a new file under `tests/`. If not, halt `INCIDENT_SCOPE_VIOLATION` with
-    the offending paths in the decision text; the commit is not reverted. Otherwise call the same
-    step once more. A fixer that makes no commit is in scope.
+    `host_calm_load_per_cpu * cpu_count` or `wait_host_max_seconds` have passed (clock
+    injectable), then call the same step once more. `cpu_count` is injectable and defaults to
+    `os.cpu_count() or 1`.
+  - `DIAGNOSE_FIX`: in the epic worktree, remember `HEAD` and compute the epic-changed files as
+    `git diff --name-only <self.config.base_branch>...<remembered HEAD>`. Dispatch persona
+    `programmer` in `write` mode with a prompt that contains `fixer_brief` verbatim plus the fixed
+    lines "Change only files this epic branch already changed, or add new test files under the
+    integration test roots. Commit as `[<EPIC>] Fix <what>` with no trailer lines. Never push.".
+    Then read `git diff --name-status <remembered HEAD>..HEAD`. A path is in scope when it is an
+    epic-changed file, or when its status is `A` and it lies under one of the HLD's `Integration
+    test roots:` (default `tests`). Any other path, including a modified or deleted existing test
+    that the epic had not changed, halts `INCIDENT_SCOPE_VIOLATION` with the offending paths in
+    the decision text; the commit is not reverted. Otherwise call the same step once more. A
+    fixer that makes no commit is in scope.
   - `ESCALATE`: halt `INCIDENT_ESCALATED` with the rationale and the options in the decision text.
 - **New contract — after the action**: if the re-run succeeds, the journal outcome is `resolved`
   and `run()` continues with the next step. If it fails, the detection and the guards run again
@@ -248,8 +269,9 @@ And the incident journal line has action null and outcome "resolver_unavailable"
   docstring starts with its bracketed scenario ID. Everything is built under `tmp_path` with
   `GIT_CONFIG_GLOBAL=/dev/null`; production modules are loaded by path under a private name so a
   patch cannot leak to other suites; no test starts a model CLI or reads the real
-  `~/.claude/projects`. Runner tests reuse the stub-dispatcher approach of `tests/test_lifecycle_runner.py`;
-  the load provider and the clock are passed in, never patched globally.
+  `~/.claude/projects`. Runner tests reuse the stub-dispatcher approach of `tests/test_lifecycle_runner.py`
+  and script a step by assigning a callable to the runner instance; the load provider, the clock
+  and the cpu count are passed in, never patched globally.
 
 ## Definition of Done
 

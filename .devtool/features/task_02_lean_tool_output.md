@@ -49,8 +49,11 @@ Read-only context:
   - `scripts/resume_context.py` (3597 lines): `build_parser` (`L3023-L3231`), the `--compact` argument
     (`L3048-L3052`), `main` (`L3265-L3597`) with the compact branch (`L3537-L3560`) and the default
     harvest after it; `build_compact_context` (`L2273-L2315`).
+  - `scripts/resume_context.py` also: `migrate_legacy_storage` (`L259-L278`), `write_epic_state` (`L1022-L1107`),
+    the role banner call (`L3327-L3328`) and the `--state` branch (`L3465-L3477`).
   - `scripts/test_resume_context.py` (1073 lines): the full-output title assertions (`L116-L118`,
-    `L468-L470`) and the invocations that feed them.
+    `L468-L470`) and the invocations that feed them; `test_cmm_fr_01_legacy_migration`
+    (`L330-L349`, read to confirm it still passes unchanged).
   - `tests/test_fpg_checkpoint_and_briefs.py` (1031 lines): the harvest assertion (`L168-L171`)
     and the invocation that feeds it.
   - `skills/resume-context/SKILL.md`: usage text.
@@ -77,6 +80,7 @@ Scenario: [LTE-HP-04] [Tier C - Integration] State-writing modes print one line
 Given a fixture repository
 When resume_context.py runs in turn with "--state --epic demo --status S", "--gate 1 --epic demo --approved A", "--checkpoint subagent_returned --epic demo", "--pending-decision D --decision-kind blocker --epic demo" and "--clear-decision --epic demo"
 Then every invocation exits 0 and its stdout has exactly 1 line
+And the "--state" invocation repeated with "--role orchestrator" prints exactly the 1 stdout line "Recorded state for epic 'demo'"
 
 Scenario: [LTE-EC-04] [Tier C - Integration] The compact alias and the full flag cannot be combined
 Given a fixture repository
@@ -114,10 +118,25 @@ Then the exit code is 2 and stderr contains "not allowed with argument"
   group with `--compact`, so passing both exits 2 with argparse's "not allowed with argument"
   message. With neither flag and no other mode flag, `main` takes the compact branch. With
   `--full` it runs the previous default harvest unchanged. `--json` keeps its current behaviour.
+- **Source (`scripts/resume_context.py` `L3327-L3328`, `L3465-L3477`)**: `main` prints the role banner with
+  `print_role_banner(args.role)` (five stdout lines) before the mode branches when `--role` is
+  given, and the `--state` branch calls `write_epic_state(...)` and returns without printing.
+  `--gate`, `--checkpoint`, `--pending-decision` and `--clear-decision` already end with one
+  confirmation line each ("Recorded Gate <n> approval for epic '<slug>' at <sha>", "Recorded
+  checkpoint '<event>' for epic '<slug>'", "Recorded pending decision for epic '<slug>'",
+  "Cleared pending decision for epic '<slug>'").
+- **Source (`scripts/resume_context.py` `L259-L278`)**: `migrate_legacy_storage(devtool_dir)` moves a legacy
+  `assistant_state.md` and `activity_stream.log` into `state/` and `logs/`. The full harvest runs
+  it; `build_compact_context` does not, and `test_cmm_fr_01_legacy_migration` runs the script
+  with no mode flag and asserts the migration.
 - **New contract — one line**: when the invocation is `--state`, `--gate`, `--checkpoint`,
-  `--pending-decision` or `--clear-decision` and it succeeds, stdout holds exactly one line: the
-  confirmation line each mode already prints last. Any other informational output of these modes
-  goes to stderr. Failure output and exit codes are unchanged.
+  `--pending-decision` or `--clear-decision` and it succeeds, stdout holds exactly one line. For
+  `--state` that line is new: `Recorded state for epic '<slug>'`. For the other four it is the
+  confirmation line quoted above. When one of these five flags is present the role banner and any
+  other informational output go to stderr. Failure output and exit codes are unchanged.
+- **New contract — migration**: the no-flag (compact) path calls `migrate_legacy_storage` on the
+  same `.devtool` directories the full harvest migrates, before it renders, so
+  `test_cmm_fr_01_legacy_migration` passes without being edited.
 - **New contract — existing tests**: a test in the two existing test files that runs the script
   with no mode flag and asserts full-output content passes `--full` instead. No assertion is
   removed or weakened.
@@ -134,7 +153,7 @@ Then the exit code is 2 and stderr contains "not allowed with argument"
 
 - [ ] With no mode flag the script prints the compact summary, identical to `--compact` and under 2500 bytes on the fixture (V2, V5)
 - [ ] `--full` prints the three previous section titles; `--full --compact` exits 2 (V2, V5)
-- [ ] The five state-writing modes exit 0 with exactly one stdout line (V2, V5)
+- [ ] The five state-writing modes exit 0 with exactly one stdout line, also with `--role`; legacy storage is still migrated by the default path (V2, V3, V5)
 - [ ] Existing resume-context and harvester suites pass (V3)
 - [ ] `ruff`, `ruff format --check`, `mypy` and the static verify sections pass (V4)
 

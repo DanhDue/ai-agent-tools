@@ -149,7 +149,8 @@ Design points:
 |---|---|
 | `scripts/token_report.py --epic <slug> [--root <repo>] [--projects-dir <dir>] [--session <id>]... [--since <iso>] [--until <iso>] [--out <path>]` | Writes the report JSON (default `<root>/.devtool/epic/<epic_dir>/token_report.json`) and prints a text summary. Exit 0 whenever a report is written, 2 on a usage error (including a `--session` value containing a path separator). `--projects-dir` defaults to `$CLAUDE_CONFIG_DIR/projects`, else `~/.claude/projects` |
 | Token report JSON | Top-level keys exactly `schema_version` (1), `epic`, `window` (`since`, `until`), `totals`, `roles` (`orchestrator`, `headless`), `personas`, `not_measured`, `skipped_lines`, `reason` (`null` or `"no_transcripts"`). A counter block holds `sessions`, `calls`, `cache_read_tokens`, `cache_write_tokens`, `input_tokens`, `output_tokens`, `mean_context`, `peak_context`; `roles.headless` adds `first_call_context_median`. Context of a call is the sum of its three input counters; calls are de-duplicated by `message.id` |
-| Session attribution | By the transcript's `cwd` field. `<root>/.worktrees/<epic_dir>` or `<root>/.worktrees/<epic_dir>-slot-<n>`: headless. `<root>` with a tool input matching `--epic[ =]<slug>` not followed by a slug character: orchestrator. A `--session` id: orchestrator unless its `cwd` is a worktree of the epic. The window defaults to the epic's first and last `GATE_LEDGER.md` records and applies to automatic attribution only |
+| Session attribution | By the transcript's `cwd` field. `<root>/.worktrees/<epic_dir>` or `<root>/.worktrees/<epic_dir>-slot-<n>`: headless. `<root>` with a tool input matching `--epic[ =]['"]?<slug>` not followed by a slug character: orchestrator. A `--session` id: orchestrator unless its `cwd` is a worktree of the epic |
+| Report window | Calls are counted one by one: a call counts when its own timestamp lies inside the window, and a session counts when at least one of its calls does. The default window runs from the first to the last `GATE_LEDGER.md` record of the epic (`-` and `_` in the slug cell are treated as equal); `--since` and `--until` override a bound. Timestamps are parsed to aware datetimes (`Z` or an offset, with or without microseconds), never compared as strings. `--session` ids are attributed regardless of the window, but their calls are still filtered by it when a bound is given explicitly |
 | `_state_envelope.append_dispatch_record(root, epic, record) -> None` | Appends one JSON line to `<primary root>/.devtool/logs/dispatch_<safe_slug>.jsonl`. No-op when `epic` is empty or `is_kit_telemetry_suppressed` is true for that `.devtool`. Never raises |
 | Dispatch record | Keys `ts_start`, `ts_end`, `epic`, `task`, `slot`, `persona`, `cli`, `mode`, `cwd`, `status`, `exit_code`. Written by `run_on_pool` after every dispatch whose `owner` is a mapping with an `epic` |
 | `scripts/resume_context.py` (no mode flag) | Prints the compact summary. `--compact` is an alias; `--full` prints the previous full output; `--full` with `--compact` exits 2 |
@@ -159,10 +160,15 @@ Design points:
 | `D3NEXUS_HEADLESS=1` | Set in the child environment of every direct dispatch. `hooks/session-start` prints `{}` and exits 0 when it is set |
 | `scripts/measure_headless_baseline.py [--cli <path>] [--cwd <dir>] --out <file>` | Runs each candidate flag set once with a fixed prompt and `--output-format json`, records `first_call_context`, `eligible` and `error` per candidate and `selected`. Candidates in fixed order: `baseline`, `mcp_off`, `tools`, `mcp_off_tools`, `no_slash_commands`, `bare`; the last two are measured and never eligible. The prompt goes on stdin because `--tools` is variadic. Selection: eligible candidate with the lowest context, ties to the later candidate in that order. Exit 1 when no candidate could be measured |
 | `headless_flags` in `personas.default.json` | `{"claude": ["--strict-mcp-config", "--tools", "Bash,Read,Edit,Write,Glob,Grep,Skill"]}`, the `mcp_off_tools` candidate (`[SE-08]`). `headless_flags` and `incident_policy` join `_ALLOWED_TOP_KEYS` in `persona_config.py` |
-| `lifecycle_runner.py --epic <slug> --detach` | Starts the run in a new session and process group with stdin closed and output appended to `.devtool/logs/runner_<safe_slug>.log`; writes `.devtool/state/<epic>.runner.json` (`pid`, `log`, `started_at`, `argv`); exit 0. Exit 3 with "already running" when the file names a live pid. The run adds `exit_code` and `finished_at` when it ends |
+| `lifecycle_runner.py --epic <slug> --detach` | Starts the run in a new session and process group with stdin closed and output appended to `.devtool/logs/runner_<safe_slug>.log`. The child is the only writer of `.devtool/state/<epic>.runner.json`: it writes `pid`, `log`, `started_at` and `argv` when it starts and adds `exit_code` and `finished_at` when it ends. The parent holds a lock file while it checks for a live run and until the child's file names the child's pid, then exits 0. Exit 3 with "already running" when the file names a live pid; a `PermissionError` from the liveness probe means alive, a pid of 0 or less means not running |
+| `LifecycleRunner.review_runner` | A callable `(cmd: list[str], cwd: Path) -> subprocess.CompletedProcess[str]` used for every `run_external_review.py` invocation of the two review steps. The default calls `subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, check=False)` through the module attribute at call time |
+| Review `run` commands | Both steps pass `--base <config.base_branch>`. A principal review `run` that exits non-zero sets `last_error` to `principal review run exited <rc>` plus the output tail and fails the step; triage and packaging do not run |
+| Kit script resolution | `step_principal_review`, `evaluate_circuit_breakers` and `_run_package_epic_revise` find kit scripts through `_resolve_kit_script` (the root first, then the kit) |
+| `D3NEXUS_RUNNER_TEST_HOOK=<path>` | Honoured only while `PYTEST_CURRENT_TEST` is set: the run loads the file and calls its `configure(runner)` before `run()`. Ignored otherwise |
 | `lifecycle_runner.py --epic <slug> --wait [--timeout <seconds>]` | Blocks until the detached run ends. Prints the last 40 log lines at most and a final line `RUNNER_EXIT stage=<stage> status=<exit_code or died>`; exits with the run's exit code, or 1 when the pid is gone without an `exit_code`. On timeout prints one line `RUNNER_WAIT_TIMEOUT stage=<stage>` and exits 124. Exit 2 with "no detached run recorded" when the file is absent |
 | `lifecycle_runner.py --epic <slug> --status` | At most 15 lines including `stage: <stage>` and `runner: alive` or `runner: not running`; exit 0 |
-| Incident record | Keys `ts`, `epic`, `kind` (`principal_review`, `implementation`, `pre_review_gate`, `cross_model_review`), `fingerprint`, `last_error`, `log_tail`, `action`, `rationale`, `outcome` (`resolved`, `escalated`, `resolver_unavailable`). The fingerprint is the kind plus the SHA-256 of `last_error` |
+| Incident record | Keys `ts`, `epic`, `kind` (`principal_review`, `implementation`, `pre_review_gate`, `cross_model_review`), `fingerprint`, `last_error`, `log_tail`, `action`, `rationale`, `outcome` (`resolved`, `escalated`, `resolver_unavailable`). The fingerprint is the kind plus the SHA-256 of `last_error`. A Pre-Review Gate failure stores the message `run_gate4` returned in `last_error` |
+| `DIAGNOSE_FIX` scope | Epic-changed files are `git diff --name-only <config.base_branch>...<HEAD before the fixer>`. A path in `git diff --name-status <HEAD before the fixer>..HEAD` is in scope when it is an epic-changed file, or when its status is `A` and it lies under an integration test root of the HLD. Anything else halts `INCIDENT_SCOPE_VIOLATION` |
 | Resolver answer | One fenced JSON block: `action` in `RETRY`, `DIAGNOSE_FIX`, `WAIT_HOST`, `ESCALATE`; `rationale`; `fixer_brief` (required for `DIAGNOSE_FIX`); `options` (2 to 4 strings, required for `ESCALATE`) |
 | Incident halt reasons | `INCIDENT_ESCALATED`, `INCIDENT_REPEATED`, `INCIDENT_BUDGET_EXHAUSTED`, `INCIDENT_SCOPE_VIOLATION`; each records a pending decision of kind `blocker` through `_halt_with_decision` |
 | `incident_policy` in `personas.default.json` | `max_incidents_per_epic` 6, `wait_host_max_seconds` 1800, `wait_host_poll_seconds` 15, `host_calm_load_per_cpu` 0.6, `host_calm_samples` 4 |
@@ -185,6 +191,13 @@ Design points:
   is 4,395 of 4,500 words. Task 07 edits are net-zero or move text to references.
 - **Suite registry**: `scripts/verify.sh` lists every test file and a test enforces it. Task 01
   registers all eight planned files in one edit (`[SE-06]`), so no later task touches the registry.
+- **Pre-Review Gate retries**: `run_gate4` already retries up to four times with its own
+  fast-track fixes. It returns a false value only when those are exhausted, so the decision step
+  sees a Pre-Review Gate failure once per exhausted gate, not once per failed check.
+- **Named stops and pending decisions**: stops raised through `_halt_with_decision` record a
+  pending decision; circuit breakers raised by `evaluate_circuit_breakers` set the stage to
+  `halted` with a `halt_reason` and no pending decision. Both wake the waiter with the reason in
+  the final block.
 - **Downstream callers of `resume_context.py` default output**: `scripts/test_resume_context.py`,
   `tests/test_fpg_checkpoint_and_briefs.py` and `skills/resume-context/SKILL.md`.
 
@@ -225,7 +238,7 @@ Integration results: python3 -m pytest -q --tb=short --maxfail=3 --junitxml=buil
 
 ## Comprehensive BDD Scenario Coverage
 
-The adversarial suite is in [bdd_scenarios.md](bdd_scenarios.md): 48 scenarios with prefix `LTE`
+The adversarial suite is in [bdd_scenarios.md](bdd_scenarios.md): 51 scenarios with prefix `LTE`
 across the `HP`, `EC`, `ST`, `AR` and `FR` dimensions, each proven by one integration test under
 `tests/`.
 
@@ -300,3 +313,25 @@ across the `HP`, `EC`, `ST`, `AR` and `FR` dimensions, each proven by one integr
   default is `mcp_off_tools`, which already meets G3. The Gate 4 verifier re-runs
   `measure_headless_baseline.py` and `token_report.py --epic gate4_throughput` on the reference
   host and the numbers go into the Gate 5 report; nothing host-specific is committed.
+- **[SE-09] The runner's review steps are made runnable and testable in Task 05**: (spec section 5
+  C2; Role 1.0 decision of 2026-12-02 to fix the missing `--base` in this epic) dogfooding showed
+  that both `run_external_review.py run` commands omit the required `--base`, and Principal Review
+  round 1 showed that the review steps cannot be driven in a temporary repository because they
+  call `subprocess.run` directly and look for kit scripts under the root only. Task 05 adds
+  `--base`, the failure check on the principal `run`, the `review_runner` seam, kit script
+  resolution and the test hook. Scenarios `LTE-AR-09` and `LTE-FR-09` cover them. Role 1.0 chose
+  Task 08 for the `--base` fix; it moved to Task 05 because Task 05's own detached-run scenarios
+  need it.
+- **[SE-10] The report window filters calls, not sessions**: (spec section 5 C1 and acceptance
+  criterion 2) an interactive session starts before its first gate record, so a window on the
+  session start would drop the orchestrator. Calls are counted by their own timestamp
+  (`LTE-EC-13`). A session that orchestrated two epics is attributed to both; the report cannot
+  split it beyond the window. Acceptance criterion 2 is therefore checked with explicit bounds
+  (`--since 2026-12-01T08:00:00Z --until 2026-12-01T16:30:00Z`, the measurement period of the
+  spec) and a tolerance of 5%, not 1%.
+- **[SE-11] The 6,144-byte cap needs more sections to move**: (spec section 5 C5) the blocks first
+  required to stay in `skills/task-observer/SKILL.md` already exceed the cap. "Quick Reference",
+  "Referencing Observations", "Taxonomy (quick version)", "What to Watch For", "Archival on
+  Write" and the workspace-anchor prose of the title block may move as well; in
+  `skills/subagent-driven-development/SKILL.md` "Common Rationalizations" may move. Text asserted
+  by tests outside the task's allowed files stays in `SKILL.md`.

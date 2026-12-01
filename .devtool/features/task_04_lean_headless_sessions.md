@@ -173,10 +173,16 @@ And with a stub CLI that exits 2 for every candidate the script exits 1 and "sel
   returns `headless_flags[cli]` from the layered configuration with the same precedence as the
   other top-level settings (a higher layer replaces the whole list for that CLI); a missing key or
   CLI yields `[]`.
-- **New contract — dispatch site**: `_dispatch_direct_non_pool` passes
-  `headless_flags=_pc.resolve_headless_flags(binding.cli, <project root of cwd_path>, real_home)`
+- **Source (`scripts/agy_dispatch.py` `L413-L425`, `L689-L722`)**: `_dispatch_direct_non_pool` has no `real_home`
+  parameter today, and `run_on_pool` calls it from two sites, the first of them before it
+  resolves `real_home`.
+- **New contract — dispatch site**: add the keyword parameter
+  `real_home: Path | str | None = None` to `_dispatch_direct_non_pool` and forward the caller's
+  `real_home` argument unchanged from both `run_on_pool` call sites. `_dispatch_direct_non_pool`
+  passes `headless_flags=_pc.resolve_headless_flags(binding.cli, <project root of cwd_path>, real_home)`
   when `binding.cli == "claude"`, and sets `D3NEXUS_HEADLESS` to `"1"` in the launch environment
   for every CLI. The project root is the git top level of `cwd_path`, falling back to `cwd_path`.
+  A test with an isolated `real_home` must never read the host's `~/.d3nexus/personas.json`.
 - **New contract — printed argv**: `cmd_resolve` in `scripts/dev_config.py` and the brief renderer in `scripts/resume_context.py` pass
   the resolved flags too, so the argv shown to a human equals the argv that is run.
 - **New contract — hook**: directly after the `emit_nothing` definition add

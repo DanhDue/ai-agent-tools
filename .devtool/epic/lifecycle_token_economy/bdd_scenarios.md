@@ -8,7 +8,9 @@
   - a "fixture repository" is a temporary git repository with one commit;
   - a "projects tree" is a temporary directory laid out like a Claude Code `projects/` directory, one sub-directory per project and one `<session-id>.jsonl` per session; an "assistant line" is a JSON line with `timestamp`, `cwd`, `sessionId` and `message` holding `role: "assistant"`, `id` and `usage` (`input_tokens`, `cache_read_input_tokens`, `cache_creation_input_tokens`, `output_tokens`); the context of a line is the sum of its three input counters;
   - a "stub dispatcher" is a callable passed where the runner or `run_on_pool` accepts a `launcher` or `pool_dispatcher`; it records its calls and returns scripted results without starting a process;
-  - a "fixture epic" is a fixture repository with `.devtool/epic/demo/` holding an HLD, a BDD file and two task files, driven by a stub dispatcher.
+  - a "stub review runner" is a callable installed as the runner's `review_runner`; it receives the `run_external_review.py` command line and returns a scripted completed process;
+  - a "fixture epic" is a fixture repository with `.devtool/epic/demo/` holding an HLD, a BDD file and two task files, driven by a stub dispatcher and a stub review runner;
+  - a "test hook" is a Python file named by `D3NEXUS_RUNNER_TEST_HOOK` whose `configure(runner)` installs the stubs in a detached run; it is honoured only while `PYTEST_CURRENT_TEST` is set.
 
 ## Table of Contents
 
@@ -49,6 +51,7 @@ Scenario: [LTE-HP-04] [Tier C - Integration] State-writing modes print one line
 Given a fixture repository
 When resume_context.py runs in turn with "--state --epic demo --status S", "--gate 1 --epic demo --approved A", "--checkpoint subagent_returned --epic demo", "--pending-decision D --decision-kind blocker --epic demo" and "--clear-decision --epic demo"
 Then every invocation exits 0 and its stdout has exactly 1 line
+And the "--state" invocation repeated with "--role orchestrator" prints exactly the 1 stdout line "Recorded state for epic 'demo'"
 
 Scenario: [LTE-HP-05] [Tier C - Integration] The slimmed skills stay under their byte caps
 Given the repository root of this checkout
@@ -68,14 +71,14 @@ When "bash hooks/session-start" runs with an empty stdin
 Then the exit code is 0 and stdout parses as the JSON object {}
 
 Scenario: [LTE-HP-08] [Tier C - Integration] A detached run returns at once and records itself
-Given a fixture epic whose stub dispatcher blocks on a file until released
+Given a fixture epic and a test hook whose stub dispatcher blocks on a file until released
 When "lifecycle_runner.py --epic demo --root repo --detach" runs
 Then it exits 0 within 5 seconds while the run is still alive
 And "repo/.devtool/state/demo.runner.json" has integer "pid", a "log" path that exists, and "started_at", and has no "exit_code" key
 And os.kill(pid, 0) succeeds
 
 Scenario: [LTE-HP-09] [Tier C - Integration] The waiter returns the final block and the run's status
-Given the detached run of LTE-HP-08 and a stub dispatcher scripted to finish every stage
+Given the detached run of LTE-HP-08 and a test hook whose stub dispatcher and stub review runner let every stage finish
 When the block file is released and "lifecycle_runner.py --epic demo --root repo --wait" runs
 Then it exits 0 and its stdout has at most 41 lines
 And the last line equals "RUNNER_EXIT stage=awaiting_finish status=0"
@@ -89,14 +92,14 @@ And the run reaches stage "awaiting_finish"
 And the incident journal has 1 line with kind "implementation", action "RETRY" and outcome "resolved"
 
 Scenario: [LTE-HP-11] [Tier C - Integration] DIAGNOSE_FIX dispatches a fixer inside the epic's files and re-runs the step
-Given a fixture epic whose branch already changed "src/a.py", a stub Gate check that fails once, a resolver stub returning {"action": "DIAGNOSE_FIX", "rationale": "r", "fixer_brief": "Find the cause in src/a.py"} and a fixer stub that commits a change to "src/a.py"
+Given a fixture epic whose branch already changed "src/a.py" against the base branch, run_gate4(profile="pr") scripted to return (False, "format check failed") on its first call and (True, "Pre-Review Gate PASS") on its second, a resolver stub returning {"action": "DIAGNOSE_FIX", "rationale": "r", "fixer_brief": "Find the cause in src/a.py"} and a fixer stub that commits a change to "src/a.py" and adds the new file "tests/test_new.py"
 When the runner runs
 Then a "programmer" dispatch in "write" mode receives a prompt containing "Find the cause in src/a.py"
-And the failed check is run exactly 2 times and the run reaches stage "awaiting_finish"
-And the incident journal line has action "DIAGNOSE_FIX" and outcome "resolved"
+And run_gate4 is called exactly 2 times and the run reaches stage "awaiting_finish"
+And the incident journal line has kind "pre_review_gate", last_error "format check failed", action "DIAGNOSE_FIX" and outcome "resolved"
 
 Scenario: [LTE-HP-12] [Tier C - Integration] A fixture epic completes under the runner with no interactive input
-Given a fixture epic at stage "principal_review", a stub dispatcher scripted to pass every review, task and gate, and stdin closed
+Given a fixture epic at stage "principal_review", a test hook whose stub dispatcher and stub review runner pass every review, task and gate, and stdin closed
 When "lifecycle_runner.py --epic demo --root repo --detach" runs followed by "--wait"
 Then the waiter exits 0 with last line "RUNNER_EXIT stage=awaiting_finish status=0"
 And the stub recorded no read from stdin and the pipeline state file has active_stage "awaiting_finish"
@@ -158,10 +161,10 @@ And stdout contains "stage: implementation" and "runner: alive"
 
 Scenario: [LTE-EC-09] [Tier C - Integration] WAIT_HOST waits for a calm host and stops waiting at its cap
 Given incident_policy with host_calm_load_per_cpu 0.5, wait_host_poll_seconds 0 and wait_host_max_seconds 30, a cpu count of 4 and a load provider returning 9.0, 9.0, 1.0, 1.0, 1.0, 1.0
-And a resolver stub returning {"action": "WAIT_HOST", "rationale": "busy"} for a failed Gate check that passes on its second run
+And a resolver stub returning {"action": "WAIT_HOST", "rationale": "busy"} for a run_gate4(profile="pr") call scripted to return (False, "host busy") once and (True, "Pre-Review Gate PASS") afterwards
 When the runner handles the incident
-Then the load provider is read exactly 6 times before the check is run again and the run continues
-And with a load provider that always returns 9.0 and an injected clock that passes 31 seconds, the check is still run a second time exactly once
+Then the load provider is read exactly 6 times before run_gate4 is called again and the run continues
+And with a load provider that always returns 9.0 and an injected clock that passes 31 seconds, run_gate4 is still called a second time exactly once
 
 Scenario: [LTE-EC-10] [Tier C - Integration] The incident budget escalates without asking the resolver
 Given incident_policy with max_incidents_per_epic 2 and an incident journal that already holds 2 lines for epic "demo"
@@ -180,6 +183,13 @@ Scenario: [LTE-EC-12] [Tier C - Integration] A stale gate ledger does not hide a
 Given a projects tree with a session "s-9" in an unrelated project directory and no gate ledger records for epic "demo"
 When the token report runs with "--epic demo --session s-9"
 Then roles.orchestrator.sessions is 1 and the report's "reason" is null
+
+Scenario: [LTE-EC-13] [Tier C - Integration] Calls are counted by their own timestamp, so a session that starts before the window is kept
+Given a gate ledger whose records for epic "demo" are timestamped "2026-01-01T10:00:00.123456+00:00" and "2026-01-01T12:00:00.000000+00:00"
+And one orchestrator session for epic "demo", its tool input written as --epic "demo" in double quotes, with assistant lines at 2026-01-01T09:00:00Z and 2026-01-01T09:30:00Z of context 500 each and at 2026-01-01T10:30:00Z, 2026-01-01T11:00:00Z and 2026-01-01T11:30:00Z of context 100 each
+When the token report runs for epic "demo"
+Then roles.orchestrator has sessions 1, calls 3 and mean_context 100
+And with "--since 2026-01-01T08:00:00Z" roles.orchestrator has calls 5
 ```
 
 ## Dimension 3 State Transitions and Idempotency
@@ -217,7 +227,7 @@ And each of the headings "Setup", "Model Selection" and "Example Workflow" occur
 And each SKILL.md contains a relative link to every reference file that holds one of those headings
 
 Scenario: [LTE-ST-06] [Tier C - Integration] A halted run wakes the waiter with the decision to make
-Given a fixture epic whose stub review returns a finding that trips CIRCUIT_BREAKER_HALT (SHARED_CONTRACT_CONFLICT)
+Given a fixture epic and a test hook whose stub review runner returns a triage output with the action "CIRCUIT_BREAKER_HALT (SHARED_CONTRACT_CONFLICT)"
 When the run is started with "--detach" and "--wait" runs
 Then the waiter exits 1 and its last line equals "RUNNER_EXIT stage=halted status=1"
 And the final block contains "CIRCUIT_BREAKER_HALT (SHARED_CONTRACT_CONFLICT)"
@@ -264,6 +274,12 @@ Then the dispatch uses persona "ai_architect_reviewer" and mode "read-only"
 And the prompt contains "Task task_01 returned verify 'FAIL'", "src/a.py", "RETRY", "DIAGNOSE_FIX", "WAIT_HOST" and "ESCALATE"
 And the prompt is at most 6000 bytes
 
+Scenario: [LTE-AR-09] [Tier C - Integration] Every review command the runner builds is accepted by the review script's own parser
+Given a fixture epic, a runner configured with base branch "main" and a recording review runner
+When step_principal_review and step_cross_model_review each run one round
+Then every recorded command line whose script is "run_external_review.py" parses without error with that script's own argument parser
+And each recorded "run" command contains "--base" followed by "main"
+
 Scenario: [LTE-AR-06] [Tier C - Integration] Rule and skill size caps hold after the documentation change
 Given the repository root of this checkout
 When "rules/CRITICAL_RULES.md", "skills/dev-lifecycle/SKILL.md" and "skills/dev-implementation/SKILL.md" are read
@@ -308,6 +324,7 @@ When the runner handles the incident
 Then the pipeline state has halt_reason "INCIDENT_SCOPE_VIOLATION" and the failed step was not run again
 And "git rev-parse HEAD" still names the fixer's commit
 And the pending decision text contains "src/unrelated.py"
+And given instead a fixer stub that modifies the existing file "tests/test_old.py", which the epic branch did not change, the halt reason is also "INCIDENT_SCOPE_VIOLATION"
 
 Scenario: [LTE-FR-05] [Tier C - Integration] A resolver that cannot run is a model stop, not an escalation by guess
 Given a fixture epic with a failing step and a dispatcher that reports "model_unavailable" for persona "ai_architect_reviewer"
@@ -327,8 +344,14 @@ Then "mcp_off_tools" has "eligible" false and an "error" string, and "selected" 
 And with a stub CLI that exits 2 for every candidate the script exits 1 and "selected" is null
 
 Scenario: [LTE-FR-08] [Tier C - Integration] An injected failure is resolved inside a full run and reported at the end
-Given a fixture epic at stage "principal_review", a stub dispatcher that fails the Pre-Review Gate once with a formatting error, a resolver stub returning DIAGNOSE_FIX and a fixer stub that commits an in-scope change
+Given a fixture epic at stage "principal_review" and a test hook that scripts run_gate4(profile="pr") to return (False, "format check failed") on its first call and (True, "Pre-Review Gate PASS") on its second, with a resolver stub returning DIAGNOSE_FIX and a fixer stub that commits an in-scope change
 When the run is started with "--detach" and "--wait" runs
 Then the waiter exits 0 with last line "RUNNER_EXIT stage=awaiting_finish status=0"
 And the final block contains the line prefix "Incidents: 1" and the text "DIAGNOSE_FIX"
+
+Scenario: [LTE-FR-09] [Tier C - Integration] A principal review run that fails is a failure, not a clean pass
+Given a fixture epic and a stub review runner that returns exit code 2 with stderr "error: boom" for the "run" command
+When step_principal_review runs
+Then it returns False and state.last_error contains "principal review run exited 2"
+And the stub review runner received no "triage" command and no packaging command was run
 ```

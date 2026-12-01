@@ -143,22 +143,34 @@ Then the exit code is 0
   `<SUBAGENT-STOP>` for these skills. Their limits are kept or tightened, never raised.
 - **Source (`skills/subagent-driven-development/`)**: the directory holds `implementer-prompt.md`,
   `task-reviewer-prompt.md`, `re-review-prompt.md` and `scripts/`; it has no `references/` yet.
+- **Source (sizes)**: in `skills/task-observer/SKILL.md` the frontmatter is 1,052 bytes, the
+  title block (`L24-L62`) 2,348 bytes of which the workspace-anchor prose (`L43-L61`) is 1,253,
+  the reference index (`L63-L92`) 1,680, "When to Observe" 491, "Quick Reference" 2,003,
+  "Referencing Observations" 428 and "Taxonomy (quick version)" 586. In
+  `skills/subagent-driven-development/SKILL.md` "Common Rationalizations" is 1,492 bytes.
+- **Source (`tests/test_fpg_governance_text.py` `L165-L190`, read-only)**:
+  `skills/subagent-driven-development/SKILL.md` must still match the regular expression
+  `Role 2\.[123]`, and must contain "fix-planner" if it contains "plan-first".
 - **New contract — task-observer**: move the sections "Session Start Protocol", "How to Log",
   "Surfacing Protocol" and "Acting on Observations" whole and verbatim, each keeping its heading
   text, into files under `skills/task-observer/references/` (a new file per section, or an
   existing reference file when its topic matches). Each heading must then occur in exactly one
-  reference file. "What to Watch For" and "Archival on Write" may move the same way when needed to
-  reach the cap. `SKILL.md` keeps the frontmatter unchanged, the `<SUBAGENT-STOP>` block directly after
-  it (a test asserts that position), the title block, "When to Observe", "Quick Reference" and the
-  reference index, and gains one stub line per moved section: a relative
-  link to the file and a "read when" hint. `SKILL.md` is at most 6,144 bytes.
+  reference file. "What to Watch For", "Archival on Write", "Quick Reference", "Referencing
+  Observations", "Taxonomy (quick version)" and the workspace-anchor prose of the title block may
+  move the same way, as many as needed to reach the cap. `SKILL.md` keeps the frontmatter
+  unchanged, the `<SUBAGENT-STOP>` block directly after it (a test asserts that position), the
+  title heading with its opening paragraph, "When to Observe" and the reference index. The stub
+  for each moved section is one line in the reference index: a relative link to the file and a
+  "read when" hint. `SKILL.md` is at most 6,144 bytes.
 - **New contract — subagent-driven-development**: create `references/` and move the sections
   "Setup", "Model Selection" and "Example Workflow" whole and verbatim, each keeping its heading
-  text, each into exactly one reference file; "3. Review the task" and "4. The fix loop" may move
-  the same way when needed to reach the cap. `SKILL.md` keeps the frontmatter, "When to Use", "The
-  Process", "The Task Loop" with its numbered steps (a moved step keeps its heading and a stub),
-  "Final Review", "Finish" and "Common Rationalizations", and is at most 20,480 bytes. The three
-  prompt files stay where they are.
+  text, each into exactly one reference file; "3. Review the task", "4. The fix loop" and "Common
+  Rationalizations" may move the same way when needed to reach the cap. `SKILL.md` keeps the
+  frontmatter, "When to Use", "The Process", "The Task Loop" with its numbered steps (a moved
+  step keeps its heading and a stub), "Final Review" and "Finish", and is at most 20,480 bytes.
+  After the moves `SKILL.md` must still name at least one of "Role 2.1", "Role 2.2" or "Role 2.3":
+  the stub line of a moved section that named a role names that role. The three prompt files stay
+  where they are.
 - **New contract — verbatim**: moved text is not reworded. The only new prose is the stub lines
   and, in `skills/task-observer/README.md`, one sentence under a "Modifications" heading stating
   that sections were moved to `references/` on 2026-12-02 without changing their wording.

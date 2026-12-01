@@ -68,21 +68,21 @@ Covers: LTE-HP-12, LTE-ST-06, LTE-FR-08
 
 ```gherkin
 Scenario: [LTE-HP-12] [Tier C - Integration] A fixture epic completes under the runner with no interactive input
-Given a fixture epic at stage "principal_review", a stub dispatcher scripted to pass every review, task and gate, and stdin closed
+Given a fixture epic at stage "principal_review", a test hook whose stub dispatcher and stub review runner pass every review, task and gate, and stdin closed
 When "lifecycle_runner.py --epic demo --root repo --detach" runs followed by "--wait"
 Then the waiter exits 0 with last line "RUNNER_EXIT stage=awaiting_finish status=0"
 And the stub recorded no read from stdin and the pipeline state file has active_stage "awaiting_finish"
 And the final block contains the line prefix "Incidents: 0" and the line prefix "Token report:"
 
 Scenario: [LTE-ST-06] [Tier C - Integration] A halted run wakes the waiter with the decision to make
-Given a fixture epic whose stub review returns a finding that trips CIRCUIT_BREAKER_HALT (SHARED_CONTRACT_CONFLICT)
+Given a fixture epic and a test hook whose stub review runner returns a triage output with the action "CIRCUIT_BREAKER_HALT (SHARED_CONTRACT_CONFLICT)"
 When the run is started with "--detach" and "--wait" runs
 Then the waiter exits 1 and its last line equals "RUNNER_EXIT stage=halted status=1"
 And the final block contains "CIRCUIT_BREAKER_HALT (SHARED_CONTRACT_CONFLICT)"
 And the resolver was dispatched 0 times
 
 Scenario: [LTE-FR-08] [Tier C - Integration] An injected failure is resolved inside a full run and reported at the end
-Given a fixture epic at stage "principal_review", a stub dispatcher that fails the Pre-Review Gate once with a formatting error, a resolver stub returning DIAGNOSE_FIX and a fixer stub that commits an in-scope change
+Given a fixture epic at stage "principal_review" and a test hook that scripts run_gate4(profile="pr") to return (False, "format check failed") on its first call and (True, "Pre-Review Gate PASS") on its second, with a resolver stub returning DIAGNOSE_FIX and a fixer stub that commits an in-scope change
 When the run is started with "--detach" and "--wait" runs
 Then the waiter exits 0 with last line "RUNNER_EXIT stage=awaiting_finish status=0"
 And the final block contains the line prefix "Incidents: 1" and the text "DIAGNOSE_FIX"
@@ -108,12 +108,17 @@ And the final block contains the line prefix "Incidents: 1" and the text "DIAGNO
 
 ## Decisions Already Made
 
-- **Source (Task 05)**: `lifecycle_runner.py --epic <slug> --root <repo> --detach` returns 0 and
-  writes `<repo>/.devtool/state/<slug>.runner.json`; `--wait` prints at most 40 log lines and the
-  line `RUNNER_EXIT stage=<stage> status=<code>` and returns the run's exit code.
+- **Source (Task 05)**: `lifecycle_runner.py --epic <slug> --root <repo> --detach` returns 0 once
+  the child has written `<repo>/.devtool/state/<slug>.runner.json`; `--wait` prints at most 40 log
+  lines and the line `RUNNER_EXIT stage=<stage> status=<code>` and returns the run's exit code. A
+  detached run under `PYTEST_CURRENT_TEST` calls `configure(runner)` of the file named by
+  `D3NEXUS_RUNNER_TEST_HOOK`; reviews go through `runner.review_runner`.
 - **Source (Task 06)**: incidents are journal lines in
-  `<root>/.devtool/logs/incidents_<safe_slug>.jsonl` with `kind`, `action` and `outcome`; incident
-  halts and named stops record a pending decision.
+  `<root>/.devtool/logs/incidents_<safe_slug>.jsonl` with `kind`, `action` and `outcome`. Incident
+  halts and stops raised through `_halt_with_decision` record a pending decision; a circuit
+  breaker raised by `evaluate_circuit_breakers` sets the stage to `halted` with a `halt_reason`
+  and records none. A Pre-Review Gate incident exists only when `run_gate4(profile="pr")` returns
+  a false value, which the hook scripts by assigning a callable to `runner.run_gate4`.
 - **Source (Task 01)**: `scripts/token_report.py --epic <slug> --root <repo>` ends its stdout with
   one line starting `Token report:`.
 - **New contract — report**: `render_final_executive_report` gains a line `Incidents: <n>`
@@ -125,14 +130,16 @@ And the final block contains the line prefix "Incidents: 1" and the text "DIAGNO
   returns 0; a run that is `halted` prints "Pipeline halted: <halt_reason>" and returns 1.
 - **New contract — fixture epic**: a temporary git repository with `.devtool/epic/demo/` holding a
   minimal HLD with a valid Status line, a BDD file and two task files that pass the runner's own
-  parsing, on a branch with one commit after the base. The stub dispatcher is the one Task 05's
-  tests select through the test-only environment variable; it is scripted per scenario.
+  parsing, on a branch with one commit after the base. Each scenario writes its own hook file
+  under `tmp_path`; the hook installs a stub dispatcher and a stub review runner and, for
+  LTE-FR-08, the scripted `run_gate4`.
 - **New contract — scenarios**: LTE-HP-12 runs with stdin closed and asserts the last line, the
   state file and the two report line prefixes. LTE-ST-06 scripts a review finding that trips
-  `CIRCUIT_BREAKER_HALT (SHARED_CONTRACT_CONFLICT)` and asserts exit 1, the last line, the halt
-  text in the final block and that no resolver dispatch was recorded. LTE-FR-08 scripts one
-  Pre-Review Gate failure, a `DIAGNOSE_FIX` answer and an in-scope fixer commit, and asserts exit
-  0, `Incidents: 1` and the text `DIAGNOSE_FIX` in the final block.
+  `CIRCUIT_BREAKER_HALT (SHARED_CONTRACT_CONFLICT)` through the stub review runner's triage
+  output and asserts exit 1, the last line, the halt text in the final block and that no resolver
+  dispatch was recorded. LTE-FR-08 scripts `run_gate4(profile="pr")` to return a false value once,
+  a `DIAGNOSE_FIX` answer and an in-scope fixer commit, and asserts exit 0, `Incidents: 1` and the
+  text `DIAGNOSE_FIX` in the final block.
 - **New contract — scope**: the only production change is in `render_final_executive_report`.
   No document or other test file changes in this task.
 - **New contract — tests**: every test is a method of the named `_Integration` class and its
