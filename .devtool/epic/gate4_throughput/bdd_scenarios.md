@@ -65,7 +65,7 @@ Then ".devtool/logs/events_demo.jsonl" contains completion messages naming "(web
 And every quality-check message of that run carries the counter total 3 in the form "[<i>/3]"
 
 Scenario: [G4T-HP-09] [Tier C - Integration] A capability with an unchanged closure is served from the cache
-Given a fixture repository with a clean work tree whose "coverage" capability is {"command": <appends one line to "build/markers/coverage" and writes "build/cov.xml">, "cache": {"closure": ["src"], "artifacts": ["build/cov.xml"]}}
+Given a fixture repository with a clean work tree whose "coverage" capability appends one line to "build/markers/coverage" and writes "build/cov.xml", and whose provider manifest declares "capability_cache": {"coverage": {"closure": ["src"], "artifacts": ["build/cov.xml"]}}
 When the runner runs with profile "epic" twice and "build/cov.xml" is deleted between the runs
 Then "build/markers/coverage" has exactly 1 line after the second run
 And the second provider result's "coverage" check has status "PASS", a "cached_from_sha" equal to HEAD, and a summary starting with "cache_hit"
@@ -97,7 +97,7 @@ Scenario: [G4T-EC-01] [Tier C - Integration] A tagged repeat on a previously fix
 Given review rounds where round 1 has an Important finding at "scripts/a.py:10" decided "fixed in abc1234" and round 2 has an Important finding at "scripts/a.py:12" whose Problem cell starts with "[INCOMPLETE_FIX]"
 When auto_triage_section(2, rounds, latest_round_2_rows) runs
 Then the joined output contains "CIRCUIT_BREAKER_HALT (FIX_LOOP)" and "scripts/a.py"
-And it contains a line starting with "Fix-loop findings:" that lists the round 2 finding number
+And it contains a line starting with "- **Fix-loop findings**:" that lists the round 2 finding number
 
 Scenario: [G4T-EC-02] [Tier C - Integration] A repeat tag on a path that was not fixed in the previous round is not a fix loop
 Given review rounds where round 1 has an Important finding at "scripts/a.py:10" decided "fixed in abc1234" and round 2 has an Important finding at "scripts/b.py:5" whose Problem cell contains "[NEW_REGRESSION]"
@@ -137,15 +137,15 @@ When a file under "src" is changed and committed and the runner runs with profil
 Then "build/markers/coverage" has exactly 2 lines, the "coverage" check has no "cached_from_sha", and the stored record's "head_sha" equals the new HEAD
 
 Scenario: [G4T-EC-09] [Tier C - Integration] A change to the command or to a key command output is a cache miss
-Given the fixture repository of G4T-HP-09 after one "epic" run, with "cache" also declaring "key_commands" [["python3", "-c", "print(open('toolchain.txt').read())"]] over an untracked ignored file "toolchain.txt" containing "1"
+Given the fixture repository of G4T-HP-09 after one "epic" run, with the "coverage" entry of "capability_cache" also declaring "key_commands" [["python3", "-c", "print(open('toolchain.txt').read())"]] over an untracked ignored file "toolchain.txt" containing "1"
 When (a) the capability command gains one extra argument and is committed outside the closure, and separately (b) "toolchain.txt" changes to "2"
 Then in both cases the next "epic" run executes the command and the check has no "cached_from_sha"
 
-Scenario: [G4T-EC-10] [Tier C - Integration] Capabilities without a cache block always run live and malformed blocks are rejected
-Given a fixture repository whose "test" capability is in list form and whose "coverage" capability is in object form without "cache"
+Scenario: [G4T-EC-10] [Tier C - Integration] Capabilities without a cache entry always run live and malformed entries are rejected
+Given a fixture repository with "test" and "coverage" capabilities whose provider manifest has no "capability_cache" key
 When the runner runs with profile "epic" twice
 Then both commands execute twice and no record exists under "<git common dir>/d3nexus/quality-cache/"
-And validating a manifest whose "cache" is {"closure": "src"}, {"closure": ["/abs"]}, {"closure": ["../x"]} or {"closure": ["src"], "artifacts": ["../out"]} returns a finding naming "cache" for each
+And validating a manifest whose "capability_cache" is {"coverage": {"closure": "src"}}, {"coverage": {"closure": ["/abs"]}}, {"coverage": {"closure": ["../x"]}}, {"coverage": {"closure": ["src"], "artifacts": ["../out"]}} or {"ghost": {"closure": ["src"]}} (where "ghost" is not a declared capability) with each of the Python, Rust, Flutter, Android, iOS and web validators returns a finding with code "invalid_capability_cache" for each
 
 Scenario: [G4T-EC-11] [Tier C - Integration] Only an epic receipt can be marked complete
 Given a temporary git repository with a clean work tree and "build/quality/gate4_receipt.json" equal to {"status": "PASS", "profile": "pr", "repository_sha": <HEAD>}
@@ -155,8 +155,14 @@ Then it returns {"status": "FAIL", "gate4_complete": false, "reason": "receipt_p
 Scenario: [G4T-EC-12] [Tier C - Integration] The consumer rollout reference names each repository's measured bottleneck
 Given "skills/quality_check/references/gate4-speed-guide.md" of this checkout
 When its text is read
-Then it contains the headings "D3Nexus", "lyrics-sync" and "nexus", the words "closure" and "key_commands", and a sentence warning that repository-local manifest key whitelists must accept "cache"
+Then it contains the headings "D3Nexus", "lyrics-sync", "nexus", "android_digital_wallet" and "ios_digital_wallet", the words "closure", "key_commands" and "heavy_capabilities", and a sentence warning that repository-local manifest key whitelists must accept "capability_cache"
 And "skills/quality_check/SKILL.md" links to that file
+
+Scenario: [G4T-EC-13] [Tier C - Integration] Android- and iOS-shaped manifests follow the same fail-fast rule through the generic loop
+Given (a) a fixture repository whose provider skill is "d3nexus:android-quality-check" with an "epic" profile ["license", "format", "lint", "bcv", "architecture", "test", "coverage"] and no "heavy_capabilities", where "lint" exits 1, and (b) a fixture repository whose provider skill is "d3nexus:ios-quality-check" with "heavy_capabilities" ["architecture", "test", "coverage"] and an "epic" profile ["format", "lint", "architecture", "boundaries", "test", "coverage"], where "format" exits 1; every other capability exits 0
+When the runner runs with profile "epic" in each repository
+Then in (a) marker files exist for "license", "format", "lint", "bcv" and "architecture" only, and "test" and "coverage" have status "BLOCKED" with code "skipped_after_failure" naming "lint"
+And in (b) marker files exist for "format" and "lint" only, and "architecture", "boundaries", "test" and "coverage" have status "BLOCKED" with code "skipped_after_failure" naming "format"
 ```
 
 ## Dimension 3 State Transitions and Idempotency
@@ -173,10 +179,10 @@ Given a temporary git repository whose "quality_active.json" holds run "old" wit
 When update_quality_run(repo, "new", status="passed") runs
 Then the "runs" keys are exactly "recent", "live" and "new"
 
-Scenario: [G4T-ST-03] [Tier C - Integration] The kit manifest keeps its profiles and marks only the suite run as heavy
+Scenario: [G4T-ST-03] [Tier C - Integration] The kit manifest keeps its profiles and heavy capability list
 Given ".agents/quality/python-quality.json" of this checkout
 When it is parsed
-Then "heavy_capabilities" equals ["test"]
+Then "heavy_capabilities" equals ["test", "architecture"]
 And profiles "pr", "epic", "release" and "scheduled" list the same capability names in the same order as before this epic
 
 Scenario: [G4T-ST-04] [Tier C - Integration] Profiles scheduled and release run every capability despite failures
@@ -223,13 +229,13 @@ Then the command executes, the check has no "cached_from_sha" and its summary co
 And the stored record is byte-identical to before the run
 
 Scenario: [G4T-AR-04] [Tier C - Integration] Only a passing live run is stored
-Given a fixture repository whose cached "coverage" capability exits 1
+Given a fixture repository whose "coverage" capability has a "capability_cache" entry and exits 1
 When the runner runs with profile "epic" twice
 Then the command executes twice and no record for "coverage" exists
 
 Scenario: [G4T-AR-05] [Tier C - Integration] The cache engine never reads or writes outside the repository and its git common directory
-Given a fixture repository whose "cache" block is valid, and a manifest edited after validation so that "artifacts" is ["../escape.txt"]
-When _capability_cache.lookup and _capability_cache.store are called directly with that block
+Given a fixture repository and a cache entry {"closure": ["src"], "artifacts": ["../escape.txt"]} that bypassed manifest validation
+When _capability_cache.lookup and _capability_cache.store are called directly with that entry
 Then both return without touching "../escape.txt" and store returns a result whose "stored" is false with reason "unsafe_artifact_path"
 
 Scenario: [G4T-AR-06] [Tier C - Integration] --no-receipt-check keeps standalone reviews possible
@@ -246,8 +252,8 @@ And the three skill files contain "--profile pr", "rules/CRITICAL_RULES.md" is a
 Scenario: [G4T-AR-08] [Tier C - Integration] Documentation and templates describe fail-fast and the cache block
 Given "skills/quality_check/SKILL.md", "skills/setup_quality_check/SKILL.md" and "RELEASE_NOTES.md" of this checkout
 When their text is read
-Then "skills/quality_check/SKILL.md" contains "skipped_after_failure", "--no-fail-fast" and "cache"
-And "skills/setup_quality_check/SKILL.md" contains "cache" and "closure", and "RELEASE_NOTES.md" contains "key whitelist"
+Then "skills/quality_check/SKILL.md" contains "skipped_after_failure", "--no-fail-fast" and "capability_cache"
+And "skills/setup_quality_check/SKILL.md" contains "capability_cache" and "closure", and "RELEASE_NOTES.md" contains "key whitelist"
 ```
 
 ## Dimension 5 Fault Resilience and Fail-Closed Guards
@@ -273,7 +279,7 @@ And the run's entry in ".devtool/state/quality_active.json" has a status other t
 Scenario: [G4T-FR-04] [Tier C - Integration] A corrupt cache record falls back to a live run
 Given the fixture repository of G4T-HP-09 after one "epic" run, with the record file overwritten by the bytes "{not json"
 When the runner runs with profile "epic"
-Then the command executes, the check has status "PASS" and no "cached_from_sha", and the record file is valid JSON again
+Then the command executes, the check has status "PASS" and no "cached_from_sha", and the record file parses as JSON with a "key" field of 64 hexadecimal characters
 
 Scenario: [G4T-FR-05] [Tier C - Integration] A record whose stored artifact is missing is ignored
 Given the fixture repository of G4T-HP-09 after one "epic" run, with the stored copy of "build/cov.xml" deleted from the cache
