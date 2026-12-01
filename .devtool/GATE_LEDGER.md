@@ -104,3 +104,4 @@
 | 2026-12-01T12:57:02.443036+00:00 | gate4_throughput | 4 | 162029c8 | Gate 4 Local PASS (b4e01dd9ea0888dd3132a19f259271332c107b13); attempt 1 failed on a pre-existing unformatted test file, fixed in b4e01dd9; epic profile wall-clock 126.4 s |  | developer |
 | 2026-12-01T15:18:41.711956+00:00 | gate4_throughput | 4 | 37d4130e | Gate 4 FINAL PASS (8021a14799db438848b2ef79e5862b59fd597f63) after cross-model review convergence (round 2 PASS); first final run on 5506923d failed on a telemetry-guard regression fixed in 8021a147; epic profile wall-clock 138.2 s; receipt profile epic, gate4_complete true |  | developer |
 | 2026-12-01T15:38:47.619837+00:00 | gate4_throughput | 5 | aa0bd73c | Gate 5 signed off by Role 1.0; finish option 1: merge back to main locally, no push |  | developer |
+| 2026-12-01T16:46:11.384161+00:00 | lifecycle_token_economy | 1 | 64618378 | Spec approved by Role 1.0 |  | developer |
