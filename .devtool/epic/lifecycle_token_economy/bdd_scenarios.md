@@ -107,7 +107,7 @@ Given the repository root of this checkout
 When "skills/dev-lifecycle/SKILL.md", "skills/dev-lifecycle/references/autonomous-mode.md" and "rules/CRITICAL_RULES.md" are read
 Then the dev-lifecycle skill contains "--detach" and "--wait" in its Handoff Choice section
 And autonomous-mode.md contains "RETRY", "DIAGNOSE_FIX", "WAIT_HOST", "ESCALATE", "--status" and "incident_policy"
-And section 5 of CRITICAL_RULES.md contains "lifecycle_runner.py" and no longer contains "Stage 3 runs in this session"
+And section 5 of CRITICAL_RULES.md contains "lifecycle_runner.py" and does not contain "Stage 3 runs here"
 ```
 
 ## Dimension 2 Edge Cases and Boundary Conditions

@@ -121,7 +121,7 @@ Design points:
     `scripts/measure_headless_baseline.py` (new).
   - Runner: `skills/dev-lifecycle/resources/scripts/lifecycle_runner.py` (`main`, `run`,
     `_halt_with_decision`, `_dispatch_persona`, `render_final_executive_report`; new
-    `resolve_incident`, `--detach`, `--wait`, `--status`).
+    `resolve_incident`, `--detach`, `--wait`, `--status`). The report lines are added by Task 08.
   - Incident policy: `scripts/personas.default.json` (`incident_policy`) resolved through
     `scripts/persona_config.py`.
   - Resolver brief: `skills/dev-lifecycle/references/incident-resolver-brief.md` (new).
@@ -132,8 +132,8 @@ Design points:
   - `.devtool/logs/incidents_<safe_slug>.jsonl`: one line per incident.
   - `.devtool/state/<epic>.runner.json` and `.devtool/logs/runner_<safe_slug>.log`: the detached
     run.
-- **Committed evidence** (epic directory): `evidence/token_report_baseline.json` and
-  `evidence/headless_baseline.json`.
+- **Host measurements**: taken at design time (`[SE-08]`) and repeated by the Gate 4 verifier for
+  the Gate 5 report; they are not committed.
 - **Documents to keep in step**: `skills/dev-lifecycle/SKILL.md`,
   `skills/dev-implementation/SKILL.md`, `skills/dev-lifecycle/references/autonomous-mode.md`,
   `orchestration-roles.md`, `governance-checklists.md`, `rules/CRITICAL_RULES.md`,
@@ -157,7 +157,8 @@ Design points:
 | `persona_config.build_dispatch_argv(binding, mode, headless_flags=None) -> list[str]` | For `cli == "claude"` the flags are appended after the permission flags. `None` or an empty sequence yields today's argv. Other CLIs ignore the argument |
 | `persona_config.resolve_headless_flags(cli, project_root, real_home=None) -> list[str]` | Layered lookup of `headless_flags[cli]` with the same precedence as the other persona settings; missing key means `[]` |
 | `D3NEXUS_HEADLESS=1` | Set in the child environment of every direct dispatch. `hooks/session-start` prints `{}` and exits 0 when it is set |
-| `scripts/measure_headless_baseline.py [--cli <path>] [--cwd <dir>] --out <file>` | Runs each candidate flag set once with a fixed prompt and `--output-format json`, records `first_call_context`, `eligible` and `error` per candidate and `selected`. Candidates `bare` and `no_slash_commands` are measured and never eligible. Selection: eligible candidate with the lowest context, ties to the fewer flags. Exit 1 when no candidate could be measured |
+| `scripts/measure_headless_baseline.py [--cli <path>] [--cwd <dir>] --out <file>` | Runs each candidate flag set once with a fixed prompt and `--output-format json`, records `first_call_context`, `eligible` and `error` per candidate and `selected`. Candidates in fixed order: `baseline`, `mcp_off`, `tools`, `mcp_off_tools`, `no_slash_commands`, `bare`; the last two are measured and never eligible. The prompt goes on stdin because `--tools` is variadic. Selection: eligible candidate with the lowest context, ties to the later candidate in that order. Exit 1 when no candidate could be measured |
+| `headless_flags` in `personas.default.json` | `{"claude": ["--strict-mcp-config", "--tools", "Bash,Read,Edit,Write,Glob,Grep,Skill"]}`, the `mcp_off_tools` candidate (`[SE-08]`). `headless_flags` and `incident_policy` join `_ALLOWED_TOP_KEYS` in `persona_config.py` |
 | `lifecycle_runner.py --epic <slug> --detach` | Starts the run in a new session and process group with stdin closed and output appended to `.devtool/logs/runner_<safe_slug>.log`; writes `.devtool/state/<epic>.runner.json` (`pid`, `log`, `started_at`, `argv`); exit 0. Exit 3 with "already running" when the file names a live pid. The run adds `exit_code` and `finished_at` when it ends |
 | `lifecycle_runner.py --epic <slug> --wait [--timeout <seconds>]` | Blocks until the detached run ends. Prints the last 40 log lines at most and a final line `RUNNER_EXIT stage=<stage> status=<exit_code or died>`; exits with the run's exit code, or 1 when the pid is gone without an `exit_code`. On timeout prints one line `RUNNER_WAIT_TIMEOUT stage=<stage>` and exits 124. Exit 2 with "no detached run recorded" when the file is absent |
 | `lifecycle_runner.py --epic <slug> --status` | At most 15 lines including `stage: <stage>` and `runner: alive` or `runner: not running`; exit 0 |
@@ -219,9 +220,8 @@ Integration results: python3 -m pytest -q --tb=short --maxfail=3 --junitxml=buil
   repository root; `bash scripts/verify.sh --static-only --quiet` may run against it.
 - **Detached processes**: every test that starts a detached run stops it in teardown and asserts
   the pid is gone.
-- **Required `Needs` variables**: none for tests. The two `MEASURE` rows read the real transcript
-  store (Task 01) and call the real `claude` CLI (Task 04); they need the reference host and
-  write only the declared evidence files.
+- **Required `Needs` variables**: none. No task has a `MEASURE` row (`[SE-08]`); the two host
+  measurements run outside the task contracts.
 
 ## Comprehensive BDD Scenario Coverage
 
@@ -231,10 +231,12 @@ across the `HP`, `EC`, `ST`, `AR` and `FR` dimensions, each proven by one integr
 
 ## Rollout Strategy and Mitigation
 
-- **Order**: Tasks 01 and 02 are independent. Tasks 04 and 05 follow. Task 03 and Task 06 follow
-  those. Task 07 documents the result and Task 08 proves the whole run.
-- **Self-hosting**: this epic's own Stage 3 cannot be driven by the runner it changes. It runs
-  with the released flow; the runner-first flow is exercised by the fixture epic here and by the
+- **Order**: Tasks 01, 02, 03 and 05 have no blockers and run two at a time. Task 04 follows
+  Tasks 01 and 02 (shared files), Task 06 follows Tasks 04 and 05, Task 07 documents the result
+  and Task 08 adds the report lines and proves the whole run.
+- **Self-hosting**: this epic's own Stage 3 cannot use the flags and the decision step it adds.
+  It runs with the flow as it exists today (the interactive session, or the existing runner
+  without the new flags); the runner-first flow is exercised by the fixture epic here and by the
   next real epic, which is the Gate 5 item for G1.
 - **Backward compatibility**: `resume_context.py --full` restores the previous output; an empty
   `headless_flags` list restores the previous command; the runner without `--detach` behaves as
@@ -247,18 +249,19 @@ across the `HP`, `EC`, `ST`, `AR` and `FR` dimensions, each proven by one integr
 ## Kanban Tasks Breakdown
 
 - **Wave 1 (parallel, disjoint files)**:
-  - `task_01_token_report_and_dispatch_ledger.md`
-  - `task_02_lean_tool_output.md`
-- **Wave 2 (parallel; Task 04 blocked by Tasks 01 and 02)**:
-  - `task_04_lean_headless_sessions.md`
-  - `task_05_runner_detach_wait_status.md`
-- **Wave 3 (parallel; Task 03 blocked by Task 04, Task 06 blocked by Tasks 04 and 05)**:
-  - `task_03_skill_mass_reduction.md`
-  - `task_06_incident_decision_step.md`
-- **Wave 4 (blocked by Tasks 03 and 06)**:
-  - `task_07_docs_rules_and_manual_mode.md`
-- **Wave 5 (blocked by Task 07)**:
-  - `task_08_end_to_end_acceptance.md`
+  - [Task 01](task_01_token_report_and_dispatch_ledger.md)
+  - [Task 02](task_02_lean_tool_output.md)
+- **Wave 2 (parallel, disjoint files, no blockers)**:
+  - [Task 03](task_03_skill_mass_reduction.md)
+  - [Task 05](task_05_runner_detach_wait_status.md)
+- **Wave 3 (blocked by Tasks 01 and 02)**:
+  - [Task 04](task_04_lean_headless_sessions.md)
+- **Wave 4 (blocked by Tasks 04 and 05)**:
+  - [Task 06](task_06_incident_decision_step.md)
+- **Wave 5 (blocked by Tasks 03 and 06)**:
+  - [Task 07](task_07_docs_rules_and_manual_mode.md)
+- **Wave 6 (blocked by Tasks 06 and 07)**:
+  - [Task 08](task_08_end_to_end_acceptance.md)
 
 ## Spec Errata
 
@@ -279,7 +282,8 @@ across the `HP`, `EC`, `ST`, `AR` and `FR` dimensions, each proven by one integr
 - **[SE-05] Flag sets that disable skills are measured, never selected**: (spec section 5 C4)
   `--bare` and `--disable-slash-commands` remove the skills a worker brief names.
   `--no-session-persistence` is not a candidate at all, because it removes the transcripts the
-  token report reads.
+  token report reads. `--bare` is also unusable with an OAuth login: the CLI exits 1 with
+  "Not logged in".
 - **[SE-06] One task registers all test files**: (spec section 7) Task 01 adds the eight planned
   files to the `scripts/verify.sh` registry; the scheduler skips entries whose file does not
   exist yet, so parallel tasks never edit the registry.
@@ -287,3 +291,12 @@ across the `HP`, `EC`, `ST`, `AR` and `FR` dimensions, each proven by one integr
   that failed (`principal_review`, `implementation`, `pre_review_gate`, `cross_model_review`),
   and the record carries `last_error` verbatim. "The same step failing again" means the re-run
   fails with the same fingerprint.
+- **[SE-08] Host measurements are taken at design time and at Gate 5, not by task rows**: (spec
+  sections 5 C1, 5 C4 and 7) a `MEASURE` row would need the real transcript store or a real model
+  CLI inside a worker. Instead the flag matrix was measured on 2026-12-01 (Claude Code 2.1.311,
+  `claude-sonnet-5-5`, repository root as working directory, first-call context in tokens):
+  `baseline` 48,166; `mcp_off` 45,721; `tools` 28,722; `mcp_off_tools` 28,722;
+  `no_slash_commands` 37,073; `mcp_off_tools` with slash commands disabled 17,627. The shipped
+  default is `mcp_off_tools`, which already meets G3. The Gate 4 verifier re-runs
+  `measure_headless_baseline.py` and `token_report.py --epic gate4_throughput` on the reference
+  host and the numbers go into the Gate 5 report; nothing host-specific is committed.
