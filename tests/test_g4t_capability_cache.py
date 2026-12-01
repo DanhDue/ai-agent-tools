@@ -283,8 +283,14 @@ def _record(repo: Path) -> dict[str, Any]:
     return loaded
 
 
+def _stored_copy(repo: Path, name: str, artifact: str) -> Path:
+    """Return the stored copy of an artifact in the generation the record of name publishes."""
+    record = json.loads((_cache_dir(repo) / f"{name}.json").read_text(encoding="utf-8"))
+    return _cache_dir(repo) / "artifacts" / name / record["generation"] / artifact
+
+
 def _stored_artifact(repo: Path) -> Path:
-    return _cache_dir(repo) / "artifacts" / f"{PROVIDER_ID}__coverage" / "build/cov.xml"
+    return _stored_copy(repo, f"{PROVIDER_ID}__coverage", "build/cov.xml")
 
 
 def _cached_after_first_run(
@@ -355,7 +361,7 @@ def _engine_record(repo: Path) -> Path:
 
 
 def _engine_artifact(repo: Path) -> Path:
-    return _cache_dir(repo) / "artifacts" / "prov__coverage" / "build" / "cov.xml"
+    return _stored_copy(repo, "prov__coverage", "build/cov.xml")
 
 
 MALFORMED_CAPABILITY_CACHES: list[Any] = [
@@ -1033,6 +1039,11 @@ class TestCapabilityCache_Integration:
             {**good, "duration": "slow"},
             {**good, "duration": True},
             {k: v for k, v in good.items() if k != "key"},
+            {k: v for k, v in good.items() if k != "generation"},
+            {**good, "generation": "../escape"},
+            {**good, "generation": 7},
+            {**good, "artifacts": "build/cov.xml"},
+            {**good, "artifacts": [1]},
         ]
 
         for record in corrupt:
@@ -1075,18 +1086,20 @@ class TestCapabilityCache_Integration:
             "duration": 0.0,
         }
 
-    def test_g4t_fr_05_engine_cleans_up_when_a_stored_copy_cannot_be_replaced(
+    def test_g4t_fr_05_engine_cleans_up_when_the_record_cannot_be_replaced(
         self, tmp_path: Path
     ) -> None:
-        """[G4T-FR-05] A failure while writing a stored copy leaves no temporary file and stores nothing."""
+        """[G4T-FR-05] A failure while publishing the record leaves no temporary file and no stored generation, and stores nothing."""
         repo = _artifact_repo(tmp_path / "repo")
-        (_engine_artifact(repo) / "occupied").mkdir(parents=True)
+        _engine_record(repo).mkdir(parents=True)
 
         stored = _store(repo)
 
         assert stored == {"stored": False, "reason": "write_failed"}
-        assert not list(_engine_artifact(repo).parent.glob(".tmp-*"))
-        assert not _engine_record(repo).exists()
+        assert not list(_cache_dir(repo).glob(".tmp-*"))
+        assert not _engine_record(repo).is_file()
+        stored_dir = _cache_dir(repo) / "artifacts" / "prov__coverage"
+        assert list(stored_dir.iterdir()) == []
 
     def test_g4t_fr_04_engine_reports_no_git_and_missing_cache_directory(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -1105,3 +1118,137 @@ class TestCapabilityCache_Integration:
         assert engine.cache_root(repo / "src") == expected
         monkeypatch.setenv("PATH", "")
         assert engine.cache_root(repo) is None
+
+    def test_g4t_fr_05_engine_failed_update_leaves_the_previous_run_intact(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """[G4T-FR-05] A store that fails part-way publishes nothing: the record still serves the artifacts of the run it describes."""
+        repo = _artifact_repo(tmp_path / "repo")
+        entry = {"closure": ["src"], "artifacts": ["build/cov.xml", "build/extra.txt"]}
+        (repo / "build" / "extra.txt").write_text("old-extra")
+        assert _store(repo, entry) == {"stored": True, "reason": "stored"}
+        (repo / "src" / "app.py").write_text("VALUE = 2\n")
+        _commit_all(repo, "Change closure")
+        (repo / "build" / "cov.xml").write_text("new")
+        (repo / "build" / "extra.txt").write_text("new-extra")
+        real_copyfile = shutil.copyfile
+
+        def fail_on_second(src: Any, dst: Any, **kwargs: Any) -> Any:
+            if Path(src).name == "extra.txt":
+                raise OSError("disk full")
+            return real_copyfile(src, dst, **kwargs)
+
+        with monkeypatch.context() as patched:
+            patched.setattr(shutil, "copyfile", fail_on_second)
+            failed = _store(repo, entry)
+        _git(repo, "reset", "-q", "--hard", "HEAD~1")
+        shutil.rmtree(repo / "build")
+        served = _lookup(repo, entry)
+
+        assert failed == {"stored": False, "reason": "write_failed"}
+        assert served["hit"] is True
+        assert (repo / "build" / "cov.xml").read_text() == "original"
+        assert (repo / "build" / "extra.txt").read_text() == "old-extra"
+        assert (
+            len(list((_cache_dir(repo) / "artifacts" / "prov__coverage").iterdir()))
+            == 1
+        )
+
+    def test_g4t_fr_05_engine_replaces_the_previous_run_without_leftovers(
+        self, tmp_path: Path
+    ) -> None:
+        """[G4T-FR-05] A successful store leaves exactly one set of stored artifacts behind, whatever else the directory held."""
+        repo = _artifact_repo(tmp_path / "repo")
+        stored_dir = _cache_dir(repo) / "artifacts" / "prov__coverage"
+
+        for content in ("one", "two", "three"):
+            (repo / "build" / "cov.xml").write_text(content)
+            assert _store(repo)["stored"] is True
+            if content == "one":
+                (stored_dir / "stray.txt").write_text("leftover file")
+                (stored_dir / "build").mkdir()
+        shutil.rmtree(repo / "build")
+
+        assert _lookup(repo)["hit"] is True
+        assert (repo / "build" / "cov.xml").read_text() == "three"
+        generation = json.loads(_engine_record(repo).read_text())["generation"]
+        assert [p.name for p in stored_dir.iterdir()] == [generation]
+
+    def test_g4t_fr_05_engine_never_serves_artifacts_the_record_does_not_list(
+        self, tmp_path: Path
+    ) -> None:
+        """[G4T-FR-05] A declaration that grew is a miss, never completed with leftovers of an older run; one that shrank is served."""
+        repo = _artifact_repo(tmp_path / "repo")
+        wide = {"closure": ["src"], "artifacts": ["build/cov.xml", "build/extra.txt"]}
+        narrow = {"closure": ["src"], "artifacts": ["build/cov.xml"]}
+        (repo / "build" / "extra.txt").write_text("stale")
+        assert _store(repo, wide)["stored"] is True
+        (repo / "src" / "app.py").write_text("VALUE = 2\n")
+        _commit_all(repo, "Change closure")
+        (repo / "build" / "cov.xml").write_text("fresh")
+        assert _store(repo, narrow)["stored"] is True
+        shutil.rmtree(repo / "build")
+
+        grown = _lookup(repo, wide)
+
+        assert grown == {
+            "hit": False,
+            "reason": "artifact_missing",
+            "head_sha": "",
+            "duration": 0.0,
+        }
+        assert not (repo / "build").exists()
+
+        (repo / "build").mkdir()
+        (repo / "build" / "cov.xml").write_text("fresher")
+        (repo / "build" / "extra.txt").write_text("fresher-extra")
+        assert _store(repo, wide)["stored"] is True
+        shutil.rmtree(repo / "build")
+
+        shrunk = _lookup(repo, narrow)
+
+        assert shrunk["hit"] is True
+        assert (repo / "build" / "cov.xml").read_text() == "fresher"
+        assert not (repo / "build" / "extra.txt").exists()
+
+    def test_g4t_hp_09_engine_keeps_permission_bits_and_refreshes_mtime(
+        self, tmp_path: Path
+    ) -> None:
+        """[G4T-HP-09] A stored executable comes back executable and private files stay private, each with a fresh mtime."""
+        repo = _artifact_repo(tmp_path / "repo")
+        tool = repo / "build" / "tool.sh"
+        notes = repo / "build" / "notes.txt"
+        tool.write_text("#!/bin/sh\n")
+        notes.write_text("private")
+        tool.chmod(0o755)
+        notes.chmod(0o600)
+        year_2000 = 946684800
+        os.utime(tool, (year_2000, year_2000))
+        entry = {**CACHE_ENTRY, "artifacts": ["build/tool.sh", "build/notes.txt"]}
+        assert _store(repo, entry)["stored"] is True
+        shutil.rmtree(repo / "build")
+
+        assert _lookup(repo, entry)["hit"] is True
+
+        assert tool.stat().st_mode & 0o777 == 0o755
+        assert notes.stat().st_mode & 0o777 == 0o600
+        assert tool.stat().st_mtime > year_2000 + 86400
+        tool.chmod(0o444)
+        assert _lookup(repo, entry)["hit"] is True
+        assert tool.stat().st_mode & 0o777 == 0o755
+
+    def test_g4t_hp_10_worktree_restores_an_executable_artifact(
+        self, tmp_path: Path
+    ) -> None:
+        """[G4T-HP-10] An artifact the capability made executable is executable in a linked worktree served from the cache."""
+        chmod = ["import os", "os.chmod('build/cov.xml', 0o755)"]
+        repo = _hooked_coverage_repo(tmp_path / "repo", "python", chmod)
+        _run(repo, "epic")
+        linked = tmp_path / "linked"
+        _git(repo, "worktree", "add", "-q", "--detach", str(linked), "HEAD")
+
+        proc, result = _run(linked, "epic")
+
+        assert proc.returncode == 0
+        assert _is_hit(_coverage_check(result))
+        assert (linked / "build" / "cov.xml").stat().st_mode & 0o777 == 0o755

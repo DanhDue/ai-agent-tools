@@ -5,7 +5,10 @@ result (closure), the files the capability produces (artifacts) and commands who
 the key (key_commands). A capability whose key matches a stored PASS and whose closure is clean is
 not executed and its artifacts are restored. The store lives under the git common directory, so
 every worktree and pool slot of one repository shares it, and nothing is read or written outside
-the repository and that directory. Uses the Python 3 stdlib and the manifest path validator only.
+the repository and that directory. Each store writes its artifacts into a new generation directory
+that only its record names, and the record replaces the previous one in a single step, so a failed
+store leaves the previous record and its artifacts intact. Uses the Python 3 stdlib and the manifest
+path validator only.
 """
 
 from __future__ import annotations
@@ -24,6 +27,7 @@ import shutil
 import subprocess
 import tempfile
 from typing import Any
+import uuid
 
 from _provider_manifest_common import (  # type: ignore[import-not-found]
     is_safe_relative_path,
@@ -190,6 +194,8 @@ def _read_record(path: Path) -> dict[str, Any] | None:
     if not isinstance(data, dict):
         return None
     duration = data.get("duration")
+    generation = data.get("generation")
+    artifacts = data.get("artifacts")
     well_formed = (
         data.get("schema_version") == CACHE_SCHEMA_VERSION
         and isinstance(data.get("key"), str)
@@ -197,6 +203,10 @@ def _read_record(path: Path) -> dict[str, Any] | None:
         and bool(data["head_sha"])
         and isinstance(duration, (int, float))
         and not isinstance(duration, bool)
+        and isinstance(generation, str)
+        and _is_safe_name(generation)
+        and isinstance(artifacts, list)
+        and all(isinstance(artifact, str) for artifact in artifacts)
     )
     return data if well_formed else None
 
@@ -212,13 +222,15 @@ def _serve(
         return _miss("corrupt_record")
     if record["key"] != key:
         return _miss("key_mismatch")
-    copies = [(root / "artifacts" / name / a, repo_root / a) for a in artifacts]
+    if not set(artifacts) <= set(record["artifacts"]):
+        return _miss("artifact_missing")
+    generation = root / "artifacts" / name / record["generation"]
+    copies = [(generation / a, repo_root / a) for a in artifacts]
     if not all(stored.is_file() for stored, _ in copies):
         return _miss("artifact_missing")
     try:
         for stored, target in copies:
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(stored, target)
+            _write_atomically(target, functools.partial(_copy_file, stored))
     except OSError:
         return _miss("artifact_missing")
     return {
@@ -280,6 +292,29 @@ def _write_atomically(dest: Path, fill: Callable[[Path], object]) -> None:
         raise
 
 
+def _copy_file(src: Path, dst: Path) -> None:
+    """Copy the content and permission bits of src to dst, which gets a fresh mtime."""
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(src, dst)
+    shutil.copymode(src, dst)
+
+
+def _prune_generations(stored_dir: Path, keep: str) -> None:
+    """Delete every stored generation but keep: leftovers of failed or superseded stores."""
+    try:
+        children = list(stored_dir.iterdir())
+    except OSError:
+        return
+    for child in children:
+        if child.name == keep:
+            continue
+        if child.is_dir() and not child.is_symlink():
+            shutil.rmtree(child, ignore_errors=True)
+        else:
+            with contextlib.suppress(OSError):
+                child.unlink()
+
+
 def store(
     repo_root: Path,
     provider_id: str,
@@ -305,6 +340,7 @@ def store(
     if not all((repo_root / artifact).is_file() for artifact in artifacts):
         return {"stored": False, "reason": "artifact_missing"}
     name = f"{provider_id}__{capability}"
+    generation = uuid.uuid4().hex
     record = {
         "schema_version": CACHE_SCHEMA_VERSION,
         "key": key,
@@ -313,21 +349,26 @@ def store(
         "duration": duration,
         "command": list(command),
         "artifacts": artifacts,
+        "generation": generation,
     }
+    stored_dir = root / "artifacts" / name
     try:
         root.mkdir(parents=True, exist_ok=True)
         with _locked(root, exclusive=True):
-            for artifact in artifacts:
+            try:
+                (stored_dir / generation).mkdir(parents=True)
+                for artifact in artifacts:
+                    _copy_file(repo_root / artifact, stored_dir / generation / artifact)
                 _write_atomically(
-                    root / "artifacts" / name / artifact,
-                    functools.partial(shutil.copyfile, repo_root / artifact),
+                    root / f"{name}.json",
+                    lambda tmp: tmp.write_text(
+                        json.dumps(record, indent=2) + "\n", encoding="utf-8"
+                    ),
                 )
-            _write_atomically(
-                root / f"{name}.json",
-                lambda tmp: tmp.write_text(
-                    json.dumps(record, indent=2) + "\n", encoding="utf-8"
-                ),
-            )
+            except BaseException:
+                shutil.rmtree(stored_dir / generation, ignore_errors=True)
+                raise
+            _prune_generations(stored_dir, keep=generation)
     except OSError:
         return {"stored": False, "reason": "write_failed"}
     return {"stored": True, "reason": "stored"}
