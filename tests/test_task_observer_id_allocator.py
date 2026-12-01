@@ -14,7 +14,10 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SKILL_DIR = REPO_ROOT / "skills" / "task-observer"
-DOCS = (SKILL_DIR / "SKILL.md", SKILL_DIR / "references" / "observation-log.md")
+DOCS = (
+    SKILL_DIR / "references" / "how-to-log.md",
+    SKILL_DIR / "references" / "observation-log.md",
+)
 
 
 def _id_snippet(doc: Path) -> str:

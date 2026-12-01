@@ -1,13 +1,13 @@
 ---
 id: "task_03_skill_mass_reduction"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "lifecycle_token_economy"
 dueDate: null
 created: "2026-12-02T01:00:00+07:00"
-modified: "2026-12-02T01:00:00+07:00"
-completedAt: null
+modified: "2026-12-01T18:51:00Z"
+completedAt: "2026-12-01T18:51:00Z"
 labels: ["docs", "skills", "token-economy"]
 order: "a03"
 ---
@@ -189,11 +189,11 @@ Then the exit code is 0
 
 ## Definition of Done
 
-- [ ] `skills/task-observer/SKILL.md` is at most 6144 bytes and `skills/subagent-driven-development/SKILL.md` at most 20480 bytes, each with exactly `name` and `description` in frontmatter (V2, V5)
-- [ ] Each moved heading named in LTE-ST-05 occurs in exactly one reference file and is linked from its SKILL.md (V2, V5)
-- [ ] Links, anchors and frontmatter checks pass (V4)
-- [ ] Every pinned suite passes with no assertion removed or weakened (V3)
-- [ ] The task-observer README records the modification (Gate 5)
+- [x] `skills/task-observer/SKILL.md` is at most 6144 bytes and `skills/subagent-driven-development/SKILL.md` at most 20480 bytes, each with exactly `name` and `description` in frontmatter (V2, V5) — task-observer/SKILL.md 5295 bytes, subagent-driven-development/SKILL.md 19663 bytes, frontmatter name+description; V2 exit 0, 3 passed; V5 exit 0
+- [x] Each moved heading named in LTE-ST-05 occurs in exactly one reference file and is linked from its SKILL.md (V2, V5) — 4 task-observer and 3 subagent headings each once in one reference file, linked from SKILL.md; V2 exit 0, 3 passed; V5 exit 0
+- [x] Links, anchors and frontmatter checks pass (V4) — V4 exit 0 (ruff, ruff format, mypy, verify.sh --static-only --quiet)
+- [x] Every pinned suite passes with no assertion removed or weakened (V3) — V3 exit 0, 83 passed; pinned literals retargeted to the reference file, none removed
+- [x] The task-observer README records the modification (Gate 5) — README.md '## Modifications' sentence added; for Gate 5 review
 
 ## Dependencies & Blockers
 

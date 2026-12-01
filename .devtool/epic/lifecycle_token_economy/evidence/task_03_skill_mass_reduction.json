@@ -1,0 +1,190 @@
+{
+  "schema": 1,
+  "task": "task_03_skill_mass_reduction",
+  "runs": {
+    "red": {
+      "head": "704ca8ac1c3fc5b8c79a114ff1396d03a3bc3edf",
+      "tree": "e650bcbd720d06526c23fed61289fd8379efd38b",
+      "patch_id": "341df39f042b53b8f0e518357247c9124ff8ad86",
+      "started": "2026-12-01T18:42:47Z",
+      "finished": "2026-12-01T18:42:49Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_lte_skill_mass.py::TestLteSkillMass_Integration::test_lte_hp_05_slimmed_skills_stay_under_their_caps",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-01T18:42:47Z",
+          "finished": "2026-12-01T18:42:48Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_ TestLteSkillMass_Integration.test_lte_hp_05_slimmed_skills_stay_under_their_caps _",
+            "tests/test_lte_skill_mass.py:79: in test_lte_hp_05_slimmed_skills_stay_under_their_caps",
+            "    assert len(data) <= cap, (",
+            "E   AssertionError: skills/task-observer/SKILL.md is 31799 bytes, cap 6144",
+            "E   assert 31799 <= 6144",
+            "E    +  where 31799 = len(b'---\\nname: task-observer\\ndescription: >\\n  Monitors task execution for skill improvement opportunities. Use during ... in `references/weekly-review.md` |\\n| No filesystem? | Handoff-doc mode \\xe2\\x80\\x94 `references/environments.md` |\\n')",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_lte_skill_mass.py::TestLteSkillMass_Integration::test_lte_hp_05_slimmed_skills_stay_under_their_caps",
+            "1 failed in 0.04s"
+          ],
+          "output_sha256": "721225ca3665ba9760da82f6af02a41b6f873bcbdb246d05c19392bf266a3c2c"
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "704ca8ac1c3fc5b8c79a114ff1396d03a3bc3edf",
+      "tree": "c502d1d80827a0011f7c8e3b3a0ee6b2c53aed14",
+      "patch_id": "b3635344af93c1ced2ec23e6c4c437be87fefd75",
+      "started": "2026-12-01T18:46:41Z",
+      "finished": "2026-12-01T18:47:26Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_lte_skill_mass.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-01T18:46:41Z",
+          "finished": "2026-12-01T18:46:44Z",
+          "output_tail": [
+            "...                                                                      [100%]",
+            "3 passed in 2.40s"
+          ],
+          "output_sha256": "3183d614c5a5c034edd0987c7414018d93bfa366f0c10413498f56dec89c08a6"
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "env VERIFY_SH_ACTIVE=1 python3 -m pytest -q --tb=short --maxfail=3 tests/test_tto_docs_and_slimming.py tests/test_task_observer_id_allocator.py tests/test_token_throttling_acceptance.py tests/test_ohk2_skill_docs.py tests/test_awso_end_to_end_acceptance.py tests/test_ohk_docs_and_acceptance.py tests/test_trc_reviewer_briefs_and_governance.py tests/test_tto_external_review.py tests/test_fpg_governance_text.py",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-01T18:46:44Z",
+          "finished": "2026-12-01T18:47:20Z",
+          "output_tail": [
+            "........................................................................ [ 86%]",
+            "...........                                                              [100%]",
+            "83 passed in 36.21s"
+          ],
+          "output_sha256": "dc43adbe687d9cd73b53d8bf8367ccd25dc79f54a90dee2951048e7c8e991caa"
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check skills/web-quality-check tests skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py && ruff format --check tests/test_tto_docs_and_slimming.py tests/test_task_observer_id_allocator.py tests/test_token_throttling_acceptance.py tests/test_ohk2_skill_docs.py tests/test_awso_end_to_end_acceptance.py tests/test_ohk_docs_and_acceptance.py tests/test_trc_reviewer_briefs_and_governance.py tests/test_tto_external_review.py tests/test_lte_skill_mass.py && mypy skills/web-quality-check/resources/scripts/validate_web_quality.py skills/web-quality-check/resources/scripts/run_playwright_harness.py skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/web-quality-check/resources/scripts/check_vanilla_js.py skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py tests/test_tto_docs_and_slimming.py tests/test_task_observer_id_allocator.py tests/test_token_throttling_acceptance.py tests/test_ohk2_skill_docs.py tests/test_awso_end_to_end_acceptance.py tests/test_ohk_docs_and_acceptance.py tests/test_trc_reviewer_briefs_and_governance.py tests/test_tto_external_review.py tests/test_lte_skill_mass.py --ignore-missing-imports --follow-imports=silent && bash scripts/verify.sh --static-only --quiet",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-01T18:47:20Z",
+          "finished": "2026-12-01T18:47:23Z",
+          "output_tail": [
+            "All checks passed!",
+            "9 files already formatted",
+            "Success: no issues found in 16 source files",
+            "  ok   == 1. JSON manifests parse & 1b. Runtime versions and Codex marketplace agree ==",
+            "  ok   == 2. Skill frontmatter is exactly name + description ==",
+            "  ok   == 3. Relative links resolve ==",
+            "  ok   == 4. ToC anchors match headings ==",
+            "  ok   == 5. No stale cross-namespace references ==",
+            "  ok   == 5b. Rule files start with frontmatter ==",
+            "  ok   == 6. Session-start hook emits valid JSON for both runtimes ==",
+            "  ok   == 7. Methodology skills stay faithful to their sources ==",
+            "  ok   == 8. Every supporting skill file is referenced by something ==",
+            "  ok   == 9. The dev-* rename is complete ==",
+            "  ok   == 10. Orchestrators route to a variant, never the router ==",
+            "PASS — safe to publish"
+          ],
+          "output_sha256": "45998115b0ac41a078259805402556552482f33e6e0a8a9e690a2ef7ca152375"
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_lte_skill_mass.py --junitxml=build/test-results/lte_task_03.xml",
+          "expect": "exit 0; results build/test-results/lte_task_03.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-01T18:47:23Z",
+          "finished": "2026-12-01T18:47:25Z",
+          "output_tail": [
+            "...                                                                      [100%]",
+            "3 passed in 2.31s"
+          ],
+          "output_sha256": "e4dfb58b91863d55be76163c4724bd233d7d7ab358f6f338bb146761d65cbb9b",
+          "results": {
+            "path": "build/test-results/lte_task_03.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 3,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_lte_hp_05_slimmed_skills_stay_under_their_caps",
+                  "classname": "tests.test_lte_skill_mass.TestLteSkillMass_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_st_05_moved_sections_exist_once_and_are_linked",
+                  "classname": "tests.test_lte_skill_mass.TestLteSkillMass_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_ar_07_links_and_anchors_resolve_after_the_skill_text_moves",
+                  "classname": "tests.test_lte_skill_mass.TestLteSkillMass_Integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/subagent-driven-development/SKILL.md",
+            "skills/subagent-driven-development/references/common-rationalizations.md",
+            "skills/subagent-driven-development/references/example-workflow.md",
+            "skills/subagent-driven-development/references/fix-loop.md",
+            "skills/subagent-driven-development/references/model-selection.md",
+            "skills/subagent-driven-development/references/setup.md",
+            "skills/subagent-driven-development/references/task-review.md",
+            "skills/task-observer/README.md",
+            "skills/task-observer/SKILL.md",
+            "skills/task-observer/references/how-to-log.md",
+            "skills/task-observer/references/session-start.md",
+            "skills/task-observer/references/surfacing-and-acting.md",
+            "skills/task-observer/references/what-to-observe.md",
+            "tests/test_awso_end_to_end_acceptance.py",
+            "tests/test_lte_skill_mass.py",
+            "tests/test_ohk2_skill_docs.py",
+            "tests/test_ohk_docs_and_acceptance.py",
+            "tests/test_task_observer_id_allocator.py",
+            "tests/test_trc_reviewer_briefs_and_governance.py",
+            "tests/test_tto_docs_and_slimming.py"
+          ],
+          "violations": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

@@ -426,7 +426,7 @@ def test_trc_ar_01_governance_exceptions_and_caps() -> None:
     for token in ("triage-fix", "finalize-slot"):
         assert token in handoff, f"handoff-template.md missing {token!r}"
 
-    sdd_skill = _read("skills/subagent-driven-development/SKILL.md")
+    sdd_skill = _read("skills/subagent-driven-development/references/task-review.md")
     for token in (
         "max_task_review_passes = 2",
         "max_fix_passes = 1",
@@ -447,7 +447,7 @@ def test_trc_ar_01_governance_exceptions_and_caps() -> None:
         "skip",
     ):
         assert token in sdd_skill, (
-            f"subagent-driven-development/SKILL.md missing {token!r}"
+            f"subagent-driven-development/references/task-review.md missing {token!r}"
         )
 
     tr_prompt = _read("skills/subagent-driven-development/task-reviewer-prompt.md")

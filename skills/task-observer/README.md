@@ -116,6 +116,10 @@ This work is licensed under [Creative Commons Attribution 4.0 International (CC 
 
 You're free to use, adapt, and redistribute — even commercially — as long as you give appropriate credit: Link to the original repo (https://github.com/rebelytics/one-skill-to-rule-them-all/) and name the author (Eoghan Henn / rebelytics.com).
 
+## Modifications
+
+On 2026-12-02 sections of `SKILL.md` were moved to `references/` without changing their wording.
+
 ## Further reading
 
 If you want to learn more about the methodology behind this skill, please read the [Augmented Expertise manifesto](https://www.rebelytics.com/augmented-expertise/).

@@ -235,10 +235,10 @@ def test_ohk_hp_06_skill_contracts_and_directives() -> None:
 
     # #15: Shared .venv Symlink PYTHONPATH + UV_NO_SYNC=1 Guidance
     worktrees_skill = _read("skills/using-git-worktrees/SKILL.md")
-    sdd_skill = _read("skills/subagent-driven-development/SKILL.md")
+    sdd_skill = _read("skills/subagent-driven-development/references/setup.md")
     for rel_path, text in (
         ("skills/using-git-worktrees/SKILL.md", worktrees_skill),
-        ("skills/subagent-driven-development/SKILL.md", sdd_skill),
+        ("skills/subagent-driven-development/references/setup.md", sdd_skill),
         ("skills/dev-implementation/SKILL.md", dev_impl),
     ):
         assert 'UV_NO_SYNC=1 PYTHONPATH="$WORKTREE_ROOT/src"' in text, (

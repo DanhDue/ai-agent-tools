@@ -373,14 +373,16 @@ class TestAwsoEndToEndAcceptance_Integration:
 
         dev_impl = skill_paths[0].read_text(encoding="utf-8")
         worktrees = skill_paths[1].read_text(encoding="utf-8")
-        sdd = skill_paths[2].read_text(encoding="utf-8")
+        sdd = (skill_paths[2].parent / "references" / "setup.md").read_text(
+            encoding="utf-8"
+        )
         py_qc = skill_paths[3].read_text(encoding="utf-8")
 
         pinned_literal = 'UV_NO_SYNC=1 PYTHONPATH="$WORKTREE_ROOT/src"'
         for rel_name, text in (
             ("skills/dev-implementation/SKILL.md", dev_impl),
             ("skills/using-git-worktrees/SKILL.md", worktrees),
-            ("skills/subagent-driven-development/SKILL.md", sdd),
+            ("skills/subagent-driven-development/references/setup.md", sdd),
         ):
             assert pinned_literal in text, f"{rel_name} missing {pinned_literal!r}"
             assert "build_isolated_python_env" in text, (

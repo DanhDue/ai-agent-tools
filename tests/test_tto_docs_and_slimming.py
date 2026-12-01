@@ -149,7 +149,7 @@ def test_tto_ec_05_selective_task_reviewer_and_prompt_rules() -> None:
     for rel_path in (
         "skills/dev-designer/SKILL.md",
         "skills/dev-implementation/SKILL.md",
-        "skills/subagent-driven-development/SKILL.md",
+        "skills/subagent-driven-development/references/task-review.md",
     ):
         text = _read(rel_path)
         lowered = text.lower()
@@ -165,9 +165,10 @@ def test_tto_ec_05_selective_task_reviewer_and_prompt_rules() -> None:
             f"Missing skip rule for trivial single-file tasks in {rel_path}"
         )
 
-    sdd = _read("skills/subagent-driven-development/SKILL.md")
+    sdd = _read("skills/subagent-driven-development/references/task-review.md")
     assert "-U5" in sdd
     assert "-U10" not in sdd
+    assert "-U10" not in _read("skills/subagent-driven-development/SKILL.md")
     assert "Zero-Fluff" in sdd
     assert "StartLine" in sdd or "EndLine" in sdd
 
