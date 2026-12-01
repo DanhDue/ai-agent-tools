@@ -8,12 +8,14 @@ stdlib only.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 import json
 import re
 from pathlib import Path, PurePosixPath
 from typing import Any
 
 ALLOWED_PROFILES: tuple[str, ...] = ("pr", "epic", "scheduled", "release")
+FAIL_FAST_PROFILES: frozenset[str] = frozenset({"pr", "epic"})
 POOL_MOUNT_MODES: tuple[str, ...] = ("symlink", "cow_copy")
 POOL_MOUNT_ENTRY_KEYS: frozenset[str] = frozenset({"path", "mode", "optional"})
 TRIAGE_SURFACE_CATEGORIES: tuple[str, ...] = (
@@ -79,6 +81,29 @@ def is_safe_relative_path(raw: Any) -> bool:
         return False
     segments = re.split(r"[/\\]+", stripped)
     return ".." not in segments
+
+
+def should_skip_after_failure(
+    *,
+    cap_is_heavy: bool,
+    prior_statuses: Sequence[str],
+    profile: str,
+    fail_fast: bool,
+    already_skipping: bool,
+) -> bool:
+    """Return True when a capability must be skipped because an earlier one of its provider failed.
+
+    The first heavy capability reached after a FAIL or BLOCKED capability starts the
+    skipping; once it has started every later capability of the provider is skipped.
+    """
+    if already_skipping:
+        return True
+    return (
+        fail_fast
+        and profile in FAIL_FAST_PROFILES
+        and cap_is_heavy
+        and any(status in ("FAIL", "BLOCKED") for status in prior_statuses)
+    )
 
 
 def validate_pool_mounts(pool_mounts: Any) -> list[dict[str, Any]]:

@@ -1,13 +1,13 @@
 ---
 id: "task_05_fail_fast_and_web_capability_steps"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "gate4_throughput"
 dueDate: null
 created: "2026-12-01T17:30:00+07:00"
-modified: "2026-12-01T17:30:00+07:00"
-completedAt: null
+modified: "2026-12-01T11:26:02Z"
+completedAt: "2026-12-01T11:26:02Z"
 labels: ["architecture", "quality-gate", "contract"]
 order: "a05"
 review_tier: "full"
@@ -229,14 +229,14 @@ And the run's entry in ".devtool/state/quality_active.json" has a status other t
 
 ## Definition of Done
 
-- [ ] In profiles `pr` and `epic` no capability runs once a heavy capability is reached after a failure, in the generic loop and in the web loop (V2, V5)
-- [ ] Skipped capabilities are `BLOCKED` with `skipped_after_failure` naming the first failed capability (V2, V5)
-- [ ] `--no-fail-fast`, `release` and `scheduled` run every capability (V2, V5)
-- [ ] Android- and iOS-shaped manifests follow the same rule (V2, V5)
-- [ ] Web capabilities are planned and reported as individual steps and a capability that cannot start closes its step (V2, V5)
-- [ ] All nine assigned scenarios pass with JUnit XML at `build/test-results/g4t_task_05.xml` (V5)
-- [ ] Runner, web provider, semaphore and telemetry suites pass (V3)
-- [ ] `ruff`, `ruff format --check` and `mypy` pass for the Allowed files (V4)
+- [x] In profiles `pr` and `epic` no capability runs once a heavy capability is reached after a failure, in the generic loop and in the web loop (V2, V5) — exit 0, 23 passed
+- [x] Skipped capabilities are `BLOCKED` with `skipped_after_failure` naming the first failed capability (V2, V5) — exit 0, 23 passed
+- [x] `--no-fail-fast`, `release` and `scheduled` run every capability (V2, V5) — exit 0, 23 passed
+- [x] Android- and iOS-shaped manifests follow the same rule (V2, V5) — exit 0, 23 passed
+- [x] Web capabilities are planned and reported as individual steps and a capability that cannot start closes its step (V2, V5) — exit 0, 23 passed
+- [x] All nine assigned scenarios pass with JUnit XML at `build/test-results/g4t_task_05.xml` (V5) — exit 0, 23 passed, 0 failed
+- [x] Runner, web provider, semaphore and telemetry suites pass (V3) — exit 0, 15 unittest OK, 76 pytest passed
+- [x] `ruff`, `ruff format --check` and `mypy` pass for the Allowed files (V4) — exit 0, 9 source files clean
 
 ## Dependencies & Blockers
 
