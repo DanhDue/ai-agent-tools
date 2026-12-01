@@ -1,0 +1,354 @@
+{
+  "schema": 1,
+  "task": "task_04_lean_headless_sessions",
+  "runs": {
+    "red": {
+      "head": "19d6eaf5879a8bdb059b4c0e363653103643c732",
+      "tree": "fd7e8a1b8cc81008e26423930f8292b57368be75",
+      "patch_id": "b20449e489ef7c60634dc549405e4b7ba369081d",
+      "started": "2026-12-01T18:52:54Z",
+      "finished": "2026-12-01T18:52:55Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_lte_headless_flags.py::TestLteHeadlessFlags_Integration::test_lte_hp_06_configured_flags_are_appended_for_claude",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-01T18:52:54Z",
+          "finished": "2026-12-01T18:52:54Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_ TestLteHeadlessFlags_Integration.test_lte_hp_06_configured_flags_are_appended_for_claude _",
+            "tests/test_lte_headless_flags.py:277: in test_lte_hp_06_configured_flags_are_appended_for_claude",
+            "    write_argv = pc.build_dispatch_argv(binding, \"write\", headless_flags=flags)",
+            "                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+            "E   TypeError: build_dispatch_argv() got an unexpected keyword argument 'headless_flags'",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_lte_headless_flags.py::TestLteHeadlessFlags_Integration::test_lte_hp_06_configured_flags_are_appended_for_claude",
+            "1 failed in 0.09s"
+          ],
+          "output_sha256": "8569d0979bd66ad17fd2d46f3eea8b64295d7aefd4b54321c35d08ed5cadb5b3"
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "19d6eaf5879a8bdb059b4c0e363653103643c732",
+      "tree": "5006ca7f0c687fef40194d1ea311941dfd2d5532",
+      "patch_id": "d852bd7dd6db9a56032546b52326dcde9fed5daf",
+      "started": "2026-12-01T18:54:20Z",
+      "finished": "2026-12-01T18:55:37Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_lte_headless_flags.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-01T18:54:20Z",
+          "finished": "2026-12-01T18:54:31Z",
+          "output_tail": [
+            "......................................                                   [100%]",
+            "38 passed in 11.17s"
+          ],
+          "output_sha256": "9ac432454ce57d384ef1373a77401faef4cf982dd0948c78dc7f1bdaa5204a17"
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "env VERIFY_SH_ACTIVE=1 python3 -m pytest -q --tb=short --maxfail=3 tests/test_agy_effortless_models.py tests/test_fpg_agy_dispatch.py tests/test_fpg_persona_config.py tests/test_fpg_dispatch_and_quota.py tests/test_fpg_checkpoint_and_briefs.py tests/test_urc_dev_config_cli.py tests/test_awso_subprocess_env_isolation.py tests/test_token_throttling_acceptance.py tests/test_lte_token_report.py tests/test_lte_lean_output.py",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-01T18:54:31Z",
+          "finished": "2026-12-01T18:55:22Z",
+          "output_tail": [
+            "........................................................................ [ 32%]",
+            "........................................................................ [ 64%]",
+            "........................................................................ [ 96%]",
+            ".......                                                                  [100%]",
+            "223 passed in 50.36s"
+          ],
+          "output_sha256": "d28aeb0bef97e6650ce604b608e918bd73e5a5aedcbd26f97f727e90bca672de"
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check skills/web-quality-check tests skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py scripts/persona_config.py scripts/agy_dispatch.py scripts/dev_config.py scripts/resume_context.py scripts/measure_headless_baseline.py && ruff format --check scripts/persona_config.py scripts/agy_dispatch.py scripts/resume_context.py scripts/measure_headless_baseline.py tests/test_lte_headless_flags.py && mypy skills/web-quality-check/resources/scripts/validate_web_quality.py skills/web-quality-check/resources/scripts/run_playwright_harness.py skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/web-quality-check/resources/scripts/check_vanilla_js.py skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py scripts/persona_config.py scripts/agy_dispatch.py scripts/dev_config.py scripts/resume_context.py scripts/measure_headless_baseline.py tests/test_lte_headless_flags.py --ignore-missing-imports --follow-imports=silent && bash scripts/verify.sh --static-only --quiet",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-01T18:55:22Z",
+          "finished": "2026-12-01T18:55:25Z",
+          "output_tail": [
+            "All checks passed!",
+            "5 files already formatted",
+            "Success: no issues found in 13 source files",
+            "  ok   == 1. JSON manifests parse & 1b. Runtime versions and Codex marketplace agree ==",
+            "  ok   == 2. Skill frontmatter is exactly name + description ==",
+            "  ok   == 3. Relative links resolve ==",
+            "  ok   == 4. ToC anchors match headings ==",
+            "  ok   == 5. No stale cross-namespace references ==",
+            "  ok   == 5b. Rule files start with frontmatter ==",
+            "  ok   == 6. Session-start hook emits valid JSON for both runtimes ==",
+            "  ok   == 7. Methodology skills stay faithful to their sources ==",
+            "  ok   == 8. Every supporting skill file is referenced by something ==",
+            "  ok   == 9. The dev-* rename is complete ==",
+            "  ok   == 10. Orchestrators route to a variant, never the router ==",
+            "PASS — safe to publish"
+          ],
+          "output_sha256": "e1e8185a8bd3b0d35f40d6680a6d6de92a3f73e44324839350a12a29b731d150"
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_lte_headless_flags.py --junitxml=build/test-results/lte_task_04.xml",
+          "expect": "exit 0; results build/test-results/lte_task_04.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-01T18:55:25Z",
+          "finished": "2026-12-01T18:55:36Z",
+          "output_tail": [
+            "......................................                                   [100%]",
+            "38 passed in 11.34s"
+          ],
+          "output_sha256": "6d1a4366a20ba9e0957b5939c4e72a43596f5b0601a5863137f7f0c488f748df",
+          "results": {
+            "path": "build/test-results/lte_task_04.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 38,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_lte_hp_06_configured_flags_are_appended_for_claude",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_hp_06_flags_are_copied_not_aliased",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_ec_05_empty_flag_list_reproduces_the_previous_claude_command",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_ec_06_flags_are_never_added_to_another_cli[agy]",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_ec_06_flags_are_never_added_to_another_cli[codex]",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_ec_06_flags_are_never_added_to_another_cli[kiro]",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_hp_06_shipped_default_is_the_mcp_off_tools_candidate",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_hp_06_layers_replace_the_whole_list_for_one_cli",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_hp_06_malformed_headless_flags_are_rejected[list]",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_hp_06_malformed_headless_flags_are_rejected[string]",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_hp_06_malformed_headless_flags_are_rejected[string-value]",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_hp_06_malformed_headless_flags_are_rejected[null-value]",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_hp_06_malformed_headless_flags_are_rejected[non-string-item]",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_hp_06_direct_dispatch_runs_the_resolved_argv",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_hp_06_direct_dispatch_falls_back_to_cwd_outside_git",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_hp_06_empty_configured_list_runs_the_previous_command",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_ec_06_direct_dispatch_of_another_cli_keeps_its_argv",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_hp_06_both_run_on_pool_sites_forward_real_home",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_ec_06_agy_direct_dispatch_runs_without_claude_flags",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_hp_06_dev_config_resolve_prints_the_flags",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_hp_06_dev_config_resolve_leaves_other_clis_untouched",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_hp_06_brief_prints_the_flags_it_will_run",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_hp_07_session_start_hook_is_silent_for_a_headless_dispatch",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_ar_03_session_start_hook_is_unchanged_for_interactive_sessions",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_ec_11_measurement_selects_the_cheapest_eligible_flag_set",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_ec_11_ties_go_to_the_later_candidate",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_ec_11_model_and_cwd_options_reach_the_cli",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_fr_07_a_rejected_flag_set_is_recorded_and_never_selected",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_fr_07_no_measurable_candidate_exits_1_with_null_selection",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_fr_07_unusable_output_makes_the_candidate_ineligible[not-json]",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_fr_07_unusable_output_makes_the_candidate_ineligible[not-an-object]",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_fr_07_unusable_output_makes_the_candidate_ineligible[is-error]",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_fr_07_unusable_output_makes_the_candidate_ineligible[no-usage]",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_fr_07_unusable_output_makes_the_candidate_ineligible[string-counter]",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_fr_07_unusable_output_makes_the_candidate_ineligible[bool-counter]",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_fr_07_missing_cli_is_recorded_for_every_candidate",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_fr_07_a_candidate_that_times_out_is_ineligible",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lte_ec_11_out_is_required",
+                  "classname": "tests.test_lte_headless_flags.TestLteHeadlessFlags_Integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "hooks/session-start",
+            "scripts/agy_dispatch.py",
+            "scripts/dev_config.py",
+            "scripts/measure_headless_baseline.py",
+            "scripts/persona_config.py",
+            "scripts/personas.default.json",
+            "scripts/resume_context.py",
+            "tests/test_lte_headless_flags.py"
+          ],
+          "violations": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

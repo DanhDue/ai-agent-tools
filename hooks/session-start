@@ -27,6 +27,8 @@ fi
 
 emit_nothing() { printf '{}\n'; exit 0; }
 
+[ "${D3NEXUS_HEADLESS:-}" = "1" ] && emit_nothing
+
 [ -f "$SKILL_FILE" ] || emit_nothing
 
 skill_content="$(cat "$SKILL_FILE")"

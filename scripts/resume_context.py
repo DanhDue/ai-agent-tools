@@ -2653,7 +2653,16 @@ MANDATORY TASKS & RULES:
             )
         persona_key, dispatch_mode = _BRIEF_ROLE_PERSONA[role_key]
         binding = pc.resolve_persona(persona_key, project_root, real_home=real_home)
-        dispatch_argv = shlex.join(pc.build_dispatch_argv(binding, dispatch_mode))
+        headless_flags = (
+            pc.resolve_headless_flags(binding.cli, project_root, real_home=real_home)
+            if binding.cli == "claude"
+            else None
+        )
+        dispatch_argv = shlex.join(
+            pc.build_dispatch_argv(
+                binding, dispatch_mode, headless_flags=headless_flags
+            )
+        )
         persona_label, banner, startup_role, boundaries = _PERSONA_DISPLAY[persona_key]
         print(f"""{banner}
 You are acting as {persona_label} (`{role_key}` | Model: {binding.model_id}, Thinking/Effort: {binding.effort}).

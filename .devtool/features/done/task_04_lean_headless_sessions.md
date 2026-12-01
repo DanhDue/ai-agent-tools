@@ -1,13 +1,13 @@
 ---
 id: "task_04_lean_headless_sessions"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "lifecycle_token_economy"
 dueDate: null
 created: "2026-12-02T01:00:00+07:00"
-modified: "2026-12-02T01:00:00+07:00"
-completedAt: null
+modified: "2026-12-01T18:58:44Z"
+completedAt: "2026-12-01T18:58:44Z"
 labels: ["architecture", "dispatch", "token-economy"]
 order: "a04"
 review_tier: "full"
@@ -209,12 +209,12 @@ And with a stub CLI that exits 2 for every candidate the script exits 1 and "sel
 
 ## Definition of Done
 
-- [ ] Configured flags follow the permission flags for Claude; an empty list reproduces the previous argv; other CLIs never receive them (V2, V5)
-- [ ] The hook prints an empty JSON object when `D3NEXUS_HEADLESS` is 1 and its normal payload otherwise (V2, V5)
-- [ ] The measurement script selects the cheapest eligible candidate and records rejected flag sets (V2, V5)
-- [ ] Dispatch, persona configuration, brief and environment-isolation suites pass (V3)
-- [ ] `ruff`, `ruff format --check`, `mypy` and the static verify sections pass (V4)
-- [ ] First-call context of a headless Claude worker on the reference host, measured with the script (Gate 5)
+- [x] Configured flags follow the permission flags for Claude; an empty list reproduces the previous argv; other CLIs never receive them (V2, V5) — exit 0, 38 passed
+- [x] The hook prints an empty JSON object when `D3NEXUS_HEADLESS` is 1 and its normal payload otherwise (V2, V5) — exit 0, 38 passed
+- [x] The measurement script selects the cheapest eligible candidate and records rejected flag sets (V2, V5) — exit 0, 38 passed (stub CLI only)
+- [x] Dispatch, persona configuration, brief and environment-isolation suites pass (V3) — exit 0
+- [x] `ruff`, `ruff format --check`, `mypy` and the static verify sections pass (V4) — exit 0
+- [x] First-call context of a headless Claude worker on the reference host, measured with the script (Gate 5) — script verified against a stub CLI (V2, V5: exit 0, 38 passed); the real-host run is the Gate 4 verifier's Gate 5 step and was not run by this task ([SE-08]; design-time `mcp_off_tools` 28,722)
 
 ## Dependencies & Blockers
 

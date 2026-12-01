@@ -1575,7 +1575,12 @@ def cmd_resolve(
         )
 
     binding = _pc.resolve_persona(persona, project_root, real_home=real_home)
-    argv = _pc.build_dispatch_argv(binding, mode)
+    headless_flags = (
+        _pc.resolve_headless_flags(binding.cli, project_root, real_home=real_home)
+        if binding.cli == "claude"
+        else None
+    )
+    argv = _pc.build_dispatch_argv(binding, mode, headless_flags=headless_flags)
     if fmt == "argv":
         print(shlex.join(argv))
         return 0

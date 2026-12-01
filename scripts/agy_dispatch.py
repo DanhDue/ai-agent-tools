@@ -153,6 +153,21 @@ def _git_snapshot(cwd: Path) -> tuple[str, list[str]] | None:
     return head_proc.stdout.strip(), filtered_lines
 
 
+def _project_root_of(cwd_path: Path) -> Path:
+    """Return the git top level of `cwd_path`, or `cwd_path` itself outside a repository."""
+    try:
+        proc = subprocess.run(
+            ["git", "rev-parse", "--show-toplevel"],
+            cwd=cwd_path,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except OSError:
+        return cwd_path
+    return Path(proc.stdout.strip()) if proc.returncode == 0 else cwd_path
+
+
 def _load_thresholds(
     project_root: Path,
     *,
@@ -426,14 +441,23 @@ def _dispatch_direct_non_pool(
     profile_label: str | None,
     launcher: Callable[..., Any] | None,
     timeout_seconds: float | None = None,
+    real_home: Path | str | None = None,
 ) -> DispatchResult:
-    base_argv = _pc.build_dispatch_argv(binding, mode)
+    headless_flags = (
+        _pc.resolve_headless_flags(
+            binding.cli, _project_root_of(cwd_path), real_home=real_home
+        )
+        if binding.cli == "claude"
+        else None
+    )
+    base_argv = _pc.build_dispatch_argv(binding, mode, headless_flags=headless_flags)
     argv = [*base_argv, *extra_agy_args] if binding.cli == "agy" else base_argv
     base_env = dict(os.environ)
     if extra_env:
         base_env.update(extra_env)
     base_env = _isolate_launch_env(cwd_path, base_env)
     launch_env = _pc.build_dispatch_env(argv, base_env)
+    launch_env["D3NEXUS_HEADLESS"] = "1"
 
     holder: list[subprocess.Popen[str] | None] = [None]
     rc, out, err = _execute_launch(
@@ -753,6 +777,7 @@ def run_on_pool(
             profile_label=None,
             launcher=launcher,
             timeout_seconds=timeout_seconds,
+            real_home=real_home,
         )
 
     resolved_real_home = _pc.get_real_home(real_home)
@@ -774,6 +799,7 @@ def run_on_pool(
             profile_label=resolved_host,
             launcher=launcher,
             timeout_seconds=timeout_seconds,
+            real_home=real_home,
         )
 
     active_thresholds = (
