@@ -101,3 +101,4 @@
 | 2026-12-01T09:38:43.599236+00:00 | gate4_throughput | 2 | 6628f1c9 | 8 Kanban tasks across 5 waves, 46 BDD scenarios, check_epic_readiness 0 FAIL 0 WARN; scope extended to Android and iOS providers |  | developer |
 | 2026-12-01T10:23:13.928770+00:00 | gate4_throughput | 2 | 29b805eb | Passed Principal Review round 2 (PASS, 0 findings) and packaged |  | developer |
 | 2026-12-01T10:23:54.489444+00:00 | gate4_throughput | 3 | 2bdbdb03 | Execution order auto-resolved: W1 task_01; W2 task_02 + task_03 then task_04 + task_05 (2 slots); W3 task_06; W4 task_07; W5 task_08 |  | developer |
+| 2026-12-01T12:57:02.443036+00:00 | gate4_throughput | 4 | 162029c8 | Gate 4 Local PASS (b4e01dd9ea0888dd3132a19f259271332c107b13); attempt 1 failed on a pre-existing unformatted test file, fixed in b4e01dd9; epic profile wall-clock 126.4 s |  | developer |
