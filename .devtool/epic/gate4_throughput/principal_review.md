@@ -30,3 +30,26 @@ Raw output:
 ```text
 Verdict: CHANGES REQUIRED
 ```
+
+## Round 2
+
+- **Date**: 2026-12-01T10:22:46Z
+- **SHA**: 69cab68b1c08d317d3c0e2f6d851a27b8f99180f
+- **Base**: d2e5773b
+- **CLI**: agy
+- **Model**: gemini-4-carbon-medium
+- **Thinking**: medium
+- **Status**: completed
+- **Verdict**: PASS
+- **Kind**: principal
+- **Scope**: delta from round 1 (29b805e)
+- **Raw log**: `build/reviews/gate4_throughput_principal_round2_69cab68.raw.log`
+
+| # | Severity | Location | Problem | Decision |
+|---|----------|----------|---------|----------|
+
+Raw output:
+
+```text
+Verdict: PASS
+```
