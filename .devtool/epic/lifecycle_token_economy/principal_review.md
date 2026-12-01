@@ -31,3 +31,27 @@ Raw output:
 ```text
 Verdict: CHANGES REQUIRED
 ```
+
+## Round 2
+
+- **Date**: 2026-12-01T17:50:58Z
+- **SHA**: 88aca84333bc55de29942e1e847ea072ba7a0da0
+- **Base**: be65de4d
+- **CLI**: codex
+- **Model**: gpt-6.1-sol
+- **Thinking**: high
+- **Status**: completed
+- **Verdict**: CHANGES REQUIRED
+- **Kind**: principal
+- **Scope**: delta from round 1 (d90d055)
+- **Raw log**: `build/reviews/lifecycle_token_economy_principal_round2_88aca84.raw.log`
+
+| # | Severity | Location | Problem | Decision |
+|---|----------|----------|---------|----------|
+| 1 | Critical | .devtool/epic/lifecycle_token_economy/task_05_runner_detach_wait_status.md:192, ## Decisions Already Made | [NEW_REGRESSION] Rejecting every nonzero principal-review exit skips triage for legitimate blocking findings. `skills/dev-implementation/resources/scripts/run_external_review.py:2639` returns 1 for completed reviews containing Critical/Important findings; the read-only probe confirmed both cases. This bypasses the existing remediation path at `skills/dev-lifecycle/resources/scripts/lifecycle_runner.py:2621` and misroutes ordinary review findings into incident resolution. Proposed: Allow completed exit-1 reviews through triage; fail execution errors or runs without a completed review. Synchronize HLD Module Contracts line 165 and add an exit-1 remediation regression alongside LTE-FR-09’s exit-2 failure case. | fixed in 433018e7 (FIX_LOOP halt reviewed by Role 1.0 on 2026-12-02; fix approved) |
+
+Raw output:
+
+```text
+Verdict: CHANGES REQUIRED
+```
