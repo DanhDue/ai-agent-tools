@@ -2055,8 +2055,10 @@ def execute_provider(
             cache_outcome: dict[str, Any] | None = None
             uses_base_ref = any("{base_ref}" in arg for arg in cmd)
             head_before_run = ""
+            closure_clean_before_run = False
             if cache_mod is not None and isinstance(cache_entry, dict):
                 head_before_run = _get_git_head(root)
+                closure_clean_before_run = cache_mod.closure_is_clean(root, cache_entry)
                 cache_outcome = cache_mod.lookup(
                     root,
                     p_id,
@@ -2090,7 +2092,7 @@ def execute_provider(
                 if cache_outcome is not None:
                     if (
                         c_status == "PASS"
-                        and cache_outcome["reason"] != "dirty_closure"
+                        and closure_clean_before_run
                         and _get_git_head(root) == head_before_run
                     ):
                         cache_mod.store(

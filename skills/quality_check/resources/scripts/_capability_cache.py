@@ -100,7 +100,9 @@ def compute_key(
     parts: list[Any] = [CACHE_SCHEMA_VERSION]
     for path in closure:
         tree = _git(repo_root, "rev-parse", f"HEAD:./{path}")
-        parts.append([path, tree or "missing"])
+        if not tree:
+            return None
+        parts.append([path, tree])
     parts.append("\0".join(command))
     if uses_base_ref:
         base_sha = _git(repo_root, "rev-parse", base_ref)
@@ -113,6 +115,18 @@ def compute_key(
             return None
         parts.append(output)
     return hashlib.sha256(json.dumps(parts).encode("utf-8")).hexdigest()
+
+
+def _closure_status(repo_root: Path, entry: Mapping[str, Any]) -> str | None:
+    """Return git's porcelain status of the closure paths, or None when git cannot answer."""
+    return _git(
+        repo_root, "status", "--porcelain", "-uall", "--", *_paths(entry, "closure")
+    )
+
+
+def closure_is_clean(repo_root: Path, entry: Mapping[str, Any]) -> bool:
+    """Whether git reports no staged, unstaged or untracked change under the closure paths."""
+    return _closure_status(repo_root, entry) == ""
 
 
 def _has_unsafe_artifact(repo_root: Path, artifacts: Sequence[str]) -> bool:
@@ -146,9 +160,7 @@ def _prepare(
     root = cache_root(repo_root)
     if root is None:
         return "no_git"
-    status = _git(
-        repo_root, "status", "--porcelain", "-uall", "--", *_paths(entry, "closure")
-    )
+    status = _closure_status(repo_root, entry)
     if status is None:
         return "no_git"
     if status:

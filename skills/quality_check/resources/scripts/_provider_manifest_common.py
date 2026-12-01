@@ -286,6 +286,13 @@ def _validate_capability_cache(cache: Any, capabilities: Any) -> list[dict[str, 
                         f"{key}[{idx}] '{path}' must be a non-empty relative path without '..' traversal",
                         f"{field}.{key}[{idx}]",
                     )
+                elif key == "closure" and (
+                    any(char in path for char in "*?[") or path.startswith(":")
+                ):
+                    invalid(
+                        f"closure[{idx}] '{path}' must name a tracked file or directory, not a glob or pathspec",
+                        f"{field}.{key}[{idx}]",
+                    )
         key_commands = entry.get("key_commands", [])
         if not isinstance(key_commands, list):
             invalid(

@@ -419,6 +419,7 @@ def run_capabilities(
         cache_outcome: dict[str, Any] | None = None
         uses_base_ref = any("{base_ref}" in arg for arg in cmd)
         head_before_run = ""
+        closure_clean_before_run = False
         if (
             cache_mod is not None
             and isinstance(cache_entry, dict)
@@ -426,6 +427,9 @@ def run_capabilities(
             and not aborted
         ):
             head_before_run = _get_git_head(root_path)
+            closure_clean_before_run = cache_mod.closure_is_clean(
+                root_path, cache_entry
+            )
             cache_outcome = cache_mod.lookup(
                 root_path,
                 provider_id,
@@ -641,7 +645,7 @@ def run_capabilities(
         if cache_outcome is not None and not cache_outcome["hit"]:
             if (
                 check_status == "PASS"
-                and cache_outcome["reason"] != "dirty_closure"
+                and closure_clean_before_run
                 and _get_git_head(root_path) == head_before_run
             ):
                 cache_mod.store(

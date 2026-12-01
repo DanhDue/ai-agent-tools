@@ -208,7 +208,7 @@ def _web_cache_repo(root: Path, coverage_command: Sequence[str] | None = None) -
         manifest={
             "schema_version": 1,
             "capabilities": capabilities,
-            "profiles": {"pr": [*names, "coverage"]},
+            "profiles": {"pr": [*names, "coverage"], "scheduled": ["coverage"]},
             "capability_cache": {"coverage": dict(CACHE_ENTRY)},
         },
     )
@@ -598,7 +598,7 @@ class TestCapabilityCache_Integration:
         base = key()
         assert base is not None and re.fullmatch(r"[0-9a-f]{64}", base)
         assert key(("tool", "--extra")) != base
-        assert key(entry={"closure": ["missing_dir"]}) != base
+        assert key(entry={"closure": ["missing_dir"]}) is None
 
         _git(repo, "branch", "other")
         (repo / "src" / "app.py").write_text("VALUE = 2\n")
@@ -696,6 +696,29 @@ class TestCapabilityCache_Integration:
                 f["field"].startswith("capability_cache") for f in cache_findings
             )
 
+    @pytest.mark.parametrize("stack", ALL_STACKS)
+    @pytest.mark.parametrize(
+        "closure",
+        ["src/*.py", "src/app.?y", "src/[ab].py", ":(glob)src/**", ":!src/app.py"],
+    )
+    def test_g4t_ec_10_glob_and_pathspec_closures_are_rejected_by_every_validator(
+        self, stack: str, closure: str
+    ) -> None:
+        """[G4T-EC-10] A closure entry holding a glob character or starting with a colon is rejected by every stack validator."""
+        manifest = _minimal_stack_manifest(stack)
+        manifest["capability_cache"] = {"coverage": {"closure": ["src", closure]}}
+
+        result = _stack_validator(stack)(manifest, "epic")
+
+        cache_findings = [
+            f for f in result["findings"] if f["code"] == "invalid_capability_cache"
+        ]
+        assert result["status"] == "BLOCKED"
+        assert [f["field"] for f in cache_findings] == [
+            "capability_cache.coverage.closure[1]"
+        ]
+        assert closure in cache_findings[0]["message"]
+
     def test_g4t_st_05_release_profile_never_reads_the_cache(
         self, tmp_path: Path
     ) -> None:
@@ -768,6 +791,36 @@ class TestCapabilityCache_Integration:
         assert not _is_hit(_coverage_check(result, PROVIDER_BY_FLAVOR[flavor]))
         assert list(_cache_dir(repo).glob("*.json"))
 
+    @pytest.mark.parametrize(
+        ("flavor", "profile"), [("python", "release"), ("web", "scheduled")]
+    )
+    def test_g4t_ar_03_bypassing_profile_never_stores_a_closure_dirty_at_the_start(
+        self, tmp_path: Path, flavor: str, profile: str
+    ) -> None:
+        """[G4T-AR-03] A bypassing profile stores nothing for a closure that was dirty when the run started."""
+        revert = [
+            "import subprocess",
+            "subprocess.run(['git', 'checkout', '--', 'src/app.py'], check=True)",
+        ]
+        repo = _hooked_coverage_repo(tmp_path / "repo", flavor, revert)
+        provider_id = PROVIDER_BY_FLAVOR[flavor]
+        (repo / "src" / "app.py").write_text("VALUE = 99\n")
+
+        proc, result = _run(repo, profile)
+
+        assert proc.returncode == 0
+        assert _marker_lines(repo, "coverage") == 1
+        assert _coverage_check(result, provider_id)["status"] == "PASS"
+        assert _git(repo, "status", "--porcelain", "--", "src") == ""
+        assert not _cache_dir(repo).exists()
+
+        proc, result = _run(repo, profile)
+
+        assert proc.returncode == 0
+        assert _marker_lines(repo, "coverage") == 2
+        assert not _is_hit(_coverage_check(result, provider_id))
+        assert list(_cache_dir(repo).glob("*.json"))
+
     @pytest.mark.parametrize("flavor", ["python", "web"])
     def test_g4t_ar_03_commit_made_during_the_run_is_never_stored(
         self, tmp_path: Path, flavor: str
@@ -810,6 +863,29 @@ class TestCapabilityCache_Integration:
         assert _lookup(repo, bogus)["reason"] == "no_git"
         assert _store(repo, bogus) == {"stored": False, "reason": "no_git"}
 
+    @pytest.mark.parametrize("closure", ["no_such_dir", "build"])
+    def test_g4t_ar_03_closure_that_does_not_resolve_at_head_is_never_cached(
+        self, tmp_path: Path, closure: str
+    ) -> None:
+        """[G4T-AR-03] A closure path missing from HEAD, or git-ignored, yields no key, so the command runs every time and nothing is stored."""
+        manifest = _python_manifest(cache={**CACHE_ENTRY, "closure": [closure]})
+        repo = _cache_repo(tmp_path / "repo", manifest)
+
+        _run(repo, "epic")
+        proc, result = _run(repo, "epic")
+
+        assert proc.returncode == 0
+        assert _marker_lines(repo, "coverage") == 2
+        assert not _is_hit(_coverage_check(result))
+        assert not _cache_dir(repo).exists()
+        entry = {"closure": [closure], "artifacts": ["build/cov.xml"]}
+        assert (
+            _engine().compute_key(repo, entry, ["tool"], "main", uses_base_ref=False)
+            is None
+        )
+        assert _lookup(repo, entry)["reason"] == "key_unavailable"
+        assert _store(repo, entry) == {"stored": False, "reason": "key_unavailable"}
+
     def test_g4t_ar_04_failed_run_is_never_stored(self, tmp_path: Path) -> None:
         """[G4T-AR-04] Only a passing live run is stored."""
         repo = _cache_repo(tmp_path / "repo", _python_manifest(coverage_exit=1))
@@ -843,7 +919,7 @@ class TestCapabilityCache_Integration:
         assert _store(plain) == {"stored": False, "reason": "no_git"}
         assert _store(empty, {"closure": ["src"]}) == {
             "stored": False,
-            "reason": "no_git",
+            "reason": "key_unavailable",
         }
 
         (repo / "build").mkdir()
