@@ -380,7 +380,11 @@ class TestCheckTasksHarvester_Integration(unittest.TestCase):
                 "## Status\nApproved — ready for writing-plans / supersedes the current scope.\n",
                 "unstarted",
             ),
-            ("proposed_gate_2", "- **Status**: Proposed (Gate 2 Review)\n", "unstarted"),
+            (
+                "proposed_gate_2",
+                "- **Status**: Proposed (Gate 2 Review)\n",
+                "unstarted",
+            ),
             ("negated_incomplete", "- **Status**: Incomplete — not done yet\n", None),
         ]
         for slug, body, expected in cases:
