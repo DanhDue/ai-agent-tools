@@ -44,6 +44,9 @@ from _host_heavy_semaphore import (  # type: ignore[import-not-found]  # noqa: E
     resolve_heavy_slot_count,
     resolve_lock_dir,
 )
+from _provider_manifest_common import (  # type: ignore[import-not-found]  # noqa: E402
+    should_skip_after_failure,
+)
 
 _IN_PROCESS_STATE_LOCK = threading.Lock()
 
@@ -86,6 +89,19 @@ def _load_state_envelope() -> Any | None:
     try:
         return importlib.import_module("_state_envelope")
     except ImportError:
+        return None
+
+
+def _load_capability_cache() -> Any:
+    """Import _capability_cache from the kit scripts directory; None means no cache."""
+    scripts_dir = KIT_ROOT / "skills" / "quality_check" / "resources" / "scripts"
+    if not (scripts_dir / "_capability_cache.py").is_file():
+        return None
+    if str(scripts_dir) not in sys.path:
+        sys.path.insert(0, str(scripts_dir))
+    try:
+        return importlib.import_module("_capability_cache")
+    except Exception:  # noqa: BLE001
         return None
 
 
@@ -980,12 +996,14 @@ def mark_gate4_complete_on_receipt(
         return _fail("missing_receipt")
     try:
         receipt = json.loads(receipt_file.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+    except (OSError, UnicodeError, json.JSONDecodeError):
         return _fail("corrupt_receipt")
     if not isinstance(receipt, dict):
         return _fail("corrupt_receipt")
     if receipt.get("status") != "PASS":
         return _fail("receipt_status_not_pass")
+    if receipt.get("profile") != "epic":
+        return _fail("receipt_profile_not_epic")
 
     head_sha = _get_git_head(root)
     if not head_sha:
@@ -1079,7 +1097,7 @@ def rebind_gate4_receipt_if_code_unchanged(
         return _ineligible("missing_receipt")
     try:
         receipt = json.loads(receipt_file.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+    except (OSError, UnicodeError, json.JSONDecodeError):
         return _ineligible("corrupt_receipt")
     if not isinstance(receipt, dict):
         return _ineligible("corrupt_receipt")
@@ -1250,10 +1268,6 @@ def _collect_planned_steps(
         return [(str(item.get("id", "provider")), "check") for item in plan_providers]
     for item in plan_providers:
         p_id = str(item.get("id", "provider"))
-        skill = str(item.get("skill", ""))
-        if "web" in p_id or "web" in skill:
-            steps.append((p_id, "web"))
-            continue
         manifest_path = _find_manifest_path(repo_root, item)
         if manifest_path is None:
             steps.append((p_id, "check"))
@@ -1597,37 +1611,53 @@ def _execute_web_provider(
     skills_dir: Path,
     coordinator: _QualityRunCoordinator,
     registry_data: Mapping[str, Any] | None = None,
+    fail_fast: bool = True,
 ) -> dict[str, Any]:
-    """Run web-quality provider with periodic heartbeat thread and run-isolated log copies."""
+    """Run web-quality provider with one step per capability, a heartbeat thread and run-isolated log copies."""
     p_id = provider_item.get("id", "")
-    step_idx = coordinator.start_step(p_id, "web")
     stop_event = threading.Event()
     waiting_slot_event = threading.Event()
+    running: tuple[str, int] | None = None
+
+    def _on_capability_start(name: str) -> None:
+        nonlocal running
+        running = (name, coordinator.start_step(p_id, name))
+
+    def _on_capability_complete(name: str, status: str, elapsed_sec: float) -> None:
+        nonlocal running
+        coordinator.complete_step(p_id, name, status=status, elapsed_sec=elapsed_sec)
+        running = None
 
     def _ticker() -> None:
         while not stop_event.wait(timeout=coordinator.heartbeat_interval):
             if coordinator.aborted:
                 return
-            coordinator.emit_heartbeat(
-                provider=p_id,
-                capability="web",
-                step_index=step_idx,
-                waiting_for_host_slot=waiting_slot_event.is_set(),
-            )
+            step = running
+            if step is not None:
+                coordinator.emit_heartbeat(
+                    provider=p_id,
+                    capability=step[0],
+                    step_index=step[1],
+                    waiting_for_host_slot=waiting_slot_event.is_set(),
+                )
 
     def _on_web_wait_tick() -> None:
         waiting_slot_event.set()
-        coordinator.emit_heartbeat(
-            provider=p_id,
-            capability="web",
-            step_index=step_idx,
-            waiting_for_host_slot=True,
-        )
+        step = running
+        if step is not None:
+            coordinator.emit_heartbeat(
+                provider=p_id,
+                capability=step[0],
+                step_index=step[1],
+                waiting_for_host_slot=True,
+            )
 
     def _on_web_slot_acquired() -> None:
         if waiting_slot_event.is_set():
             waiting_slot_event.clear()
-            coordinator.mark_running(p_id, "web")
+            step = running
+            if step is not None:
+                coordinator.mark_running(p_id, step[0])
 
     ticker_thread = threading.Thread(target=_ticker, daemon=True)
     ticker_thread.start()
@@ -1659,6 +1689,8 @@ def _execute_web_provider(
             run_caps_kwargs["log_dir"] = run_log_dir
         if "host_slot_count" in sig_params:
             run_caps_kwargs["host_slot_count"] = slot_count
+        if "fail_fast" in sig_params:
+            run_caps_kwargs["fail_fast"] = fail_fast
         if "proc_hooks" in sig_params:
             run_caps_kwargs["proc_hooks"] = {
                 "register_proc": coordinator.register_proc,
@@ -1667,6 +1699,8 @@ def _execute_web_provider(
                 "terminate_group": _terminate_process_group,
                 "on_wait_tick": _on_web_wait_tick,
                 "on_slot_acquired": _on_web_slot_acquired,
+                "on_capability_start": _on_capability_start,
+                "on_capability_complete": _on_capability_complete,
                 "heartbeat_interval": coordinator.heartbeat_interval,
             }
         web_res: dict[str, Any] = web_mod.run_capabilities(**run_caps_kwargs)
@@ -1696,15 +1730,12 @@ def _execute_web_provider(
         for check in web_res.get("checks", []):
             if isinstance(check, dict) and check_ev_map:
                 check["evidence_refs"] = [ref for ref in check.get("evidence_refs", [])]
-        coordinator.complete_step(
-            p_id,
-            "web",
-            status="passed" if web_res.get("status") == "PASS" else "failed",
-            elapsed_sec=float(web_res.get("duration", 0.0) or 0.0),
-        )
         return web_res
     except Exception as exc:  # noqa: BLE001
-        coordinator.complete_step(p_id, "web", status="failed", elapsed_sec=0.0)
+        if running is not None:
+            coordinator.complete_step(
+                p_id, running[0], status="failed", elapsed_sec=0.0
+            )
         return {
             "provider_id": p_id,
             "contract_version": 1,
@@ -1801,6 +1832,7 @@ def execute_provider(
     run_id: str | None = None,
     _coordinator: _QualityRunCoordinator | None = None,
     registry_data: Mapping[str, Any] | None = None,
+    fail_fast: bool = True,
 ) -> dict[str, Any]:
     """Execute one provider's profile capabilities with isolated logs and live heartbeats."""
     root = repo_root or Path.cwd()
@@ -1863,6 +1895,7 @@ def execute_provider(
                 skills_dir=skills_dir,
                 coordinator=coordinator,
                 registry_data=registry_data,
+                fail_fast=fail_fast,
             )
 
         validator_warnings: list[str] = []
@@ -1929,10 +1962,17 @@ def execute_provider(
             }
 
         capabilities = manifest_data.get("capabilities", {})
+        cache_entries = manifest_data.get("capability_cache")
+        if not isinstance(cache_entries, dict):
+            cache_entries = {}
+        cache_mod: Any = _load_capability_cache() if cache_entries else None
         checks: list[dict[str, Any]] = []
         evidence: list[dict[str, Any]] = []
         blockers: list[dict[str, Any]] = []
         overall_status = "PASS"
+        prior_statuses: list[str] = []
+        first_failed = ""
+        skipping = False
         compat_log_dir = root / "build" / "quality" / p_id
         compat_log_dir.mkdir(parents=True, exist_ok=True)
         run_log_dir = compat_log_dir / "runs" / coordinator.run_id
@@ -1976,31 +2016,118 @@ def execute_provider(
                 )
                 for arg in cmd
             ]
+            skipping = should_skip_after_failure(
+                cap_is_heavy=is_heavy_capability(cap_name, manifest_data),
+                prior_statuses=prior_statuses,
+                profile=profile,
+                fail_fast=fail_fast,
+                already_skipping=skipping,
+            )
+            if skipping:
+                coordinator.start_step(p_id, cap_name)
+                coordinator.complete_step(
+                    p_id, cap_name, status="failed", elapsed_sec=0.0
+                )
+                checks.append(
+                    {
+                        "id": cap_name,
+                        "category": "quality-check",
+                        "status": "BLOCKED",
+                        "source": " ".join(substituted_cmd),
+                        "duration": 0.0,
+                        "summary": f"skipped_after_failure: {first_failed}",
+                        "evidence_refs": [],
+                    }
+                )
+                blockers.append(
+                    {
+                        "code": "skipped_after_failure",
+                        "capability": cap_name,
+                        "message": f"{cap_name}: skipped after {first_failed} failed",
+                    }
+                )
+                continue
             step_idx = coordinator.start_step(p_id, cap_name)
             run_log_file = run_log_dir / f"{cap_name}.log"
             compat_log_file = compat_log_dir / f"{cap_name}.log"
             slot_count = resolve_heavy_slot_count(registry_data)
-            c_status, summary, cap_duration = _run_capability_subprocess(
-                substituted_cmd=substituted_cmd,
-                root=root,
-                run_log_file=run_log_file,
-                compat_log_file=compat_log_file,
-                coordinator=coordinator,
-                provider_id=p_id,
-                cap_name=cap_name,
-                step_idx=step_idx,
-                manifest_data=manifest_data,
-                host_slot_count=slot_count,
-                python_provider=(skill == "d3nexus:python-quality-check"),
-                rust_provider=(skill == "d3nexus:rust-quality-check"),
-                flutter_provider=(skill == "d3nexus:flutter-quality-check"),
-            )
+            cache_entry = cache_entries.get(cap_name)
+            cache_outcome: dict[str, Any] | None = None
+            uses_base_ref = any("{base_ref}" in arg for arg in cmd)
+            head_before_run = ""
+            closure_clean_before_run = False
+            if cache_mod is not None and isinstance(cache_entry, dict):
+                head_before_run = _get_git_head(root)
+                closure_clean_before_run = cache_mod.closure_is_clean(root, cache_entry)
+                cache_outcome = cache_mod.lookup(
+                    root,
+                    p_id,
+                    cap_name,
+                    cache_entry,
+                    substituted_cmd,
+                    base_ref,
+                    profile,
+                    uses_base_ref=uses_base_ref,
+                )
+            if cache_outcome is not None and cache_outcome["hit"]:
+                c_status = "PASS"
+                summary = f"cache_hit: reused PASS from {cache_outcome['head_sha']}"
+                cap_duration = cache_outcome["duration"]
+            else:
+                key_before_run = (
+                    cache_mod.compute_key(
+                        root,
+                        cache_entry,
+                        substituted_cmd,
+                        base_ref,
+                        uses_base_ref=uses_base_ref,
+                    )
+                    if cache_outcome is not None and closure_clean_before_run
+                    else None
+                )
+                c_status, summary, cap_duration = _run_capability_subprocess(
+                    substituted_cmd=substituted_cmd,
+                    root=root,
+                    run_log_file=run_log_file,
+                    compat_log_file=compat_log_file,
+                    coordinator=coordinator,
+                    provider_id=p_id,
+                    cap_name=cap_name,
+                    step_idx=step_idx,
+                    manifest_data=manifest_data,
+                    host_slot_count=slot_count,
+                    python_provider=(skill == "d3nexus:python-quality-check"),
+                    rust_provider=(skill == "d3nexus:rust-quality-check"),
+                    flutter_provider=(skill == "d3nexus:flutter-quality-check"),
+                )
+                if cache_outcome is not None:
+                    if (
+                        c_status == "PASS"
+                        and key_before_run is not None
+                        and _get_git_head(root) == head_before_run
+                    ):
+                        cache_mod.store(
+                            root,
+                            p_id,
+                            cap_name,
+                            cache_entry,
+                            substituted_cmd,
+                            base_ref,
+                            cap_duration,
+                            uses_base_ref=uses_base_ref,
+                            expected_key=key_before_run,
+                        )
+                    if cache_outcome["reason"] == "dirty_closure":
+                        summary += " cache_skipped: dirty_closure"
             coordinator.complete_step(
                 p_id,
                 cap_name,
                 status="passed" if c_status == "PASS" else "failed",
                 elapsed_sec=cap_duration,
             )
+            prior_statuses.append(c_status)
+            if not first_failed and c_status in ("FAIL", "BLOCKED"):
+                first_failed = cap_name
 
             evidence_id = f"{cap_name}-evidence"
             rel_log_path = (
@@ -2097,6 +2224,34 @@ def execute_provider(
     )
 
 
+def _read_receipt(receipt_file: Path) -> dict[str, Any]:
+    """The parsed receipt, or an empty dict when it is missing or unreadable."""
+    try:
+        data = json.loads(receipt_file.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _unlink_receipt(repo_root: Path, requested_profile: str) -> None:
+    """Drop the receipt a non-passing run invalidates; a pr run drops only a pr receipt."""
+    receipt_file = repo_root / "build" / "quality" / "gate4_receipt.json"
+    if requested_profile == "pr" and _read_receipt(receipt_file).get("profile") != "pr":
+        return
+    with contextlib.suppress(OSError):
+        receipt_file.unlink(missing_ok=True)
+
+
+def _pr_run_keeps_receipt(receipt_file: Path, repository_sha: str) -> bool:
+    """True when a passing pr run must leave a PASS epic or release receipt of the same SHA untouched."""
+    kept = _read_receipt(receipt_file)
+    return (
+        kept.get("status") == "PASS"
+        and kept.get("profile") in ("epic", "release")
+        and kept.get("repository_sha") == repository_sha
+    )
+
+
 def verify_polyglot_execution(
     registry_data: dict[str, Any],
     requested_profile: str,
@@ -2108,6 +2263,7 @@ def verify_polyglot_execution(
     heartbeat_interval: float = 15.0,
     epic_slug: str | None = None,
     _fanout_repo_root: Path | None = None,
+    fail_fast: bool = True,
 ) -> dict[str, Any]:
     """Verify multiple providers concurrently with live heartbeats and signal-safe cleanup."""
     results = list(provider_results) if provider_results is not None else []
@@ -2117,11 +2273,12 @@ def verify_polyglot_execution(
         val_fn = _get_validator()
         val = val_fn(registry_data, requested_profile)
         if val["status"] == "BLOCKED":
-            if repo_root is not None and requested_profile in ("epic", "release"):
-                with contextlib.suppress(OSError):
-                    (repo_root / "build" / "quality" / "gate4_receipt.json").unlink(
-                        missing_ok=True
-                    )
+            if repo_root is not None and requested_profile in (
+                "epic",
+                "release",
+                "pr",
+            ):
+                _unlink_receipt(repo_root, requested_profile)
             return {
                 "status": "BLOCKED",
                 "findings": val["findings"],
@@ -2172,6 +2329,7 @@ def verify_polyglot_execution(
                         run_id=coordinator.run_id,
                         _coordinator=coordinator,
                         registry_data=registry_data,
+                        fail_fast=fail_fast,
                     )
                     for plan_item in plan_providers
                 ]
@@ -2219,9 +2377,13 @@ def verify_polyglot_execution(
             repo_root=fanout_root,
         )
 
-    if repo_root is not None and requested_profile in ("epic", "release"):
+    if repo_root is not None and requested_profile in ("epic", "release", "pr"):
         receipt_file = repo_root / "build" / "quality" / "gate4_receipt.json"
         if out_res.get("status") == "PASS":
+            if requested_profile == "pr" and _pr_run_keeps_receipt(
+                receipt_file, repository_sha
+            ):
+                return out_res
             code_tree_sha = ""
             if repository_sha and repository_sha != "0" * 40:
                 with contextlib.suppress(RuntimeError, OSError):
@@ -2246,8 +2408,7 @@ def verify_polyglot_execution(
             with contextlib.suppress(OSError):
                 _atomic_write_json(receipt_file, receipt_payload)
         else:
-            with contextlib.suppress(OSError):
-                receipt_file.unlink(missing_ok=True)
+            _unlink_receipt(repo_root, requested_profile)
     return out_res
 
 
@@ -2395,6 +2556,11 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="Optional epic slug for quality_active.json telemetry (auto-resolved when omitted)",
     )
+    parser.add_argument(
+        "--no-fail-fast",
+        action="store_true",
+        help="Run every capability of profiles pr and epic even after an earlier one failed",
+    )
     receipt_group = parser.add_mutually_exclusive_group()
     receipt_group.add_argument(
         "--mark-gate4-complete",
@@ -2479,6 +2645,7 @@ def main(argv: list[str] | None = None) -> int:
                 heartbeat_interval=args.heartbeat_interval,
                 epic_slug=args.epic,
                 _fanout_repo_root=git_root,
+                fail_fast=not args.no_fail_fast,
             )
     except _SignalAbort as exc:
         sys.stderr.write(f"[quality_check] aborted by signal {exc.signum}\n")

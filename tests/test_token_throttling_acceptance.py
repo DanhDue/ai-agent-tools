@@ -366,7 +366,7 @@ def test_tto_hp_08_end_to_end_pipeline() -> None:
             encoding="utf-8",
         )
         (epic_dir / "demo_epic.en.md").write_text(
-            "# Demo Epic HLD\n\n## Table of Contents\n\n"
+            "# Demo Epic HLD\n\n- **Status**: Draft (fixture)\n\n## Table of Contents\n\n"
             "- [Integration Test Plan](#integration-test-plan)\n"
             "- [Verification Environment](#verification-environment)\n"
             "- [Kanban Tasks Breakdown](#kanban-tasks-breakdown)\n\n"
@@ -678,6 +678,7 @@ def test_tto_hp_08_end_to_end_pipeline() -> None:
                 base_sha,
                 "--cli",
                 "codex",
+                "--no-receipt-check",
             ],
             cwd=epic_wt,
             env=env,

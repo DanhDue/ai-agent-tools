@@ -1,0 +1,205 @@
+{
+  "schema": 1,
+  "task": "task_05_fail_fast_and_web_capability_steps",
+  "runs": {
+    "red": {
+      "head": "1d24dc3f3c6233b4417073959eb0b743f4c25258",
+      "tree": "ece40d643a919b42ecfbabe1f9a1c6db46151902",
+      "patch_id": "ccf2be5aca43f7665a70c1dc49dc6866971ec4a4",
+      "started": "2026-12-01T11:15:14Z",
+      "finished": "2026-12-01T11:15:16Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_g4t_fail_fast_and_web_steps.py::test_g4t_hp_06_static_failure_stops_before_first_heavy_capability",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-01T11:15:14Z",
+          "finished": "2026-12-01T11:15:15Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "______ test_g4t_hp_06_static_failure_stops_before_first_heavy_capability _______",
+            "tests/test_g4t_fail_fast_and_web_steps.py:276: in test_g4t_hp_06_static_failure_stops_before_first_heavy_capability",
+            "    assert _markers(repo) == {\"format\", \"lint\"}",
+            "E   AssertionError: assert {'contracts',...lint', 'test'} == {'format', 'lint'}",
+            "E     ",
+            "E     Extra items in the left set:",
+            "E     'test'",
+            "E     'contracts'",
+            "E     'coverage'",
+            "E     Use -v to get more diff",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_g4t_fail_fast_and_web_steps.py::test_g4t_hp_06_static_failure_stops_before_first_heavy_capability",
+            "1 failed in 1.49s"
+          ],
+          "output_sha256": "98c1d5321b729e2aa9b24b02526a9fdcceb76abba066110794035449a43333ee"
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "1d24dc3f3c6233b4417073959eb0b743f4c25258",
+      "tree": "37e476e2a51d1738db9a53049911580f7c7b9532",
+      "patch_id": "602cff8da85313df836f6d669e17f0032aff69cb",
+      "started": "2026-12-01T11:21:30Z",
+      "finished": "2026-12-01T11:22:42Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_g4t_fail_fast_and_web_steps.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-01T11:21:30Z",
+          "finished": "2026-12-01T11:21:41Z",
+          "output_tail": [
+            ".......................                                                  [100%]",
+            "23 passed in 10.98s"
+          ],
+          "output_sha256": "d90675baf6cc4ebf121b8ebc70933180c15adb90359fd2b7834258e45bbdef99"
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m unittest skills/quality_check/resources/scripts/test_quality_provider_acceptance.py && python3 -m pytest -q --tb=short --maxfail=3 tests/test_polyglot_gate4.py tests/test_web_quality_provider.py tests/test_web_quality_integration.py tests/test_rsdh_heartbeat_quality.py tests/test_gfhs_fast_path_and_runner.py tests/test_gfhs_semaphore_and_estimator.py tests/test_awso_subprocess_env_isolation.py tests/test_ohk_python_env_and_doc_refusal.py",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-01T11:21:41Z",
+          "finished": "2026-12-01T11:22:30Z",
+          "output_tail": [
+            "...............",
+            "----------------------------------------------------------------------",
+            "Ran 15 tests in 2.187s",
+            "OK",
+            "........................................................................ [ 94%]",
+            "....                                                                     [100%]",
+            "76 passed in 46.54s"
+          ],
+          "output_sha256": "176292000abd80b858d8075127635067f6df71c21c7b5cead03491f5dcd08ace"
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check skills/web-quality-check tests skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/quality_check/resources/scripts/_provider_manifest_common.py && ruff format --check skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/quality_check/resources/scripts/_provider_manifest_common.py skills/web-quality-check/resources/scripts/validate_web_quality.py tests/test_g4t_fail_fast_and_web_steps.py && mypy skills/web-quality-check/resources/scripts/validate_web_quality.py skills/web-quality-check/resources/scripts/run_playwright_harness.py skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/web-quality-check/resources/scripts/check_vanilla_js.py skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py skills/quality_check/resources/scripts/_provider_manifest_common.py tests/test_g4t_fail_fast_and_web_steps.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-01T11:22:30Z",
+          "finished": "2026-12-01T11:22:30Z",
+          "output_tail": [
+            "All checks passed!",
+            "4 files already formatted",
+            "Success: no issues found in 9 source files"
+          ],
+          "output_sha256": "e6889ef2c6201fd0fc6cadfd2086ef670d7abc56ca118a0a8ab34b9e80ae9fb4"
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_g4t_fail_fast_and_web_steps.py --junitxml=build/test-results/g4t_task_05.xml",
+          "expect": "exit 0; results build/test-results/g4t_task_05.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-01T11:22:30Z",
+          "finished": "2026-12-01T11:22:41Z",
+          "output_tail": [
+            ".......................                                                  [100%]",
+            "23 passed in 10.96s"
+          ],
+          "output_sha256": "6c34545e870937b613a4b1d7caddf78bddd36320fd800a1ddc1949e18f896212",
+          "results": {
+            "path": "build/test-results/g4t_task_05.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 10,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_g4t_hp_06_static_failure_stops_before_first_heavy_capability",
+                  "classname": "tests.test_g4t_fail_fast_and_web_steps",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_g4t_hp_06_static_failure_stops_before_first_heavy_capability",
+                  "classname": "tests.test_g4t_fail_fast_and_web_steps.TestFailFastCapabilityLoops_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_g4t_hp_07_web_provider_applies_the_same_rule",
+                  "classname": "tests.test_g4t_fail_fast_and_web_steps.TestFailFastCapabilityLoops_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_g4t_hp_08_web_capabilities_are_individual_steps",
+                  "classname": "tests.test_g4t_fail_fast_and_web_steps.TestFailFastCapabilityLoops_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_g4t_ec_06_failed_heavy_capability_skips_later_ones",
+                  "classname": "tests.test_g4t_fail_fast_and_web_steps.TestFailFastCapabilityLoops_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_g4t_ec_07_failure_after_last_heavy_capability_skips_nothing",
+                  "classname": "tests.test_g4t_fail_fast_and_web_steps.TestFailFastCapabilityLoops_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_g4t_ec_13_android_and_ios_shaped_manifests_follow_the_rule",
+                  "classname": "tests.test_g4t_fail_fast_and_web_steps.TestFailFastCapabilityLoops_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_g4t_st_04_release_and_scheduled_run_every_capability",
+                  "classname": "tests.test_g4t_fail_fast_and_web_steps.TestFailFastCapabilityLoops_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_g4t_ar_02_no_fail_fast_runs_every_capability",
+                  "classname": "tests.test_g4t_fail_fast_and_web_steps.TestFailFastCapabilityLoops_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_g4t_fr_03_unstartable_web_capability_closes_its_step",
+                  "classname": "tests.test_g4t_fail_fast_and_web_steps.TestFailFastCapabilityLoops_Integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/quality_check/resources/scripts/_provider_manifest_common.py",
+            "skills/quality_check/resources/scripts/verify_polyglot_registry.py",
+            "skills/web-quality-check/resources/scripts/validate_web_quality.py",
+            "tests/test_g4t_fail_fast_and_web_steps.py"
+          ],
+          "violations": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

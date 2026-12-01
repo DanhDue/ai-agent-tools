@@ -1387,7 +1387,7 @@ class LifecycleRunner:
                 if not ok:
                     return 1
                 if self.state.active_stage == StageName.IMPLEMENTATION.value:
-                    gate4_ok, _ = self.run_gate4()
+                    gate4_ok, _ = self.run_gate4(profile="pr")
                     if not gate4_ok:
                         return 1
                 self.state.active_stage = StageName.CROSS_MODEL_REVIEW.value
@@ -3005,7 +3005,9 @@ class LifecycleRunner:
 
         return True
 
-    def _build_gate4_verifier_prompt(self, attempt_num: int) -> str:
+    def _build_gate4_verifier_prompt(
+        self, attempt_num: int, profile: str = "epic"
+    ) -> str:
         """Build the Role 2.3 gate4-verifier brief carrying Gate 4 commands verbatim."""
         ed = _epic_docs()
         epic_dir = self.root / ".devtool" / "epic" / self.epic_slug
@@ -3076,7 +3078,7 @@ class LifecycleRunner:
         if has_quality_registry:
             step5_line = (
                 "5. `python3 skills/quality_check/resources/scripts/verify_polyglot_registry.py "
-                f".agents/quality/check_quality.json --profile epic --execute --base-ref {self.config.base_branch}`"
+                f".agents/quality/check_quality.json --profile {profile} --execute --base-ref {self.config.base_branch}`"
             )
             report_line = (
                 'Report `"quality_check_report": "build/quality/gate4_receipt.json"`.'
@@ -3125,14 +3127,18 @@ class LifecycleRunner:
             return False, f"quality_check_report unbound to SHA {candidate_sha}"
         return True, ""
 
-    def run_gate4(self) -> tuple[bool, str]:
-        """Execute Stage 3 Gate 4 via a fresh Role 2.3 gate4-verifier with SHA and clean-tree checks."""
+    def run_gate4(self, profile: str = "epic") -> tuple[bool, str]:
+        """Execute Stage 3 Gate 4 via a fresh Role 2.3 gate4-verifier with SHA and clean-tree checks.
+
+        With profile "pr" this is the Pre-Review Gate: a state update only, no receipt
+        certification and no ledger entry.
+        """
         max_attempts = max(4, self._resolve_external_review_bounds("code") + 1)
         prev_checks: set[str] = set()
         last_detail = "Gate 4 verification failed"
 
         for attempt_idx in range(max_attempts):
-            prompt = self._build_gate4_verifier_prompt(attempt_idx + 1)
+            prompt = self._build_gate4_verifier_prompt(attempt_idx + 1, profile)
             exit_code, stdout, stderr, disp_ok = self._dispatch_persona(
                 "programmer",
                 "write",
@@ -3189,6 +3195,14 @@ class LifecycleRunner:
                 )
                 if not report_ok:
                     reasons.append(report_reason)
+
+                if not reasons and profile == "pr":
+                    self.state.last_commit_sha = candidate_sha
+                    self.state.last_verdict = (
+                        f"Pre-Review Gate PASS ({candidate_sha[:7]})"
+                    )
+                    self.save_state()
+                    return True, "Pre-Review Gate PASS"
 
                 if not reasons:
                     receipt_file = (
@@ -4100,6 +4114,17 @@ class LifecycleRunner:
             return True
         return False
 
+    def _recorded_code_rounds(self) -> int:
+        """Count the rounds recorded in the epic's review_results.md."""
+        review = self.root / ".devtool" / "epic" / self.epic_slug / "review_results.md"
+        if not review.is_file():
+            return 0
+        return len(
+            re.findall(
+                r"^## Round \d+", review.read_text(encoding="utf-8"), re.MULTILINE
+            )
+        )
+
     def step_cross_model_review(self) -> bool:
         """Execute Stage 3 Cross-Model Review loop with risk-routed fix planning."""
         self.state.active_stage = StageName.CROSS_MODEL_REVIEW.value
@@ -4129,9 +4154,24 @@ class LifecycleRunner:
             ]
             if priority:
                 cmd.extend(["--provider-priority", ",".join(priority)])
-            subprocess.run(
+            rounds_before = self._recorded_code_rounds()
+            review_res = subprocess.run(
                 cmd, cwd=self.root, capture_output=True, text=True, check=False
             )
+            if review_res.returncode != 0 and (
+                self._recorded_code_rounds() <= rounds_before
+            ):
+                stderr_lines = [
+                    line for line in review_res.stderr.splitlines() if line.strip()
+                ]
+                self.state.last_error = (
+                    stderr_lines[-1]
+                    if stderr_lines
+                    else f"review run exited {review_res.returncode}"
+                )
+                self.state.cross_model_round -= 1
+                self.save_state()
+                return False
 
             triage_cmd = [
                 sys.executable,

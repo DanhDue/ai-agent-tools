@@ -211,6 +211,8 @@ class TestHooks:
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         seen: dict[str, Any] = {}
+        for name, _value in ws.RUST_JOB_LIMIT_DEFAULTS:
+            monkeypatch.delenv(name, raising=False)
 
         def fake_run(
             argv: list[str], **kwargs: Any

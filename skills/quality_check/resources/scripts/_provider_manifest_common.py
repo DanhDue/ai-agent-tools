@@ -8,12 +8,14 @@ stdlib only.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 import json
 import re
 from pathlib import Path, PurePosixPath
 from typing import Any
 
 ALLOWED_PROFILES: tuple[str, ...] = ("pr", "epic", "scheduled", "release")
+FAIL_FAST_PROFILES: frozenset[str] = frozenset({"pr", "epic"})
 POOL_MOUNT_MODES: tuple[str, ...] = ("symlink", "cow_copy")
 POOL_MOUNT_ENTRY_KEYS: frozenset[str] = frozenset({"path", "mode", "optional"})
 TRIAGE_SURFACE_CATEGORIES: tuple[str, ...] = (
@@ -48,6 +50,9 @@ TASK_TIER_B_ALLOWED_KEYS: frozenset[str] = frozenset(
     (*TASK_TIER_B_LIST_KEYS, "require_all_allowed_files_in_format")
 )
 COVERAGE_PATH_KEYS: tuple[str, ...] = ("lcov_path", "report_path", "profdata_path")
+CAPABILITY_CACHE_KEYS: frozenset[str] = frozenset(
+    {"closure", "artifacts", "key_commands"}
+)
 TEST_ROUTING_GLOB_KEYS: tuple[str, ...] = (
     "canonical_test_globs",
     "forbidden_test_globs",
@@ -79,6 +84,29 @@ def is_safe_relative_path(raw: Any) -> bool:
         return False
     segments = re.split(r"[/\\]+", stripped)
     return ".." not in segments
+
+
+def should_skip_after_failure(
+    *,
+    cap_is_heavy: bool,
+    prior_statuses: Sequence[str],
+    profile: str,
+    fail_fast: bool,
+    already_skipping: bool,
+) -> bool:
+    """Return True when a capability must be skipped because an earlier one of its provider failed.
+
+    The first heavy capability reached after a FAIL or BLOCKED capability starts the
+    skipping; once it has started every later capability of the provider is skipped.
+    """
+    if already_skipping:
+        return True
+    return (
+        fail_fast
+        and profile in FAIL_FAST_PROFILES
+        and cap_is_heavy
+        and any(status in ("FAIL", "BLOCKED") for status in prior_statuses)
+    )
 
 
 def validate_pool_mounts(pool_mounts: Any) -> list[dict[str, Any]]:
@@ -215,6 +243,72 @@ def validate_dual_floor_coverage(
                 )
             )
 
+    return findings
+
+
+def _validate_capability_cache(cache: Any, capabilities: Any) -> list[dict[str, Any]]:
+    """Validate the optional top-level 'capability_cache' declaration against the declared capabilities."""
+    if not isinstance(cache, dict):
+        return [
+            _finding(
+                "invalid_capability_cache",
+                "Optional 'capability_cache' must be an object mapping capability names to cache entries",
+                field="capability_cache",
+            )
+        ]
+    declared = capabilities if isinstance(capabilities, dict) else {}
+    findings: list[dict[str, Any]] = []
+
+    def invalid(message: str, field: str) -> None:
+        findings.append(_finding("invalid_capability_cache", message, field=field))
+
+    for cap_name, entry in cache.items():
+        field = f"capability_cache.{cap_name}"
+        if cap_name not in declared:
+            invalid(f"'{cap_name}' does not name a declared capability", field)
+        if not isinstance(entry, dict):
+            invalid(f"'{cap_name}' must be an object", field)
+            continue
+        for unknown in sorted(set(entry) - CAPABILITY_CACHE_KEYS):
+            invalid(f"'{cap_name}' has unknown key '{unknown}'", f"{field}.{unknown}")
+        for key, required in (("closure", True), ("artifacts", False)):
+            paths = entry.get(key, None if required else [])
+            if not isinstance(paths, list) or (required and not paths):
+                kind = "a non-empty" if required else "an"
+                invalid(
+                    f"'{cap_name}.{key}' must be {kind} array of relative paths",
+                    f"{field}.{key}",
+                )
+                continue
+            for idx, path in enumerate(paths):
+                if not is_safe_relative_path(path):
+                    invalid(
+                        f"{key}[{idx}] '{path}' must be a non-empty relative path without '..' traversal",
+                        f"{field}.{key}[{idx}]",
+                    )
+                elif key == "closure" and (
+                    any(char in path for char in "*?[") or path.startswith(":")
+                ):
+                    invalid(
+                        f"closure[{idx}] '{path}' must name a tracked file or directory, not a glob or pathspec",
+                        f"{field}.{key}[{idx}]",
+                    )
+        key_commands = entry.get("key_commands", [])
+        if not isinstance(key_commands, list):
+            invalid(
+                f"'{cap_name}.key_commands' must be an array", f"{field}.key_commands"
+            )
+            key_commands = []
+        for idx, argv in enumerate(key_commands):
+            if (
+                not isinstance(argv, list)
+                or not argv
+                or not all(isinstance(arg, str) for arg in argv)
+            ):
+                invalid(
+                    f"key_commands[{idx}] must be a non-empty array of strings",
+                    f"{field}.key_commands[{idx}]",
+                )
     return findings
 
 
@@ -422,6 +516,13 @@ def validate_additive_provider_fields(config: dict[str, Any]) -> list[dict[str, 
                             field=f"heavy_capabilities[{idx}]",
                         )
                     )
+
+    if "capability_cache" in config:
+        findings.extend(
+            _validate_capability_cache(
+                config["capability_cache"], config.get("capabilities")
+            )
+        )
 
     return findings
 

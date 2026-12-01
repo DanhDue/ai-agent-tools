@@ -1,13 +1,13 @@
 ---
 id: "task_03_telemetry_guard_and_run_retention"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "gate4_throughput"
 dueDate: null
 created: "2026-12-01T17:30:00+07:00"
-modified: "2026-12-01T17:30:00+07:00"
-completedAt: null
+modified: "2026-12-01T11:10:51Z"
+completedAt: "2026-12-01T11:10:51Z"
 labels: ["architecture", "telemetry", "isolation"]
 order: "a03"
 review_tier: "full"
@@ -23,9 +23,10 @@ Tests that drive the quality runner or the state envelope with a path inside the
 fixture runs into the kit's real `.devtool/`: 2,682 of 3,768 archived lifecycle events are fixture
 `quality_check` steps, and `quality_active.json` holds 883 runs that are never removed. Add a guard
 at the single write choke point of `scripts/_state_envelope.py` so that, while a test harness is
-active, nothing is written to the `.devtool` of the checkout family that hosts the module itself;
-writes for any other repository are untouched. Also drop finished quality runs older than 14 days on
-every quality-run write (`[SE-04]`).
+active, nothing is written to any `.devtool` of the checkout family that hosts the module itself
+(its primary checkout and every linked worktree); writes for any other repository are untouched.
+Also drop finished quality runs older than 14 days on every write of `quality_active.json`
+(`[SE-04]`, `[SE-16]`).
 
 ## Files
 
@@ -57,7 +58,9 @@ Read-only context:
 
 - **Target Files & Symbols**:
   - `scripts/_state_envelope.py` (1270 lines): module constants (`L28-L36`); `resolve_shared_devtool_dirs` (`L194-L230`);
-    `_collect_target_devtool_dirs` (`L276-L299`); `run_state_transaction` (`L388-L432`);
+    `_resolve_git_path` (`L141-L149`); `_existing_anchor` (`L152-L162`);
+    `_discover_active_mirror_dirs` (`L241-L273`); `_collect_target_devtool_dirs` (`L276-L299`);
+    `_read_highest_snapshot` (`L350-L372`); `run_state_transaction` (`L388-L432`);
     `_append_epic_event_stream` (`L476-L494`); `update_quality_run` (`L1085-L1181`);
     `_expire_stale_quality_entry` (`L1199-L1237`); add `KIT_ROOT`, `QUALITY_RUN_RETENTION_DAYS`,
     `is_kit_telemetry_suppressed` and a private prune helper.
@@ -96,13 +99,15 @@ And after the second call "stand_in/.devtool/state/quality_active.json" has a "r
 
 Scenario: [G4T-ST-02] [Tier C - Integration] Finished quality runs older than the retention window are pruned on write
 Given a temporary git repository whose "quality_active.json" holds run "old" with status "passed" finished 15 days ago, run "recent" with status "failed" finished 13 days ago, and run "live" with status "running", the pid of the current process and an "updated_at" of now
-When update_quality_run(repo, "new", status="passed") runs
+When run_state_transaction(repo, "quality_active.json", <mutator that adds run "new" with status "passed">) runs, as the quality runner does
 Then the "runs" keys are exactly "recent", "live" and "new"
+And a second transaction whose mutator re-adds run "old" with a "finished_at" of 15 days ago keeps "old", because a run written by the current transaction is never pruned
 
 Scenario: [G4T-FR-01] [Tier C - Integration] The harness guard covers a linked worktree of the kit
 Given a kit stand-in with a linked worktree "wt" created by "git worktree add", "_state_envelope.KIT_ROOT" patched to "wt", and PYTEST_CURRENT_TEST set
 When update_quality_run(wt, "run-1", status="passed") and update_epic_heartbeat(wt, "demo", stage="Stage 3") run
 Then neither "stand_in/.devtool" nor "wt/.devtool" exists afterwards
+And a second linked worktree "sibling" of the stand-in that already holds ".devtool/state/quality_active.json" keeps that file byte-identical
 ```
 
 ## Verification
@@ -130,9 +135,15 @@ Then neither "stand_in/.devtool" nor "wt/.devtool" exists afterwards
   takes `_state_lock(target_dirs[0])`, reads the highest snapshot, applies `mutator`, bumps
   `generation`, writes one mirror per target with `_write_versioned_mirror`, calls
   `on_commit(target_dirs, next_state)` and returns a deep copy of `next_state`.
-- **Source (`L276-L299`, `L194-L230`)**: targets are the shared dirs from
+- **Source (`L276-L299`, `L194-L230`, `L241-L273`)**: targets are the shared dirs from
   `resolve_shared_devtool_dirs(start_path)` (primary checkout first, then the work tree unless it is
-  a pool slot), active mirrors, and `extra_devtool_dirs`, all resolved and deduplicated.
+  a pool slot), the mirrors from `_discover_active_mirror_dirs` (every linked non-slot worktree of
+  the same repository that already holds the state file), and `extra_devtool_dirs`, all resolved
+  and deduplicated. `_read_highest_snapshot` (`L350-L372`) merges the highest generation found in
+  any target back into all of them.
+- **Source (`verify_polyglot_registry.py` `L238-L262`, `L716-L750`)**: the quality runner writes
+  `quality_active.json` through `run_state_transaction(start_path, "quality_active.json", mutator, default)`
+  from `_QualityRunCoordinator`; `update_quality_run` has no caller outside tests.
 - **Source (`L1085-L1181`, `L31`)**: `update_quality_run(start_path, run_id, *, epic_slug=None, profile=None, status="running", ..., finished_at=None, elapsed_sec=None, extra_devtool_dirs=None)`
   mutates `state["runs"][run_id]` inside `run_state_transaction(start_path, "quality_active.json", ...)`;
   `TERMINAL_QUALITY_STATUSES = frozenset({"passed", "failed", "aborted", "stale"})`.
@@ -142,20 +153,26 @@ Then neither "stand_in/.devtool" nor "wt/.devtool" exists afterwards
   `is_kit_telemetry_suppressed(devtool_dir: Path, env: Mapping[str, str] | None = None) -> bool`.
   With `active = os.environ if env is None else env`, return `False` unless
   `active.get("PYTEST_CURRENT_TEST")` is non-empty or `active.get("VERIFY_SH_ACTIVE") == "1"`.
-  Otherwise return whether `devtool_dir.resolve()` is one of the directories returned by
-  `resolve_shared_devtool_dirs(KIT_ROOT)` extended with `(KIT_ROOT / ".devtool").resolve()` and, when
-  `_resolve_git_path(KIT_ROOT, "--git-common-dir")` is not `None`, that directory's parent joined
-  with `.devtool`. `KIT_ROOT` is read at call time so tests can patch the module attribute.
+  Otherwise return `True` when `devtool_dir.resolve() == (KIT_ROOT / ".devtool").resolve()`, or when
+  `kit_common = _resolve_git_path(KIT_ROOT, "--git-common-dir")` is not `None` and
+  `_resolve_git_path(_existing_anchor(devtool_dir), "--git-common-dir")` (taken only when the anchor
+  is not `None`) resolves to the same path as `kit_common`; `False` otherwise. This covers the
+  primary checkout and every linked worktree of the kit, including sibling worktrees returned by
+  `_discover_active_mirror_dirs`. `KIT_ROOT` is read at call time so tests can patch the module
+  attribute.
 - **New contract — choke point**: in `run_state_transaction`, after computing `target_dirs`, build
   `writable = [d for d in target_dirs if not is_kit_telemetry_suppressed(d)]`. When `writable` is
   empty: do not take the lock, do not create any directory, apply `mutator` to a deep copy of
   `base_default` with `generation` 0, skip `on_commit`, and return the resulting dict (never raise).
   Otherwise run the existing transaction over `writable` only, including the `on_commit` call.
-- **New contract — retention**: inside the `update_quality_run` mutator, before
-  `_sync_quality_summary` runs, delete every `runs` entry whose `status` is in
-  `TERMINAL_QUALITY_STATUSES` and whose `finished_at` (fallback `updated_at`) parses with
-  `_parse_iso_datetime` to more than `QUALITY_RUN_RETENTION_DAYS` days before now. Entries without a
-  parseable timestamp and non-terminal entries are kept. The run being written is never pruned.
+- **New contract — retention**: in `run_state_transaction`, only when
+  `safe_filename == "quality_active.json"`, after `mutator` has produced `next_state` and before the
+  mirrors are written: delete every `next_state["runs"]` entry whose `status` is in
+  `TERMINAL_QUALITY_STATUSES`, whose `finished_at` (fallback `updated_at`) parses with
+  `_parse_iso_datetime` to more than `QUALITY_RUN_RETENTION_DAYS` days before now, and whose key was
+  already present with an equal value in the snapshot read before `mutator` ran. Entries added or
+  changed by the current transaction, entries without a parseable timestamp and non-terminal
+  entries are kept. `update_quality_run` needs no change of its own.
 - **New contract — tests**: each docstring starts with its bracketed scenario ID. The kit stand-in
   is a `git init` repository under `tmp_path` with one commit; tests patch
   `_state_envelope.KIT_ROOT` with `monkeypatch.setattr` and set or delete `PYTEST_CURRENT_TEST` and
@@ -164,12 +181,12 @@ Then neither "stand_in/.devtool" nor "wt/.devtool" exists afterwards
 
 ## Definition of Done
 
-- [ ] With a harness variable set, writes aimed at the kit stand-in or its linked worktree change no file and raise nothing (V2, V5)
-- [ ] Writes for another repository and writes without a harness variable behave as before (V2, V3, V5)
-- [ ] Finished runs older than 14 days are pruned on write while recent and live runs stay (V2, V5)
-- [ ] All five assigned scenarios pass with JUnit XML at `build/test-results/g4t_task_03.xml` (V5)
-- [ ] State envelope, telemetry, checkpoint and Gate 4 suites pass (V3)
-- [ ] `ruff`, `ruff format --check` and `mypy` pass for the Allowed files (V4)
+- [x] With a harness variable set, writes aimed at the kit stand-in, its linked worktree or a sibling worktree change no file and raise nothing (V2, V5) — exit 0, 9 passed
+- [x] Writes for another repository and writes without a harness variable behave as before (V2, V3, V5) — exit 0, 9 passed; V3 exit 0
+- [x] Finished runs older than 14 days are pruned on every `quality_active.json` transaction while recent, live and just-written runs stay (V2, V5) — exit 0, 9 passed
+- [x] All five assigned scenarios pass with JUnit XML at `build/test-results/g4t_task_03.xml` (V5) — exit 0, 9 passed, 0 failed
+- [x] State envelope, telemetry, checkpoint and Gate 4 suites pass (V3) — exit 0, 27 unittest OK, pytest suites passed
+- [x] `ruff`, `ruff format --check` and `mypy` pass for the Allowed files (V4) — exit 0, all checks passed, no mypy issues
 
 ## Dependencies & Blockers
 

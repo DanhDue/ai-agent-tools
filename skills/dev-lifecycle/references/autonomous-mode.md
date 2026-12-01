@@ -42,11 +42,13 @@ stateDiagram-v2
     AWAITING_PRINCIPAL_CONFIRMATION --> HALTED: reject-fixes
     PRINCIPAL_REVIEW --> IMPLEMENTATION: AUTO_PASS_CLEAN / AUTO_PASS_FINAL_MINOR_SWEEP
     PRINCIPAL_REVIEW --> HALTED: CIRCUIT_BREAKER_HALT
-    IMPLEMENTATION --> CROSS_MODEL_REVIEW: all tasks executed & committed
+    IMPLEMENTATION --> CROSS_MODEL_REVIEW: tasks committed + Pre-Review Gate PASS
     CROSS_MODEL_REVIEW --> AWAITING_FINISH: converged + Gate 4 PASS
     CROSS_MODEL_REVIEW --> HALTED: CRITICAL_CONFLICT / CIRCUIT_BREAKER_HALT
     AWAITING_FINISH --> [*]: /finishing-a-development-branch
 ```
+
+The Pre-Review Gate runs `@quality_check` profile `pr` before `CROSS_MODEL_REVIEW`; Gate 4 (profile `epic`) runs once after convergence.
 
 1. **`INITIALIZED`**: Model capabilities probed via headless CLI before state initialization.
 2. **`PRINCIPAL_REVIEW`**: Stage 2 Principal Review automation with multi-round scope narrowing (max 3 rounds).
@@ -65,7 +67,7 @@ stateDiagram-v2
 | `AUTO_FIX_ELIGIBLE` | Critical/Important findings, no contract conflict | Low risk: a Role 2.3 `review-fixer` runs `fast-track`. High risk: a Role 2.1 `fix-planner` returns `plan_markdown` (runner writes `fix_plan_round<N>.md`); `PLANNED` is applied by a `review-fixer` in `apply-plan` mode, `ESCALATE` halts. Commits code/docs and decisions, and enters next round (no mid-loop Stage 2 packaging). |
 | `AUTO_PASS_FINAL_SWEEP` | Round 3 ends with 0 Critical | Final fix pass anchored to approved design, packages epic (Stage 2), completes stage without 4th round. |
 | `CIRCUIT_BREAKER_HALT (SHARED_CONTRACT_CONFLICT)` | Finding conflicts with `shared-contracts/` | Halts immediately. Strictly prohibited from auto-fixing contract conflicts. |
-| `CIRCUIT_BREAKER_HALT (FIX_LOOP)` | Re-reported finding on previously fixed file | Halts immediately. Prevents cyclic code edits. |
+| `CIRCUIT_BREAKER_HALT (FIX_LOOP)` | Previously fixed file re-reported with `[INCOMPLETE_FIX]` or `[NEW_REGRESSION]` in the Problem cell (an untagged finding there is a new finding) | Halts immediately. Prevents cyclic code edits. |
 | `CIRCUIT_BREAKER_HALT (MAX_ROUNDS_CRITICAL_REMAINING)` | Round 3 completes with unresolved Critical | Halts immediately and outputs Top 3 Highest-Risk Findings. |
 
 ## 5. Multi-Round Executive Report Synthesis

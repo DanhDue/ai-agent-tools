@@ -43,6 +43,43 @@
         "pattern": "^[a-z0-9_]+$"
       }
     },
+    "capability_cache": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "closure"
+        ],
+        "properties": {
+          "closure": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "artifacts": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "key_commands": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
     "task_tier_b": {
       "type": "object",
       "additionalProperties": false,

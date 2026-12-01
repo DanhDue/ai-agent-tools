@@ -590,6 +590,7 @@ NEXT_STEPS = (
     "then Gate 4 in full."
 )
 BLOCKING = ("Critical", "Important")
+FIX_LOOP_TAG_RE = re.compile(r"\[(?:INCOMPLETE_FIX|NEW_REGRESSION)\]")
 FENCE = re.compile(r"^(`{3,})")
 
 MAX_DIFF_LINES = 1500
@@ -1842,6 +1843,24 @@ def _completed_rounds_count(root: Path, epic_dir: str | None, kind: str) -> int:
     )
 
 
+def _has_passing_receipt(root: Path) -> bool:
+    """True when build/quality/gate4_receipt.json is a PASS pr or epic receipt bound to HEAD."""
+    try:
+        receipt = json.loads(
+            (root / "build" / "quality" / "gate4_receipt.json").read_text(
+                encoding="utf-8"
+            )
+        )
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        return False
+    return (
+        isinstance(receipt, dict)
+        and receipt.get("status") == "PASS"
+        and receipt.get("profile") in ("pr", "epic")
+        and receipt.get("repository_sha") == head_of(root)
+    )
+
+
 def run_principal(root: Path, args: argparse.Namespace, sha: str) -> int:
     if getattr(args, "doc", None):
         return run_principal_doc(root, args, sha)
@@ -2044,6 +2063,20 @@ def run(args: argparse.Namespace) -> int:
         return 2
     if blocking_changes(root, getattr(args, "epic_dir", None)):
         print("commit or stash your changes before a review", file=sys.stderr)
+        return 2
+    if (
+        kind == "code"
+        and getattr(args, "epic_dir", None)
+        and not getattr(args, "no_receipt_check", False)
+        and (root / ".agents" / "quality" / "check_quality.json").is_file()
+        and _completed_rounds_count(root, args.epic_dir, kind) == 0
+        and not _has_passing_receipt(root)
+    ):
+        print(
+            "no passing quality receipt for HEAD (run the pr or epic profile first, "
+            "or pass --no-receipt-check)",
+            file=sys.stderr,
+        )
         return 2
     max_rounds = resolve_effective_max_rounds(
         root, kind, getattr(args, "max_rounds", None)
@@ -2876,6 +2909,7 @@ def auto_triage_section(
         cells for cells in blocking_rows if is_shared_contract_conflict(cells)
     ]
     fix_loop_paths: list[str] = []
+    fix_loop_rows: list[tuple[str, str]] = []
     if len(rounds) >= 2 and blocking_rows:
         prev_fixed_paths = {
             path_of(prev[2])
@@ -2884,8 +2918,10 @@ def auto_triage_section(
         }
         for row in blocking_rows:
             p = path_of(row[2])
-            if p and p in prev_fixed_paths and p not in fix_loop_paths:
-                fix_loop_paths.append(p)
+            if p and p in prev_fixed_paths and FIX_LOOP_TAG_RE.search(row[3]):
+                fix_loop_rows.append((row[0], p))
+                if p not in fix_loop_paths:
+                    fix_loop_paths.append(p)
 
     if not blocking_rows:
         if actionable_minors:
@@ -2946,13 +2982,17 @@ def auto_triage_section(
             "revise docs in Role 2.1 AI Architect & Reviewer (or fix code in Role 2.3 Programmer), run local quality gate, "
             "and advance to next review round."
         )
-    return [
+    lines = [
         "## Auto-Triage Gate",
         "",
         f"- **Action**: {action}",
         f"- **Round**: {number} / {max_rounds}",
         f"- **Directive**: {reason}",
     ]
+    if action == "CIRCUIT_BREAKER_HALT (FIX_LOOP)":
+        counted = ", ".join(f"#{n} ({p})" for n, p in fix_loop_rows)
+        lines.append(f"- **Fix-loop findings**: {counted}")
+    return lines
 
 
 def triage(args: argparse.Namespace) -> int:
@@ -3317,6 +3357,11 @@ def main(argv: list[str] | None = None) -> int:
         "--force",
         action="store_true",
         help="override the max-rounds Circuit Breaker limit when explicitly requested",
+    )
+    runner.add_argument(
+        "--no-receipt-check",
+        action="store_true",
+        help="review a code round 1 SHA that has no passing pr or epic quality receipt",
     )
     runner.add_argument(
         "--auto-quota",

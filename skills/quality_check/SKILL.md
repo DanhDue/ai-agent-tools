@@ -118,6 +118,12 @@ Validation guarantees:
 - Missing results or duplicate results for a provider generate synthetic `BLOCKED` findings.
 - Evidence references resolve cleanly to recorded evidence artifacts.
 
+### Fail-Fast and Capability Cache
+
+- **Fail-fast**: in profiles `pr` and `epic`, once a capability of a provider has failed, the next heavy capability and every later one are recorded `BLOCKED` with blocker code `skipped_after_failure`, naming the first failed capability; the provider verdict stays `FAIL`. Pass `--no-fail-fast` to `verify_polyglot_registry.py` to run them all. Profiles `scheduled` and `release` always run everything. The web provider follows the same rule and reports each web capability as its own step.
+- **Capability cache**: an optional top-level `capability_cache` map in a provider manifest (`closure`, optional `artifacts` and `key_commands`; closure entries are tracked directories or files, never globs) lets an unchanged closure reuse an earlier PASS. A hit reports `cache_hit: reused PASS from <sha>`; records live under `<git common dir>/d3nexus/quality-cache/`; profiles `scheduled` and `release` never read the cache.
+- Repository-local manifest key whitelists must accept `capability_cache` before a manifest declares it. Per-repository recommendations: [Gate 4 Speed Guide](references/gate4-speed-guide.md).
+
 ### Step 5: Deterministic Aggregation and Executive Report
 
 Reduce validated results into a unified verdict:
@@ -136,7 +142,7 @@ $$\text{FAIL} > \text{BLOCKED} > \text{PASS}$$
 
 ### Step 6: Gate 4 Certification
 
-Only an aggregated verdict of **PASS** bound to the candidate commit SHA qualifies for Gate 4 `🟢 LGTM`. On `epic`/`release` `PASS`, `verify_polyglot_registry.py` writes `build/quality/gate4_receipt.json` containing `repository_sha`, `verified_code_sha`, `code_tree_sha`, `base_ref`, `base_sha`, `merge_base_sha`, and `gate4_complete: false`. Once full Gate 4 (`audit_epic.py`, `Integration results:`, `check_bdd_traceability.py tests --results`, and `@quality_check`) passes on a clean tree, certify the receipt (`gate4_complete: true`) via `--mark-gate4-complete`. When subsequent commits touch only allowed review/ledger/docs metadata on a clean tree with unchanged `(base_sha, merge_base_sha)` and matching `code_tree_sha`, `--rebind-if-code-unchanged` re-binds `repository_sha` to `HEAD` in `< 2s` without re-running providers. If an `epic` or `release` verdict is `FAIL` or `BLOCKED`, `verify_polyglot_registry.py` immediately unlinks any stale `build/quality/gate4_receipt.json` (preserving `pr` run isolation), renders the complete executive report detailing all blockers and warnings, and stops.
+Only an aggregated verdict of **PASS** bound to the candidate commit SHA qualifies for Gate 4 `🟢 LGTM`. On `epic`/`release` `PASS`, `verify_polyglot_registry.py` writes `build/quality/gate4_receipt.json` containing `repository_sha`, `verified_code_sha`, `code_tree_sha`, `base_ref`, `base_sha`, `merge_base_sha`, and `gate4_complete: false`. A passing `pr` run writes a `pr` receipt (`profile: "pr"`) that `--mark-gate4-complete` refuses with `receipt_profile_not_epic`; only an `epic` receipt can be certified. Once full Gate 4 (`audit_epic.py`, `Integration results:`, `check_bdd_traceability.py tests --results`, and `@quality_check`) passes on a clean tree, certify the receipt (`gate4_complete: true`) via `--mark-gate4-complete`. When subsequent commits touch only allowed review/ledger/docs metadata on a clean tree with unchanged `(base_sha, merge_base_sha)` and matching `code_tree_sha`, `--rebind-if-code-unchanged` re-binds `repository_sha` to `HEAD` in `< 2s` without re-running providers. If an `epic` or `release` verdict is `FAIL` or `BLOCKED`, `verify_polyglot_registry.py` immediately unlinks any stale `build/quality/gate4_receipt.json` (preserving `pr` run isolation), renders the complete executive report detailing all blockers and warnings, and stops.
 
 ## Reference Contracts and Resources
 

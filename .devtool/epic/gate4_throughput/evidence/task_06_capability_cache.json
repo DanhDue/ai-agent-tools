@@ -1,0 +1,354 @@
+{
+  "schema": 1,
+  "task": "task_06_capability_cache",
+  "runs": {
+    "red": {
+      "head": "42498b05b283fc9248789b106f3e74e59879ea53",
+      "tree": "7447a8503ece49992d02e9d54fbcaf97e4035129",
+      "patch_id": "a40e75d784fd7ea490b923fe4dc61ec9182b62d0",
+      "started": "2026-12-01T11:34:46Z",
+      "finished": "2026-12-01T11:34:47Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_g4t_capability_cache.py::test_g4t_hp_09_unchanged_closure_is_served_from_cache",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-01T11:34:46Z",
+          "finished": "2026-12-01T11:34:47Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "____________ test_g4t_hp_09_unchanged_closure_is_served_from_cache _____________",
+            "tests/test_g4t_capability_cache.py:357: in test_g4t_hp_09_unchanged_closure_is_served_from_cache",
+            "    assert _marker_lines(repo, \"coverage\") == 1",
+            "E   AssertionError: assert 2 == 1",
+            "E    +  where 2 = _marker_lines(PosixPath('/private/tmp/ag_huynhminhtien0510/pytest-of-danhdueexoictif/pytest-1847/test_g4t_hp_09_unchanged_closu0/repo'), 'coverage')",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_g4t_capability_cache.py::test_g4t_hp_09_unchanged_closure_is_served_from_cache",
+            "1 failed in 1.00s"
+          ],
+          "output_sha256": "bf5347a2eafd5bac680b60bbf4fe3e6b1d4869f25a59a836bfb574c6cb308892"
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "42498b05b283fc9248789b106f3e74e59879ea53",
+      "tree": "9b431177a319449ceccfc62baa3901df92357d34",
+      "patch_id": "d887f428a10fe149536e972cb2bfb462100a42ff",
+      "started": "2026-12-01T11:57:39Z",
+      "finished": "2026-12-01T11:58:49Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_g4t_capability_cache.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-01T11:57:39Z",
+          "finished": "2026-12-01T11:58:03Z",
+          "output_tail": [
+            "...................................                                      [100%]",
+            "35 passed in 23.05s"
+          ],
+          "output_sha256": "d661911d4ab215a7cb3d3f7f4fbdf191217aee9d4d13dc1e39fe97a85271032d"
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m unittest skills/quality_check/resources/scripts/test_quality_provider_acceptance.py skills/python-quality-check/resources/scripts/test_validate_python_quality.py skills/rust-quality-check/resources/scripts/test_validate_rust_quality.py skills/flutter-quality-check/resources/scripts/test_validate_flutter_quality.py skills/android-quality-check/resources/scripts/test_validate_android_quality.py skills/ios-quality-check/resources/scripts/test_validate_ios_quality.py && python3 -m pytest -q --tb=short --maxfail=3 tests/test_g4t_fail_fast_and_web_steps.py tests/test_gfhs_semaphore_and_estimator.py tests/test_slqr_registry_and_schemas.py tests/test_plq_quality_contracts_and_scaffolder.py tests/test_polyglot_gate4.py tests/test_web_quality_provider.py",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-01T11:58:03Z",
+          "finished": "2026-12-01T11:58:27Z",
+          "output_tail": [
+            "...........................................................",
+            "----------------------------------------------------------------------",
+            "Ran 59 tests in 1.786s",
+            "OK",
+            "........................................................................ [ 75%]",
+            ".......................                                                  [100%]",
+            "95 passed in 23.00s"
+          ],
+          "output_sha256": "917a20b4a7a583937f265370059616f073d2e7c30273ff108e0e82bff7837e77"
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check skills/web-quality-check tests skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py skills/quality_check/resources/scripts/_capability_cache.py skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/quality_check/resources/scripts/_provider_manifest_common.py && ruff format --check skills/quality_check/resources/scripts/_capability_cache.py skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/quality_check/resources/scripts/_provider_manifest_common.py skills/web-quality-check/resources/scripts/validate_web_quality.py tests/test_g4t_capability_cache.py && mypy skills/web-quality-check/resources/scripts/validate_web_quality.py skills/web-quality-check/resources/scripts/run_playwright_harness.py skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/web-quality-check/resources/scripts/check_vanilla_js.py skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py skills/quality_check/resources/scripts/_capability_cache.py skills/quality_check/resources/scripts/_provider_manifest_common.py tests/test_g4t_capability_cache.py --ignore-missing-imports --follow-imports=silent && python3 -m json.tool skills/python-quality-check/resources/schemas/python-quality.schema.json && python3 -m json.tool skills/rust-quality-check/resources/schemas/rust-quality.schema.json && python3 -m json.tool skills/flutter-quality-check/resources/schemas/flutter-quality.schema.json && python3 -m json.tool skills/android-quality-check/resources/schemas/android-quality.schema.json && python3 -m json.tool skills/ios-quality-check/resources/schemas/ios-quality.schema.json && python3 -m json.tool skills/web-quality-check/resources/schemas/web-quality.schema.json",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-01T11:58:27Z",
+          "finished": "2026-12-01T11:58:28Z",
+          "output_tail": [
+            "                \"epic\": {",
+            "                    \"type\": \"array\",",
+            "                    \"minItems\": 1,",
+            "                    \"items\": {",
+            "                        \"type\": \"string\"",
+            "                    }",
+            "                },",
+            "                \"scheduled\": {",
+            "                    \"type\": \"array\",",
+            "                    \"minItems\": 1,",
+            "                    \"items\": {",
+            "                        \"type\": \"string\"",
+            "                    }",
+            "                },",
+            "                \"release\": {",
+            "                    \"type\": \"array\",",
+            "                    \"minItems\": 1,",
+            "                    \"items\": {",
+            "                        \"type\": \"string\"",
+            "                    }",
+            "                }",
+            "            }",
+            "        }",
+            "    }",
+            "}"
+          ],
+          "output_sha256": "f2f70d961484e0361b7a1db71233af76eee1105872098915ebf27db420b0929b"
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_g4t_capability_cache.py --junitxml=build/test-results/g4t_task_06.xml",
+          "expect": "exit 0; results build/test-results/g4t_task_06.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-01T11:58:28Z",
+          "finished": "2026-12-01T11:58:49Z",
+          "output_tail": [
+            "...................................                                      [100%]",
+            "35 passed in 20.57s"
+          ],
+          "output_sha256": "a30fd83cc7b5ece04a416ef021bb80a7870a7238de1fc5dfa4b693ae5bffdcf0",
+          "results": {
+            "path": "build/test-results/g4t_task_06.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 35,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_g4t_hp_09_unchanged_closure_is_served_from_cache",
+                  "classname": "tests.test_g4t_capability_cache",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_g4t_hp_09_unchanged_closure_is_served_from_cache",
+                  "classname": "tests.test_g4t_capability_cache.TestCapabilityCache_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_g4t_hp_09_web_provider_serves_the_same_hit",
+                  "classname": "tests.test_g4t_capability_cache.TestCapabilityCache_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_g4t_hp_09_aborted_web_run_never_serves_a_hit",
+                  "classname": "tests.test_g4t_capability_cache.TestCapabilityCache_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_g4t_hp_09_engine_round_trip_restores_artifacts_and_reports_head",
+                  "classname": "tests.test_g4t_capability_cache.TestCapabilityCache_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_g4t_hp_10_worktrees_share_the_cache",
+                  "classname": "tests.test_g4t_capability_cache.TestCapabilityCache_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_g4t_ec_08_committed_change_in_closure_is_a_miss",
+                  "classname": "tests.test_g4t_capability_cache.TestCapabilityCache_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_g4t_ec_09_command_change_is_a_miss",
+                  "classname": "tests.test_g4t_capability_cache.TestCapabilityCache_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_g4t_ec_09_key_command_output_change_is_a_miss",
+                  "classname": "tests.test_g4t_capability_cache.TestCapabilityCache_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_g4t_ec_09_engine_key_depends_on_every_declared_input",
+                  "classname": "tests.test_g4t_capability_cache.TestCapabilityCache_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_g4t_ec_10_capabilities_without_a_cache_entry_always_run",
+                  "classname": "tests.test_g4t_capability_cache.TestCapabilityCache_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_g4t_ec_10_malformed_capability_cache_is_rejected_by_every_validator[python]",
+                  "classname": "tests.test_g4t_capability_cache.TestCapabilityCache_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_g4t_ec_10_malformed_capability_cache_is_rejected_by_every_validator[rust]",
+                  "classname": "tests.test_g4t_capability_cache.TestCapabilityCache_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_g4t_ec_10_malformed_capability_cache_is_rejected_by_every_validator[flutter]",
+                  "classname": "tests.test_g4t_capability_cache.TestCapabilityCache_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_g4t_ec_10_malformed_capability_cache_is_rejected_by_every_validator[android]",
+                  "classname": "tests.test_g4t_capability_cache.TestCapabilityCache_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_g4t_ec_10_malformed_capability_cache_is_rejected_by_every_validator[ios]",
+                  "classname": "tests.test_g4t_capability_cache.TestCapabilityCache_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_g4t_ec_10_malformed_capability_cache_is_rejected_by_every_validator[web]",
+                  "classname": "tests.test_g4t_capability_cache.TestCapabilityCache_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_g4t_st_05_release_profile_never_reads_the_cache",
+                  "classname": "tests.test_g4t_capability_cache.TestCapabilityCache_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_g4t_st_05_engine_reads_only_for_pr_and_epic",
+                  "classname": "tests.test_g4t_capability_cache.TestCapabilityCache_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_g4t_ar_03_dirty_closure_bypasses_the_cache",
+                  "classname": "tests.test_g4t_capability_cache.TestCapabilityCache_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_g4t_ar_03_closure_reverted_during_the_run_is_never_stored[python]",
+                  "classname": "tests.test_g4t_capability_cache.TestCapabilityCache_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_g4t_ar_03_closure_reverted_during_the_run_is_never_stored[web]",
+                  "classname": "tests.test_g4t_capability_cache.TestCapabilityCache_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_g4t_ar_03_commit_made_during_the_run_is_never_stored[python]",
+                  "classname": "tests.test_g4t_capability_cache.TestCapabilityCache_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_g4t_ar_03_commit_made_during_the_run_is_never_stored[web]",
+                  "classname": "tests.test_g4t_capability_cache.TestCapabilityCache_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_g4t_ar_03_engine_treats_untracked_and_unreadable_closures_as_dirty",
+                  "classname": "tests.test_g4t_capability_cache.TestCapabilityCache_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_g4t_ar_04_failed_run_is_never_stored",
+                  "classname": "tests.test_g4t_capability_cache.TestCapabilityCache_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_g4t_ar_04_engine_refuses_runs_that_cannot_be_trusted",
+                  "classname": "tests.test_g4t_capability_cache.TestCapabilityCache_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_g4t_ar_05_engine_never_touches_paths_outside_the_repository",
+                  "classname": "tests.test_g4t_capability_cache.TestCapabilityCache_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_g4t_ar_05_engine_refuses_names_that_are_not_one_path_segment",
+                  "classname": "tests.test_g4t_capability_cache.TestCapabilityCache_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_g4t_fr_04_corrupt_record_falls_back_to_a_live_run",
+                  "classname": "tests.test_g4t_capability_cache.TestCapabilityCache_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_g4t_fr_04_engine_classifies_every_malformed_record_as_corrupt",
+                  "classname": "tests.test_g4t_capability_cache.TestCapabilityCache_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_g4t_fr_05_missing_stored_artifact_is_ignored",
+                  "classname": "tests.test_g4t_capability_cache.TestCapabilityCache_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_g4t_fr_05_engine_falls_back_when_an_artifact_is_gone_or_cannot_be_restored",
+                  "classname": "tests.test_g4t_capability_cache.TestCapabilityCache_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_g4t_fr_05_engine_cleans_up_when_a_stored_copy_cannot_be_replaced",
+                  "classname": "tests.test_g4t_capability_cache.TestCapabilityCache_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_g4t_fr_04_engine_reports_no_git_and_missing_cache_directory",
+                  "classname": "tests.test_g4t_capability_cache.TestCapabilityCache_Integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/android-quality-check/resources/schemas/android-quality.schema.json",
+            "skills/flutter-quality-check/resources/schemas/flutter-quality.schema.json",
+            "skills/ios-quality-check/resources/schemas/ios-quality.schema.json",
+            "skills/python-quality-check/resources/schemas/python-quality.schema.json",
+            "skills/quality_check/resources/scripts/_capability_cache.py",
+            "skills/quality_check/resources/scripts/_provider_manifest_common.py",
+            "skills/quality_check/resources/scripts/verify_polyglot_registry.py",
+            "skills/rust-quality-check/resources/schemas/rust-quality.schema.json",
+            "skills/web-quality-check/resources/schemas/web-quality.schema.json",
+            "skills/web-quality-check/resources/scripts/validate_web_quality.py",
+            "tests/test_g4t_capability_cache.py"
+          ],
+          "violations": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

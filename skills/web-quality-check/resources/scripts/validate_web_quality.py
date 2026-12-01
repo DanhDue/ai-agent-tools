@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import importlib
 import json
 import os
 import subprocess
@@ -29,6 +30,7 @@ from _host_heavy_semaphore import (  # type: ignore[import-not-found]  # noqa: E
 )
 from _provider_manifest_common import (  # type: ignore[import-not-found]  # noqa: E402
     format_validator_cli_output,
+    should_skip_after_failure,
     validate_additive_provider_fields,
     validate_dual_floor_coverage,
 )
@@ -42,6 +44,16 @@ def _finding(code: str, message: str, **extra: Any) -> dict[str, Any]:
     f = {"code": code, "message": message}
     f.update(extra)
     return f
+
+
+def _load_capability_cache() -> Any:
+    """Import _capability_cache from the quality_check scripts; None means no cache."""
+    if not (_QC_SCRIPTS_DIR / "_capability_cache.py").is_file():
+        return None
+    try:
+        return importlib.import_module("_capability_cache")
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def _get_git_head(repo_path: Path) -> str:
@@ -286,6 +298,7 @@ def run_capabilities(
     log_dir: Path | str | None = None,
     proc_hooks: dict[str, Any] | None = None,
     host_slot_count: int | None = None,
+    fail_fast: bool = True,
 ) -> dict[str, Any]:
     """Execute capabilities for the requested profile and return a Provider Result Contract v1 document."""
     start_time = time.time()
@@ -353,6 +366,20 @@ def run_capabilities(
     )
     resolved_log_dir.mkdir(parents=True, exist_ok=True)
 
+    on_capability_start_hook = (
+        proc_hooks.get("on_capability_start") if proc_hooks is not None else None
+    )
+    on_capability_complete_hook = (
+        proc_hooks.get("on_capability_complete") if proc_hooks is not None else None
+    )
+    prior_statuses: list[str] = []
+    first_failed = ""
+    skipping = False
+    cache_entries = config.get("capability_cache")
+    if not isinstance(cache_entries, dict):
+        cache_entries = {}
+    cache_mod: Any = _load_capability_cache() if cache_entries else None
+
     for cap_name in caps_to_run:
         cap_val = capabilities.get(cap_name)
         if cap_name == "coverage":
@@ -372,185 +399,277 @@ def run_capabilities(
         summary = f"Capability '{cap_name}' passed"
         log_file = resolved_log_dir / f"{cap_name}.log"
 
-        resolved_lock_dir = resolve_lock_dir()
-        heavy = is_heavy_capability(cap_name, config)
-        if heavy:
-            if host_slot_count is not None:
-                effective_slots = (
-                    0
-                    if is_lock_dir_already_held(resolved_lock_dir)
-                    else max(0, int(host_slot_count))
-                )
-            else:
-                effective_slots = resolve_heavy_slot_count(lock_dir=resolved_lock_dir)
-        else:
-            effective_slots = 0
+        if on_capability_start_hook is not None:
+            on_capability_start_hook(cap_name)
 
+        heavy = is_heavy_capability(cap_name, config)
         is_aborted_hook = (
             proc_hooks.get("is_aborted") if proc_hooks is not None else None
         )
-        on_wait_tick_hook = (
-            proc_hooks.get("on_wait_tick") if proc_hooks is not None else None
+        # An aborted run reports every capability as aborted, never as skipped.
+        aborted = is_aborted_hook is not None and is_aborted_hook()
+        skipping = not aborted and should_skip_after_failure(
+            cap_is_heavy=heavy,
+            prior_statuses=prior_statuses,
+            profile=profile,
+            fail_fast=fail_fast,
+            already_skipping=skipping,
         )
-        on_slot_acquired_hook = (
-            proc_hooks.get("on_slot_acquired") if proc_hooks is not None else None
-        )
-        hb_interval = (
-            float(proc_hooks.get("heartbeat_interval", 15.0))
-            if proc_hooks is not None
-            else 15.0
-        )
-        slot_cm: contextlib.AbstractContextManager[int | None] = (
-            acquire_heavy_capability_slot(
-                slot_count=effective_slots,
-                lock_dir=resolved_lock_dir,
-                provider_id=provider_id,
-                capability=cap_name,
-                repo_root=root_path,
-                poll_interval=min(0.25, hb_interval),
-                heartbeat_interval=hb_interval,
-                is_aborted=is_aborted_hook,
-                on_wait_tick=on_wait_tick_hook,
+        cache_entry = cache_entries.get(cap_name)
+        cache_outcome: dict[str, Any] | None = None
+        uses_base_ref = any("{base_ref}" in arg for arg in cmd)
+        head_before_run = ""
+        closure_clean_before_run = False
+        key_before_run: str | None = None
+        if (
+            cache_mod is not None
+            and isinstance(cache_entry, dict)
+            and not skipping
+            and not aborted
+        ):
+            head_before_run = _get_git_head(root_path)
+            closure_clean_before_run = cache_mod.closure_is_clean(
+                root_path, cache_entry
             )
-            if effective_slots > 0
-            else contextlib.nullcontext(None)
-        )
-
-        try:
-            with slot_cm as slot_idx:
-                if on_slot_acquired_hook is not None:
-                    on_slot_acquired_hook()
-                child_env: dict[str, str] | None = None
-                if slot_idx is not None:
-                    child_env = dict(os.environ)
-                    child_env["D3NEXUS_HEAVY_SLOT_HELD_DIR"] = str(
-                        resolved_lock_dir.resolve()
-                    )
-                if proc_hooks is not None:
-                    proc: subprocess.Popen[Any] | None = None
-                    unwound = False
-                    is_aborted = proc_hooks["is_aborted"]
-                    register_proc = proc_hooks["register_proc"]
-                    unregister_proc = proc_hooks["unregister_proc"]
-                    terminate_group = proc_hooks["terminate_group"]
-                    returncode = 0
-                    aborted_run = False
-                    try:
-                        with log_file.open("w", encoding="utf-8") as log_fh:
-                            log_fh.write(
-                                f"$ {' '.join(substituted_cmd)}\n--- OUTPUT ---\n"
-                            )
-                            log_fh.flush()
-                            proc = subprocess.Popen(
-                                substituted_cmd,
-                                cwd=str(root_path),
-                                stdout=log_fh,
-                                stderr=subprocess.STDOUT,
-                                env=child_env,
-                                start_new_session=True,
-                            )
-                            if not register_proc(proc):
-                                terminate_group(proc)
-                                aborted_run = True
-                                returncode = -15
-                            else:
-                                while True:
-                                    if is_aborted():
-                                        terminate_group(proc)
-                                        aborted_run = True
-                                        returncode = (
-                                            proc.returncode
-                                            if proc.returncode is not None
-                                            else -15
-                                        )
-                                        break
-                                    try:
-                                        returncode = proc.wait(timeout=0.1)
-                                        break
-                                    except subprocess.TimeoutExpired:
-                                        continue
-                    except BaseException:
-                        unwound = True
-                        raise
-                    finally:
-                        if proc is not None and not unwound and not is_aborted():
-                            unregister_proc(proc)
-                    check_duration = round(time.time() - check_start, 3)
-                    output_text = log_file.read_text(encoding="utf-8")
-                    res_returncode = returncode
-                    stdout_text = output_text
-                    stderr_text = ""
-                    if aborted_run or is_aborted():
-                        check_status = "FAIL"
-                        summary = f"Capability '{cap_name}' aborted by signal"
-                        res_returncode = returncode or -15
-                else:
-                    res = subprocess.run(
-                        substituted_cmd,
-                        cwd=str(root_path),
-                        capture_output=True,
-                        text=True,
-                        env=child_env,
-                        check=False,
-                    )
-                    check_duration = round(time.time() - check_start, 3)
-                    log_content = (
-                        f"$ {' '.join(substituted_cmd)}\n"
-                        f"[exit_code: {res.returncode}]\n"
-                        f"--- STDOUT ---\n{res.stdout}\n"
-                        f"--- STDERR ---\n{res.stderr}\n"
-                    )
-                    log_file.write_text(log_content, encoding="utf-8")
-                    res_returncode = res.returncode
-                    stdout_text = res.stdout
-                    stderr_text = res.stderr
-
-            if check_status != "FAIL":
-                if "contract" in cap_name:
-                    if res_returncode == 0:
-                        check_status = "PASS"
-                    elif res_returncode == 2:
-                        check_status = "BLOCKED"
-                        summary = f"Capability '{cap_name}' blocked: {stderr_text.strip() or stdout_text.strip()}"
-                    else:
-                        check_status = "FAIL"
-                        summary = f"Capability '{cap_name}' failed: {stderr_text.strip() or stdout_text.strip()}"
-                else:
-                    if res_returncode != 0:
-                        check_status = "FAIL"
-                        summary = f"Capability '{cap_name}' failed with exit code {res_returncode}: {stderr_text.strip() or stdout_text.strip()}"
-                    elif (
-                        cap_name == "ui_review"
-                        and "UI Review: NOT_APPLICABLE" in stdout_text
-                    ):
-                        check_status = "NOT_APPLICABLE"
-                        summary = stdout_text.strip()
-
-        except HeavySlotAbortedError:
-            check_duration = round(time.time() - check_start, 3)
-            check_status = "FAIL"
-            summary = f"{cap_name}: aborted by signal"
+            cache_outcome = cache_mod.lookup(
+                root_path,
+                provider_id,
+                cap_name,
+                cache_entry,
+                substituted_cmd,
+                base_ref,
+                profile,
+                uses_base_ref=uses_base_ref,
+            )
+        if skipping:
+            check_status = "BLOCKED"
+            check_duration = 0.0
+            summary = f"skipped_after_failure: {first_failed}"
             log_file.write_text(
-                f"$ {' '.join(substituted_cmd)}\nERROR: {summary}\n",
+                f"$ {' '.join(substituted_cmd)}\nSKIPPED: {first_failed} failed\n",
                 encoding="utf-8",
             )
-        except (FileNotFoundError, PermissionError) as e:
-            check_duration = round(time.time() - check_start, 3)
-            check_status = "BLOCKED"
-            summary = (
-                f"Binary execution blocker for '{cap_name}': executable not found or inaccessible in PATH. "
-                f"Remediation: ensure required tools (e.g. node, npm, astro, playwright) are installed. Details: {e}"
-            )
-            log_content = f"$ {' '.join(substituted_cmd)}\nERROR: {summary}\n"
-            log_file.write_text(log_content, encoding="utf-8")
             blockers.append(
                 _finding(
-                    "binary_execution_blocker",
-                    summary,
+                    "skipped_after_failure",
+                    f"{cap_name}: skipped after {first_failed} failed",
                     capability=cap_name,
-                    command=substituted_cmd,
                 )
             )
+        elif cache_outcome is not None and cache_outcome["hit"]:
+            check_duration = cache_outcome["duration"]
+            summary = f"cache_hit: reused PASS from {cache_outcome['head_sha']}"
+            log_file.write_text(
+                f"$ {' '.join(substituted_cmd)}\n"
+                f"CACHE HIT: reused PASS from {cache_outcome['head_sha']}\n",
+                encoding="utf-8",
+            )
+        else:
+            if cache_outcome is not None and closure_clean_before_run:
+                key_before_run = cache_mod.compute_key(
+                    root_path,
+                    cache_entry,
+                    substituted_cmd,
+                    base_ref,
+                    uses_base_ref=uses_base_ref,
+                )
+            resolved_lock_dir = resolve_lock_dir()
+            if heavy:
+                if host_slot_count is not None:
+                    effective_slots = (
+                        0
+                        if is_lock_dir_already_held(resolved_lock_dir)
+                        else max(0, int(host_slot_count))
+                    )
+                else:
+                    effective_slots = resolve_heavy_slot_count(
+                        lock_dir=resolved_lock_dir
+                    )
+            else:
+                effective_slots = 0
+
+            on_wait_tick_hook = (
+                proc_hooks.get("on_wait_tick") if proc_hooks is not None else None
+            )
+            on_slot_acquired_hook = (
+                proc_hooks.get("on_slot_acquired") if proc_hooks is not None else None
+            )
+            hb_interval = (
+                float(proc_hooks.get("heartbeat_interval", 15.0))
+                if proc_hooks is not None
+                else 15.0
+            )
+            slot_cm: contextlib.AbstractContextManager[int | None] = (
+                acquire_heavy_capability_slot(
+                    slot_count=effective_slots,
+                    lock_dir=resolved_lock_dir,
+                    provider_id=provider_id,
+                    capability=cap_name,
+                    repo_root=root_path,
+                    poll_interval=min(0.25, hb_interval),
+                    heartbeat_interval=hb_interval,
+                    is_aborted=is_aborted_hook,
+                    on_wait_tick=on_wait_tick_hook,
+                )
+                if effective_slots > 0
+                else contextlib.nullcontext(None)
+            )
+
+            try:
+                with slot_cm as slot_idx:
+                    if on_slot_acquired_hook is not None:
+                        on_slot_acquired_hook()
+                    child_env: dict[str, str] | None = None
+                    if slot_idx is not None:
+                        child_env = dict(os.environ)
+                        child_env["D3NEXUS_HEAVY_SLOT_HELD_DIR"] = str(
+                            resolved_lock_dir.resolve()
+                        )
+                    if proc_hooks is not None:
+                        proc: subprocess.Popen[Any] | None = None
+                        unwound = False
+                        is_aborted = proc_hooks["is_aborted"]
+                        register_proc = proc_hooks["register_proc"]
+                        unregister_proc = proc_hooks["unregister_proc"]
+                        terminate_group = proc_hooks["terminate_group"]
+                        returncode = 0
+                        aborted_run = False
+                        try:
+                            with log_file.open("w", encoding="utf-8") as log_fh:
+                                log_fh.write(
+                                    f"$ {' '.join(substituted_cmd)}\n--- OUTPUT ---\n"
+                                )
+                                log_fh.flush()
+                                proc = subprocess.Popen(
+                                    substituted_cmd,
+                                    cwd=str(root_path),
+                                    stdout=log_fh,
+                                    stderr=subprocess.STDOUT,
+                                    env=child_env,
+                                    start_new_session=True,
+                                )
+                                if not register_proc(proc):
+                                    terminate_group(proc)
+                                    aborted_run = True
+                                    returncode = -15
+                                else:
+                                    while True:
+                                        if is_aborted():
+                                            terminate_group(proc)
+                                            aborted_run = True
+                                            returncode = (
+                                                proc.returncode
+                                                if proc.returncode is not None
+                                                else -15
+                                            )
+                                            break
+                                        try:
+                                            returncode = proc.wait(timeout=0.1)
+                                            break
+                                        except subprocess.TimeoutExpired:
+                                            continue
+                        except BaseException:
+                            unwound = True
+                            raise
+                        finally:
+                            if proc is not None and not unwound and not is_aborted():
+                                unregister_proc(proc)
+                        check_duration = round(time.time() - check_start, 3)
+                        output_text = log_file.read_text(encoding="utf-8")
+                        res_returncode = returncode
+                        stdout_text = output_text
+                        stderr_text = ""
+                        if aborted_run or is_aborted():
+                            check_status = "FAIL"
+                            summary = f"Capability '{cap_name}' aborted by signal"
+                            res_returncode = returncode or -15
+                    else:
+                        res = subprocess.run(
+                            substituted_cmd,
+                            cwd=str(root_path),
+                            capture_output=True,
+                            text=True,
+                            env=child_env,
+                            check=False,
+                        )
+                        check_duration = round(time.time() - check_start, 3)
+                        log_content = (
+                            f"$ {' '.join(substituted_cmd)}\n"
+                            f"[exit_code: {res.returncode}]\n"
+                            f"--- STDOUT ---\n{res.stdout}\n"
+                            f"--- STDERR ---\n{res.stderr}\n"
+                        )
+                        log_file.write_text(log_content, encoding="utf-8")
+                        res_returncode = res.returncode
+                        stdout_text = res.stdout
+                        stderr_text = res.stderr
+
+                if check_status != "FAIL":
+                    if "contract" in cap_name:
+                        if res_returncode == 0:
+                            check_status = "PASS"
+                        elif res_returncode == 2:
+                            check_status = "BLOCKED"
+                            summary = f"Capability '{cap_name}' blocked: {stderr_text.strip() or stdout_text.strip()}"
+                        else:
+                            check_status = "FAIL"
+                            summary = f"Capability '{cap_name}' failed: {stderr_text.strip() or stdout_text.strip()}"
+                    else:
+                        if res_returncode != 0:
+                            check_status = "FAIL"
+                            summary = f"Capability '{cap_name}' failed with exit code {res_returncode}: {stderr_text.strip() or stdout_text.strip()}"
+                        elif (
+                            cap_name == "ui_review"
+                            and "UI Review: NOT_APPLICABLE" in stdout_text
+                        ):
+                            check_status = "NOT_APPLICABLE"
+                            summary = stdout_text.strip()
+
+            except HeavySlotAbortedError:
+                check_duration = round(time.time() - check_start, 3)
+                check_status = "FAIL"
+                summary = f"{cap_name}: aborted by signal"
+                log_file.write_text(
+                    f"$ {' '.join(substituted_cmd)}\nERROR: {summary}\n",
+                    encoding="utf-8",
+                )
+            except (FileNotFoundError, PermissionError) as e:
+                check_duration = round(time.time() - check_start, 3)
+                check_status = "BLOCKED"
+                summary = (
+                    f"Binary execution blocker for '{cap_name}': executable not found or inaccessible in PATH. "
+                    f"Remediation: ensure required tools (e.g. node, npm, astro, playwright) are installed. Details: {e}"
+                )
+                log_content = f"$ {' '.join(substituted_cmd)}\nERROR: {summary}\n"
+                log_file.write_text(log_content, encoding="utf-8")
+                blockers.append(
+                    _finding(
+                        "binary_execution_blocker",
+                        summary,
+                        capability=cap_name,
+                        command=substituted_cmd,
+                    )
+                )
+
+        if cache_outcome is not None and not cache_outcome["hit"]:
+            if (
+                check_status == "PASS"
+                and key_before_run is not None
+                and _get_git_head(root_path) == head_before_run
+            ):
+                cache_mod.store(
+                    root_path,
+                    provider_id,
+                    cap_name,
+                    cache_entry,
+                    substituted_cmd,
+                    base_ref,
+                    check_duration,
+                    uses_base_ref=uses_base_ref,
+                    expected_key=key_before_run,
+                )
+            if cache_outcome["reason"] == "dirty_closure":
+                summary += " cache_skipped: dirty_closure"
 
         evidence_id = f"{cap_name}-evidence"
         rel_log_path = str(log_file.relative_to(root_path))
@@ -582,6 +701,17 @@ def run_capabilities(
             overall_status = "FAIL"
         elif check_status == "BLOCKED" and overall_status != "FAIL":
             overall_status = "BLOCKED"
+
+        if not skipping:
+            prior_statuses.append(check_status)
+            if not first_failed and check_status in ("FAIL", "BLOCKED"):
+                first_failed = cap_name
+        if on_capability_complete_hook is not None:
+            on_capability_complete_hook(
+                cap_name,
+                "passed" if check_status in ("PASS", "NOT_APPLICABLE") else "failed",
+                check_duration,
+            )
 
     # For epic and release profiles, check watchdog evidence artifact if requested
     if profile in ("epic", "release") and check_watchdog_evidence:

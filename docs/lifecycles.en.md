@@ -57,10 +57,11 @@ flowchart TD
     S3["Stage 3 — Isolated Execution<br/>(dev-implementation)<br/>[Role 2.2 Orchestrator: --role orchestrator, quota-check, dispatches 2.1 &amp; 2.3]"]
     G3{"Gate 3 — Role 1.0 Human Architect<br/>Execution order confirmed?"}
     EXEC["Phase 2-3: task-by-task TDD<br/>[Role 2.2 Orchestrator: pool, --checkpoint subagent_returned/wave_merged;<br/>Role 2.3 Programmer: TDD in slots; Role 2.1 task-reviewer when gated]"]
+    PRG{"Pre-Review Gate<br/>audit + result-based traceability + quality_check profile pr<br/>[fresh Role 2.3 gate4-verifier]"}
     RC{"Review Choice — Role 1.0 Human Architect<br/>Finish, Cross-model review or Local model review?"}
     XR["cross-model-review<br/>(Shift-Right external CLI: Claude/Codex/Kiro/Argon)<br/>[Role 2.2 Orchestrator: triage, 2.3 fast-track or 2.1 fix-planner]"]
     LR["cross-model-review (local)<br/>(Shift-Right local model: Ollama)<br/>[Role 2.2 Orchestrator: triage &amp; risk-routed fixes]"]
-    G4{"Gate 4<br/>audit + result-based traceability + quality_check 🟢 LGTM?<br/>[fresh Role 2.3 gate4-verifier]"}
+    G4{"Gate 4<br/>audit + result-based traceability + quality_check profile epic 🟢 LGTM?<br/>[fresh Role 2.3 gate4-verifier]"}
     REVIEW["Phase 4.1: Developer Kanban Review<br/>(All tasks held in DONE column for visual inspection)"]
     G5{"Gate 5 — Role 1.0 Human Architect<br/>User sign-off &amp; finish approved?"}
     S4["Stage 4 — Finish Branch &amp; Archival<br/>(finishing-a-development-branch)<br/>[Role 2.2 Orchestrator: --complete appends Ledger &amp; archives logs]"]
@@ -83,14 +84,16 @@ flowchart TD
     S3 --> G3
     G3 -->|no, reorder| G3
     G3 -->|yes| EXEC
-    EXEC --> G4
-    G4 -->|"no, fix findings as Fix commits"| EXEC
-    G4 -->|"yes"| RC
-    RC -->|"1. Finish"| REVIEW
+    EXEC --> PRG
+    PRG -->|"no, fix findings as Fix commits"| EXEC
+    PRG -->|"yes"| RC
+    RC -->|"1. Finish"| G4
     RC -->|"2. Cross-model review"| XR
-    XR -->|"round recorded"| G4
+    XR -->|"converged"| G4
     RC -->|"3. Local model review"| LR
-    LR -->|"round recorded"| G4
+    LR -->|"converged"| G4
+    G4 -->|"no, fix findings as Fix commits"| EXEC
+    G4 -->|"yes"| REVIEW
     REVIEW --> G5
     G5 -->|"no, changes as Fix commits"| EXEC
     G5 -->|yes| S4
@@ -99,7 +102,7 @@ flowchart TD
 The lifecycle proceeds through four stages and five approval gates, with explicit human choice points:
 - **Stage 2 -> Principal Review Transition & Post-Review Packaging**: Once Gate 1 passes, epic-scale work routes to Stage 2 (`dev-designer`, Role 2.1 AI Architect & Reviewer). When Gate 2 passes, Role 2.1 writes `resume_context.py --checkpoint gate2_tasks_locked`, verifies readiness (`check_epic_readiness.py`, including exclusive file ownership across parallel tasks), does **NOT** run `package_epic.py` yet, and asks Role 1.0 Human Architect for the **provider/model priority order** for `/principal-review`. Once confirmed, `/principal-review` runs automatically (up to 3 rounds via `run_external_review.py`, refining English-only design docs/tasks in place via `principal-reviser`). Only after `/principal-review` converges does packaging run (`package_epic.py` generating `handoff.md` and `Packaged` status), followed immediately by printing the Role 2.2 Orchestrator prompt (`--emit-prompt implement`, naming the configured `orchestrator` binding) and asking **Triển khai (tự động)** (continue in current session) vs **Dừng lại** (stop so Role 1.0 can open a session on the `orchestrator` model).
 - **Isolated Execution**: Role 2.2 Orchestrator runs `dev_config.py quota-check` before Stage 3 and before each wave (checking both 5-hour and weekly Gemini windows plus provider limits; exit `2` writes `--checkpoint quota_low`, records a `quota` pending decision, and stops). Tasks execute in isolated slot worktrees via `dev_config.py dispatch` (which routes `agy` bindings through the global profile pool and `$REAL_HOME/.d3nexus/agy_profile_leases.json`), with Role 2.3 Programmer (`task-implementer`) writing TDD code and Role 2.2 checkpointing `subagent_returned` and `wave_merged`. When selective review gating triggers (`review_tier: "full"`, high-risk labels, or `> 2` non-test modules), Role 2.2 dispatches a read-only Role 2.1 `task-reviewer` before marking the task `done`.
-- **Gate 4 and Review Choice loop**: Gate 4 is the only machine verdict in this kit's development path. A fresh Role 2.3 `gate4-verifier` runs `audit_epic.py`, `check_bdd_traceability.py tests --results`, and `@quality_check` profile `epic` on the exact candidate commit SHA. Every PASS presents **Review Choice**: **Finish** advances to Gate 5; **Cross-model review** (Claude, Codex, Kiro, or Argon) and **Local model review** (Ollama) invoke `cross-model-review`. Role 2.2 triages findings and routes by risk: low-risk code defects go to Role 2.3 `review-fixer` (`fast-track`), while high-risk findings (`Critical`, escalation markers, or repeated Gate 4 check failure) go to Role 2.1 `fix-planner`, which writes `fix_plan_round<N>.md` (`PLANNED` -> Role 2.3 `review-fixer` `apply-plan`, or `ESCALATE` -> Role 1.0). Each round records into `review_results.md` and returns to a full Gate 4 run. The loop repeats until Role 1.0 selects Finish.
+- **Pre-Review Gate, Review Choice and Gate 4 loop**: The Pre-Review Gate (`@quality_check` profile `pr`) comes first. A fresh Role 2.3 `gate4-verifier` runs `audit_epic.py`, `check_bdd_traceability.py tests --results` and `@quality_check` profile `pr` on the exact candidate commit SHA; it writes a `pr` receipt and no Gate 4 ledger row. Every PASS presents **Review Choice**: **Finish** advances to Gate 4; **Cross-model review** (Claude, Codex, Kiro, or Argon) and **Local model review** (Ollama) invoke `cross-model-review`, which starts only on a SHA with that receipt. Role 2.2 triages findings and routes by risk: low-risk code defects go to Role 2.3 `review-fixer` (`fast-track`), while high-risk findings (`Critical`, escalation markers, or repeated Gate 4 check failure) go to Role 2.1 `fix-planner`, which writes `fix_plan_round<N>.md` (`PLANNED` -> Role 2.3 `review-fixer` `apply-plan`, or `ESCALATE` -> Role 1.0). Each round records into `review_results.md`. Gate 4 (`@quality_check` profile `epic`) is the only certifying machine verdict: it runs once on the converged SHA before Gate 5, and a review round that follows a Gate 4 PASS returns to a full Gate 4 run. The loop repeats until Role 1.0 selects Finish.
 - **Autonomous Pipeline Mode (`/dev-lifecycle --autonomous`)**: `lifecycle_runner.py` acts as Role 2.2 Orchestrator: it resolves persona bindings through `/d3nexus:dev-config` (`scripts/persona_config.py`, kit default `gemini-4-hydrogen-xhigh` for `programmer`), enforces `quota-check` and `max_orchestrator_turns_before_checkpoint` (halved in `/d3nexus:dev-config low-quota on`), dispatches Role 2.1 and Role 2.3 subagents through `dev_config.py`/pooled dispatch with no automatic fallback (`MODEL_UNAVAILABLE` or `QUOTA_LOW` stops and reports), routes high-risk findings to Role 2.1 `fix-planner`, runs fresh `gate4-verifier`, synthesizes the Top 3 Highest-Risk Findings, and halts at `AWAITING_FINISH` for Role 1.0 merge sign-off.
 - **Gate 5 Developer Kanban Review**: Completed tasks are retained in `.devtool/features/done/` for Role 1.0 sign-off before Stage 4 rebases, verifies by tier, lands the branch with a `--no-ff` merge, and archives tasks into `.devtool/epic/<slug>/`.
 

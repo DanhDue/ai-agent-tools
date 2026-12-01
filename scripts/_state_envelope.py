@@ -12,7 +12,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator, Mapping, Sequence
 import contextlib
 import copy
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import fcntl
 import json
 import os
@@ -29,6 +29,8 @@ SCHEMA_VERSION = 1
 ENVELOPE_LOCK_NAME = ".state_envelope.lock"
 DEFAULT_QUALITY_TTL_SEC = 300
 TERMINAL_QUALITY_STATUSES = frozenset({"passed", "failed", "aborted", "stale"})
+QUALITY_RUN_RETENTION_DAYS = 14
+KIT_ROOT = Path(__file__).resolve().parents[1]
 _SLOT_WORKTREE_RE = re.compile(r"-slot-\d+$")
 
 T = TypeVar("T")
@@ -299,6 +301,63 @@ def _collect_target_devtool_dirs(
     return ordered
 
 
+_GIT_COMMON_DIRS: dict[Path, Path] = {}
+
+
+def _git_common_dir_once(path: Path) -> Path | None:
+    """Return path's git common dir, spawning git only the first time it is found.
+
+    Only the harness guard uses this: it runs on every state write of a test run, and
+    each spawn it repeated sat inside the quality_active.json heartbeat windows.
+    """
+    known = _GIT_COMMON_DIRS.get(path)
+    if known is None:
+        known = _resolve_git_path(path, "--git-common-dir")
+        if known is not None:
+            _GIT_COMMON_DIRS[path] = known
+    return known
+
+
+def is_kit_telemetry_suppressed(
+    devtool_dir: Path, env: Mapping[str, str] | None = None
+) -> bool:
+    """Return True when a test harness is active and devtool_dir belongs to this kit's checkout family."""
+    active = os.environ if env is None else env
+    if not (active.get("PYTEST_CURRENT_TEST") or active.get("VERIFY_SH_ACTIVE") == "1"):
+        return False
+    if devtool_dir.resolve() == (KIT_ROOT / ".devtool").resolve():
+        return True
+    anchor = _existing_anchor(devtool_dir)
+    target_common = _git_common_dir_once(anchor) if anchor is not None else None
+    if target_common is None:
+        return False
+    return target_common == _git_common_dir_once(KIT_ROOT)
+
+
+def _prune_finished_quality_runs(
+    next_state: dict[str, Any], prior_runs: object, now: datetime
+) -> None:
+    """Drop finished runs past the retention window that this transaction did not write."""
+    runs = next_state.get("runs")
+    if not isinstance(runs, dict) or not isinstance(prior_runs, dict):
+        return
+    cutoff = now - timedelta(days=QUALITY_RUN_RETENTION_DAYS)
+    for run_id, entry in list(runs.items()):
+        if not isinstance(entry, dict) or prior_runs.get(run_id) != entry:
+            continue
+        status = entry.get("status")
+        finished = _parse_iso_datetime(
+            entry.get("finished_at") or entry.get("updated_at")
+        )
+        if (
+            isinstance(status, str)
+            and status in TERMINAL_QUALITY_STATUSES
+            and finished is not None
+            and finished < cutoff
+        ):
+            del runs[run_id]
+
+
 def read_json_safe(path: Path, default: T) -> T:
     """Read JSON from path, returning a deep copy of default on missing, empty, or corrupt data."""
     try:
@@ -397,19 +456,33 @@ def run_state_transaction(
     """Execute a locked read-modify-write state transaction with monotonic generation mirrors."""
     safe_filename = _validate_state_filename(filename)
     base_default = dict(default) if default is not None else {}
-    target_dirs = _collect_target_devtool_dirs(
-        start_path, safe_filename, extra_devtool_dirs
-    )
+    target_dirs = [
+        d
+        for d in _collect_target_devtool_dirs(
+            start_path, safe_filename, extra_devtool_dirs
+        )
+        if not is_kit_telemetry_suppressed(d)
+    ]
+    if not target_dirs:
+        dropped = copy.deepcopy(base_default)
+        dropped["generation"] = 0
+        mutated = mutator(dropped)
+        return copy.deepcopy(dropped if mutated is None else dict(mutated))
 
     with _state_lock(target_dirs[0]):
         working, current_gen = _read_highest_snapshot(
             target_dirs, safe_filename, base_default
         )
         working["generation"] = current_gen
+        prior_runs = copy.deepcopy(working.get("runs"))
         mutated = mutator(working)
         next_state = (
             copy.deepcopy(working) if mutated is None else copy.deepcopy(dict(mutated))
         )
+        if safe_filename == "quality_active.json":
+            _prune_finished_quality_runs(
+                next_state, prior_runs, datetime.now(timezone.utc)
+            )
 
         if "generation" in next_state:
             requested_gen = _safe_int(next_state.get("generation"), current_gen)

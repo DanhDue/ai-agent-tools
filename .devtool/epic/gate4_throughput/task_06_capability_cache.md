@@ -1,13 +1,13 @@
 ---
 id: "task_06_capability_cache"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "gate4_throughput"
 dueDate: null
 created: "2026-12-01T17:30:00+07:00"
-modified: "2026-12-01T17:30:00+07:00"
-completedAt: null
+modified: "2026-12-01T12:00:52Z"
+completedAt: "2026-12-01T12:00:52Z"
 labels: ["architecture", "quality-gate", "contract", "concurrency"]
 order: "a06"
 review_tier: "full"
@@ -100,24 +100,24 @@ Scenario: [G4T-HP-09] [Tier C - Integration] A capability with an unchanged clos
 Given a fixture repository with a clean work tree whose "coverage" capability appends one line to "build/markers/coverage" and writes "build/cov.xml", and whose provider manifest declares "capability_cache": {"coverage": {"closure": ["src"], "artifacts": ["build/cov.xml"]}}
 When the runner runs with profile "epic" twice and "build/cov.xml" is deleted between the runs
 Then "build/markers/coverage" has exactly 1 line after the second run
-And the second provider result's "coverage" check has status "PASS", a "cached_from_sha" equal to HEAD, and a summary starting with "cache_hit"
+And the second provider result's "coverage" check has status "PASS" and a summary starting with "cache_hit" that contains the full HEAD SHA
 And "build/cov.xml" exists again with its original content
 
 Scenario: [G4T-HP-10] [Tier C - Integration] Worktrees of one repository share the cache
 Given the fixture repository of G4T-HP-09 after one "epic" run in the main checkout, and a linked worktree created with "git worktree add" at the same commit
 When the runner runs with profile "epic" inside the linked worktree
-Then the "coverage" command does not execute there, the check carries "cached_from_sha", and "build/cov.xml" is restored inside the linked worktree
+Then the "coverage" command does not execute there, the check summary starts with "cache_hit", and "build/cov.xml" is restored inside the linked worktree
 And exactly one record file named "<provider>__coverage.json" exists under "<git common dir>/d3nexus/quality-cache/"
 
 Scenario: [G4T-EC-08] [Tier C - Integration] A committed change inside the closure is a cache miss
 Given the fixture repository of G4T-HP-09 after one "epic" run
 When a file under "src" is changed and committed and the runner runs with profile "epic" again
-Then "build/markers/coverage" has exactly 2 lines, the "coverage" check has no "cached_from_sha", and the stored record's "head_sha" equals the new HEAD
+Then "build/markers/coverage" has exactly 2 lines, the "coverage" check summary does not start with "cache_hit", and the stored record's "head_sha" equals the new HEAD
 
 Scenario: [G4T-EC-09] [Tier C - Integration] A change to the command or to a key command output is a cache miss
 Given the fixture repository of G4T-HP-09 after one "epic" run, with the "coverage" entry of "capability_cache" also declaring "key_commands" [["python3", "-c", "print(open('toolchain.txt').read())"]] over an untracked ignored file "toolchain.txt" containing "1"
 When (a) the capability command gains one extra argument and is committed outside the closure, and separately (b) "toolchain.txt" changes to "2"
-Then in both cases the next "epic" run executes the command and the check has no "cached_from_sha"
+Then in both cases the next "epic" run executes the command and the check summary does not start with "cache_hit"
 
 Scenario: [G4T-EC-10] [Tier C - Integration] Capabilities without a cache entry always run live and malformed entries are rejected
 Given a fixture repository with "test" and "coverage" capabilities whose provider manifest has no "capability_cache" key
@@ -128,13 +128,13 @@ And validating a manifest whose "capability_cache" is {"coverage": {"closure": "
 Scenario: [G4T-ST-05] [Tier C - Integration] Profile release never reads the cache and refreshes the record
 Given the fixture repository of G4T-HP-09 after one "epic" run, with a "release" profile listing "coverage"
 When the runner runs with profile "release"
-Then "build/markers/coverage" has exactly 2 lines and the check has no "cached_from_sha"
+Then "build/markers/coverage" has exactly 2 lines and the check summary does not start with "cache_hit"
 And the record's "recorded_at" is later than before the run
 
 Scenario: [G4T-AR-03] [Tier C - Integration] A dirty closure bypasses the cache in both directions
 Given the fixture repository of G4T-HP-09 after one "epic" run
 When a tracked file under "src" is edited without committing and the runner runs with profile "epic"
-Then the command executes, the check has no "cached_from_sha" and its summary contains "cache_skipped: dirty_closure"
+Then the command executes and the check summary does not start with "cache_hit" and contains "cache_skipped: dirty_closure"
 And the stored record is byte-identical to before the run
 
 Scenario: [G4T-AR-04] [Tier C - Integration] Only a passing live run is stored
@@ -150,12 +150,12 @@ Then both return without touching "../escape.txt" and store returns a result who
 Scenario: [G4T-FR-04] [Tier C - Integration] A corrupt cache record falls back to a live run
 Given the fixture repository of G4T-HP-09 after one "epic" run, with the record file overwritten by the bytes "{not json"
 When the runner runs with profile "epic"
-Then the command executes, the check has status "PASS" and no "cached_from_sha", and the record file parses as JSON with a "key" field of 64 hexadecimal characters
+Then the command executes, the check has status "PASS" and a summary that does not start with "cache_hit", and the record file parses as JSON with a "key" field of 64 hexadecimal characters
 
 Scenario: [G4T-FR-05] [Tier C - Integration] A record whose stored artifact is missing is ignored
 Given the fixture repository of G4T-HP-09 after one "epic" run, with the stored copy of "build/cov.xml" deleted from the cache
 When the runner runs with profile "epic"
-Then the command executes and the check has no "cached_from_sha"
+Then the command executes and the check summary does not start with "cache_hit"
 ```
 
 ## Verification
@@ -186,7 +186,12 @@ Then the command executes and the check has no "cached_from_sha"
   `properties`; `tests/test_gfhs_semaphore_and_estimator.py` (`L379-L386`) checks that property for
   every stack.
 - **Source (capability loops)**: after Task 05, both loops evaluate `should_skip_after_failure`
-  before starting a capability and build one check dict per capability.
+  before starting a capability and build one check dict per capability. Both substitute
+  `{base_ref}` and `{skills_dir}` into the command before running it
+  (`verify_polyglot_registry.py` `L1973-L1978`, `validate_web_quality.py` `L363-L368`).
+- **Source (`skills/quality_check/resources/schemas/provider-result.schema.json`)**: check items
+  allow only `id`, `category`, `status`, `source`, `duration`, `summary`, `evidence_refs` and
+  `not_applicable_reason`.
 - **New contract — manifest**: optional top-level
   `"capability_cache": {"<capability>": {"closure": [...], "artifacts": [...], "key_commands": [[...], ...]}}`.
   `closure` is required and non-empty; every `closure` and `artifacts` entry must satisfy
@@ -200,21 +205,25 @@ Then the command executes and the check has no "cached_from_sha"
   - `cache_root(repo_root: Path) -> Path | None`: `<git common dir>/d3nexus/quality-cache`, where
     the common directory comes from `git -C <repo_root> rev-parse --git-common-dir` resolved against
     `repo_root`; `None` when git fails.
-  - `compute_key(repo_root, entry, command, base_ref) -> str | None`: SHA-256 hex over, in order,
-    `CACHE_SCHEMA_VERSION`; each closure path with the output of `git rev-parse HEAD:<path>`
-    (the literal `missing` when that fails); the command list joined with NUL; the output of
-    `git rev-parse <base_ref>` when any element of the manifest command contains `{base_ref}`;
-    and the stdout of each `key_commands` entry run in `repo_root` with a 30 s timeout (a non-zero
-    exit or timeout makes the function return `None`).
-  - `lookup(repo_root, provider_id, capability, entry, command, base_ref, profile) -> dict[str, Any]`
-    returning `{"hit": bool, "reason": str, "cached_from_sha": str, "duration": float}`. Reasons:
-    `profile_bypass` (profile not in `CACHE_READ_PROFILES`), `no_git`, `dirty_closure`
+  - `compute_key(repo_root, entry, command, base_ref, *, uses_base_ref: bool) -> str | None`:
+    SHA-256 hex over, in order, `CACHE_SCHEMA_VERSION`; each closure path with the output of
+    `git rev-parse HEAD:<path>` (the literal `missing` when that fails); the substituted command
+    list joined with NUL; the output of `git rev-parse <base_ref>` when `uses_base_ref` is true;
+    and the stdout of each `key_commands` entry run in `repo_root` with a 30 s timeout. A
+    `key_commands` entry that exits non-zero, times out or raises `OSError` or
+    `subprocess.SubprocessError` makes the function return `None`. Callers compute
+    `uses_base_ref = any("{base_ref}" in arg for arg in <manifest command before substitution>)`.
+  - `lookup(repo_root, provider_id, capability, entry, command, base_ref, profile, *, uses_base_ref: bool) -> dict[str, Any]`
+    returning `{"hit": bool, "reason": str, "head_sha": str, "duration": float}`. Checks run in
+    this order and the first that applies decides the reason: `profile_bypass` (profile not in
+    `CACHE_READ_PROFILES`), `unsafe_artifact_path`, `no_git`, `dirty_closure`
     (`git status --porcelain -uall -- <closure>` non-empty), `key_unavailable`, `no_record`,
-    `corrupt_record`, `key_mismatch`, `artifact_missing`, `unsafe_artifact_path`, `hit`. On `hit` it
-    copies every stored artifact back to `repo_root / <artifact>` (parents created, mtime now).
-  - `store(repo_root, provider_id, capability, entry, command, base_ref, duration) -> dict[str, Any]`
-    returning `{"stored": bool, "reason": str}`; it refuses with `dirty_closure`,
-    `key_unavailable`, `no_git`, `artifact_missing` or `unsafe_artifact_path`, otherwise copies the
+    `corrupt_record`, `key_mismatch`, `artifact_missing`, `hit`. On `hit` it copies every stored
+    artifact back to `repo_root / <artifact>` (parents created, mtime now) and returns the record's
+    `head_sha`.
+  - `store(repo_root, provider_id, capability, entry, command, base_ref, duration, *, uses_base_ref: bool) -> dict[str, Any]`
+    returning `{"stored": bool, "reason": str}`; it checks `unsafe_artifact_path` first, then refuses with `dirty_closure`,
+    `key_unavailable`, `no_git` or `artifact_missing`, otherwise copies the
     artifacts to `<cache_root>/artifacts/<provider_id>__<capability>/<artifact>` and writes the
     record `<cache_root>/<provider_id>__<capability>.json` with `schema_version`, `key`, `head_sha`,
     `recorded_at` (UTC ISO 8601), `duration`, `command` and `artifacts`, using `fcntl.flock` on
@@ -223,29 +232,34 @@ Then the command executes and the check has no "cached_from_sha"
     is not inside `repo_root.resolve()`; unsafe paths are never read or written.
 - **New contract — loops**: in both loops, for a capability that is not being skipped and that has a
   `capability_cache` entry: call `lookup`; on `hit` do not start the subprocess, report the step as
-  passed with the stored duration as `elapsed_sec`, and build the check with `"status": "PASS"`,
-  `"cached_from_sha": <sha>` and a summary starting with `cache_hit`. On a miss run the capability
+  passed with the stored duration as `elapsed_sec`, and build the check with `"status": "PASS"` and
+  the summary `cache_hit: reused PASS from <head_sha>` (full 40-character SHA). No field is added
+  to the check dict, because `provider-result.schema.json` sets `additionalProperties: false` on
+  check items (`[SE-14]`). The web loop also writes `log_file` with the two lines `$ <command>` and
+  `CACHE HIT: reused PASS from <head_sha>` so the check's evidence reference resolves; the generic
+  loop already tolerates a missing log file. On a miss run the capability
   as today; when it exits 0 call `store`; when the miss reason was `dirty_closure` append
   ` cache_skipped: dirty_closure` to the check summary. Profiles outside `CACHE_READ_PROFILES` still
   call `store` after a passing run. The runner loads the module by path from
   `KIT_ROOT / "skills" / "quality_check" / "resources" / "scripts"` and treats a load failure as
   "no cache".
 - **New contract — tests**: each docstring starts with its bracketed scenario ID. Fixture
-  repositories follow Task 05's shape with `src/` tracked, `build/` git-ignored, and a `coverage`
-  capability whose command appends a line to `build/markers/coverage` and writes `build/cov.xml`.
+  repositories follow Task 05's shape (manifests that pass their stack validator, `coverage` as
+  `{"command": [...], "threshold": 0.0}`) with `src/` tracked, `build/` git-ignored, and a
+  `coverage` command that appends a line to `build/markers/coverage` and writes `build/cov.xml`.
   `G4T-HP-10` uses `git worktree add`. `G4T-EC-10` calls the Python, Rust, Flutter, Android, iOS and
   web validators through `pytest.mark.parametrize`. `G4T-AR-05` calls `lookup` and `store` directly.
 
 ## Definition of Done
 
-- [ ] An unchanged, clean closure is served from the cache with artifacts restored, in the generic loop and across worktrees (V2, V5)
-- [ ] Closure, command and key-command changes miss; dirty closures, failed runs, corrupt records and missing artifacts fall back to a live run (V2, V5)
-- [ ] Profile `release` never reads the cache and refreshes the record (V2, V5)
-- [ ] `capability_cache` is validated for all six stacks and present in all six schemas (V2, V4, V5)
-- [ ] The engine never touches a path outside the repository and its git common directory (V2, V5)
-- [ ] All eleven assigned scenarios pass with JUnit XML at `build/test-results/g4t_task_06.xml` (V5)
-- [ ] Validator, schema, runner and Task 05 suites pass (V3)
-- [ ] `ruff`, `ruff format --check`, `mypy` and JSON parsing pass for the Allowed files (V4)
+- [x] An unchanged, clean closure is served from the cache with artifacts restored, in the generic loop and across worktrees (V2, V5) — exit 0, 35 passed
+- [x] Closure, command and key-command changes miss; dirty closures, failed runs, corrupt records and missing artifacts fall back to a live run (V2, V5) — exit 0, 35 passed
+- [x] Profile `release` never reads the cache and refreshes the record (V2, V5) — exit 0, 35 passed
+- [x] `capability_cache` is validated for all six stacks and present in all six schemas (V2, V4, V5) — exit 0, 6 stack cases passed, 6 schemas parse
+- [x] The engine never touches a path outside the repository and its git common directory (V2, V5) — exit 0, 35 passed
+- [x] All eleven assigned scenarios pass with JUnit XML at `build/test-results/g4t_task_06.xml` (V5) — exit 0, 35 passed, 0 failed
+- [x] Validator, schema, runner and Task 05 suites pass (V3) — exit 0
+- [x] `ruff`, `ruff format --check`, `mypy` and JSON parsing pass for the Allowed files (V4) — exit 0
 
 ## Dependencies & Blockers
 

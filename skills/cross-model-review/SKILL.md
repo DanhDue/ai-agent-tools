@@ -15,11 +15,11 @@ Operating on the principle of **Shift-Right Verification**, it catches code qual
 
 ## Two Modes of Operation
 
-### 1. In-Lifecycle Mode (Automated Stage 3 Review after Gate 4 Local PASS)
+### 1. In-Lifecycle Mode (Automated Stage 3 Review after Pre-Review Gate PASS)
 
-Invoked automatically after all tasks of an epic are implemented and Gate 4 (machine acceptance) returns PASS.
+Invoked automatically after all tasks of an epic are implemented and the Pre-Review Gate (`audit_epic.py`, BDD traceability, `@quality_check --profile pr`) returns PASS.
 
-- **Trigger**: Automatic transition from `dev-implementation` upon Gate 4 local PASS (zero intermediate confirmation pauses).
+- **Trigger**: Automatic transition from `dev-implementation` upon Pre-Review Gate PASS (zero intermediate confirmation pauses). At round 1 the runner refuses a SHA without a passing `pr` or `epic` receipt in `build/quality/gate4_receipt.json`; pass `--no-receipt-check` for a standalone review.
 - **Scope**: Evaluates all task commits, diffs against base branch, audit disclosures, and integration test traceability in `.devtool/epic/<epic_dir>/`.
 - **Execution**:
   - External CLI (`--auto-quota` or explicit `--cli` following shared priority `Claude -> Codex -> Kiro -> Argon` from `/d3nexus:dev-config review`, with `.devtool/review_config.json` read-only fallback):
@@ -101,7 +101,7 @@ Follow [review-triage.md](references/review-triage.md) and the role matrix in [o
    - Once Cross-Model Review converges (`AUTO_PASS_CLEAN`, `AUTO_PASS_FINAL_MINOR_SWEEP`, or `AUTO_PASS_FINAL_SWEEP` with 0 Critical findings):
      - **Code-Tree Equivalence Fast-Path (`< 2s`)**: When only allowed review/ledger/docs metadata (`review_results.md`, ledgers, `docs/`) changed since `verified_code_sha` on a certified `gate4_complete=true` receipt and `git status --porcelain -uall` is clean, verify `run_external_review.py check --epic-dir <epic_dir>` and `audit_epic.py`, then run `python3 skills/quality_check/resources/scripts/verify_polyglot_registry.py --rebind-if-code-unchanged --profile epic --base-ref <base_branch>` to re-bind `build/quality/gate4_receipt.json` to `HEAD` without re-running full Gate 4.
      - **Full Gate 4 Acceptance**: Whenever any code, test, or epic BDD/task contract changed since `verified_code_sha` (or `--rebind-if-code-unchanged` returns `REBIND_INELIGIBLE`), the Orchestrator dispatches a **fresh `gate4-verifier`** (not the round's fixer) to run **full Gate 4 machine acceptance** (full regression suite, `tests/e2e/`, `audit_epic.py`, `@quality_check --profile epic`, and `--mark-gate4-complete`) on the latest candidate SHA. It accepts `PASS` only when `candidate_sha == git rev-parse HEAD`, the tree is clean, and the `@quality_check` report is bound to that SHA.
-   - Once Gate 4 is green on candidate SHA, the Orchestrator records `python3 scripts/resume_context.py --state --epic <epic_slug> --status "Stage 4: Awaiting Finish"` and `python3 scripts/resume_context.py --pending-decision "Review Gate 5 executive report and choose Finish strategy" --decision-kind gate_5 --epic <epic_slug>`, emits `python3 scripts/resume_context.py --emit-prompt finish --epic <epic_slug>`, renders `## Top 3 Highest-Risk Findings (Executive Report)`, and stops calling tools ONCE with the unified Gate 5 + `/finishing-a-development-branch` Finish menu (`1. Merge locally`, `2. Push & PR`, `3. Keep as-is`).
+   - Once Gate 4 is green on candidate SHA, the Orchestrator records Gate 4 once (`resume_context.py --gate 4`) and records `python3 scripts/resume_context.py --state --epic <epic_slug> --status "Stage 4: Awaiting Finish"` and `python3 scripts/resume_context.py --pending-decision "Review Gate 5 executive report and choose Finish strategy" --decision-kind gate_5 --epic <epic_slug>`, emits `python3 scripts/resume_context.py --emit-prompt finish --epic <epic_slug>`, renders `## Top 3 Highest-Risk Findings (Executive Report)`, and stops calling tools ONCE with the unified Gate 5 + `/finishing-a-development-branch` Finish menu (`1. Merge locally`, `2. Push & PR`, `3. Keep as-is`).
 
 ## ⚡ Remediation Loop & Test Execution Protocol (Hard Constraints)
 
