@@ -94,12 +94,12 @@ Scenario: [G4T-HP-07] [Tier C - Integration] The web provider applies the same f
 Given a fixture repository whose web provider manifest has an "epic" profile ["type_check", "lint", "test_unit", "test_e2e"], where "type_check" exits 1 and the others exit 0
 When the runner runs with profile "epic"
 Then marker files exist for "type_check" and "lint" only
-And the web provider result has status "FAIL" and its "test_unit" and "test_e2e" checks have status "BLOCKED" with a blocker text containing "skipped_after_failure" and "type_check"
+And the web provider result has status "FAIL" and its "test_unit" and "test_e2e" checks have status "BLOCKED", each with a blocker whose code is "skipped_after_failure" and whose message names "type_check"
 
 Scenario: [G4T-HP-08] [Tier C - Integration] Web capabilities are planned and reported as individual steps
-Given a fixture repository on branch "epic/demo" with a web provider "web-quality" whose "pr" profile is ["type_check", "lint"], both exiting 0, and a Python provider "py" whose "pr" profile is ["format"]
+Given a fixture repository on branch "epic/demo" with a single web provider "web-quality" whose "pr" profile is ["type_check", "lint", "test_unit"], all exiting 0
 When the runner runs with profile "pr"
-Then ".devtool/logs/events_demo.jsonl" contains completion messages naming "(web-quality:type_check)" and "(web-quality:lint)" and none naming "(web-quality:web)"
+Then ".devtool/logs/events_demo.jsonl" contains completion messages naming "(web-quality:type_check)", "(web-quality:lint)" and "(web-quality:test_unit)" and none naming "(web-quality:web)"
 And every quality-check message of that run carries the counter total 3 in the form "[<i>/3]"
 
 Scenario: [G4T-EC-06] [Tier C - Integration] A failed heavy capability skips every later capability of the provider
@@ -130,9 +130,9 @@ When the runner runs with profile "epic" and "--no-fail-fast"
 Then marker files exist for all five capabilities and no check has status "BLOCKED"
 
 Scenario: [G4T-FR-03] [Tier C - Integration] A web capability that cannot start still closes its step
-Given a fixture repository on branch "epic/demo" whose web provider "pr" profile is ["type_check"] with the command ["definitely-not-a-binary-g4t"]
+Given a fixture repository on branch "epic/demo" whose web provider "pr" profile is ["type_check", "lint", "test_unit"], where "type_check" is the command ["definitely-not-a-binary-g4t"] and the others exit 0
 When the runner runs with profile "pr"
-Then the web provider status is "FAIL"
+Then the web provider status is "BLOCKED", the "type_check" check has status "BLOCKED" with blocker code "binary_execution_blocker", and "test_unit" is skipped with blocker code "skipped_after_failure"
 And the run's entry in ".devtool/state/quality_active.json" has a status other than "running" and the event log has a completion message naming "(web-quality:type_check)"
 ```
 
@@ -170,8 +170,12 @@ And the run's entry in ".devtool/state/quality_active.json" has a status other t
   `run_capabilities` accepts `proc_hooks`, and closes the step from `web_res["status"]`.
 - **Source (`skills/web-quality-check/resources/scripts/validate_web_quality.py` `L277-L290`, `L356-L388`)**: `run_capabilities(config, profile, repository_sha, repo_root, base_ref="main", provider_id="web-quality", skills_dir=None, check_watchdog_evidence=True, log_dir=None, proc_hooks=None, host_slot_count=None)`
   loops `for cap_name in caps_to_run`, takes `cmd` from `cap_val["command"]` for `coverage` and from
-  the list otherwise, and decides `heavy = is_heavy_capability(cap_name, config)`. Its blockers are
-  strings.
+  the list otherwise, and decides `heavy = is_heavy_capability(cap_name, config)`. `blockers` is a
+  `list[dict[str, Any]]` built with `_finding(code, message, **extra)` (`L329`, `L546-L553`);
+  `MANDATORY_PR_CAPABILITIES = {"type_check", "lint", "test_unit"}` and
+  `MANDATORY_EPIC_CAPABILITIES` adds `test_e2e` (`L37-L38`); a command that cannot be started
+  (`FileNotFoundError`, `PermissionError`) yields check status `BLOCKED` with blocker code
+  `binary_execution_blocker` (`L537-L554`); every check references `log_file` (`L556-L557`).
 - **Source (`_host_heavy_semaphore.py` `L133-L144`)**: `is_heavy_capability(cap_name, manifest_data)`
   uses the manifest's `heavy_capabilities` when present, else the default set (`coverage`,
   `diff_coverage`, `test`, `test_unit`, `test_e2e`, `acceptance`, `wasm`, `ffi`).
@@ -191,8 +195,10 @@ And the run's entry in ".devtool/state/quality_active.json" has a status other t
   `{"code": "skipped_after_failure", "capability": <name>, "message": "<name>: skipped after <first failed capability> failed"}`.
   The provider status keeps the existing aggregation (`FAIL` wins).
 - **New contract — web loop**: `run_capabilities(..., fail_fast: bool = True)` applies the same
-  rule with the same check status and summary, and appends the blocker string
-  `skipped_after_failure: <name> skipped after <first failed capability> failed`. When `proc_hooks`
+  rule with the same check status and summary, appends the blocker
+  `_finding("skipped_after_failure", "<name>: skipped after <first failed capability> failed", capability=<name>)`,
+  and writes `log_file` with the two lines `$ <command>` and
+  `SKIPPED: <first failed capability> failed` so the check's evidence reference resolves. When `proc_hooks`
   carries `on_capability_start` it is called with the capability name before the capability (or its
   skip); `on_capability_complete(name, status, elapsed_sec)` is called after it with `status`
   `"passed"` or `"failed"`, including when the command cannot be started or raises.
@@ -215,7 +221,11 @@ And the run's entry in ".devtool/state/quality_active.json" has a status other t
   subprocess with the fixture repository as `cwd`. Event-log scenarios create the branch
   `epic/demo` first. The Android and iOS fixtures of `G4T-EC-13` use provider skills
   `d3nexus:android-quality-check` and `d3nexus:ios-quality-check` with manifests
-  `android-quality.json` and `ios-quality.json`.
+  `android-quality.json` and `ios-quality.json`. Every fixture manifest must pass its stack
+  validator before the loop is reached: `coverage` is `{"command": [...], "threshold": 0.0}`,
+  Python, Android and iOS manifests define `architecture`, and web manifests define `type_check`,
+  `lint`, `test_unit` and `test_e2e` (`validate_python_quality.py` `L169-L180`,
+  `validate_web_quality.py` `L37-L38`).
 
 ## Definition of Done
 

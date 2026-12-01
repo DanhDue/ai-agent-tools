@@ -146,20 +146,22 @@ Design decisions that differ from the source spec are listed in [Spec Errata](#s
 
 | Interface | Contract |
 |---|---|
-| `_state_envelope.is_kit_telemetry_suppressed(devtool_dir, env=None) -> bool` | True when `env` has `PYTEST_CURRENT_TEST` or `VERIFY_SH_ACTIVE == "1"` and `devtool_dir` is the `.devtool` of `KIT_ROOT`'s work tree or of its primary checkout |
-| `_state_envelope.QUALITY_RUN_RETENTION_DAYS` | `14`; finished runs older than this are dropped on every `update_quality_run` |
+| `_state_envelope.is_kit_telemetry_suppressed(devtool_dir, env=None) -> bool` | True when `env` has `PYTEST_CURRENT_TEST` or `VERIFY_SH_ACTIVE == "1"` and `devtool_dir` belongs to the checkout family of `KIT_ROOT`: it is `KIT_ROOT/.devtool`, or its repository has the same git common directory as `KIT_ROOT` (primary checkout and every linked worktree) |
+| `_state_envelope.QUALITY_RUN_RETENTION_DAYS` | `14`; `run_state_transaction` drops finished runs older than this on every write of `quality_active.json`, except runs added or changed by the current transaction |
 | `scripts/verify.sh --static-only` | Runs sections 1-10 only |
 | `scripts/verify.sh --suites-only [--full] [--quiet]` | Runs the suite scheduler only; both flags together exit 2 |
 | `verify_polyglot_registry.py --no-fail-fast` | Disables skip-after-failure for any profile |
-| Skipped check | `status: "BLOCKED"`, provider blocker `code: "skipped_after_failure"`, `capability`, `message` naming the first failed capability |
+| Skipped check | `status: "BLOCKED"`, provider blocker dict with `code: "skipped_after_failure"`, `capability`, `message` naming the first failed capability (same shape in the generic and the web loop) |
 | `proc_hooks["on_capability_start"](name)` and `proc_hooks["on_capability_complete"](name, status, elapsed_sec)` | Called by `validate_web_quality.run_capabilities` around every capability when present |
 | Manifest `capability_cache` | Optional top-level map `{"<capability>": {"closure": [repo-relative paths], "artifacts": [repo-relative paths], "key_commands": [[argv], ...]}}`; `artifacts` and `key_commands` optional; every key must name a declared capability; violations yield finding code `invalid_capability_cache` |
 | Triage output | `auto_triage_section` adds the line `- **Fix-loop findings**: #<n> (<path>), ...` when it halts on `FIX_LOOP` |
 | Cache record | `<git common dir>/d3nexus/quality-cache/<provider>__<capability>.json` and `artifacts/<provider>__<capability>/` |
-| Cache-hit check | `status: "PASS"`, `cached_from_sha`, summary starting with `cache_hit` |
+| Cache-hit check | `status: "PASS"` and a summary `cache_hit: reused PASS from <40-character sha>`; no new check field, so `provider-result.schema.json` is unchanged |
+| `verify_polyglot_execution` receipt | A passing `pr` run writes `gate4_receipt.json` with `profile: "pr"` and `gate4_complete: false` unless a `PASS` `epic` or `release` receipt for the same SHA exists; a non-passing `pr` run removes only a `pr` receipt |
 | `mark_gate4_complete_on_receipt` | Returns `reason: "receipt_profile_not_epic"` unless the receipt `profile` is `epic` |
-| `run_external_review.py run --kind code` | Exits 2 unless `build/quality/gate4_receipt.json` is `PASS`, bound to HEAD and of profile `pr` or `epic`; `--no-receipt-check` bypasses |
-| `LifecycleRunner.run_gate4(profile="epic")` | `profile="pr"` is the Pre-Review Gate: same verifier flow, no Gate 4 ledger row |
+| `run_external_review.py run --kind code` | At round 1 entry (no completed code round recorded for the epic), exits 2 unless `build/quality/gate4_receipt.json` is `PASS`, bound to HEAD and of profile `pr` or `epic`; later rounds are not checked because Fix commits change HEAD; `--no-receipt-check` bypasses |
+| `LifecycleRunner.run_gate4(profile="epic")` | `profile="pr"` is the Pre-Review Gate: same verifier flow, no Gate 4 ledger row, `state.last_verdict = "Pre-Review Gate PASS (<sha7>)"` |
+| `LifecycleRunner.step_cross_model_review` | Halts with `last_error` when `run_external_review.py run` exits non-zero without recording a new round |
 
 ## Impact Analysis
 
@@ -218,7 +220,7 @@ Integration results: python3 -m pytest -q --tb=short --maxfail=3 --junitxml=buil
 
 ## Comprehensive BDD Scenario Coverage
 
-The adversarial suite is in [bdd_scenarios.md](bdd_scenarios.md): 46 scenarios with prefix `G4T`
+The adversarial suite is in [bdd_scenarios.md](bdd_scenarios.md): 47 scenarios with prefix `G4T`
 across the `HP`, `EC`, `ST`, `AR` and `FR` dimensions, each proven by one integration test under
 `tests/`.
 
@@ -272,7 +274,9 @@ across the `HP`, `EC`, `ST`, `AR` and `FR` dimensions, each proven by one integr
   repositories, and a single override directory would merge their outputs. `D3NEXUS_TELEMETRY_DIR`
   and the `tests/conftest.py` fixture are dropped.
 - **[SE-05] One receipt file**: (spec section 5 C6) the `pr` run writes the existing
-  `build/quality/gate4_receipt.json` with `profile: "pr"`; no `pre_review_receipt.json`.
+  `build/quality/gate4_receipt.json` with `profile: "pr"`; no `pre_review_receipt.json`. Today
+  `verify_polyglot_execution` writes a receipt for `epic` and `release` only, so Task 07 adds the
+  `pr` write without letting a `pr` run replace or delete an `epic` receipt.
   `integrate_branch.py` does not read the receipt and is unchanged; the profile rule is enforced in
   `mark_gate4_complete_on_receipt`, and `rebind_gate4_receipt_if_code_unchanged` already checks it.
 - **[SE-06] Toolchain part of the cache key is declared**: (spec section 5 C5) the runner cannot
@@ -298,3 +302,12 @@ across the `HP`, `EC`, `ST`, `AR` and `FR` dimensions, each proven by one integr
   validated once in `validate_additive_provider_fields`, like `heavy_capabilities`.
 - **[SE-13] Kit `heavy_capabilities` is unchanged**: `tests/test_gfhs_semaphore_and_estimator.py`
   pins `["test", "architecture"]`.
+- **[SE-14] Cache hits are reported in the check summary**: (spec section 5 C5) the provider
+  result schema forbids additional check properties, so there is no `cached_from_sha` field and no
+  `cache_hit` step-event field; the summary `cache_hit: reused PASS from <sha>` carries both facts.
+- **[SE-15] The review receipt check applies at round 1 entry**: (spec section 5 C6) fix rounds
+  commit new SHAs that are verified by Tier 1 tests only, so requiring a receipt for HEAD on every
+  round would block round 2. The full `epic` run after convergence covers the final SHA.
+- **[SE-16] Run retention lives in `run_state_transaction`**: (spec section 5 C1) the quality
+  runner writes `quality_active.json` through `run_state_transaction` directly and never calls
+  `update_quality_run`, so pruning there would not run in production.

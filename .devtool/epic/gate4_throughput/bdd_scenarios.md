@@ -4,7 +4,7 @@
 - **Prefix**: `G4T`
 - **Dimensions**: Happy Path (`HP`), Edge Cases (`EC`), State Transitions (`ST`), Architecture and Isolation (`AR`), Fault Resilience (`FR`)
 - **Host**: every scenario runs as hermetic Tier C1 inside pytest `tmp_path`; no scenario writes to the real `.devtool/` of this checkout, to its git common directory, or to a consumer repository.
-- **Fixture vocabulary**: a "fixture repository" is a temporary git repository with one commit, `.agents/quality/check_quality.json` and one provider manifest whose capabilities are one-line `python3 -c` commands that write a marker file under `build/markers/` and exit with a chosen code. "Runs the runner" means `python3 skills/quality_check/resources/scripts/verify_polyglot_registry.py .agents/quality/check_quality.json --profile <profile> --execute` with the fixture repository as working directory. A "kit stand-in" is a temporary git repository to which `_state_envelope.KIT_ROOT` is patched.
+- **Fixture vocabulary**: a "fixture repository" is a temporary git repository with one commit, `.agents/quality/check_quality.json` and one provider manifest whose capabilities are one-line `python3 -c` commands that write a marker file under `build/markers/` and exit with a chosen code. "Runs the runner" means `python3 skills/quality_check/resources/scripts/verify_polyglot_registry.py .agents/quality/check_quality.json --profile <profile> --execute` with the fixture repository as working directory. A "kit stand-in" is a temporary git repository to which `_state_envelope.KIT_ROOT` is patched. Every fixture manifest passes its own stack validator: a `coverage` capability is written as `{"command": [...], "threshold": 0.0}`; Python, Android and iOS manifests define an `architecture` capability even when the profile under test does not list it; web manifests define `type_check`, `lint`, `test_unit` and `test_e2e`.
 
 ## Table of Contents
 
@@ -56,25 +56,25 @@ Scenario: [G4T-HP-07] [Tier C - Integration] The web provider applies the same f
 Given a fixture repository whose web provider manifest has an "epic" profile ["type_check", "lint", "test_unit", "test_e2e"], where "type_check" exits 1 and the others exit 0
 When the runner runs with profile "epic"
 Then marker files exist for "type_check" and "lint" only
-And the web provider result has status "FAIL" and its "test_unit" and "test_e2e" checks have status "BLOCKED" with a blocker text containing "skipped_after_failure" and "type_check"
+And the web provider result has status "FAIL" and its "test_unit" and "test_e2e" checks have status "BLOCKED", each with a blocker whose code is "skipped_after_failure" and whose message names "type_check"
 
 Scenario: [G4T-HP-08] [Tier C - Integration] Web capabilities are planned and reported as individual steps
-Given a fixture repository on branch "epic/demo" with a web provider "web-quality" whose "pr" profile is ["type_check", "lint"], both exiting 0, and a Python provider "py" whose "pr" profile is ["format"]
+Given a fixture repository on branch "epic/demo" with a single web provider "web-quality" whose "pr" profile is ["type_check", "lint", "test_unit"], all exiting 0
 When the runner runs with profile "pr"
-Then ".devtool/logs/events_demo.jsonl" contains completion messages naming "(web-quality:type_check)" and "(web-quality:lint)" and none naming "(web-quality:web)"
+Then ".devtool/logs/events_demo.jsonl" contains completion messages naming "(web-quality:type_check)", "(web-quality:lint)" and "(web-quality:test_unit)" and none naming "(web-quality:web)"
 And every quality-check message of that run carries the counter total 3 in the form "[<i>/3]"
 
 Scenario: [G4T-HP-09] [Tier C - Integration] A capability with an unchanged closure is served from the cache
 Given a fixture repository with a clean work tree whose "coverage" capability appends one line to "build/markers/coverage" and writes "build/cov.xml", and whose provider manifest declares "capability_cache": {"coverage": {"closure": ["src"], "artifacts": ["build/cov.xml"]}}
 When the runner runs with profile "epic" twice and "build/cov.xml" is deleted between the runs
 Then "build/markers/coverage" has exactly 1 line after the second run
-And the second provider result's "coverage" check has status "PASS", a "cached_from_sha" equal to HEAD, and a summary starting with "cache_hit"
+And the second provider result's "coverage" check has status "PASS" and a summary starting with "cache_hit" that contains the full HEAD SHA
 And "build/cov.xml" exists again with its original content
 
 Scenario: [G4T-HP-10] [Tier C - Integration] Worktrees of one repository share the cache
 Given the fixture repository of G4T-HP-09 after one "epic" run in the main checkout, and a linked worktree created with "git worktree add" at the same commit
 When the runner runs with profile "epic" inside the linked worktree
-Then the "coverage" command does not execute there, the check carries "cached_from_sha", and "build/cov.xml" is restored inside the linked worktree
+Then the "coverage" command does not execute there, the check summary starts with "cache_hit", and "build/cov.xml" is restored inside the linked worktree
 And exactly one record file named "<provider>__coverage.json" exists under "<git common dir>/d3nexus/quality-cache/"
 
 Scenario: [G4T-HP-11] [Tier C - Integration] The lifecycle runner runs profile pr before review and profile epic once after convergence
@@ -87,7 +87,7 @@ Scenario: [G4T-HP-12] [Tier C - Integration] The kit manifest runs every suite o
 Given ".agents/quality/python-quality.json" of this checkout and "scripts/verify.sh"
 When the "epic" profile capability list and commands are read
 Then "test" is ["bash", "scripts/verify.sh", "--suites-only", "--full"] and "architecture" is ["bash", "scripts/verify.sh", "--static-only"]
-And no other capability of any profile names "tests" or "scripts/verify.sh"
+And no other capability of any profile contains the argument "pytest", "unittest" or "scripts/verify.sh"
 ```
 
 ## Dimension 2 Edge Cases and Boundary Conditions
@@ -134,12 +134,12 @@ Then marker files exist for all four capabilities, no check has status "BLOCKED"
 Scenario: [G4T-EC-08] [Tier C - Integration] A committed change inside the closure is a cache miss
 Given the fixture repository of G4T-HP-09 after one "epic" run
 When a file under "src" is changed and committed and the runner runs with profile "epic" again
-Then "build/markers/coverage" has exactly 2 lines, the "coverage" check has no "cached_from_sha", and the stored record's "head_sha" equals the new HEAD
+Then "build/markers/coverage" has exactly 2 lines, the "coverage" check summary does not start with "cache_hit", and the stored record's "head_sha" equals the new HEAD
 
 Scenario: [G4T-EC-09] [Tier C - Integration] A change to the command or to a key command output is a cache miss
 Given the fixture repository of G4T-HP-09 after one "epic" run, with the "coverage" entry of "capability_cache" also declaring "key_commands" [["python3", "-c", "print(open('toolchain.txt').read())"]] over an untracked ignored file "toolchain.txt" containing "1"
 When (a) the capability command gains one extra argument and is committed outside the closure, and separately (b) "toolchain.txt" changes to "2"
-Then in both cases the next "epic" run executes the command and the check has no "cached_from_sha"
+Then in both cases the next "epic" run executes the command and the check summary does not start with "cache_hit"
 
 Scenario: [G4T-EC-10] [Tier C - Integration] Capabilities without a cache entry always run live and malformed entries are rejected
 Given a fixture repository with "test" and "coverage" capabilities whose provider manifest has no "capability_cache" key
@@ -176,8 +176,9 @@ And (b) contains "CIRCUIT_BREAKER_HALT (MAX_ROUNDS_CRITICAL_REMAINING)"
 
 Scenario: [G4T-ST-02] [Tier C - Integration] Finished quality runs older than the retention window are pruned on write
 Given a temporary git repository whose "quality_active.json" holds run "old" with status "passed" finished 15 days ago, run "recent" with status "failed" finished 13 days ago, and run "live" with status "running", the pid of the current process and an "updated_at" of now
-When update_quality_run(repo, "new", status="passed") runs
+When run_state_transaction(repo, "quality_active.json", <mutator that adds run "new" with status "passed">) runs, as the quality runner does
 Then the "runs" keys are exactly "recent", "live" and "new"
+And a second transaction whose mutator re-adds run "old" with a "finished_at" of 15 days ago keeps "old", because a run written by the current transaction is never pruned
 
 Scenario: [G4T-ST-03] [Tier C - Integration] The kit manifest keeps its profiles and heavy capability list
 Given ".agents/quality/python-quality.json" of this checkout
@@ -193,7 +194,7 @@ Then after each run marker files exist for all five capabilities and no check ha
 Scenario: [G4T-ST-05] [Tier C - Integration] Profile release never reads the cache and refreshes the record
 Given the fixture repository of G4T-HP-09 after one "epic" run, with a "release" profile listing "coverage"
 When the runner runs with profile "release"
-Then "build/markers/coverage" has exactly 2 lines and the check has no "cached_from_sha"
+Then "build/markers/coverage" has exactly 2 lines and the check summary does not start with "cache_hit"
 And the record's "recorded_at" is later than before the run
 
 Scenario: [G4T-ST-06] [Tier C - Integration] Code review starts only on a SHA with a passing quality receipt
@@ -201,12 +202,20 @@ Given a temporary git repository with an epic directory "demo", a clean work tre
 When "run_external_review.py run" runs in code mode for epic "demo" with the claude CLI (a) with no receipt, (b) with a PASS "pr" receipt bound to another SHA, and (c) with a PASS "pr" receipt bound to HEAD
 Then (a) and (b) exit 2 with stderr containing "quality receipt" and the marker file is absent
 And (c) invokes the fake reviewer
+And with one completed code round already recorded for "demo" and a new Fix commit at HEAD that has no receipt, the next run invokes the fake reviewer, because the receipt is required at round 1 entry only
 
 Scenario: [G4T-ST-07] [Tier C - Integration] The Pre-Review Gate is a state update and Gate 4 is recorded once
 Given the LifecycleRunner setup of G4T-HP-11 with sync_gate_ledger recorded
 When run() advances from the implementation stage to completion of Stage 3
 Then sync_gate_ledger is called for gate 4 exactly once, after the brief containing "--profile epic --execute"
-And a state message containing "Pre-Review Gate PASS" is saved before the review call
+And a state whose "last_verdict" starts with "Pre-Review Gate PASS (" is saved before the review call
+
+Scenario: [G4T-ST-08] [Tier C - Integration] A passing pr run writes a pr receipt and never replaces or removes an epic receipt
+Given a fixture repository with a clean work tree whose "pr" and "epic" profiles pass
+When the runner runs with profile "pr"
+Then "build/quality/gate4_receipt.json" has status "PASS", profile "pr", "repository_sha" equal to HEAD and "gate4_complete" false
+And after a passing "epic" run on the same SHA, a further passing "pr" run leaves the receipt with profile "epic"
+And with a capability changed to exit 1, a "pr" run leaves an existing "epic" receipt byte-identical and removes an existing "pr" receipt
 ```
 
 ## Dimension 4 Architecture Isolation and Zero-Bloat Boundaries
@@ -225,7 +234,7 @@ Then marker files exist for all five capabilities and no check has status "BLOCK
 Scenario: [G4T-AR-03] [Tier C - Integration] A dirty closure bypasses the cache in both directions
 Given the fixture repository of G4T-HP-09 after one "epic" run
 When a tracked file under "src" is edited without committing and the runner runs with profile "epic"
-Then the command executes, the check has no "cached_from_sha" and its summary contains "cache_skipped: dirty_closure"
+Then the command executes and the check summary does not start with "cache_hit" and contains "cache_skipped: dirty_closure"
 And the stored record is byte-identical to before the run
 
 Scenario: [G4T-AR-04] [Tier C - Integration] Only a passing live run is stored
@@ -247,7 +256,7 @@ Scenario: [G4T-AR-07] [Tier C - Integration] Skills and rules state the new orde
 Given "skills/dev-lifecycle/SKILL.md", "skills/dev-implementation/SKILL.md", "skills/cross-model-review/SKILL.md" and "rules/CRITICAL_RULES.md" of this checkout
 When their text is read
 Then each contains "Pre-Review Gate" and none contains "Gate 4 Local PASS"
-And the three skill files contain "--profile pr", "rules/CRITICAL_RULES.md" is at most 8192 bytes, and "skills/dev-implementation/SKILL.md" is at most 4500 words
+And the three skill files contain "--profile pr", "rules/CRITICAL_RULES.md" is at most 8192 bytes and 1000 words, "skills/dev-lifecycle/SKILL.md" is at most 2500 words, and "skills/dev-implementation/SKILL.md" is at most 4500 words
 
 Scenario: [G4T-AR-08] [Tier C - Integration] Documentation and templates describe fail-fast and the cache block
 Given "skills/quality_check/SKILL.md", "skills/setup_quality_check/SKILL.md" and "RELEASE_NOTES.md" of this checkout
@@ -263,6 +272,7 @@ Scenario: [G4T-FR-01] [Tier C - Integration] The harness guard covers a linked w
 Given a kit stand-in with a linked worktree "wt" created by "git worktree add", "_state_envelope.KIT_ROOT" patched to "wt", and PYTEST_CURRENT_TEST set
 When update_quality_run(wt, "run-1", status="passed") and update_epic_heartbeat(wt, "demo", stage="Stage 3") run
 Then neither "stand_in/.devtool" nor "wt/.devtool" exists afterwards
+And a second linked worktree "sibling" of the stand-in that already holds ".devtool/state/quality_active.json" keeps that file byte-identical
 
 Scenario: [G4T-FR-02] [Tier C - Integration] A failing suite fails --suites-only and does not record a passing cache
 Given the temporary repository of G4T-HP-05 whose "scripts/test_lifecycle_signals.py" now fails
@@ -271,20 +281,20 @@ Then the exit code is 1, stdout contains "FAIL [§11] scripts/test_lifecycle_sig
 And "<git dir>/.verify_tests_tree_cache" does not exist
 
 Scenario: [G4T-FR-03] [Tier C - Integration] A web capability that cannot start still closes its step
-Given a fixture repository on branch "epic/demo" whose web provider "pr" profile is ["type_check"] with the command ["definitely-not-a-binary-g4t"]
+Given a fixture repository on branch "epic/demo" whose web provider "pr" profile is ["type_check", "lint", "test_unit"], where "type_check" is the command ["definitely-not-a-binary-g4t"] and the others exit 0
 When the runner runs with profile "pr"
-Then the web provider status is "FAIL"
+Then the web provider status is "BLOCKED", the "type_check" check has status "BLOCKED" with blocker code "binary_execution_blocker", and "test_unit" is skipped with blocker code "skipped_after_failure"
 And the run's entry in ".devtool/state/quality_active.json" has a status other than "running" and the event log has a completion message naming "(web-quality:type_check)"
 
 Scenario: [G4T-FR-04] [Tier C - Integration] A corrupt cache record falls back to a live run
 Given the fixture repository of G4T-HP-09 after one "epic" run, with the record file overwritten by the bytes "{not json"
 When the runner runs with profile "epic"
-Then the command executes, the check has status "PASS" and no "cached_from_sha", and the record file parses as JSON with a "key" field of 64 hexadecimal characters
+Then the command executes, the check has status "PASS" and a summary that does not start with "cache_hit", and the record file parses as JSON with a "key" field of 64 hexadecimal characters
 
 Scenario: [G4T-FR-05] [Tier C - Integration] A record whose stored artifact is missing is ignored
 Given the fixture repository of G4T-HP-09 after one "epic" run, with the stored copy of "build/cov.xml" deleted from the cache
 When the runner runs with profile "epic"
-Then the command executes and the check has no "cached_from_sha"
+Then the command executes and the check summary does not start with "cache_hit"
 
 Scenario: [G4T-FR-06] [Tier C - Integration] A failing Gate 4 after convergence does not finish the stage
 Given the LifecycleRunner setup of G4T-HP-11 where every brief containing "--profile epic" returns verdict "FAIL"

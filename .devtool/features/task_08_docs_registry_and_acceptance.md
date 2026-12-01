@@ -73,7 +73,7 @@ Scenario: [G4T-HP-12] [Tier C - Integration] The kit manifest runs every suite o
 Given ".agents/quality/python-quality.json" of this checkout and "scripts/verify.sh"
 When the "epic" profile capability list and commands are read
 Then "test" is ["bash", "scripts/verify.sh", "--suites-only", "--full"] and "architecture" is ["bash", "scripts/verify.sh", "--static-only"]
-And no other capability of any profile names "tests" or "scripts/verify.sh"
+And no other capability of any profile contains the argument "pytest", "unittest" or "scripts/verify.sh"
 
 Scenario: [G4T-EC-12] [Tier C - Integration] The consumer rollout reference names each repository's measured bottleneck
 Given "skills/quality_check/references/gate4-speed-guide.md" of this checkout
@@ -110,15 +110,18 @@ And "skills/setup_quality_check/SKILL.md" contains "capability_cache" and "closu
 
 - **Source (HLD `Module Contracts and CLI Interfaces`)**: `--no-fail-fast`; skipped checks are
   `BLOCKED` with blocker code `skipped_after_failure`; top-level `capability_cache` with `closure`,
-  `artifacts` and `key_commands`; cache-hit checks carry `cached_from_sha`; records live under
+  `artifacts` and `key_commands`; cache-hit checks carry the summary
+  `cache_hit: reused PASS from <sha>`; a passing `pr` run writes a `pr` receipt that cannot be
+  marked complete; records live under
   `<git common dir>/d3nexus/quality-cache/`; profiles `scheduled` and `release` never read the
   cache; web capabilities are reported as individual steps.
 - **Source (HLD `Impact Analysis`, source spec sections 3 and 9)**: measurements and
   recommendations per repository.
 - **New contract — `skills/quality_check/SKILL.md`**: add a short subsection, at most 25 lines,
   that names `skipped_after_failure`, `--no-fail-fast`, `capability_cache` and the two profiles that
-  bypass the cache, and links `references/gate4-speed-guide.md`. Frontmatter stays `name` plus
-  `description`.
+  bypass the cache, and links `references/gate4-speed-guide.md`; and extend the Gate 4
+  Certification step (`L139`) with one sentence stating that a passing `pr` run writes a `pr`
+  receipt that `--mark-gate4-complete` refuses. Frontmatter stays `name` plus `description`.
 - **New contract — `skills/quality_check/references/gate4-speed-guide.md`**: single H1, a linked table of contents covering every `##`, an
   opening section on declaring `heavy_capabilities`, `capability_cache` (`closure`, `artifacts`,
   `key_commands`) and capability order, the sentence
@@ -156,7 +159,7 @@ And "skills/setup_quality_check/SKILL.md" contains "capability_cache" and "closu
 - [ ] The speed guide has the five repository sections, the whitelist warning and is linked from `SKILL.md` (V2, V4, V5)
 - [ ] `RELEASE_NOTES.md` carries the Gate 4 throughput entry with the key whitelist warning (V2, V5)
 - [ ] The kit manifest runs every suite once per Gate 4 (V2, V5)
-- [ ] All 46 scenarios of the epic pass in one run with JUnit XML at `build/test-results/gate4-throughput.xml` (V5)
+- [ ] All 47 scenarios of the epic pass in one run with JUnit XML at `build/test-results/gate4-throughput.xml` (V5)
 - [ ] Skill-document suites and the static sections of `verify.sh` pass (V3)
 - [ ] `ruff`, `ruff format --check`, `mypy`, `check_document.py` and the BDD plan check pass (V4)
 - [ ] Gate 4 `epic` profile wall-clock on the reference host is under 180 s (Gate 5)
