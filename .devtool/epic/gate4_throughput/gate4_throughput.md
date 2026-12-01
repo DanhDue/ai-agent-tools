@@ -311,3 +311,7 @@ across the `HP`, `EC`, `ST`, `AR` and `FR` dimensions, each proven by one integr
 - **[SE-16] Run retention lives in `run_state_transaction`**: (spec section 5 C1) the quality
   runner writes `quality_active.json` through `run_state_transaction` directly and never calls
   `update_quality_run`, so pruning there would not run in production.
+- **[SE-17] Task 01 also isolates the Rust cache environment test**: (Role 1.0, 2026-12-01)
+  dispatched workers inherit `CARGO_BUILD_JOBS=6`, which made
+  `tests/test_rwc_rust_cache_env.py::test_warm_runner_uses_cache_env_without_job_limits` fail inside
+  the live `verify.sh` run. The test now clears the ambient job-limit variables it asserts on.
