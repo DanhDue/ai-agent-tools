@@ -261,8 +261,8 @@ across the `HP`, `EC`, `ST`, `AR` and `FR` dimensions, each proven by one integr
 - **[SE-01] Suite scheduler stays in `verify.sh`**: (spec section 5 C2) 29 test files read
   `scripts/verify.sh` as text to assert suite registration. Instead of a new
   `scripts/run_test_suites.py`, `verify.sh` gains `--static-only` and `--suites-only`; the manifest
-  uses `bash scripts/verify.sh --suites-only --full` for `test` and
-  `bash scripts/verify.sh --static-only` for `architecture`. The 16 unregistered `tests/` files are
+  uses `bash scripts/verify.sh --suites-only --full --quiet` for `test` and
+  `bash scripts/verify.sh --static-only --quiet` for `architecture` (see `[SE-19]`). The 16 unregistered `tests/` files are
   added to the registry and a completeness test replaces glob discovery.
 - **[SE-02] Nested-verify tests are not rewritten**: (spec section 5 C2) under `--suites-only` the
   suites run with `VERIFY_SH_ACTIVE=1`, which already makes those tests skip the real-repository
@@ -321,3 +321,8 @@ across the `HP`, `EC`, `ST`, `AR` and `FR` dimensions, each proven by one integr
   task's Allowed files through `package_epic.py --revise` without a further pause, when an existing
   test pins exactly the behaviour the approved design changes; each case is listed at Gate 5. Any
   other scope change still stops for Role 1.0.
+- **[SE-19] Kit manifest commands run verify.sh in quiet mode**: (Role 1.0, 2026-12-01)
+  `tests/test_polyglot_gate4.py::test_tto_ec_02_tail_lines_25_and_python_quiet_flags` requires quiet
+  test output from the kit manifest. Both `verify.sh` commands gain `--quiet`, `G4T-HP-12` states
+  the new token lists, and the pinned test checks `--quiet` for the kit manifest while keeping the
+  pytest flags for the scaffolder template.

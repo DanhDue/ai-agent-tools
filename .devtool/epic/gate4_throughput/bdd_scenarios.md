@@ -86,7 +86,7 @@ And the review call is recorded between the two briefs and the final stage is "a
 Scenario: [G4T-HP-12] [Tier C - Integration] The kit manifest runs every suite once per Gate 4
 Given ".agents/quality/python-quality.json" of this checkout and "scripts/verify.sh"
 When the "epic" profile capability list and commands are read
-Then "test" is ["bash", "scripts/verify.sh", "--suites-only", "--full"] and "architecture" is ["bash", "scripts/verify.sh", "--static-only"]
+Then "test" is ["bash", "scripts/verify.sh", "--suites-only", "--full", "--quiet"] and "architecture" is ["bash", "scripts/verify.sh", "--static-only", "--quiet"]
 And no other capability of any profile contains the argument "pytest", "unittest" or "scripts/verify.sh"
 ```
 

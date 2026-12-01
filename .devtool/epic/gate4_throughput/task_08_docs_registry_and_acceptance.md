@@ -72,7 +72,7 @@ Covers: G4T-HP-12, G4T-EC-12, G4T-AR-08
 Scenario: [G4T-HP-12] [Tier C - Integration] The kit manifest runs every suite once per Gate 4
 Given ".agents/quality/python-quality.json" of this checkout and "scripts/verify.sh"
 When the "epic" profile capability list and commands are read
-Then "test" is ["bash", "scripts/verify.sh", "--suites-only", "--full"] and "architecture" is ["bash", "scripts/verify.sh", "--static-only"]
+Then "test" is ["bash", "scripts/verify.sh", "--suites-only", "--full", "--quiet"] and "architecture" is ["bash", "scripts/verify.sh", "--static-only", "--quiet"]
 And no other capability of any profile contains the argument "pytest", "unittest" or "scripts/verify.sh"
 
 Scenario: [G4T-EC-12] [Tier C - Integration] The consumer rollout reference names each repository's measured bottleneck

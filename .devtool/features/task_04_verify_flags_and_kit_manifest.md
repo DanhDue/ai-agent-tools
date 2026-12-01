@@ -32,6 +32,7 @@ Gate 4 (`[SE-01]`, `[SE-02]`, `[SE-13]`).
 Allowed files:
 - `scripts/verify.sh`
 - `.agents/quality/python-quality.json`
+- `tests/test_polyglot_gate4.py`
 - `tests/test_g4t_verify_flags.py` (new)
 
 Read-only context:
@@ -39,7 +40,6 @@ Read-only context:
 - `.devtool/epic/gate4_throughput/bdd_scenarios.md`
 - `tests/test_token_throttling_acceptance.py`
 - `tests/test_ohk_docs_and_acceptance.py`
-- `tests/test_polyglot_gate4.py`
 - `tests/test_gfhs_semaphore_and_estimator.py`
 - `tests/test_runtime_sync_and_dashboard_hardening.py`
 
@@ -63,10 +63,12 @@ Read-only context:
     (`L597-L600`); verdict lines (`L602-L609`).
   - `.agents/quality/python-quality.json` (17 lines): `capabilities.test` and
     `capabilities.architecture`.
+  - `tests/test_polyglot_gate4.py` (599 lines): `test_tto_ec_02_tail_lines_25_and_python_quiet_flags`
+    (`L357-L406`), manifest loop at `L395-L405`.
   - `tests/test_g4t_verify_flags.py` (new): Tier C1 tests for the six covered scenarios.
 - **Downstream Callers**: `tests/test_token_throttling_acceptance.py`
   (`_parse_verify_suites`, mini-kit runs), `tests/test_ohk_docs_and_acceptance.py`,
-  `tests/test_polyglot_gate4.py`, `tests/test_gfhs_semaphore_and_estimator.py`
+  `tests/test_gfhs_semaphore_and_estimator.py`
   (pins `heavy_capabilities == ["test", "architecture"]`),
   `tests/test_gfhs_end_to_end_acceptance.py`, `tests/test_runtime_sync_and_dashboard_hardening.py`
   (pins `"scripts/verify.sh" in caps["architecture"]`), `tests/test_lifecycle_runner.py`,
@@ -123,7 +125,7 @@ And "<git dir>/.verify_tests_tree_cache" does not exist
 | V2 | GREEN | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_g4t_verify_flags.py` | exit 0; contains "passed" | — |
 | V3 | REGRESSION | `env VERIFY_SH_ACTIVE=1 python3 -m pytest -q --tb=short --maxfail=3 tests/test_token_throttling_acceptance.py tests/test_ohk_docs_and_acceptance.py tests/test_polyglot_gate4.py tests/test_gfhs_semaphore_and_estimator.py tests/test_gfhs_end_to_end_acceptance.py tests/test_runtime_sync_and_dashboard_hardening.py tests/test_lifecycle_runner.py tests/test_plq_end_to_end_acceptance.py tests/test_slqr_end_to_end_acceptance.py tests/test_urc_end_to_end_acceptance.py` | exit 0 | — |
 | V4 | REGRESSION | `bash scripts/verify.sh --suites-only --full --quiet` | exit 0; contains "PASS — safe to publish" | — |
-| V5 | TIER-B | `ruff check skills/web-quality-check tests skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py && ruff format --check tests/test_g4t_verify_flags.py && mypy skills/web-quality-check/resources/scripts/validate_web_quality.py skills/web-quality-check/resources/scripts/run_playwright_harness.py skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/web-quality-check/resources/scripts/check_vanilla_js.py skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py tests/test_g4t_verify_flags.py --ignore-missing-imports --follow-imports=silent && bash -n scripts/verify.sh && python3 -m json.tool .agents/quality/python-quality.json` | exit 0 | — |
+| V5 | TIER-B | `ruff check skills/web-quality-check tests skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py && ruff format --check tests/test_polyglot_gate4.py tests/test_g4t_verify_flags.py && mypy skills/web-quality-check/resources/scripts/validate_web_quality.py skills/web-quality-check/resources/scripts/run_playwright_harness.py skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/web-quality-check/resources/scripts/check_vanilla_js.py skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py tests/test_polyglot_gate4.py tests/test_g4t_verify_flags.py --ignore-missing-imports --follow-imports=silent && bash -n scripts/verify.sh && python3 -m json.tool .agents/quality/python-quality.json` | exit 0 | — |
 | V6 | TIER-C | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_g4t_verify_flags.py --junitxml=build/test-results/g4t_task_04.xml` | exit 0; results build/test-results/g4t_task_04.xml | — |
 
 ## Stop and Report If
@@ -170,9 +172,19 @@ And "<git dir>/.verify_tests_tree_cache" does not exist
 - **New contract — epic suites**: add under `# 34. Gate 4 Throughput suites` the seven entries
   `tests/test_g4t_fix_loop_granularity.py`, `tests/test_g4t_telemetry_guard.py`, `tests/test_g4t_verify_flags.py`, `tests/test_g4t_fail_fast_and_web_steps.py`, `tests/test_g4t_capability_cache.py`, `tests/test_g4t_pre_review_gate.py`, `tests/test_g4t_end_to_end_acceptance.py` as `("34", "pytest", "<path>", 15, False)`. Only
   `tests/test_g4t_verify_flags.py` exists when this task finishes; the others are registered ahead of their tasks.
-- **New contract — manifest**: set `"test"` to `["bash", "scripts/verify.sh", "--suites-only", "--full"]`
-  and `"architecture"` to `["bash", "scripts/verify.sh", "--static-only"]`. `heavy_capabilities`,
-  `format`, `lint`, `type_check` and all four profiles stay byte-identical.
+- **New contract — manifest**: set `"test"` to
+  `["bash", "scripts/verify.sh", "--suites-only", "--full", "--quiet"]` and `"architecture"` to
+  `["bash", "scripts/verify.sh", "--static-only", "--quiet"]`. `heavy_capabilities`, `format`,
+  `lint`, `type_check` and all four profiles stay byte-identical. `--quiet` keeps the token-throttling
+  guarantee of `TTO-EC-02`: one summary line on a pass and at most 25 trailing lines per failing
+  suite or section (`[SE-19]`).
+- **Source (`tests/test_polyglot_gate4.py` `L395-L405`)**: `test_tto_ec_02_tail_lines_25_and_python_quiet_flags`
+  loops over two token lists, the kit manifest's `capabilities.test` and
+  `scaffold_quality_manifest.PLATFORM_CONFIGS["python"]["manifest"]["capabilities"]["test"]`, and
+  asserts `-q`, `--tb=short` and `--maxfail=3` in each.
+- **New contract — pinned test**: keep the three-flag assertion for the scaffolder template. For
+  the kit manifest's `capabilities.test`, assert instead that the token list contains
+  `"scripts/verify.sh"`, `"--suites-only"` and `"--quiet"`. Nothing else in the file changes.
 - **New contract — tests**: each docstring starts with its bracketed scenario ID. `G4T-HP-04` and
   `G4T-EC-04` run the script in the repository root. `G4T-HP-05` and `G4T-FR-02` build a temporary
   git repository containing only a copy of `scripts/verify.sh` and
@@ -187,7 +199,7 @@ And "<git dir>/.verify_tests_tree_cache" does not exist
 - [ ] `--static-only` runs sections 1-10 and no suite; `--suites-only` runs the scheduler and no static section; both together exit 2 (V2, V6)
 - [ ] A failing suite fails `--suites-only` and leaves no passing cache file (V2, V6)
 - [ ] Every tracked `tests/test_*.py` file is registered exactly once, including the 16 previously unregistered files and the seven epic suites (V2, V6)
-- [ ] The manifest's `test` and `architecture` commands use the two flags; profiles and `heavy_capabilities` are unchanged (V2, V6)
+- [ ] The manifest's `test` and `architecture` commands use the two flags with `--quiet`; profiles and `heavy_capabilities` are unchanged; the pinned quiet-flags test checks `--quiet` for the kit manifest (V2, V3, V6)
 - [ ] Suites that read `verify.sh` or the manifest pass (V3)
 - [ ] The full suite scheduler passes through the new flag (V4)
 - [ ] `ruff`, `ruff format --check`, `mypy`, `bash -n` and JSON parsing pass for the Allowed files (V5)
@@ -199,4 +211,4 @@ And "<git dir>/.verify_tests_tree_cache" does not exist
 ## References & Rollback
 
 - Reference HLD: [gate4_throughput.md](../epic/gate4_throughput/gate4_throughput.md)
-- Rollback: revert `scripts/verify.sh` and `.agents/quality/python-quality.json`, delete `tests/test_g4t_verify_flags.py`.
+- Rollback: revert `scripts/verify.sh`, `.agents/quality/python-quality.json` and the manifest assertion in `tests/test_polyglot_gate4.py`, delete `tests/test_g4t_verify_flags.py`.
