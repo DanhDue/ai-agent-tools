@@ -1002,6 +1002,8 @@ def mark_gate4_complete_on_receipt(
         return _fail("corrupt_receipt")
     if receipt.get("status") != "PASS":
         return _fail("receipt_status_not_pass")
+    if receipt.get("profile") != "epic":
+        return _fail("receipt_profile_not_epic")
 
     head_sha = _get_git_head(root)
     if not head_sha:
@@ -2208,6 +2210,34 @@ def execute_provider(
     )
 
 
+def _read_receipt(receipt_file: Path) -> dict[str, Any]:
+    """The parsed receipt, or an empty dict when it is missing or unreadable."""
+    try:
+        data = json.loads(receipt_file.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _unlink_receipt(repo_root: Path, requested_profile: str) -> None:
+    """Drop the receipt a non-passing run invalidates; a pr run drops only a pr receipt."""
+    receipt_file = repo_root / "build" / "quality" / "gate4_receipt.json"
+    if requested_profile == "pr" and _read_receipt(receipt_file).get("profile") != "pr":
+        return
+    with contextlib.suppress(OSError):
+        receipt_file.unlink(missing_ok=True)
+
+
+def _pr_run_keeps_receipt(receipt_file: Path, repository_sha: str) -> bool:
+    """True when a passing pr run must leave a PASS epic or release receipt of the same SHA untouched."""
+    kept = _read_receipt(receipt_file)
+    return (
+        kept.get("status") == "PASS"
+        and kept.get("profile") in ("epic", "release")
+        and kept.get("repository_sha") == repository_sha
+    )
+
+
 def verify_polyglot_execution(
     registry_data: dict[str, Any],
     requested_profile: str,
@@ -2229,11 +2259,12 @@ def verify_polyglot_execution(
         val_fn = _get_validator()
         val = val_fn(registry_data, requested_profile)
         if val["status"] == "BLOCKED":
-            if repo_root is not None and requested_profile in ("epic", "release"):
-                with contextlib.suppress(OSError):
-                    (repo_root / "build" / "quality" / "gate4_receipt.json").unlink(
-                        missing_ok=True
-                    )
+            if repo_root is not None and requested_profile in (
+                "epic",
+                "release",
+                "pr",
+            ):
+                _unlink_receipt(repo_root, requested_profile)
             return {
                 "status": "BLOCKED",
                 "findings": val["findings"],
@@ -2332,9 +2363,13 @@ def verify_polyglot_execution(
             repo_root=fanout_root,
         )
 
-    if repo_root is not None and requested_profile in ("epic", "release"):
+    if repo_root is not None and requested_profile in ("epic", "release", "pr"):
         receipt_file = repo_root / "build" / "quality" / "gate4_receipt.json"
         if out_res.get("status") == "PASS":
+            if requested_profile == "pr" and _pr_run_keeps_receipt(
+                receipt_file, repository_sha
+            ):
+                return out_res
             code_tree_sha = ""
             if repository_sha and repository_sha != "0" * 40:
                 with contextlib.suppress(RuntimeError, OSError):
@@ -2359,8 +2394,7 @@ def verify_polyglot_execution(
             with contextlib.suppress(OSError):
                 _atomic_write_json(receipt_file, receipt_payload)
         else:
-            with contextlib.suppress(OSError):
-                receipt_file.unlink(missing_ok=True)
+            _unlink_receipt(repo_root, requested_profile)
     return out_res
 
 

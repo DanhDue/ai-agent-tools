@@ -1,13 +1,13 @@
 ---
 id: "task_07_pre_review_gate_order"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "gate4_throughput"
 dueDate: null
 created: "2026-12-01T17:30:00+07:00"
-modified: "2026-12-01T17:30:00+07:00"
-completedAt: null
+modified: "2026-12-01T12:33:45Z"
+completedAt: "2026-12-01T12:33:45Z"
 labels: ["architecture", "lifecycle", "contract"]
 order: "a07"
 review_tier: "full"
@@ -274,15 +274,15 @@ Then run() returns 1, the final stage is not "awaiting_finish", and sync_gate_le
 
 ## Definition of Done
 
-- [ ] The runner issues one `--profile pr` brief before review and one `--profile epic` brief after convergence, and records Gate 4 once (V2, V6)
-- [ ] A failing `epic` run after convergence leaves the stage unfinished and unrecorded (V2, V6)
-- [ ] `mark_gate4_complete_on_receipt` refuses a `pr` receipt without modifying it (V2, V6)
-- [ ] A passing `pr` run writes a `pr` receipt and never replaces or removes an `epic` receipt (V2, V3, V6)
-- [ ] At round 1 entry code review refuses a SHA without a passing `pr` or `epic` receipt, later rounds are not checked, and `--no-receipt-check` bypasses (V2, V6)
-- [ ] The three skills and `CRITICAL_RULES.md` state the new order within their size caps (V2, V4, V6)
-- [ ] All eight assigned scenarios pass with JUnit XML at `build/test-results/g4t_task_07.xml` (V6)
-- [ ] Runner, review, governance-text and Task 02 suites pass (V3)
-- [ ] `ruff`, `ruff format --check`, `mypy` and `check_document.py` pass for the Allowed files (V5)
+- [x] The runner issues one `--profile pr` brief before review and one `--profile epic` brief after convergence, and records Gate 4 once (V2, V6) — exit 0, 16 passed
+- [x] A failing `epic` run after convergence leaves the stage unfinished and unrecorded (V2, V6) — exit 0, 16 passed
+- [x] `mark_gate4_complete_on_receipt` refuses a `pr` receipt without modifying it (V2, V6) — exit 0, 16 passed
+- [x] A passing `pr` run writes a `pr` receipt and never replaces or removes an `epic` receipt (V2, V3, V6) — exit 0, 16 passed; V3 exit 0
+- [x] At round 1 entry code review refuses a SHA without a passing `pr` or `epic` receipt, later rounds are not checked, and `--no-receipt-check` bypasses (V2, V6) — exit 0, 16 passed
+- [x] The three skills and `CRITICAL_RULES.md` state the new order within their size caps (V2, V4, V6) — exit 0, 16 passed; verify.sh --static-only exit 0
+- [x] All eight assigned scenarios pass with JUnit XML at `build/test-results/g4t_task_07.xml` (V6) — exit 0, 16 passed
+- [x] Runner, review, governance-text and Task 02 suites pass (V3) — exit 0, 74 unittest OK, 215 passed
+- [x] `ruff`, `ruff format --check`, `mypy` and `check_document.py` pass for the Allowed files (V5) — exit 0
 
 ## Dependencies & Blockers
 

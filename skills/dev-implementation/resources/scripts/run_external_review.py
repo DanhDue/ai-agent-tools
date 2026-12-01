@@ -1843,6 +1843,24 @@ def _completed_rounds_count(root: Path, epic_dir: str | None, kind: str) -> int:
     )
 
 
+def _has_passing_receipt(root: Path) -> bool:
+    """True when build/quality/gate4_receipt.json is a PASS pr or epic receipt bound to HEAD."""
+    try:
+        receipt = json.loads(
+            (root / "build" / "quality" / "gate4_receipt.json").read_text(
+                encoding="utf-8"
+            )
+        )
+    except (OSError, json.JSONDecodeError):
+        return False
+    return (
+        isinstance(receipt, dict)
+        and receipt.get("status") == "PASS"
+        and receipt.get("profile") in ("pr", "epic")
+        and receipt.get("repository_sha") == head_of(root)
+    )
+
+
 def run_principal(root: Path, args: argparse.Namespace, sha: str) -> int:
     if getattr(args, "doc", None):
         return run_principal_doc(root, args, sha)
@@ -2045,6 +2063,20 @@ def run(args: argparse.Namespace) -> int:
         return 2
     if blocking_changes(root, getattr(args, "epic_dir", None)):
         print("commit or stash your changes before a review", file=sys.stderr)
+        return 2
+    if (
+        kind == "code"
+        and getattr(args, "epic_dir", None)
+        and not getattr(args, "no_receipt_check", False)
+        and (root / ".agents" / "quality" / "check_quality.json").is_file()
+        and _completed_rounds_count(root, args.epic_dir, kind) == 0
+        and not _has_passing_receipt(root)
+    ):
+        print(
+            "no passing quality receipt for HEAD (run the pr or epic profile first, "
+            "or pass --no-receipt-check)",
+            file=sys.stderr,
+        )
         return 2
     max_rounds = resolve_effective_max_rounds(
         root, kind, getattr(args, "max_rounds", None)
@@ -3325,6 +3357,11 @@ def main(argv: list[str] | None = None) -> int:
         "--force",
         action="store_true",
         help="override the max-rounds Circuit Breaker limit when explicitly requested",
+    )
+    runner.add_argument(
+        "--no-receipt-check",
+        action="store_true",
+        help="review a code round 1 SHA that has no passing pr or epic quality receipt",
     )
     runner.add_argument(
         "--auto-quota",

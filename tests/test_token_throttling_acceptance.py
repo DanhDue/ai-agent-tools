@@ -678,6 +678,7 @@ def test_tto_hp_08_end_to_end_pipeline() -> None:
                 base_sha,
                 "--cli",
                 "codex",
+                "--no-receipt-check",
             ],
             cwd=epic_wt,
             env=env,

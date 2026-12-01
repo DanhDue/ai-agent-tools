@@ -243,7 +243,7 @@ Once every task is `done`, a fix is never made by reopening a task. Make it as i
 
 ### Phase 4 — End of Epic Verification (Fresh `gate4-verifier` Subagent)
 
-Once every task is `done` and slots are cleaned up, the Orchestrator dispatches a **fresh Role 2.3 `gate4-verifier`** (never the round's implementer, reviewer or fixer) to run steps 0–5. It edits no code; on failure it returns `FAIL`, and the Orchestrator dispatches a fixer, then a new verifier. `PASS` counts only when `candidate_sha == git rev-parse HEAD`, the tree is clean, and the `@quality_check` report is bound to that SHA ([orchestration-roles.md](../dev-lifecycle/references/orchestration-roles.md#4-independent-verification)):
+Once every task is `done` and slots are cleaned up, the Orchestrator dispatches a **fresh Role 2.3 `gate4-verifier`** (never the round's implementer, reviewer or fixer) to run steps 0–5 twice: as the **Pre-Review Gate** with `--profile pr` before `/cross-model-review`, and as **Gate 4** with `--profile epic` once after convergence. It edits no code; on failure it returns `FAIL`, and the Orchestrator dispatches a fixer, then a new verifier. `PASS` counts only when `candidate_sha == git rev-parse HEAD`, the tree is clean, and the `@quality_check` report is bound to that SHA ([orchestration-roles.md](../dev-lifecycle/references/orchestration-roles.md#4-independent-verification)):
 
 0. **Manual Smoke Checklist**:
    ```bash
@@ -275,10 +275,10 @@ Resolve candidate SHA (`git rev-parse HEAD`) on a clean tree:
    Must exit 0: every scenario in `bdd_scenarios.md` (legacy `bdd_scenarios.en.md`) is covered by at least one passing integration test. `--roots` and `--ids` accept space- or comma-separated values.
 5. **Quality check.** Run `@quality_check` on the same SHA:
    - Inputs:
-     - `profile`: `"epic"`
+     - `profile`: `"epic"` for Gate 4 (`"pr"` for the Pre-Review Gate)
      - `base_ref`: `<base_ref>`
      - `repository_sha`: Candidate commit SHA from `git rev-parse HEAD`
-   - Only an aggregated verdict of **PASS** bound to that exact SHA qualifies for Gate 4 `🟢 LGTM`. Once steps 1–5 all pass on the clean candidate SHA, certify `build/quality/gate4_receipt.json` (`gate4_complete=true`) with:
+   - Only an aggregated verdict of **PASS** bound to that exact SHA qualifies for Gate 4 `🟢 LGTM`. The Pre-Review Gate writes a `pr` receipt, which review requires at round 1 (`--no-receipt-check` bypasses) and which can never be certified. Once steps 1–5 all pass with `--profile epic` on the clean candidate SHA, certify `build/quality/gate4_receipt.json` (`gate4_complete=true`) with:
      ```bash
      python3 skills/quality_check/resources/scripts/verify_polyglot_registry.py --mark-gate4-complete --base-ref <base_ref>
      ```
@@ -290,16 +290,16 @@ Resolve candidate SHA (`git rev-parse HEAD`) on a clean tree:
 ### Automated Transition to Cross-Model Review (Zero Intermediate Confirmation)
 
 <HARD-GATE>
-Do NOT stop to ask for an intermediate Review Choice prompt after Gate 4 passes.
-When all tasks are complete and Phase 4 / Gate 4 local machine acceptance passes (🟢 LGTM), the workflow MUST AUTOMATICALLY transition into `/cross-model-review` (`run_external_review.py run --epic-dir <epic_dir> --base <base_ref> --auto-quota`).
+Do NOT stop to ask for an intermediate Review Choice prompt after the Pre-Review Gate passes.
+When all tasks are complete and the Pre-Review Gate (`--profile pr`) passes, the workflow MUST AUTOMATICALLY transition into `/cross-model-review` (`run_external_review.py run --epic-dir <epic_dir> --base <base_ref> --auto-quota`).
 Do NOT ask the developer whether to review or finish at this intermediate point.
 The decision to Finish belongs strictly in Stage 4 (Phase 4.1 / Gate 5), after Cross-Model Review completes.
 </HARD-GATE>
 
-The loop invariant is **Gate 4 PASS → Review Choice (Automated Cross-model review) → Gate 4 in full (or `< 2s` Code-Tree Equivalence Fast-Path on metadata-only convergence) → Finish → Gate 5**.
+The loop invariant is **Pre-Review Gate PASS → Automated Cross-model review → Gate 4 in full (or `< 2s` Code-Tree Equivalence Fast-Path on metadata-only convergence) → Finish → Gate 5**.
 
-On Gate 4 local PASS:
-1. Record Gate 4 in `.devtool/GATE_LEDGER.md` via `python3 scripts/resume_context.py --gate 4 --epic <epic_slug> --approved "Gate 4 Local PASS (<candidate_sha>)"`, and update state via `python3 scripts/resume_context.py --state --epic <epic_slug> --status "Stage 3: Cross-Model Review"`.
+On Pre-Review Gate PASS:
+1. Update state via `python3 scripts/resume_context.py --state --epic <epic_slug> --status "Stage 3: Cross-Model Review"`; do not record Gate 4 yet.
 2. Automatically invoke `d3nexus:cross-model-review` in epic worktree with clean tree (`--auto-quota` priority `Claude -> Codex -> Kiro -> Argon`, 3-Round Convergence Funnel, max 3 rounds):
 ```bash
 python3 "$SKILL_DIR"/resources/scripts/run_external_review.py run \
@@ -308,9 +308,9 @@ python3 "$SKILL_DIR"/resources/scripts/run_external_review.py run \
 3. Commit `review_results.md` (`[EPIC_NAME] Record cross-model review round N`), run `python3 "$SKILL_DIR"/resources/scripts/run_external_review.py triage --epic-dir <epic_dir>`, and inspect `## Auto-Triage Gate`:
    - **`AUTO_PASS_CLEAN` / `AUTO_PASS_FINAL_MINOR_SWEEP` / `AUTO_FIX_ELIGIBLE`**: In AUTO MODE (Gate 2 `Triển khai (tự động)` or `lifecycle_runner.py`), **never pause for developer confirmation between rounds**; the Orchestrator routes by risk: low risk -> Role 2.3 `review-fixer` `fast-track`; high risk (any `Critical`, escalation marker, or the same Gate 4 check failing twice) -> Role 2.1 `fix-planner` (`--mode read-only`), whose `fix_plan_round<N>.md` is `PLANNED` (`review-fixer` runs `apply-plan`) or `ESCALATE` (`--pending-decision`, stop for Role 1.0). The fixer runs **Tier 1 scoped tests only** (use the 6-stack platform-mapped command table in [references/worker-execution-rules.md](references/worker-execution-rules.md)), commits `[<EPIC_NAME>] Fix <what>`, records `fixed in <sha>` in `review_results.md`, and returns the `review-fixer` summary; the Orchestrator checks `git diff --name-only <pre_sha>..HEAD` for out-of-scope paths. On convergence:
      - **Code-Tree Equivalence Fast-Path (`< 2s`)**: When Cross-Model Review converges with **only** `REBIND_ALLOWED_METADATA_PATTERNS` (`review_results.md`, ledgers, `docs/`) commits since `verified_code_sha` on a certified `gate4_complete=true` receipt and clean `git status --porcelain -uall`, verify `run_external_review.py check --epic-dir <epic_dir>` and `audit_epic.py --epic-dir <epic_dir> --base <base_ref>`, then run `python3 skills/quality_check/resources/scripts/verify_polyglot_registry.py --rebind-if-code-unchanged --profile epic --base-ref <base_ref>` to re-bind `gate4_receipt.json` to `HEAD`.
-     - **Full Gate 4**: Whenever any code, test, or epic BDD/task contract file changed (or `--rebind-if-code-unchanged` returns `REBIND_INELIGIBLE`), a fresh `gate4-verifier` runs **Gate 4 in full** and stamps `--mark-gate4-complete`. Details: [orchestration-roles.md](../dev-lifecycle/references/orchestration-roles.md#4-independent-verification).
+     - **Full Gate 4**: Whenever no complete `epic` receipt exists, any code, test, or epic BDD/task contract file changed, or `--rebind-if-code-unchanged` returns `REBIND_INELIGIBLE`, a fresh `gate4-verifier` runs **Gate 4 in full** (`--profile epic`) and stamps `--mark-gate4-complete`. Details: [orchestration-roles.md](../dev-lifecycle/references/orchestration-roles.md#4-independent-verification).
    - **`CIRCUIT_BREAKER_HALT`**: Halts cleanly via `--pending-decision` on `CRITICAL_CONFLICT`, `SHARED_CONTRACT_CONFLICT`, `FIX_LOOP`, or Critical findings surviving Round 3.
-4. Once `/cross-model-review` completes (converged with 0 Critical findings) and Gate 4 passes on the latest candidate SHA:
+4. Once `/cross-model-review` completes (converged with 0 Critical findings) and Gate 4 passes on the latest candidate SHA, record it via `python3 scripts/resume_context.py --gate 4 --epic <epic_slug> --approved "Gate 4 PASS (<candidate_sha>)"`:
    - Present the synthesized `## Top 3 Highest-Risk Findings (Executive Report)`.
    - Advance directly to **Phase 4.1 (Stage 4: Developer Kanban Review & Finish Decision — Gate 5)**.
 

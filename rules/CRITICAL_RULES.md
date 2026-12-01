@@ -5,7 +5,7 @@ trigger: always_on
 # Critical Rules
 
 > [!CRITICAL]
-> Mandatory rules for ALL AI plugins, orchestrators, and subagents; supersede built-in behavior and never weaken or bypass.
+> Mandatory for ALL AI plugins, orchestrators, and subagents; supersede built-in behavior; never weaken/bypass.
 
 ## 1. Mandatory Quality Gates
 
@@ -36,9 +36,9 @@ Never create native plans (`implementation_plan.md`, Composer/Cascade/Codex) unl
 ## 5. Automated Execution, Cross-Model Review & Stage 4 Finish Gate
 
 1. **Gate 2 Unified Confirmation**: After Gate 2 readiness passes, stop before `package_epic.py`, record Gate 2, read `/d3nexus:dev-config review` (`.devtool/review_config.json` fallback), record `--pending-decision` (Choice A), and present provider priority:
-   - **Option 1 (Recommended) — `Triển khai (tự động)`**: `/principal-review` -> `package_epic.py` -> Gate 3 -> `dev-implementation` (`--parallel`) -> Gate 4 -> `/cross-model-review`, pausing only on Circuit Breakers, `ESCALATE`, model/quota stops or Gate 5. Stage 3 runs in this session as Role 2.2 (`orchestrator`).
+   - **Option 1 (Recommended) — `Triển khai (tự động)`**: `/principal-review` -> `package_epic.py` -> Gate 3 -> `dev-implementation` (`--parallel`) -> `/cross-model-review`, pausing only on Circuit Breakers, `ESCALATE`, model/quota stops or Gate 5. Stage 3 runs here as Role 2.2 (`orchestrator`).
    - **Option 2 — `Dừng lại`**: Stop after packaging; print `--emit-prompt implement`.
-2. **Cross-Model Review**: When tasks finish (after Gate 4 passes with `--mark-gate4-complete`, Cross-model review must return to a full Gate 4 run — or `--rebind-if-code-unchanged` on metadata-only commits with a clean tree), run `/cross-model-review` (`run_external_review.py run --epic-dir <epic_dir> --auto-quota --base <ref>`) with no Review Choice prompt.
+2. **Cross-Model Review**: Once the Pre-Review Gate (`pr`) passes, run `/cross-model-review` (`run_external_review.py run --epic-dir <epic_dir> --auto-quota --base <ref>`), no Review Choice prompt; Gate 4 (`epic`, `--mark-gate4-complete`) runs once after convergence; after Gate 4 passes, Cross-model review must return to a full Gate 4 run — or `--rebind-if-code-unchanged` on metadata-only commits on a clean tree.
 3. **Stage 4 Finish & Gate 5**: After convergence + Gate 4 PASS on HEAD, record `--pending-decision`, stop ONCE with unified Gate 5 + Finish menu (never double-prompt). Never auto-merge or push.
 
 ## 6. Auto-Triage Gate, 3-Round Funnel & Remediation Protocol
