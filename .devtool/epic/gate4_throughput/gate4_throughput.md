@@ -315,3 +315,9 @@ across the `HP`, `EC`, `ST`, `AR` and `FR` dimensions, each proven by one integr
   dispatched workers inherit `CARGO_BUILD_JOBS=6`, which made
   `tests/test_rwc_rust_cache_env.py::test_warm_runner_uses_cache_env_without_job_limits` fail inside
   the live `verify.sh` run. The test now clears the ambient job-limit variables it asserts on.
+- **[SE-18] Tests that pin a retired behaviour move with the change**: (Role 1.0, 2026-12-01) Task 02
+  also updates case 3 of `test_auto_triage_gate_classifications`, which asserted the path-only
+  `FIX_LOOP` rule. For the rest of this epic Role 1.0 authorized adding such a test file to a
+  task's Allowed files through `package_epic.py --revise` without a further pause, when an existing
+  test pins exactly the behaviour the approved design changes; each case is listed at Gate 5. Any
+  other scope change still stops for Role 1.0.

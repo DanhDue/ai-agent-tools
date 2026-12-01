@@ -34,11 +34,11 @@ Allowed files:
 - `skills/principal-review/references/document-triage.md`
 - `skills/cross-model-review/references/review-triage.md`
 - `skills/dev-lifecycle/references/autonomous-mode.md`
+- `skills/dev-implementation/resources/scripts/test_run_external_review.py`
 
 Read-only context:
 - `.devtool/epic/gate4_throughput/gate4_throughput.md`
 - `.devtool/epic/gate4_throughput/bdd_scenarios.md`
-- `skills/dev-implementation/resources/scripts/test_run_external_review.py`
 - `tests/test_lifecycle_runner.py`
 - `tests/test_fpg_runner_personas.py`
 
@@ -62,6 +62,9 @@ Read-only context:
   - `skills/principal-review/references/document-triage.md` (91 lines): `FIX_LOOP` trigger (`L50`).
   - `skills/cross-model-review/references/review-triage.md` (50 lines): `FIX_LOOP` bullet (`L30`).
   - `skills/dev-lifecycle/references/autonomous-mode.md` (84 lines): `FIX_LOOP` table row (`L68`).
+  - `skills/dev-implementation/resources/scripts/test_run_external_review.py` (1977 lines):
+    `test_auto_triage_gate_classifications` (`L1503-L1665`), case 3 (`L1538-L1558`), which pins
+    the retired path-only rule (`[SE-18]`).
   - `tests/test_g4t_fix_loop_granularity.py` (new): Tier C1 tests for the five covered scenarios.
 - **Downstream Callers**: `skills/dev-implementation/resources/scripts/test_run_external_review.py`,
   `tests/test_lifecycle_runner.py`, `tests/test_fpg_runner_personas.py`,
@@ -110,7 +113,7 @@ Then the joined output contains "AUTO_FIX_ELIGIBLE" and does not contain "FIX_LO
 | V1 | RED | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_g4t_fix_loop_granularity.py::test_g4t_hp_01_untagged_finding_in_fixed_file_stays_auto_fixable` | exit 1; contains "FAILED" | — |
 | V2 | GREEN | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_g4t_fix_loop_granularity.py` | exit 0; contains "passed" | — |
 | V3 | REGRESSION | `python3 -m unittest skills/dev-implementation/resources/scripts/test_run_external_review.py && python3 -m pytest -q --tb=short --maxfail=3 tests/test_lifecycle_runner.py tests/test_fpg_runner_personas.py tests/test_tto_external_review.py tests/test_trc_runner_and_acceptance.py` | exit 0 | — |
-| V4 | TIER-B | `ruff check skills/web-quality-check tests skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py skills/dev-implementation/resources/scripts/run_external_review.py && ruff format --check skills/dev-implementation/resources/scripts/run_external_review.py tests/test_g4t_fix_loop_granularity.py && mypy skills/web-quality-check/resources/scripts/validate_web_quality.py skills/web-quality-check/resources/scripts/run_playwright_harness.py skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/web-quality-check/resources/scripts/check_vanilla_js.py skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py skills/dev-implementation/resources/scripts/run_external_review.py tests/test_g4t_fix_loop_granularity.py --ignore-missing-imports --follow-imports=silent && python3 "$D3NEXUS_KIT/skills/doc_quality_check/resources/scripts/check_document.py" skills/dev-lifecycle/references/governance-checklists.md skills/principal-review/references/document-triage.md skills/cross-model-review/references/review-triage.md skills/dev-lifecycle/references/autonomous-mode.md` | exit 0 | — |
+| V4 | TIER-B | `ruff check skills/web-quality-check tests skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py skills/dev-implementation/resources/scripts/run_external_review.py skills/dev-implementation/resources/scripts/test_run_external_review.py && ruff format --check skills/dev-implementation/resources/scripts/run_external_review.py skills/dev-implementation/resources/scripts/test_run_external_review.py tests/test_g4t_fix_loop_granularity.py && mypy skills/web-quality-check/resources/scripts/validate_web_quality.py skills/web-quality-check/resources/scripts/run_playwright_harness.py skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/web-quality-check/resources/scripts/check_vanilla_js.py skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py skills/dev-implementation/resources/scripts/run_external_review.py skills/dev-implementation/resources/scripts/test_run_external_review.py tests/test_g4t_fix_loop_granularity.py --ignore-missing-imports --follow-imports=silent && python3 "$D3NEXUS_KIT/skills/doc_quality_check/resources/scripts/check_document.py" skills/dev-lifecycle/references/governance-checklists.md skills/principal-review/references/document-triage.md skills/cross-model-review/references/review-triage.md skills/dev-lifecycle/references/autonomous-mode.md` | exit 0 | — |
 | V5 | TIER-C | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_g4t_fix_loop_granularity.py --junitxml=build/test-results/g4t_task_02.xml` | exit 0; results build/test-results/g4t_task_02.xml | — |
 
 ## Stop and Report If
@@ -148,6 +151,15 @@ Then the joined output contains "AUTO_FIX_ELIGIBLE" and does not contain "FIX_LO
   wording to `document-triage.md` `L50`, to `review-triage.md` `L30` and to the `FIX_LOOP` row of
   the table in `autonomous-mode.md` `L68`. `L30` of `governance-checklists.md` already states the
   tagged criterion and stays.
+- **Source (`test_run_external_review.py` `L1538-L1558`)**: case 3 of
+  `test_auto_triage_gate_classifications` records round 1 with
+  `| 1 | Important | src/a.py:10 | missing check | fixed in 2222222 |` and round 2 with
+  `| 1 | Important | src/a.py:14 | still broken |  |`, then asserts `CIRCUIT_BREAKER_HALT` is in
+  the triage output. The round 2 row has no repeat tag, so it pins the retired path-only rule.
+- **New contract — pinned test**: change only that round 2 row to
+  `| 1 | Important | src/a.py:14 | [INCOMPLETE_FIX] still broken |  |` and reword the comment at
+  `L1538` to say the finding is a tagged repeat. The assertion at `L1558` and every other case of
+  the test stay as they are.
 - **New contract — tests**: each test docstring starts with its bracketed scenario ID; tests call
   `auto_triage_section(number, rounds, latest)` directly, building `rounds` as
   `list[tuple[int, list[str]]]` of Markdown table lines accepted by `finding_rows`, and assert on
@@ -160,7 +172,7 @@ Then the joined output contains "AUTO_FIX_ELIGIBLE" and does not contain "FIX_LO
 - [ ] A tagged repeat on a previously fixed path halts with `FIX_LOOP` and prints the `Fix-loop findings` line (V2, V5)
 - [ ] Shared-contract and max-round breakers keep their precedence (V2, V5)
 - [ ] All five assigned scenarios pass with JUnit XML at `build/test-results/g4t_task_02.xml` (V5)
-- [ ] Existing review, runner and persona suites pass (V3)
+- [ ] Existing review, runner and persona suites pass, with the pinned classification case now using a tagged repeat (V3)
 - [ ] `ruff`, `ruff format --check`, `mypy` and `check_document.py` pass for the Allowed files (V4)
 
 ## Dependencies & Blockers
@@ -170,4 +182,4 @@ Then the joined output contains "AUTO_FIX_ELIGIBLE" and does not contain "FIX_LO
 ## References & Rollback
 
 - Reference HLD: [gate4_throughput.md](gate4_throughput.md)
-- Rollback: revert `skills/dev-implementation/resources/scripts/run_external_review.py` and the four reference documents, delete `tests/test_g4t_fix_loop_granularity.py`.
+- Rollback: revert `skills/dev-implementation/resources/scripts/run_external_review.py`, the pinned row in `test_run_external_review.py` and the four reference documents, delete `tests/test_g4t_fix_loop_granularity.py`.
