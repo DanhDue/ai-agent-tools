@@ -14,7 +14,7 @@
 ## Status
 
 - **Packaged**: 2026-12-01
-- **Design commit**: `cde2458c` — `HEAD` before the packaging commit, or `uncommitted` when `auto_commit` is false
+- **Design commit**: `9b9063bd`
 - **Base branch**: `main`
 - **PIC / Assigned Profile**: `huynhminhtien0510` (e.g. `danhdue`, `buivantrong8901`, `huynhminhtien0510`)
 - **Gates passed**: 1 (spec), 2 (HLD and task breakdown)
@@ -69,12 +69,13 @@ None
 ## Revisions
 
 - **2026-12-01 (`cde2458c`)**: Initial Stage 2 packaging
+- **2026-12-01 (`cde2458c` -> `9b9063bd`)**: Role 1.0 re-scope of 2026-12-02 (SE-12): runner-first AUTO MODE moved to a follow-up epic after the existing runner failed to drive Stage 3; epic reduced to Tasks 01-05 and 27 scenarios. Task 02 contract corrected (format check omits scripts/test_resume_context.py; default path keeps the window title sync). Stage 3 resumes in a fresh interactive session: Task 01 must be redone from scratch (its slot was reset by the runner); slot 2 holds an uncommitted Task 02 implementation written against the earlier contract, so re-dispatch its implementer there with sync --no-reset or reset the slot. The reduced scope was not sent through another Principal Review round (3 of 3 used).
 
 ## Rules for the Receiving Agent
 
 - Do not re-run `dev-brainstorming` or `dev-designer`. Raise a wrong or missing document at Gate 3.
 - Gate 3 computes wave-parallel execution automatically via `compute_execution_order.py lifecycle_token_economy --parallel`, estimates wave heartbeat via `estimate_heartbeat.py`, dispatches independent wave tasks across isolated slots (`manage_worker_pool.py init|sync|triage-fix|finalize-slot|merge|cleanup` / `workspace:"share"` subagents — pass `--task <task_id> [--wave <k>] --status working|review` on `sync` or use `sync_task_status.py task <task_id> in-progress|review` in single-worktree mode before dispatch/review, enforce the 2-pass task review cap and 1 fix pass, then finalize via `finalize-slot` or `done` + commit in slot before `merge`), and pauses via `resume_context.py --pending-decision` only on Choice A gates or `CRITICAL_CONFLICT`.
-- Unless the design commit is `uncommitted`: if `git log cde2458c..main -- .devtool/epic/lifecycle_token_economy` lists any commit besides the `Package epic for handoff` commit, the documents changed after packaging. The documents win, and this file may be stale. Comparing against the base branch keeps the epic branch's own task commits out of the check.
+- Unless the design commit is `uncommitted`: if `git log 9b9063bd..main -- .devtool/epic/lifecycle_token_economy` lists any commit besides the `Package epic for handoff` commit, the documents changed after packaging. The documents win, and this file may be stale. Comparing against the base branch keeps the epic branch's own task commits out of the check.
 - This file is updated only by `package_epic.py --revise`, which records each re-anchoring under `## Revisions` and clears any pending revision decision for this epic.
 - Never edit a task's Verification table, Definition of Done, Allowed files or a protected path; stop and report.
 - On a missing CLI, failed authentication or exhausted quota there is no automatic fallback and no retry: write `--checkpoint model_unavailable`, record a blocker with the fallback command, and stop. In low-quota mode finish the wave in flight, write `--checkpoint low_quota_stop`, print `--emit-prompt implement`, and stop.

@@ -22,7 +22,7 @@ Epic: [lifecycle_token_economy](lifecycle_token_economy.md)
 The kit cannot say what an epic costs in tokens. Add `scripts/token_report.py`, exposed as `d3nexus token-report`,
 which reads Claude Code transcripts and writes a per-epic report by role, and add a dispatch ledger
 so the report can name the persona of each headless session and list the dispatches it could not
-measure (`[SE-03]`, `[SE-04]`). Register all eight test files of this epic in the
+measure (`[SE-03]`, `[SE-04]`). Register all five test files of this epic in the
 `scripts/verify.sh` suite registry in this task (`[SE-06]`).
 
 ## Files
@@ -245,10 +245,7 @@ Then the exit code is 2, stderr contains "invalid session id" and no report file
       ("35", "pytest", "tests/test_lte_lean_output.py", 15, False),
       ("35", "pytest", "tests/test_lte_skill_mass.py", 15, False),
       ("35", "pytest", "tests/test_lte_headless_flags.py", 15, False),
-      ("35", "pytest", "tests/test_lte_runner_detach.py", 15, False),
-      ("35", "pytest", "tests/test_lte_incident_resolver.py", 15, False),
       ("35", "pytest", "tests/test_lte_docs_and_rules.py", 15, False),
-      ("35", "pytest", "tests/test_lte_end_to_end_acceptance.py", 15, False),
   ```
 
   No other line of `scripts/verify.sh` changes.
@@ -267,7 +264,7 @@ Then the exit code is 2, stderr contains "invalid session id" and no report file
 - [ ] Duplicate message ids, the per-call time window, quoted and prefix-named epics, explicit sessions and damaged stores behave as specified (V2, V5)
 - [ ] Every dispatch with an epic owner appends one ledger record; the report names personas and lists non-Claude dispatches (V2, V5)
 - [ ] The ledger never writes into the kit under a test harness and never changes a dispatch result (V2, V3, V5)
-- [ ] `d3nexus token-report` resolves to the new script and all eight test files are registered once (V3, V4)
+- [ ] `d3nexus token-report` resolves to the new script and all five test files are registered once (V3, V4)
 - [ ] Dispatch, state envelope and registry suites pass (V3)
 - [ ] `ruff`, `ruff format --check`, `mypy` and the static verify sections pass (V4)
 

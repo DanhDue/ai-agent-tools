@@ -95,7 +95,7 @@ Then the exit code is 2 and stderr contains "not allowed with argument"
 | V1 | RED | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_lte_lean_output.py::TestLteLeanOutput_Integration::test_lte_hp_03_default_output_is_compact` | exit 1; contains "FAILED" | — |
 | V2 | GREEN | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_lte_lean_output.py` | exit 0; contains "passed" | — |
 | V3 | REGRESSION | `python3 -m unittest scripts/test_resume_context.py && python3 -m pytest -q --tb=short --maxfail=3 tests/test_fpg_checkpoint_and_briefs.py tests/test_rsdh_harvester_and_pic.py tests/test_ltsp_harvester_pipeline.py` | exit 0 | — |
-| V4 | TIER-B | `ruff check skills/web-quality-check tests skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py scripts/resume_context.py && ruff format --check scripts/resume_context.py scripts/test_resume_context.py tests/test_fpg_checkpoint_and_briefs.py tests/test_lte_lean_output.py && mypy skills/web-quality-check/resources/scripts/validate_web_quality.py skills/web-quality-check/resources/scripts/run_playwright_harness.py skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/web-quality-check/resources/scripts/check_vanilla_js.py skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py scripts/resume_context.py scripts/test_resume_context.py tests/test_fpg_checkpoint_and_briefs.py tests/test_lte_lean_output.py --ignore-missing-imports --follow-imports=silent && bash scripts/verify.sh --static-only --quiet` | exit 0 | — |
+| V4 | TIER-B | `ruff check skills/web-quality-check tests skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py scripts/resume_context.py scripts/test_resume_context.py && ruff format --check scripts/resume_context.py tests/test_fpg_checkpoint_and_briefs.py tests/test_lte_lean_output.py && mypy skills/web-quality-check/resources/scripts/validate_web_quality.py skills/web-quality-check/resources/scripts/run_playwright_harness.py skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/web-quality-check/resources/scripts/check_vanilla_js.py skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py scripts/resume_context.py scripts/test_resume_context.py tests/test_fpg_checkpoint_and_briefs.py tests/test_lte_lean_output.py --ignore-missing-imports --follow-imports=silent && bash scripts/verify.sh --static-only --quiet` | exit 0 | — |
 | V5 | TIER-C | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_lte_lean_output.py --junitxml=build/test-results/lte_task_02.xml` | exit 0; results build/test-results/lte_task_02.xml | — |
 
 ## Stop and Report If
@@ -134,6 +134,12 @@ Then the exit code is 2 and stderr contains "not allowed with argument"
   `--state` that line is new: `Recorded state for epic '<slug>'`. For the other four it is the
   confirmation line quoted above. When one of these five flags is present the role banner and any
   other informational output go to stderr. Failure output and exit codes are unchanged.
+- **Source (formatting)**: `scripts/test_resume_context.py` fails `ruff format --check` on the base
+  commit, so the TIER-B format check omits that file. Do not reformat it; keep the edit to the
+  lines that need `--full`.
+- **New contract — side effects**: the no-flag (compact) path keeps every side effect the previous
+  default had before rendering, in the same order: the legacy migration below and the
+  `sync_window_title` call. Only what is printed changes.
 - **New contract — migration**: the no-flag (compact) path calls `migrate_legacy_storage` on the
   same `.devtool` directories the full harvest migrates, before it renders, so
   `test_cmm_fr_01_legacy_migration` passes without being edited.

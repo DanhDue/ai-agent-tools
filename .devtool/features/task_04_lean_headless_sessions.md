@@ -164,11 +164,10 @@ And with a stub CLI that exits 2 for every candidate the script exits 1 and "sel
 - **New contract — builder**: `build_dispatch_argv(binding, mode, headless_flags: Sequence[str] | None = None) -> list[str]`.
   For `cli == "claude"` the result is the previous list followed by `list(headless_flags or [])`.
   For every other CLI the argument is ignored.
-- **New contract — configuration**: add `"headless_flags"` and `"incident_policy"` to
-  `_ALLOWED_TOP_KEYS`. `headless_flags` must be an object mapping a CLI name to a list of strings;
+- **New contract — configuration**: add `"headless_flags"` to `_ALLOWED_TOP_KEYS`. `headless_flags` must be an object mapping a CLI name to a list of strings;
   any other shape raises `PersonaConfigError`. In `scripts/personas.default.json` add
   `"headless_flags": {"claude": ["--strict-mcp-config", "--tools", "Bash,Read,Edit,Write,Glob,Grep,Skill"]}`
-  after `checkpoint_policy`. `incident_policy` is whitelisted here and defined by Task 06.
+  after `checkpoint_policy`.
 - **New contract — resolution**: `resolve_headless_flags(cli: str, project_root: Path, real_home: Path | str | None = None) -> list[str]`
   returns `headless_flags[cli]` from the layered configuration with the same precedence as the
   other top-level settings (a higher layer replaces the whole list for that CLI); a missing key or
