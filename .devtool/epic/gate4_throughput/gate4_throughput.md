@@ -326,3 +326,12 @@ across the `HP`, `EC`, `ST`, `AR` and `FR` dimensions, each proven by one integr
   test output from the kit manifest. Both `verify.sh` commands gain `--quiet`, `G4T-HP-12` states
   the new token lists, and the pinned test checks `--quiet` for the kit manifest while keeping the
   pytest flags for the scaffolder template.
+- **[SE-20] Unresolvable closure entries never produce a cache key**: (Role 1.0, 2026-12-01; found
+  by the Task 06 review) the Task 06 contract hashed a closure path that does not resolve at HEAD
+  as the literal `missing`, so a glob, a pathspec or an ignored path would yield a key that never
+  changes and a stale PASS. Correction, applied as one `[GATE4_THROUGHPUT] Fix ...` commit after the
+  last task and before Gate 4: `validate_additive_provider_fields` rejects a `closure` entry that
+  contains `*`, `?`, `[` or starts with `:` (finding code `invalid_capability_cache`);
+  `compute_key` returns `None` when `git rev-parse HEAD:<path>` fails for any closure path, so
+  `lookup` reports `key_unavailable` and `store` refuses; tests cover both, and the speed guide
+  states that closure entries are tracked directories or files.
