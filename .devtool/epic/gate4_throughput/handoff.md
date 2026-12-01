@@ -14,7 +14,7 @@
 ## Status
 
 - **Packaged**: 2026-12-01
-- **Design commit**: `2016fde6`
+- **Design commit**: `9c5380ba`
 - **Base branch**: `main`
 - **PIC / Assigned Profile**: `huynhminhtien0510` (e.g. `danhdue`, `buivantrong8901`, `huynhminhtien0510`)
 - **Gates passed**: 1 (spec), 2 (HLD and task breakdown)
@@ -73,12 +73,13 @@ Fast executor models and receiving agents MUST adhere to these four hard guardra
 - **2026-12-01 (`bd898f99` -> `6b35fce5`)**: Task 02 also updates the pinned case of test_auto_triage_gate_classifications ([SE-18]); Role 1.0 standing authorization for this epic: tests that pin exactly the behaviour the approved design changes may be added to Allowed files via --revise without a pause and are listed at Gate 5
 - **2026-12-01 (`6b35fce5` -> `42498b05`)**: Role 1.0: kit manifest verify.sh commands run with --quiet to keep the TTO-EC-02 quiet-output guarantee; G4T-HP-12, Task 04 and Task 08 updated ([SE-19])
 - **2026-12-01 (`42498b05` -> `2016fde6`)**: Role 1.0: fix unresolvable capability_cache closure entries inside this epic as a Fix commit after the last task ([SE-20])
+- **2026-12-01 (`2016fde6` -> `9c5380ba`)**: Role 1.0: Task 08 also aligns docs/lifecycles.en.md, autonomous-mode.md and the pinned diagram test with the Pre-Review Gate order ([SE-21])
 
 ## Rules for the Receiving Agent
 
 - Do not re-run `dev-brainstorming` or `dev-designer`. Raise a wrong or missing document at Gate 3.
 - Gate 3 computes wave-parallel execution automatically via `compute_execution_order.py gate4_throughput --parallel`, estimates wave heartbeat via `estimate_heartbeat.py`, dispatches independent wave tasks across isolated slots (`manage_worker_pool.py init|sync|triage-fix|finalize-slot|merge|cleanup` / `workspace:"share"` subagents — pass `--task <task_id> [--wave <k>] --status working|review` on `sync` or use `sync_task_status.py task <task_id> in-progress|review` in single-worktree mode before dispatch/review, enforce the 2-pass task review cap and 1 fix pass, then finalize via `finalize-slot` or `done` + commit in slot before `merge`), and pauses via `resume_context.py --pending-decision` only on Choice A gates or `CRITICAL_CONFLICT`.
-- Unless the design commit is `uncommitted`: if `git log 2016fde6..main -- .devtool/epic/gate4_throughput` lists any commit besides the `Package epic for handoff` commit, the documents changed after packaging. The documents win, and this file may be stale. Comparing against the base branch keeps the epic branch's own task commits out of the check.
+- Unless the design commit is `uncommitted`: if `git log 9c5380ba..main -- .devtool/epic/gate4_throughput` lists any commit besides the `Package epic for handoff` commit, the documents changed after packaging. The documents win, and this file may be stale. Comparing against the base branch keeps the epic branch's own task commits out of the check.
 - This file is updated only by `package_epic.py --revise`, which records each re-anchoring under `## Revisions` and clears any pending revision decision for this epic.
 - Never edit a task's Verification table, Definition of Done, Allowed files or a protected path; stop and report.
 - On a missing CLI, failed authentication or exhausted quota there is no automatic fallback and no retry: write `--checkpoint model_unavailable`, record a blocker with the fallback command, and stop. In low-quota mode finish the wave in flight, write `--checkpoint low_quota_stop`, print `--emit-prompt implement`, and stop.

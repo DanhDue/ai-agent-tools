@@ -263,6 +263,7 @@ Given "skills/quality_check/SKILL.md", "skills/setup_quality_check/SKILL.md" and
 When their text is read
 Then "skills/quality_check/SKILL.md" contains "skipped_after_failure", "--no-fail-fast" and "capability_cache"
 And "skills/setup_quality_check/SKILL.md" contains "capability_cache" and "closure", and "RELEASE_NOTES.md" contains "key whitelist"
+And "docs/lifecycles.en.md" contains "Pre-Review Gate" and "EXEC --> PRG" and does not contain "EXEC --> G4", and "skills/dev-lifecycle/references/autonomous-mode.md" contains "Pre-Review Gate"
 ```
 
 ## Dimension 5 Fault Resilience and Fail-Closed Guards

@@ -335,3 +335,8 @@ across the `HP`, `EC`, `ST`, `AR` and `FR` dimensions, each proven by one integr
   `compute_key` returns `None` when `git rev-parse HEAD:<path>` fails for any closure path, so
   `lookup` reports `key_unavailable` and `store` refuses; tests cover both, and the speed guide
   states that closure entries are tracked directories or files.
+- **[SE-21] Human lifecycle diagrams follow the new order**: (Role 1.0, 2026-12-01; found by the
+  Task 07 review) Task 08 also updates the epic diagram in `docs/lifecycles.en.md`, the runner state
+  diagram in `autonomous-mode.md` and the diagram-edge assertions of
+  `scripts/test_verifiable_handoff_text.py`; `G4T-AR-08` gains one clause for it. The Vietnamese
+  mirror `docs/lifecycles.vi.md` is not touched and becomes stale until Role 1.0 asks for it.
