@@ -334,7 +334,10 @@ def _run_non_recursive_static_checks() -> None:
         ["bash", "hooks/session-start"],
         input="{}",
         cwd=REPO_ROOT,
-        env={**os.environ, "CLAUDE_PLUGIN_ROOT": str(REPO_ROOT)},
+        env={
+            **{k: v for k, v in os.environ.items() if k != "D3NEXUS_HEADLESS"},
+            "CLAUDE_PLUGIN_ROOT": str(REPO_ROOT),
+        },
         capture_output=True,
         text=True,
         check=False,

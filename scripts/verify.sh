@@ -195,7 +195,7 @@ done
 sec_6() {
 hook_case() {
   local label="$1" expect="$2" env="$3" payload="$4" out
-  out=$(printf '%s' "$payload" | env $env bash hooks/session-start 2>/dev/null) || {
+  out=$(printf '%s' "$payload" | env -u D3NEXUS_HEADLESS $env bash hooks/session-start 2>/dev/null) || {
     fail "hook exited non-zero: $label"; return; }
   printf '%s' "$out" | python3 -c "
 import json,sys
