@@ -1,0 +1,145 @@
+{
+  "schema": 1,
+  "task": "task_01_restore_green_baseline",
+  "runs": {
+    "red": {
+      "head": "38d74bad15b76abc203e3cfc4f3d2555deb7424e",
+      "tree": "c6392ddd266ae9bc6899b139be56f7d1d499f7d3",
+      "patch_id": null,
+      "started": "2026-12-01T10:46:30Z",
+      "finished": "2026-12-01T10:46:31Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_token_throttling_acceptance.py::test_tto_hp_08_end_to_end_pipeline",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-01T10:46:30Z",
+          "finished": "2026-12-01T10:46:31Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "______________________ test_tto_hp_08_end_to_end_pipeline ______________________",
+            "tests/test_token_throttling_acceptance.py:534: in test_tto_hp_08_end_to_end_pipeline",
+            "    assert ready_proc.returncode == 0, ready_proc.stdout + ready_proc.stderr",
+            "E   AssertionError: Epic: demo_epic (demo_epic), 1 tasks",
+            "E     R1 PASS",
+            "E     R2 PASS",
+            "E     R3 PASS",
+            "E     R4 PASS",
+            "E     R5 PASS",
+            "E     R6 PASS",
+            "E     R7 FAIL Initial Status before packaging must start with a valid token (Draft, Design, Proposed, Planning, Planned, Queued, Todo, Backlog, Ready, Inception, Unstarted, In Progress, Done, or Completed); got '<missing>'",
+            "E     R8 SKIP",
+            "E     Result: 1 FAIL, 0 WARN — FAIL",
+            "E     ",
+            "E   assert 1 == 0",
+            "E    +  where 1 = CompletedProcess(args=['/opt/homebrew/opt/python@3.15/bin/python3.15', '/Users/danhdueexoictif/AllProjects/ai-agent-to...on, Unstarted, In Progress, Done, or Completed); got '<missing>'\\nR8 SKIP\\nResult: 1 FAIL, 0 WARN — FAIL\\n\", stderr='').returncode",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_token_throttling_acceptance.py::test_tto_hp_08_end_to_end_pipeline",
+            "1 failed in 0.83s"
+          ],
+          "output_sha256": "8d2b1764317028b5dae36e300af77ccfa112462ce6b52f9864c9538ee62fff1b"
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "38d74bad15b76abc203e3cfc4f3d2555deb7424e",
+      "tree": "7ddfcd84057e2a7afe06c0e71967621083d699ad",
+      "patch_id": "4fc9f2a372618a0c8c2aa1329ab941f81abcd421",
+      "started": "2026-12-01T10:52:58Z",
+      "finished": "2026-12-01T10:54:22Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_token_throttling_acceptance.py",
+          "expect": "exit 0; contains \"8 passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-01T10:52:58Z",
+          "finished": "2026-12-01T10:54:03Z",
+          "output_tail": [
+            "........                                                                 [100%]",
+            "8 passed in 28.68s"
+          ],
+          "output_sha256": "bb29678aa052c8fc2ed4648d89549488d82c4900f6540bb8fbde81d7312c1fea"
+        },
+        {
+          "id": "V3",
+          "phase": "GREEN",
+          "command": "env CARGO_BUILD_JOBS=6 RUST_TEST_THREADS=4 NEXTEST_TEST_THREADS=4 python3 -m pytest -q --tb=short --maxfail=3 tests/test_rwc_rust_cache_env.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-01T10:54:03Z",
+          "finished": "2026-12-01T10:54:03Z",
+          "output_tail": [
+            "................                                                         [100%]",
+            "16 passed in 0.06s"
+          ],
+          "output_sha256": "a69d2990726df276b5a4cfaeacac7f9093820d18ffed4eb92ce996c1b18f0c44"
+        },
+        {
+          "id": "V4",
+          "phase": "REGRESSION",
+          "command": "python3 -m unittest skills/dev-implementation/resources/scripts/test_check_epic_readiness.py && env VERIFY_SH_ACTIVE=1 python3 -m pytest -q --tb=short --maxfail=3 tests/test_ohk_docs_and_acceptance.py",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-01T10:54:03Z",
+          "finished": "2026-12-01T10:54:21Z",
+          "output_tail": [
+            ".................",
+            "----------------------------------------------------------------------",
+            "Ran 17 tests in 17.223s",
+            "OK",
+            "......                                                                   [100%]",
+            "6 passed in 0.31s"
+          ],
+          "output_sha256": "4203c2ba12374eb444ed8ada899bd9fbd1ac6b18dd622af75f06526b251e8b81"
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-B",
+          "command": "ruff check skills/web-quality-check tests skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py && ruff format --check tests/test_token_throttling_acceptance.py tests/test_rwc_rust_cache_env.py && mypy skills/web-quality-check/resources/scripts/validate_web_quality.py skills/web-quality-check/resources/scripts/run_playwright_harness.py skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/web-quality-check/resources/scripts/check_vanilla_js.py skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py tests/test_token_throttling_acceptance.py tests/test_rwc_rust_cache_env.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-01T10:54:21Z",
+          "finished": "2026-12-01T10:54:21Z",
+          "output_tail": [
+            "All checks passed!",
+            "2 files already formatted",
+            "Success: no issues found in 9 source files"
+          ],
+          "output_sha256": "88f62f30e45198e4961729af35529871cdfbb6cb180a6993f105420861f55ed6"
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "tests/test_rwc_rust_cache_env.py",
+            "tests/test_token_throttling_acceptance.py"
+          ],
+          "violations": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

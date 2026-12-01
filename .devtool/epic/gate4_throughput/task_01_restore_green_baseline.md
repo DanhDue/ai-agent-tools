@@ -1,13 +1,13 @@
 ---
 id: "task_01_restore_green_baseline"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "gate4_throughput"
 dueDate: null
 created: "2026-12-01T17:30:00+07:00"
-modified: "2026-12-01T17:30:00+07:00"
-completedAt: null
+modified: "2026-12-01T10:54:29Z"
+completedAt: "2026-12-01T10:54:29Z"
 labels: ["tooling", "baseline"]
 order: "a01"
 ---
@@ -112,11 +112,11 @@ Read-only context:
 
 ## Definition of Done
 
-- [ ] The fixture HLD carries a valid initial Status line and `test_tto_hp_08_end_to_end_pipeline` passes (V2)
-- [ ] All eight tests of the file pass outside `VERIFY_SH_ACTIVE`, including the live `verify.sh --quiet` run (V2)
-- [ ] The Rust cache environment suite passes with ambient job-limit variables set (V3)
-- [ ] The readiness checker's own suite and the downstream documentation acceptance suite pass (V4)
-- [ ] `ruff check`, `ruff format --check` and `mypy` pass for the Allowed files (V5)
+- [x] The fixture HLD carries a valid initial Status line and `test_tto_hp_08_end_to_end_pipeline` passes (V2) — V2 exit 0
+- [x] All eight tests of the file pass outside `VERIFY_SH_ACTIVE`, including the live `verify.sh --quiet` run (V2) — V2 exit 0, 8 passed
+- [x] The Rust cache environment suite passes with ambient job-limit variables set (V3) — V3 exit 0
+- [x] The readiness checker's own suite and the downstream documentation acceptance suite pass (V4) — V4 exit 0
+- [x] `ruff check`, `ruff format --check` and `mypy` pass for the Allowed files (V5) — V5 exit 0
 
 ## Dependencies & Blockers
 
