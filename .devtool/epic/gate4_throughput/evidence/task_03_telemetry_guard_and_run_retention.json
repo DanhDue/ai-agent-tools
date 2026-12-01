@@ -1,0 +1,192 @@
+{
+  "schema": 1,
+  "task": "task_03_telemetry_guard_and_run_retention",
+  "runs": {
+    "red": {
+      "head": "6b35fce56edb8021bff0f5e42f64d5881e697180",
+      "tree": "ab0402a076454460134dbb26c150678057e7e07a",
+      "patch_id": "69524756eba07c9ec6cb7a5bd08818db7942653c",
+      "started": "2026-12-01T11:07:09Z",
+      "finished": "2026-12-01T11:07:09Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_g4t_telemetry_guard.py::test_g4t_hp_02_harness_writes_to_kit_checkout_are_dropped",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-01T11:07:09Z",
+          "finished": "2026-12-01T11:07:09Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "__________ test_g4t_hp_02_harness_writes_to_kit_checkout_are_dropped ___________",
+            "tests/test_g4t_telemetry_guard.py:114: in test_g4t_hp_02_harness_writes_to_kit_checkout_are_dropped",
+            "    monkeypatch.setattr(envelope, \"KIT_ROOT\", kit)",
+            "E   AttributeError: <module '_g4t_state_envelope' from '/Users/danhdueexoictif/AllProjects/ai-agent-tools/.worktrees/gate4_throughput-slot-2/scripts/_state_envelope.py'> has no attribute 'KIT_ROOT'",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_g4t_telemetry_guard.py::test_g4t_hp_02_harness_writes_to_kit_checkout_are_dropped",
+            "1 failed in 0.09s"
+          ],
+          "output_sha256": "9bf7acf00f6d75c255b559622bb673bf9124ec25f127aa11f129ef0c40562492"
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "6b35fce56edb8021bff0f5e42f64d5881e697180",
+      "tree": "92213a6fe52de1d723ff0e6e71ec3a77b5aa6b92",
+      "patch_id": "ecfda34c407ce23a1d219211e17c1bb93b569930",
+      "started": "2026-12-01T11:07:12Z",
+      "finished": "2026-12-01T11:08:04Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_g4t_telemetry_guard.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-01T11:07:12Z",
+          "finished": "2026-12-01T11:07:13Z",
+          "output_tail": [
+            ".........                                                                [100%]",
+            "9 passed in 1.16s"
+          ],
+          "output_sha256": "14574ec498afb39d1ba6039b38bd98a9109d46e9bb9dba0d5a04958ce246c239"
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m unittest scripts/test_resume_context.py && python3 -m pytest -q --tb=short --maxfail=3 tests/test_rsdh_state_envelope.py tests/test_ltsp_state_and_producers.py tests/test_cehm_telemetry_stream.py tests/test_rsdh_heartbeat_quality.py tests/test_fpg_checkpoint_and_briefs.py tests/test_check_tasks_fsm.py tests/test_polyglot_gate4.py",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-01T11:07:13Z",
+          "finished": "2026-12-01T11:08:01Z",
+          "output_tail": [
+            "...........................",
+            "----------------------------------------------------------------------",
+            "Ran 27 tests in 9.920s",
+            "OK",
+            "........................................................................ [ 82%]",
+            "...............                                                          [100%]",
+            "87 passed in 37.95s"
+          ],
+          "output_sha256": "d97c136733e1d404518ad01e83b2fd9632c9004108df6c123f22e9ac25ae7c2f"
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check skills/web-quality-check tests skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py && ruff format --check scripts/_state_envelope.py tests/test_g4t_telemetry_guard.py && mypy skills/web-quality-check/resources/scripts/validate_web_quality.py skills/web-quality-check/resources/scripts/run_playwright_harness.py skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/web-quality-check/resources/scripts/check_vanilla_js.py skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py tests/test_g4t_telemetry_guard.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-01T11:08:01Z",
+          "finished": "2026-12-01T11:08:02Z",
+          "output_tail": [
+            "All checks passed!",
+            "2 files already formatted",
+            "Success: no issues found in 8 source files"
+          ],
+          "output_sha256": "aa70e7d035f105bb719e54d0b827264153a4238ec003b51afd10ecc50176692a"
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_g4t_telemetry_guard.py --junitxml=build/test-results/g4t_task_03.xml",
+          "expect": "exit 0; results build/test-results/g4t_task_03.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-01T11:08:02Z",
+          "finished": "2026-12-01T11:08:03Z",
+          "output_tail": [
+            ".........                                                                [100%]",
+            "9 passed in 1.36s"
+          ],
+          "output_sha256": "4dc4feabf82044f80644aeaae10b0bc6089eecbf965a127149dd05e2360e8b43",
+          "results": {
+            "path": "build/test-results/g4t_task_03.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 9,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_g4t_hp_02_harness_writes_to_kit_checkout_are_dropped",
+                  "classname": "tests.test_g4t_telemetry_guard",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_g4t_hp_02_harness_writes_to_kit_checkout_are_dropped",
+                  "classname": "tests.test_g4t_telemetry_guard.TestTelemetryGuard_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_g4t_hp_03_writes_for_other_repository_are_unaffected",
+                  "classname": "tests.test_g4t_telemetry_guard.TestTelemetryGuard_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_g4t_ec_03_guard_keys_on_both_harness_variables",
+                  "classname": "tests.test_g4t_telemetry_guard.TestTelemetryGuard_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_g4t_ec_03_predicate_requires_a_harness_variable_and_a_kit_repository",
+                  "classname": "tests.test_g4t_telemetry_guard.TestTelemetryGuard_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_g4t_st_02_finished_runs_past_retention_are_pruned",
+                  "classname": "tests.test_g4t_telemetry_guard.TestTelemetryGuard_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_g4t_st_02_retention_keeps_unprunable_and_changed_entries",
+                  "classname": "tests.test_g4t_telemetry_guard.TestTelemetryGuard_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_g4t_st_02_retention_only_applies_to_quality_state",
+                  "classname": "tests.test_g4t_telemetry_guard.TestTelemetryGuard_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_g4t_fr_01_guard_covers_linked_worktrees_of_the_kit",
+                  "classname": "tests.test_g4t_telemetry_guard.TestTelemetryGuard_Integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "scripts/_state_envelope.py",
+            "tests/test_g4t_telemetry_guard.py"
+          ],
+          "violations": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

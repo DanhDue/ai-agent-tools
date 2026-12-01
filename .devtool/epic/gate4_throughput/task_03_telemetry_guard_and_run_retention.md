@@ -1,13 +1,13 @@
 ---
 id: "task_03_telemetry_guard_and_run_retention"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "gate4_throughput"
 dueDate: null
 created: "2026-12-01T17:30:00+07:00"
-modified: "2026-12-01T17:30:00+07:00"
-completedAt: null
+modified: "2026-12-01T11:10:51Z"
+completedAt: "2026-12-01T11:10:51Z"
 labels: ["architecture", "telemetry", "isolation"]
 order: "a03"
 review_tier: "full"
@@ -181,12 +181,12 @@ And a second linked worktree "sibling" of the stand-in that already holds ".devt
 
 ## Definition of Done
 
-- [ ] With a harness variable set, writes aimed at the kit stand-in, its linked worktree or a sibling worktree change no file and raise nothing (V2, V5)
-- [ ] Writes for another repository and writes without a harness variable behave as before (V2, V3, V5)
-- [ ] Finished runs older than 14 days are pruned on every `quality_active.json` transaction while recent, live and just-written runs stay (V2, V5)
-- [ ] All five assigned scenarios pass with JUnit XML at `build/test-results/g4t_task_03.xml` (V5)
-- [ ] State envelope, telemetry, checkpoint and Gate 4 suites pass (V3)
-- [ ] `ruff`, `ruff format --check` and `mypy` pass for the Allowed files (V4)
+- [x] With a harness variable set, writes aimed at the kit stand-in, its linked worktree or a sibling worktree change no file and raise nothing (V2, V5) — exit 0, 9 passed
+- [x] Writes for another repository and writes without a harness variable behave as before (V2, V3, V5) — exit 0, 9 passed; V3 exit 0
+- [x] Finished runs older than 14 days are pruned on every `quality_active.json` transaction while recent, live and just-written runs stay (V2, V5) — exit 0, 9 passed
+- [x] All five assigned scenarios pass with JUnit XML at `build/test-results/g4t_task_03.xml` (V5) — exit 0, 9 passed, 0 failed
+- [x] State envelope, telemetry, checkpoint and Gate 4 suites pass (V3) — exit 0, 27 unittest OK, pytest suites passed
+- [x] `ruff`, `ruff format --check` and `mypy` pass for the Allowed files (V4) — exit 0, all checks passed, no mypy issues
 
 ## Dependencies & Blockers
 
