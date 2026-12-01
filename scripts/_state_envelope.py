@@ -301,6 +301,23 @@ def _collect_target_devtool_dirs(
     return ordered
 
 
+_GIT_COMMON_DIRS: dict[Path, Path] = {}
+
+
+def _git_common_dir_once(path: Path) -> Path | None:
+    """Return path's git common dir, spawning git only the first time it is found.
+
+    Only the harness guard uses this: it runs on every state write of a test run, and
+    each spawn it repeated sat inside the quality_active.json heartbeat windows.
+    """
+    known = _GIT_COMMON_DIRS.get(path)
+    if known is None:
+        known = _resolve_git_path(path, "--git-common-dir")
+        if known is not None:
+            _GIT_COMMON_DIRS[path] = known
+    return known
+
+
 def is_kit_telemetry_suppressed(
     devtool_dir: Path, env: Mapping[str, str] | None = None
 ) -> bool:
@@ -311,12 +328,10 @@ def is_kit_telemetry_suppressed(
     if devtool_dir.resolve() == (KIT_ROOT / ".devtool").resolve():
         return True
     anchor = _existing_anchor(devtool_dir)
-    target_common = (
-        _resolve_git_path(anchor, "--git-common-dir") if anchor is not None else None
-    )
+    target_common = _git_common_dir_once(anchor) if anchor is not None else None
     if target_common is None:
         return False
-    return target_common == _resolve_git_path(KIT_ROOT, "--git-common-dir")
+    return target_common == _git_common_dir_once(KIT_ROOT)
 
 
 def _prune_finished_quality_runs(

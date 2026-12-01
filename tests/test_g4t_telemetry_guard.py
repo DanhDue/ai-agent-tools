@@ -154,6 +154,41 @@ class TestTelemetryGuard_Integration:
         assert len(log_path.read_text(encoding="utf-8").splitlines()) >= 1
         assert _devtool_files(kit) == []
 
+    def test_g4t_hp_03_repeat_writes_cost_no_extra_git_lookups_under_a_harness(
+        self, envelope: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """[G4T-HP-03] Once warm, a write to another repository spawns no git the harness guard adds."""
+        kit = _init_repo(tmp_path / "kit")
+        consumer = _init_repo(tmp_path / "consumer")
+        monkeypatch.setattr(envelope, "KIT_ROOT", kit)
+        monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
+        monkeypatch.delenv("VERIFY_SH_ACTIVE", raising=False)
+        lookups: list[tuple[str, ...]] = []
+        run_git = envelope._run_git
+
+        def counting_run_git(cwd: Path, *args: str) -> str | None:
+            lookups.append(args)
+            return run_git(cwd, *args)
+
+        monkeypatch.setattr(envelope, "_run_git", counting_run_git)
+
+        def lookups_of_a_repeat_write() -> int:
+            for _ in range(2):
+                lookups.clear()
+                envelope.update_quality_run(
+                    consumer,
+                    "run-1",
+                    epic_slug="demo",
+                    profile="epic",
+                    status="running",
+                )
+            return len(lookups)
+
+        outside_a_harness = lookups_of_a_repeat_write()
+        monkeypatch.setenv("VERIFY_SH_ACTIVE", "1")
+
+        assert lookups_of_a_repeat_write() == outside_a_harness
+
     def test_g4t_ec_03_guard_keys_on_both_harness_variables(
         self, envelope: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
