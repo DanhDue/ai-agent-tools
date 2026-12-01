@@ -1,13 +1,13 @@
 ---
 id: "task_06_capability_cache"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "gate4_throughput"
 dueDate: null
 created: "2026-12-01T17:30:00+07:00"
-modified: "2026-12-01T17:30:00+07:00"
-completedAt: null
+modified: "2026-12-01T12:00:52Z"
+completedAt: "2026-12-01T12:00:52Z"
 labels: ["architecture", "quality-gate", "contract", "concurrency"]
 order: "a06"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 06: Content-Addressed Capability Cache Shared Across Worktrees
 
-Epic: [gate4_throughput](../epic/gate4_throughput/gate4_throughput.md)
+Epic: [gate4_throughput](../../epic/gate4_throughput/gate4_throughput.md)
 
 ## Requirement Analysis
 
@@ -252,20 +252,20 @@ Then the command executes and the check summary does not start with "cache_hit"
 
 ## Definition of Done
 
-- [ ] An unchanged, clean closure is served from the cache with artifacts restored, in the generic loop and across worktrees (V2, V5)
-- [ ] Closure, command and key-command changes miss; dirty closures, failed runs, corrupt records and missing artifacts fall back to a live run (V2, V5)
-- [ ] Profile `release` never reads the cache and refreshes the record (V2, V5)
-- [ ] `capability_cache` is validated for all six stacks and present in all six schemas (V2, V4, V5)
-- [ ] The engine never touches a path outside the repository and its git common directory (V2, V5)
-- [ ] All eleven assigned scenarios pass with JUnit XML at `build/test-results/g4t_task_06.xml` (V5)
-- [ ] Validator, schema, runner and Task 05 suites pass (V3)
-- [ ] `ruff`, `ruff format --check`, `mypy` and JSON parsing pass for the Allowed files (V4)
+- [x] An unchanged, clean closure is served from the cache with artifacts restored, in the generic loop and across worktrees (V2, V5) — exit 0, 35 passed
+- [x] Closure, command and key-command changes miss; dirty closures, failed runs, corrupt records and missing artifacts fall back to a live run (V2, V5) — exit 0, 35 passed
+- [x] Profile `release` never reads the cache and refreshes the record (V2, V5) — exit 0, 35 passed
+- [x] `capability_cache` is validated for all six stacks and present in all six schemas (V2, V4, V5) — exit 0, 6 stack cases passed, 6 schemas parse
+- [x] The engine never touches a path outside the repository and its git common directory (V2, V5) — exit 0, 35 passed
+- [x] All eleven assigned scenarios pass with JUnit XML at `build/test-results/g4t_task_06.xml` (V5) — exit 0, 35 passed, 0 failed
+- [x] Validator, schema, runner and Task 05 suites pass (V3) — exit 0
+- [x] `ruff`, `ruff format --check`, `mypy` and JSON parsing pass for the Allowed files (V4) — exit 0
 
 ## Dependencies & Blockers
 
-- Blocked by [Task 05](../epic/gate4_throughput/task_05_fail_fast_and_web_capability_steps.md) (same capability loops).
+- Blocked by [Task 05](../../epic/gate4_throughput/task_05_fail_fast_and_web_capability_steps.md) (same capability loops).
 
 ## References & Rollback
 
-- Reference HLD: [gate4_throughput.md](../epic/gate4_throughput/gate4_throughput.md)
+- Reference HLD: [gate4_throughput.md](../../epic/gate4_throughput/gate4_throughput.md)
 - Rollback: revert `skills/quality_check/resources/scripts/verify_polyglot_registry.py`, `skills/quality_check/resources/scripts/_provider_manifest_common.py`, `skills/web-quality-check/resources/scripts/validate_web_quality.py` and the six schema files, delete `skills/quality_check/resources/scripts/_capability_cache.py` and `tests/test_g4t_capability_cache.py`; delete `<git common dir>/d3nexus/quality-cache/`.

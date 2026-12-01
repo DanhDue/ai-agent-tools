@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import importlib
 import json
 import os
 import subprocess
@@ -43,6 +44,16 @@ def _finding(code: str, message: str, **extra: Any) -> dict[str, Any]:
     f = {"code": code, "message": message}
     f.update(extra)
     return f
+
+
+def _load_capability_cache() -> Any:
+    """Import _capability_cache from the quality_check scripts; None means no cache."""
+    if not (_QC_SCRIPTS_DIR / "_capability_cache.py").is_file():
+        return None
+    try:
+        return importlib.import_module("_capability_cache")
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def _get_git_head(repo_path: Path) -> str:
@@ -364,6 +375,10 @@ def run_capabilities(
     prior_statuses: list[str] = []
     first_failed = ""
     skipping = False
+    cache_entries = config.get("capability_cache")
+    if not isinstance(cache_entries, dict):
+        cache_entries = {}
+    cache_mod: Any = _load_capability_cache() if cache_entries else None
 
     for cap_name in caps_to_run:
         cap_val = capabilities.get(cap_name)
@@ -400,6 +415,27 @@ def run_capabilities(
             fail_fast=fail_fast,
             already_skipping=skipping,
         )
+        cache_entry = cache_entries.get(cap_name)
+        cache_outcome: dict[str, Any] | None = None
+        uses_base_ref = any("{base_ref}" in arg for arg in cmd)
+        head_before_run = ""
+        if (
+            cache_mod is not None
+            and isinstance(cache_entry, dict)
+            and not skipping
+            and not aborted
+        ):
+            head_before_run = _get_git_head(root_path)
+            cache_outcome = cache_mod.lookup(
+                root_path,
+                provider_id,
+                cap_name,
+                cache_entry,
+                substituted_cmd,
+                base_ref,
+                profile,
+                uses_base_ref=uses_base_ref,
+            )
         if skipping:
             check_status = "BLOCKED"
             check_duration = 0.0
@@ -414,6 +450,14 @@ def run_capabilities(
                     f"{cap_name}: skipped after {first_failed} failed",
                     capability=cap_name,
                 )
+            )
+        elif cache_outcome is not None and cache_outcome["hit"]:
+            check_duration = cache_outcome["duration"]
+            summary = f"cache_hit: reused PASS from {cache_outcome['head_sha']}"
+            log_file.write_text(
+                f"$ {' '.join(substituted_cmd)}\n"
+                f"CACHE HIT: reused PASS from {cache_outcome['head_sha']}\n",
+                encoding="utf-8",
             )
         else:
             resolved_lock_dir = resolve_lock_dir()
@@ -593,6 +637,25 @@ def run_capabilities(
                         command=substituted_cmd,
                     )
                 )
+
+        if cache_outcome is not None and not cache_outcome["hit"]:
+            if (
+                check_status == "PASS"
+                and cache_outcome["reason"] != "dirty_closure"
+                and _get_git_head(root_path) == head_before_run
+            ):
+                cache_mod.store(
+                    root_path,
+                    provider_id,
+                    cap_name,
+                    cache_entry,
+                    substituted_cmd,
+                    base_ref,
+                    check_duration,
+                    uses_base_ref=uses_base_ref,
+                )
+            if cache_outcome["reason"] == "dirty_closure":
+                summary += " cache_skipped: dirty_closure"
 
         evidence_id = f"{cap_name}-evidence"
         rel_log_path = str(log_file.relative_to(root_path))

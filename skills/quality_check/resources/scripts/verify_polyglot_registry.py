@@ -92,6 +92,19 @@ def _load_state_envelope() -> Any | None:
         return None
 
 
+def _load_capability_cache() -> Any:
+    """Import _capability_cache from the kit scripts directory; None means no cache."""
+    scripts_dir = KIT_ROOT / "skills" / "quality_check" / "resources" / "scripts"
+    if not (scripts_dir / "_capability_cache.py").is_file():
+        return None
+    if str(scripts_dir) not in sys.path:
+        sys.path.insert(0, str(scripts_dir))
+    try:
+        return importlib.import_module("_capability_cache")
+    except Exception:  # noqa: BLE001
+        return None
+
+
 _WORKTREE_STORAGE_LOCK = threading.Lock()
 
 
@@ -1947,6 +1960,10 @@ def execute_provider(
             }
 
         capabilities = manifest_data.get("capabilities", {})
+        cache_entries = manifest_data.get("capability_cache")
+        if not isinstance(cache_entries, dict):
+            cache_entries = {}
+        cache_mod: Any = _load_capability_cache() if cache_entries else None
         checks: list[dict[str, Any]] = []
         evidence: list[dict[str, Any]] = []
         blockers: list[dict[str, Any]] = []
@@ -2032,21 +2049,60 @@ def execute_provider(
             run_log_file = run_log_dir / f"{cap_name}.log"
             compat_log_file = compat_log_dir / f"{cap_name}.log"
             slot_count = resolve_heavy_slot_count(registry_data)
-            c_status, summary, cap_duration = _run_capability_subprocess(
-                substituted_cmd=substituted_cmd,
-                root=root,
-                run_log_file=run_log_file,
-                compat_log_file=compat_log_file,
-                coordinator=coordinator,
-                provider_id=p_id,
-                cap_name=cap_name,
-                step_idx=step_idx,
-                manifest_data=manifest_data,
-                host_slot_count=slot_count,
-                python_provider=(skill == "d3nexus:python-quality-check"),
-                rust_provider=(skill == "d3nexus:rust-quality-check"),
-                flutter_provider=(skill == "d3nexus:flutter-quality-check"),
-            )
+            cache_entry = cache_entries.get(cap_name)
+            cache_outcome: dict[str, Any] | None = None
+            uses_base_ref = any("{base_ref}" in arg for arg in cmd)
+            head_before_run = ""
+            if cache_mod is not None and isinstance(cache_entry, dict):
+                head_before_run = _get_git_head(root)
+                cache_outcome = cache_mod.lookup(
+                    root,
+                    p_id,
+                    cap_name,
+                    cache_entry,
+                    substituted_cmd,
+                    base_ref,
+                    profile,
+                    uses_base_ref=uses_base_ref,
+                )
+            if cache_outcome is not None and cache_outcome["hit"]:
+                c_status = "PASS"
+                summary = f"cache_hit: reused PASS from {cache_outcome['head_sha']}"
+                cap_duration = cache_outcome["duration"]
+            else:
+                c_status, summary, cap_duration = _run_capability_subprocess(
+                    substituted_cmd=substituted_cmd,
+                    root=root,
+                    run_log_file=run_log_file,
+                    compat_log_file=compat_log_file,
+                    coordinator=coordinator,
+                    provider_id=p_id,
+                    cap_name=cap_name,
+                    step_idx=step_idx,
+                    manifest_data=manifest_data,
+                    host_slot_count=slot_count,
+                    python_provider=(skill == "d3nexus:python-quality-check"),
+                    rust_provider=(skill == "d3nexus:rust-quality-check"),
+                    flutter_provider=(skill == "d3nexus:flutter-quality-check"),
+                )
+                if cache_outcome is not None:
+                    if (
+                        c_status == "PASS"
+                        and cache_outcome["reason"] != "dirty_closure"
+                        and _get_git_head(root) == head_before_run
+                    ):
+                        cache_mod.store(
+                            root,
+                            p_id,
+                            cap_name,
+                            cache_entry,
+                            substituted_cmd,
+                            base_ref,
+                            cap_duration,
+                            uses_base_ref=uses_base_ref,
+                        )
+                    if cache_outcome["reason"] == "dirty_closure":
+                        summary += " cache_skipped: dirty_closure"
             coordinator.complete_step(
                 p_id,
                 cap_name,

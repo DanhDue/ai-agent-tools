@@ -1,0 +1,321 @@
+"""Content-addressed cache of passing capability results shared by every worktree of a repository.
+
+A provider manifest may declare, per capability, the paths whose committed content decides the
+result (closure), the files the capability produces (artifacts) and commands whose output joins
+the key (key_commands). A capability whose key matches a stored PASS and whose closure is clean is
+not executed and its artifacts are restored. The store lives under the git common directory, so
+every worktree and pool slot of one repository shares it, and nothing is read or written outside
+the repository and that directory. Uses the Python 3 stdlib and the manifest path validator only.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Iterator, Mapping, Sequence
+import contextlib
+from datetime import datetime, timezone
+import fcntl
+import functools
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import tempfile
+from typing import Any
+
+from _provider_manifest_common import (  # type: ignore[import-not-found]
+    is_safe_relative_path,
+)
+
+CACHE_SCHEMA_VERSION = 1
+CACHE_READ_PROFILES: frozenset[str] = frozenset({"pr", "epic"})
+KEY_COMMAND_TIMEOUT_SEC = 30
+_LOCK_NAME = ".lock"
+_SAFE_NAME = re.compile(r"[A-Za-z0-9_.-]+")
+
+
+def _git(repo_root: Path, *args: str) -> str | None:
+    """Return the stripped stdout of git run in repo_root, or None when git cannot answer."""
+    try:
+        res = subprocess.run(
+            ["git", "-C", str(repo_root), *args],
+            capture_output=True,
+            text=True,
+            errors="replace",
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return res.stdout.strip() if res.returncode == 0 else None
+
+
+def _paths(entry: Mapping[str, Any], field: str) -> list[Any]:
+    """Return the declared list at field; anything else counts as not declared."""
+    value = entry.get(field)
+    return list(value) if isinstance(value, list) else []
+
+
+def _miss(reason: str) -> dict[str, Any]:
+    return {"hit": False, "reason": reason, "head_sha": "", "duration": 0.0}
+
+
+def cache_root(repo_root: Path) -> Path | None:
+    """Return <git common dir>/d3nexus/quality-cache for repo_root, or None when git fails."""
+    common = _git(repo_root, "rev-parse", "--git-common-dir")
+    if not common:
+        return None
+    return (repo_root / common).resolve() / "d3nexus" / "quality-cache"
+
+
+def _key_command_output(repo_root: Path, argv: Sequence[str]) -> str | None:
+    try:
+        res = subprocess.run(
+            list(argv),
+            cwd=str(repo_root),
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=KEY_COMMAND_TIMEOUT_SEC,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return res.stdout if res.returncode == 0 else None
+
+
+def compute_key(
+    repo_root: Path,
+    entry: Mapping[str, Any],
+    command: Sequence[str],
+    base_ref: str,
+    *,
+    uses_base_ref: bool,
+) -> str | None:
+    """Return the SHA-256 key of a capability run, or None when an input cannot be determined."""
+    closure = _paths(entry, "closure")
+    if not closure:
+        return None
+    parts: list[Any] = [CACHE_SCHEMA_VERSION]
+    for path in closure:
+        tree = _git(repo_root, "rev-parse", f"HEAD:./{path}")
+        parts.append([path, tree or "missing"])
+    parts.append("\0".join(command))
+    if uses_base_ref:
+        base_sha = _git(repo_root, "rev-parse", base_ref)
+        if base_sha is None:
+            return None
+        parts.append(base_sha)
+    for argv in _paths(entry, "key_commands"):
+        output = _key_command_output(repo_root, argv)
+        if output is None:
+            return None
+        parts.append(output)
+    return hashlib.sha256(json.dumps(parts).encode("utf-8")).hexdigest()
+
+
+def _has_unsafe_artifact(repo_root: Path, artifacts: Sequence[str]) -> bool:
+    base = repo_root.resolve()
+    return any(
+        not is_safe_relative_path(artifact)
+        or not (base / artifact).resolve().is_relative_to(base)
+        for artifact in artifacts
+    )
+
+
+def _is_safe_name(name: str) -> bool:
+    """Whether name is one path segment, so it cannot steer a cache path out of the cache root."""
+    return _SAFE_NAME.fullmatch(name) is not None and name not in (".", "..")
+
+
+def _prepare(
+    repo_root: Path,
+    provider_id: str,
+    capability: str,
+    entry: Mapping[str, Any],
+    command: Sequence[str],
+    base_ref: str,
+    uses_base_ref: bool,
+) -> tuple[Path, str] | str:
+    """Run the checks lookup and store share; return (cache root, key) or the reason to refuse."""
+    if not (
+        _is_safe_name(provider_id) and _is_safe_name(capability)
+    ) or _has_unsafe_artifact(repo_root, _paths(entry, "artifacts")):
+        return "unsafe_artifact_path"
+    root = cache_root(repo_root)
+    if root is None:
+        return "no_git"
+    status = _git(
+        repo_root, "status", "--porcelain", "-uall", "--", *_paths(entry, "closure")
+    )
+    if status is None:
+        return "no_git"
+    if status:
+        return "dirty_closure"
+    key = compute_key(repo_root, entry, command, base_ref, uses_base_ref=uses_base_ref)
+    return (root, key) if key is not None else "key_unavailable"
+
+
+@contextlib.contextmanager
+def _locked(root: Path, *, exclusive: bool) -> Iterator[None]:
+    """Hold the cache lock; a reader opens the existing lock file and never creates it."""
+    flags = (os.O_RDWR | os.O_CREAT) if exclusive else os.O_RDONLY
+    fd = os.open(root / _LOCK_NAME, flags, 0o644)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH)
+        yield
+    finally:
+        os.close(fd)
+
+
+def _read_record(path: Path) -> dict[str, Any] | None:
+    """Return the record at path, or None when it is unreadable or not shaped like a record."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    duration = data.get("duration")
+    well_formed = (
+        data.get("schema_version") == CACHE_SCHEMA_VERSION
+        and isinstance(data.get("key"), str)
+        and isinstance(data.get("head_sha"), str)
+        and bool(data["head_sha"])
+        and isinstance(duration, (int, float))
+        and not isinstance(duration, bool)
+    )
+    return data if well_formed else None
+
+
+def _serve(
+    repo_root: Path, root: Path, name: str, key: str, artifacts: Sequence[str]
+) -> dict[str, Any]:
+    record_path = root / f"{name}.json"
+    if not record_path.is_file():
+        return _miss("no_record")
+    record = _read_record(record_path)
+    if record is None:
+        return _miss("corrupt_record")
+    if record["key"] != key:
+        return _miss("key_mismatch")
+    copies = [(root / "artifacts" / name / a, repo_root / a) for a in artifacts]
+    if not all(stored.is_file() for stored, _ in copies):
+        return _miss("artifact_missing")
+    try:
+        for stored, target in copies:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(stored, target)
+    except OSError:
+        return _miss("artifact_missing")
+    return {
+        "hit": True,
+        "reason": "hit",
+        "head_sha": record["head_sha"],
+        "duration": float(record["duration"]),
+    }
+
+
+def lookup(
+    repo_root: Path,
+    provider_id: str,
+    capability: str,
+    entry: Mapping[str, Any],
+    command: Sequence[str],
+    base_ref: str,
+    profile: str,
+    *,
+    uses_base_ref: bool,
+) -> dict[str, Any]:
+    """Serve a stored PASS for the capability and restore its artifacts, or say why not.
+
+    Returns {"hit", "reason", "head_sha", "duration"}; head_sha and duration are those of the
+    stored run on a hit and empty or zero otherwise.
+    """
+    if profile not in CACHE_READ_PROFILES:
+        return _miss("profile_bypass")
+    prepared = _prepare(
+        repo_root, provider_id, capability, entry, command, base_ref, uses_base_ref
+    )
+    if isinstance(prepared, str):
+        return _miss(prepared)
+    root, key = prepared
+    try:
+        with _locked(root, exclusive=False):
+            return _serve(
+                repo_root,
+                root,
+                f"{provider_id}__{capability}",
+                key,
+                _paths(entry, "artifacts"),
+            )
+    except OSError:
+        return _miss("no_record")
+
+
+def _write_atomically(dest: Path, fill: Callable[[Path], object]) -> None:
+    """Write dest through a temporary file in its directory and os.replace."""
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(dir=dest.parent, prefix=".tmp-")
+    os.close(fd)
+    try:
+        fill(Path(tmp_name))
+        os.replace(tmp_name, dest)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.unlink(tmp_name)
+        raise
+
+
+def store(
+    repo_root: Path,
+    provider_id: str,
+    capability: str,
+    entry: Mapping[str, Any],
+    command: Sequence[str],
+    base_ref: str,
+    duration: float,
+    *,
+    uses_base_ref: bool,
+) -> dict[str, Any]:
+    """Store a passing run with its artifacts, or return {"stored": False, "reason": ...}."""
+    prepared = _prepare(
+        repo_root, provider_id, capability, entry, command, base_ref, uses_base_ref
+    )
+    if isinstance(prepared, str):
+        return {"stored": False, "reason": prepared}
+    root, key = prepared
+    artifacts = _paths(entry, "artifacts")
+    head_sha = _git(repo_root, "rev-parse", "HEAD")
+    if head_sha is None:
+        return {"stored": False, "reason": "no_git"}
+    if not all((repo_root / artifact).is_file() for artifact in artifacts):
+        return {"stored": False, "reason": "artifact_missing"}
+    name = f"{provider_id}__{capability}"
+    record = {
+        "schema_version": CACHE_SCHEMA_VERSION,
+        "key": key,
+        "head_sha": head_sha,
+        "recorded_at": datetime.now(timezone.utc).isoformat(),
+        "duration": duration,
+        "command": list(command),
+        "artifacts": artifacts,
+    }
+    try:
+        root.mkdir(parents=True, exist_ok=True)
+        with _locked(root, exclusive=True):
+            for artifact in artifacts:
+                _write_atomically(
+                    root / "artifacts" / name / artifact,
+                    functools.partial(shutil.copyfile, repo_root / artifact),
+                )
+            _write_atomically(
+                root / f"{name}.json",
+                lambda tmp: tmp.write_text(
+                    json.dumps(record, indent=2) + "\n", encoding="utf-8"
+                ),
+            )
+    except OSError:
+        return {"stored": False, "reason": "write_failed"}
+    return {"stored": True, "reason": "stored"}
