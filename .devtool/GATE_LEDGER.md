@@ -106,3 +106,5 @@
 | 2026-12-01T15:38:47.619837+00:00 | gate4_throughput | 5 | aa0bd73c | Gate 5 signed off by Role 1.0; finish option 1: merge back to main locally, no push |  | developer |
 | 2026-12-01T16:46:11.384161+00:00 | lifecycle_token_economy | 1 | 64618378 | Spec approved by Role 1.0 |  | developer |
 | 2026-12-01T17:08:19.429519+00:00 | lifecycle_token_economy | 2 | 6c132eb8 | 8 tasks, 48 BDD scenarios, 6 waves; breakdown confirmed by Role 1.0; readiness PASS |  | developer |
+| 2026-12-01T17:55:03.474479+00:00 | lifecycle_token_economy | 2 | d90d0553 | Passed Principal Review round 3 (codex PASS) and packaged; AUTO MODE 1a chosen by Role 1.0 |  | developer |
+| 2026-12-01T17:55:04.969995+00:00 | lifecycle_token_economy | 3 | d90d0553 | Execution order auto-resolved: (01,02) (03,05) 04 06 07 08 |  | developer |
