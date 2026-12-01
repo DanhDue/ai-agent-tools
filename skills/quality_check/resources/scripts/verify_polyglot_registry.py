@@ -996,7 +996,7 @@ def mark_gate4_complete_on_receipt(
         return _fail("missing_receipt")
     try:
         receipt = json.loads(receipt_file.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+    except (OSError, UnicodeError, json.JSONDecodeError):
         return _fail("corrupt_receipt")
     if not isinstance(receipt, dict):
         return _fail("corrupt_receipt")
@@ -1097,7 +1097,7 @@ def rebind_gate4_receipt_if_code_unchanged(
         return _ineligible("missing_receipt")
     try:
         receipt = json.loads(receipt_file.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+    except (OSError, UnicodeError, json.JSONDecodeError):
         return _ineligible("corrupt_receipt")
     if not isinstance(receipt, dict):
         return _ineligible("corrupt_receipt")
@@ -2216,7 +2216,7 @@ def _read_receipt(receipt_file: Path) -> dict[str, Any]:
     """The parsed receipt, or an empty dict when it is missing or unreadable."""
     try:
         data = json.loads(receipt_file.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+    except (OSError, UnicodeError, json.JSONDecodeError):
         return {}
     return data if isinstance(data, dict) else {}
 

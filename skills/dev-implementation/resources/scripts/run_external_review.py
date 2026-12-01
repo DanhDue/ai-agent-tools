@@ -1851,7 +1851,7 @@ def _has_passing_receipt(root: Path) -> bool:
                 encoding="utf-8"
             )
         )
-    except (OSError, json.JSONDecodeError):
+    except (OSError, UnicodeError, json.JSONDecodeError):
         return False
     return (
         isinstance(receipt, dict)

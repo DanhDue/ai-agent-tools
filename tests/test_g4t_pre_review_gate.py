@@ -336,6 +336,70 @@ def test_g4t_st_08_pr_run_writes_a_pr_receipt_and_never_displaces_an_epic_receip
     assert not (repo / RECEIPT_REL).exists()
 
 
+UNDECODABLE_RECEIPT = b"\xff\xfe{\x00"
+
+
+def _write_undecodable_receipt(repo: Path) -> Path:
+    path = repo / RECEIPT_REL
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(UNDECODABLE_RECEIPT)
+    return path
+
+
+def test_g4t_st_06_undecodable_receipt_refuses_the_review_without_a_traceback(
+    tmp_path: Path,
+) -> None:
+    """[G4T-ST-06] A receipt that is not valid UTF-8 counts as no receipt: the review is refused with the receipt message, not a traceback."""
+    repo = _make_repo(tmp_path / "repo")
+    _write_undecodable_receipt(repo)
+
+    proc, marker = _review(repo, tmp_path)
+
+    assert proc.returncode == 2, proc.stdout + proc.stderr
+    assert "quality receipt" in proc.stderr
+    assert "Traceback" not in proc.stderr
+    assert not marker.exists()
+
+
+def test_g4t_ec_11_undecodable_receipt_is_corrupt_for_marking_and_rebinding(
+    tmp_path: Path,
+) -> None:
+    """[G4T-EC-11] A receipt that is not valid UTF-8 is reported as corrupt by mark_gate4_complete_on_receipt and the rebind, and left byte-identical."""
+    vpr: Any = _load_module("verify_polyglot_registry", VERIFY_SCRIPT)
+    repo = _make_repo(tmp_path / "repo")
+    path = _write_undecodable_receipt(repo)
+
+    marked = vpr.mark_gate4_complete_on_receipt(repo)
+    rebound = vpr.rebind_gate4_receipt_if_code_unchanged(repo)
+
+    assert marked["reason"] == "corrupt_receipt"
+    assert marked["gate4_complete"] is False
+    assert rebound["reason"] == "corrupt_receipt"
+    assert rebound["rebound"] is False
+    assert path.read_bytes() == UNDECODABLE_RECEIPT
+
+
+def test_g4t_st_08_undecodable_receipt_never_crashes_a_pr_run(tmp_path: Path) -> None:
+    """[G4T-ST-08] A passing pr run replaces a receipt that is not valid UTF-8; a failing one leaves it alone, and neither crashes."""
+    repo = _quality_repo(tmp_path / "repo")
+    path = _write_undecodable_receipt(repo)
+
+    proc = _quality_run(repo, "pr")
+
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert "Traceback" not in proc.stderr
+    assert _receipt(repo)["profile"] == "pr"
+
+    path.write_bytes(UNDECODABLE_RECEIPT)
+    _set_manifest(repo, FAILING_MANIFEST)
+
+    proc = _quality_run(repo, "pr")
+
+    assert proc.returncode == 1, proc.stdout + proc.stderr
+    assert "Traceback" not in proc.stderr
+    assert path.read_bytes() == UNDECODABLE_RECEIPT
+
+
 # --- G4T-HP-11 / G4T-ST-07 / G4T-FR-06: the lifecycle runner order ---
 
 
@@ -523,6 +587,19 @@ class TestPreReviewGate_Integration:
     )
     test_g4t_st_08_pr_run_writes_a_pr_receipt_and_never_displaces_an_epic_receipt = staticmethod(
         test_g4t_st_08_pr_run_writes_a_pr_receipt_and_never_displaces_an_epic_receipt
+    )
+    test_g4t_st_06_undecodable_receipt_refuses_the_review_without_a_traceback = (
+        staticmethod(
+            test_g4t_st_06_undecodable_receipt_refuses_the_review_without_a_traceback
+        )
+    )
+    test_g4t_ec_11_undecodable_receipt_is_corrupt_for_marking_and_rebinding = (
+        staticmethod(
+            test_g4t_ec_11_undecodable_receipt_is_corrupt_for_marking_and_rebinding
+        )
+    )
+    test_g4t_st_08_undecodable_receipt_never_crashes_a_pr_run = staticmethod(
+        test_g4t_st_08_undecodable_receipt_never_crashes_a_pr_run
     )
     test_g4t_hp_11_runner_runs_profile_pr_before_review_and_profile_epic_once_after = staticmethod(
         test_g4t_hp_11_runner_runs_profile_pr_before_review_and_profile_epic_once_after
