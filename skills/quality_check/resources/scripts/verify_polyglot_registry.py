@@ -2649,6 +2649,11 @@ def main(argv: list[str] | None = None) -> int:
     effective_base_ref = args.base_ref if args.base_ref is not None else "main"
     reg_path = Path(args.registry_file).resolve()
     repo_root = _resolve_repo_root(reg_path)
+    token_ws = _load_worktree_storage()
+    if token_ws is not None:
+        for token_key in token_ws.WORKTREE_TOKEN_KEYS:
+            os.environ.pop(token_key, None)
+        os.environ.update(token_ws.worktree_tokens(repo_root))
     sha = args.sha
     if not sha or sha == "0" * 40:
         try:

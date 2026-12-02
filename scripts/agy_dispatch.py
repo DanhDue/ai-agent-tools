@@ -87,7 +87,8 @@ def _isolate_launch_env(cwd_path: Path, env: dict[str, str]) -> dict[str, str]:
         return env
     isolated: dict[str, str] = ws.build_command_python_env(cwd_path, env)[0]
     limited: dict[str, str] = ws.build_toolchain_env(isolated)
-    return limited
+    tokened: dict[str, str] = ws.apply_worktree_tokens(limited, cwd_path)
+    return tokened
 
 
 _AUTO_HOST = object()
