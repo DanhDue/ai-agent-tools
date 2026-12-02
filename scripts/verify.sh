@@ -581,6 +581,9 @@ SUITES = [
     ("35", "pytest", "tests/test_lte_skill_mass.py", 15, False),
     ("35", "pytest", "tests/test_lte_headless_flags.py", 15, False),
     ("35", "pytest", "tests/test_lte_docs_and_rules.py", 15, False),
+
+    # 36. Gate 4 Host Contention suites
+    ("36", "pytest", "tests/test_ghc_load_gate.py", 15, False),
 ]
 
 active_suites = [
