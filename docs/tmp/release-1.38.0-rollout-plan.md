@@ -1,12 +1,10 @@
 # Release 1.38.0 and per-repo Gate 4 rollout plan
 
-Recorded 2026-12-02. Status: **on hold** by decision of the repository owner. Resume when
-`lyrics-sync` and `nexus` have finished the design stage of their in-flight epics.
+Recorded 2026-12-02. Status: **Step 1 done** — release 1.38.0 was published on 2026-12-02
+(commit `0e7cee98`, tags `v1.38.0` and `d3nexus--v1.38.0`, pushed to `origin/main`), by decision
+of the repository owner. **Step 2 is open**: run each repository's prompt at an epic boundary.
 
-## What is waiting to be released
-
-`main` is 80+ commits ahead of `origin/main` (release 1.37.0). Nothing has been pushed and `main`
-has no upstream configured.
+## What release 1.38.0 contains
 
 | Epic | Merge commit | Measured result | Known gaps |
 |---|---|---|---|
@@ -14,12 +12,13 @@ has no upstream configured.
 | `lifecycle_token_economy` | `732d47d1` | Headless worker first call from 48.4K to 29.0K tokens (target at most 30K) | The 50% cache-read reduction (G1) is not measured; runner-first AUTO MODE moved to a follow-up epic |
 | Plan `gate4_host_contention` | `16cb567b` | Kit Gate 4 with the host load gate: median 116.1 s against 116.3 s without it; busy host returns `BLOCKED` `host_busy` in about 1 s | Agents are told to rerun on `host_busy` by the skills only; the lifecycle runner does not classify it yet; the gate was measured only on the kit, not on a repository whose single run exceeds the 600 s wait budget |
 
-## Step 1: release the plugin as 1.38.0
+## Step 1: release the plugin as 1.38.0 (done)
 
-Why it waits: a release refreshes the Antigravity plugin clone at once, so an epic in flight in
-another repository would change kit version mid-epic.
+The release refreshed the Claude Code plugin, the Antigravity plugin clone and the Codex
+marketplace on this host, so sessions in other repositories pick up 1.38.0 from their next start.
+On any other machine run only step 4 of `scripts/release.sh`.
 
-Checklist before `scripts/release.sh 1.38.0`:
+Checklist that was applied before `scripts/release.sh 1.38.0`:
 
 1. `lyrics-sync` and `nexus` have finished their design stage (the resume condition above).
 2. Add a dated `## 1.38.0` section to `CHANGELOG.md`; `release.sh` requires it. The notes must say
