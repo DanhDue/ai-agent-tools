@@ -38,10 +38,12 @@ if str(SCRIPT_DIR) not in sys.path:
 
 from _host_heavy_semaphore import (  # type: ignore[import-not-found]  # noqa: E402
     HeavySlotAbortedError,
+    HostBusyError,
     acquire_heavy_capability_slot,
     is_heavy_capability,
     is_lock_dir_already_held,
     resolve_heavy_slot_count,
+    resolve_host_load_gate,
     resolve_lock_dir,
 )
 from _provider_manifest_common import (  # type: ignore[import-not-found]  # noqa: E402
@@ -650,12 +652,18 @@ class _QualityRunCoordinator:
         step_index: int,
         *,
         waiting_for_host_slot: bool = False,
+        waiting_for_host_load: bool = False,
     ) -> None:
         elapsed = max(0.0, time.monotonic() - self.start_monotonic)
         elapsed_str = (
             f"{round(elapsed)}" if self.heartbeat_interval >= 1.0 else f"{elapsed:.1f}"
         )
-        wait_suffix = " [waiting for host slot]" if waiting_for_host_slot else ""
+        if waiting_for_host_load:
+            wait_suffix = " [waiting for host load]"
+        elif waiting_for_host_slot:
+            wait_suffix = " [waiting for host slot]"
+        else:
+            wait_suffix = ""
         sys.stderr.write(
             f"[quality_check] {step_index}/{self.step_total} "
             f"{provider}:{capability} ({elapsed_str}s elapsed){wait_suffix}\n"
@@ -668,6 +676,7 @@ class _QualityRunCoordinator:
             step_index=step_index,
             finished_at=None,
             waiting_for_host_slot=waiting_for_host_slot,
+            waiting_for_host_load=waiting_for_host_load,
         )
 
     def finalize(self, status: str) -> None:
@@ -698,6 +707,7 @@ class _QualityRunCoordinator:
         step_index: int,
         finished_at: str | None,
         waiting_for_host_slot: bool = False,
+        waiting_for_host_load: bool = False,
     ) -> None:
         if self.repo_root is None:
             return
@@ -727,6 +737,7 @@ class _QualityRunCoordinator:
             "finished_at": finished_at,
             "elapsed_sec": elapsed,
             "waiting_for_host_slot": bool(waiting_for_host_slot),
+            "waiting_for_host_load": bool(waiting_for_host_load),
         }
 
         def _mutate(current: dict[str, Any]) -> dict[str, Any]:
@@ -1490,6 +1501,16 @@ def _run_capability_subprocess(
             waiting_for_host_slot=True,
         )
 
+    def _on_load_wait_tick() -> None:
+        nonlocal waited_for_slot
+        waited_for_slot = True
+        coordinator.emit_heartbeat(
+            provider=provider_id,
+            capability=cap_name,
+            step_index=step_idx,
+            waiting_for_host_load=True,
+        )
+
     slot_cm: contextlib.AbstractContextManager[int | None] = (
         acquire_heavy_capability_slot(
             slot_count=effective_slots,
@@ -1501,6 +1522,8 @@ def _run_capability_subprocess(
             heartbeat_interval=poll_interval,
             is_aborted=lambda: coordinator.aborted,
             on_wait_tick=_on_wait_tick,
+            load_gate=resolve_host_load_gate(),
+            on_load_wait_tick=_on_load_wait_tick,
         )
         if effective_slots > 0
         else contextlib.nullcontext(None)
@@ -1572,6 +1595,18 @@ def _run_capability_subprocess(
         )
         _copy_file_atomic(run_log_file, compat_log_file)
         return "FAIL", f"{cap_name}: aborted by signal", cap_duration
+    except HostBusyError as busy:
+        cap_duration = round(time.time() - cap_start, 3)
+        summary = (
+            f"host_busy: {cap_name} not evaluated; {busy.reason} after waiting "
+            f"{round(busy.waited_seconds)}s; retry when the host is idle"
+        )
+        run_log_file.write_text(
+            f"$ {' '.join(substituted_cmd)}\n\n--- HOST BUSY ---\n{summary}\n",
+            encoding="utf-8",
+        )
+        _copy_file_atomic(run_log_file, compat_log_file)
+        return "BLOCKED", summary, cap_duration
     except OSError as exc:
         cap_duration = round(time.time() - cap_start, 3)
         run_log_file.write_text(
@@ -1659,6 +1694,16 @@ def _execute_web_provider(
             if step is not None:
                 coordinator.mark_running(p_id, step[0])
 
+    def _on_web_load_wait_tick() -> None:
+        step = running
+        if step is not None:
+            coordinator.emit_heartbeat(
+                provider=p_id,
+                capability=step[0],
+                step_index=step[1],
+                waiting_for_host_load=True,
+            )
+
     ticker_thread = threading.Thread(target=_ticker, daemon=True)
     ticker_thread.start()
     try:
@@ -1699,6 +1744,7 @@ def _execute_web_provider(
                 "terminate_group": _terminate_process_group,
                 "on_wait_tick": _on_web_wait_tick,
                 "on_slot_acquired": _on_web_slot_acquired,
+                "on_load_wait_tick": _on_web_load_wait_tick,
                 "on_capability_start": _on_capability_start,
                 "on_capability_complete": _on_capability_complete,
                 "heartbeat_interval": coordinator.heartbeat_interval,
@@ -2166,7 +2212,11 @@ def execute_provider(
                 overall_status = "BLOCKED"
                 blockers.append(
                     {
-                        "code": "capability_blocked",
+                        "code": (
+                            "host_busy"
+                            if summary.startswith("host_busy: ")
+                            else "capability_blocked"
+                        ),
                         "capability": cap_name,
                         "message": summary,
                     }

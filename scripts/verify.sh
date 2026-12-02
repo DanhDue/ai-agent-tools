@@ -584,6 +584,7 @@ SUITES = [
 
     # 36. Gate 4 Host Contention suites
     ("36", "pytest", "tests/test_ghc_load_gate.py", 15, False),
+    ("36", "pytest", "tests/test_ghc_runner_integration.py", 15, False),
 ]
 
 active_suites = [

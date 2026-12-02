@@ -22,10 +22,12 @@ if str(_QC_SCRIPTS_DIR) not in sys.path:
 
 from _host_heavy_semaphore import (  # type: ignore[import-not-found]  # noqa: E402
     HeavySlotAbortedError,
+    HostBusyError,
     acquire_heavy_capability_slot,
     is_heavy_capability,
     is_lock_dir_already_held,
     resolve_heavy_slot_count,
+    resolve_host_load_gate,
     resolve_lock_dir,
 )
 from _provider_manifest_common import (  # type: ignore[import-not-found]  # noqa: E402
@@ -494,6 +496,9 @@ def run_capabilities(
             on_slot_acquired_hook = (
                 proc_hooks.get("on_slot_acquired") if proc_hooks is not None else None
             )
+            on_load_wait_tick_hook = (
+                proc_hooks.get("on_load_wait_tick") if proc_hooks is not None else None
+            )
             hb_interval = (
                 float(proc_hooks.get("heartbeat_interval", 15.0))
                 if proc_hooks is not None
@@ -510,6 +515,8 @@ def run_capabilities(
                     heartbeat_interval=hb_interval,
                     is_aborted=is_aborted_hook,
                     on_wait_tick=on_wait_tick_hook,
+                    load_gate=resolve_host_load_gate(),
+                    on_load_wait_tick=on_load_wait_tick_hook,
                 )
                 if effective_slots > 0
                 else contextlib.nullcontext(None)
@@ -633,6 +640,18 @@ def run_capabilities(
                     f"$ {' '.join(substituted_cmd)}\nERROR: {summary}\n",
                     encoding="utf-8",
                 )
+            except HostBusyError as busy:
+                check_duration = round(time.time() - check_start, 3)
+                check_status = "BLOCKED"
+                summary = (
+                    f"host_busy: {cap_name} not evaluated; {busy.reason} after waiting "
+                    f"{round(busy.waited_seconds)}s; retry when the host is idle"
+                )
+                log_file.write_text(
+                    f"$ {' '.join(substituted_cmd)}\nHOST BUSY: {summary}\n",
+                    encoding="utf-8",
+                )
+                blockers.append(_finding("host_busy", summary, capability=cap_name))
             except (FileNotFoundError, PermissionError) as e:
                 check_duration = round(time.time() - check_start, 3)
                 check_status = "BLOCKED"
