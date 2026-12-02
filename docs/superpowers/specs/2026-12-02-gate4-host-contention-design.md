@@ -3,7 +3,7 @@
 - **Date**: 2026-12-02
 - **Repository**: `ai-agent-tools`
 - **PIC**: huynhminhtien0510
-- **Status**: Draft (awaiting Gate 1)
+- **Status**: Approved (Gate 1, 2026-12-02)
 - **Target release**: 1.38.0
 - **Next step**: `writing-plans` (one implementation plan, not an epic)
 
