@@ -41,7 +41,7 @@ All 6 stacks resolve their static gates, slot mounts, suffix-scoped triage surfa
 ## Waiting on Background Commands
 
 For any long command a worker runs in the background:
-- **Wait for the event**: wait for the process to exit (the harness's background-task completion, `wait <pid>`, or a loop on `kill -0 <pid>`), read the exit code, then read the log.
+- **Wait for the event**: wait for the process to exit (the harness's background-task completion, `wait <pid>`, or a loop on `kill -0 <pid>`), read the exit code, then read the log. When the process was started in another shell, have its command write the exit code to a file and read that file.
 - **No text-only waits**: never wait on a pattern over the log text alone; a tool's final line changes with its flags (`pytest -q` prints no `=====` border).
 - **Unavoidable pattern wait**: pair it with a liveness check of the process and a deadline.
 

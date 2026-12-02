@@ -6,6 +6,7 @@ Covers:
   never starts it (generic and web loops)
 - GHC-EC-05: later heavy capabilities are skipped after the host_busy capability
 - GHC-HP-04: the heartbeat line carries the host-load marker
+- GHC-HP-12: capability children get fresh worktree tokens
 """
 
 from __future__ import annotations
@@ -15,6 +16,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 from typing import Any
@@ -144,6 +146,7 @@ def _run(
         "D3NEXUS_LOCK_DIR": str(repo.parent / "locks"),
         **extra_env,
     }
+    env.pop("D3NEXUS_HEAVY_SLOT_HELD_DIR", None)
     proc = subprocess.run(
         [
             sys.executable,
@@ -252,6 +255,45 @@ def test_ghc_ec_04_busy_host_blocks_web_loop(tmp_path: Path) -> None:
     )
     assert "host_busy" in _codes(provider, "test_unit")
     assert _markers(repo) == {"type_check", "lint"}
+
+
+def test_ghc_hp_12_capability_children_get_fresh_worktree_tokens(
+    tmp_path: Path,
+) -> None:
+    script = (
+        "import os, pathlib\n"
+        "marks = pathlib.Path('build/markers')\n"
+        "marks.mkdir(parents=True, exist_ok=True)\n"
+        "(marks / 'tokens').write_text(\n"
+        "    os.environ.get('D3NEXUS_WORKTREE_ID', 'unset')\n"
+        "    + ' '\n"
+        "    + os.environ.get('D3NEXUS_SLOT', 'unset')\n"
+        ")\n"
+    )
+    repo = _make_repo(
+        tmp_path / "demo_epic-slot-4",
+        provider_id="python-core",
+        skill=PYTHON_SKILL,
+        manifest_name="python-quality.json",
+        manifest={
+            "capabilities": {
+                "format": [sys.executable, "-c", script],
+                "architecture": _command("architecture"),
+            },
+            "profiles": {profile: ["format"] for profile in ALL_PROFILES},
+        },
+    )
+
+    _run(
+        repo,
+        "epic",
+        {**IDLE, "D3NEXUS_WORKTREE_ID": "stale000", "D3NEXUS_SLOT": "9"},
+    )
+
+    worktree_id, slot = (repo / "build" / "markers" / "tokens").read_text().split()
+    assert re.fullmatch(r"[0-9a-f]{8}", worktree_id)
+    assert worktree_id != "stale000"
+    assert slot == "4"
 
 
 def test_ghc_hp_04_heartbeat_line_carries_the_host_load_marker(

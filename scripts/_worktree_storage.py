@@ -2041,9 +2041,7 @@ def worktree_tokens(path: Path) -> dict[str, str]:
         if (candidate / ".git").exists():
             top = candidate
             break
-    tokens = {
-        "D3NEXUS_WORKTREE_ID": hashlib.sha256(str(top).encode("utf-8")).hexdigest()[:8]
-    }
+    tokens = {"D3NEXUS_WORKTREE_ID": hashlib.sha256(os.fsencode(top)).hexdigest()[:8]}
     match = _SLOT_DIR_RE.search(top.name)
     if match is not None:
         tokens["D3NEXUS_SLOT"] = match.group(1)

@@ -57,8 +57,8 @@ Verified in the code on `main` on 2026-12-02:
 ### Goals
 
 1. A worker that backgrounds a long command never waits on the text of its log alone.
-2. A heavy quality capability does not start while the host is overloaded, and an overloaded host
-   produces `BLOCKED` with code `host_busy`, never `FAIL`.
+2. A quality run does not start its first heavy capability while the host is overloaded, and an
+   overloaded host produces `BLOCKED` with code `host_busy`, never `FAIL`.
 3. Every child process the kit launches can tell its worktree apart from every other worktree on
    the host through the environment.
 4. Gate 4 on an idle host is not measurably slower than before this change.
@@ -140,7 +140,8 @@ flowchart TD
 | `D3NEXUS_HOST_MEMORY_GATE` | `2` | Memory pressure level that blocks: `2` warning or above, `4` critical only, `0` off |
 
 Host signals are sampled every 5 s. Under `VERIFY_SH_ACTIVE=1` or pytest the gate is off unless
-`D3NEXUS_HOST_LOAD_MAX` or `D3NEXUS_HOST_MEMORY_GATE` is set explicitly.
+`D3NEXUS_HOST_LOAD_MAX` or `D3NEXUS_HOST_MEMORY_GATE` is set explicitly. A process that runs inside
+a held heavy slot (`D3NEXUS_HEAVY_SLOT_HELD_DIR` set) never applies the gate.
 
 The default threshold comes from observation `2120`: the suite was green at a ratio of about 0.64
 and red from about 1.2 upward.
@@ -198,6 +199,9 @@ Documentation:
   session adds after the run's first heavy capability is not detected before a later capability
   starts. The heavy-slot limit still applies. Checking before every heavy capability was measured
   and rejected: the run waited 30 to 60 s on its own load before each later capability.
+- **Back-to-back runs wait.** A run started within about a minute of another heavy run on the same
+  host waits for the 1-minute load to fall. Measured on the kit: 30 to 45 s before the first heavy
+  capability. Goal 4 is therefore stated for a host whose load has settled.
 - **Millisecond budgets stay fragile.** On 2026-12-02 a `lyrics-sync` gate run passed 7,545 tests
   and failed two on wall-clock budgets: 61 ms against 50 ms, and 659 ms against 150 ms. The gate
   lowers how often this happens, because the suite no longer starts on a loaded host. It cannot
@@ -214,6 +218,9 @@ Documentation:
   arrives when each repository's fixtures use the tokens.
 - **Assumption.** A `BLOCKED` / `host_busy` capability is read by lifecycle agents as "retry
   later", not as a defect to fix. The summary text is written to make that reading the obvious one.
+  Nothing on the lifecycle path enforces that reading yet: the lifecycle skills, the rules and the
+  lifecycle runner are outside this change. Routing `host_busy` to wait-and-retry instead of the
+  fix funnel is a requirement of the follow-up runner-first AUTO MODE epic.
 
 ## Verification Plan
 

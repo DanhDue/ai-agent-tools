@@ -12,6 +12,7 @@ Covers:
 - GHC-FR-01: unreadable host signals never block
 - GHC-FR-02: an abort during the wait raises HeavySlotAbortedError
 - GHC-AR-01: the gate is off in test environments unless set explicitly
+- GHC-AR-02: a process inside a held heavy slot never gates
 """
 
 from __future__ import annotations
@@ -365,3 +366,17 @@ def test_ghc_ar_01_gate_is_off_in_test_environments_unless_explicit(
         sem.resolve_host_load_gate({**marker, "D3NEXUS_HOST_MEMORY_GATE": "4"})
         is not None
     )
+
+
+def test_ghc_ar_02_process_inside_a_held_slot_never_gates() -> None:
+    sem = _sem()
+
+    gate = sem.resolve_host_load_gate(
+        {
+            "D3NEXUS_HEAVY_SLOT_HELD_DIR": "/some/lock/dir",
+            "D3NEXUS_HOST_LOAD_MAX": "1.0",
+            "D3NEXUS_HOST_MEMORY_GATE": "2",
+        }
+    )
+
+    assert gate is None

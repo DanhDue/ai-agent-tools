@@ -196,6 +196,10 @@ def _env_non_negative_float(env: Mapping[str, str], key: str, default: float) ->
 def resolve_host_load_gate(env: Mapping[str, str] | None = None) -> HostLoadGate | None:
     """Resolve the host load gate from the environment; None means no gate."""
     active_env = os.environ if env is None else env
+    # A process started under a held heavy slot belongs to a run that already passed
+    # the gate; its own nested runs must never wait on that run's load.
+    if (active_env.get("D3NEXUS_HEAVY_SLOT_HELD_DIR") or "").strip():
+        return None
     explicit = any(
         (active_env.get(key) or "").strip()
         for key in ("D3NEXUS_HOST_LOAD_MAX", "D3NEXUS_HOST_MEMORY_GATE")
@@ -374,7 +378,12 @@ def acquire_heavy_capability_slot(
     load_gate: HostLoadGate | None = None,
     on_load_wait_tick: Callable[[], None] | None = None,
 ) -> Iterator[int | None]:
-    """Acquire an exclusive fcntl.flock host heavy slot (1..slot_count) or degrade safely."""
+    """Acquire an exclusive fcntl.flock host heavy slot (1..slot_count) or degrade safely.
+
+    With `load_gate`, the host load gate runs after the slot is held and before the
+    body: it may raise HostBusyError (wait budget exhausted) or HeavySlotAbortedError;
+    the slot is released in both cases.
+    """
     if slot_count <= 0:
         yield None
         return

@@ -12,6 +12,7 @@ has no upstream configured.
 |---|---|---|---|
 | `gate4_throughput` | `be65de4d` | Kit Gate 4 from about 700 s to 118-138 s | `capability_cache` is opt-in and enabled in no repository yet; the new gate order (`pr` before review, `epic` after convergence) was recorded as not yet exercised on a real epic |
 | `lifecycle_token_economy` | `732d47d1` | Headless worker first call from 48.4K to 29.0K tokens (target at most 30K) | The 50% cache-read reduction (G1) is not measured; runner-first AUTO MODE moved to a follow-up epic |
+| Plan `gate4_host_contention` | branch `feat/gate4-host-contention` (not merged when this was written) | Kit Gate 4 with the host load gate: median 116.1 s against 116.3 s without it; busy host returns `BLOCKED` `host_busy` in about 1 s | Lifecycle agents are not yet told that `host_busy` means retry; the gate was measured only on the kit, not on a repository whose single run exceeds the 600 s wait budget |
 
 ## Step 1: release the plugin as 1.38.0
 
@@ -21,7 +22,10 @@ another repository would change kit version mid-epic.
 Checklist before `scripts/release.sh 1.38.0`:
 
 1. `lyrics-sync` and `nexus` have finished their design stage (the resume condition above).
-2. Add a dated `## 1.38.0` section to `CHANGELOG.md`; `release.sh` requires it.
+2. Add a dated `## 1.38.0` section to `CHANGELOG.md`; `release.sh` requires it. The notes must say
+   that Gate 4 can now return `BLOCKED` with code `host_busy` on an overloaded host, that this
+   means run it again later and never start a fix round, and name the settings
+   `D3NEXUS_HOST_LOAD_MAX`, `D3NEXUS_HOST_MEMORY_GATE` and `D3NEXUS_HOST_LOAD_WAIT`.
 3. Decide whether branch `feat/bg-task-watchdog-and-stall-detection` (3 commits, worktree
    `.worktrees/bg_task_watchdog_and_stall_detection`) goes into 1.38.0 or a later release.
 4. Check the Antigravity plugin clone for local patches before the release pulls into it.
@@ -56,7 +60,9 @@ repository's state before pasting its prompt; step 1 of every prompt re-measures
 ## Not part of these two steps
 
 - Follow-up epic: runner-first AUTO MODE (`[SE-12]` in the `lifecycle_token_economy` HLD). G1 is
-  measured there.
+  measured there. Its inputs now also include idle-stall detection for dispatched models (the
+  unmerged branch `feat/bg-task-watchdog-and-stall-detection` is reference material, not a merge
+  candidate) and routing `host_busy` to wait-and-retry.
 - Two older kit-side prompts in this directory, dated 2026-11-30, are separate work:
   [d3nexus-quality-check-adaptation-prompt.md](d3nexus-quality-check-adaptation-prompt.md) and
   [ios-native-quality-check-adaptation-prompt.md](ios-native-quality-check-adaptation-prompt.md).

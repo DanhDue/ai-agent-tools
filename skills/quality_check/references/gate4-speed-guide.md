@@ -75,6 +75,19 @@ already running.
 The gate is off wherever host heavy slots are off, and under `VERIFY_SH_ACTIVE=1` or pytest
 unless `D3NEXUS_HOST_LOAD_MAX` or `D3NEXUS_HOST_MEMORY_GATE` is set explicitly.
 
+A process that runs inside a held heavy slot never applies the gate, so nested runs do not wait
+on the load of the run that started them. Set these variables on the command that runs the gate,
+not with `export` in a shell profile.
+
+To turn the gate off completely, set both `D3NEXUS_HOST_LOAD_MAX=0` and
+`D3NEXUS_HOST_MEMORY_GATE=0`; each one alone turns off only its own signal. The wait budget is
+charged once per waiting capability, so two providers that wait at the same time use it up in
+half the wall-clock time.
+
+A run started within about a minute of another heavy run on the same host waits for the 1-minute
+load to fall, typically 30 to 60 s. `host_busy` is never a defect in the candidate: do not start
+a fix round for it; run the gate again when the host is idle.
+
 Every child process of the quality runner, of `run_task_checks.py` and of a kit dispatch gets:
 
 | Variable | Value |
