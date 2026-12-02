@@ -6,6 +6,7 @@ Covers:
 - GHC-EC-01: busy for the whole budget raises HostBusyError and never yields the slot
 - GHC-EC-02: settings parsing, defaults and disabled signals
 - GHC-EC-03: the wait budget is shared across calls in one process
+- GHC-EC-08: two overlapping waits share one budget
 - GHC-FR-01: unreadable host signals never block
 - GHC-FR-02: an abort during the wait raises HeavySlotAbortedError
 - GHC-AR-01: the gate is off in test environments unless set explicitly
@@ -223,6 +224,34 @@ def test_ghc_ec_03_wait_budget_is_shared_within_one_process(
 
     assert first >= 20.0
     assert fake.now - start <= 30.0 - first + 5.0
+
+
+def test_ghc_ec_08_overlapping_waits_share_one_budget(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sem = _sem()
+    fake = FakeClock()
+    monkeypatch.setattr(sem, "_read_load_ratio", lambda: 2.0)
+    monkeypatch.setattr(sem, "_read_memory_pressure_level", lambda: 1)
+    gate = _gate(sem, wait_seconds=30.0)
+    nested_started_at: list[float] = []
+
+    def _second_wait_while_first_is_in_flight() -> None:
+        nested_started_at.append(fake.now)
+        sem.wait_for_host_capacity(gate, sleep=fake.sleep, clock=fake.clock)
+
+    with pytest.raises(sem.HostBusyError) as caught:
+        sem.wait_for_host_capacity(
+            gate,
+            heartbeat_interval=15.0,
+            on_wait_tick=_second_wait_while_first_is_in_flight,
+            sleep=fake.sleep,
+            clock=fake.clock,
+        )
+
+    assert nested_started_at == [15.0]
+    assert caught.value.waited_seconds <= 20.0
+    assert fake.now <= 35.0
 
 
 def test_ghc_fr_01_unreadable_signals_never_block(
