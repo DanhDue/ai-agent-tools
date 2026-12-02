@@ -2,7 +2,9 @@
 
 ## 1. Meta Data
 
-```
+- **Status**: Done
+
+```text
 Kind: document
 Audience: Someone working in this repository who has a piece of work in front of them and does not
           know which lifecycle to enter. They know the domain — they work here — so they need
