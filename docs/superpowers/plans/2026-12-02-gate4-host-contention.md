@@ -25,6 +25,7 @@ function they already call. An exhausted wait raises `HostBusyError`, which each
 - [Task 3: Worktree Isolation Tokens](#task-3-worktree-isolation-tokens)
 - [Task 4: Suite Workers, Wait Rule and Documentation](#task-4-suite-workers-wait-rule-and-documentation)
 - [Task 5: Measurement and Final Gate](#task-5-measurement-and-final-gate)
+- [Measured Results](#measured-results)
 
 ## Global Constraints
 
@@ -51,6 +52,8 @@ These refine the spec and are written back into it in Task 4.
 | Poll interval | Host signals are sampled every 5 s (`HOST_LOAD_POLL_SECONDS`); the abort flag is checked every 0.25 s | Requested at Gate 1; a 5 s abort delay would make Ctrl+C sluggish |
 | Wait budget scope | `D3NEXUS_HOST_LOAD_WAIT` (default 600 s) is one budget per runner process, shared by all its capabilities | Bounds the added delay of a whole Gate 4 run. The outer limit is the dispatch timeout of 1800 s (`agy_dispatch.py`, `lifecycle_runner.py`); the slowest recorded run is 736 s (D3Nexus `rust-core` p90), and 736 + 600 = 1336 s stays under it |
 | Test environments | Under `VERIFY_SH_ACTIVE=1` or pytest the gate is off unless `D3NEXUS_HOST_LOAD_MAX` or `D3NEXUS_HOST_MEMORY_GATE` is set explicitly | The kit suite runs one worker per core, so the load is always high there; existing tests that set `D3NEXUS_LOCK_DIR` would otherwise wait and report `BLOCKED` |
+| Check frequency (decided in Task 5, after measurement) | The host is checked once per runner process. After it has been found idle, later heavy capabilities of the same run skip the check, and a capability still waiting is released | Checking before every heavy capability made the kit's Gate 4 76% slower: the run waited 30 to 60 s on the load its own `test` capability had caused (ratio 1.6 to 2.3). No threshold separates that from foreign load, which turns runs red from a ratio of about 1.2. This replaces the fallback in Task 5 Step 3 (raise the default to 1.25) |
+| Wait budget charging (decided after the Task 1 review) | The shared budget is charged while a wait is in progress, not when it ends | Two providers that wait in parallel threads would otherwise each get the full budget |
 | Token precedence | `D3NEXUS_WORKTREE_ID` and `D3NEXUS_SLOT` are always recomputed from the working tree; an inherited value is replaced | A session dispatched into one worktree may run a check in another; an inherited token would then be wrong |
 
 ## File Structure
@@ -1841,3 +1844,60 @@ git add docs/superpowers/plans/2026-12-02-gate4-host-contention.md skill-observa
 git commit -m "[GATE4_HOST_CONTENTION] Record measured results and update observations" -m "- Record Gate 4 timings with and without the host load gate
 - Resolve observation 2136 and annotate 2120 and 2111"
 ```
+
+## Measured Results
+
+Measured by the session controller on 2026-12-02 on the 14-core reference host, kit Gate 4
+(`verify_polyglot_registry.py .agents/quality/check_quality.json --profile epic --execute --compact`).
+Other sessions were active on the host during both measurements.
+
+### Host resting state
+
+`kern.memorystatus_vm_pressure_level` read `1` (normal) at every sample, with Docker and the IDE
+open, including directly after a full run with a 1-minute load of 22.8. The default
+`D3NEXUS_HOST_MEMORY_GATE=2` therefore produced no false `host_busy` result.
+
+### Measurement 1: check before every heavy capability (head `bf199f87`)
+
+Runs back to back, gate off and on interleaved.
+
+| Run | Gate off (s) | Gate on (s) | Heartbeat lines waiting for host load |
+|---|---|---|---|
+| 1 | 107.6 (FAIL: `test` exit 1) | 197.8 (PASS) | 4 |
+| 2 | 114.5 (PASS) | 247.3 (PASS) | 7 |
+| 3 | 113.6 (PASS) | 200.5 (PASS) | 5 |
+| Median | 113.6 | 200.5 (+76%) | |
+
+Goal 4 failed. Every gate-on run waited 30 to 45 s before `test` (load left by the previous
+back-to-back run) and 30 to 60 s before `architecture` (load left by the run's own `test`).
+The 1-minute load before the gate-on runs was 22.5 to 31.9. This led to the once-per-process
+check (commit `453f3fcd`).
+
+### Measurement 2: check once per runner process (head `453f3fcd`)
+
+Each run started only after the 1-minute load had fallen below 6 (110 to 150 s of settling).
+
+| Run | Gate off (s) | Gate on (s) | Heartbeat lines waiting for host load |
+|---|---|---|---|
+| 1 | 114.8 (PASS) | 119.9 (PASS) | 0 |
+| 2 | 117.3 (PASS) | 116.1 (PASS) | 0 |
+| 3 | 116.3 (PASS) | 111.5 (PASS) | 0 |
+| Median | 116.3 | 116.1 (-0.2%) | |
+
+Goal 4 met: the median with the gate is within 10% of the median without it.
+
+### Busy path on the real kit
+
+With `D3NEXUS_HOST_LOAD_MAX=0.000000001 D3NEXUS_HOST_LOAD_WAIT=0` the run ended in about 1 s with
+`GATE_VERDICT: BLOCKED`, a `host_busy` blocker on `test` ("test not evaluated; load ratio 1.63
+above 0.00 after waiting 0s; retry when the host is idle") and `architecture` skipped after it.
+
+### Known limits found during execution
+
+- `tests/test_tasks_dashboard_pool_persona_e2e.py` is load-sensitive independently of this
+  change: with `VERIFY_SH_WORKERS=6` it failed in four of four full runs, and alone it failed in
+  two of eight runs at a 1-minute load of 8 to 13. It is one of the browser tests named in
+  observation `2120`; giving it condition-based waits is outside this plan.
+- The observation log is not tracked by git in this repository, so Task 5 Step 6 edits it in
+  place and Step 8 does not commit it. The observations stay `open` with a `reference` line
+  until this branch is merged.
