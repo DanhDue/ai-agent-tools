@@ -130,7 +130,7 @@ flowchart TD
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `D3NEXUS_HOST_LOAD_MAX` | `1.0` | Highest allowed `load1 / cpu_count`; `0` disables the gate |
+| `D3NEXUS_HOST_LOAD_MAX` | `1.0` | Highest allowed `load1 / cpu_count`; `0` turns the load signal off |
 | `D3NEXUS_HOST_LOAD_WAIT` | `600` | Wait budget in seconds for one runner process, shared by all its capabilities |
 | `D3NEXUS_HOST_MEMORY_GATE` | `2` | Memory pressure level that blocks: `2` warning or above, `4` critical only, `0` off |
 
