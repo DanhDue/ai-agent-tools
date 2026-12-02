@@ -50,6 +50,9 @@ approval before editing anything.
    is already fast when nothing changed.
 6. **Validate the manifest** against the plugin's current schema with
    `/d3nexus:setup_quality_check` in inspection mode, and fix any key it reports.
+7. **Isolate shared test state.** Read "Host load gate and worktree tokens" in the speed guide.
+   Key every resource the test suites share at run time (database or schema name, fixed port,
+   temp path) on `D3NEXUS_WORKTREE_ID`, falling back to a constant when the variable is unset.
 
 ## Verification
 

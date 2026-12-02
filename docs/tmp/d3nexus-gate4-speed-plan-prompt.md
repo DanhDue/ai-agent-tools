@@ -56,6 +56,9 @@ approval before editing anything.
 6. **Order cheap before heavy** in profiles `pr` and `epic` of `rust-core`: move `license`,
    `anti_stub`, `security` and the audit and impact checks ahead of `check` and `clippy`, so one
    run reports every cheap failure before fail-fast stops at the first heavy capability.
+7. **Isolate shared test state.** Read "Host load gate and worktree tokens" in the speed guide.
+   Key every resource the test suites share at run time (database or schema name, fixed port,
+   temp path) on `D3NEXUS_WORKTREE_ID`, falling back to a constant when the variable is unset.
 
 ## Verification
 

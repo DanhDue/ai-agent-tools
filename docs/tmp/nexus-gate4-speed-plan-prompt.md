@@ -36,6 +36,9 @@ approval before editing anything.
    today, so a `format` failure blocks the cheap checks after it. Move `boundaries`,
    `architecture`, `anti_stub`, `security`, the audit and impact checks and `license` ahead of
    `analyze`.
+4. **Isolate shared test state.** Read "Host load gate and worktree tokens" in the speed guide.
+   Key every resource the test suites share at run time (database or schema name, fixed port,
+   temp path) on `D3NEXUS_WORKTREE_ID`, falling back to a constant when the variable is unset.
 
 ## Verification
 

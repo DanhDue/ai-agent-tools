@@ -52,6 +52,13 @@ approval before editing anything.
    and an idle host. Adopt `-n 8` only if the median improves by at least 20% and no test becomes
    flaky. Record the numbers in the plan.
 6. **Declare `heavy_capabilities`** for `web-quality`: `test_unit`, `coverage`, `test_e2e`.
+7. **Isolate shared test state.** Read "Host load gate and worktree tokens" in the speed guide.
+   Key every resource the test suites share at run time (database or schema name, fixed port,
+   temp path) on `D3NEXUS_WORKTREE_ID`, falling back to a constant when the variable is unset.
+8. **Take wall-clock budgets out of the parallel run.** On 2026-12-02 a gate run passed 7,545
+   tests and failed two on millisecond budgets (61 ms against 50 ms; 659 ms against 150 ms).
+   List the tests that assert a wall-clock budget, mark them, and run them in a serial step
+   outside `-n`, or replace the assertion with a bound that does not depend on host load.
 
 ## Verification
 
