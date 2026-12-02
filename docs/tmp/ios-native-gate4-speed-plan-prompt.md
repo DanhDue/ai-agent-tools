@@ -1,8 +1,14 @@
 # ios_digital_wallet: plugin adaptation and Gate 4 speed plan (handoff prompt)
 
-Paste this into a session opened in
-`/Users/danhdueexoictif/AllProjects/digital_wallet/ios_digital_wallet`. Use
-`/d3nexus:dev-brainstorming` then `/d3nexus:writing-plans` (one plan, not an epic). Stop for design
+Open a session in
+`/Users/danhdueexoictif/AllProjects/digital_wallet/ios_digital_wallet`
+and paste the whole block below into it. Use the copy button of the block; everything inside
+the block is the prompt.
+
+````markdown
+# ios_digital_wallet: plugin adaptation and Gate 4 speed plan
+
+Use `/d3nexus:dev-brainstorming` then `/d3nexus:writing-plans` (one plan, not an epic). Stop for design
 approval before editing anything.
 
 ## Preconditions
@@ -82,3 +88,4 @@ approval before editing anything.
 - Do not remove a capability from a profile.
 - Do not set any `D3NEXUS_HOST_*` variable in repository files or manifests; they are per-host
   settings. A `host_busy` result is never fixed in code.
+````

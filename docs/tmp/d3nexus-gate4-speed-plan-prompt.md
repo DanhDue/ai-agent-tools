@@ -1,7 +1,14 @@
 # D3Nexus: Gate 4 speed plan (handoff prompt)
 
-Paste this into a session opened in `/Users/danhdueexoictif/AllProjects/D3Nexus`. Use
-`/d3nexus:dev-brainstorming` then `/d3nexus:writing-plans` (one plan, not an epic). Stop for design
+Open a session in
+`/Users/danhdueexoictif/AllProjects/D3Nexus`
+and paste the whole block below into it. Use the copy button of the block; everything inside
+the block is the prompt.
+
+````markdown
+# D3Nexus: Gate 4 speed plan
+
+Use `/d3nexus:dev-brainstorming` then `/d3nexus:writing-plans` (one plan, not an epic). Stop for design
 approval before editing anything.
 
 ## Preconditions
@@ -97,3 +104,4 @@ approval before editing anything.
   `cache_enable` and `cache_purge` in step 4.
 - Do not set any `D3NEXUS_HOST_*` variable in repository files or manifests; they are per-host
   settings. A `host_busy` result is never fixed in code.
+````
