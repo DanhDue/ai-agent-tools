@@ -56,8 +56,10 @@ the 2026-12-01 telemetry of the `gate4_throughput` epic.
 
 ## Host load gate and worktree tokens
 
-Before a heavy capability starts, and after it holds its host heavy slot, the runner samples the
-host every 5 s. While the host is busy it waits and prints heartbeat lines ending in
+Before the first heavy capability of a run starts, and after it holds its host heavy slot, the
+runner samples the host every 5 s. Once the host has been found idle, later heavy capabilities of
+the same run start without another check, because from then on the load on the host is the run's
+own. While the host is busy it waits and prints heartbeat lines ending in
 `[waiting for host load]`. When the wait budget of the run is used up, the capability is
 `BLOCKED` with blocker code `host_busy`: the candidate was not evaluated, so retry when the host
 is idle and do not change code in response. The gate does not protect a capability that is

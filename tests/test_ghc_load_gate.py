@@ -5,8 +5,10 @@ Covers:
 - GHC-HP-02: busy then idle waits, ticks, then returns
 - GHC-EC-01: busy for the whole budget raises HostBusyError and never yields the slot
 - GHC-EC-02: settings parsing, defaults and disabled signals
-- GHC-EC-03: the wait budget is shared across calls in one process
+- GHC-HP-11: the host is checked once per process
+- GHC-EC-03: a spent wait budget is not renewed after a busy result
 - GHC-EC-08: two overlapping waits share one budget
+- GHC-EC-09: a waiter returns when another wait confirms the host
 - GHC-FR-01: unreadable host signals never block
 - GHC-FR-02: an abort during the wait raises HeavySlotAbortedError
 - GHC-AR-01: the gate is off in test environments unless set explicitly
@@ -202,28 +204,23 @@ def test_ghc_ec_02_disabled_load_signal_is_never_sampled(
     assert sem.host_busy_reason(_gate(sem, max_load_ratio=0.0)) is None
 
 
-def test_ghc_ec_03_wait_budget_is_shared_within_one_process(
+def test_ghc_ec_03_spent_budget_is_not_renewed_after_a_busy_result(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     sem = _sem()
     fake = FakeClock()
-    monkeypatch.setattr(sem, "_read_memory_pressure_level", lambda: 1)
-    monkeypatch.setattr(
-        sem, "_read_load_ratio", lambda: 2.0 if fake.now < 20.0 else 0.4
-    )
-    first = sem.wait_for_host_capacity(
-        _gate(sem, wait_seconds=30.0), sleep=fake.sleep, clock=fake.clock
-    )
     monkeypatch.setattr(sem, "_read_load_ratio", lambda: 2.0)
+    monkeypatch.setattr(sem, "_read_memory_pressure_level", lambda: 1)
+    gate = _gate(sem, wait_seconds=30.0)
+    with pytest.raises(sem.HostBusyError):
+        sem.wait_for_host_capacity(gate, sleep=fake.sleep, clock=fake.clock)
     start = fake.now
 
-    with pytest.raises(sem.HostBusyError):
-        sem.wait_for_host_capacity(
-            _gate(sem, wait_seconds=30.0), sleep=fake.sleep, clock=fake.clock
-        )
+    with pytest.raises(sem.HostBusyError) as caught:
+        sem.wait_for_host_capacity(gate, sleep=fake.sleep, clock=fake.clock)
 
-    assert first >= 20.0
-    assert fake.now - start <= 30.0 - first + 5.0
+    assert fake.now == start
+    assert caught.value.waited_seconds == 0.0
 
 
 def test_ghc_ec_08_overlapping_waits_share_one_budget(
@@ -252,6 +249,59 @@ def test_ghc_ec_08_overlapping_waits_share_one_budget(
     assert nested_started_at == [15.0]
     assert caught.value.waited_seconds <= 20.0
     assert fake.now <= 35.0
+
+
+def test_ghc_hp_11_host_is_checked_once_per_process(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sem = _sem()
+    fake = FakeClock()
+    monkeypatch.setattr(sem, "_read_load_ratio", lambda: 0.5)
+    monkeypatch.setattr(sem, "_read_memory_pressure_level", lambda: 1)
+    assert (
+        sem.wait_for_host_capacity(_gate(sem), sleep=fake.sleep, clock=fake.clock)
+        == 0.0
+    )
+
+    def _must_not_sample() -> float:
+        raise AssertionError("host sampled again after it was confirmed idle")
+
+    monkeypatch.setattr(sem, "_read_load_ratio", _must_not_sample)
+    monkeypatch.setattr(sem, "_read_memory_pressure_level", _must_not_sample)
+
+    assert (
+        sem.wait_for_host_capacity(_gate(sem), sleep=fake.sleep, clock=fake.clock)
+        == 0.0
+    )
+    assert fake.now == 0.0
+
+
+def test_ghc_ec_09_waiter_returns_when_another_wait_confirms_the_host(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sem = _sem()
+    fake = FakeClock()
+    idle_for_nested_wait = [False]
+    monkeypatch.setattr(
+        sem, "_read_load_ratio", lambda: 0.4 if idle_for_nested_wait[0] else 2.0
+    )
+    monkeypatch.setattr(sem, "_read_memory_pressure_level", lambda: 1)
+    gate = _gate(sem, wait_seconds=600.0)
+
+    def _another_wait_confirms_the_host() -> None:
+        idle_for_nested_wait[0] = True
+        sem.wait_for_host_capacity(gate, sleep=fake.sleep, clock=fake.clock)
+        idle_for_nested_wait[0] = False
+
+    waited = sem.wait_for_host_capacity(
+        gate,
+        heartbeat_interval=15.0,
+        on_wait_tick=_another_wait_confirms_the_host,
+        sleep=fake.sleep,
+        clock=fake.clock,
+    )
+
+    assert 15.0 <= waited <= 15.5
 
 
 def test_ghc_fr_01_unreadable_signals_never_block(

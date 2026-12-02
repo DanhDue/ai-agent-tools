@@ -48,6 +48,7 @@ _HOST_MEMORY_LEVELS: frozenset[int] = frozenset({0, 2, 4})
 _ABORT_POLL_SECONDS = 0.25
 _WAIT_BUDGET_LOCK = threading.Lock()
 _wait_spent_seconds = 0.0
+_host_capacity_confirmed = False
 
 
 class HeavySlotAbortedError(Exception):
@@ -272,10 +273,11 @@ def host_busy_reason(gate: HostLoadGate) -> str | None:
 
 
 def reset_host_wait_budget() -> None:
-    """Forget the wait time already spent by this process (tests only)."""
-    global _wait_spent_seconds
+    """Forget this process's spent wait time and its idle-host confirmation (tests only)."""
+    global _wait_spent_seconds, _host_capacity_confirmed
     with _WAIT_BUDGET_LOCK:
         _wait_spent_seconds = 0.0
+        _host_capacity_confirmed = False
 
 
 def wait_for_host_capacity(
@@ -289,11 +291,13 @@ def wait_for_host_capacity(
 ) -> float:
     """Block until the host is below the gate's thresholds; return the seconds waited.
 
-    The wait budget is shared by every call in this process and is charged as the
-    wait progresses, so waits that overlap in time share it. Raises HostBusyError
-    when it runs out and HeavySlotAbortedError when the run is aborted.
+    The host is checked once per process: after it has been found idle, later calls
+    return at once, because from then on the load on the host is this run's own. The
+    wait budget is shared by every call in this process and charged as a wait
+    progresses, so overlapping waits share it. Raises HostBusyError when it runs out
+    and HeavySlotAbortedError when the run is aborted.
     """
-    global _wait_spent_seconds
+    global _wait_spent_seconds, _host_capacity_confirmed
     start = clock()
     last_charge = start
     last_tick = start
@@ -301,12 +305,16 @@ def wait_for_host_capacity(
     while True:
         now = clock()
         with _WAIT_BUDGET_LOCK:
+            if _host_capacity_confirmed:
+                return now - start
             _wait_spent_seconds += max(0.0, now - last_charge)
             spent = _wait_spent_seconds
         last_charge = now
         if now >= next_sample:
             reason = host_busy_reason(gate)
             if reason is None:
+                with _WAIT_BUDGET_LOCK:
+                    _host_capacity_confirmed = True
                 return now - start
             if spent >= gate.wait_seconds:
                 raise HostBusyError(reason, now - start)
