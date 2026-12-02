@@ -8,6 +8,83 @@ every installed machine on the old cached copy.
 
 ---
 
+## 1.38.0 — 2026-12-02
+
+Adds **Gate 4 Throughput (`gate4_throughput`)**, the **Gate 4 host load gate (`gate4_host_contention`)** and **Lifecycle Token Economy (`lifecycle_token_economy`)**. On the kit, Gate 4 (profile `epic`) fell from about 700 s to 118-138 s, and the first call of a headless Claude worker fell from about 48.4K to about 29.0K tokens of context. Gate 4 can now return `BLOCKED` with blocker code `host_busy`; read the Upgrade notes before updating a project that runs it.
+
+### Added
+
+- **Gate 4 fail-fast and per-capability web steps (`skills/quality_check/resources/scripts/verify_polyglot_registry.py`, `skills/web-quality-check/resources/scripts/validate_web_quality.py`)**:
+  - In profiles `pr` and `epic`, once a capability has failed, the next heavy capability and every later one of that provider are recorded `BLOCKED` with blocker code `skipped_after_failure`, and the provider verdict stays `FAIL`. `--no-fail-fast` runs them all; profiles `scheduled` and `release` always do.
+  - The web provider reports each web capability as its own step instead of one `web` step, and follows the same rule.
+- **Capability cache (`skills/quality_check/resources/scripts/_capability_cache.py`, the six `*-quality.schema.json` files)**:
+  - Adds the optional top-level manifest key `capability_cache` (`closure`, optional `artifacts` and `key_commands`). An unchanged tracked closure reuses an earlier PASS and reports `cache_hit: reused PASS from <sha>`; records live under `<git common dir>/d3nexus/quality-cache/` and are shared by every worktree; profiles `scheduled` and `release` never read them.
+  - The cache is opt-in: no repository declares it yet, the kit included.
+- **`verify.sh` flags (`scripts/verify.sh`, `.agents/quality/python-quality.json`)**:
+  - `--static-only` runs the static sections only; `--suites-only [--full] [--quiet]` runs the suite scheduler only. The kit manifest runs `test` as `--suites-only --full --quiet` and `architecture` as `--static-only --quiet`, so every suite runs once per Gate 4.
+- **Gate 4 Speed Guide (`skills/quality_check/references/gate4-speed-guide.md`)**:
+  - Gives measured or configuration-based recommendations for `D3Nexus`, `lyrics-sync`, `nexus`, `android_digital_wallet` and `ios_digital_wallet`, and documents `heavy_capabilities` and `capability_cache`. No consumer repository is changed by this release.
+- **Host load gate (`skills/quality_check/resources/scripts/_host_heavy_semaphore.py`, `verify_polyglot_registry.py`, `validate_web_quality.py`)**:
+  - Before the first heavy capability of a run starts, and after it holds its host heavy slot, the runner samples the 1-minute load divided by the CPU count and, on macOS, the memory pressure level, every 5 s. While the host is busy it waits and prints heartbeat lines ending in `[waiting for host load]`.
+  - When the wait budget is used up, Gate 4 returns `BLOCKED` with blocker code `host_busy`. This means the candidate was not evaluated: run the gate again later and never start a fix round for it.
+  - The host is checked once per runner process. After it has been found idle, later heavy capabilities of the run start without another check, because their load is the run's own.
+  - Settings: `D3NEXUS_HOST_LOAD_MAX` (default `1.0`, highest allowed load ratio; `0` turns the load signal off), `D3NEXUS_HOST_MEMORY_GATE` (default `2`; `0` off, `2` warning or above, `4` critical only) and `D3NEXUS_HOST_LOAD_WAIT` (default `600` seconds, one budget per runner process). Turning the gate off completely needs both `D3NEXUS_HOST_LOAD_MAX=0` and `D3NEXUS_HOST_MEMORY_GATE=0`.
+  - The gate is off under `VERIFY_SH_ACTIVE=1` and pytest unless `D3NEXUS_HOST_LOAD_MAX` or `D3NEXUS_HOST_MEMORY_GATE` is set explicitly, and a process that runs inside a held heavy slot never applies it.
+  - Measured on the kit on a settled host: median Gate 4 time 116.1 s with the gate against 116.3 s without it (3 runs each). On a busy host the run ends with `host_busy` in about 1 s.
+- **Worktree tokens (`scripts/_worktree_storage.py`, `scripts/agy_dispatch.py`, `skills/dev-implementation/resources/scripts/run_task_checks.py`)**:
+  - Child processes of the quality runner, of `run_task_checks.py` and of a kit dispatch get `D3NEXUS_WORKTREE_ID` (8 hex characters, unique per working tree on the host) and, inside a pool slot worktree only, `D3NEXUS_SLOT` (the slot number). Both are recomputed from the working tree; an inherited value is replaced. A project's fixtures can key shared test state (database suffix, port offset, temp directory) on them; nothing in the kit does this for a project.
+- **`VERIFY_SH_WORKERS` (`scripts/verify.sh`)**:
+  - Sets the number of suite workers of the kit's own `verify.sh` in place of the CPU count; an invalid value is ignored.
+- **Worker rule "Waiting on Background Commands" (`skills/dev-implementation/references/worker-execution-rules.md`)**:
+  - A worker that backgrounds a long command waits for the process to exit, reads the exit code and then the log; it never waits on a pattern over the log text alone.
+- **Token report and dispatch ledger (`scripts/token_report.py`, `bin/d3nexus`, `scripts/agy_dispatch.py`, `scripts/_state_envelope.py`)**:
+  - `d3nexus token-report --epic <slug>` writes `.devtool/epic/<slug>/token_report.json` with calls, cached and uncached input, and mean and peak context by role and persona. Every pool dispatch that names an epic appends a line to `.devtool/logs/dispatch_<slug>.jsonl`. Usage is in section 9 of `skills/dev-lifecycle/references/governance-checklists.md`.
+- **Headless flags (`scripts/personas.default.json`, `scripts/persona_config.py`, `scripts/measure_headless_baseline.py`, `hooks/session-start`)**:
+  - The new `headless_flags` key appends `--strict-mcp-config --tools Bash,Read,Edit,Write,Glob,Grep,Skill` to headless Claude commands, and direct dispatch sets `D3NEXUS_HEADLESS=1` so the session-start hook stays silent. `scripts/measure_headless_baseline.py --out <file>` re-measures the first-call context on a host.
+
+### Changed
+
+- **Gate order (`rules/CRITICAL_RULES.md`, `skills/dev-lifecycle/`, `skills/dev-implementation/`, `skills/cross-model-review/`, `skills/quality_check/`, `docs/lifecycles.en.md`, `lifecycle_runner.py`)**:
+  - The Pre-Review Gate (`audit_epic.py`, BDD traceability and `quality_check` profile `pr`) runs before `/cross-model-review`. Gate 4 (profile `epic`) runs once on the converged SHA and is recorded then.
+  - A passing `pr` run writes `build/quality/gate4_receipt.json` with `profile: "pr"`; only an `epic` receipt can be marked `gate4_complete` (`--mark-gate4-complete` returns `receipt_profile_not_epic` otherwise).
+  - At round 1, `run_external_review.py run --kind code` refuses a SHA that has no passing `pr` or `epic` receipt in a repository with `.agents/quality/check_quality.json`; `--no-receipt-check` bypasses it.
+  - `lifecycle_runner.py` runs the Pre-Review Gate as `run_gate4(profile="pr")` and stops with `last_error` when a review run exits non-zero without recording a round.
+- **`FIX_LOOP` circuit breaker (`skills/dev-implementation/resources/scripts/run_external_review.py`)**:
+  - Halts only on a repeat tagged `[INCOMPLETE_FIX]` or `[NEW_REGRESSION]` at a path fixed in the previous round, and prints the counted findings, instead of matching on file path alone.
+- **Compact `resume_context.py` (`scripts/resume_context.py`)**:
+  - The default output is the compact summary, at most 4096 bytes; `--full` prints the previous complete harvest and cannot be combined with `--compact`. The state-writing modes (`--state`, `--gate`, `--checkpoint`, `--pending-decision`, `--clear-decision`) print one line.
+- **Skill mass reduction (`skills/task-observer/`, `skills/subagent-driven-development/`)**:
+  - `task-observer/SKILL.md` goes from 31,799 to 5,295 bytes and `subagent-driven-development/SKILL.md` from 38,538 to 19,663 bytes. Each keeps a stub and a link per section; the moved text is in each skill's `references/`.
+- **Epic HLD status checks (`skills/check-tasks/resources/scripts/check_tasks.py`, `skills/dev-implementation/resources/scripts/check_epic_readiness.py`, `skills/dev-designer/`)**:
+  - `extract_epic_hld_status` no longer reads `principal_review.md`, `cross_model_review.md` or `bdd_scenarios.md` and accepts the status `proposed`. `check_epic_readiness.py` rule R7 fails an HLD without a handoff whose `Status` does not start with a valid token (`Draft`, `Design`, `Proposed`, `Planning`, `Planned`, `Queued`, `Todo`, `Backlog`, `Ready`, `Inception`, `Unstarted`, `In Progress`, `Done` or `Completed`); `dev-designer` documents the tokens.
+
+### Fixed
+
+- **Quality-run telemetry (`scripts/_state_envelope.py`)**:
+  - Under pytest or `VERIFY_SH_ACTIVE=1`, nothing is written to the `.devtool` of the kit's own checkout family, so fixture runs no longer reach live telemetry. Finished runs older than 14 days (`QUALITY_RUN_RETENTION_DAYS`) are dropped on every write of `quality_active.json`.
+- **Gate 4 receipts that are not valid UTF-8 (`skills/quality_check/resources/scripts/verify_polyglot_registry.py`, `run_external_review.py`)**:
+  - An undecodable `gate4_receipt.json` is treated as corrupt when marking or rebinding and as no receipt by the review check, instead of raising.
+
+### Upgrade notes
+
+- **`host_busy` is a retry, not a failure.** Gate 4 can now return `BLOCKED` with blocker code `host_busy` on an overloaded host. The candidate was not evaluated: run the gate again later and never start a fix round for it. Lifecycle skills, rules and the lifecycle runner do not route it to wait-and-retry yet (see Known limitations).
+- **Set the host gate variables on the command that runs the gate**, not with `export` in a shell profile.
+- **Repository-local manifest key whitelists must accept `capability_cache`** before a manifest declares it. See `skills/quality_check/references/gate4-speed-guide.md`.
+- **Tools that parse `resume_context.py` output** must pass `--full` to get the previous output.
+- **Headless Claude workers** now start with `--strict-mcp-config` and `--tools Bash,Read,Edit,Write,Glob,Grep,Skill`: they use only those built-in tools and load no MCP servers from settings. To restore the previous command, set `"headless_flags": {"claude": []}` in `.agents/config/personas.json` (project) or `~/.d3nexus/personas.json` (user).
+- **Epics still in Stage 2** need a `Status` line that starts with one of the tokens listed under Changed before `check_epic_readiness.py` passes.
+
+### Known limitations
+
+- **`host_busy` is not routed.** The lifecycle skills, the rules and the lifecycle runner do not yet send `host_busy` to wait-and-retry, so an agent may treat it as a failed check and start a fix round. Routing it is an input of the follow-up runner-first AUTO MODE epic.
+- **The load gate is on by default and was measured only on the kit.** A repository whose single Gate 4 run takes longer than the 600 s wait budget can return `BLOCKED` to a second, overlapping session.
+- **Back-to-back runs wait.** A Gate 4 run started within about a minute of another heavy run on the same host waits for the 1-minute load to fall, typically 30 to 60 s.
+- **The gate checks only before the first heavy capability.** It does not protect a capability that is already running, and load that another session adds later is not detected.
+- **`capability_cache` is enabled in no repository yet.** The new gate order (`pr` before review, `epic` after convergence) had not been run on a real epic when this release was prepared.
+- **Default heavy capabilities.** Without a `heavy_capabilities` list, the heavy set is `test`, `test_unit`, `test_e2e`, `coverage`, `diff_coverage`, `acceptance`, `wasm` and `ffi`. A declared `heavy_capabilities` list replaces that set, so it must name every heavy capability.
+- **Token economy: goal G1 is not measured.** The goal of cutting cache-read tokens by at least 50% is not measured in this release. The runner-first AUTO MODE moved to a follow-up epic, and `lifecycle_token_economy` leaves `lifecycle_runner.py`, `rules/CRITICAL_RULES.md` and the lifecycle skills unchanged. The 29.0K figure is the first call of a headless worker, not the cost of an epic.
+- **One kit test is load-sensitive.** `tests/test_tasks_dashboard_pool_persona_e2e.py` failed in four of four full `verify.sh` runs with `VERIFY_SH_WORKERS=6`, and alone in two of eight runs at a 1-minute load of 8 to 13. A `verify.sh` run on a loaded host can fail on it.
+
 ## 1.37.0 — 2026-11-30
 
 Delivers **APFS Worktree Storage Optimization (`apfs_worktree_storage_optimization`)**, **Cross-Stack Rust/Flutter/Python Build Cache & Mtime Mirroring**, **Receipt-Backed Gate 4 Fast-Path & Host Heavy-Capability Semaphore (`gate4_fast_path_and_host_semaphore`)**, **Tasks Dashboard Pool Management, Quota Sync & Chosen-Profile Persona Selector (`tasks_dashboard_pool_quota_persona`)**, and **Dispatch & Observer Anchoring Hardening**.
