@@ -74,7 +74,7 @@ Epic `lifecycle_token_economy`: measure what an epic costs in tokens and cut the
 
 ## Known limitations
 
-- **`host_busy` is not routed.** Lifecycle skills, rules and the lifecycle runner do not yet send `host_busy` to wait-and-retry, so an agent may treat it as a failed check and start a fix round. Routing it is an input of the follow-up runner-first AUTO MODE epic.
+- **`host_busy` is routed by instruction only.** `skills/quality_check/SKILL.md`, the governance checklists and the Gate 4 reference of `dev-implementation` tell agents to wait and run the gate again and never to start a fix round. The lifecycle runner's own triage (`lifecycle_runner.py`) does not classify `host_busy` yet; that is an input of the follow-up runner-first AUTO MODE epic.
 - **The load gate is on by default and was measured only on the kit.** A repository whose single Gate 4 run takes longer than the 600 s wait budget can return `BLOCKED` to a second, overlapping session.
 - **Back-to-back runs wait.** A Gate 4 run started within about a minute of another heavy run on the same host waits for the 1-minute load to fall, typically 30 to 60 s.
 - **The gate checks only before the first heavy capability.** It does not protect a capability that is already running, and load that another session adds later is not detected.

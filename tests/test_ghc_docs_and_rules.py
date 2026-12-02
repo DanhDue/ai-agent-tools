@@ -5,6 +5,7 @@ Covers:
 - GHC-HP-08: gate4-speed-guide.md documents every setting and both tokens
 - GHC-HP-09: verify.sh reads VERIFY_SH_WORKERS and falls back on invalid values
 - GHC-HP-10: every per-repository prompt carries the token adoption step
+- GHC-HP-13: the lifecycle documents route host_busy to a rerun, never a fix round
 """
 
 from __future__ import annotations
@@ -74,3 +75,24 @@ def test_ghc_hp_10_every_prompt_carries_the_adoption_step() -> None:
     assert len(PROMPTS) == 5
     for prompt in PROMPTS:
         assert "D3NEXUS_WORKTREE_ID" in _read(prompt), prompt.name
+
+
+LIFECYCLE_DOCS = [
+    REPO_ROOT / "skills" / "quality_check" / "SKILL.md",
+    REPO_ROOT / "skills" / "dev-lifecycle" / "references" / "governance-checklists.md",
+    REPO_ROOT
+    / "skills"
+    / "dev-implementation"
+    / "references"
+    / "gate4-semantic-integrity.md",
+]
+
+
+@pytest.mark.parametrize("path", LIFECYCLE_DOCS, ids=lambda p: p.parent.name)
+def test_ghc_hp_13_lifecycle_documents_route_host_busy_to_a_rerun(path: Path) -> None:
+    text = " ".join(_read(path).split())
+
+    assert "`host_busy`" in text, path.name
+    assert "run the gate again" in text, path.name
+    assert "evaluated nothing" in text or "was not evaluated" in text, path.name
+    assert "fix round" in text or "`review-fixer`" in text, path.name

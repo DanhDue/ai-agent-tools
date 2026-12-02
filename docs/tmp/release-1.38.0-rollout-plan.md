@@ -12,7 +12,7 @@ has no upstream configured.
 |---|---|---|---|
 | `gate4_throughput` | `be65de4d` | Kit Gate 4 from about 700 s to 118-138 s | `capability_cache` is opt-in and enabled in no repository yet; the new gate order (`pr` before review, `epic` after convergence) was recorded as not yet exercised on a real epic |
 | `lifecycle_token_economy` | `732d47d1` | Headless worker first call from 48.4K to 29.0K tokens (target at most 30K) | The 50% cache-read reduction (G1) is not measured; runner-first AUTO MODE moved to a follow-up epic |
-| Plan `gate4_host_contention` | `16cb567b` | Kit Gate 4 with the host load gate: median 116.1 s against 116.3 s without it; busy host returns `BLOCKED` `host_busy` in about 1 s | Lifecycle agents are not yet told that `host_busy` means retry; the gate was measured only on the kit, not on a repository whose single run exceeds the 600 s wait budget |
+| Plan `gate4_host_contention` | `16cb567b` | Kit Gate 4 with the host load gate: median 116.1 s against 116.3 s without it; busy host returns `BLOCKED` `host_busy` in about 1 s | Agents are told to rerun on `host_busy` by the skills only; the lifecycle runner does not classify it yet; the gate was measured only on the kit, not on a repository whose single run exceeds the 600 s wait budget |
 
 ## Step 1: release the plugin as 1.38.0
 

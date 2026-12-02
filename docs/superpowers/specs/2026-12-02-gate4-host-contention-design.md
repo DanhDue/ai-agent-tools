@@ -218,9 +218,11 @@ Documentation:
   arrives when each repository's fixtures use the tokens.
 - **Assumption.** A `BLOCKED` / `host_busy` capability is read by lifecycle agents as "retry
   later", not as a defect to fix. The summary text is written to make that reading the obvious one.
-  Nothing on the lifecycle path enforces that reading yet: the lifecycle skills, the rules and the
-  lifecycle runner are outside this change. Routing `host_busy` to wait-and-retry instead of the
-  fix funnel is a requirement of the follow-up runner-first AUTO MODE epic.
+  Before release 1.38.0 the rule was added to `skills/quality_check/SKILL.md`, the governance
+  checklists and the Gate 4 reference of `dev-implementation`: wait and run the gate again, never
+  a fix round, stop for Role 1.0 after three `host_busy` results in a row. The lifecycle runner's
+  own triage does not classify `host_busy` yet; that is a requirement of the follow-up runner-first
+  AUTO MODE epic.
 
 ## Verification Plan
 

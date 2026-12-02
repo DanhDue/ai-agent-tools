@@ -67,7 +67,7 @@ Adds **Gate 4 Throughput (`gate4_throughput`)**, the **Gate 4 host load gate (`g
 
 ### Upgrade notes
 
-- **`host_busy` is a retry, not a failure.** Gate 4 can now return `BLOCKED` with blocker code `host_busy` on an overloaded host. The candidate was not evaluated: run the gate again later and never start a fix round for it. Lifecycle skills, rules and the lifecycle runner do not route it to wait-and-retry yet (see Known limitations).
+- **`host_busy` is a retry, not a failure.** Gate 4 can now return `BLOCKED` with blocker code `host_busy` on an overloaded host. The candidate was not evaluated: run the gate again later and never start a fix round for it. The quality-check skill and the lifecycle governance checklists now say so; the lifecycle runner does not classify it yet (see Known limitations).
 - **Set the host gate variables on the command that runs the gate**, not with `export` in a shell profile.
 - **Repository-local manifest key whitelists must accept `capability_cache`** before a manifest declares it. See `skills/quality_check/references/gate4-speed-guide.md`.
 - **Tools that parse `resume_context.py` output** must pass `--full` to get the previous output.
@@ -76,7 +76,7 @@ Adds **Gate 4 Throughput (`gate4_throughput`)**, the **Gate 4 host load gate (`g
 
 ### Known limitations
 
-- **`host_busy` is not routed.** The lifecycle skills, the rules and the lifecycle runner do not yet send `host_busy` to wait-and-retry, so an agent may treat it as a failed check and start a fix round. Routing it is an input of the follow-up runner-first AUTO MODE epic.
+- **`host_busy` is routed by instruction only.** `skills/quality_check/SKILL.md`, the governance checklists and the Gate 4 reference of `dev-implementation` tell agents to wait and run the gate again and never to start a fix round. The lifecycle runner's own triage (`lifecycle_runner.py`) does not classify `host_busy` yet; that is an input of the follow-up runner-first AUTO MODE epic.
 - **The load gate is on by default and was measured only on the kit.** A repository whose single Gate 4 run takes longer than the 600 s wait budget can return `BLOCKED` to a second, overlapping session.
 - **Back-to-back runs wait.** A Gate 4 run started within about a minute of another heavy run on the same host waits for the 1-minute load to fall, typically 30 to 60 s.
 - **The gate checks only before the first heavy capability.** It does not protect a capability that is already running, and load that another session adds later is not detected.
