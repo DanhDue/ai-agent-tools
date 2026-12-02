@@ -57,8 +57,8 @@ Verified in the code on `main` on 2026-12-02:
 ### Goals
 
 1. A worker that backgrounds a long command never waits on the text of its log alone.
-2. A heavy quality capability does not start while the host is overloaded, and an overloaded host
-   produces `BLOCKED` with code `host_busy`, never `FAIL`.
+2. A quality run does not start its first heavy capability while the host is overloaded, and an
+   overloaded host produces `BLOCKED` with code `host_busy`, never `FAIL`.
 3. Every child process the kit launches can tell its worktree apart from every other worktree on
    the host through the environment.
 4. Gate 4 on an idle host is not measurably slower than before this change.
@@ -95,21 +95,27 @@ The addition is at most six lines. A contract test asserts the rule is present.
 
 ### Behaviour
 
-Before a heavy capability starts, after it holds its host heavy slot, the runner samples two host
-signals: the 1-minute load average and, on macOS, the kernel memory pressure level
+Before the first heavy capability of a run starts, after it holds its host heavy slot, the runner
+samples two host signals: the 1-minute load average and, on macOS, the kernel memory pressure level
 (`sysctl -n kern.memorystatus_vm_pressure_level`: 1 normal, 2 warning, 4 critical). While the load
-divided by the CPU count is above a threshold, or memory pressure is above normal, it waits and
-emits the existing heartbeat line with a `waiting_for_host_load` marker. When the wait budget runs
-out, the capability is recorded `BLOCKED` with blocker code `host_busy` and a summary that names
-the signal, says the candidate was not evaluated and says the run should be retried.
+divided by the CPU count is above a threshold, or memory pressure is at or above the configured
+level, it waits and emits the existing heartbeat line with a `waiting_for_host_load` marker. When
+the wait budget runs out, the capability is recorded `BLOCKED` with blocker code `host_busy` and a
+summary that names the signal, says the candidate was not evaluated and says the run should be
+retried.
 
 The gate decides only whether a capability may start. It does not protect a capability that is
 already running when the host becomes busy; see Risks and Assumptions.
 
+The host is checked once per runner process. After it has been found idle, later heavy
+capabilities of the same run start without another check: measured on the kit, a run's own `test`
+capability leaves a load ratio of 1.6 to 2.3, which no threshold that still detects foreign load
+could let through.
+
 ```mermaid
 flowchart TD
-    A["Heavy capability is next"] --> B["Acquire host heavy slot"]
-    B --> C{"Load above threshold or memory pressure above normal?"}
+    A["First heavy capability of the run is next"] --> B["Acquire host heavy slot"]
+    B --> C{"Load above threshold or memory pressure at or above the configured level?"}
     C -->|no| D["Run the capability"]
     C -->|yes| E{"Wait budget left?"}
     E -->|yes| F["Sleep, emit heartbeat: waiting for host load"]
@@ -124,14 +130,18 @@ flowchart TD
   injectable load reader and clock, so tests never depend on real host load.
 - `verify_polyglot_registry.py` calls it in the capability runner between slot acquisition and
   process start, and maps an exhausted wait to `BLOCKED` / `host_busy`.
-- The gate is active exactly when host heavy-slot locking is active. Under `VERIFY_SH_ACTIVE=1` or
-  pytest without explicit lock settings it is off, as the slot is today.
+- The gate runs only where host heavy-slot locking is active, so it is off wherever the slot is
+  off. The note under the settings table covers `VERIFY_SH_ACTIVE=1` and pytest.
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `D3NEXUS_HOST_LOAD_MAX` | `1.0` | Highest allowed `load1 / cpu_count`; `0` disables the gate |
-| `D3NEXUS_HOST_LOAD_WAIT` | `600` | Wait budget in seconds before `BLOCKED` |
-| `D3NEXUS_HOST_MEMORY_GATE` | `1` | `0` disables the memory pressure signal |
+| `D3NEXUS_HOST_LOAD_MAX` | `1.0` | Highest allowed `load1 / cpu_count`; `0` turns the load signal off |
+| `D3NEXUS_HOST_LOAD_WAIT` | `600` | Wait budget in seconds for one runner process, shared by all its capabilities |
+| `D3NEXUS_HOST_MEMORY_GATE` | `2` | Memory pressure level that blocks: `2` warning or above, `4` critical only, `0` off |
+
+Host signals are sampled every 5 s. Under `VERIFY_SH_ACTIVE=1` or pytest the gate is off unless
+`D3NEXUS_HOST_LOAD_MAX` or `D3NEXUS_HOST_MEMORY_GATE` is set explicitly. A process that runs inside
+a held heavy slot (`D3NEXUS_HEAVY_SLOT_HELD_DIR` set) never applies the gate.
 
 The default threshold comes from observation `2120`: the suite was green at a ratio of about 0.64
 and red from about 1.2 upward.
@@ -152,8 +162,9 @@ politely beside other sessions.
 
 ## Component 3: Worktree Isolation Tokens
 
-`scripts/_worktree_storage.py::build_toolchain_env` gains the working tree root as input and sets
-two variables. Explicit values already present in the environment win.
+One function, `worktree_tokens`, in `scripts/_worktree_storage.py`, applied by `agy_dispatch.py`,
+`run_task_checks.py` and the quality runner's entry point, sets two variables. The values are
+always recomputed from the working tree; an inherited value is replaced.
 
 | Variable | Value | Set when |
 |---|---|---|
@@ -184,12 +195,13 @@ Documentation:
 
 ## Risks and Assumptions
 
-- **Self-inflicted waits.** The 1-minute load average lags. A session's own previous heavy
-  capability can leave the load high for some seconds, so the next one may wait even on an
-  otherwise idle host. The kit already caps its own tools (`CARGO_BUILD_JOBS=6`, four test
-  threads), which keeps a single session's load under the default threshold on the 14-core
-  reference host. Goal 4 is checked by measurement; if it fails, the threshold default is raised
-  rather than the check dropped.
+- **Foreign load after the first check.** The host is checked once per run, so load that another
+  session adds after the run's first heavy capability is not detected before a later capability
+  starts. The heavy-slot limit still applies. Checking before every heavy capability was measured
+  and rejected: the run waited 30 to 60 s on its own load before each later capability.
+- **Back-to-back runs wait.** A run started within about a minute of another heavy run on the same
+  host waits for the 1-minute load to fall. Measured on the kit: 30 to 45 s before the first heavy
+  capability. Goal 4 is therefore stated for a host whose load has settled.
 - **Millisecond budgets stay fragile.** On 2026-12-02 a `lyrics-sync` gate run passed 7,545 tests
   and failed two on wall-clock budgets: 61 ms against 50 ms, and 659 ms against 150 ms. The gate
   lowers how often this happens, because the suite no longer starts on a loaded host. It cannot
@@ -206,6 +218,9 @@ Documentation:
   arrives when each repository's fixtures use the tokens.
 - **Assumption.** A `BLOCKED` / `host_busy` capability is read by lifecycle agents as "retry
   later", not as a defect to fix. The summary text is written to make that reading the obvious one.
+  Nothing on the lifecycle path enforces that reading yet: the lifecycle skills, the rules and the
+  lifecycle runner are outside this change. Routing `host_busy` to wait-and-retry instead of the
+  fix funnel is a requirement of the follow-up runner-first AUTO MODE epic.
 
 ## Verification Plan
 
@@ -215,13 +230,15 @@ Tests are written first and registered in `scripts/verify.sh`.
    - below the threshold: the capability starts at once, no heartbeat marker;
    - above then below: waits, emits the marker, then runs;
    - above for the whole budget: `BLOCKED` with code `host_busy`, and the command never starts;
-   - memory pressure at warning with low load: waits; with `D3NEXUS_HOST_MEMORY_GATE=0`: runs;
+   - memory pressure at or above the configured level with low load: waits; with
+     `D3NEXUS_HOST_MEMORY_GATE=0`: runs;
    - `D3NEXUS_HOST_LOAD_MAX=0`: no load sampling at all;
-   - load reader raises `OSError`: the capability runs.
+   - load reader raises `OSError`: the capability runs;
+   - after the host was found idle once, a later call does not sample again.
 2. `verify.sh` honours `VERIFY_SH_WORKERS` and ignores an invalid value.
 3. Tokens: a `-slot-3` worktree root yields `D3NEXUS_SLOT=3`; a primary checkout yields no
-   `D3NEXUS_SLOT`; two different roots yield different `D3NEXUS_WORKTREE_ID`; preset values are
-   kept.
+   `D3NEXUS_SLOT`; two different roots yield different `D3NEXUS_WORKTREE_ID`; inherited values are
+   replaced.
 4. Contract test: the wait rule is present in `worker-execution-rules.md`; existing size-cap tests
    still pass unchanged.
 5. Measurement for Goal 4: three `--profile epic --execute` runs of the kit on an idle host before

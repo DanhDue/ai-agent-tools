@@ -581,6 +581,12 @@ SUITES = [
     ("35", "pytest", "tests/test_lte_skill_mass.py", 15, False),
     ("35", "pytest", "tests/test_lte_headless_flags.py", 15, False),
     ("35", "pytest", "tests/test_lte_docs_and_rules.py", 15, False),
+
+    # 36. Gate 4 Host Contention suites
+    ("36", "pytest", "tests/test_ghc_load_gate.py", 15, False),
+    ("36", "pytest", "tests/test_ghc_runner_integration.py", 15, False),
+    ("36", "pytest", "tests/test_ghc_worktree_tokens.py", 15, False),
+    ("36", "pytest", "tests/test_ghc_docs_and_rules.py", 15, False),
 ]
 
 active_suites = [
@@ -606,7 +612,12 @@ def run_suite(indexed_item):
     return orig_idx, sec, path, proc.returncode, elapsed, proc.stdout, proc.stderr
 
 t_start = time.monotonic()
-max_workers = max(1, min(len(scheduled_suites), (os.cpu_count() or 4)))
+try:
+    requested_workers = int(os.environ.get("VERIFY_SH_WORKERS", "").strip() or "0")
+except ValueError:
+    requested_workers = 0
+suite_worker_cap = requested_workers if requested_workers >= 1 else (os.cpu_count() or 4)
+max_workers = max(1, min(len(scheduled_suites), suite_worker_cap))
 raw_results = []
 with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as pool:
     futures = [pool.submit(run_suite, item) for item in scheduled_suites]

@@ -113,6 +113,8 @@ def kit_env(root: Path | None = None, command: str | None = None) -> dict[str, s
             )
     if ws is not None:
         env = ws.apply_python_quality_limits(ws.build_toolchain_env(env))
+        if root is not None:
+            env = ws.apply_worktree_tokens(env, root)
     env["D3NEXUS_KIT"] = str(KIT_ROOT)
     bin_dir = str(KIT_ROOT / "bin")
     current_path = env.get("PATH", "")

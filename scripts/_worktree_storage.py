@@ -2021,6 +2021,40 @@ def apply_python_quality_limits(env: Mapping[str, str]) -> dict[str, str]:
     return out
 
 
+WORKTREE_TOKEN_KEYS: tuple[str, ...] = ("D3NEXUS_WORKTREE_ID", "D3NEXUS_SLOT")
+_SLOT_DIR_RE = re.compile(r"-slot-(\d+)$")
+
+
+def worktree_tokens(path: Path) -> dict[str, str]:
+    """Return the isolation tokens of the working tree that contains `path`.
+
+    `D3NEXUS_WORKTREE_ID` is unique per working tree on the host. `D3NEXUS_SLOT` is
+    present only inside a pool slot worktree (`<epic_dir>-slot-<n>`). Test fixtures key
+    shared run-time state (schemas, ports, temp paths) on these values.
+    """
+    try:
+        current = Path(os.path.realpath(path))
+    except (OSError, ValueError):
+        return {}
+    top = current
+    for candidate in (current, *current.parents):
+        if (candidate / ".git").exists():
+            top = candidate
+            break
+    tokens = {"D3NEXUS_WORKTREE_ID": hashlib.sha256(os.fsencode(top)).hexdigest()[:8]}
+    match = _SLOT_DIR_RE.search(top.name)
+    if match is not None:
+        tokens["D3NEXUS_SLOT"] = match.group(1)
+    return tokens
+
+
+def apply_worktree_tokens(env: Mapping[str, str], path: Path) -> dict[str, str]:
+    """Return `env` with the tokens of `path`'s working tree; inherited tokens are dropped."""
+    out = {key: value for key, value in env.items() if key not in WORKTREE_TOKEN_KEYS}
+    out.update(worktree_tokens(path))
+    return out
+
+
 def build_toolchain_env(
     env: Mapping[str, str], *, job_limits: bool = True
 ) -> dict[str, str]:

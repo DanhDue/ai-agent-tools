@@ -38,6 +38,13 @@ All 6 stacks resolve their static gates, slot mounts, suffix-scoped triage surfa
 - **Tier C2 (`# tier: C2` + `Needs:`)**: Any `TIER-C` command that launches a simulator, emulator, physical device, or Playwright browser MUST end with `# tier: C2` and declare its `Needs:` variable in the table and HLD `## Verification Environment` (enforced by `TierCTaxonomy`).
 - **Compact CLI Output**: `check_task_contract.py`, `check_diff_coverage.py`, and stack quality validators emit a single-line `PASS` summary by default (`--verbose` / `--json` opt-in for full diagnostics).
 
+## Waiting on Background Commands
+
+For any long command a worker runs in the background:
+- **Wait for the event**: wait for the process to exit (the harness's background-task completion, `wait <pid>`, or a loop on `kill -0 <pid>`), read the exit code, then read the log. When the process was started in another shell, have its command write the exit code to a file and read that file.
+- **No text-only waits**: never wait on a pattern over the log text alone; a tool's final line changes with its flags (`pytest -q` prints no `=====` border).
+- **Unavoidable pattern wait**: pair it with a liveness check of the process and a deadline.
+
 ## Tri-Persona Subagent Execution Model
 
 Operate across the 3-Tier Testing Standard:

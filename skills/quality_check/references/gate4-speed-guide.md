@@ -7,6 +7,7 @@ the 2026-12-01 telemetry of the `gate4_throughput` epic.
 ## Table of Contents
 
 - [Reading timings and declaring speed-ups](#reading-timings-and-declaring-speed-ups)
+- [Host load gate and worktree tokens](#host-load-gate-and-worktree-tokens)
 - [D3Nexus](#d3nexus)
 - [lyrics-sync](#lyrics-sync)
 - [nexus](#nexus)
@@ -52,6 +53,51 @@ the 2026-12-01 telemetry of the `gate4_throughput` epic.
   }
 }
 ```
+
+## Host load gate and worktree tokens
+
+Before the first heavy capability of a run starts, and after it holds its host heavy slot, the
+runner samples the host every 5 s. Once the host has been found idle, later heavy capabilities of
+the same run start without another check, because from then on the load on the host is the run's
+own. While the host is busy it waits and prints heartbeat lines ending in
+`[waiting for host load]`. When the wait budget of the run is used up, the capability is
+`BLOCKED` with blocker code `host_busy`: the candidate was not evaluated, so retry when the host
+is idle and do not change code in response. The gate does not protect a capability that is
+already running.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `D3NEXUS_HOST_LOAD_MAX` | `1.0` | Highest allowed 1-minute load divided by the CPU count; `0` turns the load signal off |
+| `D3NEXUS_HOST_MEMORY_GATE` | `2` | macOS memory pressure level that blocks: `2` warning or above, `4` critical only, `0` off |
+| `D3NEXUS_HOST_LOAD_WAIT` | `600` | Seconds one runner process may wait in total, across all its capabilities |
+| `VERIFY_SH_WORKERS` | CPU count | Suite workers of the kit's own `scripts/verify.sh` |
+
+The gate is off wherever host heavy slots are off, and under `VERIFY_SH_ACTIVE=1` or pytest
+unless `D3NEXUS_HOST_LOAD_MAX` or `D3NEXUS_HOST_MEMORY_GATE` is set explicitly.
+
+A process that runs inside a held heavy slot never applies the gate, so nested runs do not wait
+on the load of the run that started them. Set these variables on the command that runs the gate,
+not with `export` in a shell profile.
+
+To turn the gate off completely, set both `D3NEXUS_HOST_LOAD_MAX=0` and
+`D3NEXUS_HOST_MEMORY_GATE=0`; each one alone turns off only its own signal. The wait budget is
+charged once per waiting capability, so two providers that wait at the same time use it up in
+half the wall-clock time.
+
+A run started within about a minute of another heavy run on the same host waits for the 1-minute
+load to fall, typically 30 to 60 s. `host_busy` is never a defect in the candidate: do not start
+a fix round for it; run the gate again when the host is idle.
+
+Every child process of the quality runner, of `run_task_checks.py` and of a kit dispatch gets:
+
+| Variable | Value |
+|---|---|
+| `D3NEXUS_WORKTREE_ID` | Eight hex characters, unique per working tree on the host |
+| `D3NEXUS_SLOT` | The slot number, only inside a pool slot worktree |
+
+Key shared test state on `D3NEXUS_WORKTREE_ID`: a database or schema suffix, a port offset, a
+temp directory name. A test that asserts a millisecond budget stays sensitive to host load even
+with the gate; run such tests in a serial step or assert a bound that does not depend on load.
 
 ## D3Nexus
 
