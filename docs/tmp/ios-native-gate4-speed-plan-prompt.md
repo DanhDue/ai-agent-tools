@@ -7,11 +7,17 @@ approval before editing anything.
 
 ## Preconditions
 
-- The installed d3nexus plugin contains the `gate4_throughput` epic (planned release 1.38.0). Check:
+- The installed d3nexus plugin is release 1.38.0 or later: it contains the `gate4_throughput` epic
+  and the host load gate. Each of these two commands must print a line; if either prints nothing,
+  stop: the plugin is too old.
   `python3 "$D3NEXUS_KIT"/skills/quality_check/resources/scripts/verify_polyglot_registry.py --help | grep -- --no-fail-fast`
-  must print a line. If it prints nothing, stop: the plugin is too old.
-- `git status --porcelain` is empty (it was on 2026-12-01; branch `develop`, no extra worktree).
-- Read `$D3NEXUS_KIT/skills/quality_check/references/gate4-speed-guide.md` first.
+  `grep -m1 D3NEXUS_HOST_LOAD_MAX "$D3NEXUS_KIT"/skills/quality_check/references/gate4-speed-guide.md`
+- `git status --porcelain` is empty (it was on 2026-12-02; branch `develop`, no extra worktree).
+- Read `$D3NEXUS_KIT/skills/quality_check/references/gate4-speed-guide.md` first, including its
+  section "Host load gate and worktree tokens".
+- Other agent sessions share this host. A run that ends `BLOCKED` with blocker code `host_busy`
+  means the host was overloaded, not that the candidate is wrong: run the gate again when the host
+  is idle and never start a fix round for it.
 - Related but separate: the staged skill updates for observations `#2036` to `#2038`
   (`docs/tmp/ios-native-quality-check-adaptation-prompt.md` in the kit repository) change the kit,
   not this repository. This plan does not depend on them.
@@ -35,6 +41,10 @@ approval before editing anything.
 
 1. **Measure.** Three `--profile epic --execute` runs on a clean `develop`, the first after
    removing `.build` for `ArchTests` (cold) and two warm. Record per-capability durations.
+   Time every measured run on a settled host: start it only when the first number of
+   `sysctl -n vm.loadavg` is below half the CPU count, and leave two minutes between runs. A run
+   started right after another heavy run waits 30 to 60 s at the host load gate; a run whose
+   stderr shows `[waiting for host load]` is not a valid timing.
 2. **Declare `heavy_capabilities`**: `architecture`, `test`, `coverage`, `diff_coverage`,
    `acceptance`. Add `lint` only if step 1 shows `swiftlint --strict` takes more than a few
    seconds.
@@ -70,3 +80,5 @@ approval before editing anything.
 - No `git push` without explicit permission. Commit format `[QUALITY] <title>`, no trailer lines.
 - Do not change any coverage floor in `.agents/quality/coverage_floors.json`.
 - Do not remove a capability from a profile.
+- Do not set any `D3NEXUS_HOST_*` variable in repository files or manifests; they are per-host
+  settings. A `host_busy` result is never fixed in code.

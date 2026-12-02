@@ -25,8 +25,9 @@ the 2026-12-01 telemetry of the `gate4_throughput` epic.
   `BLOCKED` with blocker code `skipped_after_failure`; `--no-fail-fast` runs them all, and profiles
   `scheduled` and `release` always do. List cheap static capabilities before heavy ones.
 - **`heavy_capabilities`**: the capabilities that take a host heavy slot (`host_heavy_concurrency`,
-  default 2) and that fail-fast treats as expensive. Without the key only `test`, `coverage`,
-  `diff_coverage` and `acceptance` are heavy; name every other slow capability explicitly.
+  default 2) and that fail-fast treats as expensive. Without the key the heavy set is `test`,
+  `test_unit`, `test_e2e`, `coverage`, `diff_coverage`, `acceptance`, `wasm` and `ffi`. A declared
+  list replaces that set, so it must name every heavy capability, not only the additions.
 - **`capability_cache`**: an optional top-level map from capability name to `closure` (required),
   `artifacts` and `key_commands`. A passing run is reused while the tracked `closure` is unchanged;
   the check then reports `cache_hit: reused PASS from <sha>`. Records live under

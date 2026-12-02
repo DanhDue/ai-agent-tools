@@ -6,13 +6,19 @@ approval before editing anything.
 
 ## Preconditions
 
-- The installed d3nexus plugin contains the `gate4_throughput` epic (planned release 1.38.0). Check:
+- The installed d3nexus plugin is release 1.38.0 or later: it contains the `gate4_throughput` epic
+  and the host load gate. Each of these two commands must print a line; if either prints nothing,
+  stop: the plugin is too old.
   `python3 "$D3NEXUS_KIT"/skills/quality_check/resources/scripts/verify_polyglot_registry.py --help | grep -- --no-fail-fast`
-  must print a line. If it prints nothing, stop: the plugin is too old.
-- No epic is in flight in this repository and `git status --porcelain` is empty. On 2026-12-01 the
-  checkout had 25 modified files and one extra worktree; start at an epic boundary.
+  `grep -m1 D3NEXUS_HOST_LOAD_MAX "$D3NEXUS_KIT"/skills/quality_check/references/gate4-speed-guide.md`
+- No epic is in flight in this repository and `git status --porcelain` is empty. On 2026-12-02 the
+  checkout was clean on `develop` with three extra worktrees; start at an epic boundary.
 - Read `$D3NEXUS_KIT/skills/quality_check/references/gate4-speed-guide.md` first. It defines
-  `heavy_capabilities`, `capability_cache`, fail-fast and where timings are recorded.
+  `heavy_capabilities`, `capability_cache`, fail-fast, where timings are recorded, and in "Host
+  load gate and worktree tokens" the `host_busy` result and the `D3NEXUS_*` tokens.
+- Other agent sessions share this host. A run that ends `BLOCKED` with blocker code `host_busy`
+  means the host was overloaded, not that the candidate is wrong: run the gate again when the host
+  is idle and never start a fix round for it.
 
 ## Measured baseline (telemetry up to 2026-12-01)
 
@@ -35,6 +41,13 @@ approval before editing anything.
 
 1. **Re-measure.** One `--profile epic --execute` run on a clean `develop`. Record per-capability
    durations for all three providers; the web provider now reports each capability separately.
+   Time every measured run on a settled host: start it only when the first number of
+   `sysctl -n vm.loadavg` is below half the CPU count, and leave two minutes between runs. A run
+   started right after another heavy run waits 30 to 60 s at the host load gate; a run whose
+   stderr shows `[waiting for host load]` is not a valid timing.
+   `rust-core` p90 was 736 s, longer than the gate's 600 s wait budget, so a second session that
+   reaches Gate 4 while one such run is in progress can end `BLOCKED` `host_busy`. Count every
+   `host_busy` result seen during this plan and report the count; do not tune it here.
 2. **Accept the new manifest key.** Find every repository-local validator or key whitelist for
    `.agents/quality/*-quality.json` and make it accept the top-level `capability_cache` key.
 3. **Declare `capability_cache` per capability**, each with its own `closure`, in this order of
@@ -50,9 +63,12 @@ approval before editing anything.
    the direct commands, `cache_enable` and `cache_purge` leave the profiles, and
    `scripts/quality/cached_cap_runner.py` with its tests is removed. Profiles `scheduled` and
    `release` never read the kit cache, so no purge step is needed.
-5. **Declare `heavy_capabilities`** for `web-quality` (`test_unit`, `coverage`, `test_e2e`, and
-   `type_check` if step 1 shows it is slow) and `python-core` (`test`, `coverage`, `type_check`).
-   Without the key only `test`, `coverage`, `diff_coverage` and `acceptance` count as heavy.
+5. **Declare `heavy_capabilities` only where the default set is not enough.** Without the key the
+   heavy set is `test`, `test_unit`, `test_e2e`, `coverage`, `diff_coverage`, `acceptance`, `wasm`
+   and `ffi`, so `web-quality` and `python-core` are already covered except for `type_check`.
+   Declare the key for a provider only if step 1 shows its `type_check` (or another capability
+   outside that set) is slow. A declared list replaces the default set: list every heavy
+   capability of the provider in it, not only the additions.
 6. **Order cheap before heavy** in profiles `pr` and `epic` of `rust-core`: move `license`,
    `anti_stub`, `security` and the audit and impact checks ahead of `check` and `clippy`, so one
    run reports every cheap failure before fail-fast stops at the first heavy capability.
@@ -79,3 +95,5 @@ approval before editing anything.
 - No `git push` without explicit permission. Commit format `[QUALITY] <title>`, no trailer lines.
 - Do not raise or lower any coverage floor. Do not remove a capability from a profile except
   `cache_enable` and `cache_purge` in step 4.
+- Do not set any `D3NEXUS_HOST_*` variable in repository files or manifests; they are per-host
+  settings. A `host_busy` result is never fixed in code.

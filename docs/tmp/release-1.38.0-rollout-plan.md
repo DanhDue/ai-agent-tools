@@ -47,9 +47,9 @@ Recommended order, lowest risk first:
 |---|---|---|---|---|
 | 1 | `android_digital_wallet` | [android-native-gate4-speed-plan-prompt.md](android-native-gate4-speed-plan-prompt.md) | `heavy_capabilities`; no `capability_cache` | Clean |
 | 2 | `ios_digital_wallet` | [ios-native-gate4-speed-plan-prompt.md](ios-native-gate4-speed-plan-prompt.md) | `heavy_capabilities`, reorder, cache for `architecture` | Clean |
-| 3 | `nexus` | [nexus-gate4-speed-plan-prompt.md](nexus-gate4-speed-plan-prompt.md) | Cache for `test`, reorder | 19 modified files |
-| 4 | `D3Nexus` | [d3nexus-gate4-speed-plan-prompt.md](d3nexus-gate4-speed-plan-prompt.md) | Per-capability cache, retire the repository-local cache runner | Clean, 5 worktrees |
-| 5 | `lyrics-sync` | [lyrics-sync-gate4-speed-plan-prompt.md](lyrics-sync-gate4-speed-plan-prompt.md) | Distinct `coverage` exit codes, cache, measure `-n 8` | 38 modified files, 2 worktrees |
+| 3 | `nexus` | [nexus-gate4-speed-plan-prompt.md](nexus-gate4-speed-plan-prompt.md) | Cache for `test`, reorder | 7 modified files |
+| 4 | `D3Nexus` | [d3nexus-gate4-speed-plan-prompt.md](d3nexus-gate4-speed-plan-prompt.md) | Per-capability cache, retire the repository-local cache runner | Clean, 4 worktrees |
+| 5 | `lyrics-sync` | [lyrics-sync-gate4-speed-plan-prompt.md](lyrics-sync-gate4-speed-plan-prompt.md) | Distinct `coverage` exit codes, cache, measure `-n 8` | 38 modified files, 3 worktrees |
 
 Reason for the order: Android declares no cache, so it only exercises `heavy_capabilities` and
 fail-fast. iOS is the first real use of `capability_cache`, on a single capability, so a defect in

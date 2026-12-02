@@ -6,12 +6,18 @@ approval before editing anything.
 
 ## Preconditions
 
-- The installed d3nexus plugin contains the `gate4_throughput` epic (planned release 1.38.0). Check:
+- The installed d3nexus plugin is release 1.38.0 or later: it contains the `gate4_throughput` epic
+  and the host load gate. Each of these two commands must print a line; if either prints nothing,
+  stop: the plugin is too old.
   `python3 "$D3NEXUS_KIT"/skills/quality_check/resources/scripts/verify_polyglot_registry.py --help | grep -- --no-fail-fast`
-  must print a line. If it prints nothing, stop: the plugin is too old.
-- No epic is in flight and `git status --porcelain` is empty. On 2026-12-01 the checkout had 9
-  modified files and one extra worktree.
-- Read `$D3NEXUS_KIT/skills/quality_check/references/gate4-speed-guide.md` first.
+  `grep -m1 D3NEXUS_HOST_LOAD_MAX "$D3NEXUS_KIT"/skills/quality_check/references/gate4-speed-guide.md`
+- No epic is in flight and `git status --porcelain` is empty. On 2026-12-02 the checkout had 7
+  modified files and no extra worktree.
+- Read `$D3NEXUS_KIT/skills/quality_check/references/gate4-speed-guide.md` first, including its
+  section "Host load gate and worktree tokens".
+- Other agent sessions share this host. A run that ends `BLOCKED` with blocker code `host_busy`
+  means the host was overloaded, not that the candidate is wrong: run the gate again when the host
+  is idle and never start a fix round for it.
 
 ## Measured baseline (telemetry up to 2026-12-01)
 
@@ -24,6 +30,10 @@ approval before editing anything.
 
 1. **Re-measure.** One `--profile epic --execute` run on a clean `develop`; record per-capability
    durations.
+   Time every measured run on a settled host: start it only when the first number of
+   `sysctl -n vm.loadavg` is below half the CPU count, and leave two minutes between runs. A run
+   started right after another heavy run waits 30 to 60 s at the host load gate; a run whose
+   stderr shows `[waiting for host load]` is not a valid timing.
 2. **Declare `capability_cache` for `test`**: closure `lib`, `packages`, `test`, `pubspec.lock`
    and `pubspec.yaml`; artifacts `.ci-reports/lcov.info` and `.ci-reports/lcov_meta.json`; key
    command `fvm flutter --version`.
@@ -53,3 +63,5 @@ approval before editing anything.
 - This repository is a Satellite: `shared-contracts/` is a read-only symlink. Never stage it.
 - No `git push` without explicit permission. Commit format `[QUALITY] <title>`, no trailer lines.
 - Do not change any coverage threshold or remove a capability from a profile.
+- Do not set any `D3NEXUS_HOST_*` variable in repository files or manifests; they are per-host
+  settings. A `host_busy` result is never fixed in code.
