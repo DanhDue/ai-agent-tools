@@ -4705,7 +4705,11 @@ def _collect_epic_timing_file_candidates(
                     ):
                         continue
                     if any(
-                        re.search(rf"{re.escape(v)}.*-design", entry.name)
+                        re.fullmatch(
+                            rf"(?:\d{{4}}-\d{{2}}-\d{{2}}-)?{re.escape(v)}-design(?:\.[a-z]{{2}})?\.md",
+                            entry.name,
+                            re.IGNORECASE,
+                        )
                         for v in variants
                     ):
                         _add_file(entry)

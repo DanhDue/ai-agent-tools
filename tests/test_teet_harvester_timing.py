@@ -626,3 +626,55 @@ def test_compute_epic_timing_edge_fallbacks_and_active_clock_skew(
         "ended_at": "2026-12-03T09:15:00+00:00",
         "duration_seconds": 4500,
     }
+
+
+def test_compute_epic_timing_ignores_colliding_spec_filenames(
+    tmp_path: Path,
+) -> None:
+    """Anchored spec matching ignores unrelated specs sharing a slug substring."""
+    repo = _init_git_repo(tmp_path / "repo_spec_collision")
+    specs_dir = repo / "docs" / "superpowers" / "specs"
+    specs_dir.mkdir(parents=True, exist_ok=True)
+
+    older_dt = datetime(2026, 1, 1, 0, 0, 0, tzinfo=UTC)
+    for unrelated_name in (
+        "2026-01-01-oauth-auth-extra-design.md",
+        "2026-01-01-auth-schedule-design.md",
+        "2026-01-01-oauth-refresh-design.md",
+        "2026-01-01-refresh-session-schedule-design.md",
+    ):
+        unrelated = specs_dir / unrelated_name
+        unrelated.write_text("# Unrelated Spec\n", encoding="utf-8")
+        _set_file_utc_mtime(unrelated, older_dt)
+
+    auth_spec = specs_dir / "2026-12-03-auth-design.md"
+    auth_spec.write_text("# Auth Spec\n", encoding="utf-8")
+    _set_file_utc_mtime(auth_spec, datetime(2026, 12, 3, 8, 0, 0, tzinfo=UTC))
+
+    auth_timing = check_tasks.compute_epic_timing(
+        repo,
+        "auth",
+        status="in_progress",
+        execution_state="doing",
+        gate_entries=[{"gate": 1, "timestamp": "2026-12-03T09:00:00+00:00"}],
+        now_utc=datetime(2026, 12, 3, 10, 0, 0, tzinfo=UTC),
+    )
+    assert auth_timing == {
+        "started_at": "2026-12-03T08:00:00+00:00",
+        "ended_at": None,
+        "duration_seconds": 7200,
+    }
+
+    refresh_timing = check_tasks.compute_epic_timing(
+        repo,
+        "refresh_session",
+        status="in_progress",
+        execution_state="doing",
+        gate_entries=[{"gate": 1, "timestamp": "2026-12-03T09:00:00+00:00"}],
+        now_utc=datetime(2026, 12, 3, 10, 0, 0, tzinfo=UTC),
+    )
+    assert refresh_timing == {
+        "started_at": "2026-12-03T09:00:00+00:00",
+        "ended_at": None,
+        "duration_seconds": 3600,
+    }
