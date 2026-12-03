@@ -78,6 +78,7 @@ and the contract validator script [validate_quality_contract.py](../resources/sc
 - `summary` (string, required): Human-readable summary of the check result.
 - `evidence_refs` (array of strings, required): List of evidence identifiers referenced by this check.
 - `not_applicable_reason` (object, optional): Mandatory when status is `NOT_APPLICABLE`. Contains `code` and `detail`.
+- `slot_wait_seconds`, `host_load_wait_seconds` (number, optional): Seconds the check queued for a host heavy slot and for the host load gate; present only on checks that took a heavy slot, never part of a verdict.
 
 ### Evidence Object Fields
 

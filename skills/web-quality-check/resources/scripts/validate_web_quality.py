@@ -398,6 +398,7 @@ def run_capabilities(
 
         check_start = time.time()
         check_status = "PASS"
+        wait_stats: dict[str, float] = {}
         summary = f"Capability '{cap_name}' passed"
         log_file = resolved_log_dir / f"{cap_name}.log"
 
@@ -517,6 +518,7 @@ def run_capabilities(
                     on_wait_tick=on_wait_tick_hook,
                     load_gate=resolve_host_load_gate(),
                     on_load_wait_tick=on_load_wait_tick_hook,
+                    wait_stats=wait_stats,
                 )
                 if effective_slots > 0
                 else contextlib.nullcontext(None)
@@ -700,6 +702,7 @@ def run_capabilities(
             "duration": check_duration,
             "summary": summary,
             "evidence_refs": [evidence_id],
+            **wait_stats,
         }
         if check_status == "NOT_APPLICABLE":
             check_entry["not_applicable_reason"] = {
@@ -730,6 +733,7 @@ def run_capabilities(
                 cap_name,
                 "passed" if check_status in ("PASS", "NOT_APPLICABLE") else "failed",
                 check_duration,
+                wait_stats,
             )
 
     # For epic and release profiles, check watchdog evidence artifact if requested

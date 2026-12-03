@@ -20,6 +20,14 @@ the 2026-12-01 telemetry of the `gate4_throughput` epic.
   its duration, and `build/quality/<provider>/runs/<run_id>/<cap>.log` keeps its output. The web
   provider reports each web capability as its own step, not one `web` step. Rank capabilities by
   their share of a provider's time across runs, and look at which capability failed in the failed runs.
+- **Queue time**: a capability's `duration` includes the time it queued. A capability that took a
+  host heavy slot also records `slot_wait_seconds` (until the slot was held) and
+  `host_load_wait_seconds` (inside the load gate), 0.0 when it did not wait, rounded to 3
+  decimals, on its check in the provider result and on its step in `quality_active.json`.
+  `run_task_checks.py` records `slot_wait_seconds` and `test_state_wait_seconds` on each row it
+  ran under a slot or the test-state lock, in `runs.<red|verify|measure>.rows[]` of the task
+  evidence JSON. Other checks, steps and rows carry no such field, and none of them enters a
+  verdict, hash or fingerprint.
 - **Capability order**: a provider runs its capabilities in the declared order. In profiles `pr` and
   `epic`, once a capability has failed, the next heavy capability and every later one are recorded
   `BLOCKED` with blocker code `skipped_after_failure`; `--no-fail-fast` runs them all, and profiles

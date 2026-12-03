@@ -370,8 +370,13 @@ def _load_heavy_semaphore() -> Any | None:
 
 
 @contextlib.contextmanager
-def heavy_slot(command: str, root: Path) -> Iterator[Path | None]:
-    """Hold a host heavy slot for cargo, pytest and mypy rows; yield the held lock dir."""
+def heavy_slot(
+    command: str, root: Path, wait_stats: dict[str, float] | None = None
+) -> Iterator[Path | None]:
+    """Hold a host heavy slot for cargo, pytest and mypy rows; yield the held lock dir.
+
+    `wait_stats` receives `slot_wait_seconds` once a slot is held.
+    """
     tool = heavy_command_tool(command)
     sem = _load_heavy_semaphore() if tool is not None else None
     if sem is None:
@@ -389,6 +394,7 @@ def heavy_slot(command: str, root: Path) -> Iterator[Path | None]:
                 flush=True,
             )
 
+    slot_stats: dict[str, float] = {}
     with sem.acquire_heavy_capability_slot(
         slot_count=sem.resolve_heavy_slot_count(lock_dir=lock_dir),
         lock_dir=lock_dir,
@@ -396,7 +402,10 @@ def heavy_slot(command: str, root: Path) -> Iterator[Path | None]:
         capability=tool or "cargo",
         repo_root=root,
         on_wait_tick=_announce_wait,
+        wait_stats=slot_stats,
     ) as slot_idx:
+        if slot_idx is not None and wait_stats is not None:
+            wait_stats["slot_wait_seconds"] = slot_stats["slot_wait_seconds"]
         yield None if slot_idx is None else lock_dir.resolve()
 
 
@@ -466,22 +475,24 @@ def _warn_state_lock_unavailable(err: OSError) -> None:
         )
 
 
-def _acquire_state_lock(lock_path: Path) -> int | None:
+def _acquire_state_lock(lock_path: Path) -> tuple[int | None, float]:
     """Take the exclusive flock of `lock_path` by polling, so the first wait is announced once.
 
-    Returns the open descriptor, or None when the filesystem cannot lock (warned once).
+    Returns the open descriptor and the seconds waited (0.0 when the lock was free); the
+    descriptor is None when the filesystem cannot lock (warned once).
     """
     try:
         lock_path.parent.mkdir(parents=True, exist_ok=True)
         fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o644)
     except OSError as err:
         _warn_state_lock_unavailable(err)
-        return None
+        return None, 0.0
     announced = False
+    started = time.monotonic()
     while True:
         try:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            return fd
+            return fd, (time.monotonic() - started) if announced else 0.0
         except OSError as err:
             if err.errno in _LOCK_BUSY_ERRNOS:
                 if not announced:
@@ -496,7 +507,7 @@ def _acquire_state_lock(lock_path: Path) -> int | None:
             os.close(fd)
             if err.errno in _LOCK_UNSUPPORTED_ERRNOS:
                 _warn_state_lock_unavailable(err)
-                return None
+                return None, 0.0
             raise
 
 
@@ -516,13 +527,16 @@ def _write_state_lock_metadata(fd: int, root: Path) -> None:
 
 
 @contextlib.contextmanager
-def state_lock(root: Path, phase: str | None) -> Iterator[Path | None]:
+def state_lock(
+    root: Path, phase: str | None, wait_stats: dict[str, float] | None = None
+) -> Iterator[Path | None]:
     """Hold the repository test-state lock for a row that runs tests in a pool slot; yield its path.
 
     Sibling slots share the suites' run-time state (test database, ports, temp paths), so their
     test rows run one at a time per repository. The kernel drops the flock when the process dies.
     A nested run that inherits `D3NEXUS_TEST_STATE_LOCK_HELD` for the same lock skips acquisition:
     a second flock from another descriptor would block against its own parent.
+    `wait_stats` receives `test_state_wait_seconds` once the lock is held.
     """
     sem = _load_heavy_semaphore() if state_lock_wanted(root, phase) else None
     if sem is None:
@@ -533,11 +547,13 @@ def state_lock(root: Path, phase: str | None) -> Iterator[Path | None]:
     if held and os.path.realpath(held) == os.path.realpath(lock_path):
         yield lock_path
         return
-    fd = _acquire_state_lock(lock_path)
+    fd, waited = _acquire_state_lock(lock_path)
     if fd is None:
         yield None
         return
     try:
+        if wait_stats is not None:
+            wait_stats["test_state_wait_seconds"] = round(waited, 3)
         _write_state_lock_metadata(fd, root)
         yield lock_path
     finally:
@@ -548,16 +564,23 @@ def state_lock(root: Path, phase: str | None) -> Iterator[Path | None]:
 
 
 def run_command(
-    command: str, root: Path, timeout: int, phase: str | None = None
+    command: str,
+    root: Path,
+    timeout: int,
+    phase: str | None = None,
+    wait_stats: dict[str, float] | None = None,
 ) -> tuple[int | None, bytes]:
     """Run one row; the exit code is None when the process group had to be killed.
 
     The test-state lock is taken before the heavy slot, so a slot waiting for its sibling never
     sits on a host heavy slot. Both waits end before the process starts, so neither counts
-    against `timeout`.
+    against `timeout`. `wait_stats` receives `test_state_wait_seconds` and `slot_wait_seconds`
+    for the waits that took place.
     """
     env = kit_env(root, command)
-    with state_lock(root, phase) as state_held, heavy_slot(command, root) as held_dir:
+    with contextlib.ExitStack() as stack:
+        state_held = stack.enter_context(state_lock(root, phase, wait_stats))
+        held_dir = stack.enter_context(heavy_slot(command, root, wait_stats))
         if state_held is not None:
             env[TEST_STATE_HELD_ENV] = str(state_held)
         if held_dir is not None:
@@ -634,13 +657,15 @@ def run_row(
     else:
         ensure_output_dirs(row.command, root)
         started = time.time()
-        code, output = run_command(row.command, root, timeout, row.phase)
+        wait_stats: dict[str, float] = {}
+        code, output = run_command(row.command, root, timeout, row.phase, wait_stats)
         text = output.decode("utf-8", "replace")
         non_empty = [ln for ln in text.splitlines() if ln.strip()]
         record.update(
             exit=code,
             output_tail=non_empty[-TAIL_LINES:],
             output_sha256=hashlib.sha256(output).hexdigest(),
+            **wait_stats,
         )
         reason = (
             f"timeout after {timeout} s" if code is None else mismatch(row, code, text)

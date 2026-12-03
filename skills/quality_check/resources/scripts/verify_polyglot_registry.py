@@ -8,7 +8,7 @@ heartbeats, atomic namespaced quality_active.json telemetry, and signal-safe chi
 from __future__ import annotations
 
 import argparse
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, MutableMapping
 import concurrent.futures
 import contextlib
 from datetime import datetime, timezone
@@ -606,6 +606,7 @@ class _QualityRunCoordinator:
         *,
         status: str = "passed",
         elapsed_sec: float = 0.0,
+        wait_stats: Mapping[str, float] | None = None,
     ) -> None:
         norm_status = (
             "passed" if str(status).lower() in ("pass", "passed") else "failed"
@@ -619,6 +620,8 @@ class _QualityRunCoordinator:
                 ):
                     item["status"] = norm_status
                     item["elapsed_sec"] = round(float(elapsed_sec), 3)
+                    if wait_stats:
+                        item.update(wait_stats)
                     step_index = int(item.get("index", step_index))
                     break
         self._write_run_state(
@@ -1468,8 +1471,11 @@ def _run_capability_subprocess(
     python_provider: bool = False,
     rust_provider: bool = False,
     flutter_provider: bool = False,
+    wait_stats: MutableMapping[str, float] | None = None,
 ) -> tuple[str, str, float]:
-    """Execute one capability via Popen(start_new_session=True) with host heavy-slot and heartbeat polling."""
+    """Execute one capability via Popen(start_new_session=True) with host heavy-slot and heartbeat polling.
+
+    `wait_stats` receives the heavy-slot and host-load waits (see `acquire_heavy_capability_slot`)."""
     cap_start = time.time()
     poll_interval = coordinator.heartbeat_interval
     poll_slice = min(poll_interval, 0.25)
@@ -1524,6 +1530,7 @@ def _run_capability_subprocess(
             on_wait_tick=_on_wait_tick,
             load_gate=resolve_host_load_gate(),
             on_load_wait_tick=_on_load_wait_tick,
+            wait_stats=wait_stats,
         )
         if effective_slots > 0
         else contextlib.nullcontext(None)
@@ -1658,9 +1665,20 @@ def _execute_web_provider(
         nonlocal running
         running = (name, coordinator.start_step(p_id, name))
 
-    def _on_capability_complete(name: str, status: str, elapsed_sec: float) -> None:
+    def _on_capability_complete(
+        name: str,
+        status: str,
+        elapsed_sec: float,
+        wait_stats: Mapping[str, float] | None = None,
+    ) -> None:
         nonlocal running
-        coordinator.complete_step(p_id, name, status=status, elapsed_sec=elapsed_sec)
+        coordinator.complete_step(
+            p_id,
+            name,
+            status=status,
+            elapsed_sec=elapsed_sec,
+            wait_stats=wait_stats,
+        )
         running = None
 
     def _ticker() -> None:
@@ -2097,6 +2115,7 @@ def execute_provider(
             run_log_file = run_log_dir / f"{cap_name}.log"
             compat_log_file = compat_log_dir / f"{cap_name}.log"
             slot_count = resolve_heavy_slot_count(registry_data)
+            cap_wait_stats: dict[str, float] = {}
             cache_entry = cache_entries.get(cap_name)
             cache_outcome: dict[str, Any] | None = None
             uses_base_ref = any("{base_ref}" in arg for arg in cmd)
@@ -2145,6 +2164,7 @@ def execute_provider(
                     python_provider=(skill == "d3nexus:python-quality-check"),
                     rust_provider=(skill == "d3nexus:rust-quality-check"),
                     flutter_provider=(skill == "d3nexus:flutter-quality-check"),
+                    wait_stats=cap_wait_stats,
                 )
                 if cache_outcome is not None:
                     if (
@@ -2170,6 +2190,7 @@ def execute_provider(
                 cap_name,
                 status="passed" if c_status == "PASS" else "failed",
                 elapsed_sec=cap_duration,
+                wait_stats=cap_wait_stats,
             )
             prior_statuses.append(c_status)
             if not first_failed and c_status in ("FAIL", "BLOCKED"):
@@ -2188,6 +2209,7 @@ def execute_provider(
                     "duration": cap_duration,
                     "summary": summary,
                     "evidence_refs": [evidence_id] if rel_log_path else [],
+                    **cap_wait_stats,
                 }
             )
             if rel_log_path:
