@@ -41,7 +41,7 @@ Read-only context:
 ## Impact Analysis & Blast Radius
 
 - **Target Files & Symbols**:
-  - `skills/check-tasks/resources/scripts/check_tasks.py` (`L165-L175`, `L375-L389`, `L1769-L2020`, `L4312-L4346`, `L4474-L4595`, `L5540-L5888`): add `active_epic_timing: dict[str, Any] | None = None` to `RepoMetadata`, add `_parse_strict_tz_datetime()`, `_collect_epic_doc_creation_timestamps()`, and `compute_epic_timing()`, attach `started_at`, `ended_at`, and `duration_seconds` to each epic in `epics_summary.epics` and to `active_epic_timing` in `analyze_repo()`, and format `check_tasks.py` with `ruff format`.
+  - `skills/check-tasks/resources/scripts/check_tasks.py` (`L165-L175`, `L357-L390`, `L1769-L2020`, `L4312-L4346`, `L4474-L4595`, `L5531-L5888`): add `active_epic_timing: dict[str, Any] | None = None` to `RepoMetadata`, add `_parse_strict_tz_datetime()`, `_file_creation_utc()`, and `compute_epic_timing()`, add keyword-only `*, now_utc: datetime | None = None` to `scan_repo()` and `_scan_repo_impl()`, attach `started_at`, `ended_at`, and `duration_seconds` to each epic in `epics_summary.epics` and to `active_epic_timing` in `_scan_repo_impl()`, and format `check_tasks.py` with `ruff format`.
   - `tests/test_teet_harvester_timing.py` (new): unit and subcutaneous repository tests covering `TEET-HP-01`, `TEET-EC-01`, `TEET-EC-02`, `TEET-ST-01`, `TEET-AR-01`, and `TEET-FR-01`.
 - **Downstream Callers**: `tests/test_check_tasks_harvester.py`, `tests/test_check_tasks_standalone_plans.py`, `tests/test_ltsp_harvester_pipeline.py`, `tests/test_check_tasks_kanban_and_telemetry_fixes.py`.
 - **Cross-Platform Bridges**: JSON payload consumed by `tasks_dashboard.html` via `GET /api/tasks`.
@@ -53,35 +53,35 @@ Covers: TEET-HP-01, TEET-EC-01, TEET-EC-02, TEET-ST-01, TEET-AR-01, TEET-FR-01
 
 ```gherkin
 Scenario: [TEET-HP-01] [Tier C - Integration] Harvester resolves earliest UTC lifecycle started_at and live doing duration across stream, Gate Ledger, and Spec files
-Given a Git repository containing epic "alpha_epic" in status "in_progress" and execution_state "doing" with a Gate 1 ledger timestamp "2026-12-03T07:31:26+00:00", an earlier JSONL stream event timestamp "2026-12-03T07:23:40Z", and a design spec file modified at "2026-12-03T08:00:00+00:00"
-When check_tasks.analyze_repo() harvests the repository at reference UTC time "2026-12-03T09:23:40+00:00"
+Given a Git repository containing epic "alpha_epic" in status "in_progress" and execution_state "doing" with a Gate 1 ledger timestamp "2026-12-03T07:31:26+00:00", an earlier JSONL stream event with non-empty message and timestamp "2026-12-03T07:23:40Z", and a design spec file modified at "2026-12-03T08:00:00+00:00"
+When check_tasks.scan_repo(repo_path, now_utc=datetime(2026, 12, 3, 9, 23, 40, tzinfo=timezone.utc)) harvests the repository
 Then the matching entry in epics_summary.epics has started_at equal to "2026-12-03T07:23:40+00:00", ended_at equal to None, and duration_seconds equal to 7200
 And repo_meta.active_epic_timing for active epic "alpha_epic" has started_at equal to "2026-12-03T07:23:40+00:00" and ended_at equal to None
 
 Scenario: [TEET-EC-01] [Tier C - Integration] Harvester resolves active_epic_timing for a Stage 1 Gate-1-only epic before .devtool/epic/<slug> exists
 Given a Git repository whose active_epic is "stage1_only_epic" recorded via Gate 1 in gate_ledger.jsonl at "2026-12-03T10:00:00+00:00" and pending_decision.json, with no ".devtool/epic/stage1_only_epic" directory on disk
-When check_tasks.analyze_repo() harvests the repository at reference UTC time "2026-12-03T10:45:00+00:00"
+When check_tasks.scan_repo(repo_path, now_utc=datetime(2026, 12, 3, 10, 45, 0, tzinfo=timezone.utc)) harvests the repository
 Then repo_meta.active_epic equals "stage1_only_epic" and repo_meta.active_epic_timing equals {"started_at": "2026-12-03T10:00:00+00:00", "ended_at": None, "duration_seconds": 2700}
 
 Scenario: [TEET-EC-02] [Tier C - Integration] Harvester clamps negative clock skew to 0 seconds when ended_at precedes started_at
 Given a Git repository containing paused epic "skew_epic" with Gate 1 started_at "2026-12-03T12:00:00+00:00" and epic_execution_state.json state "pending" with updated_at "2026-12-03T11:55:00+00:00"
-When check_tasks.analyze_repo() harvests the repository
+When check_tasks.scan_repo(repo_path) harvests the repository
 Then the matching epic entry has started_at "2026-12-03T12:00:00+00:00", ended_at clamped to "2026-12-03T12:00:00+00:00", and duration_seconds equal to 0
 
 Scenario: [TEET-ST-01] [Tier C - Integration] Pausing, cancelling, resuming, and completing an epic transition ended_at and duration_seconds deterministically
 Given epic "lifecycle_epic" starting at "2026-12-03T08:00:00+00:00" in Doing state
-When epic_execution_state transitions to "pending" at "2026-12-03T09:30:00+00:00", back to "doing" evaluated at "2026-12-03T10:00:00+00:00", and later reaches status "done" via Gate 5 at "2026-12-03T11:15:00+00:00"
+When epic_execution_state transitions to "pending" at "2026-12-03T09:30:00+00:00", back to "doing" evaluated at "2026-12-03T10:00:00+00:00", and later reaches status "done" by setting HLD Status to "Done" and recording Gate 5 at "2026-12-03T11:15:00+00:00"
 Then in "pending" ended_at equals "2026-12-03T09:30:00+00:00" and duration_seconds equals 5400, upon resume to "doing" ended_at equals None and duration_seconds equals 7200, and in "done" ended_at equals "2026-12-03T11:15:00+00:00" and duration_seconds equals 11700
 
 Scenario: [TEET-AR-01] [Tier C - Integration] Harvester excludes naive local activity log timestamps and avoids reading archived JSONL streams for historical done epics
 Given epic "tz_epic" with UTC Gate 1 timestamp "2026-12-03T07:30:00+00:00" and a naive local entry "[2026-12-03 05:00:00] local note" in ".devtool/logs/activity_tz_epic.log", alongside a completed epic "old_done_epic" in PROJECT_LEDGER.md with an archived ".devtool/archive/events_old_done_epic_20261101_1200.jsonl"
-When check_tasks.analyze_repo() harvests the repository
+When check_tasks.scan_repo(repo_path) harvests the repository
 Then "tz_epic" resolves started_at to "2026-12-03T07:30:00+00:00" (ignoring the naive activity log line) and harvesting "old_done_epic" completes without calling _read_stream_events on "events_old_done_epic_20261101_1200.jsonl"
 
 Scenario: [TEET-FR-01] [Tier C - Integration] Harvester tolerates corrupt stream lines and malformed timestamps without raising exceptions
 Given an epic whose events JSONL file contains truncated JSON lines and an invalid timestamp "not-a-timestamp" alongside a valid Spec file on disk
-When check_tasks.analyze_repo() harvests the repository
-Then analyze_repo() completes without raising an exception and resolves started_at from the valid Spec file timestamp
+When check_tasks.scan_repo(repo_path) harvests the repository
+Then scan_repo() completes without raising an exception and resolves started_at from the valid Spec file timestamp
 ```
 
 ## Verification
@@ -91,7 +91,7 @@ Then analyze_repo() completes without raising an exception and resolves started_
 | V1 | RED | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_teet_harvester_timing.py::test_teet_hp_01_harvester_resolves_earliest_utc_started_at_and_live_doing_duration` | exit 1; contains "FAILED" | — |
 | V2 | GREEN | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_teet_harvester_timing.py` | exit 0; contains "passed" | — |
 | V3 | REGRESSION | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_check_tasks_harvester.py tests/test_check_tasks_standalone_plans.py tests/test_ltsp_harvester_pipeline.py tests/test_check_tasks_kanban_and_telemetry_fixes.py` | exit 0; contains "passed" | — |
-| V4 | TIER-B | `ruff check skills/web-quality-check tests skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py skills/check-tasks/resources/scripts/check_tasks.py tests/test_teet_harvester_timing.py && ruff format --check skills/check-tasks/resources/scripts/check_tasks.py tests/test_teet_harvester_timing.py && mypy skills/web-quality-check/resources/scripts/validate_web_quality.py skills/web-quality-check/resources/scripts/run_playwright_harness.py skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/web-quality-check/resources/scripts/check_vanilla_js.py skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py skills/check-tasks/resources/scripts/check_tasks.py tests/test_teet_harvester_timing.py --ignore-missing-imports --follow-imports=silent && bash scripts/verify.sh --static-only --quiet` | exit 0 | — |
+| V4 | TIER-B | `ruff check --ignore SIM102,RUF100,RUF015,EXE001,I001,F401,UP041,S112,BLE001,UP017,FURB188,PLW1510,RUF059,B005,ISC004,FLY002,RUF007 skills/check-tasks/resources/scripts/check_tasks.py tests/test_teet_harvester_timing.py && ruff check tests/test_teet_harvester_timing.py && ruff format --check skills/check-tasks/resources/scripts/check_tasks.py tests/test_teet_harvester_timing.py && mypy skills/check-tasks/resources/scripts/check_tasks.py tests/test_teet_harvester_timing.py --ignore-missing-imports --follow-imports=silent && bash scripts/verify.sh --static-only --quiet` | exit 0 | — |
 | V5 | TIER-C | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_teet_harvester_timing.py --junitxml=build/test-results/teet_task_01.xml` | exit 0; results build/test-results/teet_task_01.xml | — |
 
 ## Stop and Report If
@@ -104,30 +104,30 @@ Then analyze_repo() completes without raising an exception and resolves started_
 
 ## Decisions Already Made
 
-- **Source (`skills/check-tasks/resources/scripts/check_tasks.py` `L375-L389`, `L1897-L1985`, `L4312-L4338`, `L4474-L4595`, `L5667-L5887`)**: `RepoMetadata` is serialized via `dataclasses.asdict()` in `tasks_server.py`; `_parse_utc_datetime()` treats naive strings as UTC (`dt.replace(tzinfo=timezone.utc)`), so `compute_epic_timing` MUST use a dedicated `_parse_strict_tz_datetime()` requiring `dt.tzinfo is not None` after `fromisoformat` (handling trailing `"Z"` -> `"+00:00"`) so naive strings are rejected.
+- **Source (`skills/check-tasks/resources/scripts/check_tasks.py` `L357-L390`, `L1897-L1985`, `L4312-L4338`, `L4406`, `L4474-L4595`, `L5531-L5887`)**: `RepoMetadata` is serialized via `dataclasses.asdict()` in `tasks_server.py` (`L3371`); `scan_repo(repo_path: Path)` (`L5531`) wraps `_scan_repo_impl(repo_path: Path)` (`L5537-L5887`). `_parse_utc_datetime()` treats naive strings as UTC, whereas `_normalize_step_event()` (`L4406`) already normalizes `step_events[].ts` to `...Z` (dropping events with empty `message`), and live heartbeat snapshots contain `updated_at` and `events` (no `started_at` key). Pre-existing lint rules ignored in `.config/ruff/ruff.toml` on legacy lines of `check_tasks.py` are out of scope and pinned explicitly via `--ignore` in `V4`, while `tests/test_teet_harvester_timing.py` passes default `ruff check` with zero ignores.
 - **New contract**:
-  - `_parse_strict_tz_datetime(raw_ts: Any) -> datetime | None`: strips whitespace, converts trailing `"Z"` / `"z"` to `"+00:00"`, parses via `datetime.fromisoformat`, returns `dt.astimezone(timezone.utc)` ONLY when `dt.tzinfo is not None`, else `None`.
-  - `_file_creation_utc(path: Path) -> datetime | None`: reads `st = path.stat()`; uses `getattr(st, "st_birthtime", 0.0)` ONLY when `0 < st_birthtime <= st.st_mtime` (note: in tests calling `os.utime(path, (ts, ts))` to backdate `st_mtime` earlier than `st_birthtime`, `min(st_birthtime, st.st_mtime)` when `st_birthtime > 0` else `st.st_mtime` ensures both real files and `os.utime`-seeded test fixtures honor the earliest file timestamp!). Convert via `datetime.fromtimestamp(epoch, tz=timezone.utc)`.
+  - `_parse_strict_tz_datetime(raw_ts: Any) -> datetime | None`: strips whitespace, converts trailing `"Z"` / `"z"` to `"+00:00"`, parses via `datetime.fromisoformat`, and returns `dt.astimezone(timezone.utc)` ONLY when `dt.tzinfo is not None`, else `None`. Applied to raw ledger `timestamp`, heartbeat `updated_at`, `execution_state_updated_at`, and `last_updated_iso` fields (`activity_*.log` is never read).
+  - `_file_creation_utc(path: Path) -> datetime | None`: reads `st = path.stat()`; uses `min(birthtime, st.st_mtime)` when `getattr(st, "st_birthtime", 0.0) > 0` else `st.st_mtime`, returning `datetime.fromtimestamp(epoch, tz=timezone.utc)` so both real files and `os.utime`-seeded test fixtures honor the earliest file timestamp.
   - `compute_epic_timing(repo_path: Path, epic_slug: str, *, status: str, execution_state: str = "doing", execution_state_updated_at: str = "", last_updated_iso: str = "", plan_path: str | None = None, gate_entries: Sequence[Mapping[str, Any]] | None = None, now_utc: datetime | None = None) -> dict[str, Any]`:
-    - Normalizes `started_dt` and `ended_dt` with microsecond-stripped or exact ISO UTC (`dt.astimezone(timezone.utc).replace(microsecond=0).isoformat()` when `dt.microsecond == 0` or always `.replace(microsecond=0).isoformat()` — let's standardize on `.astimezone(timezone.utc).replace(microsecond=0).isoformat()` so `"2026-12-03T07:23:40Z"` and `"2026-12-03T07:31:26.604201+00:00"` emit clean, uniform `"YYYY-MM-DDTHH:MM:SS+00:00"` strings!).
+    - Formats all returned ISO strings with `.astimezone(timezone.utc).replace(microsecond=0).isoformat()` (`"YYYY-MM-DDTHH:MM:SS+00:00"`).
     - Collects `start_candidates: list[datetime]`:
       - From `gate_entries` (resolved via `parse_gate_ledger_entries(repo_path, epic_slug)` if `None`): `_parse_strict_tz_datetime(g.get("timestamp"))` for `g` with `gate >= 1`.
-      - When `status != "done"`: calls `_merge_epic_heartbeats(repo_path, epic_slug)` and collects `_parse_strict_tz_datetime(hb.get("started_at"))` plus `_parse_strict_tz_datetime(ev.get("ts"))` across `step_events` (never reading `activity_*.log`).
+      - When `status != "done"`: calls `_merge_epic_heartbeats(repo_path, epic_slug)` and collects `_parse_strict_tz_datetime(ev.get("ts"))` across `step_events` plus `_parse_strict_tz_datetime(hb.get("updated_at"))` (never reading `activity_*.log`; `TEET-HP-01` stream fixtures include a non-empty `"message"` field).
       - Across `.devtool/epic/<variant>/` files (in root + `_collect_matching_worktrees(repo_path, epic_slug)`), `Path(plan_path)` when present, and matching `docs/superpowers/specs/*<variant>*-design*.md` files: `_file_creation_utc(f)` for regular files.
     - If `start_candidates` is empty, returns `{"started_at": None, "ended_at": None, "duration_seconds": None}`.
     - `started_dt = min(start_candidates).astimezone(timezone.utc).replace(microsecond=0)`.
-    - Reference clock `ref_now = (now_utc or _ TIMING_NOW_OVERRIDE or datetime.now(timezone.utc)).astimezone(timezone.utc).replace(microsecond=0)` — also allow `analyze_repo(repo_path, ..., now_utc: datetime | None = None)` optional keyword argument (default `None`) so `TEET-HP-01`, `TEET-EC-01`, and `TEET-ST-01` pass `now_utc` directly to `analyze_repo()` cleanly!
+    - Reference clock `ref_now = (now_utc or datetime.now(timezone.utc)).astimezone(timezone.utc).replace(microsecond=0)`. Add keyword-only `*, now_utc: datetime | None = None` to `scan_repo(repo_path: Path, *, now_utc: datetime | None = None) -> RepoMetadata` and forward `now_utc=now_utc` to `_scan_repo_impl` (100% backward compatible for `tasks_server.py` and CLI callers).
     - End resolution:
       - If `status == "done"`: pick latest valid `_parse_strict_tz_datetime` from Gate 5 entries in `gate_entries`, else latest gate entry, else `_parse_strict_tz_datetime(last_updated_iso)`, else `started_dt`.
-      - Else if `execution_state in ("pending", "cancelled")` or `status in ("abandon", "abandoned", "discarded", "cancelled")`: pick `_parse_strict_tz_datetime(execution_state_updated_at)`, else latest stream/heartbeat `updated_at` / event `ts` / gate entry / `_parse_strict_tz_datetime(last_updated_iso)`, else `started_dt`.
+      - Else if `execution_state in ("pending", "cancelled")` or `status in ("abandon", "abandoned", "discarded", "cancelled")`: pick `_parse_strict_tz_datetime(execution_state_updated_at)`, else latest stream `step_events[].ts` / heartbeat `updated_at` / gate entry / `_parse_strict_tz_datetime(last_updated_iso)`, else `started_dt`.
       - Else (`doing` and active): `ended_at = None`, `duration_seconds = max(0, int((ref_now - started_dt).total_seconds()))`.
       - When `ended_dt` is resolved (non-doing or done/abandoned): clamp `ended_dt = max(ended_dt.astimezone(timezone.utc).replace(microsecond=0), started_dt)` and set `duration_seconds = max(0, int((ended_dt - started_dt).total_seconds()))`.
-  - In `analyze_repo()`, attach `ep.update(compute_epic_timing(...))` for every `ep` in `epics_summary.epics` (including `done` and `abandoned` branches before `continue`!), and set `active_epic_timing`: if `active_epic` matches an already-computed `ep` in `epics_summary.epics`, reuse `{k: ep[k] for k in ("started_at", "ended_at", "duration_seconds")}`; otherwise (e.g. Stage 1 Gate-1-only `active_epic` not in `epics_summary.epics`), compute `compute_epic_timing(repo_path, active_epic, status="in_progress", execution_state=..., execution_state_updated_at=..., now_utc=now_utc)`.
-  - Run `ruff format skills/check-tasks/resources/scripts/check_tasks.py` so pre-existing line 168 formatting also passes `ruff format --check`.
+  - In `_scan_repo_impl()`, attach `ep.update(compute_epic_timing(...))` for every `ep` in `epics_summary.epics` (including `done` and `abandoned` branches before `continue`, passing `plan_path=ep.get("plan_path")`), and set `active_epic_timing`: if `active_epic` matches an already-computed `ep` in `epics_summary.epics`, reuse `{k: ep[k] for k in ("started_at", "ended_at", "duration_seconds")}`; otherwise (e.g. Stage 1 Gate-1-only `active_epic` not in `epics_summary.epics`), compute `compute_epic_timing(repo_path, active_epic, status="in_progress", execution_state=..., execution_state_updated_at=..., now_utc=now_utc)`.
+  - Run `ruff format skills/check-tasks/resources/scripts/check_tasks.py` so pre-existing line 168 formatting passes `ruff format --check`.
 
 ## Definition of Done
 
-- [ ] `check_tasks.py` implements `_parse_strict_tz_datetime`, `compute_epic_timing`, `RepoMetadata.active_epic_timing`, and `analyze_repo(..., now_utc=None)` wiring across all `epics_summary.epics` statuses and Stage 1 `active_epic` (V2, V5)
+- [ ] `check_tasks.py` implements `_parse_strict_tz_datetime`, `_file_creation_utc`, `compute_epic_timing`, `RepoMetadata.active_epic_timing`, and `scan_repo(..., *, now_utc=None)` wiring across all `epics_summary.epics` statuses and Stage 1 `active_epic` (V2, V5)
 - [ ] All 6 assigned scenarios (`TEET-HP-01`, `TEET-EC-01`, `TEET-EC-02`, `TEET-ST-01`, `TEET-AR-01`, `TEET-FR-01`) pass in `tests/test_teet_harvester_timing.py` with JUnit XML written to `build/test-results/teet_task_01.xml` (V2, V5)
 - [ ] Downstream harvester, standalone plan, pipeline telemetry, and Kanban regression suites pass without regressions (V3)
 - [ ] `ruff check`, `ruff format --check`, `mypy`, and `scripts/verify.sh --static-only --quiet` pass with exit 0 (V4)

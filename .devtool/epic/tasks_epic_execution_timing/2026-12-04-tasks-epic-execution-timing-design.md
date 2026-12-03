@@ -2,7 +2,7 @@
 
 - **PIC**: trananh
 - **Date**: 2026-12-04
-- **Scope**: `skills/check-tasks/resources/scripts/check_tasks.py`, `skills/check-tasks/resources/dashboard/tasks_dashboard.html`, `tests/test_check_tasks_harvester.py`, `tests/test_tasks_ui_epic_execution_tabs.py`
+- **Scope**: `skills/check-tasks/resources/scripts/check_tasks.py`, `skills/check-tasks/resources/dashboard/tasks_dashboard.html`, `scripts/verify.sh`, `tests/test_teet_harvester_timing.py`, `tests/test_teet_dashboard_timing_ui.py`, `tests/test_teet_e2e_acceptance.py`
 
 ## Table of Contents
 
@@ -71,11 +71,11 @@ flowchart TD
 
 1. **`started_at` (Earliest Verified UTC Lifecycle Timestamp)**:
    - Collect all valid timezone-aware timestamps across root and matching worktree checkouts for `epic_slug`:
-     - `started_at` field and earliest event `ts` from `_merge_epic_heartbeats(repo_path, epic_slug)` (`events_*.jsonl` in `logs/` and `archive/`, plus active/archived heartbeats).
+     - Earliest `step_events[].ts` and `heartbeat.updated_at` from `_merge_epic_heartbeats(repo_path, epic_slug)` (`events_*.jsonl` in `logs/` and `archive/`, plus active/archived heartbeats).
      - Earliest timestamp from `parse_gate_ledger_entries(repo_path, epic_slug)` (`gate >= 1`).
-     - File creation timestamp (`stat().st_birthtime` when available and positive, else `stat().st_mtime`) across `.devtool/epic/<slug>/` files and matching `docs/superpowers/specs/*<slug>*-design*.md` or standalone plan files.
+     - File creation timestamp (`min(st_birthtime, st_mtime)` when `st_birthtime > 0`, else `st_mtime`) across `.devtool/epic/<slug>/` files and matching `docs/superpowers/specs/*<slug>*-design*.md` or standalone plan files.
    - Select `min(candidates)` normalized to ISO-8601 UTC (`+00:00`). If no candidate exists, `started_at` is `None`.
-   - **Timezone Hygiene**: Naive local timestamps inside `activity_*.log` are intentionally excluded from `started_at` and `ended_at` resolution because `activity_*.log` records local wall-clock strings without UTC offsets.
+   - **Timezone Hygiene**: `activity_*.log` files are never read by `compute_epic_timing`, and raw ledger/heartbeat/execution-state timestamps must carry an explicit timezone offset (`Z` or `±HH:MM`) because `activity_*.log` records local wall-clock strings without UTC offsets.
 
 2. **`ended_at` and `duration_seconds`**:
    - **Active Execution (`execution_state == "doing"` and `status != "done"`)**:
@@ -86,12 +86,12 @@ flowchart TD
      - Fallback (when marked abandoned in HLD without an `epic_execution_state.json` entry): latest timestamp among stream/heartbeat `updated_at`, gate ledger entries, or `last_updated_iso`.
      - Clamp `ended_dt = max(ended_dt, started_dt)` so clock skew never produces negative durations, and compute `duration_seconds = int((ended_dt - started_dt).total_seconds())`.
    - **Completed (`status == "done"`)**:
-     - Primary: latest Gate 5 timestamp in `parse_gate_ledger_entries`, else latest stream/heartbeat timestamp, else `last_updated_iso`.
+     - Primary: latest Gate 5 timestamp in `parse_gate_ledger_entries`, else latest gate timestamp, else `last_updated_iso` (without reading archived `.jsonl` streams on 5-second polls).
      - Clamp `ended_dt = max(ended_dt, started_dt)` and compute `duration_seconds = int((ended_dt - started_dt).total_seconds())`.
 
 3. **Payload Attachment**:
-   - Attach `started_at`, `ended_at`, and `duration_seconds` onto each entry in `epics_summary.epics` after `execution_state` and `execution_state_updated_at` are resolved in `analyze_repo`.
-   - Also attach `active_epic_timing` at the repository payload root when `active_epic` is set, ensuring Stage 1 epics (which may only exist in `GATE_LEDGER` or `pending_decision.json` prior to `.devtool/epic/<slug>/` creation) still render accurate timing in Section II.
+   - Attach `started_at`, `ended_at`, and `duration_seconds` onto each entry in `epics_summary.epics` after `execution_state` and `execution_state_updated_at` are resolved in `scan_repo` (`_scan_repo_impl`).
+   - Also attach `active_epic_timing` on `RepoMetadata` when `active_epic` is set, ensuring Stage 1 epics (which may only exist in `GATE_LEDGER` or `pending_decision.json` prior to `.devtool/epic/<slug>/` creation) still render accurate timing in Section II.
 
 ## Frontend UI Layout and Live Duration Ticker
 
@@ -127,7 +127,7 @@ Inside `renderExecutionEpics(repo)` in `skills/check-tasks/resources/dashboard/t
 
 - **`setInterval(updateLiveEpicDurations, 60000)`**: Registered once inside `initDashboard()`. Every 60 seconds, `updateLiveEpicDurations()` queries all `[data-epic-live-duration]` elements currently mounted in the DOM, computes `Math.max(0, Math.floor((Date.now() - Date.parse(startedAt)) / 1000))`, and updates `.textContent` in place.
 - **`buildTier2Sig(repo)` Preservation**: `buildTier2Sig(repo)` includes `e.started_at || ''`, `e.ended_at || ''`, and `repo.active_epic_timing?.started_at || ''`, `repo.active_epic_timing?.ended_at || ''`, while **excluding** `duration_seconds`. This guarantees the 5-second `/api/tasks` poll does not rebuild Tier 2 DOM HTML unless actual state, tasks, logs, or start/end boundaries change.
-- **Optimistic State Transitions**: In `submitEpicExecutionState(repoName, epicSlug, targetState, ...)`, optimistic model updates also set `ep.execution_state_updated_at = nowIso` and `ep.ended_at = (targetState === 'doing' ? null : nowIso)` so switching between `Doing`, `Pending`, and `Cancelled` freezes or resumes `End` and `Duration` immediately.
+- **Optimistic State Transitions**: In `updateEpicExecutionState(repoName, epicSlug, targetState, ...)`, optimistic model updates also set `ep.execution_state_updated_at = (targetState === 'doing' ? '' : nowIso)` and `ep.ended_at = (targetState === 'doing' ? null : nowIso)` (restoring prior values on fetch failure) so switching between `Doing`, `Pending`, and `Cancelled` freezes or resumes `End` and `Duration` immediately.
 
 ## Dependencies, Assumptions, and Risks
 
@@ -145,12 +145,12 @@ Inside `renderExecutionEpics(repo)` in `skills/check-tasks/resources/dashboard/t
 
 ## Testing Plan
 
-1. **Backend Unit Tests (`tests/test_check_tasks_harvester.py`)**:
+1. **Backend Unit Tests (`tests/test_teet_harvester_timing.py`)**:
    - Verify `started_at` picks the earliest UTC timestamp across Gate 1 ledger, stream events, and Spec/HLD files while ignoring naive `activity_*.log` timestamps.
    - Verify `Doing` epics return `ended_at is None` and `duration_seconds >= 0` (including Stage 1 `active_epic_timing` before `.devtool/epic/<slug>/` exists).
    - Verify `Pending` and `Cancelled` epics freeze `ended_at` at `execution_state_updated_at` and compute fixed `duration_seconds`.
    - Verify `ended_at < started_at` clock skew clamps `duration_seconds` to `0`.
-2. **Frontend UI & E2E Tests (`tests/test_tasks_ui_epic_execution_tabs.py`)**:
+2. **Frontend UI & E2E Tests (`tests/test_teet_dashboard_timing_ui.py` & `tests/test_teet_e2e_acceptance.py`)**:
    - Verify `.epic-execution-item` renders `data-epic-timing` immediately after the `PIC` badge with formatted `Start`, `End: Running`, and `data-epic-live-duration` for `Doing` epics.
    - Verify `Pending` and `Cancelled` epics render fixed `End` timestamps without `data-epic-live-duration`.
    - Verify `buildTier2Sig(repo)` remains unchanged when only `duration_seconds` advances across 5-second polls, and verify `setInterval(updateLiveEpicDurations, 60000)` updates live duration text in place.
