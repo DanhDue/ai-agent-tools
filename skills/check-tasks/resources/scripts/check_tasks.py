@@ -6,7 +6,7 @@ Provides high-performance multi-repo discovery, git worktree parsing,
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping, Sequence
 import concurrent.futures
 import contextlib
 from dataclasses import dataclass, field
@@ -165,7 +165,9 @@ def discover_antigravity_profiles(real_home: str | Path | None = None) -> list[s
     """Discover all actual Antigravity profile accounts following /check-quota mechanism."""
     # 1. Try delegating to scripts/agy_quota.py (check-quota Single Source of Truth) if on default host home
     default_host_home = str(Path.home()).split("/antigravity_homes")[0]
-    env_real_home = os.environ.get("REAL_HOME", "").strip().split("/antigravity_homes")[0]
+    env_real_home = (
+        os.environ.get("REAL_HOME", "").strip().split("/antigravity_homes")[0]
+    )
     if real_home is None and (not env_real_home or env_real_home == default_host_home):
         for parent in [SCRIPT_DIR] + list(SCRIPT_DIR.parents):
             cand_scripts = parent / "scripts"
@@ -386,6 +388,7 @@ class RepoMetadata:
     agy_pool: dict[str, Any] | None = None
     agy_profiles: list[dict[str, Any]] = field(default_factory=list)
     notices: list[str] = field(default_factory=list)
+    active_epic_timing: dict[str, Any] | None = None
 
 
 @dataclass
@@ -4328,6 +4331,41 @@ def _parse_utc_datetime(raw_ts: Any) -> datetime | None:
     return None
 
 
+def _parse_strict_tz_datetime(raw_ts: Any) -> datetime | None:
+    """Parse an ISO-8601 timestamp carrying an explicit timezone offset into UTC."""
+    if isinstance(raw_ts, datetime):
+        return raw_ts.astimezone(timezone.utc) if raw_ts.tzinfo is not None else None
+    if not isinstance(raw_ts, str):
+        return None
+    text = raw_ts.strip()
+    if not text:
+        return None
+    if text.endswith(("Z", "z")):
+        text = f"{text[:-1]}+00:00"
+    with contextlib.suppress(ValueError):
+        dt = datetime.fromisoformat(text)
+        if dt.tzinfo is not None:
+            return dt.astimezone(timezone.utc)
+    return None
+
+
+def _file_creation_utc(path: Path) -> datetime | None:
+    """Return the earliest UTC timestamp for a file using birthtime and mtime."""
+    try:
+        st = path.stat()
+    except OSError:
+        return None
+    birthtime = getattr(st, "st_birthtime", 0.0)
+    epoch = (
+        min(float(birthtime), float(st.st_mtime))
+        if isinstance(birthtime, (int, float)) and birthtime > 0
+        else float(st.st_mtime)
+    )
+    with contextlib.suppress(OSError, OverflowError, ValueError):
+        return datetime.fromtimestamp(epoch, tz=timezone.utc)
+    return None
+
+
 def _normalize_utc_iso(raw_ts: Any) -> str:
     """Normalize parseable timestamps to UTC ISO-8601 `Z` form for timeline ordering."""
     dt = _parse_utc_datetime(raw_ts)
@@ -4611,6 +4649,190 @@ def _merge_epic_heartbeats(repo_path: Path, epic_slug: str) -> dict[str, Any]:
         "step_events": step_events,
         "has_stream": has_stream,
         "has_heartbeat": snapshots_found > 0 or bool(step_events),
+    }
+
+
+def _format_utc_iso_seconds(dt: datetime) -> str:
+    """Format a datetime as UTC ISO-8601 truncated to whole seconds."""
+    return dt.astimezone(timezone.utc).replace(microsecond=0).isoformat()
+
+
+def _collect_epic_timing_file_candidates(
+    repo_path: Path, epic_slug: str, plan_path: str | None
+) -> list[datetime]:
+    """Collect UTC file creation/mtime candidates across epic docs, specs, and plans."""
+    candidates: list[datetime] = []
+    seen_paths: set[Path] = set()
+
+    def _add_file(path: Path) -> None:
+        if not path.is_file():
+            return
+        with contextlib.suppress(OSError):
+            resolved = path.resolve()
+            if resolved in seen_paths:
+                return
+            seen_paths.add(resolved)
+        ts = _file_creation_utc(path)
+        if ts is not None:
+            candidates.append(ts)
+
+    if plan_path:
+        p = Path(plan_path)
+        _add_file(p if p.is_absolute() else repo_path / p)
+
+    variants = _collect_slug_variants(epic_slug)
+    checkouts = [repo_path, *_collect_matching_worktrees(repo_path, epic_slug)]
+    for checkout in checkouts:
+        for ep_dir in _find_epic_dirs_for_checkout(checkout, epic_slug):
+            with contextlib.suppress(OSError):
+                for entry in sorted(ep_dir.iterdir()):
+                    if (
+                        entry.is_file()
+                        and not entry.name.startswith(".")
+                        and not entry.name.endswith(".vi.md")
+                    ):
+                        _add_file(entry)
+
+        specs_dir = checkout / "docs" / "superpowers" / "specs"
+        if specs_dir.is_dir() and variants:
+            with contextlib.suppress(OSError):
+                for entry in sorted(specs_dir.iterdir()):
+                    if (
+                        not entry.is_file()
+                        or entry.name.startswith(".")
+                        or not entry.name.endswith(".md")
+                        or entry.name.endswith(".vi.md")
+                    ):
+                        continue
+                    if any(
+                        re.search(rf"{re.escape(v)}.*-design", entry.name)
+                        for v in variants
+                    ):
+                        _add_file(entry)
+
+    return candidates
+
+
+def compute_epic_timing(
+    repo_path: Path,
+    epic_slug: str,
+    *,
+    status: str,
+    execution_state: str = "doing",
+    execution_state_updated_at: str = "",
+    last_updated_iso: str = "",
+    plan_path: str | None = None,
+    gate_entries: Sequence[Mapping[str, Any]] | None = None,
+    now_utc: datetime | None = None,
+) -> dict[str, Any]:
+    """Compute full-lifecycle UTC started_at, ended_at, and duration_seconds for an epic."""
+    if not str(epic_slug or "").strip():
+        return {"started_at": None, "ended_at": None, "duration_seconds": None}
+
+    norm_slug = _normalize_slug(epic_slug)
+    norm_status = str(status or "").strip().lower()
+    norm_exec = str(execution_state or "doing").strip().lower()
+
+    resolved_gates: Sequence[Mapping[str, Any]] = (
+        parse_gate_ledger_entries(repo_path, epic_slug)
+        if gate_entries is None
+        else gate_entries
+    )
+
+    start_candidates: list[datetime] = []
+    all_gate_dts: list[datetime] = []
+    gate5_dts: list[datetime] = []
+    for g in resolved_gates:
+        g_epic = str(g.get("epic") or "").strip()
+        if g_epic and _normalize_slug(g_epic) != norm_slug:
+            continue
+        gate_num = _safe_int_val(g.get("gate"), 0)
+        if gate_num < 1:
+            continue
+        ts = _parse_strict_tz_datetime(g.get("timestamp"))
+        if ts is None:
+            continue
+        start_candidates.append(ts)
+        all_gate_dts.append(ts)
+        if gate_num == 5:
+            gate5_dts.append(ts)
+
+    stream_and_hb_dts: list[datetime] = []
+    if norm_status not in ("done", "completed"):
+        merged_hb = _merge_epic_heartbeats(repo_path, epic_slug)
+        for ev in merged_hb.get("step_events") or []:
+            if isinstance(ev, Mapping):
+                ev_dt = _parse_strict_tz_datetime(ev.get("ts"))
+                if ev_dt is not None:
+                    start_candidates.append(ev_dt)
+                    stream_and_hb_dts.append(ev_dt)
+        hb_snap = merged_hb.get("heartbeat")
+        if isinstance(hb_snap, Mapping):
+            hb_dt = _parse_strict_tz_datetime(hb_snap.get("updated_at"))
+            if hb_dt is not None:
+                start_candidates.append(hb_dt)
+                stream_and_hb_dts.append(hb_dt)
+
+    start_candidates.extend(
+        _collect_epic_timing_file_candidates(repo_path, epic_slug, plan_path)
+    )
+
+    if not start_candidates:
+        return {"started_at": None, "ended_at": None, "duration_seconds": None}
+
+    started_dt = min(start_candidates).astimezone(timezone.utc).replace(microsecond=0)
+    if now_utc is None:
+        ref_now = datetime.now(timezone.utc)
+    elif now_utc.tzinfo is None:
+        ref_now = now_utc.replace(tzinfo=timezone.utc)
+    else:
+        ref_now = now_utc.astimezone(timezone.utc)
+    ref_now = ref_now.replace(microsecond=0)
+
+    last_updated_dt = _parse_strict_tz_datetime(last_updated_iso)
+    ended_dt: datetime | None = None
+
+    if norm_status in ("done", "completed"):
+        if gate5_dts:
+            ended_dt = max(gate5_dts)
+        elif all_gate_dts:
+            ended_dt = max(all_gate_dts)
+        elif last_updated_dt is not None:
+            ended_dt = last_updated_dt
+        else:
+            ended_dt = started_dt
+    elif norm_exec in ("pending", "cancelled") or norm_status in (
+        "abandon",
+        "abandoned",
+        "discarded",
+        "cancelled",
+    ):
+        exec_updated_dt = _parse_strict_tz_datetime(execution_state_updated_at)
+        if exec_updated_dt is not None:
+            ended_dt = exec_updated_dt
+        else:
+            fallback_ends = [
+                *stream_and_hb_dts,
+                *all_gate_dts,
+                *([last_updated_dt] if last_updated_dt is not None else []),
+            ]
+            ended_dt = max(fallback_ends) if fallback_ends else started_dt
+    else:
+        duration_seconds = max(0, int((ref_now - started_dt).total_seconds()))
+        return {
+            "started_at": _format_utc_iso_seconds(started_dt),
+            "ended_at": None,
+            "duration_seconds": duration_seconds,
+        }
+
+    clamped_end = max(
+        ended_dt.astimezone(timezone.utc).replace(microsecond=0), started_dt
+    )
+    duration_seconds = max(0, int((clamped_end - started_dt).total_seconds()))
+    return {
+        "started_at": _format_utc_iso_seconds(started_dt),
+        "ended_at": _format_utc_iso_seconds(clamped_end),
+        "duration_seconds": duration_seconds,
     }
 
 
@@ -5528,13 +5750,15 @@ def _collect_orchestrator_signals(
     return signals
 
 
-def scan_repo(repo_path: Path) -> RepoMetadata:
+def scan_repo(repo_path: Path, *, now_utc: datetime | None = None) -> RepoMetadata:
     """Harvest complete metadata and telemetry for a single repository."""
     with _scan_cache_scope():
-        return _scan_repo_impl(repo_path)
+        return _scan_repo_impl(repo_path, now_utc=now_utc)
 
 
-def _scan_repo_impl(repo_path: Path) -> RepoMetadata:
+def _scan_repo_impl(
+    repo_path: Path, *, now_utc: datetime | None = None
+) -> RepoMetadata:
     # 1. Project-level: styling, memory, notes, and epics overview from root repo
     theme_color, window_title = extract_vscode_styling(repo_path)
     worktrees = scan_worktrees(repo_path)
@@ -5664,6 +5888,9 @@ def _scan_repo_impl(repo_path: Path) -> RepoMetadata:
         )
         seen_blockers.add(_normalize_slug(active_epic))
 
+    active_epic_timing: dict[str, Any] | None = None
+    norm_active_slug = _normalize_slug(active_epic) if active_epic else ""
+
     if epics_summary and epics_summary.epics:
         doing_count = 0
         pending_count = 0
@@ -5681,6 +5908,19 @@ def _scan_repo_impl(repo_path: Path) -> RepoMetadata:
                 ep["action_prompt"] = ""
                 ep["is_review_converged"] = True
                 ep["active_stage"] = ""
+                timing = compute_epic_timing(
+                    repo_path,
+                    slug,
+                    status="done",
+                    execution_state="doing",
+                    execution_state_updated_at="",
+                    last_updated_iso=str(ep.get("last_updated") or ""),
+                    plan_path=str(ep.get("plan_path") or "") or None,
+                    now_utc=now_utc,
+                )
+                ep.update(timing)
+                if norm_active_slug and norm_ep_slug == norm_active_slug:
+                    active_epic_timing = dict(timing)
                 continue
             if ep.get("status") in (
                 "abandon",
@@ -5702,6 +5942,25 @@ def _scan_repo_impl(repo_path: Path) -> RepoMetadata:
                 ep["action_prompt"] = ""
                 ep["is_review_converged"] = False
                 ep["active_stage"] = ""
+                abandoned_status = (
+                    str(ep.get("status") or "")
+                    if ep.get("status")
+                    in ("abandon", "abandoned", "discarded", "cancelled")
+                    else "abandoned"
+                )
+                timing = compute_epic_timing(
+                    repo_path,
+                    slug,
+                    status=abandoned_status,
+                    execution_state=ep["execution_state"],
+                    execution_state_updated_at=ep["execution_state_updated_at"],
+                    last_updated_iso=str(ep.get("last_updated") or ""),
+                    plan_path=str(ep.get("plan_path") or "") or None,
+                    now_utc=now_utc,
+                )
+                ep.update(timing)
+                if norm_active_slug and norm_ep_slug == norm_active_slug:
+                    active_epic_timing = dict(timing)
                 continue
             ep_exec_state = exec_entry["state"] if exec_entry else "doing"
             ep["execution_state"] = ep_exec_state
@@ -5819,6 +6078,22 @@ def _scan_repo_impl(repo_path: Path) -> RepoMetadata:
                 ep["is_action_required"] = False
                 ep["action_prompt"] = ""
 
+            timing = compute_epic_timing(
+                repo_path,
+                slug,
+                status=str(ep.get("status") or "in_progress"),
+                execution_state=ep_exec_state,
+                execution_state_updated_at=str(
+                    ep.get("execution_state_updated_at") or ""
+                ),
+                last_updated_iso=str(ep.get("last_updated") or ""),
+                plan_path=str(ep.get("plan_path") or "") or None,
+                now_utc=now_utc,
+            )
+            ep.update(timing)
+            if norm_active_slug and norm_ep_slug == norm_active_slug:
+                active_epic_timing = dict(timing)
+
             norm_slug = _normalize_slug(slug)
             if (
                 slug
@@ -5841,6 +6116,21 @@ def _scan_repo_impl(repo_path: Path) -> RepoMetadata:
         epics_summary.cancelled_count = cancelled_count
         epics_summary.in_progress = doing_count
         epics_summary.abandoned = base_abandoned_count + cancelled_count
+
+    if active_epic and active_epic_timing is None:
+        active_exec_entry = exec_states_by_norm.get(norm_active_slug)
+        active_epic_timing = compute_epic_timing(
+            repo_path,
+            active_epic,
+            status="in_progress",
+            execution_state=(
+                active_exec_entry["state"] if active_exec_entry else "doing"
+            ),
+            execution_state_updated_at=(
+                active_exec_entry["updated_at"] if active_exec_entry else ""
+            ),
+            now_utc=now_utc,
+        )
 
     signals = _collect_orchestrator_signals(
         repo_path,
@@ -5884,6 +6174,7 @@ def _scan_repo_impl(repo_path: Path) -> RepoMetadata:
         agy_pool=signals.pool.summary,
         agy_profiles=signals.pool.profiles,
         notices=signals.notices,
+        active_epic_timing=active_epic_timing,
     )
 
 
