@@ -5194,14 +5194,24 @@ Loading evidence data...
       const prevState = targetEp ? (targetEp.execution_state || 'doing') : 'doing';
       const prevReason = targetEp ? (targetEp.execution_state_reason || '') : '';
       const prevActionReq = targetEp ? Boolean(targetEp.is_action_required) : false;
+      const prevEndedAt = targetEp ? (targetEp.ended_at ?? null) : null;
+      const prevExecUpdatedAt = targetEp ? (targetEp.execution_state_updated_at || '') : '';
+      const matchesActiveTiming = Boolean(repo && repo.active_epic_timing && slugsMatch(repo.active_epic, epicSlug));
+      const prevActiveEndedAt = matchesActiveTiming ? (repo.active_epic_timing.ended_at ?? null) : null;
+      const nowIso = new Date().toISOString();
 
       if (targetEp) {
         targetEp.execution_state = targetState;
         targetEp.execution_state_reason = targetState === 'doing' ? '' : reason;
+        targetEp.ended_at = targetState === 'doing' ? null : nowIso;
+        targetEp.execution_state_updated_at = targetState === 'doing' ? '' : nowIso;
         if (targetState !== 'doing') {
           targetEp.is_action_required = false;
           targetEp.action_prompt = '';
         }
+      }
+      if (matchesActiveTiming) {
+        repo.active_epic_timing.ended_at = targetState === 'doing' ? null : nowIso;
       }
       if (repo) {
         const ow = document.getElementById('epics-overview-counts-' + repoName);
@@ -5267,6 +5277,11 @@ Loading evidence data...
             targetEp.execution_state = prevState;
             targetEp.execution_state_reason = prevReason;
             targetEp.is_action_required = prevActionReq;
+            targetEp.ended_at = prevEndedAt;
+            targetEp.execution_state_updated_at = prevExecUpdatedAt;
+          }
+          if (matchesActiveTiming) {
+            repo.active_epic_timing.ended_at = prevActiveEndedAt;
           }
           if (repo) {
             setExecutionTab(repoName, executionTabByRepo[repoName] || 'doing');
@@ -5282,6 +5297,11 @@ Loading evidence data...
             targetEp.execution_state = prevState;
             targetEp.execution_state_reason = prevReason;
             targetEp.is_action_required = prevActionReq;
+            targetEp.ended_at = prevEndedAt;
+            targetEp.execution_state_updated_at = prevExecUpdatedAt;
+          }
+          if (matchesActiveTiming) {
+            repo.active_epic_timing.ended_at = prevActiveEndedAt;
           }
           if (repo) {
             setExecutionTab(repoName, executionTabByRepo[repoName] || 'doing');
@@ -5292,6 +5312,181 @@ Loading evidence data...
           }
           return false;
         });
+    }
+
+    function parseEpicIsoMs(isoStr) {
+      if (typeof isoStr !== 'string') return NaN;
+      const trimmed = isoStr.trim();
+      if (!/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?$/i.test(trimmed)) {
+        return NaN;
+      }
+      const ms = Date.parse(trimmed);
+      return Number.isFinite(ms) ? ms : NaN;
+    }
+
+    function formatEpicShortLocalTime(isoStr) {
+      const ms = parseEpicIsoMs(isoStr);
+      if (Number.isNaN(ms)) return '—';
+      const d = new Date(ms);
+      const pad2 = n => String(n).padStart(2, '0');
+      return `${pad2(d.getHours())}:${pad2(d.getMinutes())} ${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}`;
+    }
+
+    function formatEpicFullLocalTime(isoStr) {
+      const ms = parseEpicIsoMs(isoStr);
+      if (Number.isNaN(ms)) return '—';
+      const d = new Date(ms);
+      const pad2 = n => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+    }
+
+    function formatEpicDurationSeconds(totalSeconds) {
+      if (
+        totalSeconds === null ||
+        totalSeconds === undefined ||
+        typeof totalSeconds === 'boolean' ||
+        (typeof totalSeconds === 'string' && totalSeconds.trim() === '')
+      ) {
+        return '—';
+      }
+      const numeric = Number(totalSeconds);
+      if (!Number.isFinite(numeric)) return '—';
+      const sec = Math.max(0, Math.floor(numeric));
+      if (sec < 60) return '<1m';
+      if (sec < 3600) return `${Math.floor(sec / 60)}m`;
+      if (sec < 86400) {
+        const h = Math.floor(sec / 3600);
+        const m = Math.floor((sec % 3600) / 60);
+        return m > 0 ? `${h}h ${m}m` : `${h}h`;
+      }
+      const d = Math.floor(sec / 86400);
+      const h = Math.floor((sec % 86400) / 3600);
+      const m = Math.floor((sec % 3600) / 60);
+      const parts = [`${d}d`];
+      if (h > 0) parts.push(`${h}h`);
+      if (m > 0) parts.push(`${m}m`);
+      return parts.join(' ');
+    }
+
+    function resolveEpicTimingMeta(repo, slug, epicMeta, epicExecState, nowMs = Date.now()) {
+      const hasMetaTiming = Boolean(
+        epicMeta && (epicMeta.started_at !== undefined || epicMeta.ended_at !== undefined)
+      );
+      const src = hasMetaTiming
+        ? epicMeta
+        : (slugsMatch(repo?.active_epic, slug) ? (repo?.active_epic_timing || null) : null);
+      const startMs = parseEpicIsoMs(src?.started_at);
+      if (Number.isNaN(startMs)) {
+        return {
+          hasValidStart: false,
+          startedAt: null,
+          endedAt: null,
+          durationSeconds: null,
+          isRunning: false,
+          durationText: '—',
+          startShort: '—',
+          endShort: '—',
+          tooltip: 'Start: — • End: —',
+        };
+      }
+      const startedAt = src.started_at.trim();
+      const startShort = formatEpicShortLocalTime(startedAt);
+      const startFull = formatEpicFullLocalTime(startedAt);
+      const isDoneStatus = String(epicMeta?.status || '').toLowerCase() === 'done';
+      const normExecState = String(epicExecState || 'doing').toLowerCase();
+      const isRunning = normExecState === 'doing' && !isDoneStatus && !src?.ended_at;
+
+      if (isRunning) {
+        const effectiveNow = Number.isFinite(Number(nowMs)) ? Number(nowMs) : Date.now();
+        const elapsedSec = Math.max(0, Math.floor((effectiveNow - startMs) / 1000));
+        return {
+          hasValidStart: true,
+          startedAt,
+          endedAt: null,
+          durationSeconds: elapsedSec,
+          isRunning: true,
+          durationText: formatEpicDurationSeconds(elapsedSec),
+          startShort,
+          endShort: 'Running',
+          tooltip: `Start: ${startFull} • End: Running`,
+        };
+      }
+
+      const endMs = parseEpicIsoMs(src?.ended_at);
+      if (!Number.isNaN(endMs)) {
+        const clampedEndMs = Math.max(startMs, endMs);
+        const sec = Math.floor((clampedEndMs - startMs) / 1000);
+        const endIso = new Date(clampedEndMs).toISOString();
+        const endShort = formatEpicShortLocalTime(endIso);
+        const endFull = formatEpicFullLocalTime(endIso);
+        return {
+          hasValidStart: true,
+          startedAt,
+          endedAt: endIso,
+          durationSeconds: sec,
+          isRunning: false,
+          durationText: formatEpicDurationSeconds(sec),
+          startShort,
+          endShort,
+          tooltip: `Start: ${startFull} • End: ${endFull}`,
+        };
+      }
+
+      const fallbackSec = (src && src.duration_seconds !== undefined && src.duration_seconds !== null)
+        ? src.duration_seconds
+        : null;
+      return {
+        hasValidStart: true,
+        startedAt,
+        endedAt: null,
+        durationSeconds: fallbackSec,
+        isRunning: false,
+        durationText: formatEpicDurationSeconds(fallbackSec),
+        startShort,
+        endShort: '—',
+        tooltip: `Start: ${startFull} • End: —`,
+      };
+    }
+
+    function renderEpicTimingInlineHtml(slug, timing) {
+      const safeSlug = escapeHtml(slug || '');
+      const meta = timing || {
+        hasValidStart: false,
+        startedAt: null,
+        isRunning: false,
+        durationText: '—',
+        startShort: '—',
+        endShort: '—',
+        tooltip: 'Start: — • End: —',
+      };
+      const endColor = meta.isRunning ? '#34d399' : '#cbd5e1';
+      const liveAttr = (meta.isRunning && meta.hasValidStart && meta.startedAt)
+        ? ` data-epic-live-duration="${escapeHtml(meta.startedAt)}"`
+        : '';
+      return `<span data-epic-timing="${safeSlug}" title="${escapeHtml(meta.tooltip)}" style="font-size: 11px; font-weight: 400; font-family: monospace; color: #94a3b8; display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap;">`
+        + `<span style="color: #475569;">•</span>`
+        + `<span>Start: <strong style="color: #cbd5e1;">${escapeHtml(meta.startShort)}</strong></span>`
+        + `<span style="color: #475569;">·</span>`
+        + `<span>End: <strong style="color: ${endColor};">${escapeHtml(meta.endShort)}</strong></span>`
+        + `<span style="color: #475569;">·</span>`
+        + `<span>⏱ <strong${liveAttr} style="color: #fbbf24;">${escapeHtml(meta.durationText)}</strong></span>`
+        + `</span>`;
+    }
+
+    function updateLiveEpicDurations(nowMs = Date.now()) {
+      if (typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') return;
+      const effectiveNow = (nowMs === undefined || nowMs === null || !Number.isFinite(Number(nowMs)))
+        ? Date.now()
+        : Number(nowMs);
+      document.querySelectorAll('[data-epic-live-duration]').forEach(el => {
+        const startIso = el.getAttribute('data-epic-live-duration');
+        const startMs = parseEpicIsoMs(startIso);
+        if (Number.isNaN(startMs)) return;
+        const nextText = formatEpicDurationSeconds(Math.max(0, Math.floor((effectiveNow - startMs) / 1000)));
+        if (el.textContent !== nextText) {
+          el.textContent = nextText;
+        }
+      });
     }
 
     function renderExecutionEpics(repo) {
@@ -5471,6 +5666,7 @@ Loading evidence data...
         const progressBarBg = (progressPct >= 88 && progressPct <= 96 && !progState.isWaitingFinish)
           ? `linear-gradient(90deg, ${color} 0%, #38bdf8 100%)`
           : `linear-gradient(90deg, ${color} 0%, #10b981 100%)`;
+        const epicTiming = resolveEpicTimingMeta(repo, slug, epicMeta, epicExecState);
 
         return `
           <div class="epic-execution-item" data-epic-slug="${escapeHtml(slug)}" data-epic-exec-state="${escapeHtml(epicExecState)}" style="background: #141724; border: 1px solid #283347; border-left: 4px solid ${epicExecState === 'pending' ? '#f59e0b' : (epicExecState === 'cancelled' ? '#ef4444' : color)}; border-radius: 6px; padding: 16px; margin-bottom: 14px;">
@@ -5478,9 +5674,10 @@ Loading evidence data...
             <!-- Row 1: Epic Title, PIC, Stage -->
             <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 10px; flex-wrap: wrap; gap: 8px;">
               <div>
-                <div style="font-size: 15px; font-weight: 700; color: #f8fafc; display: flex; align-items: center; gap: 8px;">
+                <div style="font-size: 15px; font-weight: 700; color: #f8fafc; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
                   <span>⚡ Epic: <strong style="color: ${color};">${escapeHtml(slug)}</strong></span>
                   <span style="font-size: 11px; font-weight: 400; font-family: monospace; color: #94a3b8;">👤 PIC: <strong style="color: #c084fc; background: rgba(192, 132, 252, 0.12); border: 1px solid #c084fc; padding: 1px 6px; border-radius: 4px;">${pic ? '@' + escapeHtml(pic) : 'Unassigned'}</strong></span>
+                  ${renderEpicTimingInlineHtml(slug, epicTiming)}
                 </div>
                 <div style="font-size: 11px; color: #94a3b8; font-family: monospace; margin-top: 4px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap;">
                   <span>🌲 Worktree: <strong style="color: #cbd5e1;">${escapeHtml(toTildePath(wtPath))}</strong>${epicWt ? ` (${escapeHtml(wtDirty)})` : ''}</span>
@@ -6220,6 +6417,7 @@ Loading evidence data...
         pt: repo.pipeline_telemetry || null,
         cp: repo.checkpoint || null,
         lq: repo.low_quota || null,
+        at: [repo.active_epic_timing?.started_at || '', repo.active_epic_timing?.ended_at || ''],
         wt: (repo.worktrees || []).map(w => [w.path, w.branch, w.is_dirty, w.dirty_file_count]),
         ep: (repo.epics_summary?.epics || []).map(e => [
           e.slug,
@@ -6233,6 +6431,8 @@ Loading evidence data...
           Boolean(e.is_action_required),
           Boolean(e.is_review_converged),
           e.pipeline_telemetry || null,
+          e.started_at || '',
+          e.ended_at || '',
         ]),
       });
     }
@@ -8213,6 +8413,7 @@ let currentReviewRepo = null;
           if (detailView) {
             detailView.style.display = 'block';
             renderRepoDetailView(activeFocusTab);
+            updateLiveEpicDurations();
           }
           return isPartial;
         })
@@ -8278,6 +8479,7 @@ let currentReviewRepo = null;
       ensureKanbanHorizontalWheelBridge();
       fetchPersonaModels(activeFocusTab);
       setInterval(updateAgyQuotaCountdowns, 30000);
+      setInterval(updateLiveEpicDurations, 60000);
       // 1. Fetch from tasks server
       fetch(getApiUrl('/api/profiles'))
         .then(res => res.json())
