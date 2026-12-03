@@ -590,6 +590,9 @@ SUITES = [
 
     # 37. Parallel Wave Dispatch suites
     ("37", "pytest", "tests/test_pwd_dispatch_wave.py", 5, False),
+
+    # 38. Test-state lock and heavy-wait telemetry suites
+    ("38", "pytest", "tests/test_tsl_test_state_lock.py", 15, False),
 ]
 
 active_suites = [

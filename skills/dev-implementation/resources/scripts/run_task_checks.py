@@ -15,9 +15,12 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import errno
+import fcntl
 import hashlib
 import importlib
 import importlib.util
+import json
 import os
 import re
 import shlex
@@ -26,7 +29,7 @@ import subprocess
 import sys
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from datetime import datetime, timezone
 
 try:
@@ -137,6 +140,13 @@ load_scenarios: Any = _cbt.load_scenarios
 
 TAIL_LINES = 25
 VERIFY_PHASES = ("GREEN", "REGRESSION", "TIER-B", "TIER-C")
+# Phases whose rows execute test suites; static checks (TIER-B) and MEASURE never take the test-state lock.
+TEST_STATE_PHASES = ("RED", "GREEN", "REGRESSION", "TIER-C")
+TEST_STATE_HELD_ENV = "D3NEXUS_TEST_STATE_LOCK_HELD"
+STATE_LOCK_POLL_SECONDS = 0.25
+_LOCK_BUSY_ERRNOS = frozenset({errno.EAGAIN, errno.EWOULDBLOCK, errno.EACCES})
+_LOCK_UNSUPPORTED_ERRNOS = frozenset({errno.ENOSYS, errno.ENOLCK})
+_STATE_LOCK_WARNED: list[bool] = []
 STALE = "results not produced by this run"
 
 INVALID_PYTEST_RED_REASON = (
@@ -390,10 +400,166 @@ def heavy_slot(command: str, root: Path) -> Iterator[Path | None]:
         yield None if slot_idx is None else lock_dir.resolve()
 
 
-def run_command(command: str, root: Path, timeout: int) -> tuple[int | None, bytes]:
-    """Run one row; the exit code is None when the process group had to be killed."""
+def registry_test_state_isolation(root: Path) -> str:
+    """The project's `test_state_isolation` (`slot` or `shared`); a missing or unreadable key means `shared`."""
+    try:
+        data = json.loads(
+            (root / ".agents" / "quality" / "check_quality.json").read_text(
+                encoding="utf-8"
+            )
+        )
+    except (OSError, ValueError):
+        return "shared"
+    value = data.get("test_state_isolation") if isinstance(data, dict) else None
+    return "slot" if value == "slot" else "shared"
+
+
+def state_lock_wanted(
+    root: Path, phase: str | None, env: Mapping[str, str] | None = None
+) -> bool:
+    """True when a row of `phase` run in `root` must hold the repository test-state lock.
+
+    Only rows that execute tests, inside a pool slot of a project that has not opted out with
+    `test_state_isolation: slot`. `D3NEXUS_TEST_STATE_LOCK` `0` or `1` overrides everything but the
+    phase. Under `VERIFY_SH_ACTIVE=1` or pytest the lock is off unless `D3NEXUS_LOCK_DIR` or
+    `D3NEXUS_TEST_STATE_LOCK` is set, as for the heavy slots.
+    """
+    if phase not in TEST_STATE_PHASES:
+        return False
+    active = os.environ if env is None else env
+    override = (active.get("D3NEXUS_TEST_STATE_LOCK") or "").strip()
+    if override in ("0", "1"):
+        return override == "1"
+    hermetic = active.get("VERIFY_SH_ACTIVE") == "1" or bool(
+        active.get("PYTEST_CURRENT_TEST")
+    )
+    explicit = any(
+        (active.get(key) or "").strip()
+        for key in ("D3NEXUS_LOCK_DIR", "D3NEXUS_TEST_STATE_LOCK")
+    )
+    if hermetic and not explicit:
+        return False
+    if registry_test_state_isolation(root) == "slot":
+        return False
+    ws = _load_worktree_storage()
+    return ws is not None and bool(ws.worktree_tokens(root).get("D3NEXUS_SLOT"))
+
+
+def state_lock_path(root: Path, lock_dir: Path) -> Path:
+    """`<lock_dir>/test-state-<key>.lock`; the key names the repository, so all its worktrees share it."""
+    try:
+        common = git_run(root, "rev-parse", "--git-common-dir").decode().strip()
+    except ContractError:
+        common = ""
+    identity = os.path.realpath(root / common)
+    key = hashlib.sha256(os.fsencode(identity)).hexdigest()[:16]
+    return lock_dir / f"test-state-{key}.lock"
+
+
+def _warn_state_lock_unavailable(err: OSError) -> None:
+    if not _STATE_LOCK_WARNED:
+        _STATE_LOCK_WARNED.append(True)
+        print(
+            f"run_task_checks: test-state lock unavailable ({err}); proceeding unlocked",
+            file=sys.stderr,
+            flush=True,
+        )
+
+
+def _acquire_state_lock(lock_path: Path) -> int | None:
+    """Take the exclusive flock of `lock_path` by polling, so the first wait is announced once.
+
+    Returns the open descriptor, or None when the filesystem cannot lock (warned once).
+    """
+    try:
+        lock_path.parent.mkdir(parents=True, exist_ok=True)
+        fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o644)
+    except OSError as err:
+        _warn_state_lock_unavailable(err)
+        return None
+    announced = False
+    while True:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return fd
+        except OSError as err:
+            if err.errno in _LOCK_BUSY_ERRNOS:
+                if not announced:
+                    announced = True
+                    print(
+                        "run_task_checks: waiting for the repository test-state lock",
+                        file=sys.stderr,
+                        flush=True,
+                    )
+                time.sleep(STATE_LOCK_POLL_SECONDS)
+                continue
+            os.close(fd)
+            if err.errno in _LOCK_UNSUPPORTED_ERRNOS:
+                _warn_state_lock_unavailable(err)
+                return None
+            raise
+
+
+def _write_state_lock_metadata(fd: int, root: Path) -> None:
+    ws = _load_worktree_storage()
+    slot = "" if ws is None else ws.worktree_tokens(root).get("D3NEXUS_SLOT", "")
+    meta = {
+        "pid": os.getpid(),
+        "slot": slot,
+        "worktree": str(root),
+        "acquired_at": time.time(),
+    }
+    with contextlib.suppress(OSError):
+        os.ftruncate(fd, 0)
+        os.lseek(fd, 0, os.SEEK_SET)
+        os.write(fd, (json.dumps(meta, sort_keys=True) + "\n").encode("utf-8"))
+
+
+@contextlib.contextmanager
+def state_lock(root: Path, phase: str | None) -> Iterator[Path | None]:
+    """Hold the repository test-state lock for a row that runs tests in a pool slot; yield its path.
+
+    Sibling slots share the suites' run-time state (test database, ports, temp paths), so their
+    test rows run one at a time per repository. The kernel drops the flock when the process dies.
+    A nested run that inherits `D3NEXUS_TEST_STATE_LOCK_HELD` for the same lock skips acquisition:
+    a second flock from another descriptor would block against its own parent.
+    """
+    sem = _load_heavy_semaphore() if state_lock_wanted(root, phase) else None
+    if sem is None:
+        yield None
+        return
+    lock_path = state_lock_path(root, sem.resolve_lock_dir())
+    held = os.environ.get(TEST_STATE_HELD_ENV)
+    if held and os.path.realpath(held) == os.path.realpath(lock_path):
+        yield lock_path
+        return
+    fd = _acquire_state_lock(lock_path)
+    if fd is None:
+        yield None
+        return
+    try:
+        _write_state_lock_metadata(fd, root)
+        yield lock_path
+    finally:
+        with contextlib.suppress(OSError):
+            fcntl.flock(fd, fcntl.LOCK_UN)
+        with contextlib.suppress(OSError):
+            os.close(fd)
+
+
+def run_command(
+    command: str, root: Path, timeout: int, phase: str | None = None
+) -> tuple[int | None, bytes]:
+    """Run one row; the exit code is None when the process group had to be killed.
+
+    The test-state lock is taken before the heavy slot, so a slot waiting for its sibling never
+    sits on a host heavy slot. Both waits end before the process starts, so neither counts
+    against `timeout`.
+    """
     env = kit_env(root, command)
-    with heavy_slot(command, root) as held_dir:
+    with state_lock(root, phase) as state_held, heavy_slot(command, root) as held_dir:
+        if state_held is not None:
+            env[TEST_STATE_HELD_ENV] = str(state_held)
         if held_dir is not None:
             env["D3NEXUS_HEAVY_SLOT_HELD_DIR"] = str(held_dir)
         process = subprocess.Popen(
@@ -468,7 +634,7 @@ def run_row(
     else:
         ensure_output_dirs(row.command, root)
         started = time.time()
-        code, output = run_command(row.command, root, timeout)
+        code, output = run_command(row.command, root, timeout, row.phase)
         text = output.decode("utf-8", "replace")
         non_empty = [ln for ln in text.splitlines() if ln.strip()]
         record.update(

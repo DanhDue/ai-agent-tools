@@ -79,6 +79,7 @@ def validate_registry(
         "providers",
         "pool_mounts",
         "host_heavy_concurrency",
+        "test_state_isolation",
     }
     for k in sorted(registry_data.keys()):
         if k not in allowed_top:
@@ -97,6 +98,16 @@ def validate_registry(
                     "invalid_host_heavy_concurrency",
                     "Optional 'host_heavy_concurrency' must be a non-negative integer",
                     field="host_heavy_concurrency",
+                )
+            )
+
+    if "test_state_isolation" in registry_data:
+        if registry_data["test_state_isolation"] not in ("slot", "shared"):
+            findings.append(
+                _finding(
+                    "invalid_test_state_isolation",
+                    "Optional 'test_state_isolation' must be 'slot' or 'shared'",
+                    field="test_state_isolation",
                 )
             )
 

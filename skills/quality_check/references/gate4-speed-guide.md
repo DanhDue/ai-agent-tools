@@ -100,6 +100,23 @@ Key shared test state on `D3NEXUS_WORKTREE_ID`: a database or schema suffix, a p
 temp directory name. A test that asserts a millisecond budget stays sensitive to host load even
 with the gate; run such tests in a serial step or assert a bound that does not depend on load.
 
+Slot worktrees isolate checkout, venv and caches, not what suites share at run time: a test
+database or schema, a fixed port, a temp path. Until a repository keys that state on the tokens
+above, `run_task_checks.py` runs the `RED`, `GREEN`, `REGRESSION` and `TIER-C` rows of a pool slot
+one at a time per repository. It holds `test-state-<key>.lock` in the heavy-slot lock directory
+(`<key>` names the repository, so all its worktrees share the lock), takes it before the host heavy
+slot and never waits for it while holding one, and prints `run_task_checks: waiting for the
+repository test-state lock` when it has to wait. `TIER-B` and `MEASURE` rows never wait, and the
+quality runner is not affected.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `test_state_isolation` in `.agents/quality/check_quality.json` | `shared` | `slot` opts the project out: its fixtures key on `D3NEXUS_SLOT` or `D3NEXUS_WORKTREE_ID`, or its suites share nothing; absent or `shared` locks |
+| `D3NEXUS_TEST_STATE_LOCK` | unset | `0` turns the lock off; `1` forces it even outside a slot and over `test_state_isolation` |
+
+The lock is off under `VERIFY_SH_ACTIVE=1` or pytest unless `D3NEXUS_LOCK_DIR` or
+`D3NEXUS_TEST_STATE_LOCK` is set explicitly.
+
 ## D3Nexus
 
 - **Measured**: `rust-core` ran 79 times, median 162 s, p90 736 s, 18% failed; `acceptance` is 37%
