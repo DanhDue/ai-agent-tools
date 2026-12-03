@@ -8,6 +8,56 @@ every installed machine on the old cached copy.
 
 ---
 
+## 1.39.0 — 2026-12-04
+
+Adds **Parallel Wave Dispatch (`parallel_dispatch`)** and **Host Tuning (`host_tuning`)**. The workers of a wave now start together through `dev_config.py dispatch-wave`, sibling pool slots take turns on shared test state, and the kit records how long heavy work waited. A review of the recorded waits on a 14-core, 64 GB workstation found the time lost to local limits small next to the time workers spend waiting for the model, so the release changes concurrency and telemetry and leaves the limits alone: two host heavy slots, `D3NEXUS_HOST_LOAD_MAX` 1.0 and two pool slots stay as they were. Read the Upgrade notes before running parallel waves in a repository whose tests share state.
+
+### Added
+
+- **`dev_config.py dispatch-wave` (`scripts/dev_config.py`, `skills/dev-config/SKILL.md`)**:
+  - Runs the workers of one wave at the same time, one `dispatch` child per job: `dev_config.py [--project-root R] dispatch-wave --persona P [--mode M] --jobs-file F [--epic E] [--wave K] [--role R] [--wait]`. The jobs file is a JSON array of `{slot, task, prompt_file, cwd, log}`; each child resolves the persona from its own `cwd`.
+  - Prints one JSON document with `concurrency` and a `results` entry per slot. Exit code `0` means every job finished, `2` means a child stopped on a quota, `1` anything else.
+  - A persona that resolves to `agy` with an empty pool runs its jobs one after another.
+  - A termination signal sent to `dispatch-wave` is forwarded to its children.
+  - Step 1 of `skills/dev-implementation/SKILL.md`, rule 5 of the `scripts/resume_context.py --emit-prompt implement` text and `skills/dev-lifecycle/references/handoff-template.md` now name it as the way to start a wave.
+- **Repository test-state lock (`skills/dev-implementation/resources/scripts/run_task_checks.py`)**:
+  - In a pool slot, the `RED`, `GREEN`, `REGRESSION` and `TIER-C` rows of `run_task_checks.py` run one at a time per repository, because slot worktrees isolate checkout, venv and caches but not a test database, a fixed port or a temp path. The lock is `test-state-<key>.lock` in the heavy-slot lock directory, shared by every worktree of the repository, taken before the host heavy slot and never waited for while holding one. `TIER-B` and `MEASURE` rows and the quality runner are not affected.
+  - `"test_state_isolation": "slot"` in `.agents/quality/check_quality.json` opts a project out; `D3NEXUS_TEST_STATE_LOCK=0` turns the lock off and `=1` forces it. Under `VERIFY_SH_ACTIVE=1` or pytest it is off unless `D3NEXUS_LOCK_DIR` or `D3NEXUS_TEST_STATE_LOCK` is set. The key is added to `check-quality.schema.json` and accepted by `validate_quality_contract.py`.
+- **Wait telemetry (`skills/quality_check/resources/scripts/_host_heavy_semaphore.py`, `verify_polyglot_registry.py`, `validate_web_quality.py`, `run_task_checks.py`)**:
+  - A capability that took a host heavy slot records `slot_wait_seconds` (until the slot was held) and `host_load_wait_seconds` (inside the load gate) on its check in the provider result and on its step in `.devtool/state/quality_active.json`. `run_task_checks.py` records `slot_wait_seconds` and `test_state_wait_seconds` on each row in `runs.<red|verify|measure>.rows[]` of the task evidence JSON.
+  - Both provider-result fields are optional in `provider-result.schema.json` and none of them enters a verdict, hash or fingerprint.
+- **`scripts/host_tuning.py`**:
+  - `report [--root R] [--json]` prints the host's cores and memory pressure, then from the recorded runs the share of each capability's time spent waiting on heavy slots and host load, the waits per task row and how much of an epic's wall time had two workers running. Under 2% is labelled not a bottleneck, 10% or more a candidate for tuning.
+  - `bench --values A,B,C [--runs N] [--env VAR] [--max-load L] [--settle-seconds S] [--timeout T] -- CMD` times one command per value, alternating the values run by run and starting each run only when the 1-minute load is at most 0.4 times the core count, and flags a run that started on a busy host as noisy. `{value}` in the command, or `--env VAR`, is replaced by the value.
+  - `skills/quality_check/references/gate4-speed-guide.md` gains the section "Tuning a new host".
+- **Verify suites (`scripts/verify.sh`)**: sections 37 (`tests/test_pwd_dispatch_wave.py`), 38 (`tests/test_tsl_test_state_lock.py`, `tests/test_hwt_wait_telemetry.py`) and 39 (`tests/test_htr_host_tuning.py`), 121 tests in all.
+
+### Changed
+
+- **Shared test state in pool slots (`skills/dev-implementation/references/worker-execution-rules.md`)**: the new section "Shared Test State in Pool Slots" tells a worker that a test run it types by hand is not covered by the lock and that it must key shared state on `D3NEXUS_SLOT` or `D3NEXUS_WORKTREE_ID`.
+
+### Fixed
+
+- **Workers left running after SIGTERM (`scripts/agy_dispatch.py`)**: a worker started by `dispatch`, pooled or direct, is now stopped together with its process group when `dispatch` receives SIGTERM, and `dispatch` exits with 128 plus the signal number.
+- **Dart test attribution (`skills/quality_check/resources/scripts/result_reports.py`)**: the Dart JSON reporter parser prefers `root_url` over `url`, so a `testWidgets` case is attributed to its suite file instead of `widget_tester.dart` from `flutter_test`.
+
+### Upgrade notes
+
+- **Parallel waves now serialise test rows per repository.** In a repository whose tests share a database, port or temp path, the test rows of two slots no longer overlap, so a wave of two can take longer than before and the second row prints `run_task_checks: waiting for the repository test-state lock`. A project whose fixtures already key on `D3NEXUS_SLOT` or `D3NEXUS_WORKTREE_ID` should set `"test_state_isolation": "slot"`.
+- **Repository-local manifest key whitelists must accept `test_state_isolation`** before a manifest declares it.
+- **Tools that read provider results strictly** must allow the optional `slot_wait_seconds` and `host_load_wait_seconds` fields.
+- **No consumer repository is changed by this release.** Worker counts for a repository belong in that repository's manifest and are measured with `host_tuning.py bench`.
+
+### Known limitations
+
+- **`dispatch-wave` was run for real only with two `claude` workers on trivial tasks** in a throwaway repository. It has not run a full epic wave with `sync`, `finalize-slot` and review, and not against `agy`. Ctrl-C on a real run is untested, and a `dispatch` child killed with SIGKILL can still orphan its worker.
+- **The test-state lock covers rows run by `run_task_checks.py`.** A test command a worker types by hand is not locked.
+- **Deferred until after Web V1.0**: refilling a freed slot while the rest of the wave runs (rolling refill), `--pool-size 3`, the pool counter and heartbeat fix, and the rest of the wait telemetry (queue time in the dispatch ledger, concurrency in `token_report.py`).
+- **`host_tuning.py report` has nothing to say** until a few Gate 4 runs and one epic wave have been recorded on that machine. A worker count found by `bench` holds for that host and that suite only.
+- **Two kit acceptance tests start a full `verify.sh`** (`tests/test_token_throttling_acceptance.py`, `tests/test_ohk_docs_and_acceptance.py`): do not run them by hand on a busy host.
+
+---
+
 ## 1.38.0 — 2026-12-02
 
 Adds **Gate 4 Throughput (`gate4_throughput`)**, the **Gate 4 host load gate (`gate4_host_contention`)** and **Lifecycle Token Economy (`lifecycle_token_economy`)**. On the kit, Gate 4 (profile `epic`) fell from about 700 s to 118-138 s, and the first call of a headless Claude worker fell from about 48.4K to about 29.0K tokens of context. Gate 4 can now return `BLOCKED` with blocker code `host_busy`; read the Upgrade notes before updating a project that runs it.
