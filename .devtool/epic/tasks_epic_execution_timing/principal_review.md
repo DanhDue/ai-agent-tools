@@ -35,3 +35,29 @@ Raw output:
 ```text
 Verdict: CHANGES REQUIRED
 ```
+
+## Round 2
+
+- **Date**: 2026-12-03T23:19:03Z
+- **SHA**: 775dd4cfaa5b24168dc5df42e4d7464c3f6771b9
+- **Base**: main
+- **CLI**: agy
+- **Model**: claude-opus-5-5-high
+- **Thinking**: high
+- **Status**: completed
+- **Verdict**: PASS
+- **Kind**: principal
+- **Scope**: delta from round 1 (53bb7fb)
+- **Raw log**: `build/reviews/tasks_epic_execution_timing_principal_round2_775dd4c.raw.log`
+
+| # | Severity | Location | Problem | Decision |
+|---|----------|----------|---------|----------|
+| 1 | Minor | task_01_harvester_epic_execution_timing.md:Decisions Already Made | the cited anchor `tasks_server.py (L3371)` is the `scan_repo(resolved_repo)` call, not the `dataclasses.asdict()` serialization, which is at L581. Proposed: cite `tasks_server.py` `L581` (asdict) and `L3371` (scan_repo call) |  |
+| 2 | Minor | task_01_harvester_epic_execution_timing.md:Decisions Already Made | `.config/ruff/ruff.toml` does not exist in the repo; the lint rules come from the host's user-level ruff config. Proposed: say "the host ruff configuration" instead of a repo-relative path |  |
+| 3 | Minor | task_01_harvester_epic_execution_timing.md:Decisions Already Made | the new test file must pass `ruff check` with no ignores, but the active config enables UP017 and I001, so the BDD literal `tzinfo=timezone.utc` would fail if copied as written (probe: UP017 "Use datetime.UTC alias"). Proposed: tell the implementer to use `datetime.UTC` and sorted imports in `tests/test_teet_harvester_timing.py` |  |
+
+Raw output:
+
+```text
+Verdict: PASS
+```
