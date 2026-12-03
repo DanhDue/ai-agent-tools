@@ -47,8 +47,9 @@ python3 scripts/dev_config.py <args>
 | `profiles probe [NAME]` | Probe quota for one or all pool profiles and refresh the sanitized cache |
 | `profiles discover [--json]` | List the Antigravity profiles you could add to the pool (read-only; fetches no quota and writes nothing) |
 | `dispatch --persona P [--mode write\|read-only] --prompt-file F --cwd D --log L [--epic E] [--task T] [--slot N] [--role orchestrator\|runner] [--wait SECONDS]` | Dispatch a persona task through the `agy` profile pool (or directly for `claude`/`codex`/`kiro`) and print JSON `DispatchResult` |
+| `dispatch-wave --persona P [--mode write\|read-only] --jobs-file F [--epic E] [--wave K] [--role orchestrator\|runner] [--wait SECONDS]` | Run every job of one wave at the same time, each as a child `dispatch`, and print one JSON report (`results` ordered by slot). `F` is a JSON array of `{"slot": N, "task": T, "prompt_file": P, "cwd": D, "log": L}`, validated before anything starts. `agy` with an empty pool runs the jobs one after another (`"concurrency": "serial"`) |
 
-Default `--scope` is `global` for `preset`, `--provider`, `set`, `reset`, `models add`, `models remove`, `checkpoint`, mutating `limits`, and mutating `review` subcommands. Exit codes are `0` (success / sufficient or unknown quota), `1` (validation, usage, `task_failure`, `model_unavailable`, `preflight_failed`, or `slot_busy` — a write-mode `dispatch` into a checkout another writer already holds), and `2` (insufficient quota, `no_profile`, or `quota_midrun`).
+Default `--scope` is `global` for `preset`, `--provider`, `set`, `reset`, `models add`, `models remove`, `checkpoint`, mutating `limits`, and mutating `review` subcommands. Exit codes are `0` (success / sufficient or unknown quota), `1` (validation, usage, `task_failure`, `model_unavailable`, `preflight_failed`, or `slot_busy` — a write-mode `dispatch` into a checkout another writer already holds), and `2` (insufficient quota, `no_profile`, or `quota_midrun`). `dispatch-wave` exits `0` when every child exits `0`, `2` when any exits `2`, otherwise `1`.
 
 ## Interactive `--models` Flow
 

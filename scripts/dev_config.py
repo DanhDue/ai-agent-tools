@@ -4,17 +4,22 @@
 from __future__ import annotations
 
 import argparse
-from collections.abc import Callable, Mapping, Sequence
-from dataclasses import asdict
+from collections.abc import Callable, Iterator, Mapping, Sequence
+import contextlib
+from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta, timezone
 import importlib.util
 import json
 import os
 from pathlib import Path
 import shlex
+import signal
 import socket
+import subprocess
 import sys
-from types import ModuleType
+import threading
+import time
+from types import FrameType, ModuleType
 from typing import TYPE_CHECKING, Any, NoReturn
 
 if TYPE_CHECKING:
@@ -77,6 +82,7 @@ _SUBCOMMANDS = frozenset(
         "resolve",
         "profiles",
         "dispatch",
+        "dispatch-wave",
     }
 )
 PROVIDER_PRESETS: dict[str, str] = {
@@ -1879,6 +1885,20 @@ def cmd_profiles_probe(
     return 0
 
 
+def _validate_dispatch_options(persona: str, mode: str, role: str, wait: float) -> None:
+    _validate_persona_name(persona)
+    if mode not in ("write", "read-only"):
+        raise PersonaConfigError(
+            f"Invalid mode '{mode}'; expected 'write' or 'read-only'"
+        )
+    if role not in ("orchestrator", "runner"):
+        raise AgyPoolError(
+            f"Invalid role '{role}'; expected 'orchestrator' or 'runner'"
+        )
+    if wait < 0:
+        raise AgyPoolError(f"Invalid --wait '{wait}'; must be >= 0")
+
+
 def cmd_dispatch(
     project_root: Path,
     *,
@@ -1900,17 +1920,7 @@ def cmd_dispatch(
     extra_env: Mapping[str, str] | None = None,
 ) -> int:
     """Resolve persona binding, dispatch through agy pool (or directly for other CLIs), and print JSON."""
-    _validate_persona_name(persona)
-    if mode not in ("write", "read-only"):
-        raise PersonaConfigError(
-            f"Invalid mode '{mode}'; expected 'write' or 'read-only'"
-        )
-    if role not in ("orchestrator", "runner"):
-        raise AgyPoolError(
-            f"Invalid role '{role}'; expected 'orchestrator' or 'runner'"
-        )
-    if wait < 0:
-        raise AgyPoolError(f"Invalid --wait '{wait}'; must be >= 0")
+    _validate_dispatch_options(persona, mode, role, wait)
     if not prompt_file.is_file():
         raise AgyPoolError(f"Prompt file does not exist: {prompt_file}")
     if not cwd.is_dir():
@@ -2027,6 +2037,340 @@ def _run_dispatch(
     if res.status in ("no_profile", "quota_midrun"):
         return 2
     return 1
+
+
+@dataclass(frozen=True)
+class _WaveJob:
+    """One validated item of a dispatch-wave jobs file."""
+
+    slot: int
+    task: str
+    prompt_file: str
+    cwd: str
+    log: str
+
+
+@dataclass
+class _WaveChild:
+    """One child `dispatch` process of a wave and what it produced."""
+
+    job: _WaveJob
+    proc: Any = None
+    started_at: str | None = None
+    ended_at: str | None = None
+    exit_code: int | None = None
+    stdout: str = ""
+    stderr: str = ""
+
+
+_WAVE_JOB_TEXT_KEYS = ("task", "prompt_file", "cwd", "log")
+_WAVE_STDERR_TAIL_LINES = 20
+_WAVE_STDERR_TAIL_CHARS = 2000
+_WAVE_SERIAL_REASON = (
+    "agy direct mode (empty profile pool): concurrent launches on one host profile fail"
+)
+
+
+def _wave_job_from_item(index: int, item: Any) -> _WaveJob:
+    if not isinstance(item, dict):
+        raise AgyPoolError(f"Jobs file item {index} must be a JSON object")
+    slot = item.get("slot")
+    if isinstance(slot, bool) or not isinstance(slot, int) or slot < 1:
+        raise AgyPoolError(f"Jobs file item {index}: 'slot' must be an integer >= 1")
+    for key in _WAVE_JOB_TEXT_KEYS:
+        value = item.get(key)
+        if not isinstance(value, str) or not value.strip():
+            raise AgyPoolError(
+                f"Jobs file item {index}: '{key}' must be a non-empty string"
+            )
+    return _WaveJob(
+        slot=slot,
+        task=item["task"],
+        prompt_file=item["prompt_file"],
+        cwd=item["cwd"],
+        log=item["log"],
+    )
+
+
+def _reject_repeats(label: str, values: Sequence[Any]) -> None:
+    seen: set[Any] = set()
+    for value in values:
+        if value in seen:
+            raise AgyPoolError(f"Jobs file repeats {label} '{value}'")
+        seen.add(value)
+
+
+def _load_wave_jobs(jobs_file: Path) -> list[_WaveJob]:
+    """Read and fully validate a jobs file; return its jobs ordered by slot."""
+    try:
+        raw = json.loads(jobs_file.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError) as exc:
+        raise AgyPoolError(f"Cannot read jobs file {jobs_file}: {exc}") from exc
+    except json.JSONDecodeError as exc:
+        raise AgyPoolError(f"Jobs file {jobs_file} is not valid JSON: {exc}") from exc
+    if not isinstance(raw, list) or not raw:
+        raise AgyPoolError("Jobs file must be a non-empty JSON array")
+    jobs = [_wave_job_from_item(index, item) for index, item in enumerate(raw)]
+    _reject_repeats("slot", [job.slot for job in jobs])
+    _reject_repeats("cwd", [os.path.realpath(job.cwd) for job in jobs])
+    _reject_repeats("log", [os.path.realpath(job.log) for job in jobs])
+    for job in jobs:
+        if not Path(job.prompt_file).is_file():
+            raise AgyPoolError(f"prompt_file does not exist: {job.prompt_file}")
+        if not Path(job.cwd).is_dir():
+            raise AgyPoolError(f"cwd is not a directory: {job.cwd}")
+    return sorted(jobs, key=lambda job: job.slot)
+
+
+def _wave_child_argv(
+    project_root: Path | None,
+    job: _WaveJob,
+    *,
+    persona: str,
+    mode: str,
+    epic: str | None,
+    role: str,
+    wait: float,
+) -> list[str]:
+    """Build the argv of the existing `dispatch` subcommand for one job.
+
+    `--project-root` is forwarded only when the caller gave one; without it `dispatch`
+    reads the persona layers from the job's own `--cwd`.
+    """
+    argv = [sys.executable, str(_SCRIPTS_DIR / "dev_config.py")]
+    if project_root is not None:
+        argv += ["--project-root", str(project_root)]
+    argv += [
+        "dispatch",
+        "--persona",
+        persona,
+        "--mode",
+        mode,
+        "--prompt-file",
+        job.prompt_file,
+        "--cwd",
+        job.cwd,
+        "--log",
+        job.log,
+    ]
+    if epic is not None:
+        argv += ["--epic", epic]
+    argv += [
+        "--task",
+        job.task,
+        "--slot",
+        str(job.slot),
+        "--role",
+        role,
+        "--wait",
+        str(wait),
+    ]
+    return argv
+
+
+def _spawn_wave_child(argv: Sequence[str]) -> subprocess.Popen[str]:
+    return subprocess.Popen(
+        list(argv),
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+
+
+def _wave_concurrency(
+    project_root: Path | None,
+    jobs: Sequence[_WaveJob],
+    persona: str,
+    real_home: Path | None,
+) -> tuple[str, str | None]:
+    """Return ("parallel", None), or ("serial", reason) when direct agy cannot run two launches.
+
+    Each job's persona is resolved from the root its child will use: the explicit
+    `project_root`, else the job's own cwd (as plain `dispatch` does).
+    """
+    uses_agy = any(
+        _pc.resolve_persona(
+            persona,
+            project_root if project_root is not None else Path(job.cwd).resolve(),
+            real_home=real_home,
+        ).cli
+        == "agy"
+        for job in jobs
+    )
+    if uses_agy and not _pool.load_pool_config(real_home=real_home)["pool"]:
+        return "serial", _WAVE_SERIAL_REASON
+    return "parallel", None
+
+
+def _utc_now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _start_wave_child(
+    child: _WaveChild,
+    argv: Sequence[str],
+    spawn: Callable[[Sequence[str]], Any],
+    stop: threading.Event,
+) -> None:
+    child.started_at = _utc_now()
+    try:
+        child.proc = spawn(argv)
+    except OSError as exc:
+        child.ended_at = _utc_now()
+        child.exit_code = 1
+        child.stderr = f"Failed to launch dispatch: {exc}"
+        return
+    if stop.is_set():  # a signal landed while this child was being spawned
+        child.proc.terminate()
+
+
+def _reap_wave_child(child: _WaveChild) -> None:
+    if child.proc is None:
+        return
+    out, err = child.proc.communicate()
+    child.ended_at = _utc_now()
+    child.exit_code = int(child.proc.returncode or 0)
+    child.stdout, child.stderr = str(out or ""), str(err or "")
+
+
+@contextlib.contextmanager
+def _forward_termination(
+    children: Sequence[_WaveChild], stop: threading.Event
+) -> Iterator[None]:
+    """On SIGINT/SIGTERM, flag the wave as stopped and SIGTERM every live child."""
+    if threading.current_thread() is not threading.main_thread():
+        yield
+        return
+
+    def handler(signum: int, _frame: FrameType | None) -> None:
+        stop.set()
+        for child in children:
+            if child.proc is not None and child.proc.poll() is None:
+                with contextlib.suppress(OSError):
+                    child.proc.terminate()
+
+    previous = {
+        sig: signal.signal(sig, handler) for sig in (signal.SIGINT, signal.SIGTERM)
+    }
+    try:
+        yield
+    finally:
+        for sig, old in previous.items():
+            signal.signal(sig, old if old is not None else signal.SIG_DFL)
+
+
+def _run_wave_children(
+    children: Sequence[_WaveChild],
+    argv_for: Callable[[_WaveJob], list[str]],
+    *,
+    parallel: bool,
+    spawn: Callable[[Sequence[str]], Any],
+) -> bool:
+    """Run every child, all started before any is waited on when `parallel`; True if interrupted."""
+    stop = threading.Event()
+    reapers: list[threading.Thread] = []
+    with _forward_termination(children, stop):
+        for child in children:
+            if stop.is_set():
+                break
+            _start_wave_child(child, argv_for(child.job), spawn, stop)
+            if parallel:
+                reaper = threading.Thread(
+                    target=_reap_wave_child, args=(child,), daemon=True
+                )
+                reaper.start()
+                reapers.append(reaper)
+            else:
+                _reap_wave_child(child)
+        for reaper in reapers:
+            reaper.join()
+    return stop.is_set()
+
+
+def _parse_child_result(stdout: str) -> dict[str, Any] | None:
+    try:
+        parsed = json.loads(stdout)
+    except ValueError:
+        return None
+    return parsed if isinstance(parsed, dict) else None
+
+
+def _wave_child_report(child: _WaveChild) -> dict[str, Any]:
+    tail = "\n".join(child.stderr.splitlines()[-_WAVE_STDERR_TAIL_LINES:])
+    return {
+        "slot": child.job.slot,
+        "task": child.job.task,
+        "exit_code": child.exit_code,
+        "started_at": child.started_at,
+        "ended_at": child.ended_at,
+        "result": _parse_child_result(child.stdout),
+        "stderr_tail": tail[-_WAVE_STDERR_TAIL_CHARS:],
+    }
+
+
+def _wave_exit_code(children: Sequence[_WaveChild], interrupted: bool) -> int:
+    codes = [child.exit_code for child in children]
+    if not interrupted and all(code == 0 for code in codes):
+        return 0
+    return 2 if 2 in codes else 1
+
+
+def cmd_dispatch_wave(
+    project_root: Path | None,
+    *,
+    persona: str,
+    mode: str = "write",
+    jobs_file: Path,
+    epic: str | None = None,
+    wave: int | None = None,
+    role: str = "orchestrator",
+    wait: float = 0.0,
+    real_home: Path | None = None,
+    spawn: Callable[[Sequence[str]], Any] | None = None,
+) -> int:
+    """Run the jobs of one wave as child `dispatch` processes at the same time and print one JSON report.
+
+    `project_root` is the caller's explicit `--project-root` or None (each job then resolves
+    its persona from its own cwd, exactly like `dispatch`). Exit 0 when every child exits 0,
+    2 when any exits 2 (quota), otherwise 1.
+    """
+    _validate_dispatch_options(persona, mode, role, wait)
+    jobs = _load_wave_jobs(jobs_file)
+    concurrency, reason = _wave_concurrency(project_root, jobs, persona, real_home)
+
+    children = [_WaveChild(job) for job in jobs]
+    started = time.monotonic()
+    interrupted = _run_wave_children(
+        children,
+        lambda job: _wave_child_argv(
+            project_root,
+            job,
+            persona=persona,
+            mode=mode,
+            epic=epic,
+            role=role,
+            wait=wait,
+        ),
+        parallel=concurrency == "parallel",
+        spawn=spawn or _spawn_wave_child,
+    )
+    launched = [child for child in children if child.started_at is not None]
+    print(
+        json.dumps(
+            {
+                "epic": epic,
+                "wave": wave,
+                "concurrency": concurrency,
+                "concurrency_reason": reason,
+                "interrupted": interrupted,
+                "elapsed_seconds": round(time.monotonic() - started, 3),
+                "results": [_wave_child_report(child) for child in launched],
+            },
+            indent=2,
+        )
+    )
+    return _wave_exit_code(launched, interrupted)
 
 
 def _normalize_argv(argv: Sequence[str]) -> list[str]:
@@ -2298,6 +2642,18 @@ def _build_parser() -> _DevConfigParser:
     p_disp.add_argument("--role", default="orchestrator")
     p_disp.add_argument("--wait", type=float, default=0.0)
 
+    p_wave = sub.add_parser(
+        "dispatch-wave",
+        help="Dispatch every job of one wave at the same time (child dispatch processes).",
+    )
+    p_wave.add_argument("--persona", required=True)
+    p_wave.add_argument("--mode", default="write")
+    p_wave.add_argument("--jobs-file", type=Path, required=True)
+    p_wave.add_argument("--epic", default=None)
+    p_wave.add_argument("--wave", type=int, default=None)
+    p_wave.add_argument("--role", default="orchestrator")
+    p_wave.add_argument("--wait", type=float, default=0.0)
+
     return parser
 
 
@@ -2506,6 +2862,17 @@ def _dispatch_args(args: argparse.Namespace, project_root: Path) -> int:
             epic=args.epic,
             task=args.task,
             slot=args.slot,
+            role=args.role,
+            wait=args.wait,
+        )
+    if cmd == "dispatch-wave":
+        return cmd_dispatch_wave(
+            args.project_root.resolve() if args.project_root is not None else None,
+            persona=args.persona,
+            mode=args.mode,
+            jobs_file=args.jobs_file,
+            epic=args.epic,
+            wave=args.wave,
             role=args.role,
             wait=args.wait,
         )

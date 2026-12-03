@@ -430,6 +430,30 @@ def _build_no_profile_report(
     )
 
 
+def _install_worker_sigterm_handler(
+    holder: list[subprocess.Popen[str] | None],
+) -> tuple[bool, Any]:
+    """On the main thread, make SIGTERM kill the worker in `holder` (its process group) and exit 128+signum.
+
+    Returns (installed, previous_handler); the caller restores `previous_handler` when installed.
+    """
+    if threading.current_thread() is not threading.main_thread():
+        return False, None
+
+    def _handle_sigterm(signum: int, _frame: FrameType | None) -> None:
+        proc_ref = holder[0]
+        if proc_ref is not None and proc_ref.poll() is None:
+            with contextlib.suppress(ProcessLookupError, OSError):
+                os.killpg(proc_ref.pid, signal.SIGTERM)
+            with contextlib.suppress(OSError):
+                proc_ref.terminate()
+        raise SystemExit(128 + signum)
+
+    previous = signal.getsignal(signal.SIGTERM)
+    signal.signal(signal.SIGTERM, _handle_sigterm)
+    return True, previous
+
+
 def _dispatch_direct_non_pool(
     binding: PersonaBinding,
     mode: str,
@@ -461,17 +485,22 @@ def _dispatch_direct_non_pool(
     launch_env["D3NEXUS_HEADLESS"] = "1"
 
     holder: list[subprocess.Popen[str] | None] = [None]
-    rc, out, err = _execute_launch(
-        argv,
-        cwd=cwd_path,
-        env=launch_env,
-        stdin_text=prompt_text,
-        profile=profile_label,
-        via_ag_run=False,
-        launcher=launcher,
-        active_proc_holder=holder,
-        timeout_seconds=timeout_seconds,
-    )
+    installed_sigterm, prev_sigterm = _install_worker_sigterm_handler(holder)
+    try:
+        rc, out, err = _execute_launch(
+            argv,
+            cwd=cwd_path,
+            env=launch_env,
+            stdin_text=prompt_text,
+            profile=profile_label,
+            via_ag_run=False,
+            launcher=launcher,
+            active_proc_holder=holder,
+            timeout_seconds=timeout_seconds,
+        )
+    finally:
+        if installed_sigterm:
+            signal.signal(signal.SIGTERM, prev_sigterm)
     failure_kind = _pc.classify_dispatch_failure(rc, out, err)
     _append_attempt_log(
         log_path,
@@ -534,23 +563,7 @@ def _run_single_attempt(
 ) -> tuple[DispatchResult | None, int, bool]:
     """Execute one leased attempt and return (result_or_none_to_rotate, exit_code, preflight_ok)."""
     active_proc: list[subprocess.Popen[str] | None] = [None]
-    prev_sigterm: Any = None
-    installed_sigterm = False
-
-    if threading.current_thread() is threading.main_thread():
-
-        def _handle_sigterm(signum: int, _frame: FrameType | None) -> None:
-            proc_ref = active_proc[0]
-            if proc_ref is not None and proc_ref.poll() is None:
-                with contextlib.suppress(ProcessLookupError, OSError):
-                    os.killpg(proc_ref.pid, signal.SIGTERM)
-                with contextlib.suppress(OSError):
-                    proc_ref.terminate()
-            raise SystemExit(128 + signum)
-
-        prev_sigterm = signal.getsignal(signal.SIGTERM)
-        signal.signal(signal.SIGTERM, _handle_sigterm)
-        installed_sigterm = True
+    installed_sigterm, prev_sigterm = _install_worker_sigterm_handler(active_proc)
 
     try:
         launch_env = dict(os.environ)

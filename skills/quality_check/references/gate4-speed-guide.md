@@ -20,6 +20,14 @@ the 2026-12-01 telemetry of the `gate4_throughput` epic.
   its duration, and `build/quality/<provider>/runs/<run_id>/<cap>.log` keeps its output. The web
   provider reports each web capability as its own step, not one `web` step. Rank capabilities by
   their share of a provider's time across runs, and look at which capability failed in the failed runs.
+- **Queue time**: a capability's `duration` includes the time it queued. A capability that took a
+  host heavy slot also records `slot_wait_seconds` (until the slot was held) and
+  `host_load_wait_seconds` (inside the load gate), 0.0 when it did not wait, rounded to 3
+  decimals, on its check in the provider result and on its step in `quality_active.json`.
+  `run_task_checks.py` records `slot_wait_seconds` and `test_state_wait_seconds` on each row it
+  ran under a slot or the test-state lock, in `runs.<red|verify|measure>.rows[]` of the task
+  evidence JSON. Other checks, steps and rows carry no such field, and none of them enters a
+  verdict, hash or fingerprint.
 - **Capability order**: a provider runs its capabilities in the declared order. In profiles `pr` and
   `epic`, once a capability has failed, the next heavy capability and every later one are recorded
   `BLOCKED` with blocker code `skipped_after_failure`; `--no-fail-fast` runs them all, and profiles
@@ -99,6 +107,23 @@ Every child process of the quality runner, of `run_task_checks.py` and of a kit 
 Key shared test state on `D3NEXUS_WORKTREE_ID`: a database or schema suffix, a port offset, a
 temp directory name. A test that asserts a millisecond budget stays sensitive to host load even
 with the gate; run such tests in a serial step or assert a bound that does not depend on load.
+
+Slot worktrees isolate checkout, venv and caches, not what suites share at run time: a test
+database or schema, a fixed port, a temp path. Until a repository keys that state on the tokens
+above, `run_task_checks.py` runs the `RED`, `GREEN`, `REGRESSION` and `TIER-C` rows of a pool slot
+one at a time per repository. It holds `test-state-<key>.lock` in the heavy-slot lock directory
+(`<key>` names the repository, so all its worktrees share the lock), takes it before the host heavy
+slot and never waits for it while holding one, and prints `run_task_checks: waiting for the
+repository test-state lock` when it has to wait. `TIER-B` and `MEASURE` rows never wait, and the
+quality runner is not affected.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `test_state_isolation` in `.agents/quality/check_quality.json` | `shared` | `slot` opts the project out: its fixtures key on `D3NEXUS_SLOT` or `D3NEXUS_WORKTREE_ID`, or its suites share nothing; absent or `shared` locks |
+| `D3NEXUS_TEST_STATE_LOCK` | unset | `0` turns the lock off; `1` forces it even outside a slot and over `test_state_isolation` |
+
+The lock is off under `VERIFY_SH_ACTIVE=1` or pytest unless `D3NEXUS_LOCK_DIR` or
+`D3NEXUS_TEST_STATE_LOCK` is set explicitly.
 
 ## D3Nexus
 

@@ -45,6 +45,12 @@ For any long command a worker runs in the background:
 - **No text-only waits**: never wait on a pattern over the log text alone; a tool's final line changes with its flags (`pytest -q` prints no `=====` border).
 - **Unavoidable pattern wait**: pair it with a liveness check of the process and a deadline.
 
+## Shared Test State in Pool Slots
+
+Inside a pool slot (`<epic>-slot-<n>`) the sibling slot may run its suites at the same time, and suites can share a test database, ports or temp paths.
+- **Serialised suites**: run every suite that touches shared state through `run_task_checks.py`; it runs the test rows of sibling slots of one repository one at a time. Keep ad hoc runs to the single test files you are working on.
+- **Failure outside the diff**: when a `REGRESSION` failure lies outside the reach of the diff while the sibling slot is working, run that test alone and rerun the row once; report both outcomes. Never classify a failure in code you touched as environmental.
+
 ## Tri-Persona Subagent Execution Model
 
 Operate across the 3-Tier Testing Standard:

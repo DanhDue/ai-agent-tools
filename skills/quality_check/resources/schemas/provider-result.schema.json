@@ -111,6 +111,14 @@
               "type": "string"
             }
           },
+          "slot_wait_seconds": {
+            "type": "number",
+            "minimum": 0
+          },
+          "host_load_wait_seconds": {
+            "type": "number",
+            "minimum": 0
+          },
           "not_applicable_reason": {
             "type": "object",
             "additionalProperties": false,

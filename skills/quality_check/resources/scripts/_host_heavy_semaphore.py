@@ -18,7 +18,7 @@ import subprocess
 import sys
 import threading
 import time
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping, MutableMapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -363,6 +363,15 @@ def _write_lock_metadata(
         pass
 
 
+def _record_wait(
+    wait_stats: MutableMapping[str, float] | None, **seconds: float
+) -> None:
+    """Store wait durations, rounded to 3 decimals, in the caller's out-parameter."""
+    if wait_stats is not None:
+        for key, value in seconds.items():
+            wait_stats[key] = round(value, 3)
+
+
 @contextlib.contextmanager
 def acquire_heavy_capability_slot(
     *,
@@ -377,12 +386,19 @@ def acquire_heavy_capability_slot(
     on_wait_tick: Callable[[], None] | None = None,
     load_gate: HostLoadGate | None = None,
     on_load_wait_tick: Callable[[], None] | None = None,
+    wait_stats: MutableMapping[str, float] | None = None,
 ) -> Iterator[int | None]:
     """Acquire an exclusive fcntl.flock host heavy slot (1..slot_count) or degrade safely.
 
     With `load_gate`, the host load gate runs after the slot is held and before the
     body: it may raise HostBusyError (wait budget exhausted) or HeavySlotAbortedError;
     the slot is released in both cases.
+
+    `wait_stats` receives `slot_wait_seconds` (until a slot is held; 0.0 when one was
+    free) and `host_load_wait_seconds` (inside the load gate; 0.0 without a gate or on
+    an idle host) once a wait took place, also when HostBusyError or
+    HeavySlotAbortedError is raised. It stays untouched when no slot was needed or the
+    semaphore degraded to unlocked.
     """
     if slot_count <= 0:
         yield None
@@ -405,10 +421,16 @@ def acquire_heavy_capability_slot(
 
     acquired_fd: int | None = None
     acquired_slot: int | None = None
-    last_heartbeat = time.monotonic()
+    waited = False
+    last_heartbeat = wait_start = time.monotonic()
 
     while True:
         if is_aborted is not None and is_aborted():
+            _record_wait(
+                wait_stats,
+                slot_wait_seconds=time.monotonic() - wait_start,
+                host_load_wait_seconds=0.0,
+            )
             raise HeavySlotAbortedError("aborted while waiting for host heavy slot")
 
         for slot_idx in range(1, slot_count + 1):
@@ -449,8 +471,14 @@ def acquire_heavy_capability_slot(
             break
 
         if is_aborted is not None and is_aborted():
+            _record_wait(
+                wait_stats,
+                slot_wait_seconds=time.monotonic() - wait_start,
+                host_load_wait_seconds=0.0,
+            )
             raise HeavySlotAbortedError("aborted while waiting for host heavy slot")
 
+        waited = True
         now = time.monotonic()
         if on_wait_tick is not None and (now - last_heartbeat) >= hb_interval:
             on_wait_tick()
@@ -462,6 +490,11 @@ def acquire_heavy_capability_slot(
             sleep_for = max(0.005, min(sleep_for, until_hb))
         time.sleep(sleep_for)
 
+    _record_wait(
+        wait_stats,
+        slot_wait_seconds=(time.monotonic() - wait_start) if waited else 0.0,
+        host_load_wait_seconds=0.0,
+    )
     _write_lock_metadata(
         acquired_fd,
         slot=acquired_slot,
@@ -471,12 +504,23 @@ def acquire_heavy_capability_slot(
     )
     try:
         if load_gate is not None:
-            wait_for_host_capacity(
-                load_gate,
-                heartbeat_interval=hb_interval,
-                is_aborted=is_aborted,
-                on_wait_tick=on_load_wait_tick,
-            )
+            load_wait_start = time.monotonic()
+            load_wait = 0.0
+            try:
+                load_wait = wait_for_host_capacity(
+                    load_gate,
+                    heartbeat_interval=hb_interval,
+                    is_aborted=is_aborted,
+                    on_wait_tick=on_load_wait_tick,
+                )
+            except HostBusyError as busy:
+                load_wait = busy.waited_seconds
+                raise
+            except HeavySlotAbortedError:
+                load_wait = time.monotonic() - load_wait_start
+                raise
+            finally:
+                _record_wait(wait_stats, host_load_wait_seconds=load_wait)
         yield acquired_slot
     finally:
         try:
