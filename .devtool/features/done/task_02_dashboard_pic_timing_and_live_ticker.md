@@ -1,13 +1,13 @@
 ---
 id: "task_02_dashboard_pic_timing_and_live_ticker"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "tasks_epic_execution_timing"
 dueDate: null
 created: "2026-12-04T05:56:00+07:00"
-modified: "2026-12-04T05:56:00+07:00"
-completedAt: null
+modified: "2026-12-03T23:34:48Z"
+completedAt: "2026-12-03T23:34:48Z"
 labels: ["dashboard", "ui", "frontend"]
 order: "a02"
 ---
@@ -114,11 +114,11 @@ Then the timing span renders "Start: —", "End: —", and "⏱ —" with zero "
 
 ## Definition of Done
 
-- [ ] `tasks_dashboard.html` renders `[data-epic-timing]` inline right of the `PIC` badge on Row 1 with `Start`, `End` (`Running` or frozen local time), `Duration`, full local tooltip, XSS escaping, and safe `—` fallbacks (V2, V5)
-- [ ] `updateEpicExecutionState`, `buildTier2Sig`, and `initDashboard` (`setInterval(updateLiveEpicDurations, 60000)`) preserve Tier 2 signature stability while freezing/restoring `ended_at` optimistically (V2, V5)
-- [ ] All 5 assigned scenarios (`TEET-HP-02`, `TEET-EC-03`, `TEET-ST-02`, `TEET-AR-02`, `TEET-FR-02`) pass in `tests/test_teet_dashboard_timing_ui.py` with JUnit XML written to `build/test-results/teet_task_02.xml` (V2, V5)
-- [ ] Existing dashboard UI regression suites pass without regressions (V3)
-- [ ] `ruff check`, `ruff format --check`, `mypy`, and `scripts/verify.sh --static-only --quiet` pass with exit 0 (V4)
+- [x] `tasks_dashboard.html` renders `[data-epic-timing]` inline right of the `PIC` badge on Row 1 with `Start`, `End` (`Running` or frozen local time), `Duration`, full local tooltip, XSS escaping, and safe `—` fallbacks (V2, V5) — exit 0, 22 passed
+- [x] `updateEpicExecutionState`, `buildTier2Sig`, and `initDashboard` (`setInterval(updateLiveEpicDurations, 60000)`) preserve Tier 2 signature stability while freezing/restoring `ended_at` optimistically (V2, V5) — exit 0, 22 passed
+- [x] All 5 assigned scenarios (`TEET-HP-02`, `TEET-EC-03`, `TEET-ST-02`, `TEET-AR-02`, `TEET-FR-02`) pass in `tests/test_teet_dashboard_timing_ui.py` with JUnit XML written to `build/test-results/teet_task_02.xml` (V2, V5) — exit 0, 22 passed, 5/5 BDD covered
+- [x] Existing dashboard UI regression suites pass without regressions (V3) — exit 0, 46 passed
+- [x] `ruff check`, `ruff format --check`, `mypy`, and `scripts/verify.sh --static-only --quiet` pass with exit 0 (V4) — exit 0, all static checks passed
 
 ## Dependencies & Blockers
 
