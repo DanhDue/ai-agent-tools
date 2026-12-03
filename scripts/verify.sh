@@ -594,6 +594,9 @@ SUITES = [
     # 38. Test-state lock and heavy-wait telemetry suites
     ("38", "pytest", "tests/test_tsl_test_state_lock.py", 15, False),
     ("38", "pytest", "tests/test_hwt_wait_telemetry.py", 15, False),
+
+    # 39. Host tuning report and bench suites
+    ("39", "pytest", "tests/test_htr_host_tuning.py", 5, False),
 ]
 
 active_suites = [

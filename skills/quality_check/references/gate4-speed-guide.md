@@ -8,6 +8,7 @@ the 2026-12-01 telemetry of the `gate4_throughput` epic.
 
 - [Reading timings and declaring speed-ups](#reading-timings-and-declaring-speed-ups)
 - [Host load gate and worktree tokens](#host-load-gate-and-worktree-tokens)
+- [Tuning a new host](#tuning-a-new-host)
 - [D3Nexus](#d3nexus)
 - [lyrics-sync](#lyrics-sync)
 - [nexus](#nexus)
@@ -124,6 +125,32 @@ quality runner is not affected.
 
 The lock is off under `VERIFY_SH_ACTIVE=1` or pytest unless `D3NEXUS_LOCK_DIR` or
 `D3NEXUS_TEST_STATE_LOCK` is set explicitly.
+
+## Tuning a new host
+
+The defaults were chosen on a 14-core, 64 GB workstation. On another machine, do not re-derive them:
+read what the kit has recorded, then time only the settings that differ.
+
+```bash
+python3 scripts/host_tuning.py report --root <repository>
+python3 scripts/host_tuning.py bench --values 4,8,12 --runs 3 --env CARGO_BUILD_JOBS -- <command>
+python3 scripts/host_tuning.py bench --values 4,8 -- <command> --workers {value}
+```
+
+`report` prints the host's cores, memory and pressure, then, from `quality_active.json`, the task
+evidence and the dispatch ledger, the share of each capability's time spent waiting on heavy slots
+and host load (under 2% is not a bottleneck, 10% or more is a candidate for tuning), the waits per
+task row, and how much of an epic's wall time had two workers running. It has nothing to say until a
+few Gate 4 runs and one epic wave have been recorded on that machine.
+
+`bench` runs the command once per value, alternating the values run by run, and starts each run only
+when the 1-minute load is at most 0.4 times the core count (default; `--max-load`), so a busy host
+does not favour one value. A run that starts on a busy host after `--settle-seconds` is flagged
+noisy and still counted. Compare medians only when the same runs passed for every value.
+
+Each stack has its own setting: pytest-xdist `--workers` (lyrics-sync), `CARGO_BUILD_JOBS` and
+`RUST_TEST_THREADS` (D3Nexus), `NEXUS_TEST_JOBS` and `flutter test --concurrency` (nexus). A value
+measured for one does not carry over to another.
 
 ## D3Nexus
 
