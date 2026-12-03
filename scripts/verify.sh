@@ -587,6 +587,9 @@ SUITES = [
     ("36", "pytest", "tests/test_ghc_runner_integration.py", 15, False),
     ("36", "pytest", "tests/test_ghc_worktree_tokens.py", 15, False),
     ("36", "pytest", "tests/test_ghc_docs_and_rules.py", 15, False),
+
+    # 37. Parallel Wave Dispatch suites
+    ("37", "pytest", "tests/test_pwd_dispatch_wave.py", 5, False),
 ]
 
 active_suites = [
