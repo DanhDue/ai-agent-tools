@@ -52,9 +52,9 @@ Verdict: CHANGES REQUIRED
 
 | # | Severity | Location | Problem | Decision |
 |---|----------|----------|---------|----------|
-| 1 | Minor | task_01_harvester_epic_execution_timing.md:Decisions Already Made | the cited anchor `tasks_server.py (L3371)` is the `scan_repo(resolved_repo)` call, not the `dataclasses.asdict()` serialization, which is at L581. Proposed: cite `tasks_server.py` `L581` (asdict) and `L3371` (scan_repo call) |  |
-| 2 | Minor | task_01_harvester_epic_execution_timing.md:Decisions Already Made | `.config/ruff/ruff.toml` does not exist in the repo; the lint rules come from the host's user-level ruff config. Proposed: say "the host ruff configuration" instead of a repo-relative path |  |
-| 3 | Minor | task_01_harvester_epic_execution_timing.md:Decisions Already Made | the new test file must pass `ruff check` with no ignores, but the active config enables UP017 and I001, so the BDD literal `tzinfo=timezone.utc` would fail if copied as written (probe: UP017 "Use datetime.UTC alias"). Proposed: tell the implementer to use `datetime.UTC` and sorted imports in `tests/test_teet_harvester_timing.py` |  |
+| 1 | Minor | task_01_harvester_epic_execution_timing.md:Decisions Already Made | the cited anchor `tasks_server.py (L3371)` is the `scan_repo(resolved_repo)` call, not the `dataclasses.asdict()` serialization, which is at L581. Proposed: cite `tasks_server.py` `L581` (asdict) and `L3371` (scan_repo call) | fixed in d58732e5 |
+| 2 | Minor | task_01_harvester_epic_execution_timing.md:Decisions Already Made | `.config/ruff/ruff.toml` does not exist in the repo; the lint rules come from the host's user-level ruff config. Proposed: say "the host ruff configuration" instead of a repo-relative path | fixed in d58732e5 |
+| 3 | Minor | task_01_harvester_epic_execution_timing.md:Decisions Already Made | the new test file must pass `ruff check` with no ignores, but the active config enables UP017 and I001, so the BDD literal `tzinfo=timezone.utc` would fail if copied as written (probe: UP017 "Use datetime.UTC alias"). Proposed: tell the implementer to use `datetime.UTC` and sorted imports in `tests/test_teet_harvester_timing.py` | fixed in d58732e5 |
 
 Raw output:
 
