@@ -597,6 +597,11 @@ SUITES = [
 
     # 39. Host tuning report and bench suites
     ("39", "pytest", "tests/test_htr_host_tuning.py", 5, False),
+
+    # 40. Tasks Epic Execution Timing suites
+    ("40", "pytest", "tests/test_teet_harvester_timing.py", 10, False),
+    ("40", "pytest", "tests/test_teet_dashboard_timing_ui.py", 15, False),
+    ("40", "pytest", "tests/test_teet_e2e_acceptance.py", 25, False),
 ]
 
 active_suites = [

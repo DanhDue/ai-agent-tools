@@ -1,0 +1,319 @@
+{
+  "schema": 1,
+  "task": "task_03_e2e_timing_acceptance_and_verify_registry",
+  "runs": {
+    "red": {
+      "head": "1e8b98d9d9923000c3416f975bfd3954e7555024",
+      "tree": "8aac16a125b9f3efe356131250bacf9d09f8a00b",
+      "patch_id": "6257c5bdda03a29b43576bedf8640154c199f853",
+      "started": "2026-12-03T23:41:42Z",
+      "finished": "2026-12-03T23:41:42Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_teet_e2e_acceptance.py::test_teet_suites_registered_in_verify_sh",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-03T23:41:42Z",
+          "finished": "2026-12-03T23:41:42Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "___________________ test_teet_suites_registered_in_verify_sh ___________________",
+            "tests/test_teet_e2e_acceptance.py:377: in test_teet_suites_registered_in_verify_sh",
+            "    assert entry in content, (",
+            "E   AssertionError: Missing Section 40 verify.sh suite registration: (\"40\", \"pytest\", \"tests/test_teet_harvester_timing.py\", 10, False)",
+            "E   assert '(\"40\", \"pytest\", \"tests/test_teet_harvester_timing.py\", 10, False)' in '#!/usr/bin/env bash\\n# Pre-release checks for the agent kit. Run before publishing — a broken skill\\n# propagates to ...; then\\n  echo \"PASS — safe to publish\"\\nelse\\n  echo \"FAILED — fix the above before publishing\"\\nfi\\nexit \"$FAILED\"\\n'",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_teet_e2e_acceptance.py::test_teet_suites_registered_in_verify_sh",
+            "1 failed in 0.04s"
+          ],
+          "output_sha256": "4a6736302ea4b2c1bdc26c1d0ce699a1c3b6f07e2c0dc6333e6d0018525ec572",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "1e8b98d9d9923000c3416f975bfd3954e7555024",
+      "tree": "f179f239c211a4539b17c6649b409e9a31a3a48e",
+      "patch_id": "59c1aade9ccd47c18a883c39cf0cc07f3964a2a7",
+      "started": "2026-12-03T23:42:43Z",
+      "finished": "2026-12-03T23:42:57Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_teet_e2e_acceptance.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-03T23:42:43Z",
+          "finished": "2026-12-03T23:42:45Z",
+          "output_tail": [
+            "...                                                                      [100%]",
+            "3 passed in 1.80s"
+          ],
+          "output_sha256": "77cc86e77762eff80061fec3a607ad60453c98b309413066ac0019b0d20f8369",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_tasks_ui_epic_execution_tabs.py tests/test_check_tasks_e2e.py tests/test_check_tasks_server.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-03T23:42:45Z",
+          "finished": "2026-12-03T23:42:50Z",
+          "output_tail": [
+            "...........................                                              [100%]",
+            "27 passed in 5.29s"
+          ],
+          "output_sha256": "b409060e759cb6f03e505ee338fe565cb1e1843e82b5a3eb2c7e95711044a392",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check tests/test_teet_e2e_acceptance.py && ruff format --check tests/test_teet_e2e_acceptance.py && mypy tests/test_teet_e2e_acceptance.py --ignore-missing-imports --follow-imports=silent && bash scripts/verify.sh --static-only --quiet",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-03T23:42:50Z",
+          "finished": "2026-12-03T23:42:52Z",
+          "output_tail": [
+            "All checks passed!",
+            "1 file already formatted",
+            "Success: no issues found in 1 source file",
+            "  ok   == 1. JSON manifests parse & 1b. Runtime versions and Codex marketplace agree ==",
+            "  ok   == 2. Skill frontmatter is exactly name + description ==",
+            "  ok   == 3. Relative links resolve ==",
+            "  ok   == 4. ToC anchors match headings ==",
+            "  ok   == 5. No stale cross-namespace references ==",
+            "  ok   == 5b. Rule files start with frontmatter ==",
+            "  ok   == 6. Session-start hook emits valid JSON for both runtimes ==",
+            "  ok   == 7. Methodology skills stay faithful to their sources ==",
+            "  ok   == 8. Every supporting skill file is referenced by something ==",
+            "  ok   == 9. The dev-* rename is complete ==",
+            "  ok   == 10. Orchestrators route to a variant, never the router ==",
+            "PASS — safe to publish"
+          ],
+          "output_sha256": "bd9e856ce51c91a72c4fc7f28798f66c37df17ce8861de5a15c850e5b54ffd3c",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/tasks-epic-execution-timing.xml tests/test_teet_harvester_timing.py tests/test_teet_dashboard_timing_ui.py tests/test_teet_e2e_acceptance.py",
+          "expect": "exit 0; results build/test-results/tasks-epic-execution-timing.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-03T23:42:52Z",
+          "finished": "2026-12-03T23:42:57Z",
+          "output_tail": [
+            "...............................................                          [100%]",
+            "47 passed in 4.03s"
+          ],
+          "output_sha256": "9d734d6ea6ebe97b6644470595c490b0735f5420f05f8c45d2d68ae86795156c",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/tasks-epic-execution-timing.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 31,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_teet_hp_01_harvester_resolves_earliest_utc_started_at_and_live_doing_duration",
+                  "classname": "tests.test_teet_harvester_timing",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_teet_hp_01_harvester_resolves_earliest_utc_started_at_and_live_doing_duration",
+                  "classname": "tests.test_teet_harvester_timing.TestTeetHarvesterTiming_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_teet_ec_01_stage1_gate1_only_active_epic_timing_without_epic_dir",
+                  "classname": "tests.test_teet_harvester_timing.TestTeetHarvesterTiming_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_teet_ec_02_negative_clock_skew_clamps_ended_at_and_duration_to_zero",
+                  "classname": "tests.test_teet_harvester_timing.TestTeetHarvesterTiming_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_teet_st_01_lifecycle_transitions_pending_cancelled_doing_done",
+                  "classname": "tests.test_teet_harvester_timing.TestTeetHarvesterTiming_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_teet_ar_01_excludes_naive_activity_log_and_skips_archived_done_streams",
+                  "classname": "tests.test_teet_harvester_timing.TestTeetHarvesterTiming_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_teet_fr_01_tolerates_corrupt_stream_and_malformed_timestamps",
+                  "classname": "tests.test_teet_harvester_timing.TestTeetHarvesterTiming_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_teet_hp_02_dashboard_renders_start_end_running_and_live_duration_right_of_pic",
+                  "classname": "tests.test_teet_dashboard_timing_ui",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_teet_hp_02_integration",
+                  "classname": "tests.test_teet_dashboard_timing_ui.TestTeetDashboardTimingUi_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_teet_ec_03_duration_formatter_handles_all_spans_deterministically[-15-<1m]",
+                  "classname": "tests.test_teet_dashboard_timing_ui.TestTeetDashboardTimingUi_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_teet_ec_03_duration_formatter_handles_all_spans_deterministically[0-<1m]",
+                  "classname": "tests.test_teet_dashboard_timing_ui.TestTeetDashboardTimingUi_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_teet_ec_03_duration_formatter_handles_all_spans_deterministically[59-<1m]",
+                  "classname": "tests.test_teet_dashboard_timing_ui.TestTeetDashboardTimingUi_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_teet_ec_03_duration_formatter_handles_all_spans_deterministically[60-1m]",
+                  "classname": "tests.test_teet_dashboard_timing_ui.TestTeetDashboardTimingUi_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_teet_ec_03_duration_formatter_handles_all_spans_deterministically[2520-42m]",
+                  "classname": "tests.test_teet_dashboard_timing_ui.TestTeetDashboardTimingUi_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_teet_ec_03_duration_formatter_handles_all_spans_deterministically[54000-15h]",
+                  "classname": "tests.test_teet_dashboard_timing_ui.TestTeetDashboardTimingUi_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_teet_ec_03_duration_formatter_handles_all_spans_deterministically[54840-15h 14m]",
+                  "classname": "tests.test_teet_dashboard_timing_ui.TestTeetDashboardTimingUi_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_teet_ec_03_duration_formatter_handles_all_spans_deterministically[184320-2d 3h 12m]",
+                  "classname": "tests.test_teet_dashboard_timing_ui.TestTeetDashboardTimingUi_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_teet_ec_03_duration_formatter_handles_all_spans_deterministically[86400-1d]",
+                  "classname": "tests.test_teet_dashboard_timing_ui.TestTeetDashboardTimingUi_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_teet_ec_03_duration_formatter_handles_all_spans_deterministically[90000-1d 1h]",
+                  "classname": "tests.test_teet_dashboard_timing_ui.TestTeetDashboardTimingUi_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_teet_ec_03_duration_formatter_handles_all_spans_deterministically[86460-1d 1m]",
+                  "classname": "tests.test_teet_dashboard_timing_ui.TestTeetDashboardTimingUi_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_teet_ec_03_duration_formatter_handles_all_spans_deterministically[None-\\u2014]",
+                  "classname": "tests.test_teet_dashboard_timing_ui.TestTeetDashboardTimingUi_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_teet_ec_03_duration_formatter_handles_all_spans_deterministically[invalid-\\u2014]",
+                  "classname": "tests.test_teet_dashboard_timing_ui.TestTeetDashboardTimingUi_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_teet_st_02_optimistic_pending_cancel_resume_and_error_rollback",
+                  "classname": "tests.test_teet_dashboard_timing_ui.TestTeetDashboardTimingUi_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_teet_ar_02_build_tier2_sig_tracks_start_end_excludes_duration_seconds",
+                  "classname": "tests.test_teet_dashboard_timing_ui.TestTeetDashboardTimingUi_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_teet_fr_02_safe_placeholders_and_xss_escaping_on_missing_or_unparseable_timestamps[null_start_epic-None-None]",
+                  "classname": "tests.test_teet_dashboard_timing_ui.TestTeetDashboardTimingUi_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_teet_fr_02_safe_placeholders_and_xss_escaping_on_missing_or_unparseable_timestamps[xss_start_epic-<img src=x onerror=alert(1)>-None]",
+                  "classname": "tests.test_teet_dashboard_timing_ui.TestTeetDashboardTimingUi_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_teet_fr_02_safe_placeholders_and_xss_escaping_on_missing_or_unparseable_timestamps[numeric_start_epic-123-456]",
+                  "classname": "tests.test_teet_dashboard_timing_ui.TestTeetDashboardTimingUi_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_teet_fr_02_safe_placeholders_and_xss_escaping_on_missing_or_unparseable_timestamps[empty_start_epic--<script>alert(1)</script>]",
+                  "classname": "tests.test_teet_dashboard_timing_ui.TestTeetDashboardTimingUi_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_teet_fr_02_safe_placeholders_and_xss_escaping_on_missing_or_unparseable_timestamps[bad\"><img src=x onerror=alert(1)>-<img src=x onerror=alert(1)>-None]",
+                  "classname": "tests.test_teet_dashboard_timing_ui.TestTeetDashboardTimingUi_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_teet_hp_03_e2e_tasks_server_and_chrome_inline_timing_layout",
+                  "classname": "tests.test_teet_e2e_acceptance.TestTeetE2eAcceptance_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_teet_st_03_live_duration_ticker_updates_in_place_without_sig_mutation",
+                  "classname": "tests.test_teet_e2e_acceptance.TestTeetE2eAcceptance_Integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "scripts/verify.sh",
+            "tests/test_teet_e2e_acceptance.py"
+          ],
+          "violations": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}
