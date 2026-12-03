@@ -15,7 +15,7 @@ SETUP_SKILL = REPO_ROOT / "skills" / "setup_quality_check" / "SKILL.md"
 SPEED_GUIDE = (
     REPO_ROOT / "skills" / "quality_check" / "references" / "gate4-speed-guide.md"
 )
-RELEASE_NOTES = REPO_ROOT / "RELEASE_NOTES.md"
+CHANGELOG = REPO_ROOT / "CHANGELOG.md"
 LIFECYCLES = REPO_ROOT / "docs" / "lifecycles.en.md"
 AUTONOMOUS_MODE = (
     REPO_ROOT / "skills" / "dev-lifecycle" / "references" / "autonomous-mode.md"
@@ -110,7 +110,7 @@ def test_g4t_ar_08_documentation_and_templates_describe_fail_fast_and_the_cache_
     for phrase in ("capability_cache", "closure"):
         assert phrase in setup, phrase
 
-    assert "key whitelist" in _read(RELEASE_NOTES)
+    assert "key whitelist" in _read(CHANGELOG)
 
     lifecycles = _read(LIFECYCLES)
     assert "Pre-Review Gate" in lifecycles

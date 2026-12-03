@@ -15,7 +15,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 CHECKLIST = (
     REPO_ROOT / "skills" / "dev-lifecycle" / "references" / "governance-checklists.md"
 )
-RELEASE_NOTES = REPO_ROOT / "RELEASE_NOTES.md"
+CHANGELOG = REPO_ROOT / "CHANGELOG.md"
 CRITICAL_RULES = REPO_ROOT / "rules" / "CRITICAL_RULES.md"
 LIFECYCLE_SKILL = REPO_ROOT / "skills" / "dev-lifecycle" / "SKILL.md"
 IMPLEMENTATION_SKILL = REPO_ROOT / "skills" / "dev-implementation" / "SKILL.md"
@@ -103,9 +103,9 @@ class TestLteDocsAndRules_Integration:
 
     def test_lte_st_07_release_notes_and_checklist_forbid_polling(self) -> None:
         """[LTE-ST-07] The release notes say what changed and the checklist forbids polling."""
-        notes = RELEASE_NOTES.read_text(encoding="utf-8")
+        notes = CHANGELOG.read_text(encoding="utf-8")
         missing = [term for term in RELEASE_NOTE_TERMS if term not in notes]
-        assert not missing, f"RELEASE_NOTES.md does not mention: {missing}"
+        assert not missing, f"CHANGELOG.md does not mention: {missing}"
         assert "runner-first AUTO MODE" in notes, (
             "the notes must say the runner-first AUTO MODE is not in this release"
         )
