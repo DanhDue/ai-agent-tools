@@ -15,6 +15,7 @@ from result_reports import (
     Case,
     ReportError,
     digest,
+    is_valid_integration_provenance,
     load_reports,
     parse_dart,
     parse_junit,
@@ -75,6 +76,31 @@ class ParserTest(unittest.TestCase):
                 "g skip": ("skipped", ""),
             },
         )
+
+    def test_dart_root_url_names_the_suite_of_a_widget_test(self) -> None:
+        framework = "package:flutter_test/src/widget_tester.dart"
+        suite = "file:///repo/test/quota_flow_integration_test.dart"
+        report = "\n".join(
+            [
+                '{"type":"testStart","test":{"id":1,"name":"widget run",'
+                f'"url":"{framework}","root_url":"{suite}"}}}}',
+                '{"type":"testDone","testID":1,"result":"success","skipped":false,"hidden":false}',
+            ]
+        )
+        (got,) = parse_dart(report)
+        self.assertEqual(got.classname, suite)
+        self.assertTrue(is_valid_integration_provenance(got))
+
+    def test_dart_url_is_used_when_root_url_is_absent(self) -> None:
+        suite = "file:///repo/test/quota_flow_integration_test.dart"
+        report = "\n".join(
+            [
+                f'{{"type":"testStart","test":{{"id":1,"name":"plain run","url":"{suite}"}}}}',
+                '{"type":"testDone","testID":1,"result":"success","skipped":false,"hidden":false}',
+            ]
+        )
+        (got,) = parse_dart(report)
+        self.assertEqual(got.classname, suite)
 
     def test_reference_pattern_matches_case_and_separators(self) -> None:
         pattern = reference_pattern("DEMO-HP-01")

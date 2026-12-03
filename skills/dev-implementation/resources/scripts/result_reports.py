@@ -68,7 +68,9 @@ def parse_dart(text: str) -> list[Case]:
         if event.get("type") == "testStart":
             t_obj = event.get("test", {})
             t_name = t_obj.get("name", "")
-            t_url = t_obj.get("url") or t_obj.get("root_url") or ""
+            # root_url, sent only when it differs from url, is the suite file;
+            # url is then the call site, e.g. flutter_test's widget_tester.dart.
+            t_url = t_obj.get("root_url") or t_obj.get("url") or ""
             names[t_obj.get("id")] = (t_name, t_url)
         elif event.get("type") == "testDone" and event.get("testID") in names:
             name, url = names.pop(event["testID"])
