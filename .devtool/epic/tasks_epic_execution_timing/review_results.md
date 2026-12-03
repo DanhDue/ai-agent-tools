@@ -14,7 +14,7 @@
 
 | # | Severity | Location | Problem | Decision |
 |---|----------|----------|---------|----------|
-| 1 | Important | skills/check-tasks/resources/scripts/check_tasks.py:4708 | unanchored `re.search(rf"{re.escape(v)}.*-design", entry.name)` matches other epics' specs (`auth`→`oauth-refresh-design`, `refresh_session`→`refresh-session-schedule-design`), so `min()` reports a wrong, far-earlier `started_at`/`duration_seconds`. Proposed: replace with `re.fullmatch(rf"(?:\d{{4}}-\d{{2}}-\d{{2}}-)?{re.escape(v)}-design(?:\.[a-z]{{2}})?\.md", entry.name)` and add a negative-collision case to tests/test_teet_harvester_timing.py asserting an unrelated `*-oauth-*-design.md` with an older mtime does not change `started_at`. |  |
+| 1 | Important | skills/check-tasks/resources/scripts/check_tasks.py:4708 | unanchored `re.search(rf"{re.escape(v)}.*-design", entry.name)` matches other epics' specs (`auth`→`oauth-refresh-design`, `refresh_session`→`refresh-session-schedule-design`), so `min()` reports a wrong, far-earlier `started_at`/`duration_seconds`. Proposed: replace with `re.fullmatch(rf"(?:\d{{4}}-\d{{2}}-\d{{2}}-)?{re.escape(v)}-design(?:\.[a-z]{{2}})?\.md", entry.name)` and add a negative-collision case to tests/test_teet_harvester_timing.py asserting an unrelated `*-oauth-*-design.md` with an older mtime does not change `started_at`. | fixed in e522e5c2 |
 
 Raw output:
 
