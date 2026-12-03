@@ -2123,7 +2123,7 @@ def _load_wave_jobs(jobs_file: Path) -> list[_WaveJob]:
 
 
 def _wave_child_argv(
-    project_root: Path,
+    project_root: Path | None,
     job: _WaveJob,
     *,
     persona: str,
@@ -2132,12 +2132,15 @@ def _wave_child_argv(
     role: str,
     wait: float,
 ) -> list[str]:
-    """Build the argv of the existing `dispatch` subcommand for one job."""
-    argv = [
-        sys.executable,
-        str(_SCRIPTS_DIR / "dev_config.py"),
-        "--project-root",
-        str(project_root),
+    """Build the argv of the existing `dispatch` subcommand for one job.
+
+    `--project-root` is forwarded only when the caller gave one; without it `dispatch`
+    reads the persona layers from the job's own `--cwd`.
+    """
+    argv = [sys.executable, str(_SCRIPTS_DIR / "dev_config.py")]
+    if project_root is not None:
+        argv += ["--project-root", str(project_root)]
+    argv += [
         "dispatch",
         "--persona",
         persona,
@@ -2175,9 +2178,27 @@ def _spawn_wave_child(argv: Sequence[str]) -> subprocess.Popen[str]:
     )
 
 
-def _wave_concurrency(binding: Any, real_home: Path | None) -> tuple[str, str | None]:
-    """Return ("parallel", None), or ("serial", reason) when direct agy cannot run two launches."""
-    if binding.cli == "agy" and not _pool.load_pool_config(real_home=real_home)["pool"]:
+def _wave_concurrency(
+    project_root: Path | None,
+    jobs: Sequence[_WaveJob],
+    persona: str,
+    real_home: Path | None,
+) -> tuple[str, str | None]:
+    """Return ("parallel", None), or ("serial", reason) when direct agy cannot run two launches.
+
+    Each job's persona is resolved from the root its child will use: the explicit
+    `project_root`, else the job's own cwd (as plain `dispatch` does).
+    """
+    uses_agy = any(
+        _pc.resolve_persona(
+            persona,
+            project_root if project_root is not None else Path(job.cwd).resolve(),
+            real_home=real_home,
+        ).cli
+        == "agy"
+        for job in jobs
+    )
+    if uses_agy and not _pool.load_pool_config(real_home=real_home)["pool"]:
         return "serial", _WAVE_SERIAL_REASON
     return "parallel", None
 
@@ -2296,7 +2317,7 @@ def _wave_exit_code(children: Sequence[_WaveChild], interrupted: bool) -> int:
 
 
 def cmd_dispatch_wave(
-    project_root: Path,
+    project_root: Path | None,
     *,
     persona: str,
     mode: str = "write",
@@ -2310,12 +2331,13 @@ def cmd_dispatch_wave(
 ) -> int:
     """Run the jobs of one wave as child `dispatch` processes at the same time and print one JSON report.
 
-    Exit 0 when every child exits 0, 2 when any exits 2 (quota), otherwise 1.
+    `project_root` is the caller's explicit `--project-root` or None (each job then resolves
+    its persona from its own cwd, exactly like `dispatch`). Exit 0 when every child exits 0,
+    2 when any exits 2 (quota), otherwise 1.
     """
     _validate_dispatch_options(persona, mode, role, wait)
     jobs = _load_wave_jobs(jobs_file)
-    binding = _pc.resolve_persona(persona, project_root, real_home=real_home)
-    concurrency, reason = _wave_concurrency(binding, real_home)
+    concurrency, reason = _wave_concurrency(project_root, jobs, persona, real_home)
 
     children = [_WaveChild(job) for job in jobs]
     started = time.monotonic()
@@ -2845,7 +2867,7 @@ def _dispatch_args(args: argparse.Namespace, project_root: Path) -> int:
         )
     if cmd == "dispatch-wave":
         return cmd_dispatch_wave(
-            project_root,
+            args.project_root.resolve() if args.project_root is not None else None,
             persona=args.persona,
             mode=args.mode,
             jobs_file=args.jobs_file,

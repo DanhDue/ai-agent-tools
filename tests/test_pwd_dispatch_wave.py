@@ -12,6 +12,7 @@ Covers:
 
 from __future__ import annotations
 
+import contextlib
 from datetime import datetime
 import json
 import os
@@ -22,6 +23,7 @@ import subprocess
 import sys
 import textwrap
 import threading
+import time
 from typing import Any
 
 import pytest
@@ -148,7 +150,7 @@ class FakeProc:
 
 
 def _run_wave(
-    project: Path,
+    project: Path | None,
     real_home: Path,
     jobs_file: Path,
     spawn: Any,
@@ -696,36 +698,12 @@ def test_pwd_out_single_json_document_ordered_by_slot(
 # --------------------------------------------------------------------------- argv
 
 
-def test_pwd_argv_is_the_existing_dispatch_subcommand(
-    tmp_path: Path,
-    project: Path,
-    real_home: Path,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    _use_claude_preset(project)
-    (job,) = _make_jobs(tmp_path, slots=(2,))
-    captured: list[list[str]] = []
-
-    def spawn(argv: list[str]) -> FakeProc:
-        captured.append(list(argv))
-        return FakeProc()
-
-    _run_wave(
-        project,
-        real_home,
-        _jobs_file(tmp_path, [job]),
-        spawn,
-        capsys,
-        mode="write",
-        role="runner",
-        wait=30.0,
-    )
-
-    expected = [
+def _expected_dispatch_argv(job: dict[str, Any], root: Path | None) -> list[str]:
+    root_args = ["--project-root", str(root)] if root is not None else []
+    return [
         sys.executable,
         str(DEV_CONFIG_SCRIPT),
-        "--project-root",
-        str(project),
+        *root_args,
         "dispatch",
         "--persona",
         "programmer",
@@ -748,7 +726,39 @@ def test_pwd_argv_is_the_existing_dispatch_subcommand(
         "--wait",
         "30.0",
     ]
+
+
+@pytest.mark.parametrize("explicit_root", [False, True])
+def test_pwd_argv_is_the_existing_dispatch_subcommand(
+    tmp_path: Path,
+    project: Path,
+    real_home: Path,
+    capsys: pytest.CaptureFixture[str],
+    explicit_root: bool,
+) -> None:
+    """`--project-root` reaches the child only when the caller gave one."""
+    (job,) = _make_jobs(tmp_path, slots=(2,))
+    _use_claude_preset(project if explicit_root else Path(job["cwd"]))
+    captured: list[list[str]] = []
+
+    def spawn(argv: list[str]) -> FakeProc:
+        captured.append(list(argv))
+        return FakeProc()
+
+    _run_wave(
+        project if explicit_root else None,
+        real_home,
+        _jobs_file(tmp_path, [job]),
+        spawn,
+        capsys,
+        mode="write",
+        role="runner",
+        wait=30.0,
+    )
+
+    expected = _expected_dispatch_argv(job, project if explicit_root else None)
     assert captured == [expected]
+    assert ("--project-root" in captured[0]) is explicit_root
     args = dev_config._build_parser().parse_args(
         dev_config._normalize_argv(expected[2:])
     )
@@ -786,6 +796,81 @@ def test_pwd_argv_omits_epic_when_not_given(
 
     assert len(captured) == 2
     assert all("--epic" not in argv for argv in captured)
+
+
+# --------------------------------------------------------------------------- binding root
+
+
+def _wave_with_job_presets(
+    tmp_path: Path, claude_slots: tuple[int, ...]
+) -> list[dict[str, Any]]:
+    """Two jobs; the listed slots get a claude persona layer in their own checkout."""
+    jobs = _make_jobs(tmp_path)
+    for job in jobs:
+        if job["slot"] in claude_slots:
+            _use_claude_preset(Path(job["cwd"]))
+    return jobs
+
+
+def test_pwd_root_binding_is_resolved_from_each_job_cwd_when_no_root_is_given(
+    tmp_path: Path,
+    project: Path,
+    real_home: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Like plain `dispatch --cwd <job cwd>`: the orchestrator's own cwd (agy by default) is ignored."""
+    jobs = _wave_with_job_presets(tmp_path, claude_slots=(1, 2))
+    monkeypatch.chdir(project)
+    all_started = threading.Event()
+    started: list[int] = []
+
+    def spawn(argv: list[str]) -> FakeProc:
+        started.append(_slot_of(argv))
+        if len(started) == len(jobs):
+            all_started.set()
+        return FakeProc(gate=all_started)
+
+    rc, report = _run_wave(None, real_home, _jobs_file(tmp_path, jobs), spawn, capsys)
+
+    assert rc == 0
+    assert report["concurrency"] == "parallel"
+
+
+def test_pwd_root_wave_is_serial_when_any_job_resolves_to_agy_with_an_empty_pool(
+    tmp_path: Path,
+    project: Path,
+    real_home: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    jobs = _wave_with_job_presets(tmp_path, claude_slots=(2,))  # slot 1 stays on agy
+    monkeypatch.chdir(project)
+    _use_claude_preset(project)  # the orchestrator's cwd would say "all claude"
+    spawn = _OrderedSpawn()
+
+    rc, report = _run_wave(None, real_home, _jobs_file(tmp_path, jobs), spawn, capsys)
+
+    assert rc == 0
+    assert report["concurrency"] == "serial"
+    assert [name for name, _slot in spawn.events] == ["spawn", "done", "spawn", "done"]
+
+
+def test_pwd_root_explicit_root_wins_over_the_job_cwd(
+    tmp_path: Path,
+    project: Path,
+    real_home: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    jobs = _wave_with_job_presets(tmp_path, claude_slots=(1, 2))
+    _, report = _run_wave(
+        project,  # no persona layer there: agy default, empty pool
+        real_home,
+        _jobs_file(tmp_path, jobs),
+        _OrderedSpawn(),
+        capsys,
+    )
+    assert report["concurrency"] == "serial"
 
 
 # --------------------------------------------------------------------------- signals
@@ -863,13 +948,16 @@ def test_pwd_end_to_end_real_dispatch_children_overlap(
     tmp_path: Path, project: Path, real_home: Path
 ) -> None:
     """The real script, real `dispatch` children, a fake `claude` CLI that needs its peer running."""
-    _use_claude_preset(project)
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     fake = bin_dir / "claude"
     fake.write_text(_FAKE_CLAUDE, encoding="utf-8")
     fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
     jobs = _make_jobs(tmp_path)
+    for job in (
+        jobs
+    ):  # the persona layer lives in the slot checkouts, not at the orchestrator's cwd
+        _use_claude_preset(Path(job["cwd"]))
     jobs_file = _jobs_file(tmp_path, jobs)
     env = dict(os.environ)
     env.update(
@@ -884,8 +972,6 @@ def test_pwd_end_to_end_real_dispatch_children_overlap(
         [
             sys.executable,
             str(DEV_CONFIG_SCRIPT),
-            "--project-root",
-            str(project),
             "dispatch-wave",
             "--persona",
             "programmer",
@@ -896,6 +982,7 @@ def test_pwd_end_to_end_real_dispatch_children_overlap(
             "--wave",
             "1",
         ],
+        cwd=project,
         env=env,
         capture_output=True,
         text=True,
@@ -909,3 +996,106 @@ def test_pwd_end_to_end_real_dispatch_children_overlap(
     assert [r["exit_code"] for r in report["results"]] == [0, 0]
     assert [r["result"]["status"] for r in report["results"]] == ["ok", "ok"]
     assert [r["slot"] for r in report["results"]] == [1, 2]
+
+
+# --------------------------------------------------------------------------- SIGTERM on the direct path
+
+_FAKE_CLAUDE_SLEEPER = textwrap.dedent(
+    """\
+    #!/bin/sh
+    # Stand-in worker: record its pid and a child's pid, then wait.
+    cat > /dev/null
+    sleep 300 &
+    echo $! > "$PWD/child.pid"
+    echo $$ > "$PWD/worker.pid"
+    wait
+    """
+)
+
+
+def _wait_for(predicate: Any, what: str) -> None:
+    deadline = time.monotonic() + DEADLINE_SECONDS
+    while not predicate():
+        assert time.monotonic() < deadline, f"timed out waiting for {what}"
+        time.sleep(0.02)
+
+
+def _pid_gone(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return True
+    return False
+
+
+def test_pwd_sigterm_on_direct_dispatch_kills_the_worker_process_group(
+    tmp_path: Path, project: Path, real_home: Path
+) -> None:
+    """A SIGTERMed `dispatch` on the direct (non-pool) path must not orphan its worker CLI."""
+    _use_claude_preset(project)
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    fake = bin_dir / "claude"
+    fake.write_text(_FAKE_CLAUDE_SLEEPER, encoding="utf-8")
+    fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
+    (job,) = _make_jobs(tmp_path, slots=(1,))
+    env = dict(os.environ)
+    env.update(
+        HOME=str(real_home),
+        REAL_HOME=str(real_home),
+        PATH=f"{bin_dir}{os.pathsep}{env.get('PATH', '')}",
+    )
+    for key in ("AGY_PROFILE", "ANTIGRAVITY_PROFILE"):
+        env.pop(key, None)
+    slot_dir = Path(job["cwd"])
+    pids: list[int] = []
+
+    dispatch = subprocess.Popen(
+        [
+            sys.executable,
+            str(DEV_CONFIG_SCRIPT),
+            "--project-root",
+            str(project),
+            "dispatch",
+            "--persona",
+            "programmer",
+            "--mode",
+            "write",
+            "--prompt-file",
+            job["prompt_file"],
+            "--cwd",
+            job["cwd"],
+            "--log",
+            job["log"],
+        ],
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        _wait_for(
+            lambda: (
+                (slot_dir / "worker.pid").exists()
+                and (slot_dir / "child.pid").exists()
+                and (slot_dir / "worker.pid").read_text().strip() != ""
+            ),
+            "the worker to start",
+        )
+        pids = [
+            int((slot_dir / "worker.pid").read_text()),
+            int((slot_dir / "child.pid").read_text()),
+        ]
+        dispatch.send_signal(signal.SIGTERM)
+        dispatch.communicate(timeout=DEADLINE_SECONDS)
+
+        for pid in pids:
+            _wait_for(lambda pid=pid: _pid_gone(pid), f"worker process {pid} to exit")
+        assert dispatch.returncode == 128 + signal.SIGTERM
+    finally:
+        for pid in pids:
+            with contextlib.suppress(ProcessLookupError):
+                os.kill(pid, signal.SIGKILL)
+        if dispatch.poll() is None:
+            dispatch.kill()
+            dispatch.communicate()
