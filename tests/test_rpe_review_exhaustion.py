@@ -879,3 +879,145 @@ def test_pool_skip_categories_auth_model_not_offered_and_ag_run_preflight(
     assert leases_doc["profiles"]["prof_bad_model"]["exhausted_until"] is None
     results_text = (repo / EPIC / "review_results.md").read_text(encoding="utf-8")
     assert "- **Profile**: prof_host" in results_text
+
+
+def test_catalogue_model_aliases_resolve_and_pass_agy_profile_offers_model(
+    tmp_path: Path,
+) -> None:
+    repo, base, fake_home = _init_epic_repo(tmp_path)
+    _seed_pool(fake_home, [("prof_entitled", 1)])
+
+    assert not hasattr(rer, "_REL_DURATION_RE")
+
+    # Direct resolution checks against personas.default.json catalogue
+    assert (
+        rer._resolve_model_alias(repo, fake_home, "agy", "argon")
+        == "gemini-4-argon-high"
+    )
+    assert (
+        rer._resolve_model_alias(repo, fake_home, "agy", "argon", "xhigh")
+        == "gemini-4-argon-high"
+    )
+    assert (
+        rer._resolve_model_alias(repo, fake_home, "agy", "orchestrator-argon")
+        == "gemini-pro-orchestrator-g1-pro"
+    )
+    assert (
+        rer._resolve_model_alias(repo, fake_home, "codex", "codex-gpt") == "gpt-6.1-sol"
+    )
+    # Cross-CLI mismatch and raw unknown model IDs pass through verbatim
+    assert rer._resolve_model_alias(repo, fake_home, "agy", "codex-gpt") == "codex-gpt"
+    assert (
+        rer._resolve_model_alias(repo, fake_home, "codex", "gpt-5.4-custom")
+        == "gpt-5.4-custom"
+    )
+
+    entitled_payload = {
+        "status": "ACTIVE",
+        "hasArgon": True,
+        "availableModels": [
+            "gemini-4-argon-high",
+            "gemini-pro-orchestrator-g1-pro",
+        ],
+        "argonWeekly": {"fraction": 0.80},
+        "gemini5h": {"fraction": 0.90},
+    }
+    assert pool.agy_profile_offers_model(
+        entitled_payload,
+        rer._resolve_model_alias(repo, fake_home, "agy", "argon"),
+    ) == (True, "")
+    assert pool.agy_profile_offers_model(
+        entitled_payload,
+        rer._resolve_model_alias(repo, fake_home, "agy", "orchestrator-argon"),
+    ) == (True, "")
+
+    # End-to-end runs with --cli agy --model argon, --cli agy --model orchestrator-argon,
+    # and --cli codex --model codex-gpt pass availableModels gating and launch concrete IDs.
+    rer._quota_fetcher_override = lambda cli, _prof=None: (
+        entitled_payload
+        if cli == "agy"
+        else {
+            "status": "ACTIVE",
+            "gemini5h": {"fraction": 0.85},
+            "geminiWeekly": {"fraction": 0.85},
+        }
+    )
+    rer._binary_resolver_override = lambda cli: f"/fake/bin/{cli}"
+    rer._preflight_override = lambda: True
+    rer._resident_probe_override = lambda _prof: False
+
+    launched_argvs: list[list[str]] = []
+
+    def _capture_launch(argv: list[str], **_kw: Any) -> tuple[int, str, str]:
+        launched_argvs.append(list(argv))
+        return (0, "Verdict: PASS\n", "")
+
+    rer._launcher_override = _capture_launch
+
+    for cli_arg, alias_arg, expected_model, expected_thinking in (
+        ("agy", "argon", "gemini-4-argon-high", "high"),
+        ("agy", "orchestrator-argon", "gemini-pro-orchestrator-g1-pro", "none"),
+        ("codex", "codex-gpt", "gpt-6.1-sol", "high"),
+    ):
+        (repo / EPIC / "review_results.md").unlink(missing_ok=True)
+        launched_argvs.clear()
+        rc, _out, err = _run_main_in_repo(
+            repo,
+            fake_home,
+            [
+                "run",
+                "--epic-dir",
+                "demo",
+                "--base",
+                base,
+                "--cli",
+                cli_arg,
+                "--model",
+                alias_arg,
+            ],
+        )
+        assert rc == 0, f"{cli_arg}/{alias_arg} failed: {err}"
+        assert len(launched_argvs) == 1
+        assert expected_model in launched_argvs[0]
+        assert alias_arg not in launched_argvs[0]
+        saved = (repo / EPIC / "review_results.md").read_text(encoding="utf-8")
+        assert f"- **Model**: {expected_model}" in saved
+        assert f"- **Thinking**: {expected_thinking}" in saved
+
+
+def test_evaluate_provider_quota_prefixes_kiro_and_agy_quota_failures() -> None:
+    ok_kiro, det_kiro = rer.evaluate_provider_quota(
+        "kiro",
+        {
+            "status": "ACTIVE (KIRO PRO+)",
+            "creditsPool": {"fraction": 0.01, "limit": 1000.0, "remaining": 5.0},
+        },
+    )
+    assert ok_kiro is False
+    assert det_kiro.startswith("quota:")
+
+    ok_kiro_login, det_kiro_login = rer.evaluate_provider_quota(
+        "kiro",
+        {
+            "status": "NEED_LOGIN",
+            "creditsPool": {"fraction": 0.0, "limit": 1000.0, "remaining": 0.0},
+        },
+    )
+    assert ok_kiro_login is False
+    assert "quota" not in det_kiro_login.lower()
+
+    ok_agy_cld, det_agy_cld = rer.evaluate_provider_quota(
+        "agy",
+        {"status": "ACTIVE", "claude5h": {"fraction": 0.02}},
+        model_id="claude-opus-5-5-high",
+    )
+    assert ok_agy_cld is False
+    assert det_agy_cld.startswith("quota:")
+
+    ok_agy_arg, det_agy_arg = rer.evaluate_provider_quota(
+        "agy",
+        {"status": "ACTIVE", "hasArgon": True, "argonWeekly": {"fraction": 0.02}},
+        model_id="gemini-4-argon-high",
+    )
+    assert ok_agy_arg is False
+    assert det_agy_arg.startswith("quota:")

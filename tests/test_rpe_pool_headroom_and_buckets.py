@@ -480,3 +480,56 @@ def test_default_pool_order_preserves_priority_over_higher_headroom(
     )
     assert acq_default.profile == "prof_prio1"
     pool.release(acq_default.owner_id, real_home=tmp_path, now=now)
+
+
+def test_persist_cached_quotas_preserves_invalidated_claude5h_during_active_cooldown(
+    tmp_path: Path,
+) -> None:
+    _seed_pool(tmp_path, [("prof_1", 1), ("prof_2", 2)])
+    now = datetime(2026, 12, 4, 4, 0, tzinfo=timezone.utc)
+    leases_path = pool.leases_file_path(tmp_path)
+
+    # Mark prof_1 claude5h exhausted until t+3h.
+    pool.mark_exhausted(
+        "prof_1",
+        until=now + timedelta(hours=3),
+        reason="quota:claude5h",
+        real_home=tmp_path,
+        now=now,
+        quota_pool="claude5h",
+    )
+
+    # Concurrent gemini5h max_headroom acquire fetches fresh quotas for both profiles (prof_2 wins at 0.95 > 0.80),
+    # calling _persist_cached_quotas for prof_1 while prof_1's claude5h cooldown is still unexpired.
+    payloads = {
+        "prof_1": {
+            "status": "ACTIVE",
+            "availableModels": ["gemini-4-hydrogen-xhigh", "claude-opus-5-5-high"],
+            "gemini5h": {"fraction": 0.80},
+            "claude5h": {"fraction": 0.75},
+        },
+        "prof_2": {
+            "status": "ACTIVE",
+            "availableModels": ["gemini-4-hydrogen-xhigh", "claude-opus-5-5-high"],
+            "gemini5h": {"fraction": 0.95},
+            "claude5h": {"fraction": 0.60},
+        },
+    }
+    acq = pool.acquire(
+        "gem-headroom",
+        real_home=tmp_path,
+        quota_pool="gemini5h",
+        thresholds=THRESHOLDS,
+        fetcher=lambda p: payloads[p],
+        resident_probe=lambda _p: False,
+        now=now + timedelta(seconds=15),
+        required_model="gemini-4-hydrogen-xhigh",
+        selection_strategy="max_headroom",
+    )
+    assert acq.profile == "prof_2"
+    pool.release(acq.owner_id, real_home=tmp_path, now=now + timedelta(seconds=15))
+
+    doc = json.loads(leases_path.read_text(encoding="utf-8"))
+    prof1_quota = doc["profiles"]["prof_1"]["quota"]
+    assert prof1_quota["gemini5h"]["fraction"] == pytest.approx(0.80)
+    assert prof1_quota["claude5h"]["fraction"] == pytest.approx(0.0)

@@ -4170,13 +4170,28 @@ class LifecycleRunner:
             for line in (review_res.stderr or "").splitlines()
             if line.strip()
         ]
-        detail = (
-            "\n".join(stderr_lines[-8:]) if stderr_lines else f"review run exited {rc}"
+        exhausted_idx = next(
+            (
+                idx
+                for idx, line in enumerate(stderr_lines)
+                if "all review provider/profile candidates exhausted" in line.lower()
+            ),
+            None,
         )
+        kept_lines = (
+            stderr_lines[exhausted_idx:]
+            if exhausted_idx is not None
+            else stderr_lines[-12:]
+        )
+        detail = "\n".join(kept_lines) if kept_lines else f"review run exited {rc}"
         if rc == 3:
             has_quota = bool(
                 re.search(
-                    r"\bquota\b|5h_min_fraction|7d_min_fraction|agy_argon_min_fraction|kiro_min",
+                    r"\bquota\b(?!\s+check\s+error)"
+                    r"|5h_min_fraction|7d_min_fraction|agy_argon_min_fraction|kiro_min"
+                    r"|SKIPPED\s*\(\s*exhausted\s*\)"
+                    r"|status[=:]EXHAUSTED"
+                    r"|SKIPPED\s*\([^\n]*(?:monthly=|claude5h=|Argon=)[^\n]*status=ACTIVE",
                     review_res.stderr or "",
                     re.IGNORECASE,
                 )

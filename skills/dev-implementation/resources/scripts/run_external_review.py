@@ -462,10 +462,16 @@ def evaluate_provider_quota(
         if not ok:
             if not status_ok:
                 detail += f" — status={status or 'UNKNOWN'}"
+                if status.upper().startswith("EXHAUSTED"):
+                    detail = f"quota: {detail}"
             elif not ok_5h:
-                detail += f" — below 5h_min_fraction {thresh_5h * 100:.1f}%"
+                detail = (
+                    f"quota: {detail} — below 5h_min_fraction {thresh_5h * 100:.1f}%"
+                )
             else:
-                detail += f" — below 7d_min_fraction {thresh_7d * 100:.1f}%"
+                detail = (
+                    f"quota: {detail} — below 7d_min_fraction {thresh_7d * 100:.1f}%"
+                )
         return ok, detail
 
     if cli == "kiro":
@@ -476,19 +482,28 @@ def evaluate_provider_quota(
         frac = _safe_num(cp, "fraction", 0.0)
         limit = _safe_num(cp, "limit", 1000.0)
         remaining = _safe_num(cp, "remaining", frac * limit)
-        ok = (
-            status.startswith("ACTIVE")
-            and frac >= float(eff_thresholds["kiro_min_fraction"])
-            and remaining >= float(eff_thresholds["kiro_min_credits"])
-        )
-        return (
-            ok,
-            f"monthly={frac * 100:.1f}% ({remaining:.1f} credits), status={status}",
-        )
+        min_frac = float(eff_thresholds["kiro_min_fraction"])
+        min_credits = float(eff_thresholds["kiro_min_credits"])
+        status_ok = status.startswith("ACTIVE")
+        ok = status_ok and frac >= min_frac and remaining >= min_credits
+        detail = f"monthly={frac * 100:.1f}% ({remaining:.1f} credits), status={status}"
+        if not ok:
+            if not status_ok:
+                if status.upper().startswith("EXHAUSTED"):
+                    detail = f"quota: {detail}"
+            elif frac < min_frac:
+                detail = (
+                    f"quota: {detail} — below kiro_min_fraction {min_frac * 100:.1f}%"
+                )
+            else:
+                detail = f"quota: {detail} — below kiro_min_credits {min_credits:.1f}"
+        return ok, detail
 
     # cli == "agy"
     status_ok = status == "ACTIVE" or (not status and bool(quota_data.get("success")))
     if not status_ok:
+        if status.upper().startswith("EXHAUSTED"):
+            return False, f"quota: status={status}"
         return False, f"status={status or 'UNKNOWN'}"
     pool_mod = _pool_override if _pool_override is not None else _load_pool_module()
     eff_model = effective_model("agy", model_id)
@@ -502,13 +517,14 @@ def evaluate_provider_quota(
     _, raw_cld5h, _ = _safe_win(quota_data, "claude5h")
     if q_pool == "claude5h":
         c_pct = (raw_cld5h if raw_cld5h is not None else 0.0) * 100
-        return verdict.sufficient, f"claude5h={c_pct:.1f}%, status={status or 'ACTIVE'}"
-    f5_pct = (raw_5h if raw_5h is not None else 0.0) * 100
-    ar_pct = (raw_argon if raw_argon is not None else 0.0) * 100
-    return (
-        verdict.sufficient,
-        f"5H={f5_pct:.1f}%, Argon={ar_pct:.1f}%, pool={q_pool}, status={status or 'ACTIVE'}",
-    )
+        detail = f"claude5h={c_pct:.1f}%, status={status or 'ACTIVE'}"
+    else:
+        f5_pct = (raw_5h if raw_5h is not None else 0.0) * 100
+        ar_pct = (raw_argon if raw_argon is not None else 0.0) * 100
+        detail = f"5H={f5_pct:.1f}%, Argon={ar_pct:.1f}%, pool={q_pool}, status={status or 'ACTIVE'}"
+    if not verdict.sufficient:
+        detail = f"quota: {detail}"
+    return verdict.sufficient, detail
 
 
 def _default_quota_fetcher(cli: str, profile: str | None = None) -> dict[str, Any]:
@@ -1803,10 +1819,6 @@ _RESET_HINT_RE = re.compile(
     r"\b(resets?\s+(?:in|at|on)\s+[^\n.;,)]+|try again (?:at|in|after)\s+[^\n.;,)]+)",
     re.IGNORECASE,
 )
-_REL_DURATION_RE = re.compile(
-    r"(?:(?P<hours>\d+)\s*h)?\s*(?:(?P<minutes>\d+)\s*m)?\s*(?:(?P<seconds>\d+)\s*s)?",
-    re.IGNORECASE,
-)
 
 
 def _extract_reset_hint(text: str) -> str | None:
@@ -2224,18 +2236,57 @@ def _execute_candidate(
                 pool_mod.release(owner_id, real_home=real_home)
 
 
-def _resolve_model_alias(root: Path, real_home: Path, cli: str, model_arg: str) -> str:
+def _resolve_catalogue_entry(
+    root: Path,
+    real_home: Path,
+    cli: str,
+    model_arg: str,
+    effort: str = "high",
+) -> tuple[str, str]:
+    trimmed = model_arg.strip()
+    if not trimmed:
+        return model_arg, effort
     with contextlib.suppress(Exception):
         pc = _load_persona_config_module()
         cat = pc.load_persona_config(root, real_home=real_home).get("models", {})
-        entry = cat.get(model_arg)
+        entry = cat.get(trimmed)
         if (
             isinstance(entry, Mapping)
             and entry.get("cli") == cli
-            and entry.get("model_id")
+            and isinstance(entry.get("id"), str)
+            and entry["id"]
         ):
-            return str(entry["model_id"])
-    return model_arg
+            raw_efforts = entry.get("efforts")
+            efforts = (
+                [str(item) for item in raw_efforts]
+                if isinstance(raw_efforts, (list, tuple)) and raw_efforts
+                else []
+            )
+            if efforts:
+                if effort in efforts:
+                    chosen_effort = effort
+                elif "none" not in efforts:
+                    chosen_effort = efforts[-1]
+                else:
+                    chosen_effort = "none"
+            else:
+                chosen_effort = effort
+            template_id = str(entry["id"])
+            if "{effort}" in template_id:
+                return template_id.format(effort=chosen_effort), chosen_effort
+            return template_id, chosen_effort
+    return model_arg, effort
+
+
+def _resolve_model_alias(
+    root: Path,
+    real_home: Path,
+    cli: str,
+    model_arg: str,
+    effort: str = "high",
+) -> str:
+    model_id, _ = _resolve_catalogue_entry(root, real_home, cli, model_arg, effort)
+    return model_id
 
 
 def _resolve_candidate_providers(
@@ -2323,12 +2374,6 @@ def _resolve_candidate_providers(
     def_model = (
         DEFAULT_REVIEW_CONFIG["providers"].get(single_cli, {}).get("model", "default")
     )
-    if raw_model:
-        resolved_model = _resolve_model_alias(
-            root, real_home, single_cli, str(raw_model)
-        )
-    else:
-        resolved_model = str(prev_model or p_cfg.get("model") or def_model)
     def_think = (
         DEFAULT_REVIEW_CONFIG["providers"]
         .get(single_cli, {})
@@ -2343,6 +2388,14 @@ def _resolve_candidate_providers(
     )
     if t_lvl not in THINKING_LEVELS:
         t_lvl = def_think if def_think in THINKING_LEVELS else "high"
+    base_model = (
+        str(raw_model)
+        if raw_model
+        else str(prev_model or p_cfg.get("model") or def_model)
+    )
+    resolved_model, t_lvl = _resolve_catalogue_entry(
+        root, real_home, single_cli, base_model, t_lvl
+    )
     return [(single_cli, resolved_model, t_lvl)], thresholds
 
 
@@ -2688,7 +2741,11 @@ def _run_with_candidate_exhaustion(
                             thresholds=thresholds,
                             model_id=model_id,
                         )
-                        skip_detail = f"quota: {q_detail}"
+                        skip_detail = (
+                            q_detail
+                            if q_detail.startswith("quota:")
+                            else f"quota: {q_detail}"
+                        )
                     else:
                         skip_detail = s_why
                     ledger.append(f"agy/{s_prof}: SKIPPED ({skip_detail})")

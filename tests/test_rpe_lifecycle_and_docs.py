@@ -372,3 +372,129 @@ def test_rpe_docs_lifecycle_references_and_spec_status_stamp() -> None:
         "claude5h",
     ):
         assert token in auto_ref, f"autonomous-mode.md missing {token!r}"
+
+
+@pytest.mark.parametrize(
+    ("case_id", "stderr_body"),
+    [
+        (
+            "kiro_credits_low",
+            "error: all review provider/profile candidates exhausted (0 verdicts produced):\n"
+            "  - kiro/default: SKIPPED (quota: monthly=1.0% (5.0 credits), status=ACTIVE (KIRO PRO+) — below kiro_min_fraction 3.0%)\n",
+        ),
+        (
+            "kiro_unprefixed_active_low",
+            "error: all review provider/profile candidates exhausted (0 verdicts produced):\n"
+            "  - kiro/default: SKIPPED (monthly=1.0% (5.0 credits), status=ACTIVE (KIRO PRO+))\n",
+        ),
+        (
+            "non_pooled_agy_claude5h_low",
+            "error: all review provider/profile candidates exhausted (0 verdicts produced):\n"
+            "  - agy/default: SKIPPED (claude5h=0.0%, status=ACTIVE)\n",
+        ),
+        (
+            "pooled_agy_cooldown_exhausted",
+            "error: all review provider/profile candidates exhausted (0 verdicts produced):\n"
+            "  - claude/default: SKIPPED (binary not found on PATH)\n"
+            "  - agy/prof_1: SKIPPED (exhausted)\n",
+        ),
+        (
+            "status_exhausted_skip",
+            "error: all review provider/profile candidates exhausted (0 verdicts produced):\n"
+            "  - agy/prof_1: SKIPPED (status:EXHAUSTED)\n",
+        ),
+    ],
+)
+def test_exit_3_quota_detection_covers_kiro_agy_cooldown_and_status_exhausted(
+    tmp_path: Path, case_id: str, stderr_body: str
+) -> None:
+    """Exit 3 detects Kiro, non-pooled agy, pooled cooldown SKIPPED (exhausted), and status:EXHAUSTED as quota."""
+    runner = _setup_runner(tmp_path / case_id)
+    review_calls: list[list[str]] = []
+    run_res = subprocess.CompletedProcess(
+        args=["run_external_review.py", "run"],
+        returncode=3,
+        stdout="",
+        stderr=stderr_body,
+    )
+    with patch(
+        "subprocess.run", side_effect=_make_subprocess_stub(run_res, review_calls)
+    ):
+        assert runner.step_cross_model_review() is False
+
+    pd = _read_json(runner.root / ".devtool" / "state" / "pending_decision.json")
+    assert pd["decisions"]["demo"]["kind"] == "quota"
+    hb = _read_json(runner.root / ".devtool" / "state" / "demo.heartbeat.json")
+    assert hb["checkpoint"]["event"] == "quota_low"
+
+
+def test_exit_3_need_login_and_exhausted_header_do_not_false_match_quota(
+    tmp_path: Path,
+) -> None:
+    """Exit 3 with 'candidates exhausted' header + NEED_LOGIN / DISABLED / missing CLI halts as blocker, not quota."""
+    runner = _setup_runner(tmp_path)
+    review_calls: list[list[str]] = []
+    stderr_body = (
+        "error: all review provider/profile candidates exhausted (0 verdicts produced):\n"
+        "  - claude/default: SKIPPED (5H=100.0%, 7D=100.0%, status=NEED_LOGIN — status=NEED_LOGIN)\n"
+        "  - kiro/default: SKIPPED (monthly=0.0% (0.0 credits), status=NEED_LOGIN)\n"
+        "  - agy/prof_1: SKIPPED (status:DISABLED)\n"
+        "  - codex/default: SKIPPED (binary not found on PATH)\n"
+    )
+    run_res = subprocess.CompletedProcess(
+        args=["run_external_review.py", "run"],
+        returncode=3,
+        stdout="",
+        stderr=stderr_body,
+    )
+    with patch(
+        "subprocess.run", side_effect=_make_subprocess_stub(run_res, review_calls)
+    ):
+        assert runner.step_cross_model_review() is False
+
+    pd = _read_json(runner.root / ".devtool" / "state" / "pending_decision.json")
+    assert pd["decisions"]["demo"]["kind"] == "blocker"
+    hb = _read_json(runner.root / ".devtool" / "state" / "demo.heartbeat.json")
+    assert hb["checkpoint"]["event"] == "model_unavailable"
+
+
+def test_exit_3_ten_line_exhaustion_ledger_preserves_header_and_all_candidates(
+    tmp_path: Path,
+) -> None:
+    """Exit 3 slices from the 'all review provider/profile candidates exhausted' header so 10-line ledgers are unclipped."""
+    runner = _setup_runner(tmp_path)
+    review_calls: list[list[str]] = []
+    ledger_items = [
+        "  - claude/default: SKIPPED (binary not found on PATH)",
+        "  - codex/default: SKIPPED (binary not found on PATH)",
+        "  - kiro/default: SKIPPED (binary not found on PATH)",
+        *[f"  - agy/prof_{idx}: SKIPPED (exhausted)" for idx in range(1, 8)],
+    ]
+    assert len(ledger_items) == 10
+    stderr_body = "\n".join(
+        [
+            "Delta Review (Round 2): reviewing the revision, not the whole epic",
+            "error: all review provider/profile candidates exhausted (0 verdicts produced):",
+            *ledger_items,
+        ]
+    )
+    run_res = subprocess.CompletedProcess(
+        args=["run_external_review.py", "run"],
+        returncode=3,
+        stdout="",
+        stderr=stderr_body,
+    )
+    with patch(
+        "subprocess.run", side_effect=_make_subprocess_stub(run_res, review_calls)
+    ):
+        assert runner.step_principal_review() is False
+
+    pd = _read_json(runner.root / ".devtool" / "state" / "pending_decision.json")
+    reason = pd["decisions"]["demo"]["reason"]
+    assert (
+        "error: all review provider/profile candidates exhausted (0 verdicts produced):"
+        in reason
+    )
+    assert "Delta Review (Round 2)" not in reason
+    for idx in range(1, 8):
+        assert f"agy/prof_{idx}: SKIPPED (exhausted)" in reason

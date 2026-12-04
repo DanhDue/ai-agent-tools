@@ -727,6 +727,7 @@ def evaluate_agy_quota(
                     "reset_at": cld5_win.get("resetTime"),
                 }
             )
+        # agy_quota.parse_quota_items() emits {"fraction": 1.0, "unavailable": True} placeholders on unpopulated gem_5h/weekly windows.
         cldw_win, cldw_frac, cldw_unavail = _safe_window_info(payload, "claudeWeekly")
         if cldw_win is not None and (
             (cldw_frac is not None and cldw_frac <= thresh_7d)
@@ -1078,7 +1079,18 @@ def _finalize_claim(
                 rec["exhausted_checked_at"] = None
                 rec["exhausted_reason"] = None
             if sanitized_quota is not None:
-                rec["quota"] = sanitized_quota
+                cld_entry = (
+                    buckets.get("claude5h") if isinstance(buckets, Mapping) else None
+                )
+                cld_until = (
+                    _parse_utc(cld_entry.get("until"))
+                    if isinstance(cld_entry, Mapping)
+                    else None
+                )
+                if cld_until is not None and cld_until > now:
+                    _invalidate_cached_claude5h(rec, sanitized_quota)
+                else:
+                    rec["quota"] = sanitized_quota
         else:
             rec["leases"] = [
                 lease
@@ -1112,16 +1124,32 @@ def _finalize_claim(
 
 
 def _persist_cached_quotas(
-    leases_path: Path, updates: Mapping[str, dict[str, Any]]
+    leases_path: Path,
+    updates: Mapping[str, dict[str, Any]],
+    *,
+    now: datetime | None = None,
 ) -> None:
     if not updates:
         return
+    eff_now = now if now is not None else datetime.now(timezone.utc)
 
     def _op() -> None:
         doc = _load_or_init_leases_doc(leases_path)
         for prof_name, sanitized in updates.items():
             rec = _ensure_profile_record(doc, prof_name)
-            rec["quota"] = sanitized
+            buckets = rec.get("bucket_exhausted")
+            cld_entry = (
+                buckets.get("claude5h") if isinstance(buckets, Mapping) else None
+            )
+            cld_until = (
+                _parse_utc(cld_entry.get("until"))
+                if isinstance(cld_entry, Mapping)
+                else None
+            )
+            if cld_until is not None and cld_until > eff_now:
+                _invalidate_cached_claude5h(rec, sanitized)
+            else:
+                rec["quota"] = sanitized
         _pc._atomic_write_json(leases_path, doc)
 
     _with_file_lock(leases_path, _op)
@@ -1538,7 +1566,7 @@ def _attempt_acquire_max_headroom(
             other_quotas = {
                 k: v for k, v in fresh_passing_quotas.items() if k != profile
             }
-            _persist_cached_quotas(leases_path, other_quotas)
+            _persist_cached_quotas(leases_path, other_quotas, now=now)
             _finalize_claim(
                 leases_path,
                 profile=profile,
@@ -1562,7 +1590,7 @@ def _attempt_acquire_max_headroom(
         )
 
     if not dry_run and fresh_passing_quotas:
-        _persist_cached_quotas(leases_path, fresh_passing_quotas)
+        _persist_cached_quotas(leases_path, fresh_passing_quotas, now=now)
     return None, skipped
 
 
