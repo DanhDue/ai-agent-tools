@@ -1,45 +1,46 @@
-# Release Notes: d3nexus v1.40.0
+# Release Notes: d3nexus v1.41.0
 
 **Release Date:** December 4, 2026  
-**Version:** `1.40.0`  
-**Git Tag:** `v1.40.0`, `d3nexus--v1.40.0`
+**Version:** `1.41.0`  
+**Git Tag:** `v1.41.0`, `d3nexus--v1.41.0`
 
 ---
 
 ## Executive Summary
 
-`v1.40.0` adds **Tasks UI Epic Execution Timing** (`tasks_epic_execution_timing`, merge `00b11659`) to `check-tasks`. Every epic card in Section II (**Worktree & Profile (PIC) Execution**) of the Task Dashboard now renders full-lifecycle `Start Time`, `End Time`, and `Duration` directly to the right of the `PIC` badge, backed by timezone-aware UTC timestamp resolution in `check_tasks.py` and a lightweight 1-minute live duration ticker in `tasks_dashboard.html`.
+`v1.41.0` delivers **External Review Provider and Profile Exhaustion** (`review_provider_profile_exhaustion`, merge `23ef0d16`) across Principal Review, Cross-Model Review, the Antigravity profile pool, and the autonomous lifecycle runner. External reviews now walk candidates as two nested loops — outer over configured review providers, inner over each provider's eligible profiles — selecting `agy` pool profiles with the highest remaining headroom in the model's exact quota bucket (`argonWeekly`, `gemini5h`, or `claude5h`), isolating third-party `claude5h` cooldowns from Gemini/Argon callers, recording review rounds only when a valid verdict is produced, and exiting with distinct code `3` (`EXIT_CANDIDATES_EXHAUSTED`) when every `(provider, profile)` pair is spent.
 
 ---
 
-## Full-Lifecycle Epic Timing Harvester
+## Pool Bucket Matching, Headroom Ranking & `claude5h` Cooldown Isolation
 
-- **Deterministic `started_at` resolution (`check_tasks.py`)**: `compute_epic_timing()` selects the earliest verified UTC timestamp across JSONL event streams (`step_events[].ts`), heartbeats (`updated_at`), Gate 1+ ledger entries, and Spec/Epic document creation timestamps (`_file_creation_utc()`), anchored on `re.fullmatch` for `docs/superpowers/specs/(YYYY-MM-DD-)?<slug>-design(.<lang>)?.md` to prevent substring collisions across epics.
-- **State-aware `ended_at` and `duration_seconds`**:
-  - **Doing** (`execution_state == "doing"` and `status != "done"`): `ended_at` is `null` and `duration_seconds` reflects elapsed wall-clock seconds (`now_utc - started_at`).
-  - **Pending / Cancelled**: freezes `ended_at` at `execution_state_updated_at` from `epic_execution_state.json` (with stream/heartbeat/gate/`last_updated` fallback for HLD-abandoned epics) and clamps negative clock skew to `0`.
-  - **Done**: resolves `ended_at` from Gate 5 / gate ledger / `last_updated` without reading archived `.jsonl` streams on 5-second `/api/tasks` polls.
-- **Stage 1 coverage (`RepoMetadata.active_epic_timing`)**: attaches timing both to every entry in `epics_summary.epics` and to `RepoMetadata.active_epic_timing` so newly initiated Stage 1 epics (present in `GATE_LEDGER` or `pending_decision.json` before `.devtool/epic/<slug>/` exists) display timing immediately.
-
----
-
-## Dashboard Inline Timing & 1-Minute Live Ticker
-
-- **Inline placement next to `PIC` (`tasks_dashboard.html`)**: Row 1 of each `.epic-execution-item` card renders `Start: HH:mm DD/MM · End: Running · ⏱ <duration>` (emerald `Running` for active Doing epics; frozen local `HH:mm DD/MM` for Pending/Cancelled/Done; safe `—` fallbacks on missing or invalid timestamps) immediately to the right of the `👤 PIC` badge, with full local `YYYY-MM-DD HH:mm:ss` hover tooltips.
-- **Zero-flicker 1-minute live ticker**: `initDashboard()` registers `setInterval(updateLiveEpicDurations, 60000)` to update `[data-epic-live-duration]` `.textContent` every 60 seconds in place, while `buildTier2Sig(repo)` tracks `started_at` and `ended_at` boundaries (excluding `duration_seconds`) so 5-second `/api/tasks` polls preserve `Execution Logs` scroll positions and hover states.
-- **Optimistic transitions & rollback**: `updateEpicExecutionState()` immediately freezes `ended_at` when moving an epic to **Pending** or **Cancelled**, clears `ended_at` when resuming to **Doing**, and restores prior timing fields if the server request fails.
+- **Per-model entitlement and bucket mapping (`scripts/agy_profile_pool.py`)**:
+  - `agy_quota_pool_for_model()` routes third-party Claude/GPT models on `agy` to `claude5h`, Argon / `orchestrator`+`g1-pro` models to `argonWeekly`, and Hydrogen/Carbon/Neon models to `gemini5h`.
+  - `agy_profile_offers_model()` skips profiles lacking Argon or third-party entitlement (`hasArgon == False`, `unavailable == True`, or absent from `availableModels`) without marking the profile exhausted.
+  - Null-safe `_safe_window_info()` and `evaluate_agy_quota()` handle absent weekly windows and `{"fraction": None}` payloads without raising `TypeError`.
+- **Headroom-first review leasing (`selection_strategy="max_headroom"`)**:
+  - Eligible `agy` pool candidates are ranked by `(-target_bucket_fraction, pool_order_index)` to minimize mid-review `429` failures on long runs, while persona subagent `dispatch` retains default `"pool_order"` EDF ordering.
+- **Bucket-isolated `claude5h` cooldown (`bucket_exhausted["claude5h"]`)**:
+  - Runtime or preflight third-party quota exhaustion on `claude5h` stores cooldown state under `bucket_exhausted["claude5h"]` and invalidates cached `claude5h` fractions inside the 120s cache TTL without setting account-wide `exhausted_until` or blocking `gemini5h` / `argonWeekly` dispatches.
 
 ---
 
-## Key Highlights
+## Nested `(provider, profile)` Review Coordinator & Grounded Classification
 
-### 1. Tasks UI Epic Execution Timing (`tasks_epic_execution_timing`, merge `00b11659`)
-- **Result**: Operators can inspect when each active, paused, or cancelled epic started, whether it is actively running or frozen at a state transition, and its elapsed wall-clock duration directly beside `PIC` in Section II, including retroactive support for already-running epics across tracked repositories.
-- **Entry points**: `skills/check-tasks/resources/scripts/check_tasks.py`, `skills/check-tasks/resources/dashboard/tasks_dashboard.html`, `scripts/verify.sh`.
+- **Unified candidate walk (`skills/dev-implementation/resources/scripts/run_external_review.py`)**:
+  - Runs mechanical pre-checks once, rejects incompatible `--auto-quota --model` and `--auto-quota --cli` flags upfront (exit `2`), resolves catalogue model aliases on `--cli <provider> --model <alias>`, and walks every eligible `(provider, profile)` pair across epic code, epic principal, `--doc` principal, and ad-hoc diff reviews.
+  - Launches non-host leased `agy` profiles via `zsh -ic 'ag_run "$0" cli "$@"'` (`--sandbox --mode plan`) with `REAL_HOME` in child `env`, daemon lease heartbeats, `SIGTERM` process-group forwarding, and guaranteed `finally:` lease release.
+  - Adds every runtime `profile_unusable` profile to `exclude_profiles` for the active run so `acquire()` never re-selects a failed profile.
+- **Prose-safe 5-step failure classification (`classify_review_attempt()`)**:
+  - Evaluates `tree_modified` -> `timeout` -> valid `verdict` -> `unparseable_verdict` before inspecting CLI error patterns, and checks `stdout` only on short (`<= 8` non-empty lines, `<= 1024` bytes) non-zero outputs with no verdict or findings — ensuring valid reviews quoting `"429"` or `"RESOURCE_EXHAUSTED"` never rotate providers.
+- **Verdict-only persistence & distinct exit `3`**:
+  - Writes rounds into `principal_review.md` / `review_results.md` only on valid `PASS` or `CHANGES REQUIRED` verdicts (recording `- **CLI**:` and `- **Profile**:`), isolates failed attempt logs under `build/reviews/`, numbers delta rounds from `len(completed) + 1`, and exits `3` with a per-pair diagnostic ledger when all pairs are spent.
+- **Lifecycle runner & skill alignment (`lifecycle_runner.py`, `skills/*`)**:
+  - Both `step_principal_review()` and `step_cross_model_review()` check `run_external_review.py` exit codes before running `triage`, halting cleanly with `REVIEW_PROVIDERS_EXHAUSTED` (exit `3`) or `REVIEW_EXECUTION_FAILED` (exit `2`).
 
 ---
 
 ## Verifications & Quality Gates Passed
 
-- `bash scripts/verify.sh`: **176 test suites PASS** (`PASS — safe to publish`), including Section 40 (`tests/test_teet_harvester_timing.py`, `tests/test_teet_dashboard_timing_ui.py`, `tests/test_teet_e2e_acceptance.py` — 48 tests covering 13/13 `TEET-*` BDD scenarios).
-- Principal Review (2 rounds) and Cross-Model Review (2 rounds): **PASS (`0` open findings)**; Gate 4 (`--profile epic`): **PASS (`gate4_complete: true`)**.
+- `bash scripts/verify.sh`: **179 test suites PASS** (`PASS — safe to publish`), including Section 41 (`tests/test_rpe_pool_headroom_and_buckets.py`, `tests/test_rpe_review_exhaustion.py`, `tests/test_rpe_lifecycle_and_docs.py` — 54 hermetic tests).
+- `@quality_check` (`--profile epic`): **GATE_VERDICT: PASS** (`architecture`, `format`, `lint`, `test`, `type_check` all `GATE_PASS`).

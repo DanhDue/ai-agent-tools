@@ -8,6 +8,37 @@ every installed machine on the old cached copy.
 
 ---
 
+## 1.41.0 — 2026-12-04
+
+Adds **External Review Provider and Profile Exhaustion (`review_provider_profile_exhaustion`)** across `principal-review`, `cross-model-review`, `agy_profile_pool.py`, and `lifecycle_runner.py`. Principal Review and Cross-Model Review now walk candidates as two nested loops — outer over configured review providers, inner over each provider's eligible profiles — leasing `agy` profiles in descending remaining-headroom order (`max_headroom`), checking per-model entitlement and bucket quotas (`argonWeekly`, `gemini5h`, `claude5h`), isolating `claude5h` cooldowns without blocking `gemini5h` or `argonWeekly`, persisting rounds only on valid verdicts with `- **Profile**:` metadata, and exiting with distinct code `3` when every candidate pair is spent.
+
+### Added
+
+- **Model-bucket matching, headroom ordering, and bucket-isolated cooldown (`scripts/agy_profile_pool.py`)**:
+  - `agy_quota_pool_for_model(model_id)` maps `agy` models to their consumed quota pool (`claude5h` for third-party Claude/GPT models, `argonWeekly` for Argon / `orchestrator`+`g1-pro`, `gemini5h` for Hydrogen/Carbon/Neon).
+  - `agy_profile_offers_model(payload, model_id)` filters out unentitled profiles (`hasArgon == False`, `unavailable == True`, or absent from non-empty `availableModels`) without marking them exhausted.
+  - `acquire(..., exclude_profiles=(), required_model=None, selection_strategy="max_headroom")` ranks passing `agy` candidates by `(-target_bucket_fraction, pool_order_index)` while keeping default `"pool_order"` EDF selection unchanged for persona subagent `dispatch`.
+  - `mark_exhausted(..., quota_pool="claude5h")` and `_finalize_claim(..., quota_pool="claude5h")` record bucket-scoped cooldowns in `bucket_exhausted["claude5h"]` and invalidate cached `claude5h` fractions within the 120s cache TTL without setting top-level `exhausted_until` or obstructing `gemini5h` / `argonWeekly` callers.
+- **Nested `(provider, profile)` exhaustion, leased `ag_run` launch, and grounded classification (`skills/dev-implementation/resources/scripts/run_external_review.py`)**:
+  - Shared coordinator `_run_with_candidate_exhaustion()` runs mechanical pre-checks once and walks `(provider, profile)` pairs across epic `--kind code`, epic `--kind principal`, `--doc` principal, and ad-hoc branch reviews; `--auto-quota` walks all configured providers while explicit `--cli` / sticky single-provider mode walks that provider's profiles.
+  - Rejects incompatible `--auto-quota --model` and `--auto-quota --cli` flag combinations upfront with exit `2`, and expands catalogue model aliases (`argon`, `orchestrator-argon`, `codex-gpt`) when paired with `--cli <provider> --model <alias>`.
+  - Launches non-host leased `agy` profiles via `zsh -ic 'ag_run "$0" cli "$@"'` with `REAL_HOME` in the child environment, `--sandbox --mode plan`, daemon lease heartbeats, `SIGTERM` process-group forwarding, and `finally:` lease release.
+  - `classify_review_attempt()` enforces 5-step precedence (`tree_modified` -> `timeout` -> valid `verdict` -> `unparseable_verdict` -> `profile_unusable` vs `bad_review`) and gates `stdout` error matching on non-zero exit, zero verdict/findings, `<= 8` non-empty lines, and `<= 1024` UTF-8 bytes so quoted `"429"` or `"RESOURCE_EXHAUSTED"` prose inside reviews never triggers rotation.
+  - Persists rounds to `principal_review.md` / `review_results.md` only on valid verdicts with `- **CLI**:` and `- **Profile**:` metadata (`• Profile:` in triage headers), logs failed attempts exclusively under `build/reviews/`, computes `delta_round_context()` round numbers from `len(completed) + 1`, and exits `3` (`EXIT_CANDIDATES_EXHAUSTED`) with per-pair `stderr` diagnostics when every candidate pair is spent.
+- **Autonomous lifecycle runner exit `3` / exit `2` halt handling (`skills/dev-lifecycle/resources/scripts/lifecycle_runner.py`)**:
+  - `_handle_review_run_failure()` guards both `step_principal_review()` and `step_cross_model_review()` before `triage`, rolling back the incremented round counter and halting cleanly with `REVIEW_PROVIDERS_EXHAUSTED` (`quota_low` / `quota` or `model_unavailable` / `blocker`) on exit `3` and `REVIEW_EXECUTION_FAILED` on exit `2`.
+- **Verify suites (`scripts/verify.sh`)**: section 41 (`tests/test_rpe_pool_headroom_and_buckets.py`, `tests/test_rpe_review_exhaustion.py`, `tests/test_rpe_lifecycle_and_docs.py`), 54 hermetic unit, integration, and governance contract tests.
+
+### Changed
+
+- **Review, configuration, and lifecycle skills (`skills/principal-review/SKILL.md`, `skills/cross-model-review/SKILL.md`, `skills/dev-config/SKILL.md`, `skills/dev-lifecycle/SKILL.md`, `skills/dev-implementation/SKILL.md`, `skills/dev-lifecycle/references/*.md`)**: document nested `(provider, profile)` exhaustion, `max_headroom` pool selection, `claude5h` bucket isolation, verdict-only round persistence, single-provider `--model` scoping, and exit `3` halts while preserving persona subagent fail-fast `model_unavailable` rules.
+
+### Fixed
+
+- **Null-safe quota window evaluation & hermetic `IDLE` quota checks (`scripts/agy_profile_pool.py`, `skills/dev-implementation/resources/scripts/run_external_review.py`)**: `_safe_window_info()` and `evaluate_provider_quota()` safely handle missing weekly windows or `{"fraction": None}` without raising `TypeError`, accept `status == "IDLE"` on unused `claude` / `codex` 5-hour windows, and skip host Keychain / live API queries when `REAL_HOME` has no local CLI state.
+
+---
+
 ## 1.40.0 — 2026-12-04
 
 Adds **Tasks UI Epic Execution Timing (`tasks_epic_execution_timing`)** to `check-tasks`. Every epic card in Section II (**Worktree & Profile (PIC) Execution**) of the Task Dashboard now displays full-lifecycle `Start`, `End` (`Running` while executing in Doing, or frozen local timestamp when paused, cancelled, or completed), and `Duration` directly to the right of the `PIC` badge, backed by timezone-aware UTC resolution in `check_tasks.py` and a 1-minute client-side live duration ticker that preserves Tier 2 DOM and scroll stability.
