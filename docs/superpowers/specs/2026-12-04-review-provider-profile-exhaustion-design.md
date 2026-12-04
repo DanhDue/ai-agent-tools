@@ -38,9 +38,10 @@ nested candidate walk:
 
 1. **Outer loop**: providers in resolved review priority order (`--auto-quota`) or the single
    targeted provider (`--cli <provider>` or sticky single-provider mode).
-2. **Inner loop**: candidate profiles for that provider — leased `agy` profiles in pool order from
-   `agy_profile_pool.py` (filtered by model entitlement and the specific quota bucket consumed by
-   the configured review model), or the single `"default"` login for `claude`, `codex`, and `kiro`.
+2. **Inner loop**: candidate profiles for that provider — leased `agy` profiles from
+   `agy_profile_pool.py` (filtered by model entitlement and target quota bucket, then ordered by
+   highest remaining `fraction` in that `quota_pool` with pool order as tie-breaker), or the single
+   `"default"` login for `claude`, `codex`, and `kiro`.
 
 Every eligible `(provider, profile)` pair is tried until one produces a valid review verdict, a
 stopping defect occurs (working-tree mutation, timeout, or unparseable non-infrastructure output),
@@ -116,7 +117,7 @@ flowchart TD
     TreeCheck -->|"yes"| Discard["Release lease, log to build/reviews/ & Exit 2"]
     TreeCheck -->|"no"| Classify{"Classify CLI result"}
     Classify -->|"Valid Verdict (PASS or CHANGES REQUIRED + findings)"| Record["Record round with CLI + Profile & Exit 0 or 1"]
-    Classify -->|"profile_unusable (quota, auth, disabled, model_not_offered)"| MarkNext["Update pool state if applicable, log to build/reviews/ & try next pair"]
+    Classify -->|"profile_unusable (quota, auth, disabled, model_not_offered)"| MarkNext["Add to exclude_profiles, update bucket/pool state, log to build/reviews/ & try next pair"]
     MarkNext --> InnerLoop
     Classify -->|"Timeout or non-eligibility no-verdict"| StopBad["Log to build/reviews/, report & Exit 2"]
 ```
@@ -157,11 +158,11 @@ coordinator (`_run_with_candidate_exhaustion()`):
 spends. The replacement maps the resolved `agy` `model_id` (case-insensitive) to one of three quota
 pools:
 
-| Model ID Pattern on `agy` | Resolved `quota_pool` | Required Quota Condition (existing `quota_thresholds`) |
+| Model ID Pattern on `agy` | Resolved `quota_pool` | Required Quota Condition (existing `quota_thresholds`, null-safe weekly guard) |
 |---|---|---|
-| Contains `"claude"`, `"sonnet"`, `"opus"`, `"haiku"`, or `"gpt"` (for example `claude-opus-5-5-high`, `gpt-oss-120b`) | `"claude5h"` | `status == "ACTIVE"`, `claude5h.unavailable` not `True`, `claude5h.fraction >= 5h_min_fraction` (`0.15`), and `claudeWeekly.fraction > 7d_min_fraction` (`0.02`) |
+| Contains `"claude"`, `"sonnet"`, `"opus"`, `"haiku"`, or `"gpt"` (for example `claude-opus-5-5-high`, `gpt-oss-120b`) | `"claude5h"` | `status == "ACTIVE"`, `claude5h.unavailable` not `True`, `claude5h.fraction >= 5h_min_fraction` (`0.15`), and when `claudeWeekly` is present with a finite numeric `fraction` (`claudeWeekly.unavailable` not `True`), `claudeWeekly.fraction > 7d_min_fraction` (`0.02`) |
 | Contains `"argon"` or (`"orchestrator"` and `"g1-pro"`) (for example `gemini-4-argon-high`, `gemini-pro-orchestrator-g1-pro`) | `"argonWeekly"` | `status == "ACTIVE"`, `argonWeekly.unavailable` not `True`, `argonWeekly.fraction >= agy_argon_min_fraction` (`0.10`), and if `argonWeekly.sharedPool` is `True`, `gemini5h.fraction >= 5h_min_fraction` (`0.15`) |
-| All other `agy` models (`hydrogen`, `neon`, `carbon`, `flash`, `orchestrator-neon`) | `"gemini5h"` | `status == "ACTIVE"`, `gemini5h.unavailable` not `True`, `gemini5h.fraction >= 5h_min_fraction` (`0.15`), and `geminiWeekly.fraction > 7d_min_fraction` (`0.02`) |
+| All other `agy` models (`hydrogen`, `neon`, `carbon`, `flash`, `orchestrator-neon`) | `"gemini5h"` | `status == "ACTIVE"`, `gemini5h.unavailable` not `True`, `gemini5h.fraction >= 5h_min_fraction` (`0.15`), and when `geminiWeekly` is present with a finite numeric `fraction` (`geminiWeekly.unavailable` not `True`), `geminiWeekly.fraction > 7d_min_fraction` (`0.02`) |
 
 ### Per-Profile Model Entitlement Filter (`agy_profile_offers_model`)
 
@@ -194,22 +195,48 @@ Before leasing or launching an `agy` profile for `model_id`:
    - Preserve `"hasArgon"` (`bool`) and `"availableModels"` (`list[str]`) on sanitized quota dicts
      so cached pool entries in `agy_profile_leases.json` retain entitlement and third-party quota
      across the 120-second `QUOTA_CACHE_TTL_SECONDS` window.
-2. **Extend `evaluate_agy_quota(payload, quota_pool, thresholds)`**:
+2. **Null-safe `evaluate_agy_quota(payload, quota_pool, thresholds)` (and `evaluate_provider_quota()`)**:
    - Support `quota_pool == "claude5h"` alongside `"gemini5h"` and `"argonWeekly"`, enforcing the
      table above (including `unavailable` flags and `sharedPool` `gemini5h` floor).
-3. **Optional `exclude_profiles` and `required_model` in `acquire()`**:
-   - Add keyword-only `exclude_profiles: Collection[str] = ()` and
-     `required_model: str | None = None` to `acquire()` (and `_attempt_acquire_once()`).
-   - Any profile in `exclude_profiles` is skipped before claiming a tentative lease.
-   - When `required_model` is set, `_attempt_acquire_once()` runs `agy_profile_offers_model()` on
-     the candidate's quota payload before `evaluate_agy_quota()`.
-   - **Selective exhaustion isolation**: When a candidate fails `required_model` entitlement
-     (`skipped[profile] = "model_not_offered"`) or fails `evaluate_agy_quota()` specifically on
-     `quota_pool == "claude5h"` (`skipped[profile] = "quota:claude5h"`), `_finalize_claim()`
-     releases the tentative lease **without** writing `exhausted_until` onto the profile record.
-     This prevents a review configured with Argon or third-party Claude-on-`agy` from locking out
-     concurrent Role 2.3 `programmer` sessions using `hydrogen` (`gemini5h`) on that profile.
-4. **Empty pool fallback**:
+   - **Null-safe window & weekly guard**: Extract every window (`gemini5h`, `geminiWeekly`,
+     `claude5h`, `claudeWeekly`, `argonWeekly`, `creditsPool`) via a null-safe helper that verifies
+     `isinstance(win, Mapping)` and converts `fraction` only when `raw is not None`,
+     `not isinstance(raw, bool)`, `isinstance(raw, (int, float))`, and `math.isfinite(float(raw))`
+     (never calling `float(None)` or raising `TypeError`). When `claudeWeekly` or `geminiWeekly` is
+     absent or its `fraction` is `None`: if `weekly.unavailable` is `True`, fail sufficiency on the
+     weekly window; otherwise treat the unpopulated weekly window as non-failing and gate sufficiency
+     on the primary `5h` window.
+3. **Headroom-first candidate ordering (`selection_strategy="max_headroom"`) in `acquire()`**:
+   - Add keyword-only `exclude_profiles: Collection[str] = ()`, `required_model: str | None = None`,
+     and `selection_strategy: Literal["pool_order", "max_headroom"] = "pool_order"` to `acquire()`
+     (persona `dispatch` keeps the default `"pool_order"` EDF ordering unchanged; `run_external_review.py`
+     passes `selection_strategy="max_headroom"`).
+   - Under `selection_strategy="max_headroom"`, `_attempt_acquire_once()` filters out excluded
+     (`exclude_profiles`), disabled (`max_concurrent <= 0`), account-exhausted or bucket-exhausted
+     (`bucket_exhausted[quota_pool]`), at-capacity (`leased` / `resident_process`), non-`ACTIVE`,
+     unentitled (`not agy_profile_offers_model()`), and below-threshold (`not evaluate_agy_quota()`)
+     profiles — reading/fetching quota for each non-busy candidate so uncached profiles participate
+     with real fractions.
+   - Eligible candidates are sorted by `(-target_bucket_fraction, pool_order_index)`, where
+     `target_bucket_fraction` is the remaining `fraction` of the active `quota_pool`
+     (`claude5h.fraction`, `argonWeekly.fraction`, or `gemini5h.fraction`, defaulting to `-1.0` when
+     an empty payload has no numeric fraction) and `pool_order_index` preserves the normalized
+     `(priority, profile)` pool order on ties. The highest-headroom candidate is claimed under the
+     file lock (advancing to the next sorted candidate if a concurrent writer took the slot).
+4. **Bucket-isolated cooldown (`bucket_exhausted`) for `claude5h`**:
+   - Store an optional per-profile `bucket_exhausted: dict[str, dict[str, str | None]]` map inside
+     `agy_profile_leases.json` (backward-compatible under `POOL_SCHEMA_VERSION = 1`; cleared by
+     `clear_exhausted()`).
+   - Extend `mark_exhausted(..., quota_pool: str | None = None)` and `_finalize_claim()`:
+     - When `quota_pool == "claude5h"` fails pre-launch quota or hits a runtime `quota` error
+       (`Third-party quota reached`), record `{"until": until_iso, "checked_at": now_iso, "reason": "quota:claude5h"}`
+       under `rec["bucket_exhausted"]["claude5h"]` **and** invalidate or zero `claude5h.fraction` in
+       `rec["quota"]` so a subsequent review within the 120-second `QUOTA_CACHE_TTL_SECONDS` window
+       immediately skips that profile for `claude5h`, while leaving top-level `rec["exhausted_until"]`
+       untouched (`None`) so Role 2.3 `programmer` (`gemini5h`) and `argonWeekly` remain unblocked.
+     - Failing `required_model` entitlement (`skipped[profile] = "model_not_offered"`) releases the
+       tentative lease without setting either `exhausted_until` or `bucket_exhausted`.
+5. **Empty pool fallback**:
    - When `load_pool_config()["pool"]` is empty, `agy` has a single candidate profile
      `detect_host_profile() or "default"`, evaluated against `_default_quota_fetcher("agy", profile)`
      (entitlement + bucket quota) and launched directly (`via_ag_run=False`) without writing lease
@@ -292,13 +319,18 @@ matching to `stderr` plus a tightly gated `stdout` error-banner check:
 
 Patterns are anchored to captured outputs from `agy`, `claude`, `codex`, and `kiro`:
 
-| Category | Matched CLI Signals (`stderr`, or gated short `stdout` on `code != 0`) | Pool Side-Effect (`agy` with non-empty pool) |
+| Category | Matched CLI Signals (`stderr`, or gated short `stdout` on `code != 0`) | Run & Pool Side-Effect (`agy` with non-empty pool) |
 |---|---|---|
-| `quota` | `RESOURCE_EXHAUSTED`, `\b(?:HTTP\|code)\s*429\b`, `\b429\b.*(?:Too Many Requests\|quota\|exhausted\|rate)`, `Individual quota reached`, `Third-party quota reached`, `quota (?:exceeded\|exhausted\|reached)`, `You've hit your usage limit`, `usage limit`, ` hit your limit`, `rate_limit_error`, `rate.?limit(?:ed)?\s+exceeded`, `credit balance is too low`, `insufficient[_ ]quota`, `insufficient credits`, `monthly credit limit`, `billing_hard_limit_reached` | Call `mark_exhausted(profile, until=parsed_reset_or_default, reason=...)` when `quota_pool` is `"gemini5h"` or `"argonWeekly"`; skip global `mark_exhausted` when `quota_pool == "claude5h"` |
-| `disabled` | `PERMISSION_DENIED.*(?:disabled\|Terms of Service)`, `service has been disabled in this account`, `violation of Terms of Service`, `submit an appeal`, `account.*(?:disabled\|suspended\|deactivated)` | Call `mark_exhausted(profile, reason="status:DISABLED")` |
-| `auth` | `\b401\b.*unauthori[sz]ed`, `not authenticated`, `not logged in`, `login required`, `please (?:log\|sign) in`, `Please run /login`, `Run 'kiro-cli login'`, `Invalid API key`, `OAuth token has expired`, `authentication[ _]failed` | Add to `exclude_profiles` for run; `mark_exhausted(profile, reason="status:AUTH_NEEDED")` |
-| `model_not_offered` | `invalid model selection`, `is not recognized as a known model`, `model .* (?:not found\|does not exist\|is not supported\|not available\|is not available)`, `issue with the selected model`, `unknown model` | Add to `exclude_profiles` for run only (never `mark_exhausted`) |
-| `binary_missing` | `code == 127`, `command not found`, `CLI binary '[^']+' not found on PATH`, `Failed to spawn process` | Skip remaining profiles of this provider |
+| `quota` | `RESOURCE_EXHAUSTED`, `\b(?:HTTP\|code)\s*429\b`, `\b429\b.*(?:Too Many Requests\|quota\|exhausted\|rate)`, `Individual quota reached`, `Third-party quota reached`, `quota (?:exceeded\|exhausted\|reached)`, `You've hit your usage limit`, `usage limit`, ` hit your limit`, `rate_limit_error`, `rate.?limit(?:ed)?\s+exceeded`, `credit balance is too low`, `insufficient[_ ]quota`, `insufficient credits`, `monthly credit limit`, `billing_hard_limit_reached` | **Always append `profile` to `exclude_profiles`** for the current run; call `mark_exhausted(profile, until=parsed_reset_or_default, reason=..., quota_pool=quota_pool)` — sets account-wide `exhausted_until` for `"gemini5h"` / `"argonWeekly"`, or bucket-scoped `bucket_exhausted["claude5h"]` + cache invalidation for `"claude5h"` |
+| `disabled` | `PERMISSION_DENIED.*(?:disabled\|Terms of Service)`, `service has been disabled in this account`, `violation of Terms of Service`, `submit an appeal`, `account.*(?:disabled\|suspended\|deactivated)` | **Always append `profile` to `exclude_profiles`** for the current run; call `mark_exhausted(profile, reason="status:DISABLED")` |
+| `auth` | `\b401\b.*unauthori[sz]ed`, `not authenticated`, `not logged in`, `login required`, `please (?:log\|sign) in`, `Please run /login`, `Run 'kiro-cli login'`, `Invalid API key`, `OAuth token has expired`, `authentication[ _]failed` | **Always append `profile` to `exclude_profiles`** for the current run; call `mark_exhausted(profile, reason="status:AUTH_NEEDED")` |
+| `model_not_offered` | `invalid model selection`, `is not recognized as a known model`, `model .* (?:not found\|does not exist\|is not supported\|not available\|is not available)`, `issue with the selected model`, `unknown model` | **Always append `profile` to `exclude_profiles`** for the current run only (never `mark_exhausted`) |
+| `binary_missing` | `code == 127`, `command not found`, `CLI binary '[^']+' not found on PATH`, `Failed to spawn process` | **Append `profile` to `exclude_profiles`** and skip remaining profiles of this provider |
+
+**Mandatory per-run exclusion invariant**: Every runtime `profile_unusable` classification
+unconditionally adds the attempted `profile` to `exclude_profiles` (`tried_agy_profiles`) before the
+next `acquire()` iteration, guaranteeing the same profile can never be re-acquired within the same
+review invocation regardless of pool cache state or `quota_pool`.
 
 Any other failure without a verdict (for example `code == 0` with `"I looked at everything."`,
 headless tool permission denial `jetski: no output produced — a tool required the "command" permission`,
@@ -423,11 +455,14 @@ In `CRITICAL_RULES.md`, Rule `5.2` already delegates Cross-Model Review to
    - Grounded in Observation `2086` (`2026-12-04`), one Principal Review ran for **13 minutes**
      before failing with HTTP `429`; in Observation `2084`, Codex spent `~93k` tokens before hitting
      its usage limit.
-   - Mitigation within scope: pre-launch model-entitlement and exact-bucket checks prevent upfront
-     mismatches (Observations `2056`, `2272`), and `mark_exhausted` prevents subsequent runs from
-     re-selecting an already-spent `agy` profile. Residual exposure when remaining quota is above
-     the fixed floor but smaller than one full round's cost (Observation `2142`) remains accepted by
-     design.
+   - Mitigation within scope: `selection_strategy="max_headroom"` picks the eligible `agy` profile
+     with the highest remaining `fraction` in the target `quota_pool` first (breaking ties by pool
+     order), pre-launch model-entitlement and exact-bucket checks prevent upfront mismatches
+     (Observations `2056`, `2272`), and `mark_exhausted` (including bucket-isolated
+     `bucket_exhausted["claude5h"]`) prevents subsequent runs from re-selecting an already-spent
+     `agy` profile. Residual exposure when even the highest-headroom profile has remaining quota
+     above the fixed floor yet smaller than one full round's cost (Observation `2142`) remains
+     accepted by design.
 2. **Cold `availableModels` cache on newly added pool profiles**:
    - If a profile in `agy_profiles.json` has never had `agy models` cached in `quota_dashboard.html`
      and `fetch_quota_for_profile` returns an empty `availableModels` list, preflight relies on
@@ -447,16 +482,25 @@ real host credentials**.
 1. **Unit tests — `agy_profile_pool.py` (`tests/test_fpg_agy_profile_pool.py` or dedicated module)**:
    - `_sanitize_quota_payload()` preserves `claude5h`, `claudeWeekly`, `hasArgon`, `availableModels`,
      `unavailable`, and `sharedPool`.
-   - `evaluate_agy_quota()` enforces `argonWeekly` (dedicated vs `sharedPool`), `gemini5h` +
-     `geminiWeekly`, and `claude5h` + `claudeWeekly` (Observation `2272`).
-   - `acquire()` honors `exclude_profiles` and `required_model`, and skips setting `exhausted_until`
-     when rejecting on `model_not_offered` or `claude5h` quota so `gemini5h` dispatches remain
-     eligible.
+   - `evaluate_agy_quota()` (and `evaluate_provider_quota()`) enforces `argonWeekly` (dedicated vs
+     `sharedPool`), `gemini5h` + `geminiWeekly`, and `claude5h` + `claudeWeekly` (Observation `2272`),
+     and handles missing `claudeWeekly` / `geminiWeekly` dicts or `{"fraction": None}` payloads
+     null-safely without raising `TypeError`.
+   - `acquire(..., selection_strategy="max_headroom")` selects the eligible profile with the highest
+     remaining `fraction` in the target `quota_pool` (`claude5h`, `argonWeekly`, or `gemini5h`),
+     preserving configured pool order on exact `fraction` ties, while default
+     `selection_strategy="pool_order"` preserves existing EDF behavior for persona `dispatch`.
+   - `acquire()` and `mark_exhausted(..., quota_pool="claude5h")` isolate cooldown in
+     `bucket_exhausted["claude5h"]` and invalidate stale `claude5h` cache entries within the 120s
+     TTL window so the next `claude5h` review skips that profile while `gemini5h` and `argonWeekly`
+     acquisitions still succeed on it; `clear_exhausted()` resets `bucket_exhausted`.
 2. **Unit & integration tests — `run_external_review.py` (`test_run_external_review.py`)**:
-   - Nested loop with `--auto-quota`: walks `provider_priority` outer and `agy` pool profiles inner;
-     skips busy (`leased` / `resident_process`), unentitled, disabled, and low-quota profiles;
-     rotates on runtime `429` / `usage limit` / `403 PERMISSION_DENIED` / `invalid model selection`
-     until a candidate returns a verdict.
+   - Nested loop with `--auto-quota`: walks `provider_priority` outer and `agy` pool profiles inner
+     ordered by highest target-bucket headroom (tie-broken by pool order); skips busy (`leased` /
+     `resident_process`), unentitled, disabled, and low-quota profiles; appends every runtime
+     `profile_unusable` profile (`429` including `claude5h` `Third-party quota reached`, `usage limit`,
+     `403 PERMISSION_DENIED`, `401` auth, `invalid model selection`) to `exclude_profiles` so no
+     profile is ever tried twice in the same run.
    - Explicit `--cli agy` walks all `agy` pool profiles only; explicit `--cli claude` tries
      `claude/default` with pre-launch quota check and exits `3` when spent.
    - `--auto-quota --model <x>` fails fast with exit `2` before pre-checks.
