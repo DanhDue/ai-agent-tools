@@ -3,13 +3,14 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 import errno
 import fcntl
 import importlib.util
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -77,7 +78,17 @@ _ALLOWED_POOL_ENTRY_KEYS: frozenset[str] = frozenset(
 )
 _ALLOWED_ROLES: frozenset[str] = frozenset({"orchestrator", "runner"})
 _NON_AGY_SWITCH_ORDER: tuple[str, ...] = ("codex", "kiro", "claude")
-_QUOTA_WINDOW_KEYS: tuple[str, ...] = ("gemini5h", "geminiWeekly", "argonWeekly")
+_QUOTA_WINDOW_KEYS: tuple[str, ...] = (
+    "gemini5h",
+    "geminiWeekly",
+    "claude5h",
+    "claudeWeekly",
+    "argonWeekly",
+)
+ALLOWED_AGY_QUOTA_POOLS: frozenset[str] = frozenset(
+    {"argonWeekly", "gemini5h", "claude5h"}
+)
+ALLOWED_SELECTION_STRATEGIES: frozenset[str] = frozenset({"pool_order", "max_headroom"})
 DEFAULT_QUOTA_THRESHOLDS: dict[str, float] = {
     "5h_min_fraction": 0.15,
     "7d_min_fraction": 0.02,
@@ -393,8 +404,27 @@ def _empty_profile_record() -> dict[str, Any]:
         "exhausted_until": None,
         "exhausted_checked_at": None,
         "exhausted_reason": None,
+        "bucket_exhausted": {},
         "quota": None,
     }
+
+
+def _normalize_bucket_exhausted(raw_buckets: Any) -> dict[str, dict[str, Any]]:
+    if not isinstance(raw_buckets, Mapping):
+        return {}
+    normalized: dict[str, dict[str, Any]] = {}
+    for bucket, entry in raw_buckets.items():
+        if not isinstance(entry, Mapping):
+            continue
+        b_key = str(bucket).strip()
+        if not b_key:
+            continue
+        normalized[b_key] = {
+            "until": entry.get("until"),
+            "checked_at": entry.get("checked_at"),
+            "reason": entry.get("reason"),
+        }
+    return normalized
 
 
 def _load_or_init_leases_doc(path: Path) -> dict[str, Any]:
@@ -419,6 +449,9 @@ def _load_or_init_leases_doc(path: Path) -> dict[str, Any]:
             "exhausted_until": rec.get("exhausted_until"),
             "exhausted_checked_at": rec.get("exhausted_checked_at"),
             "exhausted_reason": rec.get("exhausted_reason"),
+            "bucket_exhausted": _normalize_bucket_exhausted(
+                rec.get("bucket_exhausted")
+            ),
             "quota": dict(rec["quota"])
             if isinstance(rec.get("quota"), Mapping)
             else None,
@@ -437,6 +470,10 @@ def _ensure_profile_record(leases_doc: dict[str, Any], profile: str) -> dict[str
         rec.setdefault("exhausted_until", None)
         rec.setdefault("exhausted_checked_at", None)
         rec.setdefault("exhausted_reason", None)
+        if not isinstance(rec.get("bucket_exhausted"), dict):
+            rec["bucket_exhausted"] = _normalize_bucket_exhausted(
+                rec.get("bucket_exhausted")
+            )
         rec.setdefault("quota", None)
     return rec
 
@@ -523,6 +560,69 @@ def _has_capacity(
     return len(leases) == 0
 
 
+def agy_quota_pool_for_model(model_id: str) -> str:
+    """Return the agy quota pool ('claude5h', 'argonWeekly', or 'gemini5h') consumed by `model_id`."""
+    low = str(model_id or "").strip().lower()
+    if any(tok in low for tok in ("claude", "sonnet", "opus", "haiku", "gpt")):
+        return "claude5h"
+    if "argon" in low or ("orchestrator" in low and "g1-pro" in low):
+        return "argonWeekly"
+    return "gemini5h"
+
+
+def _safe_window_info(
+    payload: Mapping[str, Any] | None, key: str
+) -> tuple[Mapping[str, Any] | None, float | None, bool]:
+    """Null-safely extract (window_dict, finite_fraction_or_none, unavailable_bool)."""
+    if not isinstance(payload, Mapping):
+        return None, None, False
+    win = payload.get(key)
+    if not isinstance(win, Mapping):
+        return None, None, False
+    unavailable = bool(win.get("unavailable", False))
+    raw_frac = win.get("fraction")
+    if (
+        raw_frac is not None
+        and not isinstance(raw_frac, bool)
+        and isinstance(raw_frac, (int, float))
+    ):
+        fval = float(raw_frac)
+        if math.isfinite(fval):
+            return win, fval, unavailable
+    return win, None, unavailable
+
+
+def agy_profile_offers_model(
+    payload: Mapping[str, Any] | None, model_id: str
+) -> tuple[bool, str]:
+    """Check whether a profile's quota/discovery payload offers `model_id`."""
+    clean_model = str(model_id or "").strip()
+    if not clean_model or not isinstance(payload, Mapping) or not payload:
+        return True, ""
+    q_pool = agy_quota_pool_for_model(clean_model)
+    if q_pool == "argonWeekly":
+        _, _, argon_unavail = _safe_window_info(payload, "argonWeekly")
+        if payload.get("hasArgon") is False or argon_unavail:
+            return False, f"model {clean_model} not offered (Argon unavailable)"
+    elif q_pool == "claude5h":
+        _, _, cld_unavail = _safe_window_info(payload, "claude5h")
+        if cld_unavail:
+            return (
+                False,
+                f"model {clean_model} not offered (third-party bucket unavailable)",
+            )
+    avail = payload.get("availableModels")
+    if isinstance(avail, list):
+        normalized = {
+            str(item).strip().lower()
+            for item in avail
+            if isinstance(item, str) and item.strip()
+        }
+        if normalized and clean_model.lower() not in normalized:
+            return False, f"model {clean_model} not in availableModels"
+    return True, ""
+
+
 def _sanitize_quota_payload(
     payload: Mapping[str, Any] | None,
     *,
@@ -533,15 +633,30 @@ def _sanitize_quota_payload(
     clean: dict[str, Any] = {}
     if "status" in payload and payload["status"] is not None:
         clean["status"] = str(payload["status"])
+    if isinstance(payload.get("hasArgon"), bool):
+        clean["hasArgon"] = payload["hasArgon"]
+    raw_models = payload.get("availableModels")
+    if isinstance(raw_models, list):
+        models_clean = [
+            item.strip()
+            for item in raw_models
+            if isinstance(item, str) and item.strip()
+        ]
+        if models_clean:
+            clean["availableModels"] = models_clean
     for key in _QUOTA_WINDOW_KEYS:
-        pool_raw = payload.get(key)
-        if not isinstance(pool_raw, Mapping):
+        pool_raw, fval, _ = _safe_window_info(payload, key)
+        if pool_raw is None:
             continue
         pool_clean: dict[str, Any] = {}
-        if "fraction" in pool_raw and pool_raw["fraction"] is not None:
-            pool_clean["fraction"] = float(pool_raw["fraction"])
+        if fval is not None:
+            pool_clean["fraction"] = fval
         if "resetTime" in pool_raw and pool_raw["resetTime"] is not None:
             pool_clean["resetTime"] = str(pool_raw["resetTime"])
+        if isinstance(pool_raw.get("unavailable"), bool):
+            pool_clean["unavailable"] = pool_raw["unavailable"]
+        if isinstance(pool_raw.get("sharedPool"), bool):
+            pool_clean["sharedPool"] = pool_raw["sharedPool"]
         if pool_clean:
             clean[key] = pool_clean
     if fetched_at is not None:
@@ -554,54 +669,106 @@ def evaluate_agy_quota(
     quota_pool: str,
     thresholds: Mapping[str, float],
 ) -> QuotaVerdict:
-    """Judge an agy quota payload for gemini5h (both 5h and weekly windows) or argonWeekly."""
+    """Judge an agy quota payload for gemini5h, claude5h, or argonWeekly."""
     if not payload:
         return QuotaVerdict(sufficient=True, failing=[])
 
+    thresh_5h = float(
+        thresholds.get("5h_min_fraction", DEFAULT_QUOTA_THRESHOLDS["5h_min_fraction"])
+    )
+    thresh_7d = float(
+        thresholds.get("7d_min_fraction", DEFAULT_QUOTA_THRESHOLDS["7d_min_fraction"])
+    )
+    thresh_argon = float(
+        thresholds.get(
+            "agy_argon_min_fraction", DEFAULT_QUOTA_THRESHOLDS["agy_argon_min_fraction"]
+        )
+    )
+
     failing: list[dict[str, Any]] = []
     if quota_pool == "argonWeekly":
-        argon = payload.get("argonWeekly")
-        if isinstance(argon, Mapping) and argon.get("fraction") is not None:
-            frac = float(argon["fraction"])
-            thresh = float(thresholds["agy_argon_min_fraction"])
-            if frac < thresh:
+        argon_win, argon_frac, argon_unavail = _safe_window_info(payload, "argonWeekly")
+        if argon_win is not None and (
+            argon_unavail or (argon_frac is not None and argon_frac < thresh_argon)
+        ):
+            failing.append(
+                {
+                    "window": "argonWeekly",
+                    "fraction": argon_frac,
+                    "threshold": thresh_argon,
+                    "reset_at": argon_win.get("resetTime"),
+                }
+            )
+        if isinstance(argon_win, Mapping) and bool(argon_win.get("sharedPool")):
+            gem_win, gem_frac, gem_unavail = _safe_window_info(payload, "gemini5h")
+            if gem_win is not None and (
+                gem_unavail or (gem_frac is not None and gem_frac < thresh_5h)
+            ):
                 failing.append(
                     {
-                        "window": "argonWeekly",
-                        "fraction": frac,
-                        "threshold": thresh,
-                        "reset_at": argon.get("resetTime"),
+                        "window": "5h",
+                        "fraction": gem_frac,
+                        "threshold": thresh_5h,
+                        "reset_at": gem_win.get("resetTime"),
                     }
                 )
         return QuotaVerdict(sufficient=not failing, failing=failing)
 
-    g5h = payload.get("gemini5h")
-    if isinstance(g5h, Mapping) and g5h.get("fraction") is not None:
-        frac_5h = float(g5h["fraction"])
-        thresh_5h = float(thresholds["5h_min_fraction"])
-        if frac_5h < thresh_5h:
+    if quota_pool == "claude5h":
+        cld5_win, cld5_frac, cld5_unavail = _safe_window_info(payload, "claude5h")
+        if cld5_win is not None and (
+            cld5_unavail or (cld5_frac is not None and cld5_frac < thresh_5h)
+        ):
             failing.append(
                 {
                     "window": "5h",
-                    "fraction": frac_5h,
+                    "fraction": cld5_frac,
                     "threshold": thresh_5h,
-                    "reset_at": g5h.get("resetTime"),
+                    "reset_at": cld5_win.get("resetTime"),
                 }
             )
-
-    g7d = payload.get("geminiWeekly")
-    if isinstance(g7d, Mapping) and g7d.get("fraction") is not None:
-        frac_7d = float(g7d["fraction"])
-        thresh_7d = float(thresholds["7d_min_fraction"])
-        if frac_7d <= thresh_7d:
+        cldw_win, cldw_frac, cldw_unavail = _safe_window_info(payload, "claudeWeekly")
+        if cldw_win is not None and (
+            (cldw_frac is not None and cldw_frac <= thresh_7d)
+            or (cldw_frac is None and cldw_unavail)
+        ):
             failing.append(
                 {
                     "window": "weekly",
-                    "fraction": frac_7d,
+                    "fraction": cldw_frac,
                     "threshold": thresh_7d,
-                    "reset_at": g7d.get("resetTime"),
+                    "reset_at": cldw_win.get("resetTime"),
                 }
             )
+        return QuotaVerdict(sufficient=not failing, failing=failing)
+
+    g5_win, g5_frac, g5_unavail = _safe_window_info(payload, "gemini5h")
+    if g5_win is not None and (
+        (g5_frac is not None and g5_frac < thresh_5h)
+        or (g5_frac is None and g5_unavail)
+    ):
+        failing.append(
+            {
+                "window": "5h",
+                "fraction": g5_frac,
+                "threshold": thresh_5h,
+                "reset_at": g5_win.get("resetTime"),
+            }
+        )
+
+    gw_win, gw_frac, gw_unavail = _safe_window_info(payload, "geminiWeekly")
+    if gw_win is not None and (
+        (gw_frac is not None and gw_frac <= thresh_7d)
+        or (gw_frac is None and gw_unavail)
+    ):
+        failing.append(
+            {
+                "window": "weekly",
+                "fraction": gw_frac,
+                "threshold": thresh_7d,
+                "reset_at": gw_win.get("resetTime"),
+            }
+        )
 
     return QuotaVerdict(sufficient=not failing, failing=failing)
 
@@ -706,6 +873,85 @@ def _is_exhausted_skip(
     return False, True
 
 
+def _is_bucket_entry_exhausted(
+    entry: Mapping[str, Any] | None,
+    *,
+    now: datetime,
+    recheck_seconds: float,
+) -> tuple[bool, bool]:
+    """Return (should_skip_as_exhausted, recheck_interval_elapsed) for a bucket_exhausted entry."""
+    if not isinstance(entry, Mapping):
+        return False, False
+    until_dt = _parse_utc(entry.get("until"))
+    if until_dt is None:
+        return False, False
+    if until_dt <= now:
+        return False, True
+    checked_dt = _parse_utc(entry.get("checked_at"))
+    if checked_dt is None:
+        return True, False
+    if (now - checked_dt).total_seconds() < recheck_seconds:
+        return True, False
+    return False, True
+
+
+def _is_bucket_exhausted_skip(
+    rec: Mapping[str, Any],
+    quota_pool: str,
+    *,
+    now: datetime,
+    recheck_seconds: float,
+) -> tuple[bool, bool]:
+    """Combine account-wide exhaustion with bucket-isolated claude5h cooldown."""
+    top_skip, top_recheck = _is_exhausted_skip(
+        rec, now=now, recheck_seconds=recheck_seconds
+    )
+    if top_skip:
+        return True, False
+    buckets = rec.get("bucket_exhausted")
+    if quota_pool == "claude5h" and isinstance(buckets, Mapping):
+        b_skip, b_recheck = _is_bucket_entry_exhausted(
+            buckets.get("claude5h"), now=now, recheck_seconds=recheck_seconds
+        )
+        if b_skip:
+            return True, False
+        return False, (top_recheck or b_recheck)
+    return False, top_recheck
+
+
+def _active_exhausted_until(rec: Mapping[str, Any], quota_pool: str) -> Any:
+    if quota_pool == "claude5h":
+        buckets = rec.get("bucket_exhausted")
+        if isinstance(buckets, Mapping):
+            cld_entry = buckets.get("claude5h")
+            if isinstance(cld_entry, Mapping) and cld_entry.get("until") is not None:
+                return cld_entry.get("until")
+    return rec.get("exhausted_until")
+
+
+def _invalidate_cached_claude5h(
+    rec: dict[str, Any], sanitized_quota: dict[str, Any] | None
+) -> None:
+    if sanitized_quota is not None:
+        q_copy = dict(sanitized_quota)
+        cld_win = q_copy.get("claude5h")
+        if isinstance(cld_win, Mapping):
+            cld_copy = dict(cld_win)
+            cld_copy["fraction"] = 0.0
+            q_copy["claude5h"] = cld_copy
+        rec["quota"] = q_copy
+        return
+    existing = rec.get("quota")
+    if isinstance(existing, Mapping) and isinstance(existing.get("claude5h"), Mapping):
+        q_copy = dict(existing)
+        cld_copy = dict(existing["claude5h"])
+        cld_copy["fraction"] = 0.0
+        q_copy["claude5h"] = cld_copy
+        rec["quota"] = q_copy
+    else:
+        rec["quota"] = None
+
+
 def _failing_reason_and_reset(
     failing: Sequence[Mapping[str, Any]],
     *,
@@ -757,6 +1003,7 @@ def _claim_tentative_lease(
     now: datetime,
     dry_run: bool,
     allow_concurrent_ag_run: bool = False,
+    quota_pool: str = "gemini5h",
 ) -> tuple[str | None, dict[str, Any] | None, bool]:
     """Purge stale leases and tentatively claim `profile` under lock; returns (skip_reason, cached_quota, recheck_due)."""
 
@@ -773,8 +1020,9 @@ def _claim_tentative_lease(
             if purged and not dry_run:
                 _pc._atomic_write_json(leases_path, doc)
             return "disabled", None, False
-        skip_exhausted, recheck_due = _is_exhausted_skip(
+        skip_exhausted, recheck_due = _is_bucket_exhausted_skip(
             rec,
+            quota_pool,
             now=now,
             recheck_seconds=recheck_seconds,
         )
@@ -813,14 +1061,24 @@ def _finalize_claim(
     exhausted_until: str | None,
     exhausted_reason: str | None,
     now: datetime,
+    quota_pool: str = "gemini5h",
+    skip_exhaustion_mark: bool = False,
 ) -> None:
     def _op() -> None:
         doc = _load_or_init_leases_doc(leases_path)
         rec = _ensure_profile_record(doc, profile)
+        buckets = rec.setdefault("bucket_exhausted", {})
         if passed:
-            rec["exhausted_until"] = None
-            rec["exhausted_checked_at"] = None
-            rec["exhausted_reason"] = None
+            buckets.pop(quota_pool, None)
+            top_until_dt = _parse_utc(rec.get("exhausted_until"))
+            if quota_pool != "claude5h" or (
+                top_until_dt is not None and top_until_dt <= now
+            ):
+                rec["exhausted_until"] = None
+                rec["exhausted_checked_at"] = None
+                rec["exhausted_reason"] = None
+            if sanitized_quota is not None:
+                rec["quota"] = sanitized_quota
         else:
             rec["leases"] = [
                 lease
@@ -829,11 +1087,41 @@ def _finalize_claim(
                     isinstance(lease, Mapping) and lease.get("owner_id") == owner_id
                 )
             ]
-            rec["exhausted_until"] = exhausted_until
-            rec["exhausted_checked_at"] = _format_utc(now)
-            rec["exhausted_reason"] = exhausted_reason
-        if sanitized_quota is not None:
-            rec["quota"] = sanitized_quota
+            if skip_exhaustion_mark:
+                if sanitized_quota is not None:
+                    rec["quota"] = sanitized_quota
+            elif quota_pool == "claude5h" and not (
+                isinstance(exhausted_reason, str)
+                and exhausted_reason.startswith("status:")
+            ):
+                buckets["claude5h"] = {
+                    "until": exhausted_until,
+                    "checked_at": _format_utc(now),
+                    "reason": exhausted_reason or "quota:claude5h",
+                }
+                _invalidate_cached_claude5h(rec, sanitized_quota)
+            else:
+                rec["exhausted_until"] = exhausted_until
+                rec["exhausted_checked_at"] = _format_utc(now)
+                rec["exhausted_reason"] = exhausted_reason
+                if sanitized_quota is not None:
+                    rec["quota"] = sanitized_quota
+        _pc._atomic_write_json(leases_path, doc)
+
+    _with_file_lock(leases_path, _op)
+
+
+def _persist_cached_quotas(
+    leases_path: Path, updates: Mapping[str, dict[str, Any]]
+) -> None:
+    if not updates:
+        return
+
+    def _op() -> None:
+        doc = _load_or_init_leases_doc(leases_path)
+        for prof_name, sanitized in updates.items():
+            rec = _ensure_profile_record(doc, prof_name)
+            rec["quota"] = sanitized
         _pc._atomic_write_json(leases_path, doc)
 
     _with_file_lock(leases_path, _op)
@@ -891,17 +1179,9 @@ def _extract_cached_window(
     quota: Mapping[str, Any] | None,
     key: str,
 ) -> tuple[float | None, datetime | None]:
-    if not isinstance(quota, Mapping):
+    window, frac, _ = _safe_window_info(quota, key)
+    if window is None:
         return None, None
-    window = quota.get(key)
-    if not isinstance(window, Mapping):
-        return None, None
-    raw_frac = window.get("fraction")
-    frac = (
-        float(raw_frac)
-        if not isinstance(raw_frac, bool) and isinstance(raw_frac, (int, float))
-        else None
-    )
     reset_dt = _parse_utc(window.get("resetTime"))
     return frac, reset_dt
 
@@ -995,7 +1275,10 @@ def _candidate_quota_sort_key(
         thresholds.get("7d_min_fraction", DEFAULT_QUOTA_THRESHOLDS["7d_min_fraction"])
     )
 
-    wk_frac, wk_reset = _extract_cached_window(quota, "geminiWeekly")
+    wk_key = "claudeWeekly" if quota_pool == "claude5h" else "geminiWeekly"
+    w5_key = "claude5h" if quota_pool == "claude5h" else "gemini5h"
+
+    wk_frac, wk_reset = _extract_cached_window(quota, wk_key)
     if wk_reset is not None and wk_reset <= now:
         eff_wk: float | None = 1.0
         wk_tier = 0
@@ -1010,7 +1293,7 @@ def _candidate_quota_sort_key(
         wk_far = wk_reset is None or (wk_reset - now) > exempt_delta
         wk_tier = 1 if (wk_frac < weekly_soft_guard and wk_far) else 0
 
-    w5_frac, w5_reset = _extract_cached_window(quota, "gemini5h")
+    w5_frac, w5_reset = _extract_cached_window(quota, w5_key)
     if w5_reset is not None and w5_reset <= now:
         eff_5h: float | None = 1.0
         win_tier = 1
@@ -1067,7 +1350,57 @@ def _order_pool_candidates(
     )
 
 
-def _attempt_acquire_once(
+def _build_lease_entry(
+    owner: Mapping[str, Any] | str,
+    *,
+    owner_id: str,
+    launch: str,
+    now: datetime,
+) -> dict[str, Any]:
+    owner_seed: Mapping[str, Any] | str
+    if isinstance(owner, Mapping):
+        owner_dict = dict(owner)
+        owner_dict["owner_id"] = owner_id
+        owner_seed = owner_dict
+    else:
+        owner_seed = owner_id
+    return _normalize_owner(owner_seed, launch=launch, now=now)
+
+
+def _evaluate_candidate_payload(
+    payload: Mapping[str, Any],
+    *,
+    quota_pool: str,
+    thresholds: Mapping[str, float],
+    required_model: str | None,
+    now: datetime,
+    recheck_seconds: float,
+) -> tuple[str | None, str | None, str | None, bool]:
+    raw_status = payload.get("status")
+    if isinstance(raw_status, str) and raw_status and raw_status != "ACTIVE":
+        status_tag = f"status:{raw_status}"
+        return (
+            status_tag,
+            _format_utc(now + timedelta(seconds=recheck_seconds)),
+            status_tag,
+            False,
+        )
+    if required_model is not None:
+        offered, _ = agy_profile_offers_model(payload, required_model)
+        if not offered:
+            return "model_not_offered", None, None, True
+    verdict = evaluate_agy_quota(payload, quota_pool, thresholds)
+    if not verdict.sufficient:
+        ex_reason, ex_until = _failing_reason_and_reset(
+            verdict.failing,
+            now=now,
+            recheck_seconds=recheck_seconds,
+        )
+        return "quota", ex_until, ex_reason, False
+    return None, None, None, False
+
+
+def _attempt_acquire_max_headroom(
     owner: Mapping[str, Any] | str,
     *,
     cfg: Mapping[str, Any],
@@ -1081,45 +1414,31 @@ def _attempt_acquire_once(
     current_host: str,
     owner_id: str,
     dry_run: bool,
+    snap_profiles: Mapping[str, Any],
+    excluded_set: set[str],
+    required_model: str | None,
 ) -> tuple[Acquisition | None, dict[str, str]]:
     lease_ttl = float(cfg["lease_ttl_seconds"])
     recheck_sec = float(cfg["exhausted_recheck_seconds"])
-    weekly_soft_guard = float(
-        cfg.get("weekly_soft_guard_fraction", DEFAULT_WEEKLY_SOFT_GUARD_FRACTION)
-    )
     skipped: dict[str, str] = {}
+    passing: list[tuple[float, int, dict[str, Any], dict[str, Any] | None]] = []
+    fresh_passing_quotas: dict[str, dict[str, Any]] = {}
 
-    snapshot = _snapshot_for_acquire(
-        leases_path,
-        now=now,
-        lease_ttl_seconds=lease_ttl,
-        current_host=current_host,
-        dry_run=dry_run,
-    )
-    snap_profiles = snapshot.get("profiles", {})
-    pool: list[dict[str, Any]] = _order_pool_candidates(
-        cfg["pool"],
-        snap_profiles=snap_profiles,
-        quota_pool=quota_pool,
-        thresholds=thresholds,
-        now=now,
-        weekly_soft_guard=weekly_soft_guard,
-    )
-
-    for entry in pool:
+    for pool_order_index, entry in enumerate(cfg["pool"]):
         profile = str(entry["profile"])
+        if profile in excluded_set:
+            skipped[profile] = "excluded"
+            continue
         max_conc = int(entry["max_concurrent"])
         if max_conc <= 0:
             skipped[profile] = "disabled"
             continue
         allow_shared = _entry_allows_concurrent_ag_run(entry, cfg)
         is_host = host_profile is not None and profile == host_profile
-        via_ag_run = not is_host
-        launch = "direct" if is_host else "ag_run"
 
         rec = snap_profiles.get(profile, _empty_profile_record())
-        skip_exhausted, _ = _is_exhausted_skip(
-            rec, now=now, recheck_seconds=recheck_sec
+        skip_exhausted, recheck_due = _is_bucket_exhausted_skip(
+            rec, quota_pool, now=now, recheck_seconds=recheck_sec
         )
         if skip_exhausted:
             skipped[profile] = "exhausted"
@@ -1136,14 +1455,216 @@ def _attempt_acquire_once(
             skipped[profile] = "resident_process"
             continue
 
-        owner_seed: Mapping[str, Any] | str
-        if isinstance(owner, Mapping):
-            owner_dict = dict(owner)
-            owner_dict["owner_id"] = owner_id
-            owner_seed = owner_dict
-        else:
-            owner_seed = owner_id
-        lease_entry = _normalize_owner(owner_seed, launch=launch, now=now)
+        cached_quota = (
+            dict(rec["quota"]) if isinstance(rec.get("quota"), Mapping) else None
+        )
+        payload, from_cache = _get_quota_for_candidate(
+            profile,
+            cached_quota=cached_quota,
+            recheck_due=recheck_due,
+            fetcher=fetcher,
+            now=now,
+            exhausted_until=_active_exhausted_until(rec, quota_pool),
+        )
+        sanitized = (
+            _sanitize_quota_payload(payload, fetched_at=now)
+            if not from_cache and payload
+            else None
+        )
+
+        skip_tag, ex_until, ex_reason, skip_ex_mark = _evaluate_candidate_payload(
+            payload,
+            quota_pool=quota_pool,
+            thresholds=thresholds,
+            required_model=required_model,
+            now=now,
+            recheck_seconds=recheck_sec,
+        )
+        if skip_tag is not None:
+            skipped[profile] = skip_tag
+            if not dry_run and (not skip_ex_mark or sanitized is not None):
+                _finalize_claim(
+                    leases_path,
+                    profile=profile,
+                    owner_id=owner_id,
+                    passed=False,
+                    sanitized_quota=sanitized,
+                    exhausted_until=ex_until,
+                    exhausted_reason=ex_reason,
+                    now=now,
+                    quota_pool=quota_pool,
+                    skip_exhaustion_mark=skip_ex_mark,
+                )
+            continue
+
+        _, frac_val, _ = _safe_window_info(payload, quota_pool)
+        target_fraction = frac_val if frac_val is not None else -1.0
+        if sanitized is not None:
+            fresh_passing_quotas[profile] = sanitized
+        passing.append((target_fraction, pool_order_index, entry, sanitized))
+
+    passing.sort(key=lambda item: (-item[0], item[1]))
+
+    for _target_frac, _order_idx, entry, sanitized in passing:
+        profile = str(entry["profile"])
+        max_conc = int(entry["max_concurrent"])
+        allow_shared = _entry_allows_concurrent_ag_run(entry, cfg)
+        is_host = host_profile is not None and profile == host_profile
+        via_ag_run = not is_host
+        launch = "direct" if is_host else "ag_run"
+        lease_entry = _build_lease_entry(
+            owner, owner_id=owner_id, launch=launch, now=now
+        )
+
+        claim_skip, _cached_q, _recheck_due = _claim_tentative_lease(
+            leases_path,
+            profile=profile,
+            lease_entry=lease_entry,
+            is_host_profile=is_host,
+            max_concurrent=max_conc,
+            recheck_seconds=recheck_sec,
+            lease_ttl_seconds=lease_ttl,
+            current_host=current_host,
+            now=now,
+            dry_run=dry_run,
+            allow_concurrent_ag_run=allow_shared,
+            quota_pool=quota_pool,
+        )
+        if claim_skip is not None:
+            skipped[profile] = claim_skip
+            continue
+
+        if not dry_run:
+            other_quotas = {
+                k: v for k, v in fresh_passing_quotas.items() if k != profile
+            }
+            _persist_cached_quotas(leases_path, other_quotas)
+            _finalize_claim(
+                leases_path,
+                profile=profile,
+                owner_id=owner_id,
+                passed=True,
+                sanitized_quota=sanitized,
+                exhausted_until=None,
+                exhausted_reason=None,
+                now=now,
+                quota_pool=quota_pool,
+            )
+        return (
+            Acquisition(
+                profile=profile,
+                via_ag_run=via_ag_run,
+                owner_id=owner_id,
+                skipped=skipped,
+                reason=None,
+            ),
+            skipped,
+        )
+
+    if not dry_run and fresh_passing_quotas:
+        _persist_cached_quotas(leases_path, fresh_passing_quotas)
+    return None, skipped
+
+
+def _attempt_acquire_once(
+    owner: Mapping[str, Any] | str,
+    *,
+    cfg: Mapping[str, Any],
+    leases_path: Path,
+    host_profile: str | None,
+    quota_pool: str,
+    thresholds: Mapping[str, float],
+    fetcher: Callable[[str], Mapping[str, Any]],
+    resident_probe: Callable[[str], bool],
+    now: datetime,
+    current_host: str,
+    owner_id: str,
+    dry_run: bool,
+    excluded_set: set[str] | None = None,
+    required_model: str | None = None,
+    selection_strategy: str = "pool_order",
+) -> tuple[Acquisition | None, dict[str, str]]:
+    lease_ttl = float(cfg["lease_ttl_seconds"])
+    recheck_sec = float(cfg["exhausted_recheck_seconds"])
+    weekly_soft_guard = float(
+        cfg.get("weekly_soft_guard_fraction", DEFAULT_WEEKLY_SOFT_GUARD_FRACTION)
+    )
+    active_excluded = excluded_set if excluded_set is not None else set()
+
+    snapshot = _snapshot_for_acquire(
+        leases_path,
+        now=now,
+        lease_ttl_seconds=lease_ttl,
+        current_host=current_host,
+        dry_run=dry_run,
+    )
+    snap_profiles = snapshot.get("profiles", {})
+
+    if selection_strategy == "max_headroom":
+        return _attempt_acquire_max_headroom(
+            owner,
+            cfg=cfg,
+            leases_path=leases_path,
+            host_profile=host_profile,
+            quota_pool=quota_pool,
+            thresholds=thresholds,
+            fetcher=fetcher,
+            resident_probe=resident_probe,
+            now=now,
+            current_host=current_host,
+            owner_id=owner_id,
+            dry_run=dry_run,
+            snap_profiles=snap_profiles,
+            excluded_set=active_excluded,
+            required_model=required_model,
+        )
+
+    skipped: dict[str, str] = {}
+    pool: list[dict[str, Any]] = _order_pool_candidates(
+        cfg["pool"],
+        snap_profiles=snap_profiles,
+        quota_pool=quota_pool,
+        thresholds=thresholds,
+        now=now,
+        weekly_soft_guard=weekly_soft_guard,
+    )
+
+    for entry in pool:
+        profile = str(entry["profile"])
+        if profile in active_excluded:
+            skipped[profile] = "excluded"
+            continue
+        max_conc = int(entry["max_concurrent"])
+        if max_conc <= 0:
+            skipped[profile] = "disabled"
+            continue
+        allow_shared = _entry_allows_concurrent_ag_run(entry, cfg)
+        is_host = host_profile is not None and profile == host_profile
+        via_ag_run = not is_host
+        launch = "direct" if is_host else "ag_run"
+
+        rec = snap_profiles.get(profile, _empty_profile_record())
+        skip_exhausted, _ = _is_bucket_exhausted_skip(
+            rec, quota_pool, now=now, recheck_seconds=recheck_sec
+        )
+        if skip_exhausted:
+            skipped[profile] = "exhausted"
+            continue
+        if not _has_capacity(
+            rec.get("leases", []),
+            is_host_profile=is_host,
+            max_concurrent=max_conc,
+            allow_concurrent_ag_run=allow_shared,
+        ):
+            skipped[profile] = "leased"
+            continue
+        if not is_host and not allow_shared and resident_probe(profile):
+            skipped[profile] = "resident_process"
+            continue
+
+        lease_entry = _build_lease_entry(
+            owner, owner_id=owner_id, launch=launch, now=now
+        )
 
         claim_skip, cached_quota, recheck_due = _claim_tentative_lease(
             leases_path,
@@ -1157,6 +1678,7 @@ def _attempt_acquire_once(
             now=now,
             dry_run=dry_run,
             allow_concurrent_ag_run=allow_shared,
+            quota_pool=quota_pool,
         )
         if claim_skip is not None:
             skipped[profile] = claim_skip
@@ -1168,6 +1690,7 @@ def _attempt_acquire_once(
             recheck_due=recheck_due,
             fetcher=fetcher,
             now=now,
+            exhausted_until=_active_exhausted_until(rec, quota_pool),
         )
         sanitized = (
             _sanitize_quota_payload(payload, fetched_at=now)
@@ -1175,31 +1698,16 @@ def _attempt_acquire_once(
             else None
         )
 
-        raw_status = payload.get("status") if isinstance(payload, Mapping) else None
-        if isinstance(raw_status, str) and raw_status and raw_status != "ACTIVE":
-            status_tag = f"status:{raw_status}"
-            skipped[profile] = status_tag
-            if not dry_run:
-                _finalize_claim(
-                    leases_path,
-                    profile=profile,
-                    owner_id=owner_id,
-                    passed=False,
-                    sanitized_quota=sanitized,
-                    exhausted_until=_format_utc(now + timedelta(seconds=recheck_sec)),
-                    exhausted_reason=status_tag,
-                    now=now,
-                )
-            continue
-
-        verdict = evaluate_agy_quota(payload, quota_pool, thresholds)
-        if not verdict.sufficient:
-            ex_reason, ex_until = _failing_reason_and_reset(
-                verdict.failing,
-                now=now,
-                recheck_seconds=recheck_sec,
-            )
-            skipped[profile] = "quota"
+        skip_tag, ex_until, ex_reason, skip_ex_mark = _evaluate_candidate_payload(
+            payload,
+            quota_pool=quota_pool,
+            thresholds=thresholds,
+            required_model=required_model,
+            now=now,
+            recheck_seconds=recheck_sec,
+        )
+        if skip_tag is not None:
+            skipped[profile] = skip_tag
             if not dry_run:
                 _finalize_claim(
                     leases_path,
@@ -1210,6 +1718,8 @@ def _attempt_acquire_once(
                     exhausted_until=ex_until,
                     exhausted_reason=ex_reason,
                     now=now,
+                    quota_pool=quota_pool,
+                    skip_exhaustion_mark=skip_ex_mark,
                 )
             continue
 
@@ -1223,6 +1733,7 @@ def _attempt_acquire_once(
                 exhausted_until=None,
                 exhausted_reason=None,
                 now=now,
+                quota_pool=quota_pool,
             )
         return (
             Acquisition(
@@ -1251,12 +1762,19 @@ def acquire(
     poll_seconds: float = 15,
     now: datetime | None = None,
     dry_run: bool = False,
+    exclude_profiles: Collection[str] = (),
+    required_model: str | None = None,
+    selection_strategy: str = "pool_order",
 ) -> Acquisition:
-    """Acquire the highest-priority usable agy profile lease, or return skip details.
-
-    Candidates are evaluated strictly in `(priority, wk_tier, win_tier, edf_ts, ...)` order
-    from `_candidate_quota_sort_key()`; unusable profiles are skipped with their normal reason.
-    """
+    """Acquire the best usable agy profile lease under `selection_strategy`, or return skip details."""
+    if quota_pool not in ALLOWED_AGY_QUOTA_POOLS:
+        raise AgyPoolError(
+            f"Invalid quota_pool '{quota_pool}'; expected one of {sorted(ALLOWED_AGY_QUOTA_POOLS)}"
+        )
+    if selection_strategy not in ALLOWED_SELECTION_STRATEGIES:
+        raise AgyPoolError(
+            f"Invalid selection_strategy '{selection_strategy}'; expected one of {sorted(ALLOWED_SELECTION_STRATEGIES)}"
+        )
     owner_id = (
         str(owner.get("owner_id") or "").strip()
         if isinstance(owner, Mapping)
@@ -1283,6 +1801,16 @@ def acquire(
     current_host = (
         str(owner.get("host") or "").strip() if isinstance(owner, Mapping) else ""
     ) or socket.gethostname()
+    excluded_set = {
+        str(item).strip()
+        for item in exclude_profiles
+        if isinstance(item, str) and item.strip()
+    }
+    clean_required_model = (
+        required_model.strip()
+        if isinstance(required_model, str) and required_model.strip()
+        else None
+    )
 
     deadline = time.monotonic() + max(0.0, float(wait_seconds))
     while True:
@@ -1300,6 +1828,9 @@ def acquire(
             current_host=current_host,
             owner_id=owner_id,
             dry_run=dry_run,
+            excluded_set=excluded_set,
+            required_model=clean_required_model,
+            selection_strategy=selection_strategy,
         )
         if acq is not None:
             return acq
@@ -1405,9 +1936,14 @@ def mark_exhausted(
     quota: Mapping[str, Any] | None = None,
     real_home: Path | str | None = None,
     now: datetime | None = None,
+    quota_pool: str | None = None,
 ) -> None:
     """Record exhaustion timestamp (and optional reason/quota) without touching leases."""
     validate_profile_name(profile)
+    if quota_pool is not None and quota_pool not in ALLOWED_AGY_QUOTA_POOLS:
+        raise AgyPoolError(
+            f"Invalid quota_pool '{quota_pool}'; expected one of {sorted(ALLOWED_AGY_QUOTA_POOLS)}"
+        )
     current_now = _coerce_now(now)
     cfg = load_pool_config(real_home=real_home)
     recheck_sec = float(cfg["exhausted_recheck_seconds"])
@@ -1420,16 +1956,31 @@ def mark_exhausted(
         until_iso = _normalize_iso_or_raw(until)
 
     leases_path = leases_file_path(real_home)
+    is_status_failure = isinstance(reason, str) and reason.startswith("status:")
 
     def _op() -> None:
         doc = _load_or_init_leases_doc(leases_path)
         rec = _ensure_profile_record(doc, profile)
-        rec["exhausted_until"] = until_iso
-        rec["exhausted_checked_at"] = _format_utc(current_now)
-        if reason is not None:
-            rec["exhausted_reason"] = reason
-        if quota is not None:
-            rec["quota"] = _sanitize_quota_payload(quota, fetched_at=current_now)
+        if quota_pool == "claude5h" and not is_status_failure:
+            buckets = rec.setdefault("bucket_exhausted", {})
+            buckets["claude5h"] = {
+                "until": until_iso,
+                "checked_at": _format_utc(current_now),
+                "reason": reason if reason is not None else "quota:claude5h",
+            }
+            sanitized_q = (
+                _sanitize_quota_payload(quota, fetched_at=current_now)
+                if quota is not None
+                else None
+            )
+            _invalidate_cached_claude5h(rec, sanitized_q)
+        else:
+            rec["exhausted_until"] = until_iso
+            rec["exhausted_checked_at"] = _format_utc(current_now)
+            if reason is not None:
+                rec["exhausted_reason"] = reason
+            if quota is not None:
+                rec["quota"] = _sanitize_quota_payload(quota, fetched_at=current_now)
         _pc._atomic_write_json(leases_path, doc)
 
     _with_file_lock(leases_path, _op)
@@ -1464,6 +2015,7 @@ def clear_exhausted(
             rec["exhausted_until"] = None
             rec["exhausted_checked_at"] = None
             rec["exhausted_reason"] = None
+            rec["bucket_exhausted"] = {}
             rec["quota"] = None
             cleared.append(target)
         _pc._atomic_write_json(leases_path, doc)
@@ -1714,10 +2266,8 @@ def _resolve_non_pool_candidate(
 
 
 def _extract_window_fraction(payload: Mapping[str, Any], key: str) -> float | None:
-    bucket = payload.get(key)
-    if isinstance(bucket, Mapping) and bucket.get("fraction") is not None:
-        return float(bucket["fraction"])
-    return None
+    _, frac, _ = _safe_window_info(payload, key)
+    return frac
 
 
 def _payload_status_ok(payload: Mapping[str, Any]) -> bool:
@@ -1749,16 +2299,22 @@ def probe_outside_pool(
     raw_payload = active_fetcher(profile)
     payload: Mapping[str, Any] = raw_payload if isinstance(raw_payload, Mapping) else {}
 
-    active_probe = resident_probe if resident_probe is not None else default_resident_probe
+    active_probe = (
+        resident_probe if resident_probe is not None else default_resident_probe
+    )
     resident = bool(active_probe(profile))
     resolved_host = host_profile if host_profile is not None else detect_host_profile()
     is_host = resolved_host is not None and profile == resolved_host
 
     resolved_thresholds = thresholds() if callable(thresholds) else thresholds
     active_thresholds = dict(
-        resolved_thresholds if resolved_thresholds is not None else DEFAULT_QUOTA_THRESHOLDS
+        resolved_thresholds
+        if resolved_thresholds is not None
+        else DEFAULT_QUOTA_THRESHOLDS
     )
-    has_windows = any(isinstance(payload.get(key), Mapping) for key in _QUOTA_WINDOW_KEYS)
+    has_windows = any(
+        isinstance(payload.get(key), Mapping) for key in _QUOTA_WINDOW_KEYS
+    )
     quota_unknown = (
         not payload
         or (payload.get("success") is False and not has_windows)
@@ -1904,9 +2460,9 @@ def sync_cached_quota(
             else:
                 has_5h = isinstance(sanitized.get("gemini5h"), Mapping)
                 has_7d = isinstance(sanitized.get("geminiWeekly"), Mapping)
-                if ex_reason == "weekly" and not has_7d:
-                    recovered = False
-                elif ex_reason == "5h" and not has_5h:
+                if (ex_reason == "weekly" and not has_7d) or (
+                    ex_reason == "5h" and not has_5h
+                ):
                     recovered = False
                 elif has_5h or has_7d:
                     recovered = evaluate_agy_quota(
@@ -1916,6 +2472,16 @@ def sync_cached_quota(
                 rec["exhausted_until"] = None
                 rec["exhausted_checked_at"] = None
                 rec["exhausted_reason"] = None
+
+        buckets = rec.get("bucket_exhausted")
+        if (
+            isinstance(buckets, dict)
+            and "claude5h" in buckets
+            and sanitized.get("status") == "ACTIVE"
+            and isinstance(sanitized.get("claude5h"), Mapping)
+            and evaluate_agy_quota(sanitized, "claude5h", active_thresholds).sufficient
+        ):
+            buckets.pop("claude5h", None)
 
         _pc._atomic_write_json(leases_path, doc)
 
