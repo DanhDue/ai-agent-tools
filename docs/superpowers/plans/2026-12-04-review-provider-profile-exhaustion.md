@@ -72,7 +72,7 @@
   - `acquire(owner, *, real_home=None, host_profile=None, quota_pool="gemini5h", thresholds=None, fetcher=None, resident_probe=None, wait_seconds=0, poll_seconds=15, now=None, dry_run=False, exclude_profiles: Collection[str] = (), required_model: str | None = None, selection_strategy: str = "pool_order") -> Acquisition`
   - `mark_exhausted(profile, until=None, *, reason=None, quota=None, real_home=None, now=None, quota_pool: str | None = None) -> None`
 
-- [ ] **Step 1: Write the failing unit tests for Task 1**
+- [x] **Step 1: Write the failing unit tests for Task 1**
 
 Create `tests/test_rpe_pool_headroom_and_buckets.py`:
 
@@ -406,12 +406,12 @@ def test_claude5h_cooldown_isolated_within_120s_cache_ttl(tmp_path: Path) -> Non
     pool.release(acq3.owner_id, real_home=tmp_path, now=now + timedelta(seconds=40))
 ```
 
-- [ ] **Step 2: Run the new unit tests to verify they fail**
+- [x] **Step 2: Run the new unit tests to verify they fail**
 
 Run: `python3 -m pytest tests/test_rpe_pool_headroom_and_buckets.py -q`
 Expected: FAIL with `AttributeError: module 'agy_profile_pool' has no attribute 'agy_quota_pool_for_model'`.
 
-- [ ] **Step 3: Implement Task 1 in `scripts/agy_profile_pool.py` and register in `scripts/verify.sh`**
+- [x] **Step 3: Implement Task 1 in `scripts/agy_profile_pool.py` and register in `scripts/verify.sh`**
 
 In `scripts/agy_profile_pool.py`:
 1. Update `_QUOTA_WINDOW_KEYS` (`L80`) and add `ALLOWED_AGY_QUOTA_POOLS` + `ALLOWED_SELECTION_STRATEGIES`:
@@ -508,7 +508,7 @@ In `scripts/agy_profile_pool.py`:
    - Under `"max_headroom"`: keep normalized pool entries indexed `0..N-1` (`pool_order_index`); skip excluded, disabled, exhausted (account or `bucket_exhausted[quota_pool]`), leased, and resident-process profiles; fetch/read quota (`_get_quota_for_candidate`) for remaining candidates, persist fresh sanitized quota / preflight rejections (`status:<X>`, `model_not_offered`, `quota`), sort passing candidates by `(-target_fraction, pool_order_index)` where `target_fraction` is `_safe_window_info(payload, quota_pool)[1]` (default `-1.0` if `None`), and claim + finalize the highest-ranked candidate that still has capacity under `_claim_tentative_lease`.
 9. Register `("41", "pytest", "tests/test_rpe_pool_headroom_and_buckets.py", 10, False),` in `scripts/verify.sh` right after section `40`.
 
-- [ ] **Step 4: Run Task 1 tests, regression suites, and scoped static checks**
+- [x] **Step 4: Run Task 1 tests, regression suites, and scoped static checks**
 
 Run:
 ```bash
@@ -519,7 +519,7 @@ mypy skills/web-quality-check/resources/scripts/validate_web_quality.py skills/w
 ```
 Expected: all tests and static checks PASS with `0` errors.
 
-- [ ] **Step 5: Commit Task 1**
+- [x] **Step 5: Commit Task 1**
 
 ```bash
 git add scripts/agy_profile_pool.py scripts/verify.sh tests/test_rpe_pool_headroom_and_buckets.py
@@ -546,7 +546,7 @@ git commit -m "[REVIEW] Add model bucket matching, headroom ordering, and claude
   - `classify_review_attempt(code: int | None, out: str, err: str, changed: Sequence[str]) -> AttemptClassification`
   - `evaluate_provider_quota(cli: str, quota_data: Mapping[str, Any], *, thresholds: Mapping[str, float] | None = None, model_id: str | None = None) -> tuple[bool, str]`
 
-- [ ] **Step 1: Write the failing unit & integration tests for Task 2**
+- [x] **Step 1: Write the failing unit & integration tests for Task 2**
 
 Create `tests/test_rpe_review_exhaustion.py` covering:
 1. Flag validation: `--auto-quota --model opus` and `--auto-quota --cli claude` both exit `2` before running any pre-check or CLI (`0` calls to fake launcher/fetcher).
@@ -573,12 +573,12 @@ Also update `skills/dev-implementation/resources/scripts/test_run_external_revie
 - Update `test_rts_st_02_incomplete_round_reflects_status`: seed a legacy `no verdict` round fixture directly into `self.results` before calling `main(["triage", "--epic-dir", "demo"])` so backward-compatible `triage` over historical incomplete rounds remains covered.
 - Update `test_vth_fr_06_a_missing_cli_or_a_dirty_tree_stops_the_review_before_it_runs` and `test_srs_ec_03_missing_external_cli_guidance`: assert missing `claude` binary exits `3` (`EXIT_CANDIDATES_EXHAUSTED`) with `"not found on PATH"` in `stderr` (`claude/default: SKIPPED (binary not found on PATH)`), while dirty working tree continues to fail preflight with exit `2`.
 
-- [ ] **Step 2: Run the tests to verify they fail**
+- [x] **Step 2: Run the tests to verify they fail**
 
 Run: `python3 -m pytest tests/test_rpe_review_exhaustion.py -q`
 Expected: FAIL (`EXIT_CANDIDATES_EXHAUSTED` / `classify_review_attempt` not yet implemented).
 
-- [ ] **Step 3: Implement Task 2 in `skills/dev-implementation/resources/scripts/run_external_review.py` and register in `scripts/verify.sh`**
+- [x] **Step 3: Implement Task 2 in `skills/dev-implementation/resources/scripts/run_external_review.py` and register in `scripts/verify.sh`**
 
 Key implementation details in `run_external_review.py`:
 1. Load `scripts/agy_profile_pool.py` via `_load_pool_module()` (alongside `_load_persona_config_module()`). Define `EXIT_CANDIDATES_EXHAUSTED = 3`.
@@ -617,7 +617,7 @@ Key implementation details in `run_external_review.py`:
 7. In `delta_round_context()` (`L1709`), change `next_round = len(all_rounds) + 1` to `next_round = len(completed) + 1`.
 8. Register `("41", "pytest", "tests/test_rpe_review_exhaustion.py", 20, False),` in `scripts/verify.sh`.
 
-- [ ] **Step 4: Run Task 2 tests, local/external review suites, and scoped static checks**
+- [x] **Step 4: Run Task 2 tests, local/external review suites, and scoped static checks**
 
 Run:
 ```bash
@@ -628,7 +628,7 @@ mypy skills/web-quality-check/resources/scripts/validate_web_quality.py skills/w
 ```
 Expected: all tests and static checks PASS with `0` errors.
 
-- [ ] **Step 5: Commit Task 2**
+- [x] **Step 5: Commit Task 2**
 
 ```bash
 git add skills/dev-implementation/resources/scripts/run_external_review.py skills/dev-implementation/resources/scripts/test_run_external_review.py scripts/verify.sh tests/test_rpe_review_exhaustion.py
@@ -652,7 +652,7 @@ git commit -m "[REVIEW] Exhaust review provider and profile candidates before st
   - `LifecycleRunner._recorded_review_rounds(self, kind: str) -> int`
   - `LifecycleRunner._handle_review_run_failure(self, kind: str, review_res: subprocess.CompletedProcess[str], rounds_before: int) -> bool`
 
-- [ ] **Step 1: Write the failing unit tests for Task 3**
+- [x] **Step 1: Write the failing unit tests for Task 3**
 
 Create `tests/test_rpe_lifecycle_and_docs.py` testing:
 1. `step_principal_review()` when `run_external_review.py run` exits `3` (`EXIT_CANDIDATES_EXHAUSTED` with quota diagnostics on `stderr`):
@@ -666,12 +666,12 @@ Create `tests/test_rpe_lifecycle_and_docs.py` testing:
    - Halts at `StageName.HALTED.value` with `halt_reason == "REVIEW_EXECUTION_FAILED"` and `kind == "blocker"` in `pending_decision.json`.
 3. `step_cross_model_review()` when `run_external_review.py run` exits `3` (all pairs failed on auth/missing CLI without quota failure -> checkpoint `model_unavailable`, `kind == "blocker"`, `halt_reason == "REVIEW_PROVIDERS_EXHAUSTED"`) and when it exits `2` (`halt_reason == "REVIEW_EXECUTION_FAILED"`), never calling `triage`.
 
-- [ ] **Step 2: Run the new tests to verify they fail**
+- [x] **Step 2: Run the new tests to verify they fail**
 
 Run: `python3 -m pytest tests/test_rpe_lifecycle_and_docs.py -q`
 Expected: FAIL (`step_principal_review` currently ignores `returncode` and calls `triage`).
 
-- [ ] **Step 3: Implement Task 3 in `skills/dev-lifecycle/resources/scripts/lifecycle_runner.py` and register in `scripts/verify.sh`**
+- [x] **Step 3: Implement Task 3 in `skills/dev-lifecycle/resources/scripts/lifecycle_runner.py` and register in `scripts/verify.sh`**
 
 In `skills/dev-lifecycle/resources/scripts/lifecycle_runner.py`:
 1. Add `_recorded_review_rounds(self, kind: str) -> int` reading `principal_review.md` (`kind == "principal"`) or `review_results.md` (`kind == "code"`) and keeping `_recorded_code_rounds()` delegating to `self._recorded_review_rounds("code")`.
@@ -739,7 +739,7 @@ In `skills/dev-lifecycle/resources/scripts/lifecycle_runner.py`:
 3. Wire `_handle_review_run_failure` into both `step_principal_review()` (`L2557`) and `step_cross_model_review()` (`L4157`).
 4. Register `("41", "pytest", "tests/test_rpe_lifecycle_and_docs.py", 15, True),` in `scripts/verify.sh`.
 
-- [ ] **Step 4: Run Task 3 tests, existing runner suites, and scoped static checks**
+- [x] **Step 4: Run Task 3 tests, existing runner suites, and scoped static checks**
 
 Run:
 ```bash
@@ -750,7 +750,7 @@ mypy skills/web-quality-check/resources/scripts/validate_web_quality.py skills/w
 ```
 Expected: all tests and static checks PASS with `0` errors.
 
-- [ ] **Step 5: Commit Task 3**
+- [x] **Step 5: Commit Task 3**
 
 ```bash
 git add skills/dev-lifecycle/resources/scripts/lifecycle_runner.py scripts/verify.sh tests/test_rpe_lifecycle_and_docs.py
@@ -778,7 +778,7 @@ git commit -m "[LIFECYCLE] Halt cleanly on review candidate exhaustion and execu
 - Consumes: CLI flags, exit code `3`, `- **Profile**:` metadata, and headroom/cooldown rules delivered in Tasks 1–3.
 - Produces: Synchronized skill and reference documentation passing all governance text, word-cap, byte-cap, and CLI synopsis contract suites, plus full kit Gate 4 verification.
 
-- [ ] **Step 1: Add failing documentation contract tests to `tests/test_rpe_lifecycle_and_docs.py`**
+- [x] **Step 1: Add failing documentation contract tests to `tests/test_rpe_lifecycle_and_docs.py`**
 
 Extend `tests/test_rpe_lifecycle_and_docs.py` with tests asserting:
 1. `skills/principal-review/SKILL.md` and `skills/cross-model-review/SKILL.md` document:
@@ -791,17 +791,17 @@ Extend `tests/test_rpe_lifecycle_and_docs.py` with tests asserting:
 3. `skills/dev-lifecycle/SKILL.md` (`<= 2500` words), `skills/dev-implementation/SKILL.md` (`<= 4500` words), and `rules/CRITICAL_RULES.md` (`<= 8192` bytes) stay within their strict caps while clarifying persona-only no-fallback vs external review exhaustion.
 4. `skills/dev-lifecycle/references/governance-checklists.md`, `principal-review.md`, and `autonomous-mode.md` align to `REVIEW_PROVIDERS_EXHAUSTED` and bucket-specific `agy` checks.
 
-- [ ] **Step 2: Run the documentation tests to verify they fail**
+- [x] **Step 2: Run the documentation tests to verify they fail**
 
 Run: `python3 -m pytest tests/test_rpe_lifecycle_and_docs.py -k "docs" -q`
 Expected: FAIL on missing nested-exhaustion / exit-`3` / `claude5h` documentation clauses.
 
-- [ ] **Step 3: Update the spec status stamp and the 8 skill/reference files**
+- [x] **Step 3: Update the spec status stamp and the 8 skill/reference files**
 
 1. Stamp `- **Status**: Approved (Gate 1, 2026-12-04)` in `docs/superpowers/specs/2026-12-04-review-provider-profile-exhaustion-design.md`.
 2. Update `skills/principal-review/SKILL.md` (`§2`), `skills/cross-model-review/SKILL.md` (`Ad-Hoc Mode` CLI synopses at `L41`, `L46` and `§2` at `L63`), `skills/dev-config/SKILL.md` (`Agy Profile Pool` & `External Review Settings`), `skills/dev-lifecycle/SKILL.md` (`L30`, trimming adjacent wording so word count stays `<= 2500` while preserving all required contract phrases tested by `scripts/test_lifecycle_document_contract.py` and `tests/test_urc_end_to_end_acceptance.py`), `skills/dev-implementation/SKILL.md` (`Automated Transition to Cross-Model Review`, keeping word count `<= 4500`), and the three `skills/dev-lifecycle/references/*.md` files. Ensure every quoted/fenced `run_external_review.py run` snippet that carries flags includes `--base <...>` (`tests/test_fpg_governance_text.py`) and never introduces `HOME=` or `AGY_PROFILE=` literals in dispatch docs.
 
-- [ ] **Step 4: Run all governance, contract, lint, type-check, and full kit verification suites**
+- [x] **Step 4: Run all governance, contract, lint, type-check, and full kit verification suites**
 
 Run:
 ```bash
@@ -817,7 +817,7 @@ python3 skills/quality_check/resources/scripts/verify_polyglot_registry.py .agen
 ```
 Expected: `PASS — safe to publish` from `scripts/verify.sh`, `GATE_VERDICT: PASS` from `verify_polyglot_registry.py`, and `0` findings on both `check_document.py` and `check_task_contract.py --check-plan`.
 
-- [ ] **Step 5: Commit Task 4**
+- [x] **Step 5: Commit Task 4**
 
 ```bash
 git add docs/superpowers/specs/2026-12-04-review-provider-profile-exhaustion-design.md skills/principal-review/SKILL.md skills/cross-model-review/SKILL.md skills/dev-config/SKILL.md skills/dev-lifecycle/SKILL.md skills/dev-implementation/SKILL.md skills/dev-lifecycle/references/governance-checklists.md skills/dev-lifecycle/references/principal-review.md skills/dev-lifecycle/references/autonomous-mode.md tests/test_rpe_lifecycle_and_docs.py

@@ -97,7 +97,7 @@ These refine the spec and are written back into it in Task 4.
   - `reset_host_wait_budget() -> None`
   - `acquire_heavy_capability_slot(..., load_gate: HostLoadGate | None = None, on_load_wait_tick: Callable[[], None] | None = None)`
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 Create `tests/test_ghc_load_gate.py`:
 
@@ -390,12 +390,12 @@ def test_ghc_ar_01_gate_is_off_in_test_environments_unless_explicit(
     )
 ```
 
-- [ ] **Step 2: Run the tests and confirm they fail**
+- [x] **Step 2: Run the tests and confirm they fail**
 
 Run: `python3 -m pytest tests/test_ghc_load_gate.py -q`
 Expected: every test fails with `AttributeError: module '_host_heavy_semaphore' has no attribute 'reset_host_wait_budget'`.
 
-- [ ] **Step 3: Implement the gate**
+- [x] **Step 3: Implement the gate**
 
 In `skills/quality_check/resources/scripts/_host_heavy_semaphore.py`, extend the imports:
 
@@ -627,12 +627,12 @@ The existing `finally` body (unlock and close) stays as it is. The early `yield 
 (slot count 0, lock infrastructure unavailable) are not touched, so the gate runs only when a
 slot is really held.
 
-- [ ] **Step 4: Run the tests and confirm they pass**
+- [x] **Step 4: Run the tests and confirm they pass**
 
 Run: `python3 -m pytest tests/test_ghc_load_gate.py tests/test_gfhs_semaphore_and_estimator.py -q`
 Expected: all pass, including `GFHS-AR-01` (stdlib purity).
 
-- [ ] **Step 5: Register the suite and run static checks**
+- [x] **Step 5: Register the suite and run static checks**
 
 In `scripts/verify.sh`, after the line
 `("35", "pytest", "tests/test_lte_docs_and_rules.py", 15, False),` add:
@@ -657,7 +657,7 @@ Expected: no new findings compared with the same commands on `main`. The two lon
 are the registered `lint` and `type_check` capabilities of the kit. If `ruff format --check`
 reports a file, run `ruff format` on it and re-run.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add skills/quality_check/resources/scripts/_host_heavy_semaphore.py tests/test_ghc_load_gate.py scripts/verify.sh
@@ -692,7 +692,7 @@ git commit -m "[GATE4_HOST_CONTENTION] Add host load gate to the heavy-slot sema
     ` [waiting for host load]` and run-state field `waiting_for_host_load`
   - `proc_hooks["on_load_wait_tick"]` for the web provider
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 Create `tests/test_ghc_runner_integration.py`:
 
@@ -975,14 +975,14 @@ def test_ghc_hp_04_heartbeat_line_carries_the_host_load_marker(
     assert "waiting for host" not in lines[1]
 ```
 
-- [ ] **Step 2: Run the tests and confirm they fail**
+- [x] **Step 2: Run the tests and confirm they fail**
 
 Run: `python3 -m pytest tests/test_ghc_runner_integration.py -q`
 Expected: the two `hp_03` tests pass (nothing changed for an idle host); the three busy-host
 tests fail because the heavy capability ran (`test` is in the markers, status `PASS`);
 `hp_04` fails with `TypeError: ... unexpected keyword argument 'waiting_for_host_load'`.
 
-- [ ] **Step 3: Extend the heartbeat**
+- [x] **Step 3: Extend the heartbeat**
 
 In `verify_polyglot_registry.py`, change `emit_heartbeat`:
 
@@ -1030,7 +1030,7 @@ after the `"waiting_for_host_slot"` line:
             "waiting_for_host_load": bool(waiting_for_host_load),
 ```
 
-- [ ] **Step 4: Map the busy host in the generic loop**
+- [x] **Step 4: Map the busy host in the generic loop**
 
 In `verify_polyglot_registry.py`, extend the import from `_host_heavy_semaphore`:
 
@@ -1106,7 +1106,7 @@ overall_status != "FAIL":` branch:
                 )
 ```
 
-- [ ] **Step 5: Map the busy host in the web loop**
+- [x] **Step 5: Map the busy host in the web loop**
 
 In `verify_polyglot_registry.py`, inside `_execute_web_provider`, add after
 `_on_web_slot_acquired`:
@@ -1164,7 +1164,7 @@ Add this handler directly after the `except HeavySlotAbortedError:` block:
                 blockers.append(_finding("host_busy", summary, capability=cap_name))
 ```
 
-- [ ] **Step 6: Run the tests and confirm they pass**
+- [x] **Step 6: Run the tests and confirm they pass**
 
 Run:
 
@@ -1176,7 +1176,7 @@ python3 -m pytest tests/test_g4t_fail_fast_and_web_steps.py tests/test_gfhs_sema
 Expected: all pass. The second command proves the existing fail-fast, semaphore and flag
 suites are unaffected.
 
-- [ ] **Step 7: Register the suite and run static checks**
+- [x] **Step 7: Register the suite and run static checks**
 
 In `scripts/verify.sh`, add under the section 36 row from Task 1:
 
@@ -1195,7 +1195,7 @@ mypy skills/web-quality-check/resources/scripts/validate_web_quality.py skills/w
 
 Expected: no new findings compared with the same commands on `main`.
 
-- [ ] **Step 8: Commit**
+- [x] **Step 8: Commit**
 
 ```bash
 git add skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/web-quality-check/resources/scripts/validate_web_quality.py tests/test_ghc_runner_integration.py scripts/verify.sh
@@ -1224,7 +1224,7 @@ git commit -m "[GATE4_HOST_CONTENTION] Report a busy host as BLOCKED host_busy" 
   `D3NEXUS_WORKTREE_ID` (8 hex characters) always and `D3NEXUS_SLOT` (digits) only when the
   working tree directory is named `<anything>-slot-<n>`; `{}` when the path cannot be resolved.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 Create `tests/test_ghc_worktree_tokens.py`:
 
@@ -1361,13 +1361,13 @@ def test_ghc_fr_03_unresolvable_path_yields_no_tokens(
     assert tokens == {}
 ```
 
-- [ ] **Step 2: Run the tests and confirm they fail**
+- [x] **Step 2: Run the tests and confirm they fail**
 
 Run: `python3 -m pytest tests/test_ghc_worktree_tokens.py -q`
 Expected: all fail with `AttributeError: module '_ghc_worktree_storage' has no attribute 'worktree_tokens'`,
 except the two `ec_07` tests, which fail on the token assertions.
 
-- [ ] **Step 3: Implement `worktree_tokens`**
+- [x] **Step 3: Implement `worktree_tokens`**
 
 In `scripts/_worktree_storage.py`, add directly before `def build_toolchain_env`. Add
 `import hashlib` and `import re` to the module imports if either is missing; `os`, `Mapping`
@@ -1410,7 +1410,7 @@ def apply_worktree_tokens(env: Mapping[str, str], path: Path) -> dict[str, str]:
     return out
 ```
 
-- [ ] **Step 4: Apply the tokens at the three kit entry points**
+- [x] **Step 4: Apply the tokens at the three kit entry points**
 
 In `scripts/agy_dispatch.py`, change `_isolate_launch_env`:
 
@@ -1450,7 +1450,7 @@ In `verify_polyglot_registry.py`, inside `main`, directly after
 Every capability child of the runner, in both loops, starts from `os.environ`, so this one
 assignment reaches all of them.
 
-- [ ] **Step 5: Run the tests and confirm they pass**
+- [x] **Step 5: Run the tests and confirm they pass**
 
 Run:
 
@@ -1461,7 +1461,7 @@ python3 -m pytest tests/test_rwc_flutter_cache_env.py tests/test_rwc_python_cach
 
 Expected: all pass.
 
-- [ ] **Step 6: Check the token reaches a real capability**
+- [x] **Step 6: Check the token reaches a real capability**
 
 Run:
 
@@ -1473,7 +1473,7 @@ D3NEXUS_SLOT=9 python3 skills/quality_check/resources/scripts/verify_polyglot_re
 Expected: tests pass; the second command exits 0 or 1 without a traceback (it proves `main`
 still starts with an inherited token present).
 
-- [ ] **Step 7: Register the suite and run static checks**
+- [x] **Step 7: Register the suite and run static checks**
 
 In `scripts/verify.sh`, add under the section 36 rows:
 
@@ -1493,7 +1493,7 @@ mypy scripts/_worktree_storage.py scripts/agy_dispatch.py
 
 Expected: no new findings compared with the same commands on `main`.
 
-- [ ] **Step 8: Commit**
+- [x] **Step 8: Commit**
 
 ```bash
 git add scripts/_worktree_storage.py scripts/agy_dispatch.py skills/dev-implementation/resources/scripts/run_task_checks.py skills/quality_check/resources/scripts/verify_polyglot_registry.py tests/test_ghc_worktree_tokens.py scripts/verify.sh
@@ -1522,7 +1522,7 @@ git commit -m "[GATE4_HOST_CONTENTION] Add worktree isolation tokens to kit envi
 - Consumes: the setting names and defaults of Tasks 1 and 3.
 - Produces: `VERIFY_SH_WORKERS` (integer of at least 1) honoured by `scripts/verify.sh`.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 Create `tests/test_ghc_docs_and_rules.py`:
 
@@ -1601,12 +1601,12 @@ def test_ghc_hp_10_every_prompt_carries_the_adoption_step() -> None:
         assert "D3NEXUS_WORKTREE_ID" in _read(prompt), prompt.name
 ```
 
-- [ ] **Step 2: Run the tests and confirm they fail**
+- [x] **Step 2: Run the tests and confirm they fail**
 
 Run: `python3 -m pytest tests/test_ghc_docs_and_rules.py -q`
 Expected: every test fails on its first assertion.
 
-- [ ] **Step 3: Add the worker override to `verify.sh`**
+- [x] **Step 3: Add the worker override to `verify.sh`**
 
 In `scripts/verify.sh`, replace the line
 `max_workers = max(1, min(len(scheduled_suites), (os.cpu_count() or 4)))` with:
@@ -1620,7 +1620,7 @@ suite_worker_cap = requested_workers if requested_workers >= 1 else (os.cpu_coun
 max_workers = max(1, min(len(scheduled_suites), suite_worker_cap))
 ```
 
-- [ ] **Step 4: Add the wait rule**
+- [x] **Step 4: Add the wait rule**
 
 In `skills/dev-implementation/references/worker-execution-rules.md`, add a level-2 section
 headed `Waiting on Background Commands` directly before the section
@@ -1636,7 +1636,7 @@ For any long command a worker runs in the background:
 
 If the file's table of contents lists its sections, add the matching entry.
 
-- [ ] **Step 5: Document settings and tokens**
+- [x] **Step 5: Document settings and tokens**
 
 In `skills/quality_check/references/gate4-speed-guide.md`, add the table of contents entry
 `- [Host load gate and worktree tokens](#host-load-gate-and-worktree-tokens)` after the entry
@@ -1673,7 +1673,7 @@ temp directory name. A test that asserts a millisecond budget stays sensitive to
 with the gate; run such tests in a serial step or assert a bound that does not depend on load.
 ```
 
-- [ ] **Step 6: Add the adoption step to the five prompts**
+- [x] **Step 6: Add the adoption step to the five prompts**
 
 In each of the five `docs/tmp/*-gate4-speed-plan-prompt.md` files, append one numbered item at
 the end of the `## Scope` list, using the next number in that file:
@@ -1695,7 +1695,7 @@ N. **Take wall-clock budgets out of the parallel run.** On 2026-12-02 a gate run
 
 Replace `N` with the real numbers.
 
-- [ ] **Step 7: Write the Gate 1 refinements back into the spec**
+- [x] **Step 7: Write the Gate 1 refinements back into the spec**
 
 In `docs/superpowers/specs/2026-12-02-gate4-host-contention-design.md`:
 
@@ -1716,7 +1716,7 @@ In `docs/superpowers/specs/2026-12-02-gate4-host-contention-design.md`:
    replaced`, and replace the memory test line with `memory pressure at or above the configured
    level with low load: waits; with `D3NEXUS_HOST_MEMORY_GATE=0`: runs`.
 
-- [ ] **Step 8: Run the tests and the document checks**
+- [x] **Step 8: Run the tests and the document checks**
 
 Run:
 
@@ -1734,7 +1734,7 @@ Expected: tests pass; both document checks report `0 findings`; the registered `
 `type_check` commands report no new findings compared with `main`; the first `verify.sh` run ends
 with `across 2 workers` and `PASS`; the second ends with `across <cpu count> workers` and `PASS`.
 
-- [ ] **Step 9: Register the suite and commit**
+- [x] **Step 9: Register the suite and commit**
 
 In `scripts/verify.sh`, add under the section 36 rows:
 
@@ -1766,7 +1766,7 @@ git commit -m "[GATE4_HOST_CONTENTION] Document the load gate and add the worker
 - Consumes: everything from Tasks 1 to 4.
 - Produces: the measured Goal 4 result and the final gate verdict.
 
-- [ ] **Step 1: Confirm the host is idle and sample its resting state**
+- [x] **Step 1: Confirm the host is idle and sample its resting state**
 
 Run:
 
@@ -1778,7 +1778,7 @@ Expected: 1-minute load under 4 and pressure level `1`. If Docker and the IDE ar
 level is `2` or higher while the host is otherwise idle, stop and report it: the default
 `D3NEXUS_HOST_MEMORY_GATE=2` would then produce false `host_busy` results and must become `4`.
 
-- [ ] **Step 2: Measure Gate 4 without the gate**
+- [x] **Step 2: Measure Gate 4 without the gate**
 
 Run three times, on the branch head, and note the wall time of each:
 
@@ -1786,7 +1786,7 @@ Run three times, on the branch head, and note the wall time of each:
 time D3NEXUS_HOST_LOAD_MAX=0 D3NEXUS_HOST_MEMORY_GATE=0 python3 skills/quality_check/resources/scripts/verify_polyglot_registry.py .agents/quality/check_quality.json --profile epic --execute --compact
 ```
 
-- [ ] **Step 3: Measure Gate 4 with the default gate**
+- [x] **Step 3: Measure Gate 4 with the default gate**
 
 Run three times and note the wall time of each:
 
@@ -1800,7 +1800,7 @@ they are self-inflicted waits. Raise `DEFAULT_HOST_LOAD_MAX` in `_host_heavy_sem
 `1.25`, update the default in `tests/test_ghc_load_gate.py`, the guide and the spec, re-run
 Steps 2 and 3 once, and report both sets of numbers.
 
-- [ ] **Step 4: Prove the busy path on the real kit**
+- [x] **Step 4: Prove the busy path on the real kit**
 
 Run:
 
@@ -1811,13 +1811,13 @@ D3NEXUS_HOST_LOAD_MAX=0.000000001 D3NEXUS_HOST_LOAD_WAIT=0 python3 skills/qualit
 Expected: a non-zero exit, a `BLOCKED` verdict, a `host_busy` blocker on the first heavy
 capability, and a total run time of seconds.
 
-- [ ] **Step 5: Record the numbers**
+- [x] **Step 5: Record the numbers**
 
 Append a `## Measured Results` section to this plan with a table of the six wall times, the two
 medians, the percentage difference, and the Step 1 and Step 4 output. Add the section to the
 table of contents.
 
-- [ ] **Step 6: Update the observations**
+- [x] **Step 6: Update the observations**
 
 - `2136`: set `status: resolved`, `resolved: <today>`, `resolution:` naming the wait rule section.
 - `2120`: keep `status: open`; add a `reference:` line stating that the load gate and
@@ -1825,7 +1825,7 @@ table of contents.
 - `2111`: keep `status: open`; add a `reference:` line stating that the tokens are delivered and
   that fixture adoption per repository and the rerun rule remain.
 
-- [ ] **Step 7: Run the full verification**
+- [x] **Step 7: Run the full verification**
 
 Run:
 
@@ -1837,7 +1837,7 @@ python3 skills/doc_quality_check/resources/scripts/check_document.py --require-t
 Expected: `PASS — safe to publish`, with four section 36 suites listed as `ok`; `0 findings`.
 Then run `/d3nexus:quality_check` with profile `epic`; expected verdict PASS.
 
-- [ ] **Step 8: Commit**
+- [x] **Step 8: Commit**
 
 ```bash
 git add docs/superpowers/plans/2026-12-02-gate4-host-contention.md skill-observations/observation-log/2136-wait-on-process-exit-not-on-an-output-pattern.md skill-observations/observation-log/2120-full-suite-gate-ignores-host-load-from-other-sessions.md skill-observations/observation-log/2111-pool-slots-run-suites-concurrently-against-shared-test-state.md

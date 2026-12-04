@@ -3,9 +3,9 @@
 - **Date**: 2026-12-04
 - **Repository**: `ai-agent-tools`
 - **PIC**: hoangcongtam690
-- **Status**: Approved (Gate 1, 2026-12-04)
+- **Status**: Done (Gate 1 Approved 2026-12-04; landed `23ef0d16`, released in `v1.41.0`)
 - **Base commit**: `7e2eab3a` (`main`)
-- **Next step**: `writing-plans` (single implementation plan, not an epic)
+- **Next step**: Completed and merged into `main` (`23ef0d16`)
 
 ## Table of Contents
 
