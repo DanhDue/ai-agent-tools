@@ -152,6 +152,7 @@ class ReviewCase(unittest.TestCase):
             "PATH": str(self.bin),
             "HOME": str(self.fake_home),
             "REAL_HOME": str(self.fake_home),
+            "AGY_PROFILE": "",
             "FAKE_STDIN": str(self.stdin),
             "FAKE_ARGS": str(self.args),
         }
@@ -349,8 +350,12 @@ class RunExternalReviewTest(ReviewCase):
     def test_changes_required_without_a_finding_line_is_no_verdict(self) -> None:
         self.install("codex")
         self.assertEqual(self.run_review(mode="bare")[0], 2)
-        self.assertIn("- **Status**: no verdict", self.text())
-        self.assertEqual(self.check(), (0, ""))
+        self.assertFalse(self.results.exists())
+        raw_logs = list((self.root / "build" / "reviews").glob("*_attempt*.raw.log"))
+        self.assertEqual(len(raw_logs), 1)
+        raw_text = raw_logs[0].read_text(encoding="utf-8")
+        self.assertIn("Several things look wrong.", raw_text)
+        self.assertIn("unparseable_verdict", raw_text)
 
     def round_text(self, status: str, findings: str, raw: str) -> str:
         return (
@@ -392,8 +397,8 @@ class RunExternalReviewTest(ReviewCase):
         self,
     ) -> None:
         code, _, err = self.run_review(cli="claude")
-        self.assertEqual(code, 2)
-        self.assertIn("claude not found on PATH", err)
+        self.assertEqual(code, 3)
+        self.assertIn("claude/default: SKIPPED (binary not found on PATH)", err)
         self.assertFalse(self.results.exists())
         self.install("claude")
         self.write("README.md", "dirty\n")
@@ -407,30 +412,32 @@ class RunExternalReviewTest(ReviewCase):
         self.install("codex")
         code, _, _ = self.run_review(mode="modify")
         self.assertEqual(code, 2)
-        self.assertIn(
-            "- **Status**: discarded: tree modified (DEMO-created.txt)", self.text()
-        )
+        self.assertFalse(self.results.exists())
         self.assertTrue((self.root / "DEMO-created.txt").exists())
+        raw_logs = list((self.root / "build" / "reviews").glob("*_attempt*.raw.log"))
+        self.assertEqual(len(raw_logs), 1)
+        raw_text = raw_logs[0].read_text(encoding="utf-8")
+        self.assertIn("tree modified", raw_text)
+        self.assertIn("DEMO-created.txt", raw_text)
 
     def test_vth_fr_08_a_failing_silent_or_slow_cli_records_no_verdict(self) -> None:
         self.install("claude")
-        for mode, option in (
-            ("fail", []),
-            ("silent", []),
-            ("slow", ["--timeout", "1"]),
+        for mode, option, expected_rc in (
+            ("fail", [], 3),
+            ("silent", [], 2),
+            ("slow", ["--timeout", "1"], 2),
         ):
             with self.subTest(mode=mode):
                 self.assertEqual(
-                    self.run_review(*option, cli="claude", mode=mode)[0], 2
+                    self.run_review(*option, cli="claude", mode=mode)[0], expected_rc
                 )
-                self.commit(f"Record {mode} round")  # a review needs a clean tree
-        text = self.text()
-        self.assertEqual(text.count("- **Status**: no verdict"), 3)
-        self.assertEqual(text.count("- **Verdict**: none"), 3)
-        self.assertIn("credit balance is too low", text)
-        self.assertIn("I looked at everything.", text)
-        self.assertIn("timed out after 1 seconds", text)
-        self.assertEqual(self.check(), (0, ""))
+                self.assertFalse(self.results.exists())
+        raw_logs = sorted((self.root / "build" / "reviews").glob("*_attempt*.raw.log"))
+        self.assertEqual(len(raw_logs), 3)
+        combined = "\n".join(p.read_text(encoding="utf-8") for p in raw_logs)
+        self.assertIn("credit balance is too low", combined)
+        self.assertIn("I looked at everything.", combined)
+        self.assertIn("timed out after 1 seconds", combined)
 
     # [RWE-HP-01] Resilient Verdict Parsing
     def test_rwe_hp_01_resilient_verdict_parsing(self) -> None:
@@ -1160,8 +1167,10 @@ class TestCrossModelReviewAdhoc(ReviewCase):
             code = main(
                 ["run", "--epic-dir", "demo", "--base", self.base, "--cli", "claude"]
             )
-        self.assertEqual(code, 2)
-        self.assertIn("claude not found on PATH", err.getvalue())
+        self.assertEqual(code, 3)
+        self.assertIn(
+            "claude/default: SKIPPED (binary not found on PATH)", err.getvalue()
+        )
 
     def test_srs_st_02_fix_loop_enforces_gate_4_reverification(self) -> None:
         """[SRS-ST-02] Cross-model review check reports undecided blocking findings until decisions are recorded."""
@@ -1187,14 +1196,16 @@ class TestCrossModelReviewAdhoc(ReviewCase):
         self.assertEqual(check_out_after.strip(), "")
 
     def test_srs_ar_01_streaming_timeout_clean_termination(self) -> None:
-        """[SRS-AR-01] Slow CLI triggers timeout, terminates process, and records timeout."""
+        """[SRS-AR-01] Slow CLI triggers timeout, terminates process, and logs raw timeout without polluting review_results.md."""
         self.install("claude")
         code, _, _err = self.run_review("--timeout", "1", cli="claude", mode="slow")
         self.assertEqual(code, 2)
-        self.assertTrue(self.results.exists())
-        text = self.results.read_text(encoding="utf-8")
-        self.assertIn("timed out after 1 seconds", text)
-        self.assertIn("- **Status**: no verdict", text)
+        self.assertFalse(self.results.exists())
+        raw_logs = list((self.root / "build" / "reviews").glob("*_attempt*.raw.log"))
+        self.assertEqual(len(raw_logs), 1)
+        self.assertIn(
+            "timed out after 1 seconds", raw_logs[0].read_text(encoding="utf-8")
+        )
 
     def test_srs_ar_02_sequential_round_numbering(self) -> None:
         """[SRS-AR-02] Sequential round numbering increments strictly without collision."""
@@ -1396,14 +1407,26 @@ class TestReviewConfigAndHeader(ReviewCase):
         self.assertIn("--model saved-claude", self.args.read_text())
 
     def test_rts_st_02_incomplete_round_reflects_status(self) -> None:
-        """[RTS-ST-02] Incomplete review round appends - **Status** in triage."""
-        self.install("codex")
-        self.run_review(cli="codex", mode="fail")
+        """[RTS-ST-02] Historical incomplete review round appends - **Status** in triage."""
+        self.results.write_text(
+            "# Cross-Model Review: demo\n\n"
+            "## Round 1\n\n"
+            "- **SHA**: abc1234\n"
+            "- **CLI**: codex\n"
+            "- **Model**: gpt-6.1-sol\n"
+            "- **Thinking**: high\n"
+            "- **Status**: no verdict\n"
+            "- **Verdict**: none\n\n"
+            "| # | Severity | Location | Problem | Decision |\n"
+            "|---|----------|----------|---------|----------|\n\n"
+            f"Raw output:\n\n{TICKS}text\ncredit balance is too low\n{TICKS}\n",
+            encoding="utf-8",
+        )
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             code = main(["triage", "--epic-dir", "demo"])
         self.assertEqual(code, 0)
-        self.assertIn("- **Status**:", out.getvalue())
+        self.assertIn("- **Status**: no verdict", out.getvalue())
 
     def test_rts_ar_01_atomic_config_write(self) -> None:
         """[RTS-AR-01] Atomic write replaces .tmp file cleanly."""
