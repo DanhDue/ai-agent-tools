@@ -25,25 +25,25 @@ Invoked automatically after all tasks of an epic are implemented and the Pre-Rev
   - External CLI (`--auto-quota` or explicit `--cli` following shared priority `Claude -> Codex -> Kiro -> Argon` from `/d3nexus:dev-config review`, with `.devtool/review_config.json` read-only fallback):
     ```bash
     python3 skills/dev-implementation/resources/scripts/run_external_review.py run \
-      --epic-dir <epic_dir> --base <base_branch> [--auto-quota | --cli <claude|codex|kiro|agy>]
+      --epic-dir <epic_dir> --base <base_branch> [--auto-quota | --cli <claude|codex|kiro|agy> [--model <model>]]
     ```
   - Local Ollama:
     ```bash
     python3 skills/dev-implementation/resources/scripts/run_external_review.py run \
       --epic-dir <epic_dir> --base <base_branch> --cli ollama --model <model>
     ```
-- **Persistence**: Results recorded into `.devtool/epic/<epic_dir>/review_results.md`.
+- **Persistence**: Completed verdict rounds only are recorded into `.devtool/epic/<epic_dir>/review_results.md` (with `- **CLI**:` and `- **Profile**:` metadata); non-verdict external CLI attempts log only to git-ignored `build/reviews/`.
 
 ### 2. Ad-Hoc Mode (Arbitrary Git Branch or Commits)
 
 Invoked on-demand to review a feature branch, pull request diff, or specific commit range without requiring an epic directory.
 
-- **Trigger**: Developer invokes `/cross-model-review --base <base> [--commits <range>] [--auto-quota | --cli <claude|codex|ollama|kiro|agy>] [--model <model>]`.
+- **Trigger**: Developer invokes `/cross-model-review --base <base> [--commits <range>] [--auto-quota | --cli <claude|codex|ollama|kiro|agy> [--model <model>]]`.
 - **Scope**: Evaluates the commit range and diff against `--base` (or `--commits <range>`).
 - **Execution**:
   ```bash
   python3 skills/dev-implementation/resources/scripts/run_external_review.py run \
-    --base <base_branch> [--commits <range>] [--auto-quota | --cli <claude|codex|kiro|agy>] [--model <model>]
+    --base <base_branch> [--commits <range>] [--auto-quota | --cli <claude|codex|kiro|agy> [--model <model>]]
   ```
 - **Streaming & Visibility**:
   - The review output and formatted triage table stream directly to stdout.
@@ -59,8 +59,8 @@ Invoked on-demand to review a feature branch, pull request diff, or specific com
      - **Gate 4 Epic Audit (`audit_epic.py`)**: Including the **Anti-Stub Enforcer** (`! git grep -n -E "def .+_stub\(|raise NotImplementedError|# STUB" src/`).
      - **Python Mechanical Gates** (when `.agents/quality/python-quality.json` is present): `anti_stub`, `importlinter_coverage` (`verify_importlinter_coverage.py`), and `self_probe` (`pre_review_self_probe.py`), plus Blast-Radius Scoped `Integration results:` and `check_bdd_traceability.py tests --results`.
 
-2. **Quota-Aware Provider Selection (`check-quota`), 3-Round Convergence Funnel & Shared Context**:
-   - **Provider Priority (`Claude -> Codex -> Kiro -> Argon`)**: Configured via layered `/d3nexus:dev-config review` and `/d3nexus:dev-config limits` (`CLI flags > .agents/config/personas.json > $REAL_HOME/.d3nexus/personas.json > .devtool/review_config.json` read-only fallback `> scripts/personas.default.json`; defaults: `provider_priority: ["claude", "codex", "kiro", "agy"]`, `max_cross_model_review_passes: 3`). Runtime `last_used_provider` is isolated in `.devtool/state/review_runtime.json` without mutating `.devtool/review_config.json`. With `--auto-quota`, `run_external_review.py` selects the highest-priority ACTIVE provider meeting resolved `review.quota_thresholds` (defaults: Claude/Codex `5H >= 15%` AND `7D > 2%`, Kiro `Monthly Credits >= 3%` AND `>= 15.0 credits`, or Argon `Argon Weekly >= 10%` or `5H >= 15%`).
+2. **Nested `(provider, profile)` Candidate Exhaustion, 3-Round Convergence Funnel & Shared Context**:
+   - **Provider & Profile Walk (`Claude -> Codex -> Kiro -> Argon`)**: Configured via layered `/d3nexus:dev-config review` and `/d3nexus:dev-config limits` (`CLI flags > .agents/config/personas.json > $REAL_HOME/.d3nexus/personas.json > .devtool/review_config.json` read-only fallback `> scripts/personas.default.json`; defaults: `provider_priority: ["claude", "codex", "kiro", "agy"]`, `max_cross_model_review_passes: 3`). Runtime `last_used_provider` is isolated in `.devtool/state/review_runtime.json` without mutating `.devtool/review_config.json`. `run_external_review.py` walks candidates as nested `(provider, profile)` loops — resolved `provider_priority` outer (`--auto-quota`) or a single targeted provider (`--cli <provider>` or sticky default; `--model` requires single-provider mode and is rejected with `--auto-quota`), and provider profiles inner (`default` for `claude`/`codex`/`kiro`, or leased `agy` pool profiles from `agy_profile_pool.py` ordered by `max_headroom` in the model's exact quota bucket). Pre-launch checks enforce `review.quota_thresholds` (defaults: Claude/Codex `5H >= 15%` AND `7D > 2%`; Kiro `Monthly Credits >= 3%` AND `>= 15.0 credits`; `agy` model entitlement plus model-bucket matching across `argonWeekly` `>= 10%` [plus `gemini5h >= 15%` when `sharedPool`], `gemini5h` `>= 15%` AND `geminiWeekly > 2%`, or third-party `claude5h` `>= 15%` AND `claudeWeekly > 2%`). Runtime quota, auth, disabled-account, or unentitled-model failures advance to the next `(provider, profile)` pair without writing to `review_results.md`. Rounds are recorded **only** when a valid verdict is produced (capturing `- **CLI**: <provider>` and `- **Profile**: <profile>`). If every `(provider, profile)` candidate is exhausted, `run_external_review.py` exits `3` (`EXIT_CANDIDATES_EXHAUSTED`) with a per-pair ledger; checkpoint `quota_low` or `model_unavailable`, record `--pending-decision` (`decision-kind quota` or `blocker`), and stop without running `triage`.
    - **3-Round Scope-Narrowing Convergence Funnel (Max 3 Rounds)**:
      - **Round 1 (`Scope: full`)**: Full audit of `base...HEAD` across touched modules (enforcing the **Exhaustive Per-File Pass** anti-drip-feed rule).
      - **Round 2 (`Scope: delta`)**: Verifies `fixed in <sha>` items and scopes diff to `Round1_SHA..Round2_SHA`; prohibits new `Minor` findings on untouched code.
@@ -73,7 +73,7 @@ Invoked on-demand to review a feature branch, pull request diff, or specific com
 Follow [review-triage.md](references/review-triage.md) and the role matrix in [orchestration-roles.md](../dev-lifecycle/references/orchestration-roles.md). In AUTO MODE (both `lifecycle_runner.py` AND interactive sessions where Gate 2 chose **Triển khai (tự động)**), run the risk-routed loop with **zero confirmation pauses between rounds** (`_can_fast_track_code_findings` -> `_apply_code_fixes`, else `_draft_fix_plan` dispatching the Role 2.1 `fix-planner`; halt ONLY on `ESCALATE`, `CIRCUIT_BREAKER_HALT`, or model/quota stops). Before each fix round run `python3 scripts/dev_config.py quota-check`; exit `2` means write `--checkpoint quota_low`, record a `quota` pending decision, and stop.
 
 1. **Run & Triage (Role 2.2 Orchestrator)**:
-   - Run `run_external_review.py run` and `triage`, commit `review_results.md`, and inspect `## Auto-Triage Gate`:
+   - Run `run_external_review.py run` (stopping immediately with `--pending-decision` if exit `3` reports all `(provider, profile)` candidates exhausted or exit `2` reports a pre-verdict failure); once a completed verdict round is written (`exit 0` or `exit 1`), commit `review_results.md`, run `triage`, and inspect `## Auto-Triage Gate`:
      ```bash
      python3 skills/dev-implementation/resources/scripts/run_external_review.py check --epic-dir <epic_dir>
      python3 skills/dev-implementation/resources/scripts/run_external_review.py triage --epic-dir <epic_dir>
@@ -93,6 +93,7 @@ Follow [review-triage.md](references/review-triage.md) and the role matrix in [o
 
      • Candidate SHA: <commit_sha>
      • Reviewer: <CLI> ( <model> )
+     • Profile: <profile>
      • Thinking Level: <Light | Low | Medium | High | Extra High | None>
      • Verdict: <VERDICT> (<count> <Severity> findings)
      ```

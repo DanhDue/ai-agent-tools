@@ -6,11 +6,12 @@
 
 ## 1. External Review Quota Priority, Triage Gate & Remediation Protocol
 
-### 1.1 Quota-Aware Provider Priority & 3-Round Convergence Funnel
-- **Provider Priority (`Claude -> Codex -> Kiro -> Argon`)**: Evaluations follow `["claude", "codex", "kiro", "agy"]` using `check-quota` thresholds:
-  - Claude & Codex: `5H >= 15%` AND `7D > 2%`
+### 1.1 Nested `(provider, profile)` Candidate Exhaustion & 3-Round Convergence Funnel
+- **Provider & Profile Walk (`Claude -> Codex -> Kiro -> Argon`)**: `run_external_review.py` walks resolved `provider_priority` (`["claude", "codex", "kiro", "agy"]` by default, or single targeted `--cli`) as the outer loop and provider profiles as the inner loop (`default` for `claude`/`codex`/`kiro`; `agy` pool profiles leased via `agy_profile_pool.py` with `selection_strategy="max_headroom"` and `wait_seconds=0`), evaluating `review.quota_thresholds`:
+  - Claude & Codex: `5H >= 15%` AND `7D > 2%` (`status` in `ACTIVE`, `IDLE`)
   - Kiro: `Monthly Credits >= 3%` (`>= 15 credits`)
-  - Argon (`agy`): `Weekly >= 10%` or `5H >= 15%`
+  - Antigravity (`agy`): per-profile model entitlement (`availableModels`, `hasArgon`, `unavailable`) plus exact model-to-bucket matching — `argonWeekly >= 10%` (plus `gemini5h >= 15%` when `sharedPool`) for Argon/`orchestrator-g1-pro` models, `gemini5h >= 15%` AND `geminiWeekly > 2%` for Gemini models, and `claude5h >= 15%` AND `claudeWeekly > 2%` (with bucket-isolated `bucket_exhausted["claude5h"]` cooldown) for third-party `claude-*`/`gpt-*` models on `agy`.
+- **Verdict-Only Persistence & Exhaustion Halt (`REVIEW_PROVIDERS_EXHAUSTED`)**: Pre-launch skips and runtime `profile_unusable` errors (quota, auth, disabled account, model not offered) rotate to the next `(provider, profile)` pair and log only to `build/reviews/`; tracked review files (`principal_review.md`, `review_results.md`) record a round (with `- **CLI**:` and `- **Profile**:`) only when a valid verdict is produced. When every candidate pair is spent, `run_external_review.py` exits `3` (`EXIT_CANDIDATES_EXHAUSTED`), and callers (`lifecycle_runner.py` `REVIEW_PROVIDERS_EXHAUSTED` or interactive sessions) checkpoint `quota_low`/`model_unavailable`, record `--pending-decision`, and stop without running `triage`.
 - **3-Round Scope-Narrowing Funnel (`max_rounds = 3`)**:
   - `Round 1`: Full Scope Audit
   - `Round 2`: Delta Verification of `prev_sha..curr_sha` (no new `Minor` findings on untouched files)
@@ -66,7 +67,7 @@
 - Mandatory checkpoint events (`resume_context.py --checkpoint <event> --epic <slug> [--next "<step>"]`): `gate2_tasks_locked` (Role 2.1, right after Gate 2), `subagent_returned` and `wave_merged` (Role 2.2), `model_unavailable`, `turn_budget`, `low_quota_stop`, `quota_low`.
 - Turn budget: `checkpoint_policy.max_orchestrator_turns_before_checkpoint` (default 8; halved by low-quota mode). Low-quota mode (`/d3nexus:dev-config low-quota on|off [--for <hours>]`, default 5 hours, stored per profile) keeps only structured outputs, skips optional work (`task-observer` logging, narrative Doc Sync prose), finishes the task or wave in flight, writes `low_quota_stop`, prints `--emit-prompt implement`, records `--pending-decision`, and stops. It never skips gates, `gate4-verifier`, required reviews, `/cross-model-review` rounds or halt criteria.
 - Quota gate (`dev_config.py quota-check`, before Stage 3, each wave and each fix round): exit `2` writes `quota_low`, records a `quota` pending decision listing each persona's CLI, quota line and recovery commands, and stops; unreadable quota records `quota_unknown` and continues. Thresholds come from `quota_thresholds` only.
-- Unavailable model: no automatic fallback, no retry; checkpoint `model_unavailable`, record `--pending-decision "<persona> model <alias> unavailable" --decision-kind blocker --epic <slug>` with the advisory fallback command, and stop.
+- Unavailable persona model (Role 2.1 / 2.2 / 2.3 persona bindings via `dev_config.py resolve` / `dispatch`): no automatic fallback, no retry; checkpoint `model_unavailable`, record `--pending-decision "<persona> model <alias> unavailable" --decision-kind blocker --epic <slug>` with the advisory fallback command, and stop. External reviews via `run_external_review.py` instead exhaust configured `(provider, profile)` candidates before stopping on exit `3` (`REVIEW_PROVIDERS_EXHAUSTED`).
 
 ### 2.3 Window Title & Persistent Bar Colors (`.vscode/settings.json`)
 - **Title Format**: `"<ICON> [<REPO_NAME>] [@<account_id>] <Vietnamese Epic Name> - <Stage / Task>"` (`account_id` from `os.path.basename(os.environ["HOME"])` under `antigravity_homes/`; Vietnamese Epic Name as Role 1.0 gave it in chat or as already shown in the current `window.title`; never read it from a `.vi.md` mirror, and fall back to the epic slug when unknown).

@@ -2554,9 +2554,12 @@ class LifecycleRunner:
             ]
             if priority:
                 cmd.extend(["--provider-priority", ",".join(priority)])
-            subprocess.run(
+            rounds_before = self._recorded_review_rounds("principal")
+            review_res = subprocess.run(
                 cmd, cwd=self.root, capture_output=True, text=True, check=False
             )
+            if self._handle_review_run_failure("principal", review_res, rounds_before):
+                return False
 
             triage_cmd = [
                 sys.executable,
@@ -4114,9 +4117,15 @@ class LifecycleRunner:
             return True
         return False
 
-    def _recorded_code_rounds(self) -> int:
-        """Count the rounds recorded in the epic's review_results.md."""
-        review = self.root / ".devtool" / "epic" / self.epic_slug / "review_results.md"
+    def _recorded_review_rounds(self, kind: str) -> int:
+        """Count the rounds recorded in principal_review.md or review_results.md."""
+        review = (
+            self.root
+            / ".devtool"
+            / "epic"
+            / self.epic_slug
+            / ("principal_review.md" if kind == "principal" else "review_results.md")
+        )
         if not review.is_file():
             return 0
         return len(
@@ -4124,6 +4133,84 @@ class LifecycleRunner:
                 r"^## Round \d+", review.read_text(encoding="utf-8"), re.MULTILINE
             )
         )
+
+    def _recorded_code_rounds(self) -> int:
+        """Count the rounds recorded in the epic's review_results.md."""
+        return self._recorded_review_rounds("code")
+
+    def _handle_review_run_failure(
+        self,
+        kind: str,
+        review_res: subprocess.CompletedProcess[str],
+        rounds_before: int,
+    ) -> bool:
+        """Return True and halt cleanly when `run_external_review.py run` did not complete a round."""
+        rc = review_res.returncode
+        review_file = (
+            self.root
+            / ".devtool"
+            / "epic"
+            / self.epic_slug
+            / ("principal_review.md" if kind == "principal" else "review_results.md")
+        )
+        no_new_round = (
+            review_file.is_file()
+            and self._recorded_review_rounds(kind) <= rounds_before
+        )
+        if rc == 0 or (rc == 1 and not no_new_round):
+            return False
+
+        if kind == "principal":
+            self.state.principal_round = max(0, self.state.principal_round - 1)
+        else:
+            self.state.cross_model_round = max(0, self.state.cross_model_round - 1)
+
+        stderr_lines = [
+            line.strip()
+            for line in (review_res.stderr or "").splitlines()
+            if line.strip()
+        ]
+        exhausted_idx = next(
+            (
+                idx
+                for idx, line in enumerate(stderr_lines)
+                if "all review provider/profile candidates exhausted" in line.lower()
+            ),
+            None,
+        )
+        kept_lines = (
+            stderr_lines[exhausted_idx:]
+            if exhausted_idx is not None
+            else stderr_lines[-12:]
+        )
+        detail = "\n".join(kept_lines) if kept_lines else f"review run exited {rc}"
+        if rc == 3:
+            has_quota = bool(
+                re.search(
+                    r"\bquota\b(?!\s+check\s+error)"
+                    r"|5h_min_fraction|7d_min_fraction|agy_argon_min_fraction|kiro_min"
+                    r"|SKIPPED\s*\(\s*exhausted\s*\)"
+                    r"|status[=:]EXHAUSTED"
+                    r"|SKIPPED\s*\([^\n]*(?:monthly=|claude5h=|Argon=)[^\n]*status=ACTIVE",
+                    review_res.stderr or "",
+                    re.IGNORECASE,
+                )
+            )
+            self._halt_with_decision(
+                halt_reason="REVIEW_PROVIDERS_EXHAUSTED",
+                checkpoint_event="quota_low" if has_quota else "model_unavailable",
+                decision_kind="quota" if has_quota else "blocker",
+                decision_reason=f"All external review provider/profile pairs exhausted:\n{detail}",
+            )
+            return True
+
+        self._halt_with_decision(
+            halt_reason="REVIEW_EXECUTION_FAILED",
+            checkpoint_event="model_unavailable",
+            decision_kind="blocker",
+            decision_reason=f"External review failed before verdict (exit {rc}): {detail}",
+        )
+        return True
 
     def step_cross_model_review(self) -> bool:
         """Execute Stage 3 Cross-Model Review loop with risk-routed fix planning."""
@@ -4154,23 +4241,11 @@ class LifecycleRunner:
             ]
             if priority:
                 cmd.extend(["--provider-priority", ",".join(priority)])
-            rounds_before = self._recorded_code_rounds()
+            rounds_before = self._recorded_review_rounds("code")
             review_res = subprocess.run(
                 cmd, cwd=self.root, capture_output=True, text=True, check=False
             )
-            if review_res.returncode != 0 and (
-                self._recorded_code_rounds() <= rounds_before
-            ):
-                stderr_lines = [
-                    line for line in review_res.stderr.splitlines() if line.strip()
-                ]
-                self.state.last_error = (
-                    stderr_lines[-1]
-                    if stderr_lines
-                    else f"review run exited {review_res.returncode}"
-                )
-                self.state.cross_model_round -= 1
-                self.save_state()
+            if self._handle_review_run_failure("code", review_res, rounds_before):
                 return False
 
             triage_cmd = [

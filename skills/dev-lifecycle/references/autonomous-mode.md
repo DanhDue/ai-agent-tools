@@ -6,7 +6,7 @@ Autonomous Mode executes software development epics from inception to completion
 
 1. **Human Architect (Role 1.0)**: Owns system strategy, gate milestone sign-offs, and critical conflict resolutions. Halted only when high-risk or domain requirement conflicts occur, when a `fix-planner` returns `ESCALATE`, when a model or quota stop occurs, or when final merge approval is needed.
 2. **AI Architect & Reviewer (Role 2.1, `ai_architect_reviewer`)**: Drafts fix plans for high-risk findings through a read-only `fix-planner` dispatch (returns `plan_markdown`; the runner writes `fix_plan_round<N>.md`) and classifies each plan against the five halt criteria (`PLANNED` or `ESCALATE`). It is also the design authority for Stage 2 revisions. The runner no longer rules `APPROVED`/`ADJUSTED` on plans.
-3. **Orchestrator (Role 2.2, `orchestrator`)**: The runner itself. Routes findings by risk, dispatches Role 2.1 and Role 2.3 subagents, enforces the turn budget exactly, writes checkpoints, and halts with `MODEL_UNAVAILABLE` on the first quota, authentication or missing-CLI failure (no fallback, no retry).
+3. **Orchestrator (Role 2.2, `orchestrator`)**: The runner itself. Routes findings by risk, dispatches Role 2.1 and Role 2.3 subagents, enforces the turn budget exactly, writes checkpoints, and halts with `MODEL_UNAVAILABLE` on the first persona subagent quota, authentication, or missing-CLI failure (no fallback, no retry on persona bindings). By contrast, external reviews in `PRINCIPAL_REVIEW` and `CROSS_MODEL_REVIEW` delegate candidate walking to `run_external_review.py` (nested `(provider, profile)` exhaustion with `max_headroom` `agy` pool leases and `argonWeekly` / `gemini5h` / `claude5h` bucket checks) and halt with `REVIEW_PROVIDERS_EXHAUSTED` (exit `3`) only after every eligible candidate pair is spent, or `REVIEW_EXECUTION_FAILED` (exit `2`) on non-eligibility review failures.
 4. **Programmer (Role 2.3, `programmer`)**: Executes implementation tasks and applies code fixes (`review-fixer` in `fast-track` or `apply-plan` mode) inside isolated git worktrees. Resolved through `dev_config.py resolve programmer` (default `gemini-4-hydrogen-xhigh`, effort `xhigh`) and dispatched through `dev_config.py dispatch` and the agy profile pool. Never alters architectural boundaries without a `PLANNED` fix plan.
 
 ## 2. CLI Flags & Invocation
@@ -41,22 +41,22 @@ stateDiagram-v2
     AWAITING_PRINCIPAL_CONFIRMATION --> PRINCIPAL_REVIEW: confirm-fixes
     AWAITING_PRINCIPAL_CONFIRMATION --> HALTED: reject-fixes
     PRINCIPAL_REVIEW --> IMPLEMENTATION: AUTO_PASS_CLEAN / AUTO_PASS_FINAL_MINOR_SWEEP
-    PRINCIPAL_REVIEW --> HALTED: CIRCUIT_BREAKER_HALT
+    PRINCIPAL_REVIEW --> HALTED: CIRCUIT_BREAKER_HALT / REVIEW_PROVIDERS_EXHAUSTED
     IMPLEMENTATION --> CROSS_MODEL_REVIEW: tasks committed + Pre-Review Gate PASS
     CROSS_MODEL_REVIEW --> AWAITING_FINISH: converged + Gate 4 PASS
-    CROSS_MODEL_REVIEW --> HALTED: CRITICAL_CONFLICT / CIRCUIT_BREAKER_HALT
+    CROSS_MODEL_REVIEW --> HALTED: CRITICAL_CONFLICT / CIRCUIT_BREAKER_HALT / REVIEW_PROVIDERS_EXHAUSTED
     AWAITING_FINISH --> [*]: /finishing-a-development-branch
 ```
 
 The Pre-Review Gate runs `@quality_check` profile `pr` before `CROSS_MODEL_REVIEW`; Gate 4 (profile `epic`) runs once after convergence.
 
 1. **`INITIALIZED`**: Model capabilities probed via headless CLI before state initialization.
-2. **`PRINCIPAL_REVIEW`**: Stage 2 Principal Review automation with multi-round scope narrowing (max 3 rounds).
+2. **`PRINCIPAL_REVIEW`**: Stage 2 Principal Review automation with multi-round scope narrowing (max 3 rounds) and nested `(provider, profile)` candidate exhaustion before running `triage`.
 3. **`AWAITING_PRINCIPAL_CONFIRMATION`**: Human checkpoint halted strictly when critical risks, business requirement conflicts, or shared contract conflicts occur.
 4. **`IMPLEMENTATION`**: Stage 3 topological task execution with process group isolation and per-task commits.
-5. **`CROSS_MODEL_REVIEW`**: Stage 3 external multi-model review convergence loop; high-risk findings go to a Role 2.1 `fix-planner`.
+5. **`CROSS_MODEL_REVIEW`**: Stage 3 external multi-model review convergence loop with nested `(provider, profile)` candidate exhaustion; high-risk findings go to a Role 2.1 `fix-planner`.
 6. **`AWAITING_FINISH`**: Candidate certified; final executive report displayed; developer prompted for `/finishing-a-development-branch`.
-7. **`HALTED`**: Execution stopped due to circuit breaker trip, `FIX_PLAN_ESCALATE`, `MODEL_UNAVAILABLE` (a `model_unavailable` checkpoint precedes the halt), a quota stop, process error, or rejected fix proposal.
+7. **`HALTED`**: Execution stopped due to circuit breaker trip, `FIX_PLAN_ESCALATE`, persona `MODEL_UNAVAILABLE` (a `model_unavailable` checkpoint precedes the halt), `REVIEW_PROVIDERS_EXHAUSTED` (exit `3` after all external review `(provider, profile)` candidates are spent, writing `quota_low` or `model_unavailable`), `REVIEW_EXECUTION_FAILED` (exit `2` before a completed round is recorded), a quota stop, process error, or rejected fix proposal.
 
 ## 4. Auto-Triage Gate & Circuit Breakers
 

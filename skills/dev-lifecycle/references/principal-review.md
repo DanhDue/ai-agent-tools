@@ -6,11 +6,11 @@ Principal Review is a cross-model review of an epic's architecture and task desi
 
 1. **End of Stage 2 — Gate 2 Unified Confirmation (Provider/Model Priority & Execution Mode, No Packaging Yet)**:
    Once Gate 2 passes (write `python3 scripts/resume_context.py --checkpoint gate2_tasks_locked --epic <epic_slug>` right after recording it) and readiness checks (`check_epic_readiness.py <epic_dir>`) succeed (design docs & tasks committed when `auto_commit: true`, Gate 2 recorded, and `resume_context.py --state --epic <epic_slug> --status "Stage 2: Ready for Principal Review"` saved), do **NOT** run `package_epic.py` or create `handoff.md` yet.
-   Read `.devtool/review_config.json` (auto-seeded from `DEFAULT_REVIEW_CONFIG` with `provider_priority: ["claude", "codex", "kiro", "agy"]` and `max_rounds: 3`), display each provider's configured `model` and `thinking_level` (`Claude CLI`, `Codex CLI`, `Kiro CLI`, `Antigravity CLI`), stop calling tools, and ask the developer ONCE for both the **provider/model priority order** and the **execution mode**:
+   Read resolved review settings via `/d3nexus:dev-config review` and `/d3nexus:dev-config limits` (`CLI flags > .agents/config/personas.json > $REAL_HOME/.d3nexus/personas.json > .devtool/review_config.json` read-only legacy fallback `> scripts/personas.default.json`; defaults: `provider_priority: ["claude", "codex", "kiro", "agy"]` and `max_principal_review_passes: 3`; `.devtool/review_config.json` is never auto-seeded), display each provider's configured `model` and `effort` / `thinking_level` (`Claude CLI`, `Codex CLI`, `Kiro CLI`, `Antigravity CLI`), stop calling tools, and ask the developer ONCE for both the **provider/model priority order** and the **execution mode**:
 
    > Gate 2 passed and Stage 2 design is saved (`/save-context`). Confirm the provider/model priority order for reviews (`/principal-review` and `/cross-model-review`) and execution mode:
-   > - **Default priority**: `Claude -> Codex -> Kiro -> Argon` (showing configured models/thinking levels from `.devtool/review_config.json`).
-   > - **Custom priority / model override**: e.g., `Codex -> Claude -> Kiro -> Argon` or a specific `--cli <provider> --model <model>`.
+   > - **Default priority**: `Claude -> Codex -> Kiro -> Argon` (showing configured models/efforts from `/d3nexus:dev-config review`, with `.devtool/review_config.json` fallback).
+   > - **Custom priority / model override**: e.g., `Codex -> Claude -> Kiro -> Argon` or a single-provider `--cli <provider> --model <model>`.
    > - 1. **Triển khai (tự động)** (Recommended) — run `/principal-review` (zero-pause across rounds unless halted) -> package `handoff.md` -> automatically enter Stage 3 (`d3nexus:dev-implementation`, automated Gate 3 & TDD) -> `/cross-model-review` without pausing again.
    > - 2. **Dừng lại** — run `/principal-review` -> package `handoff.md` -> Dừng lại ở đây để tôi lấy prompt cho một AI Agents khác triển khai.
 
@@ -21,15 +21,17 @@ Principal Review is a cross-model review of an epic's architecture and task desi
    - Never choose for the developer. Always wait for explicit priority/model and execution mode confirmation at Gate 2.
 
 2. **Automatic `/principal-review` Invocation (Immediate Confirmation Clear)**:
-   As soon as the developer confirms or provides the provider/model priority order, **immediately** clear the Gate 2 confirmation alert on the Tasks UI (`python3 scripts/resume_context.py --state --epic <epic_slug> --status "In progress: Principal Review"`), persist any custom priority/model override in `.devtool/review_config.json` (or pass `--provider-priority <list>` / `--cli <provider> --model <model>`), and **automatically invoke `d3nexus:principal-review`**.
+   As soon as the developer confirms or provides the provider/model priority order, **immediately** clear the Gate 2 confirmation alert on the Tasks UI (`python3 scripts/resume_context.py --state --epic <epic_slug> --status "In progress: Principal Review"`), persist any custom priority/model override via `/d3nexus:dev-config review` (or pass `--provider-priority <list>` with `--auto-quota`, or single-provider `--cli <provider> --model <model>` — `--model` cannot be combined with `--auto-quota`), and **automatically invoke `d3nexus:principal-review`**.
 
 3. **Run Principal Review & Auto-Convergence Loop (Max 3 Rounds, No Mid-Loop Packaging)**:
    Round 1 runs Full Scope; Round 2 runs Delta Verification; Round 3 runs Blocker-Only Convergence Mode:
    ```bash
-   python3 "$SKILL_DIR"/resources/scripts/run_external_review.py run --kind principal --epic-dir <epic_dir> --base <base_branch> [--auto-quota [--provider-priority <order>] | --cli <claude|codex|kiro|agy>]
+   python3 "$SKILL_DIR"/resources/scripts/run_external_review.py run --kind principal --epic-dir <epic_dir> --base <base_branch> [--auto-quota [--provider-priority <order>] | --cli <claude|codex|kiro|agy> [--model <model>]]
    ```
+   - `run_external_review.py` walks nested `(provider, profile)` candidates (including `max_headroom` `agy` pool leases with model-entitlement and `argonWeekly` / `gemini5h` / `claude5h` bucket checks); failed attempts write only to `build/reviews/` without modifying `principal_review.md`.
    - A readiness FAIL prints the precondition banner (`handoff.md` is NOT required before packaging): the CLI is never invoked. Fix the named failures as an epic revision and re-run.
-   - On completion of each round, commit the recorded round in `.devtool/epic/<epic_dir>/principal_review.md`:
+   - If every `(provider, profile)` candidate is exhausted, `run_external_review.py` exits `3` (`EXIT_CANDIDATES_EXHAUSTED`; `lifecycle_runner.py` halts with `REVIEW_PROVIDERS_EXHAUSTED`) without writing a round: checkpoint `quota_low` or `model_unavailable`, record `--pending-decision` (`quota` or `blocker`) with the per-pair summary, and stop without invoking `triage`.
+   - On completion of each verdict round (`exit 0` or `exit 1`; only completed verdict rounds are written to `.devtool/epic/<epic_dir>/principal_review.md`, recording `- **CLI**:` and `- **Profile**:`), commit the recorded round:
      ```bash
      git commit -m "[<EPIC_NAME>] Record Principal Review round <n>"
      ```

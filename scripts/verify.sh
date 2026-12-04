@@ -602,6 +602,11 @@ SUITES = [
     ("40", "pytest", "tests/test_teet_harvester_timing.py", 10, False),
     ("40", "pytest", "tests/test_teet_dashboard_timing_ui.py", 15, False),
     ("40", "pytest", "tests/test_teet_e2e_acceptance.py", 25, False),
+
+    # 41. Review Provider and Profile Exhaustion suites
+    ("41", "pytest", "tests/test_rpe_pool_headroom_and_buckets.py", 10, False),
+    ("41", "pytest", "tests/test_rpe_review_exhaustion.py", 20, False),
+    ("41", "pytest", "tests/test_rpe_lifecycle_and_docs.py", 15, True),
 ]
 
 active_suites = [

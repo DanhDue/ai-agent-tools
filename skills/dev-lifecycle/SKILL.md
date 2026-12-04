@@ -26,8 +26,8 @@ Lifecycle diagrams: [lifecycles.en.md](../../docs/lifecycles.en.md). Runtime seq
 4. **Stage 4 (Finish Decision, Integration & Archival)**: Prompt Human Architect for Gate 5 Sign-off & Finish -> `finishing-a-development-branch` -> Archive tasks into `.devtool/epic/<slug>/`, rebase, verify by tier (`noop` reuses receipt in `0s`; `clean`/`conflicts` verify), `--no-ff`/squash merge, explicit push confirmation.
 
 <HARD-GATE>
-- **Orchestrator boundary (Role 2.2, Stage 3)**: never read/edit `src/` or `tests/`, never edit task Verification tables / DoD / `Allowed files`, never run tests, linters, type checkers, `run_task_checks.py` or `verify-tier` in the main session. Delegate TDD tasks, fixes and Gate 4 to Role 2.3 subagents and reviews/fix plans to Role 2.1 subagents on their `dev_config.py resolve` bindings (never `Model="flash"`), verifying claims independently. Matrix: [orchestration-roles.md](references/orchestration-roles.md).
-- No automatic model fallback or retry (checkpoint `model_unavailable`, stop). Run `dev_config.py quota-check` before Stage 3, each wave and fix round; exit `2` stops.
+- **Orchestrator boundary (Role 2.2, Stage 3)**: never read/edit `src/` or `tests/`, never edit task Verification tables / DoD / `Allowed files`, never run tests, linters, `run_task_checks.py` or `verify-tier` in the main session. Delegate TDD/fixes/Gate 4 to Role 2.3 and reviews/fix plans to Role 2.1 via `dev_config.py resolve` (never `Model="flash"`), verifying claims independently. Matrix: [orchestration-roles.md](references/orchestration-roles.md).
+- Persona dispatch forbids model fallback or retry (checkpoint `model_unavailable`, stop); external reviews exhaust `(provider, profile)` pairs and stop on exit `3` (`--pending-decision`). Run `dev_config.py quota-check` before Stage 3, each wave and fix round; exit `2` stops.
 - Never create `implementation_plan.md`; specs live in `docs/superpowers/specs/` or `.devtool/epic/<epic_dir>/`.
 - Package (`package_epic.py`) only after `/principal-review` converges. Under Gate 2 **Triển khai (tự động)**, never re-prompt during `/principal-review` (`Valid` findings) or after packaging — run `d3nexus:dev-implementation`, Gate 3, worktree bootstrap, and Pre-Review Gate -> Cross-model review -> Gate 4 automatically; Finish stays at Stage 4 (Gate 5).
 </HARD-GATE>
@@ -58,9 +58,9 @@ An epic whose `.devtool/epic/<epic_dir>/` holds `task_*.md` files is past Gate 2
 
 ### Autonomous Mode (`/dev-lifecycle --autonomous`)
 
-For hands-off execution, `lifecycle_runner.py` drives Stage 2 and Stage 3:
+`lifecycle_runner.py` drives Stages 2–3:
 - **Four personas**: 1.0 Human Architect, 2.1 AI Architect & Reviewer (`fix-planner`), 2.2 Orchestrator (the runner), 2.3 Programmer (default `gemini-4-hydrogen-xhigh`); bindings from `/d3nexus:dev-config`.
-- **Execution Hygiene & Checklists**: Enforce Rule 3 bounded reads (`StartLine`/`EndLine` on files > 200 lines) and Rule 5 Zero-Fluff Output Cap (preserve Verdicts, Findings, and gate results). Extended checklists: [governance-checklists.md](references/governance-checklists.md).
+- **Hygiene & Checklists**: Rule 3 bounded reads (`StartLine`/`EndLine` > 200 lines) and Rule 5 Zero-Fluff Cap (keep Verdicts, Findings, gate results); see [governance-checklists.md](references/governance-checklists.md).
 - **Automation**: Auto Gate 3 order, process timeouts, auto-triage, risk routing to `fix-planner` (`PLANNED`/`ESCALATE`), turn-budget checkpoints, quota gate.
 - **Safety**: Circuit breakers on contract conflicts, fix loops, and max rounds; final Top 3 report halts at `AWAITING_FINISH`.
 - See [references/autonomous-mode.md](references/autonomous-mode.md).
@@ -135,7 +135,7 @@ Gate 4 conditions:
 On failure, route back to `dev-implementation` with defect report; land fixes as `[EPIC_NAME] Fix <what>` commits and re-run Gate 4 in full.
 
 **Gate 5 Developer Kanban Review & Sign-Off:**
-Completed tasks remain in `.devtool/features/done/`. Stop calling tools and present final report for visual inspection. On user approval, advance to Stage 4. Requested adjustments land as Fix commits and return to full Gate 4.
+Completed tasks stay in `.devtool/features/done/`. Stop calling tools and present the report; on approval advance to Stage 4 (adjustments land as Fix commits and re-run full Gate 4).
 
 ### Stage 4 — Finish Branch → `finishing-a-development-branch`
 
