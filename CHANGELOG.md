@@ -8,6 +8,28 @@ every installed machine on the old cached copy.
 
 ---
 
+## 1.40.0 — 2026-12-04
+
+Adds **Tasks UI Epic Execution Timing (`tasks_epic_execution_timing`)** to `check-tasks`. Every epic card in Section II (**Worktree & Profile (PIC) Execution**) of the Task Dashboard now displays full-lifecycle `Start`, `End` (`Running` while executing in Doing, or frozen local timestamp when paused, cancelled, or completed), and `Duration` directly to the right of the `PIC` badge, backed by timezone-aware UTC resolution in `check_tasks.py` and a 1-minute client-side live duration ticker that preserves Tier 2 DOM and scroll stability.
+
+### Added
+
+- **Full-lifecycle epic timing harvester (`skills/check-tasks/resources/scripts/check_tasks.py`)**:
+  - `compute_epic_timing()` resolves deterministic UTC `started_at`, `ended_at`, and `duration_seconds` across JSONL event streams (`step_events[].ts`), heartbeats (`updated_at`), Gate 1+ ledger entries, and Spec/Epic document creation timestamps (`_file_creation_utc()`), attaching those fields onto every entry in `epics_summary.epics` as well as `RepoMetadata.active_epic_timing` (covering Stage 1 epics prior to `.devtool/epic/<slug>/` creation).
+  - `_parse_strict_tz_datetime()` requires explicit timezone offsets (`Z` or `±HH:MM`) on raw ledger, heartbeat, and execution-state timestamps while excluding naive local `activity_*.log` entries, clamps negative clock skew (`ended_at < started_at`) to `0` seconds, and skips archived `.jsonl` stream reads for historical `done` epics during 5-second `/api/tasks` polls.
+  - `scan_repo(repo_path, *, now_utc=None)` forwards an optional reference UTC clock into `_scan_repo_impl` for deterministic testing.
+- **Inline timing strip and 1-minute live ticker (`skills/check-tasks/resources/dashboard/tasks_dashboard.html`)**:
+  - Renders `[data-epic-timing="<slug>"]` immediately to the right of the `👤 PIC` badge on Row 1 of every `.epic-execution-item` card (`Start: HH:mm DD/MM · End: Running · ⏱ <duration>` in Doing; frozen local `End: HH:mm DD/MM` in Pending/Cancelled/Done; safe `—` placeholders on missing/unparseable timestamps), with full local `YYYY-MM-DD HH:mm:ss` hover tooltips.
+  - Registers `setInterval(updateLiveEpicDurations, 60000)` in `initDashboard()` (and syncs on `/api/tasks` polls) to update `[data-epic-live-duration]` `.textContent` every 1 minute in place while `buildTier2Sig(repo)` tracks `started_at` and `ended_at` boundaries without rebuilding Tier 2 `innerHTML` on volatile `duration_seconds` ticks.
+  - `updateEpicExecutionState()` optimistically freezes or clears `ended_at` and `execution_state_updated_at` across Pending, Cancel, and Resume clicks and restores both on server error rollback.
+- **Verify suites (`scripts/verify.sh`)**: section 40 (`tests/test_teet_harvester_timing.py`, `tests/test_teet_dashboard_timing_ui.py`, `tests/test_teet_e2e_acceptance.py`), 48 tests covering 13 `TEET-*` BDD scenarios across Harvester, Node VM DOM, and Headless Chrome CDP.
+
+### Fixed
+
+- **Spec filename collision guard (`skills/check-tasks/resources/scripts/check_tasks.py`)**: `compute_epic_timing()` matches `docs/superpowers/specs/` files with an anchored `re.fullmatch(rf"(?:\d{4}-\d{2}-\d{2}-)?{re.escape(v)}-design(?:\.[a-z]{2})?\.md", ...)` pattern so shorter epic slugs (such as `auth`) never inherit older timestamps from unrelated specs (`oauth-refresh-design.md`).
+
+---
+
 ## 1.39.0 — 2026-12-04
 
 Adds **Parallel Wave Dispatch (`parallel_dispatch`)** and **Host Tuning (`host_tuning`)**. The workers of a wave now start together through `dev_config.py dispatch-wave`, sibling pool slots take turns on shared test state, and the kit records how long heavy work waited. A review of the recorded waits on a 14-core, 64 GB workstation found the time lost to local limits small next to the time workers spend waiting for the model, so the release changes concurrency and telemetry and leaves the limits alone: two host heavy slots, `D3NEXUS_HOST_LOAD_MAX` 1.0 and two pool slots stay as they were. Read the Upgrade notes before running parallel waves in a repository whose tests share state.
