@@ -434,16 +434,19 @@ class TestGfhsVscodeSettings_Integration:
         )
         _configure_isolated_env(monkeypatch, tmp_path, bin_dir)
 
-        code, _out, _err = _run_review_cli(
+        code, _out, err = _run_review_cli(
             repo,
             ["run", "--epic-dir", "demo", "--base", base_sha, "--cli", "codex"],
         )
         assert code == 2, f"{case_id}: expected discard exit 2, got {code}"
         assert (repo / ".vscode" / "settings.json").read_bytes() == mutated_bytes
-        results_text = (repo / EPIC_REL / "review_results.md").read_text(
-            encoding="utf-8"
-        )
-        assert "discarded: tree modified (.vscode/settings.json)" in results_text
+        assert not (repo / EPIC_REL / "review_results.md").exists()
+        assert "tree modified (.vscode/settings.json)" in err
+        raw_logs = list((repo / "build" / "reviews").glob("*.raw.log"))
+        assert len(raw_logs) == 1
+        assert "discarded: tree modified (.vscode/settings.json)" in raw_logs[
+            0
+        ].read_text(encoding="utf-8")
         assert ".vscode/settings.json" in _git_porcelain_uall(repo)
 
     def test_all_five_review_execution_sites_restore_benign_window_title(
