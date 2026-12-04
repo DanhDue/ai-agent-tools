@@ -7,7 +7,7 @@ description: Use when an epic already has an approved HLD and Kanban task files 
 
 ## Overview
 
-Runs an already-approved epic's Kanban tasks end-to-end: reload the epic's own docs for context, detect the platform (Flutter, Android Native, iOS Native, Web, Python, or Rust), compute a dependency-safe execution order with parallel batches, bootstrap the main epic worktree with an isolated 2-slot ephemeral worker pool, then orchestrate tasks with sub-agents—running independent tasks in parallel with zero storage overhead via APFS clone / shared cache.
+Runs an approved epic's Kanban tasks end-to-end: reload epic context, detect the platform (Flutter, Android Native, iOS Native, Web, Python, or Rust), compute parallel execution waves, bootstrap the epic worktree and 2-slot worker pool, and orchestrate subagents via APFS clone / shared cache.
 
 **Core principle:** Role 2.2 Orchestrator runs Stage 3; Role 2.3 Programmer subagents execute tasks in a 2-slot ephemeral worker pool + shared cache, Role 2.1 subagents review and plan fixes; one commit per task, docs stay truthful.
 
@@ -290,9 +290,7 @@ Resolve candidate SHA (`git rev-parse HEAD`) on a clean tree:
 ### Automated Transition to Cross-Model Review (Zero Intermediate Confirmation)
 
 <HARD-GATE>
-Do NOT stop to ask for an intermediate Review Choice prompt after the Pre-Review Gate passes.
-When all tasks are complete and the Pre-Review Gate (`--profile pr`) passes, the workflow MUST AUTOMATICALLY transition into `/cross-model-review` (`run_external_review.py run --epic-dir <epic_dir> --base <base_ref> --auto-quota`).
-Do NOT ask the developer whether to review or finish at this intermediate point.
+Never prompt for an intermediate Review Choice after the Pre-Review Gate (`--profile pr`) passes: transition automatically into `/cross-model-review` (`run_external_review.py run --epic-dir <epic_dir> --base <base_ref> --auto-quota`).
 The decision to Finish belongs strictly in Stage 4 (Phase 4.1 / Gate 5), after Cross-Model Review completes.
 </HARD-GATE>
 
@@ -300,12 +298,12 @@ The loop invariant is **Pre-Review Gate PASS → Automated Cross-model review �
 
 On Pre-Review Gate PASS:
 1. Update state via `python3 scripts/resume_context.py --state --epic <epic_slug> --status "Stage 3: Cross-Model Review"`; do not record Gate 4 yet.
-2. Automatically invoke `d3nexus:cross-model-review` in epic worktree with clean tree (`--auto-quota` priority `Claude -> Codex -> Kiro -> Argon`, 3-Round Convergence Funnel, max 3 rounds):
+2. Automatically invoke `d3nexus:cross-model-review` in epic worktree with clean tree (`--auto-quota` walks nested `(provider, profile)` pairs across `Claude -> Codex -> Kiro -> Argon`, 3-Round Funnel, max 3 rounds; unlike persona dispatch's no-fallback rule, external review exhausts all eligible pairs and exits `3` only when all are spent — on exit `3`, checkpoint `quota_low`/`model_unavailable`, record `--pending-decision`, and stop before `triage`):
 ```bash
 python3 "$SKILL_DIR"/resources/scripts/run_external_review.py run \
   --epic-dir <epic_dir> --base <base_ref> --auto-quota
 ```
-3. Commit `review_results.md` (`[EPIC_NAME] Record cross-model review round N`), run `python3 "$SKILL_DIR"/resources/scripts/run_external_review.py triage --epic-dir <epic_dir>`, and inspect `## Auto-Triage Gate`:
+3. On exit `0`/`1` (completed verdict round written), commit `review_results.md` (`[EPIC_NAME] Record cross-model review round N`), run `python3 "$SKILL_DIR"/resources/scripts/run_external_review.py triage --epic-dir <epic_dir>`, and inspect `## Auto-Triage Gate`:
    - **`AUTO_PASS_CLEAN` / `AUTO_PASS_FINAL_MINOR_SWEEP` / `AUTO_FIX_ELIGIBLE`**: In AUTO MODE (Gate 2 `Triển khai (tự động)` or `lifecycle_runner.py`), **never pause for developer confirmation between rounds**; the Orchestrator routes by risk: low risk -> Role 2.3 `review-fixer` `fast-track`; high risk (any `Critical`, escalation marker, or the same Gate 4 check failing twice) -> Role 2.1 `fix-planner` (`--mode read-only`), whose `fix_plan_round<N>.md` is `PLANNED` (`review-fixer` runs `apply-plan`) or `ESCALATE` (`--pending-decision`, stop for Role 1.0). The fixer runs **Tier 1 scoped tests only** (use the 6-stack platform-mapped command table in [references/worker-execution-rules.md](references/worker-execution-rules.md)), commits `[<EPIC_NAME>] Fix <what>`, records `fixed in <sha>` in `review_results.md`, and returns the `review-fixer` summary; the Orchestrator checks `git diff --name-only <pre_sha>..HEAD` for out-of-scope paths. On convergence:
      - **Code-Tree Equivalence Fast-Path (`< 2s`)**: When Cross-Model Review converges with **only** `REBIND_ALLOWED_METADATA_PATTERNS` (`review_results.md`, ledgers, `docs/`) commits since `verified_code_sha` on a certified `gate4_complete=true` receipt and clean `git status --porcelain -uall`, verify `run_external_review.py check --epic-dir <epic_dir>` and `audit_epic.py --epic-dir <epic_dir> --base <base_ref>`, then run `python3 skills/quality_check/resources/scripts/verify_polyglot_registry.py --rebind-if-code-unchanged --profile epic --base-ref <base_ref>` to re-bind `gate4_receipt.json` to `HEAD`.
      - **Full Gate 4**: Whenever no complete `epic` receipt exists, any code, test, or epic BDD/task contract file changed, or `--rebind-if-code-unchanged` returns `REBIND_INELIGIBLE`, a fresh `gate4-verifier` runs **Gate 4 in full** (`--profile epic`) and stamps `--mark-gate4-complete`. Details: [orchestration-roles.md](../dev-lifecycle/references/orchestration-roles.md#4-independent-verification).

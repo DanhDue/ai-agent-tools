@@ -30,9 +30,9 @@ Automatically invoked at the end of Stage 2 (`dev-lifecycle` / `dev-designer`) a
 - **Execution**:
   ```bash
   python3 skills/dev-implementation/resources/scripts/run_external_review.py run \
-    --kind principal --epic-dir <epic_dir> --base <base_branch> [--auto-quota [--provider-priority <order>] | --cli <claude|codex|kiro|agy>]
+    --kind principal --epic-dir <epic_dir> --base <base_branch> [--auto-quota [--provider-priority <order>] | --cli <claude|codex|kiro|agy> [--model <model>]]
   ```
-- **Persistence**: Results recorded in `.devtool/epic/<epic_dir>/principal_review.md`.
+- **Persistence**: Completed verdict rounds only are recorded in `.devtool/epic/<epic_dir>/principal_review.md` (with `- **CLI**:` and `- **Profile**:` metadata); non-verdict attempts log only to git-ignored `build/reviews/`.
 
 ### 2. Ad-Hoc Mode (Standalone Documents)
 
@@ -46,7 +46,7 @@ Invoked on-demand to review standalone design documents, architecture proposals,
 - **Execution**:
   ```bash
   python3 skills/dev-implementation/resources/scripts/run_external_review.py run \
-    --kind principal --doc <path> --base <base_branch> [--auto-quota | --cli <claude|codex|kiro|agy>]
+    --kind principal --doc <path> --base <base_branch> [--auto-quota | --cli <claude|codex|kiro|agy> [--model <model>]]
   ```
 - **Streaming & Visibility**:
   - The review output and triage table stream directly to stdout.
@@ -59,8 +59,8 @@ Invoked on-demand to review standalone design documents, architecture proposals,
    - For epics, `check_epic_readiness.py` runs first (enforcing R1–R8, BDD Scenario Count Parity `Count(bdd_scenarios.md) == Count(task_acceptance.md)`, and `check_task_contract.py --design`). If any check fails, or if `max_principal_review_passes` (default: `3`, via `/d3nexus:dev-config limits --principal-review N`, or `--max-rounds N`) has already been reached without `--force`, review halts immediately with `[PRECONDITION BLOCKED]` without calling external model CLIs (0 credits used).
    - For standalone docs, structural validation checks that the file exists and has valid headings.
 
-2. **Provider Selection (`check-quota` Priority), 3-Round Convergence Funnel & Shared Context**:
-   - **Quota-Aware Provider Priority (`Claude -> Codex -> Kiro -> Argon`)**: Configured via layered `/d3nexus:dev-config review` and `/d3nexus:dev-config limits` (`CLI flags > .agents/config/personas.json > $REAL_HOME/.d3nexus/personas.json > .devtool/review_config.json` read-only fallback `> scripts/personas.default.json`; defaults: `provider_priority: ["claude", "codex", "kiro", "agy"]`, `max_principal_review_passes: 3`). Runtime `last_used_provider` is isolated in `.devtool/state/review_runtime.json` without mutating `.devtool/review_config.json`. With `--auto-quota`, `run_external_review.py` selects the highest-priority ACTIVE provider meeting resolved `review.quota_thresholds` (defaults: Claude/Codex `5H >= 15%` AND `7D > 2%`, Kiro `Monthly Credits >= 3%` AND `>= 15.0 credits`, or Argon `Argon Weekly >= 10%` or `5H >= 15%`).
+2. **Nested `(provider, profile)` Candidate Exhaustion, 3-Round Convergence Funnel & Shared Context**:
+   - **Quota-Aware Candidate Walk (`Claude -> Codex -> Kiro -> Argon`)**: Configured via layered `/d3nexus:dev-config review` and `/d3nexus:dev-config limits` (`CLI flags > .agents/config/personas.json > $REAL_HOME/.d3nexus/personas.json > .devtool/review_config.json` read-only fallback `> scripts/personas.default.json`; defaults: `provider_priority: ["claude", "codex", "kiro", "agy"]`, `max_principal_review_passes: 3`). Runtime `last_used_provider` is isolated in `.devtool/state/review_runtime.json` without mutating `.devtool/review_config.json`. `run_external_review.py` walks candidates as nested `(provider, profile)` loops — resolved `provider_priority` outer (`--auto-quota`) or a single targeted provider (`--cli <provider>` or sticky default; `--model` requires single-provider mode and is rejected with `--auto-quota`), and provider profiles inner (`default` for `claude`/`codex`/`kiro`, or leased `agy` pool profiles from `agy_profile_pool.py` ordered by `max_headroom` in the model's exact quota bucket). Pre-launch checks enforce `review.quota_thresholds` (defaults: Claude/Codex `5H >= 15%` AND `7D > 2%`; Kiro `Monthly Credits >= 3%` AND `>= 15.0 credits`; `agy` model entitlement plus model-bucket matching across `argonWeekly` `>= 10%` [plus `gemini5h >= 15%` when `sharedPool`], `gemini5h` `>= 15%` AND `geminiWeekly > 2%`, or third-party `claude5h` `>= 15%` AND `claudeWeekly > 2%`). Runtime quota, auth, disabled-account, or unentitled-model failures advance to the next `(provider, profile)` pair without writing to `principal_review.md`. Rounds are recorded **only** when a valid verdict is produced (capturing `- **CLI**: <provider>` and `- **Profile**: <profile>`). If every `(provider, profile)` candidate is exhausted, `run_external_review.py` exits `3` (`EXIT_CANDIDATES_EXHAUSTED`) with a per-pair ledger; checkpoint `quota_low` or `model_unavailable`, record `--pending-decision` (`decision-kind quota` or `blocker`), and stop without running `triage`.
    - **3-Round Scope-Narrowing Convergence Funnel (Max 3 Rounds)**:
      - **Round 1 (`Scope: full`)**: Full audit of all epic artefacts against active code (enforcing the **Exhaustive Per-File Pass** anti-drip-feed rule).
      - **Round 2 (`Scope: delta`)**: Verifies `fixed in <sha>` items and inspects only `prev_sha..curr_sha` diff hunks; prohibits new `Minor` findings on untouched files.
@@ -81,6 +81,7 @@ Invoked on-demand to review standalone design documents, architecture proposals,
 
      • Candidate SHA: <commit_sha>
      • Reviewer: <CLI> ( <model> )
+     • Profile: <profile>
      • Thinking Level: <Light | Low | Medium | High | Extra High | None>
      • Verdict: <VERDICT> (<count> <Severity> findings)
      ```

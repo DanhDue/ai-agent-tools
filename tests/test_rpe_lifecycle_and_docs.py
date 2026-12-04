@@ -1,4 +1,4 @@
-"""Unit tests for Task 3: LifecycleRunner halt handling on external review exit 3 and exit 2."""
+"""Unit & contract tests for Tasks 3–4: LifecycleRunner review halts and skill doc alignment."""
 
 from __future__ import annotations
 
@@ -8,6 +8,8 @@ import subprocess
 import sys
 from typing import Any
 from unittest.mock import patch
+
+import pytest  # type: ignore[import-not-found,unused-ignore]
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 RUNNER_SCRIPTS_DIR = REPO_ROOT / "skills" / "dev-lifecycle" / "resources" / "scripts"
@@ -256,3 +258,117 @@ def test_recorded_review_rounds_and_rc1_round_advancement_contract(
     assert runner.state.cross_model_round == 1
     assert runner.state.active_stage == StageName.HALTED.value
     assert runner.state.halt_reason == "REVIEW_EXECUTION_FAILED"
+
+
+def _read_repo_text(rel_path: str) -> str:
+    return (REPO_ROOT / rel_path).read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    "rel_path",
+    (
+        "skills/principal-review/SKILL.md",
+        "skills/cross-model-review/SKILL.md",
+    ),
+)
+def test_rpe_docs_review_skills_document_candidate_exhaustion(rel_path: str) -> None:
+    """Principal and Cross-Model Review skills document nested exhaustion, buckets, verdict-only Profile, --model scope, and exit 3."""
+    text = _read_repo_text(rel_path)
+    for token in (
+        "(provider, profile)",
+        "max_headroom",
+        "argonWeekly",
+        "gemini5h",
+        "claude5h",
+        "- **Profile**:",
+        "build/reviews/",
+        "--cli <claude|codex|kiro|agy> [--model <model>]]",
+        "EXIT_CANDIDATES_EXHAUSTED",
+        "--pending-decision",
+    ):
+        assert token in text, f"{rel_path} missing {token!r}"
+    assert "single-provider" in text
+    if rel_path.endswith("cross-model-review/SKILL.md"):
+        assert "no automatic fallback, no retry" in text
+
+
+def test_rpe_docs_dev_config_documents_pool_leases_and_claude5h_cooldown() -> None:
+    """dev-config skill documents run_external_review.py max_headroom leasing, claude5h bucket_exhausted cooldown, and persona fail-fast dispatch."""
+    text = _read_repo_text("skills/dev-config/SKILL.md")
+    for token in (
+        "run_external_review.py",
+        "max_headroom",
+        "argonWeekly",
+        "gemini5h",
+        "claude5h",
+        "bucket_exhausted",
+        "pool_order",
+    ):
+        assert token in text, f"skills/dev-config/SKILL.md missing {token!r}"
+    assert "fails fast" in text or "fail-fast" in text
+
+
+def test_rpe_docs_caps_and_persona_vs_review_exhaustion_scope() -> None:
+    """Lifecycle, implementation, and CRITICAL_RULES stay under strict caps while scoping persona no-fallback vs review exhaustion."""
+    critical_bytes = len(_read_repo_text("rules/CRITICAL_RULES.md").encode("utf-8"))
+    assert critical_bytes <= 8192, (
+        f"CRITICAL_RULES.md exceeded 8192 bytes: {critical_bytes}"
+    )
+
+    lifecycle_text = _read_repo_text("skills/dev-lifecycle/SKILL.md")
+    lifecycle_words = len(lifecycle_text.split())
+    assert lifecycle_words <= 2500, (
+        f"dev-lifecycle/SKILL.md exceeded 2500 words: {lifecycle_words}"
+    )
+    assert "(provider, profile)" in lifecycle_text
+    assert "exit `3`" in lifecycle_text
+    assert "Persona dispatch" in lifecycle_text or "persona dispatch" in lifecycle_text
+
+    impl_text = _read_repo_text("skills/dev-implementation/SKILL.md")
+    impl_words = len(impl_text.split())
+    assert impl_words <= 4500, (
+        f"dev-implementation/SKILL.md exceeded 4500 words: {impl_words}"
+    )
+    assert "(provider, profile)" in impl_text
+    assert "exit `3`" in impl_text or "exits `3`" in impl_text
+    assert "--pending-decision" in impl_text
+
+
+def test_rpe_docs_lifecycle_references_and_spec_status_stamp() -> None:
+    """Spec carries Gate 1 Approved stamp and lifecycle reference docs align to REVIEW_PROVIDERS_EXHAUSTED and agy bucket rules."""
+    spec_text = _read_repo_text(
+        "docs/superpowers/specs/2026-12-04-review-provider-profile-exhaustion-design.md"
+    )
+    assert "- **Status**: Approved (Gate 1, 2026-12-04)" in spec_text
+
+    checklists = _read_repo_text(
+        "skills/dev-lifecycle/references/governance-checklists.md"
+    )
+    for token in (
+        "REVIEW_PROVIDERS_EXHAUSTED",
+        "max_headroom",
+        "argonWeekly",
+        "gemini5h",
+        "claude5h",
+        "bucket_exhausted",
+        "persona bindings",
+    ):
+        assert token in checklists, f"governance-checklists.md missing {token!r}"
+
+    pr_ref = _read_repo_text("skills/dev-lifecycle/references/principal-review.md")
+    for token in (
+        "/d3nexus:dev-config review",
+        "REVIEW_PROVIDERS_EXHAUSTED",
+        "- **Profile**:",
+        "--pending-decision",
+    ):
+        assert token in pr_ref, f"principal-review.md missing {token!r}"
+
+    auto_ref = _read_repo_text("skills/dev-lifecycle/references/autonomous-mode.md")
+    for token in (
+        "REVIEW_PROVIDERS_EXHAUSTED",
+        "REVIEW_EXECUTION_FAILED",
+        "MODEL_UNAVAILABLE",
+        "claude5h",
+    ):
+        assert token in auto_ref, f"autonomous-mode.md missing {token!r}"
