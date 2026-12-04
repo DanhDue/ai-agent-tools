@@ -4309,80 +4309,144 @@
   },
   "trananh": {
     "email": "anh000690@gmail.com",
-    "tier": "FREE",
-    "planLabel": "FREE",
+    "tier": "ULTRA",
+    "planLabel": "ULTRA",
     "vendorLabel": "GOOGLE",
-    "priority": 20,
+    "priority": 80,
     "accountMeta": {
       "provider": "antigravity",
       "vendorLabel": "GOOGLE",
-      "planType": "free",
-      "planLabel": "FREE",
+      "planType": "ultra",
+      "planLabel": "ULTRA",
       "authSource": "antigravity-oauth",
       "cliCommand": "trananh-cli",
       "configPath": "~/antigravity_homes/trananh",
       "secondaryPath": "~/antigravity_homes/trananh/Library/Keychains/trananh.keychain-db",
-      "userTier": "free-tier",
-      "tierDisplayName": "Antigravity Starter Quota",
+      "userTier": "g1-ultra-tier",
+      "tierDisplayName": "Google AI Ultra",
       "authMethod": "consumer",
-      "upgradeText": "Free users and Google AI Plus users receive the minimum base limits on Antigravity. You can upgrade to Google AI Pro or above to receive higher rate limits.",
-      "upgradeUrl": "https://antigravity.google/g1-upgrade",
+      "upgradeText": "You are subscribed to the best Google AI plan.",
       "remainingCredits": 0,
       "creditsSummary": "0 AI credits remaining"
     },
     "status": "ACTIVE",
     "isAppeal": false,
-    "isSessionActive": false,
-    "resetTime": "",
-    "resetTimeLocal": "",
-    "hasArgon": false,
+    "isSessionActive": true,
+    "resetTime": "2026-12-04T01:44:32Z",
+    "resetTimeLocal": "08:44:32",
+    "hasArgon": true,
     "gemini5h": {
       "name": "Gemini 3.8 / Pro 5H",
-      "fraction": 1.0,
-      "countdown": "⏱ --",
-      "resetTime": "",
-      "resetTimeLocal": "",
-      "unavailable": true
+      "fraction": 0.98779296875,
+      "countdown": "⏱ 4h 31m (08:44:32)",
+      "resetTime": "2026-12-04T01:44:32Z",
+      "resetTimeLocal": "08:44:32",
+      "unavailable": false
     },
     "claude5h": {
       "name": "Claude 5.5 / GPT 5H",
-      "fraction": 1.0,
+      "fraction": 1,
       "countdown": "⏱ --",
-      "resetTime": "",
-      "unavailable": true
+      "resetTime": "1970-01-01T00:00:00Z",
+      "unavailable": false
     },
     "geminiWeekly": {
       "name": "Gemini Weekly",
-      "fraction": 0.34955281019210815,
-      "countdown": "⏱ 6d 14h (10/12 13:38)",
-      "resetTime": "2026-12-10T06:38:06Z",
-      "resetTimeLocal": "10/12 13:38",
+      "fraction": 0.9948425889015198,
+      "countdown": "⏱ 6d 23h (11/12 03:44)",
+      "resetTime": "2026-12-10T20:44:32Z",
+      "resetTimeLocal": "11/12 03:44",
       "unavailable": false
     },
     "claudeWeekly": {
       "name": "Claude Weekly",
-      "fraction": 1.0,
-      "countdown": "⏱ --",
-      "resetTime": "",
-      "unavailable": true
+      "fraction": 1,
+      "countdown": "⏱ 1d 14h (05/12 18:38)",
+      "resetTime": "2026-12-05T11:38:08Z",
+      "unavailable": false
     },
     "argonWeekly": {
-      "name": "Gemini 4 Argon Weekly",
-      "fraction": 0.0,
-      "countdown": "Unavailable N/A",
-      "resetTime": "",
-      "unavailable": true,
+      "name": "Gemini 4 Carbon & Argon Weekly",
+      "fraction": 0.9948425889015198,
+      "countdown": "⏱ 6d 23h (11/12 03:44)",
+      "resetTime": "2026-12-10T20:44:32Z",
+      "resetTimeLocal": "11/12 03:44",
+      "unavailable": false,
       "tags": true,
-      "sharedPool": false,
-      "mode": "none"
+      "sharedPool": true,
+      "mode": "shared_gemini"
     },
     "availableModels": [
+      "gemini-4-neon-high",
+      "gemini-4-neon-xhigh",
+      "gemini-4-neon-medium",
+      "gemini-4-neon-low",
+      "gemini-4-carbon-medium",
+      "gemini-4-carbon-high",
+      "gemini-4-carbon-low",
       "gemini-4-hydrogen-high",
       "gemini-4-hydrogen-xhigh",
       "gemini-4-hydrogen-medium",
-      "gemini-4-hydrogen-low"
+      "gemini-4-hydrogen-low",
+      "gemini-pro-orchestrator-neon",
+      "gemini-pro-orchestrator",
+      "gemini-pro-orchestrator-argon",
+      "claude-opus-5-5-low",
+      "claude-opus-5-5-medium",
+      "claude-opus-5-5-high",
+      "claude-sonnet-5-5-low",
+      "claude-sonnet-5-5-medium",
+      "claude-sonnet-5-5-high"
     ],
     "modelCatalog": [
+      {
+        "id": "gemini-4-neon-high",
+        "label": "Gemini 4 Neon (High)",
+        "quotaFamily": "gemini",
+        "tags": []
+      },
+      {
+        "id": "gemini-4-neon-xhigh",
+        "label": "Gemini 4 Neon (XHigh)",
+        "quotaFamily": "gemini",
+        "tags": []
+      },
+      {
+        "id": "gemini-4-neon-medium",
+        "label": "Gemini 4 Neon (Medium)",
+        "quotaFamily": "gemini",
+        "tags": []
+      },
+      {
+        "id": "gemini-4-neon-low",
+        "label": "Gemini 4 Neon (Low)",
+        "quotaFamily": "gemini",
+        "tags": []
+      },
+      {
+        "id": "gemini-4-carbon-medium",
+        "label": "Gemini 4 Carbon",
+        "quotaFamily": "gemini",
+        "tags": [
+          "carbon"
+        ]
+      },
+      {
+        "id": "gemini-4-carbon-high",
+        "label": "Gemini 4 Carbon",
+        "quotaFamily": "gemini",
+        "tags": [
+          "carbon"
+        ]
+      },
+      {
+        "id": "gemini-4-carbon-low",
+        "label": "Gemini 4 Carbon",
+        "quotaFamily": "gemini",
+        "tags": [
+          "carbon"
+        ]
+      },
       {
         "id": "gemini-4-hydrogen-high",
         "label": "Gemini 4 Hydrogen",
@@ -4414,27 +4478,113 @@
         "tags": [
           "hydrogen"
         ]
+      },
+      {
+        "id": "gemini-pro-orchestrator-neon",
+        "label": "Orchestrator",
+        "quotaFamily": "gemini",
+        "tags": [
+          "orchestrator"
+        ]
+      },
+      {
+        "id": "gemini-pro-orchestrator",
+        "label": "Orchestrator",
+        "quotaFamily": "gemini",
+        "tags": [
+          "orchestrator"
+        ]
+      },
+      {
+        "id": "gemini-pro-orchestrator-argon",
+        "label": "Orchestrator (Argon)",
+        "quotaFamily": "argon",
+        "tags": [
+          "argon",
+          "orchestrator"
+        ]
+      },
+      {
+        "id": "claude-opus-5-5-low",
+        "label": "Claude Opus 5.5",
+        "quotaFamily": "claude",
+        "tags": [
+          "claude"
+        ]
+      },
+      {
+        "id": "claude-opus-5-5-medium",
+        "label": "Claude Opus 5.5",
+        "quotaFamily": "claude",
+        "tags": [
+          "claude"
+        ]
+      },
+      {
+        "id": "claude-opus-5-5-high",
+        "label": "Claude Opus 5.5",
+        "quotaFamily": "claude",
+        "tags": [
+          "claude"
+        ]
+      },
+      {
+        "id": "claude-sonnet-5-5-low",
+        "label": "Claude Sonnet 5.5",
+        "quotaFamily": "claude",
+        "tags": [
+          "claude"
+        ]
+      },
+      {
+        "id": "claude-sonnet-5-5-medium",
+        "label": "Claude Sonnet 5.5",
+        "quotaFamily": "claude",
+        "tags": [
+          "claude"
+        ]
+      },
+      {
+        "id": "claude-sonnet-5-5-high",
+        "label": "Claude Sonnet 5.5",
+        "quotaFamily": "claude",
+        "tags": [
+          "claude"
+        ]
       }
     ],
     "groupModels": {
       "gemini": [
-        "Gemini 4 Hydrogen"
+        "Gemini 4 Neon",
+        "Gemini 4 Carbon",
+        "Gemini 4 Hydrogen",
+        "Orchestrator (Neon)",
+        "Orchestrator (Carbon)",
+        "Orchestrator (Argon)"
       ],
-      "claude": [],
-      "argon": []
-    },
-    "capabilities": {
-      "tier": "FREE",
-      "hasCarbon": false,
-      "hasArgon": false,
-      "argonMode": "none",
-      "hasOrchestrator": false,
-      "badges": [
-        "FREE"
+      "claude": [
+        "Claude Opus 5.5",
+        "Claude Sonnet 5.5"
+      ],
+      "argon": [
+        "Orchestrator (Argon)"
       ]
     },
-    "modelsFetchedAt": "2026-12-03T16:07:13Z",
-    "groupDescSig": "29b455353a38d4dc"
+    "capabilities": {
+      "tier": "ULTRA",
+      "hasCarbon": true,
+      "hasArgon": true,
+      "argonMode": "shared_gemini",
+      "hasOrchestrator": true,
+      "badges": [
+        "ULTRA",
+        "Carbon",
+        "Argon",
+        "Orchestrator"
+      ]
+    },
+    "modelsFetchedAt": "2026-12-03T21:20:48Z",
+    "groupDescSig": "21a95623b8f48d0d"
   },
   "waeropiahh": {
     "email": "waeropiahh@gmail.com",
