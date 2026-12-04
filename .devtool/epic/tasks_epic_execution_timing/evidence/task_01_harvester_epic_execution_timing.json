@@ -1,0 +1,199 @@
+{
+  "schema": 1,
+  "task": "task_01_harvester_epic_execution_timing",
+  "runs": {
+    "red": {
+      "head": "3a360edea0e6355264317d7eaba10ba4ff8f0762",
+      "tree": "ea4abda76975b2ed412233fb06d0241daf5b77bd",
+      "patch_id": "f803ca6a281367dbb34958816e9d3d758b03bc95",
+      "started": "2026-12-03T23:28:23Z",
+      "finished": "2026-12-03T23:28:24Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_teet_harvester_timing.py::test_teet_hp_01_harvester_resolves_earliest_utc_started_at_and_live_doing_duration",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-03T23:28:23Z",
+          "finished": "2026-12-03T23:28:23Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_ test_teet_hp_01_harvester_resolves_earliest_utc_started_at_and_live_doing_duration _",
+            "tests/test_teet_harvester_timing.py:130: in test_teet_hp_01_harvester_resolves_earliest_utc_started_at_and_live_doing_duration",
+            "    meta = check_tasks.scan_repo(",
+            "E   TypeError: scan_repo() got an unexpected keyword argument 'now_utc'",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_teet_harvester_timing.py::test_teet_hp_01_harvester_resolves_earliest_utc_started_at_and_live_doing_duration",
+            "1 failed in 0.30s"
+          ],
+          "output_sha256": "862558ed53902b29647ad6e2b2529afd4ab9dde52f844cbda4990c9a54b7ae0b",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "3a360edea0e6355264317d7eaba10ba4ff8f0762",
+      "tree": "cd434cfffea0989557c303f2bea0de819b4d80bf",
+      "patch_id": "883ad93865f2618b6d14e9effc8c900fc42f80a9",
+      "started": "2026-12-03T23:32:15Z",
+      "finished": "2026-12-03T23:32:32Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_teet_harvester_timing.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-03T23:32:15Z",
+          "finished": "2026-12-03T23:32:17Z",
+          "output_tail": [
+            "......................                                                   [100%]",
+            "22 passed in 1.63s"
+          ],
+          "output_sha256": "f159eec88c4cd20dcf153d550eaec77d730e5d1dc5ccff02a70f6da94ff4a104",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_check_tasks_harvester.py tests/test_check_tasks_standalone_plans.py tests/test_ltsp_harvester_pipeline.py tests/test_check_tasks_kanban_and_telemetry_fixes.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-03T23:32:17Z",
+          "finished": "2026-12-03T23:32:28Z",
+          "output_tail": [
+            "...............................                           [100%]",
+            "31 passed, 15 subtests passed in 10.46s"
+          ],
+          "output_sha256": "1a56771e0304cb2051118afed8f4c41a5ae351664814b5a437422fec2cea26b9",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check --ignore SIM102,RUF100,RUF015,EXE001,I001,F401,UP041,S112,BLE001,UP017,FURB188,PLW1510,RUF059,B005,ISC004,FLY002,RUF007 skills/check-tasks/resources/scripts/check_tasks.py tests/test_teet_harvester_timing.py && ruff check tests/test_teet_harvester_timing.py && ruff format --check skills/check-tasks/resources/scripts/check_tasks.py tests/test_teet_harvester_timing.py && mypy skills/check-tasks/resources/scripts/check_tasks.py tests/test_teet_harvester_timing.py --ignore-missing-imports --follow-imports=silent && bash scripts/verify.sh --static-only --quiet",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-03T23:32:28Z",
+          "finished": "2026-12-03T23:32:30Z",
+          "output_tail": [
+            "All checks passed!",
+            "All checks passed!",
+            "2 files already formatted",
+            "Success: no issues found in 2 source files",
+            "  ok   == 1. JSON manifests parse & 1b. Runtime versions and Codex marketplace agree ==",
+            "  ok   == 2. Skill frontmatter is exactly name + description ==",
+            "  ok   == 3. Relative links resolve ==",
+            "  ok   == 4. ToC anchors match headings ==",
+            "  ok   == 5. No stale cross-namespace references ==",
+            "  ok   == 5b. Rule files start with frontmatter ==",
+            "  ok   == 6. Session-start hook emits valid JSON for both runtimes ==",
+            "  ok   == 7. Methodology skills stay faithful to their sources ==",
+            "  ok   == 8. Every supporting skill file is referenced by something ==",
+            "  ok   == 9. The dev-* rename is complete ==",
+            "  ok   == 10. Orchestrators route to a variant, never the router ==",
+            "PASS — safe to publish"
+          ],
+          "output_sha256": "e4dc28e6dee303f7b0b29645f8bfccbf66862be0e2b5697e37e6706d9f8b8a0b",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_teet_harvester_timing.py --junitxml=build/test-results/teet_task_01.xml",
+          "expect": "exit 0; results build/test-results/teet_task_01.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-03T23:32:30Z",
+          "finished": "2026-12-03T23:32:32Z",
+          "output_tail": [
+            "......................                                                   [100%]",
+            "22 passed in 1.67s"
+          ],
+          "output_sha256": "d75fe7797e4699c7e0623884c2e9cc9291435733ebac1edee69489a9e3b93287",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/teet_task_01.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 7,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_teet_hp_01_harvester_resolves_earliest_utc_started_at_and_live_doing_duration",
+                  "classname": "tests.test_teet_harvester_timing",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_teet_hp_01_harvester_resolves_earliest_utc_started_at_and_live_doing_duration",
+                  "classname": "tests.test_teet_harvester_timing.TestTeetHarvesterTiming_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_teet_ec_01_stage1_gate1_only_active_epic_timing_without_epic_dir",
+                  "classname": "tests.test_teet_harvester_timing.TestTeetHarvesterTiming_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_teet_ec_02_negative_clock_skew_clamps_ended_at_and_duration_to_zero",
+                  "classname": "tests.test_teet_harvester_timing.TestTeetHarvesterTiming_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_teet_st_01_lifecycle_transitions_pending_cancelled_doing_done",
+                  "classname": "tests.test_teet_harvester_timing.TestTeetHarvesterTiming_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_teet_ar_01_excludes_naive_activity_log_and_skips_archived_done_streams",
+                  "classname": "tests.test_teet_harvester_timing.TestTeetHarvesterTiming_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_teet_fr_01_tolerates_corrupt_stream_and_malformed_timestamps",
+                  "classname": "tests.test_teet_harvester_timing.TestTeetHarvesterTiming_Integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/check-tasks/resources/scripts/check_tasks.py",
+            "tests/test_teet_harvester_timing.py"
+          ],
+          "violations": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

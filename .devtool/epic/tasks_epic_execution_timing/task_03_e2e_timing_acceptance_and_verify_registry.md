@@ -1,13 +1,13 @@
 ---
 id: "task_03_e2e_timing_acceptance_and_verify_registry"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "tasks_epic_execution_timing"
 dueDate: null
 created: "2026-12-04T05:56:00+07:00"
-modified: "2026-12-04T05:56:00+07:00"
-completedAt: null
+modified: "2026-12-03T23:43:44Z"
+completedAt: "2026-12-03T23:43:44Z"
 labels: ["dashboard", "e2e", "acceptance"]
 order: "b01"
 ---
@@ -95,10 +95,10 @@ Then the displayed duration text advances by 2 minutes in place while "#tier2-ex
 
 ## Definition of Done
 
-- [ ] `scripts/verify.sh` registers `tests/test_teet_harvester_timing.py`, `tests/test_teet_dashboard_timing_ui.py`, and `tests/test_teet_e2e_acceptance.py` under Section 40 (V2, V5)
-- [ ] Both assigned scenarios (`TEET-HP-03`, `TEET-ST-03`) pass end-to-end against `TasksServer` and Headless Chrome CDP with JUnit XML written to `build/test-results/tasks-epic-execution-timing.xml` covering all 13 `TEET-*` scenarios (V2, V5)
-- [ ] Existing Section II execution tabs, server, and E2E regression suites pass without regressions (V3)
-- [ ] `ruff check`, `ruff format --check`, `mypy`, and `scripts/verify.sh --static-only --quiet` pass with exit 0 (V4)
+- [x] `scripts/verify.sh` registers `tests/test_teet_harvester_timing.py`, `tests/test_teet_dashboard_timing_ui.py`, and `tests/test_teet_e2e_acceptance.py` under Section 40 (V2, V5) — exit 0, 3 passed (V2) / 47 passed (V5)
+- [x] Both assigned scenarios (`TEET-HP-03`, `TEET-ST-03`) pass end-to-end against `TasksServer` and Headless Chrome CDP with JUnit XML written to `build/test-results/tasks-epic-execution-timing.xml` covering all 13 `TEET-*` scenarios (V2, V5) — exit 0, 3 passed (V2), 47 passed / 31 integration cases in JUnit XML (V5), 2/2 BDD covered
+- [x] Existing Section II execution tabs, server, and E2E regression suites pass without regressions (V3) — exit 0, 27 passed
+- [x] `ruff check`, `ruff format --check`, `mypy`, and `scripts/verify.sh --static-only --quiet` pass with exit 0 (V4) — exit 0, all static checks passed
 
 ## Dependencies & Blockers
 

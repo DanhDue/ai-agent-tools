@@ -1,13 +1,13 @@
 ---
 id: "task_01_harvester_epic_execution_timing"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "tasks_epic_execution_timing"
 dueDate: null
 created: "2026-12-04T05:56:00+07:00"
-modified: "2026-12-04T05:56:00+07:00"
-completedAt: null
+modified: "2026-12-03T23:33:12Z"
+completedAt: "2026-12-03T23:33:12Z"
 labels: ["dashboard", "telemetry", "harvester"]
 order: "a01"
 ---
@@ -127,10 +127,10 @@ Then scan_repo() completes without raising an exception and resolves started_at 
 
 ## Definition of Done
 
-- [ ] `check_tasks.py` implements `_parse_strict_tz_datetime`, `_file_creation_utc`, `compute_epic_timing`, `RepoMetadata.active_epic_timing`, and `scan_repo(..., *, now_utc=None)` wiring across all `epics_summary.epics` statuses and Stage 1 `active_epic` (V2, V5)
-- [ ] All 6 assigned scenarios (`TEET-HP-01`, `TEET-EC-01`, `TEET-EC-02`, `TEET-ST-01`, `TEET-AR-01`, `TEET-FR-01`) pass in `tests/test_teet_harvester_timing.py` with JUnit XML written to `build/test-results/teet_task_01.xml` (V2, V5)
-- [ ] Downstream harvester, standalone plan, pipeline telemetry, and Kanban regression suites pass without regressions (V3)
-- [ ] `ruff check`, `ruff format --check`, `mypy`, and `scripts/verify.sh --static-only --quiet` pass with exit 0 (V4)
+- [x] `check_tasks.py` implements `_parse_strict_tz_datetime`, `_file_creation_utc`, `compute_epic_timing`, `RepoMetadata.active_epic_timing`, and `scan_repo(..., *, now_utc=None)` wiring across all `epics_summary.epics` statuses and Stage 1 `active_epic` (V2, V5) — exit 0, 22 passed
+- [x] All 6 assigned scenarios (`TEET-HP-01`, `TEET-EC-01`, `TEET-EC-02`, `TEET-ST-01`, `TEET-AR-01`, `TEET-FR-01`) pass in `tests/test_teet_harvester_timing.py` with JUnit XML written to `build/test-results/teet_task_01.xml` (V2, V5) — exit 0, 6/6 BDD scenarios covered, 22 passed
+- [x] Downstream harvester, standalone plan, pipeline telemetry, and Kanban regression suites pass without regressions (V3) — exit 0, 31 passed, 15 subtests passed
+- [x] `ruff check`, `ruff format --check`, `mypy`, and `scripts/verify.sh --static-only --quiet` pass with exit 0 (V4) — exit 0, all static checks clean
 
 ## Dependencies & Blockers
 
