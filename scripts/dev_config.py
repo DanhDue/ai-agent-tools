@@ -195,6 +195,8 @@ def _serialize_review_config(
         }
         if binding.host is not None:
             entry["host"] = binding.host
+        if getattr(binding, "profile", None) is not None:
+            entry["profile"] = binding.profile
         providers_payload[cli] = entry
     return {
         "provider_priority": list(review_cfg.provider_priority),
@@ -1259,25 +1261,46 @@ def cmd_review_set(
     project_root: Path,
     *,
     provider: str,
-    model: str,
+    model: str | None = None,
     effort: str | None = None,
     host: str | None = None,
+    profile: str | None = None,
     scope: str = "global",
     real_home: Path | None = None,
 ) -> int:
-    """Set model, effort, and optional Ollama host for an external review provider."""
+    """Set model, effort, optional Ollama host, or optional agy profile for an external review provider."""
     _validate_scope(scope)
     if provider not in _pc.REVIEW_PROVIDERS:
         raise PersonaConfigError(
             f"Unknown review provider '{provider}'; "
             f"allowed: {', '.join(_pc.REVIEW_PROVIDERS)}"
         )
-    trimmed_model = model.strip()
-    if not trimmed_model:
-        raise PersonaConfigError(
-            f"Invalid model '{model}' for review provider '{provider}'; "
-            "must be a non-empty string"
-        )
+    if profile is not None:
+        if provider != "agy":
+            raise PersonaConfigError(
+                f"--profile is only allowed for review provider 'agy', not '{provider}'"
+            )
+        _pc._validate_profile_name(profile.strip(), "review.providers.agy.profile")
+
+    if model is None:
+        if provider == "agy" and profile is not None:
+            curr_agy = _pc.resolve_review_config(
+                project_root, real_home=real_home
+            ).providers["agy"]
+            trimmed_model = curr_agy.model
+            if effort is None:
+                effort = curr_agy.effort
+        else:
+            raise PersonaConfigError(
+                f"--model is required for review provider '{provider}'"
+            )
+    else:
+        trimmed_model = model.strip()
+        if not trimmed_model:
+            raise PersonaConfigError(
+                f"Invalid model '{model}' for review provider '{provider}'; "
+                "must be a non-empty string"
+            )
     if host is not None:
         if provider != "ollama":
             raise PersonaConfigError(
@@ -1315,15 +1338,21 @@ def cmd_review_set(
                 entry["host"] = host.strip()
             elif isinstance(existing, Mapping) and "host" in existing:
                 entry["host"] = existing["host"]
+        if provider == "agy":
+            if profile is not None:
+                entry["profile"] = profile.strip()
+            elif isinstance(existing, Mapping) and "profile" in existing:
+                entry["profile"] = existing["profile"]
         providers[provider] = entry
 
     _pc.locked_update_layer(project_root, scope, _mutate, real_home=real_home)
     if scope == "global":
         _warn_project_masks_global_review(project_root, provider=provider)
     host_suffix = f" host={host.strip()}" if host is not None else ""
+    prof_suffix = f" profile={profile.strip()}" if profile is not None else ""
     print(
         f"Set review.providers.{provider} -> {trimmed_model} "
-        f"(effort={resolved_effort}{host_suffix}) in {scope} scope."
+        f"(effort={resolved_effort}{host_suffix}{prof_suffix}) in {scope} scope."
     )
     return 0
 
@@ -1696,9 +1725,7 @@ def cmd_profiles_set(
     if max_concurrent is not None:
         parts.append(f"max_concurrent={max_concurrent}")
     if allow_concurrent_ag_run is not None:
-        parts.append(
-            f"allow_concurrent_ag_run={str(allow_concurrent_ag_run).lower()}"
-        )
+        parts.append(f"allow_concurrent_ag_run={str(allow_concurrent_ag_run).lower()}")
     detail = f" ({', '.join(parts)})" if parts else ""
     print(f"Updated {target}{detail}.")
     return 0
@@ -1943,6 +1970,7 @@ def cmd_dispatch(
             )
             return 1
     try:
+        log.parent.mkdir(parents=True, exist_ok=True)
         return _run_dispatch(
             binding,
             mode,
@@ -2512,12 +2540,14 @@ def _build_parser() -> _DevConfigParser:
     p_rprio.add_argument("--scope", default=argparse.SUPPRESS)
 
     p_rset = review_sub.add_parser(
-        "set", help="Set model, effort, or Ollama host for a review provider."
+        "set",
+        help="Set model, effort, Ollama host, or agy profile for a review provider.",
     )
     p_rset.add_argument("review_provider")
-    p_rset.add_argument("--model", dest="review_model", required=True)
+    p_rset.add_argument("--model", dest="review_model", default=None)
     p_rset.add_argument("--effort", dest="review_effort", default=None)
     p_rset.add_argument("--host", dest="review_host", default=None)
+    p_rset.add_argument("--profile", dest="review_profile", default=None)
     p_rset.add_argument("--scope", default=argparse.SUPPRESS)
 
     p_rth = review_sub.add_parser(
@@ -2776,6 +2806,7 @@ def _dispatch_args(args: argparse.Namespace, project_root: Path) -> int:
                 model=args.review_model,
                 effort=args.review_effort,
                 host=args.review_host,
+                profile=args.review_profile,
                 scope=scope,
             )
         if action == "thresholds":
@@ -2828,7 +2859,9 @@ def _dispatch_args(args: argparse.Namespace, project_root: Path) -> int:
             )
         if action == "set":
             if bool(getattr(args, "update_all", False)) and args.name is not None:
-                raise AgyPoolError("Cannot pass both a profile name and --all to 'profiles set'")
+                raise AgyPoolError(
+                    "Cannot pass both a profile name and --all to 'profiles set'"
+                )
             if not bool(getattr(args, "update_all", False)) and args.name is None:
                 raise AgyPoolError("Specify a profile name or --all for 'profiles set'")
             return cmd_profiles_set(

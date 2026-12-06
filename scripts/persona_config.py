@@ -94,7 +94,7 @@ _ALLOWED_REVIEW_KEYS: frozenset[str] = frozenset(
     {"provider_priority", "providers", "quota_thresholds"}
 )
 _ALLOWED_REVIEW_PROVIDER_FIELDS: frozenset[str] = frozenset(
-    {"model", "effort", "thinking_level", "host"}
+    {"model", "effort", "thinking_level", "host", "profile"}
 )
 _FRACTION_THRESHOLD_KEYS: frozenset[str] = frozenset(
     {
@@ -132,6 +132,11 @@ _MODEL_FAILURE_PATTERNS: tuple[re.Pattern[str], ...] = tuple(
         r"not authenticated",
         r"please (log|sign) in",
         r"login required",
+        r"eligibility check failed",
+        r"not eligible for antigravity",
+        r"verify your account.*to continue",
+        r"service has been disabled in this account",
+        r"violation of terms of service",
         r"invalid model selection",
         r"not recognized as a known model",
     )
@@ -170,7 +175,7 @@ class ReviewLimits:
 
 @dataclass(frozen=True)
 class ReviewProviderBinding:
-    """Resolved external review provider model, effort, optional host, and source."""
+    """Resolved external review provider model, effort, optional host/profile, and source."""
 
     provider: str
     model: str
@@ -178,6 +183,7 @@ class ReviewProviderBinding:
     effort: str
     host: str | None
     source: str
+    profile: str | None = None
 
 
 @dataclass(frozen=True)
@@ -300,6 +306,8 @@ def _normalize_review_provider_entry(entry: Mapping[str, Any]) -> dict[str, Any]
         normalized["effort"] = entry["thinking_level"]
     if "host" in entry:
         normalized["host"] = entry["host"]
+    if "profile" in entry and entry["profile"] is not None:
+        normalized["profile"] = entry["profile"]
     return normalized
 
 
@@ -468,6 +476,15 @@ def _validate_review_section(
                         f"Invalid host '{entry['host']}' in review.providers.ollama.host; "
                         "must start with http:// or https://"
                     )
+            if "profile" in entry and entry["profile"] is not None:
+                if provider != "agy":
+                    raise PersonaConfigError(
+                        f"Field 'profile' is only allowed for review provider 'agy', "
+                        f"not '{provider}' (review.providers.{provider}.profile)"
+                    )
+                _validate_profile_name(
+                    entry["profile"], f"review.providers.{provider}.profile"
+                )
             if models is not None and "model" in entry:
                 norm = _normalize_review_provider_entry(entry)
                 eff = str(norm.get("effort", "high"))
@@ -1056,6 +1073,12 @@ def _read_legacy_review_config(project_root: Path) -> dict[str, Any]:
                 cleaned["effort"] = eff_raw
             if cli == "ollama" and _is_valid_ollama_host(entry.get("host")):
                 cleaned["host"] = str(entry["host"]).strip()
+            if (
+                cli == "agy"
+                and isinstance(entry.get("profile"), str)
+                and _PROFILE_NAME_RE.fullmatch(entry["profile"].strip())
+            ):
+                cleaned["profile"] = entry["profile"].strip()
             if cleaned:
                 valid_providers[cli] = cleaned
         if valid_providers:
@@ -1291,6 +1314,13 @@ def resolve_review_config(
             if cli == "ollama" and effective_entry.get("host") is not None
             else None
         )
+        profile_val = (
+            str(effective_entry["profile"]).strip()
+            if cli == "agy"
+            and isinstance(effective_entry.get("profile"), str)
+            and effective_entry["profile"].strip()
+            else None
+        )
         providers[cli] = ReviewProviderBinding(
             provider=cli,
             model=model_raw,
@@ -1298,6 +1328,7 @@ def resolve_review_config(
             effort=resolved_effort,
             host=host_val,
             source=provider_source,
+            profile=profile_val,
         )
         sources[f"providers.{cli}"] = provider_source
 

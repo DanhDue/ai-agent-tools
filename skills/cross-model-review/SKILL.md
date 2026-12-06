@@ -3,6 +3,10 @@ name: cross-model-review
 description: Reviews implemented code, commits, and diffs using external frontier models (Claude CLI, Codex CLI, Antigravity CLI, Kiro CLI) or local Ollama models with evidence-grounded triage.
 ---
 
+<SUBAGENT-STOP>
+If invoked inside a headless `run_external_review.py` reviewer session (`D3NEXUS_EXTERNAL_REVIEW=1`), STOP reading this orchestration skill immediately: do NOT invoke `run_workflow`, `invoke_subagent`, `Task`, or `run_external_review.py`; perform the read-only review directly in this single non-interactive session and end with the `Verdict:` schema from your prompt.
+</SUBAGENT-STOP>
+
 # Cross-Model Review
 
 ## Overview

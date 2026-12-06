@@ -171,10 +171,10 @@ def test_evaluate_agy_quota_null_safe_and_bucket_specific(
 def test_max_headroom_selects_highest_fraction_and_ties_by_pool_order(
     tmp_path: Path,
 ) -> None:
-    _seed_pool(tmp_path, [("prof_a", 1), ("prof_b", 2), ("prof_c", 3), ("prof_d", 4)])
+    _seed_pool(tmp_path, [("prof_a", 1), ("prof_b", 1), ("prof_c", 1), ("prof_d", 1)])
     now = datetime(2026, 12, 4, 4, 0, tzinfo=timezone.utc)
     payloads: dict[str, dict[str, Any]] = {
-        # prof_a has priority 1 and active 30% Argon, prof_b lacks Argon entitlement,
+        # Within priority 1: prof_a has active 30% Argon, prof_b lacks Argon entitlement,
         # prof_c and prof_d tie at 85% Argon (prof_c precedes prof_d in pool order).
         "prof_a": {
             "status": "ACTIVE",
@@ -485,7 +485,7 @@ def test_default_pool_order_preserves_priority_over_higher_headroom(
 def test_persist_cached_quotas_preserves_invalidated_claude5h_during_active_cooldown(
     tmp_path: Path,
 ) -> None:
-    _seed_pool(tmp_path, [("prof_1", 1), ("prof_2", 2)])
+    _seed_pool(tmp_path, [("prof_1", 1), ("prof_2", 1)])
     now = datetime(2026, 12, 4, 4, 0, tzinfo=timezone.utc)
     leases_path = pool.leases_file_path(tmp_path)
 

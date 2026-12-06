@@ -300,6 +300,8 @@ def load_review_config(
         }
         if binding.host is not None:
             entry["host"] = binding.host
+        if getattr(binding, "profile", None) is not None:
+            entry["profile"] = binding.profile
         providers[cli_name] = entry
 
     legacy_providers = legacy_raw.get("providers")
@@ -753,11 +755,18 @@ def principal_artefact_lines(root: Path, epic_dir: str) -> str:
     return "\n".join(lines)
 
 
-# Tolerates optional markdown headings, bullet prefixes, and bold markers around Verdict.
+# Tolerates optional markdown headings, bullet prefixes, backticks, and bold markers around Verdict (including FAIL -> CHANGES REQUIRED).
 VERDICT = re.compile(
-    r"^\s*(?:#+\s*|[-*+]\s*)?\*{0,2}Verdict(?:(?:\*{0,2}:)|(?::\*{0,2}))\s*\*{0,2}(PASS|CHANGES REQUIRED)\*{0,2}\s*$",
+    r"^\s*(?:#+\s*|[-*+]\s*)?\*{0,2}`?Verdict(?:(?:\*{0,2}:)|(?::\*{0,2}))\s*\*{0,2}`?(PASS|CHANGES REQUIRED|FAIL)`?\*{0,2}\s*$",
     re.IGNORECASE,
 )
+
+
+def _normalize_verdict_token(raw: str) -> str:
+    upper = raw.strip().upper()
+    return "CHANGES REQUIRED" if upper == "FAIL" else upper
+
+
 # Tolerates list numbering, bullets and ** around the severity, and —, –, - or : between location and problem.
 FINDING = re.compile(
     r"^\s*(?:[-*+]|\d+[.)])?\s*\*{0,2}\[\*{0,2}(Critical|Important|Minor)\*{0,2}\]\*{0,2}\s*"
@@ -920,6 +929,7 @@ def head_of(root: Path) -> str:
 def _build_child_env(command: list[str] | str) -> dict[str, str]:
     env = dict(os.environ)
     env["D3NEXUS_HEADLESS"] = "1"
+    env["D3NEXUS_EXTERNAL_REVIEW"] = "1"
     if (
         isinstance(command, list)
         and command
@@ -940,6 +950,141 @@ def _build_child_env(command: list[str] | str) -> dict[str, str]:
     return env
 
 
+_WATCHDOG_POLL_SECONDS: float = 0.5
+_MAX_WATCHDOG_KILLS: int = 2
+_NESTED_WORKFLOW_CMD_RE = re.compile(
+    r"\b(?:run_workflow|invoke_subagent)\b",
+    re.IGNORECASE,
+)
+_NESTED_AGENT_CLI_RE = re.compile(
+    r"(?:^|[\s/])(?:"
+    r"agy\s+.*?(?:--model|--mode|--print|--prompt|-p\b)"
+    r"|claude\s+.*?(?:-p\b|--print|--model|--permission-mode)"
+    r"|codex\s+exec\b"
+    r"|kiro(?:-cli)?\s+chat\b"
+    r")",
+)
+
+
+def _list_process_table() -> list[tuple[int, int, str]]:
+    try:
+        proc = subprocess.run(
+            ["ps", "-ax", "-o", "pid=,ppid=,command="],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=5,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return []
+    rows: list[tuple[int, int, str]] = []
+    for line in proc.stdout.splitlines():
+        parts = line.strip().split(None, 2)
+        if len(parts) < 3:
+            continue
+        with contextlib.suppress(ValueError):
+            rows.append((int(parts[0]), int(parts[1]), parts[2]))
+    return rows
+
+
+def _collect_subtree_pids(
+    start_pid: int, children_by_ppid: Mapping[int, list[int]]
+) -> list[int]:
+    order: list[int] = [start_pid]
+    idx = 0
+    while idx < len(order):
+        curr = order[idx]
+        idx += 1
+        for child in children_by_ppid.get(curr, ()):
+            if child not in order:
+                order.append(child)
+    return order
+
+
+def _find_runaway_nested_pids(
+    root_pid: int, ps_rows: Sequence[tuple[int, int, str]]
+) -> list[int]:
+    children_by_ppid: dict[int, list[int]] = {}
+    cmd_by_pid: dict[int, str] = {}
+    for pid, ppid, cmd in ps_rows:
+        cmd_by_pid[pid] = cmd
+        children_by_ppid.setdefault(ppid, []).append(pid)
+
+    root_cmd = cmd_by_pid.get(root_pid, "")
+    root_depth = 1 if _NESTED_AGENT_CLI_RE.search(root_cmd) else 0
+    queue: list[tuple[int, int]] = [
+        (child, root_depth) for child in children_by_ppid.get(root_pid, ())
+    ]
+    runaway_roots: list[int] = []
+    seen: set[int] = {root_pid}
+
+    while queue:
+        pid, parent_agent_depth = queue.pop(0)
+        if pid in seen:
+            continue
+        seen.add(pid)
+        cmd = cmd_by_pid.get(pid, "")
+        is_agent_cli = bool(_NESTED_AGENT_CLI_RE.search(cmd))
+        if _NESTED_WORKFLOW_CMD_RE.search(cmd) or (
+            is_agent_cli and parent_agent_depth >= 1
+        ):
+            runaway_roots.append(pid)
+            continue
+        next_depth = parent_agent_depth + (1 if is_agent_cli else 0)
+        for child in children_by_ppid.get(pid, ()):
+            queue.append((child, next_depth))
+
+    targets: list[int] = []
+    for r_pid in runaway_roots:
+        for sub_pid in reversed(_collect_subtree_pids(r_pid, children_by_ppid)):
+            if sub_pid not in targets:
+                targets.append(sub_pid)
+    return targets
+
+
+def _kill_pids_cleanly(pids: Sequence[int]) -> None:
+    for pid in pids:
+        with contextlib.suppress(ProcessLookupError, PermissionError, OSError):
+            os.kill(pid, signal.SIGTERM)
+    time.sleep(0.05)
+    for pid in pids:
+        with contextlib.suppress(ProcessLookupError, PermissionError, OSError):
+            os.kill(pid, signal.SIGKILL)
+
+
+@contextlib.contextmanager
+def _nested_agent_watchdog(
+    process: subprocess.Popen[bytes], *, enabled: bool = True
+) -> Any:
+    if not enabled:
+        yield
+        return
+    stop_event = threading.Event()
+    killed_roots: set[int] = set()
+
+    def _watch() -> None:
+        poll_sec = max(0.02, float(_WATCHDOG_POLL_SECONDS))
+        while process.poll() is None and not stop_event.wait(timeout=poll_sec):
+            if process.poll() is not None:
+                break
+            targets = _find_runaway_nested_pids(process.pid, _list_process_table())
+            new_targets = [p for p in targets if p not in killed_roots]
+            if new_targets:
+                killed_roots.update(new_targets)
+                _kill_pids_cleanly(new_targets)
+                if len(killed_roots) > _MAX_WATCHDOG_KILLS:
+                    _terminate_process_group(process)
+                    break
+
+    watcher = threading.Thread(target=_watch, daemon=True)
+    watcher.start()
+    try:
+        yield
+    finally:
+        stop_event.set()
+        watcher.join(timeout=1.0)
+
+
 def _terminate_process_group(process: subprocess.Popen[bytes]) -> None:
     with contextlib.suppress(ProcessLookupError, OSError):
         os.killpg(process.pid, signal.SIGTERM)
@@ -958,6 +1103,8 @@ def execute(
     timeout: int,
     prompt: str | None = None,
     shell: bool = False,
+    *,
+    watch_nested_agents: bool = False,
 ) -> tuple[int | None, str, str]:
     """Run to completion in its own process group, so a timeout also ends the CLI's children."""
     env = _build_child_env(command)
@@ -977,13 +1124,14 @@ def execute(
         return 127, "", f"CLI binary '{cmd_name}' not found on PATH"
     except OSError as exc:
         return 1, "", f"Failed to spawn process '{cmd_name}': {exc}"
-    try:
-        out, err = process.communicate((prompt or "").encode(), timeout=timeout)
-        code: int | None = process.returncode
-    except subprocess.TimeoutExpired:
-        _terminate_process_group(process)
-        out, err = process.communicate()
-        code = None
+    with _nested_agent_watchdog(process, enabled=watch_nested_agents):
+        try:
+            out, err = process.communicate((prompt or "").encode(), timeout=timeout)
+            code: int | None = process.returncode
+        except subprocess.TimeoutExpired:
+            _terminate_process_group(process)
+            out, err = process.communicate()
+            code = None
     return code, out.decode("utf-8", "replace"), err.decode("utf-8", "replace")
 
 
@@ -1649,10 +1797,132 @@ def table_findings(lines: list[str]) -> list[tuple[str, list[str]]]:
     ]
 
 
+_TABLE_SEPARATOR_RE = re.compile(r"^\s*\|(?:\s*:?-{2,}:?\s*\|)+\s*$")
+
+
+def _finding_dedup_key(item: tuple[str, str, str]) -> tuple[str, str, str]:
+    sev, loc, prob = item
+    norm_sev = sev.strip().lower()
+    norm_loc = re.sub(r"\s+", " ", loc.strip().strip("`")).lower()
+    norm_prob = re.sub(r"\s+", " ", prob.strip()).lower()
+    return (norm_sev, norm_loc, norm_prob)
+
+
+def _deduplicate_findings(
+    items: Sequence[tuple[str, str, str]],
+) -> list[tuple[str, str, str]]:
+    seen: set[tuple[str, str, str]] = set()
+    unique: list[tuple[str, str, str]] = []
+    for item in items:
+        key = _finding_dedup_key(item)
+        if key not in seen:
+            seen.add(key)
+            unique.append(item)
+    return unique
+
+
+def _parse_markdown_table_findings(
+    out: str,
+) -> tuple[list[tuple[str, str, str]], set[int]]:
+    """Parse header-keyed Markdown finding tables (e.g. 5-col or 6-col with Tag / Proposed action)."""
+    lines = out.splitlines()
+    parsed: list[tuple[str, str, str]] = []
+    consumed_lines: set[int] = set()
+    fence = ""
+    fence_lang = ""
+    idx = 0
+    while idx < len(lines):
+        line = lines[idx]
+        if f_match := FENCE.match(line):
+            marker = f_match.group(1)
+            if fence:
+                if line.rstrip() == fence:
+                    fence = ""
+                    fence_lang = ""
+                idx += 1
+                continue
+            fence = marker
+            fence_lang = line[len(marker) :].strip().lower()
+            idx += 1
+            continue
+        if fence and fence_lang not in ("", "markdown", "md"):
+            idx += 1
+            continue
+
+        stripped = line.strip()
+        if (
+            stripped.startswith("|")
+            and stripped.endswith("|")
+            and idx + 1 < len(lines)
+            and _TABLE_SEPARATOR_RE.match(lines[idx + 1])
+        ):
+            headers = [
+                re.sub(r"[*`]+", "", c).strip().lower() for c in split_row(stripped)
+            ]
+            sev_idx = next((i for i, h in enumerate(headers) if h == "severity"), None)
+            loc_idx = next(
+                (
+                    i
+                    for i, h in enumerate(headers)
+                    if h in ("location", "file", "artefact", "artifact", "path")
+                ),
+                None,
+            )
+            prob_idx = next(
+                (
+                    i
+                    for i, h in enumerate(headers)
+                    if h in ("problem", "finding", "issue", "description")
+                ),
+                None,
+            )
+            prop_idx = next(
+                (
+                    i
+                    for i, h in enumerate(headers)
+                    if h in ("proposed action", "proposed", "fix", "suggestion")
+                ),
+                None,
+            )
+            if sev_idx is not None and loc_idx is not None and prob_idx is not None:
+                consumed_lines.update({idx, idx + 1})
+                idx += 2
+                while idx < len(lines):
+                    rline = lines[idx].strip()
+                    if not (rline.startswith("|") and rline.endswith("|")):
+                        break
+                    consumed_lines.add(idx)
+                    cells = split_row(rline)
+                    if max(sev_idx, loc_idx, prob_idx) < len(cells):
+                        raw_sev = re.sub(r"[*\[\]`]+", "", cells[sev_idx]).strip()
+                        if raw_sev.lower() in ("critical", "important", "minor"):
+                            sev = raw_sev.capitalize()
+                            loc = cells[loc_idx].strip().strip("`") or "unparsed"
+                            prob = cells[prob_idx].strip()
+                            if prop_idx is not None and prop_idx < len(cells):
+                                prop_val = cells[prop_idx].strip()
+                                if (
+                                    prop_val
+                                    and prop_val
+                                    not in ("?", "-", "—", "N/A", "n/a", "none", "None")
+                                    and "proposed:" not in prob.lower()
+                                ):
+                                    prob = f"{prob.rstrip('.')}. Proposed: {prop_val}"
+                            if prob:
+                                parsed.append((sev, loc, prob))
+                    idx += 1
+                continue
+        idx += 1
+    return parsed, consumed_lines
+
+
 def parse_findings(out: str, verdict: str | None = None) -> list[tuple[str, str, str]]:
-    """Each finding line as (severity, location, problem); a blocking line in list format keeps its raw text."""
-    findings = []
-    for line in out.splitlines():
+    """Each finding line/table row as deduplicated (severity, location, problem)."""
+    table_items, consumed = _parse_markdown_table_findings(out)
+    findings: list[tuple[str, str, str]] = list(table_items)
+    for idx, line in enumerate(out.splitlines()):
+        if idx in consumed:
+            continue
         if match := FINDING.match(line):
             sev, loc, problem = match.groups()
             findings.append((sev.capitalize(), loc, problem))
@@ -1660,7 +1930,7 @@ def parse_findings(out: str, verdict: str | None = None) -> list[tuple[str, str,
             if verdict == "PASS" and not findings:
                 continue
             findings.append((blocking.group(1).capitalize(), "unparsed", line.strip()))
-    return findings
+    return _deduplicate_findings(findings)
 
 
 def _condense_round_output(output: str) -> str:
@@ -1780,6 +2050,8 @@ _DISABLED_PATTERNS: tuple[re.Pattern[str], ...] = tuple(
         r"violation of Terms of Service",
         r"submit an appeal",
         r"account.*(?:disabled|suspended|deactivated)",
+        r"eligibility check failed",
+        r"not eligible for antigravity",
     )
 )
 _AUTH_PATTERNS: tuple[re.Pattern[str], ...] = tuple(
@@ -1795,6 +2067,7 @@ _AUTH_PATTERNS: tuple[re.Pattern[str], ...] = tuple(
         r"Invalid API key",
         r"OAuth token has expired",
         r"authentication[ _]failed",
+        r"verify your account.*to continue",
     )
 )
 _MODEL_UNAVAILABLE_PATTERNS: tuple[re.Pattern[str], ...] = tuple(
@@ -1807,13 +2080,9 @@ _MODEL_UNAVAILABLE_PATTERNS: tuple[re.Pattern[str], ...] = tuple(
         r"unknown model",
     )
 )
-_BINARY_MISSING_PATTERNS: tuple[re.Pattern[str], ...] = tuple(
-    re.compile(pat, re.IGNORECASE)
-    for pat in (
-        r"command not found",
-        r"CLI binary '[^']+' not found on PATH",
-        r"Failed to spawn process",
-    )
+_LAUNCHER_BINARY_NOT_FOUND_RE = re.compile(
+    r"^CLI binary '[^']+' not found on PATH",
+    re.IGNORECASE | re.MULTILINE,
 )
 _RESET_HINT_RE = re.compile(
     r"\b(resets?\s+(?:in|at|on)\s+[^\n.;,)]+|try again (?:at|in|after)\s+[^\n.;,)]+)",
@@ -1859,16 +2128,22 @@ def _parse_reset_until(reset_hint: str | None) -> datetime | None:
 
 
 def _match_unusable_stream(
-    text: str, code: int | None
+    text: str, code: int | None, *, has_transcript: bool = False
 ) -> tuple[str, str, str | None] | None:
+    non_empty = [ln.strip() for ln in text.splitlines() if ln.strip()]
+    if not has_transcript and (
+        code == 127 or _LAUNCHER_BINARY_NOT_FOUND_RE.search(text)
+    ):
+        snippet = (
+            non_empty[0][:200] if non_empty else "exit code 127 (command not found)"
+        )
+        return "binary_missing", snippet, None
     tables: tuple[tuple[str, tuple[re.Pattern[str], ...]], ...] = (
-        ("binary_missing", _BINARY_MISSING_PATTERNS),
         ("disabled", _DISABLED_PATTERNS),
         ("auth", _AUTH_PATTERNS),
         ("model_not_offered", _MODEL_UNAVAILABLE_PATTERNS),
         ("quota", _QUOTA_PATTERNS),
     )
-    non_empty = [ln.strip() for ln in text.splitlines() if ln.strip()]
     for category, patterns in tables:
         for pat in patterns:
             for ln in non_empty:
@@ -1877,11 +2152,6 @@ def _match_unusable_stream(
             if pat.search(text):
                 snippet = non_empty[0][:200] if non_empty else pat.pattern
                 return category, snippet, _extract_reset_hint(text)
-    if code == 127:
-        snippet = (
-            non_empty[0][:200] if non_empty else "exit code 127 (command not found)"
-        )
-        return "binary_missing", snippet, None
     return None
 
 
@@ -1905,7 +2175,7 @@ def classify_review_attempt(
 
     lines = out.splitlines()
     marks = [
-        (index, m.group(1).upper())
+        (index, _normalize_verdict_token(m.group(1)))
         for index, line in enumerate(lines)
         if (m := VERDICT.match(line))
     ]
@@ -1928,7 +2198,8 @@ def classify_review_attempt(
             "CHANGES REQUIRED with 0 parsed findings",
         )
 
-    err_match = _match_unusable_stream(err, code)
+    has_transcript = bool(out.strip())
+    err_match = _match_unusable_stream(err, code, has_transcript=has_transcript)
     if err_match is not None:
         cat, reason, hint = err_match
         return AttemptClassification("profile_unusable", cat, None, [], reason, hint)
@@ -1941,7 +2212,7 @@ def classify_review_attempt(
         and len(non_empty_out) <= 8
         and len(out.encode("utf-8")) <= 1024
     ):
-        out_match = _match_unusable_stream(out, code)
+        out_match = _match_unusable_stream(out, code, has_transcript=False)
         if out_match is not None:
             cat, reason, hint = out_match
             return AttemptClassification(
@@ -2138,15 +2409,16 @@ def _spawn_managed_process(
         except OSError as exc:
             return 1, "", f"Failed to spawn process '{cmd[0]}': {exc}"
         holder[0] = proc
-        try:
-            out, err = proc.communicate(prompt.encode("utf-8"), timeout=timeout)
-            code: int | None = proc.returncode
-        except subprocess.TimeoutExpired:
-            _terminate_process_group(proc)
-            out, err = proc.communicate()
-            code = None
-        finally:
-            holder[0] = None
+        with _nested_agent_watchdog(proc, enabled=True):
+            try:
+                out, err = proc.communicate(prompt.encode("utf-8"), timeout=timeout)
+                code: int | None = proc.returncode
+            except subprocess.TimeoutExpired:
+                _terminate_process_group(proc)
+                out, err = proc.communicate()
+                code = None
+            finally:
+                holder[0] = None
         return code, out.decode("utf-8", "replace"), err.decode("utf-8", "replace")
     finally:
         if installed:
@@ -2188,7 +2460,12 @@ def _execute_candidate(
                 model_id,
                 *extra_args,
             ]
-            child_env = dict(os.environ, REAL_HOME=str(real_home), D3NEXUS_HEADLESS="1")
+            child_env = dict(
+                os.environ,
+                REAL_HOME=str(real_home),
+                D3NEXUS_HEADLESS="1",
+                D3NEXUS_EXTERNAL_REVIEW="1",
+            )
         elif provider == "agy":
             cmd = [*cli_command("agy", model_id, thinking_level), *extra_args]
             child_env = _build_child_env(cmd)
@@ -2217,7 +2494,9 @@ def _execute_candidate(
             return code, out, err, None
 
         if not via_ag_run and owner_id is None:
-            code, out, err = execute(cmd, root, timeout, prompt)
+            code, out, err = execute(
+                cmd, root, timeout, prompt, watch_nested_agents=True
+            )
             return code, out, err, None
 
         code, out, err = _run_with_lease_heartbeat(
@@ -2551,6 +2830,18 @@ def _run_with_candidate_exhaustion(
     )
 
     active_epic = getattr(args, "epic_dir", None)
+    auto_quota = bool(getattr(args, "auto_quota", False))
+    cli_pinned_profile = (str(getattr(args, "profile", "") or "").strip()) or None
+    cfg_agy_profile: str | None = None
+    if cli_pinned_profile is None:
+        cfg_agy_entry = (
+            load_review_config(root, real_home=real_home)
+            .get("providers", {})
+            .get("agy", {})
+        )
+        raw_cfg_prof = cfg_agy_entry.get("profile")
+        if isinstance(raw_cfg_prof, str) and raw_cfg_prof.strip():
+            cfg_agy_profile = raw_cfg_prof.strip()
     max_rounds = getattr(args, "max_rounds", None) or resolve_effective_max_rounds(
         root, kind, None
     )
@@ -2680,6 +2971,25 @@ def _run_with_candidate_exhaustion(
                 )
                 ledger.append(_format_runtime_ledger_line(provider, "default", cls))
                 continue
+            if cls.kind == "timeout" and auto_quota:
+                _write_attempt_raw_log(
+                    root,
+                    target_slug,
+                    kind,
+                    attempt_num,
+                    provider,
+                    "default",
+                    sha,
+                    out,
+                    err,
+                    code,
+                    args.timeout,
+                    f"timeout: timed out after {args.timeout}s",
+                )
+                ledger.append(
+                    f"{provider}/default: FAILED at runtime (timeout: timed out after {args.timeout}s)"
+                )
+                continue
             return _handle_stopping_defect(
                 cls,
                 root=root,
@@ -2700,11 +3010,18 @@ def _run_with_candidate_exhaustion(
         host_prof = pool_mod.detect_host_profile()
         q_pool = pool_mod.agy_quota_pool_for_model(model_id)
 
-        if pool_cfg.get("pool"):
+        pool_entries = pool_cfg.get("pool") or []
+        all_pool_names = {str(e["profile"]) for e in pool_entries}
+        use_pool_for_agy = bool(pool_entries) and (
+            cli_pinned_profile is None or cli_pinned_profile in all_pool_names
+        )
+
+        if use_pool_for_agy:
             tried_agy_profiles: set[str] = set()
             recorded_agy_skips: set[str] = set()
             fetched_agy_quotas: dict[str, dict[str, Any]] = {}
             agy_fetcher = _make_agy_pool_fetcher(quota_fetcher, fetched_agy_quotas)
+            preferred_tried = False
             while True:
                 owner = {
                     "repo": root.name,
@@ -2712,6 +3029,24 @@ def _run_with_candidate_exhaustion(
                     "task": f"{kind}-review",
                     "role": "orchestrator",
                 }
+                preferring_cfg_now = False
+                if cli_pinned_profile is not None:
+                    eff_excluded = (
+                        all_pool_names - {cli_pinned_profile}
+                    ) | tried_agy_profiles
+                elif (
+                    not preferred_tried
+                    and cfg_agy_profile is not None
+                    and cfg_agy_profile in all_pool_names
+                    and cfg_agy_profile not in tried_agy_profiles
+                ):
+                    preferring_cfg_now = True
+                    eff_excluded = (
+                        all_pool_names - {cfg_agy_profile}
+                    ) | tried_agy_profiles
+                else:
+                    eff_excluded = set(tried_agy_profiles)
+
                 acq = pool_mod.acquire(
                     owner,
                     real_home=real_home,
@@ -2721,7 +3056,7 @@ def _run_with_candidate_exhaustion(
                     fetcher=agy_fetcher,
                     resident_probe=_resident_probe_override,
                     wait_seconds=0,
-                    exclude_profiles=tried_agy_profiles,
+                    exclude_profiles=eff_excluded,
                     required_model=model_id,
                     selection_strategy="max_headroom",
                 )
@@ -2751,7 +3086,13 @@ def _run_with_candidate_exhaustion(
                     ledger.append(f"agy/{s_prof}: SKIPPED ({skip_detail})")
 
                 if acq.profile is None:
+                    if preferring_cfg_now and cfg_agy_profile is not None:
+                        preferred_tried = True
+                        tried_agy_profiles.add(cfg_agy_profile)
+                        continue
                     break
+                if preferring_cfg_now:
+                    preferred_tried = True
 
                 prof = str(acq.profile)
                 args.cli = "agy"
@@ -2853,6 +3194,27 @@ def _run_with_candidate_exhaustion(
                     elif cls.category == "binary_missing":
                         break
                     continue
+                if cls.kind == "timeout" and auto_quota:
+                    tried_agy_profiles.add(prof)
+                    recorded_agy_skips.add(prof)
+                    _write_attempt_raw_log(
+                        root,
+                        target_slug,
+                        kind,
+                        attempt_num,
+                        "agy",
+                        prof,
+                        sha,
+                        out,
+                        err,
+                        code,
+                        args.timeout,
+                        f"timeout: timed out after {args.timeout}s",
+                    )
+                    ledger.append(
+                        f"agy/{prof}: FAILED at runtime (timeout: timed out after {args.timeout}s)"
+                    )
+                    continue
                 return _handle_stopping_defect(
                     cls,
                     root=root,
@@ -2868,7 +3230,9 @@ def _run_with_candidate_exhaustion(
                     timeout=args.timeout,
                 )
         else:
-            prof = host_prof or "default"
+            explicit_prof = cli_pinned_profile or cfg_agy_profile
+            prof = explicit_prof or host_prof or "default"
+            use_ag_run = bool(explicit_prof and prof not in (host_prof, "default"))
             try:
                 q_data = _call_quota_fetcher(quota_fetcher, "agy", prof)
             except Exception as exc:
@@ -2899,12 +3263,12 @@ def _run_with_candidate_exhaustion(
             prompt = build_prompt("agy", model_id)
             before = status_lines(root, active_epic)
             before_vscode = snapshot_vscode_settings(root)
-            code, out, err, _skip = _execute_candidate(
+            code, out, err, preflight_skip = _execute_candidate(
                 provider="agy",
                 profile=prof,
                 model_id=model_id,
                 thinking_level=thinking_level,
-                via_ag_run=False,
+                via_ag_run=use_ag_run,
                 owner_id=None,
                 pool_mod=pool_mod,
                 pool_cfg=pool_cfg,
@@ -2913,6 +3277,9 @@ def _run_with_candidate_exhaustion(
                 timeout=args.timeout,
                 prompt=prompt,
             )
+            if preflight_skip is not None:
+                ledger.append(f"agy/{prof}: SKIPPED ({preflight_skip})")
+                continue
             changed = tree_changes(
                 root,
                 before,
@@ -2949,6 +3316,25 @@ def _run_with_candidate_exhaustion(
                     f"profile_unusable ({cls.category}: {cls.reason})",
                 )
                 ledger.append(_format_runtime_ledger_line("agy", prof, cls))
+                continue
+            if cls.kind == "timeout" and auto_quota:
+                _write_attempt_raw_log(
+                    root,
+                    target_slug,
+                    kind,
+                    attempt_num,
+                    "agy",
+                    prof,
+                    sha,
+                    out,
+                    err,
+                    code,
+                    args.timeout,
+                    f"timeout: timed out after {args.timeout}s",
+                )
+                ledger.append(
+                    f"agy/{prof}: FAILED at runtime (timeout: timed out after {args.timeout}s)"
+                )
                 continue
             return _handle_stopping_defect(
                 cls,
@@ -3298,6 +3684,29 @@ def _has_passing_receipt(root: Path) -> bool:
     )
 
 
+def _warn_if_base_equals_head(
+    root: Path, base: str, sha: str, commits: str | None = None
+) -> str:
+    if commits:
+        return ""
+    try:
+        base_sha = git_run(root, "rev-parse", "--verify", base).decode().strip()
+    except ContractError:
+        return ""
+    if base_sha == sha:
+        print(
+            f"{YELLOW}warning:{RESET} --base ({base}) resolves to candidate HEAD ({sha[:7]}); "
+            "branch diff is empty — instructing reviewer to audit listed artefacts non-interactively.",
+            file=sys.stderr,
+        )
+        return (
+            "\n\n> **Non-Interactive Empty-Diff Notice**: `--base` resolves to `HEAD` (`0` branch diff lines). "
+            "This session is strictly non-interactive — do NOT ask which commit range to review. "
+            "Audit the listed artefacts directly at `$sha` and end with `Verdict: PASS` or `Verdict: CHANGES REQUIRED`.\n"
+        )
+    return ""
+
+
 def run_principal(root: Path, args: argparse.Namespace, sha: str) -> int:
     if getattr(args, "doc", None):
         return run_principal_doc(root, args, sha)
@@ -3323,6 +3732,7 @@ def run_principal(root: Path, args: argparse.Namespace, sha: str) -> int:
         return 2
 
     base_sha = git_run(root, "rev-parse", "--verify", args.base).decode().strip()
+    empty_diff_note = _warn_if_base_equals_head(root, args.base, sha)
     readiness_output = out.rstrip()
     delta_inputs = _precompute_delta_inputs(root, args, sha, kind="principal")
     _, scope = delta_round_context(
@@ -3359,6 +3769,8 @@ def run_principal(root: Path, args: argparse.Namespace, sha: str) -> int:
             readiness_output=readiness_output,
             round_context=r_ctx,
         )
+        if empty_diff_note:
+            rendered += empty_diff_note
         if dev_note:
             rendered += f"\n\n## Developer Special Instructions\n\n{dev_note}\n"
         return rendered
@@ -3377,12 +3789,15 @@ def run_principal(root: Path, args: argparse.Namespace, sha: str) -> int:
 
 def run_adhoc_code(root: Path, args: argparse.Namespace, sha: str) -> int:
     commit_spec = getattr(args, "commits", None) or f"{args.base}...HEAD"
+    empty_diff_note = _warn_if_base_equals_head(
+        root, args.base, sha, getattr(args, "commits", None)
+    )
     log, diff_section = diff_range(root, args.base, getattr(args, "commits", None))
     template_text = PROMPT.read_text(encoding="utf-8")
     rules_text = RULES.read_text(encoding="utf-8").strip()
 
     def _build_prompt(_provider: str, _model_id: str) -> str:
-        return Template(template_text).safe_substitute(
+        rendered = Template(template_text).safe_substitute(
             rules=rules_text,
             sha=sha,
             base=args.base,
@@ -3393,6 +3808,7 @@ def run_adhoc_code(root: Path, args: argparse.Namespace, sha: str) -> int:
             round_context="",
             diff_section=diff_section,
         )
+        return rendered + empty_diff_note if empty_diff_note else rendered
 
     return _run_with_candidate_exhaustion(
         root=root,
@@ -3411,6 +3827,27 @@ def run(args: argparse.Namespace) -> int:
     auto_quota = bool(getattr(args, "auto_quota", False))
     raw_cli = getattr(args, "cli", None)
     raw_model = getattr(args, "model", None)
+    raw_profile = getattr(args, "profile", None)
+
+    if raw_profile is not None:
+        pool_mod_chk = (
+            _pool_override if _pool_override is not None else _load_pool_module()
+        )
+        try:
+            clean_prof = pool_mod_chk.validate_profile_name(raw_profile.strip())
+        except ValueError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
+        args.profile = clean_prof
+        if raw_cli is not None and raw_cli != "agy":
+            print(
+                f"error: --profile is only supported with --cli agy, not '{raw_cli}'",
+                file=sys.stderr,
+            )
+            return 2
+        if raw_cli is None and not auto_quota:
+            raw_cli = "agy"
+            args.cli = "agy"
 
     if auto_quota and raw_cli is not None:
         print(
@@ -3547,6 +3984,7 @@ def run(args: argparse.Namespace) -> int:
         return run_local(root, args, sha, audit_output, results_output, model_ctx)
 
     diff_limit = getattr(args, "diff_limit", MAX_DIFF_LINES)
+    empty_diff_note = _warn_if_base_equals_head(root, args.base, sha)
     delta_inputs = _precompute_delta_inputs(root, args, sha, kind="code")
     round_context_initial, scope = delta_round_context(
         root, args, sha, kind="code", _precomputed=delta_inputs
@@ -3595,7 +4033,7 @@ def run(args: argparse.Namespace) -> int:
             model=model_id,
             _precomputed=delta_inputs,
         )
-        return Template(template_text).safe_substitute(
+        rendered = Template(template_text).safe_substitute(
             rules=rules_text,
             sha=sha,
             base=args.base,
@@ -3606,6 +4044,7 @@ def run(args: argparse.Namespace) -> int:
             round_context=r_ctx,
             diff_section=diff_section,
         )
+        return rendered + empty_diff_note if empty_diff_note else rendered
 
     return _run_with_candidate_exhaustion(
         root=root,
@@ -3941,7 +4380,7 @@ def record_round(
     for item in passes:
         lines = item.out.splitlines()
         marks = [
-            (index, m.group(1).upper())
+            (index, _normalize_verdict_token(m.group(1)))
             for index, line in enumerate(lines)
             if (m := VERDICT.match(line))
         ]
@@ -3965,6 +4404,7 @@ def record_round(
             and not (verdict == "CHANGES REQUIRED" and not found)
             and (not local or item.done_reason == "stop")
         )
+    findings = _deduplicate_findings(findings)
     if changed:
         status = f"discarded: tree modified ({', '.join(line[3:] if line != 'HEAD' else line for line in changed)})"
     else:
@@ -4082,12 +4522,209 @@ def check(args: argparse.Namespace) -> int:
         if len(cells) != 5:
             undecided.append(f"undecided: unreadable findings row: {line.strip()}")
         elif cells[1] in BLOCKING and not cells[4].startswith(
-            ("fixed in ", "dismissed: ")
+            ("fixed in ", "dismissed: ", "deferred (human-approved:")
         ):
             undecided.append(f"undecided: #{cells[0]} {cells[1]} {cells[2]}")
     if undecided:
         print("\n".join(undecided))
     return 1 if undecided else 0
+
+
+def _verify_epic_head_for_decision(
+    root: Path, epic_dir: str, kind: str, decision_text: str
+) -> str | None:
+    head_sha = head_of(root)
+    changed_files = [
+        ln.strip()
+        for ln in git_run(
+            root, "diff-tree", "--no-commit-id", "--name-only", "-r", "HEAD"
+        )
+        .decode("utf-8", "replace")
+        .splitlines()
+        if ln.strip()
+    ]
+    review_records = {
+        f".devtool/epic/{epic_dir}/review_results.md",
+        f".devtool/epic/{epic_dir}/principal_review.md",
+    }
+    substantive = [f for f in changed_files if f not in review_records]
+    if kind == "principal":
+        epic_prefix = f".devtool/epic/{epic_dir}/"
+        if not any(
+            f.startswith((epic_prefix, ".devtool/features/")) for f in substantive
+        ):
+            return (
+                f"HEAD ({head_sha[:7]}) did not touch {epic_prefix} or .devtool/features/ "
+                "(commit document revisions before recording decisions)"
+            )
+    elif not substantive:
+        return (
+            f"HEAD ({head_sha[:7]}) touched no code or epic files outside review records "
+            "(commit fixes before recording decisions)"
+        )
+
+    low_dec = decision_text.strip()
+    if low_dec.startswith("fixed in ") and low_dec != "fixed in HEAD":
+        sha_tok = low_dec[len("fixed in ") :].split()[0].strip()
+        if not head_sha.startswith(sha_tok):
+            try:
+                resolved_tok = (
+                    git_run(root, "rev-parse", "--verify", sha_tok).decode().strip()
+                )
+            except ContractError:
+                resolved_tok = ""
+            if resolved_tok != head_sha:
+                return f"decision SHA '{sha_tok}' does not match HEAD ({head_sha[:7]})"
+    return None
+
+
+def record_decision_cmd(args: argparse.Namespace) -> int:
+    """Structurally rewrite Decision cell(s) of Round N without breaking 5-column Markdown rows."""
+    root = Path(git_run(Path.cwd(), "rev-parse", "--show-toplevel").decode().strip())
+    kind = getattr(args, "kind", "code")
+    name, _ = review_file(kind)
+    path = root / ".devtool" / "epic" / args.epic_dir / name
+    if not path.is_file():
+        print(f"error: review file not found: {path}", file=sys.stderr)
+        return 2
+
+    raw_decision = str(args.decision or "").strip()
+    if not raw_decision or "\n" in raw_decision or "\r" in raw_decision:
+        print(
+            "error: --decision must be a non-empty single-line string", file=sys.stderr
+        )
+        return 2
+
+    if getattr(args, "require_epic_head", False):
+        head_err = _verify_epic_head_for_decision(
+            root, args.epic_dir, kind, raw_decision
+        )
+        if head_err is not None:
+            print(f"error: {head_err}", file=sys.stderr)
+            return 2
+
+    final_decision = (
+        f"fixed in {head_of(root)[:7]}"
+        if raw_decision == "fixed in HEAD"
+        else raw_decision
+    )
+
+    finding_spec = str(args.finding or "").strip()
+    target_all = finding_spec.lower() == "all"
+    target_ids: set[str] = set()
+    if not target_all:
+        for tok in finding_spec.split(","):
+            clean_tok = tok.strip().lstrip("#")
+            if not clean_tok.isdigit() or int(clean_tok) < 1:
+                print(
+                    f"error: invalid --finding '{args.finding}'; expected positive integer(s) or 'all'",
+                    file=sys.stderr,
+                )
+                return 2
+            target_ids.add(str(int(clean_tok)))
+        if not target_ids:
+            print("error: --finding must specify at least one finding", file=sys.stderr)
+            return 2
+
+    original_text = path.read_text(encoding="utf-8")
+    lines = original_text.splitlines()
+    target_round = int(args.round)
+
+    fence = ""
+    current_round: int | None = None
+    in_raw_output = False
+    round_found = False
+    matched_ids: set[str] = set()
+    updated_lines: list[str] = []
+
+    for line in lines:
+        f_match = FENCE.match(line)
+        if fence:
+            if line.rstrip() == fence:
+                fence = ""
+            updated_lines.append(line)
+            continue
+        if f_match:
+            fence = f_match.group(1)
+            updated_lines.append(line)
+            continue
+        if heading := re.fullmatch(r"## Round (\d+)", line):
+            current_round = int(heading.group(1))
+            in_raw_output = False
+            if current_round == target_round:
+                round_found = True
+            updated_lines.append(line)
+            continue
+        if current_round == target_round and line == "Raw output:":
+            in_raw_output = True
+            updated_lines.append(line)
+            continue
+
+        if (
+            current_round == target_round
+            and not in_raw_output
+            and FINDING_ROW.match(line)
+        ):
+            cells = split_row(line)
+            if len(cells) != 5:
+                print(
+                    f"error: unreadable findings row in Round {target_round}: {line}",
+                    file=sys.stderr,
+                )
+                return 2
+            row_id = cells[0].strip()
+            if target_all or row_id in target_ids:
+                new_line = (
+                    f"| {row_id} | {cells[1]} | {cell(cells[2])} "
+                    f"| {cell(cells[3])} | {cell(final_decision)} |"
+                )
+                re_split = split_row(new_line)
+                if len(re_split) != 5 or re_split[:4] != cells[:4]:
+                    print(
+                        f"error: structural verification failed on rewritten row #{row_id}",
+                        file=sys.stderr,
+                    )
+                    return 2
+                matched_ids.add(row_id)
+                updated_lines.append(new_line)
+                continue
+        updated_lines.append(line)
+
+    if not round_found:
+        print(
+            f"error: Round {target_round} not found in {path.relative_to(root)}",
+            file=sys.stderr,
+        )
+        return 2
+    if not target_all:
+        missing = sorted(target_ids - matched_ids, key=int)
+        if missing:
+            print(
+                f"error: finding(s) {', '.join('#' + m for m in missing)} not found in Round {target_round}",
+                file=sys.stderr,
+            )
+            return 2
+
+    new_text = "\n".join(updated_lines) + ("\n" if original_text.endswith("\n") else "")
+    parsed_rounds = dict(rounds_in(new_text))
+    if target_round not in parsed_rounds:
+        print("error: structural round check failed after rewrite", file=sys.stderr)
+        return 2
+    for check_line, check_cells in table_findings(parsed_rounds[target_round]):
+        if len(check_cells) != 5:
+            print(
+                f"error: structural row check failed after rewrite: {check_line}",
+                file=sys.stderr,
+            )
+            return 2
+
+    tmp_path = path.with_name(f".{path.name}.tmp")
+    tmp_path.write_text(new_text, encoding="utf-8")
+    os.replace(tmp_path, path)
+    print(
+        f"Recorded decision for {len(matched_ids)} finding(s) in Round {target_round} ({path.relative_to(root)})."
+    )
+    return 0
 
 
 def round_meta(lines: list[str]) -> dict[str, str]:
@@ -4126,7 +4763,11 @@ def round_passes(output: str) -> list[tuple[str, str, str]]:
             blocks[-1][1].append(line)
     rows = []
     for name, lines in blocks or [("review", output.splitlines())]:
-        verdicts = [m.group(1).upper() for line in lines if (m := VERDICT.match(line))]
+        verdicts = [
+            _normalize_verdict_token(m.group(1))
+            for line in lines
+            if (m := VERDICT.match(line))
+        ]
         after = (
             lines[lines.index("--- error ---") + 1 :]
             if "--- error ---" in lines
@@ -4206,24 +4847,173 @@ HIGH_RISK_KEYWORDS = (
 
 
 SHARED_CONTRACT_MARKERS = (
-    "shared-contracts",
+    "shared-contracts/",
     "api_contract.md",
     "architecture_and_flow.md",
     "gaps_and_rfcs.md",
     "contract_sync.json",
 )
+_ANCHORED_SHARED_CONTRACT_RE = re.compile(
+    r"(?:^|/|[\"'`\s(\[])(?:"
+    r"shared-contracts/"
+    r"|api_contract\.md\b"
+    r"|architecture_and_flow\.md\b"
+    r"|gaps_and_rfcs\.md\b"
+    r"|contract_sync\.json\b"
+    r")",
+    re.IGNORECASE,
+)
+_CONTRACT_ID_RE = re.compile(r"\b(?:CW|RFC|GAP)-\d+\b", re.IGNORECASE)
+_CONTRACT_SUBPATH_RE = re.compile(
+    r"(?:^|/|[\"'`\s(\[])(shared-contracts/[A-Za-z0-9_./-]*)",
+    re.IGNORECASE,
+)
+_CONTRACT_FILE_RE = re.compile(
+    r"\b(api_contract\.md|architecture_and_flow\.md|gaps_and_rfcs\.md|contract_sync\.json)\b",
+    re.IGNORECASE,
+)
+_NEGATED_SCOPE_RE = re.compile(
+    r"\b(?:out[- ]of[- ]scope|do not touch|must not touch|forbidden|none|n/a|not in shared-contracts)\b",
+    re.IGNORECASE,
+)
 
 
 def is_shared_contract_conflict(row: list[str]) -> bool:
-    """Return True when a finding directly impacts or conflicts with shared-contracts/."""
-    combined = f"{row[2]} {row[3]}".lower()
-    return any(marker in combined for marker in SHARED_CONTRACT_MARKERS)
+    """Return True when a finding directly impacts canonical shared-contracts/ paths or files."""
+    combined = f"{row[2]} {row[3]}"
+    return bool(_ANCHORED_SHARED_CONTRACT_RE.search(combined))
+
+
+def _load_approved_contract_scope(
+    root: Path | None, epic_dir: str | None
+) -> tuple[set[str], set[str], set[str]]:
+    """Collect approved CW-*/RFC-*/GAP-* IDs, shared-contracts/ prefixes, and contract files from Spec/HLD."""
+    if root is None or not epic_dir:
+        return set(), set(), set()
+    epic_folder = root / ".devtool" / "epic" / epic_dir
+    candidate_docs: list[Path] = []
+    if epic_folder.is_dir():
+        candidate_docs.extend(resolve_design_specs(epic_folder))
+        hld_doc = resolve_epic_doc(epic_folder, epic_dir)
+        if hld_doc is not None:
+            candidate_docs.append(hld_doc)
+        hld_alt = epic_folder / "hld.md"
+        if hld_alt.is_file() and hld_alt not in candidate_docs:
+            candidate_docs.append(hld_alt)
+        handoff = epic_folder / "handoff.md"
+        if handoff.is_file():
+            candidate_docs.append(handoff)
+
+    specs_dir = root / "docs" / "superpowers" / "specs"
+    slug_variants = {epic_dir.lower(), epic_dir.lower().replace("_", "-")}
+    if specs_dir.is_dir():
+        for sp in sorted(specs_dir.glob("*.md")):
+            if sp.name.endswith(".vi.md"):
+                continue
+            low_name = sp.name.lower()
+            if any(sv in low_name for sv in slug_variants) and sp not in candidate_docs:
+                candidate_docs.append(sp)
+
+    # Follow explicit docs/superpowers/specs/*.md links inside HLD/handoff (excluding *.vi.md)
+    for doc in list(candidate_docs):
+        with contextlib.suppress(OSError):
+            txt = doc.read_text(encoding="utf-8", errors="ignore")
+            for rel_match in re.findall(
+                r"(docs/superpowers/specs/[A-Za-z0-9_.-]+\.md)", txt
+            ):
+                if rel_match.endswith(".vi.md"):
+                    continue
+                linked = root / rel_match
+                if linked.is_file() and linked not in candidate_docs:
+                    candidate_docs.append(linked)
+
+    approved_ids: set[str] = set()
+    approved_prefixes: set[str] = set()
+    approved_files: set[str] = set()
+
+    for doc in candidate_docs:
+        if doc.name.endswith(".vi.md"):
+            continue
+        try:
+            content = doc.read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+        in_contract_section = False
+        for raw_line in content.splitlines():
+            stripped = raw_line.strip()
+            if stripped.startswith("## "):
+                sec_low = stripped.lower()
+                in_contract_section = any(
+                    kw in sec_low
+                    for kw in (
+                        "shared contract",
+                        "contract watch",
+                        "contract impact",
+                        "cw-",
+                    )
+                )
+                continue
+            has_cw = bool(re.search(r"\bCW-\d+\b", stripped, re.IGNORECASE))
+            if not (in_contract_section or has_cw):
+                continue
+            if _NEGATED_SCOPE_RE.search(stripped):
+                continue
+            for cid in _CONTRACT_ID_RE.findall(stripped):
+                approved_ids.add(cid.upper())
+            for spath in _CONTRACT_SUBPATH_RE.findall(stripped):
+                norm_p = spath.strip().strip("`'\").,:;").lower()
+                if norm_p:
+                    approved_prefixes.add(norm_p)
+            for cfile in _CONTRACT_FILE_RE.findall(stripped):
+                approved_files.add(cfile.lower())
+
+    return approved_ids, approved_prefixes, approved_files
+
+
+def _is_contract_finding_exempt(
+    row: list[str],
+    approved_ids: set[str],
+    approved_prefixes: set[str],
+    approved_files: set[str],
+) -> bool:
+    if not (approved_ids or approved_prefixes or approved_files):
+        return False
+    combined = f"{row[2]} {row[3]}"
+    if re.search(r"\bnot in shared-contracts/", combined, re.IGNORECASE):
+        return False
+    row_ids = {cid.upper() for cid in _CONTRACT_ID_RE.findall(combined)}
+    if row_ids and row_ids <= approved_ids:
+        return True
+    row_paths = [
+        m.strip().strip("`'\").,:;").lower()
+        for m in _CONTRACT_SUBPATH_RE.findall(combined)
+    ]
+    if row_paths and all(
+        any(
+            rp == ap
+            or rp.startswith(ap.rstrip("/") + "/")
+            or ap.startswith(rp.rstrip("/") + "/")
+            for ap in approved_prefixes
+        )
+        for rp in row_paths
+    ):
+        return True
+    row_files = {f.lower() for f in _CONTRACT_FILE_RE.findall(combined)}
+    return bool(not row_paths and row_files and row_files <= approved_files)
 
 
 def _finding_risk_sort_key(row: list[str]) -> tuple[int, int, int, int, int]:
     """Rank findings by (severity_rank, is_not_shared_contract, is_non_prod_path, missing_high_risk_keyword, original_index)."""
     sev_rank = {"Critical": 0, "Important": 1, "Minor": 2}.get(row[1], 3)
-    not_contract = 0 if is_shared_contract_conflict(row) else 1
+    combined_low = f"{row[2]} {row[3]}".lower()
+    not_contract = (
+        0
+        if (
+            is_shared_contract_conflict(row)
+            or re.search(r"(?:^|\s)shared-contracts(?:\s|/|$)", combined_low)
+        )
+        else 1
+    )
     loc = row[2].lower()
     prob = row[3].lower()
     is_non_prod = (
@@ -4316,8 +5106,40 @@ def auto_triage_section(
     max_rounds: int = MAX_REVIEW_ROUNDS,
     kind: str = "code",
     epic_dir: str | None = None,
+    *,
+    root: Path | None = None,
+    round_status: str | None = None,
+    round_verdict: str | None = None,
 ) -> list[str]:
     """Severity-Tiered Auto-Triage Gate & Circuit Breaker evaluation for the latest round."""
+    inferred_meta = round_meta(rounds[-1][1]) if rounds and rounds[-1][1] else {}
+    eff_status = (
+        round_status
+        if round_status is not None
+        else inferred_meta.get("Status", "completed")
+    )
+    eff_verdict_raw = (
+        round_verdict
+        if round_verdict is not None
+        else inferred_meta.get("Verdict", "PASS")
+    )
+    eff_verdict = (
+        _normalize_verdict_token(eff_verdict_raw) if eff_verdict_raw else "none"
+    )
+    if eff_status != "completed" or eff_verdict not in {"PASS", "CHANGES REQUIRED"}:
+        return [
+            "## Auto-Triage Gate",
+            "",
+            "- **Action**: REVIEW_INCOMPLETE_RERUN",
+            f"- **Round**: {number} / {max_rounds}",
+            (
+                f"- **Directive**: Round {number} did not complete cleanly "
+                f"(Status: `{eff_status or 'unknown'}`, Verdict: `{eff_verdict_raw or 'none'}`). "
+                "Do NOT treat 0 findings as PASS or advance stages — re-run `run_external_review.py run` "
+                "to record a completed round with a valid Verdict first."
+            ),
+        ]
+
     blocking_rows = [cells for cells in latest if cells[1] in BLOCKING]
     critical_rows = [cells for cells in latest if cells[1] == "Critical"]
     important_rows = [cells for cells in latest if cells[1] == "Important"]
@@ -4332,8 +5154,12 @@ def auto_triage_section(
         for cells in minor_rows
         if not _is_auto_deferred_epic_minor(cells, kind=kind, epic_dir=epic_dir)
     ]
+    app_ids, app_prefixes, app_files = _load_approved_contract_scope(root, epic_dir)
     contract_conflict_rows = [
-        cells for cells in blocking_rows if is_shared_contract_conflict(cells)
+        cells
+        for cells in blocking_rows
+        if is_shared_contract_conflict(cells)
+        and not _is_contract_finding_exempt(cells, app_ids, app_prefixes, app_files)
     ]
     fix_loop_paths: list[str] = []
     fix_loop_rows: list[tuple[str, str]] = []
@@ -4405,7 +5231,8 @@ def auto_triage_section(
         reason = (
             f"Round {number}/{max_rounds} has {len(blocking_rows)} Critical/Important finding(s) and no Fix Loop or shared-contract conflict. "
             "Verify against source and approved design (Spec, HLD, bdd_scenarios.md / legacy bdd_scenarios.en.md, Decisions Already Made): "
-            "if Valid (and zero CRITICAL_CONFLICT or Debatable trade-offs), do NOT pause for confirmation — auto-record decisions, "
+            "if Valid (and zero CRITICAL_CONFLICT or Debatable trade-offs), in AUTO MODE (Gate 2 Triển khai (tự động) or lifecycle_runner.py; "
+            "await developer confirmation only in standalone interactive mode or if project rules require it) auto-record decisions, "
             "revise docs in Role 2.1 AI Architect & Reviewer (or fix code in Role 2.3 Programmer), run local quality gate, "
             "and advance to next review round."
         )
@@ -4513,6 +5340,9 @@ def triage(args: argparse.Namespace) -> int:
         max_rounds,
         kind=kind,
         epic_dir=args.epic_dir,
+        root=root,
+        round_status=meta.get("Status", ""),
+        round_verdict=meta.get("Verdict", ""),
     )
     out += ["", *triage_lines]
     action_val = ""
@@ -4549,7 +5379,7 @@ def triage(args: argparse.Namespace) -> int:
     )
     out += ["", "## Next Steps", "", next_steps]
     print("\n".join(out))
-    return 0
+    return 2 if action_val == "REVIEW_INCOMPLETE_RERUN" else 0
 
 
 def _emit_review_heartbeat(
@@ -4803,6 +5633,12 @@ def main(argv: list[str] | None = None) -> int:
         help="comma-separated provider priority order for --auto-quota (e.g. codex,claude,kiro,agy)",
     )
     runner.add_argument(
+        "--profile",
+        type=str,
+        default=None,
+        help="explicit agy profile name to pin for review",
+    )
+    runner.add_argument(
         "--full",
         action="store_true",
         help="review every artefact/diff even when an earlier round exists (default: delta)",
@@ -4819,6 +5655,21 @@ def main(argv: list[str] | None = None) -> int:
     triager.add_argument("--kind", choices=KINDS, default="code")
     triager.add_argument("--epic-dir", required=True)
     triager.add_argument("--max-rounds", type=int, default=None)
+    decider = modes.add_parser(
+        "record-decision",
+        aliases=["record-decisions"],
+        help="structurally rewrite Decision cell(s) of Round N without breaking Markdown columns",
+    )
+    decider.add_argument("--kind", choices=KINDS, default="code")
+    decider.add_argument("--epic-dir", required=True)
+    decider.add_argument("--round", type=int, required=True)
+    decider.add_argument("--finding", required=True)
+    decider.add_argument("--decision", required=True)
+    decider.add_argument(
+        "--require-epic-head",
+        action="store_true",
+        help="verify HEAD touched code/epic artefacts (and matches fixed-in SHA) before writing",
+    )
     status_parser = modes.add_parser(
         "status", help="update review micro-step phase in epic heartbeat"
     )
@@ -4853,9 +5704,14 @@ def main(argv: list[str] | None = None) -> int:
             return 2
 
     try:
-        return {"run": run, "check": check, "triage": triage, "status": status_cmd}[
-            args.mode
-        ](args)
+        return {
+            "run": run,
+            "check": check,
+            "triage": triage,
+            "record-decision": record_decision_cmd,
+            "record-decisions": record_decision_cmd,
+            "status": status_cmd,
+        }[args.mode](args)
     except (ContractError, OSError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 2

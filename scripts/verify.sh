@@ -617,6 +617,9 @@ SUITES = [
     ("41", "pytest", "tests/test_rpe_pool_headroom_and_buckets.py", 10, False),
     ("41", "pytest", "tests/test_rpe_review_exhaustion.py", 20, False),
     ("41", "pytest", "tests/test_rpe_lifecycle_and_docs.py", 15, True),
+
+    # 42. Phase 1A External Review, Triage, Watchdog & Dispatch Log Streaming suites
+    ("42", "pytest", "tests/test_phase1a_review_and_streaming.py", 20, False),
 ]
 
 active_suites = [

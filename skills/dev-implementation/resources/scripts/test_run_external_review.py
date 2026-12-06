@@ -1425,8 +1425,9 @@ class TestReviewConfigAndHeader(ReviewCase):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             code = main(["triage", "--epic-dir", "demo"])
-        self.assertEqual(code, 0)
+        self.assertEqual(code, 2)
         self.assertIn("- **Status**: no verdict", out.getvalue())
+        self.assertIn("REVIEW_INCOMPLETE_RERUN", out.getvalue())
 
     def test_rts_ar_01_atomic_config_write(self) -> None:
         """[RTS-AR-01] Atomic write replaces .tmp file cleanly."""

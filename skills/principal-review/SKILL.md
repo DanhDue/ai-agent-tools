@@ -3,6 +3,10 @@ name: principal-review
 description: Performs Shift-Left architectural and task design document reviews (HLD, BDD, Tasks, RFC) against source code before implementation begins.
 ---
 
+<SUBAGENT-STOP>
+If invoked inside a headless `run_external_review.py` reviewer session (`D3NEXUS_EXTERNAL_REVIEW=1`), STOP reading this orchestration skill immediately: do NOT invoke `run_workflow`, `invoke_subagent`, `Task`, or `run_external_review.py`; perform the read-only review directly in this single non-interactive session and end with the `Verdict:` schema from your prompt.
+</SUBAGENT-STOP>
+
 # Principal Review
 
 ## Overview
