@@ -938,11 +938,14 @@ def _matching_epic_worktrees(root: Path, epic_slug: str) -> list[Path]:
             check=False,
         )
         if wt_res.returncode == 0 and wt_res.stdout:
-            target_branch = f"refs/heads/epic/{epic_slug}"
+            target_branches = {
+                f"refs/heads/epic/{v}"
+                for v in _state_envelope.epic_slug_variants(epic_slug)
+            } | {f"refs/heads/epic/{epic_slug}"}
             for wt_path, branch in _state_envelope._parse_worktree_branches(
                 wt_res.stdout
             ):
-                if branch == target_branch and not _state_envelope._is_slot_worktree(
+                if branch in target_branches and not _state_envelope._is_slot_worktree(
                     wt_path
                 ):
                     _consider(wt_path)
@@ -988,8 +991,15 @@ def _read_existing_epic_state_fields(
     devtool_dir: Path, epic_slug: str
 ) -> tuple[str, str, str, str, str]:
     """Read `(role, decisions, status, next_step, prompt)` from existing epic state file."""
-    state_file = devtool_dir / "state" / f"{epic_slug}.md"
-    if not state_file.is_file():
+    state_file: Path | None = None
+    for cand_slug in dict.fromkeys(
+        [epic_slug, *_state_envelope.epic_slug_variants(epic_slug)]
+    ):
+        cand_path = devtool_dir / "state" / f"{cand_slug}.md"
+        if cand_path.is_file():
+            state_file = cand_path
+            break
+    if state_file is None:
         return ("", "", "", "", "")
     role = ""
     section = ""
@@ -1082,23 +1092,50 @@ def write_epic_state(
             if (wt / ".devtool").is_dir():
                 _add_devtool_dir(wt / ".devtool")
 
-    content = enforce_state_line_limit(
-        epic_slug, norm_role, decisions, status, next_step, prompt
-    )
     canonical_lock_dt = (primary_root / ".devtool").resolve()
     with _state_envelope._state_lock(canonical_lock_dt):
+        canonical_slug = _state_envelope.resolve_epic_envelope_slug(
+            primary_root, epic_slug, extra_devtool_dirs=target_devtool_dirs
+        )
+        effective_slug = (
+            epic_slug
+            if _state_envelope._sanitize_epic_slug(epic_slug) == canonical_slug
+            else canonical_slug
+        )
+        effective_decisions = decisions
+        if not effective_decisions.strip():
+            for dt_cand in target_devtool_dirs:
+                _, ex_dec, _, _, _ = _read_existing_epic_state_fields(
+                    dt_cand, effective_slug
+                )
+                if ex_dec.strip():
+                    effective_decisions = ex_dec
+                    break
+        content = enforce_state_line_limit(
+            effective_slug, norm_role, effective_decisions, status, next_step, prompt
+        )
+        stale_md_names = {
+            f"{v}.md"
+            for v in _state_envelope.epic_slug_variants(epic_slug)
+            if v != canonical_slug and f"{v}.md" != f"{effective_slug}.md"
+        }
         for target_dt in target_devtool_dirs:
             with file_lock(target_dt):
                 migrate_legacy_storage(target_dt)
                 state_dir = target_dt / "state"
                 state_dir.mkdir(parents=True, exist_ok=True)
-                _atomic_write_text(state_dir / f"{epic_slug}.md", content + "\n")
+                _atomic_write_text(state_dir / f"{effective_slug}.md", content + "\n")
+                for stale_md in stale_md_names:
+                    stale_path = state_dir / stale_md
+                    if stale_path.is_file():
+                        with contextlib.suppress(OSError):
+                            stale_path.unlink()
                 render_assistant_state_rollup(target_dt)
 
         if refresh_heartbeat:
             _state_envelope.update_epic_heartbeat(
                 primary_root,
-                epic_slug,
+                effective_slug,
                 stage=status if status else None,
                 active_wave=active_wave,
                 last_event=next_step or status or "resume_context --state",
@@ -1108,7 +1145,7 @@ def write_epic_state(
         if clear_pending and status.strip() and not _is_paused_status(status):
             _state_envelope.clear_pending_decision(
                 primary_root,
-                epic_slug,
+                effective_slug,
                 extra_devtool_dirs=target_devtool_dirs,
             )
 

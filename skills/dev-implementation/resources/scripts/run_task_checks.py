@@ -837,18 +837,42 @@ def run(args: argparse.Namespace) -> int:
     print(f"Result: {'PASS' if passed else 'FAIL'}")
     print(f"Evidence: {layout.evidence}")
     with contextlib.suppress(Exception):
-        if (layout.root / ".devtool" / "state").is_dir():
-            kit_scripts = Path(__file__).resolve().parents[4] / "scripts"
-            if str(kit_scripts) not in sys.path:
-                sys.path.insert(0, str(kit_scripts))
-            import _state_envelope
+        kit_scripts = Path(__file__).resolve().parents[4] / "scripts"
+        if str(kit_scripts) not in sys.path:
+            sys.path.insert(0, str(kit_scripts))
+        import _state_envelope
 
+        shared_dt = _state_envelope.resolve_shared_devtool_dirs(layout.root)
+        if (layout.root / ".devtool" / "state").is_dir() or any(
+            (d / "state").is_dir() for d in shared_dt
+        ):
             verdict = "PASS" if passed else "FAIL"
             task_stem = Path(args.task).stem
+            active_list = [task_stem]
+            existing_hb = _state_envelope.read_epic_heartbeat(
+                layout.root, layout.epic_dir.name
+            )
+            existing_slots = (
+                existing_hb.get("slots") if isinstance(existing_hb, dict) else None
+            )
+            if isinstance(existing_slots, dict):
+                for s_info in existing_slots.values():
+                    if not isinstance(s_info, dict):
+                        continue
+                    s_status = str(s_info.get("status") or "").strip().lower()
+                    s_task = str(s_info.get("task_id") or "").strip()
+                    s_path = s_info.get("path")
+                    if (
+                        s_status in ("working", "review")
+                        and s_task
+                        and s_task not in active_list
+                        and (not s_path or Path(str(s_path)).is_dir())
+                    ):
+                        active_list.append(s_task)
             _state_envelope.update_epic_heartbeat(
                 layout.root,
                 layout.epic_dir.name,
-                active_tasks=[task_stem],
+                active_tasks=active_list,
                 sub_step=f"task_{args.mode}",
                 sub_step_detail=f"{task_stem} ({args.mode}: {verdict})",
                 last_event=f"run_task_checks {args.mode} {task_stem} -> {verdict}",

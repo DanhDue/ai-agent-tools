@@ -2004,8 +2004,7 @@ def _acquire_cwd_write_lock(cwd: Path, real_home: Path | None) -> Any | None:
     import hashlib
 
     key = hashlib.sha256(os.path.realpath(cwd).encode("utf-8")).hexdigest()[:16]
-    lock_dir = _pc.get_real_home(real_home) / ".d3nexus" / "locks"
-    lock_dir.mkdir(parents=True, exist_ok=True)
+    lock_dir = _pc.resolve_persona_lock_dir(real_home)
     # Kept open past return: closing the handle is what releases the lock.
     fh = open(lock_dir / f"dispatch-write-{key}.lock", "a+", encoding="utf-8")  # noqa: SIM115
     try:

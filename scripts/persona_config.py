@@ -8,6 +8,7 @@ import copy
 from dataclasses import dataclass
 from datetime import datetime, timezone
 import fcntl
+import hashlib
 import json
 import math
 import os
@@ -218,6 +219,40 @@ def get_real_home(real_home: Path | str | None = None) -> Path:
         return Path(current[: -len("/antigravity_homes")])
     env_real = os.environ.get("REAL_HOME")
     return Path(env_real).expanduser() if env_real else Path(current)
+
+
+_resolve_real_home = get_real_home
+
+
+def resolve_persona_lock_dir(real_home: Path | str | None = None) -> Path:
+    """Resolve user-scoped external lock directory outside repository working trees."""
+    env_override = os.environ.get("D3NEXUS_LOCK_DIR", "").strip()
+    candidates: list[Path] = []
+    if env_override:
+        candidates.append(Path(env_override).expanduser())
+    candidates.append(_resolve_real_home(real_home) / ".d3nexus" / "locks")
+    candidates.append(Path(tempfile.gettempdir()) / "d3nexus-locks")
+    for cand in candidates:
+        try:
+            cand.mkdir(parents=True, exist_ok=True)
+            if os.access(cand, os.W_OK | os.X_OK):
+                return cand
+        except OSError:
+            continue
+    fallback = Path(tempfile.gettempdir()) / "d3nexus-locks"
+    fallback.mkdir(parents=True, exist_ok=True)
+    return fallback
+
+
+def persona_lock_path_for_target(
+    target_path: Path,
+    *,
+    real_home: Path | str | None = None,
+) -> Path:
+    """Return external lockfile `<lock_dir>/<sha256_hex_of_resolved_target_path>.lock`."""
+    resolved_str = os.path.realpath(Path(target_path).expanduser())
+    digest = hashlib.sha256(resolved_str.encode("utf-8")).hexdigest()
+    return resolve_persona_lock_dir(real_home) / f"{digest}.lock"
 
 
 def global_config_path(real_home: Path | str | None = None) -> Path:
@@ -1540,6 +1575,7 @@ def detect_legacy_warnings(
 
 
 def _atomic_write_json(target_path: Path, data: Mapping[str, Any]) -> None:
+    target_path.parent.mkdir(parents=True, exist_ok=True)
     payload = json.dumps(data, indent=2) + "\n"
     tmp_path: str | None = None
     try:
@@ -1574,9 +1610,14 @@ def locked_update_layer(
 ) -> dict[str, Any]:
     """Atomically read, mutate, validate, and replace a global or project persona file under flock."""
     target_path = config_path_for_scope(project_root, scope, real_home=real_home)
-    target_path.parent.mkdir(parents=True, exist_ok=True)
-    lock_path = target_path.with_name(f"{target_path.name}.lock")
-    with open(lock_path, "a", encoding="utf-8") as lock_fh:
+    lock_path = persona_lock_path_for_target(target_path, real_home=real_home)
+    try:
+        lock_fh = open(lock_path, "a", encoding="utf-8")  # noqa: SIM115
+    except OSError:
+        fallback_dir = Path(tempfile.gettempdir()) / "d3nexus-locks"
+        fallback_dir.mkdir(parents=True, exist_ok=True)
+        lock_fh = open(fallback_dir / lock_path.name, "a", encoding="utf-8")  # noqa: SIM115
+    with lock_fh:
         fcntl.flock(lock_fh.fileno(), fcntl.LOCK_EX)
         try:
             kit_data = _read_layer_json(KIT_DEFAULTS_PATH, required=True)

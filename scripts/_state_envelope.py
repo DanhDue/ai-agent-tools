@@ -120,6 +120,16 @@ def _sanitize_epic_slug(epic_slug: str) -> str:
     return cleaned or "general"
 
 
+def epic_slug_variants(epic_slug: str) -> list[str]:
+    """Return deduplicated sanitized hyphen/underscore variants of `epic_slug`."""
+    safe = _sanitize_epic_slug(epic_slug)
+    variants: list[str] = []
+    for cand in (safe, safe.replace("_", "-"), safe.replace("-", "_")):
+        if cand and cand not in variants:
+            variants.append(cand)
+    return variants
+
+
 def _run_git(cwd: Path, *args: str) -> str | None:
     """Run a git command inside cwd and return stripped stdout on success."""
     if not any((p / ".git").exists() for p in (cwd, *cwd.parents)):
@@ -266,11 +276,16 @@ def _discover_active_mirror_dirs(primary_root: Path, filename: str) -> list[Path
         if not wt_devtool.is_dir():
             continue
         state_file = wt_devtool / "state" / filename
+        has_variant_state = any(
+            (wt_devtool / "state" / f"{name}.heartbeat.json").is_file()
+            or (wt_devtool / "state" / f"{name}.md").is_file()
+            for name in epic_names
+        )
         branch_refs = {f"refs/heads/epic/{name}" for name in epic_names}
         is_matching_epic = epic_slug is not None and (
             branch in branch_refs or wt_resolved.name in epic_names
         )
-        if state_file.is_file() or is_matching_epic:
+        if state_file.is_file() or has_variant_state or is_matching_epic:
             mirrors.append(wt_devtool)
     return mirrors
 
@@ -299,6 +314,57 @@ def _collect_target_devtool_dirs(
         for extra in extra_devtool_dirs:
             _add(_normalize_devtool_dir(extra))
     return ordered
+
+
+def resolve_epic_envelope_slug(
+    start_path: Path | None,
+    epic_slug: str,
+    *,
+    extra_devtool_dirs: Sequence[Path] | None = None,
+) -> str:
+    """Resolve the single canonical state envelope slug for `epic_slug` across mirrors.
+
+    Converges onto an already-established `<variant>.heartbeat.json` or `<variant>.md`
+    when exactly one `-`/`_` variant exists on disk; when both variants coexist from a
+    legacy split, returns `_sanitize_epic_slug(epic_slug)` so the caller's transaction
+    merges and removes the duplicate variant.
+    """
+    safe = _sanitize_epic_slug(epic_slug)
+    variants = epic_slug_variants(epic_slug)
+    if len(variants) <= 1:
+        return safe
+
+    target_dirs = _collect_target_devtool_dirs(
+        start_path,
+        f"{safe}.heartbeat.json",
+        extra_devtool_dirs,
+    )
+    existing_variants: list[str] = []
+    for variant in variants:
+        if any(
+            (d / "state" / f"{variant}.heartbeat.json").is_file()
+            or (d / "state" / f"{variant}.md").is_file()
+            for d in target_dirs
+        ):
+            existing_variants.append(variant)
+
+    if len(existing_variants) == 1:
+        return existing_variants[0]
+    if len(existing_variants) > 1:
+        return safe
+
+    pdec_variants: list[str] = []
+    for d in target_dirs:
+        empty_pdec: dict[str, Any] = {}
+        pdec = read_json_safe(d / "state" / "pending_decision.json", empty_pdec)
+        decisions = pdec.get("decisions") if isinstance(pdec, dict) else None
+        if isinstance(decisions, dict):
+            for variant in variants:
+                if variant in decisions and variant not in pdec_variants:
+                    pdec_variants.append(variant)
+    if len(pdec_variants) == 1:
+        return pdec_variants[0]
+    return safe
 
 
 _GIT_COMMON_DIRS: dict[Path, Path] = {}
@@ -431,6 +497,107 @@ def _read_highest_snapshot(
     return merged, max(best_gen, 0)
 
 
+def _is_preservable_mirror_slot(slot_val: object) -> bool:
+    """Return True when a slot entry from a sibling mirror represents live/review state."""
+    if not isinstance(slot_val, Mapping):
+        return False
+    if (
+        slot_val.get("pass1_tree_sha")
+        or int(slot_val.get("review_passes_used") or 0) > 0
+    ):
+        slot_path = slot_val.get("path")
+        return not slot_path or Path(str(slot_path)).is_dir()
+    status = str(slot_val.get("status") or "").strip().lower()
+    if status in {"working", "review", "initializing"}:
+        slot_path = slot_val.get("path")
+        return not slot_path or Path(str(slot_path)).is_dir()
+    return False
+
+
+def _read_merged_heartbeat_snapshot(
+    devtool_dirs: Sequence[Path],
+    canonical_slug: str,
+    variants: Sequence[str],
+    default: Mapping[str, Any],
+) -> tuple[dict[str, Any], int]:
+    """Read and merge `.heartbeat.json` across mirrors and `-`/`_` variants with max generation."""
+    candidates: list[tuple[int, int, str, dict[str, Any]]] = []
+    ordered_variants = [canonical_slug, *(v for v in variants if v != canonical_slug)]
+    for v_rank, variant in enumerate(ordered_variants):
+        fname = f"{variant}.heartbeat.json"
+        for devtool_dir in devtool_dirs:
+            empty_snap: dict[str, Any] = {}
+            snap = read_json_safe(devtool_dir / "state" / fname, empty_snap)
+            if not snap:
+                continue
+            gen = _safe_int(snap.get("generation"), 0)
+            candidates.append((gen, -v_rank, variant, snap))
+
+    if not candidates:
+        return copy.deepcopy(dict(default)), 0
+
+    candidates.sort(key=lambda item: (item[0], item[1]))
+    best_gen, _, best_variant, best_snapshot = candidates[-1]
+
+    merged = copy.deepcopy(dict(default))
+    for key, value in best_snapshot.items():
+        merged[key] = copy.deepcopy(value)
+
+    best_slots_raw = best_snapshot.get("slots")
+    merged_slots: dict[str, Any] = (
+        copy.deepcopy(dict(best_slots_raw))
+        if isinstance(best_slots_raw, Mapping)
+        else {}
+    )
+    for cand_gen, _, cand_variant, cand_snap in candidates[:-1]:
+        cand_slots = cand_snap.get("slots")
+        if isinstance(cand_slots, Mapping) and cand_slots:
+            is_variant_split = cand_variant != best_variant
+            for s_key, s_val in cand_slots.items():
+                key_str = str(s_key)
+                if key_str in merged_slots:
+                    continue
+                if (
+                    is_variant_split
+                    or not best_slots_raw
+                    or cand_gen >= best_gen
+                    or _is_preservable_mirror_slot(s_val)
+                ):
+                    merged_slots[key_str] = copy.deepcopy(s_val)
+        if cand_variant != best_variant:
+            for meta_key in (
+                "stage",
+                "sub_step",
+                "sub_step_detail",
+                "review_state",
+                "checkpoint",
+                "active_wave",
+                "pic",
+                "tally",
+            ):
+                if not merged.get(meta_key) and cand_snap.get(meta_key):
+                    merged[meta_key] = copy.deepcopy(cand_snap[meta_key])
+    merged["slots"] = merged_slots
+    return merged, max(best_gen, 0)
+
+
+def _cleanup_stale_heartbeat_variants(
+    devtool_dirs: Sequence[Path],
+    canonical_slug: str,
+    variants: Sequence[str],
+) -> None:
+    """Remove reconciled non-canonical `<variant>.heartbeat.json` files under `_state_lock`."""
+    for variant in variants:
+        if variant == canonical_slug:
+            continue
+        fname = f"{variant}.heartbeat.json"
+        for devtool_dir in devtool_dirs:
+            stale = devtool_dir / "state" / fname
+            if stale.is_file():
+                with contextlib.suppress(OSError):
+                    stale.unlink()
+
+
 def _write_versioned_mirror(path: Path, payload: Mapping[str, Any]) -> None:
     """Write payload atomically after verifying target does not already hold a newer generation."""
     empty_existing: dict[str, Any] = {}
@@ -452,6 +619,10 @@ def run_state_transaction(
     *,
     extra_devtool_dirs: Sequence[Path] | None = None,
     on_commit: Callable[[Sequence[Path], dict[str, Any]], None] | None = None,
+    snapshot_reader: Callable[
+        [Sequence[Path], str, Mapping[str, Any]], tuple[dict[str, Any], int]
+    ]
+    | None = None,
 ) -> dict[str, Any]:
     """Execute a locked read-modify-write state transaction with monotonic generation mirrors."""
     safe_filename = _validate_state_filename(filename)
@@ -469,10 +640,9 @@ def run_state_transaction(
         mutated = mutator(dropped)
         return copy.deepcopy(dropped if mutated is None else dict(mutated))
 
+    reader = snapshot_reader or _read_highest_snapshot
     with _state_lock(target_dirs[0]):
-        working, current_gen = _read_highest_snapshot(
-            target_dirs, safe_filename, base_default
-        )
+        working, current_gen = reader(target_dirs, safe_filename, base_default)
         working["generation"] = current_gen
         prior_runs = copy.deepcopy(working.get("runs"))
         mutated = mutator(working)
@@ -637,9 +807,15 @@ def update_epic_heartbeat(
     extra_devtool_dirs: Sequence[Path] | None = None,
 ) -> dict[str, Any]:
     """Transactionally update `<epic_slug>.heartbeat.json` across shared devtool mirrors."""
-    safe_slug = _sanitize_epic_slug(epic_slug)
+    variants = epic_slug_variants(epic_slug)
+    safe_slug = resolve_epic_envelope_slug(
+        start_path, epic_slug, extra_devtool_dirs=extra_devtool_dirs
+    )
+    resolved_epic_slug = (
+        epic_slug if _sanitize_epic_slug(epic_slug) == safe_slug else safe_slug
+    )
     filename = f"{safe_slug}.heartbeat.json"
-    default_payload = _default_heartbeat_payload(epic_slug)
+    default_payload = _default_heartbeat_payload(resolved_epic_slug)
     pending_stream_record: list[dict[str, Any]] = []
 
     def _mutate(state: dict[str, Any]) -> None:
@@ -649,7 +825,7 @@ def update_epic_heartbeat(
         prev_review_key = _review_transition_key(state.get("review_state"))
         prev_msg = _trailing_event_message(state)
 
-        state["epic_slug"] = epic_slug
+        state["epic_slug"] = resolved_epic_slug
         if stage is not None:
             state["stage"] = stage
         if sub_step is not None:
@@ -764,6 +940,7 @@ def update_epic_heartbeat(
     def _commit_stream(
         target_dirs: Sequence[Path], _committed_state: dict[str, Any]
     ) -> None:
+        _cleanup_stale_heartbeat_variants(target_dirs, safe_slug, variants)
         if pending_stream_record:
             _append_epic_event_stream(target_dirs, safe_slug, pending_stream_record[0])
 
@@ -774,15 +951,21 @@ def update_epic_heartbeat(
         default=default_payload,
         extra_devtool_dirs=extra_devtool_dirs,
         on_commit=_commit_stream,
+        snapshot_reader=lambda dirs, _fname, dflt: _read_merged_heartbeat_snapshot(
+            dirs, safe_slug, variants, dflt
+        ),
     )
 
 
 def read_epic_heartbeat(start_path: Path | None, epic_slug: str) -> dict[str, Any]:
     """Read the highest-generation `<safe_slug>.heartbeat.json` across mirrors, or empty dict."""
-    safe_slug = _sanitize_epic_slug(epic_slug)
+    variants = epic_slug_variants(epic_slug)
+    safe_slug = resolve_epic_envelope_slug(start_path, epic_slug)
     filename = f"{safe_slug}.heartbeat.json"
     target_dirs = _collect_target_devtool_dirs(start_path, filename)
-    snapshot, gen = _read_highest_snapshot(target_dirs, filename, {})
+    snapshot, gen = _read_merged_heartbeat_snapshot(
+        target_dirs, safe_slug, variants, {}
+    )
     return snapshot if gen > 0 or snapshot else {}
 
 
@@ -855,14 +1038,20 @@ def update_epic_checkpoint(
     extra_devtool_dirs: Sequence[Path] | None = None,
 ) -> dict[str, Any]:
     """Transactionally store `checkpoint` on every heartbeat mirror and append one checkpoint event."""
-    safe_slug = _sanitize_epic_slug(epic_slug)
+    variants = epic_slug_variants(epic_slug)
+    safe_slug = resolve_epic_envelope_slug(
+        primary_root, epic_slug, extra_devtool_dirs=extra_devtool_dirs
+    )
+    resolved_epic_slug = (
+        epic_slug if _sanitize_epic_slug(epic_slug) == safe_slug else safe_slug
+    )
     filename = f"{safe_slug}.heartbeat.json"
-    default_payload = _default_heartbeat_payload(epic_slug)
+    default_payload = _default_heartbeat_payload(resolved_epic_slug)
     pending_record: list[dict[str, Any]] = []
 
     def _mutate(state: dict[str, Any]) -> None:
         pending_record.clear()
-        state["epic_slug"] = epic_slug
+        state["epic_slug"] = resolved_epic_slug
         block = _normalize_checkpoint_block(
             checkpoint, fallback_wave=state.get("active_wave")
         )
@@ -894,6 +1083,7 @@ def update_epic_checkpoint(
     def _commit_stream(
         target_dirs: Sequence[Path], _committed_state: dict[str, Any]
     ) -> None:
+        _cleanup_stale_heartbeat_variants(target_dirs, safe_slug, variants)
         if pending_record:
             _append_epic_event_stream(target_dirs, safe_slug, pending_record[0])
 
@@ -904,6 +1094,9 @@ def update_epic_checkpoint(
         default=default_payload,
         extra_devtool_dirs=extra_devtool_dirs,
         on_commit=_commit_stream,
+        snapshot_reader=lambda dirs, _fname, dflt: _read_merged_heartbeat_snapshot(
+            dirs, safe_slug, variants, dflt
+        ),
     )
     stored = committed.get("checkpoint")
     return copy.deepcopy(stored) if isinstance(stored, dict) else {}
@@ -1017,11 +1210,22 @@ def clear_pending_decision(
         if not isinstance(decisions, dict):
             decisions = {}
             state["decisions"] = decisions
-        entry = decisions.get(epic_slug)
-        if isinstance(entry, dict):
-            if decision_id is None or entry.get("decision_id") == decision_id:
-                decisions.pop(epic_slug, None)
-        elif not decisions and state.get("epic") == epic_slug:
+        matched_any = False
+        for key_cand in dict.fromkeys([epic_slug, *epic_slug_variants(epic_slug)]):
+            entry = decisions.get(key_cand)
+            if isinstance(entry, dict):
+                matched_any = True
+                if decision_id is None or entry.get("decision_id") == decision_id:
+                    decisions.pop(key_cand, None)
+        if (
+            not matched_any
+            and not decisions
+            and state.get("epic")
+            in {
+                epic_slug,
+                *epic_slug_variants(epic_slug),
+            }
+        ):
             if decision_id is None or state.get("decision_id") == decision_id:
                 state["active"] = False
                 state["epic"] = None
