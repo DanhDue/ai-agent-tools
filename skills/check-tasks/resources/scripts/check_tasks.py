@@ -389,6 +389,7 @@ class RepoMetadata:
     agy_profiles: list[dict[str, Any]] = field(default_factory=list)
     notices: list[str] = field(default_factory=list)
     active_epic_timing: dict[str, Any] | None = None
+    execution_states: dict[str, dict[str, str]] = field(default_factory=dict)
 
 
 @dataclass
@@ -729,18 +730,19 @@ def get_completed_epic_slugs(repo_path: Path) -> set[str]:
             ):
                 completed.add(m.group(1).strip())
 
-    # 2. Check .devtool/archive/ for archived state/activity/epic records
+    # 2. Check .devtool/archive/ for archived state/activity/events/heartbeat records
     archive_dir = repo_path / ".devtool" / "archive"
     if archive_dir.is_dir():
         with contextlib.suppress(OSError):
             for f in archive_dir.iterdir():
                 m_arch = re.match(
-                    r"(?:state|activity)_([a-zA-Z0-9_\-]+)_\d{8}_\d{4}\.", f.name
+                    r"(?:state|activity|events|heartbeat)_([a-zA-Z0-9_\-]+)_\d{8}_\d{4}\.",
+                    f.name,
                 )
                 if m_arch:
                     completed.add(m_arch.group(1).strip())
 
-    # 3. Check HLD design documents in .devtool/epic/<slug>/ (Status: Done)
+    # 3. Check HLD design documents in .devtool/epic/<slug>/ (Status: Done) across root and worktrees
     epic_dir = repo_path / ".devtool" / "epic"
     if epic_dir.is_dir():
         with contextlib.suppress(OSError):
@@ -749,6 +751,28 @@ def get_completed_epic_slugs(repo_path: Path) -> set[str]:
                     continue
                 if extract_epic_hld_status(d, d.name) == "done":
                     completed.add(d.name)
+
+    for wt_path, wt_branch in _collect_matching_worktrees_with_branches(repo_path, None):
+        wt_epic_root = wt_path / ".devtool" / "epic"
+        if not wt_epic_root.is_dir():
+            continue
+        with contextlib.suppress(OSError):
+            for d in wt_epic_root.iterdir():
+                if not d.is_dir() or d.name.startswith("."):
+                    continue
+                if _worktree_matches_slug(
+                    wt_path, _normalize_slug(d.name), wt_branch
+                ) and extract_epic_hld_status(d, d.name) == "done":
+                    completed.add(d.name)
+
+    # 4. Check Gate 5 PASS entries in gate_ledger.jsonl / GATE_LEDGER.md
+    for row in parse_gate_ledger_entries(repo_path):
+        ep_val = str(row.get("epic") or "").strip()
+        if not ep_val or _safe_int_val(row.get("gate"), 0) < 5:
+            continue
+        row_status = str(row.get("status") or "PASS").strip().upper()
+        if row_status not in ("FAIL", "FAILED", "BLOCKED", "REJECTED"):
+            completed.add(ep_val)
 
     if isinstance(cache, dict):
         cache[cache_key] = _NormalizedSlugSet(completed)
@@ -835,15 +859,91 @@ class _NormalizedSlugSet(set[str]):
 
 
 def _is_completed_epic(slug: str, completed_slugs: set[str]) -> bool:
-    """Return True if slug matches any completed epic across dash/underscore forms."""
+    """Return True if slug matches any completed epic across dash/underscore forms (including `task_` prefix drift)."""
     if not slug or not completed_slugs:
         return False
     if slug in completed_slugs:
         return True
     norm = _normalize_slug(slug)
+    candidates = (norm, norm[5:]) if norm.startswith("task-") and len(norm) > 5 else (norm,)
     if isinstance(completed_slugs, _NormalizedSlugSet):
-        return norm in completed_slugs._norm
-    return any(_normalize_slug(c) == norm for c in completed_slugs)
+        return any(cand in completed_slugs._norm for cand in candidates)
+    return any(_normalize_slug(c) in candidates for c in completed_slugs)
+
+
+def _extract_valid_state_md_epic(sf: Path) -> str | None:
+    """Return the active epic slug if `sf` is a valid per-epic state markdown file (`# Active Epic: <slug>` matching `sf.stem`)."""
+    if not sf.is_file() or sf.name.startswith(".") or sf.name.lower().endswith(".vi.md"):
+        return None
+    with contextlib.suppress(OSError, UnicodeDecodeError):
+        head = sf.read_text(encoding="utf-8")[:4096]
+        m = re.search(r"^#\s*Active Epic:\s*([a-zA-Z0-9_\-]+)", head, re.MULTILINE)
+        if not m:
+            return None
+        matched = m.group(1).strip()
+        if not matched or matched == "general":
+            return None
+        if _normalize_slug(matched) == _normalize_slug(sf.stem):
+            return matched
+    return None
+
+
+def _read_paused_or_cancelled_slugs(repo_path: Path) -> _NormalizedSlugSet:
+    """Return normalized set of epic slugs explicitly marked `pending` or `cancelled` in `epic_execution_state.json`."""
+    snapshot = _read_state_snapshot(repo_path, "epic_execution_state.json", {})
+    raw_states = snapshot.get("states") if isinstance(snapshot, dict) else None
+    if not isinstance(raw_states, dict):
+        return _NormalizedSlugSet()
+    paused: set[str] = set()
+    for raw_slug, raw_entry in raw_states.items():
+        if not isinstance(raw_entry, dict):
+            continue
+        st_val = str(raw_entry.get("state") or "").strip().lower()
+        if st_val in ("pending", "cancelled") and str(raw_slug).strip():
+            paused.add(str(raw_slug).strip())
+    return _NormalizedSlugSet(paused)
+
+
+def _has_backing_epic_artifact(repo_path: Path, slug: str) -> bool:
+    """Return True when `slug` has at least one local epic directory, worktree, valid state `.md`, spec/plan, or task file."""
+    canonical = _resolve_canonical_epic_slug(repo_path, slug)
+    if (repo_path / ".devtool" / "epic" / canonical).is_dir():
+        return True
+    if _collect_matching_worktrees(repo_path, canonical):
+        return True
+    norm_target = _normalize_slug(canonical)
+    state_dir = repo_path / ".devtool" / "state"
+    if state_dir.is_dir():
+        for variant in _collect_slug_variants(canonical):
+            if _extract_valid_state_md_epic(state_dir / f"{variant}.md") is not None:
+                return True
+    for doc_sub in ("specs", "plans"):
+        doc_dir = repo_path / "docs" / "superpowers" / doc_sub
+        if doc_dir.is_dir():
+            with contextlib.suppress(OSError):
+                for f in doc_dir.glob("*.md"):
+                    if f.name.startswith(".") or f.name.lower().endswith(".vi.md"):
+                        continue
+                    stem = f.name[:-6] if f.name.lower().endswith(".en.md") else f.stem
+                    m_date = _PLAN_DATE_PREFIX_RE.match(stem)
+                    clean_stem = m_date.group(2) if m_date else stem
+                    if clean_stem.endswith("-design"):
+                        clean_stem = clean_stem[:-7]
+                    if _normalize_slug(clean_stem) == norm_target:
+                        return True
+    features_dir = repo_path / ".devtool" / "features"
+    if features_dir.is_dir():
+        with contextlib.suppress(OSError):
+            for tf in features_dir.glob("task_*.md"):
+                with contextlib.suppress(OSError, UnicodeDecodeError):
+                    fm = parse_frontmatter(tf.read_text(encoding="utf-8"))
+                    if (
+                        _normalize_slug(str(fm.get("epic") or "")) == norm_target
+                        and normalize_task_status(fm.get("status"))
+                        in ("todo", "in-progress", "review")
+                    ):
+                        return True
+    return False
 
 
 def _resolve_canonical_epic_slug(repo_path: Path, candidate: str) -> str:
@@ -1139,6 +1239,8 @@ def resolve_active_epic(repo_path: Path) -> str | None:
     # 0. Get completed slugs from PROJECT_LEDGER.md, archive, and HLD Status: Done
     completed_slugs = get_completed_epic_slugs(repo_path)
     abandoned_slugs = get_abandoned_epic_slugs(repo_path)
+    inactive_exec_slugs = _read_paused_or_cancelled_slugs(repo_path)
+    excluded_slugs = _NormalizedSlugSet([*abandoned_slugs, *inactive_exec_slugs])
 
     # 1. Check current branch or worktree branches for epic/<slug> or feat/<slug>
     for wt in scan_worktrees(repo_path):
@@ -1147,7 +1249,7 @@ def resolve_active_epic(repo_path: Path) -> str | None:
             if m_br:
                 raw_slug = _strip_slot_suffix(m_br.group(1))
                 if raw_slug and _is_epic_eligible_for_active(
-                    raw_slug, completed_slugs, abandoned_slugs
+                    raw_slug, completed_slugs, excluded_slugs
                 ):
                     return _resolve_canonical_epic_slug(repo_path, raw_slug)
 
@@ -1176,7 +1278,7 @@ def resolve_active_epic(repo_path: Path) -> str | None:
                     if m_epic:
                         slug = m_epic.group(1).strip()
                         if _is_epic_eligible_for_active(
-                            slug, completed_slugs, abandoned_slugs
+                            slug, completed_slugs, excluded_slugs
                         ):
                             return _resolve_canonical_epic_slug(repo_path, slug)
 
@@ -1190,7 +1292,7 @@ def resolve_active_epic(repo_path: Path) -> str | None:
                         fm = parse_frontmatter(tf.read_text(encoding="utf-8"))
                         ep = fm.get("epic")
                         if ep and _is_epic_eligible_for_active(
-                            ep, completed_slugs, abandoned_slugs
+                            ep, completed_slugs, excluded_slugs
                         ):
                             canonical_ep = _resolve_canonical_epic_slug(repo_path, ep)
                             if (
@@ -1207,7 +1309,7 @@ def resolve_active_epic(repo_path: Path) -> str | None:
             canonical = _resolve_canonical_epic_slug(repo_path, base_name)
             if (repo_path / ".devtool" / "epic" / canonical).is_dir():
                 if _is_epic_eligible_for_active(
-                    canonical, completed_slugs, abandoned_slugs
+                    canonical, completed_slugs, excluded_slugs
                 ):
                     return canonical
 
@@ -1219,20 +1321,23 @@ def resolve_active_epic(repo_path: Path) -> str | None:
             for m in re.finditer(r"#\s*Active Epic:\s*([a-zA-Z0-9_\-]+)", content):
                 slug = m.group(1).strip()
                 if slug and _is_epic_eligible_for_active(
-                    slug, completed_slugs, abandoned_slugs
+                    slug, completed_slugs, excluded_slugs
                 ):
                     return _resolve_canonical_epic_slug(repo_path, slug)
 
-    # 4. Check state folder for non-general state files in deterministic order
+    # 4. Check state folder for valid `# Active Epic:` per-epic state files in deterministic order
     state_dir = repo_path / ".devtool" / "state"
     if state_dir.is_dir():
         for sf in sorted(state_dir.glob("*.md")):
-            if _is_epic_eligible_for_active(sf.stem, completed_slugs, abandoned_slugs):
-                return _resolve_canonical_epic_slug(repo_path, sf.stem)
+            valid_slug = _extract_valid_state_md_epic(sf)
+            if valid_slug and _is_epic_eligible_for_active(
+                valid_slug, completed_slugs, excluded_slugs
+            ):
+                return _resolve_canonical_epic_slug(repo_path, valid_slug)
 
     # 5.5 Check explicit active pending_decision.json entries
     pending_epic = _resolve_active_epic_from_pending_decision(
-        repo_path, completed_slugs, abandoned_slugs
+        repo_path, completed_slugs, excluded_slugs
     )
     if pending_epic:
         return pending_epic
@@ -1249,8 +1354,10 @@ def resolve_active_epic(repo_path: Path) -> str | None:
         gate_num = _safe_int_val(row.get("gate"), 0)
         if hld_st == "packaged" and gate_num < 3:
             continue
+        if not _has_backing_epic_artifact(repo_path, canonical):
+            continue
         if _is_epic_eligible_for_active(
-            canonical, completed_slugs, abandoned_slugs, hld_st
+            canonical, completed_slugs, excluded_slugs, hld_st
         ):
             stage12_candidates.append((str(row.get("timestamp", "")), canonical))
 
@@ -1272,13 +1379,21 @@ def resolve_active_epic(repo_path: Path) -> str | None:
                     ).strip()
                     canonical = _resolve_canonical_epic_slug(repo_path, raw_ep)
                     ep_dir = repo_path / ".devtool" / "epic" / canonical
+                    if (
+                        not str(parsed.get("stage") or "").strip()
+                        and str(parsed.get("sub_step") or "").strip() == "quality_check"
+                        and not parsed.get("checkpoint")
+                        and not parsed.get("halt_reason")
+                        and not _has_backing_epic_artifact(repo_path, canonical)
+                    ):
+                        continue
                     hld_st = (
                         extract_epic_hld_status(ep_dir, canonical)
                         if ep_dir.is_dir()
                         else None
                     )
                     if _is_epic_eligible_for_active(
-                        canonical, completed_slugs, abandoned_slugs, hld_st
+                        canonical, completed_slugs, excluded_slugs, hld_st
                     ):
                         stage12_candidates.append(
                             (str(parsed.get("updated_at", "")), canonical)
@@ -1293,7 +1408,7 @@ def resolve_active_epic(repo_path: Path) -> str | None:
                 canonical = ep_dir.name
                 hld_st = extract_epic_hld_status(ep_dir, canonical)
                 if hld_st == "in_progress" and _is_epic_eligible_for_active(
-                    canonical, completed_slugs, abandoned_slugs, hld_st
+                    canonical, completed_slugs, excluded_slugs, hld_st
                 ):
                     stage12_candidates.append(("", canonical))
 
@@ -1309,22 +1424,27 @@ def resolve_active_epic(repo_path: Path) -> str | None:
             if d.is_dir() and not d.name.startswith("."):
                 base_name = _strip_slot_suffix(d.name)
                 if base_name and _is_epic_eligible_for_active(
-                    base_name, completed_slugs, abandoned_slugs
+                    base_name, completed_slugs, excluded_slugs
                 ):
                     return _resolve_canonical_epic_slug(repo_path, base_name)
 
     if unrelated_wt_feature_fallback:
         return unrelated_wt_feature_fallback
 
-    # 6. Check .devtool/features/*.md for epic frontmatter
+    # 6. Check .devtool/features/*.md for active (non-backlog) epic frontmatter
     features_dir = repo_path / ".devtool" / "features"
     if features_dir.is_dir():
         for tf in sorted(features_dir.glob("task_*.md")):
             with contextlib.suppress(OSError, UnicodeDecodeError):
                 fm = parse_frontmatter(tf.read_text(encoding="utf-8"))
                 ep = fm.get("epic")
-                if ep and _is_epic_eligible_for_active(
-                    ep, completed_slugs, abandoned_slugs
+                if (
+                    ep
+                    and normalize_task_status(fm.get("status"))
+                    in ("todo", "in-progress", "review")
+                    and _is_epic_eligible_for_active(
+                        ep, completed_slugs, excluded_slugs
+                    )
                 ):
                     return _resolve_canonical_epic_slug(repo_path, ep)
 
@@ -1784,135 +1904,156 @@ def harvest_epics_overview(repo_path: Path) -> EpicsSummary:
 
     epics: list[dict[str, Any]] = []
     seen_norm_slugs: set[str] = set()
+    epic_dirs_to_scan: list[Path] = []
     if epic_dir.is_dir():
-        for d in sorted(epic_dir.iterdir()):
-            if not d.is_dir() or d.name.startswith("."):
-                continue
-            slug = d.name
-            hld_status = extract_epic_hld_status(d, slug)
-            has_wt = (
-                (repo_path / ".worktrees" / slug).is_dir()
-                or (repo_path / ".worktrees" / slug.replace("-", "_")).is_dir()
-                or (repo_path / ".worktrees" / slug.replace("_", "-")).is_dir()
-            )
-            norm_slug = _normalize_slug(slug)
-            seen_norm_slugs.add(norm_slug)
-            has_gate3_or_more = any(
-                _normalize_slug(str(g.get("epic", ""))) == norm_slug
-                and int(g.get("gate", 0)) >= 3
-                for g in all_gates
-            )
-            has_gate1_or_more = any(
-                _normalize_slug(str(g.get("epic", ""))) == norm_slug
-                and int(g.get("gate", 0)) >= 1
-                for g in all_gates
-            )
-            has_active_hb = (
-                _read_epic_heartbeat(repo_path, slug) is not None
-                or (repo_path / ".devtool" / "state" / f"{slug}.md").is_file()
-            )
-            has_active_telemetry = has_active_hb or _has_epic_stream_events(
-                repo_path, slug
-            )
+        with contextlib.suppress(OSError):
+            for d in sorted(epic_dir.iterdir()):
+                if d.is_dir() and not d.name.startswith("."):
+                    epic_dirs_to_scan.append(d)
 
-            # Status determination (HLD status is SSOT for Done/Abandon)
-            if hld_status == "done" or _is_completed_epic(slug, completed_slugs):
-                status = "done"
-            elif hld_status in ("abandon", "abandoned") or _is_completed_epic(
-                slug, abandoned_slugs
-            ):
-                status = (
-                    hld_status
-                    if hld_status in ("abandon", "abandoned")
-                    else "abandoned"
-                )
-            elif hld_status == "packaged":
-                if _is_packaged_epic_promoted(
-                    repo_path,
-                    slug,
-                    has_wt=has_wt,
-                    has_gate3_or_more=has_gate3_or_more,
-                    has_active_telemetry=has_active_telemetry,
-                ):
-                    status = "in_progress"
-                else:
-                    status = "packaged"
-            elif (
-                has_wt
-                or hld_status == "in_progress"
-                or (
-                    _is_epic_eligible_for_active(
-                        slug, completed_slugs, abandoned_slugs, hld_status
-                    )
-                    and (has_gate1_or_more or has_active_telemetry)
-                )
+    for wt_path, wt_branch in _collect_matching_worktrees_with_branches(repo_path, None):
+        wt_epic_root = wt_path / ".devtool" / "epic"
+        if not wt_epic_root.is_dir():
+            continue
+        with contextlib.suppress(OSError):
+            for d in sorted(wt_epic_root.iterdir()):
+                if not d.is_dir() or d.name.startswith("."):
+                    continue
+                if _worktree_matches_slug(wt_path, _normalize_slug(d.name), wt_branch):
+                    epic_dirs_to_scan.append(d)
+
+    for d in epic_dirs_to_scan:
+        slug = d.name
+        norm_slug = _normalize_slug(slug)
+        if norm_slug in seen_norm_slugs:
+            continue
+        seen_norm_slugs.add(norm_slug)
+        hld_status = extract_epic_hld_status(d, slug)
+        has_wt = (
+            (repo_path / ".worktrees" / slug).is_dir()
+            or (repo_path / ".worktrees" / slug.replace("-", "_")).is_dir()
+            or (repo_path / ".worktrees" / slug.replace("_", "-")).is_dir()
+            or bool(_collect_matching_worktrees(repo_path, slug))
+        )
+        has_gate3_or_more = any(
+            _normalize_slug(str(g.get("epic", ""))) == norm_slug
+            and int(g.get("gate", 0)) >= 3
+            for g in all_gates
+        )
+        has_gate1_or_more = any(
+            _normalize_slug(str(g.get("epic", ""))) == norm_slug
+            and int(g.get("gate", 0)) >= 1
+            for g in all_gates
+        )
+        has_active_hb = (
+            _read_epic_heartbeat(repo_path, slug) is not None
+            or _extract_valid_state_md_epic(
+                repo_path / ".devtool" / "state" / f"{slug}.md"
+            )
+            is not None
+        )
+        has_active_telemetry = has_active_hb or _has_epic_stream_events(
+            repo_path, slug
+        )
+
+        # Status determination (HLD status is SSOT for Done/Abandon)
+        if hld_status == "done" or _is_completed_epic(slug, completed_slugs):
+            status = "done"
+        elif hld_status in ("abandon", "abandoned") or _is_completed_epic(
+            slug, abandoned_slugs
+        ):
+            status = (
+                hld_status
+                if hld_status in ("abandon", "abandoned")
+                else "abandoned"
+            )
+        elif hld_status == "packaged":
+            if _is_packaged_epic_promoted(
+                repo_path,
+                slug,
+                has_wt=has_wt,
+                has_gate3_or_more=has_gate3_or_more,
+                has_active_telemetry=has_active_telemetry,
             ):
                 status = "in_progress"
             else:
-                status = "unstarted"
+                status = "packaged"
+        elif (
+            has_wt
+            or hld_status == "in_progress"
+            or (
+                _is_epic_eligible_for_active(
+                    slug, completed_slugs, abandoned_slugs, hld_status
+                )
+                and (has_gate1_or_more or has_active_telemetry)
+            )
+        ):
+            status = "in_progress"
+        else:
+            status = "unstarted"
 
-            # Title
-            title = slug
-            hld = epic_doc_path(d, slug)
-            if hld is not None:
-                with contextlib.suppress(OSError, UnicodeDecodeError):
-                    for line in hld.read_text(encoding="utf-8").splitlines():
-                        if line.startswith("# "):
-                            raw = line.lstrip("#").strip()
-                            if raw.lower().startswith("epic:"):
-                                raw = raw[5:].strip()
-                            title = raw
-                            break
+        # Title
+        title = slug
+        hld = epic_doc_path(d, slug)
+        if hld is not None:
+            with contextlib.suppress(OSError, UnicodeDecodeError):
+                for line in hld.read_text(encoding="utf-8").splitlines():
+                    if line.startswith("# "):
+                        raw = line.lstrip("#").strip()
+                        if raw.lower().startswith("epic:"):
+                            raw = raw[5:].strip()
+                        title = raw
+                        break
 
-            task_count = len(list(d.glob("task_*.md")))
-            for wt_path in _collect_matching_worktrees(repo_path, slug):
-                for ed in _find_epic_dirs_for_checkout(wt_path, slug):
-                    with contextlib.suppress(OSError):
-                        task_count = max(task_count, len(list(ed.glob("task_*.md"))))
-            pic = extract_epic_pic(repo_path, slug)
+        task_count = len(list(d.glob("task_*.md")))
+        for wt_path in _collect_matching_worktrees(repo_path, slug):
+            for ed in _find_epic_dirs_for_checkout(wt_path, slug):
+                with contextlib.suppress(OSError):
+                    task_count = max(task_count, len(list(ed.glob("task_*.md"))))
+        pic = extract_epic_pic(repo_path, slug)
 
-            # Last updated mtime calculation
-            mtimes = [f.stat().st_mtime for f in d.iterdir() if f.is_file()]
-            max_mtime = max(mtimes) if mtimes else d.stat().st_mtime
-            for wt_candidate in [
-                repo_path / ".worktrees" / slug,
-                repo_path / ".worktrees" / slug.replace("-", "_"),
-                repo_path / ".worktrees" / slug.replace("_", "-"),
-            ]:
-                if wt_candidate.is_dir():
-                    features_dir = wt_candidate / ".devtool" / "features"
-                    if features_dir.is_dir():
-                        wt_mtimes = [
-                            f.stat().st_mtime for f in features_dir.glob("task_*.md")
-                        ]
-                        if wt_mtimes:
-                            max_mtime = max(max_mtime, max(wt_mtimes))
-                    break
+        # Last updated mtime calculation
+        mtimes = [f.stat().st_mtime for f in d.iterdir() if f.is_file()]
+        max_mtime = max(mtimes) if mtimes else d.stat().st_mtime
+        for wt_candidate in [
+            repo_path / ".worktrees" / slug,
+            repo_path / ".worktrees" / slug.replace("-", "_"),
+            repo_path / ".worktrees" / slug.replace("_", "-"),
+        ]:
+            if wt_candidate.is_dir():
+                features_dir = wt_candidate / ".devtool" / "features"
+                if features_dir.is_dir():
+                    wt_mtimes = [
+                        f.stat().st_mtime for f in features_dir.glob("task_*.md")
+                    ]
+                    if wt_mtimes:
+                        max_mtime = max(max_mtime, max(wt_mtimes))
+                break
 
-            ledger_entry = ledger_milestones.get(norm_slug)
-            if status == "done" and ledger_entry is not None:
-                max_mtime = float(ledger_entry["mtime"])
+        ledger_entry = ledger_milestones.get(norm_slug)
+        if status == "done" and ledger_entry is not None:
+            max_mtime = float(ledger_entry["mtime"])
 
-            last_updated_dt = datetime.fromtimestamp(max_mtime, tz=timezone.utc)
-            last_updated_iso = last_updated_dt.isoformat()
-            last_updated_human = format_relative_time(last_updated_iso)
+        last_updated_dt = datetime.fromtimestamp(max_mtime, tz=timezone.utc)
+        last_updated_iso = last_updated_dt.isoformat()
+        last_updated_human = format_relative_time(last_updated_iso)
 
-            epic_entry: dict[str, Any] = {
-                "slug": slug,
-                "title": title,
-                "status": status,
-                "source_kind": "epic",
-                "has_worktree": has_wt,
-                "task_count": task_count,
-                "pic": pic,
-                "mtime": max_mtime,
-                "last_updated": last_updated_iso,
-                "last_updated_human": last_updated_human,
-            }
-            if ledger_entry is not None:
-                epic_entry["completed_date"] = ledger_entry["completed_date"]
-                epic_entry["milestone_summary"] = ledger_entry["milestone_summary"]
-            epics.append(epic_entry)
+        epic_entry: dict[str, Any] = {
+            "slug": slug,
+            "title": title,
+            "status": status,
+            "source_kind": "epic",
+            "has_worktree": has_wt,
+            "task_count": task_count,
+            "pic": pic,
+            "mtime": max_mtime,
+            "last_updated": last_updated_iso,
+            "last_updated_human": last_updated_human,
+        }
+        if ledger_entry is not None:
+            epic_entry["completed_date"] = ledger_entry["completed_date"]
+            epic_entry["milestone_summary"] = ledger_entry["milestone_summary"]
+        epics.append(epic_entry)
 
     # Standalone plans under docs/superpowers/plans/ (deduplicated against .devtool/epic/)
     for plan in _discover_standalone_plans(repo_path):
@@ -1926,7 +2067,10 @@ def harvest_epics_overview(repo_path: Path) -> EpicsSummary:
         has_wt = bool(plan["from_worktree"]) or bool(
             _collect_matching_worktrees(repo_path, slug)
         )
-        has_state_md = (repo_path / ".devtool" / "state" / f"{slug}.md").is_file()
+        has_state_md = (
+            _extract_valid_state_md_epic(repo_path / ".devtool" / "state" / f"{slug}.md")
+            is not None
+        )
         has_sdd_progress = bool(plan["has_sdd_progress"])
 
         if _is_completed_epic(slug, completed_slugs) or ledger_entry is not None:
@@ -5894,6 +6038,55 @@ def _scan_repo_impl(
 
     active_epic_timing: dict[str, Any] | None = None
     norm_active_slug = _normalize_slug(active_epic) if active_epic else ""
+    public_exec_states: dict[str, dict[str, str]] = {}
+    if isinstance(raw_exec_states, dict):
+        for raw_slug, raw_entry in raw_exec_states.items():
+            if not isinstance(raw_entry, dict):
+                continue
+            st_val = str(raw_entry.get("state") or "").strip().lower()
+            if st_val in ("pending", "cancelled") and str(raw_slug).strip():
+                public_exec_states[str(raw_slug).strip()] = {
+                    "state": st_val,
+                    "reason": str(raw_entry.get("reason") or "").strip(),
+                    "updated_at": str(raw_entry.get("updated_at") or "").strip(),
+                }
+
+    if epics_summary is not None and public_exec_states:
+        existing_ep_norms = {
+            _normalize_slug(str(e.get("slug") or "")) for e in epics_summary.epics
+        }
+        for raw_slug, exec_info in public_exec_states.items():
+            norm_s = _normalize_slug(raw_slug)
+            if norm_s in existing_ep_norms or _is_completed_epic(
+                raw_slug, completed_slugs
+            ):
+                continue
+            existing_ep_norms.add(norm_s)
+            upd_iso = exec_info.get("updated_at") or datetime.now(
+                timezone.utc
+            ).isoformat()
+            parsed_upd = _parse_utc_iso(upd_iso)
+            upd_ts = (
+                parsed_upd.timestamp()
+                if parsed_upd is not None
+                else datetime.now(timezone.utc).timestamp()
+            )
+            epics_summary.epics.append(
+                {
+                    "slug": raw_slug,
+                    "title": raw_slug,
+                    "status": "in_progress",
+                    "source_kind": "epic",
+                    "has_worktree": bool(_collect_matching_worktrees(repo_path, raw_slug)),
+                    "task_count": 0,
+                    "pic": extract_epic_pic(repo_path, raw_slug),
+                    "mtime": upd_ts,
+                    "last_updated": upd_iso,
+                    "last_updated_human": format_relative_time(upd_iso),
+                }
+            )
+            epics_summary.total += 1
+            epics_summary.unstarted = max(0, epics_summary.unstarted)
 
     if epics_summary and epics_summary.epics:
         doing_count = 0
@@ -6144,7 +6337,7 @@ def _scan_repo_impl(
         decisions_snapshot=pd_snapshot,
         stage_name=decision.stage_name,
         seen_blockers=seen_blockers,
-        closed_slugs=completed_slugs | abandoned_slugs,
+        closed_slugs=completed_slugs | abandoned_slugs | set(public_exec_states.keys()),
     )
     action_blockers.extend(signals.blockers)
 
@@ -6179,6 +6372,7 @@ def _scan_repo_impl(
         agy_profiles=signals.pool.profiles,
         notices=signals.notices,
         active_epic_timing=active_epic_timing,
+        execution_states=public_exec_states,
     )
 
 

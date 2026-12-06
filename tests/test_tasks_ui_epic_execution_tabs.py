@@ -290,6 +290,119 @@ def test_remove_worktree_clean_and_preserve_dirty(tmp_path: Path) -> None:
     assert (dirty_wt / "uncommitted_wip.txt").is_file()
 
 
+def test_worktree_only_dirty_epic_cancel_and_branch_only_pending_leave_doing(
+    tmp_path: Path,
+) -> None:
+    """Cancelling a dirty worktree-only epic (not in root .devtool/epic/) removes it from active_epic/Doing and surfaces it in Cancelled."""
+    repo = _init_git_repo(tmp_path / "lyrics-sync")
+
+    # Epic exists ONLY inside a dirty worktree (never merged to root .devtool/epic/)
+    wt_dir = repo / ".worktrees" / "subtitle-dialogue-model-finetune"
+    subprocess.run(
+        [
+            "git",
+            "worktree",
+            "add",
+            "-q",
+            "-b",
+            "epic/subtitle-dialogue-model-finetune",
+            str(wt_dir),
+        ],
+        cwd=repo,
+        check=True,
+    )
+    wt_ep = wt_dir / ".devtool" / "epic" / "subtitle_dialogue_model_finetune"
+    wt_ep.mkdir(parents=True, exist_ok=True)
+    (wt_ep / "subtitle_dialogue_model_finetune.md").write_text(
+        "# Epic: subtitle_dialogue_model_finetune\n\n- **Status**: In Progress\n- **PIC**: architect\n",
+        encoding="utf-8",
+    )
+    (wt_ep / "task_01_step2.md").write_text(
+        "---\nid: task_01_step2\nepic: subtitle_dialogue_model_finetune\nstatus: todo\ntitle: Step 2\n---\n# Step 2\n",
+        encoding="utf-8",
+    )
+
+    # Before Cancel: epic is discovered from worktree and is active in Doing
+    meta_before = check_tasks.scan_repo(repo)
+    assert meta_before.active_epic is not None
+    assert (
+        check_tasks._normalize_slug(meta_before.active_epic)
+        == "subtitle-dialogue-model-finetune"
+    )
+    assert meta_before.epics_summary is not None
+    assert any(
+        check_tasks._normalize_slug(e["slug"]) == "subtitle-dialogue-model-finetune"
+        for e in meta_before.epics_summary.epics
+    )
+    assert meta_before.epics_summary.doing_count == 1
+
+    # Cancel with remove_worktree=True while worktree has 2 dirty untracked files
+    res = set_epic_execution_state_for_repo(
+        tmp_path,
+        "lyrics-sync",
+        "subtitle-dialogue-model-finetune",
+        "cancelled",
+        reason="Đã tách ra làm 2: steps 2 + lexical extraction & translation.",
+        remove_worktree=True,
+    )
+    assert res["status"] == "ok"
+    assert len(res["worktree_cleanup"]["skipped_dirty"]) == 1
+
+    # After Cancel: must NOT remain active_epic or in Doing; must appear in epics_summary as cancelled
+    meta_after = check_tasks.scan_repo(repo)
+    assert meta_after.active_epic is None
+    assert meta_after.epics_summary is not None
+    matched = [
+        e
+        for e in meta_after.epics_summary.epics
+        if check_tasks._normalize_slug(e["slug"]) == "subtitle-dialogue-model-finetune"
+    ]
+    assert len(matched) == 1
+    assert matched[0]["execution_state"] == "cancelled"
+    assert (
+        matched[0]["execution_state_reason"]
+        == "Đã tách ra làm 2: steps 2 + lexical extraction & translation."
+    )
+    assert meta_after.epics_summary.doing_count == 0
+    assert meta_after.epics_summary.cancelled_count == 1
+
+    # Also verify a branch-only worktree epic (zero .devtool/epic/ dirs anywhere) can be paused to Pending
+    wt_branch_only = repo / ".worktrees" / "branch_only_spike"
+    subprocess.run(
+        [
+            "git",
+            "worktree",
+            "add",
+            "-q",
+            "-b",
+            "feat/branch-only-spike",
+            str(wt_branch_only),
+        ],
+        cwd=repo,
+        check=True,
+    )
+    (wt_branch_only / "wip.txt").write_text("dirty\n", encoding="utf-8")
+    set_epic_execution_state_for_repo(
+        tmp_path,
+        "lyrics-sync",
+        "branch-only-spike",
+        "pending",
+        reason="Pause spike",
+        remove_worktree=False,
+    )
+    meta_spike = check_tasks.scan_repo(repo)
+    assert meta_spike.active_epic is None
+    assert meta_spike.epics_summary is not None
+    spike_matches = [
+        e
+        for e in meta_spike.epics_summary.epics
+        if check_tasks._normalize_slug(e["slug"]) == "branch-only-spike"
+    ]
+    assert len(spike_matches) == 1
+    assert spike_matches[0]["execution_state"] == "pending"
+    assert meta_spike.epics_summary.pending_count == 1
+
+
 def test_e2e_headless_chrome_execution_tabs_modal_and_kanban_filter(
     tmp_path: Path,
 ) -> None:

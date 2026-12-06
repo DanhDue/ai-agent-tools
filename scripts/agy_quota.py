@@ -2266,13 +2266,86 @@ def _resolve_host_username() -> str:
     )
 
 
+def _probe_claude_keychain_json(user: str, kc_path: Path | None = None) -> dict | None:
+    """Read-only lookup of 'Claude Code-credentials' in a specific keychain (or default when None)."""
+    suffix = [str(kc_path)] if kc_path is not None else []
+    cmd = ["security", "find-generic-password", "-s", "Claude Code-credentials", "-w", *suffix]
+    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=2.0)
+    if proc.returncode != 0:
+        proc = subprocess.run(
+            [
+                "security",
+                "find-generic-password",
+                "-s",
+                "Claude Code-credentials",
+                "-a",
+                user,
+                "-w",
+                *suffix,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=2.0,
+        )
+    if proc.returncode == 0 and proc.stdout:
+        stdout_clean = proc.stdout.strip()
+        if stdout_clean.startswith("{") and stdout_clean.endswith("}"):
+            parsed = json.loads(stdout_clean)
+            if isinstance(parsed, dict) and isinstance(parsed.get("claudeAiOauth"), dict):
+                return parsed
+    return None
+
+
+def _iter_profile_claude_keychains() -> list[Path]:
+    """List isolated profile keychain files for read-only Claude credential fallback (skipping login symlinks)."""
+    homes_root = Path(REAL_HOME) / "antigravity_homes"
+    if not homes_root.is_dir():
+        return []
+    out: list[Path] = []
+    for kc in sorted(homes_root.glob("*/Library/Keychains/*.keychain-db")):
+        if kc.is_symlink() or kc.name == "login.keychain-db":
+            continue
+        if kc.is_file():
+            out.append(kc)
+    return out
+
+
+def _sync_claude_credentials_to_host_keychain(
+    user: str, data: dict, host_kc: Path | None
+) -> None:
+    """Persist refreshed/discovered Claude credentials strictly to host login.keychain-db (never profile keychains)."""
+    if host_kc is None or "antigravity_homes" in str(host_kc):
+        return
+    try:
+        subprocess.run(
+            [
+                "security",
+                "add-generic-password",
+                "-U",
+                "-s",
+                "Claude Code-credentials",
+                "-a",
+                user,
+                "-w",
+                json.dumps(data),
+                str(host_kc),
+            ],
+            capture_output=True,
+            timeout=2.0,
+        )
+    except Exception:
+        pass
+
+
 def get_claude_oauth_token() -> tuple[str | None, str | None, bool]:
     """Retrieve Claude Code OAuth access token.
 
     Returns (token, email, is_logged_in).
     Checks:
     1. Environment variable CLAUDE_CODE_OAUTH_TOKEN
-    2. macOS Keychain item 'Claude Code-credentials'
+    2. macOS Keychain item 'Claude Code-credentials' (host login.keychain-db first, then read-only
+       fallback across antigravity_homes/*/<profile>.keychain-db sorted by freshest expiresAt)
+       - Never mutates profile keychains or global security default-keychain / list-keychains
        - If access token is empty or expired but refresh token exists, auto-refreshes via platform.claude.com/v1/oauth/token
     3. Plaintext fallback ~/.claude/.credentials.json
     """
@@ -2281,70 +2354,97 @@ def get_claude_oauth_token() -> tuple[str | None, str | None, bool]:
     if env_token and env_token.strip():
         return env_token.strip(), None, True
 
-    # 2. macOS Keychain
+    # 2. macOS Keychain (host first, read-only profile fallback when host is missing/expired)
     try:
         user = _resolve_host_username()
-        cmd = ["security", "find-generic-password", "-s", "Claude Code-credentials", "-w"]
-        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=2.0)
-        if proc.returncode != 0:
-            proc = subprocess.run(
-                ["security", "find-generic-password", "-s", "Claude Code-credentials", "-a", user, "-w"],
-                capture_output=True, text=True, timeout=2.0
+        now_ms = int(time.time() * 1000)
+        host_kc_cand = Path(REAL_HOME) / "Library" / "Keychains" / "login.keychain-db"
+        host_kc = host_kc_cand if host_kc_cand.is_file() else None
+
+        records: list[tuple[bool, dict]] = []
+        primary_data = _probe_claude_keychain_json(user, host_kc)
+        if primary_data is not None:
+            oauth_primary = primary_data.get("claudeAiOauth", {})
+            acc_primary = (oauth_primary.get("accessToken") or "").strip()
+            exp_primary = int(oauth_primary.get("expiresAt") or 0)
+            if acc_primary and (exp_primary == 0 or exp_primary > now_ms + 60000):
+                return acc_primary, None, True
+            records.append((True, primary_data))
+
+        for prof_kc in _iter_profile_claude_keychains():
+            try:
+                prof_data = _probe_claude_keychain_json(user, prof_kc)
+                if prof_data is not None:
+                    records.append((False, prof_data))
+            except Exception:
+                continue
+
+        def _record_sort_key(item: tuple[bool, dict]) -> tuple[int, int, int]:
+            is_h, rec = item
+            oa = rec.get("claudeAiOauth", {})
+            return (
+                int(oa.get("expiresAt") or 0),
+                int(oa.get("refreshTokenExpiresAt") or 0),
+                1 if is_h else 0,
             )
 
-        if proc.returncode == 0 and proc.stdout:
-            stdout_clean = proc.stdout.strip()
-            if stdout_clean.startswith("{") and stdout_clean.endswith("}"):
-                data = json.loads(stdout_clean)
-                oauth = data.get("claudeAiOauth", {})
-                access_token = (oauth.get("accessToken") or "").strip()
-                refresh_token = (oauth.get("refreshToken") or "").strip()
-                expires_at = oauth.get("expiresAt") or 0
-                now_ms = int(time.time() * 1000)
+        records.sort(key=_record_sort_key, reverse=True)
 
-                # Valid unexpired access token
-                if access_token and (expires_at == 0 or expires_at > now_ms + 60000):
-                    return access_token, None, True
+        for is_host_rec, rec_data in records:
+            oauth = rec_data.get("claudeAiOauth", {})
+            access_token = (oauth.get("accessToken") or "").strip()
+            expires_at = int(oauth.get("expiresAt") or 0)
+            if access_token and (expires_at == 0 or expires_at > now_ms + 60000):
+                if not is_host_rec:
+                    _sync_claude_credentials_to_host_keychain(user, rec_data, host_kc)
+                return access_token, None, True
 
-                # Expired or empty access token, but refresh token exists
-                if refresh_token:
-                    try:
-                        refresh_url = "https://platform.claude.com/v1/oauth/token"
-                        payload = json.dumps({
-                            "grant_type": "refresh_token",
-                            "refresh_token": refresh_token,
-                            "client_id": "9d1c250a-e61b-44d9-88ed-5944d1962f5e",
-                        }).encode("utf-8")
-                        req = urllib.request.Request(
-                            refresh_url,
-                            data=payload,
-                            headers={
-                                "Content-Type": "application/json",
-                                "User-Agent": "claude-cli/2.1.231",
-                                "Accept": "application/json",
-                            }
-                        )
-                        with urllib.request.urlopen(req, timeout=5.0) as r_resp:
-                            if r_resp.status == 200:
-                                r_data = json.loads(r_resp.read().decode("utf-8"))
-                                new_acc = r_data.get("access_token")
-                                new_ref = r_data.get("refresh_token") or refresh_token
-                                exp_in = r_data.get("expires_in", 3600)
-                                if new_acc:
-                                    data["claudeAiOauth"]["accessToken"] = new_acc
-                                    data["claudeAiOauth"]["refreshToken"] = new_ref
-                                    data["claudeAiOauth"]["expiresAt"] = now_ms + (exp_in * 1000)
-                                    try:
-                                        subprocess.run(
-                                            ["security", "add-generic-password", "-U", "-s", "Claude Code-credentials",
-                                             "-a", user, "-w", json.dumps(data)],
-                                            capture_output=True, timeout=2.0
-                                        )
-                                    except Exception:
-                                        pass
-                                    return new_acc, None, True
-                    except Exception as ref_err:
-                        sys.stderr.write(f"Warning: Claude token auto-refresh failed: {ref_err}\n")
+        seen_refresh: set[str] = set()
+        for _is_host_rec, rec_data in records:
+            oauth = rec_data.get("claudeAiOauth", {})
+            refresh_token = (oauth.get("refreshToken") or "").strip()
+            if not refresh_token or refresh_token in seen_refresh:
+                continue
+            seen_refresh.add(refresh_token)
+            try:
+                refresh_url = "https://platform.claude.com/v1/oauth/token"
+                payload = json.dumps(
+                    {
+                        "grant_type": "refresh_token",
+                        "refresh_token": refresh_token,
+                        "client_id": "9d1c250a-e61b-44d9-88ed-5944d1962f5e",
+                    }
+                ).encode("utf-8")
+                req = urllib.request.Request(
+                    refresh_url,
+                    data=payload,
+                    headers={
+                        "Content-Type": "application/json",
+                        "User-Agent": "claude-cli/2.1.231",
+                        "Accept": "application/json",
+                    },
+                )
+                with urllib.request.urlopen(req, timeout=5.0) as r_resp:
+                    if r_resp.status == 200:
+                        r_data = json.loads(r_resp.read().decode("utf-8"))
+                        new_acc = r_data.get("access_token")
+                        new_ref = r_data.get("refresh_token") or refresh_token
+                        exp_in = r_data.get("expires_in", 3600)
+                        if new_acc:
+                            updated_doc = json.loads(json.dumps(rec_data))
+                            updated_doc["claudeAiOauth"]["accessToken"] = new_acc
+                            updated_doc["claudeAiOauth"]["refreshToken"] = new_ref
+                            updated_doc["claudeAiOauth"]["expiresAt"] = now_ms + (
+                                exp_in * 1000
+                            )
+                            _sync_claude_credentials_to_host_keychain(
+                                user, updated_doc, host_kc
+                            )
+                            return new_acc, None, True
+            except Exception as ref_err:
+                sys.stderr.write(
+                    f"Warning: Claude token auto-refresh failed: {ref_err}\n"
+                )
     except Exception as kc_err:
         sys.stderr.write(f"Warning: Keychain read for Claude failed: {kc_err}\n")
 
@@ -2397,37 +2497,34 @@ def _read_claude_oauth_hints() -> dict:
     if should_probe_keychain:
         try:
             user = _resolve_host_username()
-            proc = subprocess.run(
-                ["security", "find-generic-password", "-s", "Claude Code-credentials", "-w"],
-                capture_output=True,
-                text=True,
-                timeout=2.0,
-            )
-            if proc.returncode != 0:
-                proc = subprocess.run(
-                    [
-                        "security",
-                        "find-generic-password",
-                        "-s",
-                        "Claude Code-credentials",
-                        "-a",
-                        user,
-                        "-w",
-                    ],
-                    capture_output=True,
-                    text=True,
-                    timeout=2.0,
+            host_kc_cand = Path(REAL_HOME) / "Library" / "Keychains" / "login.keychain-db"
+            host_kc = host_kc_cand if host_kc_cand.is_file() else None
+            primary_parsed = _probe_claude_keychain_json(user, host_kc)
+            if primary_parsed is not None:
+                kc_hints = _extract_non_secret_claude_oauth_fields(
+                    primary_parsed.get("claudeAiOauth"), "keychain"
                 )
-            if proc.returncode == 0 and proc.stdout:
-                stdout_clean = proc.stdout.strip()
-                if stdout_clean.startswith("{") and stdout_clean.endswith("}"):
-                    parsed = json.loads(stdout_clean)
-                    if isinstance(parsed, dict):
-                        kc_hints = _extract_non_secret_claude_oauth_fields(
-                            parsed.get("claudeAiOauth"), "keychain"
-                        )
-                        if kc_hints.get("subscriptionType") or kc_hints.get("rateLimitTier"):
-                            return kc_hints
+                if kc_hints.get("subscriptionType") or kc_hints.get("rateLimitTier"):
+                    return kc_hints
+
+            prof_records: list[dict] = []
+            for prof_kc in _iter_profile_claude_keychains():
+                try:
+                    p_parsed = _probe_claude_keychain_json(user, prof_kc)
+                    if p_parsed is not None:
+                        prof_records.append(p_parsed)
+                except Exception:
+                    continue
+            prof_records.sort(
+                key=lambda r: int((r.get("claudeAiOauth") or {}).get("expiresAt") or 0),
+                reverse=True,
+            )
+            for p_parsed in prof_records:
+                kc_hints = _extract_non_secret_claude_oauth_fields(
+                    p_parsed.get("claudeAiOauth"), "keychain"
+                )
+                if kc_hints.get("subscriptionType") or kc_hints.get("rateLimitTier"):
+                    return kc_hints
         except Exception:
             pass
 

@@ -3090,6 +3090,7 @@ class TasksHandler(http.server.BaseHTTPRequestHandler):
                 self._send_json(400, {"status": "error", "error": str(exc)})
                 return
 
+            self.server.invalidate_warmup_cache()
             self._send_json(200, result)
             return
 
@@ -3123,6 +3124,7 @@ class TasksHandler(http.server.BaseHTTPRequestHandler):
                 return
 
             if result.get("status") == "ok":
+                self.server.invalidate_warmup_cache()
                 self._send_json(200, result)
             else:
                 self._send_json(400, result)

@@ -554,6 +554,118 @@ class TestCheckTasksHarvester_Integration(unittest.TestCase):
         ).stdout.strip()
         self.assertEqual(wt_status, "")
 
+    def test_resolve_active_epic_rejects_report_md_archived_events_and_orphan_telemetry(
+        self,
+    ) -> None:
+        """Report .md files (e.g. dtq_gate5_report.md), archived events/heartbeat epics, Gate 5 PASS epics, task_-prefixed ledger slugs, and orphan heartbeats never resurrect as active_epic."""
+        repo_path = self.workspace_root / "nexus"
+        repo_path.mkdir(parents=True)
+        subprocess.run(
+            ["git", "init", "-b", "develop"],
+            cwd=str(repo_path),
+            check=True,
+            capture_output=True,
+        )
+
+        devtool = repo_path / ".devtool"
+        state_dir = devtool / "state"
+        archive_dir = devtool / "archive"
+        state_dir.mkdir(parents=True)
+        archive_dir.mkdir(parents=True)
+
+        # 1. Non-state report markdown inside .devtool/state/ (Bug #4: dtq_gate5_report.md)
+        (state_dir / "dtq_gate5_report.md").write_text(
+            "# Gate 5 Report: daily_track_quota_mobile (2026-12-04)\n\n- Candidate: b120789c\n",
+            encoding="utf-8",
+        )
+
+        # 2. Completed via PROJECT_LEDGER.md while gate_ledger.jsonl used `task_` prefix
+        (devtool / "PROJECT_LEDGER.md").write_text(
+            "# Project Ledger\n\n"
+            "- **[2026-11-18] `review_cap_and_risk_triage`**: Completed review cap\n",
+            encoding="utf-8",
+        )
+
+        # 3. Completed via events_* and heartbeat_* in .devtool/archive/
+        (
+            archive_dir
+            / "events_source_integrity_and_lexical_gates_20261204_1447.jsonl"
+        ).write_text("{}\n", encoding="utf-8")
+        (
+            archive_dir / "heartbeat_quality_check_v2_upgrade_20261128_1647.json"
+        ).write_text("{}\n", encoding="utf-8")
+
+        # 4. Gate ledger containing archived, task_-prefixed, Gate 5 PASS, and foreign orphan rows
+        gate_rows = [
+            {
+                "timestamp": "2026-11-18T06:15:07+00:00",
+                "epic": "task_review_cap_and_risk_triage",
+                "gate": 1,
+                "commit": "fce0b70",
+                "approved": "Spec approved",
+            },
+            {
+                "timestamp": "2026-12-01T06:12:29+00:00",
+                "epic": "source_integrity_and_lexical_gates",
+                "gate": 1,
+                "commit": "b78abda",
+                "approved": "Spec approved",
+            },
+            {
+                "timestamp": "2026-12-02T01:00:00+00:00",
+                "epic": "finished_via_gate5",
+                "gate": 5,
+                "status": "PASS",
+                "commit": "999aaaa",
+                "approved": "Merged",
+            },
+            {
+                "timestamp": "2026-11-29T06:19:33+00:00",
+                "epic": "apfs_worktree_storage_optimization",
+                "gate": 1,
+                "commit": "9358a4c",
+                "approved": "Foreign repo spec row with zero local files",
+            },
+        ]
+        (state_dir / "gate_ledger.jsonl").write_text(
+            "\n".join(json.dumps(r) for r in gate_rows) + "\n",
+            encoding="utf-8",
+        )
+
+        # 5. Standalone quality_check heartbeat + backlog follow-up task must NOT promote an active epic
+        features_dir = devtool / "features"
+        features_dir.mkdir(parents=True, exist_ok=True)
+        (features_dir / "task_119_followup.md").write_text(
+            "---\nid: task_119_followup\nstatus: backlog\nepic: network_security_hardening\n---\n# Follow-up\n",
+            encoding="utf-8",
+        )
+        (state_dir / "network_security_hardening.heartbeat.json").write_text(
+            json.dumps(
+                {
+                    "schema_version": 1,
+                    "generation": 2,
+                    "epic_slug": "network_security_hardening",
+                    "stage": "",
+                    "sub_step": "quality_check",
+                    "updated_at": "2026-12-06T09:22:49+00:00",
+                }
+            ),
+            encoding="utf-8",
+        )
+
+        completed = get_completed_epic_slugs(repo_path)
+        self.assertIn("source_integrity_and_lexical_gates", completed)
+        self.assertIn("quality_check_v2_upgrade", completed)
+        self.assertIn("finished_via_gate5", completed)
+        self.assertIsNone(resolve_active_epic(repo_path))
+
+        # 6. Now add a legitimate per-epic state file with `# Active Epic:` header -> resolves cleanly
+        (state_dir / "legit_stage1_epic.md").write_text(
+            "# Active Epic: legit_stage1_epic\n- Role: architect | Updated: 2026-12-07 01:00\n",
+            encoding="utf-8",
+        )
+        self.assertEqual(resolve_active_epic(repo_path), "legit_stage1_epic")
+
 
 if __name__ == "__main__":
     unittest.main()

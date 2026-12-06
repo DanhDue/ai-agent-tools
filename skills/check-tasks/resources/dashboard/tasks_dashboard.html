@@ -5042,15 +5042,30 @@ Loading evidence data...
       return getEpicExecutionState(repo, slug) === normTab;
     }
 
+    function _lookupRepoExecutionStateEntry(repo, slug) {
+      if (!repo || !slug) return null;
+      const map = repo.execution_states;
+      if (map && typeof map === 'object') {
+        for (const [k, v] of Object.entries(map)) {
+          if (slugsMatch(k, slug) && v && typeof v === 'object') {
+            return v;
+          }
+        }
+      }
+      return null;
+    }
+
     function getEpicExecutionState(repo, slug) {
       const ep = (repo?.epics_summary?.epics || []).find(e => slugsMatch(e.slug, slug));
-      const raw = String(ep?.execution_state || 'doing').trim().toLowerCase();
+      const fallback = _lookupRepoExecutionStateEntry(repo, slug);
+      const raw = String(ep?.execution_state || fallback?.state || 'doing').trim().toLowerCase();
       return (raw === 'pending' || raw === 'cancelled') ? raw : 'doing';
     }
 
     function getEpicExecutionReason(repo, slug) {
       const ep = (repo?.epics_summary?.epics || []).find(e => slugsMatch(e.slug, slug));
-      return String(ep?.execution_state_reason || '').trim();
+      const fallback = _lookupRepoExecutionStateEntry(repo, slug);
+      return String(ep?.execution_state_reason || fallback?.reason || '').trim();
     }
 
     function setExecutionTab(repoName, tab) {
@@ -5191,8 +5206,8 @@ Loading evidence data...
     function updateEpicExecutionState(repoName, epicSlug, targetState, reason = '', removeWorktree = false) {
       const repo = (currentReposData || []).find(r => r.name === repoName);
       const targetEp = repo?.epics_summary?.epics?.find(e => slugsMatch(e.slug, epicSlug));
-      const prevState = targetEp ? (targetEp.execution_state || 'doing') : 'doing';
-      const prevReason = targetEp ? (targetEp.execution_state_reason || '') : '';
+      const prevState = getEpicExecutionState(repo, epicSlug);
+      const prevReason = getEpicExecutionReason(repo, epicSlug);
       const prevActionReq = targetEp ? Boolean(targetEp.is_action_required) : false;
       const prevEndedAt = targetEp ? (targetEp.ended_at ?? null) : null;
       const prevExecUpdatedAt = targetEp ? (targetEp.execution_state_updated_at || '') : '';
@@ -5200,6 +5215,17 @@ Loading evidence data...
       const prevActiveEndedAt = matchesActiveTiming ? (repo.active_epic_timing.ended_at ?? null) : null;
       const nowIso = new Date().toISOString();
 
+      if (repo) {
+        if (!repo.execution_states || typeof repo.execution_states !== 'object') {
+          repo.execution_states = {};
+        }
+        for (const k of Object.keys(repo.execution_states)) {
+          if (slugsMatch(k, epicSlug)) delete repo.execution_states[k];
+        }
+        if (targetState === 'pending' || targetState === 'cancelled') {
+          repo.execution_states[epicSlug] = { state: targetState, reason, updated_at: nowIso };
+        }
+      }
       if (targetEp) {
         targetEp.execution_state = targetState;
         targetEp.execution_state_reason = targetState === 'doing' ? '' : reason;
@@ -5273,6 +5299,14 @@ Loading evidence data...
             if (typeof fetchStatus === 'function') fetchStatus();
             return true;
           }
+          if (repo && repo.execution_states && typeof repo.execution_states === 'object') {
+            for (const k of Object.keys(repo.execution_states)) {
+              if (slugsMatch(k, epicSlug)) delete repo.execution_states[k];
+            }
+            if (prevState === 'pending' || prevState === 'cancelled') {
+              repo.execution_states[epicSlug] = { state: prevState, reason: prevReason, updated_at: prevExecUpdatedAt };
+            }
+          }
           if (targetEp) {
             targetEp.execution_state = prevState;
             targetEp.execution_state_reason = prevReason;
@@ -5293,6 +5327,14 @@ Loading evidence data...
           return false;
         })
         .catch(() => {
+          if (repo && repo.execution_states && typeof repo.execution_states === 'object') {
+            for (const k of Object.keys(repo.execution_states)) {
+              if (slugsMatch(k, epicSlug)) delete repo.execution_states[k];
+            }
+            if (prevState === 'pending' || prevState === 'cancelled') {
+              repo.execution_states[epicSlug] = { state: prevState, reason: prevReason, updated_at: prevExecUpdatedAt };
+            }
+          }
           if (targetEp) {
             targetEp.execution_state = prevState;
             targetEp.execution_state_reason = prevReason;
@@ -5510,6 +5552,17 @@ Loading evidence data...
       if (repo.active_epic) addUniqueSlug(repo.active_epic);
 
       const summaryEpics = repo.epics_summary?.epics || [];
+      if (repo.execution_states && typeof repo.execution_states === 'object') {
+        Object.entries(repo.execution_states).forEach(([k, v]) => {
+          const st = String(v?.state || '').trim().toLowerCase();
+          if (st === 'pending' || st === 'cancelled') {
+            const meta = summaryEpics.find(e => slugsMatch(e.slug, k));
+            if (String(meta?.status || '').trim().toLowerCase() !== 'done') {
+              addUniqueSlug(meta ? meta.slug : k);
+            }
+          }
+        });
+      }
       summaryEpics.forEach(e => {
         if (e.status === 'done') return;
         const execSt = String(e.execution_state || 'doing').toLowerCase();

@@ -353,8 +353,11 @@ try {{
   }})()`);
   await waitFor(
     cdp,
-    `document.querySelector('#persona-bindings-demo_repo select.select-persona-model[data-persona="programmer"]')?.value === 'gpt-6.2-sol'`,
-    'Selecting gpt-6.2-sol updates binding and keeps selection',
+    `(() => {{
+      const s = document.querySelector('#persona-bindings-demo_repo select.select-persona-model[data-persona="programmer"]');
+      return Boolean(s && s.value === 'gpt-6.2-sol' && s.getBoundingClientRect().width <= 140);
+    }})()`,
+    'Selecting gpt-6.2-sol updates binding and shrinks select width',
   );
 
   const compactGeom = await cdp.evaluate(`(() => {{

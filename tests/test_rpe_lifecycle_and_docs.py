@@ -339,7 +339,10 @@ def test_rpe_docs_lifecycle_references_and_spec_status_stamp() -> None:
     spec_text = _read_repo_text(
         "docs/superpowers/specs/2026-12-04-review-provider-profile-exhaustion-design.md"
     )
-    assert "- **Status**: Approved (Gate 1, 2026-12-04)" in spec_text
+    assert (
+        "- **Status**: Approved (Gate 1, 2026-12-04)" in spec_text
+        or "- **Status**: Done (Gate 1 Approved 2026-12-04" in spec_text
+    )
 
     checklists = _read_repo_text(
         "skills/dev-lifecycle/references/governance-checklists.md"
