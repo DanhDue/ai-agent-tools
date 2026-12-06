@@ -49,9 +49,10 @@ SYNC_STATUS_SCRIPT = (
 sys.path.insert(0, str(Path(__file__).parent))
 from _epic_docs import iter_task_files, resolve_design_specs, resolve_epic_doc
 try:
-    from sync_task_status import find_epic_slug
+    from sync_task_status import find_epic_slug, render_epic_tasks
 except ImportError:
     find_epic_slug = None  # type: ignore[assignment]
+    render_epic_tasks = None  # type: ignore[assignment]
 
 
 def resolve_root() -> Path:
@@ -66,9 +67,46 @@ def resolve_root() -> Path:
     return Path.cwd()
 
 
+def _git_has_commits(root: Path) -> bool:
+    if not (root / ".git").exists():
+        return False
+    res = subprocess.run(
+        ["git", "-C", str(root), "rev-parse", "--verify", "--quiet", "HEAD"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return res.returncode == 0
+
+
+def _git_branch_exists(root: Path, branch: str) -> bool:
+    if not (root / ".git").exists():
+        return True
+    for ref in (
+        f"refs/heads/{branch}",
+        f"refs/remotes/origin/{branch}",
+        f"{branch}^{{commit}}",
+    ):
+        res = subprocess.run(
+            ["git", "-C", str(root), "rev-parse", "--verify", "--quiet", ref],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if res.returncode == 0:
+            return True
+    return False
+
+
 def resolve_base_branch(root: Path, epic_dir: str, cli_base: str | None) -> str:
+    verify_git = _git_has_commits(root)
     if cli_base:
-        return cli_base
+        cleaned = cli_base.strip()
+        if verify_git and not _git_branch_exists(root, cleaned):
+            raise ValueError(
+                f"Base branch '{cleaned}' does not exist in git repository {root}"
+            )
+        return cleaned
     epic_path = root / ".devtool" / "epic" / epic_dir
     doc = resolve_epic_doc(epic_path, epic_dir)
     if doc is not None:
@@ -78,7 +116,44 @@ def resolve_base_branch(root: Path, epic_dir: str, cli_base: str | None) -> str:
             re.MULTILINE,
         )
         if m:
-            return m.group(1).strip()
+            doc_base = m.group(1).strip()
+            if verify_git and not _git_branch_exists(root, doc_base):
+                raise ValueError(
+                    f"Base branch '{doc_base}' declared in HLD does not exist in git repository {root}"
+                )
+            return doc_base
+    if verify_git:
+        origin_head = subprocess.run(
+            [
+                "git",
+                "-C",
+                str(root),
+                "symbolic-ref",
+                "--quiet",
+                "--short",
+                "refs/remotes/origin/HEAD",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if origin_head.returncode == 0 and origin_head.stdout.strip():
+            cand = origin_head.stdout.strip().removeprefix("origin/")
+            if cand and _git_branch_exists(root, cand):
+                return cand
+        for candidate in ("main", "develop", "master"):
+            if _git_branch_exists(root, candidate):
+                return candidate
+        cur_branch = subprocess.run(
+            ["git", "-C", str(root), "rev-parse", "--abbrev-ref", "HEAD"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if cur_branch.returncode == 0:
+            cur = cur_branch.stdout.strip()
+            if cur and cur != "HEAD" and _git_branch_exists(root, cur):
+                return cur
     return "main"
 
 
@@ -196,10 +271,18 @@ def render_initial_handoff(
 ) -> str:
     template = template_path.read_text(encoding="utf-8")
     resolved_pic = (creator_pic or "").strip() or "unknown"
-    text = template.replace("<epic_slug>", epic_slug)
-    text = text.replace("<epic_dir>", epic_dir)
+    dir_cell_guard = "__IDENT_PLACEHOLDER_EPIC_DIR__"
+    slug_cell_guard = "__IDENT_PLACEHOLDER_EPIC_SLUG__"
+    text = template.replace("| `<epic_dir>` |", dir_cell_guard).replace(
+        "| `<epic_slug>` |", slug_cell_guard
+    )
     text = text.replace("<epic_slug value>", epic_slug)
     text = text.replace("<epic_dir value>", epic_dir)
+    text = text.replace("<epic_slug>", epic_slug)
+    text = text.replace("<epic_dir>", epic_dir)
+    text = text.replace(dir_cell_guard, "| `<epic_dir>` |").replace(
+        slug_cell_guard, "| `<epic_slug>` |"
+    )
     text = text.replace("<profile_account_id>", resolved_pic)
     text = text.replace("<YYYY-MM-DD>", today_iso)
     text = text.replace("<sha>", design_commit)
@@ -248,6 +331,8 @@ def revise_handoff_text(
     epic_dir: str | None = None,
     hld_doc_name: str | None = None,
     bdd_doc_name: str | None = None,
+    base_branch: str | None = None,
+    open_notes: list[str] | None = None,
 ) -> str:
     old_sha_match = re.search(
         r"^-\s*\*\*Design commit\*\*:\s*`?([^`\s\n]+)`?", handoff_text, re.MULTILINE
@@ -257,6 +342,11 @@ def revise_handoff_text(
     text = handoff_text
     if task_count is not None:
         text = text.replace("<N>", str(task_count))
+        text = re.sub(
+            r"(Its Kanban Tasks Breakdown lists the )\d+( tasks\.)",
+            rf"\g<1>{task_count}\g<2>",
+            text,
+        )
     if epic_dir is not None:
         text = _apply_doc_names(
             text,
@@ -284,11 +374,33 @@ def revise_handoff_text(
         flags=re.MULTILINE,
     )
 
+    if base_branch:
+        text = re.sub(
+            r"^(-\s*\*\*Base branch\*\*:\s*)(.*)$",
+            rf"\g<1>`{base_branch}`",
+            text,
+            flags=re.MULTILINE,
+        )
+        text = re.sub(
+            r"git log \S+\.\.\S+(\s+--\s+\.devtool/epic/)",
+            rf"git log {design_commit}..{base_branch}\g<1>",
+            text,
+        )
     text = re.sub(
         r"git log \S+\.\.",
         f"git log {design_commit}..",
         text,
     )
+
+    if open_notes:
+        notes_block = "\n".join(f"- {note}" for note in open_notes)
+        text = re.sub(
+            r"(## Open Notes\n\n?)(.*?)(\n## |\Z)",
+            lambda m: f"{m.group(1)}{notes_block}\n{m.group(3)}",
+            text,
+            count=1,
+            flags=re.DOTALL,
+        )
 
     if "[Revisions](#revisions)" not in text:
         text = text.replace(
@@ -346,11 +458,51 @@ def update_epic_status_to_packaged(root: Path, epic_dir: str, today_iso: str) ->
             doc_path.write_text(content, encoding="utf-8")
 
 
+def _assert_epic_unstarted_for_reground(
+    root: Path, epic_path: Path, epic_slug: str
+) -> None:
+    """Raise ValueError if any task of this epic entered in-progress, review, or done."""
+    started_statuses = {"in-progress", "in_progress", "review", "done"}
+    norm_slug = epic_slug.strip().lower().replace("_", "-")
+    for task_file in iter_task_files(epic_path):
+        txt = task_file.read_text(encoding="utf-8")
+        if txt.startswith("---"):
+            fm = txt.split("\n---", 1)[0]
+            m = re.search(r'^status:\s*"?([^"\n]+)"?', fm, re.MULTILINE)
+            if m and m.group(1).strip().lower() in started_statuses:
+                raise ValueError(
+                    f"Cannot --reground epic '{epic_path.name}': task '{task_file.name}' "
+                    f"has status '{m.group(1).strip()}' (expected 0 tasks in in-progress, review, or done)."
+                )
+    for fdir in (
+        root / ".devtool" / "features",
+        root / ".devtool" / "features" / "done",
+    ):
+        if not fdir.is_dir():
+            continue
+        for mfile in iter_task_files(fdir):
+            txt = mfile.read_text(encoding="utf-8")
+            if not txt.startswith("---"):
+                continue
+            fm = txt.split("\n---", 1)[0]
+            m_ep = re.search(r'^epic:\s*"?([^"\n]+)"?', fm, re.MULTILINE)
+            if not m_ep or m_ep.group(1).strip().lower().replace("_", "-") != norm_slug:
+                continue
+            m_st = re.search(r'^status:\s*"?([^"\n]+)"?', fm, re.MULTILINE)
+            st_val = m_st.group(1).strip().lower() if m_st else ("done" if fdir.name == "done" else "")
+            if st_val in started_statuses:
+                raise ValueError(
+                    f"Cannot --reground epic '{epic_path.name}': mirror task '{mfile.name}' "
+                    f"has status '{st_val}' (expected 0 tasks in in-progress, review, or done)."
+                )
+
+
 def package_epic(
     root: Path,
     epic_dir: str,
     *,
     revise: bool = False,
+    reground: bool = False,
     reason: str = "",
     base_branch: str | None = None,
     open_notes: list[str] | None = None,
@@ -360,14 +512,16 @@ def package_epic(
     if not epic_path.is_dir():
         raise FileNotFoundError(f"Epic directory not found: {epic_path}")
 
+    is_update = revise or reground
     handoff_file = epic_path / "handoff.md"
-    if revise and not handoff_file.is_file():
-        raise ValueError("handoff.md does not exist; run without --revise first")
-    if not revise and handoff_file.is_file() and not force:
+    if is_update and not handoff_file.is_file():
+        flag_name = "--reground" if reground else "--revise"
+        raise ValueError(f"handoff.md does not exist; run without {flag_name} first")
+    if not is_update and handoff_file.is_file() and not force:
         raise ValueError(
             f"handoff.md already exists for epic '{epic_dir}'. "
             "Use --revise --reason \"<text>\" to update an existing handoff record, "
-            "or --force to overwrite."
+            "--reground to re-anchor an unstarted epic, or --force to overwrite."
         )
 
     epic_slug_hint = (
@@ -375,13 +529,36 @@ def package_epic(
         if find_epic_slug is not None
         else None
     ) or epic_dir.replace("_", "-")
-    stage3_post_design = revise and _is_stage3_active(root, epic_path, epic_slug_hint)
+
+    if reground:
+        _assert_epic_unstarted_for_reground(root, epic_path, epic_slug_hint)
+        if render_epic_tasks is not None:
+            render_epic_tasks(root, epic_dir)
+        elif SYNC_STATUS_SCRIPT.is_file():
+            sync_proc = subprocess.run(
+                [sys.executable, str(SYNC_STATUS_SCRIPT), "render", epic_dir],
+                cwd=root,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if sync_proc.returncode != 0:
+                raise RuntimeError(
+                    f"Failed to re-sync task mirrors during --reground: {sync_proc.stderr.strip()}"
+                )
+
+    # Validate base branch upfront so invalid --base-branch fails fast before readiness/writes
+    resolved_base = resolve_base_branch(root, epic_dir, base_branch)
+
+    stage3_post_design = (
+        revise and not reground and _is_stage3_active(root, epic_path, epic_slug_hint)
+    )
 
     # 1. Run check_epic_readiness.py
     readiness_cmd = [sys.executable, str(READINESS_SCRIPT)]
     if stage3_post_design:
         readiness_cmd.append("--post-design")
-    if revise:
+    if is_update:
         readiness_cmd.append("--reanchoring")
     readiness_cmd.append(epic_dir)
     readiness_proc = subprocess.run(
@@ -413,7 +590,6 @@ def package_epic(
     )
 
     today_iso = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    resolved_base = resolve_base_branch(root, epic_dir, base_branch)
 
     epic_slug = (
         find_epic_slug(root, epic_dir)
@@ -440,7 +616,7 @@ def package_epic(
 
     creator_pic = resume_context.detect_current_profile(root) or os.environ.get("USER", "unknown")
 
-    if not revise:
+    if not is_update:
         update_epic_status_to_packaged(root, epic_dir, today_iso)
         tpl = TEMPLATE_PATH
         if not tpl.is_file():
@@ -464,16 +640,42 @@ def package_epic(
         handoff_file.write_text(content, encoding="utf-8")
     else:
         existing = handoff_file.read_text(encoding="utf-8")
+        effective_base: str | None = resolved_base if (base_branch or reground) else None
+        if effective_base is None:
+            m_ex_base = re.search(
+                r"^-\s*\*\*Base branch\*\*:\s*`?([^`\s\n]+)`?",
+                existing,
+                re.MULTILINE,
+            )
+            ex_base = m_ex_base.group(1).strip() if m_ex_base else ""
+            if ex_base and _git_has_commits(root) and not _git_branch_exists(root, ex_base):
+                effective_base = resolved_base
+        effective_reason = reason
+        if reground:
+            base_sha = design_commit
+            if _git_has_commits(root):
+                b_res = subprocess.run(
+                    ["git", "-C", str(root), "rev-parse", "--short", resolved_base],
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                if b_res.returncode == 0 and b_res.stdout.strip():
+                    base_sha = b_res.stdout.strip()
+            prefix = f"[Regrounded onto `{resolved_base}` (`{base_sha}`)]"
+            effective_reason = f"{prefix} {reason}".strip() if reason else prefix
         revised = revise_handoff_text(
             existing,
             design_commit,
-            reason,
+            effective_reason,
             today_iso,
             task_count=task_count,
             source_spec=source_spec,
             epic_dir=epic_dir,
             hld_doc_name=hld_doc_name,
             bdd_doc_name=bdd_doc_name,
+            base_branch=effective_base,
+            open_notes=open_notes,
         )
         if "<profile_account_id>" in revised:
             revised = revised.replace("<profile_account_id>", creator_pic)
@@ -481,13 +683,14 @@ def package_epic(
 
     _state_envelope.clear_pending_decision(root, epic_slug)
     try:
+        mode_tag = "reground" if reground else ("revise" if revise else "initial")
         _state_envelope.update_epic_heartbeat(
             root,
             epic_slug,
             stage="Stage 2: Packaged & Ready",
             sub_step="packaged",
             sub_step_detail=f"Packaged handoff.md ({task_count} tasks)",
-            last_event=f"package_epic {epic_slug} ({'revise' if revise else 'initial'}) -> handoff.md",
+            last_event=f"package_epic {epic_slug} ({mode_tag}) -> handoff.md",
         )
     except Exception as err:
         sys.stderr.write(f"warning: failed to update epic heartbeat: {err}\n")
@@ -501,6 +704,11 @@ def main() -> None:
     parser.add_argument("epic_dir", help="Epic directory under .devtool/epic/")
     parser.add_argument(
         "--revise", action="store_true", help="Re-anchor handoff.md to current HEAD"
+    )
+    parser.add_argument(
+        "--reground",
+        action="store_true",
+        help="Re-ground an unstarted packaged epic to current base branch HEAD and re-sync task mirrors",
     )
     parser.add_argument(
         "--reason", type=str, default="", help="Reason for re-anchoring (--revise)"
@@ -519,19 +727,24 @@ def main() -> None:
 
     args = parser.parse_args()
 
-    if args.revise and not args.reason.strip():
+    if args.revise and not args.reground and not args.reason.strip():
         sys.stderr.write("error: --reason is required when --revise is set\n")
         sys.exit(2)
 
+    is_update = args.revise or args.reground
     root = resolve_root()
     handoff_file = root / ".devtool" / "epic" / args.epic_dir / "handoff.md"
-    if args.revise and not handoff_file.is_file():
-        sys.stderr.write("error: handoff.md does not exist; run without --revise first\n")
+    if is_update and not handoff_file.is_file():
+        flag_name = "--reground" if args.reground else "--revise"
+        sys.stderr.write(
+            f"error: handoff.md does not exist; run without {flag_name} first\n"
+        )
         sys.exit(2)
-    if not args.revise and handoff_file.is_file() and not args.force:
+    if not is_update and handoff_file.is_file() and not args.force:
         sys.stderr.write(
             f"error: handoff.md already exists for epic '{args.epic_dir}'. "
-            "Use --revise --reason \"<text>\" to update, or --force to overwrite.\n"
+            "Use --revise --reason \"<text>\" to update, --reground to re-anchor an unstarted epic, "
+            "or --force to overwrite.\n"
         )
         sys.exit(1)
 
@@ -540,12 +753,13 @@ def main() -> None:
             root,
             args.epic_dir,
             revise=args.revise,
+            reground=args.reground,
             reason=args.reason.strip(),
             base_branch=args.base_branch,
             open_notes=args.open_note,
             force=args.force,
         )
-        action = "Revised" if args.revise else "Packaged"
+        action = "Regrounded" if args.reground else ("Revised" if args.revise else "Packaged")
         print(f"{action} epic '{args.epic_dir}' -> {out}")
     except (RuntimeError, FileNotFoundError, ValueError) as err:
         sys.stderr.write(f"error: {err}\n")

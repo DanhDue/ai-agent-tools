@@ -1799,10 +1799,13 @@ def _discover_standalone_plans(repo_path: Path) -> list[dict[str, Any]]:
         title = slug
         raw_tasks: list[tuple[int, str]] = []
         found_title = False
+        has_impl_plan_h1 = False
         for line in content.splitlines():
             stripped = line.strip()
             if not found_title and stripped.startswith("# "):
                 raw_title = stripped.lstrip("#").strip()
+                if "implementation plan" in raw_title.lower():
+                    has_impl_plan_h1 = True
                 if raw_title.endswith(" Implementation Plan"):
                     raw_title = raw_title[: -len(" Implementation Plan")].strip()
                 if raw_title:
@@ -1812,6 +1815,9 @@ def _discover_standalone_plans(repo_path: Path) -> list[dict[str, Any]]:
             m_task = _PLAN_TASK_HEADING_RE.match(stripped)
             if m_task:
                 raw_tasks.append((int(m_task.group(1)), m_task.group(2).strip()))
+
+        if not raw_tasks and not has_impl_plan_h1:
+            continue
 
         has_sdd_progress, sdd_statuses = _parse_sdd_progress(
             repo_path, plan_stem, worktrees
@@ -3376,6 +3382,15 @@ def derive_lifecycle_state(
                     prompt="Approve Triage Decisions",
                     is_human_action_required=True,
                 )
+            if _is_packaged_handoff_or_queued_mode(
+                active_epic, epic_dirs, gates, task_progress
+            ):
+                return LifecycleDecision(
+                    stage_name=LifecycleStage.STAGE_2_EXIT_HANDOFF.value,
+                    gate_status="Gate 2 PASS (Packaged / Queued)",
+                    prompt="Packaged (Handoff Mode / Queued) — waiting to start Stage 3",
+                    is_human_action_required=False,
+                )
             return LifecycleDecision(
                 stage_name=LifecycleStage.STAGE_2_EXIT_HANDOFF.value,
                 gate_status="Gate 2 PASS (Review Passed)",
@@ -3411,6 +3426,53 @@ _PIC_LINE_RE = re.compile(
     r"-\s+\*\*(?:PIC(?:\s*/\s*Assigned\s+Profile)?|Profile|Assigned Profile|Người phụ trách(?: \(PIC\))?)\*\*:\s*(.+)$",
     re.IGNORECASE | re.MULTILINE,
 )
+
+
+def _is_packaged_handoff_or_queued_mode(
+    active_epic: str,
+    epic_dirs: Sequence[Path],
+    gates: Sequence[Mapping[str, Any]],
+    task_progress: TaskProgress,
+) -> bool:
+    """Return True when Gate 2 chose Handoff Mode / Stop or queued all tasks in backlog."""
+    for g in gates:
+        if _safe_int_val(g.get("gate"), 0) != 2:
+            continue
+        combined = f"{g.get('approved', '')} {g.get('deviations', '')}".lower()
+        if any(
+            marker in combined
+            for marker in ("handoff mode", "dừng lại", "option 2")
+        ):
+            return True
+
+    for ed in epic_dirs:
+        if not ed.is_dir():
+            continue
+        hld = epic_doc_path(ed, ed.name) or epic_doc_path(ed, active_epic)
+        if hld is not None and hld.is_file():
+            with contextlib.suppress(OSError):
+                text = hld.read_text(encoding="utf-8")
+                for pat in _HLD_STATUS_PATTERNS:
+                    m = pat.search(text)
+                    if m and any(
+                        tok in m.group(1).lower()
+                        for tok in ("queued", "handoff mode", "dừng lại")
+                    ):
+                        return True
+
+    norm_active = _normalize_slug(active_epic)
+    epic_tasks = [
+        t
+        for t in task_progress.tasks
+        if _normalize_slug(str(t.get("epic") or "")) == norm_active
+    ]
+    return bool(
+        epic_tasks
+        and all(
+            normalize_task_status(str(t.get("status") or "")) == "backlog"
+            for t in epic_tasks
+        )
+    )
 
 
 def _clean_pic_candidate(raw_value: str) -> str | None:

@@ -850,7 +850,119 @@ def _is_rebind_allowed_metadata_path(rel_path: str) -> bool:
     return False
 
 
-def compute_code_tree_fingerprint(repo_root: Path, ref: str = "HEAD") -> str:
+_HLD_STATUS_DIFF_LINE_RE = re.compile(
+    r"^(?:>\s*)?(?:-\s*)?\*\*Status(?:\*\*\s*:|\s*:\*\*)\s*\S.*$"
+    r"|^Status\s*:\s*\S.*$"
+    r"|^\|\s*\*{0,2}Status\*{0,2}\s*\|\s*[^|]+\|\s*$",
+    re.IGNORECASE,
+)
+_COMPLETION_STAMP_LINE_RE = re.compile(
+    r"^(?:>\s*)?(?:-\s*)?\*\*Status(?:\*\*\s*:|\s*:\*\*)\s*\S.*$"
+    r"|^Status\s*:\s*\S.*$"
+    r"|^\s*status\s*:\s*\S.*$"
+    r"|^\s*[-*]\s+\[[ xX]\]\s+.*$",
+    re.IGNORECASE,
+)
+_TASK_FRONTMATTER_ARCHIVAL_LINE_RE = re.compile(
+    r"^(?:status|modified|completedAt)\s*:.*$",
+    re.IGNORECASE,
+)
+
+
+def _changed_content_lines(
+    repo_root: Path, verified_sha: str, head_sha: str, rel_path: str
+) -> list[str] | None:
+    """Return non-empty `+`/`-` content lines (stripped of leading +/-) from `git diff -U0`."""
+    proc = subprocess.run(
+        [
+            "git",
+            "-C",
+            str(repo_root),
+            "diff",
+            "-U0",
+            "--no-color",
+            "--no-ext-diff",
+            verified_sha,
+            head_sha,
+            "--",
+            rel_path,
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        return None
+    changed: list[str] = []
+    for raw_line in proc.stdout.splitlines():
+        if raw_line.startswith(("+++ ", "--- ", "@@", "diff --git ", "index ")):
+            continue
+        if raw_line.startswith(("+", "-")):
+            body = raw_line[1:]
+            if body.strip():
+                changed.append(body)
+    return changed
+
+
+def _is_stage4_archival_change(
+    repo_root: Path,
+    verified_sha: str,
+    head_sha: str,
+    status_code: str,
+    rel_path: str,
+) -> bool:
+    """Return True for verified Stage 4 archival changes (deleted done mirrors, HLD/superpowers Status stamps, CHANGELOG.md)."""
+    if not rel_path or rel_path.startswith("/"):
+        return False
+    norm = _normalize_repo_rel_path(rel_path.replace("\\", "/"))
+    if not norm or norm.lower().endswith(".vi.md"):
+        return False
+    parts = PurePosixPath(norm).parts
+    if not parts or ".." in parts:
+        return False
+    st = (status_code or "").strip()[:1].upper()
+
+    if norm == "CHANGELOG.md" or norm.startswith(".devtool/archive/"):
+        return True
+    if norm.startswith(".devtool/features/") and st == "D":
+        return True
+    if norm.startswith(("docs/superpowers/plans/", "docs/superpowers/specs/")):
+        if st == "D":
+            return True
+        changed = _changed_content_lines(repo_root, verified_sha, head_sha, norm)
+        if not changed:
+            return False
+        return all(_COMPLETION_STAMP_LINE_RE.match(ln.strip()) for ln in changed)
+    if len(parts) == 4 and parts[0] == ".devtool" and parts[1] == "epic" and parts[2]:
+        fname = parts[3]
+        if fname in (
+            "bdd_scenarios.md",
+            "bdd_scenarios.en.md",
+            "manual_smoke_checklist.md",
+        ):
+            return False
+        if fname.startswith("task_") and fname.endswith(".md"):
+            changed = _changed_content_lines(repo_root, verified_sha, head_sha, norm)
+            if not changed:
+                return False
+            return all(
+                _TASK_FRONTMATTER_ARCHIVAL_LINE_RE.match(ln.strip())
+                for ln in changed
+            )
+        if fname.endswith(".md"):
+            changed = _changed_content_lines(repo_root, verified_sha, head_sha, norm)
+            if not changed:
+                return False
+            return all(_HLD_STATUS_DIFF_LINE_RE.match(ln.strip()) for ln in changed)
+    return False
+
+
+def compute_code_tree_fingerprint(
+    repo_root: Path,
+    ref: str = "HEAD",
+    *,
+    extra_excluded: set[str] | None = None,
+) -> str:
     """Compute SHA-256 over git ls-tree -r -z <ref> excluding only allowed metadata paths."""
     proc = subprocess.run(
         ["git", "-C", str(repo_root), "ls-tree", "-r", "-z", ref],
@@ -869,6 +981,8 @@ def compute_code_tree_fingerprint(repo_root: Path, ref: str = "HEAD") -> str:
             continue
         rel_path = path_bytes.decode("utf-8", errors="surrogateescape")
         if _is_rebind_allowed_metadata_path(rel_path):
+            continue
+        if extra_excluded and _normalize_repo_rel_path(rel_path) in extra_excluded:
             continue
         kept.append((rel_path, meta_bytes + b"\t" + path_bytes))
     hasher = hashlib.sha256()
@@ -1192,7 +1306,8 @@ def rebind_gate4_receipt_if_code_unchanged(
                 "-C",
                 str(root),
                 "diff",
-                "--name-only",
+                "--name-status",
+                "--no-renames",
                 "-z",
                 verified_code_sha,
                 head_sha,
@@ -1205,21 +1320,50 @@ def rebind_gate4_receipt_if_code_unchanged(
     if diff_proc.returncode != 0:
         return _ineligible("git_diff_failed")
 
-    changed_files = [
+    raw_tokens = [
         tok.decode("utf-8", errors="surrogateescape")
         for tok in diff_proc.stdout.split(b"\x00")
         if tok
     ]
-    disallowed = [p for p in changed_files if not _is_rebind_allowed_metadata_path(p)]
+    changed_entries: list[tuple[str, str]] = []
+    idx = 0
+    while idx + 1 < len(raw_tokens):
+        changed_entries.append((raw_tokens[idx], raw_tokens[idx + 1]))
+        idx += 2
+    changed_files = [p for _, p in changed_entries]
+
+    disallowed: list[str] = []
+    archival_excluded: set[str] = set()
+    for st_code, p in changed_entries:
+        if _is_rebind_allowed_metadata_path(p):
+            continue
+        if _is_stage4_archival_change(root, verified_code_sha, head_sha, st_code, p):
+            archival_excluded.add(_normalize_repo_rel_path(p))
+            continue
+        disallowed.append(p)
     if disallowed:
         return _ineligible(f"non_metadata_paths_changed: {', '.join(disallowed[:5])}")
 
     try:
-        cur_code_tree_sha = compute_code_tree_fingerprint(root, head_sha)
+        if archival_excluded:
+            verified_fp = compute_code_tree_fingerprint(root, verified_code_sha)
+            if verified_fp != receipt_code_tree_sha:
+                return _ineligible("code_tree_sha_mismatch")
+            base_excl_fp = compute_code_tree_fingerprint(
+                root, verified_code_sha, extra_excluded=archival_excluded
+            )
+            head_excl_fp = compute_code_tree_fingerprint(
+                root, head_sha, extra_excluded=archival_excluded
+            )
+            if head_excl_fp != base_excl_fp:
+                return _ineligible("code_tree_sha_mismatch")
+            cur_code_tree_sha = receipt_code_tree_sha
+        else:
+            cur_code_tree_sha = compute_code_tree_fingerprint(root, head_sha)
+            if cur_code_tree_sha != receipt_code_tree_sha:
+                return _ineligible("code_tree_sha_mismatch")
     except RuntimeError as exc:
         return _ineligible(f"code_tree_fingerprint_failed: {exc}")
-    if cur_code_tree_sha != receipt_code_tree_sha:
-        return _ineligible("code_tree_sha_mismatch")
 
     prev_repo_sha = str(receipt.get("repository_sha") or "").strip()
     updated = dict(receipt)

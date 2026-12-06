@@ -38,6 +38,8 @@ if str(_KIT_SCRIPTS_DIR) not in sys.path:
 
 import _state_envelope
 
+validate_state_dir_markdown = _state_envelope.validate_state_dir_markdown
+
 WORKSPACE_ROOT = Path.home() / "Projects"
 REPOS = ["ai-agent-tools", "D3Nexus", "lyrics-sync", "nexus"]
 MAX_STATE_LINES = 20
@@ -368,6 +370,8 @@ def render_assistant_state_rollup(devtool_dir: Path) -> None:
     state_files = sorted(state_dir.glob("*.md"))
     parts: list[str] = []
     for sf in state_files:
+        if not _state_envelope.is_valid_state_markdown_file(sf):
+            continue
         content = sf.read_text(encoding="utf-8").strip()
         if content:
             parts.append(content)
@@ -996,7 +1000,7 @@ def _read_existing_epic_state_fields(
         [epic_slug, *_state_envelope.epic_slug_variants(epic_slug)]
     ):
         cand_path = devtool_dir / "state" / f"{cand_slug}.md"
-        if cand_path.is_file():
+        if _state_envelope.is_valid_state_markdown_file(cand_path):
             state_file = cand_path
             break
     if state_file is None:
@@ -1205,12 +1209,140 @@ def _epic_slug_variants(epic_slug: str) -> list[str]:
     return variants
 
 
+def _is_linked_non_slot_worktree(wt_root: Path, primary_root: Path) -> bool:
+    """Return True when `wt_root` is a linked non-slot git worktree of `primary_root`."""
+    try:
+        wt_res = wt_root.resolve()
+        prim_res = primary_root.resolve()
+    except OSError:
+        return False
+    if wt_res == prim_res or _is_pool_slot_worktree(wt_root):
+        return False
+    if not (wt_root / ".git").exists():
+        return False
+    return resolve_primary_repo_root(wt_root).resolve() == prim_res
+
+
+_SUPERPOWERS_DATE_PREFIX_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})[-_](.+)$")
+_SUPERPOWERS_COMPANION_SUFFIXES = ("-decisions", "-results", "-prompt", "-notes")
+
+
+def _matches_standalone_doc_slug(stem: str, norm_slug: str) -> bool:
+    """Return True when a superpowers spec/plan stem matches `norm_slug` (ignoring companion suffixes)."""
+    lowered = stem.lower()
+    if any(lowered.endswith(sfx) for sfx in _SUPERPOWERS_COMPANION_SUFFIXES):
+        return False
+    m_date = _SUPERPOWERS_DATE_PREFIX_RE.match(stem)
+    core = m_date.group(2) if m_date else stem
+    norm_core = _normalize_epic(core)
+    return norm_core in {norm_slug, f"{norm_slug}-design"}
+
+
+def _tick_markdown_checkboxes_outside_fences(text: str) -> str:
+    """Tick `- [ ] ` checkboxes to `- [x] ` outside fenced code blocks."""
+    out_lines: list[str] = []
+    in_fence = False
+    for line in text.splitlines(keepends=True):
+        stripped = line.lstrip()
+        if stripped.startswith(("```", "~~~")):
+            in_fence = not in_fence
+            out_lines.append(line)
+            continue
+        if not in_fence:
+            line = re.sub(r"^(\s*[-*]\s+)\[ \](\s+)", r"\1[x]\2", line)
+        out_lines.append(line)
+    return "".join(out_lines)
+
+
+def _stamp_status_done_in_doc(text: str, today: str) -> str:
+    """Stamp `Done` on frontmatter or Markdown Status metadata, or insert after H1."""
+    done_label = f"Done ({today})"
+    if text.startswith("---\n"):
+        end_idx = text.find("\n---\n", 4)
+        if end_idx != -1:
+            fm = text[4:end_idx]
+            if re.search(r"^status\s*:", fm, re.MULTILINE | re.IGNORECASE):
+                fm_new = re.sub(
+                    r"^(status\s*:\s*).*$",
+                    r'\g<1>"done"',
+                    fm,
+                    count=1,
+                    flags=re.MULTILINE | re.IGNORECASE,
+                )
+                text = "---\n" + fm_new + text[end_idx:]
+                return text
+
+    status_patterns = (
+        (
+            re.compile(
+                r"^((?:>\s*)?(?:-\s*)?\*\*Status(?:\*\*:\s*|:\*\*\s*))[^\n\r]*$",
+                re.MULTILINE | re.IGNORECASE,
+            ),
+            rf"\g<1>{done_label}",
+        ),
+        (
+            re.compile(r"^(Status:\s*)[^\n\r]*$", re.MULTILINE | re.IGNORECASE),
+            rf"\g<1>{done_label}",
+        ),
+    )
+    for pat, repl in status_patterns:
+        if pat.search(text):
+            return pat.sub(repl, text, count=1)
+
+    lines = text.splitlines(keepends=True)
+    for idx, ln in enumerate(lines):
+        if ln.startswith("# "):
+            insert = f"\n- **Status**: {done_label}\n"
+            return "".join(lines[: idx + 1]) + insert + "".join(lines[idx + 1 :])
+    return f"- **Status**: {done_label}\n\n" + text
+
+
+def _stamp_standalone_superpowers_docs(
+    target_root: Path, epic_slug: str, today: str
+) -> list[Path]:
+    """Stamp `Status: Done` (and `- [x]` on plans) on matching standalone superpowers specs/plans."""
+    norm_slug = _normalize_epic(epic_slug)
+    if not norm_slug or norm_slug == "general":
+        return []
+    stamped: list[Path] = []
+    for subdir, is_plan in (
+        (target_root / "docs" / "superpowers" / "specs", False),
+        (target_root / "docs" / "superpowers" / "plans", True),
+    ):
+        if not subdir.is_dir():
+            continue
+        for md_file in sorted(subdir.glob("*.md")):
+            if (
+                not md_file.is_file()
+                or md_file.name.startswith(".")
+                or md_file.name.lower().endswith(".vi.md")
+            ):
+                continue
+            stem = (
+                md_file.name[:-6]
+                if md_file.name.lower().endswith(".en.md")
+                else md_file.stem
+            )
+            if not _matches_standalone_doc_slug(stem, norm_slug):
+                continue
+            orig = md_file.read_text(encoding="utf-8")
+            updated = _stamp_status_done_in_doc(orig, today)
+            if is_plan:
+                updated = _tick_markdown_checkboxes_outside_fences(updated)
+            if updated != orig:
+                _atomic_write_text(md_file, updated)
+            stamped.append(md_file)
+    return stamped
+
+
 def complete_feature_and_rotate(
     root: Path,
     epic_slug: str,
     summary: str,
     repo: str | None = None,
     checkpoint: bool = False,
+    *,
+    worktree_root: Path | None = None,
 ) -> None:
     if checkpoint:
         write_epic_state(
@@ -1241,8 +1373,25 @@ def complete_feature_and_rotate(
         if repo is None and (root / ".git").exists()
         else root
     )
+    ledger_root = (
+        worktree_root
+        if (
+            worktree_root is not None
+            and repo is None
+            and _is_linked_non_slot_worktree(worktree_root, primary_root)
+        )
+        else primary_root
+    )
     with _state_envelope._state_lock((primary_root / ".devtool").resolve()):
-        ledger_path = ensure_ledger(primary_root)
+        if ledger_root.resolve() != primary_root.resolve():
+            wt_ledger = ledger_root / ".devtool" / "PROJECT_LEDGER.md"
+            prim_ledger = primary_root / ".devtool" / "PROJECT_LEDGER.md"
+            if not wt_ledger.exists() and prim_ledger.is_file():
+                wt_ledger.parent.mkdir(parents=True, exist_ok=True)
+                wt_ledger.write_text(
+                    prim_ledger.read_text(encoding="utf-8"), encoding="utf-8"
+                )
+        ledger_path = ensure_ledger(ledger_root)
         dup_pattern = re.compile(
             rf"^\s*-\s+\*\*\[[^\]]+\]\s+`{re.escape(epic_slug)}`\*\*:",
             re.MULTILINE,
@@ -1251,18 +1400,20 @@ def complete_feature_and_rotate(
             existing_ledger = ledger_path.read_text(encoding="utf-8")
             if dup_pattern.search(existing_ledger):
                 print(
-                    f"ℹ️ Milestone for `{epic_slug}` already exists in {ledger_path.relative_to(primary_root)}; skipped duplicate entry."
+                    f"ℹ️ Milestone for `{epic_slug}` already exists in {ledger_path.relative_to(ledger_root)}; skipped duplicate entry."
                 )
             else:
                 with ledger_path.open("a", encoding="utf-8") as f:
                     f.write(milestone)
                 print(
-                    f"✅ Appended milestone to {ledger_path.relative_to(primary_root)}:\n   {milestone.strip()}"
+                    f"✅ Appended milestone to {ledger_path.relative_to(ledger_root)}:\n   {milestone.strip()}"
                 )
+
+        _stamp_standalone_superpowers_docs(ledger_root, epic_slug, today)
 
         slug_variants = _epic_slug_variants(epic_slug)
         raw_candidates: list[Path] = (
-            [root / ".devtool", primary_root / ".devtool"]
+            [root / ".devtool", primary_root / ".devtool", ledger_root / ".devtool"]
             + [root / r / ".devtool" for r in REPOS]
             + [
                 wt / ".devtool"
@@ -1335,8 +1486,40 @@ def complete_feature_and_rotate(
             extra_devtool_dirs=deduped_dirs,
         )
     sync_window_title(primary_root, epic_slug=epic_slug, stage_override="Completed")
-    if root.resolve() != primary_root.resolve():
+    if ledger_root.resolve() != primary_root.resolve():
+        sync_window_title(ledger_root, epic_slug=epic_slug, stage_override="Completed")
+    elif root.resolve() != primary_root.resolve():
         sync_window_title(root, epic_slug=epic_slug, stage_override="Completed")
+
+
+def _append_gate_entry_jsonl_only(devtool_dir: Path, entry: dict[str, object]) -> None:
+    """Append `entry` into `devtool_dir/state/gate_ledger.jsonl` without touching tracked `GATE_LEDGER.md`."""
+    with file_lock(devtool_dir):
+        hydrate_gate_ledger_jsonl_if_needed(devtool_dir)
+        state_dir = devtool_dir / "state"
+        state_dir.mkdir(parents=True, exist_ok=True)
+        jsonl_path = state_dir / "gate_ledger.jsonl"
+        key = (
+            str(entry.get("timestamp")),
+            str(entry.get("epic")),
+            str(entry.get("gate")),
+            str(entry.get("commit")),
+        )
+        if jsonl_path.is_file():
+            for raw in jsonl_path.read_text(encoding="utf-8").splitlines():
+                if not raw.strip():
+                    continue
+                with contextlib.suppress(Exception):
+                    parsed = json.loads(raw)
+                    if isinstance(parsed, dict) and (
+                        str(parsed.get("timestamp")),
+                        str(parsed.get("epic")),
+                        str(parsed.get("gate")),
+                        str(parsed.get("commit")),
+                    ) == key:
+                        return
+        with jsonl_path.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(entry) + "\n")
 
 
 def record_gate_approval(
@@ -1348,15 +1531,66 @@ def record_gate_approval(
     deviations: str = "",
     by: str = "developer",
     repo: str | None = None,
+    worktree_root: Path | None = None,
 ) -> dict[str, object]:
-    devtool_dir = resolve_target_devtool_dir(root, repo)
+    primary_devtool = resolve_target_devtool_dir(root, repo)
+    active_wt = (
+        worktree_root
+        if (
+            worktree_root is not None
+            and repo is None
+            and gate >= 3
+            and _is_linked_non_slot_worktree(worktree_root, primary_devtool.parent)
+        )
+        else None
+    )
+    devtool_dir = (active_wt / ".devtool") if active_wt is not None else primary_devtool
+
+    sha_cwd = active_wt if active_wt is not None else root
+    if active_wt is None and repo is None and gate >= 3:
+        matching_wts = _matching_epic_worktrees(primary_devtool.parent, epic_slug)
+        if matching_wts:
+            sha_cwd = matching_wts[0]
+
     with file_lock(devtool_dir):
         hydrate_gate_ledger_jsonl_if_needed(devtool_dir)
         state_dir = devtool_dir / "state"
         state_dir.mkdir(parents=True, exist_ok=True)
+        jsonl_path = state_dir / "gate_ledger.jsonl"
+        if active_wt is not None:
+            prior_entries = scan_gate_ledger(primary_devtool)
+            if prior_entries:
+                existing_keys: set[tuple[str, str, str, str]] = set()
+                if jsonl_path.is_file():
+                    for raw_ln in jsonl_path.read_text(encoding="utf-8").splitlines():
+                        if not raw_ln.strip():
+                            continue
+                        with contextlib.suppress(Exception):
+                            d = json.loads(raw_ln)
+                            if isinstance(d, dict):
+                                existing_keys.add(
+                                    (
+                                        str(d.get("timestamp")),
+                                        str(d.get("epic")),
+                                        str(d.get("gate")),
+                                        str(d.get("commit")),
+                                    )
+                                )
+                with jsonl_path.open("a", encoding="utf-8") as f_seed:
+                    for p_entry in prior_entries:
+                        p_key = (
+                            str(p_entry.get("timestamp")),
+                            str(p_entry.get("epic")),
+                            str(p_entry.get("gate")),
+                            str(p_entry.get("commit")),
+                        )
+                        if p_key not in existing_keys:
+                            f_seed.write(json.dumps(p_entry) + "\n")
+                            existing_keys.add(p_key)
+
         res = subprocess.run(
             ["git", "rev-parse", "--short", "HEAD"],
-            cwd=root,
+            cwd=sha_cwd,
             capture_output=True,
             text=True,
             check=False,
@@ -1376,30 +1610,37 @@ def record_gate_approval(
             "deviations": deviations,
             "by": by,
         }
-        jsonl_path = state_dir / "gate_ledger.jsonl"
         with jsonl_path.open("a", encoding="utf-8") as f:
             f.write(json.dumps(entry) + "\n")
         render_gate_ledger_markdown(devtool_dir)
-        shared_dt = list(
-            dict.fromkeys(
-                [devtool_dir, *_state_envelope.resolve_shared_devtool_dirs(root)]
-            )
+
+    if active_wt is not None and primary_devtool.resolve() != devtool_dir.resolve():
+        _append_gate_entry_jsonl_only(primary_devtool, entry)
+
+    shared_dt = list(
+        dict.fromkeys(
+            [
+                primary_devtool,
+                devtool_dir,
+                *_state_envelope.resolve_shared_devtool_dirs(active_wt or root),
+            ]
         )
-        _state_envelope.clear_pending_decision(
+    )
+    _state_envelope.clear_pending_decision(
+        root,
+        epic_slug,
+        extra_devtool_dirs=shared_dt,
+    )
+    with contextlib.suppress(Exception):
+        _state_envelope.update_epic_heartbeat(
             root,
             epic_slug,
+            sub_step=f"gate_{gate}",
+            sub_step_detail=f"Gate {gate} Approved ({commit_sha})",
+            last_event=f"Gate {gate} approved: {approved}",
             extra_devtool_dirs=shared_dt,
         )
-        with contextlib.suppress(Exception):
-            _state_envelope.update_epic_heartbeat(
-                root,
-                epic_slug,
-                sub_step=f"gate_{gate}",
-                sub_step_detail=f"Gate {gate} Approved ({commit_sha})",
-                last_event=f"Gate {gate} approved: {approved}",
-                extra_devtool_dirs=shared_dt,
-            )
-        return entry
+    return entry
 
 
 def scan_gate_ledger(
@@ -1443,11 +1684,34 @@ def check_gate_approval(
     gate: int,
     *,
     repo: str | None = None,
+    worktree_root: Path | None = None,
 ) -> dict[str, object] | None:
-    devtool_dir = resolve_target_devtool_dir(root, repo)
-    entries = scan_gate_ledger(devtool_dir, epic_slug=epic_slug)
-    matching = [e for e in entries if e.get("gate") == gate]
-    return matching[-1] if matching else None
+    primary_devtool = resolve_target_devtool_dir(root, repo)
+    candidate_dirs: list[Path] = []
+    if (
+        worktree_root is not None
+        and repo is None
+        and _is_linked_non_slot_worktree(worktree_root, primary_devtool.parent)
+    ):
+        candidate_dirs.append(worktree_root / ".devtool")
+    if repo is None:
+        for wt in _matching_epic_worktrees(primary_devtool.parent, epic_slug):
+            candidate_dirs.append(wt / ".devtool")
+    candidate_dirs.append(primary_devtool)
+
+    seen: set[Path] = set()
+    for dt_dir in candidate_dirs:
+        if not dt_dir.exists():
+            continue
+        res_dt = dt_dir.resolve()
+        if res_dt in seen:
+            continue
+        seen.add(res_dt)
+        entries = scan_gate_ledger(dt_dir, epic_slug=epic_slug)
+        matching = [e for e in entries if e.get("gate") == gate]
+        if matching:
+            return matching[-1]
+    return None
 
 
 def scan_project_ledger(root: Path) -> None:
@@ -1466,7 +1730,11 @@ def scan_assistant_state(root: Path) -> None:
         migrate_legacy_storage(d_dir)
         state_dir = d_dir / "state"
         if state_dir.exists():
+            for issue in _state_envelope.validate_state_dir_markdown(state_dir):
+                sys.stderr.write(f"warning: {issue}\n")
             for sf in sorted(state_dir.glob("*.md")):
+                if not _state_envelope.is_valid_state_markdown_file(sf):
+                    continue
                 text = sf.read_text(encoding="utf-8").strip()
                 if text:
                     rel = sf.relative_to(root)
@@ -1745,6 +2013,8 @@ def collect_harvest_data(
         state_dir = d_dir / "state"
         if state_dir.exists():
             for sf in sorted(state_dir.glob("*.md")):
+                if not _state_envelope.is_valid_state_markdown_file(sf):
+                    continue
                 text = sf.read_text(encoding="utf-8").strip()
                 if text:
                     state_map[sf.stem] = text
@@ -1969,6 +2239,8 @@ def _collect_compact_snapshot(
         if not state_dir.is_dir():
             continue
         for sf in sorted(state_dir.glob("*.md")):
+            if not _state_envelope.is_valid_state_markdown_file(sf):
+                continue
             if norm_epic and _normalize_epic(sf.stem) != norm_epic:
                 continue
             raw_lines = [
@@ -2459,6 +2731,15 @@ _BRIEF_ROLE_CONTRACTS: dict[str, tuple[str, str]] = {
         '{"candidate_sha": "...", "verdict": "PASS|FAIL", "audit_exit": 0, '
         '"quality_check_report": "...", "failures": [...]}',
     ),
+    "stage4-integrator": (
+        "Execute Stage 4 branch integration inside the epic worktree: archive done tasks via "
+        "`sync_task_status.py archive-done`, stage and commit `.devtool/GATE_LEDGER.md`, "
+        "`.devtool/PROJECT_LEDGER.md`, archived epic docs, and `docs/superpowers/` if modified, "
+        "then run `integrate_branch.py preflight`, `rebase` (when needed), `verify-tier`, and "
+        "`land` (for Option 1 local merge); NEVER run `git push` without explicit human authorization.",
+        '{"epic": "...", "status": "LANDED|READY_FOR_PR|BLOCKED", "archival_sha": "...", '
+        '"candidate_sha": "...", "verify_tier": "noop|clean|conflicts", "merge_commit": "..."}',
+    ),
 }
 
 _BRIEF_ROLE_PERSONA: dict[str, tuple[str, str]] = {
@@ -2467,6 +2748,7 @@ _BRIEF_ROLE_PERSONA: dict[str, tuple[str, str]] = {
     "fix-planner": ("ai_architect_reviewer", "read-only"),
     "review-fixer": ("programmer", "write"),
     "gate4-verifier": ("programmer", "write"),
+    "stage4-integrator": ("programmer", "write"),
 }
 
 _PERSONA_DISPLAY: dict[str, tuple[str, str, str, str]] = {
@@ -2575,6 +2857,19 @@ def _load_pass1_blockers(
         raise ValueError(f"Invalid JSON in blockers file {candidate}: {exc}") from exc
 
 
+def _is_satellite_project(project_root: Path) -> bool:
+    """Return True when `project_root` is a satellite repo rather than the kit checkout."""
+    kit_marker = Path("skills") / "dev-implementation" / "resources" / "scripts"
+    if (project_root / kit_marker).exists():
+        return False
+    primary = resolve_primary_repo_root(project_root)
+    if (primary / kit_marker).exists():
+        return False
+    return any((p / ".git").exists() for p in (project_root, *project_root.parents)) or (
+        project_root / ".devtool"
+    ).exists()
+
+
 def emit_handoff_prompt(
     mode: str,
     epic_slug: str,
@@ -2593,6 +2888,16 @@ def emit_handoff_prompt(
     target_dir = epic_dir or epic_slug
     project_root = Path(root) if root is not None else Path.cwd()
     prompt_note = f"\nNote: {custom_prompt}\n" if custom_prompt else ""
+    is_satellite = _is_satellite_project(project_root)
+    kit_root_path = Path(os.environ.get("D3NEXUS_KIT") or _KIT_SCRIPTS_DIR.parent)
+    kit_env_header = (
+        f'Kit root: export D3NEXUS_KIT="${{D3NEXUS_KIT:-{shlex.quote(str(kit_root_path))}}}" '
+        '&& export PATH="$D3NEXUS_KIT/bin:$PATH"\n'
+        if is_satellite
+        else ""
+    )
+    scripts_prefix = "$D3NEXUS_KIT/scripts" if is_satellite else "scripts"
+    skills_prefix = "$D3NEXUS_KIT/skills" if is_satellite else "skills"
 
     pc = _load_persona_config()
     arch_binding = pc.resolve_persona(
@@ -2613,55 +2918,60 @@ def emit_handoff_prompt(
     if mode == "principal-review":
         print(f"""{arch_banner}
 You are acting as Role 2.1 AI Architect & Reviewer (Model: {arch_binding.model_id}, Thinking/Effort: {arch_binding.effort}).
-Startup command:
-python3 scripts/resume_context.py --role architect --epic {epic_slug}
+{kit_env_header}Startup command:
+python3 {scripts_prefix}/resume_context.py --role architect --epic {epic_slug}
 
 MANDATORY TASKS & RULES:
 1. Review the English SSOT docs: {docs_summary} (HLD at {hld_rel}, BDD at {bdd_rel}).
-2. Run `d3nexus:principal-review` (`Claude -> Codex -> Kiro -> Argon`, max 3 rounds). Run `principal-reviser` inline in this Role 2.1 Stage 2 session or as a same-model subagent (`python3 scripts/dev_config.py resolve ai_architect_reviewer --format argv --mode write`), then run `check_epic_readiness.py {target_dir}` in the main session.
+2. Run `d3nexus:principal-review` (`Claude -> Codex -> Kiro -> Argon`, max 3 rounds). Run `principal-reviser` inline in this Role 2.1 Stage 2 session or as a same-model subagent (`python3 {scripts_prefix}/dev_config.py resolve ai_architect_reviewer --format argv --mode write`), then run `check_epic_readiness.py {target_dir}` in the main session.
 3. DO NOT read/edit `src/` or `tests/` or modify production code.{prompt_note}""")
     elif mode == "implement":
+        hb_cmd = (
+            f"python3 {scripts_prefix}/estimate_heartbeat.py (kit-local: python3 scripts/estimate_heartbeat.py)"
+            if is_satellite
+            else "python3 scripts/estimate_heartbeat.py"
+        )
         print(f"""{orch_banner}
 You are acting as Role 2.2 Orchestrator (Model: {orch_binding.model_id}, Thinking/Effort: {orch_binding.effort}).
-Startup command:
-python3 scripts/resume_context.py --role orchestrator --epic {epic_slug}
+{kit_env_header}Startup command:
+python3 {scripts_prefix}/resume_context.py --role orchestrator --epic {epic_slug}
 
 MANDATORY TASKS & RULES:
-1. Activate `/dev-implementation` (`d3nexus:dev-implementation`) for the `{epic_slug}` epic, following `skills/dev-lifecycle/references/orchestration-roles.md`.
+1. Activate `/dev-implementation` (`d3nexus:dev-implementation`) for the `{epic_slug}` epic, following `{skills_prefix}/dev-lifecycle/references/orchestration-roles.md`.
 2. Read `{handoff_rel}` and English SSOT epic docs ({docs_summary}) first (author all internal orchestration, plans, code comments, and commits strictly in English).
 3. Orchestrator boundary: NEVER read/edit `src/` or `tests/`, and NEVER run test suites or `run_task_checks.py` in the main session.
-4. Compute waves via `python3 skills/dev-implementation/resources/scripts/compute_execution_order.py {epic_slug} --parallel`, monitor `python3 scripts/estimate_heartbeat.py`, and own every `manage_worker_pool.py` call (`init`, `sync --slot <1|2> --task <task_id> [--wave <k>] --status working|review`, `triage-fix`, `finalize-slot`, `merge`, `cleanup`).
-5. Dispatch Role 2.3 Programmer subagents (`task-implementer`, `gate4-verifier`) via `python3 scripts/dev_config.py dispatch --persona programmer --mode write --prompt-file <file> --cwd <worktree> --log <log> --epic {epic_slug}` (resolved: {prog_binding.cli}, model: {prog_binding.model_id}, effort: {prog_binding.effort}), dispatching a two-task wave with ONE `python3 scripts/dev_config.py dispatch-wave --persona programmer --mode write --jobs-file <wave.json> --epic {epic_slug} --wave <k>` so both run concurrently, and Role 2.1 AI Architect & Reviewer (`task-reviewer`) via `python3 scripts/dev_config.py dispatch --persona ai_architect_reviewer --mode read-only --prompt-file <file> --cwd <worktree> --log <log> --epic {epic_slug}` (resolved: {arch_binding.cli}, model: {arch_binding.model_id}, effort: {arch_binding.effort}) using briefs from `python3 scripts/resume_context.py --emit-prompt brief --brief-role <role> --epic {epic_slug}`, verify gating/SHAs independently, then run Cross-Model Review.{prompt_note}""")
+4. Compute waves via `python3 {skills_prefix}/dev-implementation/resources/scripts/compute_execution_order.py {epic_slug} --parallel`, monitor `{hb_cmd}`, and own every `manage_worker_pool.py` call (`init`, `sync --slot <1|2> --task <task_id> [--wave <k>] --status working|review`, `triage-fix`, `finalize-slot`, `merge`, `cleanup`).
+5. Dispatch Role 2.3 Programmer subagents (`task-implementer`, `gate4-verifier`) via `python3 {scripts_prefix}/dev_config.py dispatch --persona programmer --mode write --prompt-file <file> --cwd <worktree> --log <log> --epic {epic_slug}` (resolved: {prog_binding.cli}, model: {prog_binding.model_id}, effort: {prog_binding.effort}), dispatching a two-task wave with ONE `python3 {scripts_prefix}/dev_config.py dispatch-wave --persona programmer --mode write --jobs-file <wave.json> --epic {epic_slug} --wave <k>` so both run concurrently, and Role 2.1 AI Architect & Reviewer (`task-reviewer`) via `python3 {scripts_prefix}/dev_config.py dispatch --persona ai_architect_reviewer --mode read-only --prompt-file <file> --cwd <worktree> --log <log> --epic {epic_slug}` (resolved: {arch_binding.cli}, model: {arch_binding.model_id}, effort: {arch_binding.effort}) using briefs from `python3 {scripts_prefix}/resume_context.py --emit-prompt brief --brief-role <role> --epic {epic_slug}`, verify gating/SHAs independently, then run Cross-Model Review.{prompt_note}""")
     elif mode == "cross-review":
         print(f"""{orch_banner}
 You are acting as Role 2.2 Orchestrator (Model: {orch_binding.model_id}, Thinking/Effort: {orch_binding.effort}).
-Startup command:
-python3 scripts/resume_context.py --role orchestrator --epic {epic_slug}
+{kit_env_header}Startup command:
+python3 {scripts_prefix}/resume_context.py --role orchestrator --epic {epic_slug}
 
 MANDATORY TASKS & RULES:
-1. Gate 4 has PASSED. Activate `d3nexus:cross-model-review` following `skills/dev-lifecycle/references/orchestration-roles.md`.
+1. Gate 4 has PASSED. Activate `d3nexus:cross-model-review` following `{skills_prefix}/dev-lifecycle/references/orchestration-roles.md`.
 2. Run external review (`run_external_review.py run`, priority `Claude -> Codex -> Kiro -> Argon`, max 3 rounds) and `triage`. NEVER read/edit `src/` or `tests/` in the main session.
-3. Choose `fast-track` (Role 2.3 `review-fixer` via `python3 scripts/dev_config.py dispatch --persona programmer --mode write --prompt-file <file> --cwd <worktree> --log <log> --epic {epic_slug}`, resolved: {prog_binding.cli}, model: {prog_binding.model_id}, effort: {prog_binding.effort}) or high-risk `fix-planner` (Role 2.1 AI Architect & Reviewer via `python3 scripts/dev_config.py dispatch --persona ai_architect_reviewer --mode read-only --prompt-file <file> --cwd <worktree> --log <log> --epic {epic_slug}`, resolved: {arch_binding.cli}, model: {arch_binding.model_id}, effort: {arch_binding.effort} -> `apply-plan` via `python3 scripts/dev_config.py dispatch --persona programmer --mode write --prompt-file <file> --cwd <worktree> --log <log> --epic {epic_slug}`) using `--emit-prompt brief --brief-role <role>`, scope-check `git diff --name-only`, and dispatch a fresh `gate4-verifier` on convergence.{prompt_note}""")
+3. Choose `fast-track` (Role 2.3 `review-fixer` via `python3 {scripts_prefix}/dev_config.py dispatch --persona programmer --mode write --prompt-file <file> --cwd <worktree> --log <log> --epic {epic_slug}`, resolved: {prog_binding.cli}, model: {prog_binding.model_id}, effort: {prog_binding.effort}) or high-risk `fix-planner` (Role 2.1 AI Architect & Reviewer via `python3 {scripts_prefix}/dev_config.py dispatch --persona ai_architect_reviewer --mode read-only --prompt-file <file> --cwd <worktree> --log <log> --epic {epic_slug}`, resolved: {arch_binding.cli}, model: {arch_binding.model_id}, effort: {arch_binding.effort} -> `apply-plan` via `python3 {scripts_prefix}/dev_config.py dispatch --persona programmer --mode write --prompt-file <file> --cwd <worktree> --log <log> --epic {epic_slug}`) using `--emit-prompt brief --brief-role <role>`, scope-check `git diff --name-only`, and dispatch a fresh `gate4-verifier` on convergence.{prompt_note}""")
     elif mode == "finish":
         print(f"""{orch_banner}
 You are acting as Role 2.2 Orchestrator (Model: {orch_binding.model_id}, Thinking/Effort: {orch_binding.effort}).
-Startup command:
-python3 scripts/resume_context.py --role orchestrator --epic {epic_slug}
+{kit_env_header}Startup command:
+python3 {scripts_prefix}/resume_context.py --role orchestrator --epic {epic_slug}
 
 MANDATORY TASKS & RULES:
-1. Activate `d3nexus:finishing-a-development-branch` for the `{epic_slug}` epic, following `skills/dev-lifecycle/references/orchestration-roles.md`.
-2. Execute Pre-Finish Hook: `python3 scripts/resume_context.py --complete {epic_slug} "<milestone_summary>"`.
-3. Dispatch Role 2.3 via `python3 scripts/dev_config.py dispatch --persona programmer --mode write --prompt-file <file> --cwd <worktree> --log <log> --epic {epic_slug}` (resolved: {prog_binding.cli}, model: {prog_binding.model_id}, effort: {prog_binding.effort}; `--emit-prompt brief --brief-role <role>`) if rebase/conflict resolution/`verify-tier` is needed, then land and clean up the worktree.{prompt_note}""")
+1. Activate `d3nexus:finishing-a-development-branch` for the `{epic_slug}` epic, following `{skills_prefix}/dev-lifecycle/references/orchestration-roles.md`.
+2. Execute Pre-Finish Hook: `python3 {scripts_prefix}/resume_context.py --complete {epic_slug} "<milestone_summary>"`.
+3. Dispatch Role 2.3 (`--brief-role stage4-integrator`) via `python3 {scripts_prefix}/dev_config.py dispatch --persona programmer --mode write --prompt-file <file> --cwd <worktree> --log <log> --epic {epic_slug}` (resolved: {prog_binding.cli}, model: {prog_binding.model_id}, effort: {prog_binding.effort}; `--emit-prompt brief --brief-role <role>`) if rebase/conflict resolution/`verify-tier` is needed, then land and clean up the worktree.{prompt_note}""")
     elif mode == "assistant":
         print(f"""{arch_banner}
 You are acting as Role 2.1 AI Architect & Reviewer (Model: {arch_binding.model_id}, Thinking/Effort: {arch_binding.effort}).
-Startup command:
-python3 scripts/resume_context.py --role architect --epic {epic_slug}
+{kit_env_header}Startup command:
+python3 {scripts_prefix}/resume_context.py --role architect --epic {epic_slug}
 
 MANDATORY TASKS & RULES:
 1. Engage in technical discussion, root cause analysis (RCA), architecture design, and solution trade-off evaluation over English SSOT docs ({docs_summary}).
 2. STRICTLY PROHIBITED from modifying production/test code or committing changes.
-3. Persist discussion takeaways anytime via `python3 scripts/resume_context.py --state --role architect --epic {epic_slug} --decisions "<conclusions>"`.{prompt_note}""")
+3. Persist discussion takeaways anytime via `python3 {scripts_prefix}/resume_context.py --state --role architect --epic {epic_slug} --decisions "<conclusions>"`.{prompt_note}""")
     elif mode == "brief":
         role_key = brief_role or ""
         if role_key not in _BRIEF_ROLE_CONTRACTS:
@@ -2710,11 +3020,17 @@ MANDATORY TASKS & RULES:
             )
         )
         persona_label, banner, startup_role, boundaries = _PERSONA_DISPLAY[persona_key]
+        startup_cmd = (
+            f'd3nexus resume-context --role {startup_role} --epic {epic_slug}  '
+            f'# or: python3 "$D3NEXUS_KIT/scripts/resume_context.py" --role {startup_role} --epic {epic_slug}'
+            if is_satellite
+            else f"python3 scripts/resume_context.py --role {startup_role} --epic {epic_slug}"
+        )
         print(f"""{banner}
 You are acting as {persona_label} (`{role_key}` | Model: {binding.model_id}, Thinking/Effort: {binding.effort}).
 Dispatch argv: {dispatch_argv}
-Startup command:
-python3 scripts/resume_context.py --role {startup_role} --epic {epic_slug}
+{kit_env_header}Startup command:
+{startup_cmd}
 
 SUBAGENT BRIEF & BOUNDARIES:
 1. Objective: {objective}
@@ -3151,6 +3467,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--complete", nargs="+", help="Complete feature: <slug> <summary>"
     )
     parser.add_argument(
+        "--complete-standalone",
+        nargs="+",
+        help="Complete standalone superpowers plan/spec and append PROJECT_LEDGER milestone: <slug> <summary>",
+    )
+    parser.add_argument(
         "--close-obs",
         type=str,
         default=None,
@@ -3474,14 +3795,20 @@ def main() -> None:
         )
         return
 
-    if args.complete:
-        slug = args.complete[0]
+    complete_tokens = args.complete or args.complete_standalone
+    if complete_tokens:
+        slug = complete_tokens[0]
         summary = (
-            " ".join(args.complete[1:])
-            if len(args.complete) > 1
+            " ".join(complete_tokens[1:])
+            if len(complete_tokens) > 1
             else "Completed feature and verified contracts."
         )
         is_checkpoint = bool(args.complete_checkpoint or args.checkpoint)
+        wt_for_complete = (
+            current_worktree
+            if (args.workspace_root is None and args.repo is None)
+            else None
+        )
         if args.close_obs and not is_checkpoint:
             obs_mod = _load_observation_log_tools()
             obs_log_dir = obs_mod.resolve_log_dir(
@@ -3502,6 +3829,7 @@ def main() -> None:
                 summary,
                 repo=args.repo,
                 checkpoint=False,
+                worktree_root=wt_for_complete,
             )
             for arch_path in archived_obs:
                 print(f"✅ Archived observation: {arch_path.name}")
@@ -3512,6 +3840,7 @@ def main() -> None:
             summary,
             repo=args.repo,
             checkpoint=is_checkpoint,
+            worktree_root=wt_for_complete,
         )
         return
 
@@ -3642,6 +3971,11 @@ def main() -> None:
                 file=sys.stderr,
             )
             sys.exit(2)
+        wt_for_gate = (
+            current_worktree
+            if (args.workspace_root is None and args.repo is None)
+            else None
+        )
         rec = record_gate_approval(
             target_root,
             active_epic,
@@ -3650,6 +3984,7 @@ def main() -> None:
             deviations=args.deviations.strip(),
             by=args.by.strip() or "developer",
             repo=args.repo,
+            worktree_root=wt_for_gate,
         )
         print(
             f"Recorded Gate {args.gate} approval for epic '{active_epic}' at {rec.get('commit')}"
@@ -3657,8 +3992,17 @@ def main() -> None:
         return
 
     if args.check_gate is not None:
+        wt_for_check = (
+            current_worktree
+            if (args.workspace_root is None and args.repo is None)
+            else None
+        )
         chk_rec = check_gate_approval(
-            target_root, active_epic, args.check_gate, repo=args.repo
+            target_root,
+            active_epic,
+            args.check_gate,
+            repo=args.repo,
+            worktree_root=wt_for_check,
         )
         if chk_rec is not None:
             print(json.dumps(chk_rec))

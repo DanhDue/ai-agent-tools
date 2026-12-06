@@ -107,6 +107,65 @@ def _safe_int(value: object, default: int = 0) -> int:
     return default
 
 
+_STATE_SNAPSHOT_HEADER_RE = re.compile(
+    r"^(?:#\s*(?:Active Epic:|Epic State\b|Global Context\b)|"
+    r"(?:-\s*)?\*\*(?:Stage|Status)\*\*\s*:|"
+    r"##\s*(?:Repo/Task Status|Next Immediate Step):)",
+    re.MULTILINE,
+)
+_PROSE_HEADING_RE = re.compile(r"^#\s+\S", re.MULTILINE)
+
+
+def is_valid_state_markdown_text(text: str, *, filename: str = "") -> bool:
+    """Return True iff `text` carries canonical `.devtool/state/*.md` snapshot headers."""
+    fname = Path(filename).name if filename else ""
+    if fname.startswith(".") or fname.lower().endswith(".vi.md"):
+        return False
+    stripped = text.strip()
+    if not stripped:
+        return False
+    if _STATE_SNAPSHOT_HEADER_RE.search(stripped):
+        return True
+    return bool(fname == "general.md" and not _PROSE_HEADING_RE.search(stripped))
+
+
+def is_valid_state_markdown_file(path: Path) -> bool:
+    """Return True iff `path` is a valid state snapshot `.md` file (never reading `*.vi.md`)."""
+    if (
+        not path.is_file()
+        or path.name.startswith(".")
+        or path.name.lower().endswith(".vi.md")
+    ):
+        return False
+    try:
+        with path.open("r", encoding="utf-8", errors="replace") as handle:
+            head = handle.read(4096)
+    except OSError:
+        return False
+    return is_valid_state_markdown_text(head, filename=path.name)
+
+
+def validate_state_dir_markdown(state_dir: Path) -> list[str]:
+    """Return diagnostics for non-envelope prose `.md` files dropped into `.devtool/state/`."""
+    if not state_dir.is_dir():
+        return []
+    issues: list[str] = []
+    for md_path in sorted(state_dir.glob("*.md")):
+        if md_path.name.startswith("."):
+            continue
+        if md_path.name.lower().endswith(".vi.md"):
+            issues.append(
+                f"{md_path}: forbidden Vietnamese mirror inside .devtool/state/"
+            )
+            continue
+        if not is_valid_state_markdown_file(md_path):
+            issues.append(
+                f"{md_path}: non-envelope prose markdown file in .devtool/state/ "
+                "(missing # Active Epic / # Epic State / # Global Context / **Stage**: / **Status**: header)"
+            )
+    return issues
+
+
 def _validate_state_filename(filename: str) -> str:
     """Validate a state filename as a safe single relative basename."""
     if not filename or filename in {".", ".."} or Path(filename).name != filename:
@@ -278,7 +337,7 @@ def _discover_active_mirror_dirs(primary_root: Path, filename: str) -> list[Path
         state_file = wt_devtool / "state" / filename
         has_variant_state = any(
             (wt_devtool / "state" / f"{name}.heartbeat.json").is_file()
-            or (wt_devtool / "state" / f"{name}.md").is_file()
+            or is_valid_state_markdown_file(wt_devtool / "state" / f"{name}.md")
             for name in epic_names
         )
         branch_refs = {f"refs/heads/epic/{name}" for name in epic_names}
@@ -343,7 +402,7 @@ def resolve_epic_envelope_slug(
     for variant in variants:
         if any(
             (d / "state" / f"{variant}.heartbeat.json").is_file()
-            or (d / "state" / f"{variant}.md").is_file()
+            or is_valid_state_markdown_file(d / "state" / f"{variant}.md")
             for d in target_dirs
         ):
             existing_variants.append(variant)

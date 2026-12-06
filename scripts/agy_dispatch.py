@@ -25,6 +25,7 @@ if TYPE_CHECKING:
     from persona_config import PersonaBinding
 
 _SCRIPTS_DIR = Path(__file__).resolve().parent
+_KIT_ROOT = _SCRIPTS_DIR.parent
 
 
 def _load_module_by_path(
@@ -631,6 +632,7 @@ def _dispatch_direct_non_pool(
     base_env = _isolate_launch_env(cwd_path, base_env)
     launch_env = _pc.build_dispatch_env(argv, base_env)
     launch_env["D3NEXUS_HEADLESS"] = "1"
+    launch_env.setdefault("D3NEXUS_KIT", str(_KIT_ROOT))
 
     holder: list[subprocess.Popen[str] | None] = [None]
     installed_sigterm, prev_sigterm = _install_worker_sigterm_handler(holder)
@@ -721,6 +723,7 @@ def _run_single_attempt(
         if extra_env:
             launch_env.update(extra_env)
         launch_env = _isolate_launch_env(cwd_path, launch_env)
+        launch_env.setdefault("D3NEXUS_KIT", str(_KIT_ROOT))
         if via_ag_run:
             launch_env["REAL_HOME"] = str(resolved_real_home)
             if not preflight_passed:

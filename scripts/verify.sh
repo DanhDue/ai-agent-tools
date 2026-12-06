@@ -622,6 +622,7 @@ SUITES = [
     ("42", "pytest", "tests/test_phase1a_review_and_streaming.py", 20, False),
     ("42", "pytest", "tests/test_phase1b_pool_and_envelopes.py", 20, False),
     ("42", "pytest", "tests/test_phase2a_validator_parity.py", 20, False),
+    ("42", "pytest", "tests/test_phase2b_cli_and_stage4.py", 20, False),
 ]
 
 active_suites = [

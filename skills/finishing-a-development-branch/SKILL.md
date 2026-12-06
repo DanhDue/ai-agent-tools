@@ -147,6 +147,8 @@ fi
 If it prints `STOP`, report it to your human partner and do not continue: integrating without the
 archival leaves completed tasks stranded in `done/`.
 
+2. **Standalone `docs/superpowers/plans/` Branch Completion**: When no `.devtool/features/done/task_*.md` tasks exist and a standalone `docs/superpowers/plans/*<slug>*.md` plan was implemented on this branch, run `python3 scripts/resume_context.py --complete "<slug>" "<milestone_summary>"` and commit `.devtool/PROJECT_LEDGER.md` + `docs/superpowers/` before rebasing/landing.
+
 This guarantees:
 - Tasks remain visible in the **DONE** column on the Kanban dashboard throughout development and review.
 - Archival, link rewriting, and status transition to `Done` occur cleanly and are committed to the branch before it is merged or pushed to a PR.
@@ -216,7 +218,7 @@ python3 "$INTEGRATE" land --base <base-branch> --verified <candidate-sha> \
 |------|---------|------|
 | `0` | Landed | Clean up |
 | `1` | A git command failed, for example a commit-msg hook rejected the merge; the merge was aborted and the base is unchanged | Stop and report |
-| `3`, dirty files collide with the merge | The base checkout holds uncommitted copies of files the merge changes | If every colliding file is under `.devtool/` or `docs/superpowers/` (copies the archival script writes into every checkout), restore the tracked ones with `git -C <checkout> restore --source=HEAD --staged --worktree -- <files>`, delete the untracked ones, and land again. Any other colliding file: stop and ask |
+| `3`, dirty files collide with the merge | The base checkout holds uncommitted copies of files the merge changes | If `land` warns that `.devtool/*LEDGER.md` contains uncommitted rows absent on the branch, merge/copy those rows onto the branch first (never discard them). Otherwise, if every colliding file is under `.devtool/` or `docs/superpowers/` (copies the archival script writes into every checkout), restore the tracked ones with `git -C <checkout> restore --source=HEAD --staged --worktree -- <files>`, delete the untracked ones, and land again. Any other colliding file: stop and ask |
 | `3`, the base has moved | Something landed while you verified | Back to Update onto Base step 1. If the rebase was skipped because the branch was already pushed, stop and ask instead |
 | `4` | Postcondition failed; the base was rolled back | Stop and report |
 

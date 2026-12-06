@@ -406,14 +406,57 @@ VERIFICATION = {
 }
 
 
+def _is_archival_only_diff(a: str, b: str) -> bool:
+    """Return True when every changed path in a..b is a Stage 4 archival/metadata file."""
+    paths = changed_files(a, b)
+    if not paths:
+        return True
+    return all(
+        p == "CHANGELOG.md" or p.startswith((".devtool/", "docs/"))
+        for p in paths
+    )
+
+
+def _has_valid_post_rebase_receipt(onto: str, head: str) -> bool:
+    """Return True when a certified Gate 4 receipt covers HEAD or HEAD~1 (parent of archival commit) after rebasing onto `onto`."""
+    receipt_path = Path("build/quality/gate4_receipt.json")
+    if not receipt_path.is_file():
+        return False
+    try:
+        receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        return False
+    if not isinstance(receipt, dict):
+        return False
+    if receipt.get("status") != "PASS" or receipt.get("gate4_complete") is not True:
+        return False
+    rec_sha_raw = receipt.get("repository_sha")
+    if not isinstance(rec_sha_raw, str) or not rec_sha_raw.strip():
+        return False
+    rec_sha = rec_sha_raw.strip()
+    if not ref_exists(rec_sha) or not is_ancestor(onto, rec_sha):
+        return False
+    rec_resolved = rev(rec_sha)
+    if rec_resolved == head:
+        return True
+    if ref_exists("HEAD~1") and rec_resolved == rev("HEAD~1"):
+        return _is_archival_only_diff("HEAD~1", head)
+    return False
+
+
 def cmd_verify_tier(args) -> tuple[int, dict]:
     branch = integrating_branch(args.base)
     if rebase_in_progress():
         raise Refusal("a rebase is in progress; finish or abort it first")
     head = rev("HEAD")
     onto = merge_base(head, args.base)
+    base_tip = rev(args.base) if ref_exists(args.base) else ""
     backup = backup_ref(branch)
-    if not ref_exists(backup) or rev(backup) == head:
+    if (
+        not ref_exists(backup)
+        or rev(backup) == head
+        or (onto == base_tip and _has_valid_post_rebase_receipt(onto, head))
+    ):
         tier, since = "noop", onto
     else:
         since = merge_base(backup, onto)
@@ -454,7 +497,7 @@ def cmd_land(args) -> tuple[int, dict]:
         merge = out("commit-tree", f"{sha}^{{tree}}", "-p", old_base, "-p", sha, *message)
         git("update-ref", f"refs/heads/{args.base}", merge, old_base)
     else:
-        guard_checkout(checkout, changed_files(old_base, sha))
+        guard_checkout(checkout, changed_files(old_base, sha), candidate_sha=sha)
         result = git("merge", "--no-ff", "--no-edit", "--no-log", *message, branch, cwd=checkout, check=False)
         if result.returncode != 0:  # a hook can reject the merge after git has staged it
             git("merge", "--abort", cwd=checkout, check=False)
@@ -512,14 +555,57 @@ def cleanup_landed_worker_branches(branch: str, base: str) -> dict[str, list[str
     return {"removed": removed, "preserved": preserved}
 
 
-def guard_checkout(checkout: Path, touched: list[str]) -> None:
+def _uncommitted_ledger_collisions(
+    checkout: Path, collisions: list[str], candidate_sha: str | None
+) -> list[str]:
+    """Return colliding `.devtool/*LEDGER.md` paths in `checkout` that hold uncommitted rows absent on `candidate_sha`."""
+    if not candidate_sha:
+        return []
+    at_risk: list[str] = []
+    for rel_path in collisions:
+        if not fnmatch.fnmatch(rel_path, ".devtool/*LEDGER.md"):
+            continue
+        local_file = checkout / rel_path
+        if not local_file.is_file():
+            continue
+        try:
+            local_lines = {
+                ln.strip()
+                for ln in local_file.read_text(encoding="utf-8", errors="replace").splitlines()
+                if ln.strip()
+            }
+        except OSError:
+            continue
+        show_res = git("show", f"{candidate_sha}:{rel_path}", check=False)
+        branch_lines = (
+            {ln.strip() for ln in show_res.stdout.splitlines() if ln.strip()}
+            if show_res.returncode == 0
+            else set()
+        )
+        if local_lines - branch_lines:
+            at_risk.append(rel_path)
+    return at_risk
+
+
+def guard_checkout(
+    checkout: Path, touched: list[str], candidate_sha: str | None = None
+) -> None:
     if rebase_in_progress(checkout) or merge_in_progress(checkout):
         raise Refusal(f"{checkout} has a merge or rebase in progress")
     if not succeeds("diff", "--cached", "--quiet", cwd=checkout):
         raise Refusal(f"{checkout} has staged changes; a merge would record them")
     collisions = sorted(set(touched).intersection(dirty_files(checkout)))
     if collisions:
-        raise Refusal(f"dirty files in {checkout} collide with the merge: {', '.join(collisions)}")
+        msg = f"dirty files in {checkout} collide with the merge: {', '.join(collisions)}"
+        unmerged_ledgers = _uncommitted_ledger_collisions(
+            checkout, collisions, candidate_sha
+        )
+        if unmerged_ledgers:
+            msg += (
+                f"; warning: main checkout ledger ({', '.join(unmerged_ledgers)}) "
+                "contains uncommitted rows absent on branch; merge/copy them before restoring"
+            )
+        raise Refusal(msg)
 
 
 def check_landed(base: str, old_base: str, sha: str, checkout: Path | None) -> None:
