@@ -96,6 +96,13 @@ def _load_persona_config() -> Any:
     )
 
 
+def _load_observation_log_tools() -> Any:
+    """Load scripts/observation_log_tools.py by explicit path."""
+    return _load_module_by_path(
+        "observation_log_tools", _KIT_SCRIPTS_DIR / "observation_log_tools.py"
+    )
+
+
 def _load_epic_docs() -> Any:
     """Load skills/dev-implementation/resources/scripts/_epic_docs.py by explicit path."""
     return _load_module_by_path(
@@ -3105,6 +3112,18 @@ def build_parser() -> argparse.ArgumentParser:
         "--complete", nargs="+", help="Complete feature: <slug> <summary>"
     )
     parser.add_argument(
+        "--close-obs",
+        type=str,
+        default=None,
+        help="Comma-separated observation IDs to mark actioned and archive (e.g. 35,36,2080)",
+    )
+    parser.add_argument(
+        "--obs-resolution",
+        type=str,
+        default=None,
+        help="Explicit resolution text for --close-obs (defaults to --complete summary)",
+    )
+    parser.add_argument(
         "--checkpoint",
         type=str,
         choices=list(CHECKPOINT_EVENTS),
@@ -3423,13 +3442,61 @@ def main() -> None:
             if len(args.complete) > 1
             else "Completed feature and verified contracts."
         )
+        is_checkpoint = bool(args.complete_checkpoint or args.checkpoint)
+        if args.close_obs and not is_checkpoint:
+            obs_mod = _load_observation_log_tools()
+            obs_log_dir = obs_mod.resolve_log_dir(
+                cwd=target_root, allow_pinned_fallback=True
+            )
+            try:
+                archived_obs = obs_mod.close_observations(
+                    [args.close_obs],
+                    resolution=(args.obs_resolution or summary),
+                    log_dir=obs_log_dir,
+                )
+            except (FileNotFoundError, RuntimeError, ValueError) as exc:
+                print(f"error: {exc}", file=sys.stderr)
+                sys.exit(2)
+            complete_feature_and_rotate(
+                target_root,
+                slug,
+                summary,
+                repo=args.repo,
+                checkpoint=False,
+            )
+            for arch_path in archived_obs:
+                print(f"✅ Archived observation: {arch_path.name}")
+            return
         complete_feature_and_rotate(
             target_root,
             slug,
             summary,
             repo=args.repo,
-            checkpoint=bool(args.complete_checkpoint or args.checkpoint),
+            checkpoint=is_checkpoint,
         )
+        return
+
+    if args.close_obs:
+        res_text = (args.obs_resolution or args.prompt or "").strip()
+        if not res_text:
+            parser.error(
+                "--obs-resolution is required when --close-obs is used without --complete"
+            )
+        obs_mod = _load_observation_log_tools()
+        obs_log_dir = obs_mod.resolve_log_dir(
+            cwd=target_root, allow_pinned_fallback=True
+        )
+        try:
+            archived_obs = obs_mod.close_observations(
+                [args.close_obs],
+                resolution=res_text,
+                log_dir=obs_log_dir,
+            )
+        except (FileNotFoundError, RuntimeError, ValueError) as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            sys.exit(2)
+        for arch_path in archived_obs:
+            print(f"✅ Archived observation: {arch_path.name}")
         return
 
     if args.checkpoint:

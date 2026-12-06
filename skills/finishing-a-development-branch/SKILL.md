@@ -133,6 +133,7 @@ if ls .devtool/features/done/task_*.md 1>/dev/null 2>&1; then
   else
     python3 "$SYNC_SCRIPT" archive-done
     if [ -f "$RESUME_SCRIPT" ]; then
+      # Append --close-obs <id,...> when the epic resolves cited task-observer entries:
       python3 "$RESUME_SCRIPT" --complete "<epic_slug>" "<milestone_summary>"
     fi
     git add .devtool/ docs/ 2>/dev/null || true

@@ -1,0 +1,911 @@
+#!/usr/bin/env python3
+"""Search, archival close, and schema validation tools for task-observer logs."""
+
+from __future__ import annotations
+
+import argparse
+from collections.abc import Sequence
+import contextlib
+from dataclasses import dataclass
+from datetime import date
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+
+KIT_ROOT = Path(__file__).resolve().parent.parent
+
+VALID_STATUSES: frozenset[str] = frozenset(
+    {"open", "actioned", "declined", "superseded", "parked"}
+)
+ACTIVE_ROOT_STATUSES: frozenset[str] = frozenset({"open", "parked"})
+VALID_TYPES: frozenset[str] = frozenset({"open-source", "internal"})
+
+FILENAME_RE = re.compile(
+    r"^(?![0-9]{4}-[0-9]{2}-[0-9]{2}-)[0-9]{4}-[a-z0-9][a-z0-9-]*\.md$"
+)
+DATE_ISO_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+LEGACY_MONOLITHIC_ARCHIVE_RE = re.compile(r"^log-\d{4}-\d{2}-\d{2}\.md$")
+FRONTMATTER_BLOCK_RE = re.compile(
+    r"\A---\r?\n(.*?)\r?\n---(?:\r?\n(.*)|\Z)", flags=re.DOTALL
+)
+KEY_LINE_RE = re.compile(r"^([A-Za-z_][\w-]*):[ \t]*(.*)$")
+LIST_ITEM_RE = re.compile(r"^[ \t]*-(?:[ \t]+(.*)|[ \t]*)$")
+
+
+@dataclass(frozen=True)
+class FrontmatterField:
+    """Parsed structural view of a single top-level YAML frontmatter key."""
+
+    inline_raw: str
+    inline_clean: str
+    continuation: tuple[str, ...]
+    is_inline_list: bool
+    is_block_list: bool
+    list_items: tuple[str, ...]
+    scalar_value: str
+
+
+@dataclass(frozen=True)
+class ObservationRecord:
+    """Parsed metadata and body of a single observation Markdown file."""
+
+    path: Path
+    obs_id: int | None
+    title: str
+    status: str
+    obs_type: str
+    skills: tuple[str, ...]
+    area: str
+    obs_date: str
+    session_context: str
+    body: str
+
+
+def _git_common_dir_parent(cwd: Path | None = None) -> Path | None:
+    work_cwd = cwd or Path.cwd()
+    try:
+        proc = subprocess.run(
+            ["git", "rev-parse", "--git-common-dir"],
+            cwd=work_cwd,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+    except (subprocess.CalledProcessError, FileNotFoundError, OSError):
+        return None
+    raw = proc.stdout.strip()
+    if not raw:
+        return None
+    common_dir = Path(raw)
+    if not common_dir.is_absolute():
+        common_dir = (work_cwd / common_dir).resolve()
+    else:
+        common_dir = common_dir.resolve()
+    return common_dir.parent
+
+
+def _default_pinned_log_dir() -> Path:
+    obs_dir_env = os.environ.get("D3NEXUS_OBS_DIR", "").strip()
+    if obs_dir_env:
+        return Path(obs_dir_env).expanduser() / "observation-log"
+    kit_common = _git_common_dir_parent(KIT_ROOT)
+    if kit_common is not None:
+        kit_candidate = kit_common / "skill-observations" / "observation-log"
+        if kit_candidate.is_dir():
+            return kit_candidate
+    real_home = Path(os.environ.get("REAL_HOME") or Path.home()).expanduser()
+    return (
+        real_home
+        / "AllProjects"
+        / "ai-agent-tools"
+        / "skill-observations"
+        / "observation-log"
+    )
+
+
+def resolve_log_dir(
+    explicit: str | Path | None = None,
+    *,
+    cwd: Path | None = None,
+    allow_pinned_fallback: bool = True,
+) -> Path | None:
+    """Resolve observation-log directory path according to mode precedence."""
+    if explicit is not None and str(explicit).strip():
+        return Path(explicit).expanduser()
+    env_val = os.environ.get("D3NEXUS_OBS_LOG", "").strip()
+    if env_val:
+        return Path(env_val).expanduser()
+    common_parent = _git_common_dir_parent(cwd)
+    if common_parent is not None:
+        candidate = common_parent / "skill-observations" / "observation-log"
+        if not allow_pinned_fallback:
+            return candidate
+        if candidate.is_dir():
+            return candidate
+    if allow_pinned_fallback:
+        return _default_pinned_log_dir()
+    return None
+
+
+def strip_yaml_comment(value: str) -> str:
+    """Strip an unquoted trailing YAML `# ...` comment from a single line."""
+    in_single = False
+    in_double = False
+    escaped = False
+    for idx, ch in enumerate(value):
+        if escaped:
+            escaped = False
+            continue
+        if ch == "\\" and in_double:
+            escaped = True
+            continue
+        if ch == "'" and not in_double:
+            in_single = not in_single
+        elif ch == '"' and not in_single:
+            in_double = not in_double
+        elif ch == "#" and not in_single and not in_double:
+            if idx == 0 or value[idx - 1] in (" ", "\t"):
+                return value[:idx].rstrip()
+    return value.strip()
+
+
+def unquote_yaml_scalar(value: str) -> str:
+    """Unquote a single-line YAML scalar, handling JSON/double and single quotes."""
+    cleaned = strip_yaml_comment(value).strip()
+    if len(cleaned) >= 2 and cleaned[0] == '"' and cleaned[-1] == '"':
+        try:
+            loaded = json.loads(cleaned)
+            if isinstance(loaded, str):
+                return loaded.strip()
+        except ValueError:
+            return cleaned[1:-1].strip()
+    if len(cleaned) >= 2 and cleaned[0] == "'" and cleaned[-1] == "'":
+        return cleaned[1:-1].replace("''", "'").strip()
+    return cleaned
+
+
+def _split_inline_yaml_list(inner: str) -> tuple[str, ...]:
+    stripped = inner.strip()
+    if not stripped:
+        return ()
+    items: list[str] = []
+    buf: list[str] = []
+    in_single = False
+    in_double = False
+    escaped = False
+    for ch in stripped:
+        if escaped:
+            buf.append(ch)
+            escaped = False
+            continue
+        if ch == "\\" and in_double:
+            buf.append(ch)
+            escaped = True
+            continue
+        if ch == "'" and not in_double:
+            in_single = not in_single
+            buf.append(ch)
+            continue
+        if ch == '"' and not in_single:
+            in_double = not in_double
+            buf.append(ch)
+            continue
+        if ch == "," and not in_single and not in_double:
+            token = unquote_yaml_scalar("".join(buf))
+            if token:
+                items.append(token)
+            buf = []
+            continue
+        buf.append(ch)
+    tail = unquote_yaml_scalar("".join(buf))
+    if tail:
+        items.append(tail)
+    return tuple(items)
+
+
+def parse_frontmatter_fields(
+    text: str,
+) -> tuple[dict[str, FrontmatterField] | None, str]:
+    """Parse top-level YAML frontmatter keys and return `(fields, body)`."""
+    match = FRONTMATTER_BLOCK_RE.match(text)
+    if match is None:
+        return None, text
+    fm_raw = match.group(1)
+    body = match.group(2) or ""
+
+    raw_map: dict[str, tuple[str, list[str]]] = {}
+    current_key: str | None = None
+    for line in fm_raw.splitlines():
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        key_match = KEY_LINE_RE.match(line)
+        if key_match is not None:
+            current_key = key_match.group(1)
+            raw_map[current_key] = (key_match.group(2), [])
+        elif current_key is not None and line.startswith((" ", "\t", "- ")):
+            raw_map[current_key][1].append(line)
+        else:
+            current_key = None
+
+    parsed: dict[str, FrontmatterField] = {}
+    for key, (inline_raw, cont_lines) in raw_map.items():
+        inline_clean = strip_yaml_comment(inline_raw)
+        is_inline_list = (
+            inline_clean.startswith("[")
+            and inline_clean.endswith("]")
+            and len(cont_lines) == 0
+        )
+        block_matches = [LIST_ITEM_RE.match(c) for c in cont_lines]
+        is_block_list = (
+            inline_clean == ""
+            and len(cont_lines) > 0
+            and all(m is not None for m in block_matches)
+        )
+        list_items: tuple[str, ...] = ()
+        if is_inline_list:
+            list_items = _split_inline_yaml_list(inline_clean[1:-1])
+        elif is_block_list:
+            extracted: list[str] = []
+            for m in block_matches:
+                if m is not None and m.group(1) is not None:
+                    item_val = unquote_yaml_scalar(m.group(1))
+                    if item_val:
+                        extracted.append(item_val)
+            list_items = tuple(extracted)
+
+        if cont_lines and not is_block_list:
+            joined = " ".join(
+                part
+                for part in [inline_clean]
+                + [strip_yaml_comment(c.strip()) for c in cont_lines]
+                if part
+            )
+            scalar_val = unquote_yaml_scalar(joined)
+        else:
+            scalar_val = unquote_yaml_scalar(inline_raw)
+
+        parsed[key] = FrontmatterField(
+            inline_raw=inline_raw,
+            inline_clean=inline_clean,
+            continuation=tuple(cont_lines),
+            is_inline_list=is_inline_list,
+            is_block_list=is_block_list,
+            list_items=list_items,
+            scalar_value=scalar_val,
+        )
+    return parsed, body
+
+
+def _is_empty_yaml_value(field: FrontmatterField | None) -> bool:
+    if field is None:
+        return True
+    if field.is_inline_list or field.is_block_list:
+        return len(field.list_items) == 0
+    if field.inline_clean in ("", "null", "~", '""', "''") and not field.continuation:
+        return True
+    return field.scalar_value == ""
+
+
+def _normalize_skill_name(name: str) -> str:
+    cleaned = name.strip().lower()
+    if cleaned.startswith("d3nexus:"):
+        return cleaned[len("d3nexus:") :]
+    return cleaned
+
+
+def _parse_record(path: Path) -> ObservationRecord | None:
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        return None
+    fields, body = parse_frontmatter_fields(text)
+    obs_id: int | None = None
+    if fields is not None and "id" in fields:
+        id_str = fields["id"].scalar_value
+        if id_str.isdigit():
+            obs_id = int(id_str)
+    if (
+        obs_id is None
+        and len(path.name) >= 5
+        and path.name[:4].isdigit()
+        and path.name[4] == "-"
+    ):
+        if not re.match(r"^\d{4}-\d{2}-\d{2}-", path.name):
+            obs_id = int(path.name[:4])
+
+    if fields is None:
+        return ObservationRecord(
+            path=path,
+            obs_id=obs_id,
+            title=path.stem,
+            status="open",
+            obs_type="",
+            skills=(),
+            area="",
+            obs_date="",
+            session_context="",
+            body=body,
+        )
+
+    title = fields["title"].scalar_value if "title" in fields else path.stem
+    status = (fields["status"].scalar_value if "status" in fields else "open") or "open"
+    obs_type = fields["type"].scalar_value if "type" in fields else ""
+    skills: tuple[str, ...] = ()
+    if "skill" in fields:
+        sk_field = fields["skill"]
+        if sk_field.is_inline_list or sk_field.is_block_list:
+            skills = sk_field.list_items
+        elif sk_field.scalar_value:
+            skills = (sk_field.scalar_value,)
+    area = fields["area"].scalar_value if "area" in fields else ""
+    obs_date = fields["date"].scalar_value if "date" in fields else ""
+    session_ctx = (
+        fields["session_context"].scalar_value if "session_context" in fields else ""
+    )
+    return ObservationRecord(
+        path=path,
+        obs_id=obs_id,
+        title=title,
+        status=status,
+        obs_type=obs_type,
+        skills=skills,
+        area=area,
+        obs_date=obs_date,
+        session_context=session_ctx,
+        body=body,
+    )
+
+
+def _independent_md_count(target_dirs: Sequence[Path]) -> int:
+    """Count `.md` files via `os.scandir` independently of the record glob/parser."""
+    count = 0
+    for d in target_dirs:
+        if not d.is_dir():
+            continue
+        with os.scandir(str(d)) as it:
+            for entry in it:
+                if (
+                    entry.is_file()
+                    and entry.name.endswith(".md")
+                    and not LEGACY_MONOLITHIC_ARCHIVE_RE.match(entry.name)
+                ):
+                    count += 1
+    return count
+
+
+def search_observations(
+    keywords: Sequence[str],
+    *,
+    log_dir: Path,
+    status_filter: str | None = None,
+    skill_filter: str | None = None,
+    include_archive: bool = False,
+) -> tuple[list[tuple[int, ObservationRecord]], int]:
+    """Search observation files with an independent existence check and ranked scoring."""
+    if not log_dir.is_dir():
+        raise FileNotFoundError(f"Observation log directory not found: {log_dir}")
+
+    scan_dirs: list[Path] = [log_dir]
+    if include_archive and (log_dir / "archive").is_dir():
+        scan_dirs.append(log_dir / "archive")
+
+    # Independent file-count existence check so an empty directory is never mistaken for 0 hits
+    raw_count = _independent_md_count(scan_dirs)
+    if raw_count == 0:
+        raise RuntimeError(
+            f"Observation log directory is empty (0 observation .md files): {log_dir}"
+        )
+
+    records: list[ObservationRecord] = []
+    for d in scan_dirs:
+        for md_path in sorted(d.glob("*.md")):
+            if not md_path.is_file() or LEGACY_MONOLITHIC_ARCHIVE_RE.match(
+                md_path.name
+            ):
+                continue
+            rec = _parse_record(md_path)
+            if rec is not None:
+                records.append(rec)
+
+    if raw_count > 0 and len(records) == 0:
+        raise RuntimeError(
+            f"SCAN COMMAND BROKEN — {raw_count} files present in {log_dir}, 0 parsed"
+        )
+
+    allowed_statuses: set[str] | None = None
+    if status_filter:
+        allowed_statuses = {
+            s.strip().lower() for s in status_filter.split(",") if s.strip()
+        }
+
+    norm_skill_filter = _normalize_skill_name(skill_filter) if skill_filter else None
+    norm_keywords = [kw.strip().lower() for kw in keywords if kw.strip()]
+    if not norm_keywords:
+        raise ValueError("At least one non-empty search keyword is required")
+
+    scored: list[tuple[int, ObservationRecord]] = []
+    for rec in records:
+        if allowed_statuses is not None and rec.status.lower() not in allowed_statuses:
+            continue
+        if norm_skill_filter is not None:
+            rec_skills = {_normalize_skill_name(s) for s in rec.skills}
+            if norm_skill_filter not in rec_skills:
+                continue
+
+        id_tokens = (
+            f"{rec.obs_id} #{rec.obs_id} {rec.obs_id:04d} #{rec.obs_id:04d}".lower()
+            if rec.obs_id is not None
+            else ""
+        )
+        title_l = rec.title.lower()
+        skills_l = " ".join(rec.skills).lower()
+        area_l = rec.area.lower()
+        fname_l = rec.path.name.lower()
+        body_l = f"{rec.session_context}\n{rec.body}".lower()
+        combined = f"{id_tokens}\n{fname_l}\n{title_l}\n{skills_l}\n{area_l}\n{body_l}"
+
+        if not all(kw in combined for kw in norm_keywords):
+            continue
+
+        score = 0
+        for kw in norm_keywords:
+            if id_tokens and kw in id_tokens.split():
+                score += 25
+            if kw in title_l:
+                score += 10
+            if kw in skills_l or kw in area_l:
+                score += 5
+            if kw in fname_l:
+                score += 3
+            if kw in body_l:
+                score += 2
+        scored.append((score, rec))
+
+    scored.sort(key=lambda item: (-item[0], -(item[1].obs_id or 0), item[1].path.name))
+    return scored, len(records)
+
+
+def format_search_match(rec: ObservationRecord) -> str:
+    """Format a single ranked match as `#NNNN [status] [skills] title — path`."""
+    id_part = f"#{rec.obs_id:04d}" if rec.obs_id is not None else "#????"
+    skills_part = ", ".join(rec.skills)
+    return f"{id_part} [{rec.status}] [{skills_part}] {rec.title} — {rec.path}"
+
+
+def parse_observation_ids(raw_values: Sequence[str]) -> list[int]:
+    """Parse comma-separated observation IDs (`35,36` or `#0035,#0036`) into unique ints."""
+    result: list[int] = []
+    seen: set[int] = set()
+    for raw in raw_values:
+        for part in raw.split(","):
+            token = part.strip()
+            if not token:
+                continue
+            if token.startswith("#"):
+                token = token[1:].strip()
+            if not token.isdigit() or int(token) <= 0:
+                raise ValueError(f"Invalid observation ID: {part.strip()!r}")
+            obs_id = int(token)
+            if obs_id not in seen:
+                seen.add(obs_id)
+                result.append(obs_id)
+    if not result:
+        raise ValueError("No observation IDs provided")
+    return result
+
+
+def _atomic_write_text(path: Path, content: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            dir=path.parent,
+            prefix=f".{path.name}.",
+            suffix=".tmp",
+            delete=False,
+        ) as handle:
+            tmp_path = Path(handle.name)
+            handle.write(content)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp_path, path)
+        tmp_path = None
+    finally:
+        if tmp_path is not None and tmp_path.exists():
+            with contextlib.suppress(OSError):
+                tmp_path.unlink()
+
+
+def update_frontmatter_for_close(
+    text: str,
+    *,
+    resolved_date: str,
+    resolution: str,
+) -> str:
+    """Surgically update `status`, `parked_until`, `resolved`, and `resolution` in frontmatter."""
+    match = FRONTMATTER_BLOCK_RE.match(text)
+    if match is None:
+        raise ValueError("Observation file has no YAML frontmatter block")
+    fm_lines = match.group(1).splitlines()
+    rest = text[match.end(1) :]  # starts with `\n---` or `\r\n---`
+
+    resolution_yaml = json.dumps(resolution.strip(), ensure_ascii=False)
+    target_replacements: dict[str, str] = {
+        "status": "status: actioned",
+        "parked_until": "parked_until:",
+        "resolved": f"resolved: {resolved_date}",
+        "resolution": f"resolution: {resolution_yaml}",
+    }
+    seen_keys: set[str] = set()
+    out_lines: list[str] = []
+    skipping_continuation = False
+
+    for line in fm_lines:
+        key_match = KEY_LINE_RE.match(line)
+        if key_match is not None:
+            key = key_match.group(1)
+            if key in target_replacements:
+                out_lines.append(target_replacements[key])
+                seen_keys.add(key)
+                skipping_continuation = True
+            else:
+                out_lines.append(line)
+                skipping_continuation = False
+        elif skipping_continuation and line.startswith((" ", "\t", "- ")):
+            continue
+        else:
+            skipping_continuation = False
+            out_lines.append(line)
+
+    for req_key in ("status", "resolved", "resolution"):
+        if req_key not in seen_keys:
+            out_lines.append(target_replacements[req_key])
+
+    return "---\n" + "\n".join(out_lines) + rest
+
+
+def close_observations(
+    ids_raw: Sequence[str],
+    *,
+    resolution: str,
+    log_dir: Path,
+    resolved_date: str | None = None,
+) -> list[Path]:
+    """Mark observations `actioned`, archive them, and ensure `archive/.id-floor` >= max closed ID."""
+    obs_ids = parse_observation_ids(ids_raw)
+    clean_resolution = resolution.strip()
+    if not clean_resolution:
+        raise ValueError("Resolution text must not be empty")
+    if not log_dir.is_dir():
+        raise FileNotFoundError(f"Observation log directory not found: {log_dir}")
+
+    effective_date = resolved_date or date.today().isoformat()
+    if not DATE_ISO_RE.match(effective_date):
+        raise ValueError(
+            f"Invalid resolved date (expected YYYY-MM-DD): {effective_date!r}"
+        )
+    date.fromisoformat(effective_date)
+
+    archive_dir = log_dir / "archive"
+    archive_dir.mkdir(parents=True, exist_ok=True)
+
+    # Pre-validate the entire batch before mutating any file
+    plan: list[tuple[int, Path, bool]] = []
+    for obs_id in obs_ids:
+        prefix = f"{obs_id:04d}-*.md"
+        active_matches = sorted(p for p in log_dir.glob(prefix) if p.is_file())
+        if len(active_matches) > 1:
+            names = ", ".join(p.name for p in active_matches)
+            raise RuntimeError(
+                f"Ambiguous duplicate observation ID #{obs_id:04d} in {log_dir}: {names}"
+            )
+        if len(active_matches) == 1:
+            src_path = active_matches[0]
+            if FRONTMATTER_BLOCK_RE.match(src_path.read_text(encoding="utf-8")) is None:
+                raise ValueError(f"{src_path.name}: missing YAML frontmatter")
+            plan.append((obs_id, src_path, False))
+            continue
+
+        archived_matches = sorted(p for p in archive_dir.glob(prefix) if p.is_file())
+        if len(archived_matches) == 1:
+            plan.append((obs_id, archived_matches[0], True))
+            continue
+        if len(archived_matches) > 1:
+            names = ", ".join(p.name for p in archived_matches)
+            raise RuntimeError(
+                f"Ambiguous duplicate observation ID #{obs_id:04d} in {archive_dir}: {names}"
+            )
+        raise FileNotFoundError(
+            f"Observation #{obs_id:04d} not found in {log_dir} or {archive_dir}"
+        )
+
+    archived_paths: list[Path] = []
+    for _obs_id, path, already_archived in plan:
+        if already_archived:
+            archived_paths.append(path)
+            continue
+        current_text = path.read_text(encoding="utf-8")
+        updated_text = update_frontmatter_for_close(
+            current_text,
+            resolved_date=effective_date,
+            resolution=clean_resolution,
+        )
+        _atomic_write_text(path, updated_text)
+        dest_path = archive_dir / path.name
+        os.replace(path, dest_path)
+        archived_paths.append(dest_path)
+
+    floor_path = archive_dir / ".id-floor"
+    current_floor = 0
+    if floor_path.is_file():
+        raw_floor = floor_path.read_text(encoding="utf-8").strip()
+        if raw_floor.isdigit():
+            current_floor = int(raw_floor)
+    max_closed = max(obs_ids)
+    if max_closed > current_floor or not floor_path.is_file():
+        _atomic_write_text(floor_path, f"{max(current_floor, max_closed)}\n")
+
+    return archived_paths
+
+
+def validate_observation_file(path: Path, *, active_root: bool = True) -> list[str]:
+    """Validate a single observation `.md` file against the 10-point filename and YAML schema."""
+    errors: list[str] = []
+    name = path.name
+
+    # 1) Filename format (rejects YYYY-MM-DD-*.md date-prefixed names)
+    filename_ok = bool(FILENAME_RE.match(name))
+    if not filename_ok:
+        errors.append(
+            f"{name}: invalid filename (expected NNNN-kebab-slug.md, never YYYY-MM-DD-*.md)"
+        )
+
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError as exc:
+        errors.append(f"{name}: unreadable file: {exc}")
+        return errors
+
+    # 2) Starts with --- YAML frontmatter block
+    fields, _body = parse_frontmatter_fields(text)
+    if fields is None:
+        errors.append(f"{name}: missing YAML frontmatter block starting with ---")
+        return errors
+
+    # 3) id is an integer matching int(filename[:4])
+    id_field = fields.get("id")
+    if id_field is None or not re.fullmatch(r"\d+", id_field.inline_clean):
+        errors.append(
+            f"{name}: frontmatter 'id' must be an unquoted integer matching filename prefix"
+        )
+    elif filename_ok:
+        expected_id = int(name[:4])
+        actual_id = int(id_field.inline_clean)
+        if actual_id != expected_id:
+            errors.append(
+                f"{name}: frontmatter id {actual_id} does not match filename prefix {expected_id}"
+            )
+
+    # 4) title is non-empty
+    if _is_empty_yaml_value(fields.get("title")):
+        errors.append(f"{name}: frontmatter 'title' must be non-empty")
+
+    # 5) status enum + active root invariant
+    status_field = fields.get("status")
+    status_val = status_field.scalar_value if status_field is not None else ""
+    if status_val not in VALID_STATUSES:
+        errors.append(
+            f"{name}: invalid status {status_val!r} "
+            f"(expected one of {sorted(VALID_STATUSES)})"
+        )
+    elif active_root and status_val not in ACTIVE_ROOT_STATUSES:
+        errors.append(
+            f"{name}: resolved status {status_val!r} in active observation-log/ "
+            "must be moved to archive/"
+        )
+
+    # 6) type in {"open-source", "internal"}
+    type_field = fields.get("type")
+    type_val = type_field.scalar_value if type_field is not None else ""
+    if type_val not in VALID_TYPES:
+        errors.append(
+            f"{name}: invalid type {type_val!r} (expected 'open-source' or 'internal')"
+        )
+
+    # 7) skill formatted as YAML list (inline [...] or block - ...), never bare scalar
+    skill_field = fields.get("skill")
+    if skill_field is None:
+        errors.append(f"{name}: missing required frontmatter 'skill' list")
+    elif not (skill_field.is_inline_list or skill_field.is_block_list):
+        errors.append(
+            f"{name}: frontmatter 'skill' must be a YAML list ([...] or '- item'), "
+            f"got scalar {skill_field.inline_clean!r}"
+        )
+
+    # 8) siblings_checked is present and non-empty
+    if _is_empty_yaml_value(fields.get("siblings_checked")):
+        errors.append(
+            f"{name}: frontmatter 'siblings_checked' must be present and non-empty"
+        )
+
+    # 9) date matches YYYY-MM-DD
+    date_field = fields.get("date")
+    date_val = date_field.scalar_value if date_field is not None else ""
+    if not DATE_ISO_RE.match(date_val):
+        errors.append(f"{name}: frontmatter 'date' {date_val!r} must match YYYY-MM-DD")
+    else:
+        try:
+            date.fromisoformat(date_val)
+        except ValueError:
+            errors.append(
+                f"{name}: frontmatter 'date' {date_val!r} is not a valid calendar date"
+            )
+
+    # 10) parked_until is non-empty iff status == "parked"
+    parked_empty = _is_empty_yaml_value(fields.get("parked_until"))
+    if status_val == "parked" and parked_empty:
+        errors.append(
+            f"{name}: frontmatter 'parked_until' must be non-empty when status is 'parked'"
+        )
+    elif status_val in VALID_STATUSES and status_val != "parked" and not parked_empty:
+        errors.append(
+            f"{name}: frontmatter 'parked_until' must be empty when status is {status_val!r}"
+        )
+
+    return errors
+
+
+def check_observation_log(log_dir: Path | None) -> tuple[int, list[str]]:
+    """Validate all `.md` files in `log_dir` (excluding `archive/`)."""
+    if log_dir is None or not log_dir.is_dir():
+        print("  ok   observation-log not present (skipped)")
+        return 0, []
+
+    active_files = sorted(
+        p for p in log_dir.iterdir() if p.is_file() and p.suffix == ".md"
+    )
+    all_errors: list[str] = []
+    for md_file in active_files:
+        all_errors.extend(validate_observation_file(md_file, active_root=True))
+
+    if all_errors:
+        for err in all_errors:
+            print(f"  FAIL {err}")
+        return 1, all_errors
+
+    print(f"  ok   checked {len(active_files)} active observation files")
+    return 0, []
+
+
+def build_parser() -> argparse.ArgumentParser:
+    """Build CLI parser for `observation_log_tools.py`."""
+    parser = argparse.ArgumentParser(
+        description="Task-observer log search, archival close, and schema validation tools"
+    )
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    search_p = sub.add_parser(
+        "search",
+        aliases=["obs-search"],
+        help="Search observations by keywords with existence verification",
+    )
+    search_p.add_argument(
+        "keywords", nargs="+", help="Keywords to match (AND semantics)"
+    )
+    search_p.add_argument("--status", type=str, default=None, help="Filter by status")
+    search_p.add_argument(
+        "--skill", type=str, default=None, help="Filter by skill name"
+    )
+    search_p.add_argument(
+        "--include-archive",
+        action="store_true",
+        help="Include observation-log/archive/ entries",
+    )
+    search_p.add_argument(
+        "--log-dir", type=str, default=None, help="Explicit observation-log directory"
+    )
+
+    close_p = sub.add_parser(
+        "close",
+        aliases=["obs-close"],
+        help="Mark observations actioned and move them to observation-log/archive/",
+    )
+    close_p.add_argument(
+        "ids",
+        nargs="+",
+        help="Comma-separated observation IDs (e.g. 35,36,2080 or #0035,#0036)",
+    )
+    close_p.add_argument(
+        "--resolution",
+        type=str,
+        required=True,
+        help="Resolution summary recorded in frontmatter",
+    )
+    close_p.add_argument(
+        "--date",
+        type=str,
+        default=None,
+        help="Override resolved date (YYYY-MM-DD; defaults to today)",
+    )
+    close_p.add_argument(
+        "--log-dir", type=str, default=None, help="Explicit observation-log directory"
+    )
+
+    check_p = sub.add_parser(
+        "check",
+        help="Validate observation filenames and YAML frontmatter schema",
+    )
+    check_p.add_argument(
+        "--log-dir", type=str, default=None, help="Explicit observation-log directory"
+    )
+
+    return parser
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(list(sys.argv[1:] if argv is None else argv))
+
+    if args.command in ("search", "obs-search"):
+        log_dir = resolve_log_dir(args.log_dir, allow_pinned_fallback=True)
+        if log_dir is None:
+            sys.stderr.write(
+                "obs-search: could not resolve observation-log directory\n"
+            )
+            return 2
+        try:
+            matches, total_scanned = search_observations(
+                args.keywords,
+                log_dir=log_dir,
+                status_filter=args.status,
+                skill_filter=args.skill,
+                include_archive=bool(args.include_archive),
+            )
+        except (FileNotFoundError, RuntimeError, ValueError) as exc:
+            sys.stderr.write(f"obs-search: {exc}\n")
+            return 2
+
+        if not matches:
+            print(
+                f"No matching observations (scanned {total_scanned} files in {log_dir})."
+            )
+            return 0
+        for _score, rec in matches:
+            print(format_search_match(rec))
+        return 0
+
+    if args.command in ("close", "obs-close"):
+        log_dir = resolve_log_dir(args.log_dir, allow_pinned_fallback=True)
+        if log_dir is None:
+            sys.stderr.write("obs-close: could not resolve observation-log directory\n")
+            return 2
+        try:
+            archived = close_observations(
+                args.ids,
+                resolution=args.resolution,
+                log_dir=log_dir,
+                resolved_date=args.date,
+            )
+        except (FileNotFoundError, RuntimeError, ValueError) as exc:
+            sys.stderr.write(f"obs-close: {exc}\n")
+            return 2
+        for arch_path in archived:
+            print(f"Archived {arch_path.name} -> {arch_path}")
+        return 0
+
+    if args.command == "check":
+        log_dir = resolve_log_dir(args.log_dir, allow_pinned_fallback=False)
+        rc, _errors = check_observation_log(log_dir)
+        return rc
+
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

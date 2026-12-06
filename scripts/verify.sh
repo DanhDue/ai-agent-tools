@@ -287,6 +287,14 @@ else
 fi
 }
 
+sec_10b() {
+if [ -f scripts/observation_log_tools.py ]; then
+  python3 scripts/observation_log_tools.py check || FAILED=1
+else
+  note "  ok   observation-log not present (skipped)"
+fi
+}
+
 if [ "$SUITES_ONLY" -eq 0 ]; then
 run_sec "== 1. JSON manifests parse & 1b. Runtime versions and Codex marketplace agree ==" sec_1
 run_sec "== 2. Skill frontmatter is exactly name + description ==" sec_2
@@ -300,6 +308,7 @@ run_sec "== 8. Every supporting skill file is referenced by something ==" sec_8
 run_sec "== 9. The dev-* rename is complete ==" sec_9
 echo
 run_sec "== 10. Orchestrators route to a variant, never the router ==" sec_10
+run_sec "== 10b. Observation log filenames and frontmatter conform to schema ==" sec_10b
 fi
 
 # ==============================================================================
@@ -541,6 +550,7 @@ SUITES = [
     # 31. Shared bookkeeping-path exemptions for review and Gate 4 dirty-tree checks
     ("31", "pytest", "tests/test_bookkeeping_paths.py", 3, False),
     ("31", "pytest", "tests/test_task_observer_id_allocator.py", 1, False),
+    ("31", "pytest", "tests/test_observation_log_hygiene.py", 5, True),
 
     # 32. Tasks Dashboard Pool CRUD, Quota Sync, and Chosen-Profile Persona Selector suites
     ("32", "pytest", "tests/test_tdp_pool_quota_sync.py", 5, False),

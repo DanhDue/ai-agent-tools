@@ -19,6 +19,8 @@ SUBCOMMANDS: dict[str, str] = {
     "check-readiness": "skills/dev-implementation/resources/scripts/check_epic_readiness.py",
     "clean-cache": "scripts/clean_antigravity_cache.py",
     "integrate": "skills/finishing-a-development-branch/resources/scripts/integrate_branch.py",
+    "obs-close": "scripts/observation_log_tools.py",
+    "obs-search": "scripts/observation_log_tools.py",
     "package-epic": "skills/dev-implementation/resources/scripts/package_epic.py",
     "quality-check": "skills/quality_check/resources/scripts/verify_polyglot_registry.py",
     "resolve-quality": "skills/dev-implementation/resources/scripts/resolve_task_quality_plan.py",
@@ -28,6 +30,11 @@ SUBCOMMANDS: dict[str, str] = {
     "sync-status": "skills/dev-implementation/resources/scripts/sync_task_status.py",
     "token-report": "scripts/token_report.py",
     "worktree-gc": "scripts/worktree_gc.py",
+}
+
+SUBCOMMAND_PREFIX_ARGS: dict[str, list[str]] = {
+    "obs-close": ["close"],
+    "obs-search": ["search"],
 }
 
 
@@ -49,7 +56,7 @@ def main() -> int:
         sys.stderr.write(f"d3nexus: target script not found: {target}\n")
         return 2
 
-    cmd = [sys.executable, str(target)] + sys.argv[2:]
+    cmd = [sys.executable, str(target)] + SUBCOMMAND_PREFIX_ARGS.get(subcmd, []) + sys.argv[2:]
     res = subprocess.run(cmd)
     return res.returncode
 
