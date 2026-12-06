@@ -43,6 +43,8 @@ _SCRIPTS_DIR = Path(__file__).resolve().parent
 if str(_SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS_DIR))
 
+from check_bdd_traceability import extract_covers_ids
+
 _ed: Any = importlib.import_module("_epic_docs")
 is_task_markdown: Any = _ed.is_task_markdown
 iter_task_files: Any = _ed.iter_task_files
@@ -225,12 +227,7 @@ def validate_pytest_red(
 
 
 def parse_covers(text: str) -> list[str]:
-    found: list[str] = []
-    for line in text.splitlines():
-        match = COVERS_LINE_RE.match(line)
-        if match:
-            found.extend(ID_TOKEN_RE.findall(match.group(1)))
-    return found
+    return extract_covers_ids(text)
 
 
 def core_sections(text: str) -> tuple[str | None, str | None, str | None, list[str]]:
@@ -758,10 +755,84 @@ def detail_of(record: dict[str, Any]) -> str:
     return record["reason"] or f"exit {record['exit']}"
 
 
+def resolve_task_mirror(task_file: Path) -> Path:
+    """Resolve `.devtool/features/(done/)?task_*.md` to `.devtool/epic/<epic_dir>/task_*.md` when present (#2190)."""
+    path = Path(task_file).resolve()
+    try:
+        top = git_run(path.parent, "rev-parse", "--show-toplevel").decode().strip()
+    except (ContractError, OSError):
+        return task_file
+    root = Path(top).resolve()
+    parts = path.relative_to(root).parts if path.is_relative_to(root) else ()
+    is_features_copy = parts[:2] == (".devtool", "features") and (
+        (len(parts) == 3 and is_task_markdown(parts[2]))
+        or (len(parts) == 4 and parts[2] == "done" and is_task_markdown(parts[3]))
+    )
+    if not is_features_copy or not path.is_file():
+        return task_file
+
+    task_name = path.name
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        return task_file
+
+    import sync_task_status as sts
+
+    slug = sts.epic_of(path)
+    if slug:
+        epic_dir_name = sts.find_epic_dir_for_slug(root, slug)
+        if epic_dir_name:
+            cand = root / ".devtool" / "epic" / epic_dir_name / task_name
+            if cand.is_file():
+                return cand
+
+    link_match = re.search(r"\]\((?:\.\./)+epic/([^/)\s]+)/", text)
+    if link_match:
+        cand = root / ".devtool" / "epic" / link_match.group(1) / task_name
+        if cand.is_file():
+            return cand
+
+    epic_parent = root / ".devtool" / "epic"
+    if epic_parent.is_dir():
+        matches = [p for p in sorted(epic_parent.glob(f"*/{task_name}")) if p.is_file()]
+        if len(matches) == 1:
+            return matches[0]
+
+    return task_file
+
+
+def stage_intent_to_add_allowed(root: Path, allowed_entries: list[Any]) -> list[str]:
+    """Run `git add -N` on untracked non-ignored files matching `Allowed files` before verify (#2116)."""
+    if not allowed_entries:
+        return []
+    try:
+        raw = git_run(root, "ls-files", "--others", "--exclude-standard", "-z")
+    except ContractError:
+        return []
+    untracked = [p for p in raw.decode("utf-8", "surrogateescape").split("\0") if p]
+    if not untracked:
+        return []
+    patterns = [str(entry.pattern) for entry in allowed_entries]
+    explicit_devtool = [p for p in patterns if p.startswith(".devtool/")]
+    to_mark: list[str] = []
+    for rel_path in untracked:
+        if rel_path.startswith(".devtool/"):
+            if any(path_matches(pat, rel_path) for pat in explicit_devtool):
+                to_mark.append(rel_path)
+            continue
+        if any(path_matches(pat, rel_path) for pat in patterns):
+            to_mark.append(rel_path)
+    if to_mark:
+        git_run(root, "add", "-N", "--", *to_mark)
+    return to_mark
+
+
 def run(args: argparse.Namespace) -> int:
-    layout = epic_layout(args.task)
-    check_task_tamper(args.task, layout)
-    task_text = Path(args.task).read_text(encoding="utf-8")
+    task_path = resolve_task_mirror(args.task)
+    layout = epic_layout(task_path)
+    check_task_tamper(task_path, layout)
+    task_text = Path(task_path).read_text(encoding="utf-8")
     rows, red_na = parse_verification(task_text)
     allowed = parse_allowed_files(task_text)
     if args.mode == "red":
@@ -795,6 +866,7 @@ def run(args: argparse.Namespace) -> int:
                     return 0
     else:
         selected = [row for row in rows if row.phase in VERIFY_PHASES]
+        stage_intent_to_add_allowed(layout.root, allowed)
     started = utc_now()
     scenario_ids = epic_scenario_ids(layout)
     records = [
@@ -806,7 +878,7 @@ def run(args: argparse.Namespace) -> int:
     head = git_run(layout.root, "rev-parse", "HEAD").decode().strip()
     evidence = load_evidence(layout.evidence) or {
         "schema": 1,
-        "task": Path(args.task).stem,
+        "task": Path(task_path).stem,
         "runs": {},
     }
     passed = all(record["outcome"] == "PASS" for record in records)
@@ -847,7 +919,7 @@ def run(args: argparse.Namespace) -> int:
             (d / "state").is_dir() for d in shared_dt
         ):
             verdict = "PASS" if passed else "FAIL"
-            task_stem = Path(args.task).stem
+            task_stem = Path(task_path).stem
             active_list = [task_stem]
             existing_hb = _state_envelope.read_epic_heartbeat(
                 layout.root, layout.epic_dir.name
@@ -881,13 +953,30 @@ def run(args: argparse.Namespace) -> int:
 
 
 def status(args: argparse.Namespace) -> int:
-    layout = epic_layout(args.task)
+    task_path = resolve_task_mirror(args.task)
+    layout = epic_layout(task_path)
     evidence = load_evidence(layout.evidence) or {}
     for kind, run in evidence.get("runs", {}).items():
         print(f"{kind}: head {run['head']} tree {run['tree']}")
         for record in run["rows"]:
             print(f"  {record['id']} {record['phase']} {record['outcome']}")
-    failures = evaluate_done_gate(args.task)
+    failures = evaluate_done_gate(task_path)
+    caller_resolved = Path(args.task).resolve()
+    if caller_resolved != Path(task_path).resolve() and caller_resolved.is_file():
+        caller_text = caller_resolved.read_text(encoding="utf-8")
+        mirror_text = Path(task_path).read_text(encoding="utf-8")
+        if core_sections(caller_text) != core_sections(mirror_text):
+            failures.append(
+                f"condition 9: TASK_TAMPERED_ERROR: active task '{caller_resolved.name}' core sections altered from epic mirror"
+            )
+        elif not _tc.unchecked_dod_bullets(caller_text):
+            failures = [
+                f
+                for f in failures
+                if not f.startswith(
+                    "condition 9: Definition of Done contains unchecked"
+                )
+            ]
     print("done gate: " + ("FAIL" if failures else "PASS"))
     for failure in failures:
         print(f"  {failure}")

@@ -15,6 +15,7 @@ import contextlib
 import re
 import subprocess
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 
 _SCRIPTS_DIR = Path(__file__).resolve().parent
@@ -96,14 +97,40 @@ def load_scenarios(path: Path, *, strict_bilingual: bool = False) -> tuple[list[
     return ids, problems
 
 
-def covers_of(path: Path) -> list[str]:
-    """Identifiers named on every Covers: line of one task file."""
-    found: list[str] = []
-    for line in read_text(path).splitlines():
+def iter_unfenced_lines(text: str) -> Iterator[tuple[int, str]]:
+    """Yield `(1-based line_number, raw_line)` for lines outside ``` / ~~~ fenced code blocks."""
+    fence_char = ""
+    fence_len = 0
+    for idx, line in enumerate(text.splitlines(), start=1):
+        m = FENCE.match(line)
+        if m:
+            ticks, info = m.group(1), m.group(2).strip()
+            if not fence_char:
+                fence_char = ticks[0]
+                fence_len = len(ticks)
+                continue
+            if ticks[0] == fence_char and len(ticks) >= fence_len and not info:
+                fence_char = ""
+                fence_len = 0
+                continue
+        if not fence_char:
+            yield idx, line
+
+
+def extract_covers_ids(text: str) -> list[str]:
+    """Identifiers named on every unfenced Covers: line, deduplicated in first-seen order."""
+    seen: dict[str, None] = {}
+    for _line_no, line in iter_unfenced_lines(text):
         match = COVERS_LINE.match(line)
         if match:
-            found.extend(ID_TOKEN.findall(match.group(1)))
-    return found
+            for sc_id in ID_TOKEN.findall(match.group(1)):
+                seen.setdefault(sc_id, None)
+    return list(seen.keys())
+
+
+def covers_of(path: Path) -> list[str]:
+    """Identifiers named on every unfenced Covers: line of one task file, deduplicated in order."""
+    return extract_covers_ids(read_text(path))
 
 
 def check_plan(ids: list[str], task_paths: list[Path]) -> tuple[dict[str, list[str]], list[str]]:

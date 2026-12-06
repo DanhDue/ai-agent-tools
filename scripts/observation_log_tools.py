@@ -600,27 +600,21 @@ def close_observations(
     for obs_id in obs_ids:
         prefix = f"{obs_id:04d}-*.md"
         active_matches = sorted(p for p in log_dir.glob(prefix) if p.is_file())
-        if len(active_matches) > 1:
-            names = ", ".join(p.name for p in active_matches)
-            raise RuntimeError(
-                f"Ambiguous duplicate observation ID #{obs_id:04d} in {log_dir}: {names}"
-            )
-        if len(active_matches) == 1:
-            src_path = active_matches[0]
-            if FRONTMATTER_BLOCK_RE.match(src_path.read_text(encoding="utf-8")) is None:
-                raise ValueError(f"{src_path.name}: missing YAML frontmatter")
-            plan.append((obs_id, src_path, False))
+        if active_matches:
+            for src_path in active_matches:
+                if (
+                    FRONTMATTER_BLOCK_RE.match(src_path.read_text(encoding="utf-8"))
+                    is None
+                ):
+                    raise ValueError(f"{src_path.name}: missing YAML frontmatter")
+                plan.append((obs_id, src_path, False))
             continue
 
         archived_matches = sorted(p for p in archive_dir.glob(prefix) if p.is_file())
-        if len(archived_matches) == 1:
-            plan.append((obs_id, archived_matches[0], True))
+        if archived_matches:
+            for arch_path in archived_matches:
+                plan.append((obs_id, arch_path, True))
             continue
-        if len(archived_matches) > 1:
-            names = ", ".join(p.name for p in archived_matches)
-            raise RuntimeError(
-                f"Ambiguous duplicate observation ID #{obs_id:04d} in {archive_dir}: {names}"
-            )
         raise FileNotFoundError(
             f"Observation #{obs_id:04d} not found in {log_dir} or {archive_dir}"
         )

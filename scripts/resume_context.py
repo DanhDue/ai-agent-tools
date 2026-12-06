@@ -2445,7 +2445,9 @@ _BRIEF_ROLE_CONTRACTS: dict[str, tuple[str, str]] = {
     ),
     "review-fixer": (
         "Apply Cross-Model Review fixes in `fast-track` or `apply-plan` "
-        "(from Orchestrator-written `fix_plan_round<N>.md`) mode with Tier 1 scoped tests only.",
+        "(from Orchestrator-written `fix_plan_round<N>.md`) mode with Tier 1 scoped tests only; "
+        "never mint new `[PREFIX-XX-NN]` bracketed scenario IDs in added regression tests "
+        "(`bdd_scenarios.md` is frozen and `check_bdd_traceability.py` flags unregistered tags as stale reference).",
         '{"round": 1, "mode": "fast-track|apply-plan", '
         '"status": "FIXED|BLOCKED", "fix_shas": [...], '
         '"decision_sha": "...", "changed_files": [...], "tier1": "PASS|FAIL"}',

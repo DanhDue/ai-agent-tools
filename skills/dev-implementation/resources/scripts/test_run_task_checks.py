@@ -475,10 +475,27 @@ class RecorderTest(RepoCase):
 
     def test_mirror_outside_the_epic_directory_exits_two(self) -> None:
         self.epic("| V1 | GREEN | `true` | exit 0 | — |\n")
-        features = self.write(".devtool/features/task_1_demo.md", task_text("| V1 | GREEN | `true` | exit 0 | — |\n"))
-        code, _, err = self.run_cli("verify", features)
+        outside = self.write("docs/task_1_demo.md", task_text("| V1 | GREEN | `true` | exit 0 | — |\n"))
+        code, _, err = self.run_cli("verify", outside)
         self.assertEqual(code, 2)
         self.assertIn("pass the task's mirror under", err)
+        outside.unlink()
+
+        orphan_features = self.write(
+            ".devtool/features/task_9_orphan.md",
+            task_text("| V1 | GREEN | `true` | exit 0 | — |\n"),
+        )
+        code_orphan, _, err_orphan = self.run_cli("verify", orphan_features)
+        self.assertEqual(code_orphan, 2)
+        self.assertIn("pass the task's mirror under", err_orphan)
+
+        features = self.write(
+            ".devtool/features/task_1_demo.md",
+            task_text("| V1 | GREEN | `true` | exit 0 | — |\n"),
+        )
+        self.write("feature.txt", "ok\n")
+        code_ok, out_ok, _ = self.run_cli("verify", features)
+        self.assertEqual(code_ok, 0, out_ok)
 
     def test_usage_errors_exit_two(self) -> None:
         self.assertEqual(self.run_cli("verify")[0], 2)

@@ -1222,14 +1222,20 @@ def collect_facts(
 
     specs = parse_integration_result_specs(hld_text)
     for spec in specs:
-        if spec.live:
+        if spec.needs:
             missing = [v for v in spec.needs if not os.environ.get(v)]
             if missing:
-                results.append(
-                    f"$ {spec.command}\nSKIPPED (missing env: {', '.join(missing)})\n"
+                if spec.live:
+                    results.append(
+                        f"$ {spec.command}\nSKIPPED (missing env: {', '.join(missing)})\n"
+                    )
+                    skipped_live_commands.append(spec.command)
+                    continue
+                raise PreconditionFailedError(
+                    f"Integration: {spec.command}",
+                    f"missing required Needs env variable(s): {', '.join(missing)}",
+                    "",
                 )
-                skipped_live_commands.append(spec.command)
-                continue
         cmd_code, cmd_out, cmd_err = run_gate(
             f"Integration: {spec.command}", spec.command, root, timeout, shell=True
         )

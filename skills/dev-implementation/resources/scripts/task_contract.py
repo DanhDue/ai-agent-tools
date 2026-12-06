@@ -15,15 +15,17 @@ import shlex
 import subprocess
 import sys
 import tempfile
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Protocol
 
 _SCRIPTS_DIR = Path(__file__).resolve().parent
 if str(_SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS_DIR))
 
 from _epic_docs import is_task_markdown, iter_task_files, resolve_epic_doc
-from check_bdd_traceability import covers_of
+from check_bdd_traceability import covers_of, extract_covers_ids, iter_unfenced_lines
 from result_reports import Case, verdicts
 
 PHASES = ("RED", "MEASURE", "GREEN", "REGRESSION", "TIER-B", "TIER-C")
@@ -321,9 +323,24 @@ def dod_bullets(task_text: str) -> list[str]:
     return bullets
 
 
-def unchecked_dod_bullets(task_text: str) -> list[str]:
-    """Return Definition of Done bullets that carry an unchecked `- [ ]` checkbox."""
-    return [b for b in dod_bullets(task_text) if UNCHECKED_DOD_PREFIX.match(b)]
+def is_gate5_dod_bullet(bullet: str) -> bool:
+    """Return True when a Definition of Done bullet is deferred to `(Gate 5)` human review."""
+    ref = DOD_REFERENCE.search(bullet)
+    return bool(ref and ref.group(1) == "Gate 5")
+
+
+def unchecked_dod_bullets(task_text: str, *, include_gate5: bool = False) -> list[str]:
+    """Return Definition of Done bullets that carry an unchecked `- [ ]` checkbox.
+
+    `(Gate 5)` bullets are exempted by default because `audit_epic.py` collects them
+    for Phase 4.1 human sign-off after Gate 4 passes.
+    """
+    return [
+        b
+        for b in dod_bullets(task_text)
+        if UNCHECKED_DOD_PREFIX.match(b)
+        and (include_gate5 or not is_gate5_dod_bullet(b))
+    ]
 
 
 def has_completed_at(task_text: str) -> bool:
@@ -351,6 +368,57 @@ def normalize_dod_for_tamper(dod_section: str | None) -> str | None:
     return "\n".join(norm_lines)
 
 
+INTEGRATION_PLAN_HEADING_RE = re.compile(
+    r"^##\s+(?:\d+\.\s*)?Integration Test Plan\s*$", re.IGNORECASE
+)
+INTEGRATION_RESULTS_RE = re.compile(
+    r"^Integration results(?:\s*\((?:(live),\s*)?needs:\s*([A-Z_][A-Z0-9_]*(?:\s*,\s*[A-Z_][A-Z0-9_]*)*)\s*\))?:\s*(.+)$"
+)
+INTEGRATION_RESULTS_PREFIX_RE = re.compile(r"^Integration results\b", re.IGNORECASE)
+INTEGRATION_RESULTS_OUTSIDE_RE = re.compile(
+    r"^Integration results(?:\s*\([^)]*\)|\s*:)", re.IGNORECASE
+)
+ANCHORED_API_ROUTE_RE = re.compile(
+    r"(?<![\w./-])(?:https?://[^\s\"'`/]+)?/api/[\w\-/{}.:<>=]*[\w}>]"
+)
+EXCLUDED_ROUTE_EXTENSIONS = (
+    ".rs",
+    ".ts",
+    ".tsx",
+    ".js",
+    ".jsx",
+    ".py",
+    ".dart",
+    ".kt",
+    ".kts",
+    ".swift",
+    ".go",
+    ".md",
+    ".json",
+    ".yaml",
+    ".yml",
+    ".toml",
+    ".lock",
+)
+LINE_ANCHOR_TOKEN_RE = re.compile(r"^L\d+(?:\s*[-–:]\s*L?\d+)?$")
+SINGLE_OR_RANGE_LINE_RE = re.compile(r"\bL(\d+)(?:\s*[-–:]\s*L?(\d+))?\b")
+EXPLICIT_TIER_C2_COMMENT_RE = re.compile(r"#\s*tier:\s*c2\b", re.IGNORECASE)
+DEFERRED_LIVE_MARKER_RE = re.compile(
+    r"\b(?:deferred|blocked\s+upstream|upstream[- ]blocked|not\s+yet\s+served|pending\s+external|gate\s*5)\b",
+    re.IGNORECASE,
+)
+PROTECTED_CONTRACT_CARRIERS = (
+    ".agents/contract_map.json",
+    ".agents/contract_sync.json",
+)
+GREP_BINARIES = frozenset({"grep", "egrep", "fgrep"})
+GREP_SHORT_COUNT_RE = re.compile(r"^-[A-Za-z0-9]*c[A-Za-z0-9]*$")
+INTERFACE_CHANGE_CUE_RE = re.compile(
+    r"\b(?:interface|trait|abstract|protocol|constructor|init|param(?:eter)?s?|argument|field|member|method|signature|struct|extend\w*)\b",
+    re.IGNORECASE,
+)
+
+
 @dataclass(frozen=True)
 class IntegrationResultSpec:
     command: str
@@ -359,51 +427,562 @@ class IntegrationResultSpec:
     needs: tuple[str, ...] = ()
 
 
-INTEGRATION_RESULTS_RE = re.compile(
-    r"^Integration results(?:\s*\(live,\s*needs:\s*([^)]+)\))?:\s*(.+)$"
-)
+class AllowedLike(Protocol):
+    @property
+    def pattern(self) -> str: ...
+
+    @property
+    def new(self) -> bool: ...
 
 
 def parse_integration_result_specs(hld_text: str) -> list[IntegrationResultSpec]:
+    """Parse canonical `Integration results` directives from unfenced HLD lines."""
     specs: list[IntegrationResultSpec] = []
-    for line in hld_text.splitlines():
-        line = line.strip()
-        match = INTEGRATION_RESULTS_RE.match(line)
-        if match:
-            needs_part = match.group(1)
-            body = match.group(2).strip()
-            if "->" in body:
-                cmd_part, report_part = body.split("->", 1)
-                cmd = cmd_part.strip()
-                report = report_part.strip()
-            else:
-                cmd = body
-                report = ""
-            if needs_part is not None:
-                needs = tuple(v.strip() for v in needs_part.split(",") if v.strip())
-                specs.append(
-                    IntegrationResultSpec(
-                        command=cmd, report=report, live=True, needs=needs
-                    )
-                )
-            else:
-                specs.append(
-                    IntegrationResultSpec(
-                        command=cmd, report=report, live=False, needs=()
-                    )
-                )
+    for _line_no, raw in iter_unfenced_lines(hld_text):
+        stripped = raw.strip()
+        match = INTEGRATION_RESULTS_RE.match(stripped)
+        if not match:
+            continue
+        is_live = match.group(1) == "live"
+        needs_part = match.group(2)
+        body = match.group(3).strip()
+        if "->" in body:
+            cmd_part, report_part = body.split("->", 1)
+            cmd = cmd_part.strip()
+            report = report_part.strip()
+        else:
+            cmd = body
+            report = ""
+        needs = (
+            tuple(v.strip() for v in needs_part.split(",") if v.strip())
+            if needs_part is not None
+            else ()
+        )
+        specs.append(
+            IntegrationResultSpec(command=cmd, report=report, live=is_live, needs=needs)
+        )
     return specs
 
 
 def parse_integration_results(hld_text: str) -> list[str]:
-    """The text after `Integration results:` on each such line, as written."""
+    """The text after `:` on each valid `Integration results` line, as written."""
     results: list[str] = []
-    for line in hld_text.splitlines():
-        line = line.strip()
-        match = INTEGRATION_RESULTS_RE.match(line)
+    for _line_no, raw in iter_unfenced_lines(hld_text):
+        match = INTEGRATION_RESULTS_RE.match(raw.strip())
         if match:
-            results.append(match.group(2).strip())
+            results.append(match.group(3).strip())
     return results
+
+
+def find_malformed_integration_results_lines(hld_text: str) -> list[str]:
+    """Return unfenced HLD lines that begin as an `Integration results` directive but fail the grammar."""
+    malformed: list[str] = []
+    in_plan = False
+    for _line_no, raw in iter_unfenced_lines(hld_text):
+        stripped = raw.strip()
+        if stripped.startswith("## "):
+            in_plan = bool(INTEGRATION_PLAN_HEADING_RE.match(stripped))
+            continue
+        if not stripped:
+            continue
+        is_candidate = (
+            bool(INTEGRATION_RESULTS_PREFIX_RE.match(stripped))
+            if in_plan
+            else bool(INTEGRATION_RESULTS_OUTSIDE_RE.match(stripped))
+        )
+        if is_candidate and not INTEGRATION_RESULTS_RE.match(stripped):
+            malformed.append(stripped)
+    return malformed
+
+
+def extract_candidate_api_routes(text: str) -> list[str]:
+    """Extract anchored `/api/...` HTTP route candidates, excluding source/config/doc paths."""
+    routes: list[str] = []
+    for match in ANCHORED_API_ROUTE_RE.finditer(text):
+        raw = match.group(0)
+        if "/src/" in raw or raw.endswith("/src"):
+            continue
+        if raw.lower().endswith(EXCLUDED_ROUTE_EXTENSIONS):
+            continue
+        cleaned = raw.split("{", 1)[0].rstrip("/")
+        if not cleaned or "/src/" in cleaned or cleaned.endswith("/src"):
+            continue
+        if cleaned.lower().endswith(EXCLUDED_ROUTE_EXTENSIONS):
+            continue
+        if cleaned not in routes:
+            routes.append(cleaned)
+    return routes
+
+
+def is_line_anchor_token(token: str) -> bool:
+    """True when `token` is a single-line (`L769`) or line-range (`L10-L20`) anchor."""
+    return bool(LINE_ANCHOR_TOKEN_RE.fullmatch(token.strip()))
+
+
+def _tokenize_shell(command: str) -> list[str]:
+    try:
+        lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
+        lexer.whitespace_split = True
+        return list(lexer)
+    except ValueError:
+        return command.split()
+
+
+def _unwrap_command_tokens(tokens: Sequence[str]) -> list[str]:
+    items = strip_wrappers(list(tokens))
+    while items and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", items[0]):
+        items = items[1:]
+    return items
+
+
+def _split_top_level_chains(command: str) -> list[str]:
+    chains: list[str] = []
+    buf: list[str] = []
+    quote = ""
+    depth = 0
+    i = 0
+    n = len(command)
+    while i < n:
+        ch = command[i]
+        if quote:
+            buf.append(ch)
+            if ch == "\\" and quote == '"' and i + 1 < n:
+                i += 1
+                buf.append(command[i])
+            elif ch == quote:
+                quote = ""
+            i += 1
+            continue
+        if ch == "\\" and i + 1 < n:
+            buf.append(ch)
+            buf.append(command[i + 1])
+            i += 2
+            continue
+        if ch in ("'", '"'):
+            quote = ch
+            buf.append(ch)
+            i += 1
+            continue
+        if ch in ("(", "{"):
+            depth += 1
+            buf.append(ch)
+            i += 1
+            continue
+        if ch in (")", "}") and depth > 0:
+            depth -= 1
+            buf.append(ch)
+            i += 1
+            continue
+        if depth == 0:
+            if ch == ";":
+                seg = "".join(buf).strip()
+                if seg:
+                    chains.append(seg)
+                buf = []
+                i += 1
+                continue
+            if command.startswith("&&", i):
+                seg = "".join(buf).strip()
+                if seg:
+                    chains.append(seg)
+                buf = []
+                i += 2
+                continue
+        buf.append(ch)
+        i += 1
+    tail = "".join(buf).strip()
+    if tail:
+        chains.append(tail)
+    return chains
+
+
+def _split_top_level_pipes(segment: str) -> list[str]:
+    stages: list[str] = []
+    buf: list[str] = []
+    quote = ""
+    depth = 0
+    i = 0
+    n = len(segment)
+    while i < n:
+        ch = segment[i]
+        if quote:
+            buf.append(ch)
+            if ch == "\\" and quote == '"' and i + 1 < n:
+                i += 1
+                buf.append(segment[i])
+            elif ch == quote:
+                quote = ""
+            i += 1
+            continue
+        if ch == "\\" and i + 1 < n:
+            buf.append(ch)
+            buf.append(segment[i + 1])
+            i += 2
+            continue
+        if ch in ("'", '"'):
+            quote = ch
+            buf.append(ch)
+            i += 1
+            continue
+        if ch in ("(", "{"):
+            depth += 1
+            buf.append(ch)
+            i += 1
+            continue
+        if ch in (")", "}") and depth > 0:
+            depth -= 1
+            buf.append(ch)
+            i += 1
+            continue
+        if depth == 0 and ch == "|":
+            if segment.startswith("||", i):
+                buf.append("||")
+                i += 2
+                continue
+            stages.append("".join(buf).strip())
+            buf = []
+            i += 1
+            continue
+        buf.append(ch)
+        i += 1
+    stages.append("".join(buf).strip())
+    return stages
+
+
+def _stage_has_unguarded_grep_count(stage: str) -> bool:
+    stripped = stage.strip()
+    while len(stripped) >= 2 and (
+        (stripped[0] == "(" and stripped[-1] == ")")
+        or (stripped[0] == "{" and stripped[-1] == "}")
+    ):
+        stripped = stripped[1:-1].strip()
+    tokens = _tokenize_shell(stripped)
+    if not tokens:
+        return False
+    for idx, tok in enumerate(tokens[:-1]):
+        if tok == "||" and tokens[idx + 1] in ("true", ":"):
+            return False
+    unwrapped = _unwrap_command_tokens(tokens)
+    if not unwrapped or Path(unwrapped[0]).name not in GREP_BINARIES:
+        return False
+    skip_next = False
+    for tok in unwrapped[1:]:
+        if skip_next:
+            skip_next = False
+            continue
+        if tok in CONTROL_TOKENS or tok == "--":
+            break
+        if tok in (
+            "-e",
+            "--regexp",
+            "-f",
+            "--file",
+            "-m",
+            "--max-count",
+            "-A",
+            "-B",
+            "-C",
+        ):
+            skip_next = True
+            continue
+        if tok == "--count" or (
+            tok.startswith("-")
+            and not tok.startswith("--")
+            and GREP_SHORT_COUNT_RE.match(tok)
+        ):
+            return True
+    return False
+
+
+def check_unsatisfiable_grep_count_pipe(
+    command: str, exit_code: int | None
+) -> str | None:
+    """Reject `grep -c ... |` without `|| true` when `Expect` requires `exit 0` under `bash -o pipefail`."""
+    if exit_code != 0:
+        return None
+    for chain in _split_top_level_chains(command):
+        stages = _split_top_level_pipes(chain)
+        if len(stages) < 2:
+            continue
+        for upstream in stages[:-1]:
+            if _stage_has_unguarded_grep_count(upstream):
+                return (
+                    "unsatisfiable 'grep -c ... |' pipeline under 'bash -o pipefail' with 'exit 0' "
+                    "(grep -c exits 1 on 0 matches); use '! grep -q PATTERN <file>' instead"
+                )
+    return None
+
+
+def _iter_subcommands(command: str) -> list[list[str]]:
+    tokens = _tokenize_shell(command)
+    subs: list[list[str]] = []
+    cur: list[str] = []
+    for tok in tokens:
+        if tok in CONTROL_TOKENS:
+            if cur:
+                subs.append(cur)
+                cur = []
+        else:
+            cur.append(tok)
+    if cur:
+        subs.append(cur)
+    return subs
+
+
+def check_sync_contracts_diff_check_conflict(
+    command: str,
+    allowed_patterns: Sequence[str],
+    path_matches_fn: Callable[[str, str], bool] | None = None,
+) -> str | None:
+    """Reject `sync_contracts.py diff-check` when protected contract carriers are in `Allowed files`."""
+    matcher = path_matches_fn or path_matches
+    has_carrier = any(
+        pat.removeprefix("./") == carrier or matcher(pat, carrier)
+        for pat in allowed_patterns
+        for carrier in PROTECTED_CONTRACT_CARRIERS
+    )
+    if not has_carrier:
+        return None
+    for sub in _iter_subcommands(command):
+        has_script = any(Path(tok).name == "sync_contracts.py" for tok in sub)
+        if has_script and "diff-check" in sub:
+            return (
+                "sync_contracts.py diff-check cannot run in a task Verification row when "
+                ".agents/contract_map.json or .agents/contract_sync.json is in Allowed files "
+                "(diff-check rejects dirty protected contract paths); validate JSON/schema + "
+                "'sync_contracts.py check' in the task row and run 'diff-check' at post-commit pr/epic gates"
+            )
+    return None
+
+
+def check_bdd_traceability_plan_flags(command: str) -> str | None:
+    """Require both `--scenarios` and `--tasks` whenever a Verification row calls `check_bdd_traceability.py plan`."""
+    for sub in _iter_subcommands(command):
+        script_idx = next(
+            (
+                i
+                for i, tok in enumerate(sub)
+                if Path(tok).name == "check_bdd_traceability.py"
+            ),
+            None,
+        )
+        if script_idx is None:
+            continue
+        tail = sub[script_idx + 1 :]
+        if not tail or tail[0] != "plan":
+            continue
+        has_scenarios = any(
+            (
+                tok == "--scenarios"
+                and idx + 1 < len(tail)
+                and not tail[idx + 1].startswith("-")
+            )
+            or (tok.startswith("--scenarios=") and bool(tok.split("=", 1)[1]))
+            for idx, tok in enumerate(tail[1:], start=1)
+        )
+        has_tasks = any(
+            (
+                tok == "--tasks"
+                and idx + 1 < len(tail)
+                and not tail[idx + 1].startswith("-")
+            )
+            or (tok.startswith("--tasks=") and bool(tok.split("=", 1)[1]))
+            for idx, tok in enumerate(tail[1:], start=1)
+        )
+        if not (has_scenarios and has_tasks):
+            return (
+                "check_bdd_traceability.py plan requires both --scenarios <bdd_scenarios.md> "
+                "and --tasks <task_*.md ...> flags"
+            )
+    return None
+
+
+def check_deferred_tier_c2_needs(
+    command: str,
+    needs: Sequence[str],
+    hld_text: str,
+) -> str | None:
+    """Reject per-task `# tier: C2` rows whose `Needs` variable is marked deferred/blocked upstream in HLD."""
+    if not needs or not EXPLICIT_TIER_C2_COMMENT_RE.search(command):
+        return None
+    unfenced = [line for _ln, line in iter_unfenced_lines(hld_text)]
+    for need in needs:
+        need_re = re.compile(rf"\b{re.escape(need)}\b")
+        for line in unfenced:
+            if INTEGRATION_RESULTS_RE.match(line.strip()):
+                continue
+            if need_re.search(line) and DEFERRED_LIVE_MARKER_RE.search(line):
+                return (
+                    f"Tier C2 row depends on Needs '{need}' which the HLD marks deferred/blocked upstream; "
+                    f"move this live command to HLD 'Integration results (live, needs: {need}): ...' "
+                    "and reference '(Gate 5)' in Definition of Done"
+                )
+    return None
+
+
+def check_cargo_lock_pairing(
+    allowed_patterns: Sequence[str],
+    row_commands: Sequence[str],
+    cargo_lock_tracked: bool,
+    path_matches_fn: Callable[[str, str], bool] | None = None,
+) -> str | None:
+    """Fail when `Allowed files` touches `Cargo.toml` without tracked `Cargo.lock` (unless all cargo rows pass `--locked`)."""
+    if not cargo_lock_tracked:
+        return None
+    if not any(Path(pat).name == "Cargo.toml" for pat in allowed_patterns):
+        return None
+    matcher = path_matches_fn or path_matches
+    if any(
+        pat.removeprefix("./") == "Cargo.lock" or matcher(pat, "Cargo.lock")
+        for pat in allowed_patterns
+    ):
+        return None
+
+    cargo_subs: list[list[str]] = []
+    for cmd in row_commands:
+        for sub in _iter_subcommands(cmd):
+            unwrapped = _unwrap_command_tokens(sub)
+            if not unwrapped or Path(unwrapped[0]).name != "cargo":
+                continue
+            rest = [tok for tok in unwrapped[1:] if not tok.startswith("+")]
+            if rest and rest[0] == "fmt":
+                continue
+            cargo_subs.append(unwrapped)
+
+    if cargo_subs and all("--locked" in sub for sub in cargo_subs):
+        return None
+    return (
+        "Allowed files includes Cargo.toml in a repository with tracked Cargo.lock, "
+        "but Cargo.lock is omitted from Allowed files (add Cargo.lock or pass --locked to every cargo command)"
+    )
+
+
+def find_cross_wave_interface_test_warnings(
+    ordered_tasks: Sequence[tuple[Path, str]],
+    ancestors_by_stem: dict[str, set[str]],
+    parse_allowed_fn: Callable[[str], Sequence[AllowedLike]],
+    section_fn: Callable[[str, str], str | None],
+    is_test_fn: Callable[[str], bool],
+    path_matches_fn: Callable[[str, str], bool] | None = None,
+) -> list[str]:
+    """Warn when Task B (ordered after Task A) extends an interface/class/constructor symbol `S`
+    referenced in Task A alongside a `(new)` test file absent from Task B's `Allowed files` (#2281).
+    """
+    matcher = path_matches_fn or path_matches
+    warnings: list[str] = []
+    target_header_re = re.compile(
+        r"^\s*-\s*\*\*(?:Target Files & Symbols|Target files and symbols)\*\*:\s*(.*)$",
+        re.IGNORECASE,
+    )
+    sub_bullet_re = re.compile(r"^\s*-\s+`([^`]+)`:\s*(.*)$")
+    code_span_re = re.compile(r"`([^`]+)`")
+    type_ident_re = re.compile(r"^[A-Z][A-Za-z0-9_]*$")
+    status_done_re = re.compile(r'^status:\s*["\']?done["\']?\s*$', re.MULTILINE)
+
+    new_tests_by_task: list[tuple[Path, str, list[str]]] = []
+    for path_a, text_a in ordered_tasks:
+        allowed_a = parse_allowed_fn(text_a)
+        new_tests = [
+            ap.pattern
+            for ap in allowed_a
+            if ap.new
+            and is_test_fn(ap.pattern)
+            and not any(c in ap.pattern for c in "*?[")
+        ]
+        if new_tests:
+            new_tests_by_task.append((path_a, text_a, new_tests))
+
+    if not new_tests_by_task:
+        return warnings
+
+    order_index = {p.stem: idx for idx, (p, _t) in enumerate(ordered_tasks)}
+
+    for path_b, text_b in ordered_tasks:
+        if text_b.startswith("---") and status_done_re.search(
+            text_b.split("\n---", 1)[0]
+        ):
+            continue
+        impact_body = None
+        for heading in (
+            "Impact Analysis & Blast Radius",
+            "Impact analysis & blast radius",
+            "Impact Analysis and Blast Radius",
+        ):
+            impact_body = section_fn(text_b, heading)
+            if impact_body:
+                break
+        if not impact_body:
+            continue
+
+        changed_symbols: list[str] = []
+        in_targets = False
+        for line in impact_body.splitlines():
+            if target_header_re.match(line):
+                in_targets = True
+                continue
+            if in_targets:
+                if re.match(r"^\s*-\s+\*\*", line) or (
+                    line.startswith("- ") and not line.startswith("  - ")
+                ):
+                    break
+                sub_m = sub_bullet_re.match(line)
+                if not sub_m:
+                    continue
+                target_path, rest = sub_m.group(1).strip(), sub_m.group(2)
+                if is_test_fn(target_path):
+                    continue
+                if not INTERFACE_CHANGE_CUE_RE.search(
+                    rest
+                ) and not INTERFACE_CHANGE_CUE_RE.search(text_b):
+                    continue
+                for raw_tok in code_span_re.findall(rest):
+                    base_sym = raw_tok.strip().removesuffix("()").split(".", 1)[0]
+                    if type_ident_re.match(base_sym) and len(base_sym) >= 3:
+                        if INTERFACE_CHANGE_CUE_RE.search(rest) or re.search(
+                            rf"`{re.escape(base_sym)}`[^\n]*{INTERFACE_CHANGE_CUE_RE.pattern}"
+                            rf"|{INTERFACE_CHANGE_CUE_RE.pattern}[^\n]*`{re.escape(base_sym)}`",
+                            text_b,
+                            re.IGNORECASE,
+                        ):
+                            if base_sym not in changed_symbols:
+                                changed_symbols.append(base_sym)
+
+        if not changed_symbols:
+            continue
+
+        allowed_b = [ap.pattern for ap in parse_allowed_fn(text_b)]
+        anc_b = ancestors_by_stem.get(path_b.stem, set())
+
+        for path_a, text_a, new_tests_a in new_tests_by_task:
+            if path_a == path_b:
+                continue
+            anc_a = ancestors_by_stem.get(path_a.stem, set())
+            if path_b.stem in anc_a:
+                continue
+            if path_a.stem not in anc_b and order_index.get(
+                path_a.stem, 0
+            ) >= order_index.get(path_b.stem, 0):
+                continue
+
+            missing_tests = [
+                tf
+                for tf in new_tests_a
+                if not any(
+                    bp.removeprefix("./") == tf.removeprefix("./") or matcher(bp, tf)
+                    for bp in allowed_b
+                )
+            ]
+            if not missing_tests:
+                continue
+
+            for sym in changed_symbols:
+                if re.search(rf"\b{re.escape(sym)}\b", text_a):
+                    warnings.append(
+                        f"{path_b.name}: extends interface/constructor/struct symbol '{sym}' "
+                        f"referenced by earlier {path_a.name}, whose (new) test file(s) "
+                        f"({', '.join(missing_tests)}) are missing from {path_b.name} Allowed files"
+                    )
+    return warnings
 
 
 def verification_environment(hld_text: str) -> str | None:

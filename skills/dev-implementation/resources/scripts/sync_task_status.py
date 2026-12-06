@@ -59,6 +59,7 @@ from check_bdd_traceability import (
     ID_TOKEN,
     LEADING_TAG,
     SCENARIO_LINE,
+    extract_covers_ids,
 )
 
 _resume_context: Any
@@ -1365,12 +1366,8 @@ def inject_bdd_scenarios(
     canonical_blocks: dict[str, list[str]],
     scenarios_file: str | Path = "bdd_scenarios.md",
 ) -> str:
-    """Inject verbatim Gherkin scenario blocks matching Covers: into ### BDD SCENARIOS."""
-    covers: list[str] = []
-    for line in task_text.splitlines():
-        m = COVERS_LINE.match(line)
-        if m:
-            covers.extend(ID_TOKEN.findall(m.group(1)))
+    """Inject verbatim Gherkin scenario blocks matching unfenced Covers: into ### BDD SCENARIOS."""
+    covers = extract_covers_ids(task_text)
     if not covers:
         return task_text
 
@@ -1395,19 +1392,52 @@ def inject_bdd_scenarios(
         start, end = m_block.span(2)
         return task_text[:start] + gherkin_block + task_text[end:]
 
-    m_block2 = re.search(
-        r"(^Covers:[^\n]*\n+)(```[a-zA-Z0-9_-]*\n[\s\S]*?\n```)",
-        task_text,
-        flags=re.MULTILINE,
-    )
-    if m_block2:
-        start, end = m_block2.span(2)
-        return task_text[:start] + gherkin_block + task_text[end:]
+    # Match standalone `^Covers:` only outside non-gherkin code fences.
+    lines = task_text.splitlines(keepends=True)
+    offsets: list[int] = []
+    pos = 0
+    for ln in lines:
+        offsets.append(pos)
+        pos += len(ln)
 
-    m_covers = re.search(r"(^Covers:[^\n]*)(\n|$)", task_text, flags=re.MULTILINE)
-    if m_covers:
-        end = m_covers.end()
-        return task_text[:end] + "\n\n" + gherkin_block + "\n" + task_text[end:]
+    fence_char = ""
+    fence_len = 0
+    for idx, ln in enumerate(lines):
+        m_fence = FENCE.match(ln)
+        if m_fence:
+            ticks, info = m_fence.group(1), m_fence.group(2).strip()
+            if not fence_char:
+                fence_char = ticks[0]
+                fence_len = len(ticks)
+                continue
+            if ticks[0] == fence_char and len(ticks) >= fence_len and not info:
+                fence_char = ""
+                fence_len = 0
+                continue
+        if fence_char:
+            continue
+        if re.match(r"^Covers:[^\n]*", ln):
+            line_start = offsets[idx]
+            tail_text = task_text[line_start:]
+            m_block2 = re.match(
+                r"(Covers:[^\n]*\n+)(```[a-zA-Z0-9_-]*\n[\s\S]*?\n```)",
+                tail_text,
+            )
+            if m_block2:
+                b_start = line_start + m_block2.start(2)
+                b_end = line_start + m_block2.end(2)
+                return task_text[:b_start] + gherkin_block + task_text[b_end:]
+            m_covers = re.match(r"(Covers:[^\n]*)(\n|$)", tail_text)
+            if m_covers:
+                c_end = line_start + m_covers.end()
+                return (
+                    task_text[:c_end]
+                    + "\n\n"
+                    + gherkin_block
+                    + "\n"
+                    + task_text[c_end:]
+                )
+            break
 
     return task_text
 

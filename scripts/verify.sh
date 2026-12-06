@@ -621,6 +621,7 @@ SUITES = [
     # 42. Phase 1A External Review, Triage, Watchdog & Dispatch Log Streaming suites
     ("42", "pytest", "tests/test_phase1a_review_and_streaming.py", 20, False),
     ("42", "pytest", "tests/test_phase1b_pool_and_envelopes.py", 20, False),
+    ("42", "pytest", "tests/test_phase2a_validator_parity.py", 20, False),
 ]
 
 active_suites = [

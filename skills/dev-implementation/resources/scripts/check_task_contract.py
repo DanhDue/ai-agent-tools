@@ -37,8 +37,18 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _stack_lifecycle_registry as registry
 import resolve_task_quality_plan as rtqp
-from _epic_docs import resolve_epic_doc
+from _epic_docs import iter_task_files, resolve_epic_doc
 from _stack_lifecycle_registry import TierBContractAdapter, TierCTaxonomy
+from task_contract import (
+    SINGLE_OR_RANGE_LINE_RE,
+    check_bdd_traceability_plan_flags,
+    check_cargo_lock_pairing,
+    check_deferred_tier_c2_needs,
+    check_sync_contracts_diff_check_conflict,
+    check_unsatisfiable_grep_count_pipe,
+    extract_covers_ids,
+    find_malformed_integration_results_lines,
+)
 
 tc: Any = importlib.import_module("task_contract")
 cb: Any = importlib.import_module("check_bdd_traceability")
@@ -286,31 +296,55 @@ def check_allowed(
     design: bool,
     prereq_files: set[str] | None = None,
     *,
+    ancestor_new_files: set[str] | None = None,
     allow_existing_done_new: bool = False,
     task_status: str = "",
 ) -> None:
     skip_existing = (
         allow_existing_done_new and task_status in EXISTING_NEW_EXEMPT_STATUSES
     )
+    known_planned = (prereq_files or set()) | (ancestor_new_files or set())
+    planned_dirs_pool = ancestor_new_files or set()
     for entry in tc.parse_allowed_files(text):
         pattern = entry.pattern
         if entry.new:
             if design:
                 parent = (check.root / pattern).parent
+                rel_parent = Path(_normalize_rel_claim(pattern)).parent.as_posix()
+                rel_grand = Path(rel_parent).parent.as_posix()
+                planned_ancestor_dir = any(
+                    (
+                        rel_parent not in ("", ".")
+                        and (
+                            p.startswith(rel_parent + "/")
+                            or tc.path_matches(p, f"{rel_parent}/_probe")
+                        )
+                    )
+                    or (
+                        rel_grand not in ("", ".")
+                        and (
+                            p.startswith(rel_grand + "/")
+                            or tc.path_matches(p, f"{rel_grand}/_probe")
+                        )
+                    )
+                    for p in planned_dirs_pool
+                )
                 if (check.root / pattern).exists():
                     if not skip_existing:
                         check.problem(
                             f"{stem}:Files",
                             f"{pattern} is marked (new) but already exists",
                         )
-                elif not (parent.exists() or parent.parent.exists()):
+                elif not (
+                    parent.exists() or parent.parent.exists() or planned_ancestor_dir
+                ):
                     check.problem(
                         f"{stem}:Files",
                         f"{pattern} (new) has no parent or grandparent directory",
                     )
-        elif prereq_files and any(
+        elif known_planned and any(
             tc.path_matches(p, pattern) or tc.path_matches(pattern, p)
-            for p in prereq_files
+            for p in known_planned
         ):
             pass
         elif pattern.endswith("/") or (
@@ -1707,8 +1741,9 @@ def _has_valid_anchor(
     is_python = pattern.endswith(".py")
     py_symbols: set[str] | None = None
     for raw_chunk, cleaned_chunk in _iter_file_anchor_chunks(section_bodies, pattern):
-        for m in LINE_RANGE_RE.finditer(cleaned_chunk):
-            start, end = int(m.group(1)), int(m.group(2))
+        for m in SINGLE_OR_RANGE_LINE_RE.finditer(cleaned_chunk):
+            start = int(m.group(1))
+            end = int(m.group(2)) if m.group(2) is not None else start
             if 1 <= start <= end <= line_count:
                 return True
         candidates = _extract_symbol_candidates(raw_chunk, cleaned_chunk)
@@ -2730,6 +2765,8 @@ def check_task(
     created: set[str],
     prereq_files: set[str] | None = None,
     *,
+    hld_text: str = "",
+    ancestor_new_files: set[str] | None = None,
     allow_existing_done_new: bool = False,
     is_intermediate_task: bool = False,
 ) -> None:
@@ -2759,6 +2796,39 @@ def check_task(
     check_weak_bdd(check, stem, text)
     if design or task_status != "done":
         allowed_entries = tc.parse_allowed_files(text)
+        allowed_patterns = [entry.pattern for entry in allowed_entries]
+        for row in rows:
+            grep_err = check_unsatisfiable_grep_count_pipe(
+                row.command, row.expect.exit_code
+            )
+            if grep_err:
+                check.problem(f"{stem}:{row.id}", grep_err)
+            sc_err = check_sync_contracts_diff_check_conflict(
+                row.command, allowed_patterns, tc.path_matches
+            )
+            if sc_err:
+                check.problem(f"{stem}:{row.id}", sc_err)
+            bdd_flag_err = check_bdd_traceability_plan_flags(row.command)
+            if bdd_flag_err:
+                check.problem(f"{stem}:{row.id}", bdd_flag_err)
+            if design and not allow_hist and hld_text:
+                c2_defer_err = check_deferred_tier_c2_needs(
+                    row.command, row.needs, hld_text
+                )
+                if c2_defer_err:
+                    check.problem(f"{stem}:{row.id}", c2_defer_err)
+        if design and not allow_hist:
+            cargo_lock_tracked = check.is_tracked("Cargo.lock") or (
+                not check.in_git_repo and (check.root / "Cargo.lock").is_file()
+            )
+            cargo_err = check_cargo_lock_pairing(
+                allowed_patterns,
+                [r.command for r in rows],
+                cargo_lock_tracked,
+                tc.path_matches,
+            )
+            if cargo_err:
+                check.problem(f"{stem}:Files", cargo_err)
         if is_python_task(text, rows):
             check_python_tier_b(
                 check, stem, rows, text=text, allow_historical_prefix=allow_hist
@@ -2798,6 +2868,7 @@ def check_task(
             text,
             design,
             prereq_files,
+            ancestor_new_files=ancestor_new_files,
             allow_existing_done_new=allow_existing_done_new,
             task_status=task_status,
         )
@@ -2840,6 +2911,8 @@ def check_hld(
             created or set(),
         ):
             check.problem(name, msg)
+    for bad_ir in find_malformed_integration_results_lines(text):
+        check.problem(name, f"Malformed Integration results directive: {bad_ir}")
     results = tc.parse_integration_results(text)
     if not results:
         check.problem(name, "no Integration results: line")
@@ -2861,9 +2934,10 @@ def check_hld(
     for spec in specs:
         for need in spec.needs:
             if need not in environment:
+                kind_label = "Live integration" if spec.live else "Integration results"
                 check.problem(
                     name,
-                    f"Live integration needs variable '{need}' is not named in the Verification Environment section",
+                    f"{kind_label} needs variable '{need}' is not named in the Verification Environment section",
                 )
     for path, task_text in tasks.items():
         try:
@@ -2899,11 +2973,7 @@ def check_r2_r3_parity(check: Checker, hld_path: Path, tasks: dict[Path, str]) -
     for task_path, epic_text in tasks.items():
         stem = task_path.stem
         # R3: BDD verbatim check
-        covers: list[str] = []
-        for line in epic_text.splitlines():
-            m = re.match(r"^Covers:\s*(.+)$", line.strip())
-            if m:
-                covers.extend(re.findall(r"[A-Z0-9]+(?:-[A-Z0-9]+)+", m.group(1)))
+        covers = extract_covers_ids(epic_text)
         if covers and canonical_blocks:
             task_blocks = sts.extract_scenario_blocks(epic_text)
             for cid in covers:
@@ -2984,6 +3054,25 @@ def main(argv: list[str] | None = None) -> int:
             assert args.hld is not None and args.tasks is not None
             hld_text = read_file(args.hld)
             tasks = {path: read_file(path) for path in args.tasks}
+            all_epic_tasks = dict(tasks)
+            epic_folder = args.hld.parent
+            if epic_folder.is_dir() and epic_folder.parent.name == "epic":
+                resolved_seen = {p.resolve() for p in all_epic_tasks}
+                for sib in iter_task_files(epic_folder):
+                    if sib.resolve() not in resolved_seen:
+                        with_text = sib.read_text(encoding="utf-8", errors="ignore")
+                        all_epic_tasks[sib] = with_text
+                        resolved_seen.add(sib.resolve())
+            ordered_all = sorted(all_epic_tasks.keys(), key=lambda p: p.stem)
+            ancestors_map = _blocked_ancestors(all_epic_tasks, ordered_all)
+            new_by_stem = {
+                p.stem: {
+                    _normalize_rel_claim(e.pattern)
+                    for e in tc.parse_allowed_files(txt)
+                    if e.new
+                }
+                for p, txt in all_epic_tasks.items()
+            }
             prereq_dirs, prereq_errors = tc.resolve_prerequisite_epic_dirs(
                 check.root, hld_text, args.hld.parent.name
             )
@@ -2992,13 +3081,13 @@ def main(argv: list[str] | None = None) -> int:
             prereq_files, _ = tc.collect_prerequisite_artifacts(check.root, prereq_dirs)
             created = {
                 entry.pattern
-                for text in tasks.values()
+                for text in all_epic_tasks.values()
                 for entry in tc.parse_allowed_files(text)
                 if entry.new
             } | prereq_files
             created |= {
                 entry.pattern
-                for text in tasks.values()
+                for text in all_epic_tasks.values()
                 for entry in tc.parse_evidence_files(text)
                 if entry.new and not Path(entry.pattern).name.startswith("task_")
             }
@@ -3009,6 +3098,11 @@ def main(argv: list[str] | None = None) -> int:
                 else None
             )
             for path, text in tasks.items():
+                anc_new = {
+                    pat
+                    for anc_stem in ancestors_map.get(path.stem, set())
+                    for pat in new_by_stem.get(anc_stem, set())
+                }
                 check_task(
                     check,
                     path,
@@ -3016,6 +3110,8 @@ def main(argv: list[str] | None = None) -> int:
                     args.design,
                     created,
                     prereq_files,
+                    hld_text=hld_text,
+                    ancestor_new_files=anc_new,
                     allow_existing_done_new=args.allow_existing_done_new,
                     is_intermediate_task=(
                         final_task_path is not None and path != final_task_path

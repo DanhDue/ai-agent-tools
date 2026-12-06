@@ -49,7 +49,7 @@ section: Any = tc.section
 validate_pytest_red: Any = rtc.validate_pytest_red
 
 STATUS = re.compile(r"""^status:\s*["'`]?([\w-]+)["'`]?\s*(?:#.*)?$""", re.MULTILINE)
-GRADER_LINES = ("Protected paths:", "Integration results:", "Integration results (live")
+GRADER_LINES = ("Protected paths:", "Integration results:", "Integration results (")
 
 
 @dataclass(frozen=True)
