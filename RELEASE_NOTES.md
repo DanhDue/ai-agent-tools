@@ -1,46 +1,64 @@
-# Release Notes: d3nexus v1.41.0
+# Release Notes: d3nexus v1.42.0
 
-**Release Date:** December 4, 2026  
-**Version:** `1.41.0`  
-**Git Tag:** `v1.41.0`, `d3nexus--v1.41.0`
+- **Release Date:** December 7, 2026
+- **Version:** `1.42.0`
+- **Git Tag:** `v1.42.0`, `d3nexus--v1.42.0`
 
 ---
 
 ## Executive Summary
 
-`v1.41.0` delivers **External Review Provider and Profile Exhaustion** (`review_provider_profile_exhaustion`, merge `23ef0d16`) across Principal Review, Cross-Model Review, the Antigravity profile pool, and the autonomous lifecycle runner. External reviews now walk candidates as two nested loops — outer over configured review providers, inner over each provider's eligible profiles — selecting `agy` pool profiles with the highest remaining headroom in the model's exact quota bucket (`argonWeekly`, `gemini5h`, or `claude5h`), isolating third-party `claude5h` cooldowns from Gemini/Argon callers, recording review rounds only when a valid verdict is produced, and exiting with distinct code `3` (`EXIT_CANDIDATES_EXHAUSTED`) when every `(provider, profile)` pair is spent.
+`v1.42.0` ships **Dev-Lifecycle & Task-Observer Remediation** (`0a8cfdb7`), **Claude Quota Keychain Sync & Tasks Dashboard Epic Hygiene** (`138a3dfc`), and **12 Production Bug Fixes (`#2058`, `#2249`, `#2293`, `#2310`, `#2312`, `#2314`, `#2317`, `#2318`, `#2319`, `#2320`, `#2328`, `#2330`)** (`4dc9d167`) across worker-pool APFS CoW caching, Rust `sccache` configuration, task contract validation, headless subagent dispatch, external review pre-checks, shared contract scanning, secondary worktree `.vscode/settings.json` hygiene, and Web/Rust/Flutter quality providers.
 
 ---
 
-## Pool Bucket Matching, Headroom Ranking & `claude5h` Cooldown Isolation
+## 1. Worker Pool APFS CoW Mtimes, `sccache` Incremental Guard & Outbound Slot Symlinks (`#2312`, `#2314`, `#2058`)
 
-- **Per-model entitlement and bucket mapping (`scripts/agy_profile_pool.py`)**:
-  - `agy_quota_pool_for_model()` routes third-party Claude/GPT models on `agy` to `claude5h`, Argon / `orchestrator`+`g1-pro` models to `argonWeekly`, and Hydrogen/Carbon/Neon models to `gemini5h`.
-  - `agy_profile_offers_model()` skips profiles lacking Argon or third-party entitlement (`hasArgon == False`, `unavailable == True`, or absent from `availableModels`) without marking the profile exhausted.
-  - Null-safe `_safe_window_info()` and `evaluate_agy_quota()` handle absent weekly windows and `{"fraction": None}` payloads without raising `TypeError`.
-- **Headroom-first review leasing (`selection_strategy="max_headroom"`)**:
-  - Eligible `agy` pool candidates are ranked by `(-target_bucket_fraction, pool_order_index)` to minimize mid-review `429` failures on long runs, while persona subagent `dispatch` retains default `"pool_order"` EDF ordering.
-- **Bucket-isolated `claude5h` cooldown (`bucket_exhausted["claude5h"]`)**:
-  - Runtime or preflight third-party quota exhaustion on `claude5h` stores cooldown state under `bucket_exhausted["claude5h"]` and invalidates cached `claude5h` fractions inside the 120s cache TTL without setting account-wide `exhausted_until` or blocking `gemini5h` / `argonWeekly` dispatches.
+- **Worker-pool slot mtime mirroring & duplicate test-binary pruning (`manage_worker_pool.py`, `scripts/_worktree_storage.py`, `#2312`)**:
+  - `link_shared_caches()` (invoked during `init_slots` and `sync_slot`) now calls `mirror_source_mtimes(main_wt, slot_wt)` whenever `cow_copy` mounts (such as `target/`) are materialized, preventing checkout-time `.rs` mtimes from invalidating CoW-cloned Cargo fingerprints across `slot-1` and `slot-2`.
+  - `prune_duplicate_rust_test_binaries()` removes superseded multi-hash executable test binaries and matching `.d` files in `target/debug/deps` across waves while disambiguating Cargo `.fingerprint` unit metadata and preserving `.rlib`/`.rmeta`/proc-macro libraries.
+- **Opt-in `sccache` on incremental Cargo builds (`scripts/_worktree_storage.py`, `#2314`)**:
+  - `build_rust_cache_env()` skips auto-injecting `RUSTC_WRAPPER=sccache` by default when Cargo incremental compilation is active (`CARGO_INCREMENTAL` unset or `!= "0"`), eliminating uncacheable `-C incremental` wrapper spawns alongside APFS CoW `target/` caches.
+  - Explicit `D3NEXUS_SCCACHE=1` (or cold `CARGO_INCREMENTAL=0`) activates `sccache`, pairs `D3NEXUS_SCCACHE=1` with `CARGO_INCREMENTAL=0`, and anchors `SCCACHE_BASEDIRS` to the shared repository/worktree parent prefix.
+- **Outbound `symlink` leaf validation inside pooled slots (`_stack_lifecycle_registry.py`, `#2058`)**:
+  - `_load_pool_mounts_with_errors()` passes `allow_symlink_leaf=(raw_mode == "symlink")` so `PoolWorkspaceStrategy.from_repo(slot_wt)` validates outbound slot symlinks (`node_modules`, `.venv`) cleanly without weakening `cow_copy` or `..` traversal guards.
 
 ---
 
-## Nested `(provider, profile)` Review Coordinator & Grounded Classification
+## 2. Task Contract Validators, Wrapper Path Resolution & Headless Dispatch (`#2249`, `#2330`, `#2319`)
 
-- **Unified candidate walk (`skills/dev-implementation/resources/scripts/run_external_review.py`)**:
-  - Runs mechanical pre-checks once, rejects incompatible `--auto-quota --model` and `--auto-quota --cli` flags upfront (exit `2`), resolves catalogue model aliases on `--cli <provider> --model <alias>`, and walks every eligible `(provider, profile)` pair across epic code, epic principal, `--doc` principal, and ad-hoc diff reviews.
-  - Launches non-host leased `agy` profiles via `zsh -ic 'ag_run "$0" cli "$@"'` (`--sandbox --mode plan`) with `REAL_HOME` in child `env`, daemon lease heartbeats, `SIGTERM` process-group forwarding, and guaranteed `finally:` lease release.
-  - Adds every runtime `profile_unusable` profile to `exclude_profiles` for the active run so `acquire()` never re-selects a failed profile.
-- **Prose-safe 5-step failure classification (`classify_review_attempt()`)**:
-  - Evaluates `tree_modified` -> `timeout` -> valid `verdict` -> `unparseable_verdict` before inspecting CLI error patterns, and checks `stdout` only on short (`<= 8` non-empty lines, `<= 1024` bytes) non-zero outputs with no verdict or findings — ensuring valid reviews quoting `"429"` or `"RESOURCE_EXHAUSTED"` never rotate providers.
-- **Verdict-only persistence & distinct exit `3`**:
-  - Writes rounds into `principal_review.md` / `review_results.md` only on valid `PASS` or `CHANGES REQUIRED` verdicts (recording `- **CLI**:` and `- **Profile**:`), isolates failed attempt logs under `build/reviews/`, numbers delta rounds from `len(completed) + 1`, and exits `3` with a per-pair diagnostic ledger when all pairs are spent.
-- **Lifecycle runner & skill alignment (`lifecycle_runner.py`, `skills/*`)**:
-  - Both `step_principal_review()` and `step_cross_model_review()` check `run_external_review.py` exit codes before running `triage`, halting cleanly with `REVIEW_PROVIDERS_EXHAUSTED` (exit `3`) or `REVIEW_EXECUTION_FAILED` (exit `2`).
+- **Whole-crate Rust in-source unit-test check (`check_task_contract.py`, `dev-designer/references/*`, `#2249`)**:
+  - `check_rust_insource_unit_tests()` flags Rust tasks modifying existing `<crate>/src/*.rs` in crates containing `#[cfg(test)]` / `#[test]` when every non-RED verification row only targets `--test <integration_bin>`, guiding authors to run `cargo test -p <crate> --lib` in `REGRESSION`.
+- **Non-chdir `uv --project` vs chdir `uv --directory` (`_stack_lifecycle_registry.py`, `check_task_contract.py`, `#2330`)**:
+  - Excludes non-chdir `uv --project` / `--project=` from `_extract_monorepo_dir_wrapper()` and normalizes `..` segments via `posixpath.normpath` in `_resolve_target_with_wrapper_dir()`.
+- **Device/live `Downstream Callers` catch-22 & PTY `stdin` isolation (`check_task_contract.py`, `task_contract.py`, `agy_dispatch.py`, `dev_config.py`, `#2319`)**:
+  - Exempts `integration_test/` and HLD `live`/`needs:` paths from host `Downstream Callers` row requirements, allows `TIER-C`/`REGRESSION` rows with declared `Needs:` that record `BLOCKED ("unset: <VAR>")` on headless hosts to defer when host test rows pass, and sets `stdin=subprocess.DEVNULL` (with `start_new_session=True` on `zsh -ic` preflight/wave children) to prevent `SIGTTIN` stalls.
+
+---
+
+## 3. External Review Live-BDD Filter, Contract Sync Route Matcher & Worktree Title Hygiene (`#2318`, `#2317`, `#2320`)
+
+- **Rust `.rs` & Cargo `--test` exclusion on skipped live BDD suites (`run_external_review.py`, `#2318`)**:
+  - `collect_facts()` includes `.rs` test files and named Cargo `--test <stem>` / `--test=<stem>` targets when filtering BDD scenario IDs covered solely by skipped `Integration results (live, needs: ...)` commands.
+- **Same-file parameterized route matching & satellite `--domain` auto-detection (`sync_contracts.py`, `dev-brainstorming/SKILL.md`, `#2317`)**:
+  - `scan_target_codebase()` matches ordered route segments (`{param}`, `:param`, `$param`, `${...}`) and 2-tier HTTP verb compatibility within the same file instead of a global cross-file substring bag, and `resolve_default_domain()` auto-detects the satellite domain across `brief`, `check`, and `ack`.
+- **Secondary worktree tracked `.vscode/settings.json` guard (`resume_context.py`, `sync_contracts.py`, `verify_polyglot_registry.py`, `run_external_review.py`, `#2320`)**:
+  - `sync_window_title()` skips mutating git-tracked `.vscode/settings.json` inside secondary git worktrees (`.git` file), and clean-tree verifiers tolerate benign `window.title` / bar-color metadata diffs.
+
+---
+
+## 4. Quality Check Providers, Dev-Lifecycle Remediation & Quota/Tasks Hygiene (`#2328`, `#2293`, `#2310`, `0a8cfdb7`, `138a3dfc`)
+
+- **Monorepo `ui_review` short-circuit & Playwright worktree port probing (`audit_ui_state_and_styles.py`, `run_playwright_harness.py`, `#2328`)**:
+  - Short-circuits monorepo `ui_review` with `NOT_APPLICABLE` (`scope_unmodified`) when the repository diff against `--base-ref` touches zero UI files under `--project-root`, and adds `is_port_available()`, `resolve_worktree_port()`, and `--auto-worktree-port` to avoid host port collisions and detect early `webServer` exits.
+- **Disk headroom protection (`validate_rust_quality.py`, `validate_flutter_quality.py`, `#2293`, `#2310`)**:
+  - Prunes `target/debug/incremental` before `cargo llvm-cov` when free disk headroom drops below `10 GiB`, and reaps inactive `lsof`-verified `$TMPDIR/flutter_tools.*` (`flutter_test_*`) bundles before and after Flutter test runs.
+- **Dev-Lifecycle remediation & Quota/Tasks updates (`0a8cfdb7`, `138a3dfc`)**:
+  - Ships `d3nexus obs-search|obs-close|lifecycle-runner|check-spec-path`, `observation_log_tools.py check`, canonical `_state_envelope.py` multi-slot pool isolation, unified Stage 2/3 contract validators, bounded idle-stall watchdogs, real-time `dispatch --log` streaming, `--profile` review pinning, hypervisor/Docker process safety (`_process_safety.py`), Claude Keychain OAuth sync (`agy_quota.py`), and `check-tasks` Section II epic state hygiene.
 
 ---
 
 ## Verifications & Quality Gates Passed
 
-- `bash scripts/verify.sh`: **179 test suites PASS** (`PASS — safe to publish`), including Section 41 (`tests/test_rpe_pool_headroom_and_buckets.py`, `tests/test_rpe_review_exhaustion.py`, `tests/test_rpe_lifecycle_and_docs.py` — 54 hermetic tests).
+- `bash scripts/verify.sh --full`: **189 test suites PASS** (`PASS — safe to publish`), including Sections 42 and 43.
 - `@quality_check` (`--profile epic`): **GATE_VERDICT: PASS** (`architecture`, `format`, `lint`, `test`, `type_check` all `GATE_PASS`).
