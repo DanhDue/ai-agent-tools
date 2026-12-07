@@ -3510,6 +3510,17 @@ def _terminate_pid(pid: int) -> bool:
     """Terminate a local process by PID using SIGTERM with SIGKILL fallback."""
     if pid <= 0 or pid == os.getpid():
         return False
+    ps_file = Path(__file__).resolve().parents[4] / "scripts" / "_process_safety.py"
+    if ps_file.is_file():
+        with contextlib.suppress(Exception):
+            spec = importlib.util.spec_from_file_location("_process_safety", str(ps_file))
+            if spec and spec.loader:
+                ps_mod = sys.modules.get("_process_safety") or importlib.util.module_from_spec(spec)
+                if "_process_safety" not in sys.modules:
+                    sys.modules["_process_safety"] = ps_mod
+                    spec.loader.exec_module(ps_mod)
+                if ps_mod.is_protected_pid(pid):
+                    return False
     try:
         os.kill(pid, signal.SIGTERM)
     except OSError:

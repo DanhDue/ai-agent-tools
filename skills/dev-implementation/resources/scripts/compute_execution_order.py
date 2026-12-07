@@ -37,7 +37,9 @@ PRIORITY_RANK = {"high": 0, "medium": 1, "low": 2}
 # in the operating skill is the actual safety net for anything these markers miss.
 SOFT_NOTE_MARKERS = ("Recommended", "New dependency")
 FRONTMATTER_RE = re.compile(r"^---\n(.*?)\n---\n", re.DOTALL)
-SECTION_RE = re.compile(r"##\s*Dependencies\s*(?:&|and)\s*Blockers\s*\n(.*?)(\n##|\Z)", re.DOTALL)
+SECTION_RE = re.compile(
+    r"##\s*Dependencies(?:\s*(?:&|and)\s*Blockers)?\s*\n(.*?)(\n##|\Z)", re.DOTALL
+)
 FILES_SECTION_RE = re.compile(r"##\s*Files\s*\n(.*?)(\n##|\Z)", re.DOTALL)
 ALLOWED_BULLET_RE = re.compile(r"^\s*-\s*`([^`]+)`(?:\s*\(new\))?\s*$")
 LINK_RE = re.compile(r"\]\(([^)]+\.md)\)")
@@ -108,10 +110,18 @@ def scan_tasks(features_dir: Path, epic: str) -> tuple[dict[str, dict], list[Pat
     scanned: list[Path] = []
     skipped: list[Path] = []
     target_epic = sanitize_slug(epic)
-    candidate_paths = list(Path(features_dir).glob("task_*.md"))
+    candidate_paths = [
+        p
+        for p in Path(features_dir).glob("task_*.md")
+        if not p.name.lower().endswith(".vi.md")
+    ]
     done_dir = Path(features_dir) / "done"
     if done_dir.is_dir():
-        candidate_paths.extend(done_dir.glob("task_*.md"))
+        candidate_paths.extend(
+            p
+            for p in done_dir.glob("task_*.md")
+            if not p.name.lower().endswith(".vi.md")
+        )
     for path in sorted(candidate_paths):
         scanned.append(path)
         text = path.read_text()

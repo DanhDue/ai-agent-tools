@@ -59,6 +59,7 @@ from check_bdd_traceability import (
     ID_TOKEN,
     LEADING_TAG,
     SCENARIO_LINE,
+    extract_covers_ids,
 )
 
 _resume_context: Any
@@ -453,9 +454,23 @@ def _same_epic_slug(left: str | None, right: str | None) -> bool:
     return bool(norm_left and norm_left == norm_right)
 
 
-def _canonical_envelope_slug(epic_slug: str) -> str:
-    """Return canonical hyphenated epic slug used by heartbeat envelopes and Two-Tier memory."""
-    cleaned = (sanitize_slug(epic_slug) or epic_slug).strip().replace("_", "-")
+def _canonical_envelope_slug(
+    epic_slug: str,
+    start_path: Path | None = None,
+    extra_devtool_dirs: Sequence[Path] | None = None,
+) -> str:
+    """Resolve canonical epic slug via `_state_envelope` without forcibly rewriting underscores."""
+    cleaned = (sanitize_slug(epic_slug) or epic_slug).strip()
+    if _state_envelope is not None and hasattr(
+        _state_envelope, "resolve_epic_envelope_slug"
+    ):
+        return str(
+            _state_envelope.resolve_epic_envelope_slug(
+                start_path,
+                cleaned or epic_slug,
+                extra_devtool_dirs=extra_devtool_dirs,
+            )
+        )
     return cleaned or epic_slug.strip()
 
 
@@ -556,10 +571,7 @@ def _sync_runtime_envelope_and_memory(
     if not active_roots or not epic_slug or _state_envelope is None:
         return
     anchor = active_roots[0]
-    envelope_slug = _canonical_envelope_slug(epic_slug)
-    safe_slug = _state_envelope._sanitize_epic_slug(envelope_slug)
     raw_safe = _state_envelope._sanitize_epic_slug(epic_slug)
-    hb_filename = f"{safe_slug}.heartbeat.json"
 
     target_devtool_dirs: list[Path] = []
     seen_dt: set[Path] = set()
@@ -576,13 +588,9 @@ def _sync_runtime_envelope_and_memory(
             _add_dt(shared_dt)
         if target_devtool_dirs:
             primary_root = target_devtool_dirs[0].parent
-            for fname in (
-                (hb_filename, f"{raw_safe}.heartbeat.json")
-                if raw_safe != safe_slug
-                else (hb_filename,)
-            ):
+            for variant in _state_envelope.epic_slug_variants(epic_slug):
                 for mirror_dt in _state_envelope._discover_active_mirror_dirs(
-                    primary_root, fname
+                    primary_root, f"{variant}.heartbeat.json"
                 ):
                     _add_dt(mirror_dt)
     for root in active_roots:
@@ -591,12 +599,34 @@ def _sync_runtime_envelope_and_memory(
     if not target_devtool_dirs:
         _add_dt(anchor / ".devtool")
 
+    envelope_slug = _canonical_envelope_slug(
+        epic_slug, anchor, extra_devtool_dirs=target_devtool_dirs
+    )
+    safe_slug = _state_envelope._sanitize_epic_slug(envelope_slug)
+
     summary_roots = _order_summary_roots(
         active_roots, target_devtool_dirs, primary_root
     )
     tally, active_tasks, next_todo = _collect_epic_task_summary(
         summary_roots, epic_slug
     )
+
+    existing_hb = _state_envelope.read_epic_heartbeat(anchor, envelope_slug)
+    existing_slots = existing_hb.get("slots") if isinstance(existing_hb, dict) else None
+    if isinstance(existing_slots, dict):
+        for s_info in existing_slots.values():
+            if not isinstance(s_info, dict):
+                continue
+            s_status = str(s_info.get("status") or "").strip().lower()
+            s_task = str(s_info.get("task_id") or "").strip()
+            s_path = s_info.get("path")
+            if (
+                s_status in ("working", "review")
+                and s_task
+                and s_task not in active_tasks
+                and (not s_path or Path(str(s_path)).is_dir())
+            ):
+                active_tasks.append(s_task)
 
     _state_envelope.update_epic_heartbeat(
         anchor,
@@ -613,12 +643,6 @@ def _sync_runtime_envelope_and_memory(
             envelope_slug,
             extra_devtool_dirs=target_devtool_dirs,
         )
-        if epic_slug != envelope_slug:
-            _state_envelope.clear_pending_decision(
-                anchor,
-                epic_slug,
-                extra_devtool_dirs=target_devtool_dirs,
-            )
 
     tally_str = ", ".join(f"{k}: {v}" for k, v in tally.items() if v > 0) or "empty"
     status_line = f"{stage} [{tally_str}]"
@@ -630,10 +654,16 @@ def _sync_runtime_envelope_and_memory(
         next_step = "Verify epic completion"
 
     decisions_text = ""
-    md_candidates = (
-        [f"{envelope_slug}.md", f"{epic_slug}.md"]
-        if epic_slug != envelope_slug
-        else [f"{envelope_slug}.md"]
+    md_candidates = list(
+        dict.fromkeys(
+            [
+                f"{envelope_slug}.md",
+                f"{safe_slug}.md",
+                f"{epic_slug}.md",
+                f"{raw_safe}.md",
+                *(f"{v}.md" for v in _state_envelope.epic_slug_variants(epic_slug)),
+            ]
+        )
     )
     for md_name in md_candidates:
         for dt_dir in target_devtool_dirs:
@@ -644,24 +674,6 @@ def _sync_runtime_envelope_and_memory(
             break
     if not decisions_text:
         decisions_text = f"- {last_event}"
-
-    if epic_slug != envelope_slug:
-        lock_dt = (
-            (primary_root / ".devtool").resolve()
-            if primary_root is not None
-            else target_devtool_dirs[0]
-        )
-        with _state_envelope._state_lock(lock_dt):
-            for dt_dir in target_devtool_dirs:
-                for stale_name in {
-                    f"{raw_safe}.heartbeat.json",
-                    f"{epic_slug}.md",
-                    f"{raw_safe}.md",
-                }:
-                    if stale_name not in (hb_filename, f"{envelope_slug}.md"):
-                        stale_path = dt_dir / "state" / stale_name
-                        if stale_path.is_file():
-                            stale_path.unlink()
 
     if _resume_context is not None:
         _resume_context.write_epic_state(
@@ -1123,9 +1135,7 @@ def _discover_done_epics(root: Path) -> set[str]:
 def _filter_roots_for_epic(roots: Sequence[Path], epic_dir: str) -> list[Path]:
     """Filter candidate roots for epic_dir, skipping slots and unrelated refs/heads/epic/* checkouts."""
     root_branches = [
-        (root, _checkout_branch(root))
-        for root in roots
-        if not _is_slot_worktree(root)
+        (root, _checkout_branch(root)) for root in roots if not _is_slot_worktree(root)
     ]
     slug = _resolve_slug_for_candidates(root_branches, epic_dir)
     target_branches = _epic_branch_refs(epic_dir) | _epic_branch_refs(slug)
@@ -1170,7 +1180,9 @@ def code_epic_dir(root: Path, task_id: str) -> str | None:
             slug = epic_of(features / f"{task_id}.md")
             epic_dir = find_epic_dir_for_slug(root, slug) if slug else None
             if epic_dir:
-                hld_doc = resolve_epic_doc(root / ".devtool" / "epic" / epic_dir, epic_dir)
+                hld_doc = resolve_epic_doc(
+                    root / ".devtool" / "epic" / epic_dir, epic_dir
+                )
                 if hld_doc is not None and is_code_epic(hld_doc):
                     return epic_dir
             return None
@@ -1179,7 +1191,12 @@ def code_epic_dir(root: Path, task_id: str) -> str | None:
 
 def done_gate_failures(task_id: str) -> list[str]:
     """Messages refusing `task <id> done` for a code epic's task; empty when the gate does not apply or passes."""
-    from task_contract import ContractError, evaluate_done_gate, section, unchecked_dod_bullets
+    from task_contract import (
+        ContractError,
+        evaluate_done_gate,
+        section,
+        unchecked_dod_bullets,
+    )
 
     top = subprocess.run(
         ["git", "rev-parse", "--show-toplevel"],
@@ -1231,11 +1248,14 @@ def done_gate_failures(task_id: str) -> list[str]:
             ]
     epic_dir = code_epic_dir(root, task_id)
     if epic_dir is None:
-        if any(
-            code_epic_dir(other, task_id)
-            for other in checkout_roots()
-            if other.resolve() != root.resolve()
-        ) and not local_targets:
+        if (
+            any(
+                code_epic_dir(other, task_id)
+                for other in checkout_roots()
+                if other.resolve() != root.resolve()
+            )
+            and not local_targets
+        ):
             return [
                 "run the done gate in the checkout that holds the task and its evidence (the epic worktree)"
             ]
@@ -1346,12 +1366,8 @@ def inject_bdd_scenarios(
     canonical_blocks: dict[str, list[str]],
     scenarios_file: str | Path = "bdd_scenarios.md",
 ) -> str:
-    """Inject verbatim Gherkin scenario blocks matching Covers: into ### BDD SCENARIOS."""
-    covers: list[str] = []
-    for line in task_text.splitlines():
-        m = COVERS_LINE.match(line)
-        if m:
-            covers.extend(ID_TOKEN.findall(m.group(1)))
+    """Inject verbatim Gherkin scenario blocks matching unfenced Covers: into ### BDD SCENARIOS."""
+    covers = extract_covers_ids(task_text)
     if not covers:
         return task_text
 
@@ -1376,19 +1392,52 @@ def inject_bdd_scenarios(
         start, end = m_block.span(2)
         return task_text[:start] + gherkin_block + task_text[end:]
 
-    m_block2 = re.search(
-        r"(^Covers:[^\n]*\n+)(```[a-zA-Z0-9_-]*\n[\s\S]*?\n```)",
-        task_text,
-        flags=re.MULTILINE,
-    )
-    if m_block2:
-        start, end = m_block2.span(2)
-        return task_text[:start] + gherkin_block + task_text[end:]
+    # Match standalone `^Covers:` only outside non-gherkin code fences.
+    lines = task_text.splitlines(keepends=True)
+    offsets: list[int] = []
+    pos = 0
+    for ln in lines:
+        offsets.append(pos)
+        pos += len(ln)
 
-    m_covers = re.search(r"(^Covers:[^\n]*)(\n|$)", task_text, flags=re.MULTILINE)
-    if m_covers:
-        end = m_covers.end()
-        return task_text[:end] + "\n\n" + gherkin_block + "\n" + task_text[end:]
+    fence_char = ""
+    fence_len = 0
+    for idx, ln in enumerate(lines):
+        m_fence = FENCE.match(ln)
+        if m_fence:
+            ticks, info = m_fence.group(1), m_fence.group(2).strip()
+            if not fence_char:
+                fence_char = ticks[0]
+                fence_len = len(ticks)
+                continue
+            if ticks[0] == fence_char and len(ticks) >= fence_len and not info:
+                fence_char = ""
+                fence_len = 0
+                continue
+        if fence_char:
+            continue
+        if re.match(r"^Covers:[^\n]*", ln):
+            line_start = offsets[idx]
+            tail_text = task_text[line_start:]
+            m_block2 = re.match(
+                r"(Covers:[^\n]*\n+)(```[a-zA-Z0-9_-]*\n[\s\S]*?\n```)",
+                tail_text,
+            )
+            if m_block2:
+                b_start = line_start + m_block2.start(2)
+                b_end = line_start + m_block2.end(2)
+                return task_text[:b_start] + gherkin_block + task_text[b_end:]
+            m_covers = re.match(r"(Covers:[^\n]*)(\n|$)", tail_text)
+            if m_covers:
+                c_end = line_start + m_covers.end()
+                return (
+                    task_text[:c_end]
+                    + "\n\n"
+                    + gherkin_block
+                    + "\n"
+                    + task_text[c_end:]
+                )
+            break
 
     return task_text
 
@@ -1522,13 +1571,43 @@ def check_epic_file_conflicts(root: Path, epic_dir: str) -> dict[str, list[str]]
     target_slug = find_epic_slug(root, epic_dir)
     features_dir = root / ".devtool" / "features"
     conflicts: dict[str, set[str]] = {}
+    wt_root_dir = root / ".worktrees"
+
+    def _effective_status_in_executing_worktree(
+        other_epic_slug: str | None, task_filename: str, fallback_status: str
+    ) -> str:
+        if not other_epic_slug or not wt_root_dir.is_dir():
+            return fallback_status
+        norm_other = other_epic_slug.strip().lower().replace("_", "-")
+        for wt_cand in sorted(wt_root_dir.iterdir()):
+            if (
+                wt_cand.is_symlink()
+                or not wt_cand.is_dir()
+                or wt_cand.name.startswith(".")
+                or _is_slot_worktree(wt_cand)
+            ):
+                continue
+            if wt_cand.name.strip().lower().replace("_", "-") != norm_other:
+                continue
+            done_copy = wt_cand / ".devtool" / "features" / "done" / task_filename
+            if done_copy.is_file():
+                return "done"
+            active_copy = wt_cand / ".devtool" / "features" / task_filename
+            if active_copy.is_file():
+                wt_fm = parse_frontmatter(active_copy.read_text(encoding="utf-8"))
+                wt_st = str(wt_fm.get("status") or "").strip().lower()
+                if wt_st:
+                    return wt_st
+        return fallback_status
 
     if features_dir.is_dir():
         for other_task in task_files_in(features_dir):
             other_text = other_task.read_text(encoding="utf-8")
             fm = parse_frontmatter(other_text)
-            status = fm.get("status", "").lower()
             other_epic = fm.get("epic")
+            status = _effective_status_in_executing_worktree(
+                other_epic, other_task.name, fm.get("status", "").lower()
+            )
             if (
                 status in ("todo", "in-progress", "in_progress", "review")
                 and other_epic != target_slug
@@ -1602,7 +1681,9 @@ def render_epic_tasks(
     source_root = source_root or root
     bdd_file = resolve_epic_doc(epic_path, "bdd_scenarios")
     scenarios_label = (
-        bdd_file.name if bdd_file is not None else "bdd_scenarios.md (or legacy bdd_scenarios.en.md)"
+        bdd_file.name
+        if bdd_file is not None
+        else "bdd_scenarios.md (or legacy bdd_scenarios.en.md)"
     )
     canonical_blocks: dict[str, list[str]] = {}
     if bdd_file is not None and bdd_file.is_file():
@@ -1760,7 +1841,9 @@ def main() -> None:
         try:
             written, notes = sync_task(roots, args.task_id, args.status)
         except ValueError as err:
-            sys.stderr.write(f"refused: {args.task_id} cannot be marked done\n  {err}\n")
+            sys.stderr.write(
+                f"refused: {args.task_id} cannot be marked done\n  {err}\n"
+            )
             sys.exit(1)
         for note in notes:
             sys.stderr.write(f"Note: {note}\n")

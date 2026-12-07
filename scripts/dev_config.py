@@ -8,7 +8,9 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 import contextlib
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta, timezone
+import functools
 import importlib.util
+import inspect
 import json
 import os
 from pathlib import Path
@@ -195,6 +197,8 @@ def _serialize_review_config(
         }
         if binding.host is not None:
             entry["host"] = binding.host
+        if getattr(binding, "profile", None) is not None:
+            entry["profile"] = binding.profile
         providers_payload[cli] = entry
     return {
         "provider_priority": list(review_cfg.provider_priority),
@@ -337,25 +341,47 @@ def _evaluate_binding_quota(
     if binding.cli in ("claude", "codex"):
         g5h = payload.get("gemini5h")
         g7d = payload.get("geminiWeekly")
-        frac_5h = float(g5h.get("fraction", 0.0)) if isinstance(g5h, Mapping) else 0.0
-        frac_7d = float(g7d.get("fraction", 0.0)) if isinstance(g7d, Mapping) else 0.0
-        ok = (
-            status == "ACTIVE"
-            and frac_5h >= thresholds["5h_min_fraction"]
-            and frac_7d > thresholds["7d_min_fraction"]
+        raw_5h = g5h.get("fraction") if isinstance(g5h, Mapping) else None
+        frac_5h = (
+            float(raw_5h)
+            if raw_5h is not None
+            else (1.0 if status == "IDLE" else 0.0)
         )
+        unavail_5h = bool(isinstance(g5h, Mapping) and g5h.get("unavailable"))
+        ok_5h = (not unavail_5h) and frac_5h >= thresholds["5h_min_fraction"]
+
+        raw_7d = g7d.get("fraction") if isinstance(g7d, Mapping) else None
+        unavail_7d = bool(isinstance(g7d, Mapping) and g7d.get("unavailable"))
+        if unavail_7d:
+            ok_7d = False
+            seven_d_str = "unavailable"
+        elif raw_7d is not None:
+            frac_7d = float(raw_7d)
+            ok_7d = frac_7d > thresholds["7d_min_fraction"]
+            seven_d_str = f"{frac_7d * 100:.1f}%"
+        else:
+            ok_7d = True
+            seven_d_str = "n/a"
+
+        status_ok = status in ("ACTIVE", "IDLE") or (
+            not status and bool(payload.get("success"))
+        )
+        ok = status_ok and ok_5h and ok_7d
         return (
             ok,
-            f"5H={frac_5h * 100:.1f}%, 7D={frac_7d * 100:.1f}%, status={status}",
+            f"5H={frac_5h * 100:.1f}%, 7D={seven_d_str}, status={status or 'ACTIVE'}",
             None,
         )
 
     if binding.cli == "kiro":
         cp_raw = payload.get("creditsPool") or payload.get("gemini5h")
         cp = cp_raw if isinstance(cp_raw, Mapping) else {}
-        frac = float(cp.get("fraction", 0.0))
-        limit = float(cp.get("limit", 1000.0))
-        remaining = float(cp.get("remaining", frac * limit))
+        raw_frac = cp.get("fraction")
+        raw_limit = cp.get("limit")
+        raw_rem = cp.get("remaining")
+        frac = float(raw_frac) if raw_frac is not None else 0.0
+        limit = float(raw_limit) if raw_limit is not None else 1000.0
+        remaining = float(raw_rem) if raw_rem is not None else frac * limit
         ok = (
             status.startswith("ACTIVE")
             and frac >= thresholds["kiro_min_fraction"]
@@ -1259,25 +1285,46 @@ def cmd_review_set(
     project_root: Path,
     *,
     provider: str,
-    model: str,
+    model: str | None = None,
     effort: str | None = None,
     host: str | None = None,
+    profile: str | None = None,
     scope: str = "global",
     real_home: Path | None = None,
 ) -> int:
-    """Set model, effort, and optional Ollama host for an external review provider."""
+    """Set model, effort, optional Ollama host, or optional agy profile for an external review provider."""
     _validate_scope(scope)
     if provider not in _pc.REVIEW_PROVIDERS:
         raise PersonaConfigError(
             f"Unknown review provider '{provider}'; "
             f"allowed: {', '.join(_pc.REVIEW_PROVIDERS)}"
         )
-    trimmed_model = model.strip()
-    if not trimmed_model:
-        raise PersonaConfigError(
-            f"Invalid model '{model}' for review provider '{provider}'; "
-            "must be a non-empty string"
-        )
+    if profile is not None:
+        if provider != "agy":
+            raise PersonaConfigError(
+                f"--profile is only allowed for review provider 'agy', not '{provider}'"
+            )
+        _pc._validate_profile_name(profile.strip(), "review.providers.agy.profile")
+
+    if model is None:
+        if provider == "agy" and profile is not None:
+            curr_agy = _pc.resolve_review_config(
+                project_root, real_home=real_home
+            ).providers["agy"]
+            trimmed_model = curr_agy.model
+            if effort is None:
+                effort = curr_agy.effort
+        else:
+            raise PersonaConfigError(
+                f"--model is required for review provider '{provider}'"
+            )
+    else:
+        trimmed_model = model.strip()
+        if not trimmed_model:
+            raise PersonaConfigError(
+                f"Invalid model '{model}' for review provider '{provider}'; "
+                "must be a non-empty string"
+            )
     if host is not None:
         if provider != "ollama":
             raise PersonaConfigError(
@@ -1315,15 +1362,21 @@ def cmd_review_set(
                 entry["host"] = host.strip()
             elif isinstance(existing, Mapping) and "host" in existing:
                 entry["host"] = existing["host"]
+        if provider == "agy":
+            if profile is not None:
+                entry["profile"] = profile.strip()
+            elif isinstance(existing, Mapping) and "profile" in existing:
+                entry["profile"] = existing["profile"]
         providers[provider] = entry
 
     _pc.locked_update_layer(project_root, scope, _mutate, real_home=real_home)
     if scope == "global":
         _warn_project_masks_global_review(project_root, provider=provider)
     host_suffix = f" host={host.strip()}" if host is not None else ""
+    prof_suffix = f" profile={profile.strip()}" if profile is not None else ""
     print(
         f"Set review.providers.{provider} -> {trimmed_model} "
-        f"(effort={resolved_effort}{host_suffix}) in {scope} scope."
+        f"(effort={resolved_effort}{host_suffix}{prof_suffix}) in {scope} scope."
     )
     return 0
 
@@ -1505,9 +1558,20 @@ def cmd_quota_check(
 
     review_mod = _load_external_review_module()
     thresholds = _load_quota_thresholds(project_root, review_mod, real_home=real_home)
-    active_fetcher = (
-        fetcher if fetcher is not None else review_mod._default_quota_fetcher
-    )
+    if fetcher is not None:
+        active_fetcher: Callable[[str], Mapping[str, Any]] = fetcher
+    else:
+        default_fn = review_mod._default_quota_fetcher
+        try:
+            sig = inspect.signature(default_fn)
+            has_real_home = "real_home" in sig.parameters
+        except (TypeError, ValueError):
+            has_real_home = False
+        active_fetcher = (
+            functools.partial(default_fn, real_home=real_home)
+            if has_real_home and real_home is not None
+            else default_fn
+        )
     pool_cfg = _pool.load_pool_config(real_home=real_home)
     has_pool = bool(pool_cfg["pool"])
 
@@ -1515,6 +1579,7 @@ def cmd_quota_check(
     results: list[dict[str, Any]] = []
     for persona in target_personas:
         binding = _pc.resolve_persona(persona, project_root, real_home=real_home)
+        account: str | None = None
         if binding.cli == "agy" and has_pool:
             ok, quota_line, warning = _check_agy_pool_quota(
                 project_root,
@@ -1530,27 +1595,42 @@ def cmd_quota_check(
                     quota_cache[binding.cli] = dict(active_fetcher(binding.cli) or {})
                 except Exception:
                     quota_cache[binding.cli] = {}
+            cached = quota_cache[binding.cli]
+            raw_acct = cached.get("email") or cached.get("account")
+            if isinstance(raw_acct, str) and raw_acct.strip():
+                account = raw_acct.strip()
             ok, quota_line, warning = _evaluate_binding_quota(
                 binding,
-                quota_cache[binding.cli],
+                cached,
                 thresholds,
             )
-        results.append(
-            {
-                "persona": persona,
-                "cli": binding.cli,
-                "alias": binding.alias,
-                "sufficient": ok,
-                "quota_line": quota_line,
-                "warning": warning,
-            }
-        )
+        entry: dict[str, Any] = {
+            "persona": persona,
+            "cli": binding.cli,
+            "alias": binding.alias,
+            "sufficient": ok,
+            "quota_line": quota_line,
+            "warning": warning,
+        }
+        if account is not None:
+            entry["account"] = account
+        results.append(entry)
 
     overall_sufficient = all(item["sufficient"] for item in results)
+    examined_providers = sorted(
+        {str(item["cli"]) for item in results if item.get("warning") != "quota_unknown"}
+    )
+    unexamined_providers = sorted(set(_pc.ALLOWED_CLIS) - set(examined_providers))
     if json_output:
         print(
             json.dumps(
-                {"sufficient": overall_sufficient, "personas": results}, indent=2
+                {
+                    "sufficient": overall_sufficient,
+                    "personas": results,
+                    "examined_providers": examined_providers,
+                    "unexamined_providers": unexamined_providers,
+                },
+                indent=2,
             )
         )
     else:
@@ -1696,9 +1776,7 @@ def cmd_profiles_set(
     if max_concurrent is not None:
         parts.append(f"max_concurrent={max_concurrent}")
     if allow_concurrent_ag_run is not None:
-        parts.append(
-            f"allow_concurrent_ag_run={str(allow_concurrent_ag_run).lower()}"
-        )
+        parts.append(f"allow_concurrent_ag_run={str(allow_concurrent_ag_run).lower()}")
     detail = f" ({', '.join(parts)})" if parts else ""
     print(f"Updated {target}{detail}.")
     return 0
@@ -1912,6 +1990,8 @@ def cmd_dispatch(
     slot: int | None = None,
     role: str = "orchestrator",
     wait: float = 0.0,
+    timeout_seconds: float | None = None,
+    idle_timeout_seconds: float | None = None,
     real_home: Path | None = None,
     fetcher: Callable[[str], Mapping[str, Any]] | None = None,
     resident_probe: Callable[[str], bool] | None = None,
@@ -1943,6 +2023,7 @@ def cmd_dispatch(
             )
             return 1
     try:
+        log.parent.mkdir(parents=True, exist_ok=True)
         return _run_dispatch(
             binding,
             mode,
@@ -1954,6 +2035,8 @@ def cmd_dispatch(
             slot=slot,
             role=role,
             wait=wait,
+            timeout_seconds=timeout_seconds,
+            idle_timeout_seconds=idle_timeout_seconds,
             real_home=real_home,
             fetcher=fetcher,
             resident_probe=resident_probe,
@@ -1976,8 +2059,7 @@ def _acquire_cwd_write_lock(cwd: Path, real_home: Path | None) -> Any | None:
     import hashlib
 
     key = hashlib.sha256(os.path.realpath(cwd).encode("utf-8")).hexdigest()[:16]
-    lock_dir = _pc.get_real_home(real_home) / ".d3nexus" / "locks"
-    lock_dir.mkdir(parents=True, exist_ok=True)
+    lock_dir = _pc.resolve_persona_lock_dir(real_home)
     # Kept open past return: closing the handle is what releases the lock.
     fh = open(lock_dir / f"dispatch-write-{key}.lock", "a+", encoding="utf-8")  # noqa: SIM115
     try:
@@ -2000,7 +2082,9 @@ def _run_dispatch(
     slot: int | None,
     role: str,
     wait: float,
-    real_home: Path | None,
+    timeout_seconds: float | None = None,
+    idle_timeout_seconds: float | None = None,
+    real_home: Path | None = None,
     fetcher: Callable[[str], Mapping[str, Any]] | None,
     resident_probe: Callable[[str], bool] | None,
     launcher: Callable[..., Any] | None,
@@ -2026,6 +2110,8 @@ def _run_dispatch(
         real_home=real_home,
         extra_env=extra_env,
         wait_seconds=wait,
+        timeout_seconds=timeout_seconds,
+        idle_timeout_seconds=idle_timeout_seconds,
         launcher=launcher,
         fetcher=fetcher,
         resident_probe=resident_probe,
@@ -2131,6 +2217,8 @@ def _wave_child_argv(
     epic: str | None,
     role: str,
     wait: float,
+    timeout_seconds: float | None = None,
+    idle_timeout_seconds: float | None = None,
 ) -> list[str]:
     """Build the argv of the existing `dispatch` subcommand for one job.
 
@@ -2165,6 +2253,10 @@ def _wave_child_argv(
         "--wait",
         str(wait),
     ]
+    if timeout_seconds is not None:
+        argv += ["--timeout", str(timeout_seconds)]
+    if idle_timeout_seconds is not None:
+        argv += ["--idle-timeout", str(idle_timeout_seconds)]
     return argv
 
 
@@ -2326,6 +2418,8 @@ def cmd_dispatch_wave(
     wave: int | None = None,
     role: str = "orchestrator",
     wait: float = 0.0,
+    timeout_seconds: float | None = None,
+    idle_timeout_seconds: float | None = None,
     real_home: Path | None = None,
     spawn: Callable[[Sequence[str]], Any] | None = None,
 ) -> int:
@@ -2351,6 +2445,8 @@ def cmd_dispatch_wave(
             epic=epic,
             role=role,
             wait=wait,
+            timeout_seconds=timeout_seconds,
+            idle_timeout_seconds=idle_timeout_seconds,
         ),
         parallel=concurrency == "parallel",
         spawn=spawn or _spawn_wave_child,
@@ -2512,12 +2608,14 @@ def _build_parser() -> _DevConfigParser:
     p_rprio.add_argument("--scope", default=argparse.SUPPRESS)
 
     p_rset = review_sub.add_parser(
-        "set", help="Set model, effort, or Ollama host for a review provider."
+        "set",
+        help="Set model, effort, Ollama host, or agy profile for a review provider.",
     )
     p_rset.add_argument("review_provider")
-    p_rset.add_argument("--model", dest="review_model", required=True)
+    p_rset.add_argument("--model", dest="review_model", default=None)
     p_rset.add_argument("--effort", dest="review_effort", default=None)
     p_rset.add_argument("--host", dest="review_host", default=None)
+    p_rset.add_argument("--profile", dest="review_profile", default=None)
     p_rset.add_argument("--scope", default=argparse.SUPPRESS)
 
     p_rth = review_sub.add_parser(
@@ -2641,6 +2739,20 @@ def _build_parser() -> _DevConfigParser:
     p_disp.add_argument("--slot", type=int, default=None)
     p_disp.add_argument("--role", default="orchestrator")
     p_disp.add_argument("--wait", type=float, default=0.0)
+    p_disp.add_argument(
+        "--timeout",
+        dest="timeout_seconds",
+        type=float,
+        default=None,
+        help="Optional wall-clock timeout in seconds for the dispatched child.",
+    )
+    p_disp.add_argument(
+        "--idle-timeout",
+        dest="idle_timeout_seconds",
+        type=float,
+        default=None,
+        help="Optional idle-stall timeout in seconds (0 disables; defaults to D3NEXUS_IDLE_TIMEOUT_SECONDS).",
+    )
 
     p_wave = sub.add_parser(
         "dispatch-wave",
@@ -2653,6 +2765,20 @@ def _build_parser() -> _DevConfigParser:
     p_wave.add_argument("--wave", type=int, default=None)
     p_wave.add_argument("--role", default="orchestrator")
     p_wave.add_argument("--wait", type=float, default=0.0)
+    p_wave.add_argument(
+        "--timeout",
+        dest="timeout_seconds",
+        type=float,
+        default=None,
+        help="Optional wall-clock timeout in seconds forwarded to each child dispatch.",
+    )
+    p_wave.add_argument(
+        "--idle-timeout",
+        dest="idle_timeout_seconds",
+        type=float,
+        default=None,
+        help="Optional idle-stall timeout in seconds forwarded to each child dispatch.",
+    )
 
     return parser
 
@@ -2776,6 +2902,7 @@ def _dispatch_args(args: argparse.Namespace, project_root: Path) -> int:
                 model=args.review_model,
                 effort=args.review_effort,
                 host=args.review_host,
+                profile=args.review_profile,
                 scope=scope,
             )
         if action == "thresholds":
@@ -2828,7 +2955,9 @@ def _dispatch_args(args: argparse.Namespace, project_root: Path) -> int:
             )
         if action == "set":
             if bool(getattr(args, "update_all", False)) and args.name is not None:
-                raise AgyPoolError("Cannot pass both a profile name and --all to 'profiles set'")
+                raise AgyPoolError(
+                    "Cannot pass both a profile name and --all to 'profiles set'"
+                )
             if not bool(getattr(args, "update_all", False)) and args.name is None:
                 raise AgyPoolError("Specify a profile name or --all for 'profiles set'")
             return cmd_profiles_set(
@@ -2864,6 +2993,8 @@ def _dispatch_args(args: argparse.Namespace, project_root: Path) -> int:
             slot=args.slot,
             role=args.role,
             wait=args.wait,
+            timeout_seconds=args.timeout_seconds,
+            idle_timeout_seconds=args.idle_timeout_seconds,
         )
     if cmd == "dispatch-wave":
         return cmd_dispatch_wave(
@@ -2875,6 +3006,8 @@ def _dispatch_args(args: argparse.Namespace, project_root: Path) -> int:
             wave=args.wave,
             role=args.role,
             wait=args.wait,
+            timeout_seconds=args.timeout_seconds,
+            idle_timeout_seconds=args.idle_timeout_seconds,
         )
     raise PersonaConfigError(f"Unknown command '{cmd}'")
 

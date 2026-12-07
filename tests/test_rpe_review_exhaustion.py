@@ -221,8 +221,8 @@ def test_nested_provider_and_profile_exhaustion_reaches_leased_agy_pass(
         fake_home,
         [
             ("prof_unentitled", 1),
-            ("prof_low_headroom", 2),
-            ("prof_high_headroom", 3),
+            ("prof_low_headroom", 1),
+            ("prof_high_headroom", 1),
         ],
     )
 

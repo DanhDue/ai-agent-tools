@@ -379,20 +379,26 @@ def parse_gaps_and_rfcs(content: str) -> dict[str, Any]:
     rfcs: dict[str, dict[str, str]] = {}
 
     in_table = False
+    status_idx = 3
     for line in content.splitlines():
         line_s = line.strip()
-        if re.search(r"^\|\s*RFC\s+ID\s*\|\s*Title\s*\|", line_s, re.IGNORECASE):
+        if re.search(r"^\|\s*(?:(?:RFC|Gap)\s+)?ID\s*\|\s*Title\s*\|", line_s, re.IGNORECASE):
             in_table = True
+            hdr_cols = [p.strip().strip("`").lower() for p in line_s.split("|")[1:-1]]
+            status_idx = next(
+                (idx for idx, col in enumerate(hdr_cols) if "status" in col),
+                3,
+            )
             continue
         if in_table:
             if line_s.startswith(("|---", "|:--")):
                 continue
             if line_s.startswith("|"):
                 parts = [p.strip().strip("`") for p in line_s.split("|")[1:-1]]
-                if len(parts) >= 4 and parts[0] and parts[1]:
+                if len(parts) > status_idx and parts[0] and parts[1]:
                     rfc_id = parts[0]
                     title = parts[1]
-                    raw_status = parts[3]
+                    raw_status = parts[status_idx]
                     norm_status, raw_norm = normalize_rfc_status(raw_status)
                     rfcs[rfc_id] = {
                         "status": norm_status,
@@ -950,9 +956,36 @@ def cmd_check(args: argparse.Namespace) -> int:
 
     # Scoped RFC check
     if target_rfcs:
+        ignore_out_of_scope = bool(getattr(args, "ignore_unacked_out_of_scope", False))
         snapshot_matches = (snapshot_id == dom_data.get("snapshot_id"))
-        rfcs_in_scope_valid = all((rfc in acknowledged_rfcs and rfc not in pending_rfcs) for rfc in target_rfcs)
-        scoped_in_sync = snapshot_matches and rfcs_in_scope_valid and not files_changed
+        modified_rfc_ids = {
+            entry.split(":", 1)[0].strip() for entry in semantic_deltas["modified_rfcs"]
+        }
+        base_rfcs = dom_data.get("baseline_snapshot", {}).get("rfcs", {})
+        curr_rfcs = gaps_data.get("rfcs", {})
+        rfcs_in_scope_valid = all(
+            (
+                rfc in acknowledged_rfcs
+                and rfc not in pending_rfcs
+                and rfc not in semantic_deltas["removed_rfcs"]
+                and rfc not in modified_rfc_ids
+                and (
+                    rfc not in base_rfcs
+                    or curr_rfcs.get(rfc, {}).get("title")
+                    == base_rfcs.get(rfc, {}).get("title")
+                )
+            )
+            for rfc in target_rfcs
+        )
+        if ignore_out_of_scope:
+            no_breaking_baseline_drift = (
+                not semantic_deltas["removed_endpoints"]
+                and not semantic_deltas["removed_keys"]
+                and not semantic_deltas["modified_field_types"]
+            )
+            scoped_in_sync = rfcs_in_scope_valid and no_breaking_baseline_drift
+        else:
+            scoped_in_sync = snapshot_matches and rfcs_in_scope_valid and not files_changed
 
         if as_json:
             out_scoped = {
@@ -1787,6 +1820,11 @@ def main(argv: list[str] | None = None) -> int:
     p_check.add_argument("--json", action="store_true", help="Emit JSON output")
     p_check.add_argument("--strict", action="store_true", help="Exit 1 if drift detected")
     p_check.add_argument("--rfc", action="append", help="Target RFC ID for scoped check")
+    p_check.add_argument(
+        "--ignore-unacked-out-of-scope",
+        action="store_true",
+        help="Ignore unacknowledged out-of-scope Wave 0 additions during intermediate-wave scoped --rfc checks",
+    )
 
     p_brief = subparsers.add_parser("brief", help="Generate Contract Requirements Brief")
     p_brief.add_argument("--repo-root", type=str, help="Repository root path")

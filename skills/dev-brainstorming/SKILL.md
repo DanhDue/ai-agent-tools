@@ -133,6 +133,11 @@ To ensure this is a true creative collaboration and not just a rigid interrogati
 **Understanding the idea:**
 
 - Check out the current project state first (files, docs, recent commits)
+- **Empirical & Platform Grounding Probes:**
+  - Before proposing numeric thresholds, weights, or signal cutoffs, run a read-only probe over real curves/artifacts in the repo to verify the premise is non-degenerate and falsifiable.
+  - Verify upgrade/dependency premises on the target runtime/OS, confirm live mounted routes/consumers (not dead modules), and inspect any named external reference source directly before adopting its contract.
+  - When Hub/Satellite repos or a shared database exist, inspect live Hub handler code and existing DB migrations/constraints (`UNIQUE`, check constraints, enums) alongside `shared-contracts/` so spec assumptions match physical schema reality.
+  - **Supplied-brief fast path:** When the user pastes a comprehensive architectural brief upfront, verify its claims against the codebase, ask only unresolved blocking deltas (instead of re-asking settled 5W1H items), and draft the spec for Gate 1 review.
 - **Contract check and warn only protocol:** If `shared-contracts/` exists (physical directory = Hub, symlink = Satellite), run the read-only `sync_contracts.py check --domain <domain>` and `brief` from `d3nexus:sync-shared-contracts`. Apply a strict check and warn only rule:
   - NEVER edit contract files, NEVER run `ack`, and NEVER modify application source code during brainstorming.
   - Present contract warnings (active drift, `MISSING_IN_CODE` items, or user ideas touching routes, DTOs, payloads, schemas, or pipeline states) in a dedicated message to the user before presenting the design.
@@ -195,11 +200,12 @@ To ensure this is a true creative collaboration and not just a rigid interrogati
     - **Mermaid**: Use `flowchart TD/LR` (NEVER legacy `graph TD/LR`), double-quote node labels containing special characters, parentheses `()`, brackets `[]`, braces `{}`, colons `:`, slashes `/`, ampersands `&` (e.g. `node1["Component (Core)"]`), use alphanumeric IDs, and avoid trailing semicolons.
     - **Graphviz (DOT)**: Semantic shapes (`diamond` for decisions `?`, `box` for actions, `plaintext` for commands, `ellipse` for states, `octagon` for warnings, `doublecircle` for start/complete), semicolons terminating every statement, and double-quoted multi-word labels.
   - If this spec is later routed to `dev-designer` (see Routing After Approval), it does not stay here — relocate it into the epic's own directory so every doc for that epic lives in one place.
-- Before user review, verify the spec mechanically:
+- Before user review, verify the spec mechanically (and check `.gitignore` via `--check-git-ignore` / `d3nexus check-spec-path` before staging):
   ```bash
   python3 skills/doc_quality_check/resources/scripts/check_document.py \
-    --require-toc docs/superpowers/specs/YYYY-MM-DD-<topic>-design.md
+    --check-git-ignore --require-toc docs/superpowers/specs/YYYY-MM-DD-<topic>-design.md
   ```
+  If `--check-git-ignore` exits `2`, stop and follow its 3 sanctioned options (pass untracked absolute path, ask repo owner before `git add -f`, or move to a tracked directory).
 - Use elements-of-style:writing-clearly-and-concisely skill if available
 - Commit the design document to git (if `auto_commit` is enabled):
   - Read `.agents/config.json` — check `auto_commit` setting
@@ -233,7 +239,7 @@ Wait for the user's response. If they request changes, make them and re-run the 
 
 **Implementation:**
 
-- After Gate 1 approval, record Gate 1 in `.devtool/GATE_LEDGER.md` via `python3 scripts/resume_context.py --gate 1 --epic <topic_slug> --approved "Spec approved"` and persist architectural decisions using `python3 scripts/resume_context.py --state --epic <topic_slug> --role assistant` (or `d3nexus:save-context`).
+- After explicit Gate 1 spec approval, record Gate 1 in `.devtool/GATE_LEDGER.md` via `python3 scripts/resume_context.py --gate 1 --epic <topic_slug> --approved "Spec approved" --confirm-text "<user reply>"` (bare ambiguous replies like `"continue"`/`"ok"` after approach selection are rejected; use `--revoke-gate 1 --epic <topic_slug>` if prematurely recorded) and persist architectural decisions using `python3 scripts/resume_context.py --state --epic <topic_slug> --role assistant` (or `d3nexus:save-context`).
 - Apply the Routing After Approval rule above to pick the next skill: `dev-designer` (pass the spec's file path) for epic-scale work, or `writing-plans` for everything else.
 - Do NOT invoke any other skill — those two, plus the `lean-product-lifecycle` escape at step 2 and the correction exit to `doc-brainstorming`, are the only valid next steps.
 

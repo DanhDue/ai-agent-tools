@@ -21,6 +21,7 @@ from __future__ import annotations
 import argparse
 import pathlib
 import re
+import subprocess
 import sys
 
 # Extensions that ship in a build. A document work item that touches one of these is
@@ -235,6 +236,42 @@ def refusal(changed: list[str]) -> list[str]:
     return offenders
 
 
+def _nearest_existing_dir(path: pathlib.Path) -> pathlib.Path:
+    cur = path if path.is_dir() else path.parent
+    while not cur.exists() and cur != cur.parent:
+        cur = cur.parent
+    return cur if cur.is_dir() else pathlib.Path.cwd()
+
+
+def check_git_ignored(paths: list[pathlib.Path]) -> list[tuple[pathlib.Path, str]]:
+    """Return `(path, rule_line)` for each file ignored by `.gitignore` inside a git worktree."""
+    ignored: list[tuple[pathlib.Path, str]] = []
+    for raw_path in paths:
+        abs_path = raw_path.expanduser().resolve(strict=False)
+        probe_dir = _nearest_existing_dir(abs_path)
+        try:
+            inside = subprocess.run(
+                ["git", "-C", str(probe_dir), "rev-parse", "--is-inside-work-tree"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if inside.returncode != 0 or inside.stdout.strip().lower() != "true":
+                continue
+            chk = subprocess.run(
+                ["git", "-C", str(probe_dir), "check-ignore", "-v", "--", str(abs_path)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+        except OSError:
+            continue
+        if chk.returncode == 0:
+            rule_line = chk.stdout.strip() or f".gitignore ignores {raw_path}"
+            ignored.append((abs_path, rule_line))
+    return ignored
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("files", nargs="*")
@@ -243,7 +280,29 @@ def main() -> int:
                     help="require a complete table of contents (lifecycle deliverables)")
     ap.add_argument("--require-bilingual", action="store_true",
                     help="require matching .en.md and .vi.md lifecycle documents")
+    ap.add_argument("--check-git-ignore", action="store_true",
+                    help="exit 2 when a target spec/plan path is ignored by git")
     args = ap.parse_args()
+
+    if args.check_git_ignore:
+        if not args.files:
+            print("  FAIL no files given — pass at least one spec or plan path", file=sys.stderr)
+            return 2
+        ignored = check_git_ignored([pathlib.Path(f) for f in args.files])
+        if ignored:
+            for abs_path, rule_line in ignored:
+                print(f"  GIT_IGNORED_PATH: {rule_line}", file=sys.stderr)
+                print(
+                    "  Sanctioned options (do NOT run `git add -f` on agent judgment alone):\n"
+                    f"    1. Keep untracked and pass absolute path `{abs_path}` to downstream steps/worktrees.\n"
+                    "    2. Ask the repository owner for explicit permission before `git add -f`.\n"
+                    "    3. Save the spec/plan in a tracked directory (e.g. `.devtool/epic/<epic_dir>/`).",
+                    file=sys.stderr,
+                )
+            return 2
+        for raw_f in args.files:
+            print(f"  ok   path is not git-ignored: {raw_f}")
+        return 0
 
     if args.changed_files is not None:
         flattened = _flatten_changed(args.changed_files)

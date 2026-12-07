@@ -1,0 +1,664 @@
+"""Unit and integration tests for observation log search, archival close, and schema guardrails."""
+
+from __future__ import annotations
+
+from datetime import date
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+
+import pytest
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+D3NEXUS_BIN = REPO_ROOT / "bin" / "d3nexus"
+OBS_TOOLS_SCRIPT = REPO_ROOT / "scripts" / "observation_log_tools.py"
+RESUME_CONTEXT_SCRIPT = REPO_ROOT / "scripts" / "resume_context.py"
+VERIFY_SH = REPO_ROOT / "scripts" / "verify.sh"
+FINISHING_SKILL_MD = (
+    REPO_ROOT / "skills" / "finishing-a-development-branch" / "SKILL.md"
+)
+
+
+def _make_valid_obs(
+    obs_id: int,
+    *,
+    title: str = "Sample observation title",
+    status: str = "open",
+    obs_type: str = "open-source",
+    skill_yaml: str = "[dev-implementation, dev-lifecycle]",
+    siblings_checked: str = '"dev-lifecycle-core: dev-implementation, dev-lifecycle — shared"',
+    area: str = "Stage 3 orchestration",
+    obs_date: str = "2026-12-07",
+    parked_until: str = "",
+    resolved: str = "",
+    resolution: str = "",
+    body: str = "**Issue:** Something happened.\n\n**Suggested improvement:** Fix it.\n\n**Principle:** Keep invariants mechanical.\n",
+) -> str:
+    pu_line = f"parked_until: {parked_until}" if parked_until else "parked_until:"
+    res_date_line = f"resolved: {resolved}" if resolved else "resolved:"
+    res_line = f"resolution: {resolution}" if resolution else "resolution:"
+    return (
+        "---\n"
+        f"id: {obs_id}\n"
+        f"title: {title}\n"
+        f"status: {status}\n"
+        f"type: {obs_type}\n"
+        f"skill: {skill_yaml}\n"
+        "proposes_skill: []\n"
+        f"siblings_checked: {siblings_checked}\n"
+        f"area: {area}\n"
+        f"date: {obs_date}\n"
+        "session_context: Unit test context\n"
+        f"{pu_line}\n"
+        f"{res_date_line}\n"
+        f"{res_line}\n"
+        "---\n\n"
+        f"{body}"
+    )
+
+
+def _git(cwd: Path, *args: str) -> str:
+    return subprocess.run(
+        [
+            "git",
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.com",
+            "-c",
+            "commit.gpgsign=false",
+            *args,
+        ],
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+
+
+def _run_cmd(
+    cmd: list[str],
+    *,
+    cwd: Path = REPO_ROOT,
+    env_overrides: dict[str, str | None] | None = None,
+) -> subprocess.CompletedProcess[str]:
+    env = dict(os.environ)
+    env.pop("D3NEXUS_OBS_LOG", None)
+    env.pop("D3NEXUS_OBS_DIR", None)
+    env.pop("VERIFY_SH_ACTIVE", None)
+    if env_overrides:
+        for k, v in env_overrides.items():
+            if v is None:
+                env.pop(k, None)
+            else:
+                env[k] = v
+    return subprocess.run(
+        cmd,
+        cwd=cwd,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+class TestObsSearch:
+    """Tests for `d3nexus obs-search` and `observation_log_tools.py search`."""
+
+    def test_search_ranks_title_above_body_and_formats_output(
+        self, tmp_path: Path
+    ) -> None:
+        log_dir = tmp_path / "observation-log"
+        (log_dir / "archive").mkdir(parents=True)
+        (log_dir / "0010-body-mention-only.md").write_text(
+            _make_valid_obs(
+                10,
+                title="Unrelated worker slot issue",
+                skill_yaml="[dev-implementation]",
+                body="**Issue:** Saw an eligibility failure once in logs.\n",
+            ),
+            encoding="utf-8",
+        )
+        (log_dir / "0025-agy-eligibility-rotation.md").write_text(
+            _make_valid_obs(
+                25,
+                title="Eligibility failure in agy candidate walk",
+                skill_yaml="\n  - cross-model-review\n  - dev-config",
+                body="**Issue:** Eligibility check failed during review.\n",
+            ),
+            encoding="utf-8",
+        )
+
+        proc = _run_cmd(
+            [
+                sys.executable,
+                str(D3NEXUS_BIN),
+                "obs-search",
+                "eligibility",
+                "--log-dir",
+                str(log_dir),
+            ]
+        )
+        assert proc.returncode == 0, proc.stderr
+        lines = [ln for ln in proc.stdout.splitlines() if ln.startswith("#")]
+        assert len(lines) == 2
+        assert lines[0].startswith(
+            "#0025 [open] [cross-model-review, dev-config] Eligibility failure in agy candidate walk — "
+        )
+        assert lines[0].endswith("0025-agy-eligibility-rotation.md")
+        assert lines[1].startswith("#0010 [open] [dev-implementation]")
+
+    def test_search_filters_by_status_skill_and_include_archive(
+        self, tmp_path: Path
+    ) -> None:
+        log_dir = tmp_path / "observation-log"
+        arch_dir = log_dir / "archive"
+        arch_dir.mkdir(parents=True)
+        (log_dir / "0001-open-item.md").write_text(
+            _make_valid_obs(
+                1, title="Token quota probe", skill_yaml="[check-quota, dev-config]"
+            ),
+            encoding="utf-8",
+        )
+        (log_dir / "0002-parked-item.md").write_text(
+            _make_valid_obs(
+                2,
+                title="Token quota dashboard follow-up",
+                status="parked",
+                skill_yaml="[dev-lifecycle]",
+                parked_until='"Upstream epic lands"',
+            ),
+            encoding="utf-8",
+        )
+        (arch_dir / "0003-archived-item.md").write_text(
+            _make_valid_obs(
+                3,
+                title="Token quota archive fix",
+                status="actioned",
+                skill_yaml="[check-quota]",
+                resolved="2026-12-01",
+                resolution='"Fixed in 1.37"',
+            ),
+            encoding="utf-8",
+        )
+
+        # Status filter
+        res_parked = _run_cmd(
+            [
+                sys.executable,
+                str(D3NEXUS_BIN),
+                "obs-search",
+                "quota",
+                "--status",
+                "parked",
+                "--log-dir",
+                str(log_dir),
+            ]
+        )
+        assert res_parked.returncode == 0, res_parked.stderr
+        matches = [ln for ln in res_parked.stdout.splitlines() if ln.startswith("#")]
+        assert len(matches) == 1 and matches[0].startswith("#0002 [parked]")
+
+        # Skill filter (accepts optional d3nexus: prefix)
+        res_skill = _run_cmd(
+            [
+                sys.executable,
+                str(D3NEXUS_BIN),
+                "obs-search",
+                "quota",
+                "--skill",
+                "d3nexus:check-quota",
+                "--log-dir",
+                str(log_dir),
+            ]
+        )
+        assert res_skill.returncode == 0, res_skill.stderr
+        matches_skill = [
+            ln for ln in res_skill.stdout.splitlines() if ln.startswith("#")
+        ]
+        assert len(matches_skill) == 1 and matches_skill[0].startswith("#0001")
+
+        # Include archive
+        res_arch = _run_cmd(
+            [
+                sys.executable,
+                str(D3NEXUS_BIN),
+                "obs-search",
+                "quota",
+                "--include-archive",
+                "--log-dir",
+                str(log_dir),
+            ]
+        )
+        assert res_arch.returncode == 0, res_arch.stderr
+        matches_arch = [ln for ln in res_arch.stdout.splitlines() if ln.startswith("#")]
+        assert {ln[:5] for ln in matches_arch} == {"#0001", "#0002", "#0003"}
+
+    def test_search_independent_existence_check_rejects_missing_or_empty_dir(
+        self, tmp_path: Path
+    ) -> None:
+        missing = tmp_path / "does-not-exist"
+        res_missing = _run_cmd(
+            [
+                sys.executable,
+                str(D3NEXUS_BIN),
+                "obs-search",
+                "anything",
+                "--log-dir",
+                str(missing),
+            ]
+        )
+        assert res_missing.returncode != 0
+        assert (
+            "not found" in res_missing.stderr.lower()
+            or "missing" in res_missing.stderr.lower()
+        )
+
+        empty = tmp_path / "empty-log"
+        empty.mkdir()
+        res_empty = _run_cmd(
+            [
+                sys.executable,
+                str(D3NEXUS_BIN),
+                "obs-search",
+                "anything",
+                "--log-dir",
+                str(empty),
+            ]
+        )
+        assert res_empty.returncode != 0
+        assert (
+            "empty" in res_empty.stderr.lower()
+            or "0 observation" in res_empty.stderr.lower()
+        )
+
+        # Populated log with 0 keyword hits must succeed (exit 0)
+        populated = tmp_path / "populated-log"
+        populated.mkdir()
+        (populated / "0001-valid.md").write_text(
+            _make_valid_obs(1, title="Real observation"), encoding="utf-8"
+        )
+        res_zero_hits = _run_cmd(
+            [
+                sys.executable,
+                str(D3NEXUS_BIN),
+                "obs-search",
+                "zzzznonexistentkeyword",
+                "--log-dir",
+                str(populated),
+            ]
+        )
+        assert res_zero_hits.returncode == 0, res_zero_hits.stderr
+        assert [
+            ln for ln in res_zero_hits.stdout.splitlines() if ln.startswith("#")
+        ] == []
+
+    def test_search_resolves_log_dir_from_env_and_linked_worktree(
+        self, tmp_path: Path
+    ) -> None:
+        repo = tmp_path / "primary_repo"
+        repo.mkdir()
+        _git(repo, "init", "-q")
+        (repo / "README.md").write_text("hi\n", encoding="utf-8")
+        _git(repo, "add", "README.md")
+        _git(repo, "commit", "-q", "-m", "init")
+
+        obs_log = repo / "skill-observations" / "observation-log"
+        obs_log.mkdir(parents=True)
+        (obs_log / "0042-worktree-shared-obs.md").write_text(
+            _make_valid_obs(42, title="Worktree shared observation lookup"),
+            encoding="utf-8",
+        )
+
+        wt = tmp_path / "linked_wt"
+        _git(repo, "worktree", "add", "-q", "-b", "feat/test", str(wt))
+
+        # From linked worktree, resolves primary_repo/skill-observations/observation-log
+        proc_wt = _run_cmd(
+            [sys.executable, str(D3NEXUS_BIN), "obs-search", "worktree"],
+            cwd=wt,
+        )
+        assert proc_wt.returncode == 0, proc_wt.stderr
+        assert "#0042 [open]" in proc_wt.stdout
+
+        # D3NEXUS_OBS_LOG overrides git-common-dir
+        override_log = tmp_path / "env_override_log"
+        override_log.mkdir()
+        (override_log / "0099-env-override.md").write_text(
+            _make_valid_obs(99, title="Env override worktree target"),
+            encoding="utf-8",
+        )
+        proc_env = _run_cmd(
+            [sys.executable, str(D3NEXUS_BIN), "obs-search", "worktree"],
+            cwd=wt,
+            env_overrides={"D3NEXUS_OBS_LOG": str(override_log)},
+        )
+        assert proc_env.returncode == 0, proc_env.stderr
+        assert "#0099 [open]" in proc_env.stdout
+        assert "#0042" not in proc_env.stdout
+
+
+class TestObsCloseAndResumeContext:
+    """Tests for `d3nexus obs-close` and `resume_context.py --close-obs`."""
+
+    def test_obs_close_updates_frontmatter_clears_parked_moves_and_bumps_id_floor(
+        self, tmp_path: Path
+    ) -> None:
+        log_dir = tmp_path / "observation-log"
+        arch_dir = log_dir / "archive"
+        arch_dir.mkdir(parents=True)
+        (arch_dir / ".id-floor").write_text("50\n", encoding="utf-8")
+
+        (log_dir / "0035-first-obs.md").write_text(
+            _make_valid_obs(35, title="First resolved item"),
+            encoding="utf-8",
+        )
+        (log_dir / "2080-parked-obs.md").write_text(
+            _make_valid_obs(
+                2080,
+                title="Previously parked item",
+                status="parked",
+                parked_until='"Wait for upstream merge"',
+                body="**Issue:** Keep body verbatim.\n",
+            ),
+            encoding="utf-8",
+        )
+
+        proc = _run_cmd(
+            [
+                sys.executable,
+                str(D3NEXUS_BIN),
+                "obs-close",
+                "#0035, 2080",
+                "--resolution",
+                "Delivered in gate4_throughput (8021a147)",
+                "--log-dir",
+                str(log_dir),
+            ]
+        )
+        assert proc.returncode == 0, proc.stderr
+
+        assert not (log_dir / "0035-first-obs.md").exists()
+        assert not (log_dir / "2080-parked-obs.md").exists()
+
+        arch_35 = (arch_dir / "0035-first-obs.md").read_text(encoding="utf-8")
+        arch_2080 = (arch_dir / "2080-parked-obs.md").read_text(encoding="utf-8")
+        today_iso = date.today().isoformat()
+
+        assert "status: actioned\n" in arch_35
+        assert f"resolved: {today_iso}\n" in arch_35
+        assert 'resolution: "Delivered in gate4_throughput (8021a147)"\n' in arch_35
+
+        assert "status: actioned\n" in arch_2080
+        assert "parked_until:\n" in arch_2080
+        assert "Wait for upstream merge" not in arch_2080
+        assert "**Issue:** Keep body verbatim." in arch_2080
+        assert (arch_dir / ".id-floor").read_text(encoding="utf-8").strip() == "2080"
+
+        # Preserves higher existing .id-floor on subsequent lower-ID close
+        (arch_dir / ".id-floor").write_text("3000\n", encoding="utf-8")
+        (log_dir / "0036-second-obs.md").write_text(
+            _make_valid_obs(36, title="Second item"), encoding="utf-8"
+        )
+        proc2 = _run_cmd(
+            [
+                sys.executable,
+                str(D3NEXUS_BIN),
+                "obs-close",
+                "36",
+                "--resolution",
+                "Delivered Rust profile",
+                "--log-dir",
+                str(log_dir),
+            ]
+        )
+        assert proc2.returncode == 0, proc2.stderr
+        assert (arch_dir / ".id-floor").read_text(encoding="utf-8").strip() == "3000"
+
+    def test_obs_close_aborts_atomically_on_missing_id(self, tmp_path: Path) -> None:
+        log_dir = tmp_path / "observation-log"
+        (log_dir / "archive").mkdir(parents=True)
+        (log_dir / "0035-valid.md").write_text(
+            _make_valid_obs(35, title="Valid item"), encoding="utf-8"
+        )
+
+        proc = _run_cmd(
+            [
+                sys.executable,
+                str(D3NEXUS_BIN),
+                "obs-close",
+                "35,9999",
+                "--resolution",
+                "Should not partially apply",
+                "--log-dir",
+                str(log_dir),
+            ]
+        )
+        assert proc.returncode != 0
+        assert "9999" in proc.stderr
+        # 0035 must remain open in observation-log/
+        assert (log_dir / "0035-valid.md").exists()
+        assert not (log_dir / "archive" / "0035-valid.md").exists()
+        assert "status: open\n" in (log_dir / "0035-valid.md").read_text(
+            encoding="utf-8"
+        )
+
+    def test_resume_context_complete_with_close_obs_uses_milestone_summary(
+        self, tmp_path: Path
+    ) -> None:
+        repo = tmp_path / "ai-agent-tools"
+        repo.mkdir()
+        _git(repo, "init", "-q")
+        (repo / "README.md").write_text("root\n", encoding="utf-8")
+        _git(repo, "add", "README.md")
+        _git(repo, "commit", "-q", "-m", "init")
+
+        obs_log = repo / "skill-observations" / "observation-log"
+        (obs_log / "archive").mkdir(parents=True)
+        (obs_log / "0048-queued-epic.md").write_text(
+            _make_valid_obs(48, title="Queued epic R7 fix"),
+            encoding="utf-8",
+        )
+
+        # Checkpoint mode must NOT close observations prematurely
+        res_ckpt = _run_cmd(
+            [
+                sys.executable,
+                str(RESUME_CONTEXT_SCRIPT),
+                "--complete",
+                "--checkpoint",
+                "sample_epic",
+                "Mid-epic checkpoint",
+                "--close-obs",
+                "48",
+            ],
+            cwd=repo,
+            env_overrides={"D3NEXUS_OBS_LOG": str(obs_log)},
+        )
+        assert res_ckpt.returncode == 0, res_ckpt.stderr
+        assert (obs_log / "0048-queued-epic.md").exists()
+
+        # Real --complete closes observation with milestone summary as default resolution
+        milestone = "Delivered queued epic packaging and hygiene guardrails"
+        res_done = _run_cmd(
+            [
+                sys.executable,
+                str(RESUME_CONTEXT_SCRIPT),
+                "--complete",
+                "sample_epic",
+                milestone,
+                "--close-obs",
+                "#0048",
+            ],
+            cwd=repo,
+            env_overrides={"D3NEXUS_OBS_LOG": str(obs_log)},
+        )
+        assert res_done.returncode == 0, res_done.stderr
+        assert not (obs_log / "0048-queued-epic.md").exists()
+        archived = (obs_log / "archive" / "0048-queued-epic.md").read_text(
+            encoding="utf-8"
+        )
+        assert "status: actioned\n" in archived
+        assert f'resolution: "{milestone}"\n' in archived
+
+    def test_finishing_skill_documents_close_obs_in_pre_finish_hook(self) -> None:
+        text = FINISHING_SKILL_MD.read_text(encoding="utf-8")
+        assert "--close-obs" in text
+
+
+class TestObservationSchemaCheck:
+    """Tests for `observation_log_tools.py check` and `scripts/verify.sh` integration."""
+
+    def test_valid_log_passes_check(self, tmp_path: Path) -> None:
+        log_dir = tmp_path / "observation-log"
+        (log_dir / "archive").mkdir(parents=True)
+        (log_dir / "0001-inline-skill-list.md").write_text(
+            _make_valid_obs(1, skill_yaml="[dev-lifecycle, dev-implementation]"),
+            encoding="utf-8",
+        )
+        (log_dir / "0002-block-skill-list-and-parked.md").write_text(
+            _make_valid_obs(
+                2,
+                status="parked",
+                obs_type="internal",
+                skill_yaml="\n  - dev-designer",
+                parked_until='"Upstream dependency lands"',
+            ),
+            encoding="utf-8",
+        )
+
+        proc = _run_cmd(
+            [sys.executable, str(OBS_TOOLS_SCRIPT), "check", "--log-dir", str(log_dir)]
+        )
+        assert proc.returncode == 0, proc.stdout + proc.stderr
+        assert "checked 2" in proc.stdout
+
+    def test_missing_observation_log_skips_cleanly_in_temp_repo(
+        self, tmp_path: Path
+    ) -> None:
+        temp_repo = tmp_path / "temp_repo"
+        temp_repo.mkdir()
+        _git(temp_repo, "init", "-q")
+
+        proc = _run_cmd([sys.executable, str(OBS_TOOLS_SCRIPT), "check"], cwd=temp_repo)
+        assert proc.returncode == 0, proc.stdout + proc.stderr
+        assert "ok   observation-log not present (skipped)" in proc.stdout
+
+    @pytest.mark.parametrize(
+        ("filename", "content", "expected_reason"),
+        [
+            (
+                "2026-11-25-visual-companion-owner-pid-reap.md",
+                _make_valid_obs(2026),
+                "filename",
+            ),
+            (
+                "0035_underscore_name.md",
+                _make_valid_obs(35),
+                "filename",
+            ),
+            (
+                "0035-no-frontmatter.md",
+                "# Heading without YAML frontmatter\n",
+                "frontmatter",
+            ),
+            (
+                "0035-id-mismatch.md",
+                _make_valid_obs(99),
+                "id",
+            ),
+            (
+                "0035-empty-title.md",
+                _make_valid_obs(35, title='""'),
+                "title",
+            ),
+            (
+                "0035-bad-status.md",
+                _make_valid_obs(35, status="resolved"),
+                "status",
+            ),
+            (
+                "0035-unarchived-actioned.md",
+                _make_valid_obs(
+                    35,
+                    status="actioned",
+                    resolved="2026-12-01",
+                    resolution='"Done"',
+                ),
+                "archive",
+            ),
+            (
+                "0035-bad-type.md",
+                _make_valid_obs(35, obs_type="public"),
+                "type",
+            ),
+            (
+                "0035-scalar-skill.md",
+                _make_valid_obs(35, skill_yaml="dev-brainstorming"),
+                "skill",
+            ),
+            (
+                "0035-empty-siblings.md",
+                _make_valid_obs(35, siblings_checked='""'),
+                "siblings_checked",
+            ),
+            (
+                "0035-bad-date.md",
+                _make_valid_obs(35, obs_date="12-07-2026"),
+                "date",
+            ),
+            (
+                "0035-parked-missing-condition.md",
+                _make_valid_obs(35, status="parked", parked_until=""),
+                "parked_until",
+            ),
+            (
+                "0035-open-with-parked-until.md",
+                _make_valid_obs(35, status="open", parked_until='"Some condition"'),
+                "parked_until",
+            ),
+        ],
+    )
+    def test_schema_violations_rejected(
+        self,
+        tmp_path: Path,
+        filename: str,
+        content: str,
+        expected_reason: str,
+    ) -> None:
+        log_dir = tmp_path / "observation-log"
+        log_dir.mkdir(parents=True)
+        (log_dir / filename).write_text(content, encoding="utf-8")
+
+        proc = _run_cmd(
+            [sys.executable, str(OBS_TOOLS_SCRIPT), "check", "--log-dir", str(log_dir)]
+        )
+        assert proc.returncode == 1
+        combined = (proc.stdout + proc.stderr).lower()
+        assert filename.lower() in combined
+        assert expected_reason.lower() in combined
+
+    def test_verify_sh_invokes_observation_log_schema_check(
+        self, tmp_path: Path
+    ) -> None:
+        assert OBS_TOOLS_SCRIPT.is_file()
+        verify_text = VERIFY_SH.read_text(encoding="utf-8")
+        assert "observation_log_tools.py" in verify_text
+
+        # Force verify.sh --static-only against a malformed observation log via D3NEXUS_OBS_LOG
+        bad_log = tmp_path / "bad-obs-log"
+        bad_log.mkdir()
+        (bad_log / "2026-11-25-bad-date-prefix.md").write_text(
+            "---\ndate: 2026-11-25\nskill: dev-brainstorming\n---\n",
+            encoding="utf-8",
+        )
+        proc = _run_cmd(
+            ["bash", str(VERIFY_SH), "--static-only", "--quiet"],
+            cwd=REPO_ROOT,
+            env_overrides={"D3NEXUS_OBS_LOG": str(bad_log)},
+        )
+        assert proc.returncode != 0
+        assert "2026-11-25-bad-date-prefix.md" in (proc.stdout + proc.stderr)
+        shutil.rmtree(bad_log)

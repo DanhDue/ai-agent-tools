@@ -207,8 +207,12 @@ def _get_excluded_mounts(main_wt: Path, slot_path: Path) -> list[str]:
     return sorted(excluded)
 
 
-def _safe_epic_slug(epic_slug: str) -> str:
+def _safe_epic_slug(epic_slug: str, repo_root: Path | None = None) -> str:
     if _STATE_ENVELOPE is not None:
+        if repo_root is not None and hasattr(
+            _STATE_ENVELOPE, "resolve_epic_envelope_slug"
+        ):
+            return str(_STATE_ENVELOPE.resolve_epic_envelope_slug(repo_root, epic_slug))
         return str(_STATE_ENVELOPE._sanitize_epic_slug(epic_slug))
     cleaned = re.sub(r"[^a-zA-Z0-9._-]+", "-", epic_slug.strip()).strip("-.")
     return cleaned or "general"
@@ -223,7 +227,7 @@ def _heartbeat_path(repo_root: Path, epic_slug: str) -> Path:
         repo_root
         / ".devtool"
         / "state"
-        / f"{_safe_epic_slug(epic_slug)}.heartbeat.json"
+        / f"{_safe_epic_slug(epic_slug, repo_root)}.heartbeat.json"
     )
 
 
@@ -317,14 +321,129 @@ def _atomic_write_json_file(path: Path, payload: Mapping[str, Any]) -> None:
 def _active_tasks_from_heartbeat(
     repo_root: Path, epic_slug: str
 ) -> dict[str, dict[str, Any]]:
-    hb_path = _heartbeat_path(repo_root, epic_slug)
-    if _STATE_ENVELOPE is None:
-        data = _read_json_file_safe(hb_path)
+    if _STATE_ENVELOPE is not None and hasattr(_STATE_ENVELOPE, "read_epic_heartbeat"):
+        data = _STATE_ENVELOPE.read_epic_heartbeat(repo_root, epic_slug)
+    elif _STATE_ENVELOPE is None:
+        data = _read_json_file_safe(_heartbeat_path(repo_root, epic_slug))
     else:
         fallback: dict[str, Any] = {}
-        data = _STATE_ENVELOPE.read_json_safe(hb_path, fallback)
+        data = _STATE_ENVELOPE.read_json_safe(
+            _heartbeat_path(repo_root, epic_slug), fallback
+        )
     slots = data.get("slots") if isinstance(data, dict) else None
     return dict(slots) if isinstance(slots, dict) else {}
+
+
+def _review_state_relpath(epic_dir: str, task_id: str) -> Path:
+    return (
+        Path(".devtool")
+        / "epic"
+        / epic_dir
+        / "evidence"
+        / "pool"
+        / f"{task_id}.review_state.json"
+    )
+
+
+def _write_durable_task_review_state(
+    slot_path: Path,
+    epic_dir: str,
+    slot: int,
+    task_id: str,
+    counters: Mapping[str, Any],
+) -> Path:
+    target = slot_path / _review_state_relpath(epic_dir, task_id)
+    raw_blockers = counters.get("pass1_blockers")
+    raw_triage = counters.get("last_triage")
+    if raw_triage is None:
+        raw_triage = counters.get("triage_fix")
+    payload: dict[str, Any] = {
+        "slot": slot,
+        "task_id": task_id,
+        "pass1_tree_sha": counters.get("pass1_tree_sha"),
+        "pass1_head_sha": counters.get("pass1_head_sha"),
+        "pass1_blockers": [dict(b) for b in raw_blockers if isinstance(b, Mapping)]
+        if isinstance(raw_blockers, list)
+        else [],
+        "review_passes_used": int(counters.get("review_passes_used") or 0),
+        "fix_passes_used": int(counters.get("fix_passes_used") or 0),
+        "triage_fix": dict(raw_triage) if isinstance(raw_triage, Mapping) else None,
+        "updated_at": _utc_now_iso(),
+    }
+    _atomic_write_json_file(target, payload)
+    return target
+
+
+def _read_durable_task_review_state(
+    slot_path: Path,
+    main_wt: Path,
+    repo_root: Path,
+    epic_dir: str,
+    slot: int,
+    task_id: str | None,
+) -> dict[str, Any]:
+    roots = list(dict.fromkeys([slot_path, main_wt, repo_root]))
+    if task_id:
+        rel = _review_state_relpath(epic_dir, task_id)
+        for base in roots:
+            cand = base / rel
+            data = _read_json_file_safe(cand)
+            if data:
+                return data
+        return {}
+
+    pool_ev_rel = Path(".devtool") / "epic" / epic_dir / "evidence" / "pool"
+    for base in roots:
+        pool_dir = base / pool_ev_rel
+        if not pool_dir.is_dir():
+            continue
+        matches: list[dict[str, Any]] = []
+        for cand in sorted(pool_dir.glob("*.review_state.json")):
+            data = _read_json_file_safe(cand)
+            if data and int(data.get("slot") or 0) == slot:
+                matches.append(data)
+        if len(matches) == 1:
+            return matches[0]
+    return {}
+
+
+def _restore_counters_from_durable(
+    counters: dict[str, Any], durable: Mapping[str, Any]
+) -> bool:
+    if not durable:
+        return False
+    restored = False
+    dur_tree = durable.get("pass1_tree_sha")
+    if not counters.get("pass1_tree_sha") and isinstance(dur_tree, str) and dur_tree:
+        counters["pass1_tree_sha"] = dur_tree
+        restored = True
+    dur_head = durable.get("pass1_head_sha")
+    if not counters.get("pass1_head_sha") and isinstance(dur_head, str) and dur_head:
+        counters["pass1_head_sha"] = dur_head
+        restored = True
+    dur_blockers = durable.get("pass1_blockers")
+    if (
+        not counters.get("pass1_blockers")
+        and isinstance(dur_blockers, list)
+        and dur_blockers
+    ):
+        counters["pass1_blockers"] = [
+            dict(b) for b in dur_blockers if isinstance(b, Mapping)
+        ]
+        restored = True
+    dur_rev = int(durable.get("review_passes_used") or 0)
+    if int(counters.get("review_passes_used") or 0) < dur_rev:
+        counters["review_passes_used"] = dur_rev
+        restored = True
+    dur_fix = int(durable.get("fix_passes_used") or 0)
+    if int(counters.get("fix_passes_used") or 0) < dur_fix:
+        counters["fix_passes_used"] = dur_fix
+        restored = True
+    dur_triage = durable.get("triage_fix") or durable.get("last_triage")
+    if counters.get("last_triage") is None and isinstance(dur_triage, Mapping):
+        counters["last_triage"] = dict(dur_triage)
+        restored = True
+    return restored
 
 
 def _emit_pool_heartbeat(
@@ -867,6 +986,7 @@ def sync_slot(
     status: str = "working",
     reset_worktree: bool = True,
     review_payload: Mapping[str, Any] | None = None,
+    force_rebaseline: bool = False,
 ) -> bool:
     """Sync slot state, enforce review/fix hard caps, and capture Pass 1 tree snapshot."""
     normalized_status = status.strip().lower()
@@ -941,6 +1061,20 @@ def sync_slot(
             )
 
         counters = _carry_forward_slot_counters(prev_entry)
+        durable_state = (
+            _read_durable_task_review_state(
+                slot_path, main_wt, repo_root, epic_dir, slot, effective_task_id
+            )
+            if not reset_worktree or normalized_status == "review"
+            else {}
+        )
+        if (
+            not effective_task_id
+            and durable_state.get("task_id")
+            and normalized_status != "idle"
+        ):
+            effective_task_id = str(durable_state["task_id"])
+
         prev_review = int(counters["review_passes_used"])
         prev_fix = int(counters["fix_passes_used"])
         same_task = (effective_task_id or None) == (
@@ -952,28 +1086,88 @@ def sync_slot(
         ):
             counters = _default_slot_counters()
         elif normalized_status == "review":
-            if prev_status == "review" and same_task:
-                pass
-            else:
-                max_review_passes, _ = _resolve_task_review_limits(repo_root)
-                if prev_review >= max_review_passes:
-                    raise HardCapExceededError(
-                        f"HARD_REVIEW_CAP_EXCEEDED: slot {slot} already used {prev_review}/{max_review_passes} review passes",
-                        code="HARD_REVIEW_CAP_EXCEEDED",
-                    )
-                if prev_review == 1 and prev_fix == 0:
-                    raise HardCapExceededError(
-                        f"NO_FIX_PASS_BEFORE_REVIEW_PASS_2: slot {slot} cannot enter Review Pass 2 with fix_passes_used == 0",
-                        code="NO_FIX_PASS_BEFORE_REVIEW_PASS_2",
-                    )
-                new_review = prev_review + 1
-                counters["review_passes_used"] = new_review
+            curr_tree = capture_slot_tree_sha(slot_path, epic_dir, main_wt=main_wt)
+            existing_tree = counters.get("pass1_tree_sha") or (
+                str(durable_state["pass1_tree_sha"])
+                if durable_state.get("pass1_tree_sha")
+                else None
+            )
+            if force_rebaseline:
+                counters["pass1_tree_sha"] = curr_tree
+                counters["pass1_head_sha"] = _git_head_sha(slot_path)
+                counters["last_triage"] = None
                 if prev_review == 0:
-                    counters["pass1_tree_sha"] = capture_slot_tree_sha(
-                        slot_path, epic_dir, main_wt=main_wt
+                    counters["review_passes_used"] = 1
+            elif prev_status == "review" and same_task:
+                if (
+                    existing_tree
+                    and prev_review == 1
+                    and prev_fix == 0
+                    and curr_tree != existing_tree
+                ):
+                    raise HardCapExceededError(
+                        f"PASS1_BASELINE_ALREADY_CAPTURED: slot {slot} ({effective_task_id or 'unknown'}) "
+                        f"already captured pass1_tree_sha {existing_tree[:12]} on an earlier tree; "
+                        f"refusing to overwrite baseline on modified tree {curr_tree[:12]} without --force-rebaseline",
+                        code="PASS1_BASELINE_ALREADY_CAPTURED",
                     )
-                    counters["pass1_head_sha"] = _git_head_sha(slot_path)
+            else:
+                if prev_review == 0 and durable_state:
+                    dur_tree = durable_state.get("pass1_tree_sha")
+                    if isinstance(dur_tree, str) and dur_tree and curr_tree != dur_tree:
+                        rel_state = _review_state_relpath(
+                            epic_dir, effective_task_id or f"slot-{slot}"
+                        ).as_posix()
+                        raise HardCapExceededError(
+                            f"PASS1_BASELINE_ALREADY_CAPTURED: {effective_task_id or f'slot-{slot}'} "
+                            f"already recorded pass1_tree_sha {dur_tree[:12]} in {rel_state}; "
+                            f"refusing post-fix re-baseline on {curr_tree[:12]} without --force-rebaseline",
+                            code="PASS1_BASELINE_ALREADY_CAPTURED",
+                        )
+                    _restore_counters_from_durable(counters, durable_state)
+                    prev_review = int(counters["review_passes_used"])
+                    prev_fix = int(counters["fix_passes_used"])
+                    if prev_review == 1 and prev_fix == 0 and curr_tree == dur_tree:
+                        pass
+                    else:
+                        max_review_passes, _ = _resolve_task_review_limits(repo_root)
+                        if prev_review >= max_review_passes:
+                            raise HardCapExceededError(
+                                f"HARD_REVIEW_CAP_EXCEEDED: slot {slot} already used {prev_review}/{max_review_passes} review passes",
+                                code="HARD_REVIEW_CAP_EXCEEDED",
+                            )
+                        if prev_review == 1 and prev_fix == 0:
+                            raise HardCapExceededError(
+                                f"NO_FIX_PASS_BEFORE_REVIEW_PASS_2: slot {slot} cannot enter Review Pass 2 with fix_passes_used == 0",
+                                code="NO_FIX_PASS_BEFORE_REVIEW_PASS_2",
+                            )
+                        counters["review_passes_used"] = prev_review + 1
+                else:
+                    max_review_passes, _ = _resolve_task_review_limits(repo_root)
+                    if prev_review >= max_review_passes:
+                        raise HardCapExceededError(
+                            f"HARD_REVIEW_CAP_EXCEEDED: slot {slot} already used {prev_review}/{max_review_passes} review passes",
+                            code="HARD_REVIEW_CAP_EXCEEDED",
+                        )
+                    if prev_review == 1 and prev_fix == 0:
+                        raise HardCapExceededError(
+                            f"NO_FIX_PASS_BEFORE_REVIEW_PASS_2: slot {slot} cannot enter Review Pass 2 with fix_passes_used == 0",
+                            code="NO_FIX_PASS_BEFORE_REVIEW_PASS_2",
+                        )
+                    new_review = prev_review + 1
+                    counters["review_passes_used"] = new_review
+                    if prev_review == 0:
+                        counters["pass1_tree_sha"] = curr_tree
+                        counters["pass1_head_sha"] = _git_head_sha(slot_path)
+                    elif not counters.get("pass1_tree_sha") and existing_tree:
+                        counters["pass1_tree_sha"] = existing_tree
         elif normalized_status == "working" and not reset_worktree:
+            if prev_review == 0 and durable_state.get("pass1_tree_sha"):
+                _restore_counters_from_durable(counters, durable_state)
+                prev_review = int(counters["review_passes_used"])
+                prev_fix = int(counters["fix_passes_used"])
+                if not prev_status:
+                    prev_status = "review"
             max_review_passes, max_fix_passes = _resolve_task_review_limits(repo_root)
             if prev_review >= 1 and prev_status == "review":
                 if prev_fix >= max_fix_passes:
@@ -1001,6 +1195,22 @@ def sync_slot(
                 counters["fix_passes_used"] = prev_fix + 1
                 if normalized_review is not None:
                     counters["pass1_blockers"] = list(normalized_review["blockers"])
+
+        if effective_task_id and (
+            normalized_status == "review"
+            or (
+                normalized_status == "working"
+                and not reset_worktree
+                and (
+                    int(counters.get("review_passes_used") or 0) >= 1
+                    or int(counters.get("fix_passes_used") or 0) >= 1
+                    or bool(counters.get("pass1_blockers"))
+                )
+            )
+        ):
+            _write_durable_task_review_state(
+                slot_path, epic_dir, slot, effective_task_id, counters
+            )
 
         working_tasks = _collect_other_active_tasks(existing_slots, slot, slot_key)
         if effective_task_id:
@@ -1079,6 +1289,7 @@ def _reconcile_main_wt_devtool_mirrors(main_wt: Path, epic_dir: str) -> None:
             "-z",
             "--",
             ".devtool/features",
+            f".devtool/epic/{epic_dir}/evidence/pool",
         ],
         cwd=main_wt,
         capture_output=True,
@@ -1322,10 +1533,26 @@ def triage_fix_slot(
         effective_task_id = task_id or (
             str(entry.get("task_id")) if entry.get("task_id") else None
         )
+        if (
+            not counters.get("pass1_tree_sha")
+            or int(counters.get("fix_passes_used") or 0) == 0
+        ):
+            durable_triage = _read_durable_task_review_state(
+                slot_path, main_wt, repo_root, epic_dir, slot, effective_task_id
+            )
+            if durable_triage:
+                if not effective_task_id and durable_triage.get("task_id"):
+                    effective_task_id = str(durable_triage["task_id"])
+                _restore_counters_from_durable(counters, durable_triage)
         pass1_tree_sha = counters.get("pass1_tree_sha")
         if not pass1_tree_sha:
+            task_label = effective_task_id or f"slot-{slot}"
+            durable_rel = _review_state_relpath(epic_dir, task_label).as_posix()
             raise RuntimeError(
-                f"Slot {slot} has no captured pass1_tree_sha; run sync --status review first"
+                f"Slot {slot} ({task_label}) is missing pass1_tree_sha in both the epic heartbeat "
+                f"and {durable_rel}; NEVER run `sync --status review` on a post-fix tree "
+                f"(which would re-baseline on the fix and fake a 0-diff short-circuit). "
+                f"Restore pass1_tree_sha from Pass 1 evidence or use --force-rebaseline only before fixes."
             )
         fix_passes_used = int(counters.get("fix_passes_used", 0))
         if fix_passes_used != 1:
@@ -1424,7 +1651,22 @@ def triage_fix_slot(
         cur_entry: dict[str, Any] = (
             dict(raw_entry) if isinstance(raw_entry, Mapping) else {}
         )
+        cur_entry.setdefault("status", "working")
+        cur_entry.setdefault("branch", get_slot_branch(epic_slug, slot))
+        cur_entry.setdefault("path", str(slot_path))
+        if effective_task_id and not cur_entry.get("task_id"):
+            cur_entry["task_id"] = effective_task_id
+        for k_cnt, v_cnt in counters.items():
+            if k_cnt != "last_triage" and (
+                cur_entry.get(k_cnt) in (None, 0, []) and v_cnt not in (None, 0, [])
+            ):
+                cur_entry[k_cnt] = v_cnt
         cur_entry["last_triage"] = last_triage_summary
+        counters["last_triage"] = last_triage_summary
+        if effective_task_id:
+            _write_durable_task_review_state(
+                slot_path, epic_dir, slot, effective_task_id, counters
+            )
         _emit_pool_heartbeat(
             root,
             repo_root,
@@ -1504,7 +1746,13 @@ def merge_slot(
             check=False,
         )
         if res.returncode != 0:
-            msg = f"Merge slot {slot}" + (f" for {task_id}" if task_id else "")
+            epic_scope = (
+                re.sub(r"[^A-Z0-9]+", "_", (epic_slug or epic_dir).upper()).strip("_")
+                or "EPIC"
+            )
+            msg = f"[{epic_scope}] Merge slot {slot}" + (
+                f" for {task_id}" if task_id else ""
+            )
             res = subprocess.run(
                 ["git", "merge", "--no-ff", "-m", msg, slot_branch],
                 cwd=main_wt,
@@ -1786,6 +2034,30 @@ def finalize_slot(
                 raw_entry if isinstance(raw_entry, Mapping) else {}
             )
             counters = _carry_forward_slot_counters(entry)
+            if (
+                not counters.get("pass1_tree_sha")
+                or int(counters.get("fix_passes_used") or 0) == 0
+                or counters.get("last_triage") is None
+            ):
+                durable_fin = _read_durable_task_review_state(
+                    slot_path, main_wt, repo_root, epic_dir, slot, task_id
+                )
+                if _restore_counters_from_durable(counters, durable_fin):
+                    restored_entry = dict(entry)
+                    restored_entry.setdefault("status", "working")
+                    restored_entry.setdefault(
+                        "branch", get_slot_branch(epic_slug, slot)
+                    )
+                    restored_entry.setdefault("path", str(slot_path))
+                    restored_entry["task_id"] = task_id
+                    restored_entry.update(counters)
+                    _emit_pool_heartbeat(
+                        root,
+                        repo_root,
+                        epic_slug,
+                        slot_updates={slot_key: restored_entry},
+                        last_event=f"Restored {slot_key} review counters from durable evidence",
+                    )
         last_triage = counters.get("last_triage")
         triage_ok = (
             int(counters.get("fix_passes_used", 0)) == 1
@@ -2224,12 +2496,52 @@ def get_pool_status(
     return status
 
 
+def _discover_epic_slug_from_checkout(cwd: Path, epic_dir: str) -> str | None:
+    """Discover authoritative epic slug for `epic_dir` from HLD/task metadata or git branch."""
+    repo_root = resolve_repo_root(cwd)
+    for base in dict.fromkeys([cwd, repo_root]):
+        epic_path = base / ".devtool" / "epic" / epic_dir
+        if epic_path.is_dir():
+            doc = _find_epic_doc(epic_path, [epic_dir])
+            if doc is not None:
+                m = re.search(
+                    r"^-\s*\*\*Epic\*\*:\s*`?([A-Za-z0-9._-]+)`?\s*$",
+                    doc.read_text(encoding="utf-8", errors="replace"),
+                    re.MULTILINE,
+                )
+                if m and m.group(1).strip():
+                    return m.group(1).strip()
+            for tf in sorted(epic_path.glob("task_*.md")):
+                if tf.name.endswith((".en.md", ".vi.md")):
+                    continue
+                head_text = tf.read_text(encoding="utf-8", errors="replace")[:600]
+                fm_m = re.search(
+                    r'^epic\s*:\s*["\']?([A-Za-z0-9._-]+)["\']?\s*$',
+                    head_text,
+                    re.MULTILINE,
+                )
+                if fm_m and fm_m.group(1).strip():
+                    return fm_m.group(1).strip()
+    hyphen_cand = epic_dir.replace("_", "-")
+    if (
+        hyphen_cand != epic_dir
+        and _ref_exists(repo_root, f"epic/{epic_dir}")
+        and not _ref_exists(repo_root, f"epic/{hyphen_cand}")
+    ):
+        return epic_dir
+    return None
+
+
 def _resolve_cli_epic(
     parser: argparse.ArgumentParser, args: argparse.Namespace
 ) -> tuple[str, str]:
     raw_epic = getattr(args, "epic", None)
     epic_dir = args.epic_dir or (raw_epic.replace("-", "_") if raw_epic else None)
-    epic_slug = args.epic_slug or (epic_dir.replace("_", "-") if epic_dir else None)
+    epic_slug = args.epic_slug
+    if not epic_slug and epic_dir:
+        epic_slug = _discover_epic_slug_from_checkout(
+            Path.cwd(), epic_dir
+        ) or epic_dir.replace("_", "-")
     if not epic_dir or not epic_slug:
         parser.error(
             "either --epic-dir (with --epic-slug) or positional <epic> is required"
@@ -2332,6 +2644,11 @@ def main(argv: list[str] | None = None) -> int:
     )
     p_sync.add_argument(
         "--blockers-file", default=None, help="Optional blockers JSON file"
+    )
+    p_sync.add_argument(
+        "--force-rebaseline",
+        action="store_true",
+        help="Explicitly overwrite an existing pass1_tree_sha baseline on status=review",
     )
 
     # triage-fix
@@ -2463,6 +2780,7 @@ def main(argv: list[str] | None = None) -> int:
                 status=args.status,
                 reset_worktree=args.reset_worktree,
                 review_payload=review_payload,
+                force_rebaseline=args.force_rebaseline,
             )
         except HardCapExceededError as exc:
             detail = str(exc)

@@ -3717,11 +3717,16 @@ Loading evidence data...
       );
     }
 
+    const personaSaveChain = {};
+
     function savePersonaBinding(repoName, persona, cli, modelId, efforts, effort, alias, scope) {
       const targetScope = scope || selectedPersonaScopes[persona] || 'global';
+      const mySeq = (personaSaveSeq[persona] || 0) + 1;
+      personaSaveSeq[persona] = mySeq;
       pendingPersonaDrafts[persona] = { cli, model_id: modelId, effort, alias, scope: targetScope };
       showToast(`⏳ Saving ${personaRoleLabel(persona)}...`, 'info');
-      return fetch(getApiUrl('/api/personas/binding'), {
+      const prev = personaSaveChain[persona] || Promise.resolve();
+      const req = prev.catch(() => {}).then(() => fetch(getApiUrl('/api/personas/binding'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -3734,12 +3739,15 @@ Loading evidence data...
           scope: targetScope,
           repo: repoName || activeFocusTab || null,
         }),
-      })
+      }))
       .then(async res => {
         const data = await res.json().catch(() => ({}));
         return { ok: res.ok, data };
       })
       .then(({ ok, data }) => {
+        if (personaSaveSeq[persona] !== mySeq) {
+          return true;
+        }
         delete pendingPersonaDrafts[persona];
         if (!ok || data.status !== 'ok') {
           showToast(`❌ Failed to update binding: ${data?.error || 'Unknown error'}`, 'danger');
@@ -3764,11 +3772,16 @@ Loading evidence data...
         return true;
       })
       .catch(() => {
+        if (personaSaveSeq[persona] !== mySeq) {
+          return false;
+        }
         delete pendingPersonaDrafts[persona];
         showToast('❌ Could not connect to server to save binding', 'danger');
         rerenderActiveOrchestrationPanel();
         return false;
       });
+      personaSaveChain[persona] = req;
+      return req;
     }
 
     function handlePersonaCliChange(repoName, persona, newCli, selectEl) {

@@ -8,6 +8,7 @@ import copy
 from dataclasses import dataclass
 from datetime import datetime, timezone
 import fcntl
+import hashlib
 import json
 import math
 import os
@@ -94,7 +95,7 @@ _ALLOWED_REVIEW_KEYS: frozenset[str] = frozenset(
     {"provider_priority", "providers", "quota_thresholds"}
 )
 _ALLOWED_REVIEW_PROVIDER_FIELDS: frozenset[str] = frozenset(
-    {"model", "effort", "thinking_level", "host"}
+    {"model", "effort", "thinking_level", "host", "profile"}
 )
 _FRACTION_THRESHOLD_KEYS: frozenset[str] = frozenset(
     {
@@ -132,6 +133,11 @@ _MODEL_FAILURE_PATTERNS: tuple[re.Pattern[str], ...] = tuple(
         r"not authenticated",
         r"please (log|sign) in",
         r"login required",
+        r"eligibility check failed",
+        r"not eligible for antigravity",
+        r"verify your account.*to continue",
+        r"service has been disabled in this account",
+        r"violation of terms of service",
         r"invalid model selection",
         r"not recognized as a known model",
     )
@@ -170,7 +176,7 @@ class ReviewLimits:
 
 @dataclass(frozen=True)
 class ReviewProviderBinding:
-    """Resolved external review provider model, effort, optional host, and source."""
+    """Resolved external review provider model, effort, optional host/profile, and source."""
 
     provider: str
     model: str
@@ -178,6 +184,7 @@ class ReviewProviderBinding:
     effort: str
     host: str | None
     source: str
+    profile: str | None = None
 
 
 @dataclass(frozen=True)
@@ -212,6 +219,40 @@ def get_real_home(real_home: Path | str | None = None) -> Path:
         return Path(current[: -len("/antigravity_homes")])
     env_real = os.environ.get("REAL_HOME")
     return Path(env_real).expanduser() if env_real else Path(current)
+
+
+_resolve_real_home = get_real_home
+
+
+def resolve_persona_lock_dir(real_home: Path | str | None = None) -> Path:
+    """Resolve user-scoped external lock directory outside repository working trees."""
+    env_override = os.environ.get("D3NEXUS_LOCK_DIR", "").strip()
+    candidates: list[Path] = []
+    if env_override:
+        candidates.append(Path(env_override).expanduser())
+    candidates.append(_resolve_real_home(real_home) / ".d3nexus" / "locks")
+    candidates.append(Path(tempfile.gettempdir()) / "d3nexus-locks")
+    for cand in candidates:
+        try:
+            cand.mkdir(parents=True, exist_ok=True)
+            if os.access(cand, os.W_OK | os.X_OK):
+                return cand
+        except OSError:
+            continue
+    fallback = Path(tempfile.gettempdir()) / "d3nexus-locks"
+    fallback.mkdir(parents=True, exist_ok=True)
+    return fallback
+
+
+def persona_lock_path_for_target(
+    target_path: Path,
+    *,
+    real_home: Path | str | None = None,
+) -> Path:
+    """Return external lockfile `<lock_dir>/<sha256_hex_of_resolved_target_path>.lock`."""
+    resolved_str = os.path.realpath(Path(target_path).expanduser())
+    digest = hashlib.sha256(resolved_str.encode("utf-8")).hexdigest()
+    return resolve_persona_lock_dir(real_home) / f"{digest}.lock"
 
 
 def global_config_path(real_home: Path | str | None = None) -> Path:
@@ -300,6 +341,8 @@ def _normalize_review_provider_entry(entry: Mapping[str, Any]) -> dict[str, Any]
         normalized["effort"] = entry["thinking_level"]
     if "host" in entry:
         normalized["host"] = entry["host"]
+    if "profile" in entry and entry["profile"] is not None:
+        normalized["profile"] = entry["profile"]
     return normalized
 
 
@@ -468,6 +511,15 @@ def _validate_review_section(
                         f"Invalid host '{entry['host']}' in review.providers.ollama.host; "
                         "must start with http:// or https://"
                     )
+            if "profile" in entry and entry["profile"] is not None:
+                if provider != "agy":
+                    raise PersonaConfigError(
+                        f"Field 'profile' is only allowed for review provider 'agy', "
+                        f"not '{provider}' (review.providers.{provider}.profile)"
+                    )
+                _validate_profile_name(
+                    entry["profile"], f"review.providers.{provider}.profile"
+                )
             if models is not None and "model" in entry:
                 norm = _normalize_review_provider_entry(entry)
                 eff = str(norm.get("effort", "high"))
@@ -1056,6 +1108,12 @@ def _read_legacy_review_config(project_root: Path) -> dict[str, Any]:
                 cleaned["effort"] = eff_raw
             if cli == "ollama" and _is_valid_ollama_host(entry.get("host")):
                 cleaned["host"] = str(entry["host"]).strip()
+            if (
+                cli == "agy"
+                and isinstance(entry.get("profile"), str)
+                and _PROFILE_NAME_RE.fullmatch(entry["profile"].strip())
+            ):
+                cleaned["profile"] = entry["profile"].strip()
             if cleaned:
                 valid_providers[cli] = cleaned
         if valid_providers:
@@ -1291,6 +1349,13 @@ def resolve_review_config(
             if cli == "ollama" and effective_entry.get("host") is not None
             else None
         )
+        profile_val = (
+            str(effective_entry["profile"]).strip()
+            if cli == "agy"
+            and isinstance(effective_entry.get("profile"), str)
+            and effective_entry["profile"].strip()
+            else None
+        )
         providers[cli] = ReviewProviderBinding(
             provider=cli,
             model=model_raw,
@@ -1298,6 +1363,7 @@ def resolve_review_config(
             effort=resolved_effort,
             host=host_val,
             source=provider_source,
+            profile=profile_val,
         )
         sources[f"providers.{cli}"] = provider_source
 
@@ -1509,6 +1575,7 @@ def detect_legacy_warnings(
 
 
 def _atomic_write_json(target_path: Path, data: Mapping[str, Any]) -> None:
+    target_path.parent.mkdir(parents=True, exist_ok=True)
     payload = json.dumps(data, indent=2) + "\n"
     tmp_path: str | None = None
     try:
@@ -1543,9 +1610,14 @@ def locked_update_layer(
 ) -> dict[str, Any]:
     """Atomically read, mutate, validate, and replace a global or project persona file under flock."""
     target_path = config_path_for_scope(project_root, scope, real_home=real_home)
-    target_path.parent.mkdir(parents=True, exist_ok=True)
-    lock_path = target_path.with_name(f"{target_path.name}.lock")
-    with open(lock_path, "a", encoding="utf-8") as lock_fh:
+    lock_path = persona_lock_path_for_target(target_path, real_home=real_home)
+    try:
+        lock_fh = open(lock_path, "a", encoding="utf-8")  # noqa: SIM115
+    except OSError:
+        fallback_dir = Path(tempfile.gettempdir()) / "d3nexus-locks"
+        fallback_dir.mkdir(parents=True, exist_ok=True)
+        lock_fh = open(fallback_dir / lock_path.name, "a", encoding="utf-8")  # noqa: SIM115
+    with lock_fh:
         fcntl.flock(lock_fh.fileno(), fcntl.LOCK_EX)
         try:
             kit_data = _read_layer_json(KIT_DEFAULTS_PATH, required=True)

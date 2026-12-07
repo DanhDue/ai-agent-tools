@@ -22,9 +22,16 @@ if str(SCRIPTS_DIR) not in sys.path:
 
 from _epic_docs import iter_task_files, resolve_design_specs, resolve_epic_doc
 import check_bdd_traceability as cb
+import check_task_contract as ctc
 import run_task_checks as rtc
 import sync_task_status as sts
 import task_contract as tc
+from task_contract import (
+    extract_candidate_api_routes,
+    find_cross_wave_interface_test_warnings,
+    find_malformed_integration_results_lines,
+    is_line_anchor_token,
+)
 try:
     from replay_task_text import replay_epic_in_worktree, verify_task_edit_anchors
 except ImportError:
@@ -444,8 +451,24 @@ def route_matches_codebase(route: str, tracked_contents: list[str]) -> bool:
     return False
 
 
+def _is_task_done(task_text: str) -> bool:
+    if not task_text.startswith("---"):
+        return False
+    fm = task_text.split("\n---", 1)[0]
+    return bool(re.search(r'^status:\s*["\']?done["\']?\s*$', fm, re.MULTILINE))
+
+
 def check_grounding(ctx: Context) -> list[Finding]:
     findings: list[Finding] = []
+    ordered_by_stem = sorted(ctx.tasks.keys(), key=lambda p: p.stem)
+    ancestors = ctc._blocked_ancestors(ctx.tasks, ordered_by_stem)
+    ordered_tasks = sorted(
+        ctx.tasks.items(), key=lambda item: ctc._task_order_key(item[0], item[1])
+    )
+    new_by_stem = {
+        p.stem: {ap.pattern for ap in tc.parse_allowed_files(txt) if ap.new}
+        for p, txt in ctx.tasks.items()
+    }
 
     # --- R5: Static Anchor Verification ---
     prior_modified: set[str] = set()
@@ -454,11 +477,22 @@ def check_grounding(ctx: Context) -> list[Finding]:
             Finding("R5", "FAIL", "replay_task_text.verify_task_edit_anchors could not be imported")
         )
     else:
-        for task_path in sorted(ctx.tasks.keys()):
-            task_text = ctx.tasks[task_path]
+        for task_path, task_text in ordered_tasks:
+            if _is_task_done(task_text):
+                prior_modified.update(
+                    ap.pattern for ap in tc.parse_allowed_files(task_text)
+                )
+                continue
+            task_prior = set(prior_modified) | {
+                pat
+                for anc_stem in ancestors.get(task_path.stem, set())
+                for pat in new_by_stem.get(anc_stem, set())
+            }
             anchor_errors = verify_task_edit_anchors(
-                ctx.root, task_path, task_text, prior_modified
+                ctx.root, task_path, task_text, task_prior
             )
+            prior_modified.update(task_prior)
+            prior_modified.update(new_by_stem.get(task_path.stem, set()))
             for err in anchor_errors:
                 findings.append(Finding("R5", "FAIL", err))
 
@@ -478,6 +512,8 @@ def check_grounding(ctx: Context) -> list[Finding]:
     ident_re = re.compile(r"^[A-Za-z_][\w.]*(?:\(\))?$")
 
     for task_path, task_text in ctx.tasks.items():
+        if _is_task_done(task_text):
+            continue
         impact_body = tc.section(task_text, "Impact Analysis & Blast Radius")
         if not impact_body:
             for heading in (
@@ -493,6 +529,11 @@ def check_grounding(ctx: Context) -> list[Finding]:
 
         allowed_files = tc.parse_allowed_files(task_text)
         new_patterns = {ap.pattern for ap in allowed_files if ap.new}
+        ancestor_new_patterns = {
+            pat
+            for anc_stem in ancestors.get(task_path.stem, set())
+            for pat in new_by_stem.get(anc_stem, set())
+        }
 
         in_target_symbols = False
         target_lines: list[str] = []
@@ -517,9 +558,13 @@ def check_grounding(ctx: Context) -> list[Finding]:
             full_path = ctx.root / path_str
             is_file = full_path.is_file()
             in_new_patterns = path_str in new_patterns
+            in_ancestor_new = any(
+                tc.path_matches(p, path_str) or p == path_str
+                for p in ancestor_new_patterns
+            )
             in_prereq_files = any(tc.path_matches(p, path_str) for p in prereq_files)
 
-            if in_new_patterns:
+            if in_new_patterns or (in_ancestor_new and not is_file):
                 continue
             if not is_file and not in_prereq_files:
                 continue
@@ -533,6 +578,8 @@ def check_grounding(ctx: Context) -> list[Finding]:
 
             for span_m in token_re.finditer(rest):
                 token_raw = span_m.group(1).strip()
+                if is_line_anchor_token(token_raw):
+                    continue
                 if not ident_re.match(token_raw):
                     continue
                 prefix = rest[:span_m.start()]
@@ -557,18 +604,24 @@ def check_grounding(ctx: Context) -> list[Finding]:
                                 Finding("R5", "FAIL", f"{task_path.name}: {name} not in {path_str}")
                             )
 
+    # --- R5: Cross-Wave Ancestor (new) Test & Interface/Constructor Check (#2281) ---
+    for warn_msg in find_cross_wave_interface_test_warnings(
+        ordered_tasks,
+        ancestors,
+        tc.parse_allowed_files,
+        tc.section,
+        ctc._is_test_path,
+        tc.path_matches,
+    ):
+        findings.append(Finding("R5", "WARN", warn_msg))
+
     # --- R5b: Route Grounding (WARN) ---
-    route_re = re.compile(r"(?:https?://[^\s\"'`]+)?/api/[\w\-/{}.:<>=]*[\w}>]")
     routes_to_check: list[str] = []
     texts_to_scan = list(ctx.tasks.values()) + [ctx.hld_text]
 
     for text in texts_to_scan:
-        for match in route_re.finditer(text):
-            r = match.group(0)
-            if "{" in r:
-                r = r.split("{", 1)[0]
-            r = r.rstrip("/")
-            if r and r not in routes_to_check:
+        for r in extract_candidate_api_routes(text):
+            if r not in routes_to_check:
                 routes_to_check.append(r)
 
     if routes_to_check:
@@ -605,6 +658,10 @@ def check_grounding(ctx: Context) -> list[Finding]:
 
 def check_gate4_coverage(ctx: Context) -> list[Finding]:
     findings: list[Finding] = []
+    for bad_ir in find_malformed_integration_results_lines(ctx.hld_text):
+        findings.append(
+            Finding("R6", "FAIL", f"Malformed Integration results directive: {bad_ir}")
+        )
 
     results_tokens_list: list[list[str]] = []
     for cmd in ctx.results:

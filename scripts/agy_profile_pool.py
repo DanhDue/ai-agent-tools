@@ -61,6 +61,25 @@ DEFAULT_WEEKLY_GUARD_EXEMPT_HOURS: float = 12.0
 _ACTIVE_WINDOW_FRESH_THRESHOLD: float = 0.99
 
 PROFILE_NAME_RE: re.Pattern[str] = re.compile(r"^[a-zA-Z0-9_-]+$")
+_INELIGIBLE_ACCOUNT_PATTERNS: tuple[re.Pattern[str], ...] = tuple(
+    re.compile(pat, re.IGNORECASE)
+    for pat in (
+        r"eligibility check failed",
+        r"not eligible for antigravity",
+        r"verify your account.*to continue",
+        r"service has been disabled in this account",
+        r"violation of terms of service",
+    )
+)
+
+
+def is_ineligible_account_error(text: str) -> bool:
+    """Return True when runtime CLI output indicates an ineligible or disabled Antigravity account."""
+    if not text:
+        return False
+    return any(pat.search(text) for pat in _INELIGIBLE_ACCOUNT_PATTERNS)
+
+
 _ALLOWED_CONFIG_KEYS: frozenset[str] = frozenset(
     {
         "schema_version",
@@ -1404,6 +1423,14 @@ def _evaluate_candidate_payload(
     now: datetime,
     recheck_seconds: float,
 ) -> tuple[str | None, str | None, str | None, bool]:
+    err_text = payload.get("error")
+    if isinstance(err_text, str) and is_ineligible_account_error(err_text):
+        return (
+            "status:INELIGIBLE",
+            _format_utc(now + timedelta(seconds=recheck_seconds)),
+            "status:INELIGIBLE",
+            False,
+        )
     raw_status = payload.get("status")
     if isinstance(raw_status, str) and raw_status and raw_status != "ACTIVE":
         status_tag = f"status:{raw_status}"
@@ -1449,7 +1476,9 @@ def _attempt_acquire_max_headroom(
     lease_ttl = float(cfg["lease_ttl_seconds"])
     recheck_sec = float(cfg["exhausted_recheck_seconds"])
     skipped: dict[str, str] = {}
-    passing: list[tuple[float, int, dict[str, Any], dict[str, Any] | None]] = []
+    passing: list[
+        tuple[int, int, float, int, dict[str, Any], dict[str, Any] | None]
+    ] = []
     fresh_passing_quotas: dict[str, dict[str, Any]] = {}
 
     for pool_order_index, entry in enumerate(cfg["pool"]):
@@ -1525,15 +1554,26 @@ def _attempt_acquire_max_headroom(
                 )
             continue
 
+        priority = int(entry["priority"])
         _, frac_val, _ = _safe_window_info(payload, quota_pool)
-        target_fraction = frac_val if frac_val is not None else -1.0
+        quota_is_none = 1 if (not payload or frac_val is None) else 0
+        target_fraction = float(frac_val) if frac_val is not None else -1.0
         if sanitized is not None:
             fresh_passing_quotas[profile] = sanitized
-        passing.append((target_fraction, pool_order_index, entry, sanitized))
+        passing.append(
+            (
+                priority,
+                quota_is_none,
+                -target_fraction,
+                pool_order_index,
+                entry,
+                sanitized,
+            )
+        )
 
-    passing.sort(key=lambda item: (-item[0], item[1]))
+    passing.sort(key=lambda item: (item[0], item[1], item[2], item[3]))
 
-    for _target_frac, _order_idx, entry, sanitized in passing:
+    for _prio, _q_none, _neg_frac, _order_idx, entry, sanitized in passing:
         profile = str(entry["profile"])
         max_conc = int(entry["max_concurrent"])
         allow_shared = _entry_allows_concurrent_ag_run(entry, cfg)

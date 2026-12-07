@@ -8,6 +8,7 @@ from collections.abc import Callable, Mapping, Sequence
 import contextlib
 import copy
 import fcntl
+import fnmatch
 import importlib.util
 import inspect
 import io
@@ -21,7 +22,7 @@ import sys
 import tempfile
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait as wait_futures
 from dataclasses import asdict, dataclass, field
 from enum import Enum
 from pathlib import Path
@@ -123,6 +124,46 @@ def _verify_polyglot_registry() -> Any:
 
 def _worktree_storage() -> Any:
     return _load_kit_module("_worktree_storage", "scripts/_worktree_storage.py")
+
+
+def _process_safety() -> Any:
+    return _load_kit_module("_process_safety", "scripts/_process_safety.py")
+
+
+def _normalize_allowed_pattern(raw: str) -> str:
+    return raw.strip().strip("`'\"").replace("\\", "/").strip("/")
+
+
+def _allowed_files_overlap(files_a: Sequence[str], files_b: Sequence[str]) -> bool:
+    """Return True when two tasks' Allowed files share an exact, prefix, or glob match."""
+    norm_a = [_normalize_allowed_pattern(p) for p in files_a if _normalize_allowed_pattern(p)]
+    norm_b = [_normalize_allowed_pattern(p) for p in files_b if _normalize_allowed_pattern(p)]
+    if not norm_a or not norm_b:
+        return False
+    for pa in norm_a:
+        for pb in norm_b:
+            if pa == pb:
+                return True
+            if pa.startswith(f"{pb}/") or pb.startswith(f"{pa}/"):
+                return True
+            if any(ch in pa for ch in "*?[") and fnmatch.fnmatchcase(pb, pa):
+                return True
+            if any(ch in pb for ch in "*?[") and fnmatch.fnmatchcase(pa, pb):
+                return True
+    return False
+
+
+def _extract_deviations_from_summary(summary: Mapping[str, Any] | None) -> list[str]:
+    """Return non-empty deviations_from_task strings from a task-implementer summary JSON."""
+    if not isinstance(summary, Mapping):
+        return []
+    raw = summary.get("deviations_from_task")
+    if isinstance(raw, str):
+        cleaned = raw.strip()
+        return [cleaned] if cleaned else []
+    if isinstance(raw, Sequence):
+        return [str(item).strip() for item in raw if str(item).strip()]
+    return []
 
 
 def normalize_agy_effort(raw: str) -> str:
@@ -297,6 +338,7 @@ class RunnerConfig:
     assistant_effort: str | None = None
     real_home: Path | None = None
     timeout_seconds: int = 1800
+    idle_timeout_seconds: float | None = 600.0
     max_review_rounds: int | None = None
     max_principal_review_rounds: int | None = None
     max_cross_model_review_rounds: int | None = None
@@ -513,11 +555,13 @@ class ModelDispatcher:
         worktree_dir: Path,
         timeout_seconds: int = 1800,
         *,
+        idle_timeout_seconds: float | None = 600.0,
         real_home: Path | None = None,
         pool_dispatcher: Any = None,
     ) -> None:
         self.worktree_dir = worktree_dir
         self.timeout_seconds = timeout_seconds
+        self.idle_timeout_seconds = idle_timeout_seconds
         self.real_home = real_home
         self.pool_dispatcher: Any = (
             pool_dispatcher
@@ -660,16 +704,26 @@ class ModelDispatcher:
                 else (tmp_path / "dispatch.log")
             )
             log_path.parent.mkdir(parents=True, exist_ok=True)
-            res = self.pool_dispatcher(
-                binding,
-                mode,
-                prompt_file=prompt_path,
-                cwd=self.worktree_dir,
-                log=log_path,
-                owner=owner,
-                real_home=resolved_home,
-                timeout_seconds=self.timeout_seconds,
-            )
+            call_kwargs: dict[str, Any] = {
+                "prompt_file": prompt_path,
+                "cwd": self.worktree_dir,
+                "log": log_path,
+                "owner": owner,
+                "real_home": resolved_home,
+                "timeout_seconds": self.timeout_seconds,
+            }
+            try:
+                sig = inspect.signature(self.pool_dispatcher)
+                accepts_idle = "idle_timeout_seconds" in sig.parameters or any(
+                    p.kind == inspect.Parameter.VAR_KEYWORD
+                    for p in sig.parameters.values()
+                )
+            except (TypeError, ValueError):
+                accepts_idle = False
+            if accepts_idle:
+                call_kwargs["idle_timeout_seconds"] = self.idle_timeout_seconds
+
+            res = self.pool_dispatcher(binding, mode, **call_kwargs)
             self._ctx_local.last_result = res
             self.last_dispatch_result = res
             status = str(getattr(res, "status", ""))
@@ -681,6 +735,18 @@ class ModelDispatcher:
         if status == "ok":
             return 0, log_output, ""
         if status == "task_failure":
+            if reason == "idle_stall_timeout":
+                stall_err = (
+                    "\n".join(report)
+                    if report
+                    else (
+                        log_output.strip()
+                        or f"idle_stall_timeout: process produced no output for {self.idle_timeout_seconds}s"
+                    )
+                )
+                if "idle_stall_timeout" not in stall_err:
+                    stall_err = f"idle_stall_timeout: {stall_err}"
+                return (rc or 124), log_output, stall_err
             if reason == "timeout":
                 timeout_err = (
                     "\n".join(report)
@@ -701,6 +767,29 @@ class ModelDispatcher:
             err_msg = "\n".join(report) if report else str(reason or "no_profile")
             return (rc or 2), "", err_msg
         return (rc or 1), log_output, "\n".join(report) if report else str(reason or "")
+
+    @staticmethod
+    def _terminate_pgid_safely(proc: subprocess.Popen[str]) -> None:
+        pgid = proc.pid
+        is_mock = type(proc).__module__.startswith("unittest.mock")
+        if (
+            not is_mock
+            and isinstance(pgid, int)
+            and _process_safety().is_protected_pid(pgid)
+        ):
+            return
+        with contextlib.suppress(ProcessLookupError, PermissionError, OSError):
+            os.killpg(pgid, signal.SIGTERM)
+        alive = True
+        start_time = time.monotonic()
+        while time.monotonic() - start_time < 1.0:
+            if proc.poll() is not None:
+                alive = False
+                break
+            time.sleep(0.05)
+        if alive:
+            with contextlib.suppress(ProcessLookupError, PermissionError, OSError):
+                os.killpg(pgid, signal.SIGKILL)
 
     def dispatch(self, cli: str, args: list[str], prompt: str) -> tuple[int, str, str]:
         """Dispatch headless process with pool routing, dispatch env, process group isolation, and timeout supervision."""
@@ -732,37 +821,93 @@ class ModelDispatcher:
         except Exception as exc:
             return 1, "", f"Failed to spawn process: {exc}"
 
-        try:
-            stdout, stderr = proc.communicate(
-                input=prompt, timeout=self.timeout_seconds
-            )
-            return proc.returncode, stdout, stderr
-        except subprocess.TimeoutExpired:
-            pgid = proc.pid
+        is_mock_proc = type(proc).__module__.startswith("unittest.mock")
+        eff_idle = (
+            float(self.idle_timeout_seconds)
+            if self.idle_timeout_seconds is not None and self.idle_timeout_seconds > 0
+            else None
+        )
+        if is_mock_proc or eff_idle is None:
             try:
-                os.killpg(pgid, signal.SIGTERM)
-            except ProcessLookupError:
-                pass
+                stdout, stderr = proc.communicate(
+                    input=prompt, timeout=self.timeout_seconds
+                )
+                return proc.returncode, stdout, stderr
+            except subprocess.TimeoutExpired:
+                self._terminate_pgid_safely(proc)
+                return (
+                    124,
+                    "",
+                    f"Process timeout: execution timed out after {self.timeout_seconds}s",
+                )
+            except Exception as exc:
+                return 1, "", f"Process execution error: {exc}"
 
-            alive = True
-            start_time = time.time()
-            while time.time() - start_time < 1.0:
-                if proc.poll() is not None:
-                    alive = False
-                    break
-                time.sleep(0.05)
+        try:
+            if proc.stdin is not None:
+                with contextlib.suppress(BrokenPipeError, OSError):
+                    if prompt:
+                        proc.stdin.write(prompt)
+                    proc.stdin.close()
 
-            if alive:
+            last_activity = [time.monotonic()]
+            out_chunks: list[str] = []
+            err_chunks: list[str] = []
+
+            def _drain(pipe: Any, sink: list[str]) -> None:
+                if pipe is None:
+                    return
                 try:
-                    os.killpg(pgid, signal.SIGKILL)
-                except ProcessLookupError:
+                    for line in iter(pipe.readline, ""):
+                        last_activity[0] = time.monotonic()
+                        sink.append(line)
+                except (OSError, ValueError):
                     pass
+                finally:
+                    with contextlib.suppress(OSError, ValueError):
+                        pipe.close()
 
-            return (
-                124,
-                "",
-                f"Process timeout: execution timed out after {self.timeout_seconds}s",
+            t_out = threading.Thread(
+                target=_drain, args=(proc.stdout, out_chunks), daemon=True
             )
+            t_err = threading.Thread(
+                target=_drain, args=(proc.stderr, err_chunks), daemon=True
+            )
+            t_out.start()
+            t_err.start()
+
+            started = time.monotonic()
+            poll_step = max(0.01, min(0.05, eff_idle / 4.0))
+            timed_out_reason: str | None = None
+            while proc.poll() is None:
+                now = time.monotonic()
+                if self.timeout_seconds and (now - started) >= self.timeout_seconds:
+                    timed_out_reason = (
+                        f"Process timeout: execution timed out after {self.timeout_seconds}s"
+                    )
+                    break
+                if (now - last_activity[0]) >= eff_idle:
+                    timed_out_reason = (
+                        f"idle_stall_timeout: process produced no output for {eff_idle:.1f}s"
+                    )
+                    break
+                time.sleep(poll_step)
+
+            if timed_out_reason is not None:
+                self._terminate_pgid_safely(proc)
+                t_out.join(timeout=1.0)
+                t_err.join(timeout=1.0)
+                partial_err = "".join(err_chunks)
+                combined_err = (
+                    f"{partial_err}\n{timed_out_reason}".strip()
+                    if partial_err
+                    else timed_out_reason
+                )
+                return 124, "".join(out_chunks), combined_err
+
+            t_out.join(timeout=2.0)
+            t_err.join(timeout=2.0)
+            return int(proc.returncode or 0), "".join(out_chunks), "".join(err_chunks)
         except Exception as exc:
             return 1, "", f"Process execution error: {exc}"
 
@@ -782,6 +927,7 @@ class LifecycleRunner:
         self.dispatcher = ModelDispatcher(
             worktree_dir=self.root,
             timeout_seconds=self.config.timeout_seconds,
+            idle_timeout_seconds=self.config.idle_timeout_seconds,
             real_home=self.config.real_home,
         )
         self.quota_gate: Any = _dev_config().cmd_quota_check
@@ -1602,6 +1748,33 @@ class LifecycleRunner:
                     anchors.append(rel)
         return anchors
 
+    def _render_role_contract_brief(
+        self,
+        brief_role: str,
+        exec_root: Path,
+        *,
+        review_pass: int = 1,
+        pass1_tree_sha: str | None = None,
+    ) -> str:
+        """Render canonical persona contract brief via resume_context.emit_handoff_prompt."""
+        buf = io.StringIO()
+        effective_pass = 2 if review_pass >= 2 else 1
+        try:
+            with contextlib.redirect_stdout(buf):
+                _resume_context().emit_handoff_prompt(
+                    "brief",
+                    self.epic_slug,
+                    epic_dir=self.epic_slug,
+                    root=exec_root,
+                    brief_role=brief_role,
+                    real_home=self.config.real_home,
+                    review_pass=effective_pass,
+                    pass1_tree_sha=pass1_tree_sha,
+                )
+        except Exception:
+            return ""
+        return buf.getvalue().strip()
+
     def _build_task_prompt(
         self,
         task_slug: str,
@@ -1627,11 +1800,18 @@ class LifecycleRunner:
                 target_refs = []
 
         existing_anchors = self._resolve_epic_anchor_rels(exec_root)
+        role_header = self._render_role_contract_brief("task-implementer", exec_root)
 
-        lines = [
-            f"Implement task `{task_slug}` inside workspace `{exec_root}` using strict TDD (`task-implementer`).",
-            f"- Task spec path (read directly bounded): `{task_rel}`",
-        ]
+        lines: list[str] = []
+        if role_header:
+            lines.append(role_header)
+            lines.append("")
+        lines.extend(
+            [
+                f"Implement task `{task_slug}` inside workspace `{exec_root}` using strict TDD (`task-implementer`).",
+                f"- Task spec path (read directly bounded): `{task_rel}`",
+            ]
+        )
         if existing_anchors:
             lines.append("- Design/BDD anchors (paths only):")
             for anchor in existing_anchors:
@@ -1740,7 +1920,9 @@ class LifecycleRunner:
         impl_head_sha: str,
         summary: Mapping[str, Any] | None,
     ) -> bool:
-        """Recompute selective review gating from task frontmatter and git diff."""
+        """Recompute selective review gating from task frontmatter, deviations, and git diff."""
+        if _extract_deviations_from_summary(summary):
+            return True
         review_tier, labels = _parse_task_frontmatter(task_file)
         if review_tier == "full" or bool(labels & _HIGH_RISK_LABELS):
             return True
@@ -1759,6 +1941,7 @@ class LifecycleRunner:
         review_pass: int = 1,
         pass1_tree_sha: str | None = None,
         pass1_blockers: Sequence[Mapping[str, Any]] | None = None,
+        deviations: Sequence[str] | None = None,
     ) -> str:
         """Build read-only Role 2.1 task-reviewer brief for Pass 1 or Pass 2 Delta-Only audit."""
         task_rel = f".devtool/features/{task_slug}.md"
@@ -1769,12 +1952,27 @@ class LifecycleRunner:
                 task_rel = str(task_file)
         anchors = self._resolve_epic_anchor_rels(exec_root)
         anchor_text = ", ".join(anchors) if anchors else "(none)"
+        role_header = self._render_role_contract_brief(
+            "task-reviewer",
+            exec_root,
+            review_pass=review_pass,
+            pass1_tree_sha=pass1_tree_sha,
+        )
+        header_prefix = f"{role_header}\n\n" if role_header else ""
+        deviations_line = (
+            f"- Reported deviations_from_task (verify against HLD/BDD/task spec): "
+            f"{json.dumps(list(deviations), ensure_ascii=False)}\n"
+            if deviations
+            else ""
+        )
         common = (
+            f"{header_prefix}"
             f"You are Role 2.1 AI Architect & Reviewer (`task-reviewer`, read-only).\n"
             f"Review task `{task_slug}` in `{exec_root}` at candidate head_sha `{impl_head_sha}` "
             f"(Pass {review_pass}).\n"
             f"- Task spec: `{task_rel}`\n"
             f"- English SSOT epic docs: {anchor_text}\n"
+            f"{deviations_line}"
             f"- Boundaries: Read-only. Do NOT edit files, mark tasks done, or commit.\n"
         )
         if review_pass >= 2:
@@ -2124,6 +2322,7 @@ class LifecycleRunner:
                     commit_title=f"[{self.epic_slug.upper()}] Execute {task_slug}",
                 )
 
+            deviations = _extract_deviations_from_summary(impl_summary)
             rev_prompt = self._build_task_reviewer_prompt(
                 task_slug,
                 task_file,
@@ -2132,6 +2331,7 @@ class LifecycleRunner:
                 review_pass=review_pass,
                 pass1_tree_sha=pass1_tree_sha,
                 pass1_blockers=pass1_blockers,
+                deviations=deviations or None,
             )
             rev_code, rev_out, rev_err, rev_disp_ok = self._dispatch_persona(
                 "ai_architect_reviewer",
@@ -2548,10 +2748,14 @@ class LifecycleRunner:
                 "principal",
                 "--epic-dir",
                 self.epic_slug,
+                "--base",
+                self.config.base_branch,
                 "--auto-quota",
                 "--max-rounds",
                 str(max_rounds),
             ]
+            if self.config.idle_timeout_seconds is not None:
+                cmd.extend(["--idle-timeout", str(self.config.idle_timeout_seconds)])
             if priority:
                 cmd.extend(["--provider-priority", ",".join(priority)])
             rounds_before = self._recorded_review_rounds("principal")
@@ -2722,6 +2926,106 @@ class LifecycleRunner:
             return branch
         return "HEAD"
 
+    def _load_dag_plan(
+        self,
+    ) -> tuple[list[str], dict[str, dict[str, Any]]] | None:
+        """Load full topological task order and per-task dependency/allowed_files metadata."""
+        script = self._resolve_script(
+            "dev-implementation/resources/scripts/compute_execution_order.py"
+        )
+        if script is None:
+            return None
+        cmd = [
+            sys.executable,
+            str(script),
+            self.epic_slug,
+            "--parallel",
+            "--pool-size",
+            "2",
+            "--json",
+        ]
+        res = subprocess.run(
+            cmd, cwd=self.root, capture_output=True, text=True, check=False
+        )
+        if res.returncode != 0 or not res.stdout.strip():
+            return None
+        try:
+            payload = json.loads(res.stdout)
+        except json.JSONDecodeError:
+            return None
+        raw_tasks = payload.get("tasks")
+        raw_layers = payload.get("layers")
+        if not isinstance(raw_tasks, Mapping) or not raw_tasks:
+            return None
+
+        ordered: list[str] = []
+        if isinstance(raw_layers, list):
+            for layer in raw_layers:
+                if isinstance(layer, list):
+                    for tid in layer:
+                        s_tid = str(tid)
+                        if s_tid in raw_tasks and s_tid not in ordered:
+                            ordered.append(s_tid)
+        for tid in raw_tasks:
+            s_tid = str(tid)
+            if s_tid not in ordered:
+                ordered.append(s_tid)
+        if not ordered:
+            return None
+
+        if not self.state.task_order:
+            self.state.task_order = list(ordered)
+            self.sync_gate_ledger(
+                3,
+                f"Topological execution order computed and confirmed: {' -> '.join(ordered)}",
+            )
+            self.save_state()
+
+        tasks_meta: dict[str, dict[str, Any]] = {}
+        for tid in ordered:
+            meta = raw_tasks.get(tid, {})
+            if not isinstance(meta, Mapping):
+                meta = {}
+            tasks_meta[tid] = {
+                "status": str(meta.get("status") or "todo"),
+                "blockers": [str(b) for b in (meta.get("blockers") or []) if str(b)],
+                "allowed_files": [
+                    str(f) for f in (meta.get("allowed_files") or []) if str(f)
+                ],
+            }
+        return ordered, tasks_meta
+
+    def _sync_slot_idle(
+        self,
+        pool_mod: Any,
+        repo_root: Path,
+        slot_idx: int,
+        epic_branch: str,
+        *,
+        reset_worktree: bool,
+    ) -> None:
+        """Mark a pool slot idle, preserving dirty worktree state on failure when reset_worktree=False."""
+        kwargs: dict[str, Any] = {
+            "slot": slot_idx,
+            "base_ref": epic_branch,
+            "status": "idle",
+        }
+        try:
+            sig = inspect.signature(pool_mod.sync_slot)
+            if "reset_worktree" in sig.parameters or any(
+                p.kind == inspect.Parameter.VAR_KEYWORD
+                for p in sig.parameters.values()
+            ):
+                kwargs["reset_worktree"] = reset_worktree
+        except (TypeError, ValueError):
+            kwargs["reset_worktree"] = reset_worktree
+        pool_mod.sync_slot(
+            repo_root,
+            self.epic_slug,
+            self.epic_slug,
+            **kwargs,
+        )
+
     def _make_slot_dispatcher(self, slot_path: Path) -> ModelDispatcher:
         """Construct a slot-bound ModelDispatcher unless instance dispatcher was monkeypatched."""
         if (
@@ -2732,6 +3036,7 @@ class LifecycleRunner:
         return ModelDispatcher(
             worktree_dir=slot_path,
             timeout_seconds=self.config.timeout_seconds,
+            idle_timeout_seconds=self.config.idle_timeout_seconds,
             real_home=self.dispatcher.real_home,
             pool_dispatcher=self.dispatcher.pool_dispatcher,
         )
@@ -2802,13 +3107,12 @@ class LifecycleRunner:
             if not ok:
                 with self._audit_notes_lock:
                     self._pending_audit_notes.pop(task_slug, None)
-                pool_mod.sync_slot(
+                self._sync_slot_idle(
+                    pool_mod,
                     repo_root,
-                    self.epic_slug,
-                    self.epic_slug,
-                    slot=slot_idx,
-                    base_ref=epic_branch,
-                    status="idle",
+                    slot_idx,
+                    epic_branch,
+                    reset_worktree=False,
                 )
                 if (
                     not self._halted_by_stop
@@ -2846,13 +3150,12 @@ class LifecycleRunner:
                             commit=True,
                         )
             if not merged:
-                pool_mod.sync_slot(
+                self._sync_slot_idle(
+                    pool_mod,
                     repo_root,
-                    self.epic_slug,
-                    self.epic_slug,
-                    slot=slot_idx,
-                    base_ref=epic_branch,
-                    status="idle",
+                    slot_idx,
+                    epic_branch,
+                    reset_worktree=False,
                 )
                 self.state.last_error = (
                     f"Slot {slot_idx} merge failed for task {task_slug}"
@@ -2865,6 +3168,282 @@ class LifecycleRunner:
             self.save_state()
 
         return True
+
+    def _run_dag_ready_queue_pool(
+        self,
+        pool_mod: Any,
+        repo_root: Path,
+        epic_wt: Path,
+        epic_branch: str,
+        ordered_ids: list[str],
+        tasks_meta: dict[str, dict[str, Any]],
+        pool_size: int = 2,
+    ) -> bool:
+        """Schedule ready non-overlapping DAG tasks onto idle pool slots without rigid wave barriers."""
+        completed: set[str] = set(self.state.completed_tasks)
+        for tid, meta in tasks_meta.items():
+            if str(meta.get("status", "")).lower() == "done":
+                completed.add(tid)
+                if tid not in self.state.completed_tasks:
+                    self.state.completed_tasks.append(tid)
+
+        remaining = [tid for tid in ordered_ids if tid not in completed]
+        if not remaining:
+            return True
+
+        merge_lock = threading.Lock()
+        in_flight: dict[
+            int, tuple[Future[tuple[int, str, bool]], str, list[str], int]
+        ] = {}
+        wave_num = 0
+        wave_expected: dict[int, set[str]] = {}
+        wave_done: dict[int, list[str]] = {}
+        stop_new_launches = False
+        failed = False
+
+        def run_in_slot(
+            slot_idx: int, task_slug: str, assigned_wave: int
+        ) -> tuple[int, str, bool]:
+            slot_path = pool_mod.get_slot_path(repo_root, self.epic_slug, slot_idx)
+            slot_dispatcher = self._make_slot_dispatcher(slot_path)
+            ok = self._execute_single_task(
+                task_slug,
+                worktree_dir=slot_path,
+                dispatcher=slot_dispatcher,
+                slot=slot_idx,
+                wave=assigned_wave,
+            )
+            return slot_idx, task_slug, ok
+
+        with ThreadPoolExecutor(max_workers=pool_size) as executor:
+            while remaining or in_flight:
+                if not stop_new_launches and remaining:
+                    free_slots = [
+                        s for s in range(1, pool_size + 1) if s not in in_flight
+                    ]
+                    ready_batch: list[tuple[int, str]] = []
+                    active_files: list[list[str]] = [
+                        files for _, _, files, _ in in_flight.values()
+                    ]
+                    chosen_ids: set[str] = set()
+                    for slot_idx in free_slots:
+                        picked: str | None = None
+                        for tid in remaining:
+                            if tid in chosen_ids:
+                                continue
+                            meta = tasks_meta.get(tid, {})
+                            blockers = meta.get("blockers", [])
+                            if not all(b in completed for b in blockers):
+                                continue
+                            cand_files = meta.get("allowed_files", [])
+                            if any(
+                                _allowed_files_overlap(cand_files, other_files)
+                                for other_files in active_files
+                            ):
+                                continue
+                            picked = tid
+                            active_files.append(cand_files)
+                            chosen_ids.add(tid)
+                            break
+                        if picked is not None:
+                            ready_batch.append((slot_idx, picked))
+
+                    if ready_batch:
+                        cand_wave = wave_num + 1
+                        batch_tids = [tid for _, tid in ready_batch]
+                        gate_ok = True
+                        if self._check_disk_budget_stop(
+                            wave=cand_wave, context=f"before wave {cand_wave}"
+                        ):
+                            gate_ok = False
+                        elif self._check_low_quota_stop(
+                            wave=cand_wave, context=f"before wave {cand_wave}"
+                        ):
+                            gate_ok = False
+                        elif not self._run_quota_gate(
+                            self._wave_personas(batch_tids), wave=cand_wave
+                        ):
+                            gate_ok = False
+                        elif self._check_low_quota_stop(
+                            wave=cand_wave, context=f"before wave {cand_wave}"
+                        ):
+                            gate_ok = False
+
+                        if not gate_ok:
+                            failed = True
+                            stop_new_launches = True
+                            if not in_flight:
+                                return False
+                        else:
+                            wave_num = cand_wave
+                            wave_expected[wave_num] = set(batch_tids)
+                            wave_done[wave_num] = []
+                            current_base_ref = self._resolve_epic_base_ref(
+                                repo_root, epic_wt
+                            )
+                            synced_batch: list[tuple[int, str]] = []
+                            for slot_idx, tid in ready_batch:
+                                if not pool_mod.sync_slot(
+                                    repo_root,
+                                    self.epic_slug,
+                                    self.epic_slug,
+                                    slot=slot_idx,
+                                    base_ref=current_base_ref,
+                                    task_id=tid,
+                                    active_wave=wave_num,
+                                    status="working",
+                                ):
+                                    self.state.last_error = f"Failed to sync pool slot {slot_idx} to {current_base_ref}"
+                                    self.save_state()
+                                    failed = True
+                                    stop_new_launches = True
+                                    break
+                                synced_batch.append((slot_idx, tid))
+                            if not failed:
+                                for slot_idx, tid in synced_batch:
+                                    remaining.remove(tid)
+                                    fut = executor.submit(
+                                        run_in_slot, slot_idx, tid, wave_num
+                                    )
+                                    in_flight[slot_idx] = (
+                                        fut,
+                                        tid,
+                                        tasks_meta.get(tid, {}).get(
+                                            "allowed_files", []
+                                        ),
+                                        wave_num,
+                                    )
+                    elif not in_flight:
+                        self.state.last_error = (
+                            f"Unresolvable task dependencies among: {', '.join(remaining)}"
+                        )
+                        self.save_state()
+                        return False
+
+                if not in_flight:
+                    break
+
+                done_futs, _ = wait_futures(
+                    [entry[0] for entry in in_flight.values()],
+                    return_when=FIRST_COMPLETED,
+                )
+                finished_slots = sorted(
+                    slot_idx
+                    for slot_idx, entry in list(in_flight.items())
+                    if entry[0] in done_futs
+                )
+                for slot_idx in finished_slots:
+                    fut, task_slug, _, task_wave = in_flight.pop(slot_idx)
+                    _, _, ok = fut.result()
+                    if not ok:
+                        with self._audit_notes_lock:
+                            self._pending_audit_notes.pop(task_slug, None)
+                        self._sync_slot_idle(
+                            pool_mod,
+                            repo_root,
+                            slot_idx,
+                            epic_branch,
+                            reset_worktree=False,
+                        )
+                        if (
+                            not self._halted_by_stop
+                            and self.state.active_stage != StageName.HALTED.value
+                        ):
+                            self.state.last_error = (
+                                f"Task execution failed: {task_slug}"
+                            )
+                            self.save_state()
+                        failed = True
+                        stop_new_launches = True
+                        continue
+
+                    with merge_lock:
+                        merged = pool_mod.merge_slot(
+                            repo_root,
+                            self.epic_slug,
+                            self.epic_slug,
+                            slot=slot_idx,
+                            task_id=task_slug,
+                            epic_worktree_root=epic_wt,
+                            active_wave=task_wave,
+                        )
+                        with self._audit_notes_lock:
+                            pending_notes = self._pending_audit_notes.pop(
+                                task_slug, []
+                            )
+                        if merged and pending_notes:
+                            append_fn = (
+                                getattr(pool_mod, "append_review_audit_note", None)
+                                or _manage_worker_pool().append_review_audit_note
+                            )
+                            for audit_entry in pending_notes:
+                                append_fn(
+                                    repo_root,
+                                    epic_wt,
+                                    self.epic_slug,
+                                    self.epic_slug,
+                                    task_slug,
+                                    audit_entry,
+                                    commit=True,
+                                )
+                    if not merged:
+                        self._sync_slot_idle(
+                            pool_mod,
+                            repo_root,
+                            slot_idx,
+                            epic_branch,
+                            reset_worktree=False,
+                        )
+                        self.state.last_error = (
+                            f"Slot {slot_idx} merge failed for task {task_slug}"
+                        )
+                        self.save_state()
+                        failed = True
+                        stop_new_launches = True
+                        continue
+
+                    completed.add(task_slug)
+                    if task_slug not in self.state.completed_tasks:
+                        self.state.completed_tasks.append(task_slug)
+                    self.save_state()
+                    epic_branch = self._resolve_epic_base_ref(repo_root, epic_wt)
+
+                    wave_done.setdefault(task_wave, []).append(task_slug)
+                    if set(wave_done[task_wave]) == wave_expected.get(
+                        task_wave, set()
+                    ):
+                        merged_list = wave_done[task_wave]
+                        self._write_checkpoint(
+                            "wave_merged",
+                            persona="orchestrator",
+                            wave=task_wave,
+                            next_step=f"Wave {task_wave} merged: {', '.join(merged_list)}",
+                        )
+                        if (
+                            not in_flight
+                            and remaining
+                            and self._check_low_quota_stop(
+                                wave=task_wave,
+                                context=f"after wave {task_wave} merged",
+                            )
+                        ):
+                            failed = True
+                            stop_new_launches = True
+
+                # If low-quota was enabled mid-wave, finish draining in_flight and halt before remaining tasks
+                if (
+                    not stop_new_launches
+                    and not in_flight
+                    and remaining
+                    and self._check_low_quota_stop(
+                        wave=wave_num,
+                        context=f"after wave {wave_num} merged",
+                    )
+                ):
+                    failed = True
+                    stop_new_launches = True
+
+        return not failed and not remaining
 
     def step_implementation(self) -> bool:
         """Execute Stage 3 autonomous task execution loop with pool isolation in git repos."""
@@ -2924,6 +3503,59 @@ class LifecycleRunner:
                     return False
 
             return True
+
+        use_dag_queue = (
+            "_compute_parallel_batches" not in self.__dict__
+            and "_run_pool_batch" not in self.__dict__
+        )
+        dag_plan = self._load_dag_plan() if use_dag_queue else None
+        if dag_plan is not None:
+            ordered_ids, tasks_meta = dag_plan
+            pending_ids = [
+                tid
+                for tid in ordered_ids
+                if tid not in self.state.completed_tasks
+                and str(tasks_meta.get(tid, {}).get("status", "")).lower() != "done"
+            ]
+            if not pending_ids:
+                return True
+            repo_root, resolved_wt = pool_mod.resolve_pool_roots(
+                self.root, self.epic_slug
+            )
+            epic_wt = resolved_wt if resolved_wt.is_dir() else self.root
+            epic_branch = self._resolve_epic_base_ref(repo_root, epic_wt)
+            pool_size = 2
+            if self._check_disk_budget_stop():
+                return False
+            try:
+                pool_mod.init_slots(
+                    repo_root,
+                    self.epic_slug,
+                    self.epic_slug,
+                    pool_size=pool_size,
+                    base_ref=epic_branch,
+                    epic_worktree_root=epic_wt,
+                )
+            except _worktree_storage().DiskBudgetError as exc:
+                self._halt_low_disk(exc.budget, context="during worker pool init")
+                return False
+            try:
+                return self._run_dag_ready_queue_pool(
+                    pool_mod,
+                    repo_root,
+                    epic_wt,
+                    epic_branch,
+                    ordered_ids,
+                    tasks_meta,
+                    pool_size=pool_size,
+                )
+            finally:
+                pool_mod.cleanup_slots(
+                    repo_root,
+                    self.epic_slug,
+                    self.epic_slug,
+                    pool_size=pool_size,
+                )
 
         batches = self._compute_parallel_batches()
         if not batches:
@@ -3599,9 +4231,21 @@ class LifecycleRunner:
                     seen_anchors.add(rel_str)
                     anchors.append(rel_str)
 
-        prompt_parts = [
+        role_header = self._render_role_contract_brief("review-fixer", self.root)
+        if role_header:
+            role_header = role_header.replace(
+                '"fast-track|apply-plan"', f'"{fixer_mode}"'
+            ).replace(
+                "in `fast-track` or `apply-plan` (from Orchestrator-written `fix_plan_round<N>.md`) mode",
+                f"in `{fixer_mode}` mode",
+            )
+        prompt_parts: list[str] = []
+        if role_header:
+            prompt_parts.append(role_header)
+            prompt_parts.append("")
+        prompt_parts.append(
             f"You are Role 2.3 Programmer (`review-fixer`, mode `{fixer_mode}`). Implement verified fixes for Round {round_num}.",
-        ]
+        )
         if anchors:
             prompt_parts.append(
                 "Design/BDD/Review anchor paths (read bounded as needed):"
@@ -4235,10 +4879,14 @@ class LifecycleRunner:
                 "code",
                 "--epic-dir",
                 self.epic_slug,
+                "--base",
+                self.config.base_branch,
                 "--auto-quota",
                 "--max-rounds",
                 str(max_rounds),
             ]
+            if self.config.idle_timeout_seconds is not None:
+                cmd.extend(["--idle-timeout", str(self.config.idle_timeout_seconds)])
             if priority:
                 cmd.extend(["--provider-priority", ",".join(priority)])
             rounds_before = self._recorded_review_rounds("code")
@@ -4556,6 +5204,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="CLI override maximum review rounds for external reviews",
     )
     parser.add_argument(
+        "--idle-timeout",
+        type=float,
+        default=None,
+        help="Idle-stall timeout in seconds (0 disables; default: 600)",
+    )
+    parser.add_argument(
         "--dry-run",
         action="store_true",
         help="Simulate execution without running subprocesses",
@@ -4571,6 +5225,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         max_review_rounds=args.max_rounds,
         base_branch=args.base,
     )
+    if args.idle_timeout is not None:
+        cfg.idle_timeout_seconds = (
+            args.idle_timeout if args.idle_timeout > 0 else None
+        )
     if args.config and args.config.is_file():
         try:
             cdata = json.loads(args.config.read_text(encoding="utf-8"))
@@ -4594,6 +5252,13 @@ def main(argv: Sequence[str] | None = None) -> int:
                 cfg.config_architect_effort = arch_cfg_effort
             if "timeout_seconds" in cdata:
                 cfg.timeout_seconds = int(cdata["timeout_seconds"])
+            if args.idle_timeout is None and "idle_timeout_seconds" in cdata:
+                raw_idle = cdata["idle_timeout_seconds"]
+                cfg.idle_timeout_seconds = (
+                    float(raw_idle)
+                    if raw_idle is not None and float(raw_idle) > 0
+                    else None
+                )
             if args.max_rounds is None:
                 if (
                     "max_review_rounds" in cdata

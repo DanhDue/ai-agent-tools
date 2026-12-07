@@ -771,7 +771,7 @@ def get_completed_epic_slugs(repo_path: Path) -> set[str]:
         if not ep_val or _safe_int_val(row.get("gate"), 0) < 5:
             continue
         row_status = str(row.get("status") or "PASS").strip().upper()
-        if row_status not in ("FAIL", "FAILED", "BLOCKED", "REJECTED"):
+        if row_status not in ("FAIL", "FAILED", "BLOCKED", "REJECTED", "REVOKED"):
             completed.add(ep_val)
 
     if isinstance(cache, dict):
@@ -817,9 +817,23 @@ def _is_epic_eligible_for_active(
     return hld_status not in ("done", "abandon", "abandoned")
 
 
+_SLUG_TOKEN_ALIASES: dict[str, str] = {
+    "bg": "background",
+}
+
+
 def _normalize_slug(slug: str) -> str:
     """Normalize epic slugs for robust comparison across dash/underscore conventions."""
     return slug.strip().lower().replace("_", "-")
+
+
+def _canonicalize_slug_for_match(slug: str) -> str:
+    """Normalize epic/plan slugs expanding standard token abbreviations (e.g. bg -> background)."""
+    norm = _normalize_slug(slug)
+    if not norm:
+        return norm
+    parts = [_SLUG_TOKEN_ALIASES.get(tok, tok) for tok in norm.split("-") if tok]
+    return "-".join(parts)
 
 
 def _strip_slot_suffix(name: str) -> str:
@@ -947,24 +961,33 @@ def _has_backing_epic_artifact(repo_path: Path, slug: str) -> bool:
 
 
 def _resolve_canonical_epic_slug(repo_path: Path, candidate: str) -> str:
-    """Resolve a stripped slug to the canonical `.devtool/epic/` directory name if present."""
+    """Resolve a stripped slug to the canonical `.devtool/epic/` directory or matching standalone plan slug."""
     clean = _strip_slot_suffix(candidate)
     if not clean:
         return clean
     epic_root = repo_path / ".devtool" / "epic"
-    if not epic_root.is_dir():
-        return clean
-    if (epic_root / clean).is_dir():
-        return clean
     target_norm = _normalize_slug(clean)
-    with contextlib.suppress(OSError):
-        for entry in sorted(epic_root.iterdir()):
-            if (
-                entry.is_dir()
-                and not entry.name.startswith(".")
-                and _normalize_slug(entry.name) == target_norm
-            ):
-                return entry.name
+    target_canon = _canonicalize_slug_for_match(clean)
+    if epic_root.is_dir():
+        if (epic_root / clean).is_dir():
+            return clean
+        with contextlib.suppress(OSError):
+            for entry in sorted(epic_root.iterdir()):
+                if (
+                    entry.is_dir()
+                    and not entry.name.startswith(".")
+                    and _normalize_slug(entry.name) == target_norm
+                ):
+                    return entry.name
+    for plan in _discover_standalone_plans(repo_path):
+        plan_slug = str(plan.get("slug") or "").strip()
+        if not plan_slug:
+            continue
+        if (
+            _normalize_slug(plan_slug) == target_norm
+            or _canonicalize_slug_for_match(plan_slug) == target_canon
+        ):
+            return plan_slug
     return clean
 
 
@@ -972,12 +995,21 @@ def _worktree_matches_slug(
     candidate_path: Path, target_norm: str, branch_name: str | None = None
 ) -> bool:
     """Return True if worktree directory name or epic/feat branch matches `target_norm`."""
-    if _normalize_slug(_strip_slot_suffix(candidate_path.name)) == target_norm:
+    target_canon = _canonicalize_slug_for_match(target_norm)
+    cand_stripped = _strip_slot_suffix(candidate_path.name)
+    if (
+        _normalize_slug(cand_stripped) == target_norm
+        or _canonicalize_slug_for_match(cand_stripped) == target_canon
+    ):
         return True
     if branch_name:
         m_br = re.match(r"(?:epic|feat)/([a-zA-Z0-9_\-]+)", branch_name)
         if m_br:
-            return _normalize_slug(_strip_slot_suffix(m_br.group(1))) == target_norm
+            br_stripped = _strip_slot_suffix(m_br.group(1))
+            return (
+                _normalize_slug(br_stripped) == target_norm
+                or _canonicalize_slug_for_match(br_stripped) == target_canon
+            )
     return False
 
 
@@ -1799,10 +1831,13 @@ def _discover_standalone_plans(repo_path: Path) -> list[dict[str, Any]]:
         title = slug
         raw_tasks: list[tuple[int, str]] = []
         found_title = False
+        has_impl_plan_h1 = False
         for line in content.splitlines():
             stripped = line.strip()
             if not found_title and stripped.startswith("# "):
                 raw_title = stripped.lstrip("#").strip()
+                if "implementation plan" in raw_title.lower():
+                    has_impl_plan_h1 = True
                 if raw_title.endswith(" Implementation Plan"):
                     raw_title = raw_title[: -len(" Implementation Plan")].strip()
                 if raw_title:
@@ -1812,6 +1847,9 @@ def _discover_standalone_plans(repo_path: Path) -> list[dict[str, Any]]:
             m_task = _PLAN_TASK_HEADING_RE.match(stripped)
             if m_task:
                 raw_tasks.append((int(m_task.group(1)), m_task.group(2).strip()))
+
+        if not raw_tasks and not has_impl_plan_h1:
+            continue
 
         has_sdd_progress, sdd_statuses = _parse_sdd_progress(
             repo_path, plan_stem, worktrees
@@ -1925,9 +1963,11 @@ def harvest_epics_overview(repo_path: Path) -> EpicsSummary:
     for d in epic_dirs_to_scan:
         slug = d.name
         norm_slug = _normalize_slug(slug)
-        if norm_slug in seen_norm_slugs:
+        canon_slug = _canonicalize_slug_for_match(slug)
+        if norm_slug in seen_norm_slugs or canon_slug in seen_norm_slugs:
             continue
         seen_norm_slugs.add(norm_slug)
+        seen_norm_slugs.add(canon_slug)
         hld_status = extract_epic_hld_status(d, slug)
         has_wt = (
             (repo_path / ".worktrees" / slug).is_dir()
@@ -2012,8 +2052,12 @@ def harvest_epics_overview(repo_path: Path) -> EpicsSummary:
                     task_count = max(task_count, len(list(ed.glob("task_*.md"))))
         pic = extract_epic_pic(repo_path, slug)
 
-        # Last updated mtime calculation
-        mtimes = [f.stat().st_mtime for f in d.iterdir() if f.is_file()]
+        # Last updated mtime calculation (strictly excluding *.vi.md mirrors per Rule 11)
+        mtimes = [
+            f.stat().st_mtime
+            for f in d.iterdir()
+            if f.is_file() and not f.name.lower().endswith(".vi.md")
+        ]
         max_mtime = max(mtimes) if mtimes else d.stat().st_mtime
         for wt_candidate in [
             repo_path / ".worktrees" / slug,
@@ -2059,9 +2103,11 @@ def harvest_epics_overview(repo_path: Path) -> EpicsSummary:
     for plan in _discover_standalone_plans(repo_path):
         slug = str(plan["slug"])
         norm_slug = _normalize_slug(slug)
-        if norm_slug in seen_norm_slugs:
+        canon_slug = _canonicalize_slug_for_match(slug)
+        if norm_slug in seen_norm_slugs or canon_slug in seen_norm_slugs:
             continue
         seen_norm_slugs.add(norm_slug)
+        seen_norm_slugs.add(canon_slug)
 
         ledger_entry = ledger_milestones.get(norm_slug)
         has_wt = bool(plan["from_worktree"]) or bool(
@@ -3376,6 +3422,15 @@ def derive_lifecycle_state(
                     prompt="Approve Triage Decisions",
                     is_human_action_required=True,
                 )
+            if _is_packaged_handoff_or_queued_mode(
+                active_epic, epic_dirs, gates, task_progress
+            ):
+                return LifecycleDecision(
+                    stage_name=LifecycleStage.STAGE_2_EXIT_HANDOFF.value,
+                    gate_status="Gate 2 PASS (Packaged / Queued)",
+                    prompt="Packaged (Handoff Mode / Queued) — waiting to start Stage 3",
+                    is_human_action_required=False,
+                )
             return LifecycleDecision(
                 stage_name=LifecycleStage.STAGE_2_EXIT_HANDOFF.value,
                 gate_status="Gate 2 PASS (Review Passed)",
@@ -3411,6 +3466,53 @@ _PIC_LINE_RE = re.compile(
     r"-\s+\*\*(?:PIC(?:\s*/\s*Assigned\s+Profile)?|Profile|Assigned Profile|Người phụ trách(?: \(PIC\))?)\*\*:\s*(.+)$",
     re.IGNORECASE | re.MULTILINE,
 )
+
+
+def _is_packaged_handoff_or_queued_mode(
+    active_epic: str,
+    epic_dirs: Sequence[Path],
+    gates: Sequence[Mapping[str, Any]],
+    task_progress: TaskProgress,
+) -> bool:
+    """Return True when Gate 2 chose Handoff Mode / Stop or queued all tasks in backlog."""
+    for g in gates:
+        if _safe_int_val(g.get("gate"), 0) != 2:
+            continue
+        combined = f"{g.get('approved', '')} {g.get('deviations', '')}".lower()
+        if any(
+            marker in combined
+            for marker in ("handoff mode", "dừng lại", "option 2")
+        ):
+            return True
+
+    for ed in epic_dirs:
+        if not ed.is_dir():
+            continue
+        hld = epic_doc_path(ed, ed.name) or epic_doc_path(ed, active_epic)
+        if hld is not None and hld.is_file():
+            with contextlib.suppress(OSError):
+                text = hld.read_text(encoding="utf-8")
+                for pat in _HLD_STATUS_PATTERNS:
+                    m = pat.search(text)
+                    if m and any(
+                        tok in m.group(1).lower()
+                        for tok in ("queued", "handoff mode", "dừng lại")
+                    ):
+                        return True
+
+    norm_active = _normalize_slug(active_epic)
+    epic_tasks = [
+        t
+        for t in task_progress.tasks
+        if _normalize_slug(str(t.get("epic") or "")) == norm_active
+    ]
+    return bool(
+        epic_tasks
+        and all(
+            normalize_task_status(str(t.get("status") or "")) == "backlog"
+            for t in epic_tasks
+        )
+    )
 
 
 def _clean_pic_candidate(raw_value: str) -> str | None:
@@ -6054,14 +6156,21 @@ def _scan_repo_impl(
     if epics_summary is not None and public_exec_states:
         existing_ep_norms = {
             _normalize_slug(str(e.get("slug") or "")) for e in epics_summary.epics
+        } | {
+            _canonicalize_slug_for_match(str(e.get("slug") or ""))
+            for e in epics_summary.epics
         }
         for raw_slug, exec_info in public_exec_states.items():
             norm_s = _normalize_slug(raw_slug)
-            if norm_s in existing_ep_norms or _is_completed_epic(
-                raw_slug, completed_slugs
+            canon_s = _canonicalize_slug_for_match(raw_slug)
+            if (
+                norm_s in existing_ep_norms
+                or canon_s in existing_ep_norms
+                or _is_completed_epic(raw_slug, completed_slugs)
             ):
                 continue
             existing_ep_norms.add(norm_s)
+            existing_ep_norms.add(canon_s)
             upd_iso = exec_info.get("updated_at") or datetime.now(
                 timezone.utc
             ).isoformat()

@@ -3,6 +3,10 @@ name: cross-model-review
 description: Reviews implemented code, commits, and diffs using external frontier models (Claude CLI, Codex CLI, Antigravity CLI, Kiro CLI) or local Ollama models with evidence-grounded triage.
 ---
 
+<SUBAGENT-STOP>
+If invoked inside a headless `run_external_review.py` reviewer session (`D3NEXUS_EXTERNAL_REVIEW=1`), STOP reading this orchestration skill immediately: do NOT invoke `run_workflow`, `invoke_subagent`, `Task`, or `run_external_review.py`; perform the read-only review directly in this single non-interactive session and end with the `Verdict:` schema from your prompt.
+</SUBAGENT-STOP>
+
 # Cross-Model Review
 
 ## Overview
@@ -116,6 +120,7 @@ Follow [review-triage.md](references/review-triage.md) and the role matrix in [o
    - **No Dependency/Artifact Deletion**: Never resolve an unlocked dependency finding by removing the required package from `pyproject.toml`, and never resolve a stale quality report finding by simply deleting the report without regenerating it. If `uv.lock` is blocked by task scope rules, explicitly add `uv.lock` to the task's `Allowed files` and run `uv lock`.
    - **No Synthesized Fallback Fixtures**: When a finding flags fake/generated test data, do not replace it with another runtime generator. Load genuine immutable fixtures from disk and fail hard when missing.
    - **Browser Binary Synchronization**: Whenever `playwright` is added or upgraded in `pyproject.toml` / `uv.lock`, immediately run `uv run playwright install chromium` before invoking any browser E2E check.
+   - **No Unregistered Scenario Tags**: Never coin new `[PREFIX-XX-NN]` bracketed scenario IDs in added regression tests (`bdd_scenarios.md` is frozen and `check_bdd_traceability.py` rejects unregistered tags as stale references); use plain descriptive names or existing registered IDs.
 
 ## References
 

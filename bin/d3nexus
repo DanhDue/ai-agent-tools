@@ -2,6 +2,7 @@
 """Portable entrypoint for d3nexus tools."""
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -17,8 +18,14 @@ SUBCOMMANDS: dict[str, str] = {
     "check-impact": "skills/impact-analysis/resources/scripts/check_code_impact.py",
     "check-quota": "scripts/agy_quota.py",
     "check-readiness": "skills/dev-implementation/resources/scripts/check_epic_readiness.py",
+    "check-spec-path": "skills/doc_quality_check/resources/scripts/check_document.py",
     "clean-cache": "scripts/clean_antigravity_cache.py",
+    "dev-config": "scripts/dev_config.py",
+    "external-review": "skills/dev-implementation/resources/scripts/run_external_review.py",
     "integrate": "skills/finishing-a-development-branch/resources/scripts/integrate_branch.py",
+    "lifecycle-runner": "skills/dev-lifecycle/resources/scripts/lifecycle_runner.py",
+    "obs-close": "scripts/observation_log_tools.py",
+    "obs-search": "scripts/observation_log_tools.py",
     "package-epic": "skills/dev-implementation/resources/scripts/package_epic.py",
     "quality-check": "skills/quality_check/resources/scripts/verify_polyglot_registry.py",
     "resolve-quality": "skills/dev-implementation/resources/scripts/resolve_task_quality_plan.py",
@@ -30,10 +37,17 @@ SUBCOMMANDS: dict[str, str] = {
     "worktree-gc": "scripts/worktree_gc.py",
 }
 
+SUBCOMMAND_PREFIX_ARGS: dict[str, list[str]] = {
+    "check-spec-path": ["--check-git-ignore"],
+    "obs-close": ["close"],
+    "obs-search": ["search"],
+}
+
 
 def main() -> int:
     if len(sys.argv) < 2 or sys.argv[1] in ("-h", "--help"):
         print("Usage: d3nexus <subcommand> [args...]")
+        print("Portable CLI wrapper for d3nexus kit scripts (exports D3NEXUS_KIT).")
         print("Available subcommands: " + ", ".join(sorted(SUBCOMMANDS.keys())))
         return 0 if len(sys.argv) >= 2 and sys.argv[1] in ("-h", "--help") else 2
 
@@ -49,8 +63,10 @@ def main() -> int:
         sys.stderr.write(f"d3nexus: target script not found: {target}\n")
         return 2
 
-    cmd = [sys.executable, str(target)] + sys.argv[2:]
-    res = subprocess.run(cmd)
+    env = dict(os.environ)
+    env["D3NEXUS_KIT"] = str(KIT_ROOT)
+    cmd = [sys.executable, str(target)] + SUBCOMMAND_PREFIX_ARGS.get(subcmd, []) + sys.argv[2:]
+    res = subprocess.run(cmd, env=env)
     return res.returncode
 
 
