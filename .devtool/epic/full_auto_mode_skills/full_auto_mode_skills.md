@@ -20,7 +20,7 @@
 ## Meta Data
 
 - **Epic name**: `full_auto_mode_skills`
-- **Status**: Design (Stage 2 HLD & BDD Ready — Pending Task Breakdown Confirmation)
+- **Status**: Planning (Stage 2 Tasks Ready for Gate 2 Confirmation)
 - **PIC**: `hoangcongtam690`
 - **Target release**: `1.43.0`
 - **Platform**: Python 3 stdlib CLI, Lifecycle Runner, and `d3nexus` Markdown Skills (`ai-agent-tools`)
@@ -85,7 +85,7 @@ sequenceDiagram
 | Capability | Canonical Entry Point | Paired Verification Suite |
 | :--- | :--- | :--- |
 | Lock-safe state engine, `bind-epic` wildcard containment, `compute_pivot_key`, `enforce_ttl_or_halt`, Decision Ledger, and `d3nexus full-auto` CLI | `scripts/full_auto_mode.py`, `bin/d3nexus` | `tests/test_fam_state_and_ledger.py` |
-| `d3nexus:full-auto-on` and `d3nexus:full-auto-off` skills, Arbiter & Stacked Queue protocol reference, and `skill-families.md` registration | `skills/full-auto-on/SKILL.md`, `skills/full-auto-off/SKILL.md`, `skill-observations/skill-families.md` | `tests/test_fam_skill_contracts.py` |
+| `d3nexus:full-auto-on` and `d3nexus:full-auto-off` skills and Arbiter & Stacked Queue protocol reference | `skills/full-auto-on/SKILL.md`, `skills/full-auto-on/arbiter-and-queue-protocol.md`, `skills/full-auto-off/SKILL.md` | `tests/test_fam_skill_contracts.py` |
 | `--gate 1\|2 --by full-auto` validation, `[FULL-AUTO]` heartbeat badge, Arbiter brief emission, and `check-prereqs --allow-gate4-worktree` | `scripts/resume_context.py`, `skills/dev-implementation/resources/scripts/sync_task_status.py` | `tests/test_fam_lifecycle_hooks.py` |
 | `lifecycle_runner.py` Role 2.1 Circuit-Breaker Arbiter dispatch, `+1` pivot/convergence caps, Hard-Halt partial-queue recovery, and Gate 5 report synthesis | `skills/dev-lifecycle/resources/scripts/lifecycle_runner.py` | `tests/test_fam_runner_arbiter.py` |
 | Multi-epic stacked queue subcutaneous acceptance and `scripts/verify.sh` Section 44 registration | `scripts/verify.sh` | `tests/test_fam_end_to_end_acceptance.py` |
@@ -109,10 +109,9 @@ sequenceDiagram
      - `complete_epic(root, epic_slug, *, stacked_child=None, stacked_base=None, now_utc=None) -> dict[str, Any]` (`CLI: complete-epic`): rejects empty `target_epics`, records `norm_slug` in `completed_epics`, optionally records `stacked_bases[norm_child] = stacked_base`, and auto-disarms with `disarmed_reason="gate5_reached"` once `set(completed_epics) >= set(target_epics)`.
      - `render_decisions_report(root, *, epics=None, include_partial_recovery=False) -> str` (`CLI: render-report`): renders `## Autonomous Circuit-Breaker Decisions` (and `## Ready-to-Land Completed Epics (Partial Queue Recovery)` when `include_partial_recovery=True` and `completed_epics` is non-empty).
 
-2. **`skills/full-auto-on/` & `skills/full-auto-off/` & `skill-observations/skill-families.md`**:
-   - `skills/full-auto-on/SKILL.md` (`< 450` words) and `skills/full-auto-on/references/arbiter-and-queue-protocol.md` (loaded via explicit mandatory trigger before resolving any Stage 1/2/3 trade-off or multi-epic queue transition).
+2. **`skills/full-auto-on/` & `skills/full-auto-off/`**:
+   - `skills/full-auto-on/SKILL.md` (`< 450` words) and sibling `skills/full-auto-on/arbiter-and-queue-protocol.md` (loaded via explicit mandatory trigger before resolving any Stage 1/2/3 trade-off or multi-epic queue transition, and carrying the `dev-lifecycle-core` family reconciliation summary).
    - `skills/full-auto-off/SKILL.md` (`< 250` words).
-   - `skill-observations/skill-families.md`: registers `full-auto-on` and `full-auto-off` alongside `dev-lifecycle-core` without modifying `skills/dev-lifecycle/SKILL.md` or `skills/dev-implementation/SKILL.md`.
 
 3. **`scripts/resume_context.py` & `skills/dev-implementation/resources/scripts/sync_task_status.py`**:
    - `resume_context.py`:
@@ -171,20 +170,21 @@ All 16 adversarial scenarios (`FAM-HP-01`..`FAM-HP-04`, `FAM-EC-01`..`FAM-EC-03`
 ## Rollout Strategy and Mitigation
 
 - **3-Wave Execution Plan (Parallel Wave 1 and Parallel Wave 2)**:
-  - **Wave 1 (Parallel)**: `` `task_01_full_auto_state_and_decision_ledger.md` `` (`scripts/full_auto_mode.py`, `bin/d3nexus`, `tests/test_fam_state_and_ledger.py`) || `` `task_02_full_auto_skill_pair_and_family_docs.md` `` (`skills/full-auto-on/**`, `skills/full-auto-off/SKILL.md`, `skill-observations/skill-families.md`, `tests/test_fam_skill_contracts.py`).
-  - **Wave 2 (Parallel, depends on Task 01)**: `` `task_03_lifecycle_gate_and_stacked_prereq_hooks.md` `` (`scripts/resume_context.py`, `sync_task_status.py`, `tests/test_fam_lifecycle_hooks.py`) || `` `task_04_runner_role21_arbiter_and_pivot_caps.md` `` (`lifecycle_runner.py`, `tests/test_fam_runner_arbiter.py`).
-  - **Wave 3 (depends on Tasks 01–04)**: `` `task_05_end_to_end_acceptance_and_verify_registry.md` `` (`scripts/verify.sh`, `tests/test_fam_end_to_end_acceptance.py`).
+  - **Wave 1 (Parallel)**: [Task 01](task_01_full_auto_state_and_decision_ledger.md) (`scripts/full_auto_mode.py`, `bin/d3nexus`, `tests/test_fam_state_and_ledger.py`) || [Task 02](task_02_full_auto_skill_pair_and_family_docs.md) (`skills/full-auto-on/**`, `skills/full-auto-off/SKILL.md`, `skill-observations/skill-families.md`, `tests/test_fam_skill_contracts.py`).
+  - **Wave 2 (Parallel, depends on Task 01)**: [Task 03](task_03_lifecycle_gate_and_stacked_prereq_hooks.md) (`scripts/resume_context.py`, `sync_task_status.py`, `tests/test_fam_lifecycle_hooks.py`) || [Task 04](task_04_runner_role21_arbiter_and_pivot_caps.md) (`lifecycle_runner.py`, `tests/test_fam_runner_arbiter.py`).
+  - **Wave 3 (depends on Tasks 01–04)**: [Task 05](task_05_end_to_end_acceptance_and_verify_registry.md) (`scripts/verify.sh`, `tests/test_fam_end_to_end_acceptance.py`).
 - **Rollback Plan**: Disarming via `/full-auto-off` (or deleting `.devtool/state/full_auto_mode.json`) immediately disables all Full Auto hooks; reverting the epic merge commit removes the new skill directories and conditional guards cleanly.
 
 ## Kanban Tasks Breakdown
 
-1. `task_01_full_auto_state_and_decision_ledger.md` — Implement `scripts/full_auto_mode.py` and `bin/d3nexus full-auto` with shared `.full_auto.lock` `fcntl.flock`, `--git-common-dir` worktree resolution, `bind-epic` wildcard containment, line-shift-resilient `compute_pivot_key`, `enforce_ttl_or_halt`, Decision Ledger `.jsonl`, and partial-recovery report rendering (`Covers: FAM-HP-01, FAM-EC-01, FAM-EC-02, FAM-ST-01, FAM-AR-01, FAM-FR-01`; `review_tier: "full"`).
-2. `task_02_full_auto_skill_pair_and_family_docs.md` — Author `skills/full-auto-on/SKILL.md`, `skills/full-auto-on/references/arbiter-and-queue-protocol.md`, and `skills/full-auto-off/SKILL.md`, and register the pair in `skill-observations/skill-families.md` while keeping always-loaded skill word caps untouched (`Covers: FAM-AR-02`; `review_tier: "full"`).
-3. `task_03_lifecycle_gate_and_stacked_prereq_hooks.md` — Wire `resume_context.py --gate 1|2 --by full-auto`, `[FULL-AUTO]` heartbeat prefixes, Arbiter brief prompts, and `sync_task_status.py check-prereqs --allow-gate4-worktree` against SHA-bound `epic` Gate 4 receipts (`Covers: FAM-HP-02, FAM-EC-03, FAM-ST-02, FAM-FR-02`; `review_tier: "full"`).
-4. `task_04_runner_role21_arbiter_and_pivot_caps.md` — Wire conditional Role 2.1 Circuit-Breaker Arbiter dispatches, `pivot_key` `+1` loop caps, post-Round-3 `+1` convergence pass, `TTL_EXPIRED` / partial-queue Hard-Halt reporting, and Gate 5 Decision Ledger synthesis in `lifecycle_runner.py` (`Covers: FAM-HP-03, FAM-ST-03, FAM-AR-03, FAM-FR-03`; `review_tier: "full"`).
-5. `task_05_end_to_end_acceptance_and_verify_registry.md` — Register Section 44 suites in `scripts/verify.sh` and certify end-to-end multi-epic stacked queue execution, Role 2.1 arbitration, auto-disarm at Gate 5, and mid-queue Hard-Halt parent landing readiness (`Covers: FAM-HP-04`; `review_tier: "full"`).
+1. [Task 01](task_01_full_auto_state_and_decision_ledger.md) — Implement `scripts/full_auto_mode.py` and `bin/d3nexus full-auto` with shared `.full_auto.lock` `fcntl.flock`, `--git-common-dir` worktree resolution, `bind-epic` wildcard containment, line-shift-resilient `compute_pivot_key`, `enforce_ttl_or_halt`, Decision Ledger `.jsonl`, and partial-recovery report rendering (`Covers: FAM-HP-01, FAM-EC-01, FAM-EC-02, FAM-ST-01, FAM-AR-01, FAM-FR-01`; `review_tier: "full"`).
+2. [Task 02](task_02_full_auto_skill_pair_and_family_docs.md) — Author `skills/full-auto-on/SKILL.md`, `skills/full-auto-on/arbiter-and-queue-protocol.md`, and `skills/full-auto-off/SKILL.md` while keeping always-loaded skill word caps untouched (`Covers: FAM-AR-02`; `review_tier: "full"`).
+3. [Task 03](task_03_lifecycle_gate_and_stacked_prereq_hooks.md) — Wire `resume_context.py --gate 1|2 --by full-auto`, `[FULL-AUTO]` heartbeat prefixes, Arbiter brief prompts, and `sync_task_status.py check-prereqs --allow-gate4-worktree` against SHA-bound `epic` Gate 4 receipts (`Covers: FAM-HP-02, FAM-ST-02, FAM-FR-02`; `review_tier: "full"`).
+4. [Task 04](task_04_runner_role21_arbiter_and_pivot_caps.md) — Wire conditional Role 2.1 Circuit-Breaker Arbiter dispatches, `pivot_key` `+1` loop caps, post-Round-3 `+1` convergence pass, `TTL_EXPIRED` / partial-queue Hard-Halt reporting, and Gate 5 Decision Ledger synthesis in `lifecycle_runner.py` (`Covers: FAM-HP-03, FAM-EC-03, FAM-ST-03, FAM-AR-03, FAM-FR-03`; `review_tier: "full"`).
+5. [Task 05](task_05_end_to_end_acceptance_and_verify_registry.md) — Register Section 44 suites in `scripts/verify.sh` and certify end-to-end multi-epic stacked queue execution, Role 2.1 arbitration, auto-disarm at Gate 5, and mid-queue Hard-Halt parent landing readiness (`Covers: FAM-HP-04`; `review_tier: "full"`).
 
 ## Spec Errata
 
 - **[SE-01] Preserving Word Caps on Always-Loaded Lifecycle Skills**: `skills/dev-lifecycle/SKILL.md` (`2487/2500` words) and `skills/dev-implementation/SKILL.md` (`4472/4500` words) are enforced by `tests/test_lte_docs_and_rules.py` (`LTE-AR-06`). To preserve those caps with zero bloat while keeping `/dev-lifecycle` unchanged by default, all user-facing Full Auto directives live in `skills/full-auto-on/` and `skills/full-auto-off/`, while runtime subagent brief injection lives in `resume_context.py` and `lifecycle_runner.py`.
 - **[SE-02] Deterministic `now_utc` Parameter Across `full_auto_mode.py`**: All TTL-sensitive functions (`arm_full_auto`, `is_full_auto_armed`, `enforce_ttl_or_halt`, `disarm_full_auto`, `log_decision`, `complete_epic`) accept optional keyword-only `now_utc: datetime | None = None` so unit and subcutaneous tests verify `TTL_EXPIRED` Hard-Halts deterministically without wall-clock sleeps.
+- **[SE-03] Git-Tracked Skill Reference Layout and Git-Ignored `skill-observations/`**: `skill-observations/` is excluded by `.gitignore` and absent in linked `.worktrees/`, while `check_task_contract.py --design` requires `(new)` files to sit at most two levels below an existing directory (`skills/`). Task 02 therefore places the on-demand reference at `skills/full-auto-on/arbiter-and-queue-protocol.md` (matching `skills/dev-brainstorming/visual-companion.md`) and omits git-ignored `skill-observations/skill-families.md` from git-tracked `Allowed files`.

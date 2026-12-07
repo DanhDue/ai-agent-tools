@@ -83,10 +83,10 @@ Given Full Auto Mode is armed for "playlist-core" in a temporary Git repository
 When 6 parallel worker subprocesses concurrently execute "d3nexus full-auto log-decision --epic playlist-core" followed by concurrent "bind-sha" updates across those 6 decisions
 Then "full_auto_decisions.playlist-core.jsonl" contains exactly 6 valid JSON lines with unique sequential IDs ["FAD-01", "FAD-02", "FAD-03", "FAD-04", "FAD-05", "FAD-06"] and all 6 applied_commit_sha fields populated with zero corrupt lines or leftover ".tmp" files
 
-Scenario: [FAM-AR-02] [Tier C - Integration] New Full Auto skills satisfy SDO frontmatter, reference link rules, family registration, and always-loaded skill word caps
-Given the repository containing "skills/full-auto-on/SKILL.md", "skills/full-auto-on/references/arbiter-and-queue-protocol.md", "skills/full-auto-off/SKILL.md", and "skill-observations/skill-families.md"
-When skill contract and static verification checks inspect frontmatter, word counts, relative links, and family entries
-Then both SKILL.md files have frontmatter keys equal to ["name", "description"] with third-person "Use when" descriptions under 500 characters, "skill-observations/skill-families.md" registers both skills, "skills/dev-lifecycle/SKILL.md" stays at or below 2500 words, "skills/dev-implementation/SKILL.md" stays at or below 4500 words, and "bash scripts/verify.sh --static-only --quiet" exits 0
+Scenario: [FAM-AR-02] [Tier C - Integration] New Full Auto skills satisfy SDO frontmatter, reference link rules, family reconciliation, and always-loaded skill word caps
+Given the repository containing "skills/full-auto-on/SKILL.md", "skills/full-auto-on/arbiter-and-queue-protocol.md", and "skills/full-auto-off/SKILL.md"
+When skill contract and static verification checks inspect frontmatter, word counts, relative links, and family reconciliation clauses
+Then both SKILL.md files have frontmatter keys equal to ["name", "description"] with third-person "Use when" descriptions under 500 characters, "skills/full-auto-on/SKILL.md" links to "arbiter-and-queue-protocol.md", "skills/dev-lifecycle/SKILL.md" stays at or below 2500 words, "skills/dev-implementation/SKILL.md" stays at or below 4500 words, and "bash scripts/verify.sh --static-only --quiet" exits 0
 
 Scenario: [FAM-AR-03] [Tier C - Integration] Disarmed lifecycle_runner preserves 100% baseline escalation behavior on high-risk fix plans
 Given Full Auto Mode is NOT armed (no "full_auto_mode.json" present) in a repository running "lifecycle_runner.py" on epic "baseline-epic"
