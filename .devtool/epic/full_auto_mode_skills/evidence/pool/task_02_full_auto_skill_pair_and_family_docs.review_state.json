@@ -1,0 +1,11 @@
+{
+  "slot": 2,
+  "task_id": "task_02_full_auto_skill_pair_and_family_docs",
+  "pass1_tree_sha": "457df21ad83d00d9b36cb00264c6f0d06a477a3e",
+  "pass1_head_sha": "171f4b5b8de400dfe9d599070d7f3b6ce441855b",
+  "pass1_blockers": [],
+  "review_passes_used": 1,
+  "fix_passes_used": 0,
+  "triage_fix": null,
+  "updated_at": "2026-12-07T19:02:16+00:00"
+}
