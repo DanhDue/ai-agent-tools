@@ -1,0 +1,11 @@
+{
+  "slot": 1,
+  "task_id": "task_03_lifecycle_gate_and_stacked_prereq_hooks",
+  "pass1_tree_sha": "bbcf40b9300bc0a336ace02bc38018278202465a",
+  "pass1_head_sha": "f5ac2d5d6ee65ea2846284f33162760527f59650",
+  "pass1_blockers": [],
+  "review_passes_used": 1,
+  "fix_passes_used": 0,
+  "triage_fix": null,
+  "updated_at": "2026-12-07T19:44:34+00:00"
+}

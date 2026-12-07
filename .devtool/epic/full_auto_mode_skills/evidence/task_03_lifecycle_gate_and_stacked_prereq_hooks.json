@@ -1,0 +1,194 @@
+{
+  "schema": 1,
+  "task": "task_03_lifecycle_gate_and_stacked_prereq_hooks",
+  "runs": {
+    "red": {
+      "head": "f5ac2d5d6ee65ea2846284f33162760527f59650",
+      "tree": "cf0b0f0c675b2df73d0ecc2fd2b138fbb7c7b21c",
+      "patch_id": "18804b18c4e2eee5b7c87ed74dfbc85a6f71eddf",
+      "started": "2026-12-07T19:17:38Z",
+      "finished": "2026-12-07T19:17:39Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_fam_lifecycle_hooks.py::test_fam_hp_02_armed_gate_stamping_heartbeat_prefix_and_stacked_prereq",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-07T19:17:38Z",
+          "finished": "2026-12-07T19:17:39Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "____ test_fam_hp_02_armed_gate_stamping_heartbeat_prefix_and_stacked_prereq ____",
+            "tests/test_fam_lifecycle_hooks.py:331: in test_fam_hp_02_armed_gate_stamping_heartbeat_prefix_and_stacked_prereq",
+            "    assert hb[\"stage\"] == \"[FULL-AUTO] Implementing Wave 1\"",
+            "E   AssertionError: assert 'Implementing Wave 1' == '[FULL-AUTO] ...enting Wave 1'",
+            "E     ",
+            "E     - [FULL-AUTO] Implementing Wave 1",
+            "E     ? ------------",
+            "E     + Implementing Wave 1",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_fam_lifecycle_hooks.py::test_fam_hp_02_armed_gate_stamping_heartbeat_prefix_and_stacked_prereq",
+            "1 failed in 1.02s"
+          ],
+          "output_sha256": "6800117fba131485fdc5f0ebdd5aa73e37c5d9a1fb014f96390bb7a5183b695b",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "f5ac2d5d6ee65ea2846284f33162760527f59650",
+      "tree": "81668985ea39430f6380c8d4305f23e82a484ad5",
+      "patch_id": "e03d63e83a756850b6b50c4bbcfe2ebe8a0fcc55",
+      "started": "2026-12-07T19:24:31Z",
+      "finished": "2026-12-07T19:25:20Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_fam_lifecycle_hooks.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-07T19:24:31Z",
+          "finished": "2026-12-07T19:24:40Z",
+          "output_tail": [
+            "........                                                                 [100%]",
+            "8 passed in 8.72s"
+          ],
+          "output_sha256": "38a24a66e0a80a38ed981845a58bcd94c9f5c395d350315f09f6d509cabc33fe",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 scripts/test_resume_context.py tests/test_gate_approval_ledger.py skills/dev-implementation/resources/scripts/test_sync_task_status.py skills/dev-implementation/resources/scripts/test_inter_epic_dependencies.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-07T19:24:40Z",
+          "finished": "2026-12-07T19:25:08Z",
+          "output_tail": [
+            "...............................................................................................................                             [100%]",
+            "111 passed, 5 subtests passed in 28.08s"
+          ],
+          "output_sha256": "501deddfcdef8fa1ef43aa285077c474645a9ccb295d59a650ed4f584757eeca",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check scripts/resume_context.py skills/dev-implementation/resources/scripts/sync_task_status.py tests/test_fam_lifecycle_hooks.py && ruff format --check scripts/resume_context.py skills/dev-implementation/resources/scripts/sync_task_status.py tests/test_fam_lifecycle_hooks.py && mypy scripts/resume_context.py skills/dev-implementation/resources/scripts/sync_task_status.py tests/test_fam_lifecycle_hooks.py --ignore-missing-imports --follow-imports=silent && bash scripts/verify.sh --static-only --quiet",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-07T19:25:08Z",
+          "finished": "2026-12-07T19:25:11Z",
+          "output_tail": [
+            "All checks passed!",
+            "3 files already formatted",
+            "Success: no issues found in 3 source files",
+            "  ok   == 1. JSON manifests parse & 1b. Runtime versions and Codex marketplace agree ==",
+            "  ok   == 2. Skill frontmatter is exactly name + description ==",
+            "  ok   == 3. Relative links resolve ==",
+            "  ok   == 4. ToC anchors match headings ==",
+            "  ok   == 5. No stale cross-namespace references ==",
+            "  ok   == 5b. Rule files start with frontmatter ==",
+            "  ok   == 6. Session-start hook emits valid JSON for both runtimes ==",
+            "  ok   == 7. Methodology skills stay faithful to their sources ==",
+            "  ok   == 8. Every supporting skill file is referenced by something ==",
+            "  ok   == 9. The dev-* rename is complete ==",
+            "  ok   == 10. Orchestrators route to a variant, never the router ==",
+            "  ok   == 10b. Observation log filenames and frontmatter conform to schema ==",
+            "PASS — safe to publish"
+          ],
+          "output_sha256": "48080994730bad670272aa381501d877a83ab3d95f3a02daf59830c974b5e186",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/fam_task_03.xml tests/test_fam_lifecycle_hooks.py",
+          "expect": "exit 0; results build/test-results/fam_task_03.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-07T19:25:11Z",
+          "finished": "2026-12-07T19:25:20Z",
+          "output_tail": [
+            "........                                                                 [100%]",
+            "8 passed in 8.75s"
+          ],
+          "output_sha256": "3cb7dcbc65a89d6b837e6beda345b9847a876f0ef6dc627a8a2a4af72f993981",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/fam_task_03.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 5,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_fam_hp_02_armed_gate_stamping_heartbeat_prefix_and_stacked_prereq",
+                  "classname": "tests.test_fam_lifecycle_hooks.TestFamLifecycleHooks_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_st_02_manual_off_disarms_immediately_and_preserves_decision_ledger",
+                  "classname": "tests.test_fam_lifecycle_hooks.TestFamLifecycleHooks_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_fr_02_stacked_check_prereqs_requires_certification_and_fails_closed",
+                  "classname": "tests.test_fam_lifecycle_hooks.TestFamLifecycleHooks_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_ec_02_cli_stage1_wildcard_blocks_gate1_until_bind_epic",
+                  "classname": "tests.test_fam_lifecycle_hooks.TestFamLifecycleHooks_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_hp_02_armed_gate_stamping_heartbeat_prefix_and_stacked_prereq",
+                  "classname": "tests.test_fam_lifecycle_hooks",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "scripts/resume_context.py",
+            "skills/dev-implementation/resources/scripts/sync_task_status.py",
+            "tests/test_fam_lifecycle_hooks.py"
+          ],
+          "violations": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

@@ -1,13 +1,13 @@
 ---
 id: "task_03_lifecycle_gate_and_stacked_prereq_hooks"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "full-auto-mode-skills"
 dueDate: null
 created: "2026-12-08T00:55:00+07:00"
-modified: "2026-12-08T00:55:00+07:00"
-completedAt: null
+modified: "2026-12-07T19:58:54Z"
+completedAt: "2026-12-07T19:58:54Z"
 review_tier: "full"
 labels: ["lifecycle", "worktree", "contract"]
 order: "b01"
@@ -15,7 +15,7 @@ order: "b01"
 
 # Task 03: Wire Automated Gate 1/2 Stamping, Heartbeat Badges, Arbiter Briefs, and Stacked Prerequisite Checks
 
-Epic: [full_auto_mode_skills](../epic/full_auto_mode_skills/full_auto_mode_skills.md)
+Epic: [full_auto_mode_skills](../../epic/full_auto_mode_skills/full_auto_mode_skills.md)
 
 ## Requirement Analysis
 
@@ -115,16 +115,16 @@ Then all four invocations exit 1 reporting prerequisite "playlist_core" is not c
 
 ## Definition of Done
 
-- [ ] `resume_context.py` enforces `--gate 1|2 --by full-auto` preconditions, prefixes `[FULL-AUTO]` onto armed heartbeats, and emits Arbiter brief instructions when armed (V2, V5)
-- [ ] `sync_task_status.py check-prereqs --allow-gate4-worktree` verifies armed SHA-bound `epic` Gate 4 receipts and fails closed on disarmed, `pr`-profile, or SHA-drifted worktrees (V2, V5)
-- [ ] All 3 assigned scenarios (`FAM-HP-02`, `FAM-ST-02`, `FAM-FR-02`) pass in `tests/test_fam_lifecycle_hooks.py` with JUnit XML written to `build/test-results/fam_task_03.xml` (V2, V5)
-- [ ] Downstream `resume_context`, `gate_approval_ledger`, `sync_task_status`, and `inter_epic_dependencies` regression suites and `TIER-B` static checks pass with exit 0 (V3, V4)
+- [x] `resume_context.py` enforces `--gate 1|2 --by full-auto` preconditions, prefixes `[FULL-AUTO]` onto armed heartbeats, and emits Arbiter brief instructions when armed (V2, V5) — Verified PASS (7 passed in `tests/test_fam_lifecycle_hooks.py`)
+- [x] `sync_task_status.py check-prereqs --allow-gate4-worktree` verifies armed SHA-bound `epic` Gate 4 receipts and fails closed on disarmed, `pr`-profile, or SHA-drifted worktrees (V2, V5) — Verified PASS (7 passed in `tests/test_fam_lifecycle_hooks.py`)
+- [x] All 3 assigned scenarios (`FAM-HP-02`, `FAM-ST-02`, `FAM-FR-02`) pass in `tests/test_fam_lifecycle_hooks.py` with JUnit XML written to `build/test-results/fam_task_03.xml` (V2, V5) — Verified PASS (`build/test-results/fam_task_03.xml` generated, exit 0)
+- [x] Downstream `resume_context`, `gate_approval_ledger`, `sync_task_status`, and `inter_epic_dependencies` regression suites and `TIER-B` static checks pass with exit 0 (V3, V4) — Verified PASS (V3 111 passed; V4 `ruff check`, `ruff format --check`, `mypy`, `scripts/verify.sh --static-only --quiet` exit 0)
 
 ## Dependencies & Blockers
 
-- Blocked by [Task 01](../epic/full_auto_mode_skills/task_01_full_auto_state_and_decision_ledger.md).
+- Blocked by [Task 01](../../epic/full_auto_mode_skills/task_01_full_auto_state_and_decision_ledger.md).
 
 ## References & Rollback
 
-- Reference HLD: [full_auto_mode_skills.md](../epic/full_auto_mode_skills/full_auto_mode_skills.md)
+- Reference HLD: [full_auto_mode_skills.md](../../epic/full_auto_mode_skills/full_auto_mode_skills.md)
 - Rollback: Revert changes to `scripts/resume_context.py` and `skills/dev-implementation/resources/scripts/sync_task_status.py`, and delete `tests/test_fam_lifecycle_hooks.py`.

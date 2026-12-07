@@ -118,6 +118,13 @@ def _load_epic_docs() -> Any:
     )
 
 
+def _load_full_auto_mode() -> Any:
+    """Load scripts/full_auto_mode.py by explicit path."""
+    return _load_module_by_path(
+        "full_auto_mode", _KIT_SCRIPTS_DIR / "full_auto_mode.py"
+    )
+
+
 def normalize_role(role: str) -> str:
     """Normalize legacy 'assistant' role alias to 'architect'."""
     cleaned = role.lower().strip()
@@ -731,9 +738,9 @@ def sync_window_title(
     stage_override: str | None = None,
     profile_override: str | None = None,
 ) -> None:
-    if _is_pool_slot_worktree(root) or _is_tracked_vscode_settings_in_secondary_worktree(
+    if _is_pool_slot_worktree(
         root
-    ):
+    ) or _is_tracked_vscode_settings_in_secondary_worktree(root):
         return
     vscode_dir = root / ".vscode"
     settings_file = vscode_dir / "settings.json"
@@ -1099,6 +1106,12 @@ def write_epic_state(
         else devtool_dir.parent
     )
 
+    effective_status = status
+    if status.strip() and not status.lstrip().startswith("[FULL-AUTO]"):
+        fam = _load_full_auto_mode()
+        if fam.is_full_auto_armed(primary_root, epic_slug, allow_stage1_wildcard=True):
+            effective_status = f"[FULL-AUTO] {status.strip()}"
+
     target_devtool_dirs: list[Path] = []
     seen_dirs: set[Path] = set()
 
@@ -1144,7 +1157,12 @@ def write_epic_state(
                     effective_decisions = ex_dec
                     break
         content = enforce_state_line_limit(
-            effective_slug, norm_role, effective_decisions, status, next_step, prompt
+            effective_slug,
+            norm_role,
+            effective_decisions,
+            effective_status,
+            next_step,
+            prompt,
         )
         stale_md_names = {
             f"{v}.md"
@@ -1168,13 +1186,17 @@ def write_epic_state(
             _state_envelope.update_epic_heartbeat(
                 primary_root,
                 effective_slug,
-                stage=status if status else None,
+                stage=effective_status if effective_status else None,
                 active_wave=active_wave,
-                last_event=next_step or status or "resume_context --state",
+                last_event=next_step or effective_status or "resume_context --state",
                 extra_devtool_dirs=target_devtool_dirs,
             )
 
-        if clear_pending and status.strip() and not _is_paused_status(status):
+        if (
+            clear_pending
+            and effective_status.strip()
+            and not _is_paused_status(effective_status)
+        ):
             _state_envelope.clear_pending_decision(
                 primary_root,
                 effective_slug,
@@ -1182,11 +1204,13 @@ def write_epic_state(
             )
 
     if sync_title:
-        sync_window_title(root, epic_slug=epic_slug, stage_override=status)
+        sync_window_title(root, epic_slug=epic_slug, stage_override=effective_status)
         if not matching_wts:
             matching_wts = _matching_epic_worktrees(root, epic_slug)
         for wt_cand in matching_wts:
-            sync_window_title(wt_cand, epic_slug=epic_slug, stage_override=status)
+            sync_window_title(
+                wt_cand, epic_slug=epic_slug, stage_override=effective_status
+            )
 
 
 def append_activity_log(
@@ -1539,12 +1563,16 @@ def _append_gate_entry_jsonl_only(devtool_dir: Path, entry: dict[str, object]) -
                     continue
                 with contextlib.suppress(Exception):
                     parsed = json.loads(raw)
-                    if isinstance(parsed, dict) and (
-                        str(parsed.get("timestamp")),
-                        str(parsed.get("epic")),
-                        str(parsed.get("gate")),
-                        str(parsed.get("commit")),
-                    ) == key:
+                    if (
+                        isinstance(parsed, dict)
+                        and (
+                            str(parsed.get("timestamp")),
+                            str(parsed.get("epic")),
+                            str(parsed.get("gate")),
+                            str(parsed.get("commit")),
+                        )
+                        == key
+                    ):
                         return
         with jsonl_path.open("a", encoding="utf-8") as f:
             f.write(json.dumps(entry) + "\n")
@@ -1560,6 +1588,7 @@ def record_gate_approval(
     by: str = "developer",
     repo: str | None = None,
     worktree_root: Path | None = None,
+    _full_auto_validated: bool = False,
 ) -> dict[str, object]:
     primary_devtool = resolve_target_devtool_dir(root, repo)
     active_wt = (
@@ -1572,6 +1601,20 @@ def record_gate_approval(
         )
         else None
     )
+    effective_by = by.strip() or "developer"
+    if effective_by.lower() == "full-auto":
+        if not _full_auto_validated:
+            ok_fa, err_fa = validate_full_auto_gate_approval(
+                primary_devtool.parent,
+                epic_slug,
+                gate,
+                approved,
+                effective_by,
+                worktree_root=active_wt or worktree_root,
+            )
+            if not ok_fa:
+                raise ValueError(err_fa)
+        effective_by = "full-auto"
     devtool_dir = (active_wt / ".devtool") if active_wt is not None else primary_devtool
 
     sha_cwd = active_wt if active_wt is not None else root
@@ -1636,7 +1679,7 @@ def record_gate_approval(
             "commit": commit_sha,
             "approved": approved,
             "deviations": deviations,
-            "by": by,
+            "by": effective_by,
         }
         with jsonl_path.open("a", encoding="utf-8") as f:
             f.write(json.dumps(entry) + "\n")
@@ -1742,6 +1785,157 @@ def validate_gate1_confirmation(
                 f"AMBIGUOUS_GATE1_CONFIRMATION: bare reply {candidate.strip()!r} cannot "
                 "record Gate 1; require explicit spec/Gate 1 approval.",
             )
+    return True, ""
+
+
+_NON_SPEC_EPIC_FILES: frozenset[str] = frozenset(
+    {
+        "handoff.md",
+        "bdd_scenarios.md",
+        "bdd_scenarios.en.md",
+        "principal_review.md",
+        "review_results.md",
+    }
+)
+
+
+def _has_matching_gate1_spec(roots: Sequence[Path], epic_slug: str) -> bool:
+    """Return True when an English spec Markdown file exists for `epic_slug`."""
+    fam = _load_full_auto_mode()
+    norm_slug = fam.normalize_epic_slug(epic_slug)
+    variants = list(
+        dict.fromkeys(
+            [
+                *_epic_slug_variants(epic_slug),
+                norm_slug,
+                norm_slug.replace("-", "_"),
+            ]
+        )
+    )
+    lower_variants = [v.lower() for v in variants if v]
+    unique_roots = list(dict.fromkeys(r.resolve() for r in roots))
+
+    for base in unique_roots:
+        epic_parent = base / ".devtool" / "epic"
+        if epic_parent.is_dir():
+            for variant in variants:
+                epic_dir = epic_parent / variant
+                if not epic_dir.is_dir():
+                    continue
+                for md_file in sorted(epic_dir.glob("*.md")):
+                    low = md_file.name.lower()
+                    if (
+                        not md_file.is_file()
+                        or md_file.name.startswith(".")
+                        or low.endswith(".vi.md")
+                        or low.startswith(("task_", "fix_plan_"))
+                        or low in _NON_SPEC_EPIC_FILES
+                    ):
+                        continue
+                    if (
+                        low.endswith(
+                            ("-design.md", "_design.md", "-spec.md", "_spec.md")
+                        )
+                        or low in {"design.md", "spec.md"}
+                        or any(v in low for v in lower_variants)
+                    ):
+                        return True
+
+            for md_file in sorted(epic_parent.glob("*.md")):
+                low = md_file.name.lower()
+                if (
+                    not md_file.is_file()
+                    or md_file.name.startswith(".")
+                    or low.endswith(".vi.md")
+                    or low.startswith(("task_", "fix_plan_"))
+                ):
+                    continue
+                if any(v in low for v in lower_variants):
+                    return True
+
+        specs_dir = base / "docs" / "superpowers" / "specs"
+        if specs_dir.is_dir():
+            for md_file in sorted(specs_dir.glob("*.md")):
+                low = md_file.name.lower()
+                if (
+                    not md_file.is_file()
+                    or md_file.name.startswith(".")
+                    or low.endswith(".vi.md")
+                ):
+                    continue
+                stem = md_file.name[:-6] if low.endswith(".en.md") else md_file.stem
+                if any(
+                    stem.lower().endswith(sfx)
+                    for sfx in _SUPERPOWERS_COMPANION_SUFFIXES
+                ):
+                    continue
+                if (norm_slug and _matches_standalone_doc_slug(stem, norm_slug)) or any(
+                    v in low for v in lower_variants
+                ):
+                    return True
+
+    return False
+
+
+def validate_full_auto_gate_approval(
+    root: Path,
+    epic_slug: str,
+    gate: int,
+    approved: str,
+    by: str,
+    *,
+    worktree_root: Path | None = None,
+) -> tuple[bool, str]:
+    """Enforce fail-closed preconditions whenever `--by` normalizes to `full-auto`."""
+    if by.strip().lower() != "full-auto":
+        return True, ""
+    if gate == 5:
+        return (
+            False,
+            "Gate 5 is strictly human-only and cannot be stamped with --by full-auto.",
+        )
+
+    fam = _load_full_auto_mode()
+    primary_root = fam.resolve_primary_repo_root(root)
+    expired_halted, halt_payload = fam.enforce_ttl_or_halt(primary_root, epic_slug)
+    if expired_halted:
+        detail = (
+            str(halt_payload.get("message") or "")
+            if isinstance(halt_payload, dict)
+            else ""
+        )
+        return (
+            False,
+            f"TTL_EXPIRED: Full Auto Mode expired before stamping Gate {gate} "
+            f"for '{epic_slug}'. {detail}".strip(),
+        )
+
+    if not fam.is_full_auto_armed(primary_root, epic_slug, allow_stage1_wildcard=False):
+        return (
+            False,
+            f"Full Auto Mode is not armed (or Stage 1 wildcard is unbound) for epic "
+            f"'{epic_slug}'; run `d3nexus full-auto on` / `bind-epic` before using "
+            f"--by full-auto on Gate {gate}.",
+        )
+
+    if "[FULL-AUTO]" not in approved:
+        return (
+            False,
+            f"--approved must include '[FULL-AUTO]' when stamping Gate {gate} "
+            "with --by full-auto.",
+        )
+
+    if gate == 1:
+        search_roots = [root, primary_root]
+        if worktree_root is not None:
+            search_roots.append(worktree_root)
+        if not _has_matching_gate1_spec(search_roots, epic_slug):
+            return (
+                False,
+                f"Gate 1 --by full-auto requires a matching English spec .md file "
+                f"for '{epic_slug}' under .devtool/epic/ or docs/superpowers/specs/.",
+            )
+
     return True, ""
 
 
@@ -3001,9 +3195,10 @@ def _is_satellite_project(project_root: Path) -> bool:
     primary = resolve_primary_repo_root(project_root)
     if (primary / kit_marker).exists():
         return False
-    return any((p / ".git").exists() for p in (project_root, *project_root.parents)) or (
-        project_root / ".devtool"
-    ).exists()
+    return (
+        any((p / ".git").exists() for p in (project_root, *project_root.parents))
+        or (project_root / ".devtool").exists()
+    )
 
 
 def emit_handoff_prompt(
@@ -3143,6 +3338,35 @@ MANDATORY TASKS & RULES:
                 '(`category: "DIRECT_REGRESSION"`) or unresolved Pass 1 blockers may appear in `blockers`.'
                 f"{blockers_section}"
             )
+        elif role_key == "fix-planner" and _load_full_auto_mode().is_full_auto_armed(
+            project_root, epic_slug
+        ):
+            schema = (
+                '{"round": 1, "status": "PLANNED|HARD_HALT", "halt_criteria": [...], '
+                '"autonomous_decisions": [{"trigger": "...", "reported_location": "...", '
+                '"symbol": "...", "category": "...", '
+                '"options": [{"id": "A", "summary": "...", "tradeoffs": "..."}, '
+                '{"id": "B", "summary": "...", "tradeoffs": "..."}], '
+                '"selected_option": "A|B|C", "rationale": "...", '
+                '"contract_gap_note": null}], '
+                '"plan_markdown": "..."}'
+            )
+            extra_block = (
+                "\n\nFULL AUTO MODE — ROLE 2.1 CIRCUIT-BREAKER ARBITER CONTRACT:\n"
+                "- Full Auto Mode is ARMED for this epic. Act as the Role 2.1 "
+                "(`ai_architect_reviewer`) Circuit-Breaker Arbiter.\n"
+                '- Return `"status": "PLANNED"` for resolvable trade-offs (`Debatable`, '
+                "`Not shown`, compliant `SHARED_CONTRACT_CONFLICT` adapters + `GAP/RFC` "
+                "notes, first-occurrence `FIX_LOOP` root-cause pivots, or post-Round-3 "
+                'convergence), or `"status": "HARD_HALT"` ONLY on Safety Floor conflicts '
+                "(`TIER1_CRITICAL_CONFLICT`, `PIVOT_EXHAUSTED_FIX_LOOP`, "
+                "`CYCLIC_OR_BROKEN_DAG`).\n"
+                "- Every entry in `autonomous_decisions` MUST evaluate 2–3 concrete "
+                "`options` (`id`, `summary`, `tradeoffs`), set `selected_option`, "
+                "provide a non-empty verbatim `rationale`, and populate `symbol` and/or "
+                "`category` so Role 2.2 can compute structural `pivot_key` without reading "
+                "`src/` or `tests/`."
+            )
         persona_key, dispatch_mode = _BRIEF_ROLE_PERSONA[role_key]
         binding = pc.resolve_persona(persona_key, project_root, real_home=real_home)
         headless_flags = (
@@ -3157,7 +3381,7 @@ MANDATORY TASKS & RULES:
         )
         persona_label, banner, startup_role, boundaries = _PERSONA_DISPLAY[persona_key]
         startup_cmd = (
-            f'd3nexus resume-context --role {startup_role} --epic {epic_slug}  '
+            f"d3nexus resume-context --role {startup_role} --epic {epic_slug}  "
             f'# or: python3 "$D3NEXUS_KIT/scripts/resume_context.py" --role {startup_role} --epic {epic_slug}'
             if is_satellite
             else f"python3 scripts/resume_context.py --role {startup_role} --epic {epic_slug}"
@@ -4147,6 +4371,27 @@ def main() -> None:
                 file=sys.stderr,
             )
             sys.exit(2)
+        wt_for_gate = (
+            current_worktree
+            if (args.workspace_root is None and args.repo is None)
+            else None
+        )
+        by_value = args.by.strip() or "developer"
+        full_auto_validated = False
+        if by_value.lower() == "full-auto":
+            gate_root = resolve_target_devtool_dir(target_root, args.repo).parent
+            ok_fa, err_fa = validate_full_auto_gate_approval(
+                gate_root,
+                active_epic,
+                args.gate,
+                args.approved.strip(),
+                by_value,
+                worktree_root=wt_for_gate,
+            )
+            if not ok_fa:
+                print(f"error: {err_fa}", file=sys.stderr)
+                sys.exit(2)
+            full_auto_validated = True
         if args.gate == 1:
             ok_g1, err_g1 = validate_gate1_confirmation(
                 args.confirm_text, args.approved.strip()
@@ -4154,20 +4399,16 @@ def main() -> None:
             if not ok_g1:
                 print(f"error: {err_g1}", file=sys.stderr)
                 sys.exit(2)
-        wt_for_gate = (
-            current_worktree
-            if (args.workspace_root is None and args.repo is None)
-            else None
-        )
         rec = record_gate_approval(
             target_root,
             active_epic,
             args.gate,
             args.approved.strip(),
             deviations=args.deviations.strip(),
-            by=args.by.strip() or "developer",
+            by=by_value,
             repo=args.repo,
             worktree_root=wt_for_gate,
+            _full_auto_validated=full_auto_validated,
         )
         print(
             f"Recorded Gate {args.gate} approval for epic '{active_epic}' at {rec.get('commit')}"
