@@ -31,3 +31,28 @@ Raw output:
 ```text
 Verdict: CHANGES REQUIRED
 ```
+
+## Round 2
+
+- **Date**: 2026-12-07T18:25:17Z
+- **SHA**: 564686a0ea2f0332241c509c8640ec6637d83978
+- **Base**: main
+- **CLI**: codex
+- **Profile**: default
+- **Model**: gpt-6.1-sol
+- **Thinking**: high
+- **Status**: completed
+- **Verdict**: CHANGES REQUIRED
+- **Kind**: principal
+- **Scope**: delta from round 1 (6ab2e59)
+- **Raw log**: `build/reviews/full_auto_mode_skills_principal_round2_564686a.raw.log`
+
+| # | Severity | Location | Problem | Decision |
+|---|----------|----------|---------|----------|
+| 1 | Important | [INCOMPLETE_FIX] `.devtool/epic/full_auto_mode_skills/task_04_runner_role21_arbiter_and_pivot_caps.md:110` | Decisions Already Made: hooking `_halt_with_decision` does not cover startup model failures. `skills/dev-lifecycle/resources/scripts/lifecycle_runner.py:1477–1481` returns directly when the programmer model probe fails. A read-only probe confirmed exit `1`, stage still `initialized`, and zero halt-hook calls. The prescribed cleanup therefore leaves this infrastructure stop without disarming Full Auto or recording a pending decision, contrary to HLD “Module Contracts and Interfaces” item 4. Proposed: explicitly route startup model-probe failures through the shared halt/disarm path and extend `FAM-ST-03` to verify disarming, checkpointing, pending decision, and partial recovery. |  |
+
+Raw output:
+
+```text
+Verdict: CHANGES REQUIRED
+```
