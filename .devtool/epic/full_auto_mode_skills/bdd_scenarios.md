@@ -69,10 +69,10 @@ Given Full Auto Mode is armed for "playlist-core" with one logged decision "FAD-
 When "d3nexus full-auto off --reason 'Operator requested interactive review'" executes
 Then "d3nexus full-auto status --json" reports armed False and disarmed_reason "Operator requested interactive review", subsequent "resume_context.py --gate 2 --epic playlist-core --by full-auto" exits 2, and "full_auto_decisions.playlist-core.jsonl" retains "FAD-01" intact
 
-Scenario: [FAM-ST-03] [Tier C - Integration] Hard-Halt, TTL expiry, and provider/quota stops on a stacked child epic disarm via shared cleanup and surface ready-to-land parents
+Scenario: [FAM-ST-03] [Tier C - Integration] Hard-Halt, TTL expiry, startup model-probe failure, and provider/quota stops on a stacked child epic disarm via shared cleanup and surface ready-to-land parents
 Given target_epics ["playlist-core", "album-playback"] where "playlist-core" passed Gate 4 and is recorded in completed_epics
-When stacked child "album-playback" encounters (a) Role 2.1 HARD_HALT ("TIER1_CRITICAL_CONFLICT"), (b) pre-branch runner TTL expiry ("TTL_EXPIRED"), or (c) review provider exhaustion / quota stop routed through _halt_with_decision ("REVIEW_PROVIDERS_EXHAUSTED")
-Then all three stops disarm Full Auto Mode atomically, preserve original checkpoint events and completed_epics ["playlist-core"], and include "## Ready-to-Land Completed Epics (Partial Queue Recovery)" naming "playlist-core" as ready for independent Gate 5 landing onto the base branch
+When stacked child "album-playback" encounters (a) Role 2.1 HARD_HALT ("TIER1_CRITICAL_CONFLICT"), (b) pre-branch runner TTL expiry ("TTL_EXPIRED"), (c) startup programmer model-probe failure at INITIALIZED ("MODEL_UNAVAILABLE" at lifecycle_runner.py:1477), or (d) review provider exhaustion / quota stop routed through _halt_with_decision ("REVIEW_PROVIDERS_EXHAUSTED")
+Then all four stops disarm Full Auto Mode atomically, transition active_stage to "halted", write checkpoint and pending_decision.json, preserve completed_epics ["playlist-core"], and include "## Ready-to-Land Completed Epics (Partial Queue Recovery)" naming "playlist-core" as ready for independent Gate 5 landing onto the base branch
 ```
 
 ## Dimension 4 Architecture Isolation and Zero-Bloat Boundaries
