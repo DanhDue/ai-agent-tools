@@ -160,9 +160,9 @@ All state and ledger mutations (`full_auto_mode.json` and `full_auto_decisions.<
    - When `/full-auto-on` is invoked from a raw Stage 1 brief before an epic slug exists, `on --stage1-bootstrap` sets `target_epics: []` and `bootstrap_stage1_wildcard: true`.
    - Wildcard state is restricted strictly to Stage 1 spec drafting: `is_full_auto_armed(root, epic_slug, stage="stage1")` permits the unbound bootstrap session, whereas Stage 2, Stage 3, `complete-epic`, and `resume_context.py --gate 1 --by full-auto` **reject** an empty `target_epics` list.
    - Immediately upon locking `<topic_slug>` in Stage 1 (before `--gate 1 --by full-auto`), the agent runs `d3nexus full-auto bind-epic --epic <topic_slug>`, which atomically sets `target_epics = ["<topic_slug>"]` and `bootstrap_stage1_wildcard = false`. This eliminates cross-epic state leakage and prevents vacuous `completed_epics == target_epics` (`[] == []`) auto-disarm bugs.
-2. **Clean `TTL_EXPIRED` Hard-Halt (`enforce_ttl_or_halt`)**:
-   - Read-only `is_full_auto_armed(root, epic_slug)` checks `armed is True`, `now < expires_at`, and normalized `epic_slug in target_epics` without silently mutating files or dropping a mid-flight autonomous session into unplanned interactive prompts.
-   - At every lifecycle transition boundary (before `--gate 1|2 --by full-auto`, Stage transitions, wave dispatches, and review rounds), callers invoke `enforce_ttl_or_halt(root, epic_slug)`: if `armed is True` and `now >= expires_at`, it executes a clean Hard-Halt (`disarmed_reason: "TTL_EXPIRED"`), preserves `target_epics`, `completed_epics`, `stacked_bases`, and `pivot_counts`, writes a checkpoint, and records `--pending-decision "Full Auto Mode TTL expired; renew with /full-auto-on --for <hours> or resume interactively" --decision-kind blocker --epic <epic_slug>`.
+2. **Clean `TTL_EXPIRED` Hard-Halt (`enforce_ttl_or_halt` Before Armed Branching)**:
+   - Read-only `is_full_auto_armed(root, epic_slug)` checks `armed is True`, `now < expires_at`, and normalized `epic_slug in target_epics` without mutating files.
+   - Because `is_full_auto_armed` returns `False` after expiry, every lifecycle transition boundary (before `--gate 1|2 --by full-auto`, Stage transitions, wave dispatches, and review rounds) MUST invoke `enforce_ttl_or_halt(root, epic_slug)` **before** branching on `is_full_auto_armed`: `enforce_ttl_or_halt` inspects raw `full_auto_mode.json` under `.full_auto.lock`, and when `raw["armed"] is True and now >= expires_at`, executes a clean Hard-Halt (`disarmed_reason: "TTL_EXPIRED"`), preserves `target_epics`, `completed_epics`, `stacked_bases`, and `pivot_counts`, writes a checkpoint via `_state_envelope.update_epic_checkpoint`, records `--pending-decision`, and returns `(True, halt_payload)` so callers halt immediately instead of silently skipping into disarmed behavior.
 
 ### 2.2 Decision Ledger Schema (`.devtool/state/full_auto_decisions.<epic_slug>.jsonl`)
 
@@ -203,14 +203,13 @@ Each Role 2.1 decision stores both human-readable `reported_location` and a line
 }
 ```
 
-#### Line-Shift-Resilient `pivot_key` Normalization
+#### Line-Shift-Resilient Structural `pivot_key` Normalization (Zero Role 2.2 Source Reads)
 
-Line numbers shift after Round 1 code edits, so indexing `pivot_counts` on `file:line` would let a recurring defect in Round 2 evade `PIVOT_EXHAUSTED_FIX_LOOP`. `compute_pivot_key(root, raw_target, symbol_hint=None, category_hint=None)` normalizes every target to `"<normalized_file_path>::<discriminator>"`:
+Line numbers shift after Round 1 code edits, and Role 2.2 (`orchestrator` / `lifecycle_runner.py`) is strictly forbidden from reading `src/` or `tests/` (`CRITICAL_RULES.md` Rule 8.2). Therefore, source-dependent symbol lookup is performed strictly by **Role 2.1 (`ai_architect_reviewer`)** during its read-only dispatch, and `compute_pivot_key(reported_location, *, symbol=None, category=None)` performs **purely structural string normalization** with zero filesystem reads:
 1. Strip `:line`, `:start-end`, and `#L...` suffixes to obtain repo-relative `normalized_file_path`.
-2. Resolve `<discriminator>` using strict precedence:
-   - Explicit `symbol_hint` returned by Role 2.1 or `#symbol` anchor in `raw_target` (for example `reduce_shuffle_queue`);
-   - Enclosing function, method, or class name resolved at the reported line via AST/regex symbol lookup on `normalized_file_path`;
-   - Normalized `category_hint` (for example `CONTRACT_SCHEMA_VIOLATION`, `RUNTIME_SAFETY`, or `FIX_LOOP`) when no enclosing code symbol exists (module top-level, config, or Markdown design docs), falling back to `<file-scope>` only when neither symbol nor category is available.
+2. Resolve `<discriminator>` using strict structural precedence:
+   - Explicit `symbol` returned by Role 2.1 or `#symbol` anchor embedded in `reported_location` (for example `reduce_shuffle_queue`);
+   - Normalized `category` returned by Role 2.1 (for example `CONTRACT_SCHEMA_VIOLATION`, `RUNTIME_SAFETY`, or `FIX_LOOP`) for module top-level, config, or Markdown design docs (`log-decision` rejects `FIX_LOOP` records when both `symbol` and `category` are empty), falling back to `<file-scope>` only for non-`FIX_LOOP` entries lacking both.
 
 ### 2.3 CLI Subcommands (`d3nexus full-auto`)
 
@@ -265,7 +264,7 @@ To obey Cross-Cutting Principle 1 (*Producer–Validator Invariant Symmetry*), e
          "plan_markdown": "# Fix Plan Round 2\n\n## Autonomous Circuit-Breaker Decisions\n- Selected Option B (constructor normalization) over Option A."
        }
        ```
-     - **Pivot Cap Enforcement (`pivot_counts` via `pivot_key`)**: Before allowing a `FIX_LOOP` arbitration, `full_auto_mode.py` computes `pivot_key = compute_pivot_key(root, reported_location, symbol, category)` (for example `"src/module.py::normalize_payload"`) and checks `pivot_counts.get(pivot_key, 0)`. The first occurrence increments `pivot_counts[pivot_key]` to `1` and requires Role 2.1 to pivot to a distinct root-cause approach. If `pivot_counts[pivot_key] >= 1` (the pivoted fix still triggered `FIX_LOOP` on the same `(file_path, symbol/category)` regardless of line-number shifts), the runner overrides to `HARD_HALT` (`PIVOT_EXHAUSTED_FIX_LOOP`), disarms Full Auto Mode, records `--pending-decision`, and stops.
+     - **Pivot Cap Enforcement (`pivot_counts` via structural `pivot_key`)**: Before allowing a `FIX_LOOP` arbitration, `full_auto_mode.py` computes `pivot_key = compute_pivot_key(reported_location, symbol=symbol, category=category)` (zero source reads inside Role 2.2; for example `"src/module.py::normalize_payload"`) and checks `pivot_counts.get(pivot_key, 0)`. The first occurrence increments `pivot_counts[pivot_key]` to `1` and requires Role 2.1 to pivot to a distinct root-cause approach. If `pivot_counts[pivot_key] >= 1` (the pivoted fix still triggered `FIX_LOOP` on the same `(file_path, symbol/category)` regardless of line-number shifts), the runner overrides to `HARD_HALT` (`PIVOT_EXHAUSTED_FIX_LOOP`), disarms Full Auto Mode, records `--pending-decision`, and stops.
      - **Post-Round-3 Arbiter Convergence Cap (`arbiter_extra_round_used`)**: If Round 3 finishes with unresolved `Critical` findings (`MAX_ROUNDS_CRITICAL_REMAINING`) and `arbiter_extra_round_used.get(epic_slug)` is `False`, the runner marks `arbiter_extra_round_used[epic_slug] = True`, runs one Role 2.1 Arbiter plan + Role 2.3 `apply-plan` fix pass + one delta verification round (`--force` for Round 4 convergence verification only) followed by a fresh `gate4-verifier` (`--profile epic`). If any `Critical` finding remains after Round 4, the runner triggers `HARD_HALT`.
 
 ## Component 4: Stacked Multi-Epic Queue and Unified Gate 5 Report
@@ -275,15 +274,14 @@ When `target_epics` contains two or more epics (for example, `["playlist-core", 
 1. **Topological Queue Ordering**: Epics are ordered by `- **Depends on epic**:` metadata in their HLDs (cyclic dependencies trigger an immediate Hard-Halt).
 2. **Independent vs Stacked Worktree Branching**:
    - An epic with no unfinished prerequisites in `target_epics` branches from `<base_branch>` (`develop`) as usual (`git worktree add .worktrees/<epic_dir> -b epic/<epic_slug> develop`) and runs reviews and Gate 4 against `--base-ref develop`.
-   - An epic declaring `Depends on epic: <prereq>` where `<prereq>` is in `completed_epics` (having passed Gate 4 🟢 in `.worktrees/<prereq_dir>` on branch `epic/<prereq_slug>`, awaiting Gate 5 merge) passes `sync_task_status.py check-prereqs <epic_dir> --allow-gate4-worktree`. That flag verifies:
-     1. `is_full_auto_armed(root, epic_slug)` is `True`;
-     2. `.worktrees/<prereq_dir>` exists on branch `epic/<prereq_slug>` with all tasks `status: "done"`; and
-     3. `.worktrees/<prereq_dir>/build/quality/gate4_receipt.json` carries `gate4_complete == True`, `verdict == "PASS"`, `profile == "epic"`, and `repository_sha == HEAD` of `epic/<prereq_slug>`.
-   - Once verified, the dependent epic creates a **stacked worktree** off `epic/<prereq_slug>`:
-     ```bash
-     git worktree add .worktrees/<epic_dir> -b epic/<epic_slug> epic/<prereq_slug>
-     ```
-     and records `stacked_bases[epic_slug] = "epic/<prereq_slug>"` in `full_auto_mode.json` so `/cross-model-review` and `@quality_check --profile epic` use `--base-ref epic/<prereq_slug>` (auditing the child epic's delta cleanly while testing the integrated tree).
+   - An epic declaring `Depends on epic: <prereq_1>[, <prereq_2>, ...]` passes `sync_task_status.py check-prereqs <epic_dir> --allow-gate4-worktree`. Whenever `--allow-gate4-worktree` is supplied, every prerequisite whose HLD `Status:` is not `Done` (even if inherited task files already carry `status: "done"`) MUST pass all four stacked certification checks:
+     1. `is_full_auto_armed(root, epic_slug)` is `True` (after `enforce_ttl_or_halt` confirms non-expiry);
+     2. `.worktrees/<prereq_dir>` exists on branch `epic/<prereq_slug>` with all tasks `status: "done"`;
+     3. `.worktrees/<prereq_dir>/build/quality/gate4_receipt.json` carries `gate4_complete == True`, `status == "PASS"`, `profile == "epic"`, and `repository_sha == HEAD` of `epic/<prereq_slug>`; and
+     4. `.worktrees/<prereq_dir>` has no dirty non-bookkeeping files.
+   - **Deterministic Single- and Multi-Parent Base Resolution (`resolve_stacked_base_for_epic` & `--epics` Queue Coordinator)**:
+     - `lifecycle_runner.py --epics <slug1,slug2,...>` coordinates multi-epic queues in one invocation, suppressing intermediate per-epic Finish prompts until all `target_epics` complete.
+     - For a dependent epic with one or more unlanded certified prerequisite tips `[epic/<p1>, epic/<p2>, ...]`: if one tip `epic/<pj>` already contains every other required prerequisite tip as an ancestor (`git merge-base --is-ancestor`), `resolve_stacked_base_for_epic` selects `epic/<pj>`. If two or more certified prerequisite branches are incomparable (diamond prerequisites), the coordinator deterministically creates/updates an integration base branch `epic/<epic_slug>-base` from the first prerequisite tip and merges each remaining prerequisite tip (`git merge --no-edit --no-ff`), halting cleanly with `CYCLIC_OR_BROKEN_DAG` (`INCOMPARABLE_PREREQ_CONFLICT`) on any merge conflict, and verifies `git merge-base --is-ancestor` for every prerequisite tip before creating `.worktrees/<epic_dir>` (`git worktree add .worktrees/<epic_dir> -b epic/<epic_slug> <resolved_base_ref>`) and recording `stacked_bases[epic_slug] = "<resolved_base_ref>"`.
 3. **Unified Gate 5 Executive Report and Sequential Landing Plan**:
    - When the final epic in `target_epics` passes Gate 4 🟢, `full_auto_mode.py complete-epic` automatically disarms `full_auto_mode.json` (`disarmed_reason: "gate5_reached"`).
    - The session records `--pending-decision "Review Unified Gate 5 Executive Report and approve landing order" --decision-kind gate_5` and presents:
@@ -304,8 +302,8 @@ Even while armed, Full Auto Mode enforces an unbreakable safety floor. Any of th
 | `TIER1_CRITICAL_CONFLICT` | Role 2.1 determines a finding contradicts a frozen Tier-1 business requirement or requires editing a read-only `shared-contracts/` symlink with no compliant internal workaround | Disarm, record `--pending-decision --decision-kind blocker`, render Role 2.1's conflict proof + any ready-to-land parent epics, stop |
 | `PIVOT_EXHAUSTED_FIX_LOOP` | A normalized `(file_path, symbol_or_category)` key already granted 1 Root-Cause Pivot (`pivot_counts[pivot_key] >= 1`) fails again with `FIX_LOOP`, or `Critical` findings survive the single post-Round-3 Arbiter Convergence Pass | Disarm, record `--pending-decision --decision-kind blocker`, render Top 3 Highest-Risk Findings + prior pivot history + ready-to-land parent epics, stop |
 | `TTL_EXPIRED` | `enforce_ttl_or_halt` detects `now >= expires_at` at a stage, wave, gate, or review transition boundary | Disarm (`disarmed_reason: "TTL_EXPIRED"`), write checkpoint, record `--pending-decision --decision-kind blocker` with `/full-auto-on --for <hours>` renewal command and ready-to-land parent epics, stop without falling back mid-flight to unannounced interactive prompts |
-| `INFRA_QUOTA_OR_MODEL_STOP` | `dev_config.py quota-check` exits `2`, persona dispatch hits `model_unavailable` / `no_profile`, `run_external_review.py` exits `3` (`REVIEW_PROVIDERS_EXHAUSTED`), or Gate 4 hits `3x host_busy` | Disarm (preserving `completed_epics` and checkpoints for `--resume`), record `quota` or `blocker` pending decision + ready-to-land parent epics, stop |
-| `CYCLIC_OR_BROKEN_DAG` | Cyclic task/epic dependency DAG, dirty/diverged base branch (`sync-base` exit `3`), or disk space floor breach (`bootstrap-seed` exit `3`) | Disarm, report exact mechanical blocker + ready-to-land parent epics, stop |
+| `INFRA_QUOTA_OR_MODEL_STOP` | `dev_config.py quota-check` exits `2`, persona dispatch hits `model_unavailable` / `no_profile`, `run_external_review.py` exits `3` (`REVIEW_PROVIDERS_EXHAUSTED`), or Gate 4 hits `3x host_busy` (routed through shared armed cleanup inside `_halt_with_decision`) | Disarm via `_halt_with_decision` armed hook (preserving `completed_epics`, original checkpoint event, and `decision_kind`), append ready-to-land parent epics, stop |
+| `CYCLIC_OR_BROKEN_DAG` | Cyclic task/epic dependency DAG, incomparable multi-parent prerequisite merge conflict (`INCOMPARABLE_PREREQ_CONFLICT`), dirty/diverged base branch (`sync-base` exit `3`), or disk space floor breach (`bootstrap-seed` exit `3`) | Disarm, report exact mechanical blocker + ready-to-land parent epics, stop |
 
 ## Skill Family Reconciliation Note
 
@@ -320,7 +318,7 @@ Per `task-observer/references/skill-authoring.md`, `full-auto-on` and `full-auto
 - **Risk — Over-permissive Role 2.1 arbitration masking real spec drift**: Mitigated by requiring Role 2.1 to cite exact Spec/HLD sections, enforcing `2 <= len(options) <= 3` in `log-decision`, keeping all mechanical test/traceability/Gate 4 checks unbypassable, and surfacing every decision in the Gate 5 Executive Report before merge.
 - **Risk — Forgotten armed state leaking into future epics**: Mitigated by binding `target_epics`, enforcing a default `12h` `expires_at` TTL, auto-disarming on Gate 5 or Hard-Halt, and showing `[FULL-AUTO]` in `check-tasks` heartbeats.
 - **Risk — Stacked child epic invalidated if Role 1.0 requests adjustments to parent epic at Gate 5**: Explicitly documented in the Unified Gate 5 Report landing order — if parent `epic/A` receives post-Gate-5 fix commits, `integrate_branch.py` lands `epic/A` first and rebases `epic/B` onto updated `develop` with tiered re-verification before landing `epic/B`.
-- **Internal Dependencies**: `scripts/resume_context.py`, `scripts/_state_envelope.py`, `skills/dev-implementation/resources/scripts/sync_task_status.py`, `skills/dev-lifecycle/resources/scripts/lifecycle_runner.py`, `bin/d3nexus`, and `skill-observations/skill-families.md`.
+- **Internal Dependencies**: `rules/CRITICAL_RULES.md` (narrow armed exception within `8192`-byte cap), `skills/principal-review/SKILL.md`, `skills/cross-model-review/SKILL.md`, `scripts/resume_context.py`, `scripts/_state_envelope.py` (`update_epic_checkpoint`), `skills/dev-implementation/resources/scripts/sync_task_status.py`, `skills/dev-lifecycle/resources/scripts/lifecycle_runner.py`, `bin/d3nexus`, and `skill-observations/skill-families.md`.
 
 ## Verification Plan
 

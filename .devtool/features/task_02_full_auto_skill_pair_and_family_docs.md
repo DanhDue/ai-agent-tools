@@ -19,7 +19,7 @@ Epic: [full_auto_mode_skills](../epic/full_auto_mode_skills/full_auto_mode_skill
 
 ## Requirement Analysis
 
-Create the opt-in Full Auto Mode skill pair — `skills/full-auto-on/SKILL.md` (paired with on-demand sibling reference `skills/full-auto-on/arbiter-and-queue-protocol.md`) and `skills/full-auto-off/SKILL.md` — adhering strictly to `AGENTS.md`, `writing-skills` Skill Discovery Optimization (SDO), and `task-observer/references/skill-authoring.md` progressive disclosure rules, while leaving `skills/dev-lifecycle/SKILL.md` (`<= 2500` words) and `skills/dev-implementation/SKILL.md` (`<= 4500` words) completely untouched.
+Create the opt-in Full Auto Mode skill pair — `skills/full-auto-on/SKILL.md` (paired with on-demand sibling reference `skills/full-auto-on/arbiter-and-queue-protocol.md`) and `skills/full-auto-off/SKILL.md` — and add narrowly scoped armed governance exceptions (`when d3nexus:full-auto-on is armed`) to `rules/CRITICAL_RULES.md`, `skills/principal-review/SKILL.md`, and `skills/cross-model-review/SKILL.md` while keeping `rules/CRITICAL_RULES.md` `<= 8192` bytes and `<= 1000` words and leaving `skills/dev-lifecycle/SKILL.md` (`<= 2500` words) and `skills/dev-implementation/SKILL.md` (`<= 4500` words) completely untouched.
 
 ## Files
 
@@ -27,6 +27,9 @@ Allowed files:
 - `skills/full-auto-on/SKILL.md` (new)
 - `skills/full-auto-on/arbiter-and-queue-protocol.md` (new)
 - `skills/full-auto-off/SKILL.md` (new)
+- `rules/CRITICAL_RULES.md`
+- `skills/principal-review/SKILL.md`
+- `skills/cross-model-review/SKILL.md`
 - `tests/test_fam_skill_contracts.py` (new)
 
 Read-only context:
@@ -50,6 +53,8 @@ Read-only context:
   - `skills/full-auto-on/SKILL.md` (new): frontmatter (`name` + third-person `Use when...` `description` `< 500` chars, zero workflow summary in `description`), `d3nexus full-auto on` / `bind-epic` invocation table, Generalized Autonomous Execution Directive, Hard-Halt Safety Floor, Red Flags, and mandatory reference load trigger for `arbiter-and-queue-protocol.md`.
   - `skills/full-auto-on/arbiter-and-queue-protocol.md` (new): Stage 1 Role 2.1 alignment & `bind-epic` workflow, Role 2.1 (`ai_architect_reviewer`) 2–3 option evaluation & JSON schema, `(file_path, symbol_or_category)` `+1` pivot cap, `+1` post-Round-3 convergence pass, stacked multi-epic worktree recipe (`--allow-gate4-worktree` + `--base-ref epic/<prereq>`),Partial Queue Recovery (`## Ready-to-Land Completed Epics`), and `dev-lifecycle-core` family reconciliation summary.
   - `skills/full-auto-off/SKILL.md` (new): frontmatter (`name` + third-person `Use when...` `description` `< 500` chars), `d3nexus full-auto off --reason ...` disarm workflow, status/decision ledger audit output, and immediate restoration of standard `d3nexus:dev-lifecycle` interactive gates.
+  - `rules/CRITICAL_RULES.md` (`L36-L53`, exact `8192`-byte cap): add a narrow armed exception in Rules 5 & 6 (`unless d3nexus:full-auto-on is armed, which delegates Gate 1–2 stamping and resolvable Circuit Breakers to Role 2.1 Arbiter up to Gate 5`), trimming redundant prose words so total file size stays `<= 8192` UTF-8 bytes and `<= 1000` words while preserving every required token asserted by `tests/test_fpg_governance_text.py` and `tests/test_lte_docs_and_rules.py`.
+  - `skills/principal-review/SKILL.md` (`L76-L82`) & `skills/cross-model-review/SKILL.md` (`L88-L95`): add a narrow conditional clause stating that when `d3nexus:full-auto-on` is armed, Role 2.1 arbitrates non-fatal `Debatable`/soft Circuit Breakers via `d3nexus full-auto log-decision` instead of `ESCALATE`, halting before Gate 5 only on the Hard-Halt Safety Floor.
   - `tests/test_fam_skill_contracts.py` (new): automated contract suite covering `FAM-AR-02`.
 - **Downstream Callers**: `tests/test_lte_docs_and_rules.py`, `tests/test_lte_skill_mass.py`, `scripts/verify.sh` (`sec_2`, `sec_3`, `sec_4`, `sec_5`, `sec_8`, `sec_10`).
 - **Cross-Platform Bridges**: Discovered as `/full-auto-on` and `/full-auto-off` (`d3nexus:full-auto-on`, `d3nexus:full-auto-off`) across Claude Code, Antigravity, and Codex runtimes.
@@ -60,10 +65,10 @@ Read-only context:
 Covers: FAM-AR-02
 
 ```gherkin
-Scenario: [FAM-AR-02] [Tier C - Integration] New Full Auto skills satisfy SDO frontmatter, reference link rules, family reconciliation, and always-loaded skill word caps
-Given the repository containing "skills/full-auto-on/SKILL.md", "skills/full-auto-on/arbiter-and-queue-protocol.md", and "skills/full-auto-off/SKILL.md"
-When skill contract and static verification checks inspect frontmatter, word counts, relative links, and family reconciliation clauses
-Then both SKILL.md files have frontmatter keys equal to ["name", "description"] with third-person "Use when" descriptions under 500 characters, "skills/full-auto-on/SKILL.md" links to "arbiter-and-queue-protocol.md", "skills/dev-lifecycle/SKILL.md" stays at or below 2500 words, "skills/dev-implementation/SKILL.md" stays at or below 4500 words, and "bash scripts/verify.sh --static-only --quiet" exits 0
+Scenario: [FAM-AR-02] [Tier C - Integration] New Full Auto skills and narrow armed governance exceptions satisfy SDO frontmatter, reference links, and byte/word caps
+Given the repository containing "skills/full-auto-on/SKILL.md", "skills/full-auto-on/arbiter-and-queue-protocol.md", "skills/full-auto-off/SKILL.md", "rules/CRITICAL_RULES.md", "skills/principal-review/SKILL.md", and "skills/cross-model-review/SKILL.md"
+When skill contract and static verification checks inspect frontmatter, armed exception clauses, byte/word caps, and relative links
+Then both new SKILL.md files have frontmatter keys equal to ["name", "description"] with third-person "Use when" descriptions under 500 characters, "rules/CRITICAL_RULES.md" documents the narrow "full-auto-on" armed exception while staying at or below 8192 bytes and 1000 words, "skills/principal-review/SKILL.md" and "skills/cross-model-review/SKILL.md" document the armed Role 2.1 Arbiter exception, "skills/dev-lifecycle/SKILL.md" stays at or below 2500 words, "skills/dev-implementation/SKILL.md" stays at or below 4500 words, and "bash scripts/verify.sh --static-only --quiet" exits 0
 ```
 
 ## Verification
@@ -73,7 +78,7 @@ Then both SKILL.md files have frontmatter keys equal to ["name", "description"] 
 | V1 | RED | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_fam_skill_contracts.py::test_fam_ar_02_full_auto_skills_frontmatter_links_and_word_caps` | exit 1; contains "FAILED" | — |
 | V2 | GREEN | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_fam_skill_contracts.py` | exit 0; contains "passed" | — |
 | V3 | REGRESSION | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_lte_docs_and_rules.py tests/test_lte_skill_mass.py tests/test_fpg_governance_text.py` | exit 0; contains "passed" | — |
-| V4 | TIER-B | `ruff check tests/test_fam_skill_contracts.py && ruff format --check tests/test_fam_skill_contracts.py && mypy tests/test_fam_skill_contracts.py --ignore-missing-imports --follow-imports=silent && python3 skills/doc_quality_check/resources/scripts/check_document.py skills/full-auto-on/SKILL.md skills/full-auto-on/arbiter-and-queue-protocol.md skills/full-auto-off/SKILL.md && bash scripts/verify.sh --static-only --quiet` | exit 0 | — |
+| V4 | TIER-B | `ruff check tests/test_fam_skill_contracts.py && ruff format --check tests/test_fam_skill_contracts.py && mypy tests/test_fam_skill_contracts.py --ignore-missing-imports --follow-imports=silent && python3 skills/doc_quality_check/resources/scripts/check_document.py skills/full-auto-on/SKILL.md skills/full-auto-on/arbiter-and-queue-protocol.md skills/full-auto-off/SKILL.md rules/CRITICAL_RULES.md skills/principal-review/SKILL.md skills/cross-model-review/SKILL.md && bash scripts/verify.sh --static-only --quiet` | exit 0 | — |
 | V5 | TIER-C | `python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/fam_task_02.xml tests/test_fam_skill_contracts.py` | exit 0; results build/test-results/fam_task_02.xml | — |
 
 ## Stop and Report If
@@ -100,7 +105,7 @@ Then both SKILL.md files have frontmatter keys equal to ["name", "description"] 
 
 ## Definition of Done
 
-- [ ] `skills/full-auto-on/SKILL.md`, `skills/full-auto-on/arbiter-and-queue-protocol.md`, and `skills/full-auto-off/SKILL.md` exist and satisfy SDO frontmatter, word caps, and progressive-disclosure link contracts (V2, V4, V5)
+- [ ] `skills/full-auto-on/SKILL.md`, `skills/full-auto-on/arbiter-and-queue-protocol.md`, `skills/full-auto-off/SKILL.md`, and narrow armed exceptions in `rules/CRITICAL_RULES.md` (`<= 8192` bytes), `skills/principal-review/SKILL.md`, and `skills/cross-model-review/SKILL.md` satisfy SDO frontmatter, caps, and progressive-disclosure contracts (V2, V3, V4, V5)
 - [ ] `FAM-AR-02` passes in `tests/test_fam_skill_contracts.py` with JUnit XML written to `build/test-results/fam_task_02.xml` (V2, V5)
 - [ ] Existing token-economy skill mass and governance text regression suites pass without regressions (V3)
 - [ ] `ruff`, `mypy`, `check_document.py`, and `scripts/verify.sh --static-only --quiet` pass with exit 0 (V4)

@@ -22,7 +22,7 @@ Epic: [full_auto_mode_skills](../epic/full_auto_mode_skills/full_auto_mode_skill
 Extend `scripts/resume_context.py` and `skills/dev-implementation/resources/scripts/sync_task_status.py` to integrate conditionally with `scripts/full_auto_mode.py` while keeping disarmed behavior 100% unchanged:
 1. Validate `--gate 1|2 --by full-auto` against `enforce_ttl_or_halt` and bound `is_full_auto_armed(root, epic_slug, allow_stage1_wildcard=False)` (failing closed with exit `2` when disarmed, expired, unbound wildcard, missing `[FULL-AUTO]` in `--approved`, or missing Gate 1 spec file on disk).
 2. Prefix `[FULL-AUTO] ` onto heartbeat status strings in `record_state` while armed, and append the Role 2.1 Circuit-Breaker Arbiter JSON contract to `--emit-prompt brief --brief-role fix-planner` while armed.
-3. Add `--allow-gate4-worktree` to `sync_task_status.py check-prereqs` so dependent stacked epics (`Depends on epic: <prereq>`) validate Gate-4-certified prerequisite worktrees (`.worktrees/<prereq>` with all tasks `done` and `build/quality/gate4_receipt.json` carrying `profile == "epic"`, `verdict == "PASS"`, `gate4_complete is True`, and `repository_sha == HEAD`).
+3. Add `--allow-gate4-worktree` to `sync_task_status.py check-prereqs` so dependent stacked epics (`Depends on epic: <prereq_1>[, <prereq_2>, ...]`) require certification for every unlanded prerequisite (even when inherited task files already carry `status: "done"`), validating `.worktrees/<prereq>` with all tasks `done`, clean non-bookkeeping working tree, and `build/quality/gate4_receipt.json` carrying `profile == "epic"`, `status == "PASS"` (`verify_polyglot_registry.py:2711`), `gate4_complete is True`, and `repository_sha == HEAD`.
 
 ## Files
 
@@ -61,7 +61,7 @@ Covers: FAM-HP-02, FAM-ST-02, FAM-FR-02
 
 ```gherkin
 Scenario: [FAM-HP-02] [Tier C - Integration] Armed lifecycle stamps Gate 1 and Gate 2 with --by full-auto, prefixes heartbeats, and unlocks Gate-4-certified stacked prerequisites
-Given Full Auto Mode is armed for target_epics ["playlist-core", "album-playback"] where "playlist_core" has an approved spec file on disk and a linked worktree ".worktrees/playlist_core" on branch "epic/playlist-core" with all tasks status "done" and "build/quality/gate4_receipt.json" certified with profile "epic", verdict "PASS", gate4_complete True, and repository_sha matching HEAD of ".worktrees/playlist_core"
+Given Full Auto Mode is armed for target_epics ["playlist-core", "album-playback"] where "playlist_core" has an approved spec file on disk and a linked worktree ".worktrees/playlist_core" on branch "epic/playlist-core" with HLD Status "In Progress", all tasks status "done", and "build/quality/gate4_receipt.json" certified with profile "epic", status "PASS", gate4_complete True, and repository_sha matching HEAD of ".worktrees/playlist_core"
 When "resume_context.py --gate 1 --epic playlist-core --by full-auto --approved '[FULL-AUTO] Spec verified'" and "resume_context.py --state --epic playlist-core --status 'Implementing Wave 1'" run, followed by "sync_task_status.py check-prereqs album_playback --allow-gate4-worktree" for dependent epic "album_playback" ("Depends on epic: playlist_core")
 Then GATE_LEDGER.md records Gate 1 for "playlist-core" approved by "full-auto", the heartbeat status for "playlist-core" equals "[FULL-AUTO] Implementing Wave 1", and "check-prereqs album_playback --allow-gate4-worktree" exits 0 printing "0 unfinished prerequisites"
 
@@ -70,10 +70,10 @@ Given Full Auto Mode is armed for "playlist-core" with one logged decision "FAD-
 When "d3nexus full-auto off --reason 'Operator requested interactive review'" executes
 Then "d3nexus full-auto status --json" reports armed False and disarmed_reason "Operator requested interactive review", subsequent "resume_context.py --gate 2 --epic playlist-core --by full-auto" exits 2, and "full_auto_decisions.playlist-core.jsonl" retains "FAD-01" intact
 
-Scenario: [FAM-FR-02] [Tier C - Integration] Stacked check-prereqs --allow-gate4-worktree fails closed when disarmed, when receipt is pr-only, or when HEAD drifted past repository_sha
-Given dependent epic "album_playback" ("Depends on epic: playlist_core") and prerequisite worktree ".worktrees/playlist_core" with all tasks "done"
-When "sync_task_status.py check-prereqs album_playback --allow-gate4-worktree" runs under (a) Full Auto Mode disarmed, (b) armed but "gate4_receipt.json" has profile "pr" instead of "epic", or (c) armed with profile "epic" but a new commit moved ".worktrees/playlist_core" HEAD past receipt "repository_sha"
-Then all three invocations exit 1 reporting prerequisite "playlist_core" is not certified
+Scenario: [FAM-FR-02] [Tier C - Integration] Stacked check-prereqs --allow-gate4-worktree requires certification even when inherited tasks are done and fails closed on missing, pr-only, or stale receipts
+Given dependent epic "album_playback" ("Depends on epic: playlist_core") where prerequisite "playlist_core" has HLD Status "In Progress" and inherited task files already marked status "done" in both root and ".worktrees/playlist_core"
+When "sync_task_status.py check-prereqs album_playback --allow-gate4-worktree" runs under (a) Full Auto Mode disarmed, (b) armed with missing "gate4_receipt.json", (c) armed with "gate4_receipt.json" having profile "pr" and status "PASS", or (d) armed with profile "epic" and status "PASS" but a new commit moved ".worktrees/playlist_core" HEAD past receipt "repository_sha"
+Then all four invocations exit 1 reporting prerequisite "playlist_core" is not certified (never bypassed by inherited task "done" frontmatter)
 ```
 
 ## Verification
@@ -100,15 +100,18 @@ Then all three invocations exit 1 reporting prerequisite "playlist_core" is not 
 - **New contract**:
   - When `--by` normalized (`by.strip().lower()`) equals `"full-auto"`:
     - Reject `--gate 5` (Gate 5 is strictly human-only; exit `2`).
-    - On `--gate 1` or `--gate 2`, call `full_auto_mode.enforce_ttl_or_halt(root, epic_slug)` and `full_auto_mode.is_full_auto_armed(root, epic_slug, allow_stage1_wildcard=False)`; if not armed, print clear error to `stderr` and exit `2`.
+    - On `--gate 1` or `--gate 2`, call `expired_halted, _ = full_auto_mode.enforce_ttl_or_halt(root, epic_slug)` **before** branching on `is_full_auto_armed` (exiting `2` immediately if `expired_halted` is `True`), then check `full_auto_mode.is_full_auto_armed(root, epic_slug, allow_stage1_wildcard=False)`; if not armed, print clear error to `stderr` and exit `2`.
     - Require `"[FULL-AUTO]"` in `approved` text (exit `2` if missing).
     - On `--gate 1 --by full-auto`, verify a matching spec Markdown file (`*<slug_or_dir>*.md` or `*-design.md`) exists inside `.devtool/epic/<variant>/` or `docs/superpowers/specs/` (exit `2` if missing).
   - In `record_state`, when `full_auto_mode.is_full_auto_armed(root, epic_slug, allow_stage1_wildcard=True)` is `True` and `status` does not start with `"[FULL-AUTO]"`, prefix `status = f"[FULL-AUTO] {status}"` on the heartbeat update so `check-tasks` displays `[FULL-AUTO]` while armed.
-  - In `sync_task_status.py::check_epic_prerequisites(root, epic_dir, *, allow_gate4_worktree: bool = False)`: when `is_done` is `False` and `allow_gate4_worktree` is `True`, resolve `target_slug = find_epic_slug(root, epic_dir) or sanitize_slug(epic_dir)` and verify:
-    1. `full_auto_mode.is_full_auto_armed(root, target_slug)` is `True`;
-    2. Worktree directory `<primary_root>/.worktrees/<p_dir>` (matching `p_dir` or hyphen/underscore variant) exists;
-    3. Every `task_*.md` in `<wt>/.devtool/epic/<p_dir>/` (or `<wt>/.devtool/features/done/` matching `<p_slug>`) has `status == "done"`; and
-    4. `<wt>/build/quality/gate4_receipt.json` parses as JSON with `gate4_complete is True`, `str(verdict).upper() == "PASS"`, `str(profile).lower() == "epic"`, and `repository_sha == git -C <wt> rev-parse HEAD` (and `git -C <wt> status --porcelain` ignoring `_bookkeeping_paths` is clean). If any check fails, append `"prerequisite epic '<p_dir>' is not Done or Gate-4-certified"` to `blockers`.
+  - In `sync_task_status.py::check_epic_prerequisites(root, epic_dir, *, allow_gate4_worktree: bool = False)`:
+    - Separate `hld_is_done` (HLD `- **Status**:` starts with `"done"`) from legacy task-only completion (`sync_task_status.py:1548`).
+    - When `allow_gate4_worktree` is `False`: keep legacy behavior unchanged (`hld_is_done` OR all tasks `status == "done"`).
+    - When `allow_gate4_worktree` is `True`: only `hld_is_done` counts as already landed without a receipt! Whenever `hld_is_done` is `False` (an unlanded stacked prerequisite, even if inherited `task_*.md` files already have `status == "done"`!), resolve `target_slug = find_epic_slug(root, epic_dir) or sanitize_slug(epic_dir)` and unconditionally require all four checks:
+      1. `expired, _ = full_auto_mode.enforce_ttl_or_halt(root, target_slug)` is `False` and `full_auto_mode.is_full_auto_armed(root, target_slug)` is `True`;
+      2. Worktree directory `<primary_root>/.worktrees/<p_dir>` (matching `p_dir` or hyphen/underscore variant) exists;
+      3. Every `task_*.md` in `<wt>/.devtool/epic/<p_dir>/` (or `<wt>/.devtool/features/done/` matching `<p_slug>`) has `status == "done"`; and
+      4. `<wt>/build/quality/gate4_receipt.json` parses as JSON with `gate4_complete is True`, `str(status).upper() == "PASS"` (`verify_polyglot_registry.py:2711`), `str(profile).lower() == "epic"`, and `repository_sha == git -C <wt> rev-parse HEAD` (and `git -C <wt> status --porcelain` ignoring `_bookkeeping_paths` is clean). If any check fails, append `"prerequisite epic '<p_dir>' is not Done or Gate-4-certified"` to `blockers`.
 
 ## Definition of Done
 

@@ -22,7 +22,7 @@ Then "<primary_root>/.devtool/state/full_auto_mode.json" has armed equal to True
 And "<primary_root>/.devtool/state/full_auto_decisions.playlist-core.jsonl" contains two records with decision_id values "FAD-01" (applied_commit_sha "a1b2c3d4") and "FAD-02", and "render-report --epics playlist-core" outputs a Markdown section titled "## Autonomous Circuit-Breaker Decisions" containing both FAD IDs and Role 2.1 rationales
 
 Scenario: [FAM-HP-02] [Tier C - Integration] Armed lifecycle stamps Gate 1 and Gate 2 with --by full-auto, prefixes heartbeats, and unlocks Gate-4-certified stacked prerequisites
-Given Full Auto Mode is armed for target_epics ["playlist-core", "album-playback"] where "playlist_core" has an approved spec file on disk and a linked worktree ".worktrees/playlist_core" on branch "epic/playlist-core" with all tasks status "done" and "build/quality/gate4_receipt.json" certified with profile "epic", verdict "PASS", gate4_complete True, and repository_sha matching HEAD of ".worktrees/playlist_core"
+Given Full Auto Mode is armed for target_epics ["playlist-core", "album-playback"] where "playlist_core" has an approved spec file on disk and a linked worktree ".worktrees/playlist_core" on branch "epic/playlist-core" with HLD Status "In Progress", all tasks status "done", and "build/quality/gate4_receipt.json" certified with profile "epic", status "PASS", gate4_complete True, and repository_sha matching HEAD of ".worktrees/playlist_core"
 When "resume_context.py --gate 1 --epic playlist-core --by full-auto --approved '[FULL-AUTO] Spec verified'" and "resume_context.py --state --epic playlist-core --status 'Implementing Wave 1'" run, followed by "sync_task_status.py check-prereqs album_playback --allow-gate4-worktree" for dependent epic "album_playback" ("Depends on epic: playlist_core")
 Then GATE_LEDGER.md records Gate 1 for "playlist-core" approved by "full-auto", the heartbeat status for "playlist-core" equals "[FULL-AUTO] Implementing Wave 1", and "check-prereqs album_playback --allow-gate4-worktree" exits 0 printing "0 unfinished prerequisites"
 
@@ -31,19 +31,19 @@ Given an armed "lifecycle_runner.py" execution on epic "playlist-core" where Cro
 When Role 2.1 fix-planner runs with the Arbiter contract and returns status "PLANNED" with 2 evaluated options, selected_option "B", rationale "Preserves Tier-1 queue ordering invariant", and plan_markdown, followed by Role 2.3 review-fixer committing fix SHA "deadbeef" and Round 2 returning AUTO_PASS_CLEAN with Gate 4 PASS
 Then the runner does not halt at Round 1, persists "FAD-01" with applied_commit_sha "deadbeef" in "full_auto_decisions.playlist-core.jsonl", writes ".devtool/epic/playlist-core/fix_plan_round1.md", transitions to "awaiting_finish", auto-disarms Full Auto Mode with disarmed_reason "gate5_reached", and includes "FAD-01" and "Preserves Tier-1 queue ordering invariant" in render_final_executive_report()
 
-Scenario: [FAM-HP-04] [Tier C - Integration] End-to-end multi-epic stacked queue completes both epics to Gate 4, auto-disarms once, and renders Unified Gate 5 landing order
-Given Full Auto Mode is armed for ordered target_epics ["playlist-core", "album-playback"] where "album_playback" declares "Depends on epic: playlist_core"
-When "playlist-core" completes Stage 3, Role 2.1 arbitrates one first-occurrence FIX_LOOP via root-cause pivot, passes Gate 4 on branch "epic/playlist-core", registers "complete-epic --epic playlist-core --stacked-child album-playback --stacked-base epic/playlist-core", and "album-playback" branches stacked off "epic/playlist-core", passes Gate 4 against "--base-ref epic/playlist-core", and runs "complete-epic --epic album-playback"
-Then Full Auto Mode remains armed after "playlist-core" finishes ("completed_epics": ["playlist-core"]), auto-disarms with disarmed_reason "gate5_reached" immediately when "album-playback" finishes, leaves "main" unmerged with zero unauthorized pushes, and renders a Unified Gate 5 report containing topological landing order "epic/playlist-core -> epic/album-playback" plus all Role 2.1 "FAD-01" audit details
+Scenario: [FAM-HP-04] [Tier C - Integration] Single lifecycle_runner --epics invocation coordinates multi-parent stacked queue to Gate 4, auto-disarms once, and emits Unified Gate 5 report
+Given Full Auto Mode is armed for target_epics ["core-auth", "playlist-core", "album-playback"] where "core_auth" and "playlist_core" are independent prerequisites and "album_playback" declares "Depends on epic: core_auth, playlist_core"
+When one single "lifecycle_runner.py --epics core-auth,playlist-core,album-playback --base main" invocation executes the entire queue without external test-driven transitions (including one Role 2.1 first-occurrence FIX_LOOP root-cause pivot on "playlist-core" and deterministic combined base resolution containing both "epic/core-auth" and "epic/playlist-core" in the ancestry of "epic/album-playback")
+Then intermediate per-epic Finish stops are suppressed while remaining epics exist, "git merge-base --is-ancestor" holds from both "epic/core-auth" and "epic/playlist-core" into "epic/album-playback", Full Auto Mode auto-disarms with disarmed_reason "gate5_reached" upon final Gate 4 PASS, "main" remains unmerged with zero pushes, and the single Unified Gate 5 output contains topological landing order "epic/core-auth -> epic/playlist-core -> epic/album-playback" plus Role 2.1 "FAD-01" audit details
 ```
 
 ## Dimension 2 Edge Cases and Boundary Conditions
 
 ```gherkin
-Scenario: [FAM-EC-01] [Tier C - Integration] Line-shifted FIX_LOOP on the same function maps to the identical pivot_key and triggers PIVOT_EXHAUSTED_FIX_LOOP on the second repeat
-Given a Python module "src/playlist/queue_reducer.py" defining function "def reduce_shuffle_queue(" spanning lines 120 to 190, and Round 2 recorded 1 Root-Cause Pivot at reported_location "src/playlist/queue_reducer.py:142"
-When Round 2 edits insert 26 lines above line 142 so Round 3 reports "[INCOMPLETE_FIX]" at shifted reported_location "src/playlist/queue_reducer.py:168" inside "reduce_shuffle_queue" (and a non-symbol Markdown file "docs/spec.md:10" vs "docs/spec.md:45" with category "CONTRACT_SCHEMA_VIOLATION")
-Then compute_pivot_key resolves both Round 2 and Round 3 Python targets to "src/playlist/queue_reducer.py::reduce_shuffle_queue" (and both Markdown targets to "docs/spec.md::CONTRACT_SCHEMA_VIOLATION"), and record_pivot_attempt returns (False, 1) triggering PIVOT_EXHAUSTED_FIX_LOOP
+Scenario: [FAM-EC-01] [Tier C - Integration] Line-shifted FIX_LOOP with Role 2.1 structural symbol or category maps to identical pivot_key without Role 2.2 source reads
+Given Round 2 Role 2.1 Arbiter returned symbol "reduce_shuffle_queue" for reported_location "src/playlist/queue_reducer.py:142" and recorded 1 Root-Cause Pivot (with no "src/playlist/queue_reducer.py" file needed on disk for structural normalization)
+When Round 3 reports "[INCOMPLETE_FIX]" at shifted reported_location "src/playlist/queue_reducer.py:168" with Role 2.1 symbol "reduce_shuffle_queue" (and a non-symbol Markdown target "docs/spec.md:10" vs "docs/spec.md:45" with category "CONTRACT_SCHEMA_VIOLATION")
+Then compute_pivot_key performs zero filesystem reads of "src/" or "tests/", resolves both Python targets to "src/playlist/queue_reducer.py::reduce_shuffle_queue" and both Markdown targets to "docs/spec.md::CONTRACT_SCHEMA_VIOLATION", and record_pivot_attempt returns (False, 1) triggering PIVOT_EXHAUSTED_FIX_LOOP
 
 Scenario: [FAM-EC-02] [Tier C - Integration] Stage 1 wildcard bootstrap blocks Gate 1 stamping and cross-epic leakage until bind-epic locks the concrete slug
 Given Full Auto Mode is armed via "d3nexus full-auto on --stage1-bootstrap" with target_epics equal to [] and bootstrap_stage1_wildcard equal to True
@@ -69,10 +69,10 @@ Given Full Auto Mode is armed for "playlist-core" with one logged decision "FAD-
 When "d3nexus full-auto off --reason 'Operator requested interactive review'" executes
 Then "d3nexus full-auto status --json" reports armed False and disarmed_reason "Operator requested interactive review", subsequent "resume_context.py --gate 2 --epic playlist-core --by full-auto" exits 2, and "full_auto_decisions.playlist-core.jsonl" retains "FAD-01" intact
 
-Scenario: [FAM-ST-03] [Tier C - Integration] Hard-Halt on a stacked child epic surfaces completed parent epics as ready to land independently
-Given target_epics ["playlist-core", "album-playback"] where "playlist-core" passed Gate 4 and is recorded in completed_epics, and stacked child "album-playback" encounters a Role 2.1 HARD_HALT ("TIER1_CRITICAL_CONFLICT")
-When the runner executes the Hard-Halt disarm and renders the halt report with "include_partial_recovery=True"
-Then Full Auto Mode disarms with disarmed_reason "TIER1_CRITICAL_CONFLICT" and the rendered halt report includes "## Ready-to-Land Completed Epics (Partial Queue Recovery)" naming "playlist-core" as ready for independent Gate 5 landing onto the base branch
+Scenario: [FAM-ST-03] [Tier C - Integration] Hard-Halt, TTL expiry, and provider/quota stops on a stacked child epic disarm via shared cleanup and surface ready-to-land parents
+Given target_epics ["playlist-core", "album-playback"] where "playlist-core" passed Gate 4 and is recorded in completed_epics
+When stacked child "album-playback" encounters (a) Role 2.1 HARD_HALT ("TIER1_CRITICAL_CONFLICT"), (b) pre-branch runner TTL expiry ("TTL_EXPIRED"), or (c) review provider exhaustion / quota stop routed through _halt_with_decision ("REVIEW_PROVIDERS_EXHAUSTED")
+Then all three stops disarm Full Auto Mode atomically, preserve original checkpoint events and completed_epics ["playlist-core"], and include "## Ready-to-Land Completed Epics (Partial Queue Recovery)" naming "playlist-core" as ready for independent Gate 5 landing onto the base branch
 ```
 
 ## Dimension 4 Architecture Isolation and Zero-Bloat Boundaries
@@ -83,10 +83,10 @@ Given Full Auto Mode is armed for "playlist-core" in a temporary Git repository
 When 6 parallel worker subprocesses concurrently execute "d3nexus full-auto log-decision --epic playlist-core" followed by concurrent "bind-sha" updates across those 6 decisions
 Then "full_auto_decisions.playlist-core.jsonl" contains exactly 6 valid JSON lines with unique sequential IDs ["FAD-01", "FAD-02", "FAD-03", "FAD-04", "FAD-05", "FAD-06"] and all 6 applied_commit_sha fields populated with zero corrupt lines or leftover ".tmp" files
 
-Scenario: [FAM-AR-02] [Tier C - Integration] New Full Auto skills satisfy SDO frontmatter, reference link rules, family reconciliation, and always-loaded skill word caps
-Given the repository containing "skills/full-auto-on/SKILL.md", "skills/full-auto-on/arbiter-and-queue-protocol.md", and "skills/full-auto-off/SKILL.md"
-When skill contract and static verification checks inspect frontmatter, word counts, relative links, and family reconciliation clauses
-Then both SKILL.md files have frontmatter keys equal to ["name", "description"] with third-person "Use when" descriptions under 500 characters, "skills/full-auto-on/SKILL.md" links to "arbiter-and-queue-protocol.md", "skills/dev-lifecycle/SKILL.md" stays at or below 2500 words, "skills/dev-implementation/SKILL.md" stays at or below 4500 words, and "bash scripts/verify.sh --static-only --quiet" exits 0
+Scenario: [FAM-AR-02] [Tier C - Integration] New Full Auto skills and narrow armed governance exceptions satisfy SDO frontmatter, reference links, and byte/word caps
+Given the repository containing "skills/full-auto-on/SKILL.md", "skills/full-auto-on/arbiter-and-queue-protocol.md", "skills/full-auto-off/SKILL.md", "rules/CRITICAL_RULES.md", "skills/principal-review/SKILL.md", and "skills/cross-model-review/SKILL.md"
+When skill contract and static verification checks inspect frontmatter, armed exception clauses, byte/word caps, and relative links
+Then both new SKILL.md files have frontmatter keys equal to ["name", "description"] with third-person "Use when" descriptions under 500 characters, "rules/CRITICAL_RULES.md" documents the narrow "full-auto-on" armed exception while staying at or below 8192 bytes and 1000 words, "skills/principal-review/SKILL.md" and "skills/cross-model-review/SKILL.md" document the armed Role 2.1 Arbiter exception, "skills/dev-lifecycle/SKILL.md" stays at or below 2500 words, "skills/dev-implementation/SKILL.md" stays at or below 4500 words, and "bash scripts/verify.sh --static-only --quiet" exits 0
 
 Scenario: [FAM-AR-03] [Tier C - Integration] Disarmed lifecycle_runner preserves 100% baseline escalation behavior on high-risk fix plans
 Given Full Auto Mode is NOT armed (no "full_auto_mode.json" present) in a repository running "lifecycle_runner.py" on epic "baseline-epic"
@@ -102,10 +102,10 @@ Given Full Auto Mode is armed for "playlist-core"
 When "log-decision" is invoked with (a) decided_by_persona "orchestrator", (b) only 1 option in options, (c) 4 options in options, or (d) an empty whitespace rationale
 Then all four calls fail closed with a non-zero exit code / ValueError and append 0 records to "full_auto_decisions.playlist-core.jsonl"
 
-Scenario: [FAM-FR-02] [Tier C - Integration] Stacked check-prereqs --allow-gate4-worktree fails closed when disarmed, when receipt is pr-only, or when HEAD drifted past repository_sha
-Given dependent epic "album_playback" ("Depends on epic: playlist_core") and prerequisite worktree ".worktrees/playlist_core" with all tasks "done"
-When "sync_task_status.py check-prereqs album_playback --allow-gate4-worktree" runs under (a) Full Auto Mode disarmed, (b) armed but "gate4_receipt.json" has profile "pr" instead of "epic", or (c) armed with profile "epic" but a new commit moved ".worktrees/playlist_core" HEAD past receipt "repository_sha"
-Then all three invocations exit 1 reporting prerequisite "playlist_core" is not certified
+Scenario: [FAM-FR-02] [Tier C - Integration] Stacked check-prereqs --allow-gate4-worktree requires certification even when inherited tasks are done and fails closed on missing, pr-only, or stale receipts
+Given dependent epic "album_playback" ("Depends on epic: playlist_core") where prerequisite "playlist_core" has HLD Status "In Progress" and inherited task files already marked status "done" in both root and ".worktrees/playlist_core"
+When "sync_task_status.py check-prereqs album_playback --allow-gate4-worktree" runs under (a) Full Auto Mode disarmed, (b) armed with missing "gate4_receipt.json", (c) armed with "gate4_receipt.json" having profile "pr" and status "PASS", or (d) armed with profile "epic" and status "PASS" but a new commit moved ".worktrees/playlist_core" HEAD past receipt "repository_sha"
+Then all four invocations exit 1 reporting prerequisite "playlist_core" is not certified (never bypassed by inherited task "done" frontmatter)
 
 Scenario: [FAM-FR-03] [Tier C - Integration] Role 2.1 HARD_HALT on TIER1_CRITICAL_CONFLICT immediately disarms Full Auto Mode and refuses to apply any code edits
 Given an armed "lifecycle_runner.py" execution on "playlist-core" where Round 1 reports a finding requiring a breaking edit to read-only "shared-contracts/"
