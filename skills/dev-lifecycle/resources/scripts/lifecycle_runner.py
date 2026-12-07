@@ -426,6 +426,11 @@ class RunnerConfig:
     max_cross_model_review_rounds: int | None = None
     provider_priority: list[str] | None = None
     base_branch: str = "main"
+    base_branch_explicit: bool = False
+
+    def __post_init__(self) -> None:
+        if self.base_branch != "main":
+            self.base_branch_explicit = True
 
     def resolve_binding(self, persona: str, root: Path | None = None) -> Any:
         """Resolve PersonaBinding via CLI > --config > persona_config (project > global > kit)."""
@@ -1251,13 +1256,11 @@ class LifecycleRunner:
                 if match and "fixed in " in match.group(1).lower():
                     return True
 
-        plan_file = (
-            self.root
-            / ".devtool"
-            / "epic"
-            / self.epic_slug
-            / f"fix_plan_round{max_rounds}.md"
+        plan_filename, _ = self._fix_plan_artifact_for_stage(
+            "principal_review" if is_principal else "cross_model_review",
+            max_rounds,
         )
+        plan_file = self.root / ".devtool" / "epic" / self.epic_slug / plan_filename
         return bool(
             plan_file.is_file() and getattr(self.state, "last_verdict", "") != "FAILED"
         )
@@ -3102,6 +3105,55 @@ class LifecycleRunner:
             return "CIRCUIT_BREAKER_HALT (MAX_ROUNDS_CRITICAL_REMAINING)"
         return None
 
+    def _evaluate_armed_circuit_breaker(
+        self,
+        stage: str,
+        round_num: int,
+        triage_stdout: str = "",
+    ) -> str | None:
+        """Evaluate armed circuit breakers from parsed triage Action and open Critical findings."""
+        max_rounds = self._resolve_external_review_bounds(stage)
+        content = triage_stdout
+        if not content:
+            review_script = self._resolve_kit_script(
+                "skills/dev-implementation/resources/scripts/run_external_review.py"
+            )
+            if review_script.is_file():
+                triage_cmd = [
+                    sys.executable,
+                    str(review_script),
+                    "triage",
+                    "--kind",
+                    stage,
+                    "--epic-dir",
+                    self.epic_slug,
+                    "--max-rounds",
+                    str(max_rounds),
+                ]
+                res = subprocess.run(
+                    triage_cmd,
+                    cwd=self.root,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                content = res.stdout
+
+        action_match = re.search(
+            r"^-\s+\*\*Action\*\*:\s*([^\n]+)", content, re.MULTILINE
+        )
+        action = action_match.group(1).strip() if action_match else ""
+        if action.startswith("CIRCUIT_BREAKER_HALT"):
+            return action
+        if round_num >= max_rounds:
+            findings = self._extract_review_findings(stage, round_num, content)
+            if any(
+                item.get("severity", "").strip().lower() == "critical"
+                for item in findings
+            ):
+                return "CIRCUIT_BREAKER_HALT (MAX_ROUNDS_CRITICAL_REMAINING)"
+        return None
+
     def prompt_human_principal_fixes(self, triage_summary: str) -> bool:
         """Prompt Human Architect for confirmation when critical/contract conflicts occur."""
         print("\n" + "=" * 70)
@@ -3199,8 +3251,14 @@ class LifecycleRunner:
             if halted:
                 return False
 
-            cb = self.evaluate_circuit_breakers(
-                "principal", round_num, triage_stdout=triage_stdout
+            cb = (
+                self._evaluate_armed_circuit_breaker(
+                    "principal", round_num, triage_stdout=triage_stdout
+                )
+                if (is_armed or was_armed or in_arbiter_extra_round)
+                else self.evaluate_circuit_breakers(
+                    "principal", round_num, triage_stdout=triage_stdout
+                )
             )
             if cb:
                 if not is_armed:
@@ -4538,6 +4596,28 @@ class LifecycleRunner:
                 return _tail_lines(stripped, 15) or stripped
         return ""
 
+    @staticmethod
+    def _fix_plan_artifact_for_stage(
+        stage_name: str,
+        round_num: int,
+    ) -> tuple[str, str]:
+        """Return stage-scoped `(filename, commit_label)` preserving the `fix_plan_round*.md` prefix."""
+        norm_stage = stage_name.strip().lower()
+        if norm_stage in {"principal", "principal_review"}:
+            return (
+                f"fix_plan_round{round_num}_principal.md",
+                f"Principal Review round {round_num}",
+            )
+        if norm_stage == "gate4":
+            return (
+                f"fix_plan_round{round_num}_gate4.md",
+                f"Gate 4 round {round_num}",
+            )
+        return (
+            f"fix_plan_round{round_num}.md",
+            f"Cross-Model Review round {round_num}",
+        )
+
     def _draft_fix_plan(
         self,
         round_num: int,
@@ -4547,9 +4627,12 @@ class LifecycleRunner:
         stage_name: str = "cross_model_review",
         circuit_breaker_trigger: str | None = None,
     ) -> tuple[str, list[str], str]:
-        """Dispatch Role 2.1 fix-planner (read-only) and persist fix_plan_round<N>.md when PLANNED."""
+        """Dispatch Role 2.1 fix-planner (read-only) and persist stage-scoped fix_plan_round<N>*.md when PLANNED."""
         epic_dir = self.root / ".devtool" / "epic" / self.epic_slug
-        plan_file = epic_dir / f"fix_plan_round{round_num}.md"
+        plan_filename, stage_label = self._fix_plan_artifact_for_stage(
+            stage_name, round_num
+        )
+        plan_file = epic_dir / plan_filename
         anchors = self._resolve_epic_anchor_rels(self.root)
         anchor_text = ", ".join(anchors) if anchors else "(none)"
         criteria_list = ", ".join(HALT_CRITERIA)
@@ -4794,7 +4877,9 @@ class LifecycleRunner:
                     capture_output=True,
                     check=False,
                 )
-                commit_title = f"[{self.epic_slug.upper()}] Add fix plan for Cross-Model Review round {round_num}"
+                commit_title = (
+                    f"[{self.epic_slug.upper()}] Add fix plan for {stage_label}"
+                )
                 subprocess.run(
                     ["git", "commit", "-m", commit_title],
                     cwd=self.root,
@@ -4828,7 +4913,9 @@ class LifecycleRunner:
                     capture_output=True,
                     check=False,
                 )
-                commit_title = f"[{self.epic_slug.upper()}] Add fix plan for Cross-Model Review round {round_num}"
+                commit_title = (
+                    f"[{self.epic_slug.upper()}] Add fix plan for {stage_label}"
+                )
                 subprocess.run(
                     ["git", "commit", "-m", commit_title],
                     cwd=self.root,
@@ -5248,15 +5335,20 @@ class LifecycleRunner:
         stage_label: str,
         target_round: int | None = None,
     ) -> list[dict[str, str]]:
-        """Parse finding rows from review markdown while ignoring fenced Raw output blocks."""
+        """Parse finding rows from review markdown while ignoring fenced Raw output and non-finding tables."""
         findings: list[dict[str, str]] = []
         current_round_num: int | None = None
         current_round_label = "Round 1"
         current_sha = ""
         in_fence = False
         in_raw_output = False
+        skip_non_finding_section = False
 
         round_re = re.compile(r"^##\s+Round\s+(\d+)\b")
+        non_finding_heading_re = re.compile(
+            r"^##\s+(?:Round\s+Comparison|Passes|Top\s+\d+\s+Highest-Risk\s+Findings)\b",
+            re.IGNORECASE,
+        )
         sha_re = re.compile(
             r"(?:Candidate\s+)?SHA\s*:\s*`?([0-9a-fA-F]{7,40})`?", re.IGNORECASE
         )
@@ -5267,19 +5359,27 @@ class LifecycleRunner:
                 in_fence = not in_fence
                 continue
 
-            r_match = round_re.match(stripped)
-            if r_match:
-                current_round_num = int(r_match.group(1))
-                current_round_label = f"Round {current_round_num}"
-                current_sha = ""
-                in_raw_output = False
-                continue
+            if not in_fence:
+                r_match = round_re.match(stripped)
+                if r_match:
+                    current_round_num = int(r_match.group(1))
+                    current_round_label = f"Round {current_round_num}"
+                    current_sha = ""
+                    in_raw_output = False
+                    skip_non_finding_section = False
+                    continue
+
+                if not in_raw_output and re.match(r"^##\s+", stripped):
+                    skip_non_finding_section = bool(
+                        non_finding_heading_re.match(stripped)
+                    )
+                    continue
 
             if stripped.startswith("Raw output:"):
                 in_raw_output = True
                 continue
 
-            if in_fence or in_raw_output:
+            if in_fence or in_raw_output or skip_non_finding_section:
                 continue
 
             if target_round is not None and current_round_num != target_round:
@@ -5297,7 +5397,15 @@ class LifecycleRunner:
                 continue
             if all(re.fullmatch(r"[:\-\s]+", c or "-") for c in cells):
                 continue
-            if cells[0].lower() in {"id", "#", "finding", "item"}:
+            if cells[0].lower() in {
+                "id",
+                "#",
+                "finding",
+                "item",
+                "rank",
+                "round",
+                "pass",
+            }:
                 continue
 
             fid = cells[0]
@@ -5314,6 +5422,13 @@ class LifecycleRunner:
                 sev = cells[1].capitalize()
                 target = cells[2].strip("`")
                 problem = cells[3]
+                if len(cells) == 7:
+                    proposed_action = cells[6]
+                    status = (
+                        proposed_action
+                        if proposed_action.strip().lower().startswith("deferred:")
+                        else "Open"
+                    )
             elif cells[2].lower() in {"critical", "important", "minor"}:
                 sev = cells[2].capitalize()
                 target = cells[1].strip("`")
@@ -5339,32 +5454,44 @@ class LifecycleRunner:
 
         return findings
 
-    def _extract_cross_model_findings(
+    def _extract_review_findings(
         self,
+        kind: str,
         round_num: int,
         triage_stdout: str,
     ) -> list[dict[str, str]]:
-        """Extract open Cross-Model findings for `round_num` from review_results.md and triage output."""
+        """Extract open review findings for `round_num` from review artifact and triage output."""
         findings: list[dict[str, str]] = []
         seen: set[tuple[str, str]] = set()
+        seen_ids: set[str] = set()
+        closed_ids: set[str] = set()
+        closed_keys: set[tuple[str, str]] = set()
+        closed_prefixes = ("fixed", "dismissed", "deferred", "resolved", "closed")
 
-        review_file = (
-            self.root / ".devtool" / "epic" / self.epic_slug / "review_results.md"
-        )
+        is_principal = kind == "principal"
+        stage_label = "Principal" if is_principal else "Cross-Model"
+        review_filename = "principal_review.md" if is_principal else "review_results.md"
+        review_file = self.root / ".devtool" / "epic" / self.epic_slug / review_filename
         if review_file.is_file():
             try:
                 parsed = self._parse_finding_rows(
                     review_file.read_text(encoding="utf-8"),
-                    stage_label="Cross-Model",
+                    stage_label=stage_label,
                     target_round=round_num,
                 )
                 for item in parsed:
-                    st = item.get("status", "").strip().lower()
-                    if st.startswith(("fixed", "dismissed", "resolved", "closed")):
-                        continue
+                    fid = item.get("id", "").strip()
                     key = (item.get("target", ""), item.get("problem", ""))
+                    st = item.get("status", "").strip().lower()
+                    if st.startswith(closed_prefixes):
+                        if fid:
+                            closed_ids.add(fid)
+                        closed_keys.add(key)
+                        continue
                     if key not in seen:
                         seen.add(key)
+                        if fid:
+                            seen_ids.add(fid)
                         findings.append(item)
             except OSError:
                 pass
@@ -5372,19 +5499,35 @@ class LifecycleRunner:
         if triage_stdout.strip():
             parsed_triage = self._parse_finding_rows(
                 triage_stdout,
-                stage_label="Cross-Model",
+                stage_label=stage_label,
                 target_round=None,
             )
             for item in parsed_triage:
-                st = item.get("status", "").strip().lower()
-                if st.startswith(("fixed", "dismissed", "resolved", "closed")):
-                    continue
+                fid = item.get("id", "").strip()
                 key = (item.get("target", ""), item.get("problem", ""))
-                if key not in seen:
-                    seen.add(key)
-                    findings.append(item)
+                st = item.get("status", "").strip().lower()
+                if st.startswith(closed_prefixes):
+                    continue
+                if (
+                    (fid and (fid in closed_ids or fid in seen_ids))
+                    or key in closed_keys
+                    or key in seen
+                ):
+                    continue
+                seen.add(key)
+                if fid:
+                    seen_ids.add(fid)
+                findings.append(item)
 
         return findings
+
+    def _extract_cross_model_findings(
+        self,
+        round_num: int,
+        triage_stdout: str,
+    ) -> list[dict[str, str]]:
+        """Extract open Cross-Model findings for `round_num` from review_results.md and triage output."""
+        return self._extract_review_findings("code", round_num, triage_stdout)
 
     def _can_fast_track_code_findings(
         self,
@@ -5738,8 +5881,14 @@ class LifecycleRunner:
             if halted:
                 return False
 
-            cb = self.evaluate_circuit_breakers(
-                "code", round_num, triage_stdout=triage_stdout
+            cb = (
+                self._evaluate_armed_circuit_breaker(
+                    "code", round_num, triage_stdout=triage_stdout
+                )
+                if (is_armed or was_armed or in_arbiter_extra_round)
+                else self.evaluate_circuit_breakers(
+                    "code", round_num, triage_stdout=triage_stdout
+                )
             )
             review_artifact = (
                 self.root / ".devtool" / "epic" / self.epic_slug / "review_results.md"
@@ -6609,9 +6758,11 @@ def run_full_auto_queue(
             )
             return 1
         raw_state = fam.read_full_auto_state(primary_root)
-        queue_base = str(
-            cfg.base_branch or raw_state.get("base_branch") or "main"
-        ).strip()
+        queue_base = (
+            str(cfg.base_branch or raw_state.get("base_branch") or "main").strip()
+            if (config is not None and cfg.base_branch_explicit)
+            else str(raw_state.get("base_branch") or cfg.base_branch or "main").strip()
+        )
         print("\n[DRY-RUN] Full Auto Queue Execution Plan")
         print(f"- Target Base Branch: {queue_base}")
         for idx, item in enumerate(ordered_items, start=1):
@@ -6703,9 +6854,11 @@ def run_full_auto_queue(
                 queued_epics=queued_norms,
             )
 
-        queue_base = str(
-            cfg.base_branch or raw_state.get("base_branch") or "main"
-        ).strip()
+        queue_base = (
+            str(cfg.base_branch or raw_state.get("base_branch") or "main").strip()
+            if (config is not None and cfg.base_branch_explicit)
+            else str(raw_state.get("base_branch") or cfg.base_branch or "main").strip()
+        )
         is_git = (primary_root / ".git").exists()
         factory = runner_factory or LifecycleRunner
         summaries: list[dict[str, Any]] = []
@@ -7099,7 +7252,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--reject-fixes", action="store_true", help="Reject Principal Review fixes"
     )
     parser.add_argument(
-        "--base", default="main", help="Base branch name (default: main)"
+        "--base",
+        default=None,
+        help="Base branch name (default: armed full-auto base for --epics, else main)",
     )
     parser.add_argument(
         "--programmer-model", default=None, help="CLI override model for Programmer"
@@ -7137,12 +7292,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.max_rounds is not None and args.max_rounds < 1:
         parser.error("--max-rounds must be >= 1")
 
+    explicit_base = args.base is not None
     cfg = RunnerConfig(
         programmer_model=args.programmer_model,
         programmer_effort=args.programmer_effort,
         architect_model=args.architect_model,
         max_review_rounds=args.max_rounds,
-        base_branch=args.base,
+        base_branch=(args.base if explicit_base else "main"),
+        base_branch_explicit=explicit_base,
     )
     if args.idle_timeout is not None:
         cfg.idle_timeout_seconds = args.idle_timeout if args.idle_timeout > 0 else None
@@ -7198,8 +7355,13 @@ def main(argv: Sequence[str] | None = None) -> int:
                     )
             if "provider_priority" in cdata and cdata["provider_priority"] is not None:
                 cfg.provider_priority = list(cdata["provider_priority"])
-            if "base_branch" in cdata and isinstance(cdata["base_branch"], str):
+            if (
+                not explicit_base
+                and "base_branch" in cdata
+                and isinstance(cdata["base_branch"], str)
+            ):
                 cfg.base_branch = cdata["base_branch"]
+                cfg.base_branch_explicit = True
         except (json.JSONDecodeError, OSError):
             pass
 

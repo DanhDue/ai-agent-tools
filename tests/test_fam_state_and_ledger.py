@@ -323,6 +323,60 @@ class TestFamStateAndLedger_Integration:
                 "docs/spec.md::CONTRACT_SCHEMA_VIOLATION",
             ),
             (
+                "src/playlist/queue_reducer.py:L142",
+                "reduce_shuffle_queue",
+                None,
+                "src/playlist/queue_reducer.py::reduce_shuffle_queue",
+            ),
+            (
+                "src/playlist/queue_reducer.py:L142-L155",
+                "reduce_shuffle_queue",
+                None,
+                "src/playlist/queue_reducer.py::reduce_shuffle_queue",
+            ),
+            (
+                "src/playlist/queue_reducer.py (line 142)",
+                "reduce_shuffle_queue",
+                None,
+                "src/playlist/queue_reducer.py::reduce_shuffle_queue",
+            ),
+            (
+                "src/playlist/queue_reducer.py (lines 142-155)",
+                "reduce_shuffle_queue",
+                None,
+                "src/playlist/queue_reducer.py::reduce_shuffle_queue",
+            ),
+            (
+                "`src/playlist/queue_reducer.py` (line 142)",
+                "reduce_shuffle_queue",
+                None,
+                "src/playlist/queue_reducer.py::reduce_shuffle_queue",
+            ),
+            (
+                "src/playlist/queue_reducer.py, line 142",
+                "reduce_shuffle_queue",
+                None,
+                "src/playlist/queue_reducer.py::reduce_shuffle_queue",
+            ),
+            (
+                "src/playlist/queue_reducer.py#reduce_shuffle_queue:L142",
+                None,
+                "RUNTIME_SAFETY",
+                "src/playlist/queue_reducer.py::reduce_shuffle_queue",
+            ),
+            (
+                "src/playlist/queue_reducer.py#reduce_shuffle_queue (line 142)",
+                None,
+                "RUNTIME_SAFETY",
+                "src/playlist/queue_reducer.py::reduce_shuffle_queue",
+            ),
+            (
+                "docs/spec.md#L10-L45 (lines 10-45)",
+                None,
+                "CONTRACT_SCHEMA_VIOLATION",
+                "docs/spec.md::CONTRACT_SCHEMA_VIOLATION",
+            ),
+            (
                 "README.md:5",
                 None,
                 None,
@@ -1091,3 +1145,119 @@ def test_cli_inprocess_all_subcommands_and_error_guards(
     )
     assert fam.is_full_auto_armed(repo, "alpha-core") is False
     assert fam.read_full_auto_state(repo) == {}
+
+
+def test_rearm_same_targets_preserves_completed_epics_and_caps_while_new_targets_reset(
+    tmp_path: Path,
+) -> None:
+    """Re-arming the same unfinished targets preserves completed_epics, stacked_bases, pivot_counts, arbiter_extra_round_used, and base_branch."""
+    fam = _load_full_auto()
+    repo = tmp_path / "repo_rearm"
+    _init_git_repo(repo, branch="main")
+
+    t0 = datetime(2026, 12, 8, 0, 0, 0, tzinfo=timezone.utc)
+    t1 = datetime(2026, 12, 8, 2, 0, 0, tzinfo=timezone.utc)
+    t_exp = datetime(2026, 12, 8, 5, 0, 0, tzinfo=timezone.utc)
+    t2 = datetime(2026, 12, 8, 6, 0, 0, tzinfo=timezone.utc)
+    t3 = datetime(2026, 12, 8, 7, 0, 0, tzinfo=timezone.utc)
+    t4 = datetime(2026, 12, 8, 8, 0, 0, tzinfo=timezone.utc)
+
+    initial = fam.arm_full_auto(
+        repo,
+        epics=["playlist-core", "album-playback"],
+        base_branch="main",
+        ttl_hours=4.0,
+        now_utc=t0,
+    )
+    fam.complete_epic(
+        repo,
+        "playlist-core",
+        stacked_child="album-playback",
+        stacked_base="epic/playlist-core",
+        now_utc=t1,
+    )
+    assert fam.record_pivot_attempt(repo, "src/a.py::fn") == (True, 1)
+    assert fam.consume_arbiter_extra_round(repo, "album-playback") is True
+
+    # 1. TTL expiry -> re-arm same targets (omitting base_branch preserves existing base_branch="main")
+    halted, _ = fam.enforce_ttl_or_halt(repo, "album-playback", now_utc=t_exp)
+    assert halted is True
+    rearmed_ttl = fam.arm_full_auto(
+        repo,
+        epics=["playlist-core", "album-playback"],
+        ttl_hours=8.0,
+        now_utc=t2,
+    )
+    assert rearmed_ttl["armed"] is True
+    assert rearmed_ttl["disarmed_reason"] is None
+    assert rearmed_ttl["disarmed_at"] is None
+    assert rearmed_ttl["armed_at"] == initial["armed_at"]
+    assert rearmed_ttl["expires_at"] == "2026-12-08T14:00:00Z"
+    assert rearmed_ttl["base_branch"] == "main"
+    assert rearmed_ttl["completed_epics"] == ["playlist-core"]
+    assert rearmed_ttl["stacked_bases"] == {"album-playback": "epic/playlist-core"}
+    assert rearmed_ttl["pivot_counts"] == {"src/a.py::fn": 1}
+    assert rearmed_ttl["arbiter_extra_round_used"] == {"album-playback": True}
+
+    # 2. Manual off -> re-arm same targets preserves progress and caps
+    fam.disarm_full_auto(repo, reason="manual_off", now_utc=t2)
+    rearmed_off = fam.arm_full_auto(
+        repo,
+        epics=["playlist-core", "album-playback"],
+        ttl_hours=6.0,
+        now_utc=t3,
+    )
+    assert rearmed_off["armed"] is True
+    assert rearmed_off["disarmed_reason"] is None
+    assert rearmed_off["completed_epics"] == ["playlist-core"]
+    assert rearmed_off["stacked_bases"] == {"album-playback": "epic/playlist-core"}
+    assert rearmed_off["pivot_counts"] == {"src/a.py::fn": 1}
+    assert rearmed_off["arbiter_extra_round_used"] == {"album-playback": True}
+    assert rearmed_off["expires_at"] == "2026-12-08T13:00:00Z"
+
+    # 3. In-place re-arm while still armed refreshes expires_at without wiping caps
+    rearmed_inplace = fam.arm_full_auto(
+        repo,
+        epics=["playlist-core", "album-playback"],
+        ttl_hours=12.0,
+        now_utc=t4,
+    )
+    assert rearmed_inplace["completed_epics"] == ["playlist-core"]
+    assert rearmed_inplace["pivot_counts"] == {"src/a.py::fn": 1}
+    assert rearmed_inplace["arbiter_extra_round_used"] == {"album-playback": True}
+    assert rearmed_inplace["expires_at"] == "2026-12-08T20:00:00Z"
+
+    # 4. Completing the queue (gate5_reached) -> re-arming the same targets starts fresh!
+    fam.complete_epic(repo, "album-playback", now_utc=t4)
+    after_gate5 = fam.read_full_auto_state(repo)
+    assert after_gate5["disarmed_reason"] == "gate5_reached"
+
+    fresh_after_gate5 = fam.arm_full_auto(
+        repo,
+        epics=["playlist-core", "album-playback"],
+        ttl_hours=12.0,
+        now_utc=t4,
+    )
+    assert fresh_after_gate5["completed_epics"] == []
+    assert fresh_after_gate5["stacked_bases"] == {}
+    assert fresh_after_gate5["pivot_counts"] == {}
+    assert fresh_after_gate5["arbiter_extra_round_used"] == {}
+    assert fresh_after_gate5["base_branch"] == fam.DEFAULT_BASE_BRANCH
+
+    # 5. Arming a different target list while unfinished starts fresh!
+    fam.complete_epic(repo, "playlist-core", now_utc=t4)
+    assert fam.record_pivot_attempt(repo, "src/a.py::fn") == (True, 1)
+    assert fam.consume_arbiter_extra_round(repo, "album-playback") is True
+
+    different_targets = fam.arm_full_auto(
+        repo,
+        epics=["playlist-core", "new-target"],
+        base_branch="release",
+        ttl_hours=12.0,
+        now_utc=t4,
+    )
+    assert different_targets["completed_epics"] == []
+    assert different_targets["stacked_bases"] == {}
+    assert different_targets["pivot_counts"] == {}
+    assert different_targets["arbiter_extra_round_used"] == {}
+    assert different_targets["base_branch"] == "release"

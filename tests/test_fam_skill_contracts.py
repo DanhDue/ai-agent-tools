@@ -180,6 +180,14 @@ def test_fam_ar_02_full_auto_skills_frontmatter_links_and_word_caps() -> None:
     assert rules_words <= CRITICAL_RULES_WORD_CAP, (
         f"rules/CRITICAL_RULES.md is {rules_words} words, cap {CRITICAL_RULES_WORD_CAP}"
     )
+    rule_1 = _section(rules_text, "## 1. ")
+    rule_3 = _section(rules_text, "## 3. ")
+    assert (
+        "After any workflow/skill, run its quality gate and fix all issues:" in rule_1
+    ), "rules/CRITICAL_RULES.md Rule 1 wording must remain intact"
+    assert (
+        "**`git push` is STRICTLY PROHIBITED** without explicit permission." in rule_3
+    ), "rules/CRITICAL_RULES.md Rule 3 wording must remain intact"
     rule_5 = _section(rules_text, "## 5. ")
     rule_6 = _section(rules_text, "## 6. ")
     assert "d3nexus:full-auto-on" in rule_5 and "Role 2.1" in rule_5, (

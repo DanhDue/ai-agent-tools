@@ -10,9 +10,13 @@ Covers BDD Scenarios:
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+import contextlib
 from datetime import datetime, timedelta, timezone
 import importlib.util
+import io
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -52,6 +56,87 @@ full_auto_mode = _load_module("full_auto_mode", SCRIPTS_DIR / "full_auto_mode.py
 lifecycle_runner = _load_module(
     "lifecycle_runner", LIFECYCLE_SCRIPTS / "lifecycle_runner.py"
 )
+run_external_review = _load_module(
+    "run_external_review", DEV_IMPL_SCRIPTS / "run_external_review.py"
+)
+
+
+def _format_review_round(
+    round_num: int,
+    *,
+    verdict: str,
+    rows: Sequence[tuple[int, str, str, str, str]] = (),
+    sha: str = "abcdef1234567",
+) -> str:
+    """Format a genuine completed `## Round <N>` section matching run_external_review.py."""
+    lines = [
+        f"## Round {round_num}",
+        "",
+        "- **Date**: 2026-12-08T00:00:00Z",
+        f"- **SHA**: {sha}",
+        "- **Base**: main",
+        "- **CLI**: codex",
+        "- **Profile**: default",
+        "- **Model**: gpt-6.1-sol",
+        "- **Thinking**: high",
+        "- **Status**: completed",
+        f"- **Verdict**: {verdict}",
+        "",
+    ]
+    if rows:
+        lines.extend(
+            [
+                "| # | Severity | Location | Problem | Decision |",
+                "|---|----------|----------|---------|----------|",
+            ]
+        )
+        for num, sev, loc, prob, decision in rows:
+            lines.append(f"| {num} | {sev} | {loc} | {prob} | {decision} |")
+        lines.append("")
+    lines.extend(
+        [
+            "Raw output:",
+            "",
+            "```text",
+            f"Verdict: {verdict}",
+            "```",
+            "",
+        ]
+    )
+    return "\n".join(lines)
+
+
+def _run_real_triage(
+    repo: Path,
+    epic: str,
+    *,
+    kind: str = "code",
+    max_rounds: int = 3,
+) -> str:
+    """Execute genuine run_external_review.py triage in repo and verify Round Comparison header."""
+    prev_cwd = Path.cwd()
+    buf = io.StringIO()
+    try:
+        os.chdir(repo)
+        with contextlib.redirect_stdout(buf):
+            rc = run_external_review.main(
+                [
+                    "triage",
+                    "--kind",
+                    kind,
+                    "--epic-dir",
+                    epic,
+                    "--max-rounds",
+                    str(max_rounds),
+                ]
+            )
+    finally:
+        os.chdir(prev_cwd)
+    assert rc == 0, f"run_external_review triage failed with exit {rc}"
+    out = buf.getvalue()
+    assert "## Round Comparison" in out
+    assert "| Critical |" in out
+    return out
 
 
 @pytest.fixture(autouse=True)
@@ -371,10 +456,35 @@ class TestFamRunnerArbiter_Integration:
         repo = tmp_path / "repo_ec03"
         epic = "playlist-core"
         review_md = (
-            "# Cross-Model Review\n\n## Round 3\n\n"
-            "| ID | Severity | File / Target | Problem | Status |\n"
-            "| --- | --- | --- | --- | --- |\n"
-            "| CR-03 | Critical | `src/queue.py:12` | Unresolved Critical race condition | Open |\n"
+            f"# Cross-Model Review: {epic}\n\n"
+            + _format_review_round(
+                1,
+                verdict="CHANGES REQUIRED",
+                rows=[
+                    (
+                        1,
+                        "Important",
+                        "src/queue.py:5",
+                        "Missing empty check",
+                        "fixed in 1111111",
+                    )
+                ],
+                sha="1111111",
+            )
+            + _format_review_round(
+                2,
+                verdict="CHANGES REQUIRED",
+                rows=[
+                    (
+                        1,
+                        "Important",
+                        "src/queue.py:8",
+                        "Unbounded copy",
+                        "fixed in 2222222",
+                    )
+                ],
+                sha="2222222",
+            )
         )
         _seed_epic_repo(repo, epic, review_md=review_md)
         full_auto_mode.arm_full_auto(
@@ -384,19 +494,6 @@ class TestFamRunnerArbiter_Integration:
         runner = lifecycle_runner.LifecycleRunner(root=repo, epic_slug=epic)
         runner.quota_gate = lambda *_a, **_kw: 0
         runner.state.cross_model_round = 2  # Next iteration executes Round 3
-
-        triage_r3 = (
-            "## Auto-Triage Gate\n\n"
-            "- **Action**: CIRCUIT_BREAKER_HALT (MAX_ROUNDS_CRITICAL_REMAINING)\n"
-            "- **Round**: 3 / 3\n"
-            "- **Directive**: After 3/3 review rounds, 1 Critical finding still remains.\n"
-        )
-        triage_r4 = (
-            "## Auto-Triage Gate\n\n"
-            "- **Action**: CIRCUIT_BREAKER_HALT (MAX_ROUNDS_CRITICAL_REMAINING)\n"
-            "- **Round**: 4 / 3\n"
-            "- **Directive**: After 4/3 review rounds, 1 Critical finding still remains.\n"
-        )
 
         review_run_cmds: list[list[str]] = []
         dispatches: list[str] = []
@@ -443,18 +540,28 @@ class TestFamRunnerArbiter_Integration:
                 if "run" in cmd:
                     review_run_cmds.append([str(c) for c in cmd])
                     rev_file = repo / ".devtool" / "epic" / epic / "review_results.md"
+                    rnd = runner.state.cross_model_round
                     with rev_file.open("a", encoding="utf-8") as fh:
                         fh.write(
-                            f"\n## Round {runner.state.cross_model_round}\n\n"
-                            "| ID | Severity | File / Target | Problem | Status |\n"
-                            "| --- | --- | --- | --- | --- |\n"
-                            "| CR-03 | Critical | `src/queue.py:12` | Unresolved Critical race condition | Open |\n"
+                            "\n"
+                            + _format_review_round(
+                                rnd,
+                                verdict="CHANGES REQUIRED",
+                                rows=[
+                                    (
+                                        1,
+                                        "Critical",
+                                        "src/queue.py:12",
+                                        "Unresolved Critical race condition",
+                                        "",
+                                    )
+                                ],
+                                sha=f"333333{rnd}",
+                            )
                         )
                     return MagicMock(returncode=1, stdout="", stderr="")
                 if "triage" in cmd:
-                    out = (
-                        triage_r3 if runner.state.cross_model_round == 3 else triage_r4
-                    )
+                    out = _run_real_triage(repo, epic, kind="code", max_rounds=3)
                     return MagicMock(returncode=0, stdout=out, stderr="")
             return MagicMock(returncode=0, stdout="", stderr="")
 
@@ -1295,10 +1402,41 @@ class TestFamRunnerArbiter_Integration:
         self,
         tmp_path: Path,
     ) -> None:
-        """Post-Round-3 Arbiter Convergence Pass converges cleanly on Round 4 (--force) and auto-disarms at Gate 5."""
+        """Post-Round-3 Arbiter Convergence Pass converges cleanly on Round 4 (--force) with real triage output and auto-disarms at Gate 5."""
         repo = tmp_path / "repo_r4_pass"
         epic = "playlist-core"
-        _seed_epic_repo(repo, epic)
+        review_md = (
+            f"# Cross-Model Review: {epic}\n\n"
+            + _format_review_round(
+                1,
+                verdict="CHANGES REQUIRED",
+                rows=[
+                    (
+                        1,
+                        "Important",
+                        "src/queue.py:5",
+                        "Initial edge case",
+                        "fixed in 1111111",
+                    )
+                ],
+                sha="1111111",
+            )
+            + _format_review_round(
+                2,
+                verdict="CHANGES REQUIRED",
+                rows=[
+                    (
+                        1,
+                        "Important",
+                        "src/queue.py:8",
+                        "Second edge case",
+                        "fixed in 2222222",
+                    )
+                ],
+                sha="2222222",
+            )
+        )
+        _seed_epic_repo(repo, epic, review_md=review_md)
         full_auto_mode.arm_full_auto(
             repo, epics=[epic], base_branch="main", ttl_hours=12.0
         )
@@ -1307,18 +1445,6 @@ class TestFamRunnerArbiter_Integration:
         runner.quota_gate = lambda *_a, **_kw: 0
         runner.state.cross_model_round = 2
 
-        triage_r3 = (
-            "## Auto-Triage Gate\n\n"
-            "- **Action**: CIRCUIT_BREAKER_HALT (MAX_ROUNDS_CRITICAL_REMAINING)\n"
-            "- **Round**: 3 / 3\n"
-            "- **Directive**: 1 Critical finding remaining.\n"
-        )
-        triage_r4 = (
-            "## Auto-Triage Gate\n\n"
-            "- **Action**: AUTO_PASS_CLEAN\n"
-            "- **Round**: 4 / 3\n"
-            "- **Directive**: 0 findings.\n"
-        )
         run_cmds: list[list[str]] = []
 
         def r4_dispatch(cli: str, args: list[str], prompt: str) -> tuple[int, str, str]:
@@ -1357,6 +1483,8 @@ class TestFamRunnerArbiter_Integration:
                 "def reorder_queue(items):\n    return list(dict.fromkeys(items))\n",
                 encoding="utf-8",
             )
+            _git(repo, "add", "src/queue.py")
+            _git(repo, "commit", "-q", "-m", "[PLAYLIST-CORE] Round 3 convergence fix")
             return 0, '{"status": "FIXED"}', ""
 
         real_run = subprocess.run
@@ -1369,11 +1497,44 @@ class TestFamRunnerArbiter_Integration:
             ):
                 if "run" in cmd:
                     run_cmds.append([str(c) for c in cmd])
+                    rev_file = repo / ".devtool" / "epic" / epic / "review_results.md"
+                    rnd = runner.state.cross_model_round
+                    if rnd == 3:
+                        with rev_file.open("a", encoding="utf-8") as fh:
+                            fh.write(
+                                "\n"
+                                + _format_review_round(
+                                    3,
+                                    verdict="CHANGES REQUIRED",
+                                    rows=[
+                                        (
+                                            1,
+                                            "Critical",
+                                            "src/queue.py:12",
+                                            "Critical concurrency issue",
+                                            "",
+                                        )
+                                    ],
+                                    sha="3333333",
+                                )
+                            )
+                        return MagicMock(returncode=1, stdout="", stderr="")
+                    # Mark Round 3 row fixed and append clean Round 4 PASS
+                    text = rev_file.read_text(encoding="utf-8").replace(
+                        "| Critical concurrency issue |  |",
+                        "| Critical concurrency issue | fixed in 4444444 |",
+                    )
+                    rev_file.write_text(
+                        text
+                        + "\n"
+                        + _format_review_round(
+                            4, verdict="PASS", rows=(), sha="4444444"
+                        ),
+                        encoding="utf-8",
+                    )
                     return MagicMock(returncode=0, stdout="", stderr="")
                 if "triage" in cmd:
-                    out = (
-                        triage_r3 if runner.state.cross_model_round == 3 else triage_r4
-                    )
+                    out = _run_real_triage(repo, epic, kind="code", max_rounds=3)
                     return MagicMock(returncode=0, stdout=out, stderr="")
             return MagicMock(returncode=0, stdout="", stderr="")
 
@@ -1402,14 +1563,39 @@ class TestFamRunnerArbiter_Integration:
         tmp_path: Path,
     ) -> None:
         """[FAM-EC-03] Round 4 CIRCUIT_BREAKER_HALT (FIX_LOOP) ([INCOMPLETE_FIX]) halts immediately with zero Round 4 Role 2.1/2.3 dispatches, and Round 3 non-MAX_ROUNDS cb checks extra-round cap up front."""
-        # (a) Cross-Model Review: Round 3 MAX_ROUNDS -> Round 4 FIX_LOOP ([INCOMPLETE_FIX])
+        # (a) Cross-Model Review: Round 3 MAX_ROUNDS -> Round 4 FIX_LOOP ([INCOMPLETE_FIX]) via real triage
         repo = tmp_path / "repo_ec03_r4_fix_loop"
         epic = "playlist-core"
         review_md = (
-            "# Cross-Model Review\n\n## Round 3\n\n"
-            "| ID | Severity | File / Target | Problem | Status |\n"
-            "| --- | --- | --- | --- | --- |\n"
-            "| CR-03 | Critical | `src/queue.py:12` | Unresolved Critical race condition | Open |\n"
+            f"# Cross-Model Review: {epic}\n\n"
+            + _format_review_round(
+                1,
+                verdict="CHANGES REQUIRED",
+                rows=[
+                    (
+                        1,
+                        "Important",
+                        "src/queue.py:5",
+                        "Initial edge case",
+                        "fixed in 1111111",
+                    )
+                ],
+                sha="1111111",
+            )
+            + _format_review_round(
+                2,
+                verdict="CHANGES REQUIRED",
+                rows=[
+                    (
+                        1,
+                        "Important",
+                        "src/queue.py:8",
+                        "Second edge case",
+                        "fixed in 2222222",
+                    )
+                ],
+                sha="2222222",
+            )
         )
         _seed_epic_repo(repo, epic, review_md=review_md)
         full_auto_mode.arm_full_auto(
@@ -1419,19 +1605,6 @@ class TestFamRunnerArbiter_Integration:
         runner = lifecycle_runner.LifecycleRunner(root=repo, epic_slug=epic)
         runner.quota_gate = lambda *_a, **_kw: 0
         runner.state.cross_model_round = 2  # Next iteration executes Round 3
-
-        triage_r3 = (
-            "## Auto-Triage Gate\n\n"
-            "- **Action**: CIRCUIT_BREAKER_HALT (MAX_ROUNDS_CRITICAL_REMAINING)\n"
-            "- **Round**: 3 / 3\n"
-            "- **Directive**: After 3/3 review rounds, 1 Critical finding still remains.\n"
-        )
-        triage_r4_fix_loop = (
-            "## Auto-Triage Gate\n\n"
-            "- **Action**: CIRCUIT_BREAKER_HALT (FIX_LOOP)\n"
-            "- **Round**: 4 / 3\n"
-            "- **Directive**: Fix Loop detected on `src/queue.py:12` ([INCOMPLETE_FIX] Critical defect persisted).\n"
-        )
 
         dispatches: list[tuple[int, str]] = []
         decision_rounds: list[int] = []
@@ -1477,20 +1650,53 @@ class TestFamRunnerArbiter_Integration:
             ):
                 if "run" in cmd:
                     rev_file = repo / ".devtool" / "epic" / epic / "review_results.md"
-                    with rev_file.open("a", encoding="utf-8") as fh:
-                        fh.write(
-                            f"\n## Round {runner.state.cross_model_round}\n\n"
-                            "| ID | Severity | File / Target | Problem | Status |\n"
-                            "| --- | --- | --- | --- | --- |\n"
-                            "| CR-03 | Critical | `src/queue.py:12` | [INCOMPLETE_FIX] Critical race condition | Open |\n"
+                    rnd = runner.state.cross_model_round
+                    if rnd == 3:
+                        with rev_file.open("a", encoding="utf-8") as fh:
+                            fh.write(
+                                "\n"
+                                + _format_review_round(
+                                    3,
+                                    verdict="CHANGES REQUIRED",
+                                    rows=[
+                                        (
+                                            1,
+                                            "Critical",
+                                            "src/queue.py:12",
+                                            "Unresolved Critical race condition",
+                                            "",
+                                        )
+                                    ],
+                                    sha="3333333",
+                                )
+                            )
+                    else:
+                        text = rev_file.read_text(encoding="utf-8").replace(
+                            "| Unresolved Critical race condition |  |",
+                            "| Unresolved Critical race condition | fixed in 3333334 |",
+                        )
+                        rev_file.write_text(
+                            text
+                            + "\n"
+                            + _format_review_round(
+                                rnd,
+                                verdict="CHANGES REQUIRED",
+                                rows=[
+                                    (
+                                        1,
+                                        "Critical",
+                                        "src/queue.py:12",
+                                        "[INCOMPLETE_FIX] Critical race condition",
+                                        "",
+                                    )
+                                ],
+                                sha="4444444",
+                            ),
+                            encoding="utf-8",
                         )
                     return MagicMock(returncode=1, stdout="", stderr="")
                 if "triage" in cmd:
-                    out = (
-                        triage_r3
-                        if runner.state.cross_model_round == 3
-                        else triage_r4_fix_loop
-                    )
+                    out = _run_real_triage(repo, epic, kind="code", max_rounds=3)
                     return MagicMock(returncode=0, stdout=out, stderr="")
             return MagicMock(returncode=0, stdout="", stderr="")
 
@@ -1523,7 +1729,38 @@ class TestFamRunnerArbiter_Integration:
 
         # (b) Round 3 non-MAX_ROUNDS cb halts BEFORE _draft_fix_plan if extra round was already consumed
         repo_b = tmp_path / "repo_ec03_r3_upfront"
-        _seed_epic_repo(repo_b, epic)
+        review_b = (
+            f"# Cross-Model Review: {epic}\n\n"
+            + _format_review_round(
+                1,
+                verdict="CHANGES REQUIRED",
+                rows=[
+                    (
+                        1,
+                        "Important",
+                        "src/queue.py:5",
+                        "Minor check",
+                        "fixed in 1111111",
+                    )
+                ],
+                sha="1111111",
+            )
+            + _format_review_round(
+                2,
+                verdict="CHANGES REQUIRED",
+                rows=[
+                    (
+                        1,
+                        "Important",
+                        "src/queue.py:8",
+                        "Second check",
+                        "fixed in 2222222",
+                    )
+                ],
+                sha="2222222",
+            )
+        )
+        _seed_epic_repo(repo_b, epic, review_md=review_b)
         full_auto_mode.arm_full_auto(
             repo_b, epics=[epic], base_branch="main", ttl_hours=12.0
         )
@@ -1533,22 +1770,37 @@ class TestFamRunnerArbiter_Integration:
         runner_b.state.cross_model_round = 2
         dispatches_b: list[str] = []
 
-        triage_r3_contract = (
-            "## Auto-Triage Gate\n\n"
-            "- **Action**: CIRCUIT_BREAKER_HALT (SHARED_CONTRACT_CONFLICT)\n"
-            "- **Round**: 3 / 3\n"
-            "- **Directive**: Shared-contract conflict in Round 3.\n"
-        )
-
         def route_run_b(cmd: Any, **kwargs: Any) -> Any:
             if isinstance(cmd, list) and cmd and cmd[0] in ("git", "ps"):
                 return real_run(cmd, **kwargs)
             if isinstance(cmd, list) and any(
                 "run_external_review.py" in str(c) for c in cmd
             ):
+                if "run" in cmd:
+                    rev_file = repo_b / ".devtool" / "epic" / epic / "review_results.md"
+                    with rev_file.open("a", encoding="utf-8") as fh:
+                        fh.write(
+                            "\n"
+                            + _format_review_round(
+                                3,
+                                verdict="CHANGES REQUIRED",
+                                rows=[
+                                    (
+                                        1,
+                                        "Important",
+                                        "shared-contracts/api_contract.md:10",
+                                        "Breaking shared-contracts wire change",
+                                        "",
+                                    )
+                                ],
+                                sha="3333333",
+                            )
+                        )
+                    return MagicMock(returncode=1, stdout="", stderr="")
                 if "triage" in cmd:
-                    return MagicMock(returncode=0, stdout=triage_r3_contract, stderr="")
-                return MagicMock(returncode=1, stdout="", stderr="")
+                    out = _run_real_triage(repo_b, epic, kind="code", max_rounds=3)
+                    assert "CIRCUIT_BREAKER_HALT (SHARED_CONTRACT_CONFLICT)" in out
+                    return MagicMock(returncode=0, stdout=out, stderr="")
             return MagicMock(returncode=0, stdout="", stderr="")
 
         def unexpected_dispatch_b(
@@ -1575,20 +1827,50 @@ class TestFamRunnerArbiter_Integration:
 
         # (c) Principal Review: Round 3 FIX_LOOP -> Round 4 FIX_LOOP ([INCOMPLETE_FIX]) halts with zero Round 4 dispatches
         repo_c = tmp_path / "repo_ec03_pr_r4_fix_loop"
-        _seed_epic_repo(repo_c, epic)
+        epic_dir_c = _seed_epic_repo(repo_c, epic)
+        pr_file_c = epic_dir_c / "principal_review.md"
+        pr_file_c.write_text(
+            f"# Principal Review: {epic}\n\n"
+            + _format_review_round(
+                1,
+                verdict="CHANGES REQUIRED",
+                rows=[
+                    (
+                        1,
+                        "Important",
+                        f".devtool/epic/{epic}/{epic}.md:5",
+                        "Initial HLD ambiguity",
+                        "fixed in 1111111",
+                    )
+                ],
+                sha="1111111",
+            )
+            + _format_review_round(
+                2,
+                verdict="CHANGES REQUIRED",
+                rows=[
+                    (
+                        1,
+                        "Important",
+                        f".devtool/epic/{epic}/{epic}.md:10",
+                        "Retry policy mismatch",
+                        "fixed in 2222222",
+                    )
+                ],
+                sha="2222222",
+            ),
+            encoding="utf-8",
+        )
+        _git(repo_c, "add", "-A")
+        _git(
+            repo_c, "commit", "-q", "-m", "[PLAYLIST-CORE] Seed principal review rounds"
+        )
         full_auto_mode.arm_full_auto(
             repo_c, epics=[epic], base_branch="main", ttl_hours=12.0
         )
         runner_c = lifecycle_runner.LifecycleRunner(root=repo_c, epic_slug=epic)
         runner_c.state.principal_round = 2
         pr_dispatches: list[tuple[int, str]] = []
-
-        triage_pr_r3 = (
-            "## Auto-Triage Gate\n\n"
-            "- **Action**: CIRCUIT_BREAKER_HALT (FIX_LOOP)\n"
-            "- **Round**: 3 / 3\n"
-            "- **Directive**: Fix Loop on `.devtool/epic/playlist-core/playlist-core.md:10`.\n"
-        )
 
         def pr_r4_dispatch(
             cli: str, args: list[str], prompt: str
@@ -1623,14 +1905,56 @@ class TestFamRunnerArbiter_Integration:
             if isinstance(cmd, list) and any(
                 "run_external_review.py" in str(c) for c in cmd
             ):
+                if "run" in cmd:
+                    rnd = runner_c.state.principal_round
+                    if rnd == 3:
+                        with pr_file_c.open("a", encoding="utf-8") as fh:
+                            fh.write(
+                                "\n"
+                                + _format_review_round(
+                                    3,
+                                    verdict="CHANGES REQUIRED",
+                                    rows=[
+                                        (
+                                            1,
+                                            "Important",
+                                            f".devtool/epic/{epic}/{epic}.md:10",
+                                            "[INCOMPLETE_FIX] Retry policy mismatch",
+                                            "",
+                                        )
+                                    ],
+                                    sha="3333333",
+                                )
+                            )
+                    else:
+                        text = pr_file_c.read_text(encoding="utf-8").replace(
+                            "| [INCOMPLETE_FIX] Retry policy mismatch |  |",
+                            "| [INCOMPLETE_FIX] Retry policy mismatch | fixed in 3333334 |",
+                        )
+                        pr_file_c.write_text(
+                            text
+                            + "\n"
+                            + _format_review_round(
+                                rnd,
+                                verdict="CHANGES REQUIRED",
+                                rows=[
+                                    (
+                                        1,
+                                        "Important",
+                                        f".devtool/epic/{epic}/{epic}.md:10",
+                                        "[INCOMPLETE_FIX] Retry policy mismatch persists",
+                                        "",
+                                    )
+                                ],
+                                sha="4444444",
+                            ),
+                            encoding="utf-8",
+                        )
+                    return MagicMock(returncode=1, stdout="", stderr="")
                 if "triage" in cmd:
-                    out = (
-                        triage_pr_r3
-                        if runner_c.state.principal_round == 3
-                        else triage_r4_fix_loop
-                    )
+                    out = _run_real_triage(repo_c, epic, kind="principal", max_rounds=3)
+                    assert "CIRCUIT_BREAKER_HALT (FIX_LOOP)" in out
                     return MagicMock(returncode=0, stdout=out, stderr="")
-                return MagicMock(returncode=1, stdout="", stderr="")
             return MagicMock(returncode=0, stdout="", stderr="")
 
         with (
@@ -2154,6 +2478,12 @@ class TestFamRunnerArbiter_Integration:
 
             assert ok_b is False, kind
             assert dispatches_b == ["ai_architect_reviewer"], kind
+            expected_plan_name = (
+                "fix_plan_round1.md"
+                if kind == "code"
+                else "fix_plan_round1_principal.md"
+            )
+            assert not (epic_dir_b / expected_plan_name).exists(), kind
             assert not (epic_dir_b / "fix_plan_round1.md").exists(), kind
             assert _read_ledger_lines(repo_b, epic) == [], kind
             assert (
@@ -2309,7 +2639,7 @@ class TestFamRunnerArbiter_Integration:
         self,
         tmp_path: Path,
     ) -> None:
-        """Restarting a fresh LifecycleRunner after Round 3 Arbiter fixes restores Round 4 (--force) verification for both Cross-Model and Principal Review."""
+        """Restarting a fresh LifecycleRunner after Round 3 Arbiter fixes restores Round 4 (--force) verification for both Cross-Model and Principal Review using real triage output."""
         real_run = subprocess.run
         epic = "playlist-core"
 
@@ -2318,7 +2648,38 @@ class TestFamRunnerArbiter_Integration:
 
         # (a) Cross-Model Review: Round 3 fix -> fresh LifecycleRunner resume -> Round 4 (--force) AUTO_PASS_CLEAN
         repo_cm = tmp_path / "repo_resume_r4_code"
-        _seed_epic_repo(repo_cm, epic)
+        cm_seed_md = (
+            f"# Cross-Model Review: {epic}\n\n"
+            + _format_review_round(
+                1,
+                verdict="CHANGES REQUIRED",
+                rows=[
+                    (
+                        1,
+                        "Important",
+                        "src/queue.py:5",
+                        "Initial issue",
+                        "fixed in 1111111",
+                    )
+                ],
+                sha="1111111",
+            )
+            + _format_review_round(
+                2,
+                verdict="CHANGES REQUIRED",
+                rows=[
+                    (
+                        1,
+                        "Important",
+                        "src/queue.py:8",
+                        "Second issue",
+                        "fixed in 2222222",
+                    )
+                ],
+                sha="2222222",
+            )
+        )
+        _seed_epic_repo(repo_cm, epic, review_md=cm_seed_md)
         full_auto_mode.arm_full_auto(
             repo_cm, epics=[epic], base_branch="main", ttl_hours=12.0
         )
@@ -2327,19 +2688,6 @@ class TestFamRunnerArbiter_Integration:
         runner_cm1.quota_gate = lambda *_a, **_kw: 0
         runner_cm1.state.cross_model_round = 2
         runner_cm1.save_state()
-
-        triage_r3 = (
-            "## Auto-Triage Gate\n\n"
-            "- **Action**: CIRCUIT_BREAKER_HALT (MAX_ROUNDS_CRITICAL_REMAINING)\n"
-            "- **Round**: 3 / 3\n"
-            "- **Directive**: 1 Critical finding remaining.\n"
-        )
-        triage_r4 = (
-            "## Auto-Triage Gate\n\n"
-            "- **Action**: AUTO_PASS_CLEAN\n"
-            "- **Round**: 4 / 3\n"
-            "- **Directive**: 0 findings.\n"
-        )
 
         def cm_dispatch(cli: str, args: list[str], prompt: str) -> tuple[int, str, str]:
             persona, _ = _persona_from_cli_args(cli, args)
@@ -2387,9 +2735,33 @@ class TestFamRunnerArbiter_Integration:
             if isinstance(cmd, list) and any(
                 "run_external_review.py" in str(c) for c in cmd
             ):
+                if "run" in cmd:
+                    rev_file = (
+                        repo_cm / ".devtool" / "epic" / epic / "review_results.md"
+                    )
+                    with rev_file.open("a", encoding="utf-8") as fh:
+                        fh.write(
+                            "\n"
+                            + _format_review_round(
+                                3,
+                                verdict="CHANGES REQUIRED",
+                                rows=[
+                                    (
+                                        1,
+                                        "Critical",
+                                        "src/queue.py:12",
+                                        "Critical snapshot guard defect",
+                                        "",
+                                    )
+                                ],
+                                sha="3333333",
+                            )
+                        )
+                    return MagicMock(returncode=1, stdout="", stderr="")
                 if "triage" in cmd:
-                    return MagicMock(returncode=0, stdout=triage_r3, stderr="")
-                return MagicMock(returncode=1, stdout="", stderr="")
+                    out = _run_real_triage(repo_cm, epic, kind="code", max_rounds=3)
+                    assert "CIRCUIT_BREAKER_HALT (MAX_ROUNDS_CRITICAL_REMAINING)" in out
+                    return MagicMock(returncode=0, stdout=out, stderr="")
             return MagicMock(returncode=0, stdout="", stderr="")
 
         real_set_pending_cm = runner_cm1._set_pending_arbiter_extra_round
@@ -2431,9 +2803,26 @@ class TestFamRunnerArbiter_Integration:
             ):
                 if "run" in cmd:
                     r4_cmds_cm.append([str(c) for c in cmd])
+                    rev_file = (
+                        repo_cm / ".devtool" / "epic" / epic / "review_results.md"
+                    )
+                    text = rev_file.read_text(encoding="utf-8").replace(
+                        "| Critical snapshot guard defect |  |",
+                        "| Critical snapshot guard defect | fixed in 4444444 |",
+                    )
+                    rev_file.write_text(
+                        text
+                        + "\n"
+                        + _format_review_round(
+                            4, verdict="PASS", rows=(), sha="4444444"
+                        ),
+                        encoding="utf-8",
+                    )
                     return MagicMock(returncode=0, stdout="", stderr="")
                 if "triage" in cmd:
-                    return MagicMock(returncode=0, stdout=triage_r4, stderr="")
+                    out = _run_real_triage(repo_cm, epic, kind="code", max_rounds=3)
+                    assert "AUTO_PASS_CLEAN" in out
+                    return MagicMock(returncode=0, stdout=out, stderr="")
             return MagicMock(returncode=0, stdout="", stderr="")
 
         with (
@@ -2458,7 +2847,42 @@ class TestFamRunnerArbiter_Integration:
 
         # (b) Principal Review: Round 3 fix -> fresh LifecycleRunner resume -> Round 4 (--force) AUTO_PASS_CLEAN
         repo_pr = tmp_path / "repo_resume_r4_principal"
-        _seed_epic_repo(repo_pr, epic)
+        epic_dir_pr = _seed_epic_repo(repo_pr, epic)
+        pr_file = epic_dir_pr / "principal_review.md"
+        pr_file.write_text(
+            f"# Principal Review: {epic}\n\n"
+            + _format_review_round(
+                1,
+                verdict="CHANGES REQUIRED",
+                rows=[
+                    (
+                        1,
+                        "Important",
+                        f".devtool/epic/{epic}/{epic}.md:5",
+                        "Initial HLD note",
+                        "fixed in 1111111",
+                    )
+                ],
+                sha="1111111",
+            )
+            + _format_review_round(
+                2,
+                verdict="CHANGES REQUIRED",
+                rows=[
+                    (
+                        1,
+                        "Important",
+                        f".devtool/epic/{epic}/{epic}.md:8",
+                        "Second HLD note",
+                        "fixed in 2222222",
+                    )
+                ],
+                sha="2222222",
+            ),
+            encoding="utf-8",
+        )
+        _git(repo_pr, "add", "-A")
+        _git(repo_pr, "commit", "-q", "-m", "[PLAYLIST-CORE] Seed principal review")
         full_auto_mode.arm_full_auto(
             repo_pr, epics=[epic], base_branch="main", ttl_hours=12.0
         )
@@ -2491,6 +2915,40 @@ class TestFamRunnerArbiter_Integration:
                 return 0, f"```json\n{json.dumps(summary)}\n```\n", ""
             return 0, "revised", ""
 
+        def route_pr1(cmd: Any, **kwargs: Any) -> Any:
+            if isinstance(cmd, list) and cmd and cmd[0] in ("git", "ps"):
+                return real_run(cmd, **kwargs)
+            if isinstance(cmd, list) and any(
+                "run_external_review.py" in str(c) for c in cmd
+            ):
+                if "run" in cmd:
+                    with pr_file.open("a", encoding="utf-8") as fh:
+                        fh.write(
+                            "\n"
+                            + _format_review_round(
+                                3,
+                                verdict="CHANGES REQUIRED",
+                                rows=[
+                                    (
+                                        1,
+                                        "Critical",
+                                        f".devtool/epic/{epic}/{epic}.md:10",
+                                        "Critical HLD retry contradiction",
+                                        "",
+                                    )
+                                ],
+                                sha="3333333",
+                            )
+                        )
+                    return MagicMock(returncode=1, stdout="", stderr="")
+                if "triage" in cmd:
+                    out = _run_real_triage(
+                        repo_pr, epic, kind="principal", max_rounds=3
+                    )
+                    assert "CIRCUIT_BREAKER_HALT (MAX_ROUNDS_CRITICAL_REMAINING)" in out
+                    return MagicMock(returncode=0, stdout=out, stderr="")
+            return MagicMock(returncode=0, stdout="", stderr="")
+
         real_set_pending_pr = runner_pr1._set_pending_arbiter_extra_round
 
         def interrupt_after_pr_r3_pending(kind: str, pending: bool) -> None:
@@ -2499,7 +2957,7 @@ class TestFamRunnerArbiter_Integration:
                 raise _SimulatedRestart("crash right before Principal Round 4")
 
         with (
-            patch("subprocess.run", side_effect=route_cm1),
+            patch("subprocess.run", side_effect=route_pr1),
             patch.object(runner_pr1.dispatcher, "dispatch", side_effect=pr_dispatch),
             patch.object(
                 runner_pr1,
@@ -2524,9 +2982,25 @@ class TestFamRunnerArbiter_Integration:
             ):
                 if "run" in cmd:
                     r4_cmds_pr.append([str(c) for c in cmd])
+                    text = pr_file.read_text(encoding="utf-8").replace(
+                        "| Critical HLD retry contradiction |  |",
+                        "| Critical HLD retry contradiction | fixed in 4444444 |",
+                    )
+                    pr_file.write_text(
+                        text
+                        + "\n"
+                        + _format_review_round(
+                            4, verdict="PASS", rows=(), sha="4444444"
+                        ),
+                        encoding="utf-8",
+                    )
                     return MagicMock(returncode=0, stdout="", stderr="")
                 if "triage" in cmd:
-                    return MagicMock(returncode=0, stdout=triage_r4, stderr="")
+                    out = _run_real_triage(
+                        repo_pr, epic, kind="principal", max_rounds=3
+                    )
+                    assert "AUTO_PASS_CLEAN" in out
+                    return MagicMock(returncode=0, stdout=out, stderr="")
             return MagicMock(returncode=0, stdout="", stderr="")
 
         with (
@@ -2704,3 +3178,341 @@ class TestFamRunnerArbiter_Integration:
         assert state_b["armed"] is False
         assert state_b["disarmed_reason"] == "gate5_reached"
         assert state_b["completed_epics"] == ["alpha", "beta"]
+
+    def test_armed_round3_clean_and_final_sweep_real_triage_do_not_consume_extra_round(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        """Armed Round 3 AUTO_PASS_CLEAN and AUTO_PASS_FINAL_SWEEP with real triage output never false-trigger circuit breakers or consume the extra convergence round."""
+        real_run = subprocess.run
+        epic = "playlist-core"
+
+        cases = (
+            ("code_clean", "code", "PASS", ()),
+            (
+                "code_final_sweep",
+                "code",
+                "CHANGES REQUIRED",
+                ((1, "Important", "src/queue.py:2", "Guard empty input", ""),),
+            ),
+            ("principal_clean", "principal", "PASS", ()),
+            (
+                "principal_final_sweep",
+                "principal",
+                "CHANGES REQUIRED",
+                (
+                    (
+                        1,
+                        "Important",
+                        f".devtool/epic/{epic}/{epic}.md:4",
+                        "Clarify retry bound",
+                        "",
+                    ),
+                ),
+            ),
+        )
+
+        for label, kind, verdict, r3_rows in cases:
+            repo = tmp_path / f"repo_r3_{label}"
+            epic_dir = _seed_epic_repo(repo, epic)
+            review_filename = (
+                "principal_review.md" if kind == "principal" else "review_results.md"
+            )
+            review_file = epic_dir / review_filename
+            history = (
+                f"# Review: {epic}\n\n"
+                + _format_review_round(
+                    1,
+                    verdict="CHANGES REQUIRED",
+                    rows=[
+                        (
+                            1,
+                            "Critical",
+                            "src/queue.py:1",
+                            "Old resolved critical",
+                            "fixed in 1111111",
+                        )
+                    ],
+                    sha="1111111",
+                )
+                + _format_review_round(
+                    2,
+                    verdict="CHANGES REQUIRED",
+                    rows=[
+                        (
+                            1,
+                            "Important",
+                            "src/queue.py:2",
+                            "Old resolved important",
+                            "fixed in 2222222",
+                        )
+                    ],
+                    sha="2222222",
+                )
+            )
+            review_file.write_text(history, encoding="utf-8")
+            _git(repo, "add", "-A")
+            _git(repo, "commit", "-q", "-m", f"[{epic.upper()}] Seed rounds 1-2")
+
+            full_auto_mode.arm_full_auto(
+                repo, epics=[epic], base_branch="main", ttl_hours=12.0
+            )
+            runner = lifecycle_runner.LifecycleRunner(root=repo, epic_slug=epic)
+            runner.quota_gate = lambda *_a, **_kw: 0
+            if kind == "code":
+                runner.state.cross_model_round = 2
+            else:
+                runner.state.principal_round = 2
+
+            run_cmds: list[list[str]] = []
+            dispatches: list[tuple[str, str]] = []
+
+            def dispatch_stub(
+                cli: str,
+                args: list[str],
+                prompt: str,
+                _repo: Path = repo,
+                _dispatches: list[tuple[str, str]] = dispatches,
+            ) -> tuple[int, str, str]:
+                persona, mode = _persona_from_cli_args(cli, args)
+                _dispatches.append((persona, mode))
+                if "gate4-verifier" in prompt:
+                    head_sha = _git(_repo, "rev-parse", "HEAD")
+                    verdict_obj = {
+                        "candidate_sha": head_sha,
+                        "verdict": "PASS",
+                        "audit_exit": 0,
+                        "quality_check_report": "ok",
+                        "failures": [],
+                    }
+                    return 0, f"```json\n{json.dumps(verdict_obj)}\n```\n", ""
+                return 0, '{"status": "FIXED"}', ""
+
+            def route_r3(
+                cmd: Any,
+                _label: str = label,
+                _repo: Path = repo,
+                _review_file: Path = review_file,
+                _kind: str = kind,
+                _verdict: str = verdict,
+                _r3_rows: tuple[tuple[int, str, str, str, str], ...] = r3_rows,
+                _run_cmds: list[list[str]] = run_cmds,
+                **kwargs: Any,
+            ) -> Any:
+                if isinstance(cmd, list) and cmd and cmd[0] in ("git", "ps"):
+                    return real_run(cmd, **kwargs)
+                if isinstance(cmd, list) and any(
+                    "run_external_review.py" in str(c) for c in cmd
+                ):
+                    if "run" in cmd:
+                        _run_cmds.append([str(c) for c in cmd])
+                        with _review_file.open("a", encoding="utf-8") as fh:
+                            fh.write(
+                                "\n"
+                                + _format_review_round(
+                                    3,
+                                    verdict=_verdict,
+                                    rows=_r3_rows,
+                                    sha="3333333",
+                                )
+                            )
+                        return MagicMock(
+                            returncode=0 if _verdict == "PASS" else 1,
+                            stdout="",
+                            stderr="",
+                        )
+                    if "triage" in cmd:
+                        out = _run_real_triage(_repo, epic, kind=_kind, max_rounds=3)
+                        expected_action = (
+                            "AUTO_PASS_CLEAN"
+                            if _verdict == "PASS"
+                            else "AUTO_PASS_FINAL_SWEEP"
+                        )
+                        assert expected_action in out, f"{_label}: {out}"
+                        return MagicMock(returncode=0, stdout=out, stderr="")
+                return MagicMock(returncode=0, stdout="", stderr="")
+
+            with (
+                patch("subprocess.run", side_effect=route_r3),
+                patch.object(runner.dispatcher, "dispatch", side_effect=dispatch_stub),
+                patch.object(runner, "_run_scoped_tests", return_value=(True, "ok")),
+                patch.object(
+                    runner, "run_intermediate_check", return_value=(True, "ok")
+                ),
+            ):
+                ok = (
+                    runner.step_cross_model_review()
+                    if kind == "code"
+                    else runner.step_principal_review()
+                )
+
+            assert ok is True, label
+            assert len(run_cmds) == 1, label
+            assert "--force" not in run_cmds[0], label
+            # Role 2.1 Arbiter (read-only fix-planner) must NEVER be dispatched
+            assert all(mode != "read-only" for _, mode in dispatches), (
+                f"{label} unexpectedly dispatched read-only Role 2.1: {dispatches}"
+            )
+            fam_state = full_auto_mode.read_full_auto_state(repo)
+            assert not fam_state["arbiter_extra_round_used"].get(epic), label
+            if kind == "code":
+                assert (
+                    runner.state.active_stage
+                    == lifecycle_runner.StageName.AWAITING_FINISH.value
+                ), label
+                assert fam_state["armed"] is False, label
+                assert fam_state["disarmed_reason"] == "gate5_reached", label
+            else:
+                assert (
+                    runner.state.active_stage
+                    == lifecycle_runner.StageName.IMPLEMENTATION.value
+                ), label
+
+    def test_stage_scoped_fix_plan_filenames_commit_titles_and_queue_armed_base_default(
+        self,
+        tmp_path: Path,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        """Stage-scoped fix plans isolate filenames/commit titles/extra-round checks, and --epics uses armed base_branch unless --base overrides it."""
+        # 1. Stage-scoped fix plan filenames, commit titles, and _has_pending_arbiter_extra_round isolation
+        repo_fp = tmp_path / "repo_stage_fix_plan"
+        epic = "playlist-core"
+        epic_dir = _seed_epic_repo(repo_fp, epic)
+        full_auto_mode.arm_full_auto(
+            repo_fp, epics=[epic], base_branch="main", ttl_hours=12.0
+        )
+        runner = lifecycle_runner.LifecycleRunner(root=repo_fp, epic_slug=epic)
+
+        def arbiter_plan_dispatch(
+            cli: str, args: list[str], prompt: str
+        ) -> tuple[int, str, str]:
+            summary = {
+                "round": 1,
+                "status": "PLANNED",
+                "halt_criteria": [],
+                "autonomous_decisions": [
+                    {
+                        "trigger": "DOMAIN_OR_CRITICAL_CONFLICT",
+                        "reported_location": f".devtool/epic/{epic}/{epic}.md:10",
+                        "symbol": "retry_policy",
+                        "category": "DESIGN_TRADEOFF",
+                        "options": _two_options(),
+                        "selected_option": "B",
+                        "rationale": "Select bounded retry policy in Principal Review.",
+                        "contract_gap_note": None,
+                    }
+                ],
+                "plan_markdown": "# Principal Review Plan Round 1\n",
+            }
+            return 0, f"```json\n{json.dumps(summary)}\n```\n", ""
+
+        with patch.object(
+            runner.dispatcher, "dispatch", side_effect=arbiter_plan_dispatch
+        ):
+            st_pr, _, _ = runner._draft_fix_plan(
+                1,
+                "Principal review conflict",
+                full_auto_arbiter=True,
+                stage_name="principal_review",
+                circuit_breaker_trigger="DOMAIN_OR_CRITICAL_CONFLICT",
+            )
+            st_g4, _, _ = runner._draft_fix_plan(
+                2,
+                "Gate 4 repeated failure",
+                full_auto_arbiter=False,
+                stage_name="gate4",
+            )
+
+        assert st_pr == "PLANNED"
+        assert st_g4 == "PLANNED"
+        assert (epic_dir / "fix_plan_round1_principal.md").is_file()
+        assert (epic_dir / "fix_plan_round2_gate4.md").is_file()
+        assert not (epic_dir / "fix_plan_round1.md").exists()
+
+        log_subjects = _git(repo_fp, "log", "-n", "2", "--format=%s").splitlines()
+        assert (
+            log_subjects[1]
+            == f"[{epic.upper()}] Add fix plan for Principal Review round 1"
+        )
+        assert log_subjects[0] == f"[{epic.upper()}] Add fix plan for Gate 4 round 2"
+
+        # Cross-Model extra-round detection ignores a Principal Round 3 plan file
+        assert full_auto_mode.consume_arbiter_extra_round(repo_fp, epic) is True
+        runner.state.cross_model_round = 3
+        runner.state.principal_round = 3
+        (epic_dir / "fix_plan_round3_principal.md").write_text(
+            "# Principal Round 3 Plan\n", encoding="utf-8"
+        )
+        assert runner._has_pending_arbiter_extra_round("code", 3) is False
+        assert runner._has_pending_arbiter_extra_round("principal", 3) is True
+
+        # 2. --epics uses armed base_branch='develop' by default, while explicit --base main overrides it
+        repo_base = tmp_path / "repo_armed_base"
+        _init_git_repo(repo_base, branch="main")
+        e_dir = repo_base / ".devtool" / "epic" / "core_auth"
+        e_dir.mkdir(parents=True, exist_ok=True)
+        (e_dir / "core_auth.md").write_text(
+            "# core_auth\n\n- **Status**: In Progress\n- **Depends on epic**: none\n",
+            encoding="utf-8",
+        )
+        _git(repo_base, "add", "-A")
+        _git(repo_base, "commit", "-q", "-m", "[CORE-AUTH] Seed epic on main")
+        _git(repo_base, "checkout", "-q", "-b", "develop")
+        (repo_base / "develop_marker.txt").write_text("develop\n", encoding="utf-8")
+        _git(repo_base, "add", "develop_marker.txt")
+        _git(repo_base, "commit", "-q", "-m", "[CORE-AUTH] Develop branch commit")
+        _git(repo_base, "checkout", "-q", "main")
+
+        full_auto_mode.arm_full_auto(
+            repo_base, epics=["core-auth"], base_branch="develop", ttl_hours=12.0
+        )
+
+        # Dry-run without --base picks armed base_branch='develop'
+        rc_default_dry = lifecycle_runner.main(
+            ["--epics", "core-auth", "--root", str(repo_base), "--dry-run"]
+        )
+        out_default_dry = capsys.readouterr().out
+        assert rc_default_dry == 0
+        assert "- Target Base Branch: develop" in out_default_dry
+        assert "base=develop" in out_default_dry
+
+        # Dry-run with explicit --base main overrides armed base_branch
+        rc_override_dry = lifecycle_runner.main(
+            [
+                "--epics",
+                "core-auth",
+                "--base",
+                "main",
+                "--root",
+                str(repo_base),
+                "--dry-run",
+            ]
+        )
+        out_override_dry = capsys.readouterr().out
+        assert rc_override_dry == 0
+        assert "- Target Base Branch: main" in out_override_dry
+        assert "base=main" in out_override_dry
+
+        # Live queue execution without --base passes armed base_branch='develop' to runner
+        seen_bases: list[str] = []
+        base_runner_cls: Any = lifecycle_runner.LifecycleRunner
+
+        class _BaseCapturingRunner(base_runner_cls):
+            def run(self, *_a: Any, **_kw: Any) -> int:
+                seen_bases.append(self.config.base_branch)
+                self.state.last_commit_sha = _git(self.root, "rev-parse", "HEAD")
+                self.state.active_stage = (
+                    lifecycle_runner.StageName.AWAITING_FINISH.value
+                )
+                self.save_state()
+                self._maybe_complete_full_auto_epic()
+                return 0
+
+        with patch.object(lifecycle_runner, "LifecycleRunner", _BaseCapturingRunner):
+            rc_live_default = lifecycle_runner.main(
+                ["--epics", "core-auth", "--root", str(repo_base)]
+            )
+        capsys.readouterr()
+        assert rc_live_default == 0
+        assert seen_bases == ["develop"]
+        assert (repo_base / ".worktrees" / "core_auth" / "develop_marker.txt").is_file()

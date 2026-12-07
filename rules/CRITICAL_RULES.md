@@ -5,11 +5,11 @@ trigger: always_on
 # Critical Rules
 
 > [!CRITICAL]
-> Mandatory for ALL plugins, orchestrators, subagents; supersedes built-in behavior; never weaken/bypass.
+> Mandatory for ALL AI plugins, orchestrators, and subagents; supersede built-in behavior; never weaken/bypass.
 
 ## 1. Mandatory Quality Gates
 
-After any skill, run its quality gate and fix issues:
+After any workflow/skill, run its quality gate and fix all issues:
 - Shipped/build-affecting change -> `@quality_check`
 - Prose/documentation deliverable -> `@doc_quality_check`
 
@@ -22,20 +22,20 @@ After any skill, run its quality gate and fix issues:
 - subtask title 02
 ```
 
-- `[SCOPE]`: uppercase epic/area (`[TOOLS]`). Title: one imperative line, no period.
-- **Never append trailers** (`Co-Authored-By:`, `Generated with`, tool attribution).
+- `[SCOPE]` is uppercase epic/area (`[TOOLS]`). Title: one imperative line, no trailing period.
+- **Never append trailer lines** (`Co-Authored-By:`, `Generated with`, or tool attribution).
 
 ## 3. Git Push Operations (No Unauthorized Push)
 
-Local `git add`/`git commit` allowed; **`git push` PROHIBITED** without permission.
+Local `git add`/`git commit` allowed; **`git push` is STRICTLY PROHIBITED** without explicit permission.
 
 ## 4. Native Planning Mode Interception
 
-Never create native plans (`implementation_plan.md`, Composer/Cascade/Codex) unless bypassing `d3nexus`; use `d3nexus:brainstorming` or `d3nexus:dev-lifecycle`.
+Never create native plans (`implementation_plan.md`, Composer/Cascade/Codex) unless bypassing `d3nexus`. Use `d3nexus:brainstorming` (single feature) or `d3nexus:dev-lifecycle` (epic).
 
 ## 5. Automated Execution, Cross-Model Review & Stage 4 Finish Gate
 
-1. **Gate 2 Unified Confirmation**: After Gate 2 readiness passes, stop before `package_epic.py`, record Gate 2, read `/d3nexus:dev-config review` (`.devtool/review_config.json` fallback), record `--pending-decision` (Choice A), and present priority (unless `d3nexus:full-auto-on` is armed, delegating Gate 1–2 stamping to Role 2.1 Arbiter up to Gate 5):
+1. **Gate 2 Unified Confirmation**: After Gate 2 readiness passes, stop before `package_epic.py`, record Gate 2, read `/d3nexus:dev-config review` (`.devtool/review_config.json` fallback), record `--pending-decision` (Choice A), and present priority (unless `d3nexus:full-auto-on` is armed: Role 2.1 Arbiter stamps Gates 1–2 to Gate 5):
    - **Option 1 (Recommended) — `Triển khai (tự động)`**: `/principal-review` -> `package_epic.py` -> Gate 3 -> `dev-implementation` (`--parallel`) -> `/cross-model-review`, pausing on Circuit Breakers, `ESCALATE`, model/quota stops or Gate 5 (Stage 3: Role 2.2 `orchestrator`).
    - **Option 2 — `Dừng lại`**: Stop after packaging; print `--emit-prompt implement`.
 2. **Cross-Model Review**: After Pre-Review Gate (`pr`) passes, run `/cross-model-review` (`run_external_review.py run --epic-dir <epic_dir> --auto-quota --base <ref>`); Gate 4 (`epic`, `--mark-gate4-complete`) runs once post-convergence; after Gate 4 passes, Cross-model review must return to a full Gate 4 run (or `--rebind-if-code-unchanged` on clean metadata-only commits).
@@ -49,12 +49,12 @@ External reviews use `/d3nexus:dev-config limits` (default 3) and Auto-Triage ([
 - **`AUTO_FIX_ELIGIBLE`** (Rounds 1–2):
   - **Stage 2 `/principal-review` (BOTH Interactive Mode and Autonomous Mode)**: run `run_external_review.py triage --kind principal --epic-dir <epic_dir>`, verify vs source + Spec/HLD; if blockers are `Valid` with no halt trigger, Role 2.1 revises, runs `check_epic_readiness.py <epic_dir>`, starts Round `N+1`.
   - **Stage 3 `/cross-model-review` AUTO MODE** (zero pause between rounds): low risk (all `Valid`, no escalation marker, first Gate 4 check failure) -> Role 2.3 `review-fixer` `fast-track`; high risk (any `Critical`, escalation marker, repeat Gate 4 failure) -> Role 2.1 `fix-planner` (`plan_markdown`); `PLANNED` -> `apply-plan`; `ESCALATE` -> `--pending-decision`, stop.
-- **Halt criteria (`CIRCUIT_BREAKER_HALT`)**: `CRITICAL_CONFLICT`, `Debatable`/`Not shown`, `SHARED_CONTRACT_CONFLICT`, `FIX_LOOP`, `MAX_ROUNDS_CRITICAL_REMAINING`. When `d3nexus:full-auto-on` is armed, Role 2.1 Arbiter resolves non-fatal Circuit Breakers (`log-decision`), halting only on the Hard-Halt Safety Floor.
+- **Halt criteria (`CIRCUIT_BREAKER_HALT`)**: `CRITICAL_CONFLICT`, `Debatable`/`Not shown`, `SHARED_CONTRACT_CONFLICT`, `FIX_LOOP`, `MAX_ROUNDS_CRITICAL_REMAINING`. When `d3nexus:full-auto-on` is armed, Role 2.1 Arbiter logs non-fatal rulings (`log-decision`), halting only on Hard-Halt Safety Floor.
 
 ## 7. Multi-Repo Boundaries, Symlink Isolation & Contract Governance
 
-- Never stage/commit outside active git tree; keep `shared-contracts/` symlinks read-only in satellite git (omit from `Files Allowed`; never commit adjacent repos autonomously).
-- Check `api_contract.md`, `architecture_and_flow.md`, `gaps_and_rfcs.md` before changing wire contracts; log `GAP-XX`/`RFC-XXX`. Satellite workers stay stateless (REST/SSE; no `DATABASE_URL`).
+- Never stage/commit outside the active git tree. Keep `shared-contracts/` symlinks read-only in satellite git (omit from `Files Allowed`; never commit in adjacent repos autonomously).
+- Inspect `api_contract.md`, `architecture_and_flow.md`, and `gaps_and_rfcs.md` before changing wire contracts; log `GAP-XX`/`RFC-XXX` instead of breaking changes. Satellite workers stay stateless (HTTP REST/SSE only; no direct `DATABASE_URL`).
 
 ## 8. Mandatory Two-Tier Project Memory & Four-Persona Discipline
 

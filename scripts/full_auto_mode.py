@@ -40,8 +40,13 @@ MIN_OPTIONS = 2
 MAX_OPTIONS = 3
 
 _DECISION_ID_RE = re.compile(r"^FAD-(\d+)$")
-_LINE_ANCHOR_RE = re.compile(r"^L\d+(?:-L?\d+)?$", re.IGNORECASE)
-_TRAILING_SPAN_RE = re.compile(r":\d+(?:[-:]\d+)*$")
+_LINE_ANCHOR_RE = re.compile(r"^L\d+(?:[-:]L?\d+)*$", re.IGNORECASE)
+_TRAILING_PAREN_OR_COMMA_LINE_RE = re.compile(
+    r"(?:\s*\(\s*(?:lines?\s+L?|L)\d+(?:\s*[-–:]\s*L?\d+)*\s*\)"
+    r"|\s*,\s*lines?\s+L?\d+(?:\s*[-–:]\s*L?\d+)*)\s*$",
+    re.IGNORECASE,
+)
+_TRAILING_SPAN_RE = re.compile(r":L?\d+(?:[-:]L?\d+)*$", re.IGNORECASE)
 
 _LOCK_REGISTRY_GUARD = threading.Lock()
 _INPROC_PATH_LOCKS: dict[Path, threading.RLock] = {}
@@ -341,7 +346,7 @@ def arm_full_auto(
     *,
     epics: Sequence[str] = (),
     stage1_bootstrap: bool = False,
-    base_branch: str = DEFAULT_BASE_BRANCH,
+    base_branch: str | None = None,
     ttl_hours: float = DEFAULT_TTL_HOURS,
     armed_by_profile: str | None = None,
     now_utc: datetime | None = None,
@@ -367,9 +372,11 @@ def arm_full_auto(
             f"ttl_hours must be a positive finite number, got {ttl_hours!r}"
         )
 
-    clean_base = base_branch.strip()
-    if not clean_base:
-        raise ValueError("base_branch must be a non-empty branch name")
+    clean_base: str | None = None
+    if base_branch is not None:
+        clean_base = base_branch.strip()
+        if not clean_base:
+            raise ValueError("base_branch must be a non-empty branch name")
 
     profile = (
         armed_by_profile.strip()
@@ -379,25 +386,94 @@ def arm_full_auto(
 
     now = _utc_now(now_utc)
     expires = now + timedelta(hours=ttl_val)
-    state: dict[str, Any] = {
-        "schema_version": SCHEMA_VERSION,
-        "armed": True,
-        "armed_at": _format_utc_iso(now),
-        "expires_at": _format_utc_iso(expires),
-        "armed_by_profile": profile,
-        "base_branch": clean_base,
-        "bootstrap_stage1_wildcard": bool(stage1_bootstrap),
-        "target_epics": norm_epics,
-        "completed_epics": [],
-        "stacked_bases": {},
-        "pivot_counts": {},
-        "arbiter_extra_round_used": {},
-        "disarmed_at": None,
-        "disarmed_reason": None,
-    }
 
     primary_root = resolve_primary_repo_root(root)
     with _full_auto_lock(primary_root):
+        raw = _read_raw_state(primary_root)
+        same_unfinished_targets = (
+            bool(norm_epics)
+            and _normalized_targets(raw) == norm_epics
+            and raw.get("disarmed_reason") != "gate5_reached"
+        )
+        if same_unfinished_targets:
+            target_set = set(norm_epics)
+            completed_epics: list[str] = []
+            for item in raw.get("completed_epics") or []:
+                norm_item = normalize_epic_slug(str(item))
+                if (
+                    norm_item
+                    and norm_item in target_set
+                    and norm_item not in completed_epics
+                ):
+                    completed_epics.append(norm_item)
+
+            raw_stacked = raw.get("stacked_bases")
+            stacked_bases: dict[str, str] = (
+                {
+                    str(k): str(v)
+                    for k, v in raw_stacked.items()
+                    if isinstance(k, str) and isinstance(v, str)
+                }
+                if isinstance(raw_stacked, dict)
+                else {}
+            )
+
+            raw_pivots = raw.get("pivot_counts")
+            pivot_counts: dict[str, int] = (
+                {
+                    str(k): int(v)
+                    for k, v in raw_pivots.items()
+                    if isinstance(k, str)
+                    and isinstance(v, int)
+                    and not isinstance(v, bool)
+                }
+                if isinstance(raw_pivots, dict)
+                else {}
+            )
+
+            raw_extra = raw.get("arbiter_extra_round_used")
+            arbiter_extra_round_used: dict[str, bool] = (
+                {str(k): bool(v) for k, v in raw_extra.items() if isinstance(k, str)}
+                if isinstance(raw_extra, dict)
+                else {}
+            )
+
+            armed_at_val = (
+                str(raw.get("armed_at"))
+                if _parse_iso_utc(raw.get("armed_at")) is not None
+                else _format_utc_iso(now)
+            )
+            effective_base = (
+                clean_base
+                if clean_base is not None
+                else (str(raw.get("base_branch") or "").strip() or DEFAULT_BASE_BRANCH)
+            )
+        else:
+            completed_epics = []
+            stacked_bases = {}
+            pivot_counts = {}
+            arbiter_extra_round_used = {}
+            armed_at_val = _format_utc_iso(now)
+            effective_base = (
+                clean_base if clean_base is not None else DEFAULT_BASE_BRANCH
+            )
+
+        state: dict[str, Any] = {
+            "schema_version": SCHEMA_VERSION,
+            "armed": True,
+            "armed_at": armed_at_val,
+            "expires_at": _format_utc_iso(expires),
+            "armed_by_profile": profile,
+            "base_branch": effective_base,
+            "bootstrap_stage1_wildcard": bool(stage1_bootstrap),
+            "target_epics": norm_epics,
+            "completed_epics": completed_epics,
+            "stacked_bases": stacked_bases,
+            "pivot_counts": pivot_counts,
+            "arbiter_extra_round_used": arbiter_extra_round_used,
+            "disarmed_at": None,
+            "disarmed_reason": None,
+        }
         _write_json_atomic(_state_path(primary_root), state)
     return state
 
@@ -581,18 +657,32 @@ def enforce_ttl_or_halt(
     return True, halt_payload
 
 
+def _strip_trailing_line_spans(raw_segment: str) -> str:
+    cleaned = raw_segment.strip().strip("`").strip("'\"")
+    cleaned = _TRAILING_PAREN_OR_COMMA_LINE_RE.sub("", cleaned).strip()
+    cleaned = cleaned.strip("`").strip("'\"")
+    cleaned = _TRAILING_SPAN_RE.sub("", cleaned).strip()
+    cleaned = _TRAILING_PAREN_OR_COMMA_LINE_RE.sub("", cleaned).strip()
+    return cleaned.strip("`").strip("'\"")
+
+
 def _split_location_and_anchor(reported_location: str) -> tuple[str, str | None]:
     loc = reported_location.strip().strip("`").strip("'\"")
     embedded_symbol: str | None = None
     if "#" in loc:
         path_part, anchor = loc.split("#", 1)
-        anchor_clean = anchor.strip().strip("`")
+        anchor_clean = (
+            _TRAILING_PAREN_OR_COMMA_LINE_RE.sub("", anchor.strip())
+            .strip()
+            .strip("`")
+            .strip("'\"")
+        )
         if anchor_clean and not _LINE_ANCHOR_RE.fullmatch(anchor_clean):
-            embedded_symbol = _TRAILING_SPAN_RE.sub("", anchor_clean).strip() or None
+            embedded_symbol = _strip_trailing_line_spans(anchor_clean) or None
     else:
         path_part = loc
 
-    no_span = _TRAILING_SPAN_RE.sub("", path_part.strip())
+    no_span = _strip_trailing_line_spans(path_part)
     norm_path = no_span.replace("\\", "/").strip().removeprefix("./").rstrip("/")
     return norm_path, embedded_symbol
 
@@ -1323,8 +1413,11 @@ def _build_parser() -> argparse.ArgumentParser:
     p_on.add_argument(
         "--base",
         dest="base_branch",
-        default=DEFAULT_BASE_BRANCH,
-        help=f"Base branch for independent epics (default: {DEFAULT_BASE_BRANCH}).",
+        default=None,
+        help=(
+            "Base branch for independent epics "
+            f"(default: preserve existing on re-arm, else {DEFAULT_BASE_BRANCH})."
+        ),
     )
     p_on.add_argument(
         "--for",
