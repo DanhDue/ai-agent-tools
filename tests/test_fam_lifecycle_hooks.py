@@ -1125,3 +1125,197 @@ def test_check_prereqs_hld_done_bypass_missing_worktree_and_features_done(
         )
         == []
     )
+
+
+def test_gate1_full_auto_rejects_hld_overview_and_substring_neighbor_specs(
+    tmp_path: Path,
+) -> None:
+    """Gate 1 with --by full-auto rejects HLD overview files, HLD-marker docs, and substring-neighbor specs."""
+    repo = tmp_path / "repo_gate1_bound"
+    _init_git_repo(repo)
+
+    arm_res = _run_d3nexus(
+        repo, "full-auto", "on", "--epics", "audio", "--base", "main", "--for", "12"
+    )
+    assert arm_res.returncode == 0, arm_res.stderr
+
+    epic_dir = repo / ".devtool" / "epic" / "audio"
+    epic_dir.mkdir(parents=True, exist_ok=True)
+    (epic_dir / "audio.md").write_text(
+        "# Audio HLD\n\n"
+        "- **Status**: Draft\n"
+        "- **Depends on epic**: none\n\n"
+        "## Kanban Tasks Breakdown\n\n"
+        "- task_01_audio\n",
+        encoding="utf-8",
+    )
+    (epic_dir / "hld.md").write_text(
+        "# Audio HLD Overview\n\n- **Depends on epic**: none\n",
+        encoding="utf-8",
+    )
+    (epic_dir / "2026-12-08-audio-player-design.md").write_text(
+        "# Audio Player Spec\n\nNeighboring epic spec.\n",
+        encoding="utf-8",
+    )
+
+    specs_dir = repo / "docs" / "superpowers" / "specs"
+    specs_dir.mkdir(parents=True, exist_ok=True)
+    (specs_dir / "2026-12-08-audio-player-design.md").write_text(
+        "# Audio Player Spec\n\nNeighboring epic spec.\n",
+        encoding="utf-8",
+    )
+
+    rejected = _run_resume(
+        repo,
+        "--gate",
+        "1",
+        "--epic",
+        "audio",
+        "--by",
+        "full-auto",
+        "--approved",
+        "[FULL-AUTO] Spec verified",
+    )
+    assert rejected.returncode == 2
+    assert not (repo / ".devtool" / "GATE_LEDGER.md").exists()
+
+    # Exact slug stem in superpowers/specs carrying Stage 2 HLD markers is still rejected
+    (specs_dir / "audio.md").write_text(
+        "# Audio Overview\n\n## Kanban Tasks Breakdown\n\n- task_01\n",
+        encoding="utf-8",
+    )
+    rejected_hld_markers = _run_resume(
+        repo,
+        "--gate",
+        "1",
+        "--epic",
+        "audio",
+        "--by",
+        "full-auto",
+        "--approved",
+        "[FULL-AUTO] Spec verified",
+    )
+    assert rejected_hld_markers.returncode == 2
+    assert not (repo / ".devtool" / "GATE_LEDGER.md").exists()
+
+    # Clean explicitly slug-bound English spec passes Gate 1
+    (specs_dir / "2026-12-08-audio-design.md").write_text(
+        "# Audio Design Specification\n\nApproved architecture and scope.\n",
+        encoding="utf-8",
+    )
+    accepted = _run_resume(
+        repo,
+        "--gate",
+        "1",
+        "--epic",
+        "audio",
+        "--by",
+        "full-auto",
+        "--approved",
+        "[FULL-AUTO] Spec verified",
+    )
+    assert accepted.returncode == 0, accepted.stderr
+    assert (repo / ".devtool" / "GATE_LEDGER.md").is_file()
+
+
+def test_stacked_check_prereqs_rejects_main_branch_and_detached_head_worktrees(
+    tmp_path: Path,
+) -> None:
+    """Stacked check-prereqs --allow-gate4-worktree requires membership in expected prerequisite epic branches."""
+    repo = tmp_path / "repo_prereq_branches"
+    wt_path, _ = _setup_stacked_epics_fixture(repo)
+
+    arm_res = _run_d3nexus(
+        repo,
+        "full-auto",
+        "on",
+        "--epics",
+        "playlist-core,album-playback",
+        "--base",
+        "main",
+        "--for",
+        "12",
+    )
+    assert arm_res.returncode == 0, arm_res.stderr
+
+    # 1. Detached HEAD with fresh matching receipt must fail closed
+    _git(wt_path, "checkout", "--detach", "HEAD")
+    detached_head = _git(wt_path, "rev-parse", "HEAD")
+    _write_gate4_receipt(
+        wt_path,
+        repository_sha=detached_head,
+        status="PASS",
+        profile="epic",
+        gate4_complete=True,
+    )
+    res_detached = _run_sync(
+        repo, "check-prereqs", "album_playback", "--allow-gate4-worktree"
+    )
+    assert res_detached.returncode == 1
+    assert "playlist_core" in res_detached.stderr
+
+    # 2. Non-epic branch checkout in worktree with fresh matching receipt must fail closed
+    _git(wt_path, "checkout", "-B", "non-epic-main")
+    non_epic_head = _git(wt_path, "rev-parse", "HEAD")
+    _write_gate4_receipt(
+        wt_path,
+        repository_sha=non_epic_head,
+        status="PASS",
+        profile="epic",
+        gate4_complete=True,
+    )
+    res_non_epic = _run_sync(
+        repo, "check-prereqs", "album_playback", "--allow-gate4-worktree"
+    )
+    assert res_non_epic.returncode == 1
+    assert "playlist_core" in res_non_epic.stderr
+
+    # 3. Secondary fixture where prerequisite worktree is checked out on refs/heads/main must fail closed
+    repo_main_wt = tmp_path / "repo_prereq_main_checkout"
+    wt_main, _ = _setup_stacked_epics_fixture(repo_main_wt)
+    assert (
+        _run_d3nexus(
+            repo_main_wt,
+            "full-auto",
+            "on",
+            "--epics",
+            "playlist-core,album-playback",
+            "--base",
+            "main",
+            "--for",
+            "12",
+        ).returncode
+        == 0
+    )
+    # Move primary repo off `main` so `refs/heads/main` can be checked out inside `.worktrees/playlist_core`
+    _git(repo_main_wt, "checkout", "-q", "-b", "staging-holder")
+    _git(wt_main, "checkout", "-q", "main")
+    main_wt_head = _git(wt_main, "rev-parse", "HEAD")
+    _write_gate4_receipt(
+        wt_main,
+        repository_sha=main_wt_head,
+        status="PASS",
+        profile="epic",
+        gate4_complete=True,
+    )
+    res_main_wt = _run_sync(
+        repo_main_wt, "check-prereqs", "album_playback", "--allow-gate4-worktree"
+    )
+    assert res_main_wt.returncode == 1
+    assert "playlist_core" in res_main_wt.stderr
+
+    # 4. Switching primary fixture worktree back to epic/playlist-core with matching receipt passes
+    _git(wt_path, "checkout", "-q", "epic/playlist-core")
+    epic_head = _git(wt_path, "rev-parse", "HEAD")
+    _write_gate4_receipt(
+        wt_path,
+        repository_sha=epic_head,
+        status="PASS",
+        profile="epic",
+        gate4_complete=True,
+    )
+    res_valid = _run_sync(
+        repo, "check-prereqs", "album_playback", "--allow-gate4-worktree"
+    )
+    assert res_valid.returncode == 0, res_valid.stderr
+    assert "0 unfinished prerequisites" in res_valid.stdout

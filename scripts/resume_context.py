@@ -1791,18 +1791,108 @@ def validate_gate1_confirmation(
 _NON_SPEC_EPIC_FILES: frozenset[str] = frozenset(
     {
         "handoff.md",
+        "handoff.en.md",
         "bdd_scenarios.md",
         "bdd_scenarios.en.md",
         "principal_review.md",
         "review_results.md",
+        "hld.md",
+        "hld.en.md",
+        "overview.md",
+        "overview.en.md",
+        "manual_smoke_checklist.md",
+        "manual_smoke_checklist.en.md",
     }
 )
 
+_NON_SPEC_STEM_SUFFIXES: tuple[str, ...] = (
+    "-decisions",
+    "-results",
+    "-prompt",
+    "-notes",
+    "-hld",
+    "-overview",
+    "-plan",
+    "-tasks",
+    "-bdd",
+    "-handoff",
+    "-checklist",
+)
+
+
+def _has_hld_overview_markers(md_file: Path) -> bool:
+    """Return True when a Markdown file carries Stage 2 HLD overview markers."""
+    try:
+        text = md_file.read_text(encoding="utf-8")
+    except OSError:
+        return False
+    return bool(
+        re.search(
+            r"^##\s+Kanban Tasks Breakdown\b",
+            text,
+            re.MULTILINE | re.IGNORECASE,
+        )
+        or re.search(
+            r"^-\s*\*\*Depends on epic\*\*:",
+            text,
+            re.MULTILINE | re.IGNORECASE,
+        )
+    )
+
+
+def _is_bound_gate1_spec_candidate(
+    md_file: Path,
+    norm_slug: str,
+    *,
+    location: str,
+    excluded_paths: set[Path] | None = None,
+) -> bool:
+    """Return True when `md_file` is a strictly slug-bound English Gate 1 spec for `norm_slug`."""
+    low = md_file.name.lower()
+    if (
+        not md_file.is_file()
+        or md_file.name.startswith(".")
+        or low.endswith(".vi.md")
+        or low.startswith(("task_", "fix_plan_", "principal_fix_proposal_"))
+        or low in _NON_SPEC_EPIC_FILES
+    ):
+        return False
+    if excluded_paths and md_file in excluded_paths:
+        return False
+
+    stem = md_file.name[:-6] if low.endswith(".en.md") else md_file.stem
+    hyph_stem = stem.lower().replace("_", "-")
+    if any(hyph_stem.endswith(sfx) for sfx in _NON_SPEC_STEM_SUFFIXES):
+        return False
+
+    m_date = _SUPERPOWERS_DATE_PREFIX_RE.match(stem)
+    core = m_date.group(2) if m_date else stem
+    norm_core = _load_full_auto_mode().normalize_epic_slug(core)
+    if not norm_core:
+        return False
+
+    if location == "epic_subdir":
+        allowed = {f"{norm_slug}-design", f"{norm_slug}-spec", "design", "spec"}
+    elif location == "epic_root":
+        allowed = {f"{norm_slug}-design", f"{norm_slug}-spec"}
+    elif location == "superpowers_specs":
+        allowed = {norm_slug, f"{norm_slug}-design", f"{norm_slug}-spec"}
+    else:
+        return False
+
+    if norm_core not in allowed:
+        return False
+    return not _has_hld_overview_markers(md_file)
+
 
 def _has_matching_gate1_spec(roots: Sequence[Path], epic_slug: str) -> bool:
-    """Return True when an English spec Markdown file exists for `epic_slug`."""
+    """Return True when an explicitly slug-bound English Gate 1 spec exists for `epic_slug`."""
     fam = _load_full_auto_mode()
     norm_slug = fam.normalize_epic_slug(epic_slug)
+    if not norm_slug:
+        return False
+
+    epic_docs = _load_epic_docs()
     variants = list(
         dict.fromkeys(
             [
@@ -1812,65 +1902,50 @@ def _has_matching_gate1_spec(roots: Sequence[Path], epic_slug: str) -> bool:
             ]
         )
     )
-    lower_variants = [v.lower() for v in variants if v]
     unique_roots = list(dict.fromkeys(r.resolve() for r in roots))
 
     for base in unique_roots:
         epic_parent = base / ".devtool" / "epic"
         if epic_parent.is_dir():
             for variant in variants:
-                epic_dir = epic_parent / variant
-                if not epic_dir.is_dir():
+                if not variant:
                     continue
+                epic_dir = epic_parent / variant
+                if (
+                    not epic_dir.is_dir()
+                    or fam.normalize_epic_slug(epic_dir.name) != norm_slug
+                ):
+                    continue
+                excluded = {
+                    p
+                    for stem_name in (epic_dir.name, variant, "hld", "overview")
+                    if (p := epic_docs.resolve_epic_doc(epic_dir, stem_name))
+                    is not None
+                }
                 for md_file in sorted(epic_dir.glob("*.md")):
-                    low = md_file.name.lower()
-                    if (
-                        not md_file.is_file()
-                        or md_file.name.startswith(".")
-                        or low.endswith(".vi.md")
-                        or low.startswith(("task_", "fix_plan_"))
-                        or low in _NON_SPEC_EPIC_FILES
-                    ):
-                        continue
-                    if (
-                        low.endswith(
-                            ("-design.md", "_design.md", "-spec.md", "_spec.md")
-                        )
-                        or low in {"design.md", "spec.md"}
-                        or any(v in low for v in lower_variants)
+                    if _is_bound_gate1_spec_candidate(
+                        md_file,
+                        norm_slug,
+                        location="epic_subdir",
+                        excluded_paths=excluded,
                     ):
                         return True
 
             for md_file in sorted(epic_parent.glob("*.md")):
-                low = md_file.name.lower()
-                if (
-                    not md_file.is_file()
-                    or md_file.name.startswith(".")
-                    or low.endswith(".vi.md")
-                    or low.startswith(("task_", "fix_plan_"))
+                if _is_bound_gate1_spec_candidate(
+                    md_file,
+                    norm_slug,
+                    location="epic_root",
                 ):
-                    continue
-                if any(v in low for v in lower_variants):
                     return True
 
         specs_dir = base / "docs" / "superpowers" / "specs"
         if specs_dir.is_dir():
             for md_file in sorted(specs_dir.glob("*.md")):
-                low = md_file.name.lower()
-                if (
-                    not md_file.is_file()
-                    or md_file.name.startswith(".")
-                    or low.endswith(".vi.md")
-                ):
-                    continue
-                stem = md_file.name[:-6] if low.endswith(".en.md") else md_file.stem
-                if any(
-                    stem.lower().endswith(sfx)
-                    for sfx in _SUPERPOWERS_COMPANION_SUFFIXES
-                ):
-                    continue
-                if (norm_slug and _matches_standalone_doc_slug(stem, norm_slug)) or any(
-                    v in low for v in lower_variants
+                if _is_bound_gate1_spec_candidate(
+                    md_file,
+                    norm_slug,
+                    location="superpowers_specs",
                 ):
                     return True
 

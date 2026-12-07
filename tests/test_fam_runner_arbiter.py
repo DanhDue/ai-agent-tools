@@ -1977,3 +1977,730 @@ class TestFamRunnerArbiter_Integration:
         assert fam_b["armed"] is False
         assert fam_b["disarmed_reason"] == "INVALID_ARBITER_PAYLOAD"
         assert _read_ledger_lines(repo_b, epic) == []
+
+    def test_fam_mid_review_disarm_blocks_arbiter_ledger_append_and_code_fixes(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        """Disarming Full Auto Mode during external review or Role 2.1 dispatch blocks arbitration, ledger mutation, and code fixes."""
+        real_run = subprocess.run
+        epic = "playlist-core"
+
+        # Sub-case A: disarmed during external review subprocess on FIX_LOOP and AUTO_FIX_ELIGIBLE (code + principal)
+        cases = (
+            (
+                "code_fix_loop",
+                "code",
+                "## Auto-Triage Gate\n\n"
+                "- **Action**: CIRCUIT_BREAKER_HALT (FIX_LOOP)\n"
+                "- **Round**: 1 / 3\n"
+                "- **Directive**: Fix Loop on `src/queue.py:12`.\n",
+            ),
+            (
+                "code_auto_fix",
+                "code",
+                "## Auto-Triage Gate\n\n"
+                "- **Action**: AUTO_FIX_ELIGIBLE\n"
+                "- **Round**: 1 / 3\n"
+                "- **Directive**: 1 Valid Important finding on `src/queue.py:12`.\n",
+            ),
+            (
+                "principal_fix_loop",
+                "principal",
+                "## Auto-Triage Gate\n\n"
+                "- **Action**: CIRCUIT_BREAKER_HALT (FIX_LOOP)\n"
+                "- **Round**: 1 / 3\n"
+                "- **Directive**: Fix Loop on `.devtool/epic/playlist-core/playlist-core.md:10`.\n",
+            ),
+            (
+                "principal_auto_fix",
+                "principal",
+                "## Auto-Triage Gate\n\n"
+                "- **Action**: AUTO_FIX_ELIGIBLE\n"
+                "- **Round**: 1 / 3\n"
+                "- **Directive**: Domain conflict on retry backoff strategy.\n",
+            ),
+        )
+        for name, kind, triage_out in cases:
+            repo = tmp_path / f"repo_mid_disarm_{name}"
+            _seed_epic_repo(repo, epic)
+            full_auto_mode.arm_full_auto(
+                repo, epics=[epic], base_branch="main", ttl_hours=12.0
+            )
+            runner = lifecycle_runner.LifecycleRunner(root=repo, epic_slug=epic)
+            runner.quota_gate = lambda *_a, **_kw: 0
+            dispatches: list[str] = []
+
+            def fail_dispatch(
+                cli: str,
+                args: list[str],
+                prompt: str,
+                _dispatches: list[str] = dispatches,
+            ) -> tuple[int, str, str]:
+                persona, _ = _persona_from_cli_args(cli, args)
+                _dispatches.append(persona)
+                return 0, "", ""
+
+            def route_disarm(
+                cmd: Any,
+                _repo: Path = repo,
+                _triage: str = triage_out,
+                **kwargs: Any,
+            ) -> Any:
+                if isinstance(cmd, list) and cmd and cmd[0] in ("git", "ps"):
+                    return real_run(cmd, **kwargs)
+                if isinstance(cmd, list) and any(
+                    "run_external_review.py" in str(c) for c in cmd
+                ):
+                    if "run" in cmd:
+                        full_auto_mode.disarm_full_auto(_repo, reason="manual_off")
+                        return MagicMock(returncode=1, stdout="", stderr="")
+                    if "triage" in cmd:
+                        return MagicMock(returncode=0, stdout=_triage, stderr="")
+                return MagicMock(returncode=0, stdout="", stderr="")
+
+            with (
+                patch("subprocess.run", side_effect=route_disarm),
+                patch.object(runner.dispatcher, "dispatch", side_effect=fail_dispatch),
+                patch.object(
+                    runner, "prompt_human_principal_fixes"
+                ) as mock_human_prompt,
+            ):
+                ok = (
+                    runner.step_cross_model_review()
+                    if kind == "code"
+                    else runner.step_principal_review()
+                )
+
+            assert ok is False, name
+            assert dispatches == [], name
+            mock_human_prompt.assert_not_called()
+            assert _read_ledger_lines(repo, epic) == [], name
+            assert runner.state.active_stage == lifecycle_runner.StageName.HALTED.value
+            fam_state = full_auto_mode.read_full_auto_state(repo)
+            assert fam_state["armed"] is False
+            assert fam_state["disarmed_reason"] == "manual_off"
+
+        # Sub-case B: disarmed inside Role 2.1 _dispatch_persona during _draft_fix_plan (code + principal)
+        for kind in ("code", "principal"):
+            repo_b = tmp_path / f"repo_mid_disarm_dispatch_{kind}"
+            epic_dir_b = _seed_epic_repo(repo_b, epic)
+            full_auto_mode.arm_full_auto(
+                repo_b, epics=[epic], base_branch="main", ttl_hours=12.0
+            )
+            runner_b = lifecycle_runner.LifecycleRunner(root=repo_b, epic_slug=epic)
+            runner_b.quota_gate = lambda *_a, **_kw: 0
+            dispatches_b: list[str] = []
+
+            triage_fix_loop = (
+                "## Auto-Triage Gate\n\n"
+                "- **Action**: CIRCUIT_BREAKER_HALT (FIX_LOOP)\n"
+                "- **Round**: 1 / 3\n"
+                "- **Directive**: Fix Loop detected on `src/queue.py:44`.\n"
+            )
+
+            def disarm_during_arbiter(
+                cli: str,
+                args: list[str],
+                prompt: str,
+                _repo: Path = repo_b,
+                _dispatches: list[str] = dispatches_b,
+            ) -> tuple[int, str, str]:
+                persona, _ = _persona_from_cli_args(cli, args)
+                _dispatches.append(persona)
+                full_auto_mode.disarm_full_auto(_repo, reason="manual_off")
+                summary = {
+                    "round": 1,
+                    "status": "PLANNED",
+                    "halt_criteria": [],
+                    "autonomous_decisions": [
+                        {
+                            "trigger": "FIX_LOOP",
+                            "reported_location": "src/queue.py:44",
+                            "symbol": "reorder_queue",
+                            "category": "RUNTIME_SAFETY",
+                            "options": _two_options(),
+                            "selected_option": "B",
+                            "rationale": "Should never be persisted after disarm.",
+                            "contract_gap_note": None,
+                        }
+                    ],
+                    "plan_markdown": "# Plan Should Not Persist\n",
+                }
+                return 0, f"```json\n{json.dumps(summary)}\n```\n", ""
+
+            def route_b(cmd: Any, _triage: str = triage_fix_loop, **kwargs: Any) -> Any:
+                if isinstance(cmd, list) and cmd and cmd[0] in ("git", "ps"):
+                    return real_run(cmd, **kwargs)
+                if isinstance(cmd, list) and any(
+                    "run_external_review.py" in str(c) for c in cmd
+                ):
+                    if "triage" in cmd:
+                        return MagicMock(returncode=0, stdout=_triage, stderr="")
+                    return MagicMock(returncode=1, stdout="", stderr="")
+                return MagicMock(returncode=0, stdout="", stderr="")
+
+            with (
+                patch("subprocess.run", side_effect=route_b),
+                patch.object(
+                    runner_b.dispatcher, "dispatch", side_effect=disarm_during_arbiter
+                ),
+            ):
+                ok_b = (
+                    runner_b.step_cross_model_review()
+                    if kind == "code"
+                    else runner_b.step_principal_review()
+                )
+
+            assert ok_b is False, kind
+            assert dispatches_b == ["ai_architect_reviewer"], kind
+            assert not (epic_dir_b / "fix_plan_round1.md").exists(), kind
+            assert _read_ledger_lines(repo_b, epic) == [], kind
+            assert (
+                runner_b.state.active_stage == lifecycle_runner.StageName.HALTED.value
+            )
+            fam_b = full_auto_mode.read_full_auto_state(repo_b)
+            assert fam_b["pivot_counts"] == {}, kind
+            assert fam_b["armed"] is False
+            assert fam_b["disarmed_reason"] == "manual_off"
+
+    def test_fam_completion_enforces_ttl_before_completing_or_disarming_as_gate5(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        """Completion enforces TTL before marking an epic complete or auto-disarming as gate5_reached."""
+        epic = "playlist-core"
+        now = datetime.now(timezone.utc)
+        arm_time = now - timedelta(hours=5)
+
+        # (a) Direct _maybe_complete_full_auto_epic on expired TTL
+        repo_a = tmp_path / "repo_ttl_complete_direct"
+        _seed_epic_repo(repo_a, epic)
+        full_auto_mode.arm_full_auto(
+            repo_a,
+            epics=[epic],
+            base_branch="main",
+            ttl_hours=4.0,
+            now_utc=arm_time,
+        )
+        runner_a = lifecycle_runner.LifecycleRunner(root=repo_a, epic_slug=epic)
+        assert runner_a._maybe_complete_full_auto_epic() is False
+        assert runner_a.state.active_stage == lifecycle_runner.StageName.HALTED.value
+        assert runner_a.state.halt_reason == "TTL_EXPIRED"
+        state_a = full_auto_mode.read_full_auto_state(repo_a)
+        assert state_a["armed"] is False
+        assert state_a["disarmed_reason"] == "TTL_EXPIRED"
+        assert state_a["completed_epics"] == []
+
+        # (b) runner.run() starting at AWAITING_FINISH with expired TTL
+        repo_b = tmp_path / "repo_ttl_complete_run"
+        _seed_epic_repo(repo_b, epic)
+        full_auto_mode.arm_full_auto(
+            repo_b,
+            epics=[epic],
+            base_branch="main",
+            ttl_hours=4.0,
+            now_utc=arm_time,
+        )
+        runner_b = lifecycle_runner.LifecycleRunner(root=repo_b, epic_slug=epic)
+        runner_b.state.active_stage = lifecycle_runner.StageName.AWAITING_FINISH.value
+        runner_b.save_state()
+
+        rc_b = runner_b.run()
+        assert rc_b == 1
+        assert runner_b.state.active_stage == lifecycle_runner.StageName.HALTED.value
+        assert runner_b.state.halt_reason == "TTL_EXPIRED"
+        state_b = full_auto_mode.read_full_auto_state(repo_b)
+        assert state_b["armed"] is False
+        assert state_b["disarmed_reason"] == "TTL_EXPIRED"
+        assert state_b["completed_epics"] == []
+
+    def test_fam_unhandled_exceptions_in_run_stages_and_queue_init_disarm_scoped_targets(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        """Unhandled exceptions in LifecycleRunner._run_stages and run_full_auto_queue disarm targeted state while leaving unselected state armed."""
+        # (a) Targeted epic OSError inside _run_stages disarms & records partial recovery
+        repo_a = _seed_partial_queue_repo(tmp_path, "repo_exc_targeted")
+        runner_a = lifecycle_runner.LifecycleRunner(
+            root=repo_a, epic_slug="album-playback"
+        )
+        with (
+            patch.object(
+                runner_a.dispatcher,
+                "probe_model",
+                side_effect=OSError("disk read error"),
+            ),
+            pytest.raises(OSError, match="disk read error"),
+        ):
+            runner_a.run()
+
+        state_a = full_auto_mode.read_full_auto_state(repo_a)
+        assert state_a["armed"] is False
+        assert state_a["disarmed_reason"] == "RUNNER_UNHANDLED_EXCEPTION"
+        assert state_a["completed_epics"] == ["playlist-core"]
+        pending_a = _read_pending_decision(repo_a, "album-playback")
+        assert (
+            "## Ready-to-Land Completed Epics (Partial Queue Recovery)"
+            in pending_a["reason"]
+        )
+        assert "playlist-core" in pending_a["reason"]
+
+        # Same OSError on unselected epic propagates while leaving Full Auto armed
+        repo_u = _seed_partial_queue_repo(tmp_path, "repo_exc_unselected")
+        runner_u = lifecycle_runner.LifecycleRunner(
+            root=repo_u, epic_slug="unrelated-epic"
+        )
+        with (
+            patch.object(
+                runner_u.dispatcher,
+                "probe_model",
+                side_effect=OSError("disk read error"),
+            ),
+            pytest.raises(OSError, match="disk read error"),
+        ):
+            runner_u.run()
+
+        state_u = full_auto_mode.read_full_auto_state(repo_u)
+        assert state_u["armed"] is True
+        assert state_u["target_epics"] == ["playlist-core", "album-playback"]
+
+        # (b) Queue init OSError inside _topological_order_queue_epics disarms armed target
+        repo_q1 = _seed_partial_queue_repo(tmp_path, "repo_exc_queue_topo")
+        with (
+            patch.object(
+                lifecycle_runner,
+                "_topological_order_queue_epics",
+                side_effect=OSError("queue init failure"),
+            ),
+            pytest.raises(OSError, match="queue init failure"),
+        ):
+            lifecycle_runner.run_full_auto_queue(
+                root=repo_q1,
+                epics=["album-playback"],
+                config=lifecycle_runner.RunnerConfig(base_branch="main"),
+            )
+
+        state_q1 = full_auto_mode.read_full_auto_state(repo_q1)
+        assert state_q1["armed"] is False
+        assert state_q1["disarmed_reason"] == "RUNNER_UNHANDLED_EXCEPTION"
+        assert state_q1["completed_epics"] == ["playlist-core"]
+
+        # Queue init OSError inside runner_factory disarms armed target
+        repo_q2 = _seed_partial_queue_repo(tmp_path, "repo_exc_queue_factory")
+
+        def broken_factory(**_kw: Any) -> Any:
+            raise OSError("runner factory init failure")
+
+        with pytest.raises(OSError, match="runner factory init failure"):
+            lifecycle_runner.run_full_auto_queue(
+                root=repo_q2,
+                epics=["album-playback"],
+                config=lifecycle_runner.RunnerConfig(base_branch="main"),
+                runner_factory=broken_factory,
+            )
+
+        state_q2 = full_auto_mode.read_full_auto_state(repo_q2)
+        assert state_q2["armed"] is False
+        assert state_q2["disarmed_reason"] == "RUNNER_UNHANDLED_EXCEPTION"
+        assert state_q2["completed_epics"] == ["playlist-core"]
+
+    def test_fam_resume_after_round3_fix_restores_round4_verification_for_both_review_kinds(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        """Restarting a fresh LifecycleRunner after Round 3 Arbiter fixes restores Round 4 (--force) verification for both Cross-Model and Principal Review."""
+        real_run = subprocess.run
+        epic = "playlist-core"
+
+        class _SimulatedRestart(BaseException):
+            pass
+
+        # (a) Cross-Model Review: Round 3 fix -> fresh LifecycleRunner resume -> Round 4 (--force) AUTO_PASS_CLEAN
+        repo_cm = tmp_path / "repo_resume_r4_code"
+        _seed_epic_repo(repo_cm, epic)
+        full_auto_mode.arm_full_auto(
+            repo_cm, epics=[epic], base_branch="main", ttl_hours=12.0
+        )
+
+        runner_cm1 = lifecycle_runner.LifecycleRunner(root=repo_cm, epic_slug=epic)
+        runner_cm1.quota_gate = lambda *_a, **_kw: 0
+        runner_cm1.state.cross_model_round = 2
+        runner_cm1.save_state()
+
+        triage_r3 = (
+            "## Auto-Triage Gate\n\n"
+            "- **Action**: CIRCUIT_BREAKER_HALT (MAX_ROUNDS_CRITICAL_REMAINING)\n"
+            "- **Round**: 3 / 3\n"
+            "- **Directive**: 1 Critical finding remaining.\n"
+        )
+        triage_r4 = (
+            "## Auto-Triage Gate\n\n"
+            "- **Action**: AUTO_PASS_CLEAN\n"
+            "- **Round**: 4 / 3\n"
+            "- **Directive**: 0 findings.\n"
+        )
+
+        def cm_dispatch(cli: str, args: list[str], prompt: str) -> tuple[int, str, str]:
+            persona, _ = _persona_from_cli_args(cli, args)
+            if persona == "ai_architect_reviewer":
+                summary = {
+                    "round": 3,
+                    "status": "PLANNED",
+                    "halt_criteria": [],
+                    "autonomous_decisions": [
+                        {
+                            "trigger": "MAX_ROUNDS_CRITICAL_REMAINING",
+                            "reported_location": "src/queue.py:12",
+                            "symbol": "reorder_queue",
+                            "category": "CONCURRENCY_SAFETY",
+                            "options": _two_options(),
+                            "selected_option": "B",
+                            "rationale": "Apply immutable snapshot guard before Round 4.",
+                            "contract_gap_note": None,
+                        }
+                    ],
+                    "plan_markdown": "# Fix Plan Round 3\n\n- Guard reorder_queue.\n",
+                }
+                return 0, f"```json\n{json.dumps(summary)}\n```\n", ""
+            if "gate4-verifier" in prompt:
+                head_sha = _git(repo_cm, "rev-parse", "HEAD")
+                verdict = {
+                    "candidate_sha": head_sha,
+                    "verdict": "PASS",
+                    "audit_exit": 0,
+                    "quality_check_report": "ok",
+                    "failures": [],
+                }
+                return 0, f"```json\n{json.dumps(verdict)}\n```\n", ""
+            (repo_cm / "src" / "queue.py").write_text(
+                "def reorder_queue(items):\n    return tuple(items)\n",
+                encoding="utf-8",
+            )
+            _git(repo_cm, "add", "src/queue.py")
+            _git(repo_cm, "commit", "-q", "-m", "[PLAYLIST-CORE] Round 3 fix")
+            return 0, '{"status": "FIXED"}', ""
+
+        def route_cm1(cmd: Any, **kwargs: Any) -> Any:
+            if isinstance(cmd, list) and cmd and cmd[0] in ("git", "ps"):
+                return real_run(cmd, **kwargs)
+            if isinstance(cmd, list) and any(
+                "run_external_review.py" in str(c) for c in cmd
+            ):
+                if "triage" in cmd:
+                    return MagicMock(returncode=0, stdout=triage_r3, stderr="")
+                return MagicMock(returncode=1, stdout="", stderr="")
+            return MagicMock(returncode=0, stdout="", stderr="")
+
+        real_set_pending_cm = runner_cm1._set_pending_arbiter_extra_round
+
+        def interrupt_after_r3_pending(kind: str, pending: bool) -> None:
+            real_set_pending_cm(kind, pending)
+            if kind == "code" and pending:
+                raise _SimulatedRestart("crash right before Round 4")
+
+        with (
+            patch("subprocess.run", side_effect=route_cm1),
+            patch.object(runner_cm1.dispatcher, "dispatch", side_effect=cm_dispatch),
+            patch.object(runner_cm1, "_run_scoped_tests", return_value=(True, "ok")),
+            patch.object(
+                runner_cm1, "run_intermediate_check", return_value=(True, "ok")
+            ),
+            patch.object(
+                runner_cm1,
+                "_set_pending_arbiter_extra_round",
+                side_effect=interrupt_after_r3_pending,
+            ),
+            pytest.raises(_SimulatedRestart),
+        ):
+            runner_cm1.step_cross_model_review()
+
+        # Instantiate a brand-new LifecycleRunner loading persisted .pipeline.json
+        runner_cm2 = lifecycle_runner.LifecycleRunner(root=repo_cm, epic_slug=epic)
+        runner_cm2.quota_gate = lambda *_a, **_kw: 0
+        assert runner_cm2.state.cross_model_round == 3
+        assert runner_cm2.state.cross_model_extra_round_pending is True
+
+        r4_cmds_cm: list[list[str]] = []
+
+        def route_cm2(cmd: Any, **kwargs: Any) -> Any:
+            if isinstance(cmd, list) and cmd and cmd[0] in ("git", "ps"):
+                return real_run(cmd, **kwargs)
+            if isinstance(cmd, list) and any(
+                "run_external_review.py" in str(c) for c in cmd
+            ):
+                if "run" in cmd:
+                    r4_cmds_cm.append([str(c) for c in cmd])
+                    return MagicMock(returncode=0, stdout="", stderr="")
+                if "triage" in cmd:
+                    return MagicMock(returncode=0, stdout=triage_r4, stderr="")
+            return MagicMock(returncode=0, stdout="", stderr="")
+
+        with (
+            patch("subprocess.run", side_effect=route_cm2),
+            patch.object(runner_cm2.dispatcher, "dispatch", side_effect=cm_dispatch),
+            patch.object(runner_cm2, "_run_scoped_tests", return_value=(True, "ok")),
+        ):
+            ok_cm2 = runner_cm2.step_cross_model_review()
+
+        assert ok_cm2 is True
+        assert len(r4_cmds_cm) == 1
+        assert "--force" in r4_cmds_cm[0]
+        assert runner_cm2.state.cross_model_round == 4
+        assert runner_cm2.state.cross_model_extra_round_pending is False
+        assert (
+            runner_cm2.state.active_stage
+            == lifecycle_runner.StageName.AWAITING_FINISH.value
+        )
+        fam_cm = full_auto_mode.read_full_auto_state(repo_cm)
+        assert fam_cm["armed"] is False
+        assert fam_cm["disarmed_reason"] == "gate5_reached"
+
+        # (b) Principal Review: Round 3 fix -> fresh LifecycleRunner resume -> Round 4 (--force) AUTO_PASS_CLEAN
+        repo_pr = tmp_path / "repo_resume_r4_principal"
+        _seed_epic_repo(repo_pr, epic)
+        full_auto_mode.arm_full_auto(
+            repo_pr, epics=[epic], base_branch="main", ttl_hours=12.0
+        )
+
+        runner_pr1 = lifecycle_runner.LifecycleRunner(root=repo_pr, epic_slug=epic)
+        runner_pr1.state.principal_round = 2
+        runner_pr1.save_state()
+
+        def pr_dispatch(cli: str, args: list[str], prompt: str) -> tuple[int, str, str]:
+            _, mode = _persona_from_cli_args(cli, args)
+            if mode == "read-only":
+                summary = {
+                    "round": 3,
+                    "status": "PLANNED",
+                    "halt_criteria": [],
+                    "autonomous_decisions": [
+                        {
+                            "trigger": "MAX_ROUNDS_CRITICAL_REMAINING",
+                            "reported_location": ".devtool/epic/playlist-core/playlist-core.md:10",
+                            "symbol": "retry_policy",
+                            "category": "DESIGN_TRADEOFF",
+                            "options": _two_options(),
+                            "selected_option": "B",
+                            "rationale": "Converge HLD retry policy before Round 4.",
+                            "contract_gap_note": None,
+                        }
+                    ],
+                    "plan_markdown": "# Principal Fix Plan Round 3\n",
+                }
+                return 0, f"```json\n{json.dumps(summary)}\n```\n", ""
+            return 0, "revised", ""
+
+        real_set_pending_pr = runner_pr1._set_pending_arbiter_extra_round
+
+        def interrupt_after_pr_r3_pending(kind: str, pending: bool) -> None:
+            real_set_pending_pr(kind, pending)
+            if kind == "principal" and pending:
+                raise _SimulatedRestart("crash right before Principal Round 4")
+
+        with (
+            patch("subprocess.run", side_effect=route_cm1),
+            patch.object(runner_pr1.dispatcher, "dispatch", side_effect=pr_dispatch),
+            patch.object(
+                runner_pr1,
+                "_set_pending_arbiter_extra_round",
+                side_effect=interrupt_after_pr_r3_pending,
+            ),
+            pytest.raises(_SimulatedRestart),
+        ):
+            runner_pr1.step_principal_review()
+
+        runner_pr2 = lifecycle_runner.LifecycleRunner(root=repo_pr, epic_slug=epic)
+        assert runner_pr2.state.principal_round == 3
+        assert runner_pr2.state.principal_extra_round_pending is True
+
+        r4_cmds_pr: list[list[str]] = []
+
+        def route_pr2(cmd: Any, **kwargs: Any) -> Any:
+            if isinstance(cmd, list) and cmd and cmd[0] in ("git", "ps"):
+                return real_run(cmd, **kwargs)
+            if isinstance(cmd, list) and any(
+                "run_external_review.py" in str(c) for c in cmd
+            ):
+                if "run" in cmd:
+                    r4_cmds_pr.append([str(c) for c in cmd])
+                    return MagicMock(returncode=0, stdout="", stderr="")
+                if "triage" in cmd:
+                    return MagicMock(returncode=0, stdout=triage_r4, stderr="")
+            return MagicMock(returncode=0, stdout="", stderr="")
+
+        with (
+            patch("subprocess.run", side_effect=route_pr2),
+            patch.object(runner_pr2.dispatcher, "dispatch", side_effect=pr_dispatch),
+        ):
+            ok_pr2 = runner_pr2.step_principal_review()
+
+        assert ok_pr2 is True
+        assert len(r4_cmds_pr) == 1
+        assert "--force" in r4_cmds_pr[0]
+        assert runner_pr2.state.principal_round == 4
+        assert runner_pr2.state.principal_extra_round_pending is False
+        assert (
+            runner_pr2.state.active_stage
+            == lifecycle_runner.StageName.IMPLEMENTATION.value
+        )
+
+    def test_fam_queue_dry_run_produces_plan_with_zero_git_or_state_mutations(
+        self,
+        tmp_path: Path,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        """Queue --dry-run prints a read-only topological plan without executing mutating git commands or emitting completion banners."""
+        repo = tmp_path / "repo_queue_dry_run"
+        _init_git_repo(repo, branch="main")
+        for epic_dir_name, deps in (
+            ("core_auth", "none"),
+            ("playlist_core", "none"),
+            ("album_playback", "core_auth, playlist_core"),
+        ):
+            e_dir = repo / ".devtool" / "epic" / epic_dir_name
+            e_dir.mkdir(parents=True, exist_ok=True)
+            (e_dir / f"{epic_dir_name}.md").write_text(
+                f"# {epic_dir_name}\n\n- **Status**: In Progress\n- **Depends on epic**: {deps}\n",
+                encoding="utf-8",
+            )
+        _git(repo, "add", "-A")
+        _git(repo, "commit", "-q", "-m", "[QUEUE] Seed dry-run epics")
+
+        full_auto_mode.arm_full_auto(
+            repo,
+            epics=["core-auth", "playlist-core", "album-playback"],
+            base_branch="main",
+            ttl_hours=12.0,
+        )
+
+        real_run = subprocess.run
+        mutating_git_subcommands = {"worktree", "merge", "branch", "commit", "checkout"}
+
+        def guard_no_git_mutations(cmd: Any, **kwargs: Any) -> Any:
+            if isinstance(cmd, list) and cmd and str(cmd[0]) == "git":
+                for token in cmd[1:]:
+                    if str(token) in mutating_git_subcommands:
+                        raise AssertionError(
+                            f"Mutating git command executed during --dry-run: {cmd}"
+                        )
+            return real_run(cmd, **kwargs)
+
+        with patch("subprocess.run", side_effect=guard_no_git_mutations):
+            rc = lifecycle_runner.main(
+                [
+                    "--epics",
+                    "album-playback,core-auth,playlist-core",
+                    "--base",
+                    "main",
+                    "--root",
+                    str(repo),
+                    "--dry-run",
+                ]
+            )
+
+        out = capsys.readouterr().out
+        assert rc == 0
+        assert "[DRY-RUN]" in out
+        idx_core = out.index("core-auth")
+        idx_playlist = out.index("playlist-core")
+        idx_album = out.index("album-playback")
+        assert idx_core < idx_album and idx_playlist < idx_album
+        assert "Unified Gate 5 Ready" not in out
+        assert "gate5_reached" not in out
+        assert not (repo / ".worktrees").exists()
+
+        branches = _git(repo, "branch", "--list", "epic/*")
+        assert branches == ""
+
+        fam_state = full_auto_mode.read_full_auto_state(repo)
+        assert fam_state["armed"] is True
+        assert fam_state["completed_epics"] == []
+
+    def test_fam_queue_rejects_partial_target_subset_before_unified_gate5(
+        self,
+        tmp_path: Path,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        """run_full_auto_queue fails closed on partial subsets of uncompleted target_epics and permits valid partial resume of remaining targets."""
+        # (a) Partial subset [alpha] when armed for [alpha, beta] fails closed with INCOMPLETE_TARGET_QUEUE
+        repo_a = tmp_path / "repo_partial_reject"
+        _init_git_repo(repo_a, branch="main")
+        for epic_dir_name in ("alpha", "beta"):
+            e_dir = repo_a / ".devtool" / "epic" / epic_dir_name
+            e_dir.mkdir(parents=True, exist_ok=True)
+            (e_dir / f"{epic_dir_name}.md").write_text(
+                f"# {epic_dir_name}\n\n- **Status**: In Progress\n- **Depends on epic**: none\n",
+                encoding="utf-8",
+            )
+        _git(repo_a, "add", "-A")
+        _git(repo_a, "commit", "-q", "-m", "[QUEUE] Seed alpha and beta")
+
+        full_auto_mode.arm_full_auto(
+            repo_a, epics=["alpha", "beta"], base_branch="main", ttl_hours=12.0
+        )
+
+        def fail_factory(**_kw: Any) -> Any:
+            raise AssertionError("Partial target subset must halt before runner launch")
+
+        rc_a = lifecycle_runner.run_full_auto_queue(
+            root=repo_a,
+            epics=["alpha"],
+            config=lifecycle_runner.RunnerConfig(base_branch="main"),
+            runner_factory=fail_factory,
+        )
+        out_a = capsys.readouterr().out
+        assert rc_a == 1
+        assert "INCOMPLETE_TARGET_QUEUE" in out_a
+        assert "Unified Gate 5" not in out_a
+        assert "gate5_reached" not in out_a
+
+        state_a = full_auto_mode.read_full_auto_state(repo_a)
+        assert state_a["armed"] is False
+        assert state_a["disarmed_reason"] == "INCOMPLETE_TARGET_QUEUE"
+        assert "beta" not in state_a["completed_epics"]
+
+        # (b) Valid partial resume when alpha is already completed and --epics beta covers remaining targets
+        repo_b = tmp_path / "repo_partial_resume_ok"
+        _init_git_repo(repo_b, branch="main")
+        for epic_dir_name in ("alpha", "beta"):
+            e_dir = repo_b / ".devtool" / "epic" / epic_dir_name
+            e_dir.mkdir(parents=True, exist_ok=True)
+            (e_dir / f"{epic_dir_name}.md").write_text(
+                f"# {epic_dir_name}\n\n- **Status**: In Progress\n- **Depends on epic**: none\n",
+                encoding="utf-8",
+            )
+        _git(repo_b, "add", "-A")
+        _git(repo_b, "commit", "-q", "-m", "[QUEUE] Seed alpha and beta for resume")
+
+        full_auto_mode.arm_full_auto(
+            repo_b, epics=["alpha", "beta"], base_branch="main", ttl_hours=12.0
+        )
+        full_auto_mode.complete_epic(repo_b, "alpha")
+
+        base_runner_cls: Any = lifecycle_runner.LifecycleRunner
+
+        class _BetaFinishRunner(base_runner_cls):
+            def run(self, *_a: Any, **_kw: Any) -> int:
+                self.state.last_commit_sha = _git(self.root, "rev-parse", "HEAD")
+                self.state.active_stage = (
+                    lifecycle_runner.StageName.AWAITING_FINISH.value
+                )
+                self.save_state()
+                assert self._maybe_complete_full_auto_epic() is True
+                return 0
+
+        rc_b = lifecycle_runner.run_full_auto_queue(
+            root=repo_b,
+            epics=["beta"],
+            config=lifecycle_runner.RunnerConfig(base_branch="main"),
+            runner_factory=_BetaFinishRunner,
+        )
+        out_b = capsys.readouterr().out
+        assert rc_b == 0
+        assert "Unified Gate 5" in out_b
+        assert "gate5_reached" in out_b
+        state_b = full_auto_mode.read_full_auto_state(repo_b)
+        assert state_b["armed"] is False
+        assert state_b["disarmed_reason"] == "gate5_reached"
+        assert state_b["completed_epics"] == ["alpha", "beta"]

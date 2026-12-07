@@ -1539,22 +1539,22 @@ def _load_kit_script(module_name: str, filename: str) -> Any | None:
     return mod
 
 
-def _find_prereq_worktree(
+def _resolve_prereq_worktree_and_branch(
     primary_root: Path,
     root: Path,
     p_dir: str,
     p_slug: str | None,
-) -> Path | None:
-    """Locate a non-slot linked worktree directory for prerequisite epic `p_dir`."""
+) -> tuple[Path, str] | None:
+    """Locate a non-slot linked worktree on an authorized prerequisite epic branch."""
     candidates = [p_dir, p_dir.replace("_", "-"), p_dir.replace("-", "_")]
     if p_slug:
         candidates.extend([p_slug, p_slug.replace("_", "-"), p_slug.replace("-", "_")])
     norm_targets = {
         c.strip().lower().replace("_", "-") for c in candidates if c and c.strip()
     }
-    allowed_branches = _epic_branch_refs(p_dir)
+    base_allowed_branches = _epic_branch_refs(p_dir)
     if p_slug:
-        allowed_branches |= _epic_branch_refs(p_slug)
+        base_allowed_branches |= _epic_branch_refs(p_slug)
 
     wt_roots = list(dict.fromkeys([primary_root / ".worktrees", root / ".worktrees"]))
     for wt_root in wt_roots:
@@ -1583,11 +1583,26 @@ def _find_prereq_worktree(
                 continue
             if not (wt_cand / ".git").exists():
                 continue
+            allowed_branches = set(base_allowed_branches)
+            wt_slug = find_epic_slug(wt_cand, p_dir)
+            if wt_slug and _same_epic_slug(wt_slug, p_slug or p_dir):
+                allowed_branches |= _epic_branch_refs(wt_slug)
             wt_branch = _checkout_branch(wt_cand)
-            if _branch_belongs_to_other_epic(wt_branch, allowed_branches):
+            if not wt_branch or wt_branch not in allowed_branches:
                 continue
-            return wt_cand
+            return wt_cand, wt_branch
     return None
+
+
+def _find_prereq_worktree(
+    primary_root: Path,
+    root: Path,
+    p_dir: str,
+    p_slug: str | None,
+) -> Path | None:
+    """Locate a non-slot linked worktree directory for prerequisite epic `p_dir`."""
+    resolved = _resolve_prereq_worktree_and_branch(primary_root, root, p_dir, p_slug)
+    return resolved[0] if resolved is not None else None
 
 
 def _all_prereq_tasks_done_in_worktree(
@@ -1768,7 +1783,9 @@ def _is_worktree_clean_non_bookkeeping(wt_path: Path, p_dir: str) -> bool:
     return True
 
 
-def _is_gate4_receipt_certified_for_head(wt_path: Path) -> bool:
+def _is_gate4_receipt_certified_for_head(
+    wt_path: Path, *, expected_branch_ref: str | None = None
+) -> bool:
     """Return True iff `<wt>/build/quality/gate4_receipt.json` is PASS/epic/complete for `<wt>` HEAD."""
     receipt_file = wt_path / "build" / "quality" / "gate4_receipt.json"
     if not receipt_file.is_file():
@@ -1795,6 +1812,24 @@ def _is_gate4_receipt_certified_for_head(wt_path: Path) -> bool:
     if head_res.returncode != 0 or not head_res.stdout.strip():
         return False
     head_sha = head_res.stdout.strip()
+    if expected_branch_ref is not None:
+        if _checkout_branch(wt_path) != expected_branch_ref:
+            return False
+        branch_res = subprocess.run(
+            [
+                "git",
+                "-C",
+                str(wt_path),
+                "rev-parse",
+                "--verify",
+                f"{expected_branch_ref}^{{commit}}",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if branch_res.returncode != 0 or branch_res.stdout.strip() != head_sha:
+            return False
     return str(receipt.get("repository_sha") or "").strip() == head_sha
 
 
@@ -1815,14 +1850,15 @@ def _is_prereq_gate4_worktree_certified(
 
     primary_root = fam.resolve_primary_repo_root(root)
     p_slug = find_epic_slug(root, p_dir) or sanitize_slug(p_dir)
-    wt_path = _find_prereq_worktree(primary_root, root, p_dir, p_slug)
-    if wt_path is None:
+    resolved = _resolve_prereq_worktree_and_branch(primary_root, root, p_dir, p_slug)
+    if resolved is None:
         return False
+    wt_path, wt_branch = resolved
     if not _all_prereq_tasks_done_in_worktree(wt_path, p_dir, p_slug):
         return False
     if not _is_worktree_clean_non_bookkeeping(wt_path, p_dir):
         return False
-    return _is_gate4_receipt_certified_for_head(wt_path)
+    return _is_gate4_receipt_certified_for_head(wt_path, expected_branch_ref=wt_branch)
 
 
 def check_epic_prerequisites(

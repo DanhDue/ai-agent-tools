@@ -579,6 +579,8 @@ class PipelineState:
     active_stage: str = StageName.INITIALIZED.value
     principal_round: int = 0
     cross_model_round: int = 0
+    principal_extra_round_pending: bool = False
+    cross_model_extra_round_pending: bool = False
     last_commit_sha: str | None = None
     last_verdict: str | None = None
     halt_reason: str | None = None
@@ -598,6 +600,12 @@ class PipelineState:
             active_stage=data.get("active_stage", StageName.INITIALIZED.value),
             principal_round=int(data.get("principal_round", 0)),
             cross_model_round=int(data.get("cross_model_round", 0)),
+            principal_extra_round_pending=bool(
+                data.get("principal_extra_round_pending", False)
+            ),
+            cross_model_extra_round_pending=bool(
+                data.get("cross_model_extra_round_pending", False)
+            ),
             last_commit_sha=data.get("last_commit_sha"),
             last_verdict=data.get("last_verdict"),
             halt_reason=data.get("halt_reason"),
@@ -1149,6 +1157,121 @@ class LifecycleRunner:
         print(f"\n🛑 TTL_EXPIRED: {msg}\n")
         return True
 
+    def _refresh_full_auto_armed_or_halt(self) -> tuple[bool, bool]:
+        """Re-check Full Auto TTL and live armed authorization after long subprocesses."""
+        if self._check_full_auto_ttl_or_halt():
+            return True, False
+        return False, self._is_full_auto_armed()
+
+    def _halt_on_mid_review_disarm(
+        self,
+        stage_label: str,
+        round_num: int,
+        *,
+        halt_code: str | None = None,
+    ) -> None:
+        """Halt cleanly when Full Auto Mode is disarmed mid-round without overwriting disarmed_reason."""
+        self._halt_with_decision(
+            halt_reason=halt_code or "FULL_AUTO_DISARMED",
+            checkpoint_event="runner_halted",
+            decision_kind="blocker",
+            decision_reason=(
+                f"Full Auto Mode was disarmed during {stage_label} round {round_num}; "
+                "stopped before autonomous arbitration or fixes."
+            ),
+        )
+
+    def _has_pending_arbiter_extra_round(self, kind: str, max_rounds: int) -> bool:
+        """Return True when a post-Round-`max_rounds` Arbiter extra verification pass is pending."""
+        is_principal = kind == "principal"
+        round_attr = "principal_round" if is_principal else "cross_model_round"
+        pending_attr = (
+            "principal_extra_round_pending"
+            if is_principal
+            else "cross_model_extra_round_pending"
+        )
+        stage_name = "principal_review" if is_principal else "cross_model_review"
+
+        if int(getattr(self.state, round_attr, 0)) != max_rounds:
+            return False
+        if not self._is_full_auto_armed():
+            return False
+        if self._recorded_review_rounds(kind) > max_rounds:
+            return False
+        if bool(getattr(self.state, pending_attr, False)):
+            return True
+
+        fam = _load_full_auto_module()
+        raw_fam = fam.read_full_auto_state(self.root)
+        norm_slug = fam.normalize_epic_slug(self.epic_slug)
+        used_map = raw_fam.get("arbiter_extra_round_used")
+        if not (isinstance(used_map, Mapping) and bool(used_map.get(norm_slug))):
+            return False
+
+        primary_root = fam.resolve_primary_repo_root(self.root)
+        ledger_path = (
+            primary_root
+            / ".devtool"
+            / "state"
+            / f"full_auto_decisions.{norm_slug}.jsonl"
+        )
+        if ledger_path.is_file():
+            with contextlib.suppress(OSError):
+                for raw_line in ledger_path.read_text(encoding="utf-8").splitlines():
+                    stripped = raw_line.strip()
+                    if not stripped:
+                        continue
+                    try:
+                        rec = json.loads(stripped)
+                    except ValueError:
+                        continue
+                    if not isinstance(rec, Mapping):
+                        continue
+                    try:
+                        rec_round = int(rec.get("round") or 0)
+                    except (TypeError, ValueError):
+                        continue
+                    if (
+                        str(rec.get("stage") or "").strip() == stage_name
+                        and rec_round == max_rounds
+                        and str(rec.get("applied_commit_sha") or "").strip()
+                    ):
+                        return True
+
+        review_filename = "principal_review.md" if is_principal else "review_results.md"
+        review_file = self.root / ".devtool" / "epic" / self.epic_slug / review_filename
+        if review_file.is_file():
+            with contextlib.suppress(OSError):
+                review_text = review_file.read_text(encoding="utf-8")
+                section_re = re.compile(
+                    rf"^## Round {max_rounds}\b(.*?)(?=^## Round \d+\b|\Z)",
+                    re.MULTILINE | re.DOTALL,
+                )
+                match = section_re.search(review_text)
+                if match and "fixed in " in match.group(1).lower():
+                    return True
+
+        plan_file = (
+            self.root
+            / ".devtool"
+            / "epic"
+            / self.epic_slug
+            / f"fix_plan_round{max_rounds}.md"
+        )
+        return bool(
+            plan_file.is_file() and getattr(self.state, "last_verdict", "") != "FAILED"
+        )
+
+    def _set_pending_arbiter_extra_round(self, kind: str, pending: bool) -> None:
+        """Persist pending state for the single post-max-rounds Arbiter verification pass."""
+        attr = (
+            "principal_extra_round_pending"
+            if kind == "principal"
+            else "cross_model_extra_round_pending"
+        )
+        setattr(self.state, attr, bool(pending))
+        self.save_state()
+
     def _hard_halt_full_auto(
         self,
         halt_code: str,
@@ -1169,10 +1292,12 @@ class LifecycleRunner:
         *,
         stacked_child: str | None = None,
         stacked_base: str | None = None,
-    ) -> None:
-        """Record Gate 4 completion in Full Auto state when armed for this epic."""
-        if not self._is_raw_full_auto_armed():
-            return
+    ) -> bool:
+        """Enforce TTL before recording Gate 4 completion; return False when halted on TTL expiry."""
+        if self._check_full_auto_ttl_or_halt():
+            return False
+        if not self._is_full_auto_armed():
+            return True
         fam = _load_full_auto_module()
         fam.complete_epic(
             self.root,
@@ -1180,6 +1305,7 @@ class LifecycleRunner:
             stacked_child=stacked_child,
             stacked_base=stacked_base,
         )
+        return True
 
     def _bind_round_arbiter_decisions_sha(self, round_num: int) -> None:
         """Bind fix commit SHA onto Role 2.1 Arbiter decisions logged during `round_num`."""
@@ -1192,6 +1318,34 @@ class LifecycleRunner:
         fam = _load_full_auto_module()
         for dec_id in decision_ids:
             fam.bind_decision_sha(self.root, self.epic_slug, dec_id, fix_sha)
+
+    def _cleanup_armed_on_exception(self, exc: BaseException) -> None:
+        """Perform scoped armed Full Auto cleanup on unhandled exceptional exits before re-raising."""
+        if isinstance(exc, SystemExit) and exc.code in (0, None):
+            return
+        halt_code = (
+            getattr(self.state, "halt_reason", None) or "RUNNER_UNHANDLED_EXCEPTION"
+        )
+        detail = (
+            getattr(self.state, "last_error", None)
+            or f"Unhandled {type(exc).__name__}: {exc}"
+        )
+        try:
+            if self._check_full_auto_ttl_or_halt():
+                return
+            if self._is_raw_full_auto_armed():
+                self._halt_with_decision(
+                    halt_reason=halt_code,
+                    checkpoint_event="runner_halted",
+                    decision_kind="blocker",
+                    decision_reason=detail,
+                )
+        except Exception:
+            with contextlib.suppress(Exception):
+                if self._is_raw_full_auto_armed():
+                    _load_full_auto_module().disarm_full_auto(
+                        self.root, reason=halt_code
+                    )
 
     def _ensure_armed_failure_disarmed(self, rc: int) -> int:
         """Top-level post-exit safety net disarming any non-zero targeted exit."""
@@ -1657,14 +1811,21 @@ class LifecycleRunner:
         suppress_intermediate_finish: bool = False,
     ) -> int:
         """Execute autonomous pipeline state transitions."""
-        rc = self._run_stages(
-            resume=resume,
-            confirm_fixes=confirm_fixes,
-            reject_fixes=reject_fixes,
-            reset_stage=reset_stage,
-            dry_run=dry_run,
-            suppress_intermediate_finish=suppress_intermediate_finish,
-        )
+        try:
+            rc = self._run_stages(
+                resume=resume,
+                confirm_fixes=confirm_fixes,
+                reject_fixes=reject_fixes,
+                reset_stage=reset_stage,
+                dry_run=dry_run,
+                suppress_intermediate_finish=suppress_intermediate_finish,
+            )
+        except BaseException as exc:
+            if not dry_run:
+                self._cleanup_armed_on_exception(exc)
+            raise
+        if dry_run:
+            return rc
         return self._ensure_armed_failure_disarmed(rc)
 
     def _run_stages(
@@ -1782,7 +1943,8 @@ class LifecycleRunner:
                     return 1
 
         if self.state.active_stage == StageName.AWAITING_FINISH.value:
-            self._maybe_complete_full_auto_epic()
+            if not dry_run and not self._maybe_complete_full_auto_epic():
+                return 1
             if not suppress_intermediate_finish:
                 report = self.render_final_executive_report()
                 print(report)
@@ -2975,14 +3137,16 @@ class LifecycleRunner:
         )
 
         max_rounds = self._resolve_external_review_bounds("principal")
-        effective_max_rounds = max_rounds
-        in_arbiter_extra_round = False
+        in_arbiter_extra_round = self._has_pending_arbiter_extra_round(
+            "principal", max_rounds
+        )
+        effective_max_rounds = max_rounds + 1 if in_arbiter_extra_round else max_rounds
         priority = self._resolve_review_provider_priority()
 
         while self.state.principal_round < effective_max_rounds:
-            if self._check_full_auto_ttl_or_halt():
+            halted, was_armed = self._refresh_full_auto_armed_or_halt()
+            if halted:
                 return False
-            is_armed = self._is_full_auto_armed()
             self.state.principal_round += 1
             round_num = self.state.principal_round
             self.save_state()
@@ -3013,6 +3177,8 @@ class LifecycleRunner:
             )
             if self._handle_review_run_failure("principal", review_res, rounds_before):
                 return False
+            if in_arbiter_extra_round and round_num > max_rounds:
+                self._set_pending_arbiter_extra_round("principal", False)
 
             triage_cmd = [
                 sys.executable,
@@ -3029,12 +3195,20 @@ class LifecycleRunner:
                 triage_cmd, cwd=self.root, capture_output=True, text=True, check=False
             )
             triage_stdout = triage_res.stdout
+            halted, is_armed = self._refresh_full_auto_armed_or_halt()
+            if halted:
+                return False
 
             cb = self.evaluate_circuit_breakers(
                 "principal", round_num, triage_stdout=triage_stdout
             )
             if cb:
                 if not is_armed:
+                    if was_armed or in_arbiter_extra_round:
+                        self._halt_on_mid_review_disarm(
+                            "principal_review", round_num, halt_code=cb
+                        )
+                        return False
                     self.state.active_stage = StageName.HALTED.value
                     self.state.halt_reason = cb
                     self.save_state()
@@ -3076,10 +3250,21 @@ class LifecycleRunner:
                     )
                     return False
 
+                halted, still_armed = self._refresh_full_auto_armed_or_halt()
+                if halted:
+                    return False
+                if not still_armed:
+                    self._halt_on_mid_review_disarm(
+                        "principal_review", round_num, halt_code=cb
+                    )
+                    return False
+
                 self._emit_review_phase_status("principal", "fixing", round_num)
                 if not self._apply_aligned_fixes(round_num, plan_text=plan_md):
                     self.save_state()
                     return False
+                if in_arbiter_extra_round and round_num == max_rounds:
+                    self._set_pending_arbiter_extra_round("principal", True)
                 self._emit_review_phase_status("principal", "verifying", round_num)
                 continue
 
@@ -3087,6 +3272,9 @@ class LifecycleRunner:
             action = action_match.group(1).strip() if action_match else ""
 
             if action == "AUTO_PASS_CLEAN":
+                if in_arbiter_extra_round and not is_armed:
+                    self._halt_on_mid_review_disarm("principal_review", round_num)
+                    return False
                 print("AUTO_PASS_CLEAN: 0 findings")
                 self._run_package_epic_revise()
                 self.state.active_stage = StageName.IMPLEMENTATION.value
@@ -3094,6 +3282,12 @@ class LifecycleRunner:
                 return True
 
             if action == "AUTO_PASS_FINAL_MINOR_SWEEP":
+                halted, is_armed = self._refresh_full_auto_armed_or_halt()
+                if halted:
+                    return False
+                if (was_armed or in_arbiter_extra_round) and not is_armed:
+                    self._halt_on_mid_review_disarm("principal_review", round_num)
+                    return False
                 print(
                     "AUTO_PASS_FINAL_MINOR_SWEEP: 0 Critical and 0 Important findings"
                 )
@@ -3106,6 +3300,12 @@ class LifecycleRunner:
                 return True
 
             if action == "AUTO_PASS_FINAL_SWEEP":
+                halted, is_armed = self._refresh_full_auto_armed_or_halt()
+                if halted:
+                    return False
+                if (was_armed or in_arbiter_extra_round) and not is_armed:
+                    self._halt_on_mid_review_disarm("principal_review", round_num)
+                    return False
                 print("AUTO_PASS_FINAL_SWEEP: Final review round sweep")
                 self._emit_review_phase_status("principal", "fixing", round_num)
                 if not self._apply_aligned_fixes(round_num):
@@ -3118,6 +3318,12 @@ class LifecycleRunner:
                 return True
 
             if action == "AUTO_FIX_ELIGIBLE":
+                halted, is_armed = self._refresh_full_auto_armed_or_halt()
+                if halted:
+                    return False
+                if (was_armed or in_arbiter_extra_round) and not is_armed:
+                    self._halt_on_mid_review_disarm("principal_review", round_num)
+                    return False
                 arbiter_plan = ""
                 if self._has_domain_or_critical_conflict(triage_stdout):
                     if is_armed:
@@ -3161,6 +3367,12 @@ class LifecycleRunner:
                         self.state.active_stage = StageName.PRINCIPAL_REVIEW.value
                         self.save_state()
 
+                halted, still_armed = self._refresh_full_auto_armed_or_halt()
+                if halted:
+                    return False
+                if (was_armed or in_arbiter_extra_round) and not still_armed:
+                    self._halt_on_mid_review_disarm("principal_review", round_num)
+                    return False
                 self._emit_review_phase_status("principal", "fixing", round_num)
                 if not self._apply_aligned_fixes(round_num, plan_text=arbiter_plan):
                     self.save_state()
@@ -4376,6 +4588,16 @@ class LifecycleRunner:
                 f"End your response with one fenced `json` block: "
                 f'`{{"round": {round_num}, "status": "PLANNED|ESCALATE", "halt_criteria": [], "plan_markdown": "..."}}`\n'
             )
+        if full_auto_arbiter:
+            halted, still_armed = self._refresh_full_auto_armed_or_halt()
+            if halted:
+                return "HALTED", [], ""
+            if not still_armed:
+                self._halt_on_mid_review_disarm(
+                    stage_name, round_num, halt_code=circuit_breaker_trigger
+                )
+                return "HALTED", ["FULL_AUTO_DISARMED"], ""
+
         exit_code, stdout, _stderr, disp_ok = self._dispatch_persona(
             "ai_architect_reviewer",
             "read-only",
@@ -4385,6 +4607,16 @@ class LifecycleRunner:
         )
         if not disp_ok:
             return "HALTED", [], ""
+
+        if full_auto_arbiter:
+            halted, still_armed = self._refresh_full_auto_armed_or_halt()
+            if halted:
+                return "HALTED", [], ""
+            if not still_armed:
+                self._halt_on_mid_review_disarm(
+                    stage_name, round_num, halt_code=circuit_breaker_trigger
+                )
+                return "HALTED", ["FULL_AUTO_DISARMED"], ""
 
         summary = _extract_last_fenced_json(stdout)
         if exit_code != 0 or summary is None:
@@ -5315,8 +5547,12 @@ class LifecycleRunner:
 
     def _complete_post_review_gate4(self) -> bool:
         """Complete post-review Gate 4 via fast-path receipt rebind when eligible, else full run_gate4."""
+        if self._check_full_auto_ttl_or_halt():
+            return False
         fast_ok, detail = self._try_fast_path_gate4_rebind()
         if fast_ok:
+            if self._check_full_auto_ttl_or_halt():
+                return False
             head_sha = detail or self._git_head_sha(self.root)
             self.state.last_commit_sha = head_sha
             self.sync_gate_ledger(
@@ -5325,14 +5561,14 @@ class LifecycleRunner:
             )
             self.state.active_stage = StageName.AWAITING_FINISH.value
             self.save_state()
-            self._maybe_complete_full_auto_epic()
-            return True
+            return self._maybe_complete_full_auto_epic()
         gate4_ok, _ = self.run_gate4()
         if gate4_ok:
+            if self._check_full_auto_ttl_or_halt():
+                return False
             self.state.active_stage = StageName.AWAITING_FINISH.value
             self.save_state()
-            self._maybe_complete_full_auto_epic()
-            return True
+            return self._maybe_complete_full_auto_epic()
         return False
 
     def _recorded_review_rounds(self, kind: str) -> int:
@@ -5440,14 +5676,16 @@ class LifecycleRunner:
         )
 
         max_rounds = self._resolve_external_review_bounds("code")
-        effective_max_rounds = max_rounds
-        in_arbiter_extra_round = False
+        in_arbiter_extra_round = self._has_pending_arbiter_extra_round(
+            "code", max_rounds
+        )
+        effective_max_rounds = max_rounds + 1 if in_arbiter_extra_round else max_rounds
         priority = self._resolve_review_provider_priority()
 
         while self.state.cross_model_round < effective_max_rounds:
-            if self._check_full_auto_ttl_or_halt():
+            halted, was_armed = self._refresh_full_auto_armed_or_halt()
+            if halted:
                 return False
-            is_armed = self._is_full_auto_armed()
             self.state.cross_model_round += 1
             round_num = self.state.cross_model_round
             self.save_state()
@@ -5478,6 +5716,8 @@ class LifecycleRunner:
             )
             if self._handle_review_run_failure("code", review_res, rounds_before):
                 return False
+            if in_arbiter_extra_round and round_num > max_rounds:
+                self._set_pending_arbiter_extra_round("code", False)
 
             triage_cmd = [
                 sys.executable,
@@ -5494,6 +5734,9 @@ class LifecycleRunner:
                 triage_cmd, cwd=self.root, capture_output=True, text=True, check=False
             )
             triage_stdout = triage_res.stdout
+            halted, is_armed = self._refresh_full_auto_armed_or_halt()
+            if halted:
+                return False
 
             cb = self.evaluate_circuit_breakers(
                 "code", round_num, triage_stdout=triage_stdout
@@ -5503,6 +5746,11 @@ class LifecycleRunner:
             )
             if cb:
                 if not is_armed:
+                    if was_armed or in_arbiter_extra_round:
+                        self._halt_on_mid_review_disarm(
+                            "cross_model_review", round_num, halt_code=cb
+                        )
+                        return False
                     self.state.active_stage = StageName.HALTED.value
                     self.state.halt_reason = cb
                     self.save_state()
@@ -5550,6 +5798,15 @@ class LifecycleRunner:
                     )
                     return False
 
+                halted, still_armed = self._refresh_full_auto_armed_or_halt()
+                if halted:
+                    return False
+                if not still_armed:
+                    self._halt_on_mid_review_disarm(
+                        "cross_model_review", round_num, halt_code=cb
+                    )
+                    return False
+
                 self.state.last_verdict = "PLANNED"
                 self.save_state()
                 applied = self._apply_code_fixes(
@@ -5574,12 +5831,18 @@ class LifecycleRunner:
                     self.save_state()
                     return False
 
+                if in_arbiter_extra_round and round_num == max_rounds:
+                    self._set_pending_arbiter_extra_round("code", True)
+
                 continue
 
             action_match = re.search(r"-\s+\*\*Action\*\*:\s*([^\n]+)", triage_stdout)
             action = action_match.group(1).strip() if action_match else ""
 
             if action == "AUTO_PASS_CLEAN":
+                if in_arbiter_extra_round and not is_armed:
+                    self._halt_on_mid_review_disarm("cross_model_review", round_num)
+                    return False
                 print("AUTO_PASS_CLEAN: 0 findings. Finalizing Gate 4...")
                 if not self._commit_clean_review_artifact(round_num):
                     self.save_state()
@@ -5602,10 +5865,22 @@ class LifecycleRunner:
                 return False
 
             if action == "AUTO_PASS_FINAL_MINOR_SWEEP":
+                halted, is_armed = self._refresh_full_auto_armed_or_halt()
+                if halted:
+                    return False
+                if (was_armed or in_arbiter_extra_round) and not is_armed:
+                    self._halt_on_mid_review_disarm("cross_model_review", round_num)
+                    return False
                 print(
                     "AUTO_PASS_FINAL_MINOR_SWEEP: Sweeping minor findings in single pass..."
                 )
                 if not self._run_quota_gate(("orchestrator", "programmer")):
+                    return False
+                halted, still_armed = self._refresh_full_auto_armed_or_halt()
+                if halted:
+                    return False
+                if (was_armed or in_arbiter_extra_round) and not still_armed:
+                    self._halt_on_mid_review_disarm("cross_model_review", round_num)
                     return False
                 if not self._apply_code_fixes(
                     round_num,
@@ -5621,8 +5896,20 @@ class LifecycleRunner:
                 return self._complete_post_review_gate4()
 
             if action == "AUTO_PASS_FINAL_SWEEP":
+                halted, is_armed = self._refresh_full_auto_armed_or_halt()
+                if halted:
+                    return False
+                if (was_armed or in_arbiter_extra_round) and not is_armed:
+                    self._halt_on_mid_review_disarm("cross_model_review", round_num)
+                    return False
                 print("AUTO_PASS_FINAL_SWEEP: Final review round sweep...")
                 if not self._run_quota_gate(("orchestrator", "programmer")):
+                    return False
+                halted, still_armed = self._refresh_full_auto_armed_or_halt()
+                if halted:
+                    return False
+                if (was_armed or in_arbiter_extra_round) and not still_armed:
+                    self._halt_on_mid_review_disarm("cross_model_review", round_num)
                     return False
                 if not self._apply_code_fixes(
                     round_num,
@@ -5638,6 +5925,12 @@ class LifecycleRunner:
                 return self._complete_post_review_gate4()
 
             if action == "AUTO_FIX_ELIGIBLE":
+                halted, is_armed = self._refresh_full_auto_armed_or_halt()
+                if halted:
+                    return False
+                if (was_armed or in_arbiter_extra_round) and not is_armed:
+                    self._halt_on_mid_review_disarm("cross_model_review", round_num)
+                    return False
                 fast_track = self._can_fast_track_code_findings(findings, triage_stdout)
                 gate_personas = (
                     ("orchestrator", "programmer")
@@ -5648,6 +5941,12 @@ class LifecycleRunner:
                     return False
 
                 if fast_track:
+                    halted, still_armed = self._refresh_full_auto_armed_or_halt()
+                    if halted:
+                        return False
+                    if (was_armed or in_arbiter_extra_round) and not still_armed:
+                        self._halt_on_mid_review_disarm("cross_model_review", round_num)
+                        return False
                     applied = self._apply_code_fixes(
                         round_num,
                         findings=findings,
@@ -5677,6 +5976,13 @@ class LifecycleRunner:
                         return False
                     if plan_status == "ESCALATE":
                         self._escalate_fix_plan(round_num, criteria)
+                        return False
+
+                    halted, still_armed = self._refresh_full_auto_armed_or_halt()
+                    if halted:
+                        return False
+                    if (was_armed or in_arbiter_extra_round) and not still_armed:
+                        self._halt_on_mid_review_disarm("cross_model_review", round_num)
                         return False
 
                     self.state.last_verdict = "PLANNED"
@@ -6031,11 +6337,27 @@ def _verify_prereq_worktree_certified_fallback(
             )
             continue
 
+        allowed_branch_refs = {
+            f"refs/heads/epic/{v}"
+            for v in (p_dir, p_dir.replace("_", "-"), p_dir.replace("-", "_"))
+            if v
+        }
         wt_path: Path | None = None
+        wt_branch_ref = ""
         for variant in (p_dir, p_dir.replace("_", "-"), p_dir.replace("-", "_")):
             cand = primary_root / ".worktrees" / variant
-            if cand.is_dir():
+            if not cand.is_dir():
+                continue
+            sym_res = subprocess.run(
+                ["git", "-C", str(cand), "symbolic-ref", "-q", "HEAD"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            branch_ref = sym_res.stdout.strip() if sym_res.returncode == 0 else ""
+            if branch_ref in allowed_branch_refs:
                 wt_path = cand
+                wt_branch_ref = branch_ref
                 break
         if wt_path is None:
             blockers.append(
@@ -6062,6 +6384,24 @@ def _verify_prereq_worktree_certified_fallback(
                 check=False,
             )
             wt_head = head_res.stdout.strip() if head_res.returncode == 0 else ""
+            branch_head_res = subprocess.run(
+                [
+                    "git",
+                    "-C",
+                    str(wt_path),
+                    "rev-parse",
+                    "--verify",
+                    f"{wt_branch_ref}^{{commit}}",
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            branch_head = (
+                branch_head_res.stdout.strip()
+                if branch_head_res.returncode == 0
+                else ""
+            )
             status_res = subprocess.run(
                 ["git", "-C", str(wt_path), "status", "--porcelain"],
                 capture_output=True,
@@ -6082,6 +6422,7 @@ def _verify_prereq_worktree_certified_fallback(
                 and str(rdata.get("status") or "").strip().upper() == "PASS"
                 and str(rdata.get("profile") or "").strip().lower() == "epic"
                 and bool(wt_head)
+                and branch_head == wt_head
                 and str(rdata.get("repository_sha") or "").strip() == wt_head
                 and not dirty_non_bookkeeping
             ):
@@ -6258,29 +6599,123 @@ def run_full_auto_queue(
         print("🛑 CYCLIC_OR_BROKEN_DAG: No epics supplied to --epics queue.")
         return 1
 
-    ordered_items, order_err = _topological_order_queue_epics(primary_root, raw_list)
-    if order_err or not ordered_items:
-        first_slug = fam.normalize_epic_slug(raw_list[0]) or "full-auto"
-        return _halt_queue_with_recovery(
-            primary_root,
-            first_slug,
-            "CYCLIC_OR_BROKEN_DAG",
-            order_err or "Empty topological epic queue",
-            queued_epics=raw_list,
+    if dry_run:
+        ordered_items, order_err = _topological_order_queue_epics(
+            primary_root, raw_list
         )
+        if order_err or not ordered_items:
+            print(
+                f"\n🛑 CYCLIC_OR_BROKEN_DAG: {order_err or 'Empty topological epic queue'}\n"
+            )
+            return 1
+        raw_state = fam.read_full_auto_state(primary_root)
+        queue_base = str(
+            cfg.base_branch or raw_state.get("base_branch") or "main"
+        ).strip()
+        print("\n[DRY-RUN] Full Auto Queue Execution Plan")
+        print(f"- Target Base Branch: {queue_base}")
+        for idx, item in enumerate(ordered_items, start=1):
+            norm_slug = str(item["norm_slug"])
+            epic_dir_name = str(item["epic_dir"])
+            deps: list[tuple[str, str]] = list(item["deps"])
+            unlanded_deps = [
+                dep_norm
+                for dep_dir, dep_norm in deps
+                if not _hld_status_is_done(primary_root, dep_dir)
+            ]
+            if not unlanded_deps:
+                planned_base = queue_base
+            elif len(unlanded_deps) == 1:
+                planned_base = f"epic/{unlanded_deps[0]}"
+            else:
+                planned_base = f"epic/{norm_slug}-base"
+            planned_wt = primary_root / ".worktrees" / epic_dir_name
+            print(
+                f"  {idx}. {norm_slug} (epic_dir={epic_dir_name}) | "
+                f"branch=epic/{norm_slug} | base={planned_base} | "
+                f"worktree={planned_wt}"
+            )
+        print()
+        return 0
 
-    raw_state = fam.read_full_auto_state(primary_root)
-    queue_base = str(cfg.base_branch or raw_state.get("base_branch") or "main").strip()
-    is_git = (primary_root / ".git").exists()
-    factory = runner_factory or LifecycleRunner
-    summaries: list[dict[str, Any]] = []
+    current_slug = fam.normalize_epic_slug(raw_list[0]) or "full-auto"
+    queued_candidates: list[str] = list(raw_list)
+    try:
+        ordered_items, order_err = _topological_order_queue_epics(
+            primary_root, raw_list
+        )
+        if order_err or not ordered_items:
+            return _halt_queue_with_recovery(
+                primary_root,
+                current_slug,
+                "CYCLIC_OR_BROKEN_DAG",
+                order_err or "Empty topological epic queue",
+                queued_epics=raw_list,
+            )
 
-    for item in ordered_items:
-        norm_slug = str(item["norm_slug"])
-        epic_dir_name = str(item["epic_dir"])
-        deps: list[tuple[str, str]] = list(item["deps"])
+        queued_norms = [str(it["norm_slug"]) for it in ordered_items]
+        queued_candidates = list(queued_norms)
 
-        if not dry_run:
+        for q_slug in queued_norms:
+            current_slug = q_slug
+            expired_halted, halt_info = fam.enforce_ttl_or_halt(primary_root, q_slug)
+            if expired_halted:
+                msg = str((halt_info or {}).get("message") or "TTL_EXPIRED")
+                print(f"\n🛑 TTL_EXPIRED: {msg}\n")
+                return 1
+            if not fam.is_full_auto_armed(primary_root, q_slug):
+                return _halt_queue_with_recovery(
+                    primary_root,
+                    q_slug,
+                    "FULL_AUTO_NOT_ARMED",
+                    (
+                        f"Full Auto Mode is not armed for queued epic '{q_slug}'. "
+                        "Arm with `/full-auto-on` targeting this epic queue before running `--epics`."
+                    ),
+                    queued_epics=queued_norms,
+                )
+
+        raw_state = fam.read_full_auto_state(primary_root)
+        armed_targets = [
+            fam.normalize_epic_slug(str(t))
+            for t in (raw_state.get("target_epics") or [])
+            if fam.normalize_epic_slug(str(t))
+        ]
+        done_set = {
+            fam.normalize_epic_slug(str(c))
+            for c in (raw_state.get("completed_epics") or [])
+            if fam.normalize_epic_slug(str(c))
+        }
+        queued_set = set(queued_norms)
+        missing_remaining = [
+            t for t in armed_targets if t not in done_set and t not in queued_set
+        ]
+        if missing_remaining:
+            return _halt_queue_with_recovery(
+                primary_root,
+                queued_norms[0],
+                "INCOMPLETE_TARGET_QUEUE",
+                (
+                    f"Queued --epics {queued_norms} does not cover remaining armed "
+                    f"target_epics {missing_remaining}; pass all remaining target epics "
+                    "or re-arm /full-auto-on for the intended scope."
+                ),
+                queued_epics=queued_norms,
+            )
+
+        queue_base = str(
+            cfg.base_branch or raw_state.get("base_branch") or "main"
+        ).strip()
+        is_git = (primary_root / ".git").exists()
+        factory = runner_factory or LifecycleRunner
+        summaries: list[dict[str, Any]] = []
+
+        for item in ordered_items:
+            norm_slug = str(item["norm_slug"])
+            current_slug = norm_slug
+            epic_dir_name = str(item["epic_dir"])
+            deps = list(item["deps"])
+
             expired_halted, halt_info = fam.enforce_ttl_or_halt(primary_root, norm_slug)
             if expired_halted:
                 msg = str((halt_info or {}).get("message") or "TTL_EXPIRED")
@@ -6295,71 +6730,174 @@ def run_full_auto_queue(
                         f"Full Auto Mode is not armed for queued epic '{norm_slug}'. "
                         "Arm with `/full-auto-on` targeting this epic queue before running `--epics`."
                     ),
+                    queued_epics=queued_norms,
                 )
 
-        prereq_dirs = [d[0] for d in deps]
-        if not dry_run and prereq_dirs:
-            blockers = _check_queue_prereqs(
-                primary_root, epic_dir_name, norm_slug, prereq_dirs
-            )
-            if blockers:
-                return _halt_queue_with_recovery(
-                    primary_root,
-                    norm_slug,
-                    "CYCLIC_OR_BROKEN_DAG",
-                    "Unmet stacked prerequisites: " + "; ".join(blockers),
+            prereq_dirs = [d[0] for d in deps]
+            if prereq_dirs:
+                blockers = _check_queue_prereqs(
+                    primary_root, epic_dir_name, norm_slug, prereq_dirs
                 )
+                if blockers:
+                    return _halt_queue_with_recovery(
+                        primary_root,
+                        norm_slug,
+                        "CYCLIC_OR_BROKEN_DAG",
+                        "Unmet stacked prerequisites: " + "; ".join(blockers),
+                        queued_epics=queued_norms,
+                    )
 
-        epic_base_ref = queue_base
-        prereq_branches: list[str] = []
-        prereq_norms_unlanded: list[str] = []
-        if is_git and deps:
-            for dep_dir, dep_norm in deps:
-                if _hld_status_is_done(primary_root, dep_dir):
-                    continue
-                chosen_ref: str | None = None
-                for cand_ref in (f"epic/{dep_norm}", f"epic/{dep_dir}"):
-                    chk = subprocess.run(
+            epic_base_ref = queue_base
+            prereq_branches: list[str] = []
+            prereq_norms_unlanded: list[str] = []
+            if is_git and deps:
+                for dep_dir, dep_norm in deps:
+                    if _hld_status_is_done(primary_root, dep_dir):
+                        continue
+                    chosen_ref: str | None = None
+                    for cand_ref in (f"epic/{dep_norm}", f"epic/{dep_dir}"):
+                        chk = subprocess.run(
+                            [
+                                "git",
+                                "-C",
+                                str(primary_root),
+                                "rev-parse",
+                                "--verify",
+                                "--quiet",
+                                f"{cand_ref}^{{commit}}",
+                            ],
+                            capture_output=True,
+                            text=True,
+                            check=False,
+                        )
+                        if chk.returncode == 0:
+                            chosen_ref = cand_ref
+                            break
+                    if chosen_ref is None:
+                        return _halt_queue_with_recovery(
+                            primary_root,
+                            norm_slug,
+                            "CYCLIC_OR_BROKEN_DAG",
+                            f"Prerequisite branch for '{dep_norm}' not found for stacked child '{norm_slug}'.",
+                            queued_epics=queued_norms,
+                        )
+                    if chosen_ref not in prereq_branches:
+                        prereq_branches.append(chosen_ref)
+                    if dep_norm not in prereq_norms_unlanded:
+                        prereq_norms_unlanded.append(dep_norm)
+
+                if prereq_branches:
+                    resolved_base, conflict_err = fam.resolve_stacked_base_for_epic(
+                        primary_root, norm_slug, prereq_branches
+                    )
+                    if conflict_err or not resolved_base:
+                        return _halt_queue_with_recovery(
+                            primary_root,
+                            norm_slug,
+                            "CYCLIC_OR_BROKEN_DAG",
+                            conflict_err
+                            or f"Failed to resolve stacked base for '{norm_slug}'.",
+                            queued_epics=queued_norms,
+                        )
+                    for p_ref in prereq_branches:
+                        anc = subprocess.run(
+                            [
+                                "git",
+                                "-C",
+                                str(primary_root),
+                                "merge-base",
+                                "--is-ancestor",
+                                p_ref,
+                                resolved_base,
+                            ],
+                            capture_output=True,
+                            text=True,
+                            check=False,
+                        )
+                        if anc.returncode != 0:
+                            return _halt_queue_with_recovery(
+                                primary_root,
+                                norm_slug,
+                                "CYCLIC_OR_BROKEN_DAG",
+                                f"Ancestry verification failed: '{p_ref}' is not an ancestor of '{resolved_base}'.",
+                                queued_epics=queued_norms,
+                            )
+                    epic_base_ref = resolved_base
+                    if prereq_norms_unlanded:
+                        expired_halted, halt_info = fam.enforce_ttl_or_halt(
+                            primary_root, norm_slug
+                        )
+                        if expired_halted:
+                            msg = str((halt_info or {}).get("message") or "TTL_EXPIRED")
+                            print(f"\n🛑 TTL_EXPIRED: {msg}\n")
+                            return 1
+                        if fam.is_full_auto_armed(primary_root, norm_slug):
+                            with contextlib.suppress(ValueError):
+                                fam.complete_epic(
+                                    primary_root,
+                                    prereq_norms_unlanded[-1],
+                                    stacked_child=norm_slug,
+                                    stacked_base=epic_base_ref,
+                                )
+
+            wt_path = primary_root
+            epic_branch = f"epic/{norm_slug}"
+            if is_git:
+                wt_path = primary_root / ".worktrees" / epic_dir_name
+                if not wt_path.is_dir():
+                    wt_path.parent.mkdir(parents=True, exist_ok=True)
+                    branch_exists = (
+                        subprocess.run(
+                            [
+                                "git",
+                                "-C",
+                                str(primary_root),
+                                "rev-parse",
+                                "--verify",
+                                "--quiet",
+                                f"refs/heads/{epic_branch}",
+                            ],
+                            capture_output=True,
+                            text=True,
+                            check=False,
+                        ).returncode
+                        == 0
+                    )
+                    add_cmd = (
                         [
                             "git",
                             "-C",
                             str(primary_root),
-                            "rev-parse",
-                            "--verify",
-                            "--quiet",
-                            f"{cand_ref}^{{commit}}",
-                        ],
-                        capture_output=True,
-                        text=True,
-                        check=False,
+                            "worktree",
+                            "add",
+                            str(wt_path),
+                            epic_branch,
+                        ]
+                        if branch_exists
+                        else [
+                            "git",
+                            "-C",
+                            str(primary_root),
+                            "worktree",
+                            "add",
+                            str(wt_path),
+                            "-b",
+                            epic_branch,
+                            epic_base_ref,
+                        ]
                     )
-                    if chk.returncode == 0:
-                        chosen_ref = cand_ref
-                        break
-                if chosen_ref is None:
-                    return _halt_queue_with_recovery(
-                        primary_root,
-                        norm_slug,
-                        "CYCLIC_OR_BROKEN_DAG",
-                        f"Prerequisite branch for '{dep_norm}' not found for stacked child '{norm_slug}'.",
+                    add_res = subprocess.run(
+                        add_cmd, capture_output=True, text=True, check=False
                     )
-                if chosen_ref not in prereq_branches:
-                    prereq_branches.append(chosen_ref)
-                if dep_norm not in prereq_norms_unlanded:
-                    prereq_norms_unlanded.append(dep_norm)
-
-            if prereq_branches:
-                resolved_base, conflict_err = fam.resolve_stacked_base_for_epic(
-                    primary_root, norm_slug, prereq_branches
-                )
-                if conflict_err or not resolved_base:
-                    return _halt_queue_with_recovery(
-                        primary_root,
-                        norm_slug,
-                        "CYCLIC_OR_BROKEN_DAG",
-                        conflict_err
-                        or f"Failed to resolve stacked base for '{norm_slug}'.",
-                    )
+                    if add_res.returncode != 0:
+                        detail = (add_res.stderr or add_res.stdout).strip()
+                        return _halt_queue_with_recovery(
+                            primary_root,
+                            norm_slug,
+                            "CYCLIC_OR_BROKEN_DAG",
+                            f"Failed creating stacked worktree {wt_path}: {detail}",
+                            queued_epics=queued_norms,
+                        )
                 for p_ref in prereq_branches:
                     anc = subprocess.run(
                         [
@@ -6369,7 +6907,7 @@ def run_full_auto_queue(
                             "merge-base",
                             "--is-ancestor",
                             p_ref,
-                            resolved_base,
+                            epic_branch,
                         ],
                         capture_output=True,
                         text=True,
@@ -6380,144 +6918,155 @@ def run_full_auto_queue(
                             primary_root,
                             norm_slug,
                             "CYCLIC_OR_BROKEN_DAG",
-                            f"Ancestry verification failed: '{p_ref}' is not an ancestor of '{resolved_base}'.",
-                        )
-                epic_base_ref = resolved_base
-                if prereq_norms_unlanded and fam.is_raw_armed_for_epic(
-                    primary_root, norm_slug
-                ):
-                    with contextlib.suppress(ValueError):
-                        fam.complete_epic(
-                            primary_root,
-                            prereq_norms_unlanded[-1],
-                            stacked_child=norm_slug,
-                            stacked_base=epic_base_ref,
+                            f"Stacked worktree branch '{epic_branch}' does not contain prerequisite '{p_ref}'.",
+                            queued_epics=queued_norms,
                         )
 
-        wt_path = primary_root
-        epic_branch = f"epic/{norm_slug}"
-        if is_git:
-            wt_path = primary_root / ".worktrees" / epic_dir_name
-            if not wt_path.is_dir():
-                wt_path.parent.mkdir(parents=True, exist_ok=True)
-                branch_exists = (
-                    subprocess.run(
-                        [
-                            "git",
-                            "-C",
-                            str(primary_root),
-                            "rev-parse",
-                            "--verify",
-                            "--quiet",
-                            f"refs/heads/{epic_branch}",
-                        ],
-                        capture_output=True,
-                        text=True,
-                        check=False,
-                    ).returncode
-                    == 0
+            epic_cfg = copy.deepcopy(cfg)
+            epic_cfg.base_branch = epic_base_ref
+            runner = factory(root=wt_path, epic_slug=epic_dir_name, config=epic_cfg)
+            rc = runner.run(
+                resume=resume,
+                confirm_fixes=confirm_fixes,
+                reject_fixes=reject_fixes,
+                reset_stage=reset_stage,
+                dry_run=False,
+                suppress_intermediate_finish=True,
+            )
+            if rc != 0:
+                return rc
+            if runner.state.active_stage not in (
+                StageName.AWAITING_FINISH.value,
+                StageName.COMPLETED.value,
+            ):
+                return _halt_queue_with_recovery(
+                    primary_root,
+                    norm_slug,
+                    "EPIC_NOT_GATE4_COMPLETE",
+                    (
+                        f"Queued epic '{norm_slug}' returned exit 0 in stage "
+                        f"'{runner.state.active_stage}' instead of Gate-4-verified "
+                        "awaiting_finish/completed."
+                    ),
+                    queued_epics=queued_norms,
                 )
-                add_cmd = (
-                    [
-                        "git",
-                        "-C",
-                        str(primary_root),
-                        "worktree",
-                        "add",
-                        str(wt_path),
-                        epic_branch,
-                    ]
-                    if branch_exists
-                    else [
-                        "git",
-                        "-C",
-                        str(primary_root),
-                        "worktree",
-                        "add",
-                        str(wt_path),
-                        "-b",
-                        epic_branch,
-                        epic_base_ref,
-                    ]
-                )
-                add_res = subprocess.run(
-                    add_cmd, capture_output=True, text=True, check=False
-                )
-                if add_res.returncode != 0:
-                    detail = (add_res.stderr or add_res.stdout).strip()
-                    return _halt_queue_with_recovery(
-                        primary_root,
-                        norm_slug,
-                        "CYCLIC_OR_BROKEN_DAG",
-                        f"Failed creating stacked worktree {wt_path}: {detail}",
-                    )
-            for p_ref in prereq_branches:
-                anc = subprocess.run(
-                    [
-                        "git",
-                        "-C",
-                        str(primary_root),
-                        "merge-base",
-                        "--is-ancestor",
-                        p_ref,
-                        epic_branch,
-                    ],
-                    capture_output=True,
-                    text=True,
-                    check=False,
-                )
-                if anc.returncode != 0:
-                    return _halt_queue_with_recovery(
-                        primary_root,
-                        norm_slug,
-                        "CYCLIC_OR_BROKEN_DAG",
-                        f"Stacked worktree branch '{epic_branch}' does not contain prerequisite '{p_ref}'.",
-                    )
 
-        epic_cfg = copy.deepcopy(cfg)
-        epic_cfg.base_branch = epic_base_ref
-        runner = factory(root=wt_path, epic_slug=epic_dir_name, config=epic_cfg)
-        rc = runner.run(
-            resume=resume,
-            confirm_fixes=confirm_fixes,
-            reject_fixes=reject_fixes,
-            reset_stage=reset_stage,
-            dry_run=dry_run,
-            suppress_intermediate_finish=True,
-        )
-        if rc != 0:
-            return rc
-
-        if not dry_run and fam.is_raw_armed_for_epic(primary_root, norm_slug):
-            fam.complete_epic(primary_root, norm_slug)
-
-        candidate_sha = (
-            runner.state.last_commit_sha or runner._git_head_sha(wt_path) or "HEAD"
-        )
-        summaries.append(
-            {
-                "norm_slug": norm_slug,
-                "epic_dir": epic_dir_name,
-                "base_ref": epic_base_ref,
-                "candidate_sha": candidate_sha,
-                "findings": runner._collect_report_findings()[:3],
+            post_state = fam.read_full_auto_state(primary_root)
+            post_completed = {
+                fam.normalize_epic_slug(str(c))
+                for c in (post_state.get("completed_epics") or [])
+                if fam.normalize_epic_slug(str(c))
             }
-        )
+            if norm_slug not in post_completed:
+                expired_halted, halt_info = fam.enforce_ttl_or_halt(
+                    primary_root, norm_slug
+                )
+                if expired_halted:
+                    msg = str((halt_info or {}).get("message") or "TTL_EXPIRED")
+                    print(f"\n🛑 TTL_EXPIRED: {msg}\n")
+                    return 1
+                if not fam.is_full_auto_armed(primary_root, norm_slug):
+                    return _halt_queue_with_recovery(
+                        primary_root,
+                        norm_slug,
+                        "FULL_AUTO_NOT_ARMED",
+                        (
+                            f"Full Auto Mode was disarmed before completing epic "
+                            f"'{norm_slug}'."
+                        ),
+                        queued_epics=queued_norms,
+                    )
+                fam.complete_epic(primary_root, norm_slug)
 
-    unified = render_unified_gate5_report(
-        primary_root, summaries, base_branch=queue_base
-    )
-    print(unified)
-    print("\n" + "=" * 70)
-    print("🏁 Unified Gate 5 Ready: All queued epics verified with Gate 4 PASS.")
-    print(
-        "Full Auto Mode auto-disarmed (gate5_reached). Base branch remains unmerged (zero pushes)."
-    )
-    print(
-        "Proceed to /finishing-a-development-branch in topological order to merge locally."
-    )
-    print("=" * 70 + "\n")
-    return 0
+            candidate_sha = (
+                runner.state.last_commit_sha or runner._git_head_sha(wt_path) or "HEAD"
+            )
+            summaries.append(
+                {
+                    "norm_slug": norm_slug,
+                    "epic_dir": epic_dir_name,
+                    "base_ref": epic_base_ref,
+                    "candidate_sha": candidate_sha,
+                    "findings": runner._collect_report_findings()[:3],
+                }
+            )
+
+        for q_slug in queued_norms:
+            expired_halted, halt_info = fam.enforce_ttl_or_halt(primary_root, q_slug)
+            if expired_halted:
+                msg = str((halt_info or {}).get("message") or "TTL_EXPIRED")
+                print(f"\n🛑 TTL_EXPIRED: {msg}\n")
+                return 1
+
+        final_state = fam.read_full_auto_state(primary_root)
+        final_targets = [
+            fam.normalize_epic_slug(str(t))
+            for t in (final_state.get("target_epics") or [])
+            if fam.normalize_epic_slug(str(t))
+        ]
+        final_completed = {
+            fam.normalize_epic_slug(str(c))
+            for c in (final_state.get("completed_epics") or [])
+            if fam.normalize_epic_slug(str(c))
+        }
+        if (
+            not final_targets
+            or not (set(final_targets) <= final_completed)
+            or not (set(queued_norms) <= final_completed)
+            or final_state.get("armed") is not False
+            or final_state.get("disarmed_reason") != "gate5_reached"
+        ):
+            return _halt_queue_with_recovery(
+                primary_root,
+                queued_norms[-1],
+                "QUEUE_COMPLETION_UNVERIFIED",
+                (
+                    f"Cannot emit Unified Gate 5 report: armed={final_state.get('armed')!r}, "
+                    f"disarmed_reason={final_state.get('disarmed_reason')!r}, "
+                    f"target_epics={final_targets!r}, completed_epics={sorted(final_completed)!r}."
+                ),
+                queued_epics=queued_norms,
+            )
+
+        unified = render_unified_gate5_report(
+            primary_root, summaries, base_branch=queue_base
+        )
+        print(unified)
+        print("\n" + "=" * 70)
+        print("🏁 Unified Gate 5 Ready: All queued epics verified with Gate 4 PASS.")
+        print(
+            "Full Auto Mode auto-disarmed (gate5_reached). Base branch remains unmerged (zero pushes)."
+        )
+        print(
+            "Proceed to /finishing-a-development-branch in topological order to merge locally."
+        )
+        print("=" * 70 + "\n")
+        return 0
+    except BaseException as exc:
+        if not (isinstance(exc, SystemExit) and exc.code in (0, None)):
+            norm_cands = [
+                fam.normalize_epic_slug(str(s))
+                for s in queued_candidates
+                if fam.normalize_epic_slug(str(s))
+            ]
+            with contextlib.suppress(Exception):
+                if any(fam.is_raw_armed_for_epic(primary_root, s) for s in norm_cands):
+                    expired, _ = fam.enforce_ttl_or_halt(primary_root, current_slug)
+                    if not expired:
+                        try:
+                            _halt_queue_with_recovery(
+                                primary_root,
+                                current_slug,
+                                "RUNNER_UNHANDLED_EXCEPTION",
+                                f"Unhandled {type(exc).__name__} in Full Auto queue: {exc}",
+                                queued_epics=norm_cands,
+                            )
+                        except Exception:
+                            with contextlib.suppress(Exception):
+                                fam.disarm_full_auto(
+                                    primary_root, reason="RUNNER_UNHANDLED_EXCEPTION"
+                                )
+        raise
 
 
 def main(argv: Sequence[str] | None = None) -> int:
