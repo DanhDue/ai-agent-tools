@@ -3,9 +3,9 @@
 - **Date**: 2026-12-08
 - **Repository**: `ai-agent-tools`
 - **PIC**: hoangcongtam690
-- **Status**: Draft (Pending Gate 1 Review)
+- **Status**: Approved (Gate 1 Approved 2026-12-08)
 - **Target release**: 1.43.0
-- **Next step**: Gate 1 user review, then route to `d3nexus:dev-designer`
+- **Next step**: Stage 2 HLD, BDD scenarios, and Kanban task breakdown (`d3nexus:dev-designer`)
 
 ## Table of Contents
 
@@ -106,13 +106,13 @@ Both skills comply with `AGENTS.md` and `writing-skills` Skill Discovery Optimiz
 
 Execute the target epic(s) (`<target_epics_or_brief>`) in **FULL AUTO MODE** from the current lifecycle stage all the way through **Gate 5**, stopping ONLY when ready to present the final **Gate 5 Executive Report** for merge approval (or on a Hard-Halt Safety Floor event).
 
-## 1. Zero-Pause Stage Progression (Stages 1 -> 4)
+### 1. Zero-Pause Stage Progression (Stages 1 -> 4)
 - Do NOT pause for intermediate human confirmations at Stage 1 clarifying/design sections, Gate 1, Gate 2 Unified Confirmation, `/principal-review` rounds, Gate 3, or `/cross-model-review` rounds.
 - If entering at Stage 1 before an epic slug exists, immediately lock the resolved slug via `d3nexus full-auto bind-epic --epic <topic_slug>` prior to Gate 1 so wildcard state never leaks across epics.
 - Every mechanical quality gate remains mandatory (`check_document.py`, `check_epic_readiness.py`, `check_task_contract.py`, `run_task_checks.py`, `audit_epic.py`, `check_bdd_traceability.py`, and `@quality_check --profile epic`). Record automated Gate 1 and Gate 2 approvals via `resume_context.py --gate <1|2> --by full-auto` strictly AFTER their mechanical checks exit 0.
 - For multi-epic queues: order epics topologically by `Depends on epic`. Branch independent epics from `<base_branch>`; branch dependent epics as stacked worktrees off `epic/<prereq_slug>` once the prerequisite passes Gate 4 (never auto-merge into `<base_branch>` or run `git push` before Gate 5).
 
-## 2. Circuit Breaker Resolution Policy (Role 2.1 Autonomous Trade-Off Protocol)
+### 2. Circuit Breaker Resolution Policy (Role 2.1 Autonomous Trade-Off Protocol)
 If you encounter a **Circuit Breaker** (`DEBATABLE_TRADEOFF`, `Not shown`, `SHARED_CONTRACT_CONFLICT`, `FIX_LOOP`, `MAX_ROUNDS_CRITICAL_REMAINING`, or a non-fatal blocker), do **NOT** immediately halt for human input. Route arbitration strictly to **Role 2.1 (`ai_architect_reviewer`)**:
 1. **Analyze 2–3 Concrete Options (Role 2.1):** Outline 2–3 viable technical solutions and compare their trade-offs (correctness, frozen Tier-1 Spec and contract compliance, blast radius, and maintainability).
 2. **Select & Plan the Best Option (Role 2.1 -> Role 2.3):** Role 2.1 chooses the safest, cleanest option that preserves frozen Tier-1 invariants, read-only `shared-contracts/` boundaries, and full test/quality gates (never skip tests, weaken assertions, or bypass verification), emitting an executable plan for Role 2.3 (`apply-plan`) or Stage 2 doc revision (`principal-reviser`).
