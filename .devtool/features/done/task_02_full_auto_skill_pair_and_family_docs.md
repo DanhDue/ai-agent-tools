@@ -1,13 +1,13 @@
 ---
 id: "task_02_full_auto_skill_pair_and_family_docs"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "full-auto-mode-skills"
 dueDate: null
 created: "2026-12-08T00:55:00+07:00"
-modified: "2026-12-08T00:55:00+07:00"
-completedAt: null
+modified: "2026-12-07T19:07:56Z"
+completedAt: "2026-12-07T19:07:56Z"
 review_tier: "full"
 labels: ["skills", "documentation", "governance"]
 order: "a02"
@@ -15,7 +15,7 @@ order: "a02"
 
 # Task 02: Author full-auto-on and full-auto-off Skills and Arbiter Reference Protocol
 
-Epic: [full_auto_mode_skills](../epic/full_auto_mode_skills/full_auto_mode_skills.md)
+Epic: [full_auto_mode_skills](../../epic/full_auto_mode_skills/full_auto_mode_skills.md)
 
 ## Requirement Analysis
 
@@ -105,10 +105,10 @@ Then both new SKILL.md files have frontmatter keys equal to ["name", "descriptio
 
 ## Definition of Done
 
-- [ ] `skills/full-auto-on/SKILL.md`, `skills/full-auto-on/arbiter-and-queue-protocol.md`, `skills/full-auto-off/SKILL.md`, and narrow armed exceptions in `rules/CRITICAL_RULES.md` (`<= 8192` bytes), `skills/principal-review/SKILL.md`, and `skills/cross-model-review/SKILL.md` satisfy SDO frontmatter, caps, and progressive-disclosure contracts (V2, V3, V4, V5)
-- [ ] `FAM-AR-02` passes in `tests/test_fam_skill_contracts.py` with JUnit XML written to `build/test-results/fam_task_02.xml` (V2, V5)
-- [ ] Existing token-economy skill mass and governance text regression suites pass without regressions (V3)
-- [ ] `ruff`, `mypy`, `check_document.py`, and `scripts/verify.sh --static-only --quiet` pass with exit 0 (V4)
+- [x] `skills/full-auto-on/SKILL.md`, `skills/full-auto-on/arbiter-and-queue-protocol.md`, `skills/full-auto-off/SKILL.md`, and narrow armed exceptions in `rules/CRITICAL_RULES.md` (`<= 8192` bytes), `skills/principal-review/SKILL.md`, and `skills/cross-model-review/SKILL.md` satisfy SDO frontmatter, caps, and progressive-disclosure contracts (V2, V3, V4, V5) — exit 0 (`full-auto-on` 437 words, `full-auto-off` 177 words, `CRITICAL_RULES.md` 8064 bytes / 952 words)
+- [x] `FAM-AR-02` passes in `tests/test_fam_skill_contracts.py` with JUnit XML written to `build/test-results/fam_task_02.xml` (V2, V5) — exit 0, 12 passed
+- [x] Existing token-economy skill mass and governance text regression suites pass without regressions (V3) — exit 0, 40 passed
+- [x] `ruff`, `mypy`, `check_document.py`, and `scripts/verify.sh --static-only --quiet` pass with exit 0 (V4) — exit 0, 6 documents / 0 findings, static verify PASS
 
 ## Dependencies & Blockers
 
@@ -116,5 +116,5 @@ Then both new SKILL.md files have frontmatter keys equal to ["name", "descriptio
 
 ## References & Rollback
 
-- Reference HLD: [full_auto_mode_skills.md](../epic/full_auto_mode_skills/full_auto_mode_skills.md)
+- Reference HLD: [full_auto_mode_skills.md](../../epic/full_auto_mode_skills/full_auto_mode_skills.md)
 - Rollback: Delete `skills/full-auto-on/`, `skills/full-auto-off/`, and `tests/test_fam_skill_contracts.py`.

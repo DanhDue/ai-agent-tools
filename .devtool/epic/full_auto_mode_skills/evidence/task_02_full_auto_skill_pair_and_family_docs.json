@@ -1,0 +1,233 @@
+{
+  "schema": 1,
+  "task": "task_02_full_auto_skill_pair_and_family_docs",
+  "runs": {
+    "red": {
+      "head": "171f4b5b8de400dfe9d599070d7f3b6ce441855b",
+      "tree": "fd1f65782d36b64d3cee82bfc29662f62fbc025e",
+      "patch_id": "baf22efc5d006d3cf35229445f2c9b03de02c4e7",
+      "started": "2026-12-07T18:44:19Z",
+      "finished": "2026-12-07T18:44:19Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_fam_skill_contracts.py::test_fam_ar_02_full_auto_skills_frontmatter_links_and_word_caps",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-07T18:44:19Z",
+          "finished": "2026-12-07T18:44:19Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_______ test_fam_ar_02_full_auto_skills_frontmatter_links_and_word_caps ________",
+            "tests/test_fam_skill_contracts.py:105: in test_fam_ar_02_full_auto_skills_frontmatter_links_and_word_caps",
+            "    assert required_path.is_file(), (",
+            "E   AssertionError: Missing required file: skills/full-auto-on/SKILL.md",
+            "E   assert False",
+            "E    +  where False = is_file()",
+            "E    +    where is_file = PosixPath('/Users/danhdueexoictif/AllProjects/ai-agent-tools/.worktrees/full_auto_mode_skills-slot-2/skills/full-auto-on/SKILL.md').is_file",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_fam_skill_contracts.py::test_fam_ar_02_full_auto_skills_frontmatter_links_and_word_caps",
+            "1 failed in 0.03s"
+          ],
+          "output_sha256": "757e2caee08cace5386f85b8b87b7ae5139fcc5fa762bcf8b8f00c969097d46a",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "171f4b5b8de400dfe9d599070d7f3b6ce441855b",
+      "tree": "f03784d85eebfa96de37f26d0d6f8c2b6f06530a",
+      "patch_id": "897e4f3bb42807e9a6c3fbe8d771049444a2862e",
+      "started": "2026-12-07T18:59:50Z",
+      "finished": "2026-12-07T19:00:06Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_fam_skill_contracts.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-07T18:59:50Z",
+          "finished": "2026-12-07T18:59:55Z",
+          "output_tail": [
+            "............                                                             [100%]",
+            "12 passed in 5.02s"
+          ],
+          "output_sha256": "4a14ff4db6de178e58d019d38bc3b68aff383a4b8e6f0f2618903f2c8381280f",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_lte_docs_and_rules.py tests/test_lte_skill_mass.py tests/test_fpg_governance_text.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-07T18:59:55Z",
+          "finished": "2026-12-07T18:59:58Z",
+          "output_tail": [
+            "........................................                                 [100%]",
+            "40 passed in 2.74s"
+          ],
+          "output_sha256": "eab9ea1adfd1601314ba2b177aea79e776038c786947eacd4f62c4802187bd95",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check tests/test_fam_skill_contracts.py && ruff format --check tests/test_fam_skill_contracts.py && mypy tests/test_fam_skill_contracts.py --ignore-missing-imports --follow-imports=silent && python3 skills/doc_quality_check/resources/scripts/check_document.py skills/full-auto-on/SKILL.md skills/full-auto-on/arbiter-and-queue-protocol.md skills/full-auto-off/SKILL.md rules/CRITICAL_RULES.md skills/principal-review/SKILL.md skills/cross-model-review/SKILL.md && bash scripts/verify.sh --static-only --quiet",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-07T18:59:58Z",
+          "finished": "2026-12-07T19:00:00Z",
+          "output_tail": [
+            "All checks passed!",
+            "1 file already formatted",
+            "Success: no issues found in 1 source file",
+            "  checked 6 documents, 0 findings",
+            "  ok   == 1. JSON manifests parse & 1b. Runtime versions and Codex marketplace agree ==",
+            "  ok   == 2. Skill frontmatter is exactly name + description ==",
+            "  ok   == 3. Relative links resolve ==",
+            "  ok   == 4. ToC anchors match headings ==",
+            "  ok   == 5. No stale cross-namespace references ==",
+            "  ok   == 5b. Rule files start with frontmatter ==",
+            "  ok   == 6. Session-start hook emits valid JSON for both runtimes ==",
+            "  ok   == 7. Methodology skills stay faithful to their sources ==",
+            "  ok   == 8. Every supporting skill file is referenced by something ==",
+            "  ok   == 9. The dev-* rename is complete ==",
+            "  ok   == 10. Orchestrators route to a variant, never the router ==",
+            "  ok   == 10b. Observation log filenames and frontmatter conform to schema ==",
+            "PASS — safe to publish"
+          ],
+          "output_sha256": "8f2e312493ec06791ef04554161e7854dd92a7f4f0a7b63399eef8da8956289a",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/fam_task_02.xml tests/test_fam_skill_contracts.py",
+          "expect": "exit 0; results build/test-results/fam_task_02.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-07T19:00:00Z",
+          "finished": "2026-12-07T19:00:05Z",
+          "output_tail": [
+            "............                                                             [100%]",
+            "12 passed in 4.98s"
+          ],
+          "output_sha256": "37f9d9c21665f6efee55e6bbb3b1aa306b708a40cefb0619fbbed356526b01d9",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/fam_task_02.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 12,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_fam_ar_02_full_auto_skills_frontmatter_links_and_word_caps",
+                  "classname": "tests.test_fam_skill_contracts",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_ar_02_arbiter_protocol_reference_contracts[d3nexus full-auto bind-epic]",
+                  "classname": "tests.test_fam_skill_contracts",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_ar_02_arbiter_protocol_reference_contracts[--gate 1 --by full-auto]",
+                  "classname": "tests.test_fam_skill_contracts",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_ar_02_arbiter_protocol_reference_contracts[ai_architect_reviewer]",
+                  "classname": "tests.test_fam_skill_contracts",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_ar_02_arbiter_protocol_reference_contracts[autonomous_decisions]",
+                  "classname": "tests.test_fam_skill_contracts",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_ar_02_arbiter_protocol_reference_contracts[pivot_key]",
+                  "classname": "tests.test_fam_skill_contracts",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_ar_02_arbiter_protocol_reference_contracts[arbiter_extra_round_used]",
+                  "classname": "tests.test_fam_skill_contracts",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_ar_02_arbiter_protocol_reference_contracts[--allow-gate4-worktree]",
+                  "classname": "tests.test_fam_skill_contracts",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_ar_02_arbiter_protocol_reference_contracts[--base-ref epic/]",
+                  "classname": "tests.test_fam_skill_contracts",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_ar_02_arbiter_protocol_reference_contracts[## Ready-to-Land Completed Epics (Partial Queue Recovery)]",
+                  "classname": "tests.test_fam_skill_contracts",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_ar_02_arbiter_protocol_reference_contracts[dev-lifecycle-core]",
+                  "classname": "tests.test_fam_skill_contracts",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_ar_02_full_auto_skills_frontmatter_links_and_word_caps",
+                  "classname": "tests.test_fam_skill_contracts.TestFamSkillContracts_Integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "rules/CRITICAL_RULES.md",
+            "skills/cross-model-review/SKILL.md",
+            "skills/full-auto-off/SKILL.md",
+            "skills/full-auto-on/SKILL.md",
+            "skills/full-auto-on/arbiter-and-queue-protocol.md",
+            "skills/principal-review/SKILL.md",
+            "tests/test_fam_skill_contracts.py"
+          ],
+          "violations": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}
