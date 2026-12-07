@@ -58,3 +58,31 @@ Raw output:
 ```text
 Verdict: CHANGES REQUIRED
 ```
+
+## Round 3
+
+- **Date**: 2026-12-07T22:19:27Z
+- **SHA**: 3263397717bd9efb76ce5d293c67495b0f85345f
+- **Base**: main
+- **CLI**: kiro
+- **Profile**: default
+- **Model**: claude-opus-5.5
+- **Thinking**: high
+- **Status**: completed
+- **Verdict**: CHANGES REQUIRED
+- **Raw log**: `build/reviews/full_auto_mode_skills_code_round3_3263397.raw.log`
+
+| # | Severity | Location | Problem | Decision |
+|---|----------|----------|---------|----------|
+| 1 | Important | rules/CRITICAL_RULES.md:L38-L42,L49-L51 | The 8192-byte cap was met by deleting existing rule wording outside the narrow armed exception the HLD allows: "pausing only on", "no Review Choice prompt", "unified … (never double-prompt)", the AUTO MODE scope "(Gate 2 `Triển khai (tự động)` or runner)", "the same check failing twice" and "stop for Role 1.0". Proposed: restore the original wording of Rules 5.1–5.3 and the Section 6 AUTO MODE bullet. Recover the bytes by dropping the duplicate parenthetical "(unless `d3nexus:full-auto-on` is armed: Role 2.1 Arbiter stamps Gates 1–2 to Gate 5)" from 5.1, since the Section 6 halt-criteria sentence already states the armed exception, or by moving that detail into skills/full-auto-on/SKILL.md. |  |
+| 2 | Minor | scripts/full_auto_mode.py:_strip_trailing_line_spans | `src/a.py:142 (reduce_queue)`, `src/a.py:142-150, 160` and `src/a.py lines 10-20` keep line numbers in the pivot key (probed), so a line-shifted repeat can slip past the +1 pivot cap. Proposed: strip a `:\d+` span that is followed by a parenthetical, comma-separated line lists, and bare `lines N-M` suffixes. |  |
+| 3 | Minor | skills/dev-lifecycle/resources/scripts/lifecycle_runner.py:_parse_finding_rows/_extract_review_findings/_fix_plan_artifact_for_stage | Some changes also run when Full Auto is off: "deferred" now counts as closed, 7-column triage rows get an Open/Deferred status, non-finding sections are skipped, and Gate 4 plans are renamed to `fix_plan_round<N>_gate4.md` with a new commit title. The HLD promises disarmed code paths "100% identical to v1.42.0", and check-tasks `tasks_server.py:1461` only looks for `fix_plan_round{N}.md`, so the check-tasks UI no longer shows principal and Gate 4 plans. Proposed: limit the renaming and status changes to armed runs, or record them as intended baseline fixes and teach `tasks_server.py` the `_principal`/`_gate4` suffixes. |  |
+| 4 | Minor | skills/dev-lifecycle/resources/scripts/lifecycle_runner.py:_hard_halt_full_auto callers | `criteria[0]` from the Arbiter is used as the halt code and saved as `disarmed_reason`, so codes outside the five-code Safety Floor (for example `SHARED_CONTRACT_CONFLICT`, `UNPARSEABLE`, `INVALID_ARBITER_PAYLOAD`) reach Role 1.0. Proposed: map unknown criteria to `TIER1_CRITICAL_CONFLICT` and keep the raw criteria in the decision text. |  |
+| 5 | Minor | scripts/full_auto_mode.py:complete_epic | It never checks whether Full Auto is still armed. A `complete-epic` call after a `TTL_EXPIRED` or hard-halt disarm that finishes the target set overwrites the halt reason with `gate5_reached`. Proposed: refuse to complete, or keep the existing `disarmed_reason`, when `armed is not True`. |  |
+| 6 | Minor | skills/full-auto-off/SKILL.md:Immediate Effects | It says `lifecycle_runner.py` immediately restores interactive pauses. In fact a disarm during a run halts the runner with `FULL_AUTO_DISARMED`. The spec also says `off` prints the recorded decisions, but the skill makes that optional. Proposed: say that a disarm mid-run stops the runner cleanly and baseline pauses apply on the next run, and run `render-report` as part of the disarm. |  |
+
+Raw output:
+
+```text
+Verdict: CHANGES REQUIRED
+```
