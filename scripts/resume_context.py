@@ -413,15 +413,19 @@ def parse_markdown_gate_row(line_str: str) -> dict[str, object] | None:
         gate_num = int(cells[2])
     except (ValueError, TypeError):
         return None
-    return {
+    approved_cell = cells[4]
+    entry_row: dict[str, object] = {
         "timestamp": cells[0],
         "epic": cells[1],
         "gate": gate_num,
         "commit": cells[3],
-        "approved": cells[4],
+        "approved": approved_cell,
         "deviations": cells[5],
         "by": cells[6],
     }
+    if approved_cell.strip().upper().startswith("REVOKED"):
+        entry_row["status"] = "REVOKED"
+    return entry_row
 
 
 def parse_gate_ledger_markdown(md_path: Path) -> list[dict[str, object]]:
@@ -1678,6 +1682,108 @@ def scan_gate_ledger(
     return entries
 
 
+_AMBIGUOUS_GATE1_BARE_REPLIES: frozenset[str] = frozenset(
+    {
+        "continue",
+        "tiếp",
+        "tiep",
+        "tiếp tục",
+        "tiep tuc",
+        "ok",
+        "okay",
+        "next",
+        "go",
+        "go ahead",
+        "proceed",
+        "yes",
+        "y",
+        "ừ",
+        "uh",
+    }
+)
+
+
+def validate_gate1_confirmation(
+    confirm_text: str | None, approved_text: str
+) -> tuple[bool, str]:
+    """Reject bare ambiguous replies (e.g. 'continue') from recording Gate 1 (#2152/#2253)."""
+    for candidate in (confirm_text, approved_text):
+        if candidate is None:
+            continue
+        cleaned = re.sub(r"[.!?,;:]+", "", candidate.strip().lower())
+        cleaned = re.sub(r"\s+", " ", cleaned).strip()
+        if cleaned in _AMBIGUOUS_GATE1_BARE_REPLIES:
+            return (
+                False,
+                f"AMBIGUOUS_GATE1_CONFIRMATION: bare reply {candidate.strip()!r} cannot "
+                "record Gate 1; require explicit spec/Gate 1 approval.",
+            )
+    return True, ""
+
+
+def revoke_gate_approval(
+    root: Path,
+    epic_slug: str,
+    gate: int,
+    reason: str = "",
+    *,
+    by: str = "developer",
+    repo: str | None = None,
+    worktree_root: Path | None = None,
+) -> dict[str, object]:
+    """Append an auditable REVOKED entry for `gate` into gate_ledger.jsonl and GATE_LEDGER.md."""
+    clean_reason = reason.strip() or f"Gate {gate} approval withdrawn"
+    primary_devtool = resolve_target_devtool_dir(root, repo)
+    active_wt = (
+        worktree_root
+        if (
+            worktree_root is not None
+            and repo is None
+            and gate >= 3
+            and _is_linked_non_slot_worktree(worktree_root, primary_devtool.parent)
+        )
+        else None
+    )
+    devtool_dir = (active_wt / ".devtool") if active_wt is not None else primary_devtool
+    sha_cwd = active_wt if active_wt is not None else root
+
+    with file_lock(devtool_dir):
+        hydrate_gate_ledger_jsonl_if_needed(devtool_dir)
+        state_dir = devtool_dir / "state"
+        state_dir.mkdir(parents=True, exist_ok=True)
+        jsonl_path = state_dir / "gate_ledger.jsonl"
+        res = subprocess.run(
+            ["git", "rev-parse", "--short", "HEAD"],
+            cwd=sha_cwd,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        commit_sha = (
+            res.stdout.strip()
+            if res.returncode == 0 and res.stdout.strip()
+            else "unknown"
+        )
+        now_utc = datetime.now(timezone.utc).isoformat()
+        entry: dict[str, object] = {
+            "timestamp": now_utc,
+            "epic": epic_slug,
+            "gate": gate,
+            "commit": commit_sha,
+            "status": "REVOKED",
+            "approved": f"REVOKED: {clean_reason}",
+            "deviations": clean_reason,
+            "by": by,
+        }
+        with jsonl_path.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(entry) + "\n")
+        render_gate_ledger_markdown(devtool_dir)
+
+    if active_wt is not None and primary_devtool.resolve() != devtool_dir.resolve():
+        _append_gate_entry_jsonl_only(primary_devtool, entry)
+    return entry
+
+
 def check_gate_approval(
     root: Path,
     epic_slug: str,
@@ -1710,7 +1816,12 @@ def check_gate_approval(
         entries = scan_gate_ledger(dt_dir, epic_slug=epic_slug)
         matching = [e for e in entries if e.get("gate") == gate]
         if matching:
-            return matching[-1]
+            latest = matching[-1]
+            status_val = str(latest.get("status") or "APPROVED").strip().upper()
+            approved_val = str(latest.get("approved") or "").strip().upper()
+            if status_val == "REVOKED" or approved_val.startswith("REVOKED"):
+                return None
+            return latest
     return None
 
 
@@ -2690,11 +2801,12 @@ _BRIEF_ROLE_CONTRACTS: dict[str, tuple[str, str]] = {
         "Implement assigned Kanban task in isolated slot worktree using strict Red-Green-Refactor TDD, "
         "execute and pass all mechanical Verification rows (RED -> GREEN -> REGRESSION -> TIER-B -> TIER-C), "
         "and tick all `- [x]` checkboxes in `## Definition of Done` with brief mechanical result notes "
-        "(e.g. `exit 0, 42 passed`) before marking `done` or returning.",
+        "(e.g. `exit 0, 42 passed`) before marking `done` or returning; if any departure from task wording "
+        "occurs, list it in `deviations_from_task` and leave `finalized: false` for Role 2.1 review.",
         '{"task_id": "...", "slot": 1, "status": "DONE|BLOCKED|NEEDS_CONTEXT", '
         '"head_sha": "...", "verify": "PASS|FAIL", "changed_files": [...], '
         '"non_test_modules_changed": 0, "review_tier": "standard|full", '
-        '"labels": [...], "finalized": false}',
+        '"labels": [...], "deviations_from_task": [...], "finalized": false}',
     ),
     "task-reviewer": (
         "Run a comprehensive Pass 1 audit of the slot diff against BDD scenarios, HLD/API contracts, "
@@ -3596,6 +3708,25 @@ def build_parser() -> argparse.ArgumentParser:
         help="Check if gate (1..5) is approved for --epic",
     )
     parser.add_argument(
+        "--revoke-gate",
+        type=int,
+        choices=[1, 2, 3, 4, 5],
+        default=None,
+        help="Withdraw a recorded gate approval (1..5) in GATE_LEDGER.md and gate_ledger.jsonl",
+    )
+    parser.add_argument(
+        "--reason",
+        type=str,
+        default="",
+        help="Withdrawal reason recorded for --revoke-gate",
+    )
+    parser.add_argument(
+        "--confirm-text",
+        type=str,
+        default=None,
+        help="Verbatim user confirmation reply checked against bare ambiguous replies on --gate 1",
+    )
+    parser.add_argument(
         "--detect-profile",
         action="store_true",
         help="Resolve and print the active profile identifier",
@@ -3728,6 +3859,7 @@ def main() -> None:
     state_writing = bool(
         args.state
         or args.gate is not None
+        or args.revoke_gate is not None
         or args.checkpoint
         or args.pending_decision is not None
         or args.clear_decision
@@ -3964,6 +4096,26 @@ def main() -> None:
         )
         return
 
+    if args.revoke_gate is not None:
+        wt_for_revoke = (
+            current_worktree
+            if (args.workspace_root is None and args.repo is None)
+            else None
+        )
+        rev_rec = revoke_gate_approval(
+            target_root,
+            active_epic,
+            args.revoke_gate,
+            args.reason.strip() or args.deviations.strip(),
+            by=args.by.strip() or "developer",
+            repo=args.repo,
+            worktree_root=wt_for_revoke,
+        )
+        print(
+            f"Revoked Gate {args.revoke_gate} approval for epic '{active_epic}' at {rev_rec.get('commit')}"
+        )
+        return
+
     if args.gate is not None:
         if not args.approved.strip():
             print(
@@ -3971,6 +4123,13 @@ def main() -> None:
                 file=sys.stderr,
             )
             sys.exit(2)
+        if args.gate == 1:
+            ok_g1, err_g1 = validate_gate1_confirmation(
+                args.confirm_text, args.approved.strip()
+            )
+            if not ok_g1:
+                print(f"error: {err_g1}", file=sys.stderr)
+                sys.exit(2)
         wt_for_gate = (
             current_worktree
             if (args.workspace_root is None and args.repo is None)

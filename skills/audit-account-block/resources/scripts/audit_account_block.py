@@ -11,8 +11,10 @@ import argparse
 import base64
 import glob
 import hashlib
+import importlib.util
 import json
 import os
+from pathlib import Path
 import re
 import secrets
 import shutil
@@ -131,13 +133,22 @@ def terminate_profile_processes(profile_name: str) -> tuple[list[int], bool]:
             text=True,
         )
         protected = _get_ancestor_pids() | {os.getpid()}
+        ps_mod = None
+        ps_file = Path(__file__).resolve().parents[4] / "scripts" / "_process_safety.py"
+        if ps_file.is_file():
+            spec = importlib.util.spec_from_file_location("_process_safety", str(ps_file))
+            if spec and spec.loader:
+                ps_mod = sys.modules.get("_process_safety") or importlib.util.module_from_spec(spec)
+                if "_process_safety" not in sys.modules:
+                    sys.modules["_process_safety"] = ps_mod
+                    spec.loader.exec_module(ps_mod)
         killed_pids: list[int] = []
         for raw_pid in pg.stdout.splitlines():
             raw_pid = raw_pid.strip()
             if not raw_pid.isdigit():
                 continue
             pid = int(raw_pid)
-            if pid in protected:
+            if pid in protected or (ps_mod is not None and ps_mod.is_protected_pid(pid)):
                 continue
             try:
                 os.kill(pid, signal.SIGKILL)

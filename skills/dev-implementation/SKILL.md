@@ -203,7 +203,7 @@ Autonomous Mode: `lifecycle_runner.py` dispatches itself (`build_agy_command`, `
    >    ```
    > 5. **Stop and Report**: A `Stop and Report If` condition in task is reported as `BLOCKED`. Never edit Verification table, Definition of Done, Allowed files or Covers line, or protected path, to force a pass. In Satellite Mode, report `BLOCKED` if an unmerged upstream contract change prevents local tests from passing.
 
-2. **Selective `task-reviewer` Gating**: `needs_review` is true when `review_tier: "full"` is in frontmatter, labels include `security`, `architecture`, `concurrency`, or `contract`, or `> 2` non-test modules change. The Orchestrator recomputes the module count with `git -C <slot> diff --name-only <base>..<head_sha>` and dispatches `task-reviewer` on mismatch.
+2. **Selective `task-reviewer` Gating & Runner-First AUTO MODE**: `needs_review` is true when `review_tier: "full"` is in frontmatter, labels include `security`, `architecture`, `concurrency`, or `contract`, `> 2` non-test modules change, or `deviations_from_task` is non-empty. Commit any approved task-contract amendment before dispatching implementer verification. The Orchestrator recomputes module counts via `git -C <slot> diff --name-only <base>..<head_sha>` and dispatches `task-reviewer` on mismatch (or delegates Stage 3 AUTO MODE to `d3nexus lifecycle-runner --epic <epic_slug> --base <base_ref>`).
 3. **Fix Loop & Two-Tier Risk Assessment Gate (`max_task_review_passes = 2`, `max_fix_passes = 1`)**:
    - On `CHANGES_REQUESTED` with `>= 1` `BLOCKER` in Pass 1, the Orchestrator runs `sync ... --status working --no-reset --review-file <p1.json>` (`fix = 1`) and dispatches Role 2.3 `task-implementer` with `pass1_blockers` only (`run_task_checks.py verify`, uncommitted).
    - **Tier 1 (`triage-fix`)**: Run `manage_worker_pool.py triage-fix <epic> --slot <N> --task <id>` against `pass1_tree_sha` (uses suffix-scoped `TriageSurfaceRegistry` from `_stack_lifecycle_registry.py`).
@@ -225,7 +225,7 @@ Autonomous Mode: `lifecycle_runner.py` dispatches itself (`build_agy_command`, `
      ```bash
      python3 "$INTEGRATE" verify-tier --base develop
      ```
-   - If verification is red, fix before next task starts, commit as `[EPIC_NAME] Fix integration with develop after <task_title>`.
+   - If verification is red, fix before next task starts, commit as `[EPIC_NAME] Fix integration with develop after <task_title>`. If rebase brings upstream `shared-contracts/` updates, re-run scoped `sync_contracts.py check/ack --rfc <epic_rfcs>`.
 
 ### Phase 3 — Doc Sync on Divergence
 
@@ -314,10 +314,10 @@ python3 "$SKILL_DIR"/resources/scripts/run_external_review.py run \
 
 ### Phase 4.1 — Unified Gate 5 Sign-Off & Stage 4 Finish Choice (🛑 SINGLE FINAL STOP & WAIT)
 
-Once `/cross-model-review` has converged, `@quality_check` reports 🟢 LGTM on candidate SHA, and all tasks completed:
-1. **Preserve Kanban Visibility**: All completed `task_*.md` files MUST remain in `.devtool/features/done/` until the user chooses Merge or Push & PR.
-2. **Present Executive Summary**: Output summary containing epic slug, worktree path, completed tasks, `@quality_check` verdict, BDD matrix, audit disclosure sections (Evidence, Protected paths, Commits outside tasks, Gate 5 items), and synthesized `## Top 3 Highest-Risk Findings (Executive Report)`.
-3. 🛑 **SINGLE FINAL STOP & WAIT (Gate 5 + `/finishing-a-development-branch` Menu Combined)**: Record Choice A decision (`python3 scripts/resume_context.py --pending-decision "Gate 5 Kanban review and Stage 4 finish option" --decision-kind gate_5 --epic <epic_slug>`) and stop calling tools immediately — present Gate 5 status **together with** the Stage 4 integration options in **one** prompt (do NOT ask a separate "reply to proceed" confirmation before showing the Finish options):
+Once `/cross-model-review` converges, `@quality_check` is 🟢 LGTM on candidate SHA, and all tasks are done:
+1. **Preserve Kanban Visibility**: Keep completed `task_*.md` files in `.devtool/features/done/` until Merge or Push & PR.
+2. **Present Executive Summary**: Output epic slug, worktree path, completed tasks, `@quality_check` verdict, BDD matrix, audit disclosures (Evidence, Protected paths, Commits outside tasks, Gate 5 items), and `## Top 3 Highest-Risk Findings (Executive Report)`.
+3. 🛑 **SINGLE FINAL STOP & WAIT (Gate 5 + `/finishing-a-development-branch` Menu Combined)**: Record `--pending-decision "Gate 5 Kanban review and Stage 4 finish option" --decision-kind gate_5 --epic <epic_slug>` and stop calling tools immediately — present Gate 5 status **with** Stage 4 integration options in **one** prompt (never ask a separate "reply to proceed" prompt first):
    > "Epic `<epic_slug>` tasks complete, `@quality_check` **🟢 LGTM**, Cross-model review converged; tasks remain in `.devtool/features/done/`. Choose how to finish (Gate 5 sign-off + Stage 4 integration):
    > 1. Merge back to `<base-branch>` locally
    > 2. Push and create a Pull Request

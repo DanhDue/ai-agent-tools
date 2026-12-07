@@ -40,7 +40,7 @@ Authoring standards (Markdown quality, `Depends on epic`): [governance-checklist
 
 ## The Five Gates
 
-Every gate except Gate 4 requires **human approval**; never self-approve. Record/query `.devtool/GATE_LEDGER.md` via `resume_context.py --gate <1..5>` and `--check-gate <1..5>`.
+Every gate except Gate 4 requires **human approval**; never self-approve. Record, query, or revoke `.devtool/GATE_LEDGER.md` via `resume_context.py --gate <1..5>`, `--check-gate <1..5>`, and `--revoke-gate <1..5>`.
 
 | Gate | Name | Approver | Enforced in | Handoff artefact |
 |------|------|----------|-------------|------------------|
@@ -54,11 +54,11 @@ Every gate except Gate 4 requires **human approval**; never self-approve. Record
 
 ### Resuming an Epic
 
-An epic whose `.devtool/epic/<epic_dir>/` holds `task_*.md` files is past Gate 2 — whether `Packaged` (`handoff.md` present) or interrupted in Stage 3. Announce "Gates 1 and 2 already passed; resuming at Stage 3", invoke `dev-implementation`, and let its Entry-Point Detection choose where to start. Never redo Stage 1 or 2; route new requirements to dev-designer's Updating an Existing Epic.
+An epic with `task_*.md` in `.devtool/epic/<epic_dir>/` is past Gate 2 (`Packaged` or interrupted in Stage 3). Announce "Gates 1 and 2 already passed; resuming at Stage 3", invoke `dev-implementation`, and let Entry-Point Detection choose where to start. Never redo Stage 1 or 2; route new requirements to dev-designer's Updating an Existing Epic.
 
 ### Autonomous Mode (`/dev-lifecycle --autonomous`)
 
-`lifecycle_runner.py` drives Stages 2–3:
+`d3nexus lifecycle-runner --epic <epic_slug> --base <base_ref>` (`lifecycle_runner.py`) drives Stages 2–3:
 - **Four personas**: 1.0 Human Architect, 2.1 AI Architect & Reviewer (`fix-planner`), 2.2 Orchestrator (the runner), 2.3 Programmer (default `gemini-4-hydrogen-xhigh`); bindings from `/d3nexus:dev-config`.
 - **Hygiene & Checklists**: Rule 3 bounded reads (`StartLine`/`EndLine` > 200 lines) and Rule 5 Zero-Fluff Cap (keep Verdicts, Findings, gate results); see [governance-checklists.md](references/governance-checklists.md).
 - **Automation**: Auto Gate 3 order, process timeouts, auto-triage, risk routing to `fix-planner` (`PLANNED`/`ESCALATE`), turn-budget checkpoints, quota gate.
@@ -110,7 +110,7 @@ Follow [references/principal-review.md](references/principal-review.md) across S
 - **Gate 3 (Automated)**: Orchestrator runs `compute_execution_order.py --parallel`, bootstraps worktree + 2-slot pool, and records `--gate 3` (halting ONLY on cyclic DAG or unresolvable prerequisites).
 - **Wave Execution (Orchestrator + Subagents)**: Orchestrator owns `manage_worker_pool.py` (`sync working`, `sync review`, `triage-fix`, `finalize-slot`, `merge`, `cleanup`).
   - **Programmer (Role 2.3 `task-implementer`, every task)**: Runs `check_code_impact.py` and full mechanical `Verification` (`RED -> GREEN -> REGRESSION -> TIER-B -> TIER-C` via `run_task_checks.py`), covering module + *Downstream Callers* `REGRESSION` and `TIER-B` across all `Allowed files` (plus `lint-imports`/contract checks), then ticks all `## Definition of Done` `- [x]` checkboxes with brief mechanical notes (e.g. `exit 0, 42 passed`). Setting `status: "done"` or `completedAt` with any `- [ ]` is forbidden.
-  - **LLM Review (Role 2.1 `task-reviewer` & `/cross-model-review`, selective)**: Skipped on routine mechanical tasks (`task-implementer` finalizes directly); runs only at semantic/architectural boundaries or high-risk tasks (`review_tier: "full"`, `security`/`architecture`/`concurrency`/`contract` labels, or `> 2` non-test modules via `git diff --name-only`; 2-pass review cap, 1 fix pass, Two-Tier Risk Assessment) and Gate 4 synthesis. After `cleanup`, fresh `gate4-verifier` runs the Pre-Review Gate, then Gate 4 after convergence.
+  - **LLM Review (Role 2.1 `task-reviewer` & `/cross-model-review`, selective)**: Skipped on routine mechanical tasks (`task-implementer` finalizes directly); runs at semantic/architectural boundaries, non-empty `deviations_from_task`, or high-risk tasks (`review_tier: "full"`, `security`/`architecture`/`concurrency`/`contract` labels, or `> 2` non-test modules via `git diff --name-only`; 2-pass review cap, 1 fix pass, Two-Tier Risk Assessment) and Gate 4 synthesis. After `cleanup`, fresh `gate4-verifier` runs the Pre-Review Gate, then Gate 4 after convergence.
 
 **Automated Review Pipeline (Pre-Review Gate → Cross-Model Review → Gate 4)**:
 When the Pre-Review Gate (`audit_epic.py`, traceability, `--profile pr`) passes:
@@ -139,8 +139,7 @@ Completed tasks stay in `.devtool/features/done/`. Stop calling tools and presen
 
 ### Stage 4 — Finish Branch → `finishing-a-development-branch`
 
-**Entry:** Gate 5 passed.
-**Exit:** Branch rebased onto `develop`, verified by tier, merged `--no-ff`, and tasks archived into `.devtool/epic/<epic_dir>/`.
+**Entry:** Gate 5 passed. **Exit:** Rebased onto `develop`, verified by tier, merged `--no-ff`, and tasks archived in `.devtool/epic/<epic_dir>/`.
 
 ## When a Gate Fails
 

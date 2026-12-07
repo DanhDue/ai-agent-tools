@@ -18,10 +18,12 @@ SUBCOMMANDS: dict[str, str] = {
     "check-impact": "skills/impact-analysis/resources/scripts/check_code_impact.py",
     "check-quota": "scripts/agy_quota.py",
     "check-readiness": "skills/dev-implementation/resources/scripts/check_epic_readiness.py",
+    "check-spec-path": "skills/doc_quality_check/resources/scripts/check_document.py",
     "clean-cache": "scripts/clean_antigravity_cache.py",
     "dev-config": "scripts/dev_config.py",
     "external-review": "skills/dev-implementation/resources/scripts/run_external_review.py",
     "integrate": "skills/finishing-a-development-branch/resources/scripts/integrate_branch.py",
+    "lifecycle-runner": "skills/dev-lifecycle/resources/scripts/lifecycle_runner.py",
     "obs-close": "scripts/observation_log_tools.py",
     "obs-search": "scripts/observation_log_tools.py",
     "package-epic": "skills/dev-implementation/resources/scripts/package_epic.py",
@@ -36,6 +38,7 @@ SUBCOMMANDS: dict[str, str] = {
 }
 
 SUBCOMMAND_PREFIX_ARGS: dict[str, list[str]] = {
+    "check-spec-path": ["--check-git-ignore"],
     "obs-close": ["close"],
     "obs-search": ["search"],
 }

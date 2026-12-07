@@ -403,8 +403,10 @@ def search_observations(
     records: list[ObservationRecord] = []
     for d in scan_dirs:
         for md_path in sorted(d.glob("*.md")):
-            if not md_path.is_file() or LEGACY_MONOLITHIC_ARCHIVE_RE.match(
-                md_path.name
+            if (
+                not md_path.is_file()
+                or md_path.name.lower().endswith(".vi.md")
+                or LEGACY_MONOLITHIC_ARCHIVE_RE.match(md_path.name)
             ):
                 continue
             rec = _parse_record(md_path)
@@ -599,7 +601,11 @@ def close_observations(
     plan: list[tuple[int, Path, bool]] = []
     for obs_id in obs_ids:
         prefix = f"{obs_id:04d}-*.md"
-        active_matches = sorted(p for p in log_dir.glob(prefix) if p.is_file())
+        active_matches = sorted(
+            p
+            for p in log_dir.glob(prefix)
+            if p.is_file() and not p.name.lower().endswith(".vi.md")
+        )
         if active_matches:
             for src_path in active_matches:
                 if (
@@ -610,7 +616,11 @@ def close_observations(
                 plan.append((obs_id, src_path, False))
             continue
 
-        archived_matches = sorted(p for p in archive_dir.glob(prefix) if p.is_file())
+        archived_matches = sorted(
+            p
+            for p in archive_dir.glob(prefix)
+            if p.is_file() and not p.name.lower().endswith(".vi.md")
+        )
         if archived_matches:
             for arch_path in archived_matches:
                 plan.append((obs_id, arch_path, True))
@@ -762,7 +772,9 @@ def check_observation_log(log_dir: Path | None) -> tuple[int, list[str]]:
         return 0, []
 
     active_files = sorted(
-        p for p in log_dir.iterdir() if p.is_file() and p.suffix == ".md"
+        p
+        for p in log_dir.iterdir()
+        if p.is_file() and p.suffix == ".md" and not p.name.lower().endswith(".vi.md")
     )
     all_errors: list[str] = []
     for md_file in active_files:

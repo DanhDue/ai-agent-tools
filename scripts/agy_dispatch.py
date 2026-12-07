@@ -64,6 +64,7 @@ _pool = _load_module_by_path("agy_profile_pool", _SCRIPTS_DIR / "agy_profile_poo
 _state_envelope = _load_module_by_path(
     "_state_envelope", _SCRIPTS_DIR / "_state_envelope.py"
 )
+_ps = _load_module_by_path("_process_safety", _SCRIPTS_DIR / "_process_safety.py")
 
 
 _WORKTREE_STORAGE_LOCK = threading.Lock()
@@ -241,7 +242,13 @@ class _AttemptLogStream:
             self._at_line_start = text.endswith("\n")
             self._last_stream = stream_id
 
-    def finish(self, *, exit_code: int, quota_exhausted: bool) -> None:
+    def finish(
+        self,
+        *,
+        exit_code: int,
+        quota_exhausted: bool,
+        idle_stall: bool = False,
+    ) -> None:
         if self._fh is None:
             return
         with self._lock:
@@ -250,6 +257,8 @@ class _AttemptLogStream:
             self._fh.write(f"agy-profile={self._profile_label}\n")
             if quota_exhausted:
                 self._fh.write("agy-quota-exhausted=1\n")
+            if idle_stall:
+                self._fh.write("agy-idle-stall-timeout=1\n")
             self._fh.write(f"agy-exit={exit_code}\n")
             self._fh.flush()
             self._at_line_start = True
@@ -312,9 +321,37 @@ def _coerce_launch_output(raw: Any) -> tuple[int, str, str]:
     return int(rc), str(out or ""), str(err or "")
 
 
+def _resolve_idle_timeout(
+    idle_timeout_seconds: float | None,
+    env: Mapping[str, str] | None = None,
+) -> float | None:
+    """Resolve effective idle-stall timeout in seconds (None or <=0 disables)."""
+    if idle_timeout_seconds is not None:
+        val = float(idle_timeout_seconds)
+        return val if val > 0 else None
+    raw_env = (env if env is not None else os.environ).get(
+        "D3NEXUS_IDLE_TIMEOUT_SECONDS", ""
+    ).strip()
+    if not raw_env:
+        return None
+    try:
+        parsed = float(raw_env)
+    except ValueError:
+        return None
+    return parsed if parsed > 0 else None
+
+
 def _terminate_process_group(proc: subprocess.Popen[str]) -> None:
-    """Send SIGTERM then SIGKILL to a child's process group."""
+    """Send SIGTERM then SIGKILL to a child's process group (never host/VM daemons)."""
     pgid = proc.pid
+    raw_args = getattr(proc, "args", "")
+    cmd_str = (
+        " ".join(str(x) for x in raw_args)
+        if isinstance(raw_args, (list, tuple))
+        else str(raw_args or "")
+    )
+    if _ps.is_protected_host_or_vm_process(cmd_str) or _ps.is_protected_pid(pgid):
+        return
     with contextlib.suppress(ProcessLookupError, OSError):
         os.killpg(pgid, signal.SIGTERM)
 
@@ -338,6 +375,7 @@ def _start_pipe_reader(
     stream_id: str,
     sink: list[str],
     log_stream: _AttemptLogStream | None,
+    on_activity: Callable[[], None] | None = None,
 ) -> threading.Thread:
     def _drain() -> None:
         if pipe is None:
@@ -345,6 +383,8 @@ def _start_pipe_reader(
         try:
             for line in iter(pipe.readline, ""):
                 sink.append(line)
+                if on_activity is not None:
+                    on_activity()
                 if log_stream is not None:
                     log_stream.write_chunk(stream_id, line)
         except (OSError, ValueError):
@@ -388,6 +428,7 @@ def _execute_launch(
     launcher: Callable[..., Any] | None,
     active_proc_holder: list[subprocess.Popen[str] | None],
     timeout_seconds: float | None = None,
+    idle_timeout_seconds: float | None = None,
     log_stream: _AttemptLogStream | None = None,
 ) -> tuple[int, str, str]:
     if launcher is not None:
@@ -436,11 +477,59 @@ def _execute_launch(
     active_proc_holder[0] = proc
     out_chunks: list[str] = []
     err_chunks: list[str] = []
+    eff_idle = _resolve_idle_timeout(idle_timeout_seconds, env)
+    activity_lock = threading.Lock()
+    last_activity = [time.monotonic()]
+
+    def _touch_activity() -> None:
+        with activity_lock:
+            last_activity[0] = time.monotonic()
+
     stdin_thread = _start_stdin_writer(proc.stdin, stdin_text)
-    out_thread = _start_pipe_reader(proc.stdout, "stdout", out_chunks, log_stream)
-    err_thread = _start_pipe_reader(proc.stderr, "stderr", err_chunks, log_stream)
+    out_thread = _start_pipe_reader(
+        proc.stdout, "stdout", out_chunks, log_stream, _touch_activity
+    )
+    err_thread = _start_pipe_reader(
+        proc.stderr, "stderr", err_chunks, log_stream, _touch_activity
+    )
     try:
-        proc.wait(timeout=timeout_seconds)
+        if eff_idle is None:
+            proc.wait(timeout=timeout_seconds)
+            stdin_thread.join(timeout=1.0)
+            out_thread.join(timeout=2.0)
+            err_thread.join(timeout=2.0)
+            return int(proc.returncode or 0), "".join(out_chunks), "".join(err_chunks)
+
+        start_ts = time.monotonic()
+        poll_step = min(0.25, max(0.02, eff_idle / 6.0))
+        while proc.poll() is None:
+            now = time.monotonic()
+            if timeout_seconds is not None and (now - start_ts) >= timeout_seconds:
+                _terminate_process_group(proc)
+                stdin_thread.join(timeout=0.5)
+                out_thread.join(timeout=1.0)
+                err_thread.join(timeout=1.0)
+                timeout_msg = (
+                    f"Process timeout: execution timed out after {timeout_seconds}s"
+                )
+                if log_stream is not None:
+                    log_stream.write_chunk("stderr", f"{timeout_msg}\n")
+                return (124, "".join(out_chunks), timeout_msg)
+            with activity_lock:
+                idle_elapsed = now - last_activity[0]
+            if idle_elapsed >= eff_idle:
+                _terminate_process_group(proc)
+                stdin_thread.join(timeout=0.5)
+                out_thread.join(timeout=1.0)
+                err_thread.join(timeout=1.0)
+                stall_msg = (
+                    f"idle_stall_timeout: no stdout/stderr output for {eff_idle}s"
+                )
+                if log_stream is not None:
+                    log_stream.write_chunk("stderr", f"{stall_msg}\n")
+                return (124, "".join(out_chunks), stall_msg)
+            time.sleep(poll_step)
+
         stdin_thread.join(timeout=1.0)
         out_thread.join(timeout=2.0)
         err_thread.join(timeout=2.0)
@@ -615,6 +704,7 @@ def _dispatch_direct_non_pool(
     profile_label: str | None,
     launcher: Callable[..., Any] | None,
     timeout_seconds: float | None = None,
+    idle_timeout_seconds: float | None = None,
     real_home: Path | str | None = None,
 ) -> DispatchResult:
     headless_flags = (
@@ -653,17 +743,20 @@ def _dispatch_direct_non_pool(
                 launcher=launcher,
                 active_proc_holder=holder,
                 timeout_seconds=timeout_seconds,
+                idle_timeout_seconds=idle_timeout_seconds,
                 log_stream=log_stream,
             )
         finally:
             if installed_sigterm:
                 signal.signal(signal.SIGTERM, prev_sigterm)
         failure_kind = _pc.classify_dispatch_failure(rc, out, err)
+        is_idle_stall = rc == 124 and err.startswith("idle_stall_timeout:")
         log_stream.finish(
             exit_code=rc,
             quota_exhausted=(
                 failure_kind == "model_unavailable" and _is_quota_stderr(err)
             ),
+            idle_stall=is_idle_stall,
         )
     if rc == 0:
         return DispatchResult(
@@ -680,10 +773,13 @@ def _dispatch_direct_non_pool(
     is_timeout = (
         status == "task_failure" and rc == 124 and err.startswith("Process timeout:")
     )
+    is_stall = (
+        status == "task_failure" and rc == 124 and err.startswith("idle_stall_timeout:")
+    )
     reason = (
         "model_unavailable"
         if status == "model_unavailable"
-        else ("timeout" if is_timeout else None)
+        else ("idle_stall_timeout" if is_stall else ("timeout" if is_timeout else None))
     )
     return DispatchResult(
         status=status,
@@ -691,7 +787,7 @@ def _dispatch_direct_non_pool(
         attempts=1,
         exit_code=rc,
         reason=reason,
-        report=[err] if is_timeout else [],
+        report=[err] if (is_timeout or is_stall) else [],
     )
 
 
@@ -713,6 +809,7 @@ def _run_single_attempt(
     launcher: Callable[..., Any] | None,
     now: datetime | None,
     timeout_seconds: float | None = None,
+    idle_timeout_seconds: float | None = None,
 ) -> tuple[DispatchResult | None, int, bool]:
     """Execute one leased attempt and return (result_or_none_to_rotate, exit_code, preflight_ok)."""
     active_proc: list[subprocess.Popen[str] | None] = [None]
@@ -771,15 +868,19 @@ def _run_single_attempt(
                     launcher=launcher,
                     active_proc_holder=active_proc,
                     timeout_seconds=timeout_seconds,
+                    idle_timeout_seconds=idle_timeout_seconds,
                     log_stream=log_stream,
                 ),
             )
             failure_kind = _pc.classify_dispatch_failure(rc, out, err)
             is_quota = failure_kind == "model_unavailable" and _is_quota_stderr(err)
+            is_idle_stall = rc == 124 and err.startswith("idle_stall_timeout:")
             after_snap = (
                 _git_snapshot(cwd_path, ignore_log=log_path) if is_quota else None
             )
-            log_stream.finish(exit_code=rc, quota_exhausted=is_quota)
+            log_stream.finish(
+                exit_code=rc, quota_exhausted=is_quota, idle_stall=is_idle_stall
+            )
 
         if rc == 0:
             return (
@@ -797,14 +898,17 @@ def _run_single_attempt(
 
         if failure_kind != "model_unavailable":
             is_timeout = rc == 124 and err.startswith("Process timeout:")
+            is_stall = rc == 124 and err.startswith("idle_stall_timeout:")
             return (
                 DispatchResult(
                     status="task_failure",
                     profile_used=profile,
                     attempts=attempt_num,
                     exit_code=rc,
-                    reason="timeout" if is_timeout else None,
-                    report=[err] if is_timeout else [],
+                    reason="idle_stall_timeout"
+                    if is_stall
+                    else ("timeout" if is_timeout else None),
+                    report=[err] if (is_timeout or is_stall) else [],
                 ),
                 rc,
                 preflight_passed,
@@ -925,6 +1029,7 @@ def run_on_pool(
     which: Callable[[str], str | None] = shutil.which,
     now: datetime | None = None,
     timeout_seconds: float | None = None,
+    idle_timeout_seconds: float | None = None,
 ) -> DispatchResult:
     """Acquire an agy profile lease, run preflight/launch with heartbeat, and rotate on clean quota errors."""
     prompt_path = Path(prompt_file)
@@ -933,6 +1038,51 @@ def run_on_pool(
     log_path = Path(log)
 
     if binding.cli != "agy":
+        if fetcher is not None and binding.cli in ("claude", "codex", "kiro"):
+            non_agy_thresholds = (
+                dict(thresholds)
+                if thresholds is not None
+                else _load_thresholds(
+                    cwd_path, real_home=_pc.get_real_home(real_home)
+                )
+            )
+            try:
+                q_payload = dict(fetcher(binding.cli) or {})
+            except Exception:
+                q_payload = {}
+            if q_payload and "error" not in q_payload and q_payload.get("success") is not False:
+                q_status = str(q_payload.get("status") or "")
+                if binding.cli in ("claude", "codex"):
+                    g5h = q_payload.get("gemini5h")
+                    g7d = q_payload.get("geminiWeekly")
+                    raw_5h = g5h.get("fraction") if isinstance(g5h, Mapping) else None
+                    raw_7d = g7d.get("fraction") if isinstance(g7d, Mapping) else None
+                    frac_5h = float(raw_5h) if raw_5h is not None else (1.0 if q_status == "IDLE" else 0.0)
+                    ok_q = (
+                        q_status in ("ACTIVE", "IDLE")
+                        and frac_5h >= float(non_agy_thresholds.get("5h_min_fraction", 0.15))
+                        and (raw_7d is None or float(raw_7d) > float(non_agy_thresholds.get("7d_min_fraction", 0.02)))
+                    )
+                else:
+                    cp = q_payload.get("creditsPool") or q_payload.get("gemini5h") or {}
+                    frac_k = float(cp.get("fraction", 0.0)) if isinstance(cp, Mapping) and cp.get("fraction") is not None else 0.0
+                    rem_k = float(cp.get("remaining", frac_k * 1000.0)) if isinstance(cp, Mapping) and cp.get("remaining") is not None else frac_k * 1000.0
+                    ok_q = (
+                        q_status.startswith("ACTIVE")
+                        and frac_k >= float(non_agy_thresholds.get("kiro_min_fraction", 0.03))
+                        and rem_k >= float(non_agy_thresholds.get("kiro_min_credits", 15.0))
+                    )
+                if not ok_q:
+                    return DispatchResult(
+                        status="no_profile",
+                        profile_used=None,
+                        attempts=0,
+                        exit_code=2,
+                        reason="quota_exhausted",
+                        report=[
+                            f"Stopped: {binding.cli} quota below threshold (status={q_status or 'UNKNOWN'})."
+                        ],
+                    )
         return _dispatch_direct_non_pool(
             binding,
             mode,
@@ -944,6 +1094,7 @@ def run_on_pool(
             profile_label=None,
             launcher=launcher,
             timeout_seconds=timeout_seconds,
+            idle_timeout_seconds=idle_timeout_seconds,
             real_home=real_home,
         )
 
@@ -966,6 +1117,7 @@ def run_on_pool(
             profile_label=resolved_host,
             launcher=launcher,
             timeout_seconds=timeout_seconds,
+            idle_timeout_seconds=idle_timeout_seconds,
             real_home=real_home,
         )
 
@@ -1056,6 +1208,7 @@ def run_on_pool(
             launcher=launcher,
             now=now,
             timeout_seconds=timeout_seconds,
+            idle_timeout_seconds=idle_timeout_seconds,
         )
         last_rc = rc
         if outcome is not None:

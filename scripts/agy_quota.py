@@ -6143,6 +6143,25 @@ def get_server_pid(port: int = 8765) -> int | None:
     return None
 
 
+def _is_protected_quota_pid(pid: int) -> bool:
+    ps_file = Path(__file__).resolve().parent / "_process_safety.py"
+    if not ps_file.is_file():
+        return False
+    try:
+        import importlib.util as _ilu
+
+        spec = _ilu.spec_from_file_location("_process_safety", str(ps_file))
+        if spec and spec.loader:
+            mod = sys.modules.get("_process_safety") or _ilu.module_from_spec(spec)
+            if "_process_safety" not in sys.modules:
+                sys.modules["_process_safety"] = mod
+                spec.loader.exec_module(mod)
+            return bool(mod.is_protected_pid(pid))
+    except Exception:
+        return False
+    return False
+
+
 def stop_server(port: int = 8765) -> bool:
     pid = get_server_pid(port)
     alive = is_server_alive(port)
@@ -6152,7 +6171,7 @@ def stop_server(port: int = 8765) -> bool:
 
     print(f"\n{CYAN}🛑 Đang dừng Quota Web Server (PID {pid or 'unknown'})...{RESET}")
     killed = False
-    if pid:
+    if pid and not _is_protected_quota_pid(pid):
         try:
             os.kill(pid, signal.SIGTERM)
             for _ in range(25):

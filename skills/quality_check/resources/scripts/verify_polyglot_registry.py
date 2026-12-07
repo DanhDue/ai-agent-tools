@@ -348,6 +348,27 @@ def _is_pg_alive(pgid: int) -> bool:
         return False
 
 
+def _is_protected_host_or_vm_proc(proc: subprocess.Popen[Any], pgid: int) -> bool:
+    """Never kill host hypervisor, VM, or Docker processes (#2267)."""
+    scripts_dir = Path(__file__).resolve().parents[4] / "scripts"
+    ps_file = scripts_dir / "_process_safety.py"
+    if not ps_file.is_file():
+        return False
+    spec = importlib.util.spec_from_file_location("_process_safety", str(ps_file))
+    if spec is None or spec.loader is None:
+        return False
+    mod = sys.modules.get("_process_safety")
+    if mod is None:
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules["_process_safety"] = mod
+        spec.loader.exec_module(mod)
+    raw_args = getattr(proc, "args", "")
+    cmd_str = " ".join(str(x) for x in raw_args) if isinstance(raw_args, (list, tuple)) else str(raw_args or "")
+    if mod.is_protected_host_or_vm_process(cmd_str):
+        return True
+    return bool(mod.is_protected_pid(pgid))
+
+
 def _terminate_process_group(
     proc: subprocess.Popen[Any], grace_sec: float = 1.0
 ) -> None:
@@ -356,6 +377,9 @@ def _terminate_process_group(
         pgid = os.getpgid(proc.pid)
     except (ProcessLookupError, OSError):
         pgid = proc.pid
+
+    if _is_protected_host_or_vm_proc(proc, pgid):
+        return
 
     if proc.poll() is not None and not _is_pg_alive(pgid):
         try:

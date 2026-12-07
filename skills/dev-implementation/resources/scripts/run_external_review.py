@@ -529,22 +529,31 @@ def evaluate_provider_quota(
     return verdict.sufficient, detail
 
 
-def _default_quota_fetcher(cli: str, profile: str | None = None) -> dict[str, Any]:
-    if os.environ.get("PYTEST_CURRENT_TEST") and not os.environ.get("REAL_HOME"):
+def _default_quota_fetcher(
+    cli: str,
+    profile: str | None = None,
+    *,
+    real_home: Path | str | None = None,
+) -> dict[str, Any]:
+    if (
+        os.environ.get("PYTEST_CURRENT_TEST")
+        and not os.environ.get("REAL_HOME")
+        and real_home is None
+    ):
         return {}
-    real_home = Path(_load_persona_config_module().get_real_home())
+    resolved_home = Path(_load_persona_config_module().get_real_home(real_home))
     if cli == "claude":
         if (
-            not (real_home / ".claude.json").exists()
-            and not (real_home / ".claude" / ".credentials.json").exists()
+            not (resolved_home / ".claude.json").exists()
+            and not (resolved_home / ".claude" / ".credentials.json").exists()
         ):
             return {}
     elif cli == "codex":
-        if not (real_home / ".codex").exists():
+        if not (resolved_home / ".codex").exists():
             return {}
     elif cli == "kiro":
         if not any(
-            (real_home / rel).exists()
+            (resolved_home / rel).exists()
             for rel in (".kiro", ".aws/sso/cache", ".local/share/kiro-cli")
         ):
             return {}
@@ -556,8 +565,8 @@ def _default_quota_fetcher(cli: str, profile: str | None = None) -> dict[str, An
             or os.path.basename(os.environ.get("HOME", "danhdue"))
         )
         if (
-            not (real_home / "antigravity_homes" / eff_profile).exists()
-            and not (real_home / ".gemini" / "antigravity").exists()
+            not (resolved_home / "antigravity_homes" / eff_profile).exists()
+            and not (resolved_home / ".gemini" / "antigravity").exists()
         ):
             return {}
     else:
@@ -1001,6 +1010,27 @@ def _collect_subtree_pids(
     return order
 
 
+def _load_process_safety_module() -> Any | None:
+    existing = sys.modules.get("_process_safety")
+    if existing is not None:
+        return existing
+    ps_path = SCRIPTS.parents[3] / "scripts" / "_process_safety.py"
+    if not ps_path.is_file():
+        return None
+    spec = importlib.util.spec_from_file_location("_process_safety", str(ps_path))
+    if spec is None or spec.loader is None:
+        return None
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["_process_safety"] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _is_protected_cmd(cmd: str) -> bool:
+    ps_mod = _load_process_safety_module()
+    return bool(ps_mod is not None and ps_mod.is_protected_host_or_vm_process(cmd))
+
+
 def _find_runaway_nested_pids(
     root_pid: int, ps_rows: Sequence[tuple[int, int, str]]
 ) -> list[int]:
@@ -1024,6 +1054,8 @@ def _find_runaway_nested_pids(
             continue
         seen.add(pid)
         cmd = cmd_by_pid.get(pid, "")
+        if _is_protected_cmd(cmd):
+            continue
         is_agent_cli = bool(_NESTED_AGENT_CLI_RE.search(cmd))
         if _NESTED_WORKFLOW_CMD_RE.search(cmd) or (
             is_agent_cli and parent_agent_depth >= 1
@@ -1037,17 +1069,27 @@ def _find_runaway_nested_pids(
     targets: list[int] = []
     for r_pid in runaway_roots:
         for sub_pid in reversed(_collect_subtree_pids(r_pid, children_by_ppid)):
-            if sub_pid not in targets:
+            if sub_pid not in targets and not _is_protected_cmd(
+                cmd_by_pid.get(sub_pid, "")
+            ):
                 targets.append(sub_pid)
     return targets
 
 
 def _kill_pids_cleanly(pids: Sequence[int]) -> None:
-    for pid in pids:
+    ps_mod = _load_process_safety_module()
+    safe_pids = [
+        pid
+        for pid in pids
+        if ps_mod is None or not ps_mod.is_protected_pid(pid)
+    ]
+    if not safe_pids:
+        return
+    for pid in safe_pids:
         with contextlib.suppress(ProcessLookupError, PermissionError, OSError):
             os.kill(pid, signal.SIGTERM)
     time.sleep(0.05)
-    for pid in pids:
+    for pid in safe_pids:
         with contextlib.suppress(ProcessLookupError, PermissionError, OSError):
             os.kill(pid, signal.SIGKILL)
 
@@ -1086,6 +1128,17 @@ def _nested_agent_watchdog(
 
 
 def _terminate_process_group(process: subprocess.Popen[bytes]) -> None:
+    raw_args = getattr(process, "args", "")
+    cmd_str = (
+        " ".join(str(x) for x in raw_args)
+        if isinstance(raw_args, (list, tuple))
+        else str(raw_args or "")
+    )
+    ps_mod = _load_process_safety_module()
+    if _is_protected_cmd(cmd_str) or (
+        ps_mod is not None and ps_mod.is_protected_pid(process.pid)
+    ):
+        return
     with contextlib.suppress(ProcessLookupError, OSError):
         os.killpg(process.pid, signal.SIGTERM)
     deadline = time.monotonic() + 1.0
@@ -1097,6 +1150,152 @@ def _terminate_process_group(process: subprocess.Popen[bytes]) -> None:
         os.killpg(process.pid, signal.SIGKILL)
 
 
+def _has_real_pipes(proc: Any) -> bool:
+    for stream in (getattr(proc, "stdout", None), getattr(proc, "stderr", None)):
+        if stream is None or not hasattr(stream, "fileno"):
+            return False
+        try:
+            fd = stream.fileno()
+        except Exception:
+            return False
+        if not isinstance(fd, int) or fd < 0:
+            return False
+    return True
+
+
+def _resolve_review_idle_timeout(idle_timeout: float | None) -> float | None:
+    if idle_timeout is not None:
+        val = float(idle_timeout)
+        return val if val > 0 else None
+    raw_env = os.environ.get("D3NEXUS_IDLE_TIMEOUT_SECONDS", "").strip()
+    if not raw_env:
+        return None
+    try:
+        parsed = float(raw_env)
+    except ValueError:
+        return None
+    return parsed if parsed > 0 else None
+
+
+def _execute_streaming(
+    process: subprocess.Popen[bytes],
+    timeout: int,
+    prompt: str | None,
+    idle_timeout: float | None,
+    live_log_path: Path | None,
+) -> tuple[int | None, str, str]:
+    out_chunks: list[bytes] = []
+    err_chunks: list[bytes] = []
+    state_lock = threading.Lock()
+    last_activity = [time.monotonic()]
+    prompt_bytes = (prompt or "").encode("utf-8")
+
+    log_handle = None
+    if live_log_path is not None:
+        try:
+            live_log_path.parent.mkdir(parents=True, exist_ok=True)
+            log_handle = live_log_path.open("wb")
+        except OSError:
+            log_handle = None
+
+    def write_prompt() -> None:
+        if process.stdin is None:
+            return
+        try:
+            if prompt_bytes:
+                process.stdin.write(prompt_bytes)
+                process.stdin.flush()
+        except OSError:
+            pass
+        finally:
+            with contextlib.suppress(OSError):
+                process.stdin.close()
+
+    def read_stream(stream: Any, label: bytes, sink: list[bytes]) -> None:
+        while True:
+            try:
+                chunk = (
+                    stream.read1(4096)
+                    if hasattr(stream, "read1")
+                    else stream.read(4096)
+                )
+            except OSError:
+                break
+            if not chunk:
+                break
+            with state_lock:
+                sink.append(chunk)
+                last_activity[0] = time.monotonic()
+                if log_handle is not None:
+                    with contextlib.suppress(OSError):
+                        log_handle.write(b"[" + label + b"] " + chunk)
+                        log_handle.flush()
+
+    writer = threading.Thread(target=write_prompt, daemon=True)
+    out_reader = threading.Thread(
+        target=read_stream, args=(process.stdout, b"STDOUT", out_chunks), daemon=True
+    )
+    err_reader = threading.Thread(
+        target=read_stream, args=(process.stderr, b"STDERR", err_chunks), daemon=True
+    )
+    writer.start()
+    out_reader.start()
+    err_reader.start()
+
+    start_time = time.monotonic()
+    poll_step = (
+        min(0.25, max(0.02, idle_timeout / 6.0))
+        if idle_timeout is not None and idle_timeout > 0
+        else 0.25
+    )
+    timed_out_reason: str | None = None
+
+    try:
+        while process.poll() is None:
+            now = time.monotonic()
+            with state_lock:
+                idle_elapsed = now - last_activity[0]
+            if timeout > 0 and (now - start_time) >= timeout:
+                timed_out_reason = "timeout"
+                _terminate_process_group(process)
+                break
+            if (
+                idle_timeout is not None
+                and idle_timeout > 0
+                and idle_elapsed >= idle_timeout
+            ):
+                timed_out_reason = (
+                    f"idle_stall_timeout: no output for {idle_timeout}s"
+                )
+                if log_handle is not None:
+                    with contextlib.suppress(OSError):
+                        log_handle.write(
+                            f"[STDERR] {timed_out_reason}\n".encode("utf-8")
+                        )
+                        log_handle.flush()
+                _terminate_process_group(process)
+                break
+            time.sleep(poll_step)
+
+        writer.join(timeout=1.0)
+        out_reader.join(timeout=2.0)
+        err_reader.join(timeout=2.0)
+    finally:
+        if log_handle is not None:
+            with contextlib.suppress(OSError):
+                log_handle.close()
+
+    out_text = b"".join(out_chunks).decode("utf-8", "replace")
+    err_text = b"".join(err_chunks).decode("utf-8", "replace")
+    if timed_out_reason is not None:
+        if timed_out_reason != "timeout":
+            err_text = (
+                f"{timed_out_reason}\n{err_text}" if err_text else timed_out_reason
+            )
+        return None, out_text, err_text
+    return process.returncode, out_text, err_text
+
+
 def execute(
     command: list[str] | str,
     root: Path,
@@ -1105,10 +1304,13 @@ def execute(
     shell: bool = False,
     *,
     watch_nested_agents: bool = False,
+    idle_timeout: float | None = None,
+    live_log_path: Path | None = None,
 ) -> tuple[int | None, str, str]:
     """Run to completion in its own process group, so a timeout also ends the CLI's children."""
     env = _build_child_env(command)
     cmd_name = command[0] if isinstance(command, list) and command else str(command)
+    eff_idle = _resolve_review_idle_timeout(idle_timeout)
     try:
         process = subprocess.Popen(
             command,
@@ -1125,6 +1327,12 @@ def execute(
     except OSError as exc:
         return 1, "", f"Failed to spawn process '{cmd_name}': {exc}"
     with _nested_agent_watchdog(process, enabled=watch_nested_agents):
+        if _has_real_pipes(process) and (
+            eff_idle is not None or live_log_path is not None
+        ):
+            return _execute_streaming(
+                process, timeout, prompt, eff_idle, live_log_path
+            )
         try:
             out, err = process.communicate((prompt or "").encode(), timeout=timeout)
             code: int | None = process.returncode
@@ -2396,9 +2604,12 @@ def _spawn_managed_process(
     env: dict[str, str],
     timeout: int,
     prompt: str,
+    idle_timeout: float | None = None,
+    live_log_path: Path | None = None,
 ) -> tuple[int | None, str, str]:
     holder: list[subprocess.Popen[bytes] | None] = [None]
     installed, prev_handler = _install_sigterm_forwarder(holder)
+    eff_idle = _resolve_review_idle_timeout(idle_timeout)
     try:
         try:
             proc = subprocess.Popen(
@@ -2417,6 +2628,12 @@ def _spawn_managed_process(
         holder[0] = proc
         with _nested_agent_watchdog(proc, enabled=True):
             try:
+                if _has_real_pipes(proc) and (
+                    eff_idle is not None or live_log_path is not None
+                ):
+                    return _execute_streaming(
+                        proc, timeout, prompt, eff_idle, live_log_path
+                    )
                 out, err = proc.communicate(prompt.encode("utf-8"), timeout=timeout)
                 code: int | None = proc.returncode
             except subprocess.TimeoutExpired:
@@ -2445,6 +2662,8 @@ def _execute_candidate(
     root: Path,
     timeout: int,
     prompt: str,
+    idle_timeout: float | None = None,
+    live_log_path: Path | None = None,
 ) -> tuple[int | None, str, str, str | None]:
     """Execute one candidate `(provider, profile)` attempt, returning `(code, out, err, skip_reason)`."""
     extra_args = list(pool_cfg.get("agy_extra_args", [])) if pool_cfg else []
@@ -2501,7 +2720,13 @@ def _execute_candidate(
 
         if not via_ag_run and owner_id is None:
             code, out, err = execute(
-                cmd, root, timeout, prompt, watch_nested_agents=True
+                cmd,
+                root,
+                timeout,
+                prompt,
+                watch_nested_agents=True,
+                idle_timeout=idle_timeout,
+                live_log_path=live_log_path,
             )
             return code, out, err, None
 
@@ -2511,7 +2736,13 @@ def _execute_candidate(
             real_home=real_home,
             heartbeat_seconds=hb_seconds,
             fn=lambda: _spawn_managed_process(
-                cmd, root=root, env=child_env, timeout=timeout, prompt=prompt
+                cmd,
+                root=root,
+                env=child_env,
+                timeout=timeout,
+                prompt=prompt,
+                idle_timeout=idle_timeout,
+                live_log_path=live_log_path,
             ),
         )
         return code, out, err, None
@@ -2939,6 +3170,7 @@ def _run_with_candidate_exhaustion(
                 root=root,
                 timeout=args.timeout,
                 prompt=prompt,
+                idle_timeout=getattr(args, "idle_timeout", None),
             )
             changed = tree_changes(
                 root,
@@ -3131,6 +3363,7 @@ def _run_with_candidate_exhaustion(
                     root=root,
                     timeout=args.timeout,
                     prompt=prompt,
+                    idle_timeout=getattr(args, "idle_timeout", None),
                 )
                 if preflight_skip is not None:
                     tried_agy_profiles.add(prof)
@@ -3282,6 +3515,7 @@ def _run_with_candidate_exhaustion(
                 root=root,
                 timeout=args.timeout,
                 prompt=prompt,
+                idle_timeout=getattr(args, "idle_timeout", None),
             )
             if preflight_skip is not None:
                 ledger.append(f"agy/{prof}: SKIPPED ({preflight_skip})")
@@ -5607,6 +5841,12 @@ def main(argv: list[str] | None = None) -> int:
     runner.add_argument("--host", default=local_review.host_from_env())
     runner.add_argument("--num-ctx", type=int, default=None)
     runner.add_argument("--timeout", type=int, default=1800)
+    runner.add_argument(
+        "--idle-timeout",
+        type=float,
+        default=900.0,
+        help="abort stalled review CLI after N seconds with zero output (0 disables; default: 900)",
+    )
     runner.add_argument("--facts-timeout", type=int, default=300)
     runner.add_argument("--diff-limit", type=int, default=MAX_DIFF_LINES)
     runner.add_argument("--commits")

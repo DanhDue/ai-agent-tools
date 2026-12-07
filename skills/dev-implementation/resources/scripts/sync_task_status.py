@@ -1571,13 +1571,43 @@ def check_epic_file_conflicts(root: Path, epic_dir: str) -> dict[str, list[str]]
     target_slug = find_epic_slug(root, epic_dir)
     features_dir = root / ".devtool" / "features"
     conflicts: dict[str, set[str]] = {}
+    wt_root_dir = root / ".worktrees"
+
+    def _effective_status_in_executing_worktree(
+        other_epic_slug: str | None, task_filename: str, fallback_status: str
+    ) -> str:
+        if not other_epic_slug or not wt_root_dir.is_dir():
+            return fallback_status
+        norm_other = other_epic_slug.strip().lower().replace("_", "-")
+        for wt_cand in sorted(wt_root_dir.iterdir()):
+            if (
+                wt_cand.is_symlink()
+                or not wt_cand.is_dir()
+                or wt_cand.name.startswith(".")
+                or _is_slot_worktree(wt_cand)
+            ):
+                continue
+            if wt_cand.name.strip().lower().replace("_", "-") != norm_other:
+                continue
+            done_copy = wt_cand / ".devtool" / "features" / "done" / task_filename
+            if done_copy.is_file():
+                return "done"
+            active_copy = wt_cand / ".devtool" / "features" / task_filename
+            if active_copy.is_file():
+                wt_fm = parse_frontmatter(active_copy.read_text(encoding="utf-8"))
+                wt_st = str(wt_fm.get("status") or "").strip().lower()
+                if wt_st:
+                    return wt_st
+        return fallback_status
 
     if features_dir.is_dir():
         for other_task in task_files_in(features_dir):
             other_text = other_task.read_text(encoding="utf-8")
             fm = parse_frontmatter(other_text)
-            status = fm.get("status", "").lower()
             other_epic = fm.get("epic")
+            status = _effective_status_in_executing_worktree(
+                other_epic, other_task.name, fm.get("status", "").lower()
+            )
             if (
                 status in ("todo", "in-progress", "in_progress", "review")
                 and other_epic != target_slug
