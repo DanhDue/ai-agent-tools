@@ -630,6 +630,13 @@ SUITES = [
     ("43", "pytest", "tests/test_v142_task_contract_and_dispatch.py", 15, True),
     ("43", "pytest", "tests/test_v142_review_contracts_and_title.py", 15, False),
     ("43", "pytest", "tests/test_v142_quality_providers.py", 15, False),
+
+    # 44. Full Auto Mode Skill Pair & Role 2.1 Arbiter suites
+    ("44", "pytest", "tests/test_fam_state_and_ledger.py", 15, False),
+    ("44", "pytest", "tests/test_fam_skill_contracts.py", 10, True),
+    ("44", "pytest", "tests/test_fam_lifecycle_hooks.py", 15, False),
+    ("44", "pytest", "tests/test_fam_runner_arbiter.py", 20, False),
+    ("44", "pytest", "tests/test_fam_end_to_end_acceptance.py", 20, True),
 ]
 
 active_suites = [

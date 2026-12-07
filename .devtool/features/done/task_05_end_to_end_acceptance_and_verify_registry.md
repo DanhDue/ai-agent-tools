@@ -1,13 +1,13 @@
 ---
 id: "task_05_end_to_end_acceptance_and_verify_registry"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "full-auto-mode-skills"
 dueDate: null
 created: "2026-12-08T00:55:00+07:00"
-modified: "2026-12-08T00:55:00+07:00"
-completedAt: null
+modified: "2026-12-07T20:34:23Z"
+completedAt: "2026-12-07T20:34:23Z"
 review_tier: "full"
 labels: ["acceptance", "quality_gate", "integration"]
 order: "c01"
@@ -15,7 +15,7 @@ order: "c01"
 
 # Task 05: End-to-End Multi-Epic Stacked Queue Acceptance and scripts/verify.sh Section 44 Registration
 
-Epic: [full_auto_mode_skills](../epic/full_auto_mode_skills/full_auto_mode_skills.md)
+Epic: [full_auto_mode_skills](../../epic/full_auto_mode_skills/full_auto_mode_skills.md)
 
 ## Requirement Analysis
 
@@ -95,16 +95,16 @@ Then intermediate per-epic Finish stops are suppressed while remaining epics exi
 
 ## Definition of Done
 
-- [ ] `scripts/verify.sh` registers all 5 `tests/test_fam_*.py` suites under Section 44 (V2, V5)
-- [ ] `FAM-HP-04` end-to-end stacked multi-epic acceptance passes and `build/test-results/full-auto-mode-skills.xml` covers all 16 `FAM-*` BDD scenarios (V2, V5)
-- [ ] Existing multi-epic governance, gate approval ledger, and token-economy doc/rule regression suites pass without regressions (V3)
-- [ ] `ruff check`, `ruff format --check`, `mypy`, and `scripts/verify.sh --static-only --quiet` pass with exit 0 (V4)
+- [x] `scripts/verify.sh` registers all 5 `tests/test_fam_*.py` suites under Section 44 (V2, V5) — verified via `test_fam_suites_registered_in_verify_sh` and Section 44 tuples in `scripts/verify.sh`
+- [x] `FAM-HP-04` end-to-end stacked multi-epic acceptance passes and `build/test-results/full-auto-mode-skills.xml` covers all 16 `FAM-*` BDD scenarios (V2, V5) — verified via `TestFamEndToEndAcceptance_Integration` and `check_bdd_traceability.py` (16/16 PASS)
+- [x] Existing multi-epic governance, gate approval ledger, and token-economy doc/rule regression suites pass without regressions (V3) — verified exit 0
+- [x] `ruff check`, `ruff format --check`, `mypy`, and `scripts/verify.sh --static-only --quiet` pass with exit 0 (V4) — verified exit 0
 
 ## Dependencies & Blockers
 
-- Blocked by [Task 01](../epic/full_auto_mode_skills/task_01_full_auto_state_and_decision_ledger.md), [Task 02](../epic/full_auto_mode_skills/task_02_full_auto_skill_pair_and_family_docs.md), [Task 03](../epic/full_auto_mode_skills/task_03_lifecycle_gate_and_stacked_prereq_hooks.md), and [Task 04](../epic/full_auto_mode_skills/task_04_runner_role21_arbiter_and_pivot_caps.md).
+- Blocked by [Task 01](../../epic/full_auto_mode_skills/task_01_full_auto_state_and_decision_ledger.md), [Task 02](../../epic/full_auto_mode_skills/task_02_full_auto_skill_pair_and_family_docs.md), [Task 03](../../epic/full_auto_mode_skills/task_03_lifecycle_gate_and_stacked_prereq_hooks.md), and [Task 04](../../epic/full_auto_mode_skills/task_04_runner_role21_arbiter_and_pivot_caps.md).
 
 ## References & Rollback
 
-- Reference HLD: [full_auto_mode_skills.md](../epic/full_auto_mode_skills/full_auto_mode_skills.md)
+- Reference HLD: [full_auto_mode_skills.md](../../epic/full_auto_mode_skills/full_auto_mode_skills.md)
 - Rollback: Revert Section 44 additions in `scripts/verify.sh` and delete `tests/test_fam_end_to_end_acceptance.py`.
