@@ -23,6 +23,7 @@ import fnmatch
 import importlib
 import json
 import os
+import posixpath
 import re
 import shlex
 import shutil
@@ -692,6 +693,7 @@ def command_paths(command: str) -> tuple[list[str], str | None]:
     subcommands = _split_subcommands(tokens)
 
     for sub_tokens in subcommands:
+        wrapper_dir = registry._extract_monorepo_dir_wrapper(sub_tokens)
         unwrapped = tc.strip_wrappers(list(sub_tokens))
         prog = Path(unwrapped[0]).name if unwrapped else ""
 
@@ -732,7 +734,15 @@ def command_paths(command: str) -> tuple[list[str], str | None]:
                 and not re.search(r"[*$]|://", value)
             ):
                 clean_path = value.split("::", 1)[0]
-                paths.append(clean_path.removeprefix("./"))
+                if clean_path.startswith("/"):
+                    paths.append(posixpath.normpath(clean_path))
+                else:
+                    norm_rel = clean_path.removeprefix("./")
+                    paths.append(
+                        _resolve_target_with_wrapper_dir(norm_rel, wrapper_dir)
+                        if wrapper_dir
+                        else norm_rel
+                    )
 
     program = tc.strip_wrappers([t for t in tokens if t not in tc.CONTROL_TOKENS])
     first = program[0] if program else None
@@ -962,14 +972,23 @@ def _extract_py_positional_targets(tail: Sequence[str]) -> list[str]:
 
 
 def _resolve_target_with_wrapper_dir(target: str, wrapper_dir: str | None) -> str:
-    clean = target.strip().replace("\\", "/").removeprefix("./").rstrip("/")
+    raw = target.strip().replace("\\", "/")
+    if raw.startswith("/"):
+        return posixpath.normpath(raw)
+    clean = raw.removeprefix("./").rstrip("/")
     if not wrapper_dir:
-        return clean or "."
+        return posixpath.normpath(clean) if clean else "."
+    norm_wrapper = posixpath.normpath(
+        wrapper_dir.strip().replace("\\", "/").removeprefix("./").rstrip("/")
+    )
     if clean in ("", "."):
-        return wrapper_dir
-    if clean == wrapper_dir or clean.startswith(wrapper_dir + "/"):
-        return clean
-    return f"{wrapper_dir}/{clean}"
+        return norm_wrapper
+    has_rel_up = any(part == ".." for part in clean.split("/"))
+    if not has_rel_up and (
+        clean == norm_wrapper or clean.startswith(norm_wrapper + "/")
+    ):
+        return posixpath.normpath(clean)
+    return posixpath.normpath(f"{norm_wrapper}/{clean}")
 
 
 def _is_test_path(path: str) -> bool:
@@ -1077,8 +1096,75 @@ def _token_covers_caller_test(tok: str, caller_test: str) -> bool:
     return False
 
 
+_TEST_SUBCOMMAND_RUNNERS = frozenset(
+    {
+        "flutter",
+        "dart",
+        "cargo",
+        "swift",
+        "playwright",
+        "npm",
+        "pnpm",
+        "yarn",
+        "bun",
+        "melos",
+        "go",
+    }
+)
+
+
+def _extract_command_target_tokens(command: str) -> list[str]:
+    tokens: list[str] = []
+    for sub in _split_sequential_subcommands(command):
+        for idx, tok in enumerate(sub):
+            if (
+                tok == "test"
+                and idx > 0
+                and Path(sub[idx - 1]).name.lower() in _TEST_SUBCOMMAND_RUNNERS
+            ):
+                has_explicit_target = any(
+                    not tail_tok.startswith("-")
+                    and (
+                        "/" in tail_tok
+                        or tail_tok in ("test", "tests", "integration_test", ".")
+                        or _is_test_path(tail_tok)
+                    )
+                    for tail_tok in sub[idx + 1 :]
+                )
+                if has_explicit_target:
+                    continue
+            val = tok.split("=", 1)[1] if tok.startswith("-") and "=" in tok else tok
+            tokens.append(val)
+    return tokens
+
+
+def _live_hld_command_tokens(hld_text: str) -> list[str]:
+    if not hld_text:
+        return []
+    tokens: list[str] = []
+    for spec in tc.parse_integration_result_specs(hld_text):
+        if not spec.live and not spec.needs:
+            continue
+        tokens.extend(_extract_command_target_tokens(spec.command))
+    return tokens
+
+
+def _is_exempt_device_or_live_caller_test(
+    caller_test: str, live_hld_tokens: Sequence[str]
+) -> bool:
+    norm = caller_test.strip().replace("\\", "/").removeprefix("./")
+    if "integration_test" in Path(norm).parts:
+        return True
+    return any(_token_covers_caller_test(tok, norm) for tok in live_hld_tokens)
+
+
 def check_regression_coverage(
-    check: Checker, stem: str, text: str, rows: list[Any]
+    check: Checker,
+    stem: str,
+    text: str,
+    rows: list[Any],
+    *,
+    hld_text: str = "",
 ) -> None:
     """Enforce regression coverage for touched modules and Downstream Callers in Verification."""
     test_rows = [r for r in rows if r.phase in ("GREEN", "REGRESSION", "TIER-C")]
@@ -1087,17 +1173,15 @@ def check_regression_coverage(
 
     row_tokens: list[str] = []
     for r in test_rows:
-        try:
-            toks = shlex.split(r.command)
-        except ValueError:
-            toks = r.command.split()
-        for tok in toks:
-            val = tok.split("=", 1)[1] if tok.startswith("-") and "=" in tok else tok
-            row_tokens.append(val)
+        row_tokens.extend(_extract_command_target_tokens(r.command))
 
-    # 1. Every test file explicitly listed under Downstream Callers must be executed
+    live_hld_tokens = _live_hld_command_tokens(hld_text)
+
+    # 1. Every host test file explicitly listed under Downstream Callers must be executed
     for caller_test in _extract_downstream_caller_tests(text):
         if _caller_test_exists(check, caller_test):
+            if _is_exempt_device_or_live_caller_test(caller_test, live_hld_tokens):
+                continue
             if not any(
                 _token_covers_caller_test(tok, caller_test) for tok in row_tokens
             ):
@@ -2275,6 +2359,286 @@ def _check_cache_bust_templates(
         )
 
 
+_RUST_INSOURCE_TEST_ATTR_RE = re.compile(
+    r"#\[\s*(?:cfg\s*\(\s*test\b|(?:\w+::)*test\b)"
+)
+_CARGO_PACKAGE_SECTION_RE = re.compile(r"^\s*\[([^\]]+)\]\s*$")
+_CARGO_NAME_FIELD_RE = re.compile(r'^\s*name\s*=\s*["\']([^"\']+)["\']')
+_CARGO_RESTRICTIVE_VALUE_FLAGS = frozenset({"--test", "--bin", "--example", "--bench"})
+_CARGO_RESTRICTIVE_BOOL_FLAGS = frozenset(
+    {"--tests", "--examples", "--benches", "--doc"}
+)
+_CARGO_INSOURCE_TARGET_FLAGS = frozenset({"--lib", "--bins", "--all-targets"})
+
+
+def _parse_cargo_package_name(cargo_toml: Path) -> str | None:
+    content = _read_text_if_not_binary(cargo_toml)
+    if content is None:
+        return None
+    in_package = False
+    for raw_line in content.splitlines():
+        line = raw_line.split("#", 1)[0].strip()
+        if not line:
+            continue
+        sec_m = _CARGO_PACKAGE_SECTION_RE.match(line)
+        if sec_m:
+            in_package = sec_m.group(1).strip() == "package"
+            continue
+        if in_package:
+            name_m = _CARGO_NAME_FIELD_RE.match(line)
+            if name_m:
+                return name_m.group(1).strip()
+    return None
+
+
+def _crate_has_insource_unit_tests(crate_dir: Path) -> bool:
+    src_dir = crate_dir / "src"
+    if not src_dir.is_dir():
+        return False
+    for dirpath, dirnames, filenames in os.walk(src_dir):
+        dirnames[:] = sorted(d for d in dirnames if d not in (".git", "target"))
+        for fname in sorted(filenames):
+            if not fname.endswith(".rs"):
+                continue
+            content = _read_text_if_not_binary(Path(dirpath) / fname)
+            if content and _RUST_INSOURCE_TEST_ATTR_RE.search(content):
+                return True
+    return False
+
+
+def _find_enclosing_rust_crate(root: Path, rel_rs_path: str) -> Path | None:
+    norm = rel_rs_path.strip().replace("\\", "/").removeprefix("./")
+    if not norm.endswith(".rs"):
+        return None
+    full_path = root / norm
+    if not full_path.is_file():
+        return None
+    cur = full_path.parent
+    root_resolved = root.resolve()
+    while True:
+        try:
+            cur_resolved = cur.resolve()
+        except OSError:
+            return None
+        if not cur_resolved.is_relative_to(root_resolved):
+            return None
+        if (cur / "Cargo.toml").is_file():
+            rel_inside = full_path.relative_to(cur)
+            if rel_inside.parts and rel_inside.parts[0] == "src":
+                return cur
+            return None
+        if cur_resolved == root_resolved:
+            return None
+        cur = cur.parent
+
+
+def _touched_rust_crates_with_insource_tests(
+    check: Checker, allowed_entries: Sequence[Any]
+) -> list[tuple[Path, str]]:
+    candidate_rs: set[str] = set()
+    repo_files: set[str] | None = None
+    for entry in allowed_entries:
+        if getattr(entry, "new", False):
+            continue
+        pat = (
+            str(getattr(entry, "pattern", ""))
+            .strip()
+            .replace("\\", "/")
+            .removeprefix("./")
+        )
+        if not pat:
+            continue
+        if GLOB_CHARS.search(pat):
+            if repo_files is None:
+                repo_files = _ownership_repo_files(check)
+            for tracked_rel in repo_files:
+                if tracked_rel.endswith(".rs") and _glob_matches(pat, tracked_rel):
+                    candidate_rs.add(tracked_rel)
+        elif pat.endswith(".rs"):
+            candidate_rs.add(pat)
+
+    found: dict[str, tuple[Path, str]] = {}
+    for rel_rs in sorted(candidate_rs):
+        crate_dir = _find_enclosing_rust_crate(check.root, rel_rs)
+        if crate_dir is None:
+            continue
+        crate_key = crate_dir.relative_to(check.root).as_posix()
+        if crate_key in found:
+            continue
+        pkg_name = _parse_cargo_package_name(crate_dir / "Cargo.toml")
+        if not pkg_name:
+            continue
+        if _crate_has_insource_unit_tests(crate_dir):
+            found[crate_key] = (crate_dir, pkg_name)
+    return [found[k] for k in sorted(found.keys())]
+
+
+def _subcommand_runs_rust_crate_unit_tests(
+    sub: Sequence[str],
+    *,
+    cwd_rel: str,
+    crate_rel: str,
+    crate_name: str,
+) -> bool:
+    unwrapped = registry._strip_command_wrappers(sub)
+    if not unwrapped or Path(unwrapped[0]).name != "cargo":
+        return False
+    rest = list(unwrapped[1:])
+    if rest and rest[0].startswith("+"):
+        rest = rest[1:]
+    if not rest:
+        return False
+    cargo_sub = rest[0]
+    if cargo_sub == "nextest":
+        if "run" not in rest[1:]:
+            return False
+        args = [tok for tok in rest[1:] if tok != "run"]
+    elif cargo_sub in ("test", "llvm-cov"):
+        args = rest[1:]
+    else:
+        return False
+
+    pre_dash = args[: args.index("--")] if "--" in args else args
+    packages: list[str] = []
+    excluded: set[str] = set()
+    filter_exprs: list[str] = []
+    manifest_path: str | None = None
+    is_workspace = False
+    has_positive_insource = False
+    has_restrictive_target = False
+
+    idx = 0
+    while idx < len(pre_dash):
+        tok = pre_dash[idx]
+        if tok in ("-p", "--package") and idx + 1 < len(pre_dash):
+            packages.append(pre_dash[idx + 1].split("@", 1)[0])
+            idx += 2
+            continue
+        if tok.startswith(("--package=", "-p=")):
+            packages.append(tok.split("=", 1)[1].split("@", 1)[0])
+            idx += 1
+            continue
+        if tok == "--exclude" and idx + 1 < len(pre_dash):
+            excluded.add(pre_dash[idx + 1].split("@", 1)[0])
+            idx += 2
+            continue
+        if tok.startswith("--exclude="):
+            excluded.add(tok.split("=", 1)[1].split("@", 1)[0])
+            idx += 1
+            continue
+        if tok in ("-E", "--filter-expr") and idx + 1 < len(pre_dash):
+            filter_exprs.append(pre_dash[idx + 1])
+            idx += 2
+            continue
+        if tok.startswith("--filter-expr="):
+            filter_exprs.append(tok.split("=", 1)[1])
+            idx += 1
+            continue
+        if tok == "--manifest-path" and idx + 1 < len(pre_dash):
+            manifest_path = pre_dash[idx + 1]
+            idx += 2
+            continue
+        if tok.startswith("--manifest-path="):
+            manifest_path = tok.split("=", 1)[1]
+            idx += 1
+            continue
+        if tok in ("--workspace", "--all"):
+            is_workspace = True
+            idx += 1
+            continue
+        if tok in _CARGO_INSOURCE_TARGET_FLAGS:
+            has_positive_insource = True
+            idx += 1
+            continue
+        if tok in _CARGO_RESTRICTIVE_VALUE_FLAGS:
+            has_restrictive_target = True
+            idx += 2 if idx + 1 < len(pre_dash) else 1
+            continue
+        if any(tok.startswith(f"{flag}=") for flag in _CARGO_RESTRICTIVE_VALUE_FLAGS):
+            has_restrictive_target = True
+            idx += 1
+            continue
+        if tok in _CARGO_RESTRICTIVE_BOOL_FLAGS:
+            has_restrictive_target = True
+            idx += 1
+            continue
+        idx += 1
+
+    if crate_name in excluded:
+        return False
+
+    expected_manifest = (
+        "Cargo.toml" if crate_rel in ("", ".") else f"{crate_rel}/Cargo.toml"
+    )
+    covers_crate = False
+    if packages:
+        covers_crate = crate_name in packages
+    elif filter_exprs:
+        covers_crate = any(
+            re.search(rf"\b{re.escape(crate_name)}\b", expr) for expr in filter_exprs
+        )
+    elif manifest_path is not None:
+        resolved_manifest = _resolve_target_with_wrapper_dir(
+            manifest_path, None if cwd_rel in ("", ".") else cwd_rel
+        )
+        covers_crate = resolved_manifest == expected_manifest or (
+            resolved_manifest == "Cargo.toml" and is_workspace
+        )
+    elif is_workspace:
+        covers_crate = True
+    else:
+        covers_crate = cwd_rel in ("", ".", crate_rel)
+
+    if not covers_crate:
+        return False
+    return has_positive_insource or not has_restrictive_target
+
+
+def check_rust_insource_unit_tests(
+    check: Checker,
+    stem: str,
+    allowed_entries: Sequence[Any],
+    rows: Sequence[Any],
+) -> None:
+    """Reject Rust tasks modifying crate src/*.rs with in-source tests when rows only run --test <bin> (#2249)."""
+    non_red_rows = [r for r in rows if r.phase in ("GREEN", "REGRESSION", "TIER-C")]
+    if not non_red_rows:
+        return
+    crates = _touched_rust_crates_with_insource_tests(check, allowed_entries)
+    if not crates:
+        return
+
+    for crate_dir, crate_name in crates:
+        crate_rel = crate_dir.relative_to(check.root).as_posix()
+        src_label = "src/" if crate_rel in ("", ".") else f"{crate_rel}/src/"
+        covered = False
+        for row in non_red_rows:
+            cwd_rel = "."
+            for sub in _split_sequential_subcommands(row.command):
+                if len(sub) == 2 and sub[0] == "cd":
+                    cwd_rel = _resolve_target_with_wrapper_dir(
+                        sub[1], None if cwd_rel in ("", ".") else cwd_rel
+                    )
+                    continue
+                if _subcommand_runs_rust_crate_unit_tests(
+                    sub,
+                    cwd_rel=cwd_rel,
+                    crate_rel=crate_rel,
+                    crate_name=crate_name,
+                ):
+                    covered = True
+                    break
+            if covered:
+                break
+        if not covered:
+            check.problem(
+                f"{stem}:Verification",
+                f"Rust task modifies {src_label} with in-source unit tests, "
+                f"but no GREEN, REGRESSION, or TIER-C row runs crate '{crate_name}' unit tests "
+                f"(add e.g. 'cargo test -p {crate_name} --lib' in REGRESSION instead of only '--test <bin>')",
+            )
+
+
 def check_shift_left_quality_guards(
     check: Checker,
     stem: str,
@@ -2853,8 +3217,10 @@ def check_task(
         for where, msg in tier_c_problems:
             check.problem(where, msg)
         check.warnings.extend(tier_c_warnings)
+        if not allow_hist:
+            check_rust_insource_unit_tests(check, stem, allowed_entries, rows)
         if design and not allow_hist:
-            check_regression_coverage(check, stem, text, rows)
+            check_regression_coverage(check, stem, text, rows, hld_text=hld_text)
             check_shift_left_quality_guards(
                 check,
                 stem,

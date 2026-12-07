@@ -1019,6 +1019,59 @@ def _git_base_ref_exists(repo_root: Path, base_ref: str) -> bool:
         return False
 
 
+def _get_git_toplevel(repo_root: Path) -> Path | None:
+    try:
+        res = subprocess.run(
+            ["git", "rev-parse", "--show-toplevel"],
+            cwd=repo_root,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if res.returncode == 0 and res.stdout.strip():
+            return Path(res.stdout.strip()).resolve()
+    except (subprocess.SubprocessError, OSError):
+        pass
+    return None
+
+
+def _git_head_diverged_from_base(repo_root: Path, base_ref: str) -> bool:
+    try:
+        head_proc = subprocess.run(
+            ["git", "rev-parse", "--verify", "HEAD"],
+            cwd=repo_root,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if head_proc.returncode != 0 or not head_proc.stdout.strip():
+            return False
+        head_sha = head_proc.stdout.strip()
+
+        mb_proc = subprocess.run(
+            ["git", "merge-base", base_ref, "HEAD"],
+            cwd=repo_root,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if mb_proc.returncode == 0 and mb_proc.stdout.strip():
+            return head_sha != mb_proc.stdout.strip()
+
+        base_proc = subprocess.run(
+            ["git", "rev-parse", "--verify", base_ref],
+            cwd=repo_root,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if base_proc.returncode == 0 and base_proc.stdout.strip():
+            return head_sha != base_proc.stdout.strip()
+    except (subprocess.SubprocessError, OSError):
+        pass
+    return False
+
+
 def run_all_ui_reviews(
     repo_root: Path | str = ".",
     base_ref: str = "main",
@@ -1026,12 +1079,12 @@ def run_all_ui_reviews(
     """Execute all four UI review invariant checks and aggregate findings."""
     root = Path(repo_root).resolve()
     modified_files = get_git_diff_files(root, base_ref=base_ref)
-    base_ref_exists = _git_base_ref_exists(root, base_ref)
+    base_ref_exists = bool(base_ref) and _git_base_ref_exists(root, base_ref)
     ui_modified: list[str] = []
 
     # Scope-aware short-circuit: if inside a git repo with a valid base_ref and
-    # diff against base_ref contains changes with zero non-excluded UI files,
-    # skip UI review with NOT_APPLICABLE (scope_unmodified).
+    # diff against base_ref contains repo-wide changes (or diverged HEAD) with
+    # zero non-excluded UI files under root, skip UI review with NOT_APPLICABLE.
     if base_ref_exists:
         ui_modified = [
             f
@@ -1039,12 +1092,30 @@ def run_all_ui_reviews(
             if Path(f).suffix.lower() in UI_FILE_EXTENSIONS
             and not _is_excluded(root / f, root)
         ]
-        if len(modified_files) > 0 and len(ui_modified) == 0:
+        repo_modified_files = modified_files
+        if len(modified_files) == 0:
+            top_level = _get_git_toplevel(root)
+            if top_level is not None and top_level != root:
+                repo_modified_files = get_git_diff_files(top_level, base_ref=base_ref)
+
+        repo_has_diff = (
+            len(modified_files) > 0
+            or len(repo_modified_files) > 0
+            or _git_head_diverged_from_base(root, base_ref)
+        )
+        if repo_has_diff and len(ui_modified) == 0:
+            if len(modified_files) > 0:
+                detail = f"No UI/frontend files were modified in {len(modified_files)} changed file(s) against '{base_ref}'."
+            else:
+                detail = (
+                    f"No UI/frontend files under project root were modified against '{base_ref}' "
+                    f"({len(repo_modified_files)} repo-wide changed file(s))."
+                )
             return {
                 "status": "NOT_APPLICABLE",
                 "not_applicable_reason": {
                     "code": "scope_unmodified",
-                    "detail": f"No UI/frontend files were modified in {len(modified_files)} changed file(s) against '{base_ref}'.",
+                    "detail": detail,
                 },
                 "base_ref": base_ref,
                 "modified_files_count": len(modified_files),

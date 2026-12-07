@@ -703,13 +703,37 @@ def _is_pool_slot_worktree(root: Path) -> bool:
     return False
 
 
+def _is_tracked_vscode_settings_in_secondary_worktree(root: Path) -> bool:
+    """Return True when `root` is a linked git worktree and `.vscode/settings.json` is git-tracked."""
+    if not (root / ".git").is_file():
+        return False
+    try:
+        res = subprocess.run(
+            [
+                "git",
+                "-C",
+                str(root),
+                "ls-files",
+                "--error-unmatch",
+                ".vscode/settings.json",
+            ],
+            capture_output=True,
+            check=False,
+        )
+        return res.returncode == 0
+    except OSError:
+        return False
+
+
 def sync_window_title(
     root: Path,
     epic_slug: str | None = None,
     stage_override: str | None = None,
     profile_override: str | None = None,
 ) -> None:
-    if _is_pool_slot_worktree(root):
+    if _is_pool_slot_worktree(root) or _is_tracked_vscode_settings_in_secondary_worktree(
+        root
+    ):
         return
     vscode_dir = root / ".vscode"
     settings_file = vscode_dir / "settings.json"

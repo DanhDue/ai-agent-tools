@@ -689,7 +689,7 @@ def _normalize_dir_value(raw: str) -> str | None:
 
 
 def _extract_monorepo_dir_wrapper(tokens: Sequence[str]) -> str | None:
-    """Extract normalized --directory/--project/--prefix value from uv/npm wrappers."""
+    """Extract normalized working-directory wrapper (--directory/--prefix/-C) from uv/npm wrappers."""
     toks = _strip_version_manager_wrappers(tokens)
     if not toks:
         return None
@@ -703,21 +703,21 @@ def _extract_monorepo_dir_wrapper(tokens: Sequence[str]) -> str | None:
                 seen_run = True
                 idx += 1
                 continue
-            if tok in ("--directory", "--project") and idx + 1 < len(toks):
+            if tok in ("--directory", "-C") and idx + 1 < len(toks):
                 return _normalize_dir_value(toks[idx + 1])
-            if tok.startswith(("--directory=", "--project=")):
+            if tok.startswith("--directory="):
                 return _normalize_dir_value(tok.split("=", 1)[1])
             if tok == "--":
                 break
             if tok.startswith("-"):
                 if tok in (
+                    "--project",
                     "--extra",
                     "--group",
                     "--python",
                     "--with",
                     "--config-file",
                     "--cache-dir",
-                    "-C",
                     "-p",
                     "--package",
                 ) and idx + 1 < len(toks):
@@ -736,14 +736,14 @@ def _extract_monorepo_dir_wrapper(tokens: Sequence[str]) -> str | None:
                 seen_sub = True
                 idx += 1
                 continue
-            if tok == "--prefix" and idx + 1 < len(toks):
+            if tok in ("--prefix", "-C") and idx + 1 < len(toks):
                 return _normalize_dir_value(toks[idx + 1])
             if tok.startswith("--prefix="):
                 return _normalize_dir_value(tok.split("=", 1)[1])
             if tok == "--":
                 break
             if tok.startswith("-"):
-                if tok in ("-C", "--package", "-p") and idx + 1 < len(toks):
+                if tok in ("--package", "-p") and idx + 1 < len(toks):
                     idx += 2
                 else:
                     idx += 1
@@ -1998,7 +1998,7 @@ def _load_pool_mounts_with_errors(
             )
             continue
         if not isinstance(raw_path, str) or not _is_safe_relative_path(
-            raw_path, main_wt
+            raw_path, main_wt, allow_symlink_leaf=(raw_mode == "symlink")
         ):
             errors.append(
                 f"check_quality.json:pool_mounts[{idx}] unsafe path {raw_path!r} "

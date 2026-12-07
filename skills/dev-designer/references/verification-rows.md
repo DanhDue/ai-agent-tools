@@ -149,7 +149,7 @@ row's command; this kit does not read `.xcresult`.
 |----|-------|---------|--------|-------|
 | V1 | RED | `cargo test -p cart --lib discount_guard` | exit non-zero; contains "error" | — |
 | V2 | GREEN | `cargo test -p cart --lib discount_guard` | exit 0; contains "test result: ok" | — |
-| V3 | REGRESSION | `cargo test -p cart --lib totals && cargo test -p checkout --lib cart_adapter` | exit 0; contains "test result: ok" | — |
+| V3 | REGRESSION | `cargo test -p cart --lib && cargo test -p checkout --lib` | exit 0; contains "test result: ok" | — |
 | V4 | TIER-B | `cargo fmt --check && cargo clippy --all-targets -- -D warnings` | exit 0 | — |
 | V5 | TIER-C | `cargo nextest run -p cart --test '*' --profile ci` | exit 0; results target/nextest/ci/junit.xml | — |
 | V6 | TIER-C | `cargo nextest run -p cart --test e2e_live --profile ci # tier: C2` | exit 0; results target/nextest/ci/e2e.xml | RUST_LIVE_ENV |
@@ -162,7 +162,10 @@ external/live E2E) with a JUnit section in `.config/nextest.toml`:
 path = "junit.xml"
 ```
 
-nextest writes the file to `target/nextest/<profile>/junit.xml`.
+nextest writes the file to `target/nextest/<profile>/junit.xml`. Any task editing source files of a
+crate/package that has in-source unit tests (`#[cfg(test)]` / `#[test]`) MUST include that
+crate/package's whole unit-test target (e.g. `cargo test -p <crate> --lib`) in `REGRESSION` rather
+than naming only `--test <integration_bin>` integration binaries.
 
 ## Flutter
 
@@ -178,4 +181,7 @@ nextest writes the file to `target/nextest/<profile>/junit.xml`.
 Report: `flutter test --file-reporter json:<path>`, which writes the Dart JSON test events that
 `results` reads. `V5` is mandatory **Tier C1** host VM integration
 (`test/integration/*_integration_test.dart`); `V6` is opt-in **Tier C2** device/emulator E2E
-(`integration_test/` with `# tier: C2` + `Needs: FLUTTER_DEVICE`).
+(`integration_test/` with `# tier: C2` + `Needs: FLUTTER_DEVICE`). In Flutter monorepos,
+`REGRESSION` rows run from the repository root should list explicit test subdirectories (e.g.
+`fvm flutter test packages/cart/test/bloc`) when sibling tests open package-CWD-relative
+`File('test/fixtures/...')` paths.

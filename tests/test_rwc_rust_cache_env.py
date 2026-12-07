@@ -23,6 +23,7 @@ CACHE_KEYS = (
     "RUSTC_WRAPPER",
     "SCCACHE_DIR",
     "SCCACHE_CACHE_SIZE",
+    "SCCACHE_BASEDIRS",
     "D3NEXUS_SCCACHE",
     "D3NEXUS_CACHE_ROOT",
     "REAL_HOME",
@@ -111,52 +112,108 @@ class TestCanonicalHomes:
 
 
 class TestSccache:
-    def test_wrapper_is_absolute_and_dir_is_shared(
+    def test_skipped_by_default_when_incremental_active(
         self, homes: dict[str, Path]
     ) -> None:
         out = ws.build_rust_cache_env(_profile_env(homes))
 
+        assert "RUSTC_WRAPPER" not in out
+        assert "SCCACHE_DIR" not in out
+        assert "SCCACHE_CACHE_SIZE" not in out
+        assert "SCCACHE_BASEDIRS" not in out
+        assert "CARGO_INCREMENTAL" not in out
+
+    def test_wrapper_is_absolute_and_dir_is_shared_on_opt_in(
+        self, homes: dict[str, Path], tmp_path: Path
+    ) -> None:
+        repo = tmp_path / "repo"
+        (repo / ".git").mkdir(parents=True)
+        wt = repo / ".worktrees" / "epic-slot-1"
+        wt.mkdir(parents=True)
+
+        out = ws.build_rust_cache_env(_profile_env(homes, D3NEXUS_SCCACHE="1"), cwd=wt)
+
         assert out["RUSTC_WRAPPER"] == str(homes["sccache"])
+        assert out["CARGO_INCREMENTAL"] == "0"
+        assert out["SCCACHE_DIR"] == str(
+            homes["real"] / ".cache" / "d3nexus" / "rust" / "sccache"
+        )
+        assert out["SCCACHE_CACHE_SIZE"] == "40G"
+        assert out["SCCACHE_BASEDIRS"] == str(repo.resolve())
+
+    def test_auto_injected_when_cargo_incremental_zero(
+        self, homes: dict[str, Path]
+    ) -> None:
+        out = ws.build_rust_cache_env(_profile_env(homes, CARGO_INCREMENTAL="0"))
+
+        assert out["RUSTC_WRAPPER"] == str(homes["sccache"])
+        assert out["CARGO_INCREMENTAL"] == "0"
         assert out["SCCACHE_DIR"] == str(
             homes["real"] / ".cache" / "d3nexus" / "rust" / "sccache"
         )
         assert out["SCCACHE_CACHE_SIZE"] == "40G"
 
     def test_same_dir_from_every_profile(self, homes: dict[str, Path]) -> None:
-        from_profile = ws.build_rust_cache_env(_profile_env(homes))
+        from_profile = ws.build_rust_cache_env(_profile_env(homes, D3NEXUS_SCCACHE="1"))
         from_real = ws.build_rust_cache_env(
-            {"HOME": str(homes["real"]), "PATH": f"{homes['bin']}:/usr/bin"}
+            {
+                "HOME": str(homes["real"]),
+                "PATH": f"{homes['bin']}:/usr/bin",
+                "D3NEXUS_SCCACHE": "1",
+            }
         )
 
         assert from_profile["SCCACHE_DIR"] == from_real["SCCACHE_DIR"]
 
     def test_no_wrapper_when_sccache_missing(self, homes: dict[str, Path]) -> None:
         out = ws.build_rust_cache_env(
-            {"HOME": str(homes["profile"]), "PATH": "/usr/bin:/bin"}
+            {
+                "HOME": str(homes["profile"]),
+                "PATH": "/usr/bin:/bin",
+                "D3NEXUS_SCCACHE": "1",
+            }
+        )
+
+        assert "RUSTC_WRAPPER" not in out
+        assert "SCCACHE_DIR" not in out
+        assert "CARGO_INCREMENTAL" not in out
+
+    def test_explicit_wrapper_kept(self, homes: dict[str, Path]) -> None:
+        other = ws.build_rust_cache_env(_profile_env(homes, RUSTC_WRAPPER="/opt/other"))
+        assert other["RUSTC_WRAPPER"] == "/opt/other"
+        assert "SCCACHE_DIR" not in other
+
+        explicit_sc = ws.build_rust_cache_env(
+            _profile_env(homes, RUSTC_WRAPPER=str(homes["sccache"]))
+        )
+        assert explicit_sc["RUSTC_WRAPPER"] == str(homes["sccache"])
+        assert explicit_sc["SCCACHE_DIR"] == str(
+            homes["real"] / ".cache" / "d3nexus" / "rust" / "sccache"
+        )
+
+    def test_explicit_sccache_dir_kept(self, homes: dict[str, Path]) -> None:
+        out = ws.build_rust_cache_env(
+            _profile_env(homes, D3NEXUS_SCCACHE="1", SCCACHE_DIR="/x/cache")
+        )
+
+        assert out["SCCACHE_DIR"] == "/x/cache"
+
+    def test_opt_out(self, homes: dict[str, Path]) -> None:
+        out = ws.build_rust_cache_env(
+            _profile_env(homes, D3NEXUS_SCCACHE="0", CARGO_INCREMENTAL="0")
         )
 
         assert "RUSTC_WRAPPER" not in out
         assert "SCCACHE_DIR" not in out
 
-    def test_explicit_wrapper_kept(self, homes: dict[str, Path]) -> None:
-        out = ws.build_rust_cache_env(_profile_env(homes, RUSTC_WRAPPER="/opt/other"))
-
-        assert out["RUSTC_WRAPPER"] == "/opt/other"
-        assert "SCCACHE_DIR" not in out
-
-    def test_explicit_sccache_dir_kept(self, homes: dict[str, Path]) -> None:
-        out = ws.build_rust_cache_env(_profile_env(homes, SCCACHE_DIR="/x/cache"))
-
-        assert out["SCCACHE_DIR"] == "/x/cache"
-
-    def test_opt_out(self, homes: dict[str, Path]) -> None:
-        out = ws.build_rust_cache_env(_profile_env(homes, D3NEXUS_SCCACHE="0"))
-
-        assert "RUSTC_WRAPPER" not in out
-        assert "SCCACHE_DIR" not in out
-
-    def test_incremental_never_touched(self, homes: dict[str, Path]) -> None:
+    def test_incremental_default_untouched_and_explicit_preserved(
+        self, homes: dict[str, Path]
+    ) -> None:
         assert "CARGO_INCREMENTAL" not in ws.build_rust_cache_env(_profile_env(homes))
+        kept = ws.build_rust_cache_env(
+            _profile_env(homes, D3NEXUS_SCCACHE="1", CARGO_INCREMENTAL="1")
+        )
+        assert kept["CARGO_INCREMENTAL"] == "1"
 
 
 def test_job_limits_optional(homes: dict[str, Path]) -> None:
@@ -176,33 +233,69 @@ class TestHooks:
         monkeypatch.setenv("PATH", f"{homes['bin']}{os.pathsep}{os.environ['PATH']}")
         return homes
 
-    def _assert_cache_env(self, env: dict[str, str], homes: dict[str, Path]) -> None:
+    def _assert_default_cache_env(
+        self, env: dict[str, str], homes: dict[str, Path]
+    ) -> None:
+        assert env["CARGO_HOME"] == str(homes["real"] / ".cargo")
+        assert "RUSTC_WRAPPER" not in env
+        assert "SCCACHE_DIR" not in env
+        assert env.get("CARGO_BUILD_JOBS")
+
+    def _assert_opted_in_cache_env(
+        self, env: dict[str, str], homes: dict[str, Path]
+    ) -> None:
         assert env["CARGO_HOME"] == str(homes["real"] / ".cargo")
         assert env["RUSTC_WRAPPER"] == str(homes["sccache"])
+        assert env["CARGO_INCREMENTAL"] == "0"
         assert env["SCCACHE_DIR"].startswith(str(homes["real"]))
         assert env.get("CARGO_BUILD_JOBS")
 
     def test_agy_dispatch(
-        self, profile_process: dict[str, Path], tmp_path: Path
+        self,
+        profile_process: dict[str, Path],
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         env = agy._isolate_launch_env(tmp_path, dict(os.environ))
+        self._assert_default_cache_env(env, profile_process)
 
-        self._assert_cache_env(env, profile_process)
+        monkeypatch.setenv("D3NEXUS_SCCACHE", "1")
+        opted_in = agy._isolate_launch_env(tmp_path, dict(os.environ))
+        self._assert_opted_in_cache_env(opted_in, profile_process)
 
     def test_run_task_checks(
-        self, profile_process: dict[str, Path], tmp_path: Path
+        self,
+        profile_process: dict[str, Path],
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        self._assert_cache_env(rtc.kit_env(tmp_path, "cargo test"), profile_process)
+        self._assert_default_cache_env(
+            rtc.kit_env(tmp_path, "cargo test"), profile_process
+        )
+
+        monkeypatch.setenv("D3NEXUS_SCCACHE", "1")
+        self._assert_opted_in_cache_env(
+            rtc.kit_env(tmp_path, "cargo test"), profile_process
+        )
 
     def test_verify_polyglot_rust_provider(
-        self, profile_process: dict[str, Path], tmp_path: Path
+        self,
+        profile_process: dict[str, Path],
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         env = vpr._build_capability_env(
             ["cargo", "test"], root=tmp_path, rust_provider=True
         )
-
         assert env is not None
-        self._assert_cache_env(env, profile_process)
+        self._assert_default_cache_env(env, profile_process)
+
+        monkeypatch.setenv("D3NEXUS_SCCACHE", "1")
+        opted_in = vpr._build_capability_env(
+            ["cargo", "test"], root=tmp_path, rust_provider=True
+        )
+        assert opted_in is not None
+        self._assert_opted_in_cache_env(opted_in, profile_process)
 
     def test_warm_runner_uses_cache_env_without_job_limits(
         self,
@@ -223,5 +316,13 @@ class TestHooks:
         monkeypatch.setattr(ws.subprocess, "run", fake_run)
 
         assert ws._default_warm_runner(("cargo", "build"), tmp_path) == 0
+        assert "RUSTC_WRAPPER" not in seen["env"]
+        assert "CARGO_BUILD_JOBS" not in seen["env"]
+
+        (tmp_path / ".git").mkdir()
+        monkeypatch.setenv("D3NEXUS_SCCACHE", "1")
+        assert ws._default_warm_runner(("cargo", "build"), tmp_path) == 0
         assert seen["env"]["RUSTC_WRAPPER"] == str(profile_process["sccache"])
+        assert seen["env"]["CARGO_INCREMENTAL"] == "0"
+        assert seen["env"]["SCCACHE_BASEDIRS"] == str(tmp_path.resolve())
         assert "CARGO_BUILD_JOBS" not in seen["env"]

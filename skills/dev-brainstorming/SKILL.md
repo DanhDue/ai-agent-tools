@@ -140,6 +140,7 @@ To ensure this is a true creative collaboration and not just a rigid interrogati
   - **Supplied-brief fast path:** When the user pastes a comprehensive architectural brief upfront, verify its claims against the codebase, ask only unresolved blocking deltas (instead of re-asking settled 5W1H items), and draft the spec for Gate 1 review.
 - **Contract check and warn only protocol:** If `shared-contracts/` exists (physical directory = Hub, symlink = Satellite), run the read-only `sync_contracts.py check --domain <domain>` and `brief` from `d3nexus:sync-shared-contracts`. Apply a strict check and warn only rule:
   - NEVER edit contract files, NEVER run `ack`, and NEVER modify application source code during brainstorming.
+  - Always verify Layer 1 baseline-diff `Added Endpoints` directly against actual client transport files, even when Layer 3 heuristic scanning reports `FOUND_IN_CODE`.
   - Present contract warnings (active drift, `MISSING_IN_CODE` items, or user ideas touching routes, DTOs, payloads, schemas, or pipeline states) in a dedicated message to the user before presenting the design.
   - Pause for an explicit human decision on **each** contract warning:
     1. `include in this epic` — planned into this epic's scope;

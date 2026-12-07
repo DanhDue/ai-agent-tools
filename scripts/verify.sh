@@ -624,6 +624,12 @@ SUITES = [
     ("42", "pytest", "tests/test_phase2a_validator_parity.py", 20, False),
     ("42", "pytest", "tests/test_phase2b_cli_and_stage4.py", 20, False),
     ("42", "pytest", "tests/test_phase3_watchdog_se12_and_c7.py", 25, False),
+
+    # 43. v1.42.0 Pool/Rust Cache, Task Contract/Dispatch, Review/Contracts & Quality Provider fixes
+    ("43", "pytest", "tests/test_v142_pool_and_rust_cache.py", 15, False),
+    ("43", "pytest", "tests/test_v142_task_contract_and_dispatch.py", 15, True),
+    ("43", "pytest", "tests/test_v142_review_contracts_and_title.py", 15, False),
+    ("43", "pytest", "tests/test_v142_quality_providers.py", 15, False),
 ]
 
 active_suites = [

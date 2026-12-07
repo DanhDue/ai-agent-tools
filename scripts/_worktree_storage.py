@@ -1492,6 +1492,113 @@ def mirror_source_mtimes(repo_root: Path, worktree: Path) -> MirrorResult:
     return MirrorResult("mirrored", mirrored, skipped)
 
 
+_RUST_DEPS_EXE_RE = re.compile(r"^(?P<stem>[^./\\]+)-(?P<hash>[0-9a-f]{16})$")
+_RUST_FP_DIR_RE = re.compile(r"^(?P<pkg>.+)-(?P<hash>[0-9a-f]{16})$")
+
+
+def _collect_fingerprint_unit_signatures(
+    fp_dir: Path, hashes: set[str]
+) -> dict[str, tuple[tuple[str, str], ...]]:
+    """Map candidate metadata hashes to sorted `(package, unit_json)` tuples from `.fingerprint`."""
+    if not fp_dir.is_dir() or not hashes:
+        return {}
+    by_hash: dict[str, list[tuple[str, str]]] = {}
+    with contextlib.suppress(OSError):
+        for entry in fp_dir.iterdir():
+            match = _RUST_FP_DIR_RE.match(entry.name)
+            if match is None or match.group("hash") not in hashes or not entry.is_dir():
+                continue
+            pkg = match.group("pkg")
+            hash_hex = match.group("hash")
+            for json_file in sorted(entry.glob("*.json")):
+                by_hash.setdefault(hash_hex, []).append((pkg, json_file.name))
+    return {k: tuple(sorted(v)) for k, v in by_hash.items()}
+
+
+def _live_parent_binary_identities(
+    debug_dir: Path, stems: set[str]
+) -> set[tuple[int, int]]:
+    """Return `(st_dev, st_ino)` identities of active top-level binaries in `target/debug`."""
+    live: set[tuple[int, int]] = set()
+    for stem in stems:
+        cand = debug_dir / stem
+        with contextlib.suppress(OSError):
+            st = os.lstat(cand)
+            if stat.S_ISREG(st.st_mode):
+                live.add((st.st_dev, st.st_ino))
+    return live
+
+
+def prune_duplicate_rust_test_binaries(deps_dir: Path) -> list[str]:
+    """Remove superseded multi-hash executable binaries (and matching `.d` files) in `deps_dir`.
+
+    Only extensionless regular executable files matching `<stem>-<16hex>` are considered,
+    so `.rlib`, `.rmeta`, proc-macro `.dylib`/`.so`, object files, and directories remain
+    untouched. When `deps_dir.parent / ".fingerprint"` exists, distinct Cargo units that
+    share `<stem>` (e.g. `bin-<crate>`, `test-lib-<crate>`, `test-bin-<crate>`) are
+    grouped separately so live targets never prune one another.
+    """
+    if not deps_dir.is_dir():
+        return []
+
+    by_stem: dict[str, list[tuple[Path, os.stat_result, str]]] = {}
+    with contextlib.suppress(OSError):
+        for entry in deps_dir.iterdir():
+            match = _RUST_DEPS_EXE_RE.match(entry.name)
+            if match is None:
+                continue
+            try:
+                st = os.lstat(entry)
+            except OSError:
+                continue
+            if not stat.S_ISREG(st.st_mode) or (st.st_mode & 0o111) == 0:
+                continue
+            by_stem.setdefault(match.group("stem"), []).append(
+                (entry, st, match.group("hash"))
+            )
+
+    dup_stems = {stem: items for stem, items in by_stem.items() if len(items) >= 2}
+    if not dup_stems:
+        return []
+
+    candidate_hashes = {h for items in dup_stems.values() for _, _, h in items}
+    debug_dir = deps_dir.parent
+    fp_sigs = _collect_fingerprint_unit_signatures(
+        debug_dir / ".fingerprint", candidate_hashes
+    )
+    live_inodes = _live_parent_binary_identities(debug_dir, set(dup_stems))
+
+    grouped: dict[
+        tuple[str, tuple[tuple[str, str], ...]], list[tuple[Path, os.stat_result]]
+    ] = {}
+    for stem, items in dup_stems.items():
+        for entry, st, hash_hex in items:
+            grouped.setdefault((stem, fp_sigs.get(hash_hex, ())), []).append(
+                (entry, st)
+            )
+
+    pruned: list[str] = []
+    for group_items in grouped.values():
+        if len(group_items) < 2:
+            continue
+        keeper_entry, _ = max(
+            group_items, key=lambda pair: (pair[1].st_mtime_ns, pair[0].name)
+        )
+        for entry, st in group_items:
+            if entry == keeper_entry or (st.st_dev, st.st_ino) in live_inodes:
+                continue
+            try:
+                entry.unlink()
+            except OSError:
+                continue
+            pruned.append(entry.name)
+            dep_file = deps_dir / f"{entry.name}.d"
+            with contextlib.suppress(OSError):
+                if stat.S_ISREG(os.lstat(dep_file).st_mode):
+                    dep_file.unlink()
+    return sorted(pruned)
+
+
 def _warm_real_home(env: Mapping[str, str]) -> Path:
     explicit = (env.get("REAL_HOME") or "").strip()
     if explicit:
@@ -1576,7 +1683,7 @@ def _default_warm_runner(argv: tuple[str, ...], cwd: Path) -> int:
             ["nice", "-n", "10", *argv],
             cwd=cwd,
             check=False,
-            env=build_toolchain_env(os.environ, job_limits=False),
+            env=build_toolchain_env(os.environ, job_limits=False, cwd=cwd),
         ).returncode
     except OSError as exc:
         print(f"warm-base: cannot run {argv[0]}: {exc}", file=sys.stderr)
@@ -2055,40 +2162,125 @@ def apply_worktree_tokens(env: Mapping[str, str], path: Path) -> dict[str, str]:
     return out
 
 
+def _resolve_gitfile_common_parent(checkout_dir: Path, git_file: Path) -> Path:
+    """Resolve the shared ancestor directory of a linked git worktree and its primary repo."""
+    try:
+        first_line = git_file.read_text(
+            encoding="utf-8", errors="replace"
+        ).splitlines()[0]
+    except (IndexError, OSError):
+        return checkout_dir
+    if not first_line.startswith("gitdir:"):
+        return checkout_dir
+    raw_gitdir = first_line.partition(":")[2].strip()
+    if not raw_gitdir:
+        return checkout_dir
+    gitdir_path = Path(raw_gitdir)
+    if not gitdir_path.is_absolute():
+        gitdir_path = checkout_dir / gitdir_path
+    try:
+        resolved_gitdir = gitdir_path.resolve()
+        if (
+            resolved_gitdir.parent.name == "worktrees"
+            and resolved_gitdir.parent.parent.name == ".git"
+        ):
+            primary_repo = resolved_gitdir.parent.parent.parent.resolve()
+            return Path(os.path.commonpath([primary_repo, checkout_dir]))
+    except (OSError, ValueError):
+        return checkout_dir
+    return checkout_dir
+
+
+def _derive_sccache_basedirs(cwd: Path | None, env: Mapping[str, str]) -> str | None:
+    """Derive a stable common `SCCACHE_BASEDIRS` prefix across a repo and `.worktrees/*`."""
+    raw_path: Path | None = cwd
+    if raw_path is None:
+        pwd = (env.get("PWD") or "").strip()
+        raw_path = Path(pwd) if pwd else None
+    if raw_path is None:
+        return None
+    try:
+        probe = raw_path.resolve()
+    except OSError:
+        return None
+
+    anchor = Path(probe.anchor)
+    lineage = (probe, *probe.parents)
+    for anc in lineage:
+        if anc.name == ".worktrees" and anc.parent != anchor:
+            return str(anc.parent)
+    for anc in lineage:
+        git_marker = anc / ".git"
+        if git_marker.is_dir() and anc != anchor:
+            return str(anc)
+        if git_marker.is_file():
+            common = _resolve_gitfile_common_parent(anc, git_marker)
+            return str(common) if common != anchor else None
+    cargo_roots = [
+        anc for anc in lineage if (anc / "Cargo.toml").is_file() and anc != anchor
+    ]
+    if cargo_roots:
+        return str(cargo_roots[-1])
+    return None
+
+
 def build_toolchain_env(
-    env: Mapping[str, str], *, job_limits: bool = True
+    env: Mapping[str, str],
+    *,
+    job_limits: bool = True,
+    cwd: Path | None = None,
 ) -> dict[str, str]:
     """Return a child env with every shared toolchain setting (Rust, Flutter, Python)."""
     return build_python_cache_env(
-        build_flutter_cache_env(build_rust_cache_env(env, job_limits=job_limits))
+        build_flutter_cache_env(
+            build_rust_cache_env(env, job_limits=job_limits, cwd=cwd)
+        )
     )
 
 
 def build_rust_cache_env(
-    env: Mapping[str, str], *, job_limits: bool = True
+    env: Mapping[str, str],
+    *,
+    job_limits: bool = True,
+    cwd: Path | None = None,
 ) -> dict[str, str]:
-    """Return a child env with shared Rust homes, the sccache wrapper and job limits.
+    """Return a child env with shared Rust homes, opt-in sccache wiring and job limits.
 
     `CARGO_HOME`/`RUSTUP_HOME` are pinned to the REAL_HOME spelling (a per-profile
     symlink path is replaced; a deliberately different home is kept) so absolute
-    registry paths, and therefore sccache keys, match across agy profiles. When an
-    sccache binary resolves on the env's PATH and no wrapper is set, `RUSTC_WRAPPER`
-    gets its absolute path and `SCCACHE_DIR` points at the shared cache root.
-    `D3NEXUS_SCCACHE=0` opts out. `CARGO_INCREMENTAL` is deliberately left alone.
+    registry paths match across agy profiles. Because Cargo defaults dev/test builds to
+    incremental compilation (which `sccache` rejects while APFS CoW `target/` already
+    warms slots), `RUSTC_WRAPPER=sccache` is injected only when explicitly opted in via
+    `D3NEXUS_SCCACHE=1` (which also defaults `CARGO_INCREMENTAL=0`) or when the caller
+    already runs non-incrementally (`CARGO_INCREMENTAL=0`). `D3NEXUS_SCCACHE=0` always
+    opts out. When `sccache` is active, `SCCACHE_DIR`, `SCCACHE_CACHE_SIZE`, and a shared
+    `SCCACHE_BASEDIRS` prefix (derived from `cwd` or `PWD`) are populated if unset.
     """
     out = dict(env)
     _pin_shared_homes(out, RUST_SHARED_HOMES)
 
-    if out.get("D3NEXUS_SCCACHE") != "0":
+    sccache_mode = (out.get("D3NEXUS_SCCACHE") or "").strip()
+    if sccache_mode != "0":
         wrapper = (out.get("RUSTC_WRAPPER") or "").strip()
-        if not wrapper:
+        cargo_inc = (out.get("CARGO_INCREMENTAL") or "").strip()
+        explicit_opt_in = sccache_mode == "1"
+        non_incremental = cargo_inc == "0"
+
+        if not wrapper and (explicit_opt_in or non_incremental):
             found = shutil.which("sccache", path=out.get("PATH"))
             if found:
                 out["RUSTC_WRAPPER"] = wrapper = found
+
         if wrapper and Path(wrapper).name == "sccache":
+            if explicit_opt_in and not cargo_inc:
+                out["CARGO_INCREMENTAL"] = "0"
             if not (out.get("SCCACHE_DIR") or "").strip():
                 out["SCCACHE_DIR"] = str(d3nexus_cache_root(out) / "rust" / "sccache")
             out.setdefault("SCCACHE_CACHE_SIZE", "40G")
+            if not (out.get("SCCACHE_BASEDIRS") or "").strip():
+                basedirs = _derive_sccache_basedirs(cwd, out)
+                if basedirs:
+                    out["SCCACHE_BASEDIRS"] = basedirs
 
     return apply_rust_job_limits(out) if job_limits else out
 

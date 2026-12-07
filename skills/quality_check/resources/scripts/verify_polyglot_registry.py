@@ -1080,18 +1080,92 @@ def _load_bookkeeping_paths() -> Any | None:
         return None
 
 
+_IDE_TITLE_COLOR_KEYS: frozenset[str] = frozenset(
+    {
+        "titleBar.activeBackground",
+        "titleBar.inactiveBackground",
+        "statusBar.background",
+        "statusBar.inactiveBackground",
+        "titleBar.activeForeground",
+        "titleBar.inactiveForeground",
+        "statusBar.foreground",
+        "statusBar.inactiveForeground",
+    }
+)
+
+
+def _strip_ide_title_metadata(raw: str) -> dict[str, Any] | None:
+    try:
+        obj = json.loads(raw)
+    except ValueError:
+        return None
+    if not isinstance(obj, dict):
+        return None
+    cleaned: dict[str, Any] = dict(obj)
+    cleaned.pop("window.title", None)
+    colors = cleaned.get("workbench.colorCustomizations")
+    if isinstance(colors, dict):
+        remaining = {
+            k: v for k, v in colors.items() if k not in _IDE_TITLE_COLOR_KEYS
+        }
+        if remaining:
+            cleaned["workbench.colorCustomizations"] = remaining
+        else:
+            cleaned.pop("workbench.colorCustomizations", None)
+    return cleaned
+
+
+def _is_benign_ide_title_settings_change(repo_root: Path) -> bool:
+    """True when `.vscode/settings.json` differs from HEAD in `window.title` / bar colors alone."""
+    try:
+        current_raw = (repo_root / ".vscode" / "settings.json").read_text(
+            encoding="utf-8"
+        )
+    except OSError:
+        return False
+    head_proc = subprocess.run(
+        ["git", "-C", str(repo_root), "show", "HEAD:.vscode/settings.json"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    before = _strip_ide_title_metadata(
+        head_proc.stdout if head_proc.returncode == 0 else "{}"
+    )
+    after = _strip_ide_title_metadata(current_raw)
+    if before is None or after is None or before != after:
+        return False
+    idx_proc = subprocess.run(
+        ["git", "-C", str(repo_root), "show", ":0:.vscode/settings.json"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if idx_proc.returncode == 0:
+        staged = _strip_ide_title_metadata(idx_proc.stdout)
+        if staged is None or staged != before:
+            return False
+    return True
+
+
 def _is_clean_check_exempt(repo_root: Path, rel_path: str) -> bool:
-    """Bookkeeping paths shared with run_external_review.py (obs #2047, #2040)."""
+    """Bookkeeping paths shared with run_external_review.py (obs #2047, #2040, #2320)."""
+    norm = _normalize_repo_rel_path(rel_path)
     bookkeeping = _load_bookkeeping_paths()
     if bookkeeping is None:
-        return _is_devtool_state_path(rel_path)
+        if _is_devtool_state_path(rel_path):
+            return True
+        return norm == ".vscode/settings.json" and _is_benign_ide_title_settings_change(
+            repo_root
+        )
     if bookkeeping.is_bookkeeping_path(rel_path):
         return True
-    return _normalize_repo_rel_path(
-        rel_path
-    ) == bookkeeping.VSCODE_SETTINGS and bookkeeping.is_title_only_settings_change(
-        repo_root
-    )
+    if norm == bookkeeping.VSCODE_SETTINGS:
+        return bool(
+            bookkeeping.is_title_only_settings_change(repo_root)
+            or _is_benign_ide_title_settings_change(repo_root)
+        )
+    return False
 
 
 def _check_clean_working_tree(repo_root: Path) -> tuple[bool, list[str]]:

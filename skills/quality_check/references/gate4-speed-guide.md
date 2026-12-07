@@ -106,8 +106,12 @@ Every child process of the quality runner, of `run_task_checks.py` and of a kit 
 | `D3NEXUS_SLOT` | The slot number, only inside a pool slot worktree |
 
 Key shared test state on `D3NEXUS_WORKTREE_ID`: a database or schema suffix, a port offset, a
-temp directory name. A test that asserts a millisecond budget stays sensitive to host load even
-with the gate; run such tests in a serial step or assert a bound that does not depend on load.
+temp directory name. When hashing `D3NEXUS_WORKTREE_ID` into a TCP port offset, probe
+`127.0.0.1:<candidate>` for existing host listeners and advance to the next free port (or use
+`run_playwright_harness.py --auto-worktree-port` / `resolve_worktree_port`) so unrelated host
+daemons cannot collide under `strictPort: true`. A test that asserts a millisecond budget stays
+sensitive to host load even with the gate; run such tests in a serial step or assert a bound that
+does not depend on load.
 
 Slot worktrees isolate checkout, venv and caches, not what suites share at run time: a test
 database or schema, a fixed port, a temp path. Until a repository keys that state on the tokens

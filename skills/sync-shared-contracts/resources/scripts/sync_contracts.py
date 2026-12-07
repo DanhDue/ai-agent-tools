@@ -559,6 +559,308 @@ def resolve_topology(repo_root: Path, domain: str = "lyrics-sync") -> dict[str, 
     }
 
 
+def resolve_default_domain(
+    repo_root: Path, explicit_domain: str | None = None
+) -> str:
+    """Resolve contract domain from CLI flag, single-domain config, symlink, or Hub layout."""
+    if explicit_domain and explicit_domain.strip():
+        return explicit_domain.strip()
+
+    # 1. Check .agents/contract_map.json if unambiguous (single domain)
+    map_domains: list[str] = []
+    map_file = repo_root / ".agents" / "contract_map.json"
+    if map_file.is_file():
+        try:
+            map_data = json.loads(map_file.read_text(encoding="utf-8"))
+            if isinstance(map_data, dict) and isinstance(map_data.get("domains"), dict):
+                map_domains = [
+                    str(k) for k in map_data["domains"] if str(k).strip()
+                ]
+        except (json.JSONDecodeError, OSError):
+            pass
+    if len(map_domains) == 1:
+        return map_domains[0]
+
+    # 2. Check .agents/contract_sync.json if contract_map.json did not declare multiple domains
+    if not map_domains:
+        sync_file = repo_root / ".agents" / "contract_sync.json"
+        if sync_file.is_file():
+            try:
+                sync_data = json.loads(sync_file.read_text(encoding="utf-8"))
+                if isinstance(sync_data, dict) and isinstance(
+                    sync_data.get("domains"), dict
+                ):
+                    sync_domains = [
+                        str(k) for k in sync_data["domains"] if str(k).strip()
+                    ]
+                    if len(sync_domains) == 1:
+                        return sync_domains[0]
+            except (json.JSONDecodeError, OSError):
+                pass
+
+    # 3. Satellite shared-contracts symlink target directory basename
+    shared_contracts = repo_root / "shared-contracts"
+    if shared_contracts.is_symlink():
+        try:
+            raw_target = os.readlink(shared_contracts)
+            resolved_dir: Path | None = None
+            direct_target = (repo_root / raw_target).resolve()
+            if direct_target.is_dir():
+                resolved_dir = direct_target
+            else:
+                primary_root = find_primary_repo_root(repo_root)
+                if primary_root:
+                    fallback_target = (primary_root / raw_target).resolve()
+                    if fallback_target.is_dir():
+                        resolved_dir = fallback_target
+            cand_name = (
+                resolved_dir.name
+                if resolved_dir is not None
+                else Path(raw_target.rstrip("/\\")).name
+            )
+            if cand_name and cand_name not in {"shared-contracts", ".", ".."}:
+                return cand_name
+        except (OSError, RuntimeError):
+            pass
+
+    # 4. Physical Hub shared-contracts/<domain>/ subdirectories
+    if shared_contracts.is_dir() and not shared_contracts.is_symlink():
+        try:
+            hub_domains = sorted(
+                p.name
+                for p in shared_contracts.iterdir()
+                if p.is_dir() and (p / "api_contract.md").is_file()
+            )
+        except OSError:
+            hub_domains = []
+        if len(hub_domains) == 1:
+            return hub_domains[0]
+        if len(hub_domains) > 1:
+            raise TopologyError(
+                f"Multiple contract domains found ({', '.join(hub_domains)}); pass --domain <domain> explicitly"
+            )
+
+    return "lyrics-sync"
+
+
+_HTTP_METHODS = frozenset({"GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS"})
+_PARAM_TOKEN_RE = re.compile(r"\{[^}]+\}")
+_INTERIOR_PARAM_RE = (
+    r"(?:\$\{[^}/\r\n]+\}"
+    r"|\{[^}/\r\n]*\}"
+    r"|<[^>/\r\n]+>"
+    r"|:[A-Za-z_][A-Za-z0-9_]*"
+    r"|\$[A-Za-z_][A-Za-z0-9_]*"
+    r"|%[sd]"
+    r"|\(%[A-Za-z0-9_]+\)[sd]"
+    r"|['\"`]\s*\+\s*[^/;\r\n]+?\s*\+\s*['\"`])"
+)
+_TRAILING_PARAM_RE = (
+    r"(?:\$\{[^}/\r\n]+\}"
+    r"|\{[^}/\r\n]*\}"
+    r"|<[^>/\r\n]+>"
+    r"|:[A-Za-z_][A-Za-z0-9_]*"
+    r"|\$[A-Za-z_][A-Za-z0-9_]*"
+    r"|%[sd]"
+    r"|\(%[A-Za-z0-9_]+\)[sd]"
+    r"|['\"`]\s*\+\s*[A-Za-z_][A-Za-z0-9_().]*)"
+)
+_ROUTE_END_RE = (
+    r"(?!(?:\s*\+\s*['\"`]/)|/[A-Za-z0-9_${:<%])"
+    r"(?=/['\"`?#\s,);]|['\"`?#\s,);]|$)"
+)
+_QUOTED_END_RE = r"(?=/['\"`?#]|['\"`?#])"
+
+_HTTP_VERB_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(
+        r"@(?:[A-Za-z_][A-Za-z0-9_]*\.)?(get|post|put|patch|delete|head|options)\b",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"#\[\s*(get|post|put|patch|delete|head|options)\s*\(",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"\b(?:[A-Za-z0-9_]*(?:dio|http|client|axios|api|router|requests|httpx|session)|app|routing)"
+        r"\s*(?:\.|::)\s*(get|post|put|patch|delete|head|options)\s*(?:<[^>\r\n]+>)?\s*\(",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"\broute\s*\([^,\r\n]+,\s*(?:[A-Za-z0-9_]+::)?(get|post|put|patch|delete|head|options)\s*\(",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"\bmethod\s*[:=]\s*['\"`](GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)['\"`]",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"\b(?:HttpMethod|Method|RequestMethod)\s*\.\s*(get|post|put|patch|delete|head|options)\b",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"\brequest\s*\(\s*['\"`](GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)['\"`]",
+        re.IGNORECASE,
+    ),
+)
+
+
+def _extract_http_verbs(snippet: str) -> set[str]:
+    """Extract unambiguous HTTP verbs mentioned in a code snippet or file."""
+    verbs: set[str] = set()
+    for pat in _HTTP_VERB_PATTERNS:
+        for m in pat.finditer(snippet):
+            verbs.add(m.group(1).upper())
+    return verbs
+
+
+def _build_ordered_segments_regex(parts: list[str]) -> str:
+    pieces: list[str] = []
+    last_idx = len(parts) - 1
+    for idx, tok in enumerate(parts):
+        if _PARAM_TOKEN_RE.fullmatch(tok):
+            pieces.append(_INTERIOR_PARAM_RE if idx < last_idx else _TRAILING_PARAM_RE)
+        else:
+            pieces.append(re.escape(tok))
+    return "/".join(pieces)
+
+
+def _compile_endpoint_matcher(
+    endpoint: str,
+) -> tuple[
+    str | None,
+    list[re.Pattern[str]],
+    list[tuple[re.Pattern[str], re.Pattern[str]]],
+]:
+    """Compile per-file contiguous and split-constant regexes for one contract endpoint."""
+    stripped = endpoint.strip()
+    method: str | None = None
+    path = stripped
+    if " " in stripped:
+        first, rest = stripped.split(None, 1)
+        if first.upper() in _HTTP_METHODS:
+            method = first.upper()
+            path = rest.strip()
+
+    raw_parts = [seg for seg in path.strip("/").split("/") if seg]
+    if not raw_parts:
+        return method, [], []
+
+    contiguous_patterns: list[re.Pattern[str]] = []
+    full_body = _build_ordered_segments_regex(raw_parts)
+    contiguous_patterns.append(
+        re.compile(rf"(?:^|['\"`\s(=/])/?{full_body}{_ROUTE_END_RE}")
+    )
+
+    rel_parts: list[str] = []
+    if (
+        len(raw_parts) >= 3
+        and raw_parts[0] == "api"
+        and re.fullmatch(r"v\d+", raw_parts[1])
+    ):
+        rel_parts = raw_parts[2:]
+    elif len(raw_parts) >= 2 and re.fullmatch(r"v\d+", raw_parts[0]):
+        rel_parts = raw_parts[1:]
+
+    if rel_parts and any(not _PARAM_TOKEN_RE.fullmatch(p) for p in rel_parts):
+        rel_body = _build_ordered_segments_regex(rel_parts)
+        if len(rel_parts) >= 2:
+            rel_prefix = r"(?:['\"`]/?|\$\{[^}/\r\n]+\}/|\$[A-Za-z_][A-Za-z0-9_]*/)"
+        else:
+            rel_prefix = r"(?:['\"`]/|\$\{[^}/\r\n]+\}/|\$[A-Za-z_][A-Za-z0-9_]*/)"
+        contiguous_patterns.append(
+            re.compile(rf"{rel_prefix}{rel_body}{_ROUTE_END_RE}")
+        )
+
+    split_pairs: list[tuple[re.Pattern[str], re.Pattern[str]]] = []
+    first_param_idx = next(
+        (idx for idx, p in enumerate(raw_parts) if _PARAM_TOKEN_RE.fullmatch(p)),
+        -1,
+    )
+    if first_param_idx >= 1:
+        prefix_parts = raw_parts[:first_param_idx]
+        from_param_parts = raw_parts[first_param_idx:]
+        after_param_parts = raw_parts[first_param_idx + 1 :]
+        prefix_esc = "/".join(re.escape(p) for p in prefix_parts)
+        prefix_re = re.compile(rf"['\"`]/?{prefix_esc}/?['\"`]")
+        subroute_body = _build_ordered_segments_regex(from_param_parts)
+        split_pairs.append(
+            (prefix_re, re.compile(rf"['\"`]/{subroute_body}{_QUOTED_END_RE}"))
+        )
+        if after_param_parts and any(
+            not _PARAM_TOKEN_RE.fullmatch(p) for p in after_param_parts
+        ):
+            suffix_body = _build_ordered_segments_regex(after_param_parts)
+            split_pairs.append(
+                (prefix_re, re.compile(rf"['\"`]/{suffix_body}{_QUOTED_END_RE}"))
+            )
+
+    return method, contiguous_patterns, split_pairs
+
+
+def _local_call_window(content: str, start: int, end: int) -> str:
+    """Extract the enclosing statement, decorator, and unclosed call lines around a route match."""
+    lines = content.splitlines()
+    if not lines:
+        return ""
+    line_idx = content.count("\n", 0, start)
+    end_line_idx = min(len(lines) - 1, content.count("\n", 0, end))
+
+    win_start = line_idx
+    probe = line_idx - 1
+    while probe >= 0 and (line_idx - probe) <= 2:
+        prev_s = lines[probe].strip()
+        if not prev_s:
+            probe -= 1
+            continue
+        if prev_s.startswith(("@", "#[")) or prev_s.endswith(("(", ",", ".", "=", "=>")):
+            win_start = probe
+            probe -= 1
+        else:
+            break
+
+    win_end = end_line_idx
+    snippet_so_far = "\n".join(lines[win_start : win_end + 1])
+    open_parens = snippet_so_far.count("(") - snippet_so_far.count(")")
+    while open_parens > 0 and win_end + 1 < len(lines) and (win_end - end_line_idx) < 4:
+        win_end += 1
+        open_parens += lines[win_end].count("(") - lines[win_end].count(")")
+
+    return "\n".join(lines[win_start : win_end + 1])
+
+
+def _endpoint_matches_in_file(
+    content: str,
+    target_method: str | None,
+    contiguous_patterns: list[re.Pattern[str]],
+    split_pairs: list[tuple[re.Pattern[str], re.Pattern[str]]],
+    file_verbs: set[str],
+) -> bool:
+    """Return True if `content` (single file) matches the endpoint path and a compatible HTTP verb."""
+
+    def _verb_ok(span: tuple[int, int]) -> bool:
+        if target_method is None:
+            return True
+        local_verbs = _extract_http_verbs(_local_call_window(content, span[0], span[1]))
+        if local_verbs:
+            return target_method in local_verbs
+        if not file_verbs:
+            return True
+        return target_method in file_verbs
+
+    for pat in contiguous_patterns:
+        for m in pat.finditer(content):
+            if _verb_ok(m.span()):
+                return True
+
+    for prefix_re, suffix_re in split_pairs:
+        if prefix_re.search(content):
+            for m_suf in suffix_re.finditer(content):
+                if _verb_ok(m_suf.span()):
+                    return True
+
+    return False
+
+
 def scan_target_codebase(
     repo_root: Path,
     endpoints: list[str],
@@ -566,18 +868,16 @@ def scan_target_codebase(
     payload_keys: list[str],
 ) -> dict[str, str]:
     """Scan target codebase source files to classify endpoints, headers, and keys as FOUND_IN_CODE or MISSING_IN_CODE."""
-    endpoint_segments: dict[str, list[str]] = {}
-    for ep in endpoints:
-        path = ep.split()[1] if " " in ep else ep
-        parts = [seg.strip("/") for seg in re.split(r"\{[^}]+\}", path) if seg.strip("/")]
-        endpoint_segments[ep] = parts
+    compiled_endpoints = {
+        ep: _compile_endpoint_matcher(ep) for ep in endpoints
+    }
 
     key_variants: dict[str, set[str]] = {}
     for k in payload_keys:
         variants = {k, to_camel_case(k)}
         key_variants[k] = variants
 
-    found_segments: set[str] = set()
+    found_endpoints: set[str] = set()
     found_headers: set[str] = set()
     found_keys: set[str] = set()
 
@@ -596,7 +896,7 @@ def scan_target_codebase(
                 continue
 
             for h in headers:
-                if h in content:
+                if h not in found_headers and h in content:
                     found_headers.add(h)
 
             for orig_key, var_set in key_variants.items():
@@ -606,17 +906,23 @@ def scan_target_codebase(
                             found_keys.add(orig_key)
                             break
 
-            for seg_list in endpoint_segments.values():
-                for seg in seg_list:
-                    if seg in content:
-                        found_segments.add(seg)
+            pending_eps = [ep for ep in endpoints if ep not in found_endpoints]
+            if pending_eps:
+                file_verbs = _extract_http_verbs(content)
+                for ep in pending_eps:
+                    method, contiguous_pats, split_pairs = compiled_endpoints[ep]
+                    if _endpoint_matches_in_file(
+                        content,
+                        method,
+                        contiguous_pats,
+                        split_pairs,
+                        file_verbs,
+                    ):
+                        found_endpoints.add(ep)
 
     results: dict[str, str] = {}
-    for ep, seg_list in endpoint_segments.items():
-        if seg_list and all(seg in found_segments for seg in seg_list):
-            results[ep] = "FOUND_IN_CODE"
-        else:
-            results[ep] = "MISSING_IN_CODE"
+    for ep in endpoints:
+        results[ep] = "FOUND_IN_CODE" if ep in found_endpoints else "MISSING_IN_CODE"
 
     for h in headers:
         results[h] = "FOUND_IN_CODE" if h in found_headers else "MISSING_IN_CODE"
@@ -865,12 +1171,12 @@ def evaluate_domain_sync(
 def cmd_check(args: argparse.Namespace) -> int:
     """Execute check subcommand."""
     repo_root = Path(args.repo_root or os.getcwd()).resolve()
-    domain = args.domain or "lyrics-sync"
     strict = getattr(args, "strict", False)
     as_json = getattr(args, "json", False)
     target_rfcs = getattr(args, "rfc", None) or []
 
     try:
+        domain = resolve_default_domain(repo_root, args.domain)
         topo = resolve_topology(repo_root, domain)
     except TopologyError as exc:
         msg = f"ERROR: {exc}"
@@ -1041,9 +1347,9 @@ def cmd_check(args: argparse.Namespace) -> int:
 def cmd_brief(args: argparse.Namespace) -> int:
     """Execute brief subcommand."""
     repo_root = Path(args.repo_root or os.getcwd()).resolve()
-    domain = args.domain or "lyrics-sync"
 
     try:
+        domain = resolve_default_domain(repo_root, args.domain)
         topo = resolve_topology(repo_root, domain)
     except TopologyError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
@@ -1134,12 +1440,12 @@ def cmd_brief(args: argparse.Namespace) -> int:
 def cmd_ack(args: argparse.Namespace) -> int:
     """Execute ack subcommand recording snapshot-and-scope-bound synchronization state."""
     repo_root = Path(args.repo_root or os.getcwd()).resolve()
-    domain = args.domain or "lyrics-sync"
     expected_snapshot = getattr(args, "snapshot", None)
     explicit_rfcs = set(getattr(args, "rfc", None) or [])
     all_rfcs = getattr(args, "all_rfcs", False)
 
     try:
+        domain = resolve_default_domain(repo_root, args.domain)
         topo = resolve_topology(repo_root, domain)
     except TopologyError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
@@ -1241,6 +1547,74 @@ def _extract_porcelain_paths(raw_output: str) -> list[str]:
     return paths
 
 
+_IDE_TITLE_COLOR_KEYS: frozenset[str] = frozenset(
+    {
+        "titleBar.activeBackground",
+        "titleBar.inactiveBackground",
+        "statusBar.background",
+        "statusBar.inactiveBackground",
+        "titleBar.activeForeground",
+        "titleBar.inactiveForeground",
+        "statusBar.foreground",
+        "statusBar.inactiveForeground",
+    }
+)
+
+
+def _strip_ide_title_metadata(raw: str) -> dict[str, Any] | None:
+    """Parse JSON settings object and strip `window.title` plus IDE bar color keys."""
+    try:
+        obj = json.loads(raw)
+    except ValueError:
+        return None
+    if not isinstance(obj, dict):
+        return None
+    cleaned: dict[str, Any] = dict(obj)
+    cleaned.pop("window.title", None)
+    colors = cleaned.get("workbench.colorCustomizations")
+    if isinstance(colors, dict):
+        remaining = {
+            k: v for k, v in colors.items() if k not in _IDE_TITLE_COLOR_KEYS
+        }
+        if remaining:
+            cleaned["workbench.colorCustomizations"] = remaining
+        else:
+            cleaned.pop("workbench.colorCustomizations", None)
+    return cleaned
+
+
+def _is_benign_ide_title_settings_change(repo_root: Path) -> bool:
+    """Return True when `.vscode/settings.json` differs from HEAD solely in IDE title/bar-color keys."""
+    settings_path = repo_root / ".vscode" / "settings.json"
+    try:
+        current_raw = settings_path.read_text(encoding="utf-8")
+    except OSError:
+        return False
+    head_proc = subprocess.run(
+        ["git", "-C", str(repo_root), "show", "HEAD:.vscode/settings.json"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    before = _strip_ide_title_metadata(
+        head_proc.stdout if head_proc.returncode == 0 else "{}"
+    )
+    after = _strip_ide_title_metadata(current_raw)
+    if before is None or after is None or before != after:
+        return False
+    idx_proc = subprocess.run(
+        ["git", "-C", str(repo_root), "show", ":0:.vscode/settings.json"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if idx_proc.returncode == 0:
+        staged = _strip_ide_title_metadata(idx_proc.stdout)
+        if staged is None or staged != before:
+            return False
+    return True
+
+
 def _is_protected_contract_path(rel_path: str) -> bool:
     """Return True when rel_path targets shared-contracts or contract metadata files."""
     norm = rel_path.replace("\\", "/").strip().rstrip("/")
@@ -1322,8 +1696,21 @@ def cmd_diff_check(args: argparse.Namespace) -> int:
     tracked_stdout = proc_status.stdout.decode(errors="replace")
     if not allow_dirty:
         if tracked_stdout.strip():
-            dirty_lines = [line.strip() for line in tracked_stdout.splitlines() if line.strip()]
-            return emit_blocked([f"Working tree has tracked modifications: {', '.join(dirty_lines)}"])
+            dirty_lines: list[str] = []
+            for raw_ln in tracked_stdout.splitlines():
+                if not raw_ln.strip():
+                    continue
+                paths_for_line = _extract_porcelain_paths(raw_ln)
+                if (
+                    paths_for_line == [".vscode/settings.json"]
+                    and _is_benign_ide_title_settings_change(repo_root)
+                ):
+                    continue
+                dirty_lines.append(raw_ln.strip())
+            if dirty_lines:
+                return emit_blocked(
+                    [f"Working tree has tracked modifications: {', '.join(dirty_lines)}"]
+                )
     else:
         proc_protected = subprocess.run(
             [
@@ -1816,7 +2203,7 @@ def main(argv: list[str] | None = None) -> int:
 
     p_check = subparsers.add_parser("check", help="Check contract drift")
     p_check.add_argument("--repo-root", type=str, help="Repository root path")
-    p_check.add_argument("--domain", type=str, default="lyrics-sync", help="Contract domain name")
+    p_check.add_argument("--domain", type=str, default=None, help="Contract domain name (auto-detected when omitted)")
     p_check.add_argument("--json", action="store_true", help="Emit JSON output")
     p_check.add_argument("--strict", action="store_true", help="Exit 1 if drift detected")
     p_check.add_argument("--rfc", action="append", help="Target RFC ID for scoped check")
@@ -1828,12 +2215,12 @@ def main(argv: list[str] | None = None) -> int:
 
     p_brief = subparsers.add_parser("brief", help="Generate Contract Requirements Brief")
     p_brief.add_argument("--repo-root", type=str, help="Repository root path")
-    p_brief.add_argument("--domain", type=str, default="lyrics-sync", help="Contract domain name")
+    p_brief.add_argument("--domain", type=str, default=None, help="Contract domain name (auto-detected when omitted)")
     p_brief.add_argument("--output", type=str, help="Output markdown path")
 
     p_ack = subparsers.add_parser("ack", help="Acknowledge contract watermark")
     p_ack.add_argument("--repo-root", type=str, help="Repository root path")
-    p_ack.add_argument("--domain", type=str, default="lyrics-sync", help="Contract domain name")
+    p_ack.add_argument("--domain", type=str, default=None, help="Contract domain name (auto-detected when omitted)")
     p_ack.add_argument("--snapshot", type=str, help="Expected snapshot ID")
     p_ack.add_argument("--rfc", action="append", help="RFC ID to acknowledge")
     p_ack.add_argument("--all-rfcs", action="store_true", help="Acknowledge all RFCs")

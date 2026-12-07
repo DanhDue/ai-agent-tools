@@ -59,6 +59,7 @@ from _epic_docs import (
 )
 import local_review
 from check_bdd_traceability import load_scenarios
+from result_reports import reference_pattern
 from task_contract import (
     ContractError,
     git_run,
@@ -915,10 +916,60 @@ def status_lines(root: Path, active_epic: str | None = None) -> list[str]:
     return result
 
 
+_IDE_TITLE_COLOR_KEYS: frozenset[str] = frozenset(
+    {
+        "titleBar.activeBackground",
+        "titleBar.inactiveBackground",
+        "statusBar.background",
+        "statusBar.inactiveBackground",
+        "titleBar.activeForeground",
+        "titleBar.inactiveForeground",
+        "statusBar.foreground",
+        "statusBar.inactiveForeground",
+    }
+)
+
+
+def _is_benign_ide_title_settings_change(root: Path) -> bool:
+    """True when `.vscode/settings.json` differs from HEAD solely in `window.title` / bar colors."""
+    try:
+        current_raw = (root / ".vscode" / "settings.json").read_text(encoding="utf-8")
+    except OSError:
+        return False
+    head_proc = subprocess.run(
+        ["git", "-C", str(root), "show", "HEAD:.vscode/settings.json"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    def _strip(raw: str) -> dict[str, Any] | None:
+        try:
+            obj = json.loads(raw)
+        except ValueError:
+            return None
+        if not isinstance(obj, dict):
+            return None
+        cleaned = dict(obj)
+        cleaned.pop("window.title", None)
+        colors = cleaned.get("workbench.colorCustomizations")
+        if isinstance(colors, dict):
+            rem = {k: v for k, v in colors.items() if k not in _IDE_TITLE_COLOR_KEYS}
+            if rem:
+                cleaned["workbench.colorCustomizations"] = rem
+            else:
+                cleaned.pop("workbench.colorCustomizations", None)
+        return cleaned
+
+    before = _strip(head_proc.stdout if head_proc.returncode == 0 else "{}")
+    after = _strip(current_raw)
+    return before is not None and after is not None and before == after
+
+
 def blocking_changes(root: Path, active_epic: str | None = None) -> list[str]:
     """Uncommitted changes that must be committed or stashed before a review starts.
 
-    A `window.title`-only edit of `.vscode/settings.json` (session title sync) never blocks.
+    A `window.title` / IDE bar-color-only edit of `.vscode/settings.json` never blocks.
     """
     bookkeeping = _bookkeeping()
     return [
@@ -926,7 +977,10 @@ def blocking_changes(root: Path, active_epic: str | None = None) -> list[str]:
         for line in status_lines(root, active_epic)
         if not (
             line[3:].strip() == bookkeeping.VSCODE_SETTINGS
-            and bookkeeping.is_title_only_settings_change(root)
+            and (
+                bookkeeping.is_title_only_settings_change(root)
+                or _is_benign_ide_title_settings_change(root)
+            )
         )
     ]
 
@@ -1412,6 +1466,115 @@ def _format_audit_output(audit_code: int | None, audit_out: str, audit_err: str)
     return "\n".join(sections) + "\n"
 
 
+_INTEGRATION_TEST_EXTENSIONS: tuple[str, ...] = (
+    ".py",
+    ".js",
+    ".ts",
+    ".mjs",
+    ".dart",
+    ".kt",
+    ".swift",
+    ".rs",
+)
+
+
+def _extract_skipped_live_targets(
+    skipped_live_commands: Sequence[str],
+) -> tuple[set[str], set[str]]:
+    """Extract skipped test file names/paths and Cargo `--test <stem>` targets."""
+    skipped_test_files: set[str] = set()
+    skipped_cargo_stems: set[str] = set()
+    for cmd in skipped_live_commands:
+        try:
+            tokens = shlex.split(cmd)
+        except ValueError:
+            tokens = cmd.split()
+        idx = 0
+        while idx < len(tokens):
+            token = tokens[idx]
+            base_token = token.split("::", 1)[0]
+            if any(base_token.endswith(ext) for ext in _INTEGRATION_TEST_EXTENSIONS):
+                norm_tok = base_token.replace("\\", "/").lstrip("./")
+                skipped_test_files.add(Path(base_token).name)
+                skipped_test_files.add(base_token)
+                if norm_tok:
+                    skipped_test_files.add(norm_tok)
+            stem_candidate: str | None = None
+            if token == "--test" and idx + 1 < len(tokens):
+                next_tok = tokens[idx + 1]
+                if not next_tok.startswith("-"):
+                    stem_candidate = next_tok
+                    idx += 1
+            elif token.startswith("--test="):
+                stem_candidate = token.split("=", 1)[1]
+            if stem_candidate is not None:
+                cleaned_stem = stem_candidate.strip()
+                if any(
+                    cleaned_stem.endswith(ext) for ext in _INTEGRATION_TEST_EXTENSIONS
+                ):
+                    norm_stem = cleaned_stem.replace("\\", "/").lstrip("./")
+                    skipped_test_files.add(Path(cleaned_stem).name)
+                    skipped_test_files.add(cleaned_stem)
+                    if norm_stem:
+                        skipped_test_files.add(norm_stem)
+                elif (
+                    cleaned_stem
+                    and not cleaned_stem.startswith("-")
+                    and "/" not in cleaned_stem
+                    and "\\" not in cleaned_stem
+                    and not any(ch in cleaned_stem for ch in ("*", "?", "[", "]"))
+                ):
+                    skipped_cargo_stems.add(cleaned_stem)
+            idx += 1
+    return skipped_test_files, skipped_cargo_stems
+
+
+def _is_skipped_integration_test_file(
+    file_path: Path,
+    root: Path,
+    root_dirs: Sequence[Path],
+    skipped_test_files: set[str],
+    skipped_cargo_stems: set[str],
+) -> bool:
+    """Return True if `file_path` is covered by a skipped live test file or Cargo `--test` target."""
+    if file_path.name in skipped_test_files:
+        return True
+    with contextlib.suppress(ValueError):
+        rel_repo = file_path.relative_to(root)
+        if (
+            str(rel_repo) in skipped_test_files
+            or rel_repo.as_posix() in skipped_test_files
+        ):
+            return True
+    if file_path.suffix == ".rs" and skipped_cargo_stems:
+        rel_candidates: list[str] = []
+        with contextlib.suppress(ValueError):
+            rel_candidates.append(file_path.relative_to(root).as_posix())
+        for r_dir in root_dirs:
+            with contextlib.suppress(ValueError):
+                rel_candidates.append(file_path.relative_to(r_dir).as_posix())
+        for stem in skipped_cargo_stems:
+            exact_matches = (
+                f"{stem}.rs",
+                f"tests/{stem}.rs",
+                f"{stem}/main.rs",
+                f"{stem}/mod.rs",
+                f"tests/{stem}/main.rs",
+                f"tests/{stem}/mod.rs",
+            )
+            nested_suffixes = (
+                f"/tests/{stem}.rs",
+                f"/tests/{stem}/main.rs",
+                f"/tests/{stem}/mod.rs",
+            )
+            if any(
+                rel in exact_matches or rel.endswith(nested_suffixes)
+                for rel in rel_candidates
+            ):
+                return True
+    return False
+
+
 def collect_facts(
     root: Path, epic_dir: str, base: str, hld_text: str, timeout: int
 ) -> tuple[str, str]:
@@ -1486,46 +1649,31 @@ def collect_facts(
                     except Exception:
                         all_ids = []
 
-                skipped_test_files: set[str] = set()
-                for cmd in skipped_live_commands:
-                    for token in shlex.split(cmd):
-                        if any(
-                            token.endswith(ext)
-                            for ext in (
-                                ".py",
-                                ".js",
-                                ".ts",
-                                ".mjs",
-                                ".dart",
-                                ".kt",
-                                ".swift",
-                            )
-                        ):
-                            skipped_test_files.add(Path(token).name)
-                            skipped_test_files.add(token)
+                skipped_test_files, skipped_cargo_stems = _extract_skipped_live_targets(
+                    skipped_live_commands
+                )
 
+                root_dirs: list[Path] = []
                 files_in_roots: list[Path] = []
                 for r in roots_list:
                     r_path = root / r
                     if r_path.is_dir():
+                        root_dirs.append(r_path)
                         for p in r_path.rglob("*"):
                             if p.is_file() and any(
                                 p.name.endswith(ext)
-                                for ext in (
-                                    ".py",
-                                    ".js",
-                                    ".ts",
-                                    ".mjs",
-                                    ".dart",
-                                    ".kt",
-                                    ".swift",
-                                )
+                                for ext in _INTEGRATION_TEST_EXTENSIONS
                             ):
                                 files_in_roots.append(p)
+                    elif r_path.is_file() and any(
+                        r_path.name.endswith(ext)
+                        for ext in _INTEGRATION_TEST_EXTENSIONS
+                    ):
+                        files_in_roots.append(r_path)
 
                 non_skipped_ids: list[str] = []
                 for identifier in all_ids:
-                    pattern = re.compile(r"\b" + re.escape(identifier) + r"\b")
+                    pattern = reference_pattern(identifier)
                     mentioning_files: list[Path] = []
                     for f in files_in_roots:
                         try:
@@ -1536,8 +1684,13 @@ def collect_facts(
                             pass
 
                     if mentioning_files and all(
-                        f.name in skipped_test_files
-                        or str(f.relative_to(root)) in skipped_test_files
+                        _is_skipped_integration_test_file(
+                            f,
+                            root,
+                            root_dirs,
+                            skipped_test_files,
+                            skipped_cargo_stems,
+                        )
                         for f in mentioning_files
                     ):
                         continue

@@ -1,11 +1,16 @@
-"""Validator for the Rust quality capability configuration (.agents/quality/rust-quality.json)."""
+"""Validator and runner helpers for the Rust quality capability configuration (.agents/quality/rust-quality.json)."""
 
 from __future__ import annotations
 
 import argparse
+from collections.abc import Mapping, Sequence
 import json
-import sys
+import os
 from pathlib import Path
+import shutil
+import subprocess
+import sys
+import time
 from typing import Any
 
 _QC_SCRIPTS_DIR = (
@@ -20,11 +25,129 @@ from _provider_manifest_common import (  # type: ignore[import-not-found]  # noq
     validate_dual_floor_coverage,
 )
 
+DEFAULT_LLVM_COV_MIN_FREE_BYTES = 10 * 1024**3
+
 
 def _finding(code: str, message: str, **extra: Any) -> dict[str, Any]:
     f = {"code": code, "message": message}
     f.update(extra)
     return f
+
+
+def _get_git_head(repo_path: Path) -> str:
+    try:
+        res = subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            cwd=str(repo_path),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if res.returncode == 0:
+            return res.stdout.strip()
+    except (subprocess.SubprocessError, OSError):
+        pass
+    return ""
+
+
+def _resolve_min_free_bytes(
+    env: Mapping[str, str],
+    min_free_bytes: int | None,
+) -> int:
+    if min_free_bytes is not None:
+        return max(0, int(min_free_bytes))
+    raw_val = env.get("D3NEXUS_LLVM_COV_MIN_FREE_BYTES", "").strip()
+    if raw_val:
+        try:
+            return max(0, int(raw_val))
+        except ValueError:
+            pass
+    return DEFAULT_LLVM_COV_MIN_FREE_BYTES
+
+
+def _is_llvm_cov_capability(cap_name: str, cmd: Sequence[str]) -> bool:
+    if cap_name == "coverage":
+        return True
+    return any("llvm-cov" in arg for arg in cmd)
+
+
+def maybe_prune_incremental_cache_for_coverage(
+    work_dir: Path,
+    env: Mapping[str, str] | None = None,
+    *,
+    min_free_bytes: int | None = None,
+) -> dict[str, Any]:
+    """Prune Cargo incremental caches before llvm-cov when free disk headroom is below threshold."""
+    root = Path(work_dir).resolve()
+    effective_env: Mapping[str, str] = os.environ if env is None else env
+    threshold = _resolve_min_free_bytes(effective_env, min_free_bytes)
+
+    raw_target = effective_env.get("CARGO_TARGET_DIR", "").strip()
+    if raw_target:
+        target_candidate = Path(raw_target)
+        target_dir = (
+            target_candidate
+            if target_candidate.is_absolute()
+            else (root / target_candidate)
+        )
+    else:
+        target_dir = root / "target"
+
+    probe_dir = target_dir
+    while not probe_dir.exists() and probe_dir != probe_dir.parent:
+        probe_dir = probe_dir.parent
+    if not probe_dir.exists():
+        probe_dir = root
+
+    free_bytes = shutil.disk_usage(probe_dir).free
+    low_headroom = free_bytes < threshold
+    pruned_paths: list[str] = []
+
+    if low_headroom and not target_dir.is_symlink():
+        resolved_target = target_dir.resolve()
+        for rel_parts in (
+            ("debug", "incremental"),
+            ("llvm-cov-target", "debug", "incremental"),
+        ):
+            curr = target_dir
+            has_symlink = False
+            for part in rel_parts:
+                curr = curr / part
+                if curr.is_symlink():
+                    has_symlink = True
+                    break
+            if has_symlink or not curr.is_dir():
+                continue
+            try:
+                curr.resolve().relative_to(resolved_target)
+            except ValueError:
+                continue
+            shutil.rmtree(curr, ignore_errors=True)
+            if not curr.exists():
+                pruned_paths.append(str(curr))
+
+    note = ""
+    if low_headroom:
+        if pruned_paths:
+            note = (
+                f"Low disk headroom ({free_bytes} B free < {threshold} B threshold); "
+                f"pruned Rust incremental cache: {', '.join(pruned_paths)}"
+            )
+        else:
+            note = (
+                f"Low disk headroom ({free_bytes} B free < {threshold} B threshold); "
+                "no Rust incremental cache directories present to prune"
+            )
+
+    return {
+        "pruned": len(pruned_paths) > 0,
+        "low_headroom": low_headroom,
+        "free_bytes": free_bytes,
+        "threshold_bytes": threshold,
+        "target_dir": str(target_dir),
+        "pruned_paths": pruned_paths,
+        "note": note,
+    }
 
 
 def validate_rust_config(
@@ -167,6 +290,214 @@ def validate_rust_config(
                 f.get("message", ""),
             ),
         ),
+    }
+
+
+def run_capabilities(
+    config: dict[str, Any],
+    profile: str,
+    repository_sha: str,
+    repo_root: Path | str,
+    base_ref: str = "main",
+    provider_id: str = "rust-core",
+    skills_dir: Path | str | None = None,
+    log_dir: Path | str | None = None,
+    env: Mapping[str, str] | None = None,
+) -> dict[str, Any]:
+    """Execute Rust capabilities for the requested profile and return a Provider Result Contract v1 document."""
+    start_time = time.time()
+    root_path = Path(repo_root).resolve()
+    validation = validate_rust_config(config, requested_profile=profile)
+    actual_started_head = _get_git_head(root_path)
+    head_to_use = actual_started_head or repository_sha
+
+    if validation["status"] == "BLOCKED":
+        return {
+            "provider_id": provider_id,
+            "contract_version": 1,
+            "profile": profile,
+            "repository_sha": repository_sha,
+            "status": "BLOCKED",
+            "checks": [],
+            "coverage": {},
+            "evidence": [],
+            "started_head": head_to_use,
+            "finished_head": head_to_use,
+            "duration": round(time.time() - start_time, 3),
+            "blockers": validation["findings"],
+            "warnings": [],
+        }
+
+    resolved_skills_dir = (
+        Path(skills_dir).resolve()
+        if skills_dir
+        else Path(__file__).resolve().parents[3]
+    )
+    resolved_log_dir = (
+        Path(log_dir)
+        if log_dir is not None
+        else (root_path / "build" / "quality" / provider_id)
+    )
+    resolved_log_dir.mkdir(parents=True, exist_ok=True)
+
+    blockers: list[dict[str, Any]] = []
+    warnings: list[dict[str, Any]] = []
+    checks: list[dict[str, Any]] = []
+    evidence: list[dict[str, Any]] = []
+    overall_status = "PASS"
+
+    if actual_started_head and repository_sha and repository_sha != actual_started_head:
+        blockers.append(
+            _finding(
+                "repository_sha_mismatch",
+                f"Requested repository SHA '{repository_sha}' does not match actual Git HEAD '{actual_started_head}'",
+            )
+        )
+        overall_status = "FAIL"
+
+    capabilities = config.get("capabilities", {})
+    caps_to_run: list[str] = config.get("profiles", {}).get(profile, [])
+    child_env = dict(os.environ if env is None else env)
+
+    for cap_name in caps_to_run:
+        cap_val = capabilities.get(cap_name)
+        cmd = cap_val.get("command", []) if isinstance(cap_val, dict) else cap_val
+        substituted_cmd = [
+            arg.replace("{skills_dir}", str(resolved_skills_dir)).replace(
+                "{base_ref}", base_ref
+            )
+            for arg in cmd
+        ]
+
+        prune_note = ""
+        if _is_llvm_cov_capability(cap_name, substituted_cmd):
+            prune_info = maybe_prune_incremental_cache_for_coverage(
+                root_path, env=child_env
+            )
+            if prune_info["pruned"] and prune_info["note"]:
+                prune_note = prune_info["note"]
+                warnings.append(
+                    _finding(
+                        "incremental_cache_pruned",
+                        prune_note,
+                        capability=cap_name,
+                    )
+                )
+
+        check_start = time.time()
+        log_file = resolved_log_dir / f"{cap_name}.log"
+        check_status = "PASS"
+        summary = f"Capability '{cap_name}' passed"
+
+        try:
+            res = subprocess.run(
+                substituted_cmd,
+                cwd=str(root_path),
+                capture_output=True,
+                text=True,
+                env=child_env,
+                check=False,
+            )
+            check_duration = round(time.time() - check_start, 3)
+            note_header = f"[pre-check] {prune_note}\n" if prune_note else ""
+            log_file.write_text(
+                f"$ {' '.join(substituted_cmd)}\n"
+                f"{note_header}"
+                f"[exit_code: {res.returncode}]\n"
+                f"--- STDOUT ---\n{res.stdout}\n"
+                f"--- STDERR ---\n{res.stderr}\n",
+                encoding="utf-8",
+            )
+            if "contract" in cap_name:
+                if res.returncode == 0:
+                    check_status = "PASS"
+                elif res.returncode == 2:
+                    check_status = "BLOCKED"
+                    summary = f"Capability '{cap_name}' blocked: {res.stderr.strip() or res.stdout.strip()}"
+                else:
+                    check_status = "FAIL"
+                    summary = f"Capability '{cap_name}' failed: {res.stderr.strip() or res.stdout.strip()}"
+            elif res.returncode != 0:
+                check_status = "FAIL"
+                summary = (
+                    f"Capability '{cap_name}' failed with exit code {res.returncode}: "
+                    f"{res.stderr.strip() or res.stdout.strip()}"
+                )
+        except (FileNotFoundError, PermissionError) as exc:
+            check_duration = round(time.time() - check_start, 3)
+            check_status = "BLOCKED"
+            summary = f"Binary execution blocker for '{cap_name}': {exc}"
+            log_file.write_text(
+                f"$ {' '.join(substituted_cmd)}\nERROR: {summary}\n",
+                encoding="utf-8",
+            )
+            blockers.append(
+                _finding(
+                    "binary_execution_blocker",
+                    summary,
+                    capability=cap_name,
+                )
+            )
+
+        evidence_id = f"{cap_name}-evidence"
+        try:
+            rel_log_path = str(log_file.relative_to(root_path))
+        except ValueError:
+            rel_log_path = str(log_file)
+
+        checks.append(
+            {
+                "id": cap_name,
+                "category": "coverage" if cap_name == "coverage" else "quality-check",
+                "status": check_status,
+                "source": " ".join(substituted_cmd),
+                "duration": check_duration,
+                "summary": summary,
+                "evidence_refs": [evidence_id],
+            }
+        )
+        evidence.append(
+            {
+                "id": evidence_id,
+                "type": "command",
+                "source": " ".join(substituted_cmd),
+                "location": rel_log_path,
+            }
+        )
+
+        if check_status == "FAIL":
+            overall_status = "FAIL"
+        elif check_status == "BLOCKED" and overall_status != "FAIL":
+            overall_status = "BLOCKED"
+
+    actual_finished_head = _get_git_head(root_path)
+    if (
+        actual_started_head
+        and actual_finished_head
+        and actual_finished_head != actual_started_head
+    ):
+        blockers.append(
+            _finding(
+                "git_head_drift",
+                f"Git HEAD changed during execution from '{actual_started_head}' to '{actual_finished_head}'",
+            )
+        )
+        overall_status = "FAIL"
+
+    return {
+        "provider_id": provider_id,
+        "contract_version": 1,
+        "profile": profile,
+        "repository_sha": repository_sha,
+        "status": overall_status,
+        "checks": checks,
+        "coverage": {},
+        "evidence": evidence,
+        "started_head": actual_started_head or repository_sha,
+        "finished_head": actual_finished_head or repository_sha,
+        "duration": round(time.time() - start_time, 3),
+        "blockers": blockers,
+        "warnings": warnings,
     }
 
 

@@ -142,6 +142,7 @@ def _git_snapshot(
         head_proc = subprocess.run(
             ["git", "rev-parse", "HEAD"],
             cwd=cwd,
+            stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
             check=False,
@@ -151,6 +152,7 @@ def _git_snapshot(
         status_proc = subprocess.run(
             ["git", "status", "--porcelain", "-uall"],
             cwd=cwd,
+            stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
             check=False,
@@ -181,6 +183,7 @@ def _project_root_of(cwd_path: Path) -> Path:
         proc = subprocess.run(
             ["git", "rev-parse", "--show-toplevel"],
             cwd=cwd_path,
+            stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
             check=False,
@@ -305,9 +308,11 @@ def _run_preflight(
         proc = subprocess.run(
             ["zsh", "-ic", "typeset -f _ag_link_ok _ag_rel_link ag_run >/dev/null"],
             env=dict(launch_env),
+            stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
             check=False,
+            start_new_session=True,
         )
         return proc.returncode == 0, proc.returncode
     except OSError:
@@ -451,12 +456,13 @@ def _execute_launch(
                     "stderr", err if err.endswith("\n") else f"{err}\n"
                 )
         return rc, out, err
+    use_stdin_pipe = bool(stdin_text)
     try:
         proc = subprocess.Popen(
             argv,
             cwd=str(cwd),
             env=env,
-            stdin=subprocess.PIPE,
+            stdin=subprocess.PIPE if use_stdin_pipe else subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
@@ -485,7 +491,9 @@ def _execute_launch(
         with activity_lock:
             last_activity[0] = time.monotonic()
 
-    stdin_thread = _start_stdin_writer(proc.stdin, stdin_text)
+    stdin_thread = (
+        _start_stdin_writer(proc.stdin, stdin_text) if use_stdin_pipe else None
+    )
     out_thread = _start_pipe_reader(
         proc.stdout, "stdout", out_chunks, log_stream, _touch_activity
     )
@@ -495,7 +503,8 @@ def _execute_launch(
     try:
         if eff_idle is None:
             proc.wait(timeout=timeout_seconds)
-            stdin_thread.join(timeout=1.0)
+            if stdin_thread is not None:
+                stdin_thread.join(timeout=1.0)
             out_thread.join(timeout=2.0)
             err_thread.join(timeout=2.0)
             return int(proc.returncode or 0), "".join(out_chunks), "".join(err_chunks)
@@ -506,7 +515,8 @@ def _execute_launch(
             now = time.monotonic()
             if timeout_seconds is not None and (now - start_ts) >= timeout_seconds:
                 _terminate_process_group(proc)
-                stdin_thread.join(timeout=0.5)
+                if stdin_thread is not None:
+                    stdin_thread.join(timeout=0.5)
                 out_thread.join(timeout=1.0)
                 err_thread.join(timeout=1.0)
                 timeout_msg = (
@@ -519,7 +529,8 @@ def _execute_launch(
                 idle_elapsed = now - last_activity[0]
             if idle_elapsed >= eff_idle:
                 _terminate_process_group(proc)
-                stdin_thread.join(timeout=0.5)
+                if stdin_thread is not None:
+                    stdin_thread.join(timeout=0.5)
                 out_thread.join(timeout=1.0)
                 err_thread.join(timeout=1.0)
                 stall_msg = (
@@ -530,13 +541,15 @@ def _execute_launch(
                 return (124, "".join(out_chunks), stall_msg)
             time.sleep(poll_step)
 
-        stdin_thread.join(timeout=1.0)
+        if stdin_thread is not None:
+            stdin_thread.join(timeout=1.0)
         out_thread.join(timeout=2.0)
         err_thread.join(timeout=2.0)
         return int(proc.returncode or 0), "".join(out_chunks), "".join(err_chunks)
     except subprocess.TimeoutExpired:
         _terminate_process_group(proc)
-        stdin_thread.join(timeout=0.5)
+        if stdin_thread is not None:
+            stdin_thread.join(timeout=0.5)
         out_thread.join(timeout=1.0)
         err_thread.join(timeout=1.0)
         timeout_msg = f"Process timeout: execution timed out after {timeout_seconds}s"

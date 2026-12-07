@@ -159,12 +159,22 @@ def get_slot_branch(epic_slug: str, slot: int) -> str:
     return f"epic/{epic_slug}-slot-{slot}"
 
 
+prune_duplicate_rust_test_binaries = _ws.prune_duplicate_rust_test_binaries
+
+
 def link_shared_caches(main_wt: Path, slot_wt: Path) -> list[str]:
     """Materialize symlink caches and APFS/copytree COW mounts from main worktree to slot."""
     if not main_wt.is_dir() or not slot_wt.is_dir():
         return []
     materialized = PoolWorkspaceStrategy.materialize_mounts(main_wt, slot_wt)
-    return sorted({*materialized.get("symlink", ()), *materialized.get("cow_copy", ())})
+    cow_mounts = materialized.get("cow_copy") or []
+    if cow_mounts:
+        if os.environ.get("D3NEXUS_MTIME_MIRROR") != "0":
+            _ws.mirror_source_mtimes(main_wt, slot_wt)
+        for rel in cow_mounts:
+            if rel == "target" or rel.endswith("/target"):
+                prune_duplicate_rust_test_binaries(slot_wt / rel / "debug" / "deps")
+    return sorted({*materialized.get("symlink", ()), *cow_mounts})
 
 
 def _resolve_main_wt_for_slot(

@@ -1,11 +1,17 @@
-"""Validator for the Flutter quality capability configuration (.agents/quality/flutter-quality.json)."""
+"""Validator and runner helpers for the Flutter quality capability configuration (.agents/quality/flutter-quality.json)."""
 
 from __future__ import annotations
 
 import argparse
+from collections.abc import Mapping, Sequence
 import json
-import sys
+import os
 from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
 from typing import Any
 
 _QC_SCRIPTS_DIR = (
@@ -20,11 +26,125 @@ from _provider_manifest_common import (  # type: ignore[import-not-found]  # noq
     validate_dual_floor_coverage,
 )
 
+DEFAULT_STALE_WITHOUT_LSOF_SECONDS = 3600.0
+
 
 def _finding(code: str, message: str, **extra: Any) -> dict[str, Any]:
     f = {"code": code, "message": message}
     f.update(extra)
     return f
+
+
+def _get_git_head(repo_path: Path) -> str:
+    try:
+        res = subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            cwd=str(repo_path),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if res.returncode == 0:
+            return res.stdout.strip()
+    except (subprocess.SubprocessError, OSError):
+        pass
+    return ""
+
+
+def _is_flutter_test_capability(cap_name: str, cmd: Sequence[str]) -> bool:
+    if cap_name == "test" or cap_name.startswith("test_"):
+        return True
+    if cap_name == "coverage":
+        return any(
+            token in arg.lower()
+            for arg in cmd
+            for token in ("test", "flutter", "melos")
+        )
+    return any(arg == "test" for arg in cmd)
+
+
+def reap_orphaned_flutter_test_tmpdir(
+    tmp_dir: Path | None = None,
+    *,
+    min_age_seconds: float = 30.0,
+) -> list[Path]:
+    """Reap stale, closed flutter_tools.*/flutter_test_* directories inside per-profile TMPDIR."""
+    if tmp_dir is not None:
+        base_tmp = Path(tmp_dir)
+    else:
+        env_tmp = os.environ.get("TMPDIR", "").strip()
+        base_tmp = Path(env_tmp) if env_tmp else Path(tempfile.gettempdir())
+
+    if not base_tmp.exists() or not base_tmp.is_dir():
+        return []
+
+    try:
+        entries = sorted(base_tmp.iterdir(), key=lambda p: p.name)
+    except OSError:
+        return []
+
+    lsof_bin = shutil.which("lsof")
+    now = time.time()
+    reaped: list[Path] = []
+
+    for entry in entries:
+        if not entry.name.startswith("flutter_tools.") or len(entry.name) <= len(
+            "flutter_tools."
+        ):
+            continue
+        if entry.is_symlink() or not entry.is_dir():
+            continue
+
+        try:
+            children = list(entry.iterdir())
+        except OSError:
+            continue
+
+        # Safety filter 1: only touch flutter_tools.* bundles holding at least one flutter_test_* child
+        test_children = [c for c in children if c.name.startswith("flutter_test_")]
+        if not test_children:
+            continue
+
+        # Safety filter 2a: skip recently modified directories or test children
+        try:
+            mtimes = [entry.stat(follow_symlinks=False).st_mtime]
+            for child in test_children:
+                mtimes.append(child.stat(follow_symlinks=False).st_mtime)
+        except OSError:
+            continue
+
+        age_seconds = now - max(mtimes)
+        if age_seconds < min_age_seconds:
+            continue
+
+        # Safety filter 2b: verify zero open file descriptors via lsof +D
+        if lsof_bin is not None:
+            try:
+                proc = subprocess.run(
+                    [lsof_bin, "+D", str(entry)],
+                    capture_output=True,
+                    text=True,
+                    timeout=3.0,
+                    check=False,
+                )
+            except (subprocess.SubprocessError, OSError):
+                continue
+
+            # Keep if lsof exited 0 or printed any open descriptor row (macOS non-root lsof can exit 1 with stdout)
+            if proc.returncode == 0 or proc.stdout.strip():
+                continue
+            # Skip safely if lsof reported an error
+            if proc.returncode != 1 or proc.stderr.strip():
+                continue
+        else:
+            if age_seconds < max(min_age_seconds, DEFAULT_STALE_WITHOUT_LSOF_SECONDS):
+                continue
+
+        shutil.rmtree(entry, ignore_errors=True)
+        if not entry.exists():
+            reaped.append(entry)
+
+    return reaped
 
 
 def validate_flutter_config(
@@ -184,6 +304,212 @@ def validate_flutter_config(
                 f.get("message", ""),
             ),
         ),
+    }
+
+
+def run_capabilities(
+    config: dict[str, Any],
+    profile: str,
+    repository_sha: str,
+    repo_root: Path | str,
+    base_ref: str = "main",
+    provider_id: str = "flutter-core",
+    skills_dir: Path | str | None = None,
+    log_dir: Path | str | None = None,
+    env: Mapping[str, str] | None = None,
+    min_reap_age_seconds: float = 30.0,
+) -> dict[str, Any]:
+    """Execute Flutter capabilities for the requested profile and return a Provider Result Contract v1 document."""
+    start_time = time.time()
+    root_path = Path(repo_root).resolve()
+    validation = validate_flutter_config(config, requested_profile=profile)
+    actual_started_head = _get_git_head(root_path)
+    head_to_use = actual_started_head or repository_sha
+
+    if validation["status"] == "BLOCKED":
+        return {
+            "provider_id": provider_id,
+            "contract_version": 1,
+            "profile": profile,
+            "repository_sha": repository_sha,
+            "status": "BLOCKED",
+            "checks": [],
+            "coverage": {},
+            "evidence": [],
+            "started_head": head_to_use,
+            "finished_head": head_to_use,
+            "duration": round(time.time() - start_time, 3),
+            "blockers": validation["findings"],
+            "warnings": [],
+        }
+
+    resolved_skills_dir = (
+        Path(skills_dir).resolve()
+        if skills_dir
+        else Path(__file__).resolve().parents[3]
+    )
+    resolved_log_dir = (
+        Path(log_dir)
+        if log_dir is not None
+        else (root_path / "build" / "quality" / provider_id)
+    )
+    resolved_log_dir.mkdir(parents=True, exist_ok=True)
+
+    blockers: list[dict[str, Any]] = []
+    warnings: list[dict[str, Any]] = []
+    checks: list[dict[str, Any]] = []
+    evidence: list[dict[str, Any]] = []
+    overall_status = "PASS"
+
+    if actual_started_head and repository_sha and repository_sha != actual_started_head:
+        blockers.append(
+            _finding(
+                "repository_sha_mismatch",
+                f"Requested repository SHA '{repository_sha}' does not match actual Git HEAD '{actual_started_head}'",
+            )
+        )
+        overall_status = "FAIL"
+
+    capabilities = config.get("capabilities", {})
+    caps_to_run: list[str] = config.get("profiles", {}).get(profile, [])
+    child_env = dict(os.environ if env is None else env)
+    raw_tmp = child_env.get("TMPDIR", "").strip()
+    effective_tmp: Path | None = Path(raw_tmp) if raw_tmp else None
+
+    for cap_name in caps_to_run:
+        cap_val = capabilities.get(cap_name)
+        cmd = cap_val.get("command", []) if isinstance(cap_val, dict) else cap_val
+        substituted_cmd = [
+            arg.replace("{skills_dir}", str(resolved_skills_dir)).replace(
+                "{base_ref}", base_ref
+            )
+            for arg in cmd
+        ]
+
+        is_test_cap = _is_flutter_test_capability(cap_name, substituted_cmd)
+        if is_test_cap:
+            reap_orphaned_flutter_test_tmpdir(
+                effective_tmp, min_age_seconds=min_reap_age_seconds
+            )
+
+        check_start = time.time()
+        log_file = resolved_log_dir / f"{cap_name}.log"
+        check_status = "PASS"
+        summary = f"Capability '{cap_name}' passed"
+
+        try:
+            try:
+                res = subprocess.run(
+                    substituted_cmd,
+                    cwd=str(root_path),
+                    capture_output=True,
+                    text=True,
+                    env=child_env,
+                    check=False,
+                )
+                check_duration = round(time.time() - check_start, 3)
+                log_file.write_text(
+                    f"$ {' '.join(substituted_cmd)}\n"
+                    f"[exit_code: {res.returncode}]\n"
+                    f"--- STDOUT ---\n{res.stdout}\n"
+                    f"--- STDERR ---\n{res.stderr}\n",
+                    encoding="utf-8",
+                )
+                if "contract" in cap_name:
+                    if res.returncode == 0:
+                        check_status = "PASS"
+                    elif res.returncode == 2:
+                        check_status = "BLOCKED"
+                        summary = f"Capability '{cap_name}' blocked: {res.stderr.strip() or res.stdout.strip()}"
+                    else:
+                        check_status = "FAIL"
+                        summary = f"Capability '{cap_name}' failed: {res.stderr.strip() or res.stdout.strip()}"
+                elif res.returncode != 0:
+                    check_status = "FAIL"
+                    summary = (
+                        f"Capability '{cap_name}' failed with exit code {res.returncode}: "
+                        f"{res.stderr.strip() or res.stdout.strip()}"
+                    )
+            except (FileNotFoundError, PermissionError) as exc:
+                check_duration = round(time.time() - check_start, 3)
+                check_status = "BLOCKED"
+                summary = f"Binary execution blocker for '{cap_name}': {exc}"
+                log_file.write_text(
+                    f"$ {' '.join(substituted_cmd)}\nERROR: {summary}\n",
+                    encoding="utf-8",
+                )
+                blockers.append(
+                    _finding(
+                        "binary_execution_blocker",
+                        summary,
+                        capability=cap_name,
+                    )
+                )
+        finally:
+            if is_test_cap:
+                reap_orphaned_flutter_test_tmpdir(
+                    effective_tmp, min_age_seconds=min_reap_age_seconds
+                )
+
+        evidence_id = f"{cap_name}-evidence"
+        try:
+            rel_log_path = str(log_file.relative_to(root_path))
+        except ValueError:
+            rel_log_path = str(log_file)
+
+        checks.append(
+            {
+                "id": cap_name,
+                "category": "coverage" if cap_name == "coverage" else "quality-check",
+                "status": check_status,
+                "source": " ".join(substituted_cmd),
+                "duration": check_duration,
+                "summary": summary,
+                "evidence_refs": [evidence_id],
+            }
+        )
+        evidence.append(
+            {
+                "id": evidence_id,
+                "type": "command",
+                "source": " ".join(substituted_cmd),
+                "location": rel_log_path,
+            }
+        )
+
+        if check_status == "FAIL":
+            overall_status = "FAIL"
+        elif check_status == "BLOCKED" and overall_status != "FAIL":
+            overall_status = "BLOCKED"
+
+    actual_finished_head = _get_git_head(root_path)
+    if (
+        actual_started_head
+        and actual_finished_head
+        and actual_finished_head != actual_started_head
+    ):
+        blockers.append(
+            _finding(
+                "git_head_drift",
+                f"Git HEAD changed during execution from '{actual_started_head}' to '{actual_finished_head}'",
+            )
+        )
+        overall_status = "FAIL"
+
+    return {
+        "provider_id": provider_id,
+        "contract_version": 1,
+        "profile": profile,
+        "repository_sha": repository_sha,
+        "status": overall_status,
+        "checks": checks,
+        "coverage": {},
+        "evidence": evidence,
+        "started_head": actual_started_head or repository_sha,
+        "finished_head": actual_finished_head or repository_sha,
+        "duration": round(time.time() - start_time, 3),
+        "blockers": blockers,
+        "warnings": warnings,
     }
 
 

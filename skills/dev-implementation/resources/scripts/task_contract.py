@@ -1291,12 +1291,33 @@ def evaluate_done_gate(task_file: Path) -> list[str]:
         for r in run["rows"]
         if r["id"] not in ids and r["outcome"] not in ("PASS", "BLOCKED")
     ]
+    rows_by_id = {row.id: row for row in rows}
+    verify_rows = runs.get("verify", {}).get("rows", [])
+    has_passing_host_test = any(
+        r.get("outcome") == "PASS"
+        and (tr := rows_by_id.get(str(r.get("id", "")))) is not None
+        and tr.phase in ("GREEN", "REGRESSION")
+        for r in verify_rows
+    )
     for kind, run in runs.items():
-        problems += [
-            f"condition 3: {kind} row {r['id']} is BLOCKED ({r.get('reason')})"
-            for r in run["rows"]
-            if r["outcome"] == "BLOCKED"
-        ]
+        for r in run["rows"]:
+            if r["outcome"] != "BLOCKED":
+                continue
+            if kind == "verify" and has_passing_host_test:
+                tr = rows_by_id.get(r["id"])
+                reason_str = r.get("reason")
+                if (
+                    tr is not None
+                    and tr.phase in ("TIER-C", "REGRESSION")
+                    and tr.needs
+                    and isinstance(reason_str, str)
+                    and reason_str.startswith("unset:")
+                    and reason_str.split(":", 1)[1].strip() in tr.needs
+                ):
+                    continue
+            problems.append(
+                f"condition 3: {kind} row {r['id']} is BLOCKED ({r.get('reason')})"
+            )
     verify = runs["verify"]
     if verify["tree"] != fingerprint(layout.root)[0]:
         problems.append(
