@@ -1,13 +1,13 @@
 ---
 id: "task_01_full_auto_state_and_decision_ledger"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "full-auto-mode-skills"
 dueDate: null
 created: "2026-12-08T00:55:00+07:00"
-modified: "2026-12-08T00:55:00+07:00"
-completedAt: null
+modified: "2026-12-07T19:07:54Z"
+completedAt: "2026-12-07T19:07:54Z"
 review_tier: "full"
 labels: ["architecture", "concurrency", "state"]
 order: "a01"
@@ -15,7 +15,7 @@ order: "a01"
 
 # Task 01: Implement Lock-Safe Full Auto Mode State Engine, Pivot Key Resolver, and Decision Ledger CLI
 
-Epic: [full_auto_mode_skills](../epic/full_auto_mode_skills/full_auto_mode_skills.md)
+Epic: [full_auto_mode_skills](../../epic/full_auto_mode_skills/full_auto_mode_skills.md)
 
 ## Requirement Analysis
 
@@ -122,10 +122,10 @@ Then all four calls fail closed with a non-zero exit code / ValueError and appen
 
 ## Definition of Done
 
-- [ ] `scripts/full_auto_mode.py` implements all state, `.full_auto.lock` concurrency, `bind-epic`, `compute_pivot_key`, `enforce_ttl_or_halt`, Decision Ledger `.jsonl`, and report rendering contracts, and `bin/d3nexus` exposes `d3nexus full-auto` (V2, V5)
-- [ ] All 6 assigned scenarios (`FAM-HP-01`, `FAM-EC-01`, `FAM-EC-02`, `FAM-ST-01`, `FAM-AR-01`, `FAM-FR-01`) pass in `tests/test_fam_state_and_ledger.py` with JUnit XML written to `build/test-results/fam_task_01.xml` (V2, V5)
-- [ ] Downstream `d3nexus` CLI, bookkeeping path, and state envelope regression suites pass without regressions (V3)
-- [ ] `ruff check`, `ruff format --check`, `mypy`, and `scripts/verify.sh --static-only --quiet` pass with exit 0 across all Allowed files (V4)
+- [x] `scripts/full_auto_mode.py` implements all state, `.full_auto.lock` concurrency, `bind-epic`, `compute_pivot_key`, `enforce_ttl_or_halt`, Decision Ledger `.jsonl`, and report rendering contracts, and `bin/d3nexus` exposes `d3nexus full-auto` (V2, V5) — exit 0, 23 passed
+- [x] All 6 assigned scenarios (`FAM-HP-01`, `FAM-EC-01`, `FAM-EC-02`, `FAM-ST-01`, `FAM-AR-01`, `FAM-FR-01`) pass in `tests/test_fam_state_and_ledger.py` with JUnit XML written to `build/test-results/fam_task_01.xml` (V2, V5) — exit 0, 23 passed, XML emitted
+- [x] Downstream `d3nexus` CLI, bookkeeping path, and state envelope regression suites pass without regressions (V3) — exit 0, 39 passed
+- [x] `ruff check`, `ruff format --check`, `mypy`, and `scripts/verify.sh --static-only --quiet` pass with exit 0 across all Allowed files (V4) — exit 0
 
 ## Dependencies & Blockers
 
@@ -133,5 +133,5 @@ Then all four calls fail closed with a non-zero exit code / ValueError and appen
 
 ## References & Rollback
 
-- Reference HLD: [full_auto_mode_skills.md](../epic/full_auto_mode_skills/full_auto_mode_skills.md)
+- Reference HLD: [full_auto_mode_skills.md](../../epic/full_auto_mode_skills/full_auto_mode_skills.md)
 - Rollback: Revert `bin/d3nexus` and delete `scripts/full_auto_mode.py` and `tests/test_fam_state_and_ledger.py`.
