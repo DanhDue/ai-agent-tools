@@ -1,13 +1,13 @@
 ---
 id: "task_04_runner_role21_arbiter_and_pivot_caps"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "full-auto-mode-skills"
 dueDate: null
 created: "2026-12-08T00:55:00+07:00"
-modified: "2026-12-08T00:55:00+07:00"
-completedAt: null
+modified: "2026-12-07T20:14:05Z"
+completedAt: "2026-12-07T20:14:05Z"
 review_tier: "full"
 labels: ["runner", "architecture", "arbiter"]
 order: "b02"
@@ -122,10 +122,10 @@ Then the runner dispatches zero Role 2.3 review-fixer runs, disarms Full Auto Mo
 
 ## Definition of Done
 
-- [ ] `lifecycle_runner.py` integrates conditional Role 2.1 Circuit-Breaker Arbiter dispatch, `pivot_key` `+1` loop caps, `+1` post-Round-3 convergence pass, `TTL_EXPIRED` / partial-queue Hard-Halt reporting, `complete_epic`, and Gate 5 Decision Ledger synthesis while leaving disarmed runs untouched (V2, V3, V5)
-- [ ] All 5 assigned scenarios (`FAM-HP-03`, `FAM-EC-03`, `FAM-ST-03`, `FAM-AR-03`, `FAM-FR-03`) pass in `tests/test_fam_runner_arbiter.py` with JUnit XML written to `build/test-results/fam_task_04.xml` (V2, V5)
-- [ ] Existing `lifecycle_runner`, persona routing, Gate 4 fast-path, and unified review config regression suites pass without regressions (V3)
-- [ ] `ruff check`, `ruff format --check`, `mypy`, and `scripts/verify.sh --static-only --quiet` pass with exit 0 (V4)
+- [x] `lifecycle_runner.py` integrates conditional Role 2.1 Circuit-Breaker Arbiter dispatch, `pivot_key` `+1` loop caps, `+1` post-Round-3 convergence pass, `TTL_EXPIRED` / partial-queue Hard-Halt reporting, `complete_epic`, and Gate 5 Decision Ledger synthesis while leaving disarmed runs untouched (V2, V3, V5) — Verified via V2/V5 (15 passed) and V3 (108 passed)
+- [x] All 5 assigned scenarios (`FAM-HP-03`, `FAM-EC-03`, `FAM-ST-03`, `FAM-AR-03`, `FAM-FR-03`) pass in `tests/test_fam_runner_arbiter.py` with JUnit XML written to `build/test-results/fam_task_04.xml` (V2, V5) — 15 passed; 5/5 BDD scenarios covered and JUnit XML written
+- [x] Existing `lifecycle_runner`, persona routing, Gate 4 fast-path, and unified review config regression suites pass without regressions (V3) — 108 passed, exit 0
+- [x] `ruff check`, `ruff format --check`, `mypy`, and `scripts/verify.sh --static-only --quiet` pass with exit 0 (V4) — All TIER-B static checks passed, exit 0
 
 ## Dependencies & Blockers
 

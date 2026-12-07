@@ -1,0 +1,203 @@
+{
+  "schema": 1,
+  "task": "task_04_runner_role21_arbiter_and_pivot_caps",
+  "runs": {
+    "red": {
+      "head": "f5ac2d5d6ee65ea2846284f33162760527f59650",
+      "tree": "884c747cb1b5c9c4abcff9574518b59b3f9cd88d",
+      "patch_id": "1ecfc1c04f26fdb9cc0755e30bbda724ca25ed1a",
+      "started": "2026-12-07T19:30:03Z",
+      "finished": "2026-12-07T19:30:04Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_fam_runner_arbiter.py::test_fam_hp_03_armed_runner_dispatches_role21_arbiter_and_embeds_gate5_decisions",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-07T19:30:03Z",
+          "finished": "2026-12-07T19:30:04Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_ test_fam_hp_03_armed_runner_dispatches_role21_arbiter_and_embeds_gate5_decisions _",
+            "tests/test_fam_runner_arbiter.py:297: in test_fam_hp_03_armed_runner_dispatches_role21_arbiter_and_embeds_gate5_decisions",
+            "    assert \"autonomous_decisions\" in recorded_dispatches[0][\"prompt\"]",
+            "E   assert 'autonomous_decisions' in 'You are Role 2.1 AI Architect & Reviewer (`fix-planner`, read-only) for Cross-Model Review Round 1.\\n- Epic docs (Eng...h one fenced `json` block: `{\"round\": 1, \"status\": \"PLANNED|ESCALATE\", \"halt_criteria\": [], \"plan_markdown\": \"...\"}`\\n'",
+            "----------------------------- Captured stdout call -----------------------------",
+            "AUTO_PASS_CLEAN: 0 findings. Finalizing Gate 4...",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_fam_runner_arbiter.py::test_fam_hp_03_armed_runner_dispatches_role21_arbiter_and_embeds_gate5_decisions",
+            "1 failed in 1.06s"
+          ],
+          "output_sha256": "0141817a3c1478d5312b721353651f5f4d76d4ea3c14d1676188342aaf81f4be",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "f5ac2d5d6ee65ea2846284f33162760527f59650",
+      "tree": "833abf94c78dde75ce6a52e505e016c8aedbf195",
+      "patch_id": "eaaccd4dd949d5c7d0bfd7d1ba6688aead50c67c",
+      "started": "2026-12-07T20:05:54Z",
+      "finished": "2026-12-07T20:07:51Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_fam_runner_arbiter.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-07T20:05:54Z",
+          "finished": "2026-12-07T20:06:09Z",
+          "output_tail": [
+            "...............                                                          [100%]",
+            "15 passed in 14.73s"
+          ],
+          "output_sha256": "bfce5205534eaa5f85c808f25549219ab1d6744c908fe4b9f2e5db0a23bea99d",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_lifecycle_runner.py tests/test_fpg_runner_personas.py tests/test_gfhs_fast_path_and_runner.py tests/test_urc_lifecycle_runner_review_config.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-07T20:06:09Z",
+          "finished": "2026-12-07T20:07:34Z",
+          "output_tail": [
+            "........................................................................ [ 66%]",
+            "....................................                                     [100%]",
+            "108 passed in 84.85s (0:01:24)"
+          ],
+          "output_sha256": "ac4b213c9877b34efffef9f50c946f86fef4ef71d1dea5aa1589c2f68f8cfa1c",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check --ignore SIM114 skills/dev-lifecycle/resources/scripts/lifecycle_runner.py tests/test_fam_runner_arbiter.py && ruff check tests/test_fam_runner_arbiter.py && ruff format --check skills/dev-lifecycle/resources/scripts/lifecycle_runner.py tests/test_fam_runner_arbiter.py && mypy skills/dev-lifecycle/resources/scripts/lifecycle_runner.py tests/test_fam_runner_arbiter.py --ignore-missing-imports --follow-imports=silent && bash scripts/verify.sh --static-only --quiet",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-07T20:07:34Z",
+          "finished": "2026-12-07T20:07:36Z",
+          "output_tail": [
+            "All checks passed!",
+            "All checks passed!",
+            "2 files already formatted",
+            "Success: no issues found in 2 source files",
+            "  ok   == 1. JSON manifests parse & 1b. Runtime versions and Codex marketplace agree ==",
+            "  ok   == 2. Skill frontmatter is exactly name + description ==",
+            "  ok   == 3. Relative links resolve ==",
+            "  ok   == 4. ToC anchors match headings ==",
+            "  ok   == 5. No stale cross-namespace references ==",
+            "  ok   == 5b. Rule files start with frontmatter ==",
+            "  ok   == 6. Session-start hook emits valid JSON for both runtimes ==",
+            "  ok   == 7. Methodology skills stay faithful to their sources ==",
+            "  ok   == 8. Every supporting skill file is referenced by something ==",
+            "  ok   == 9. The dev-* rename is complete ==",
+            "  ok   == 10. Orchestrators route to a variant, never the router ==",
+            "  ok   == 10b. Observation log filenames and frontmatter conform to schema ==",
+            "PASS — safe to publish"
+          ],
+          "output_sha256": "a164e4cf355205231ee9aef14e9231b0df0419735417556f9d80a3bc9bd713e8",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/fam_task_04.xml tests/test_fam_runner_arbiter.py",
+          "expect": "exit 0; results build/test-results/fam_task_04.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-07T20:07:36Z",
+          "finished": "2026-12-07T20:07:51Z",
+          "output_tail": [
+            "...............                                                          [100%]",
+            "15 passed in 14.29s"
+          ],
+          "output_sha256": "4ffaa331c3f29fd18301fec692763b50f12663287ac1d35378f7a87652f6dc5a",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/fam_task_04.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 7,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_fam_hp_03_armed_runner_dispatches_role21_arbiter_and_embeds_gate5_decisions",
+                  "classname": "tests.test_fam_runner_arbiter.TestFamRunnerArbiter_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_ec_03_post_round3_critical_allows_one_arbiter_convergence_pass_and_halts_after_round4",
+                  "classname": "tests.test_fam_runner_arbiter.TestFamRunnerArbiter_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_ec_03_fix_loop_structural_pivot_cap_halts_on_second_repeat",
+                  "classname": "tests.test_fam_runner_arbiter.TestFamRunnerArbiter_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_st_03_hard_halt_ttl_probe_and_provider_stops_disarm_targeted_without_affecting_unselected",
+                  "classname": "tests.test_fam_runner_arbiter.TestFamRunnerArbiter_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_ar_03_disarmed_runner_preserves_baseline_escalation_on_high_risk_fix_plan",
+                  "classname": "tests.test_fam_runner_arbiter.TestFamRunnerArbiter_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_fr_03_role21_hard_halt_on_tier1_critical_conflict_disarms_with_zero_code_edits",
+                  "classname": "tests.test_fam_runner_arbiter.TestFamRunnerArbiter_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_ec_03_round4_fix_loop_incomplete_fix_halts_with_zero_round4_dispatches",
+                  "classname": "tests.test_fam_runner_arbiter.TestFamRunnerArbiter_Integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/dev-lifecycle/resources/scripts/lifecycle_runner.py",
+            "tests/test_fam_runner_arbiter.py"
+          ],
+          "violations": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

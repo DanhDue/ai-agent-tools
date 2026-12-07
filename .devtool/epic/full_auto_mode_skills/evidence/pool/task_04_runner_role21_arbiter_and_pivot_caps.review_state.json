@@ -1,0 +1,40 @@
+{
+  "slot": 2,
+  "task_id": "task_04_runner_role21_arbiter_and_pivot_caps",
+  "pass1_tree_sha": "4f4da49699937783109f89466d8da38153337776",
+  "pass1_head_sha": "f5ac2d5d6ee65ea2846284f33162760527f59650",
+  "pass1_blockers": [
+    {
+      "id": "BLK-1",
+      "category": "BDD_VIOLATION",
+      "location": "skills/dev-lifecycle/resources/scripts/lifecycle_runner.py:3036-3086,5485-5560",
+      "summary": "In step_cross_model_review (L5494) and step_principal_review (L3045), the armed `if cb:` block only checks/enforces the +1 Arbiter Convergence Pass cap when `cb == 'CIRCUIT_BREAKER_HALT (MAX_ROUNDS_CRITICAL_REMAINING)'`. In real run_external_review.py, unresolved Round 4 findings on a file marked `fixed in <sha>` in Round 3 carry `[INCOMPLETE_FIX]`/`[NEW_REGRESSION]` (run_external_review.py:4027-4029) and auto_triage_section (run_external_review.py:5594-5615) evaluates SHARED_CONTRACT_CONFLICT and FIX_LOOP before MAX_ROUNDS_CRITICAL_REMAINING. When Round 4 (`in_arbiter_extra_round=True`, `round_num > max_rounds`) re-reports an unresolved Critical finding as `CIRCUIT_BREAKER_HALT (FIX_LOOP)` or `CIRCUIT_BREAKER_HALT (SHARED_CONTRACT_CONFLICT)`, execution bypasses L5494/L3045 and never reaches L5572 — dispatching Role 2.1 `_draft_fix_plan(4)` + Role 2.3 `_apply_code_fixes(4)` (committing unreviewed Round 4 code edits) and rewriting Round 4's unresolved Critical finding as `fixed in <sha>` via `_record_review_decisions(4)` before halting (violating FAM-EC-03). Likewise, at `round_num == max_rounds`, non-MAX_ROUNDS `cb` branches check `consume_arbiter_extra_round` at L5552/L3078 only after applying edits.",
+      "fix": "At the top of the armed `if cb:` branch in both `step_cross_model_review` and `step_principal_review`, immediately call `self._hard_halt_full_auto('PIVOT_EXHAUSTED_FIX_LOOP', ...)` and `return False` whenever `in_arbiter_extra_round or round_num > max_rounds` (for any `cb`), and when `round_num >= max_rounds` check/consume `fam.consume_arbiter_extra_round(self.root, self.epic_slug)` up front for any `cb` before `_draft_fix_plan` (halting immediately if False). Add/extend a test assertion in `tests/test_fam_runner_arbiter.py` verifying Round 4 `CIRCUIT_BREAKER_HALT (FIX_LOOP)` (`[INCOMPLETE_FIX]`) halts immediately with zero Round 4 Role 2.1/2.3 dispatches."
+    },
+    {
+      "id": "BLK-2",
+      "category": "CONTRACT_SCHEMA_VIOLATION",
+      "location": "skills/dev-lifecycle/resources/scripts/lifecycle_runner.py:4457-4525,6102-6120,6258-6265",
+      "summary": "Three fail-closed contract gaps: (1) `_halt_queue_with_recovery` (L6111-6113) falls back to bare `fam.is_raw_armed_for_epic(primary_root)` (`epic_slug=None`), violating HLD full_auto_mode_skills.md:130 ('never bare global armed') by disarming an active unrelated queue if `--epics` fails on unselected slugs; (2) `run_full_auto_queue` (L6258-6265) never requires `fam.is_full_auto_armed(primary_root, norm_slug)` when `not dry_run`, allowing disarmed/unselected epics (or remaining independent epics after a mid-queue `/full-auto-off`) to create stacked worktrees, run autonomously with suppressed Finish stops, and emit 'Full Auto Mode auto-disarmed (gate5_reached)'; (3) `_draft_fix_plan` (L4457-4525) computes `pkey` and checks `record_pivot_attempt` only when `entry.get('trigger')` contains `'FIX_LOOP'`, allowing an Arbiter response on a mechanical `FIX_LOOP` circuit breaker (`'FIX_LOOP' in (circuit_breaker_trigger or '').upper()`) to bypass the +1 pivot cap if `entry['trigger']` is labeled `'INCOMPLETE_FIX'`, `'NEW_REGRESSION'`, or `'Debatable'`.",
+      "fix": "In `run_full_auto_queue` (when `not dry_run`), call `fam.enforce_ttl_or_halt(primary_root, norm_slug)` before checking `fam.is_full_auto_armed(primary_root, norm_slug)` and halt/return `1` if not armed for `norm_slug`; in `_halt_queue_with_recovery`, remove bare `fam.is_raw_armed_for_epic(primary_root)` and disarm only when `fam.is_raw_armed_for_epic(primary_root, slug)` holds for the failing/queued epic slugs. In `_draft_fix_plan`, when `'FIX_LOOP' in str(circuit_breaker_trigger or '').upper()`, normalize `INCOMPLETE_FIX`/`NEW_REGRESSION` triggers to `'FIX_LOOP'` and fail closed with `HARD_HALT` (`['INVALID_ARBITER_PAYLOAD']`) unless at least one decision entry carries `dec_trigger == 'FIX_LOOP'` and passes `record_pivot_attempt`."
+    }
+  ],
+  "review_passes_used": 2,
+  "fix_passes_used": 1,
+  "triage_fix": {
+    "tier1_status": "HIGH_RISK",
+    "triggers": [
+      "NON_TEST_DIFF_OVER_30_LINES"
+    ],
+    "non_test_changed_lines": 89,
+    "test_changed_lines": 581,
+    "changed_files": [
+      ".devtool/epic/full_auto_mode_skills/task_04_runner_role21_arbiter_and_pivot_caps.md",
+      ".devtool/features/task_04_runner_role21_arbiter_and_pivot_caps.md",
+      "skills/dev-lifecycle/resources/scripts/lifecycle_runner.py",
+      "tests/test_fam_runner_arbiter.py"
+    ],
+    "curr_tree_sha": "23a8d40df630390dc813cea7f259095c23bdb349"
+  },
+  "updated_at": "2026-12-07T20:08:54+00:00"
+}
