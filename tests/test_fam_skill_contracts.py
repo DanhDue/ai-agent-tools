@@ -161,11 +161,13 @@ def test_fam_ar_02_full_auto_skills_frontmatter_links_and_word_caps() -> None:
     ):
         assert token in on_text, f"skills/full-auto-on/SKILL.md missing {token!r}"
 
-    # 3. full-auto-off/SKILL.md documents disarm, status, ledger retention, and standard gate restoration.
+    # 3. full-auto-off/SKILL.md documents disarm, status, report rendering, ledger retention, and mid-run halt.
     off_text = FULL_AUTO_OFF_SKILL.read_text(encoding="utf-8")
     for token in (
         "d3nexus full-auto off --reason",
         "d3nexus full-auto status",
+        "d3nexus full-auto render-report",
+        "FULL_AUTO_DISARMED",
         "d3nexus:dev-lifecycle",
     ):
         assert token in off_text, f"skills/full-auto-off/SKILL.md missing {token!r}"
@@ -190,10 +192,28 @@ def test_fam_ar_02_full_auto_skills_frontmatter_links_and_word_caps() -> None:
     ), "rules/CRITICAL_RULES.md Rule 3 wording must remain intact"
     rule_5 = _section(rules_text, "## 5. ")
     rule_6 = _section(rules_text, "## 6. ")
-    assert "d3nexus:full-auto-on" in rule_5 and "Role 2.1" in rule_5, (
-        "rules/CRITICAL_RULES.md Rule 5 must document the narrow d3nexus:full-auto-on armed exception"
-    )
-    assert "d3nexus:full-auto-on" in rule_6 and "Role 2.1" in rule_6, (
+    for baseline_phrase in (
+        "present provider priority:",
+        "pausing only on",
+        ", no Review Choice prompt;",
+        "unified Gate 5 + Finish menu (never double-prompt)",
+    ):
+        assert baseline_phrase in rule_5, (
+            f"rules/CRITICAL_RULES.md Rule 5 baseline wording missing {baseline_phrase!r}"
+        )
+    for baseline_phrase in (
+        "(Gate 2 `Triển khai (tự động)` or runner; zero pause between rounds)",
+        "or the same check failing twice",
+        "stop for Role 1.0.",
+    ):
+        assert baseline_phrase in rule_6, (
+            f"rules/CRITICAL_RULES.md Rule 6 baseline wording missing {baseline_phrase!r}"
+        )
+    assert (
+        "d3nexus:full-auto-on" in rule_6
+        and "Role 2.1" in rule_6
+        and "log-decision" in rule_6
+    ), (
         "rules/CRITICAL_RULES.md Rule 6 must document the narrow d3nexus:full-auto-on armed exception"
     )
 

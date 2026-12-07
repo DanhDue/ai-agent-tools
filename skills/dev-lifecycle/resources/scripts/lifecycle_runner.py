@@ -46,6 +46,15 @@ HALT_CRITERIA: tuple[str, ...] = (
     "FIX_LOOP",
     "MAX_ROUNDS_CRITICAL_REMAINING",
 )
+HARD_HALT_SAFETY_FLOOR_CODES: frozenset[str] = frozenset(
+    {
+        "TIER1_CRITICAL_CONFLICT",
+        "PIVOT_EXHAUSTED_FIX_LOOP",
+        "TTL_EXPIRED",
+        "INFRA_QUOTA_OR_MODEL_STOP",
+        "CYCLIC_OR_BROKEN_DAG",
+    }
+)
 _HIGH_RISK_LABELS: frozenset[str] = frozenset(
     {"security", "architecture", "concurrency", "contract"}
 )
@@ -1259,6 +1268,7 @@ class LifecycleRunner:
         plan_filename, _ = self._fix_plan_artifact_for_stage(
             "principal_review" if is_principal else "cross_model_review",
             max_rounds,
+            armed=True,
         )
         plan_file = self.root / ".devtool" / "epic" / self.epic_slug / plan_filename
         return bool(
@@ -1280,14 +1290,33 @@ class LifecycleRunner:
         halt_code: str,
         detail: str,
         *,
+        raw_criteria: Sequence[str] = (),
         checkpoint_event: str = "full_auto_hard_halt",
     ) -> None:
         """Disarm Full Auto Mode, append partial-queue recovery report, record blocker, and halt."""
+        cand = halt_code.strip().upper()
+        if cand in HARD_HALT_SAFETY_FLOOR_CODES:
+            safe_code = cand
+        elif "FIX_LOOP" in cand or "MAX_ROUNDS_CRITICAL_REMAINING" in cand:
+            safe_code = "PIVOT_EXHAUSTED_FIX_LOOP"
+        elif "INCOMPARABLE_PREREQ_CONFLICT" in cand or "CYCLIC" in cand:
+            safe_code = "CYCLIC_OR_BROKEN_DAG"
+        else:
+            safe_code = "TIER1_CRITICAL_CONFLICT"
+
+        raw_tokens = [str(c).strip() for c in raw_criteria if str(c).strip()] or (
+            [halt_code.strip()] if halt_code.strip() else []
+        )
+        effective_detail = (
+            f"[Arbiter criteria: {', '.join(raw_tokens)}] {detail}"
+            if raw_tokens and raw_tokens != [safe_code]
+            else detail
+        )
         self._halt_with_decision(
-            halt_reason=halt_code,
+            halt_reason=safe_code,
             checkpoint_event=checkpoint_event,
             decision_kind="blocker",
-            decision_reason=detail,
+            decision_reason=effective_detail,
         )
 
     def _maybe_complete_full_auto_epic(
@@ -3146,7 +3175,9 @@ class LifecycleRunner:
         if action.startswith("CIRCUIT_BREAKER_HALT"):
             return action
         if round_num >= max_rounds:
-            findings = self._extract_review_findings(stage, round_num, content)
+            findings = self._extract_review_findings(
+                stage, round_num, content, armed_mode=True
+            )
             if any(
                 item.get("severity", "").strip().lower() == "critical"
                 for item in findings
@@ -3305,6 +3336,7 @@ class LifecycleRunner:
                         halt_code,
                         plan_md
                         or f"Role 2.1 Arbiter hard-halted Principal Review round {round_num} ({cb}).",
+                        raw_criteria=criteria,
                     )
                     return False
 
@@ -3402,6 +3434,7 @@ class LifecycleRunner:
                                 halt_code,
                                 plan_md
                                 or f"Role 2.1 Arbiter hard-halted Principal Review conflict in round {round_num}.",
+                                raw_criteria=criteria,
                             )
                             return False
                         arbiter_plan = plan_md
@@ -4513,6 +4546,7 @@ class LifecycleRunner:
                     self._hard_halt_full_auto(
                         criteria[0] if criteria else "TIER1_CRITICAL_CONFLICT",
                         plan_md or last_detail,
+                        raw_criteria=criteria,
                     )
                     return False, self.state.halt_reason or last_detail
                 if plan_status == "ESCALATE":
@@ -4600,8 +4634,15 @@ class LifecycleRunner:
     def _fix_plan_artifact_for_stage(
         stage_name: str,
         round_num: int,
+        *,
+        armed: bool = False,
     ) -> tuple[str, str]:
-        """Return stage-scoped `(filename, commit_label)` preserving the `fix_plan_round*.md` prefix."""
+        """Return stage-scoped `(filename, commit_label)` when armed, or baseline naming when disarmed."""
+        if not armed:
+            return (
+                f"fix_plan_round{round_num}.md",
+                f"Cross-Model Review round {round_num}",
+            )
         norm_stage = stage_name.strip().lower()
         if norm_stage in {"principal", "principal_review"}:
             return (
@@ -4629,8 +4670,9 @@ class LifecycleRunner:
     ) -> tuple[str, list[str], str]:
         """Dispatch Role 2.1 fix-planner (read-only) and persist stage-scoped fix_plan_round<N>*.md when PLANNED."""
         epic_dir = self.root / ".devtool" / "epic" / self.epic_slug
+        use_armed_naming = bool(full_auto_arbiter or self._is_full_auto_armed())
         plan_filename, stage_label = self._fix_plan_artifact_for_stage(
-            stage_name, round_num
+            stage_name, round_num, armed=use_armed_naming
         )
         plan_file = epic_dir / plan_filename
         anchors = self._resolve_epic_anchor_rels(self.root)
@@ -5334,8 +5376,10 @@ class LifecycleRunner:
         markdown_text: str,
         stage_label: str,
         target_round: int | None = None,
+        *,
+        armed_triage: bool = False,
     ) -> list[dict[str, str]]:
-        """Parse finding rows from review markdown while ignoring fenced Raw output and non-finding tables."""
+        """Parse finding rows from review markdown while ignoring fenced Raw output (and non-finding tables when armed)."""
         findings: list[dict[str, str]] = []
         current_round_num: int | None = None
         current_round_label = "Round 1"
@@ -5351,6 +5395,11 @@ class LifecycleRunner:
         )
         sha_re = re.compile(
             r"(?:Candidate\s+)?SHA\s*:\s*`?([0-9a-fA-F]{7,40})`?", re.IGNORECASE
+        )
+        header_skip = (
+            {"id", "#", "finding", "item", "rank", "round", "pass"}
+            if armed_triage
+            else {"id", "#", "finding", "item"}
         )
 
         for raw_line in markdown_text.splitlines():
@@ -5369,7 +5418,7 @@ class LifecycleRunner:
                     skip_non_finding_section = False
                     continue
 
-                if not in_raw_output and re.match(r"^##\s+", stripped):
+                if armed_triage and not in_raw_output and re.match(r"^##\s+", stripped):
                     skip_non_finding_section = bool(
                         non_finding_heading_re.match(stripped)
                     )
@@ -5397,15 +5446,7 @@ class LifecycleRunner:
                 continue
             if all(re.fullmatch(r"[:\-\s]+", c or "-") for c in cells):
                 continue
-            if cells[0].lower() in {
-                "id",
-                "#",
-                "finding",
-                "item",
-                "rank",
-                "round",
-                "pass",
-            }:
+            if cells[0].lower() in header_skip:
                 continue
 
             fid = cells[0]
@@ -5422,7 +5463,7 @@ class LifecycleRunner:
                 sev = cells[1].capitalize()
                 target = cells[2].strip("`")
                 problem = cells[3]
-                if len(cells) == 7:
+                if armed_triage and len(cells) == 7:
                     proposed_action = cells[6]
                     status = (
                         proposed_action
@@ -5459,14 +5500,23 @@ class LifecycleRunner:
         kind: str,
         round_num: int,
         triage_stdout: str,
+        *,
+        armed_mode: bool | None = None,
     ) -> list[dict[str, str]]:
         """Extract open review findings for `round_num` from review artifact and triage output."""
+        use_armed = (
+            self._is_full_auto_armed() if armed_mode is None else bool(armed_mode)
+        )
         findings: list[dict[str, str]] = []
         seen: set[tuple[str, str]] = set()
         seen_ids: set[str] = set()
         closed_ids: set[str] = set()
         closed_keys: set[tuple[str, str]] = set()
-        closed_prefixes = ("fixed", "dismissed", "deferred", "resolved", "closed")
+        closed_prefixes = (
+            ("fixed", "dismissed", "deferred", "resolved", "closed")
+            if use_armed
+            else ("fixed", "dismissed", "resolved", "closed")
+        )
 
         is_principal = kind == "principal"
         stage_label = "Principal" if is_principal else "Cross-Model"
@@ -5478,19 +5528,21 @@ class LifecycleRunner:
                     review_file.read_text(encoding="utf-8"),
                     stage_label=stage_label,
                     target_round=round_num,
+                    armed_triage=use_armed,
                 )
                 for item in parsed:
                     fid = item.get("id", "").strip()
                     key = (item.get("target", ""), item.get("problem", ""))
                     st = item.get("status", "").strip().lower()
                     if st.startswith(closed_prefixes):
-                        if fid:
-                            closed_ids.add(fid)
-                        closed_keys.add(key)
+                        if use_armed:
+                            if fid:
+                                closed_ids.add(fid)
+                            closed_keys.add(key)
                         continue
                     if key not in seen:
                         seen.add(key)
-                        if fid:
+                        if use_armed and fid:
                             seen_ids.add(fid)
                         findings.append(item)
             except OSError:
@@ -5501,6 +5553,7 @@ class LifecycleRunner:
                 triage_stdout,
                 stage_label=stage_label,
                 target_round=None,
+                armed_triage=use_armed,
             )
             for item in parsed_triage:
                 fid = item.get("id", "").strip()
@@ -5508,16 +5561,20 @@ class LifecycleRunner:
                 st = item.get("status", "").strip().lower()
                 if st.startswith(closed_prefixes):
                     continue
-                if (
-                    (fid and (fid in closed_ids or fid in seen_ids))
-                    or key in closed_keys
-                    or key in seen
-                ):
-                    continue
-                seen.add(key)
-                if fid:
-                    seen_ids.add(fid)
-                findings.append(item)
+                if use_armed:
+                    if (
+                        (fid and (fid in closed_ids or fid in seen_ids))
+                        or key in closed_keys
+                        or key in seen
+                    ):
+                        continue
+                    seen.add(key)
+                    if fid:
+                        seen_ids.add(fid)
+                    findings.append(item)
+                elif key not in seen:
+                    seen.add(key)
+                    findings.append(item)
 
         return findings
 
@@ -5525,9 +5582,13 @@ class LifecycleRunner:
         self,
         round_num: int,
         triage_stdout: str,
+        *,
+        armed_mode: bool | None = None,
     ) -> list[dict[str, str]]:
         """Extract open Cross-Model findings for `round_num` from review_results.md and triage output."""
-        return self._extract_review_findings("code", round_num, triage_stdout)
+        return self._extract_review_findings(
+            "code", round_num, triage_stdout, armed_mode=armed_mode
+        )
 
     def _can_fast_track_code_findings(
         self,
@@ -5923,7 +5984,9 @@ class LifecycleRunner:
                     effective_max_rounds = max_rounds + 1
                     in_arbiter_extra_round = True
 
-                findings = self._extract_cross_model_findings(round_num, triage_stdout)
+                findings = self._extract_cross_model_findings(
+                    round_num, triage_stdout, armed_mode=True
+                )
                 if not self._run_quota_gate(
                     ("orchestrator", "programmer", "ai_architect_reviewer")
                 ):
@@ -5944,6 +6007,7 @@ class LifecycleRunner:
                         halt_code,
                         plan_md
                         or f"Role 2.1 Arbiter hard-halted Cross-Model Review round {round_num} ({cb}).",
+                        raw_criteria=criteria,
                     )
                     return False
 
@@ -5998,7 +6062,11 @@ class LifecycleRunner:
                     return False
                 return self._complete_post_review_gate4()
 
-            findings = self._extract_cross_model_findings(round_num, triage_stdout)
+            findings = self._extract_cross_model_findings(
+                round_num,
+                triage_stdout,
+                armed_mode=bool(is_armed or in_arbiter_extra_round),
+            )
             if (
                 in_arbiter_extra_round
                 and round_num > max_rounds
@@ -6121,6 +6189,7 @@ class LifecycleRunner:
                             halt_code,
                             plan_md
                             or f"Role 2.1 Arbiter hard-halted Cross-Model Review round {round_num}.",
+                            raw_criteria=criteria,
                         )
                         return False
                     if plan_status == "ESCALATE":
@@ -6191,6 +6260,7 @@ class LifecycleRunner:
                     artifact.read_text(encoding="utf-8"),
                     stage_label=stage_label,
                     target_round=None,
+                    armed_triage=self._is_full_auto_armed(),
                 )
             except OSError:
                 continue

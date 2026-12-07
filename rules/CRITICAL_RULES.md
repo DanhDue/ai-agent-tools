@@ -35,21 +35,21 @@ Never create native plans (`implementation_plan.md`, Composer/Cascade/Codex) unl
 
 ## 5. Automated Execution, Cross-Model Review & Stage 4 Finish Gate
 
-1. **Gate 2 Unified Confirmation**: After Gate 2 readiness passes, stop before `package_epic.py`, record Gate 2, read `/d3nexus:dev-config review` (`.devtool/review_config.json` fallback), record `--pending-decision` (Choice A), and present priority (unless `d3nexus:full-auto-on` is armed: Role 2.1 Arbiter stamps Gates 1–2 to Gate 5):
-   - **Option 1 (Recommended) — `Triển khai (tự động)`**: `/principal-review` -> `package_epic.py` -> Gate 3 -> `dev-implementation` (`--parallel`) -> `/cross-model-review`, pausing on Circuit Breakers, `ESCALATE`, model/quota stops or Gate 5 (Stage 3: Role 2.2 `orchestrator`).
+1. **Gate 2 Unified Confirmation**: After Gate 2 readiness passes, stop before `package_epic.py`, record Gate 2, read `/d3nexus:dev-config review` (`.devtool/review_config.json` fallback), record `--pending-decision` (Choice A), and present provider priority:
+   - **Option 1 (Recommended) — `Triển khai (tự động)`**: `/principal-review` -> `package_epic.py` -> Gate 3 -> `dev-implementation` (`--parallel`) -> `/cross-model-review`, pausing only on Circuit Breakers, `ESCALATE`, model/quota stops or Gate 5. Stage 3 runs here as Role 2.2 (`orchestrator`).
    - **Option 2 — `Dừng lại`**: Stop after packaging; print `--emit-prompt implement`.
-2. **Cross-Model Review**: After Pre-Review Gate (`pr`) passes, run `/cross-model-review` (`run_external_review.py run --epic-dir <epic_dir> --auto-quota --base <ref>`); Gate 4 (`epic`, `--mark-gate4-complete`) runs once post-convergence; after Gate 4 passes, Cross-model review must return to a full Gate 4 run (or `--rebind-if-code-unchanged` on clean metadata-only commits).
-3. **Stage 4 Finish & Gate 5**: After convergence + Gate 4 PASS on HEAD, record `--pending-decision`, stop ONCE with Gate 5 + Finish menu. Never auto-merge or push.
+2. **Cross-Model Review**: Once the Pre-Review Gate (`pr`) passes, run `/cross-model-review` (`run_external_review.py run --epic-dir <epic_dir> --auto-quota --base <ref>`), no Review Choice prompt; Gate 4 (`epic`, `--mark-gate4-complete`) runs once after convergence; after Gate 4 passes, Cross-model review must return to a full Gate 4 run — or `--rebind-if-code-unchanged` on metadata-only commits on a clean tree.
+3. **Stage 4 Finish & Gate 5**: After convergence + Gate 4 PASS on HEAD, record `--pending-decision`, stop ONCE with unified Gate 5 + Finish menu (never double-prompt). Never auto-merge or push.
 
 ## 6. Auto-Triage Gate, 3-Round Funnel & Remediation Protocol
 
-External reviews use `/d3nexus:dev-config limits` (default 3) and Auto-Triage ([governance-checklists.md](../skills/dev-lifecycle/references/governance-checklists.md)).
+External reviews use `/d3nexus:dev-config limits` (default 3) and Auto-Triage ([ref](../skills/dev-lifecycle/references/governance-checklists.md)).
 
 - **`AUTO_PASS_CLEAN` / `AUTO_PASS_FINAL_MINOR_SWEEP`**: verify vs source + Spec/HLD, fix valid `Minor` once.
 - **`AUTO_FIX_ELIGIBLE`** (Rounds 1–2):
-  - **Stage 2 `/principal-review` (BOTH Interactive Mode and Autonomous Mode)**: run `run_external_review.py triage --kind principal --epic-dir <epic_dir>`, verify vs source + Spec/HLD; if blockers are `Valid` with no halt trigger, Role 2.1 revises, runs `check_epic_readiness.py <epic_dir>`, starts Round `N+1`.
-  - **Stage 3 `/cross-model-review` AUTO MODE** (zero pause between rounds): low risk (all `Valid`, no escalation marker, first Gate 4 check failure) -> Role 2.3 `review-fixer` `fast-track`; high risk (any `Critical`, escalation marker, repeat Gate 4 failure) -> Role 2.1 `fix-planner` (`plan_markdown`); `PLANNED` -> `apply-plan`; `ESCALATE` -> `--pending-decision`, stop.
-- **Halt criteria (`CIRCUIT_BREAKER_HALT`)**: `CRITICAL_CONFLICT`, `Debatable`/`Not shown`, `SHARED_CONTRACT_CONFLICT`, `FIX_LOOP`, `MAX_ROUNDS_CRITICAL_REMAINING`. When `d3nexus:full-auto-on` is armed, Role 2.1 Arbiter logs non-fatal rulings (`log-decision`), halting only on Hard-Halt Safety Floor.
+  - **Stage 2 `/principal-review` (BOTH Interactive Mode and Autonomous Mode)**: run `run_external_review.py triage --kind principal --epic-dir <epic_dir>`, verify vs source + Spec/HLD; if blockers are `Valid` (no halt), Role 2.1 revises, runs `check_epic_readiness.py <epic_dir>`, starts Round `N+1`.
+  - **Stage 3 `/cross-model-review` AUTO MODE** (Gate 2 `Triển khai (tự động)` or runner; zero pause between rounds): low risk (all `Valid`, no escalation marker, or a Gate 4 check's first failure): Role 2.3 `review-fixer` `fast-track`. High risk (any `Critical`, escalation marker, or the same check failing twice): Role 2.1 `fix-planner` returns `plan_markdown`; `PLANNED` -> `review-fixer` `apply-plan`; `ESCALATE` -> `--pending-decision`, stop for Role 1.0.
+- **Halt criteria (`CIRCUIT_BREAKER_HALT`)**: `CRITICAL_CONFLICT`, `Debatable`/`Not shown`, `SHARED_CONTRACT_CONFLICT`, `FIX_LOOP`, `MAX_ROUNDS_CRITICAL_REMAINING`. Armed `d3nexus:full-auto-on`: Role 2.1 rules on Gates 1-2/halts (`log-decision`).
 
 ## 7. Multi-Repo Boundaries, Symlink Isolation & Contract Governance
 

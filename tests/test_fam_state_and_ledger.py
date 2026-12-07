@@ -382,6 +382,60 @@ class TestFamStateAndLedger_Integration:
                 None,
                 "README.md::<file-scope>",
             ),
+            (
+                "src/a.py:142 (reduce_queue)",
+                None,
+                None,
+                "src/a.py::reduce_queue",
+            ),
+            (
+                "src/a.py:168 (reduce_queue)",
+                "reduce_queue",
+                None,
+                "src/a.py::reduce_queue",
+            ),
+            (
+                "`src/a.py:142` (`reduce_queue`)",
+                None,
+                None,
+                "src/a.py::reduce_queue",
+            ),
+            (
+                "src/a.py:142 (armed branch)",
+                None,
+                "RUNTIME_SAFETY",
+                "src/a.py::RUNTIME_SAFETY",
+            ),
+            (
+                "src/a.py:142-150, 160",
+                "reduce_queue",
+                None,
+                "src/a.py::reduce_queue",
+            ),
+            (
+                "src/a.py:L142-L150, L160-L170",
+                "reduce_queue",
+                None,
+                "src/a.py::reduce_queue",
+            ),
+            (
+                "src/a.py lines 10-20",
+                "reduce_queue",
+                None,
+                "src/a.py::reduce_queue",
+            ),
+            (
+                "`src/a.py` lines 10-20, 35",
+                "reduce_queue",
+                None,
+                "src/a.py::reduce_queue",
+            ),
+            (
+                "app/(marketing)/page.tsx:42",
+                "HeroSection",
+                None,
+                "app/(marketing)/page.tsx::HeroSection",
+            ),
         ],
     )
     def test_fam_ec_01_compute_pivot_key_purely_structural_zero_fs_reads(
@@ -1261,3 +1315,80 @@ def test_rearm_same_targets_preserves_completed_epics_and_caps_while_new_targets
     assert different_targets["pivot_counts"] == {}
     assert different_targets["arbiter_extra_round_used"] == {}
     assert different_targets["base_branch"] == "release"
+
+
+def test_strip_trailing_line_spans_direct_and_embedded_forms() -> None:
+    """Direct _strip_trailing_line_spans strips parentheticals, comma lists, and bare lines while keeping route parens."""
+    fam = _load_full_auto()
+    assert fam._strip_trailing_line_spans("src/a.py:142 (reduce_queue)") == "src/a.py"
+    assert fam._strip_trailing_line_spans("src/a.py:142-150, 160") == "src/a.py"
+    assert fam._strip_trailing_line_spans("src/a.py lines 10-20") == "src/a.py"
+    assert (
+        fam._strip_trailing_line_spans("app/(marketing)/page.tsx:42")
+        == "app/(marketing)/page.tsx"
+    )
+
+
+def test_complete_epic_refuses_when_disarmed_preserving_halt_reason(
+    tmp_path: Path,
+) -> None:
+    """complete_epic and CLI complete-epic refuse disarmed state without modifying completed_epics or disarmed_reason."""
+    fam = _load_full_auto()
+
+    # Case 1: TTL_EXPIRED disarm via enforce_ttl_or_halt
+    repo_ttl = tmp_path / "repo_ttl_disarmed"
+    _init_git_repo(repo_ttl, branch="main")
+    t0 = datetime(2026, 12, 8, 0, 0, 0, tzinfo=timezone.utc)
+    t1 = datetime(2026, 12, 8, 1, 0, 0, tzinfo=timezone.utc)
+    t_exp = datetime(2026, 12, 8, 5, 0, 0, tzinfo=timezone.utc)
+    fam.arm_full_auto(
+        repo_ttl,
+        epics=["playlist-core", "album-playback"],
+        base_branch="main",
+        ttl_hours=4.0,
+        now_utc=t0,
+    )
+    fam.complete_epic(repo_ttl, "playlist-core", now_utc=t1)
+    halted, _ = fam.enforce_ttl_or_halt(repo_ttl, "album-playback", now_utc=t_exp)
+    assert halted is True
+
+    with pytest.raises(ValueError, match="not armed"):
+        fam.complete_epic(repo_ttl, "album-playback", now_utc=t_exp)
+
+    cli_ttl = _run_d3nexus(
+        repo_ttl, "full-auto", "complete-epic", "--epic", "album-playback"
+    )
+    assert cli_ttl.returncode == 2
+    assert "not armed" in cli_ttl.stderr
+
+    ttl_state = fam.read_full_auto_state(repo_ttl)
+    assert ttl_state["armed"] is False
+    assert ttl_state["disarmed_reason"] == "TTL_EXPIRED"
+    assert ttl_state["completed_epics"] == ["playlist-core"]
+
+    # Case 2: Hard-halt disarm (TIER1_CRITICAL_CONFLICT)
+    repo_halt = tmp_path / "repo_hard_halt_disarmed"
+    _init_git_repo(repo_halt, branch="main")
+    fam.arm_full_auto(
+        repo_halt,
+        epics=["playlist-core", "album-playback"],
+        base_branch="main",
+        ttl_hours=12.0,
+        now_utc=t0,
+    )
+    fam.complete_epic(repo_halt, "playlist-core", now_utc=t1)
+    fam.disarm_full_auto(repo_halt, reason="TIER1_CRITICAL_CONFLICT", now_utc=t1)
+
+    with pytest.raises(ValueError, match="not armed"):
+        fam.complete_epic(repo_halt, "album-playback", now_utc=t1)
+
+    cli_halt = _run_d3nexus(
+        repo_halt, "full-auto", "complete-epic", "--epic", "album-playback"
+    )
+    assert cli_halt.returncode == 2
+    assert "not armed" in cli_halt.stderr
+
+    halt_state = fam.read_full_auto_state(repo_halt)
+    assert halt_state["armed"] is False
+    assert halt_state["disarmed_reason"] == "TIER1_CRITICAL_CONFLICT"
+    assert halt_state["completed_epics"] == ["playlist-core"]

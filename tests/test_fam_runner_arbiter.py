@@ -1395,8 +1395,11 @@ class TestFamRunnerArbiter_Integration:
         assert ok is False
         assert dispatches == ["ai_architect_reviewer"]
         assert runner.state.active_stage == lifecycle_runner.StageName.HALTED.value
-        assert runner.state.halt_reason == "INVALID_ARBITER_PAYLOAD"
-        assert full_auto_mode.read_full_auto_state(repo)["armed"] is False
+        assert runner.state.halt_reason == "TIER1_CRITICAL_CONFLICT"
+        fam_state = full_auto_mode.read_full_auto_state(repo)
+        assert fam_state["armed"] is False
+        assert fam_state["disarmed_reason"] == "TIER1_CRITICAL_CONFLICT"
+        assert "INVALID_ARBITER_PAYLOAD" in _read_pending_decision(repo, epic)["reason"]
 
     def test_fam_round4_convergence_pass_succeeds_and_auto_disarms(
         self,
@@ -2296,10 +2299,13 @@ class TestFamRunnerArbiter_Integration:
         assert ok_b is False
         assert dispatches_b == ["ai_architect_reviewer"]
         assert runner_b.state.active_stage == lifecycle_runner.StageName.HALTED.value
-        assert runner_b.state.halt_reason == "INVALID_ARBITER_PAYLOAD"
+        assert runner_b.state.halt_reason == "TIER1_CRITICAL_CONFLICT"
         fam_b = full_auto_mode.read_full_auto_state(repo_b)
         assert fam_b["armed"] is False
-        assert fam_b["disarmed_reason"] == "INVALID_ARBITER_PAYLOAD"
+        assert fam_b["disarmed_reason"] == "TIER1_CRITICAL_CONFLICT"
+        assert (
+            "INVALID_ARBITER_PAYLOAD" in _read_pending_decision(repo_b, epic)["reason"]
+        )
         assert _read_ledger_lines(repo_b, epic) == []
 
     def test_fam_mid_review_disarm_blocks_arbiter_ledger_append_and_code_fixes(
@@ -3516,3 +3522,165 @@ class TestFamRunnerArbiter_Integration:
         assert rc_live_default == 0
         assert seen_bases == ["develop"]
         assert (repo_base / ".worktrees" / "core_auth" / "develop_marker.txt").is_file()
+
+    def test_disarmed_fix_plan_naming_and_triage_parsing_preserve_baseline(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        """Disarmed _draft_fix_plan, _parse_finding_rows, and _extract_cross_model_findings match baseline behavior."""
+        repo = tmp_path / "repo_disarmed_baseline"
+        epic = "playlist-core"
+        epic_dir = _seed_epic_repo(repo, epic)
+        runner = lifecycle_runner.LifecycleRunner(root=repo, epic_slug=epic)
+        assert runner._is_full_auto_armed() is False
+
+        def baseline_plan_dispatch(
+            cli: str, args: list[str], prompt: str
+        ) -> tuple[int, str, str]:
+            summary = {
+                "round": 2,
+                "status": "PLANNED",
+                "halt_criteria": [],
+                "plan_markdown": "# Disarmed Gate 4 Plan Round 2\n",
+            }
+            return 0, f"```json\n{json.dumps(summary)}\n```\n", ""
+
+        with patch.object(
+            runner.dispatcher, "dispatch", side_effect=baseline_plan_dispatch
+        ):
+            status, criteria, _ = runner._draft_fix_plan(
+                2,
+                "Gate 4 repeated failure",
+                full_auto_arbiter=False,
+                stage_name="gate4",
+            )
+
+        assert status == "PLANNED"
+        assert criteria == []
+        assert (epic_dir / "fix_plan_round2.md").is_file()
+        assert not (epic_dir / "fix_plan_round2_gate4.md").exists()
+        last_subject = _git(repo, "log", "-n", "1", "--format=%s")
+        assert (
+            last_subject
+            == f"[{epic.upper()}] Add fix plan for Cross-Model Review round 2"
+        )
+
+        # Disarmed _parse_finding_rows keeps baseline cells[-1] status & header rules (no 7-col Open remapping)
+        seven_col_triage = (
+            "## Round 1\n\n"
+            "| # | Severity | Location | Problem | Status | Disposition | Proposed Action |\n"
+            "|---|----------|----------|---------|--------|-------------|-----------------|\n"
+            "| 1 | Important | src/a.py:10 | Issue A | Open | New | fix now |\n"
+            "| 2 | Minor | src/b.py:20 | Issue B | Deferred | Carry | deferred: follow-up |\n"
+        )
+        disarmed_rows = runner._parse_finding_rows(
+            seven_col_triage, "Cross-Model", target_round=1
+        )
+        assert len(disarmed_rows) == 2
+        assert disarmed_rows[0]["status"] == "fix now"
+        assert disarmed_rows[1]["status"] == "deferred: follow-up"
+
+        armed_rows = runner._parse_finding_rows(
+            seven_col_triage, "Cross-Model", target_round=1, armed_triage=True
+        )
+        assert [r["status"] for r in armed_rows] == ["Open", "deferred: follow-up"]
+
+        # Disarmed _extract_cross_model_findings does NOT treat 'deferred:' as closed, whereas armed mode does
+        review_md = (
+            f"# Cross-Model Review: {epic}\n\n"
+            "## Round 1\n\n"
+            "| # | Severity | Location | Problem | Decision |\n"
+            "|---|----------|----------|---------|----------|\n"
+            "| 1 | Minor | src/b.py:20 | Issue B | deferred: next sprint |\n"
+        )
+        (epic_dir / "review_results.md").write_text(review_md, encoding="utf-8")
+        disarmed_open = runner._extract_cross_model_findings(1, "")
+        assert len(disarmed_open) == 1
+        assert disarmed_open[0]["status"] == "deferred: next sprint"
+
+        armed_open = runner._extract_cross_model_findings(1, "", armed_mode=True)
+        assert armed_open == []
+
+    def test_hard_halt_normalizes_arbiter_criteria_to_safety_floor_preserving_raw_detail(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        """Armed HARD_HALT maps non-floor Arbiter criteria to TIER1_CRITICAL_CONFLICT while keeping raw criteria in pending_decision."""
+        real_run = subprocess.run
+        epic = "playlist-core"
+        triage_cb = (
+            "## Auto-Triage Gate\n\n"
+            "- **Action**: CIRCUIT_BREAKER_HALT (SHARED_CONTRACT_CONFLICT)\n"
+            "- **Round**: 1 / 3\n"
+            "- **Directive**: Wire schema conflict on shared-contracts/api_contract.md.\n"
+        )
+
+        cases = (
+            (
+                "shared_contract_conflict",
+                "SHARED_CONTRACT_CONFLICT",
+                (
+                    "```json\n"
+                    + json.dumps(
+                        {
+                            "round": 1,
+                            "status": "HARD_HALT",
+                            "halt_criteria": ["SHARED_CONTRACT_CONFLICT"],
+                            "conflict_proof": "Requires breaking wire contract change.",
+                            "autonomous_decisions": [],
+                            "plan_markdown": "",
+                        }
+                    )
+                    + "\n```\n"
+                ),
+            ),
+            (
+                "unparseable_output",
+                "UNPARSEABLE",
+                "Arbiter failed to emit fenced JSON block.",
+            ),
+        )
+
+        for label, expected_raw_token, arbiter_stdout in cases:
+            repo = tmp_path / f"repo_norm_{label}"
+            _seed_epic_repo(repo, epic)
+            full_auto_mode.arm_full_auto(
+                repo, epics=[epic], base_branch="main", ttl_hours=12.0
+            )
+            runner = lifecycle_runner.LifecycleRunner(root=repo, epic_slug=epic)
+            runner.quota_gate = lambda *_a, **_kw: 0
+
+            def fake_dispatch(
+                cli: str,
+                args: list[str],
+                prompt: str,
+                _out: str = arbiter_stdout,
+            ) -> tuple[int, str, str]:
+                return 0, _out, ""
+
+            def route_run(cmd: Any, **kwargs: Any) -> Any:
+                if isinstance(cmd, list) and cmd and cmd[0] in ("git", "ps"):
+                    return real_run(cmd, **kwargs)
+                if isinstance(cmd, list) and any(
+                    "run_external_review.py" in str(c) for c in cmd
+                ):
+                    if "triage" in cmd:
+                        return MagicMock(returncode=0, stdout=triage_cb, stderr="")
+                    return MagicMock(returncode=1, stdout="", stderr="")
+                return MagicMock(returncode=0, stdout="", stderr="")
+
+            with (
+                patch("subprocess.run", side_effect=route_run),
+                patch.object(runner.dispatcher, "dispatch", side_effect=fake_dispatch),
+            ):
+                ok = runner.step_cross_model_review()
+
+            assert ok is False, label
+            assert runner.state.active_stage == lifecycle_runner.StageName.HALTED.value
+            assert runner.state.halt_reason == "TIER1_CRITICAL_CONFLICT", label
+            fam_state = full_auto_mode.read_full_auto_state(repo)
+            assert fam_state["armed"] is False, label
+            assert fam_state["disarmed_reason"] == "TIER1_CRITICAL_CONFLICT", label
+            pending_reason = _read_pending_decision(repo, epic)["reason"]
+            assert expected_raw_token in pending_reason, label
+            assert expected_raw_token in (runner.state.last_error or ""), label

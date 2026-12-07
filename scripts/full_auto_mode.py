@@ -40,13 +40,24 @@ MIN_OPTIONS = 2
 MAX_OPTIONS = 3
 
 _DECISION_ID_RE = re.compile(r"^FAD-(\d+)$")
-_LINE_ANCHOR_RE = re.compile(r"^L\d+(?:[-:]L?\d+)*$", re.IGNORECASE)
-_TRAILING_PAREN_OR_COMMA_LINE_RE = re.compile(
-    r"(?:\s*\(\s*(?:lines?\s+L?|L)\d+(?:\s*[-–:]\s*L?\d+)*\s*\)"
-    r"|\s*,\s*lines?\s+L?\d+(?:\s*[-–:]\s*L?\d+)*)\s*$",
+_LINE_SPAN_LIST = r"L?\d+(?:\s*[-–:]\s*L?\d+)*(?:\s*,\s*L?\d+(?:\s*[-–:]\s*L?\d+)*)*"
+_LINE_ANCHOR_RE = re.compile(
+    r"^L\d+(?:\s*[-–:]\s*L?\d+)*(?:\s*,\s*L?\d+(?:\s*[-–:]\s*L?\d+)*)*$",
     re.IGNORECASE,
 )
-_TRAILING_SPAN_RE = re.compile(r":L?\d+(?:[-:]L?\d+)*$", re.IGNORECASE)
+_TRAILING_PAREN_OR_BARE_LINES_RE = re.compile(
+    rf"(?:\s*\(\s*(?:lines?\s+{_LINE_SPAN_LIST}"
+    rf"|L\d+(?:\s*[-–:]\s*L?\d+)*(?:\s*,\s*L?\d+(?:\s*[-–:]\s*L?\d+)*)*)\s*\)"
+    rf"|(?:(?:\s*,\s*|\s+)lines?\s+{_LINE_SPAN_LIST}))\s*$",
+    re.IGNORECASE,
+)
+_TRAILING_COLON_SPAN_WITH_PAREN_RE = re.compile(
+    rf":(?P<span>{_LINE_SPAN_LIST})`?\s*\(\s*(?P<note>[^()]+?)\s*\)\s*$",
+    re.IGNORECASE,
+)
+_TRAILING_SYMBOL_PAREN_RE = re.compile(r"\s+\(\s*`?(?P<sym>[A-Za-z_][\w.]*)`?\s*\)\s*$")
+_TRAILING_SPAN_RE = re.compile(rf":{_LINE_SPAN_LIST}\s*$", re.IGNORECASE)
+_EMBEDDED_IDENT_RE = re.compile(r"^[A-Za-z_][\w.]*$")
 
 _LOCK_REGISTRY_GUARD = threading.Lock()
 _INPROC_PATH_LOCKS: dict[Path, threading.RLock] = {}
@@ -659,11 +670,17 @@ def enforce_ttl_or_halt(
 
 def _strip_trailing_line_spans(raw_segment: str) -> str:
     cleaned = raw_segment.strip().strip("`").strip("'\"")
-    cleaned = _TRAILING_PAREN_OR_COMMA_LINE_RE.sub("", cleaned).strip()
-    cleaned = cleaned.strip("`").strip("'\"")
-    cleaned = _TRAILING_SPAN_RE.sub("", cleaned).strip()
-    cleaned = _TRAILING_PAREN_OR_COMMA_LINE_RE.sub("", cleaned).strip()
-    return cleaned.strip("`").strip("'\"")
+    while True:
+        prev = cleaned
+        cleaned = _TRAILING_PAREN_OR_BARE_LINES_RE.sub("", cleaned).strip()
+        cleaned = cleaned.strip("`").strip("'\"")
+        cleaned = _TRAILING_COLON_SPAN_WITH_PAREN_RE.sub("", cleaned).strip()
+        cleaned = cleaned.strip("`").strip("'\"")
+        cleaned = _TRAILING_SPAN_RE.sub("", cleaned).strip()
+        cleaned = cleaned.strip("`").strip("'\"")
+        if cleaned == prev:
+            break
+    return cleaned
 
 
 def _split_location_and_anchor(reported_location: str) -> tuple[str, str | None]:
@@ -672,7 +689,7 @@ def _split_location_and_anchor(reported_location: str) -> tuple[str, str | None]
     if "#" in loc:
         path_part, anchor = loc.split("#", 1)
         anchor_clean = (
-            _TRAILING_PAREN_OR_COMMA_LINE_RE.sub("", anchor.strip())
+            _TRAILING_PAREN_OR_BARE_LINES_RE.sub("", anchor.strip())
             .strip()
             .strip("`")
             .strip("'\"")
@@ -680,7 +697,22 @@ def _split_location_and_anchor(reported_location: str) -> tuple[str, str | None]
         if anchor_clean and not _LINE_ANCHOR_RE.fullmatch(anchor_clean):
             embedded_symbol = _strip_trailing_line_spans(anchor_clean) or None
     else:
-        path_part = loc
+        path_part = _TRAILING_PAREN_OR_BARE_LINES_RE.sub("", loc).strip()
+        colon_paren_match = _TRAILING_COLON_SPAN_WITH_PAREN_RE.search(path_part)
+        if colon_paren_match is not None:
+            cand = colon_paren_match.group("note").strip().strip("`").strip("'\"")
+            if _EMBEDDED_IDENT_RE.fullmatch(cand) and not _LINE_ANCHOR_RE.fullmatch(
+                cand
+            ):
+                embedded_symbol = cand
+            path_part = path_part[: colon_paren_match.start()].strip()
+        else:
+            sym_paren_match = _TRAILING_SYMBOL_PAREN_RE.search(path_part)
+            if sym_paren_match is not None:
+                cand = sym_paren_match.group("sym").strip().strip("`").strip("'\"")
+                if not _LINE_ANCHOR_RE.fullmatch(cand):
+                    embedded_symbol = cand
+                path_part = path_part[: sym_paren_match.start()].strip()
 
     no_span = _strip_trailing_line_spans(path_part)
     norm_path = no_span.replace("\\", "/").strip().removeprefix("./").rstrip("/")
@@ -1128,6 +1160,11 @@ def complete_epic(
             )
         if norm_slug not in set(targets):
             raise ValueError(f"Epic {norm_slug!r} is not in target_epics {targets!r}")
+        if raw.get("armed") is not True:
+            raise ValueError(
+                "Full Auto Mode is not armed; cannot complete epic "
+                f"(disarmed_reason={raw.get('disarmed_reason')!r})"
+            )
 
         state = _default_state()
         state.update(raw)

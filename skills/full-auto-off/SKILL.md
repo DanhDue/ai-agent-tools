@@ -7,22 +7,19 @@ description: Use when the user invokes /full-auto-off or asks to disable Full Au
 
 ## Overview
 
-Immediately disarms opt-in **Full Auto Mode** (`armed: false`) and restores standard interactive `d3nexus:dev-lifecycle` confirmations (Gate 1, Gate 2 Unified Confirmation, and Circuit-Breaker `ESCALATE` halts) while preserving all recorded Decision Ledgers for Gate 5 audit.
+Immediately disarms opt-in **Full Auto Mode** (`armed: false`), prints recorded autonomous decisions for operator review, and restores standard interactive `d3nexus:dev-lifecycle` confirmations (Gate 1, Gate 2 Unified Confirmation, and Circuit-Breaker `ESCALATE` halts) while preserving all Decision Ledgers on disk for Gate 5 audit.
 
 ## Disarm & Audit Commands
 
-1. Disarm Full Auto Mode with the operator's reason and verify current state:
+Disarm Full Auto Mode with the operator's reason, verify state, and print recorded decisions:
 
 ```bash
 d3nexus full-auto off --reason "<user reason or manual disarm>"
 d3nexus full-auto status --json
+d3nexus full-auto render-report
 ```
 
-2. Optionally inspect decisions recorded prior to disarm:
-
-```bash
-d3nexus full-auto render-report --epics <epic_slug>
-```
+Filter or append recovery context when needed with `--epics <epic_slug>` and `--include-partial-recovery`.
 
 ## Immediate Effects
 
@@ -30,4 +27,4 @@ d3nexus full-auto render-report --epics <epic_slug>
 - `.devtool/state/full_auto_decisions.<epic_slug>.jsonl` and `completed_epics` remain preserved on disk for audit.
 - `resume_context.py --gate 1|2 --by full-auto` rejects immediately with exit `2`.
 - `sync_task_status.py check-prereqs --allow-gate4-worktree` reverts to requiring merged `Status: Done` prerequisites.
-- `d3nexus:dev-lifecycle`, `d3nexus:principal-review`, `d3nexus:cross-model-review`, and `lifecycle_runner.py` immediately restore baseline interactive pauses and `ESCALATE` halts.
+- Any in-flight armed `lifecycle_runner.py` run halts cleanly at its next boundary (`FULL_AUTO_DISARMED`) without further arbitration, ledger writes, or fixes; interactive `d3nexus:dev-lifecycle`, `d3nexus:principal-review`, `d3nexus:cross-model-review`, and subsequent `lifecycle_runner.py` runs use baseline pauses and `ESCALATE` halts.
