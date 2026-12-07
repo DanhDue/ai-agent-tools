@@ -55,7 +55,7 @@ This design introduces an explicit opt-in skill pair — `d3nexus:full-auto-on` 
 flowchart TD
     ON["User invokes /full-auto-on"] --> ARM["full_auto_mode.py arms state<br>(.devtool/state/full_auto_mode.json)"]
     ARM --> STAGE{"Current Stage?"}
-    STAGE -->|"Stage 1"| S1["dev-brainstorming (auto)<br>check_document.py -> --gate 1 --by full-auto"]
+    STAGE -->|"Stage 1"| S1["dev-brainstorming (auto)<br>bind-epic -> check_document.py -> --gate 1 --by full-auto"]
     STAGE -->|"Stage 2"| S2["dev-designer + /principal-review<br>check_epic_readiness.py -> --gate 2 --by full-auto"]
     STAGE -->|"Stage 3"| S3["dev-implementation (2-slot pool)<br>+ Pre-Review Gate (profile pr)"]
     S1 --> S2
@@ -67,7 +67,7 @@ flowchart TD
     R21 -->|"PLANNED + decision record"| LEDGER["Persist to full_auto_decisions.jsonl<br>+ commit fix_plan_roundN.md"]
     LEDGER --> R23["Role 2.3 review-fixer (apply-plan)<br>+ Tier 1 scoped tests"]
     R23 --> CMR
-    R21 -->|"HARD_HALT (Tier-1 conflict /<br>2nd FIX_LOOP after pivot)"| HALT["Auto-disarm + record pending_decision<br>Stop for Role 1.0"]
+    R21 -->|"HARD_HALT (Tier-1 conflict /<br>2nd FIX_LOOP / TTL_EXPIRED)"| HALT["Clean Hard-Halt: disarm + checkpoint<br>+ report Ready-to-Land parent epics"]
     G4 --> QUEUE{"More target_epics<br>in queue?"}
     QUEUE -->|"Yes (independent or stacked)"| STAGE
     QUEUE -->|"No (all Gate 4 PASS)"| G5["Auto-disarm + Unified Gate 5 Report<br>(with Autonomous Decisions Ledger)"]
@@ -108,6 +108,7 @@ Execute the target epic(s) (`<target_epics_or_brief>`) in **FULL AUTO MODE** fro
 
 ## 1. Zero-Pause Stage Progression (Stages 1 -> 4)
 - Do NOT pause for intermediate human confirmations at Stage 1 clarifying/design sections, Gate 1, Gate 2 Unified Confirmation, `/principal-review` rounds, Gate 3, or `/cross-model-review` rounds.
+- If entering at Stage 1 before an epic slug exists, immediately lock the resolved slug via `d3nexus full-auto bind-epic --epic <topic_slug>` prior to Gate 1 so wildcard state never leaks across epics.
 - Every mechanical quality gate remains mandatory (`check_document.py`, `check_epic_readiness.py`, `check_task_contract.py`, `run_task_checks.py`, `audit_epic.py`, `check_bdd_traceability.py`, and `@quality_check --profile epic`). Record automated Gate 1 and Gate 2 approvals via `resume_context.py --gate <1|2> --by full-auto` strictly AFTER their mechanical checks exit 0.
 - For multi-epic queues: order epics topologically by `Depends on epic`. Branch independent epics from `<base_branch>`; branch dependent epics as stacked worktrees off `epic/<prereq_slug>` once the prerequisite passes Gate 4 (never auto-merge into `<base_branch>` or run `git push` before Gate 5).
 
@@ -115,11 +116,11 @@ Execute the target epic(s) (`<target_epics_or_brief>`) in **FULL AUTO MODE** fro
 If you encounter a **Circuit Breaker** (`DEBATABLE_TRADEOFF`, `Not shown`, `SHARED_CONTRACT_CONFLICT`, `FIX_LOOP`, `MAX_ROUNDS_CRITICAL_REMAINING`, or a non-fatal blocker), do **NOT** immediately halt for human input. Route arbitration strictly to **Role 2.1 (`ai_architect_reviewer`)**:
 1. **Analyze 2–3 Concrete Options (Role 2.1):** Outline 2–3 viable technical solutions and compare their trade-offs (correctness, frozen Tier-1 Spec and contract compliance, blast radius, and maintainability).
 2. **Select & Plan the Best Option (Role 2.1 -> Role 2.3):** Role 2.1 chooses the safest, cleanest option that preserves frozen Tier-1 invariants, read-only `shared-contracts/` boundaries, and full test/quality gates (never skip tests, weaken assertions, or bypass verification), emitting an executable plan for Role 2.3 (`apply-plan`) or Stage 2 doc revision (`principal-reviser`).
-3. **Log the Decision to the Decision Ledger:** Persist the Circuit Breaker trigger, the 2–3 options evaluated, the chosen option, and Role 2.1's verbatim rationale via `d3nexus full-auto log-decision` (and inside `fix_plan_round<N>.md` in Stage 3) so Role 1.0 can audit all rulings in the **"Autonomous Circuit-Breaker Decisions"** section of the final **Gate 5 Executive Report**.
-4. **Hard-Halt Escape Hatch (Safety Floor):** Hard-halt and disarm Full Auto Mode before Gate 5 ONLY if:
+3. **Log the Decision to the Decision Ledger:** Persist the Circuit Breaker trigger, line-shift-resilient `(file_path, symbol_or_category)` pivot key, the 2–3 options evaluated, the chosen option, and Role 2.1's verbatim rationale via `d3nexus full-auto log-decision` (and inside `fix_plan_round<N>.md` in Stage 3) so Role 1.0 can audit all rulings in the **"Autonomous Circuit-Breaker Decisions"** section of the final **Gate 5 Executive Report**.
+4. **Hard-Halt Escape Hatch (Safety Floor):** Hard-halt cleanly (disarming Full Auto Mode, writing a checkpoint + `--pending-decision`, and listing any `completed_epics` already Gate-4-ready to land independently onto `<base_branch>`) before Gate 5 ONLY if:
    - A genuine `CRITICAL_CONFLICT` directly contradicts a frozen Tier-1 business requirement or requires mutating a read-only upstream `shared-contracts/` wire contract with zero compliant workaround;
-   - After 1 root-cause pivot to a genuinely different architectural approach, a `FIX_LOOP` or post-Round-3 `Critical` blocker still fails to converge; or
-   - Infrastructure or quota exhaustion occurs (`quota_low`, `model_unavailable`, `REVIEW_PROVIDERS_EXHAUSTED`, or 3 consecutive `host_busy` blocks).
+   - After 1 root-cause pivot on the same `(file_path, symbol_or_category)` key, a `FIX_LOOP` or post-Round-3 `Critical` blocker still fails to converge; or
+   - TTL expiry (`TTL_EXPIRED`) or infrastructure/quota exhaustion occurs (`quota_low`, `model_unavailable`, `REVIEW_PROVIDERS_EXHAUSTED`, or 3 consecutive `host_busy` blocks).
 ```
 
 ## Component 2: State Engine and Decision Ledger (`full_auto_mode.py`)
@@ -128,7 +129,7 @@ If you encounter a **Circuit Breaker** (`DEBATABLE_TRADEOFF`, `Not shown`, `SHAR
 
 ### 2.1 State Schema (`.devtool/state/full_auto_mode.json`)
 
-All writes acquire an exclusive `fcntl.flock` on `.devtool/state/.full_auto.lock` and perform atomic temp-file rename:
+All state and ledger mutations (`full_auto_mode.json` and `full_auto_decisions.<epic_slug>.jsonl`) acquire the **same** exclusive `fcntl.flock` on `.devtool/state/.full_auto.lock`, `fsync` the staging file, and commit via atomic `os.replace`:
 
 ```json
 {
@@ -138,26 +139,38 @@ All writes acquire an exclusive `fcntl.flock` on `.devtool/state/.full_auto.lock
   "expires_at": "2026-12-08T12:20:00Z",
   "armed_by_profile": "hoangcongtam690",
   "base_branch": "develop",
+  "bootstrap_stage1_wildcard": false,
   "target_epics": ["playlist-core", "album-playback"],
   "completed_epics": [],
   "stacked_bases": {
     "album-playback": "epic/playlist-core"
   },
-  "pivot_counts": {},
+  "pivot_counts": {
+    "src/playlist/queue_reducer.py::reduce_shuffle_queue": 1
+  },
   "arbiter_extra_round_used": {},
   "disarmed_at": null,
   "disarmed_reason": null
 }
 ```
 
-`is_full_auto_armed(root, epic_slug=None)` returns `True` if and only if:
-1. `full_auto_mode.json` exists and `armed is True`;
-2. Current UTC time is strictly before `expires_at` (if expired, auto-disarms with `disarmed_reason: "ttl_expired"` and returns `False`); and
-3. Either `epic_slug` is `None`, `target_epics` is empty (wildcard single-session bootstrap prior to slug creation), or normalized `epic_slug` belongs to normalized `target_epics`.
+#### Wildcard Slug Binding and TTL Boundary Rules
+
+1. **Stage 1 Wildcard Containment (`bind-epic`)**:
+   - When `/full-auto-on` is invoked from a raw Stage 1 brief before an epic slug exists, `on --stage1-bootstrap` sets `target_epics: []` and `bootstrap_stage1_wildcard: true`.
+   - Wildcard state is restricted strictly to Stage 1 spec drafting: `is_full_auto_armed(root, epic_slug, stage="stage1")` permits the unbound bootstrap session, whereas Stage 2, Stage 3, `complete-epic`, and `resume_context.py --gate 1 --by full-auto` **reject** an empty `target_epics` list.
+   - Immediately upon locking `<topic_slug>` in Stage 1 (before `--gate 1 --by full-auto`), the agent runs `d3nexus full-auto bind-epic --epic <topic_slug>`, which atomically sets `target_epics = ["<topic_slug>"]` and `bootstrap_stage1_wildcard = false`. This eliminates cross-epic state leakage and prevents vacuous `completed_epics == target_epics` (`[] == []`) auto-disarm bugs.
+2. **Clean `TTL_EXPIRED` Hard-Halt (`enforce_ttl_or_halt`)**:
+   - Read-only `is_full_auto_armed(root, epic_slug)` checks `armed is True`, `now < expires_at`, and normalized `epic_slug in target_epics` without silently mutating files or dropping a mid-flight autonomous session into unplanned interactive prompts.
+   - At every lifecycle transition boundary (before `--gate 1|2 --by full-auto`, Stage transitions, wave dispatches, and review rounds), callers invoke `enforce_ttl_or_halt(root, epic_slug)`: if `armed is True` and `now >= expires_at`, it executes a clean Hard-Halt (`disarmed_reason: "TTL_EXPIRED"`), preserves `target_epics`, `completed_epics`, `stacked_bases`, and `pivot_counts`, writes a checkpoint, and records `--pending-decision "Full Auto Mode TTL expired; renew with /full-auto-on --for <hours> or resume interactively" --decision-kind blocker --epic <epic_slug>`.
 
 ### 2.2 Decision Ledger Schema (`.devtool/state/full_auto_decisions.<epic_slug>.jsonl`)
 
-Each Role 2.1 decision appends one JSON record:
+Both `log-decision` and `bind-sha` execute under the shared exclusive `fcntl.flock` on `.devtool/state/.full_auto.lock`:
+- `log-decision` scans existing records under the lock to allocate the next strictly monotonic `FAD-<NN>` identifier (preventing duplicate `FAD-XX` IDs across concurrent subcommands), validates the payload, appends, and `fsync`s.
+- `bind-sha` performs locked read-modify-write via a sibling temporary file (`.full_auto_decisions.<epic_slug>.jsonl.tmp`), `fsync`s, and atomically replaces the ledger via `os.replace`.
+
+Each Role 2.1 decision stores both human-readable `reported_location` and a line-shift-resilient `pivot_key`:
 
 ```json
 {
@@ -167,7 +180,8 @@ Each Role 2.1 decision appends one JSON record:
   "stage": "cross_model_review",
   "round": 2,
   "trigger": "FIX_LOOP",
-  "target_location": "src/playlist/queue_reducer.py:142",
+  "reported_location": "src/playlist/queue_reducer.py:142",
+  "pivot_key": "src/playlist/queue_reducer.py::reduce_shuffle_queue",
   "decided_by_persona": "ai_architect_reviewer",
   "decided_by_model": "gemini-4-argon-high",
   "options": [
@@ -189,24 +203,35 @@ Each Role 2.1 decision appends one JSON record:
 }
 ```
 
+#### Line-Shift-Resilient `pivot_key` Normalization
+
+Line numbers shift after Round 1 code edits, so indexing `pivot_counts` on `file:line` would let a recurring defect in Round 2 evade `PIVOT_EXHAUSTED_FIX_LOOP`. `compute_pivot_key(root, raw_target, symbol_hint=None, category_hint=None)` normalizes every target to `"<normalized_file_path>::<discriminator>"`:
+1. Strip `:line`, `:start-end`, and `#L...` suffixes to obtain repo-relative `normalized_file_path`.
+2. Resolve `<discriminator>` using strict precedence:
+   - Explicit `symbol_hint` returned by Role 2.1 or `#symbol` anchor in `raw_target` (for example `reduce_shuffle_queue`);
+   - Enclosing function, method, or class name resolved at the reported line via AST/regex symbol lookup on `normalized_file_path`;
+   - Normalized `category_hint` (for example `CONTRACT_SCHEMA_VIOLATION`, `RUNTIME_SAFETY`, or `FIX_LOOP`) when no enclosing code symbol exists (module top-level, config, or Markdown design docs), falling back to `<file-scope>` only when neither symbol nor category is available.
+
 ### 2.3 CLI Subcommands (`d3nexus full-auto`)
 
 | Subcommand | Purpose |
 |---|---|
-| `on [--epics SLUG1,SLUG2] [--base BRANCH] [--for HOURS]` | Arm Full Auto Mode (default `--for 12`, `--base develop`), clear stale `disarmed_reason`, and print JSON/human status banner |
+| `on [--epics SLUG1,SLUG2 \| --stage1-bootstrap] [--base BRANCH] [--for HOURS]` | Arm Full Auto Mode (default `--for 12`, `--base develop`), clear stale `disarmed_reason`, and print JSON/human status banner |
+| `bind-epic --epic SLUG` | Lock a Stage 1 wildcard session onto concrete `target_epics = [SLUG]` and clear `bootstrap_stage1_wildcard` before Gate 1 stamping |
 | `off [--reason TEXT]` | Immediately disarm (`armed: false`), record `disarmed_at` and `disarmed_reason`, preserving `.jsonl` decision ledgers for audit |
 | `status [--epic SLUG] [--json]` | Report armed state, remaining TTL, target vs completed epics, pivot counts, and decision count |
-| `log-decision --epic SLUG --from-json FILE_OR_STDIN [--commit-sha SHA]` | Validate and append a Role 2.1 decision entry (enforcing `2 <= len(options) <= 3`, non-empty `rationale`, and `decided_by_persona == "ai_architect_reviewer"`) |
-| `bind-sha --epic SLUG --decision-id ID --commit-sha SHA` | Stamp `applied_commit_sha` onto a logged decision after Role 2.3 commits the fix |
-| `complete-epic --epic SLUG [--stacked-child CHILD --stacked-base REF]` | Mark an epic Gate-4-complete in `completed_epics`; auto-disarm with `disarmed_reason: "gate5_reached"` once all `target_epics` are complete |
-| `render-report [--epics SLUG1,SLUG2]` | Render the Markdown `## Autonomous Circuit-Breaker Decisions` audit section across all targeted epics for the Gate 5 Executive Report |
+| `log-decision --epic SLUG --from-json FILE_OR_STDIN [--commit-sha SHA]` | Under `.full_auto.lock`, allocate monotonic `FAD-<NN>`, validate (`2 <= len(options) <= 3`, non-empty `rationale`, `decided_by_persona == "ai_architect_reviewer"`), and append |
+| `bind-sha --epic SLUG --decision-id ID --commit-sha SHA` | Under `.full_auto.lock`, atomically stamp `applied_commit_sha` onto a logged decision via temp-file `os.replace` |
+| `complete-epic --epic SLUG [--stacked-child CHILD --stacked-base REF]` | Require non-empty `target_epics`, mark `SLUG` Gate-4-complete in `completed_epics`, and auto-disarm with `disarmed_reason: "gate5_reached"` once `set(completed_epics) == set(target_epics)` |
+| `render-report [--epics SLUG1,SLUG2] [--include-partial-recovery]` | Render `## Autonomous Circuit-Breaker Decisions` (and `## Ready-to-Land Completed Epics` when halted mid-queue) |
 
 ## Component 3: Role 2.1 Circuit-Breaker Arbiter and Lifecycle Hooks
 
 To obey Cross-Cutting Principle 1 (*Producer–Validator Invariant Symmetry*), every producer and validator checks `full_auto_mode.is_full_auto_armed`:
 
-1. **Automated Gate 1 and Gate 2 Ledger Stamping (`scripts/resume_context.py`)**:
-   - `--gate 1` and `--gate 2` accept `--by full-auto` **only** when `is_full_auto_armed(root, epic_slug)` is `True` (rejecting `--by full-auto` with exit `2` when Full Auto Mode is disarmed).
+1. **Stage 1 Persona Alignment, `bind-epic`, and Automated Gate 1/2 Stamping (`scripts/resume_context.py`)**:
+   - **Stage 1 (`dev-brainstorming`) Role 2.1 Alignment**: Per `orchestration-roles.md` (`Session map`), an interactive Stage 1–2 session runs natively as Role 2.1 (`ai_architect_reviewer`). When resolving a Stage 1 trade-off (such as a `shared-contracts/` drift warning or competing architectural designs), the active Role 2.1 session evaluates 2–3 options and logs directly to `full_auto_mode.py log-decision` with `decided_by_persona: "ai_architect_reviewer"` after locking the slug via `d3nexus full-auto bind-epic --epic <topic_slug>`. If Stage 1 is ever entered from a non-Role-2.1 orchestrator/runner context, it must dispatch a read-only `ai_architect_reviewer` subagent (`dev_config.py dispatch --persona ai_architect_reviewer --mode read-only`) to author the ruling rather than spoofing `decided_by_persona`.
+   - `--gate 1` and `--gate 2` accept `--by full-auto` **only** when `enforce_ttl_or_halt` passes and `is_full_auto_armed(root, epic_slug)` is `True` with `<epic_slug>` explicitly bound in non-empty `target_epics` (rejecting `--by full-auto` with exit `2` when disarmed or still in unbound wildcard state).
    - When `--by full-auto` is used on `--gate 1`, `validate_gate1_confirmation` requires `--approved` to carry the `[FULL-AUTO]` prefix and verifies the spec file exists on disk; `dev-brainstorming` must run `check_document.py --check-git-ignore --require-toc` (exit `0`) before calling `--gate 1 --by full-auto`.
    - `check-tasks` heartbeat status surfaces a `[FULL-AUTO]` prefix while armed so the Tasks UI displays active autonomous execution clearly.
 
@@ -225,7 +250,9 @@ To obey Cross-Cutting Principle 1 (*Producer–Validator Invariant Symmetry*), e
          "autonomous_decisions": [
            {
              "trigger": "FIX_LOOP",
-             "target_location": "src/module.py:88",
+             "reported_location": "src/module.py:88",
+             "symbol": "normalize_payload",
+             "category": "RUNTIME_SAFETY",
              "options": [
                {"id": "A", "summary": "Guard null state inline", "tradeoffs": "Minimal diff, repeats prior incomplete fix"},
                {"id": "B", "summary": "Normalize state at boundary constructor", "tradeoffs": "Eliminates invalid state representation across callers"}
@@ -238,7 +265,7 @@ To obey Cross-Cutting Principle 1 (*Producer–Validator Invariant Symmetry*), e
          "plan_markdown": "# Fix Plan Round 2\n\n## Autonomous Circuit-Breaker Decisions\n- Selected Option B (constructor normalization) over Option A."
        }
        ```
-     - **Pivot Cap Enforcement (`pivot_counts`)**: Before allowing a `FIX_LOOP` arbitration on `target_location`, `full_auto_mode.py` checks `pivot_counts.get(target_location, 0)`. The first occurrence increments the counter to `1` and requires Role 2.1 to pivot to a distinct root-cause approach. If `pivot_counts[target_location] >= 1` (the pivoted fix still triggered `FIX_LOOP` in the subsequent round), the runner overrides to `HARD_HALT` (`PIVOT_EXHAUSTED_FIX_LOOP`), disarms Full Auto Mode, records `--pending-decision`, and stops.
+     - **Pivot Cap Enforcement (`pivot_counts` via `pivot_key`)**: Before allowing a `FIX_LOOP` arbitration, `full_auto_mode.py` computes `pivot_key = compute_pivot_key(root, reported_location, symbol, category)` (for example `"src/module.py::normalize_payload"`) and checks `pivot_counts.get(pivot_key, 0)`. The first occurrence increments `pivot_counts[pivot_key]` to `1` and requires Role 2.1 to pivot to a distinct root-cause approach. If `pivot_counts[pivot_key] >= 1` (the pivoted fix still triggered `FIX_LOOP` on the same `(file_path, symbol/category)` regardless of line-number shifts), the runner overrides to `HARD_HALT` (`PIVOT_EXHAUSTED_FIX_LOOP`), disarms Full Auto Mode, records `--pending-decision`, and stops.
      - **Post-Round-3 Arbiter Convergence Cap (`arbiter_extra_round_used`)**: If Round 3 finishes with unresolved `Critical` findings (`MAX_ROUNDS_CRITICAL_REMAINING`) and `arbiter_extra_round_used.get(epic_slug)` is `False`, the runner marks `arbiter_extra_round_used[epic_slug] = True`, runs one Role 2.1 Arbiter plan + Role 2.3 `apply-plan` fix pass + one delta verification round (`--force` for Round 4 convergence verification only) followed by a fresh `gate4-verifier` (`--profile epic`). If any `Critical` finding remains after Round 4, the runner triggers `HARD_HALT`.
 
 ## Component 4: Stacked Multi-Epic Queue and Unified Gate 5 Report
@@ -264,17 +291,21 @@ When `target_epics` contains two or more epics (for example, `["playlist-core", 
      2. Explicit topological landing order for Stage 4 (`integrate_branch.py land` on `epic/<prereq_slug>` -> `develop` first, then rebase/land `epic/<child_slug>` -> `develop`);
      3. Top 3 Highest-Risk Findings per epic; and
      4. **`## Autonomous Circuit-Breaker Decisions`** rendered verbatim from `full_auto_decisions.<epic_slug>.jsonl` (listing every trigger, 2–3 evaluated options, Role 2.1's chosen option, rationale, `GAP/RFC` notes, and commit SHA).
+4. **Partial Queue Recovery When a Stacked Child Epic Hard-Halts**:
+   - If parent epic `A` (`playlist-core`) has already passed Gate 4 🟢 and been recorded in `completed_epics`, and dependent stacked child epic `B` (`album-playback`, branched off `epic/playlist-core`) subsequently triggers any Hard-Halt before Gate 5, `render-report --include-partial-recovery` appends a dedicated **`## Ready-to-Land Completed Epics (Partial Queue Recovery)`** section to the halt report.
+   - That section lists every epic in `completed_epics` with its certified Gate 4 `candidate_sha`, `base_ref` (`develop`), worktree path, and its own `Autonomous Circuit-Breaker Decisions`, stating explicitly that Role 1.0 may approve Gate 5 and land `epic/playlist-core` onto `<base_branch>` independently immediately (or resolve `album-playback`'s blocker and land the full chain together).
 
 ## Hard-Halt Safety Floor and Error Handling
 
-Even while armed, Full Auto Mode enforces an unbreakable safety floor. Any of the conditions below immediately disarms `full_auto_mode.json` (`disarmed_reason: "<code_name>"`), writes a checkpoint and `--pending-decision`, and halts for Role 1.0:
+Even while armed, Full Auto Mode enforces an unbreakable safety floor. Any of the conditions below immediately disarms `full_auto_mode.json` (`disarmed_reason: "<code_name>"`), preserves `completed_epics` and checkpoints, writes `--pending-decision` (including `## Ready-to-Land Completed Epics` whenever `completed_epics` is non-empty), and halts cleanly for Role 1.0:
 
 | Halt Code | Trigger Condition | Action Taken |
 |---|---|---|
-| `TIER1_CRITICAL_CONFLICT` | Role 2.1 determines a finding contradicts a frozen Tier-1 business requirement or requires editing a read-only `shared-contracts/` symlink with no compliant internal workaround | Disarm, record `--pending-decision --decision-kind blocker`, render Role 2.1's conflict proof, stop |
-| `PIVOT_EXHAUSTED_FIX_LOOP` | A location already granted 1 Root-Cause Pivot (`pivot_counts[loc] >= 1`) fails again with `FIX_LOOP`, or `Critical` findings survive the single post-Round-3 Arbiter Convergence Pass | Disarm, record `--pending-decision --decision-kind blocker`, render Top 3 Highest-Risk Findings + prior pivot history, stop |
-| `INFRA_QUOTA_OR_MODEL_STOP` | `dev_config.py quota-check` exits `2`, persona dispatch hits `model_unavailable` / `no_profile`, `run_external_review.py` exits `3` (`REVIEW_PROVIDERS_EXHAUSTED`), or Gate 4 hits `3x host_busy` | Disarm (preserving `completed_epics` and checkpoints for `--resume`), record `quota` or `blocker` pending decision, stop |
-| `CYCLIC_OR_BROKEN_DAG` | Cyclic task/epic dependency DAG, dirty/diverged base branch (`sync-base` exit `3`), or disk space floor breach (`bootstrap-seed` exit `3`) | Disarm, report exact mechanical blocker, stop |
+| `TIER1_CRITICAL_CONFLICT` | Role 2.1 determines a finding contradicts a frozen Tier-1 business requirement or requires editing a read-only `shared-contracts/` symlink with no compliant internal workaround | Disarm, record `--pending-decision --decision-kind blocker`, render Role 2.1's conflict proof + any ready-to-land parent epics, stop |
+| `PIVOT_EXHAUSTED_FIX_LOOP` | A normalized `(file_path, symbol_or_category)` key already granted 1 Root-Cause Pivot (`pivot_counts[pivot_key] >= 1`) fails again with `FIX_LOOP`, or `Critical` findings survive the single post-Round-3 Arbiter Convergence Pass | Disarm, record `--pending-decision --decision-kind blocker`, render Top 3 Highest-Risk Findings + prior pivot history + ready-to-land parent epics, stop |
+| `TTL_EXPIRED` | `enforce_ttl_or_halt` detects `now >= expires_at` at a stage, wave, gate, or review transition boundary | Disarm (`disarmed_reason: "TTL_EXPIRED"`), write checkpoint, record `--pending-decision --decision-kind blocker` with `/full-auto-on --for <hours>` renewal command and ready-to-land parent epics, stop without falling back mid-flight to unannounced interactive prompts |
+| `INFRA_QUOTA_OR_MODEL_STOP` | `dev_config.py quota-check` exits `2`, persona dispatch hits `model_unavailable` / `no_profile`, `run_external_review.py` exits `3` (`REVIEW_PROVIDERS_EXHAUSTED`), or Gate 4 hits `3x host_busy` | Disarm (preserving `completed_epics` and checkpoints for `--resume`), record `quota` or `blocker` pending decision + ready-to-land parent epics, stop |
+| `CYCLIC_OR_BROKEN_DAG` | Cyclic task/epic dependency DAG, dirty/diverged base branch (`sync-base` exit `3`), or disk space floor breach (`bootstrap-seed` exit `3`) | Disarm, report exact mechanical blocker + ready-to-land parent epics, stop |
 
 ## Skill Family Reconciliation Note
 
@@ -294,13 +325,16 @@ Per `task-observer/references/skill-authoring.md`, `full-auto-on` and `full-auto
 ## Verification Plan
 
 1. **State & Ledger Unit Suite (`tests/test_full_auto_mode.py`)**:
-   - Verify `on`, `off`, `status`, `fcntl.flock` atomic persistence, TTL auto-expiry, and `--git-common-dir` resolution from linked epic and pool-slot worktrees.
-   - Verify `log-decision`, `bind-sha`, `complete-epic` auto-disarm when `completed_epics == target_epics`, and `render-report` Markdown output formatting.
+   - Verify `on`, `bind-epic`, `off`, `status`, shared `.full_auto.lock` `fcntl.flock` atomic persistence across both `full_auto_mode.json` and `full_auto_decisions.<epic_slug>.jsonl`, and `--git-common-dir` resolution from linked epic and pool-slot worktrees.
+   - Verify Stage 1 wildcard containment: empty `target_epics` is rejected outside Stage 1 bootstrap (`--gate 1|2 --by full-auto` and `complete-epic` fail until `bind-epic --epic <slug>` binds the concrete slug).
+   - Verify `compute_pivot_key` line-shift resilience (`file.py:142` in Round 1 and `file.py:168` inside the same function/symbol or category fallback in Round 2 produce the identical `pivot_key`).
+   - Verify concurrent `log-decision` monotonic `FAD-<NN>` allocation (zero duplicate IDs) and atomic temp-file `bind-sha` under `.full_auto.lock`, `complete-epic` auto-disarm when `set(completed_epics) == set(target_epics)`, and `render-report --include-partial-recovery` output when a stacked child epic hard-halts after a parent epic passed Gate 4.
+   - Verify `enforce_ttl_or_halt` triggers a clean `TTL_EXPIRED` Hard-Halt (writing checkpoint + `--pending-decision` and preserving `completed_epics`) rather than silently dropping to interactive mode.
    - Verify schema rejection when `decided_by_persona != "ai_architect_reviewer"` or fewer than 2 options are supplied.
 2. **Lifecycle Hook & Stacked Prereq Suite (`tests/test_full_auto_lifecycle_hooks.py`)**:
-   - Verify `resume_context.py --gate 1|2 --by full-auto` fails with exit `2` when disarmed and succeeds when armed with valid spec/readiness preconditions.
+   - Verify Stage 1 Role 2.1 decision logging alignment (direct Role 2.1 session vs dispatched read-only `ai_architect_reviewer` subagent from non-Role-2.1 orchestrator contexts) and `resume_context.py --gate 1|2 --by full-auto` rejection when disarmed or unbound.
    - Verify `sync_task_status.py check-prereqs --allow-gate4-worktree` rejects uncertified or disarmed prerequisites and passes when the prerequisite worktree holds a valid SHA-bound `epic` Gate 4 PASS receipt.
-   - Verify `lifecycle_runner.py` dispatches Role 2.1 Arbiter instead of halting on soft Circuit Breakers when armed, persists decisions, enforces `PIVOT_EXHAUSTED_FIX_LOOP` on a second repeat at the same target, and remains 100% unchanged when disarmed.
+   - Verify `lifecycle_runner.py` dispatches Role 2.1 Arbiter instead of halting on soft Circuit Breakers when armed, persists decisions, enforces `PIVOT_EXHAUSTED_FIX_LOOP` on a line-shifted repeat of the same `(file_path, symbol_or_category)`, surfaces ready-to-land completed parent epics on mid-queue Hard-Halts, and remains 100% unchanged when disarmed.
 3. **Skill Quality & Kit Release Gate (`scripts/verify.sh`)**:
    - Run `check_document.py --check-git-ignore --require-toc` on the spec and new skill docs.
    - Run pressure-scenario subagent verification (`writing-skills` RED-GREEN-REFACTOR) on `skills/full-auto-on/SKILL.md` and `skills/full-auto-off/SKILL.md`.
