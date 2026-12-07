@@ -29,3 +29,32 @@ Raw output:
 ```text
 Verdict: CHANGES REQUIRED
 ```
+
+## Round 2
+
+- **Date**: 2026-12-07T21:30:06Z
+- **SHA**: bf0e6b2d94e1ba42057cd3932b66472da8d4fb7d
+- **Base**: main
+- **CLI**: kiro
+- **Profile**: default
+- **Model**: claude-opus-5.5
+- **Thinking**: high
+- **Status**: completed
+- **Verdict**: CHANGES REQUIRED
+- **Raw log**: `build/reviews/full_auto_mode_skills_code_round2_bf0e6b2.raw.log`
+
+| # | Severity | Location | Problem | Decision |
+|---|----------|----------|---------|----------|
+| 1 | Important | skills/dev-lifecycle/resources/scripts/lifecycle_runner.py:step_cross_model_review/step_principal_review (armed `if cb:` branches) | armed branches rely on `evaluate_circuit_breakers`, whose `round_num >= max_rounds and "Critical" in content` fallback always matches the static `\| Critical \|` Round Comparison header in real triage output; armed Round 3 always uses the extra pass and Round 4 always hard-halts `PIVOT_EXHAUSTED_FIX_LOOP` with zero Critical findings, and the success tests pass only on made-up triage text. Proposed: in armed mode, decide the circuit breaker from the parsed `- **Action**:` line (`CIRCUIT_BREAKER_HALT (...)`) and Critical row counts from `_extract_cross_model_findings`, not the substring fallback; rebuild the Round 3/4 test fixtures from real `run_external_review.py triage` output, including the Round Comparison table. |  |
+| 2 | Important | rules/CRITICAL_RULES.md:Rule 1 and Rule 3 | unrelated mandatory rules were weakened to fit the byte cap ("workflow/skill … fix all issues" became "skill … fix issues"; "STRICTLY PROHIBITED without explicit permission" became "PROHIBITED without permission"), beyond the narrow armed exception. Proposed: restore the original Rule 1 and Rule 3 wording (8064 + about 31 bytes stays under 8192) and keep edits limited to the armed-exception clauses. |  |
+| 3 | Minor | scripts/full_auto_mode.py:_TRAILING_SPAN_RE/_split_location_and_anchor | `path:L142`, `path (line 142)` and `path, line 142` keep the line number in the pivot key, so a line-shifted repeat fix loop avoids the +1 cap. Proposed: strip `:L?\d+(?:[-:]L?\d+)*$` and trailing `(line N)` / `, line N` spans. |  |
+| 4 | Minor | scripts/full_auto_mode.py:arm_full_auto | re-arming (the TTL renewal path the halt message recommends) resets `completed_epics`, `pivot_counts` and `arbiter_extra_round_used`, restarting the +1 caps. Proposed: when re-arming the same targets, keep the caps and completed epics and refresh only `expires_at`. |  |
+| 5 | Minor | skills/dev-lifecycle/resources/scripts/lifecycle_runner.py:run_full_auto_queue (`queue_base = cfg.base_branch or raw_state...`) | `--base` defaults to `main`, so the armed `base_branch` is never used, while the partial-recovery report names the armed base. Proposed: prefer the armed `base_branch` unless `--base` is given explicitly. |  |
+| 6 | Minor | skills/dev-lifecycle/resources/scripts/lifecycle_runner.py:_draft_fix_plan (armed `plan_file`/commit title) | armed Principal Review and Gate 4 plans overwrite the Cross-Model Review `fix_plan_round<N>.md` under a "Cross-Model Review" commit title, and `_has_pending_arbiter_extra_round("code")` can count a principal Round 3 plan as code-review evidence. Proposed: name the file per stage (for example `principal_fix_plan_round<N>.md`) and use a stage-correct commit title. |  |
+| 7 | Minor | scripts/full_auto_mode.py:record_pivot_attempt | `pivot_counts` is keyed only by `file::symbol`, shared across queued epics, so a stacked child hitting a fix loop on a symbol its parent already pivoted on is exhausted on its first occurrence. Proposed: key pivot counts by `<epic_slug>\|<pivot_key>`. |  |
+
+Raw output:
+
+```text
+Verdict: CHANGES REQUIRED
+```
