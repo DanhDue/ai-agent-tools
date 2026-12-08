@@ -2470,7 +2470,10 @@ def cleanup_slots_report(
             check=False,
         )
         ghosts_removed = _ws.sweep_ghost_worktrees(repo_root)
-        reaped_dd = _ws.reap_orphaned_xcode_derived_data(repo_root, dry_run=False)
+        try:
+            reaped_dd = _ws.reap_orphaned_xcode_derived_data(repo_root, dry_run=False)
+        except Exception:
+            reaped_dd = []
         derived_data_removed = [entry.name for entry in reaped_dd if entry.removed]
 
     if removed_slots:

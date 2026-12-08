@@ -996,3 +996,72 @@ def test_cleanup_slots_report_preserves_substantive_vscode_edit_and_honors_deriv
         ]
         == 4
     )
+
+
+def test_cleanup_slots_report_skips_ide_restore_on_tracked_dirty_slot_and_tolerates_derived_data_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """cleanup_slots_report leaves .vscode/settings.json untouched on tracked-dirty slots and tolerates DerivedData reaper errors."""
+    epic_dir = "epic_tracked_dirty"
+    epic_slug = "epic-tracked-dirty"
+    initial_settings = {
+        "editor.tabSize": 2,
+        "workbench.colorCustomizations": {"editor.background": "#000000"},
+    }
+    repo, _main_wt, home, dd_dir = _init_dart_pool_repo(
+        tmp_path,
+        epic_dir=epic_dir,
+        epic_slug=epic_slug,
+        extra_files={
+            ".vscode/settings.json": json.dumps(initial_settings, indent=2) + "\n",
+        },
+    )
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("REAL_HOME", str(home))
+    monkeypatch.setenv("D3NEXUS_WARM_BASE", "0")
+    _configure_hermetic_derived_data_env(monkeypatch, dd_dir)
+
+    manage_worker_pool.init_slots(repo, epic_dir, epic_slug, pool_size=2)
+    slot1 = manage_worker_pool.get_slot_path(repo, epic_dir, 1)
+    slot2 = manage_worker_pool.get_slot_path(repo, epic_dir, 2)
+
+    noisy_settings = {
+        "editor.tabSize": 2,
+        "window.title": "Tracked Dirty Slot",
+        "workbench.colorCustomizations": {
+            "editor.background": "#000000",
+            "titleBar.activeBackground": "#112233",
+        },
+    }
+    # slot-1 has BOTH .vscode/settings.json title noise AND a modified tracked source file
+    _write_json(slot1 / ".vscode" / "settings.json", noisy_settings)
+    _write_text(slot1 / "lib" / "main.dart", "void main() { print('wip'); }\n")
+
+    def _boom_reap(*_args: Any, **_kwargs: Any) -> list[Any]:
+        raise PermissionError("simulated host DerivedData fs error")
+
+    monkeypatch.setattr(_ws, "reap_orphaned_xcode_derived_data", _boom_reap)
+
+    report = manage_worker_pool.cleanup_slots_report(
+        repo, epic_dir, epic_slug, pool_size=2
+    )
+    assert report["ok"] is False
+    assert report["removed"] == [f"epic/{epic_slug}-slot-2"]
+    assert report["preserved_dirty"] == [f"epic/{epic_slug}-slot-1"]
+    assert report["derived_data_removed"] == []
+    assert slot1.is_dir()
+    assert not slot2.exists()
+    assert (
+        json.loads((slot1 / ".vscode" / "settings.json").read_text(encoding="utf-8"))
+        == noisy_settings
+    )
+    assert (slot1 / "lib" / "main.dart").read_text(
+        encoding="utf-8"
+    ) == "void main() { print('wip'); }\n"
+    hb = json.loads(
+        (repo / ".devtool" / "state" / f"{epic_slug}.heartbeat.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    assert "slot-2" not in hb.get("slots", {})

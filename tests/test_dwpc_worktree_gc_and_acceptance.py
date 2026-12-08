@@ -605,9 +605,8 @@ class TestDwpcWorktreeGcAndAcceptance_Integration:
             f"{repo.resolve()}/.worktrees/deleted_env/ios/Runner.xcworkspace",
             binary=True,
         )
-        monkeypatch.setenv("D3NEXUS_XCODE_DERIVED_DATA_DIR", str(dd_dir))
 
-        # 1) Non-Darwin platform with derived_data_root=None skips DerivedData even if env var set
+        # 1) Non-Darwin platform with derived_data_root=None and unset env skips DerivedData
         capsys.readouterr()
         rc_linux = gc.main(
             ["--repo-root", str(repo), "--dry-run", "--json"],
@@ -616,6 +615,19 @@ class TestDwpcWorktreeGcAndAcceptance_Integration:
         linux_payload = json.loads(capsys.readouterr().out)
         assert rc_linux == 0
         assert linux_payload["repos"][0]["orphaned_derived_data"] == []
+
+        # Explicit D3NEXUS_XCODE_DERIVED_DATA_DIR override is honored on any platform
+        monkeypatch.setenv("D3NEXUS_XCODE_DERIVED_DATA_DIR", str(dd_dir))
+        capsys.readouterr()
+        rc_linux_env = gc.main(
+            ["--repo-root", str(repo), "--dry-run", "--json"],
+            platform="linux",
+        )
+        linux_env_payload = json.loads(capsys.readouterr().out)
+        assert rc_linux_env == 0
+        assert [
+            e["name"] for e in linux_env_payload["repos"][0]["orphaned_derived_data"]
+        ] == ["Runner-env-orphan"]
 
         # 2) Dry-run with --prune-cache-dir target --prune-cache-dir build (text report)
         capsys.readouterr()

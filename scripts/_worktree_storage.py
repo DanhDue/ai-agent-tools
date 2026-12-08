@@ -37,7 +37,6 @@ import tempfile
 import time
 import tomllib
 from typing import Any, Literal, Protocol
-from xml.parsers.expat import ExpatError
 
 CloneStatus = Literal[
     "cloned",
@@ -3657,54 +3656,56 @@ def reap_orphaned_xcode_derived_data(
     derived_data_root: Path | None = None,
     platform: str = sys.platform,
 ) -> list[DerivedDataReclaimEntry]:
-    """Discover or delete Darwin Xcode DerivedData folders for deleted `.worktrees/*` checkouts."""
+    """Discover or delete Xcode DerivedData folders for deleted `.worktrees/*` checkouts."""
     if (os.environ.get("D3NEXUS_DERIVED_DATA_GC") or "").strip() == "0":
         return []
 
-    if derived_data_root is not None:
-        dd_root = derived_data_root
-    else:
-        if platform != "darwin":
-            return []
-        env_dir = (os.environ.get("D3NEXUS_XCODE_DERIVED_DATA_DIR") or "").strip()
-        if env_dir:
-            dd_root = Path(env_dir).expanduser()
-        else:
+    env_dd = (os.environ.get("D3NEXUS_XCODE_DERIVED_DATA_DIR") or "").strip()
+    dd_root: Path | None
+    try:
+        if derived_data_root is not None:
+            dd_root = derived_data_root
+        elif env_dd:
+            dd_root = Path(env_dd).expanduser()
+        elif platform == "darwin":
             dd_root = Path.home() / "Library" / "Developer" / "Xcode" / "DerivedData"
+        else:
+            dd_root = None
+    except Exception:
+        return []
 
-    if dd_root.is_symlink() or not dd_root.is_dir():
+    if dd_root is None:
         return []
 
     try:
+        if dd_root.is_symlink() or not dd_root.is_dir():
+            return []
         entries = sorted(dd_root.iterdir(), key=lambda p: p.name)
-    except OSError:
+    except Exception:
         return []
 
-    repo_resolved = repo_root.resolve()
+    try:
+        repo_resolved = repo_root.resolve()
+    except OSError:
+        return []
     worktrees_root = repo_resolved / ".worktrees"
     reclaimed: list[DerivedDataReclaimEntry] = []
 
     for entry in entries:
-        if entry.is_symlink() or not entry.is_dir():
-            continue
-        plist_path: Path | None = None
-        for candidate_name in ("info.plist", "Info.plist"):
-            cand = entry / candidate_name
-            if not cand.is_symlink() and cand.is_file():
-                plist_path = cand
-                break
-        if plist_path is None:
-            continue
         try:
+            if entry.is_symlink() or not entry.is_dir():
+                continue
+            plist_path: Path | None = None
+            for candidate_name in ("info.plist", "Info.plist"):
+                cand = entry / candidate_name
+                if not cand.is_symlink() and cand.is_file():
+                    plist_path = cand
+                    break
+            if plist_path is None:
+                continue
             with plist_path.open("rb") as fh:
                 plist_data = plistlib.load(fh)
-        except (
-            OSError,
-            plistlib.InvalidFileException,
-            ExpatError,
-            ValueError,
-            TypeError,
-        ):
+        except Exception:
             continue
         if not isinstance(plist_data, dict):
             continue
@@ -3712,9 +3713,14 @@ def reap_orphaned_xcode_derived_data(
         if not isinstance(ws_path, str) or not ws_path.strip():
             continue
         wt_name = _extract_orphaned_worktree_name(ws_path, repo_resolved)
-        if wt_name is None or os.path.lexists(worktrees_root / wt_name):
+        if wt_name is None:
             continue
-        logical_bytes = _tree_size_no_follow(entry)
+        try:
+            if os.path.lexists(worktrees_root / wt_name):
+                continue
+            logical_bytes = _tree_size_no_follow(entry)
+        except Exception:
+            continue
         if dry_run:
             reclaimed.append(
                 DerivedDataReclaimEntry(

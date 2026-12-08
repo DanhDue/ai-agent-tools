@@ -813,9 +813,17 @@ def test_dwpc_fr_01_derived_data_fault_resilience_and_dirty_pubspec_lock(
     _git(repo, "worktree", "add", "-q", "-b", "epic/live", str(live_wt), "HEAD")
 
     dd_dir = tmp_path / "DerivedData"
-    # 1. Corrupt non-plist and malformed XML plists.
+    # 1. Corrupt non-plist and malformed XML plists (including malformed <date> triggering AttributeError).
     _write_bytes(dd_dir / "Runner-corrupt" / "info.plist", b"not-a-valid-plist\x00\xff")
     _write(dd_dir / "Runner-badxml" / "Info.plist", "<plist><unclosed>")
+    _write(
+        dd_dir / "Runner-baddate" / "info.plist",
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<plist version="1.0"><dict>'
+        "<key>LastAccessedDate</key><date>not-a-valid-date</date>"
+        f"<key>WorkspacePath</key><string>{repo.resolve()}/.worktrees/deleted_slot/ios/Runner.xcworkspace</string>"
+        "</dict></plist>\n",
+    )
     # 2. Orphaned target repo worktree entry (should be reaped).
     _write_plist(
         dd_dir / "Runner-dead" / "info.plist",
@@ -854,7 +862,9 @@ def test_dwpc_fr_01_derived_data_fault_resilience_and_dirty_pubspec_lock(
     )
     os.symlink(external_dir, dd_dir / "SymlinkedRunner")
 
-    # Linux with default derived_data_root=None returns [].
+    # Linux with default derived_data_root=None and unset env override returns [].
+    monkeypatch.delenv("D3NEXUS_XCODE_DERIVED_DATA_DIR", raising=False)
+    monkeypatch.delenv("D3NEXUS_DERIVED_DATA_GC", raising=False)
     assert ws.reap_orphaned_xcode_derived_data(repo, platform="linux") == []
 
     # Opt-out via D3NEXUS_DERIVED_DATA_GC=0 returns [] even on darwin.
@@ -867,7 +877,7 @@ def test_dwpc_fr_01_derived_data_fault_resilience_and_dirty_pubspec_lock(
     )
     monkeypatch.delenv("D3NEXUS_DERIVED_DATA_GC", raising=False)
 
-    # Env override D3NEXUS_XCODE_DERIVED_DATA_DIR works with dry_run=True.
+    # Env override D3NEXUS_XCODE_DERIVED_DATA_DIR works with dry_run=True on both darwin and linux.
     monkeypatch.setenv("D3NEXUS_XCODE_DERIVED_DATA_DIR", str(dd_dir))
     dry_entries = ws.reap_orphaned_xcode_derived_data(
         repo, dry_run=True, derived_data_root=None, platform="darwin"
@@ -878,6 +888,13 @@ def test_dwpc_fr_01_derived_data_fault_resilience_and_dirty_pubspec_lock(
     assert dry_entries[0].removed is False
     assert dry_entries[0].logical_bytes >= 2048
     assert (dd_dir / "Runner-dead").is_dir()
+
+    linux_env_entries = ws.reap_orphaned_xcode_derived_data(
+        repo, dry_run=True, derived_data_root=None, platform="linux"
+    )
+    assert [entry.name for entry in linux_env_entries] == ["Runner-dead"]
+    assert linux_env_entries[0].action == "would_remove"
+    assert linux_env_entries[0].removed is False
 
     # Apply run reaps solely Runner-dead while skipping corrupt & protected entries.
     applied = ws.reap_orphaned_xcode_derived_data(
@@ -891,6 +908,7 @@ def test_dwpc_fr_01_derived_data_fault_resilience_and_dirty_pubspec_lock(
     for preserved in (
         "Runner-corrupt",
         "Runner-badxml",
+        "Runner-baddate",
         "Runner-live",
         "Runner-root",
         "Runner-other",
@@ -955,6 +973,58 @@ def test_dwpc_fr_01_derived_data_fault_resilience_and_dirty_pubspec_lock(
         == []
     )
     assert ws._tree_size_no_follow(dd_dir / "SymlinkedRunner") == 0
+
+
+def test_reap_orphaned_xcode_derived_data_malformed_date_permission_error_and_linux_env_override(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Malformed XML <date> AttributeError and entry PermissionError degrade safely while explicit D3NEXUS_XCODE_DERIVED_DATA_DIR works on Linux."""
+    repo = _init_dart_repo(tmp_path / "dd_resilience_repo")
+    dd_dir = tmp_path / "DerivedDataResilience"
+
+    bad_date_plist = (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<plist version="1.0"><dict>'
+        "<key>LastAccessedDate</key><date>invalid-date</date>"
+        f"<key>WorkspacePath</key><string>{repo.resolve()}/.worktrees/gone/ios/Runner.xcworkspace</string>"
+        "</dict></plist>\n"
+    )
+    with pytest.raises(AttributeError):
+        plistlib.loads(bad_date_plist.encode("utf-8"))
+
+    _write(dd_dir / "Runner-a-baddate" / "info.plist", bad_date_plist)
+    _write_plist(
+        dd_dir / "Runner-b-unreadable" / "info.plist",
+        {"WorkspacePath": f"{repo.resolve()}/.worktrees/gone/ios/Runner.xcworkspace"},
+        fmt=plistlib.FMT_XML,
+    )
+    _write_plist(
+        dd_dir / "Runner-c-dead" / "info.plist",
+        {"WorkspacePath": f"{repo.resolve()}/.worktrees/gone/ios/Runner.xcworkspace"},
+        fmt=plistlib.FMT_BINARY,
+    )
+
+    orig_is_file = Path.is_file
+
+    def _guarded_is_file(self: Path, *args: Any, **kwargs: Any) -> bool:
+        if self.parent.name == "Runner-b-unreadable":
+            raise PermissionError("simulated permission denied")
+        return orig_is_file(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "is_file", _guarded_is_file)
+    monkeypatch.delenv("D3NEXUS_DERIVED_DATA_GC", raising=False)
+    monkeypatch.setenv("D3NEXUS_XCODE_DERIVED_DATA_DIR", str(dd_dir))
+
+    reaped = ws.reap_orphaned_xcode_derived_data(
+        repo, dry_run=False, derived_data_root=None, platform="linux"
+    )
+    assert [entry.name for entry in reaped] == ["Runner-c-dead"]
+    assert reaped[0].action == "removed"
+    assert reaped[0].removed is True
+    assert not (dd_dir / "Runner-c-dead").exists()
+    assert (dd_dir / "Runner-a-baddate").is_dir()
+    assert (dd_dir / "Runner-b-unreadable").is_dir()
 
 
 # ---------------------------------------------------------------------------
