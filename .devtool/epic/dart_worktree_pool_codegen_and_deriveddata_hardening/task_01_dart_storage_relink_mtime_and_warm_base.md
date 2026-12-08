@@ -1,13 +1,13 @@
 ---
 id: "task_01_dart_storage_relink_mtime_and_warm_base"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "dart_worktree_pool_codegen_and_deriveddata_hardening"
 dueDate: null
 created: "2026-12-08T19:15:00+07:00"
-modified: "2026-12-08T19:15:00+07:00"
-completedAt: null
+modified: "2026-12-08T13:14:24Z"
+completedAt: "2026-12-08T13:14:24Z"
 labels: ["architecture", "storage", "flutter", "worktree"]
 order: "a01"
 review_tier: "full"
@@ -148,10 +148,10 @@ Then the Linux call returns an empty list, the Darwin call skips "Runner-corrupt
 
 ## Definition of Done
 
-- [ ] `scripts/_worktree_storage.py` and `scripts/_bookkeeping_paths.py` implement `relink_dart_tool_paths`, `scrub_stale_dart_build_artifacts`, `normalize_dart_pub_mtimes`, `sync_merged_slot_codegen`, `ensure_worktree_hub_bridges`, path-scoped `restore_ide_title_noise` (`restore-ide-title` CLI), `NON_INTERACTIVE_PAGER_DEFAULTS` + `FLUTTER_SUPPRESS_ANALYTICS`, polyglot `maybe_trigger_warm_base`, and `reap_orphaned_xcode_derived_data` (V2, V5)
-- [ ] All 6 assigned scenarios (`DWPC-HP-01`, `DWPC-HP-02`, `DWPC-EC-01`, `DWPC-EC-02`, `DWPC-AR-01`, `DWPC-FR-01`) pass in `tests/test_dwpc_dart_storage_and_bootstrap.py` with JUnit XML written to `build/test-results/dwpc_task_01.xml` (V2, V5)
-- [ ] Existing Dart warm, codegen seed, Rust warm, Flutter cache env, bookkeeping paths, and AWSO storage engine regression suites pass with zero regressions (V3)
-- [ ] `ruff check`, `ruff format --check`, and `mypy` pass across all `Allowed files` with exit 0 (V4)
+- [x] `scripts/_worktree_storage.py` and `scripts/_bookkeeping_paths.py` implement `relink_dart_tool_paths`, `scrub_stale_dart_build_artifacts`, `normalize_dart_pub_mtimes`, `sync_merged_slot_codegen`, `ensure_worktree_hub_bridges`, path-scoped `restore_ide_title_noise` (`restore-ide-title` CLI), `NON_INTERACTIVE_PAGER_DEFAULTS` + `FLUTTER_SUPPRESS_ANALYTICS`, polyglot `maybe_trigger_warm_base`, and `reap_orphaned_xcode_derived_data` (V2, V5) — exit 0, 15 passed
+- [x] All 6 assigned scenarios (`DWPC-HP-01`, `DWPC-HP-02`, `DWPC-EC-01`, `DWPC-EC-02`, `DWPC-AR-01`, `DWPC-FR-01`) pass in `tests/test_dwpc_dart_storage_and_bootstrap.py` with JUnit XML written to `build/test-results/dwpc_task_01.xml` (V2, V5) — exit 0, 15 passed (fresh JUnit XML)
+- [x] Existing Dart warm, codegen seed, Rust warm, Flutter cache env, bookkeeping paths, and AWSO storage engine regression suites pass with zero regressions (V3) — exit 0, 128 passed
+- [x] `ruff check`, `ruff format --check`, and `mypy` pass across all `Allowed files` with exit 0 (V4) — exit 0, 0 issues across 3 files
 
 ## Dependencies & Blockers
 

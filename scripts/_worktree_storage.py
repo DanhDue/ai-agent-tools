@@ -25,6 +25,7 @@ import json
 import math
 import os
 from pathlib import Path, PurePosixPath
+import plistlib
 import posixpath
 import re
 import shlex
@@ -36,6 +37,7 @@ import tempfile
 import time
 import tomllib
 from typing import Any, Literal, Protocol
+from xml.parsers.expat import ExpatError
 
 CloneStatus = Literal[
     "cloned",
@@ -189,6 +191,35 @@ TITLE_SYNC_KEYS: tuple[str, ...] = (
     "window.title",
     "workbench.colorCustomizations",
 )
+MANAGED_VSCODE_COLOR_KEYS: frozenset[str] = frozenset(
+    {
+        "titleBar.activeBackground",
+        "titleBar.inactiveBackground",
+        "statusBar.background",
+        "statusBar.inactiveBackground",
+        "titleBar.activeForeground",
+        "titleBar.inactiveForeground",
+        "statusBar.foreground",
+        "statusBar.inactiveForeground",
+    }
+)
+_DART_RELINK_SKIP_SUFFIXES: frozenset[str] = frozenset(
+    {
+        ".dill",
+        ".dylib",
+        ".so",
+        ".a",
+        ".o",
+        ".dll",
+        ".exe",
+        ".jar",
+        ".zip",
+        ".png",
+        ".otf",
+        ".ttf",
+    }
+)
+_DART_RELINK_MAX_BYTES = 2 * 1024 * 1024
 
 _ENV_ASSIGN_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 _SHELL_PUNCT_CHARS = frozenset("();<>|&`")
@@ -828,11 +859,16 @@ def check_disk_budget(
     free_bytes = int(disk_usage(probe).free)
     free_gb = free_bytes / float(1024**3)
 
+    cow_note = (
+        " Note: APFS CoW caches free blocks only when all clones are pruned; "
+        "use `d3nexus worktree-gc --apply --prune-caches --prune-cache-dir <name>`."
+    )
     if min_gb > 0.0 and free_gb < min_gb:
         msg = (
             f"BLOCK: {free_gb:.1f} GiB free (< {min_gb:g} GiB). "
             "Refusing to create worktrees or start worker waves. "
-            "Run: d3nexus worktree-gc --all-repos --apply --prune-caches && d3nexus clean-cache"
+            "Run: d3nexus worktree-gc --all-repos --apply --prune-caches && d3nexus clean-cache."
+            + cow_note
         )
         return DiskBudget("BLOCK", free_bytes, free_gb, warn_gb, min_gb, msg)
 
@@ -844,6 +880,7 @@ def check_disk_budget(
         caches = _list_reclaimable_cache_paths(path, limit=10)
         if caches:
             msg += "; reclaimable caches: " + ", ".join(caches)
+        msg += "." + cow_note
         return DiskBudget("WARN", free_bytes, free_gb, warn_gb, min_gb, msg)
 
     return DiskBudget("OK", free_bytes, free_gb, warn_gb, min_gb, "")
@@ -1270,6 +1307,132 @@ def relink_venv_paths(venv: Path, old_root: Path, new_root: Path) -> list[str]:
     return sorted(modified)
 
 
+def _compile_dart_relink_pattern(
+    src_root: Path, dst_root: Path
+) -> tuple[re.Pattern[str] | None, str]:
+    old_forms = sorted(
+        {str(src_root).rstrip("/"), str(src_root.resolve()).rstrip("/")},
+        key=len,
+        reverse=True,
+    )
+    old_forms = [form for form in old_forms if form]
+    dst_forms = sorted(
+        {str(dst_root).rstrip("/"), str(dst_root.resolve()).rstrip("/")},
+        key=len,
+        reverse=True,
+    )
+    dst_forms = [form for form in dst_forms if form]
+    dst_resolved = str(dst_root.resolve()).rstrip("/")
+    if not old_forms or not dst_resolved:
+        return None, dst_resolved
+
+    dst_set = set(dst_forms)
+    branches: list[str] = []
+    for old in old_forms:
+        if old in dst_set:
+            continue
+        lookaheads: list[str] = []
+        old_prefix = old + "/"
+        for df in dst_forms:
+            if df.startswith(old_prefix):
+                suffix = df[len(old) :]
+                lookaheads.append(rf"(?!{re.escape(suffix)}(?=/|$|[\"\'\s:;,)\]]))")
+        branches.append(re.escape(old) + "".join(lookaheads))
+    if not branches:
+        return None, dst_resolved
+
+    alternation = "|".join(branches)
+    pattern = re.compile(
+        rf"(?<![A-Za-z0-9_./-])(?P<scheme>file://)?(?:{alternation})(?=/|$|[\"\'\s:;,)\]])",
+        re.MULTILINE,
+    )
+    return pattern, dst_resolved
+
+
+def _iter_dart_relink_targets(
+    dst_dart_tool: Path, dart_tool_resolved: Path
+) -> Iterator[Path]:
+    native_assets = dst_dart_tool / "native_assets.yaml"
+    if (
+        not native_assets.is_symlink()
+        and native_assets.is_file()
+        and _parent_inside_venv(native_assets, dart_tool_resolved)
+    ):
+        yield native_assets
+
+    hooks_dir = dst_dart_tool / "hooks_runner"
+    if hooks_dir.is_symlink() or not hooks_dir.is_dir():
+        return
+    for dirpath, dirnames, filenames in os.walk(hooks_dir, followlinks=False):
+        dir_path = Path(dirpath)
+        dirnames[:] = sorted(
+            name for name in dirnames if not (dir_path / name).is_symlink()
+        )
+        for filename in sorted(filenames):
+            target = dir_path / filename
+            if (
+                target.is_symlink()
+                or _has_symlink_component(dst_dart_tool, target)
+                or not _parent_inside_venv(target, dart_tool_resolved)
+            ):
+                continue
+            yield target
+
+
+def relink_dart_tool_paths(
+    dst_dart_tool: Path, src_root: Path, dst_root: Path
+) -> list[str]:
+    """Scrub `flutter_build/` and atomically relink UTF-8 metadata paths under `.dart_tool`."""
+    if dst_dart_tool.is_symlink() or not dst_dart_tool.is_dir():
+        return []
+
+    modified: set[str] = set()
+    flutter_build = dst_dart_tool / "flutter_build"
+    if os.path.lexists(flutter_build):
+        try:
+            if flutter_build.is_symlink() or flutter_build.is_file():
+                flutter_build.unlink()
+            elif flutter_build.is_dir():
+                shutil.rmtree(flutter_build)
+            modified.add("flutter_build")
+        except OSError:
+            pass
+
+    pattern, dst_resolved = _compile_dart_relink_pattern(src_root, dst_root)
+    if pattern is None:
+        return sorted(modified)
+
+    dart_tool_resolved = dst_dart_tool.resolve()
+    for target in _iter_dart_relink_targets(dst_dart_tool, dart_tool_resolved):
+        if target.suffix.lower() in _DART_RELINK_SKIP_SUFFIXES:
+            continue
+        try:
+            st = os.lstat(target)
+        except OSError:
+            continue
+        if not stat.S_ISREG(st.st_mode) or st.st_size >= _DART_RELINK_MAX_BYTES:
+            continue
+        try:
+            raw = target.read_bytes()
+        except OSError:
+            continue
+        if b"\x00" in raw:
+            continue
+        try:
+            text = raw.decode("utf-8")
+        except UnicodeDecodeError:
+            continue
+        rewritten = pattern.sub(
+            lambda m: f"{m.group('scheme') or ''}{dst_resolved}", text
+        )
+        if rewritten != text and _atomic_replace_venv_file(
+            target, rewritten.encode("utf-8")
+        ):
+            modified.add(target.relative_to(dst_dart_tool).as_posix())
+
+    return sorted(modified)
+
+
 def venv_path_relocatable(project_dir: Path) -> bool:
     """Return True when `<project_dir>/.venv/bin/python` fits a portable `#!` line."""
     new_python = str(project_dir.resolve() / ".venv" / "bin" / "python")
@@ -1348,6 +1511,12 @@ def seed_build_caches(repo_root: Path, worktree: Path) -> dict[str, CloneResult]
 
     if _files_equal_bytes(repo_root / "pubspec.lock", worktree / "pubspec.lock"):
         candidates.append(".dart_tool")
+        for pkg in sorted(_dart_package_dirs(repo_root)):
+            if not pkg or not (worktree / pkg).is_dir():
+                continue
+            pkg_dart_tool = f"{pkg}/.dart_tool"
+            if pkg_dart_tool not in candidates:
+                candidates.append(pkg_dart_tool)
 
     subprojects = discover_subprojects(repo_root)
     for sub in subprojects.node:
@@ -1369,7 +1538,13 @@ def seed_build_caches(repo_root: Path, worktree: Path) -> dict[str, CloneResult]
             continue
         if not _is_untracked_and_gitignored(repo_root, rel):
             continue
-        results[rel] = clone_apfs_tree_safe(src, dst)
+        res = clone_apfs_tree_safe(src, dst)
+        results[rel] = res
+        if (rel == ".dart_tool" or rel.endswith("/.dart_tool")) and res.status in (
+            "cloned",
+            "copied_fallback",
+        ):
+            relink_dart_tool_paths(dst, repo_root, worktree)
     return results
 
 
@@ -1698,6 +1873,117 @@ def _write_warm_stamp(repo_root: Path, payload: Mapping[str, Any], rel: str) -> 
     os.replace(tmp_path, stamp_path)
 
 
+def scrub_stale_dart_build_artifacts(
+    checkout_root: Path, *, keep_newest_flutter_build: bool = False
+) -> list[str]:
+    """Delete stale root `build/*.cache.dill.track.dill` files and prune `.dart_tool/flutter_build/*`."""
+    removed: list[str] = []
+
+    build_dir = checkout_root / "build"
+    if not build_dir.is_symlink() and build_dir.is_dir():
+        with contextlib.suppress(OSError):
+            for entry in sorted(build_dir.iterdir(), key=lambda p: p.name):
+                if not entry.name.endswith(".cache.dill.track.dill"):
+                    continue
+                try:
+                    st = os.lstat(entry)
+                except OSError:
+                    continue
+                if not stat.S_ISREG(st.st_mode):
+                    continue
+                try:
+                    entry.unlink()
+                except OSError:
+                    continue
+                removed.append(entry.relative_to(checkout_root).as_posix())
+
+    dart_tool_dir = checkout_root / ".dart_tool"
+    fb_dir = dart_tool_dir / "flutter_build"
+    if not dart_tool_dir.is_symlink() and not fb_dir.is_symlink() and fb_dir.is_dir():
+        subdirs: list[tuple[Path, int]] = []
+        with contextlib.suppress(OSError):
+            for entry in sorted(fb_dir.iterdir(), key=lambda p: p.name):
+                try:
+                    st = os.lstat(entry)
+                except OSError:
+                    continue
+                if stat.S_ISDIR(st.st_mode):
+                    subdirs.append((entry, st.st_mtime_ns))
+        keeper: Path | None = None
+        if keep_newest_flutter_build and subdirs:
+            keeper = max(subdirs, key=lambda pair: (pair[1], pair[0].name))[0]
+        for entry, _ in subdirs:
+            if entry == keeper:
+                continue
+            try:
+                shutil.rmtree(entry)
+            except OSError:
+                continue
+            removed.append(entry.relative_to(checkout_root).as_posix())
+
+    return sorted(removed)
+
+
+def _stamp_file_mtime_if_older(path: Path, target_ns: int) -> bool:
+    try:
+        st = os.lstat(path)
+    except OSError:
+        return False
+    if not stat.S_ISREG(st.st_mode) or st.st_mtime_ns >= target_ns:
+        return False
+    try:
+        os.utime(path, ns=(target_ns, target_ns), follow_symlinks=False)
+    except (OSError, NotImplementedError):
+        return False
+    return True
+
+
+def normalize_dart_pub_mtimes(worktree: Path) -> int:
+    """Stamp clean `pubspec.lock` and `.dart_tool/package_config.json` >= max(`pubspec.yaml`) + 1s."""
+    root_pubspec = worktree / "pubspec.yaml"
+    if root_pubspec.is_symlink() or not root_pubspec.is_file():
+        return 0
+
+    packages = _dart_package_dirs(worktree)
+    yaml_mtimes: list[int] = []
+    for pkg in packages:
+        yaml_path = (
+            worktree / pkg / "pubspec.yaml" if pkg else worktree / "pubspec.yaml"
+        )
+        if yaml_path.is_symlink() or not yaml_path.is_file():
+            continue
+        try:
+            st = os.lstat(yaml_path)
+        except OSError:
+            continue
+        if stat.S_ISREG(st.st_mode):
+            yaml_mtimes.append(st.st_mtime_ns)
+    if not yaml_mtimes:
+        return 0
+
+    target_ns = max(yaml_mtimes) + 1_000_000_000
+    dirty_paths = _git_dirty_paths(worktree) or set()
+    restamped = 0
+
+    if "pubspec.lock" not in dirty_paths and _stamp_file_mtime_if_older(
+        worktree / "pubspec.lock", target_ns
+    ):
+        restamped += 1
+
+    for pkg in packages:
+        cfg_path = (
+            worktree / pkg / ".dart_tool" / "package_config.json"
+            if pkg
+            else worktree / ".dart_tool" / "package_config.json"
+        )
+        if not _has_symlink_component(
+            worktree, cfg_path
+        ) and _stamp_file_mtime_if_older(cfg_path, target_ns):
+            restamped += 1
+
+    return restamped
+
+
 def _warm_locked(
     repo_root: Path,
     stack: str,
@@ -1731,6 +2017,8 @@ def _warm_locked(
         or _git_dirty_paths(repo_root) != dirty_before
     ):
         return WarmResult("skipped_moved", "HEAD or tracked files changed during warm")
+    if stack == "dart":
+        scrub_stale_dart_build_artifacts(repo_root, keep_newest_flutter_build=True)
     _write_warm_stamp(
         repo_root,
         {
@@ -1802,39 +2090,56 @@ def maybe_trigger_warm_base(
     env: Mapping[str, str] | None = None,
     spawn: Callable[[list[str], Path, Path], None] | None = None,
 ) -> str:
-    """Start a detached Rust `warm-base` when the base stamp lags the warm branch HEAD."""
+    """Start detached Rust/Dart `warm-base` runs when eligible base stamps lag HEAD."""
     active = os.environ if env is None else env
     flag = (active.get("D3NEXUS_WARM_BASE") or "").strip()
     if flag == "0" or (active.get("PYTEST_CURRENT_TEST") and flag != "1"):
         return "disabled"
-    if not (repo_root / "Cargo.toml").is_file():
+
+    eligible: list[str] = []
+    if (repo_root / "Cargo.toml").is_file():
+        eligible.append("rust")
+    if (repo_root / "pubspec.yaml").is_file() and _manifest_codegen_steps(
+        repo_root
+    ) is not None:
+        eligible.append("dart")
+    if not eligible:
         return "not_rust"
+
     branch = (active.get("D3NEXUS_WARM_BRANCH") or "").strip() or WARM_BRANCH_DEFAULT
     if _git_stdout(repo_root, "rev-parse", "--abbrev-ref", "HEAD") != branch:
         return "skipped_branch"
-    stamp = read_warm_stamp(repo_root)
-    if stamp is not None and stamp.get("sha") == _git_stdout(
-        repo_root, "rev-parse", "HEAD"
-    ):
+
+    head_sha = _git_stdout(repo_root, "rev-parse", "HEAD")
+    lagging: list[str] = []
+    for stack in eligible:
+        stamp = read_warm_stamp(repo_root, stack)
+        if stamp is None or stamp.get("sha") != head_sha:
+            lagging.append(stack)
+    if not lagging:
         return "fresh"
 
-    argv = [
-        sys.executable,
-        str(Path(__file__).resolve()),
-        "warm-base",
-        "--repo-root",
-        str(repo_root),
-        "--stack",
-        "rust",
-        "--branch",
-        branch,
-    ]
-    log_path = warm_lock_path(repo_root, "rust", active).with_suffix(".log")
-    try:
-        (spawn or _spawn_detached)(argv, repo_root, log_path)
-    except OSError:
-        return "spawn_failed"
-    return "spawned"
+    spawn_fn = spawn or _spawn_detached
+    spawned_count = 0
+    for stack in lagging:
+        argv = [
+            sys.executable,
+            str(Path(__file__).resolve()),
+            "warm-base",
+            "--repo-root",
+            str(repo_root),
+            "--stack",
+            stack,
+            "--branch",
+            branch,
+        ]
+        log_path = warm_lock_path(repo_root, stack, active).with_suffix(".log")
+        try:
+            spawn_fn(argv, repo_root, log_path)
+            spawned_count += 1
+        except OSError:
+            continue
+    return "spawned" if spawned_count > 0 else "spawn_failed"
 
 
 # ---------------------------------------------------------------------------
@@ -1931,15 +2236,56 @@ def _codegen_stale_packages(changed: set[str], packages: Sequence[str]) -> set[s
     return stale
 
 
-def seed_codegen_outputs(repo_root: Path, worktree: Path) -> CodegenSeedResult:
-    """Copy gitignored Dart codegen outputs from `repo_root` into a fresh worktree.
+def _list_gitignored_codegen_outputs(checkout: Path) -> set[str] | None:
+    return _git_z_paths(
+        checkout,
+        "ls-files",
+        "-z",
+        "--others",
+        "--ignored",
+        "--exclude-standard",
+        "--",
+        *CODEGEN_PATHSPECS,
+    )
+
+
+def _purge_package_codegen_outputs(
+    checkout: Path,
+    outputs: set[str],
+    packages: Sequence[str],
+    target_packages: set[str],
+) -> int:
+    removed = 0
+    for rel in sorted(outputs):
+        if not _is_codegen_output(rel):
+            continue
+        if _owning_package(rel, packages) not in target_packages:
+            continue
+        target = checkout / rel
+        if _has_symlink_component(checkout, target.parent):
+            continue
+        if target.is_symlink() or target.is_file():
+            try:
+                target.unlink()
+            except OSError:
+                continue
+            removed += 1
+    return removed
+
+
+def seed_codegen_outputs(
+    repo_root: Path, worktree: Path, *, replace_existing: bool = False
+) -> CodegenSeedResult:
+    """Copy gitignored Dart codegen outputs from `repo_root` into a worktree.
 
     `git worktree add` never brings generated `*.g.dart`, `*.freezed.dart`, `*.gr.dart`,
     `*.config.dart` or `generated/` files, so analyze and tests fail until a full codegen
     pass runs. Outputs are copied per package (directory with `pubspec.yaml`) only when
     none of that package's codegen inputs differ between the base checkout (HEAD, dirty
     or untracked) and the worktree; a root `pubspec.lock` change marks every package
-    stale. Existing worktree files are never overwritten, and mtimes are preserved.
+    stale. When `replace_existing=False` (default), existing worktree files are never
+    overwritten; when `replace_existing=True`, pre-existing gitignored codegen outputs
+    in non-stale packages are deleted before copying fresh outputs from `repo_root`.
     """
     if not (repo_root / "pubspec.yaml").is_file():
         return CodegenSeedResult("not_dart")
@@ -1951,25 +2297,29 @@ def seed_codegen_outputs(repo_root: Path, worktree: Path) -> CodegenSeedResult:
     base_dirty = _git_dirty_paths(repo_root)
     base_untracked = _git_untracked_paths(repo_root)
     wt_dirty = _git_dirty_paths(worktree)
-    outputs = _git_z_paths(
-        repo_root,
-        "ls-files",
-        "-z",
-        "--others",
-        "--ignored",
-        "--exclude-standard",
-        "--",
-        *CODEGEN_PATHSPECS,
-    )
-    if None in (committed, base_dirty, base_untracked, wt_dirty, outputs):
+    outputs = _list_gitignored_codegen_outputs(repo_root)
+    if (
+        committed is None
+        or base_dirty is None
+        or base_untracked is None
+        or wt_dirty is None
+        or outputs is None
+    ):
         return CodegenSeedResult("skipped_git")
 
     packages = _dart_package_dirs(repo_root)
-    changed = committed | base_dirty | base_untracked | wt_dirty  # type: ignore[operator]
+    changed = committed | base_dirty | base_untracked | wt_dirty
     stale = _codegen_stale_packages(changed, packages)
 
+    if replace_existing:
+        wt_outputs = _list_gitignored_codegen_outputs(worktree)
+        if wt_outputs is None:
+            return CodegenSeedResult("skipped_git")
+        fresh_packages = set(packages) - stale
+        _purge_package_codegen_outputs(worktree, wt_outputs, packages, fresh_packages)
+
     seeded = 0
-    for rel in sorted(outputs or ()):
+    for rel in sorted(outputs):
         if not _is_codegen_output(rel) or _owning_package(rel, packages) in stale:
             continue
         src = repo_root / rel
@@ -1983,6 +2333,132 @@ def seed_codegen_outputs(repo_root: Path, worktree: Path) -> CodegenSeedResult:
             continue
         seeded += 1
     return CodegenSeedResult("seeded", seeded, tuple(sorted(stale)))
+
+
+@dataclass(frozen=True)
+class CodegenMergeSyncResult:
+    """Outcome of propagating or regenerating Dart codegen outputs after a slot merge."""
+
+    status: str
+    propagated_packages: tuple[str, ...] = ()
+    collided_packages: tuple[str, ...] = ()
+    copied_files: int = 0
+    removed_files: int = 0
+    codegen_ran: bool = False
+    codegen_rc: int = 0
+
+
+def _run_codegen_step(argv: tuple[str, ...], cwd: Path) -> int:
+    try:
+        return subprocess.run(
+            list(argv),
+            cwd=cwd,
+            check=False,
+            env=build_toolchain_env(os.environ, job_limits=False, cwd=cwd),
+        ).returncode
+    except OSError:
+        return 127
+
+
+def sync_merged_slot_codegen(
+    slot_wt: Path,
+    main_wt: Path,
+    *,
+    pre_merge_head: str,
+    merge_base_sha: str | None,
+    post_merge_head: str,
+    run_codegen_on_collision: bool = True,
+    runner: Callable[[tuple[str, ...], Path], int] | None = None,
+) -> CodegenMergeSyncResult:
+    """Propagate slot Dart codegen outputs into `main_wt` or regenerate on 3-way collisions."""
+    if not (main_wt / "pubspec.yaml").is_file():
+        return CodegenMergeSyncResult("not_dart")
+
+    slot_changed = _git_z_paths(
+        main_wt, "diff", "--name-only", "-z", pre_merge_head, post_merge_head
+    )
+    if slot_changed is None:
+        return CodegenMergeSyncResult("skipped_git")
+
+    main_changed: set[str] = set()
+    if merge_base_sha and merge_base_sha != pre_merge_head:
+        diff_main = _git_z_paths(
+            main_wt, "diff", "--name-only", "-z", merge_base_sha, pre_merge_head
+        )
+        if diff_main is None:
+            return CodegenMergeSyncResult("skipped_git")
+        main_changed = diff_main
+
+    packages = sorted(
+        set(_dart_package_dirs(main_wt)) | set(_dart_package_dirs(slot_wt)),
+        key=len,
+        reverse=True,
+    )
+    slot_packages = _codegen_stale_packages(slot_changed, packages)
+    if not slot_packages:
+        return CodegenMergeSyncResult("unchanged")
+
+    main_packages = _codegen_stale_packages(main_changed, packages)
+    collided = slot_packages & main_packages
+    propagated = slot_packages - collided
+
+    main_outputs = _list_gitignored_codegen_outputs(main_wt)
+    slot_outputs = _list_gitignored_codegen_outputs(slot_wt) if propagated else set()
+    if main_outputs is None or slot_outputs is None:
+        return CodegenMergeSyncResult("skipped_git")
+
+    removed_files = _purge_package_codegen_outputs(
+        main_wt, main_outputs, packages, propagated | collided
+    )
+
+    copied_files = 0
+    for rel in sorted(slot_outputs):
+        if (
+            not _is_codegen_output(rel)
+            or _owning_package(rel, packages) not in propagated
+        ):
+            continue
+        src = slot_wt / rel
+        dst = main_wt / rel
+        if src.is_symlink() or not src.is_file() or dst.exists() or dst.is_symlink():
+            continue
+        try:
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, dst)
+        except OSError:
+            continue
+        copied_files += 1
+
+    codegen_ran = False
+    codegen_rc = 0
+    if collided and run_codegen_on_collision:
+        steps = _manifest_codegen_steps(main_wt)
+        if steps:
+            step_runner = runner or _run_codegen_step
+            codegen_ran = True
+            for argv, _required in steps:
+                rc = step_runner(argv, main_wt)
+                if rc != 0:
+                    codegen_rc = rc
+                    break
+
+    if collided:
+        if codegen_ran:
+            status = "regenerated" if codegen_rc == 0 else "codegen_failed"
+        else:
+            status = "collided_evicted"
+    else:
+        status = "propagated"
+
+    return CodegenMergeSyncResult(
+        status=status,
+        propagated_packages=tuple(sorted(propagated)),
+        collided_packages=tuple(sorted(collided)),
+        copied_files=copied_files,
+        removed_files=removed_files,
+        codegen_ran=codegen_ran,
+        codegen_rc=codegen_rc,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -2082,14 +2558,35 @@ def _system_java_home() -> str | None:
     return found if found and Path(found).is_dir() else None
 
 
+NON_INTERACTIVE_PAGER_DEFAULTS: tuple[tuple[str, str], ...] = (
+    ("PAGER", "cat"),
+    ("GIT_PAGER", "cat"),
+    ("NEXTEST_PAGER", "cat"),
+    ("MANPAGER", "cat"),
+    ("SYSTEMD_PAGER", "cat"),
+)
+
+
+def apply_non_interactive_cli_defaults(env: Mapping[str, str]) -> dict[str, str]:
+    """Fill unset/blank pager variables with `cat` unless `D3NEXUS_PAGER_GUARD=0`."""
+    out = dict(env)
+    if (out.get("D3NEXUS_PAGER_GUARD") or "").strip() == "0":
+        return out
+    for key, value in NON_INTERACTIVE_PAGER_DEFAULTS:
+        if not (out.get(key) or "").strip():
+            out[key] = value
+    return out
+
+
 def build_flutter_cache_env(env: Mapping[str, str]) -> dict[str, str]:
     """Return a child env with shared Flutter, Android and iOS toolchain homes.
 
     Pins `PUB_CACHE`, `FVM_CACHE_PATH`, `GRADLE_USER_HOME`, `ANDROID_HOME`,
     `ANDROID_SDK_ROOT` and `CP_HOME_DIR` to their REAL_HOME locations (see
     `_pin_shared_homes`), so `pub get` in a profile shell writes the same
-    package_config.json paths as the IDE, and fills an unset `JAVA_HOME` with the
-    system default JDK so Gradle daemons stay compatible across shells.
+    package_config.json paths as the IDE, fills an unset `JAVA_HOME` with the
+    system default JDK so Gradle daemons stay compatible across shells,
+    suppresses interactive Flutter analytics prompts, and pins non-interactive pagers.
     """
     out = dict(env)
     _pin_shared_homes(out, FLUTTER_SHARED_HOMES)
@@ -2097,7 +2594,9 @@ def build_flutter_cache_env(env: Mapping[str, str]) -> dict[str, str]:
         java_home = _system_java_home()
         if java_home:
             out["JAVA_HOME"] = java_home
-    return out
+    if not (out.get("FLUTTER_SUPPRESS_ANALYTICS") or "").strip():
+        out["FLUTTER_SUPPRESS_ANALYTICS"] = "true"
+    return apply_non_interactive_cli_defaults(out)
 
 
 def build_python_cache_env(env: Mapping[str, str]) -> dict[str, str]:
@@ -3047,9 +3546,227 @@ def sweep_ghost_worktrees(
     return sorted(removed)
 
 
+def ensure_worktree_hub_bridges(repo_root: Path) -> list[str]:
+    """Create `.worktrees/<hub> -> ../../<hub>` symlinks for tracked `../<hub>/...` symlinks."""
+    proc = _run_git(repo_root, "ls-files", "-s", "-z")
+    if proc is None or proc.returncode != 0:
+        return []
+
+    repo_resolved = repo_root.resolve()
+    parent_dir = repo_resolved.parent
+    wt_dir = repo_resolved / ".worktrees"
+    seen_hubs: set[str] = set()
+    created: list[str] = []
+
+    for record in proc.stdout.split("\0"):
+        if not record or "\t" not in record:
+            continue
+        meta, rel = record.split("\t", 1)
+        if meta.split(" ", 1)[0] != "120000":
+            continue
+        link_path = repo_resolved / rel
+        if not link_path.is_symlink():
+            continue
+        try:
+            raw_target = os.readlink(link_path)
+        except OSError:
+            continue
+        if os.path.isabs(raw_target):
+            continue
+        norm_target = posixpath.normpath(raw_target)
+        depth = rel.count("/")
+        prefix = "../" * (depth + 1)
+        if not norm_target.startswith(prefix):
+            continue
+        hub = norm_target[len(prefix) :].split("/", 1)[0]
+        if not hub or hub in (".", "..") or "\\" in hub or "\x00" in hub:
+            continue
+        if hub in seen_hubs:
+            continue
+        seen_hubs.add(hub)
+        if not (parent_dir / hub).is_dir():
+            continue
+        bridge = wt_dir / hub
+        if os.path.lexists(bridge):
+            continue
+        try:
+            wt_dir.mkdir(parents=True, exist_ok=True)
+            os.symlink(f"../../{hub}", bridge)
+        except OSError:
+            continue
+        created.append(hub)
+
+    return sorted(created)
+
+
+def _tree_size_no_follow(root: Path) -> int:
+    """Return total regular-file bytes under `root` without following symlinks."""
+    if root.is_symlink() or not root.is_dir():
+        return 0
+    total = 0
+    for dirpath, _dirnames, filenames in os.walk(root, followlinks=False):
+        for filename in filenames:
+            try:
+                st = os.lstat(os.path.join(dirpath, filename))
+            except OSError:
+                continue
+            if stat.S_ISREG(st.st_mode):
+                total += st.st_size
+    return total
+
+
+@dataclass(frozen=True)
+class DerivedDataReclaimEntry:
+    """One orphaned Xcode DerivedData directory discovered or reaped for a repo."""
+
+    name: str
+    path: str
+    workspace_path: str
+    logical_bytes: int
+    action: str
+    removed: bool
+
+
+def _extract_orphaned_worktree_name(
+    workspace_path: str, repo_resolved: Path
+) -> str | None:
+    if not workspace_path or not PurePosixPath(workspace_path).is_absolute():
+        return None
+    norm_ws = posixpath.normpath(workspace_path)
+    marker = "/.worktrees/"
+    if marker not in norm_ws:
+        return None
+    base_part, tail_part = norm_ws.split(marker, 1)
+    if not base_part or not tail_part:
+        return None
+    try:
+        if Path(base_part).resolve() != repo_resolved:
+            return None
+    except OSError:
+        return None
+    wt_name = tail_part.split("/", 1)[0]
+    if not wt_name or wt_name in (".", ".."):
+        return None
+    return wt_name
+
+
+def reap_orphaned_xcode_derived_data(
+    repo_root: Path,
+    *,
+    dry_run: bool = True,
+    derived_data_root: Path | None = None,
+    platform: str = sys.platform,
+) -> list[DerivedDataReclaimEntry]:
+    """Discover or delete Darwin Xcode DerivedData folders for deleted `.worktrees/*` checkouts."""
+    if (os.environ.get("D3NEXUS_DERIVED_DATA_GC") or "").strip() == "0":
+        return []
+
+    if derived_data_root is not None:
+        dd_root = derived_data_root
+    else:
+        if platform != "darwin":
+            return []
+        env_dir = (os.environ.get("D3NEXUS_XCODE_DERIVED_DATA_DIR") or "").strip()
+        if env_dir:
+            dd_root = Path(env_dir).expanduser()
+        else:
+            dd_root = Path.home() / "Library" / "Developer" / "Xcode" / "DerivedData"
+
+    if dd_root.is_symlink() or not dd_root.is_dir():
+        return []
+
+    try:
+        entries = sorted(dd_root.iterdir(), key=lambda p: p.name)
+    except OSError:
+        return []
+
+    repo_resolved = repo_root.resolve()
+    worktrees_root = repo_resolved / ".worktrees"
+    reclaimed: list[DerivedDataReclaimEntry] = []
+
+    for entry in entries:
+        if entry.is_symlink() or not entry.is_dir():
+            continue
+        plist_path: Path | None = None
+        for candidate_name in ("info.plist", "Info.plist"):
+            cand = entry / candidate_name
+            if not cand.is_symlink() and cand.is_file():
+                plist_path = cand
+                break
+        if plist_path is None:
+            continue
+        try:
+            with plist_path.open("rb") as fh:
+                plist_data = plistlib.load(fh)
+        except (
+            OSError,
+            plistlib.InvalidFileException,
+            ExpatError,
+            ValueError,
+            TypeError,
+        ):
+            continue
+        if not isinstance(plist_data, dict):
+            continue
+        ws_path = plist_data.get("WorkspacePath")
+        if not isinstance(ws_path, str) or not ws_path.strip():
+            continue
+        wt_name = _extract_orphaned_worktree_name(ws_path, repo_resolved)
+        if wt_name is None or os.path.lexists(worktrees_root / wt_name):
+            continue
+        logical_bytes = _tree_size_no_follow(entry)
+        if dry_run:
+            reclaimed.append(
+                DerivedDataReclaimEntry(
+                    name=entry.name,
+                    path=str(entry),
+                    workspace_path=ws_path,
+                    logical_bytes=logical_bytes,
+                    action="would_remove",
+                    removed=False,
+                )
+            )
+        else:
+            try:
+                shutil.rmtree(entry)
+                action = "removed"
+                removed = True
+            except OSError:
+                action = "remove_failed"
+                removed = False
+            reclaimed.append(
+                DerivedDataReclaimEntry(
+                    name=entry.name,
+                    path=str(entry),
+                    workspace_path=ws_path,
+                    logical_bytes=logical_bytes,
+                    action=action,
+                    removed=removed,
+                )
+            )
+
+    return reclaimed
+
+
+def _strip_managed_vscode_settings(obj: Mapping[str, Any]) -> dict[str, Any]:
+    cleaned: dict[str, Any] = {k: v for k, v in obj.items() if k != "window.title"}
+    colors = cleaned.get("workbench.colorCustomizations")
+    if isinstance(colors, dict):
+        remaining = {
+            k: v for k, v in colors.items() if k not in MANAGED_VSCODE_COLOR_KEYS
+        }
+        if remaining:
+            cleaned["workbench.colorCustomizations"] = remaining
+        else:
+            cleaned.pop("workbench.colorCustomizations", None)
+    return cleaned
+
+
 def restore_ide_title_noise(worktree: Path) -> bool:
-    """Restore `.vscode/settings.json` iff only `TITLE_SYNC_KEYS` changed relative to HEAD."""
-    status_proc = _run_git(worktree, "status", "--porcelain")
+    """Restore `.vscode/settings.json` iff only `window.title` and managed bar colors changed."""
+    status_proc = _run_git(
+        worktree, "status", "--porcelain", "--", ".vscode/settings.json"
+    )
     if status_proc is None or status_proc.returncode != 0:
         return False
     lines = [line for line in status_proc.stdout.splitlines() if line]
@@ -3073,8 +3790,8 @@ def restore_ide_title_noise(worktree: Path) -> bool:
     if head_obj is None or cur_obj is None:
         return False
 
-    head_stripped = {k: v for k, v in head_obj.items() if k not in TITLE_SYNC_KEYS}
-    cur_stripped = {k: v for k, v in cur_obj.items() if k not in TITLE_SYNC_KEYS}
+    head_stripped = _strip_managed_vscode_settings(head_obj)
+    cur_stripped = _strip_managed_vscode_settings(cur_obj)
     if not _json_strict_equal(head_stripped, cur_stripped):
         return False
 
@@ -3090,8 +3807,36 @@ def restore_ide_title_noise(worktree: Path) -> bool:
 
 
 # ---------------------------------------------------------------------------
-# CLI Entrypoint (`bootstrap-seed` and `exec`)
+# CLI Entrypoint (`bootstrap-seed`, `warm-base`, `restore-ide-title`, `exec`)
 # ---------------------------------------------------------------------------
+
+
+def _all_dart_tool_packages_seeded(
+    repo_root: Path, worktree: Path, seeded_paths: Sequence[str]
+) -> bool:
+    seeded_set = set(seeded_paths)
+    if (
+        ".dart_tool" not in seeded_set
+        or not (worktree / ".dart_tool" / "package_config.json").is_file()
+    ):
+        return False
+    for pkg in _dart_package_dirs(repo_root):
+        src_cfg = (
+            repo_root / pkg / ".dart_tool" / "package_config.json"
+            if pkg
+            else repo_root / ".dart_tool" / "package_config.json"
+        )
+        if not src_cfg.is_file():
+            continue
+        rel_dt = f"{pkg}/.dart_tool" if pkg else ".dart_tool"
+        dst_cfg = (
+            worktree / pkg / ".dart_tool" / "package_config.json"
+            if pkg
+            else worktree / ".dart_tool" / "package_config.json"
+        )
+        if rel_dt not in seeded_set or not dst_cfg.is_file():
+            return False
+    return True
 
 
 def _cmd_bootstrap_seed(ns: argparse.Namespace) -> int:
@@ -3123,6 +3868,7 @@ def _cmd_bootstrap_seed(ns: argparse.Namespace) -> int:
 
     if worktree.parent == (repo_root / ".worktrees").resolve():
         ensure_worktrees_spotlight_noindex(worktree.parent)
+        ensure_worktree_hub_bridges(repo_root)
 
     subs = discover_subprojects(repo_root)
     print(f"PYTHON_SUBPROJECTS={','.join(subs.python)}")
@@ -3145,10 +3891,19 @@ def _cmd_bootstrap_seed(ns: argparse.Namespace) -> int:
                 seeded_paths.append(rel)
 
     print(f"SEEDED_PATHS={','.join(seeded_paths)}")
-    if "target" in seeded_paths and os.environ.get("D3NEXUS_MTIME_MIRROR") != "0":
+    needs_mtime_mirror = any(
+        p in ("target", ".dart_tool") or p.endswith(("/target", "/.dart_tool"))
+        for p in seeded_paths
+    )
+    if needs_mtime_mirror and os.environ.get("D3NEXUS_MTIME_MIRROR") != "0":
         mirror = mirror_source_mtimes(repo_root, worktree)
         print(f"MTIME_MIRROR_STATUS={mirror.status}")
         print(f"MTIME_MIRRORED_FILES={mirror.mirrored}")
+    if repo_root != worktree:
+        normalize_dart_pub_mtimes(worktree)
+    if (worktree / "pubspec.yaml").is_file():
+        dart_seeded = _all_dart_tool_packages_seeded(repo_root, worktree, seeded_paths)
+        print(f"DART_TOOL_SEEDED={1 if dart_seeded else 0}")
     if repo_root != worktree and os.environ.get("D3NEXUS_CODEGEN_SEED") != "0":
         codegen = seed_codegen_outputs(repo_root, worktree)
         if codegen.status != "not_dart":
@@ -3162,6 +3917,19 @@ def _cmd_bootstrap_seed(ns: argparse.Namespace) -> int:
             fresh = stamp is not None and stamp.get("sha") == base_head
             print(f"CODEGEN_BASE_FRESH={1 if fresh else 0}")
     print(f"WARM_BASE_TRIGGER={maybe_trigger_warm_base(repo_root)}")
+    return 0
+
+
+def _cmd_restore_ide_title(ns: argparse.Namespace) -> int:
+    worktree = Path(ns.worktree)
+    if not worktree.is_dir():
+        print(
+            f"_worktree_storage: --worktree is not a directory: {worktree}",
+            file=sys.stderr,
+        )
+        return 2
+    restored = restore_ide_title_noise(worktree.resolve())
+    print(f"RESTORED={1 if restored else 0}")
     return 0
 
 
@@ -3252,6 +4020,14 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Only warm when the base checkout is on this branch.",
     )
 
+    p_restore = sub.add_parser(
+        "restore-ide-title",
+        help="Restore `.vscode/settings.json` iff only `window.title` / managed bar colors changed.",
+    )
+    p_restore.add_argument(
+        "--worktree", required=True, help="Target worktree checkout."
+    )
+
     p_exec = sub.add_parser(
         "exec",
         help="Execute a command with isolated Python environment for a worktree.",
@@ -3267,11 +4043,13 @@ def _build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """CLI entrypoint for `bootstrap-seed` and `exec`."""
+    """CLI entrypoint for `bootstrap-seed`, `warm-base`, `restore-ide-title`, and `exec`."""
     parser = _build_parser()
     ns = parser.parse_args(list(argv) if argv is not None else None)
     if ns.subcommand == "bootstrap-seed":
         return _cmd_bootstrap_seed(ns)
+    if ns.subcommand == "restore-ide-title":
+        return _cmd_restore_ide_title(ns)
     if ns.subcommand == "exec":
         return _cmd_exec(ns)
     if ns.subcommand == "warm-base":
