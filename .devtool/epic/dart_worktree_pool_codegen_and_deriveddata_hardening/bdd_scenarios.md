@@ -53,16 +53,16 @@ And "<slot-1>/.dart_tool/native_assets.yaml" points to "<slot-1_resolved>/.dart_
 ## 2. Edge Case and Boundary Scenarios (EC)
 
 ```gherkin
-Scenario: [DWPC-EC-01] [Tier A - Unit] relink_dart_tool_paths skips binary .dill/.dylib files and preserves source inodes under hardlink fallback
-Given a source ".dart_tool" directory containing a binary kernel ".dart_tool/build/entrypoint/build.dart.dill" with embedded NUL bytes and parent path bytes, a shared library ".dart_tool/lib/libsqlite3.dylib", and a hardlinked text file ".dart_tool/native_assets.yaml" referencing "<src_root>/.dart_tool/lib/libsqlite3.dylib"
-When "relink_dart_tool_paths(dst_dart_tool, src_root, dst_root)" executes on a hardlinked destination tree
-Then "dst_dart_tool/native_assets.yaml" has a distinct inode from "src_dart_tool/native_assets.yaml" and rewrites the path to "<dst_root_resolved>/.dart_tool/lib/libsqlite3.dylib" while "src_dart_tool/native_assets.yaml" retains "<src_root>/.dart_tool/lib/libsqlite3.dylib"
+Scenario: [DWPC-EC-01] [Tier A - Unit] relink_dart_tool_paths skips binary .dill/.dylib files, preserves source inodes under hardlink fallback, and is idempotent when dst_root is nested under src_root
+Given a source ".dart_tool" directory at "<src_root>/.dart_tool" containing a binary kernel ".dart_tool/build/entrypoint/build.dart.dill" with embedded NUL bytes and parent path bytes, a shared library ".dart_tool/lib/libsqlite3.dylib", and a hardlinked text file ".dart_tool/native_assets.yaml" referencing "<src_root>/.dart_tool/lib/libsqlite3.dylib"
+When "relink_dart_tool_paths(dst_dart_tool, src_root, dst_root)" executes twice consecutively on a hardlinked destination tree nested at "<src_root>/.worktrees/epic-slot-1/.dart_tool"
+Then "dst_dart_tool/native_assets.yaml" has a distinct inode from "src_dart_tool/native_assets.yaml" and rewrites the path to "<dst_root_resolved>/.dart_tool/lib/libsqlite3.dylib" without doubling ".worktrees/epic-slot-1", while "src_dart_tool/native_assets.yaml" retains "<src_root>/.dart_tool/lib/libsqlite3.dylib"
 And "dst_dart_tool/build/entrypoint/build.dart.dill" and "dst_dart_tool/lib/libsqlite3.dylib" remain byte-for-byte identical to their source files
 
-Scenario: [DWPC-EC-02] [Tier A - Unit] Path-scoped restore_ide_title_noise restores managed title and bar colors despite untracked files while rejecting substantive or staged .vscode edits
+Scenario: [DWPC-EC-02] [Tier A - Unit] Path-scoped restore_ide_title_noise restores managed title and 8 bar colors despite untracked files while rejecting substantive or staged .vscode edits
 Given a git worktree with tracked ".vscode/settings.json" containing '{"editor.tabSize": 2, "workbench.colorCustomizations": {"editor.background": "#000000"}}'
 And an untracked file "scratch_debug.log" plus a modified tracked file "README.md" exist in the same worktree
-When ".vscode/settings.json" has unstaged modifications adding only "window.title" and the 6 managed titleBar/statusBar keys under "workbench.colorCustomizations"
+When ".vscode/settings.json" has unstaged modifications adding only "window.title" and all 8 managed titleBar/statusBar keys ("titleBar.activeBackground", "titleBar.inactiveBackground", "titleBar.activeForeground", "titleBar.inactiveForeground", "statusBar.background", "statusBar.inactiveBackground", "statusBar.foreground", "statusBar.inactiveForeground") under "workbench.colorCustomizations"
 Then "restore_ide_title_noise(worktree)" returns True, restores ".vscode/settings.json" to HEAD, and leaves "scratch_debug.log" and "README.md" untouched
 And when ".vscode/settings.json" instead modifies "editor.tabSize" to 4, adds a custom "terminal.background" color key, or is staged in the git index ("M  .vscode/settings.json"), "restore_ide_title_noise(worktree)" returns False and leaves ".vscode/settings.json" unmodified
 
@@ -74,11 +74,11 @@ And the second call preserves 'PAGER="less -R"' and 'FLUTTER_SUPPRESS_ANALYTICS=
 And "skills/dev-implementation/references/worker-execution-rules.md" documents "--no-pager" / "PAGER=cat" for headless "cargo nextest list" and "show-config" commands
 
 Scenario: [DWPC-EC-04] [Tier C - Integration] worktree-gc --prune-cache-dir rejects non-regenerable or traversal paths and preserves active working/review slots
-Given a repository with primary checkout caches "target/" and "secureFiles/", an idle slot worktree ".worktrees/epic_a-slot-1" with "target/", an inactive unmerged worktree ".worktrees/epic_old" with "target/", and a live "working" slot ".worktrees/epic_a-slot-2" (active heartbeat) with "target/"
+Given a repository with primary checkout caches "target/" and "secureFiles/", an idle slot worktree ".worktrees/epic_b-slot-1" (whose "epic_b" heartbeat updated_at is older than LIVE_HEARTBEAT_WINDOW_SEC and slot status is "idle") with "target/", an inactive unmerged worktree ".worktrees/epic_old" with "target/", and a live "working" slot ".worktrees/epic_a-slot-2" (active "epic_a" heartbeat) with "target/"
 When "worktree_gc.main(['--repo-root', <repo>, '--prune-caches', '--prune-cache-dir', 'secureFiles'])" or "'--prune-cache-dir', '../outside'" runs
 Then the CLI exits with code 2 without deleting "secureFiles/" or any directory
 And when "worktree_gc.main(['--repo-root', <repo>, '--prune-caches', '--prune-cache-dir', 'target', '--json'])" executes
-Then "<repo>/target", ".worktrees/epic_a-slot-1/target", and ".worktrees/epic_old/target" are removed, ".worktrees/epic_a-slot-2/target" and "<repo>/secureFiles" remain intact, and the JSON output reports "reclaimed_bytes" >= 0 and "named_cache_actions" for each pruned checkout
+Then "<repo>/target", ".worktrees/epic_b-slot-1/target", and ".worktrees/epic_old/target" are removed, ".worktrees/epic_a-slot-2/target" and "<repo>/secureFiles" remain intact, and the JSON output reports "reclaimed_bytes" >= 0 and "named_cache_actions" for each pruned checkout
 ```
 
 ---
@@ -89,9 +89,9 @@ Then "<repo>/target", ".worktrees/epic_a-slot-1/target", and ".worktrees/epic_ol
 Scenario: [DWPC-ST-01] [Tier C - Integration] verify_polyglot_registry restores IDE title noise before provider capabilities and Gate 4 receipt certification
 Given a repository with a passing quality provider whose capability script fails with exit 2 if "git status --porcelain -- .vscode/settings.json" is non-empty (simulating "contract_diff")
 And ".vscode/settings.json" in the repository has an unstaged "window.title" modification alongside an untracked "build/logs/run.log" file
-When "verify_providers" executes for profile "epic", followed by "mark_gate4_complete_on_receipt" and "rebind_gate4_receipt_if_eligible" after a metadata-only commit and second "window.title" mutation
+When "verify_providers" executes for profile "epic", followed by "mark_gate4_complete_on_receipt" and "rebind_gate4_receipt_if_code_unchanged" after a metadata-only commit and second "window.title" mutation
 Then "verify_providers" restores ".vscode/settings.json" before running the provider capability and returns aggregated status "PASS"
-And both "mark_gate4_complete_on_receipt" and "rebind_gate4_receipt_if_eligible" restore ".vscode/settings.json" and return status "PASS" / "ELIGIBLE" with "gate4_complete" equal to True
+And "mark_gate4_complete_on_receipt" restores ".vscode/settings.json" and returns status "PASS" with "gate4_complete" equal to True, and "rebind_gate4_receipt_if_code_unchanged" restores ".vscode/settings.json" and returns status "PASS" with "rebound" equal to True and "gate4_complete" equal to True
 
 Scenario: [DWPC-ST-02] [Tier C - Integration] merge_slot propagates single-slot Dart codegen outputs to main_wt and purges obsolete generated files for Wave N+1
 Given an epic worktree "main_wt" with stale "packages/net/lib/api.g.dart" ("// v1") and "packages/net/lib/obsolete.g.dart"

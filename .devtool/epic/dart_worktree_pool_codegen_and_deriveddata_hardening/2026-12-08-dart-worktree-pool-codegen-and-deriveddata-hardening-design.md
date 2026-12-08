@@ -26,7 +26,7 @@
 Forensic auditing of `/dev-lifecycle` multi-wave execution across 23-package Flutter/Dart monorepos (`nexus` diagnostic Spike Report `/Users/danhdueexoictif/AllProjects/nexus/docs/reports/2026-12-08-nexus-flutter-build-latency-disk-and-worktree-cache-audit.md`) and live `ai-agent-tools` source inspection confirmed five plugin-level cache, clean-tree, and host-storage defects during worktree bootstrap, 2-slot worker pool execution, headless subagent dispatch, and Gate 4 verification:
 
 1. **Unseeded and Unpropagated Gitignored Dart Codegen Across Worker Slots and Waves (`#2109`, `#2230`)**:
-   - In [manage_worker_pool.py](../../../skills/dev-implementation/resources/scripts/manage_worker_pool.py), `sync_slot` runs `git clean -fd` (wiping gitignored `*.g.dart`, `*.freezed.dart`, `*.gr.dart`, `*.config.dart`, `*.mocks.dart`, `*.gen.dart`, and `**/generated/**`), and `link_shared_caches` never invokes `_worktree_storage.seed_codegen_outputs(main_wt, slot_wt)`. First-wave `task-implementer` subagents therefore fail RED checks on missing generated code rather than actual TDD assertions (`#2109`).
+   - In [manage_worker_pool.py](../../../skills/dev-implementation/resources/scripts/manage_worker_pool.py), `git worktree add` omits gitignored generated Dart files (`*.g.dart`, `*.freezed.dart`, `*.gr.dart`, `*.config.dart`, `*.mocks.dart`, `*.gen.dart`, and `**/generated/**`) on `init_slots`, while `sync_slot` runs `git clean -fd` (without `-x`, leaving stale and obsolete gitignored generated files from prior waves untouched) and `link_shared_caches` never invokes `_worktree_storage.seed_codegen_outputs(main_wt, slot_wt, replace_existing=True)`. First-wave `task-implementer` subagents therefore fail RED checks on missing generated code (`#2109`), and later-wave slots retain outdated generated code across resets.
    - Conversely, when a worker slot edits `@injectable` or `@freezed` inputs and regenerates code inside `slot-N`, `merge_slot` runs `git merge` into the epic worktree (`main_wt`) without propagating or invalidating gitignored generated outputs in `main_wt`. Because `main_wt` and Wave `N+1` slots subsequently share `HEAD`, `seed_codegen_outputs(main_wt, slot_wt)` sees zero `committed` diff between `main_wt` and `slot-M`, seeding stale pre-wave generated files into subsequent waves and leaving read-only Phase 4 `gate4-verifier` to fail compilation on stale `injection.config.dart` (`#2230`).
 2. **Dart `.dart_tool` Mtime Inversion, Hardcoded Native Asset Paths, Stale `warm-base`, and Missing Hub Bridges (`#2230`)**:
    - In [_worktree_storage.py](../../../scripts/_worktree_storage.py), `_cmd_bootstrap_seed` triggers `mirror_source_mtimes` only when `"target" in seeded_paths`, skipping `--stack dart`. Furthermore, alphabetical git checkout writes `pubspec.lock` before `pubspec.yaml`, violating `flutter_tools` `pub.dart:332` (`pubspecYaml.lastModifiedSync().isBefore(pubLockFile.lastModifiedSync())` and `isBefore(packageConfigFile)`) and forcing implicit `flutter pub get` stalls across `15.1%` (`96 / 635`) of measured task test rows.
@@ -99,7 +99,7 @@ Implemented in [scripts/_worktree_storage.py](../../../scripts/_worktree_storage
 1. **`relink_dart_tool_paths(dst_dart_tool: Path, src_root: Path, dst_root: Path) -> list[str]`**:
    - Modeled on `relink_venv_paths` (`_worktree_storage.py:1175`):
      - First removes `dst_dart_tool / "flutter_build"` if present (eliminating `~474 MiB` of dead `app.dill` bundles containing hardcoded parent checkout `file:///` URIs).
-     - Builds a boundary-aware regex matching `str(src_root)`, `str(src_root.resolve())`, and their `file://` URI forms (longest-first).
+     - Builds a boundary-aware regex matching `str(src_root)`, `str(src_root.resolve())`, and their `file://` URI forms (longest-first), using a negative lookahead for `dst_root`'s relative suffix whenever `src_root` is an ancestor path prefix of `dst_root` (e.g. `<repo_root>` -> `<repo_root>/.worktrees/<slot>`) so repeated invocations are strictly idempotent.
      - Scans `dst_dart_tool / "native_assets.yaml"` and regular non-symlink files `< 2 MiB` under `dst_dart_tool / "hooks_runner"` whose suffix is not binary (`.dill`, `.dylib`, `.so`, `.a`, `.o`, `.dll`, `.exe`, `.jar`, `.zip`) and whose raw bytes contain no `\x00` byte and decode cleanly as UTF-8.
      - Rewrites matching `src_root` prefixes to `str(dst_root.resolve())` via atomic temp-file creation in the same directory + permission copy + `os.replace` so CoW/hardlinked source inodes in `src_root` are never mutated in place.
      - Returns sorted POSIX paths (relative to `dst_dart_tool`) of modified/scrubbed entries.
@@ -121,8 +121,8 @@ Implemented in [scripts/_worktree_storage.py](../../../scripts/_worktree_storage
      - If `(worktree / "pubspec.yaml").is_file()` is false, return `0`.
      - Collect `st_mtime_ns` across all tracked `pubspec.yaml` files in `worktree` (`_dart_package_dirs(worktree)`).
      - Set `floor_ns = max(max_pubspec_yaml_ns + 1_000_000_000, current_mtime_ns)` (`>= +1s` strictly after every workspace `pubspec.yaml`) via `os.utime(..., follow_symlinks=False)` on `worktree / "pubspec.lock"` (ONLY when `pubspec.lock` is clean relative to `HEAD`, so genuinely modified lockfiles keep natural timestamps) and on every existing non-symlink `.dart_tool/package_config.json` (root and workspace subpackages).
-   - Call `normalize_dart_pub_mtimes` at the end of `_cmd_bootstrap_seed` (emitting `DART_TOOL_SEEDED=1` when root `.dart_tool/package_config.json` exists and `pubspec.lock` matched `repo_root`) and inside `manage_worker_pool.py:link_shared_caches`.
-   - In [bootstrap_worktree.sh](../../../skills/dev-implementation/resources/scripts/bootstrap_worktree.sh) (`lines 447–463`), skip running cold `melos bootstrap` / `flutter pub get` when `DART_TOOL_SEEDED=1` and `$WORKTREE_PATH/.dart_tool/package_config.json` is present (matching the existing `PYTHON_VENV_SEEDED=1` fast path).
+   - Call `normalize_dart_pub_mtimes` at the end of `_cmd_bootstrap_seed` (emitting `DART_TOOL_SEEDED=1` only when every `_dart_package_dirs(repo_root)` package having `.dart_tool/package_config.json` in `repo_root` now has `.dart_tool/package_config.json` in `worktree` and `pubspec.lock` matched `repo_root`) and inside `manage_worker_pool.py:link_shared_caches`.
+   - In [bootstrap_worktree.sh](../../../skills/dev-implementation/resources/scripts/bootstrap_worktree.sh) (`lines 447–463`), skip running cold `melos bootstrap` / `flutter pub get` when `DART_TOOL_SEEDED=1` and `$WORKTREE_PATH/.dart_tool/package_config.json` is present, unless `melos.yaml` declares bootstrap lifecycle hooks (`postbootstrap` or `command.bootstrap.hooks`).
 4. **Polyglot `maybe_trigger_warm_base(repo_root: Path, ...)`**:
    - Evaluate candidate stacks independently instead of returning `"not_rust"` when `Cargo.toml` is absent:
      - `"rust"` is eligible when `(repo_root / "Cargo.toml").is_file()`.
@@ -134,13 +134,14 @@ Implemented in [scripts/_worktree_storage.py](../../../scripts/_worktree_storage
 Implemented in [manage_worker_pool.py](../../../skills/dev-implementation/resources/scripts/manage_worker_pool.py), [scripts/_worktree_storage.py](../../../scripts/_worktree_storage.py), and [bootstrap_worktree.sh](../../../skills/dev-implementation/resources/scripts/bootstrap_worktree.sh):
 
 1. **Worker Slot Codegen Seeding (`#2109`)**:
+   - Extend `seed_codegen_outputs(repo_root: Path, worktree: Path, *, replace_existing: bool = False) -> CodegenSeedResult` in `_worktree_storage.py` so `replace_existing=True` purges pre-existing gitignored codegen outputs in `worktree` for each non-stale package before copying fresh outputs from `repo_root` (preserving `replace_existing=False` as default for existing callers).
    - In `manage_worker_pool.py:link_shared_caches(main_wt: Path, slot_wt: Path)`:
-     - After `PoolWorkspaceStrategy.materialize_mounts(main_wt, slot_wt)`, run `relink_dart_tool_paths` on materialized `.dart_tool` mounts, `mirror_source_mtimes(main_wt, slot_wt)` (when `cow_mounts` is non-empty and `D3NEXUS_MTIME_MIRROR != "0"`), `normalize_dart_pub_mtimes(slot_wt)`, and:
+     - After `PoolWorkspaceStrategy.materialize_mounts(main_wt, slot_wt)`, run `relink_dart_tool_paths` on newly materialized `.dart_tool` mounts, `mirror_source_mtimes(main_wt, slot_wt)` (when `cow_mounts` is non-empty and `D3NEXUS_MTIME_MIRROR != "0"`), `normalize_dart_pub_mtimes(slot_wt)`, and:
        ```python
        if os.environ.get("D3NEXUS_CODEGEN_SEED") != "0":
-           _ws.seed_codegen_outputs(main_wt, slot_wt)
+           _ws.seed_codegen_outputs(main_wt, slot_wt, replace_existing=True)
        ```
-     - Because both `init_slots` (`line 963`) and `sync_slot` (`line 1053`, immediately after `git reset --hard` and `git clean -fd`) call `link_shared_caches`, worker slots always start with all clean packages' gitignored generated files intact.
+     - Because both `init_slots` (`line 963`) and `sync_slot` (`line 1053`, after `git reset --hard` and `git clean -fd`) call `link_shared_caches`, worker slots always start with fresh, exact gitignored generated files and zero stale prior-wave leftovers.
 2. **Multi-Wave Slot-to-Epic Codegen Propagation (`#2230`)**:
    - Add `sync_merged_slot_codegen(slot_wt: Path, main_wt: Path, *, pre_merge_head: str, merge_base_sha: str | None, post_merge_head: str, run_codegen_on_collision: bool = True) -> CodegenMergeSyncResult` in `_worktree_storage.py`:
      - No-op (`status="not_dart"`) when `(main_wt / "pubspec.yaml").is_file()` is false or `slot_wt` does not exist.
@@ -167,13 +168,13 @@ Implemented in [scripts/_worktree_storage.py](../../../scripts/_worktree_storage
      status_proc = _run_git(worktree, "status", "--porcelain", "--", ".vscode/settings.json")
      ```
      Accept only `lines == [" M .vscode/settings.json"]` (unstaged working-tree modification; staged `"M  "` or `"MM "` changes are left untouched).
-   - Align managed-key stripping across `_worktree_storage.py`, `_bookkeeping_paths.py`, and `verify_polyglot_registry.py`: strip top-level `"window.title"` and ONLY the 6 `resume_context.py`-managed bar-color keys (`titleBar.activeBackground`, `titleBar.inactiveBackground`, `titleBar.activeForeground`, `titleBar.inactiveForeground`, `statusBar.background`, `statusBar.foreground`) from `"workbench.colorCustomizations"` (removing `"workbench.colorCustomizations"` only if it becomes empty), so any developer edit to another `workbench.colorCustomizations` key or editor setting prevents restoration.
+   - Align managed-key stripping across `_worktree_storage.py`, `_bookkeeping_paths.py`, and `verify_polyglot_registry.py`: strip top-level `"window.title"` and ONLY the 8 `resume_context.py`-managed bar-color keys (`titleBar.activeBackground`, `titleBar.inactiveBackground`, `titleBar.activeForeground`, `titleBar.inactiveForeground`, `statusBar.background`, `statusBar.inactiveBackground`, `statusBar.foreground`, `statusBar.inactiveForeground`) from `"workbench.colorCustomizations"` (removing `"workbench.colorCustomizations"` only if it becomes empty), so any developer edit to another `workbench.colorCustomizations` key or editor setting prevents restoration.
    - Update `manage_worker_pool.py:cleanup_slots_report` (`line 2357`) to attempt `_ws.restore_ide_title_noise(wt_path)` before checking whether `git status --porcelain` still reports dirty files, instead of gating on whole-tree `status_lines == [" M .vscode/settings.json"]`.
    - Update [bootstrap_worktree.sh](../../../skills/dev-implementation/resources/scripts/bootstrap_worktree.sh):
-     - Guard lines `130–133` so `$REPO_ROOT/.vscode/settings.json` is copied ONLY when `.vscode/settings.json` is neither present nor tracked in `HEAD`.
+     - Guard lines `130–144` so `$REPO_ROOT/.vscode/settings.json` is neither copied nor mutated by `--sync-title` when `.vscode/settings.json` is tracked in `HEAD`.
      - Invoke `python3 "$STORAGE_ENGINE" restore-ide-title --worktree "$WORKTREE_ABS"` (a thin CLI subcommand wrapping `restore_ide_title_noise`) before `bootstrap_worktree.sh` exits so fresh worktrees always start with a clean `git status` (`#2229`).
    - Update [verify_polyglot_registry.py](../../../skills/quality_check/resources/scripts/verify_polyglot_registry.py):
-     - Invoke `restore_ide_title_noise(repo_root)` at the start of `verify_providers` (when `execute` is true and `repo_root` is provided, so `contract_diff` / `sync_contracts.py diff-check` runs against a clean `.vscode/settings.json`), at the start of `mark_gate4_complete_on_receipt`, and at the start of `rebind_gate4_receipt_if_eligible`.
+     - Invoke `restore_ide_title_noise(repo_root)` at the start of `verify_providers` (when `execute` is true and `repo_root` is provided, so `contract_diff` / `sync_contracts.py diff-check` runs against a clean `.vscode/settings.json`), at the start of `mark_gate4_complete_on_receipt`, and at the start of `rebind_gate4_receipt_if_code_unchanged`.
 2. **Headless PTY Pager and Flutter Analytics Environment Guards (`#2333`, `#2334`)**:
    - Define `NON_INTERACTIVE_PAGER_DEFAULTS` in `_worktree_storage.py`:
      ```python
@@ -244,20 +245,21 @@ Implemented in [scripts/worktree_gc.py](../../../scripts/worktree_gc.py), [scrip
 ## 8. Verification Strategy and Observation Backlog Closure
 
 1. **Automated Unit & Integration Tests (`pytest`)**:
-   - `tests/test_worktree_storage.py` (or dedicated Epic C suite):
-     - `relink_dart_tool_paths`: rewrites `native_assets.yaml` and `hooks_runner` UTF-8 metadata atomically, removes `flutter_build/`, leaves binary `.dill`/`.dylib` untouched, and does not mutate hardlinked source files.
-     - `_cmd_bootstrap_seed` & `normalize_dart_pub_mtimes`: mirrors tracked source mtimes when `.dart_tool` is seeded and stamps `pubspec.lock` + `.dart_tool/package_config.json` `>= max(mtime(pubspec.yaml)) + 1s`.
+   - `tests/test_dwpc_dart_storage_and_bootstrap.py`:
+     - `relink_dart_tool_paths`: rewrites `native_assets.yaml` and `hooks_runner` UTF-8 metadata atomically and idempotently (even when `dst_root` is nested inside `src_root`), removes `flutter_build/`, leaves binary `.dill`/`.dylib` untouched, and does not mutate hardlinked source files.
+     - `_cmd_bootstrap_seed` & `normalize_dart_pub_mtimes`: mirrors tracked source mtimes when `.dart_tool` is seeded, emits `DART_TOOL_SEEDED=1` only when all workspace packages' `package_config.json` files are seeded, and stamps `pubspec.lock` + `.dart_tool/package_config.json` `>= max(mtime(pubspec.yaml)) + 1s`.
      - `maybe_trigger_warm_base` & `warm_base --stack dart`: spawns detached warm runs for pure-Dart, pure-Rust, and polyglot (`Cargo.toml` + `pubspec.yaml`) repos and scrubs stale root `build/*.cache.dill.track.dill` + old `flutter_build/` hashes.
      - `ensure_worktree_hub_bridges`: auto-creates `.worktrees/<hub> -> ../../<hub>` from tracked `../<hub>/...` symlinks without clobbering existing paths.
-     - `restore_ide_title_noise`: restores unstaged title/bar-color-only `.vscode/settings.json` even when untracked files or other modified files exist, while refusing restoration on staged or substantive `.vscode/settings.json` edits.
-     - `build_flutter_cache_env` & `agy_dispatch.py`: injects `PAGER=cat`, `GIT_PAGER=cat`, `NEXTEST_PAGER=cat`, `MANPAGER=cat`, `SYSTEMD_PAGER=cat`, and `FLUTTER_SUPPRESS_ANALYTICS=true` while honoring explicit caller overrides.
-   - `tests/test_manage_worker_pool.py`:
-     - `init_slots` & `sync_slot`: verifies gitignored `*.g.dart`, `*.config.dart`, and `lib/generated/` survive `git clean -fd` via `seed_codegen_outputs`.
+     - `restore_ide_title_noise`: restores unstaged title/8-key-bar-color-only `.vscode/settings.json` even when untracked files or other modified files exist, while refusing restoration on staged or substantive `.vscode/settings.json` edits.
+   - `tests/test_dwpc_clean_tree_and_headless_env.py`:
+     - `bootstrap_worktree.sh`, `build_flutter_cache_env`, & `agy_dispatch.py`: skips redundant pub bootstrap on seeded `.dart_tool` (unless `melos.yaml` defines bootstrap hooks), exits with clean `git status`, and injects `PAGER=cat`, `GIT_PAGER=cat`, `NEXTEST_PAGER=cat`, `MANPAGER=cat`, `SYSTEMD_PAGER=cat`, and `FLUTTER_SUPPRESS_ANALYTICS=true` while honoring explicit caller overrides.
+     - `verify_polyglot_registry.py`: restores title-only `.vscode/settings.json` before provider execution, `mark_gate4_complete_on_receipt`, and `rebind_gate4_receipt_if_code_unchanged`.
+   - `tests/test_dwpc_worker_pool_codegen_and_cleanup.py`:
+     - `init_slots` & `sync_slot`: verifies gitignored `*.g.dart`, `*.config.dart`, and `lib/generated/` are seeded and refreshed (`replace_existing=True`) across slot resets.
      - `merge_slot`: verifies single-slot touched package generated outputs propagate to `main_wt` (removing deleted class outputs), and 3-way same-package merge collisions evict stale files and trigger configured `codegen`.
-   - `tests/test_worktree_gc.py` & `tests/test_verify_polyglot_registry.py`:
+   - `tests/test_dwpc_worktree_gc_and_acceptance.py`:
      - Hermetic `DerivedData` fixture with binary/XML `info.plist` files covering active root checkout, active `.worktrees/<live>`, deleted `.worktrees/<gone>`, deleted `-slot-1`, and shared `ModuleCache.noindex` (passes on both Darwin and Linux via `derived_data_root` + `platform="darwin"`).
-     - `worktree-gc --prune-cache-dir`: prunes named regenerable cache across `repo_root` + idle/inactive worktrees, protects active `working`/`review` slots and non-regenerable paths (`secureFiles`), and reports free-space delta.
-     - `verify_polyglot_registry.py`: restores title-only `.vscode/settings.json` before provider execution and `--mark-gate4-complete` / `--rebind-if-code-unchanged`.
+     - `worktree-gc --prune-cache-dir`: prunes named regenerable cache across `repo_root` + idle/inactive worktrees, honors `probe_active_writer_lock`, protects active `working`/`review` slots and non-regenerable paths (`secureFiles`), and reports free-space delta.
 2. **Release & Quality Gate Verification**:
    - Full `scripts/verify.sh`, `@doc_quality_check` on updated Markdown/skill docs, and `@quality_check --profile epic` at Gate 4.
 3. **Stage 4 Observation Backlog Closure**:
