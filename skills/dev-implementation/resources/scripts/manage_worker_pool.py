@@ -166,14 +166,28 @@ def link_shared_caches(main_wt: Path, slot_wt: Path) -> list[str]:
     """Materialize symlink caches and APFS/copytree COW mounts from main worktree to slot."""
     if not main_wt.is_dir() or not slot_wt.is_dir():
         return []
+    preexisting_dart_tools = {
+        rel
+        for pkg in _ws._dart_package_dirs(main_wt)
+        for rel in (f"{pkg}/.dart_tool" if pkg else ".dart_tool",)
+        if (slot_wt / rel).exists() and not (slot_wt / rel).is_symlink()
+    }
     materialized = PoolWorkspaceStrategy.materialize_mounts(main_wt, slot_wt)
     cow_mounts = materialized.get("cow_copy") or []
-    if cow_mounts:
-        if os.environ.get("D3NEXUS_MTIME_MIRROR") != "0":
+    for rel in cow_mounts:
+        if rel == "target" or rel.endswith("/target"):
+            prune_duplicate_rust_test_binaries(slot_wt / rel / "debug" / "deps")
+        elif (
+            rel == ".dart_tool" or rel.endswith("/.dart_tool")
+        ) and rel not in preexisting_dart_tools:
+            _ws.relink_dart_tool_paths(slot_wt / rel, main_wt, slot_wt)
+    if os.environ.get("D3NEXUS_MTIME_MIRROR") != "0":
+        if cow_mounts:
             _ws.mirror_source_mtimes(main_wt, slot_wt)
-        for rel in cow_mounts:
-            if rel == "target" or rel.endswith("/target"):
-                prune_duplicate_rust_test_binaries(slot_wt / rel / "debug" / "deps")
+        if (slot_wt / "pubspec.yaml").is_file():
+            _ws.normalize_dart_pub_mtimes(slot_wt)
+    if os.environ.get("D3NEXUS_CODEGEN_SEED") != "0":
+        _ws.seed_codegen_outputs(main_wt, slot_wt, replace_existing=True)
     return sorted({*materialized.get("symlink", ()), *cow_mounts})
 
 
@@ -900,6 +914,7 @@ def init_slots(
         print(budget.message, file=sys.stderr)
 
     _ws.ensure_worktrees_spotlight_noindex(repo_root / ".worktrees")
+    _ws.ensure_worktree_hub_bridges(repo_root)
 
     target_base = base_ref or f"epic/{epic_slug}"
     created_paths: list[Path] = []
@@ -1748,6 +1763,8 @@ def merge_slot(
 
     with _devtool_memory_lock(repo_root):
         _reconcile_main_wt_devtool_mirrors(main_wt, epic_dir)
+        pre_merge_head = _ws._git_stdout(main_wt, "rev-parse", "HEAD")
+        merge_base_sha = _ws._git_stdout(main_wt, "merge-base", "HEAD", slot_branch)
 
         res = subprocess.run(
             ["git", "merge", "--ff-only", slot_branch],
@@ -1778,6 +1795,24 @@ def merge_slot(
                 )
                 return False
 
+        codegen_suffix = ""
+        post_merge_head = _ws._git_stdout(main_wt, "rev-parse", "HEAD")
+        slot_path = get_slot_path(repo_root, epic_dir, slot)
+        if pre_merge_head and post_merge_head and slot_path.is_dir():
+            sync_res = _ws.sync_merged_slot_codegen(
+                slot_path,
+                main_wt,
+                pre_merge_head=pre_merge_head,
+                merge_base_sha=merge_base_sha,
+                post_merge_head=post_merge_head,
+            )
+            if sync_res.codegen_ran and sync_res.codegen_rc != 0:
+                print(
+                    f"CODEGEN_MERGE_SYNC={sync_res.status}:{sync_res.codegen_rc}",
+                    file=sys.stderr,
+                )
+                codegen_suffix = f" [codegen_rc={sync_res.codegen_rc}]"
+
         with _pool_state_lock(repo_root):
             existing_slots = _active_tasks_from_heartbeat(repo_root, epic_slug)
             working_tasks = sorted(
@@ -1793,12 +1828,16 @@ def merge_slot(
                     slot_key: {
                         "status": "idle",
                         "branch": slot_branch,
-                        "path": str(get_slot_path(repo_root, epic_dir, slot)),
+                        "path": str(slot_path),
                         "task_id": None,
                         **_default_slot_counters(),
                     }
                 },
-                last_event=f"Merged {slot_key}" + (f" ({task_id})" if task_id else ""),
+                last_event=(
+                    f"Merged {slot_key}"
+                    + (f" ({task_id})" if task_id else "")
+                    + codegen_suffix
+                ),
             )
     return True
 
@@ -2354,15 +2393,20 @@ def cleanup_slots_report(
                 repo_root, branch, integration_ref
             )
 
-            if (
-                dirty
-                and not unmerged
-                and status_ok
-                and wt_path is not None
-                and status_lines == [" M .vscode/settings.json"]
-            ):
+            if dirty and not unmerged and status_ok and wt_path is not None:
                 if _ws.restore_ide_title_noise(wt_path):
-                    dirty = False
+                    st_after = subprocess.run(
+                        ["git", "status", "--porcelain"],
+                        cwd=wt_path,
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                    )
+                    status_ok = st_after.returncode == 0
+                    status_lines = [
+                        line for line in st_after.stdout.splitlines() if line
+                    ]
+                    dirty = (not status_ok) or bool(status_lines)
 
             if (dirty or unmerged) and not discard_unmerged:
                 if dirty:
@@ -2417,6 +2461,8 @@ def cleanup_slots_report(
             check=False,
         )
         ghosts_removed = _ws.sweep_ghost_worktrees(repo_root)
+        reaped_dd = _ws.reap_orphaned_xcode_derived_data(repo_root, dry_run=False)
+        derived_data_removed = [entry.name for entry in reaped_dd if entry.removed]
 
     if removed_slots:
         _emit_pool_heartbeat(
@@ -2434,6 +2480,7 @@ def cleanup_slots_report(
         "preserved_dirty": sorted(set(preserved_dirty)),
         "preserved_unmerged": sorted(set(preserved_unmerged)),
         "ghosts_removed": ghosts_removed,
+        "derived_data_removed": derived_data_removed,
     }
 
 

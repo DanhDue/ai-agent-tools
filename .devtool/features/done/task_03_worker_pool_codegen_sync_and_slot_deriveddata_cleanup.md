@@ -1,13 +1,13 @@
 ---
 id: "task_03_worker_pool_codegen_sync_and_slot_deriveddata_cleanup"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "dart_worktree_pool_codegen_and_deriveddata_hardening"
 dueDate: null
 created: "2026-12-08T19:15:00+07:00"
-modified: "2026-12-08T19:15:00+07:00"
-completedAt: null
+modified: "2026-12-08T13:32:37Z"
+completedAt: "2026-12-08T13:32:37Z"
 labels: ["worker_pool", "flutter", "codegen", "concurrency"]
 order: "b02"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 03: Wire Worker Pool Dart Codegen Seeding, Multi-Wave Merge Propagation, Hub Bridges, and Slot DerivedData Cleanup
 
-Epic: [dart_worktree_pool_codegen_and_deriveddata_hardening](../epic/dart_worktree_pool_codegen_and_deriveddata_hardening/dart_worktree_pool_codegen_and_deriveddata_hardening.md)
+Epic: [dart_worktree_pool_codegen_and_deriveddata_hardening](../../epic/dart_worktree_pool_codegen_and_deriveddata_hardening/dart_worktree_pool_codegen_and_deriveddata_hardening.md)
 
 ## Requirement Analysis
 
@@ -114,10 +114,10 @@ Then "sync_merged_slot_codegen" classifies root package "" as a collided package
 
 ## Definition of Done
 
-- [ ] `manage_worker_pool.py` wires `.dart_tool` relinking, `+1s` pub mtimes, and `seed_codegen_outputs` in `link_shared_caches`, hub bridges in `init_slots`, `sync_merged_slot_codegen` in `merge_slot`, and path-scoped title restore + `DerivedData` reaping in `cleanup_slots_report` (V2, V5)
-- [ ] All 3 assigned scenarios (`DWPC-HP-04`, `DWPC-ST-02`, `DWPC-ST-03`) pass in `tests/test_dwpc_worker_pool_codegen_and_cleanup.py` with JUnit XML written to `build/test-results/dwpc_task_03.xml` (V2, V5)
-- [ ] Existing `test_manage_worker_pool.py` and polyglot pool regression suites pass without regressions (V3)
-- [ ] `ruff check`, `ruff format --check`, and `mypy` pass across all `Allowed files` with exit 0 (V4)
+- [x] `manage_worker_pool.py` wires `.dart_tool` relinking, `+1s` pub mtimes, and `seed_codegen_outputs` in `link_shared_caches`, hub bridges in `init_slots`, `sync_merged_slot_codegen` in `merge_slot`, and path-scoped title restore + `DerivedData` reaping in `cleanup_slots_report` (V2, V5) — verified: 9/9 passed (V2, V5)
+- [x] All 3 assigned scenarios (`DWPC-HP-04`, `DWPC-ST-02`, `DWPC-ST-03`) pass in `tests/test_dwpc_worker_pool_codegen_and_cleanup.py` with JUnit XML written to `build/test-results/dwpc_task_03.xml` (V2, V5) — verified: 9/9 passed, JUnit XML written to `build/test-results/dwpc_task_03.xml`
+- [x] Existing `test_manage_worker_pool.py` and polyglot pool regression suites pass without regressions (V3) — verified: 29/29 passed (V3)
+- [x] `ruff check`, `ruff format --check`, and `mypy` pass across all `Allowed files` with exit 0 (V4) — verified: exit 0 across 2 files (V4)
 
 ## Dependencies & Blockers
 
@@ -125,5 +125,5 @@ Then "sync_merged_slot_codegen" classifies root package "" as a collided package
 
 ## References & Rollback
 
-- Reference HLD: [dart_worktree_pool_codegen_and_deriveddata_hardening.md](../epic/dart_worktree_pool_codegen_and_deriveddata_hardening/dart_worktree_pool_codegen_and_deriveddata_hardening.md)
+- Reference HLD: [dart_worktree_pool_codegen_and_deriveddata_hardening.md](../../epic/dart_worktree_pool_codegen_and_deriveddata_hardening/dart_worktree_pool_codegen_and_deriveddata_hardening.md)
 - Rollback: Revert changes to `skills/dev-implementation/resources/scripts/manage_worker_pool.py` and delete `tests/test_dwpc_worker_pool_codegen_and_cleanup.py`.
