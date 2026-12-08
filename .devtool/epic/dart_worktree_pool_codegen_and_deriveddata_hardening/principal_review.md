@@ -36,3 +36,29 @@ Raw output:
 ```text
 Verdict: CHANGES REQUIRED
 ```
+
+## Round 2
+
+- **Date**: 2026-12-08T12:48:30Z
+- **SHA**: 61d7913b63e0b14485ca1b4ea55c7375d541abbf
+- **Base**: main
+- **CLI**: kiro
+- **Profile**: default
+- **Model**: claude-opus-5.5
+- **Thinking**: high
+- **Status**: completed
+- **Verdict**: PASS
+- **Kind**: principal
+- **Scope**: delta from round 1 (e933a2e)
+- **Raw log**: `build/reviews/dart_worktree_pool_codegen_and_deriveddata_hardening_principal_round2_61d7913.raw.log`
+
+| # | Severity | Location | Problem | Decision |
+|---|----------|----------|---------|----------|
+| 1 | Minor | task_01_dart_storage_relink_mtime_and_warm_base.md:Decisions Already Made > New contract (relink_dart_tool_paths) | the negative lookahead is attached only when dst_resolved starts with that same old form, so the unresolved form (e.g. "/tmp/x") gets no lookahead when dst_resolved is "/private/tmp/x/.worktrees/slot", and the probe rewrote "/tmp/x/.worktrees/slot/q" to "/private/tmp/x/.worktrees/slot/.worktrees/slot/q". Proposed: compute the lookahead suffix for each old form against both str(dst_root) and str(dst_root.resolve()) (attach it whenever either starts with old + "/"), and add a symlinked-src_root case to the DWPC-EC-01 test. |  |
+| 2 | Minor | task_02_bootstrap_shell_headless_pager_and_gate4_clean_tree.md:Decisions Already Made > New contract (verify_polyglot_registry; also HLD Module Contracts item 2) | the rebind anchor `L1308` is the function definition, while the matching mark_gate4 anchor `L1245` is the `_check_clean_working_tree` call site; the rebind call site is verify_polyglot_registry.py:1377. Proposed: change the rebind anchor to `L1377` (call site) in both artefacts. |  |
+
+Raw output:
+
+```text
+Verdict: PASS
+```
