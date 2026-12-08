@@ -1,13 +1,13 @@
 ---
 id: "task_02_bootstrap_shell_headless_pager_and_gate4_clean_tree"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "dart_worktree_pool_codegen_and_deriveddata_hardening"
 dueDate: null
 created: "2026-12-08T19:15:00+07:00"
-modified: "2026-12-08T19:15:00+07:00"
-completedAt: null
+modified: "2026-12-08T13:51:12Z"
+completedAt: "2026-12-08T13:51:12Z"
 labels: ["bootstrap", "quality_gate", "headless", "flutter"]
 order: "b01"
 review_tier: "full"
@@ -125,10 +125,10 @@ Then the captured environment contains "D3NEXUS_HEADLESS=1", "PAGER=cat", "GIT_P
 
 ## Definition of Done
 
-- [ ] `bootstrap_worktree.sh` skips redundant `melos bootstrap` / `flutter pub get` when `DART_TOOL_SEEDED=1`, materializes `.worktrees/<hub>` bridges, and restores managed `.vscode/settings.json` title noise on exit (V2, V4, V5)
-- [ ] `scripts/agy_dispatch.py` and `worker-execution-rules.md` enforce non-interactive pager and Flutter analytics environment guards across headless dispatches (V2, V4, V5)
-- [ ] `verify_polyglot_registry.py` restores benign IDE title noise before provider execution and Gate 4 receipt checks (V2, V4, V5)
-- [ ] All 4 assigned scenarios (`DWPC-HP-03`, `DWPC-EC-03`, `DWPC-ST-01`, `DWPC-AR-02`) and downstream regression suites pass with JUnit XML written to `build/test-results/dwpc_task_02.xml` (V2, V3, V5)
+- [x] `bootstrap_worktree.sh` skips redundant `melos bootstrap` / `flutter pub get` when `DART_TOOL_SEEDED=1`, materializes `.worktrees/<hub>` bridges, and restores managed `.vscode/settings.json` title noise on exit (V2, V4, V5) — verified PASS (`run_task_checks.py verify`: V2, V4 `bash -n`, V5 exit 0)
+- [x] `scripts/agy_dispatch.py` and `worker-execution-rules.md` enforce non-interactive pager and Flutter analytics environment guards across headless dispatches (V2, V4, V5) — verified PASS (`run_task_checks.py verify`: V2, V4 ruff/mypy/doc-check, V5 exit 0)
+- [x] `verify_polyglot_registry.py` restores benign IDE title noise before provider execution and Gate 4 receipt checks (V2, V4, V5) — verified PASS (`run_task_checks.py verify`: V2, V4 ruff/mypy, V5 exit 0)
+- [x] All 4 assigned scenarios (`DWPC-HP-03`, `DWPC-EC-03`, `DWPC-ST-01`, `DWPC-AR-02`) and downstream regression suites pass with JUnit XML written to `build/test-results/dwpc_task_02.xml` (V2, V3, V5) — verified PASS (`run_task_checks.py verify`: V2, V3, V5 exit 0; JUnit XML recorded)
 
 ## Dependencies & Blockers
 

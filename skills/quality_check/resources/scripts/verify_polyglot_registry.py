@@ -137,6 +137,21 @@ def _load_worktree_storage() -> Any | None:
             return None
 
 
+def _maybe_restore_ide_title_noise(repo_root: Path | None) -> bool:
+    """Restore benign `.vscode/settings.json` title/bar-color noise before clean-tree checks."""
+    if repo_root is None:
+        return False
+    ws = _load_worktree_storage()
+    restore_fn = (
+        getattr(ws, "restore_ide_title_noise", None) if ws is not None else None
+    )
+    if not callable(restore_fn):
+        return False
+    with contextlib.suppress(Exception):
+        return bool(restore_fn(repo_root))
+    return False
+
+
 def _estimate_ttl_sec(profile: str, has_e2e: bool = False) -> int:
     """Derive lease TTL max(120, estimated_sec * 2) via estimate_heartbeat if present."""
     scripts_dir = KIT_ROOT / "scripts"
@@ -363,7 +378,11 @@ def _is_protected_host_or_vm_proc(proc: subprocess.Popen[Any], pgid: int) -> boo
         sys.modules["_process_safety"] = mod
         spec.loader.exec_module(mod)
     raw_args = getattr(proc, "args", "")
-    cmd_str = " ".join(str(x) for x in raw_args) if isinstance(raw_args, (list, tuple)) else str(raw_args or "")
+    cmd_str = (
+        " ".join(str(x) for x in raw_args)
+        if isinstance(raw_args, (list, tuple))
+        else str(raw_args or "")
+    )
     if mod.is_protected_host_or_vm_process(cmd_str):
         return True
     return bool(mod.is_protected_pid(pgid))
@@ -970,8 +989,7 @@ def _is_stage4_archival_change(
             if not changed:
                 return False
             return all(
-                _TASK_FRONTMATTER_ARCHIVAL_LINE_RE.match(ln.strip())
-                for ln in changed
+                _TASK_FRONTMATTER_ARCHIVAL_LINE_RE.match(ln.strip()) for ln in changed
             )
         if fname.endswith(".md"):
             changed = _changed_content_lines(repo_root, verified_sha, head_sha, norm)
@@ -1105,9 +1123,7 @@ def _strip_ide_title_metadata(raw: str) -> dict[str, Any] | None:
     cleaned.pop("window.title", None)
     colors = cleaned.get("workbench.colorCustomizations")
     if isinstance(colors, dict):
-        remaining = {
-            k: v for k, v in colors.items() if k not in _IDE_TITLE_COLOR_KEYS
-        }
+        remaining = {k: v for k, v in colors.items() if k not in _IDE_TITLE_COLOR_KEYS}
         if remaining:
             cleaned["workbench.colorCustomizations"] = remaining
         else:
@@ -1242,6 +1258,7 @@ def mark_gate4_complete_on_receipt(
             f"receipt_sha_mismatch: receipt={receipt.get('repository_sha')} head={head_sha}"
         )
 
+    _maybe_restore_ide_title_noise(root)
     is_clean, dirty_paths = _check_clean_working_tree(root)
     if not is_clean:
         return _fail(f"dirty_working_tree: {', '.join(dirty_paths[:5])}")
@@ -1374,6 +1391,7 @@ def rebind_gate4_receipt_if_code_unchanged(
             f"base_ref_moved: expected=({rec_base_sha},{rec_mb_sha}) actual=({cur_base_sha},{cur_mb_sha})"
         )
 
+    _maybe_restore_ide_title_noise(root)
     is_clean, dirty_paths = _check_clean_working_tree(root)
     if not is_clean:
         return _ineligible(f"dirty_working_tree: {', '.join(dirty_paths[:5])}")
@@ -2584,6 +2602,8 @@ def verify_polyglot_execution(
     fanout_root = _fanout_repo_root if _fanout_repo_root is not None else repo_root
 
     if execute or (provider_results is None):
+        if repo_root is not None:
+            _maybe_restore_ide_title_noise(repo_root)
         val_fn = _get_validator()
         val = val_fn(registry_data, requested_profile)
         if val["status"] == "BLOCKED":

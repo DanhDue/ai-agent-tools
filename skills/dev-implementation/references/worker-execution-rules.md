@@ -45,6 +45,12 @@ For any long command a worker runs in the background:
 - **No text-only waits**: never wait on a pattern over the log text alone; a tool's final line changes with its flags (`pytest -q` prints no `=====` border).
 - **Unavoidable pattern wait**: pair it with a liveness check of the process and a deadline.
 
+## Headless PTY Pager Guard
+
+Headless worker shells allocate a PTY (`isatty(stdout) == true`), so interactive pagers (`less`) block indefinitely until killed.
+- **Non-interactive `cargo nextest` inspection**: always pass `--no-pager` (or set `PAGER=cat NEXTEST_PAGER=cat`) when invoking `cargo nextest list` or `cargo nextest show-config`.
+- **Launcher defaults**: `agy_dispatch.py` and `_worktree_storage.py` pin `PAGER=cat`, `GIT_PAGER=cat`, `NEXTEST_PAGER=cat`, `MANPAGER=cat`, `SYSTEMD_PAGER=cat`, and `FLUTTER_SUPPRESS_ANALYTICS=true` unless overridden by the caller or `D3NEXUS_PAGER_GUARD=0`.
+
 ## Shared Test State in Pool Slots
 
 Inside a pool slot (`<epic>-slot-<n>`) the sibling slot may run its suites at the same time, and suites can share a test database, ports or temp paths.

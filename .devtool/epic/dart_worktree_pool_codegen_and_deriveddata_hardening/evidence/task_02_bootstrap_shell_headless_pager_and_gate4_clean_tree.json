@@ -1,0 +1,230 @@
+{
+  "schema": 1,
+  "task": "task_02_bootstrap_shell_headless_pager_and_gate4_clean_tree",
+  "runs": {
+    "red": {
+      "head": "a973798926960548568dabb2aa26a2091df9787f",
+      "tree": "a7b7ad726d5135bd8c8a3b2bf18b47c82a271437",
+      "patch_id": "1c03d9e7ec935c5311e1e6b8a6150c017a984a2e",
+      "started": "2026-12-08T13:40:44Z",
+      "finished": "2026-12-08T13:40:46Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dwpc_clean_tree_and_headless_env.py::test_dwpc_hp_03_bootstrap_worktree_skips_seeded_pub_creates_hub_bridge_and_exits_clean",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-08T13:40:44Z",
+          "finished": "2026-12-08T13:40:45Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_ test_dwpc_hp_03_bootstrap_worktree_skips_seeded_pub_creates_hub_bridge_and_exits_clean _",
+            "tests/test_dwpc_clean_tree_and_headless_env.py:282: in test_dwpc_hp_03_bootstrap_worktree_skips_seeded_pub_creates_hub_bridge_and_exits_clean",
+            "    assert proc.returncode == 0, f\"stdout:\\n{proc.stdout}\\nstderr:\\n{proc.stderr}\"",
+            "E   AssertionError: stdout:",
+            "E     Seeded 0 Dart codegen files from the main checkout",
+            "E     Placing platform config via copy_secure_configurations...",
+            "E     Copied secureFiles cleanly",
+            "E     Running fvm flutter pub get (fast: ~/.pub-cache is global and already warm)...",
+            "E     ",
+            "E     stderr:",
+            "E     Warning: the main checkout's generated code has no warm stamp for its HEAD, so seeded",
+            "E     codegen files may be stale. Refresh it with:",
+            "E       python3 /Users/danhdueexoictif/AllProjects/ai-agent-tools/.worktrees/dart_worktree_pool_codegen_and_deriveddata_hardening-slot-1/scripts/_worktree_storage.py warm-base --repo-root /private/tmp/ag_hoangcongtam690/pytest-of-danhdueexoictif/pytest-41/test_dwpc_hp_03_bootstrap_work0/workspace/nexus --stack dart",
+            "E     SPY_FVM_INVOKED: flutter pub get",
+            "E     ",
+            "E   assert 99 == 0",
+            "E    +  where 99 = CompletedProcess(args=['bash', '/Users/danhdueexoictif/AllProjects/ai-agent-tools/.worktrees/dart_worktree_pool_codege...ueexoictif/pytest-41/test_dwpc_hp_03_bootstrap_work0/workspace/nexus --stack dart\\nSPY_FVM_INVOKED: flutter pub get\\n\").returncode",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_dwpc_clean_tree_and_headless_env.py::test_dwpc_hp_03_bootstrap_worktree_skips_seeded_pub_creates_hub_bridge_and_exits_clean",
+            "1 failed in 1.03s"
+          ],
+          "output_sha256": "c354d06718c3c22a1f031e3a76806f2567c2018ad0a8443e6f0f660d71b6aa6f",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "a973798926960548568dabb2aa26a2091df9787f",
+      "tree": "135b4d046e393d873757a0396872d322a0464226",
+      "patch_id": "69eb1a559514cf30ccf3054bb4e5c8cc8815aff1",
+      "started": "2026-12-08T13:45:09Z",
+      "finished": "2026-12-08T13:46:10Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dwpc_clean_tree_and_headless_env.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-08T13:45:09Z",
+          "finished": "2026-12-08T13:45:17Z",
+          "output_tail": [
+            "...........                                                              [100%]",
+            "11 passed in 7.83s"
+          ],
+          "output_sha256": "1abe1ba7da5527852c8e4e431156e3f01b0d1130aa3f00a35f9fedb2ac1aa475",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_fpg_agy_dispatch.py tests/test_polyglot_gate4.py tests/test_awso_pool_mounts_and_bootstrap.py tests/test_lte_headless_flags.py && bash skills/dev-implementation/resources/scripts/test_bootstrap_worktree_validation.sh",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-08T13:45:17Z",
+          "finished": "2026-12-08T13:46:02Z",
+          "output_tail": [
+            "........................................................................ [ 93%]",
+            ".....                                                                    [100%]",
+            "77 passed in 43.48s",
+            "PASS: no arguments",
+            "PASS: nonexistent worktree path",
+            "PASS: missing secureFiles/ at repo root",
+            "PASS: EVI-HP-01 polyglot bootstrap executes python bootstrap commands and web dependency install",
+            "All checks passed"
+          ],
+          "output_sha256": "174fa7fc9e9b66f17f5322a4335851c2cb10d6fc756498f099d99bff78ab3af4",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "bash -n skills/dev-implementation/resources/scripts/bootstrap_worktree.sh && ruff check scripts/agy_dispatch.py skills/quality_check/resources/scripts/verify_polyglot_registry.py tests/test_dwpc_clean_tree_and_headless_env.py tests/test_awso_pool_mounts_and_bootstrap.py && ruff format --check scripts/agy_dispatch.py skills/quality_check/resources/scripts/verify_polyglot_registry.py tests/test_dwpc_clean_tree_and_headless_env.py tests/test_awso_pool_mounts_and_bootstrap.py && mypy scripts/agy_dispatch.py skills/quality_check/resources/scripts/verify_polyglot_registry.py tests/test_dwpc_clean_tree_and_headless_env.py tests/test_awso_pool_mounts_and_bootstrap.py --ignore-missing-imports --follow-imports=silent && python3 \"$D3NEXUS_KIT/skills/doc_quality_check/resources/scripts/check_document.py\" skills/dev-implementation/references/worker-execution-rules.md",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-08T13:46:02Z",
+          "finished": "2026-12-08T13:46:02Z",
+          "output_tail": [
+            "All checks passed!",
+            "4 files already formatted",
+            "Success: no issues found in 4 source files",
+            "  checked 1 documents, 0 findings"
+          ],
+          "output_sha256": "000e6ce3cd65b54a2eb3d9c636d4f68de478450ffd9e07d7a49e48e0916e156f",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/dwpc_task_02.xml tests/test_dwpc_clean_tree_and_headless_env.py",
+          "expect": "exit 0; results build/test-results/dwpc_task_02.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-08T13:46:02Z",
+          "finished": "2026-12-08T13:46:09Z",
+          "output_tail": [
+            "...........                                                              [100%]",
+            "11 passed in 7.47s"
+          ],
+          "output_sha256": "fcdda6dc1054c7cc37a9b717ce6b8e69b03a7cd1b2c0dd02740669b8f26fb8f7",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/dwpc_task_02.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 11,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_dwpc_hp_03_bootstrap_worktree_skips_seeded_pub_creates_hub_bridge_and_exits_clean",
+                  "classname": "tests.test_dwpc_clean_tree_and_headless_env.TestDwpcCleanTreeAndHeadlessEnv_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dwpc_hp_03_melos_bootstrap_hooks_control_skip[melos_yaml0-True]",
+                  "classname": "tests.test_dwpc_clean_tree_and_headless_env.TestDwpcCleanTreeAndHeadlessEnv_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dwpc_hp_03_melos_bootstrap_hooks_control_skip[melos_yaml1-True]",
+                  "classname": "tests.test_dwpc_clean_tree_and_headless_env.TestDwpcCleanTreeAndHeadlessEnv_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dwpc_hp_03_melos_bootstrap_hooks_control_skip[melos_yaml2-False]",
+                  "classname": "tests.test_dwpc_clean_tree_and_headless_env.TestDwpcCleanTreeAndHeadlessEnv_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dwpc_hp_03_melos_bootstrap_hooks_control_skip[name: nexus\\npackages:\\n  - packages/**\\nscripts:\\n  postbootstrap: dart run build_runner build\\n-False]",
+                  "classname": "tests.test_dwpc_clean_tree_and_headless_env.TestDwpcCleanTreeAndHeadlessEnv_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dwpc_hp_03_bootstrap_shell_fallback_creates_hub_bridge_without_storage_engine",
+                  "classname": "tests.test_dwpc_clean_tree_and_headless_env.TestDwpcCleanTreeAndHeadlessEnv_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dwpc_hp_03_bootstrap_non_mobile_exit_restores_ide_title_noise",
+                  "classname": "tests.test_dwpc_clean_tree_and_headless_env.TestDwpcCleanTreeAndHeadlessEnv_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dwpc_ec_03_headless_env_pins_pagers_and_flutter_analytics_with_overrides",
+                  "classname": "tests.test_dwpc_clean_tree_and_headless_env.TestDwpcCleanTreeAndHeadlessEnv_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dwpc_st_01_verify_polyglot_registry_restores_ide_title_before_providers_and_receipts",
+                  "classname": "tests.test_dwpc_clean_tree_and_headless_env.TestDwpcCleanTreeAndHeadlessEnv_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dwpc_ar_02_agy_dispatch_single_attempt_passes_headless_pager_env_to_subprocess",
+                  "classname": "tests.test_dwpc_clean_tree_and_headless_env.TestDwpcCleanTreeAndHeadlessEnv_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dwpc_hp_03_bootstrap_worktree_skips_seeded_pub_creates_hub_bridge_and_exits_clean",
+                  "classname": "tests.test_dwpc_clean_tree_and_headless_env",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "scripts/agy_dispatch.py",
+            "skills/dev-implementation/references/worker-execution-rules.md",
+            "skills/dev-implementation/resources/scripts/bootstrap_worktree.sh",
+            "skills/quality_check/resources/scripts/verify_polyglot_registry.py",
+            "tests/test_awso_pool_mounts_and_bootstrap.py",
+            "tests/test_dwpc_clean_tree_and_headless_env.py"
+          ],
+          "violations": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}
