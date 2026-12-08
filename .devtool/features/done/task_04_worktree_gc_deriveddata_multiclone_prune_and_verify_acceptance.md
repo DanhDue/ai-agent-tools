@@ -1,13 +1,13 @@
 ---
 id: "task_04_worktree_gc_deriveddata_multiclone_prune_and_verify_acceptance"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "dart_worktree_pool_codegen_and_deriveddata_hardening"
 dueDate: null
 created: "2026-12-08T19:15:00+07:00"
-modified: "2026-12-08T19:15:00+07:00"
-completedAt: null
+modified: "2026-12-08T14:14:46Z"
+completedAt: "2026-12-08T14:14:46Z"
 labels: ["worktree_gc", "derived_data", "acceptance", "quality_gate"]
 order: "c01"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 04: Extend worktree-gc With Darwin DerivedData Reaper and Multi-Clone Cache Pruning, Update Worktree Skill Guidance, and Certify Epic Acceptance
 
-Epic: [dart_worktree_pool_codegen_and_deriveddata_hardening](../epic/dart_worktree_pool_codegen_and_deriveddata_hardening/dart_worktree_pool_codegen_and_deriveddata_hardening.md)
+Epic: [dart_worktree_pool_codegen_and_deriveddata_hardening](../../epic/dart_worktree_pool_codegen_and_deriveddata_hardening/dart_worktree_pool_codegen_and_deriveddata_hardening.md)
 
 ## Requirement Analysis
 
@@ -124,10 +124,10 @@ And ".worktrees/paused_epic/target" is skipped due to the active writer lock wit
 
 ## Definition of Done
 
-- [ ] `scripts/worktree_gc.py` implements Darwin orphaned `DerivedData` dry-run/apply reaping (post-`apply_removals`) and `--prune-cache-dir` multi-clone CoW cache pruning with `reclaimed_bytes` reporting (V2, V5)
-- [ ] `skills/using-git-worktrees/SKILL.md` documents multi-clone CoW cache reclamation and `DerivedData` GC and passes `check_document.py` + `verify.sh --static-only` (V4)
-- [ ] `scripts/verify.sh` registers all 4 `tests/test_dwpc_*.py` suites under Section 45 and unified `build/test-results/dart-worktree-pool-codegen-and-deriveddata-hardening.xml` passes covering all 16 `DWPC-*` BDD scenarios (V2, V4, V5)
-- [ ] Existing `worktree_gc`, `verify.sh` flags, and doc/rule regression suites pass with zero regressions (V3)
+- [x] `scripts/worktree_gc.py` implements Darwin orphaned `DerivedData` dry-run/apply reaping (post-`apply_removals`) and `--prune-cache-dir` multi-clone CoW cache pruning with `reclaimed_bytes` reporting (V2, V5) — verified: 8/8 passed (V2), 43/43 passed (V5)
+- [x] `skills/using-git-worktrees/SKILL.md` documents multi-clone CoW cache reclamation and `DerivedData` GC and passes `check_document.py` + `verify.sh --static-only` (V4) — verified: ruff, mypy, check_document.py, check_bdd_traceability.py plan (16/16), verify.sh --static-only exit 0 (V4)
+- [x] `scripts/verify.sh` registers all 4 `tests/test_dwpc_*.py` suites under Section 45 and unified `build/test-results/dart-worktree-pool-codegen-and-deriveddata-hardening.xml` passes covering all 16 `DWPC-*` BDD scenarios (V2, V4, V5) — verified: 43/43 passed, 16/16 BDD scenarios covered (V2, V4, V5)
+- [x] Existing `worktree_gc`, `verify.sh` flags, and doc/rule regression suites pass with zero regressions (V3) — verified: 31/31 passed (V3)
 
 ## Dependencies & Blockers
 
@@ -135,5 +135,5 @@ And ".worktrees/paused_epic/target" is skipped due to the active writer lock wit
 
 ## References & Rollback
 
-- Reference HLD: [dart_worktree_pool_codegen_and_deriveddata_hardening.md](../epic/dart_worktree_pool_codegen_and_deriveddata_hardening/dart_worktree_pool_codegen_and_deriveddata_hardening.md)
+- Reference HLD: [dart_worktree_pool_codegen_and_deriveddata_hardening.md](../../epic/dart_worktree_pool_codegen_and_deriveddata_hardening/dart_worktree_pool_codegen_and_deriveddata_hardening.md)
 - Rollback: Revert changes to `scripts/worktree_gc.py`, `skills/using-git-worktrees/SKILL.md`, and `scripts/verify.sh`, and delete `tests/test_dwpc_worktree_gc_and_acceptance.py`.

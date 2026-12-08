@@ -637,6 +637,12 @@ SUITES = [
     ("44", "pytest", "tests/test_fam_lifecycle_hooks.py", 15, False),
     ("44", "pytest", "tests/test_fam_runner_arbiter.py", 20, False),
     ("44", "pytest", "tests/test_fam_end_to_end_acceptance.py", 20, True),
+
+    # 45. Dart Worktree Pool Codegen & DerivedData Hardening suites
+    ("45", "pytest", "tests/test_dwpc_dart_storage_and_bootstrap.py", 15, False),
+    ("45", "pytest", "tests/test_dwpc_clean_tree_and_headless_env.py", 15, True),
+    ("45", "pytest", "tests/test_dwpc_worker_pool_codegen_and_cleanup.py", 15, False),
+    ("45", "pytest", "tests/test_dwpc_worktree_gc_and_acceptance.py", 15, True),
 ]
 
 active_suites = [
