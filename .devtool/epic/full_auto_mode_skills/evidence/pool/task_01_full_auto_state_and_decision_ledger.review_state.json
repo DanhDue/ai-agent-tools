@@ -1,0 +1,11 @@
+{
+  "slot": 1,
+  "task_id": "task_01_full_auto_state_and_decision_ledger",
+  "pass1_tree_sha": "061fee50d493c00ed374e6e9f843a3a24c5426f0",
+  "pass1_head_sha": "171f4b5b8de400dfe9d599070d7f3b6ce441855b",
+  "pass1_blockers": [],
+  "review_passes_used": 1,
+  "fix_passes_used": 0,
+  "triage_fix": null,
+  "updated_at": "2026-12-07T19:02:15+00:00"
+}

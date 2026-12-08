@@ -1,0 +1,11 @@
+{
+  "slot": 1,
+  "task_id": "task_05_end_to_end_acceptance_and_verify_registry",
+  "pass1_tree_sha": "bc78d7751f32bac2e1c5416f6ce39b31d289877a",
+  "pass1_head_sha": "c81fa5ba63606dfc0545cc6681d8aaa31e8a6f47",
+  "pass1_blockers": [],
+  "review_passes_used": 1,
+  "fix_passes_used": 0,
+  "triage_fix": null,
+  "updated_at": "2026-12-07T20:30:02+00:00"
+}

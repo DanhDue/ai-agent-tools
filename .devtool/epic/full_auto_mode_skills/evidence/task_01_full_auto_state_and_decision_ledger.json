@@ -1,0 +1,270 @@
+{
+  "schema": 1,
+  "task": "task_01_full_auto_state_and_decision_ledger",
+  "runs": {
+    "red": {
+      "head": "171f4b5b8de400dfe9d599070d7f3b6ce441855b",
+      "tree": "d6ebc58b219580a19e8aa7e1b3e7de00543453c0",
+      "patch_id": "fd4a3cbb21efe0a25d9b51b2da913e354241a947",
+      "started": "2026-12-07T18:47:49Z",
+      "finished": "2026-12-07T18:47:50Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_fam_state_and_ledger.py::test_fam_hp_01_arming_worktree_resolution_and_monotonic_decisions",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-07T18:47:49Z",
+          "finished": "2026-12-07T18:47:49Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "______ test_fam_hp_01_arming_worktree_resolution_and_monotonic_decisions _______",
+            "tests/test_fam_state_and_ledger.py:166: in test_fam_hp_01_arming_worktree_resolution_and_monotonic_decisions",
+            "    assert arm_res.returncode == 0, f\"full-auto on failed: {arm_res.stderr}\\n{arm_res.stdout}\"",
+            "E   AssertionError: full-auto on failed: d3nexus: unknown subcommand 'full-auto'",
+            "E     Available subcommands: audit-account-block, audit-epic, check-bdd, check-contract, check-doc, check-impact, check-quota, check-readiness, check-spec-path, clean-cache, dev-config, external-review, integrate, lifecycle-runner, obs-close, obs-search, package-epic, quality-check, resolve-quality, resume-context, run-checks, run-external-review, sync-status, token-report, worktree-gc",
+            "E     ",
+            "E     ",
+            "E   assert 2 == 0",
+            "E    +  where 2 = CompletedProcess(args=['/opt/homebrew/opt/python@3.15/bin/python3.15', '/Users/danhdueexoictif/AllProjects/ai-agent-to...ity-check, resolve-quality, resume-context, run-checks, run-external-review, sync-status, token-report, worktree-gc\\n\").returncode",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_fam_state_and_ledger.py::test_fam_hp_01_arming_worktree_resolution_and_monotonic_decisions",
+            "1 failed in 0.24s"
+          ],
+          "output_sha256": "2e1680ec9a645e9ed77afe549cfa7f7b6c1502e80fe2f3b82a04b629fc890f7c",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "171f4b5b8de400dfe9d599070d7f3b6ce441855b",
+      "tree": "62ff14299ba51cbae9d21d960e635b79a466e6a8",
+      "patch_id": "5f08bf95141244f51e429c59a7061210960f822e",
+      "started": "2026-12-07T19:00:36Z",
+      "finished": "2026-12-07T19:01:03Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_fam_state_and_ledger.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-07T19:00:36Z",
+          "finished": "2026-12-07T19:00:40Z",
+          "output_tail": [
+            ".......................                                                  [100%]",
+            "23 passed in 4.27s"
+          ],
+          "output_sha256": "7865eda8fd88e7b1f1fa6d4df786b4ad0ea2a1e087f58452777ffefc9b3cf913",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_phase3_watchdog_se12_and_c7.py tests/test_bookkeeping_paths.py tests/test_rsdh_state_envelope.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-07T19:00:40Z",
+          "finished": "2026-12-07T19:00:54Z",
+          "output_tail": [
+            ".......................................                                  [100%]",
+            "39 passed in 13.81s"
+          ],
+          "output_sha256": "83b9c43faac9b929b6cccd89dcefda36582cd1e3a259aef4c842456ec0bbb68e",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check scripts/full_auto_mode.py tests/test_fam_state_and_ledger.py && ruff format --check scripts/full_auto_mode.py tests/test_fam_state_and_ledger.py && mypy scripts/full_auto_mode.py tests/test_fam_state_and_ledger.py --ignore-missing-imports --follow-imports=silent && python3 -m py_compile bin/d3nexus && bash scripts/verify.sh --static-only --quiet",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-07T19:00:54Z",
+          "finished": "2026-12-07T19:00:57Z",
+          "output_tail": [
+            "All checks passed!",
+            "2 files already formatted",
+            "Success: no issues found in 2 source files",
+            "  ok   == 1. JSON manifests parse & 1b. Runtime versions and Codex marketplace agree ==",
+            "  ok   == 2. Skill frontmatter is exactly name + description ==",
+            "  ok   == 3. Relative links resolve ==",
+            "  ok   == 4. ToC anchors match headings ==",
+            "  ok   == 5. No stale cross-namespace references ==",
+            "  ok   == 5b. Rule files start with frontmatter ==",
+            "  ok   == 6. Session-start hook emits valid JSON for both runtimes ==",
+            "  ok   == 7. Methodology skills stay faithful to their sources ==",
+            "  ok   == 8. Every supporting skill file is referenced by something ==",
+            "  ok   == 9. The dev-* rename is complete ==",
+            "  ok   == 10. Orchestrators route to a variant, never the router ==",
+            "  ok   == 10b. Observation log filenames and frontmatter conform to schema ==",
+            "PASS — safe to publish"
+          ],
+          "output_sha256": "cae88539b8464a01e79c2405d8c26328a8023daae8519c2bbd14f621748602ee",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/fam_task_01.xml tests/test_fam_state_and_ledger.py",
+          "expect": "exit 0; results build/test-results/fam_task_01.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-07T19:00:57Z",
+          "finished": "2026-12-07T19:01:02Z",
+          "output_tail": [
+            ".......................                                                  [100%]",
+            "23 passed in 5.38s"
+          ],
+          "output_sha256": "23803f4eb818f3c2168052f85128deaa0558ef3210aec6783d7dfae138490051",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/fam_task_01.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 20,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_fam_hp_01_arming_worktree_resolution_and_monotonic_decisions",
+                  "classname": "tests.test_fam_state_and_ledger.TestFamStateAndLedger_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_ec_01_compute_pivot_key_purely_structural_zero_fs_reads[src/playlist/queue_reducer.py:142-reduce_shuffle_queue-None-src/playlist/queue_reducer.py::reduce_shuffle_queue]",
+                  "classname": "tests.test_fam_state_and_ledger.TestFamStateAndLedger_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_ec_01_compute_pivot_key_purely_structural_zero_fs_reads[src/playlist/queue_reducer.py:168-reduce_shuffle_queue-RUNTIME_SAFETY-src/playlist/queue_reducer.py::reduce_shuffle_queue]",
+                  "classname": "tests.test_fam_state_and_ledger.TestFamStateAndLedger_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_ec_01_compute_pivot_key_purely_structural_zero_fs_reads[`./src/playlist/queue_reducer.py:142-155`-reduce_shuffle_queue-None-src/playlist/queue_reducer.py::reduce_shuffle_queue]",
+                  "classname": "tests.test_fam_state_and_ledger.TestFamStateAndLedger_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_ec_01_compute_pivot_key_purely_structural_zero_fs_reads[src/playlist/queue_reducer.py#reduce_shuffle_queue-None-RUNTIME_SAFETY-src/playlist/queue_reducer.py::reduce_shuffle_queue]",
+                  "classname": "tests.test_fam_state_and_ledger.TestFamStateAndLedger_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_ec_01_compute_pivot_key_purely_structural_zero_fs_reads[docs/spec.md:10-None-CONTRACT_SCHEMA_VIOLATION-docs/spec.md::CONTRACT_SCHEMA_VIOLATION]",
+                  "classname": "tests.test_fam_state_and_ledger.TestFamStateAndLedger_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_ec_01_compute_pivot_key_purely_structural_zero_fs_reads[docs/spec.md:45-None-contract_schema_violation-docs/spec.md::CONTRACT_SCHEMA_VIOLATION]",
+                  "classname": "tests.test_fam_state_and_ledger.TestFamStateAndLedger_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_ec_01_compute_pivot_key_purely_structural_zero_fs_reads[docs/spec.md#L10-L45-None-CONTRACT_SCHEMA_VIOLATION-docs/spec.md::CONTRACT_SCHEMA_VIOLATION]",
+                  "classname": "tests.test_fam_state_and_ledger.TestFamStateAndLedger_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_ec_01_compute_pivot_key_purely_structural_zero_fs_reads[README.md:5-None-None-README.md::<file-scope>]",
+                  "classname": "tests.test_fam_state_and_ledger.TestFamStateAndLedger_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_ec_01_line_shifted_fix_loop_triggers_pivot_exhausted",
+                  "classname": "tests.test_fam_state_and_ledger.TestFamStateAndLedger_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_ec_02_stage1_wildcard_containment_and_bind_epic",
+                  "classname": "tests.test_fam_state_and_ledger.TestFamStateAndLedger_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_st_01_ttl_expiry_triggers_clean_hard_halt_preserving_completed",
+                  "classname": "tests.test_fam_state_and_ledger.TestFamStateAndLedger_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_ar_01_concurrent_log_decision_and_bind_sha_flock_serialization",
+                  "classname": "tests.test_fam_state_and_ledger.TestFamStateAndLedger_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_fr_01_decision_ledger_rejects_invalid_payloads[non_role21_persona-overrides0]",
+                  "classname": "tests.test_fam_state_and_ledger.TestFamStateAndLedger_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_fr_01_decision_ledger_rejects_invalid_payloads[too_few_options-overrides1]",
+                  "classname": "tests.test_fam_state_and_ledger.TestFamStateAndLedger_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_fr_01_decision_ledger_rejects_invalid_payloads[too_many_options-overrides2]",
+                  "classname": "tests.test_fam_state_and_ledger.TestFamStateAndLedger_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_fr_01_decision_ledger_rejects_invalid_payloads[empty_whitespace_rationale-overrides3]",
+                  "classname": "tests.test_fam_state_and_ledger.TestFamStateAndLedger_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_fr_01_decision_ledger_rejects_invalid_payloads[fix_loop_missing_symbol_and_category-overrides4]",
+                  "classname": "tests.test_fam_state_and_ledger.TestFamStateAndLedger_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_fr_01_decision_ledger_rejects_invalid_payloads[unknown_selected_option-overrides5]",
+                  "classname": "tests.test_fam_state_and_ledger.TestFamStateAndLedger_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_hp_01_arming_worktree_resolution_and_monotonic_decisions",
+                  "classname": "tests.test_fam_state_and_ledger",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "bin/d3nexus",
+            "scripts/full_auto_mode.py",
+            "tests/test_fam_state_and_ledger.py"
+          ],
+          "violations": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

@@ -1,0 +1,392 @@
+{
+  "schema": 1,
+  "task": "task_05_end_to_end_acceptance_and_verify_registry",
+  "runs": {
+    "red": {
+      "head": "c81fa5ba63606dfc0545cc6681d8aaa31e8a6f47",
+      "tree": "079097d8415e3bee6c37e850bf908b2187f0a9d6",
+      "patch_id": "78bfdd99e168c9d6f77e17cb8fefd9fa3dc65501",
+      "started": "2026-12-07T20:22:09Z",
+      "finished": "2026-12-07T20:22:10Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_fam_end_to_end_acceptance.py::test_fam_suites_registered_in_verify_sh",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-07T20:22:09Z",
+          "finished": "2026-12-07T20:22:09Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "___________________ test_fam_suites_registered_in_verify_sh ____________________",
+            "tests/test_fam_end_to_end_acceptance.py:253: in test_fam_suites_registered_in_verify_sh",
+            "    assert pattern.search(verify_text), (",
+            "E   AssertionError: Missing Section 44 registration in scripts/verify.sh for tests/test_fam_state_and_ledger.py (affects_doc_only=False)",
+            "E   assert None",
+            "E    +  where None = <built-in method search of re.Pattern object at 0x7a88a60a10>('#!/usr/bin/env bash\\n# Pre-release checks for the agent kit. Run before publishing — a broken skill\\n# propagates to ...; then\\n  echo \"PASS — safe to publish\"\\nelse\\n  echo \"FAILED — fix the above before publishing\"\\nfi\\nexit \"$FAILED\"\\n')",
+            "E    +    where <built-in method search of re.Pattern object at 0x7a88a60a10> = re.compile('\\\\(\\\\s*\"44\"\\\\s*,\\\\s*\"pytest\"\\\\s*,\\\\s*\"tests/test_fam_state_and_ledger\\\\.py\"\\\\s*,\\\\s*\\\\d+\\\\s*,\\\\s*False\\\\s*\\\\)').search",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_fam_end_to_end_acceptance.py::test_fam_suites_registered_in_verify_sh",
+            "1 failed in 0.17s"
+          ],
+          "output_sha256": "9965b64da68edc73165ef64b949102a6ef696dda0f07c19f478f2105e55b40ad",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "c81fa5ba63606dfc0545cc6681d8aaa31e8a6f47",
+      "tree": "e0612f4bb46123c90a6e9647d08fbe76ad04fbd5",
+      "patch_id": "efd5826886a2e38578f6d211a903bef616759a35",
+      "started": "2026-12-07T20:27:52Z",
+      "finished": "2026-12-07T20:28:55Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_fam_end_to_end_acceptance.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-07T20:27:52Z",
+          "finished": "2026-12-07T20:28:01Z",
+          "output_tail": [
+            "..                                                                       [100%]",
+            "2 passed in 9.19s"
+          ],
+          "output_sha256": "a64d36233c38aca1c82c80569972a2ed64cdd3d4f456057224f38c24e105e9ab",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_multi_epic_governance_acceptance.py tests/test_gate_approval_ledger.py tests/test_lte_docs_and_rules.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-07T20:28:01Z",
+          "finished": "2026-12-07T20:28:11Z",
+          "output_tail": [
+            ".............                                                            [100%]",
+            "13 passed in 9.88s"
+          ],
+          "output_sha256": "920013390f5775f4a53b5753ed27e6bea0477de04e21db8d4d1009bddfbf4645",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check tests/test_fam_end_to_end_acceptance.py && ruff format --check tests/test_fam_end_to_end_acceptance.py && mypy tests/test_fam_end_to_end_acceptance.py --ignore-missing-imports --follow-imports=silent && bash scripts/verify.sh --static-only --quiet",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-07T20:28:11Z",
+          "finished": "2026-12-07T20:28:14Z",
+          "output_tail": [
+            "All checks passed!",
+            "1 file already formatted",
+            "Success: no issues found in 1 source file",
+            "  ok   == 1. JSON manifests parse & 1b. Runtime versions and Codex marketplace agree ==",
+            "  ok   == 2. Skill frontmatter is exactly name + description ==",
+            "  ok   == 3. Relative links resolve ==",
+            "  ok   == 4. ToC anchors match headings ==",
+            "  ok   == 5. No stale cross-namespace references ==",
+            "  ok   == 5b. Rule files start with frontmatter ==",
+            "  ok   == 6. Session-start hook emits valid JSON for both runtimes ==",
+            "  ok   == 7. Methodology skills stay faithful to their sources ==",
+            "  ok   == 8. Every supporting skill file is referenced by something ==",
+            "  ok   == 9. The dev-* rename is complete ==",
+            "  ok   == 10. Orchestrators route to a variant, never the router ==",
+            "  ok   == 10b. Observation log filenames and frontmatter conform to schema ==",
+            "PASS — safe to publish"
+          ],
+          "output_sha256": "f6894821599541567928b2643b1a39315fb1ec5cf7d866ff99be2c51d68b6daf",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/full-auto-mode-skills.xml tests/test_fam_state_and_ledger.py tests/test_fam_skill_contracts.py tests/test_fam_lifecycle_hooks.py tests/test_fam_runner_arbiter.py tests/test_fam_end_to_end_acceptance.py",
+          "expect": "exit 0; results build/test-results/full-auto-mode-skills.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-07T20:28:14Z",
+          "finished": "2026-12-07T20:28:55Z",
+          "output_tail": [
+            "............................................................             [100%]",
+            "60 passed in 41.03s"
+          ],
+          "output_sha256": "dfc47860aaa92fa4949c5e7fff07aa3ac8514b9a3cb71b5f9903a523e2fa9a5f",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/full-auto-mode-skills.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 45,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_fam_hp_01_arming_worktree_resolution_and_monotonic_decisions",
+                  "classname": "tests.test_fam_state_and_ledger.TestFamStateAndLedger_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_ec_01_compute_pivot_key_purely_structural_zero_fs_reads[src/playlist/queue_reducer.py:142-reduce_shuffle_queue-None-src/playlist/queue_reducer.py::reduce_shuffle_queue]",
+                  "classname": "tests.test_fam_state_and_ledger.TestFamStateAndLedger_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_ec_01_compute_pivot_key_purely_structural_zero_fs_reads[src/playlist/queue_reducer.py:168-reduce_shuffle_queue-RUNTIME_SAFETY-src/playlist/queue_reducer.py::reduce_shuffle_queue]",
+                  "classname": "tests.test_fam_state_and_ledger.TestFamStateAndLedger_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_ec_01_compute_pivot_key_purely_structural_zero_fs_reads[`./src/playlist/queue_reducer.py:142-155`-reduce_shuffle_queue-None-src/playlist/queue_reducer.py::reduce_shuffle_queue]",
+                  "classname": "tests.test_fam_state_and_ledger.TestFamStateAndLedger_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_ec_01_compute_pivot_key_purely_structural_zero_fs_reads[src/playlist/queue_reducer.py#reduce_shuffle_queue-None-RUNTIME_SAFETY-src/playlist/queue_reducer.py::reduce_shuffle_queue]",
+                  "classname": "tests.test_fam_state_and_ledger.TestFamStateAndLedger_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_ec_01_compute_pivot_key_purely_structural_zero_fs_reads[docs/spec.md:10-None-CONTRACT_SCHEMA_VIOLATION-docs/spec.md::CONTRACT_SCHEMA_VIOLATION]",
+                  "classname": "tests.test_fam_state_and_ledger.TestFamStateAndLedger_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_ec_01_compute_pivot_key_purely_structural_zero_fs_reads[docs/spec.md:45-None-contract_schema_violation-docs/spec.md::CONTRACT_SCHEMA_VIOLATION]",
+                  "classname": "tests.test_fam_state_and_ledger.TestFamStateAndLedger_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_ec_01_compute_pivot_key_purely_structural_zero_fs_reads[docs/spec.md#L10-L45-None-CONTRACT_SCHEMA_VIOLATION-docs/spec.md::CONTRACT_SCHEMA_VIOLATION]",
+                  "classname": "tests.test_fam_state_and_ledger.TestFamStateAndLedger_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_ec_01_compute_pivot_key_purely_structural_zero_fs_reads[README.md:5-None-None-README.md::<file-scope>]",
+                  "classname": "tests.test_fam_state_and_ledger.TestFamStateAndLedger_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_ec_01_line_shifted_fix_loop_triggers_pivot_exhausted",
+                  "classname": "tests.test_fam_state_and_ledger.TestFamStateAndLedger_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_ec_02_stage1_wildcard_containment_and_bind_epic",
+                  "classname": "tests.test_fam_state_and_ledger.TestFamStateAndLedger_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_st_01_ttl_expiry_triggers_clean_hard_halt_preserving_completed",
+                  "classname": "tests.test_fam_state_and_ledger.TestFamStateAndLedger_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_ar_01_concurrent_log_decision_and_bind_sha_flock_serialization",
+                  "classname": "tests.test_fam_state_and_ledger.TestFamStateAndLedger_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_fr_01_decision_ledger_rejects_invalid_payloads[non_role21_persona-overrides0]",
+                  "classname": "tests.test_fam_state_and_ledger.TestFamStateAndLedger_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_fr_01_decision_ledger_rejects_invalid_payloads[too_few_options-overrides1]",
+                  "classname": "tests.test_fam_state_and_ledger.TestFamStateAndLedger_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_fr_01_decision_ledger_rejects_invalid_payloads[too_many_options-overrides2]",
+                  "classname": "tests.test_fam_state_and_ledger.TestFamStateAndLedger_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_fr_01_decision_ledger_rejects_invalid_payloads[empty_whitespace_rationale-overrides3]",
+                  "classname": "tests.test_fam_state_and_ledger.TestFamStateAndLedger_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_fr_01_decision_ledger_rejects_invalid_payloads[fix_loop_missing_symbol_and_category-overrides4]",
+                  "classname": "tests.test_fam_state_and_ledger.TestFamStateAndLedger_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_fr_01_decision_ledger_rejects_invalid_payloads[unknown_selected_option-overrides5]",
+                  "classname": "tests.test_fam_state_and_ledger.TestFamStateAndLedger_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_hp_01_arming_worktree_resolution_and_monotonic_decisions",
+                  "classname": "tests.test_fam_state_and_ledger",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_ar_02_full_auto_skills_frontmatter_links_and_word_caps",
+                  "classname": "tests.test_fam_skill_contracts",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_ar_02_arbiter_protocol_reference_contracts[d3nexus full-auto bind-epic]",
+                  "classname": "tests.test_fam_skill_contracts",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_ar_02_arbiter_protocol_reference_contracts[--gate 1 --by full-auto]",
+                  "classname": "tests.test_fam_skill_contracts",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_ar_02_arbiter_protocol_reference_contracts[ai_architect_reviewer]",
+                  "classname": "tests.test_fam_skill_contracts",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_ar_02_arbiter_protocol_reference_contracts[autonomous_decisions]",
+                  "classname": "tests.test_fam_skill_contracts",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_ar_02_arbiter_protocol_reference_contracts[pivot_key]",
+                  "classname": "tests.test_fam_skill_contracts",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_ar_02_arbiter_protocol_reference_contracts[arbiter_extra_round_used]",
+                  "classname": "tests.test_fam_skill_contracts",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_ar_02_arbiter_protocol_reference_contracts[--allow-gate4-worktree]",
+                  "classname": "tests.test_fam_skill_contracts",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_ar_02_arbiter_protocol_reference_contracts[--base-ref epic/]",
+                  "classname": "tests.test_fam_skill_contracts",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_ar_02_arbiter_protocol_reference_contracts[## Ready-to-Land Completed Epics (Partial Queue Recovery)]",
+                  "classname": "tests.test_fam_skill_contracts",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_ar_02_arbiter_protocol_reference_contracts[dev-lifecycle-core]",
+                  "classname": "tests.test_fam_skill_contracts",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_ar_02_full_auto_skills_frontmatter_links_and_word_caps",
+                  "classname": "tests.test_fam_skill_contracts.TestFamSkillContracts_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_hp_02_armed_gate_stamping_heartbeat_prefix_and_stacked_prereq",
+                  "classname": "tests.test_fam_lifecycle_hooks.TestFamLifecycleHooks_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_st_02_manual_off_disarms_immediately_and_preserves_decision_ledger",
+                  "classname": "tests.test_fam_lifecycle_hooks.TestFamLifecycleHooks_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_fr_02_stacked_check_prereqs_requires_certification_and_fails_closed",
+                  "classname": "tests.test_fam_lifecycle_hooks.TestFamLifecycleHooks_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_ec_02_cli_stage1_wildcard_blocks_gate1_until_bind_epic",
+                  "classname": "tests.test_fam_lifecycle_hooks.TestFamLifecycleHooks_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_hp_02_armed_gate_stamping_heartbeat_prefix_and_stacked_prereq",
+                  "classname": "tests.test_fam_lifecycle_hooks",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_hp_03_armed_runner_dispatches_role21_arbiter_and_embeds_gate5_decisions",
+                  "classname": "tests.test_fam_runner_arbiter.TestFamRunnerArbiter_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_ec_03_post_round3_critical_allows_one_arbiter_convergence_pass_and_halts_after_round4",
+                  "classname": "tests.test_fam_runner_arbiter.TestFamRunnerArbiter_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_ec_03_fix_loop_structural_pivot_cap_halts_on_second_repeat",
+                  "classname": "tests.test_fam_runner_arbiter.TestFamRunnerArbiter_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_st_03_hard_halt_ttl_probe_and_provider_stops_disarm_targeted_without_affecting_unselected",
+                  "classname": "tests.test_fam_runner_arbiter.TestFamRunnerArbiter_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_ar_03_disarmed_runner_preserves_baseline_escalation_on_high_risk_fix_plan",
+                  "classname": "tests.test_fam_runner_arbiter.TestFamRunnerArbiter_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_fr_03_role21_hard_halt_on_tier1_critical_conflict_disarms_with_zero_code_edits",
+                  "classname": "tests.test_fam_runner_arbiter.TestFamRunnerArbiter_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_ec_03_round4_fix_loop_incomplete_fix_halts_with_zero_round4_dispatches",
+                  "classname": "tests.test_fam_runner_arbiter.TestFamRunnerArbiter_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_fam_hp_04_single_runner_invocation_advances_two_parent_stacked_queue_to_unified_gate5",
+                  "classname": "tests.test_fam_end_to_end_acceptance.TestFamEndToEndAcceptance_Integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "scripts/verify.sh",
+            "tests/test_fam_end_to_end_acceptance.py"
+          ],
+          "violations": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

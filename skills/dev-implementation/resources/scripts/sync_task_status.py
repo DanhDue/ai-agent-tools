@@ -24,6 +24,8 @@ Only matched lines change; every other key and the whole document body survive
 byte-for-byte. Frontmatter is parsed with the same hand-rolled regex idiom as
 compute_execution_order.py -- deliberately no PyYAML, so this stays stdlib-only.
 """
+import importlib.util
+import json
 import re
 import subprocess
 import sys
@@ -1519,8 +1521,353 @@ def rewrite_mirror_links(
     )
 
 
-def check_epic_prerequisites(root: Path, epic_dir: str) -> list[str]:
-    """Check whether all prerequisite epics declared in HLD are Done."""
+def _load_kit_script(module_name: str, filename: str) -> Any | None:
+    """Load a kit helper module from `scripts/<filename>` by explicit path."""
+    script_path = _KIT_SCRIPTS_DIR / filename
+    if not script_path.is_file():
+        return None
+    existing = sys.modules.get(module_name)
+    if existing is not None and getattr(existing, "__file__", None):
+        if Path(str(existing.__file__)).resolve() == script_path.resolve():
+            return existing
+    spec = importlib.util.spec_from_file_location(module_name, str(script_path))
+    if spec is None or spec.loader is None:
+        return None
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[module_name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _resolve_prereq_worktree_and_branch(
+    primary_root: Path,
+    root: Path,
+    p_dir: str,
+    p_slug: str | None,
+) -> tuple[Path, str] | None:
+    """Locate a non-slot linked worktree on an authorized prerequisite epic branch."""
+    candidates = [p_dir, p_dir.replace("_", "-"), p_dir.replace("-", "_")]
+    if p_slug:
+        candidates.extend([p_slug, p_slug.replace("_", "-"), p_slug.replace("-", "_")])
+    norm_targets = {
+        c.strip().lower().replace("_", "-") for c in candidates if c and c.strip()
+    }
+    base_allowed_branches = _epic_branch_refs(p_dir)
+    if p_slug:
+        base_allowed_branches |= _epic_branch_refs(p_slug)
+
+    wt_roots = list(dict.fromkeys([primary_root / ".worktrees", root / ".worktrees"]))
+    for wt_root in wt_roots:
+        if not wt_root.is_dir():
+            continue
+        ordered: list[Path] = []
+        seen: set[Path] = set()
+        for name in dict.fromkeys(c for c in candidates if c):
+            direct = wt_root / name
+            if direct not in seen:
+                seen.add(direct)
+                ordered.append(direct)
+        for entry in sorted(wt_root.iterdir()):
+            if entry not in seen:
+                seen.add(entry)
+                ordered.append(entry)
+        for wt_cand in ordered:
+            if (
+                wt_cand.is_symlink()
+                or not wt_cand.is_dir()
+                or wt_cand.name.startswith(".")
+                or _is_slot_worktree(wt_cand)
+            ):
+                continue
+            if wt_cand.name.strip().lower().replace("_", "-") not in norm_targets:
+                continue
+            if not (wt_cand / ".git").exists():
+                continue
+            allowed_branches = set(base_allowed_branches)
+            wt_slug = find_epic_slug(wt_cand, p_dir)
+            if wt_slug and _same_epic_slug(wt_slug, p_slug or p_dir):
+                allowed_branches |= _epic_branch_refs(wt_slug)
+            wt_branch = _checkout_branch(wt_cand)
+            if not wt_branch or wt_branch not in allowed_branches:
+                continue
+            return wt_cand, wt_branch
+    return None
+
+
+def _find_prereq_worktree(
+    primary_root: Path,
+    root: Path,
+    p_dir: str,
+    p_slug: str | None,
+) -> Path | None:
+    """Locate a non-slot linked worktree directory for prerequisite epic `p_dir`."""
+    resolved = _resolve_prereq_worktree_and_branch(primary_root, root, p_dir, p_slug)
+    return resolved[0] if resolved is not None else None
+
+
+def _all_prereq_tasks_done_in_worktree(
+    wt_path: Path, p_dir: str, p_slug: str | None
+) -> bool:
+    """Return True when the prerequisite worktree has >= 1 task and every matching task is `done`."""
+    effective_slug = (
+        p_slug or find_epic_slug(wt_path, p_dir) or sanitize_slug(p_dir) or p_dir
+    )
+    epic_variants = list(
+        dict.fromkeys(
+            [
+                p_dir,
+                p_dir.replace("_", "-"),
+                p_dir.replace("-", "_"),
+                effective_slug,
+                effective_slug.replace("_", "-"),
+                effective_slug.replace("-", "_"),
+            ]
+        )
+    )
+    epic_tasks: list[Path] = []
+    for variant in epic_variants:
+        found = task_files_in(wt_path / ".devtool" / "epic" / variant)
+        if found:
+            epic_tasks = found
+            break
+
+    active_feature_tasks = [
+        t
+        for t in task_files_in(wt_path / ".devtool" / "features")
+        if _same_epic_slug(epic_of(t), effective_slug)
+    ]
+    done_feature_tasks = [
+        t
+        for t in task_files_in(wt_path / ".devtool" / "features" / "done")
+        if _same_epic_slug(epic_of(t), effective_slug)
+    ]
+
+    all_matching = [*epic_tasks, *active_feature_tasks, *done_feature_tasks]
+    if not all_matching:
+        return False
+    return all(
+        parse_frontmatter(t.read_text(encoding="utf-8")).get("status") == "done"
+        for t in all_matching
+    )
+
+
+_EPHEMERAL_UNTRACKED_BOOKKEEPING: frozenset[str] = frozenset(
+    {
+        ".devtool/.memory.lock",
+        ".devtool/assistant_state.md",
+        ".devtool/activity_stream.log",
+        "build/quality/gate4_receipt.json",
+    }
+)
+
+_IDE_TITLE_COLOR_KEYS: frozenset[str] = frozenset(
+    {
+        "titleBar.activeBackground",
+        "titleBar.inactiveBackground",
+        "statusBar.background",
+        "statusBar.inactiveBackground",
+        "titleBar.activeForeground",
+        "titleBar.inactiveForeground",
+        "statusBar.foreground",
+        "statusBar.inactiveForeground",
+    }
+)
+
+
+def _is_benign_vscode_title_change(wt_path: Path) -> bool:
+    """Return True when `.vscode/settings.json` differs from HEAD only in title/bar-color metadata."""
+    try:
+        current_raw = (wt_path / ".vscode" / "settings.json").read_text(
+            encoding="utf-8"
+        )
+    except OSError:
+        return False
+
+    def _strip(raw: str) -> dict[str, Any] | None:
+        try:
+            obj = json.loads(raw)
+        except ValueError:
+            return None
+        if not isinstance(obj, dict):
+            return None
+        cleaned = dict(obj)
+        cleaned.pop("window.title", None)
+        colors = cleaned.get("workbench.colorCustomizations")
+        if isinstance(colors, dict):
+            remaining = {
+                k: v for k, v in colors.items() if k not in _IDE_TITLE_COLOR_KEYS
+            }
+            if remaining:
+                cleaned["workbench.colorCustomizations"] = remaining
+            else:
+                cleaned.pop("workbench.colorCustomizations", None)
+        return cleaned
+
+    head_proc = subprocess.run(
+        ["git", "-C", str(wt_path), "show", "HEAD:.vscode/settings.json"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    before = _strip(head_proc.stdout if head_proc.returncode == 0 else "{}")
+    after = _strip(current_raw)
+    if before is None or after is None or before != after:
+        return False
+    idx_proc = subprocess.run(
+        ["git", "-C", str(wt_path), "show", ":0:.vscode/settings.json"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if idx_proc.returncode == 0:
+        staged = _strip(idx_proc.stdout)
+        if staged is None or staged != before:
+            return False
+    return True
+
+
+def _is_worktree_clean_non_bookkeeping(wt_path: Path, p_dir: str) -> bool:
+    """Return True when `git -C <wt> status --porcelain` has no non-bookkeeping changes."""
+    proc = subprocess.run(
+        ["git", "-C", str(wt_path), "status", "--porcelain", "-z", "-uall"],
+        capture_output=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        return False
+
+    bookkeeping = _load_kit_script("_bookkeeping_paths", "_bookkeeping_paths.py")
+
+    def _is_exempt(rel_path: str, status_xy: str) -> bool:
+        norm = (
+            rel_path.strip()
+            .strip('"')
+            .replace("\\", "/")
+            .removeprefix("./")
+            .rstrip("/")
+        )
+        if status_xy == "??" and norm in _EPHEMERAL_UNTRACKED_BOOKKEEPING:
+            return True
+        if bookkeeping is not None:
+            if bookkeeping.is_bookkeeping_path(norm, active_epic=p_dir):
+                return True
+            if norm == bookkeeping.VSCODE_SETTINGS:
+                return bool(
+                    bookkeeping.is_title_only_settings_change(wt_path)
+                    or _is_benign_vscode_title_change(wt_path)
+                )
+            return False
+        if norm == ".vscode/settings.json":
+            return _is_benign_vscode_title_change(wt_path)
+        return norm == ".devtool/state" or norm.startswith(".devtool/state/")
+
+    tokens = proc.stdout.split(b"\x00")
+    idx = 0
+    while idx < len(tokens):
+        raw = tokens[idx]
+        idx += 1
+        if not raw:
+            continue
+        if len(raw) < 4:
+            return False
+        status_xy = raw[:2].decode("ascii", errors="replace")
+        path1 = raw[3:].decode("utf-8", errors="surrogateescape")
+        if not _is_exempt(path1, status_xy):
+            return False
+        if status_xy[0] in ("R", "C") or status_xy[1] in ("R", "C"):
+            if idx < len(tokens):
+                path2 = tokens[idx].decode("utf-8", errors="surrogateescape")
+                idx += 1
+                if path2 and not _is_exempt(path2, status_xy):
+                    return False
+    return True
+
+
+def _is_gate4_receipt_certified_for_head(
+    wt_path: Path, *, expected_branch_ref: str | None = None
+) -> bool:
+    """Return True iff `<wt>/build/quality/gate4_receipt.json` is PASS/epic/complete for `<wt>` HEAD."""
+    receipt_file = wt_path / "build" / "quality" / "gate4_receipt.json"
+    if not receipt_file.is_file():
+        return False
+    try:
+        receipt = json.loads(receipt_file.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        return False
+    if not isinstance(receipt, dict):
+        return False
+    if receipt.get("gate4_complete") is not True:
+        return False
+    if str(receipt.get("status") or "").strip().upper() != "PASS":
+        return False
+    if str(receipt.get("profile") or "").strip().lower() != "epic":
+        return False
+
+    head_res = subprocess.run(
+        ["git", "-C", str(wt_path), "rev-parse", "HEAD"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if head_res.returncode != 0 or not head_res.stdout.strip():
+        return False
+    head_sha = head_res.stdout.strip()
+    if expected_branch_ref is not None:
+        if _checkout_branch(wt_path) != expected_branch_ref:
+            return False
+        branch_res = subprocess.run(
+            [
+                "git",
+                "-C",
+                str(wt_path),
+                "rev-parse",
+                "--verify",
+                f"{expected_branch_ref}^{{commit}}",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if branch_res.returncode != 0 or branch_res.stdout.strip() != head_sha:
+            return False
+    return str(receipt.get("repository_sha") or "").strip() == head_sha
+
+
+def _is_prereq_gate4_worktree_certified(
+    root: Path,
+    target_slug: str,
+    p_dir: str,
+) -> bool:
+    """Verify armed Full Auto state + clean Gate-4-certified prerequisite worktree."""
+    fam = _load_kit_script("full_auto_mode", "full_auto_mode.py")
+    if fam is None:
+        return False
+    expired_halted, _ = fam.enforce_ttl_or_halt(root, target_slug)
+    if expired_halted:
+        return False
+    if not fam.is_full_auto_armed(root, target_slug, allow_stage1_wildcard=False):
+        return False
+
+    primary_root = fam.resolve_primary_repo_root(root)
+    p_slug = find_epic_slug(root, p_dir) or sanitize_slug(p_dir)
+    resolved = _resolve_prereq_worktree_and_branch(primary_root, root, p_dir, p_slug)
+    if resolved is None:
+        return False
+    wt_path, wt_branch = resolved
+    if not _all_prereq_tasks_done_in_worktree(wt_path, p_dir, p_slug):
+        return False
+    if not _is_worktree_clean_non_bookkeeping(wt_path, p_dir):
+        return False
+    return _is_gate4_receipt_certified_for_head(wt_path, expected_branch_ref=wt_branch)
+
+
+def check_epic_prerequisites(
+    root: Path,
+    epic_dir: str,
+    *,
+    allow_gate4_worktree: bool = False,
+) -> list[str]:
+    """Check whether all prerequisite epics declared in HLD are Done (or Gate-4-certified when enabled)."""
     hld_path = resolve_epic_doc(root / ".devtool" / "epic" / epic_dir, epic_dir)
     if hld_path is None:
         return [f"HLD overview not found for '{epic_dir}'"]
@@ -1530,10 +1877,11 @@ def check_epic_prerequisites(root: Path, epic_dir: str) -> list[str]:
     if errors:
         return list(errors)
 
+    target_slug = find_epic_slug(root, epic_dir) or sanitize_slug(epic_dir) or epic_dir
     blockers: list[str] = []
     for p_dir in prereq_dirs:
         p_hld_path = resolve_epic_doc(root / ".devtool" / "epic" / p_dir, p_dir)
-        is_done = False
+        hld_is_done = False
         if p_hld_path is not None and p_hld_path.is_file():
             p_hld_text = p_hld_path.read_text(encoding="utf-8")
             match = re.search(
@@ -1544,16 +1892,28 @@ def check_epic_prerequisites(root: Path, epic_dir: str) -> list[str]:
             if match:
                 status_str = match.group(1).strip().strip("`").strip('"')
                 if status_str.lower().startswith("done"):
+                    hld_is_done = True
+
+        if not allow_gate4_worktree:
+            is_done = hld_is_done
+            if not is_done:
+                p_tasks = task_files_in(root / ".devtool" / "epic" / p_dir)
+                if p_tasks and all(
+                    parse_frontmatter(t.read_text(encoding="utf-8")).get("status")
+                    == "done"
+                    for t in p_tasks
+                ):
                     is_done = True
-        if not is_done:
-            p_tasks = task_files_in(root / ".devtool" / "epic" / p_dir)
-            if p_tasks and all(
-                parse_frontmatter(t.read_text(encoding="utf-8")).get("status") == "done"
-                for t in p_tasks
-            ):
-                is_done = True
-        if not is_done:
-            blockers.append(f"prerequisite epic '{p_dir}' is not Done")
+            if not is_done:
+                blockers.append(f"prerequisite epic '{p_dir}' is not Done")
+            continue
+
+        if hld_is_done:
+            continue
+        if not _is_prereq_gate4_worktree_certified(root, target_slug, p_dir):
+            blockers.append(
+                f"prerequisite epic '{p_dir}' is not Done or Gate-4-certified"
+            )
 
     return blockers
 
@@ -1802,6 +2162,11 @@ def main() -> None:
         "check-prereqs", help="Check prerequisite epics for an epic"
     )
     prereqs_parser.add_argument("epic_dir", help="Epic directory name")
+    prereqs_parser.add_argument(
+        "--allow-gate4-worktree",
+        action="store_true",
+        help="Allow unlanded prerequisites certified by an armed Gate-4 epic worktree receipt",
+    )
 
     conflicts_parser = subparsers.add_parser(
         "check-conflicts", help="Check file pattern conflicts with active epics"
@@ -1931,7 +2296,11 @@ def main() -> None:
             text=True,
         )
         root = Path(top.stdout.strip()) if top.returncode == 0 else Path.cwd()
-        blockers = check_epic_prerequisites(root, args.epic_dir)
+        blockers = check_epic_prerequisites(
+            root,
+            args.epic_dir,
+            allow_gate4_worktree=args.allow_gate4_worktree,
+        )
         if blockers:
             for b in blockers:
                 sys.stderr.write(f"error: {b}\n")

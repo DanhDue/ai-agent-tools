@@ -43,13 +43,13 @@ Never create native plans (`implementation_plan.md`, Composer/Cascade/Codex) unl
 
 ## 6. Auto-Triage Gate, 3-Round Funnel & Remediation Protocol
 
-External reviews use `/d3nexus:dev-config limits` (default 3) and Auto-Triage ([governance-checklists.md](../skills/dev-lifecycle/references/governance-checklists.md)).
+External reviews use `/d3nexus:dev-config limits` (default 3) and Auto-Triage ([ref](../skills/dev-lifecycle/references/governance-checklists.md)).
 
-- **`AUTO_PASS_CLEAN` / `AUTO_PASS_FINAL_MINOR_SWEEP`**: verify against source + Spec/HLD, fix valid `Minor` items once.
+- **`AUTO_PASS_CLEAN` / `AUTO_PASS_FINAL_MINOR_SWEEP`**: verify vs source + Spec/HLD, fix valid `Minor` once.
 - **`AUTO_FIX_ELIGIBLE`** (Rounds 1–2):
-  - **Stage 2 `/principal-review` (BOTH Interactive Mode and Autonomous `/dev-lifecycle` Mode)**: run `run_external_review.py triage --kind principal --epic-dir <epic_dir>` and verify findings against source + Spec/HLD. If every blocker is `Valid` with no halt trigger, Role 2.1 revises, runs `check_epic_readiness.py <epic_dir>`, and starts Round `N+1`.
+  - **Stage 2 `/principal-review` (BOTH Interactive Mode and Autonomous Mode)**: run `run_external_review.py triage --kind principal --epic-dir <epic_dir>`, verify vs source + Spec/HLD; if blockers are `Valid` (no halt), Role 2.1 revises, runs `check_epic_readiness.py <epic_dir>`, starts Round `N+1`.
   - **Stage 3 `/cross-model-review` AUTO MODE** (Gate 2 `Triển khai (tự động)` or runner; zero pause between rounds): low risk (all `Valid`, no escalation marker, or a Gate 4 check's first failure): Role 2.3 `review-fixer` `fast-track`. High risk (any `Critical`, escalation marker, or the same check failing twice): Role 2.1 `fix-planner` returns `plan_markdown`; `PLANNED` -> `review-fixer` `apply-plan`; `ESCALATE` -> `--pending-decision`, stop for Role 1.0.
-- **Halt criteria (`CIRCUIT_BREAKER_HALT`)**: `CRITICAL_CONFLICT`, `Debatable`/`Not shown`, `SHARED_CONTRACT_CONFLICT`, `FIX_LOOP`, `MAX_ROUNDS_CRITICAL_REMAINING`.
+- **Halt criteria (`CIRCUIT_BREAKER_HALT`)**: `CRITICAL_CONFLICT`, `Debatable`/`Not shown`, `SHARED_CONTRACT_CONFLICT`, `FIX_LOOP`, `MAX_ROUNDS_CRITICAL_REMAINING`. Armed `d3nexus:full-auto-on`: Role 2.1 rules on Gates 1-2/halts (`log-decision`).
 
 ## 7. Multi-Repo Boundaries, Symlink Isolation & Contract Governance
 

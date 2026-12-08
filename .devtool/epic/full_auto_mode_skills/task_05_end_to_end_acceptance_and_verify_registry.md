@@ -1,13 +1,13 @@
 ---
 id: "task_05_end_to_end_acceptance_and_verify_registry"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "full-auto-mode-skills"
 dueDate: null
 created: "2026-12-08T00:55:00+07:00"
-modified: "2026-12-08T00:55:00+07:00"
-completedAt: null
+modified: "2026-12-07T20:34:23Z"
+completedAt: "2026-12-07T20:34:23Z"
 review_tier: "full"
 labels: ["acceptance", "quality_gate", "integration"]
 order: "c01"
@@ -95,10 +95,10 @@ Then intermediate per-epic Finish stops are suppressed while remaining epics exi
 
 ## Definition of Done
 
-- [ ] `scripts/verify.sh` registers all 5 `tests/test_fam_*.py` suites under Section 44 (V2, V5)
-- [ ] `FAM-HP-04` end-to-end stacked multi-epic acceptance passes and `build/test-results/full-auto-mode-skills.xml` covers all 16 `FAM-*` BDD scenarios (V2, V5)
-- [ ] Existing multi-epic governance, gate approval ledger, and token-economy doc/rule regression suites pass without regressions (V3)
-- [ ] `ruff check`, `ruff format --check`, `mypy`, and `scripts/verify.sh --static-only --quiet` pass with exit 0 (V4)
+- [x] `scripts/verify.sh` registers all 5 `tests/test_fam_*.py` suites under Section 44 (V2, V5) — verified via `test_fam_suites_registered_in_verify_sh` and Section 44 tuples in `scripts/verify.sh`
+- [x] `FAM-HP-04` end-to-end stacked multi-epic acceptance passes and `build/test-results/full-auto-mode-skills.xml` covers all 16 `FAM-*` BDD scenarios (V2, V5) — verified via `TestFamEndToEndAcceptance_Integration` and `check_bdd_traceability.py` (16/16 PASS)
+- [x] Existing multi-epic governance, gate approval ledger, and token-economy doc/rule regression suites pass without regressions (V3) — verified exit 0
+- [x] `ruff check`, `ruff format --check`, `mypy`, and `scripts/verify.sh --static-only --quiet` pass with exit 0 (V4) — verified exit 0
 
 ## Dependencies & Blockers
 
