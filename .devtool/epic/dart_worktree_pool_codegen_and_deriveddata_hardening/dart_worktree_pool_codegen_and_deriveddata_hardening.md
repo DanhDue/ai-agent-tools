@@ -20,7 +20,7 @@
 ## Meta Data
 
 - **Epic name**: `dart_worktree_pool_codegen_and_deriveddata_hardening`
-- **Status**: Packaged (2026-12-08)
+- **Status**: Done
 - **PIC**: `hoangcongtam690`
 - **Target release**: Next `d3nexus` plugin release (`v1.44.0`)
 - **Platform**: Python 3.9+ stdlib CLI, Bash worktree bootstrap, and polyglot quality/pool orchestrator (`ai-agent-tools`)

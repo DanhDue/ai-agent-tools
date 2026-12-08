@@ -1,0 +1,210 @@
+{
+  "schema": 1,
+  "task": "task_01_dart_storage_relink_mtime_and_warm_base",
+  "runs": {
+    "red": {
+      "head": "339abaa23bfdd6f79d28a3589dc160a8fe150a68",
+      "tree": "363d25e08296927d58a87bb9a43e5d4fe7b89595",
+      "patch_id": "b9aba17ec7db4b3a48e43d1b8ce05eacafc861a8",
+      "started": "2026-12-08T12:59:43Z",
+      "finished": "2026-12-08T12:59:44Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dwpc_dart_storage_and_bootstrap.py::test_dwpc_hp_01_dart_bootstrap_seed_relinks_scrubs_and_normalizes_pub_mtimes",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-08T12:59:43Z",
+          "finished": "2026-12-08T12:59:44Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_ test_dwpc_hp_01_dart_bootstrap_seed_relinks_scrubs_and_normalizes_pub_mtimes _",
+            "tests/test_dwpc_dart_storage_and_bootstrap.py:212: in test_dwpc_hp_01_dart_bootstrap_seed_relinks_scrubs_and_normalizes_pub_mtimes",
+            "    assert kv.get(\"MTIME_MIRROR_STATUS\") == \"mirrored\"",
+            "E   AssertionError: assert None == 'mirrored'",
+            "E    +  where None = <built-in method get of dict object at 0x10bf601c0>('MTIME_MIRROR_STATUS')",
+            "E    +    where <built-in method get of dict object at 0x10bf601c0> = {'DISK_STATUS': 'OK', 'PYTHON_SUBPROJECTS': '', 'NODE_SUBPROJECTS': '', 'PYTHON_SEEDED_PROJECTS': '', ...}.get",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_dwpc_dart_storage_and_bootstrap.py::test_dwpc_hp_01_dart_bootstrap_seed_relinks_scrubs_and_normalizes_pub_mtimes",
+            "1 failed in 0.49s"
+          ],
+          "output_sha256": "8daa719744490bd944c5b55a425bfade0e10a59575b8dbfcd9e11cc9da1de36f",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "339abaa23bfdd6f79d28a3589dc160a8fe150a68",
+      "tree": "d0765424936571ab89cddb67c6821d5582fe6138",
+      "patch_id": "8751cb76855af488e715b879714b2d0237fad363",
+      "started": "2026-12-08T13:07:50Z",
+      "finished": "2026-12-08T13:08:09Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dwpc_dart_storage_and_bootstrap.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-08T13:07:50Z",
+          "finished": "2026-12-08T13:07:54Z",
+          "output_tail": [
+            "...............                                                          [100%]",
+            "15 passed in 3.80s"
+          ],
+          "output_sha256": "7f1282916598d8dda27337a4d4009be6a9bdee1703b7ad7ff1a94445af162498",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_rwc_dart_warm.py tests/test_rwc_codegen_seed.py tests/test_rwc_rust_warm_cache.py tests/test_rwc_flutter_cache_env.py tests/test_bookkeeping_paths.py tests/test_awso_storage_engine.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-08T13:07:54Z",
+          "finished": "2026-12-08T13:08:05Z",
+          "output_tail": [
+            "........................................................................ [ 56%]",
+            "........................................................                 [100%]",
+            "128 passed in 11.66s"
+          ],
+          "output_sha256": "006a5d7ab9dca60dd732827da040cf84ca7af5c17d4444dabfae253eff3bd0bd",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check scripts/_worktree_storage.py scripts/_bookkeeping_paths.py tests/test_dwpc_dart_storage_and_bootstrap.py && ruff format --check scripts/_worktree_storage.py scripts/_bookkeeping_paths.py tests/test_dwpc_dart_storage_and_bootstrap.py && mypy scripts/_worktree_storage.py scripts/_bookkeeping_paths.py tests/test_dwpc_dart_storage_and_bootstrap.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-08T13:08:05Z",
+          "finished": "2026-12-08T13:08:05Z",
+          "output_tail": [
+            "All checks passed!",
+            "3 files already formatted",
+            "Success: no issues found in 3 source files"
+          ],
+          "output_sha256": "c5c6c08982e5f414e59975e25c54efb6a40f89b31dc568fac65ec8b686aedfd3",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/dwpc_task_01.xml tests/test_dwpc_dart_storage_and_bootstrap.py",
+          "expect": "exit 0; results build/test-results/dwpc_task_01.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-08T13:08:05Z",
+          "finished": "2026-12-08T13:08:09Z",
+          "output_tail": [
+            "...............                                                          [100%]",
+            "15 passed in 3.42s"
+          ],
+          "output_sha256": "44fa3ff58cb57c2e11899289c0d7772f8a15a805c29021cb2a90727dfb14f136",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/dwpc_task_01.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 11,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_dwpc_hp_01_dart_bootstrap_seed_relinks_scrubs_and_normalizes_pub_mtimes",
+                  "classname": "tests.test_dwpc_dart_storage_and_bootstrap",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dwpc_hp_01_integration_dart_bootstrap_seed",
+                  "classname": "tests.test_dwpc_dart_storage_and_bootstrap.TestDwpcDartStorage_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dwpc_hp_02_polyglot_warm_base_spawns_lagging_dart_and_scrubs_artifacts",
+                  "classname": "tests.test_dwpc_dart_storage_and_bootstrap.TestDwpcDartStorage_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dwpc_ec_01_relink_dart_tool_paths_binary_hardlink_nested_and_symlinked_src",
+                  "classname": "tests.test_dwpc_dart_storage_and_bootstrap",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dwpc_ec_02_restore_ide_title_noise_restores_all_8_keys_despite_other_dirty_files",
+                  "classname": "tests.test_dwpc_dart_storage_and_bootstrap",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dwpc_ec_02_restore_ide_title_noise_rejects_substantive_or_staged_edits[mutated_settings0-False-False]",
+                  "classname": "tests.test_dwpc_dart_storage_and_bootstrap",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dwpc_ec_02_restore_ide_title_noise_rejects_substantive_or_staged_edits[mutated_settings1-False-False]",
+                  "classname": "tests.test_dwpc_dart_storage_and_bootstrap",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dwpc_ec_02_restore_ide_title_noise_rejects_substantive_or_staged_edits[mutated_settings2-False-False]",
+                  "classname": "tests.test_dwpc_dart_storage_and_bootstrap",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dwpc_ec_02_restore_ide_title_noise_rejects_substantive_or_staged_edits[mutated_settings3-True-True]",
+                  "classname": "tests.test_dwpc_dart_storage_and_bootstrap",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dwpc_ar_01_ensure_worktree_hub_bridges_idempotent_and_safe",
+                  "classname": "tests.test_dwpc_dart_storage_and_bootstrap",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dwpc_fr_01_derived_data_fault_resilience_and_dirty_pubspec_lock",
+                  "classname": "tests.test_dwpc_dart_storage_and_bootstrap",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "scripts/_bookkeeping_paths.py",
+            "scripts/_worktree_storage.py",
+            "tests/test_dwpc_dart_storage_and_bootstrap.py"
+          ],
+          "violations": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

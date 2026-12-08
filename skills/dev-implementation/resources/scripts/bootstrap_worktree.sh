@@ -123,24 +123,106 @@ sys.exit(0 if isinstance(data, dict) and data.get("bootstrap") is not None else 
 ' "$manifest" 2>/dev/null
 }
 
+_ensure_worktree_hub_bridges_fallback() {
+  local wt_parent_real wt_dir_real repo_real parent_dir
+  repo_real="$(cd "$REPO_ROOT" && pwd -P)"
+  wt_parent_real="$(cd "$(dirname "$WORKTREE_ABS")" && pwd -P)"
+  wt_dir_real="$repo_real/.worktrees"
+  [ "$wt_parent_real" = "$wt_dir_real" ] || return 0
+  parent_dir="$(dirname "$repo_real")"
+
+  local record meta mode rel target rest hub bridge
+  while IFS= read -r -d '' record; do
+    [ -n "$record" ] || continue
+    meta="${record%%$'\t'*}"
+    [ "$meta" != "$record" ] || continue
+    mode="${meta%% *}"
+    [ "$mode" = "120000" ] || continue
+    rel="${record#*$'\t'}"
+    case "$rel" in
+      */*) continue ;;
+    esac
+    [ -L "$repo_real/$rel" ] || continue
+    target="$(readlink "$repo_real/$rel" 2>/dev/null || true)"
+    case "$target" in
+      ../*) ;;
+      *) continue ;;
+    esac
+    rest="${target#../}"
+    hub="${rest%%/*}"
+    if [ -z "$hub" ] || [ "$hub" = "." ] || [ "$hub" = ".." ]; then
+      continue
+    fi
+    [ -d "$parent_dir/$hub" ] || continue
+    bridge="$wt_dir_real/$hub"
+    if [ -e "$bridge" ] || [ -L "$bridge" ]; then
+      continue
+    fi
+    mkdir -p "$wt_dir_real"
+    ln -s "../../$hub" "$bridge" 2>/dev/null || true
+  done < <(git -C "$repo_real" ls-files -s -z 2>/dev/null || true)
+}
+
+_melos_has_bootstrap_hooks() {
+  local melos_file="$WORKTREE_PATH/melos.yaml"
+  [ -f "$melos_file" ] || return 1
+  python3 -c '
+import re, sys
+from pathlib import Path
+
+p = Path(sys.argv[1])
+if not p.is_file():
+    sys.exit(1)
+in_bootstrap = False
+bootstrap_indent = -1
+for raw in p.read_text(encoding="utf-8", errors="replace").splitlines():
+    line = raw.split("#", 1)[0].rstrip()
+    if not line.strip():
+        continue
+    indent = len(line) - len(line.lstrip(" \t"))
+    stripped = line.lstrip(" \t")
+    if in_bootstrap and indent <= bootstrap_indent:
+        in_bootstrap = False
+        bootstrap_indent = -1
+    if re.match(r"^postbootstrap\s*:", stripped):
+        sys.exit(0)
+    if re.match(r"^bootstrap\s*:", stripped):
+        in_bootstrap = True
+        bootstrap_indent = indent
+        continue
+    if in_bootstrap and re.match(r"^hooks\s*:", stripped):
+        sys.exit(0)
+sys.exit(1)
+' "$melos_file" 2>/dev/null
+}
+
+_restore_ide_title_before_exit() {
+  if [ -f "$STORAGE_ENGINE" ]; then
+    python3 "$STORAGE_ENGINE" restore-ide-title --worktree "$WORKTREE_ABS" >/dev/null 2>&1 || true
+  fi
+}
+
 _strip_isolation_env
 
 # 0. Synchronize IDE window title & persistent repo bar colors (.vscode/settings.json)
-# and copy gitignored local environment files (.env, .env.local) if present in REPO_ROOT.
-if [ -f "$REPO_ROOT/.vscode/settings.json" ] && [ ! -f "$WORKTREE_ABS/.vscode/settings.json" ]; then
-  mkdir -p "$WORKTREE_ABS/.vscode"
-  cp "$REPO_ROOT/.vscode/settings.json" "$WORKTREE_ABS/.vscode/settings.json"
-fi
-if [ -f "$KIT_ROOT/scripts/resume_context.py" ]; then
-  python3 "$KIT_ROOT/scripts/resume_context.py" \
-    --workspace-root "$WORKTREE_ABS" \
-    --sync-title \
-    --epic "$WORKTREE_NAME" >/dev/null 2>&1 || true
-elif command -v d3nexus &>/dev/null; then
-  d3nexus resume-context \
-    --workspace-root "$WORKTREE_ABS" \
-    --sync-title \
-    --epic "$WORKTREE_NAME" >/dev/null 2>&1 || true
+# only when .vscode/settings.json is not git-tracked in the worktree, and copy gitignored
+# local environment files (.env, .env.local) if present in REPO_ROOT.
+if ! git -C "$WORKTREE_ABS" ls-files --error-unmatch .vscode/settings.json >/dev/null 2>&1; then
+  if [ -f "$REPO_ROOT/.vscode/settings.json" ] && [ ! -f "$WORKTREE_ABS/.vscode/settings.json" ]; then
+    mkdir -p "$WORKTREE_ABS/.vscode"
+    cp "$REPO_ROOT/.vscode/settings.json" "$WORKTREE_ABS/.vscode/settings.json"
+  fi
+  if [ -f "$KIT_ROOT/scripts/resume_context.py" ]; then
+    python3 "$KIT_ROOT/scripts/resume_context.py" \
+      --workspace-root "$WORKTREE_ABS" \
+      --sync-title \
+      --epic "$WORKTREE_NAME" >/dev/null 2>&1 || true
+  elif command -v d3nexus &>/dev/null; then
+    d3nexus resume-context \
+      --workspace-root "$WORKTREE_ABS" \
+      --sync-title \
+      --epic "$WORKTREE_NAME" >/dev/null 2>&1 || true
+  fi
 fi
 
 for env_file in .env .env.local .env.development; do
@@ -151,6 +233,7 @@ for env_file in .env .env.local .env.development; do
 done
 
 PYTHON_VENV_SEEDED=0
+DART_TOOL_SEEDED=0
 PYTHON_SEEDED_PROJECTS=""
 NODE_SUBPROJECTS=""
 STORAGE_ENGINE="$KIT_ROOT/scripts/_worktree_storage.py"
@@ -162,10 +245,15 @@ if [ -f "$STORAGE_ENGINE" ]; then
     exit 3
   elif [ "$SEED_STATUS" -ne 0 ]; then
     echo "Warning: worktree storage seed failed (exit $SEED_STATUS); continuing without seeding." >&2
+    _ensure_worktree_hub_bridges_fallback
   else
     _parsed_seeded="$(printf '%s\n' "$SEED_OUTPUT" | sed -n 's/^PYTHON_VENV_SEEDED=//p' | tail -n 1)"
     if [ -n "$_parsed_seeded" ]; then
       PYTHON_VENV_SEEDED="$_parsed_seeded"
+    fi
+    _parsed_dart_seeded="$(printf '%s\n' "$SEED_OUTPUT" | sed -n 's/^DART_TOOL_SEEDED=//p' | tail -n 1)"
+    if [ -n "$_parsed_dart_seeded" ]; then
+      DART_TOOL_SEEDED="$_parsed_dart_seeded"
     fi
     PYTHON_SEEDED_PROJECTS="$(printf '%s\n' "$SEED_OUTPUT" | sed -n 's/^PYTHON_SEEDED_PROJECTS=//p' | tail -n 1)"
     NODE_SUBPROJECTS="$(printf '%s\n' "$SEED_OUTPUT" | sed -n 's/^NODE_SUBPROJECTS=//p' | tail -n 1)"
@@ -184,6 +272,8 @@ if [ -f "$STORAGE_ENGINE" ]; then
       echo "  python3 $KIT_ROOT/scripts/_worktree_storage.py warm-base --repo-root $REPO_ROOT --stack dart" >&2
     fi
   fi
+else
+  _ensure_worktree_hub_bridges_fallback
 fi
 export PYTHON_SEEDED_PROJECTS
 export STORAGE_ENGINE_DIR="$KIT_ROOT/scripts"
@@ -383,6 +473,7 @@ has_mobile_markers() {
 }
 
 if [ "$BOOTSTRAPPED" -eq 1 ] && ! has_mobile_markers; then
+  _restore_ide_title_before_exit
   echo "Worktree bootstrap complete at $WORKTREE_PATH"
   exit 0
 fi
@@ -444,7 +535,9 @@ if [ -f "$WORKTREE_PATH/.fvmrc" ]; then
   fi
 fi
 
-if [ -f "$WORKTREE_PATH/melos.yaml" ]; then
+if [ "$DART_TOOL_SEEDED" = "1" ] && [ -f "$WORKTREE_PATH/.dart_tool/package_config.json" ] && ! _melos_has_bootstrap_hooks; then
+  echo "Verified CoW-seeded .dart_tool (skipped pub/melos bootstrap)."
+elif [ -f "$WORKTREE_PATH/melos.yaml" ]; then
   if [ "$USE_FVM" -eq 1 ]; then
     echo "Running fvm dart run melos bootstrap (fast: ~/.pub-cache is global and already warm)..."
     (cd "$WORKTREE_PATH" && fvm dart run melos bootstrap)
@@ -462,6 +555,7 @@ else
   fi
 fi
 
+_restore_ide_title_before_exit
 echo "Worktree bootstrap complete at $WORKTREE_PATH"
 echo "Note: no 'pod install' needed (Swift Package Manager, not CocoaPods)."
 echo "The first iOS build here will resolve SPM packages automatically (one-time cost)."

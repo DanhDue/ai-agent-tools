@@ -1,0 +1,11 @@
+{
+  "slot": 1,
+  "task_id": "task_04_worktree_gc_deriveddata_multiclone_prune_and_verify_acceptance",
+  "pass1_tree_sha": "9444295dec37e7015b0054f887c96dd503ebfe1d",
+  "pass1_head_sha": "7c8b40faccc1d5a1399185d6b8d6d0a3173d8988",
+  "pass1_blockers": [],
+  "review_passes_used": 1,
+  "fix_passes_used": 0,
+  "triage_fix": null,
+  "updated_at": "2026-12-08T14:10:50+00:00"
+}

@@ -1,0 +1,327 @@
+{
+  "schema": 1,
+  "task": "task_04_worktree_gc_deriveddata_multiclone_prune_and_verify_acceptance",
+  "runs": {
+    "red": {
+      "head": "7c8b40faccc1d5a1399185d6b8d6d0a3173d8988",
+      "tree": "69363b86be5539838ea0f83fc3f34c63ab3e5037",
+      "patch_id": "1860f44f8947dee56d9100a0775da2c3b60f2102",
+      "started": "2026-12-08T14:08:00Z",
+      "finished": "2026-12-08T14:08:00Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dwpc_worktree_gc_and_acceptance.py::test_dwpc_ar_03_darwin_derived_data_reaper_isolates_orphaned_worktrees",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-08T14:08:00Z",
+          "finished": "2026-12-08T14:08:00Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "____ test_dwpc_ar_03_darwin_derived_data_reaper_isolates_orphaned_worktrees ____",
+            "tests/test_dwpc_worktree_gc_and_acceptance.py:809: in test_dwpc_ar_03_darwin_derived_data_reaper_isolates_orphaned_worktrees",
+            "    TestDwpcWorktreeGcAndAcceptance_Integration().test_dwpc_ar_03_darwin_derived_data_reaper_isolates_orphaned_worktrees(",
+            "tests/test_dwpc_worktree_gc_and_acceptance.py:283: in test_dwpc_ar_03_darwin_derived_data_reaper_isolates_orphaned_worktrees",
+            "    rc_dry = gc.main(",
+            "E   TypeError: main() got an unexpected keyword argument 'platform'",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_dwpc_worktree_gc_and_acceptance.py::test_dwpc_ar_03_darwin_derived_data_reaper_isolates_orphaned_worktrees",
+            "1 failed in 0.35s"
+          ],
+          "output_sha256": "a992dda6fadffe4ae5820877a29bbbb2212c6f881509d2ef6702cf2d67e7b617",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "7c8b40faccc1d5a1399185d6b8d6d0a3173d8988",
+      "tree": "f83be3747ecbf8d12ac18d33f6b2797aba046c5f",
+      "patch_id": "98f1192f1209275f32065eb9801645acc303e74f",
+      "started": "2026-12-08T14:08:12Z",
+      "finished": "2026-12-08T14:09:02Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dwpc_worktree_gc_and_acceptance.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-08T14:08:12Z",
+          "finished": "2026-12-08T14:08:15Z",
+          "output_tail": [
+            "........                                                                 [100%]",
+            "8 passed in 3.21s"
+          ],
+          "output_sha256": "f7c3d7f93faedbc77bb2b16817bc95e50a1bacc6f830d9d573b7c76d7bf67235",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_awso_worktree_gc_and_disk_guard.py tests/test_g4t_verify_flags.py tests/test_lte_docs_and_rules.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-08T14:08:15Z",
+          "finished": "2026-12-08T14:08:33Z",
+          "output_tail": [
+            "...............................                                          [100%]",
+            "31 passed in 17.01s"
+          ],
+          "output_sha256": "b2c7db507cc4e9896a35b38caf06739a477bf50d570c42672d521dbd55934ce3",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check scripts/worktree_gc.py tests/test_dwpc_worktree_gc_and_acceptance.py && ruff format --check scripts/worktree_gc.py tests/test_dwpc_worktree_gc_and_acceptance.py && mypy scripts/worktree_gc.py tests/test_dwpc_worktree_gc_and_acceptance.py --ignore-missing-imports --follow-imports=silent && python3 \"$D3NEXUS_KIT/skills/doc_quality_check/resources/scripts/check_document.py\" skills/using-git-worktrees/SKILL.md && python3 \"$D3NEXUS_KIT/skills/dev-implementation/resources/scripts/check_bdd_traceability.py\" plan --scenarios .devtool/epic/dart_worktree_pool_codegen_and_deriveddata_hardening/bdd_scenarios.md --tasks .devtool/epic/dart_worktree_pool_codegen_and_deriveddata_hardening/task_*.md && bash scripts/verify.sh --static-only --quiet",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-08T14:08:33Z",
+          "finished": "2026-12-08T14:08:35Z",
+          "output_tail": [
+            "DWPC-EC-02    task_01_dart_storage_relink_mtime_and_warm_base.md",
+            "DWPC-EC-03    task_02_bootstrap_shell_headless_pager_and_gate4_clean_tree.md",
+            "DWPC-EC-04    task_04_worktree_gc_deriveddata_multiclone_prune_and_verify_acceptance.md",
+            "DWPC-ST-01    task_02_bootstrap_shell_headless_pager_and_gate4_clean_tree.md",
+            "DWPC-ST-02    task_03_worker_pool_codegen_sync_and_slot_deriveddata_cleanup.md",
+            "DWPC-ST-03    task_03_worker_pool_codegen_sync_and_slot_deriveddata_cleanup.md",
+            "DWPC-AR-01    task_01_dart_storage_relink_mtime_and_warm_base.md",
+            "DWPC-AR-02    task_02_bootstrap_shell_headless_pager_and_gate4_clean_tree.md",
+            "DWPC-AR-03    task_04_worktree_gc_deriveddata_multiclone_prune_and_verify_acceptance.md",
+            "DWPC-FR-01    task_01_dart_storage_relink_mtime_and_warm_base.md",
+            "DWPC-FR-02    task_04_worktree_gc_deriveddata_multiclone_prune_and_verify_acceptance.md",
+            "Result: 16/16 covered — PASS",
+            "  ok   == 1. JSON manifests parse & 1b. Runtime versions and Codex marketplace agree ==",
+            "  ok   == 2. Skill frontmatter is exactly name + description ==",
+            "  ok   == 3. Relative links resolve ==",
+            "  ok   == 4. ToC anchors match headings ==",
+            "  ok   == 5. No stale cross-namespace references ==",
+            "  ok   == 5b. Rule files start with frontmatter ==",
+            "  ok   == 6. Session-start hook emits valid JSON for both runtimes ==",
+            "  ok   == 7. Methodology skills stay faithful to their sources ==",
+            "  ok   == 8. Every supporting skill file is referenced by something ==",
+            "  ok   == 9. The dev-* rename is complete ==",
+            "  ok   == 10. Orchestrators route to a variant, never the router ==",
+            "  ok   == 10b. Observation log filenames and frontmatter conform to schema ==",
+            "PASS — safe to publish"
+          ],
+          "output_sha256": "66df2ed659bc06cecd1ac3943ad5e1f1958d2fb9bf51c35febd1accd0bb2c368",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/dart-worktree-pool-codegen-and-deriveddata-hardening.xml tests/test_dwpc_dart_storage_and_bootstrap.py tests/test_dwpc_clean_tree_and_headless_env.py tests/test_dwpc_worker_pool_codegen_and_cleanup.py tests/test_dwpc_worktree_gc_and_acceptance.py",
+          "expect": "exit 0; results build/test-results/dart-worktree-pool-codegen-and-deriveddata-hardening.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-08T14:08:35Z",
+          "finished": "2026-12-08T14:09:01Z",
+          "output_tail": [
+            "...........................................                              [100%]",
+            "43 passed in 25.64s"
+          ],
+          "output_sha256": "b3abcc8ca72a076f51fac57a6c0ef08d548c74def53b207d7ac775afc667d336",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/dart-worktree-pool-codegen-and-deriveddata-hardening.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 30,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_dwpc_hp_01_dart_bootstrap_seed_relinks_scrubs_and_normalizes_pub_mtimes",
+                  "classname": "tests.test_dwpc_dart_storage_and_bootstrap",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dwpc_hp_01_integration_dart_bootstrap_seed",
+                  "classname": "tests.test_dwpc_dart_storage_and_bootstrap.TestDwpcDartStorage_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dwpc_hp_02_polyglot_warm_base_spawns_lagging_dart_and_scrubs_artifacts",
+                  "classname": "tests.test_dwpc_dart_storage_and_bootstrap.TestDwpcDartStorage_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dwpc_ec_01_relink_dart_tool_paths_binary_hardlink_nested_and_symlinked_src",
+                  "classname": "tests.test_dwpc_dart_storage_and_bootstrap",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dwpc_ec_02_restore_ide_title_noise_restores_all_8_keys_despite_other_dirty_files",
+                  "classname": "tests.test_dwpc_dart_storage_and_bootstrap",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dwpc_ec_02_restore_ide_title_noise_rejects_substantive_or_staged_edits[mutated_settings0-False-False]",
+                  "classname": "tests.test_dwpc_dart_storage_and_bootstrap",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dwpc_ec_02_restore_ide_title_noise_rejects_substantive_or_staged_edits[mutated_settings1-False-False]",
+                  "classname": "tests.test_dwpc_dart_storage_and_bootstrap",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dwpc_ec_02_restore_ide_title_noise_rejects_substantive_or_staged_edits[mutated_settings2-False-False]",
+                  "classname": "tests.test_dwpc_dart_storage_and_bootstrap",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dwpc_ec_02_restore_ide_title_noise_rejects_substantive_or_staged_edits[mutated_settings3-True-True]",
+                  "classname": "tests.test_dwpc_dart_storage_and_bootstrap",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dwpc_ar_01_ensure_worktree_hub_bridges_idempotent_and_safe",
+                  "classname": "tests.test_dwpc_dart_storage_and_bootstrap",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dwpc_fr_01_derived_data_fault_resilience_and_dirty_pubspec_lock",
+                  "classname": "tests.test_dwpc_dart_storage_and_bootstrap",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dwpc_hp_03_bootstrap_worktree_skips_seeded_pub_creates_hub_bridge_and_exits_clean",
+                  "classname": "tests.test_dwpc_clean_tree_and_headless_env.TestDwpcCleanTreeAndHeadlessEnv_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dwpc_hp_03_melos_bootstrap_hooks_control_skip[melos_yaml0-True]",
+                  "classname": "tests.test_dwpc_clean_tree_and_headless_env.TestDwpcCleanTreeAndHeadlessEnv_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dwpc_hp_03_melos_bootstrap_hooks_control_skip[melos_yaml1-True]",
+                  "classname": "tests.test_dwpc_clean_tree_and_headless_env.TestDwpcCleanTreeAndHeadlessEnv_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dwpc_hp_03_melos_bootstrap_hooks_control_skip[melos_yaml2-False]",
+                  "classname": "tests.test_dwpc_clean_tree_and_headless_env.TestDwpcCleanTreeAndHeadlessEnv_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dwpc_hp_03_melos_bootstrap_hooks_control_skip[name: nexus\\npackages:\\n  - packages/**\\nscripts:\\n  postbootstrap: dart run build_runner build\\n-False]",
+                  "classname": "tests.test_dwpc_clean_tree_and_headless_env.TestDwpcCleanTreeAndHeadlessEnv_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dwpc_hp_03_bootstrap_shell_fallback_creates_hub_bridge_without_storage_engine",
+                  "classname": "tests.test_dwpc_clean_tree_and_headless_env.TestDwpcCleanTreeAndHeadlessEnv_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dwpc_hp_03_bootstrap_non_mobile_exit_restores_ide_title_noise",
+                  "classname": "tests.test_dwpc_clean_tree_and_headless_env.TestDwpcCleanTreeAndHeadlessEnv_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dwpc_ec_03_headless_env_pins_pagers_and_flutter_analytics_with_overrides",
+                  "classname": "tests.test_dwpc_clean_tree_and_headless_env.TestDwpcCleanTreeAndHeadlessEnv_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dwpc_st_01_verify_polyglot_registry_restores_ide_title_before_providers_and_receipts",
+                  "classname": "tests.test_dwpc_clean_tree_and_headless_env.TestDwpcCleanTreeAndHeadlessEnv_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dwpc_ar_02_agy_dispatch_single_attempt_passes_headless_pager_env_to_subprocess",
+                  "classname": "tests.test_dwpc_clean_tree_and_headless_env.TestDwpcCleanTreeAndHeadlessEnv_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dwpc_hp_03_bootstrap_worktree_skips_seeded_pub_creates_hub_bridge_and_exits_clean",
+                  "classname": "tests.test_dwpc_clean_tree_and_headless_env",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dwpc_hp_04_pool_init_and_sync_seed_gitignored_dart_codegen_and_relink_dart_tool",
+                  "classname": "tests.test_dwpc_worker_pool_codegen_and_cleanup",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dwpc_hp_04_integration_pool_init_and_sync",
+                  "classname": "tests.test_dwpc_worker_pool_codegen_and_cleanup.TestDwpcWorkerPool_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dwpc_st_02_merge_slot_propagates_single_slot_dart_codegen_and_purges_obsolete_for_wave_next",
+                  "classname": "tests.test_dwpc_worker_pool_codegen_and_cleanup.TestDwpcWorkerPool_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dwpc_st_03_merge_slot_detects_3way_collision_evicts_and_runs_manifest_codegen",
+                  "classname": "tests.test_dwpc_worker_pool_codegen_and_cleanup.TestDwpcWorkerPool_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dwpc_ar_03_darwin_derived_data_reaper_isolates_orphaned_worktrees",
+                  "classname": "tests.test_dwpc_worktree_gc_and_acceptance.TestDwpcWorktreeGcAndAcceptance_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dwpc_ec_04_prune_cache_dir_rejects_invalid_and_preserves_live_slots",
+                  "classname": "tests.test_dwpc_worktree_gc_and_acceptance.TestDwpcWorktreeGcAndAcceptance_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dwpc_fr_02_apply_prune_caches_reaps_merged_derived_data_and_honors_writer_locks",
+                  "classname": "tests.test_dwpc_worktree_gc_and_acceptance.TestDwpcWorktreeGcAndAcceptance_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dwpc_ar_03_darwin_derived_data_reaper_isolates_orphaned_worktrees",
+                  "classname": "tests.test_dwpc_worktree_gc_and_acceptance",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "scripts/verify.sh",
+            "scripts/worktree_gc.py",
+            "skills/using-git-worktrees/SKILL.md",
+            "tests/test_dwpc_worktree_gc_and_acceptance.py"
+          ],
+          "violations": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

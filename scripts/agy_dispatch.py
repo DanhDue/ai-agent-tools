@@ -83,14 +83,36 @@ def _load_worktree_storage() -> Any | None:
             return None
 
 
+_HEADLESS_CLI_ENV_DEFAULTS: tuple[tuple[str, str], ...] = (
+    ("PAGER", "cat"),
+    ("GIT_PAGER", "cat"),
+    ("NEXTEST_PAGER", "cat"),
+    ("MANPAGER", "cat"),
+    ("SYSTEMD_PAGER", "cat"),
+    ("FLUTTER_SUPPRESS_ANALYTICS", "true"),
+)
+
+
+def _apply_headless_cli_env_defaults(env: Mapping[str, str]) -> dict[str, str]:
+    """Fill unset/blank headless pager and Flutter analytics vars unless opted out."""
+    out = dict(env)
+    pager_disabled = (out.get("D3NEXUS_PAGER_GUARD") or "").strip() == "0"
+    for key, value in _HEADLESS_CLI_ENV_DEFAULTS:
+        if pager_disabled and key != "FLUTTER_SUPPRESS_ANALYTICS":
+            continue
+        if not (out.get(key) or "").strip():
+            out[key] = value
+    return out
+
+
 def _isolate_launch_env(cwd_path: Path, env: dict[str, str]) -> dict[str, str]:
     ws = _load_worktree_storage()
     if ws is None:
-        return env
+        return _apply_headless_cli_env_defaults(env)
     isolated: dict[str, str] = ws.build_command_python_env(cwd_path, env)[0]
     limited: dict[str, str] = ws.build_toolchain_env(isolated)
     tokened: dict[str, str] = ws.apply_worktree_tokens(limited, cwd_path)
-    return tokened
+    return _apply_headless_cli_env_defaults(tokened)
 
 
 _AUTO_HOST = object()
@@ -334,9 +356,11 @@ def _resolve_idle_timeout(
     if idle_timeout_seconds is not None:
         val = float(idle_timeout_seconds)
         return val if val > 0 else None
-    raw_env = (env if env is not None else os.environ).get(
-        "D3NEXUS_IDLE_TIMEOUT_SECONDS", ""
-    ).strip()
+    raw_env = (
+        (env if env is not None else os.environ)
+        .get("D3NEXUS_IDLE_TIMEOUT_SECONDS", "")
+        .strip()
+    )
     if not raw_env:
         return None
     try:
@@ -734,6 +758,7 @@ def _dispatch_direct_non_pool(
         base_env.update(extra_env)
     base_env = _isolate_launch_env(cwd_path, base_env)
     launch_env = _pc.build_dispatch_env(argv, base_env)
+    launch_env = _apply_headless_cli_env_defaults(launch_env)
     launch_env["D3NEXUS_HEADLESS"] = "1"
     launch_env.setdefault("D3NEXUS_KIT", str(_KIT_ROOT))
 
@@ -833,6 +858,8 @@ def _run_single_attempt(
         if extra_env:
             launch_env.update(extra_env)
         launch_env = _isolate_launch_env(cwd_path, launch_env)
+        launch_env = _apply_headless_cli_env_defaults(launch_env)
+        launch_env["D3NEXUS_HEADLESS"] = "1"
         launch_env.setdefault("D3NEXUS_KIT", str(_KIT_ROOT))
         if via_ag_run:
             launch_env["REAL_HOME"] = str(resolved_real_home)
@@ -1055,35 +1082,56 @@ def run_on_pool(
             non_agy_thresholds = (
                 dict(thresholds)
                 if thresholds is not None
-                else _load_thresholds(
-                    cwd_path, real_home=_pc.get_real_home(real_home)
-                )
+                else _load_thresholds(cwd_path, real_home=_pc.get_real_home(real_home))
             )
             try:
                 q_payload = dict(fetcher(binding.cli) or {})
             except Exception:
                 q_payload = {}
-            if q_payload and "error" not in q_payload and q_payload.get("success") is not False:
+            if (
+                q_payload
+                and "error" not in q_payload
+                and q_payload.get("success") is not False
+            ):
                 q_status = str(q_payload.get("status") or "")
                 if binding.cli in ("claude", "codex"):
                     g5h = q_payload.get("gemini5h")
                     g7d = q_payload.get("geminiWeekly")
                     raw_5h = g5h.get("fraction") if isinstance(g5h, Mapping) else None
                     raw_7d = g7d.get("fraction") if isinstance(g7d, Mapping) else None
-                    frac_5h = float(raw_5h) if raw_5h is not None else (1.0 if q_status == "IDLE" else 0.0)
+                    frac_5h = (
+                        float(raw_5h)
+                        if raw_5h is not None
+                        else (1.0 if q_status == "IDLE" else 0.0)
+                    )
                     ok_q = (
                         q_status in ("ACTIVE", "IDLE")
-                        and frac_5h >= float(non_agy_thresholds.get("5h_min_fraction", 0.15))
-                        and (raw_7d is None or float(raw_7d) > float(non_agy_thresholds.get("7d_min_fraction", 0.02)))
+                        and frac_5h
+                        >= float(non_agy_thresholds.get("5h_min_fraction", 0.15))
+                        and (
+                            raw_7d is None
+                            or float(raw_7d)
+                            > float(non_agy_thresholds.get("7d_min_fraction", 0.02))
+                        )
                     )
                 else:
                     cp = q_payload.get("creditsPool") or q_payload.get("gemini5h") or {}
-                    frac_k = float(cp.get("fraction", 0.0)) if isinstance(cp, Mapping) and cp.get("fraction") is not None else 0.0
-                    rem_k = float(cp.get("remaining", frac_k * 1000.0)) if isinstance(cp, Mapping) and cp.get("remaining") is not None else frac_k * 1000.0
+                    frac_k = (
+                        float(cp.get("fraction", 0.0))
+                        if isinstance(cp, Mapping) and cp.get("fraction") is not None
+                        else 0.0
+                    )
+                    rem_k = (
+                        float(cp.get("remaining", frac_k * 1000.0))
+                        if isinstance(cp, Mapping) and cp.get("remaining") is not None
+                        else frac_k * 1000.0
+                    )
                     ok_q = (
                         q_status.startswith("ACTIVE")
-                        and frac_k >= float(non_agy_thresholds.get("kiro_min_fraction", 0.03))
-                        and rem_k >= float(non_agy_thresholds.get("kiro_min_credits", 15.0))
+                        and frac_k
+                        >= float(non_agy_thresholds.get("kiro_min_fraction", 0.03))
+                        and rem_k
+                        >= float(non_agy_thresholds.get("kiro_min_credits", 15.0))
                     )
                 if not ok_q:
                     return DispatchResult(

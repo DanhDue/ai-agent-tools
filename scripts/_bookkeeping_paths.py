@@ -18,6 +18,18 @@ ALWAYS_EXEMPT: tuple[str, ...] = (
 )
 EPIC_ROOT = ".devtool/epic/"
 VSCODE_SETTINGS = ".vscode/settings.json"
+MANAGED_VSCODE_COLOR_KEYS: frozenset[str] = frozenset(
+    {
+        "titleBar.activeBackground",
+        "titleBar.inactiveBackground",
+        "statusBar.background",
+        "statusBar.inactiveBackground",
+        "titleBar.activeForeground",
+        "titleBar.inactiveForeground",
+        "statusBar.foreground",
+        "statusBar.inactiveForeground",
+    }
+)
 
 
 def _norm(rel_path: str) -> str:
@@ -42,12 +54,22 @@ def _json_without_title(raw: str) -> dict[str, Any] | None:
         return None
     if not isinstance(obj, dict):
         return None
-    obj.pop("window.title", None)
-    return obj
+    cleaned: dict[str, Any] = dict(obj)
+    cleaned.pop("window.title", None)
+    colors = cleaned.get("workbench.colorCustomizations")
+    if isinstance(colors, dict):
+        remaining = {
+            k: v for k, v in colors.items() if k not in MANAGED_VSCODE_COLOR_KEYS
+        }
+        if remaining:
+            cleaned["workbench.colorCustomizations"] = remaining
+        else:
+            cleaned.pop("workbench.colorCustomizations", None)
+    return cleaned
 
 
 def is_title_only_settings_change(root: Path) -> bool:
-    """True when `.vscode/settings.json` differs from HEAD in `window.title` alone."""
+    """True when `.vscode/settings.json` differs from HEAD in `window.title` / managed bar colors alone."""
     head = subprocess.run(
         ["git", "-C", str(root), "show", f"HEAD:{VSCODE_SETTINGS}"],
         capture_output=True,

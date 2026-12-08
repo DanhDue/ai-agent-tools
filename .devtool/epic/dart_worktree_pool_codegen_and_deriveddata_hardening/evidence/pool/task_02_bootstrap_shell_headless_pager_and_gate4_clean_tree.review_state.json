@@ -1,0 +1,11 @@
+{
+  "slot": 1,
+  "task_id": "task_02_bootstrap_shell_headless_pager_and_gate4_clean_tree",
+  "pass1_tree_sha": "0c20873939ddcbc58bda3491f9f5f92ba86f4432",
+  "pass1_head_sha": "a973798926960548568dabb2aa26a2091df9787f",
+  "pass1_blockers": [],
+  "review_passes_used": 1,
+  "fix_passes_used": 0,
+  "triage_fix": null,
+  "updated_at": "2026-12-08T13:47:02+00:00"
+}

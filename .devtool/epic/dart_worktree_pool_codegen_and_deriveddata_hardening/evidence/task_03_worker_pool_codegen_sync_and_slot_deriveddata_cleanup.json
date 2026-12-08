@@ -1,0 +1,173 @@
+{
+  "schema": 1,
+  "task": "task_03_worker_pool_codegen_sync_and_slot_deriveddata_cleanup",
+  "runs": {
+    "red": {
+      "head": "dc4258d25937ddeaa9bfd9b3969e6405cde52428",
+      "tree": "aa56fd388b574b4b1958c2ada94d227bf4b33968",
+      "patch_id": "f3e3540c61b033dd031baf47224f95fab9d50ff4",
+      "started": "2026-12-08T13:20:48Z",
+      "finished": "2026-12-08T13:20:50Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dwpc_worker_pool_codegen_and_cleanup.py::test_dwpc_hp_04_pool_init_and_sync_seed_gitignored_dart_codegen_and_relink_dart_tool",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-08T13:20:48Z",
+          "finished": "2026-12-08T13:20:50Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_ test_dwpc_hp_04_pool_init_and_sync_seed_gitignored_dart_codegen_and_relink_dart_tool _",
+            "tests/test_dwpc_worker_pool_codegen_and_cleanup.py:255: in test_dwpc_hp_04_pool_init_and_sync_seed_gitignored_dart_codegen_and_relink_dart_tool",
+            "    assert not (slot / \".dart_tool\" / \"flutter_build\").exists()",
+            "E   AssertionError: assert not True",
+            "E    +  where True = exists()",
+            "E    +    where exists = ((PosixPath('/private/tmp/ag_hoangcongtam690/pytest-of-danhdueexoictif/pytest-21/test_dwpc_hp_04_pool_init_and_0/repo/.worktrees/epic_pool-slot-1') / '.dart_tool') / 'flutter_build').exists",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_dwpc_worker_pool_codegen_and_cleanup.py::test_dwpc_hp_04_pool_init_and_sync_seed_gitignored_dart_codegen_and_relink_dart_tool",
+            "1 failed in 1.03s"
+          ],
+          "output_sha256": "e6d0e336e30dadc8950de1e23996d721fb75dfbdd9224162b37ba9aee3446878",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "dc4258d25937ddeaa9bfd9b3969e6405cde52428",
+      "tree": "7d8eabfdb4ab4cfe8ec848d8f8acf53fc87be744",
+      "patch_id": "6bedd34168bb2ba30a35800a8fd6cb402e6c0896",
+      "started": "2026-12-08T13:26:55Z",
+      "finished": "2026-12-08T13:28:00Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dwpc_worker_pool_codegen_and_cleanup.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-08T13:26:55Z",
+          "finished": "2026-12-08T13:27:07Z",
+          "output_tail": [
+            ".........                                                                [100%]",
+            "9 passed in 12.07s"
+          ],
+          "output_sha256": "ef5257531aadf885e03a8083bbe8905f6d744ba12c412e09761b397e5fd8c878",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 skills/dev-implementation/resources/scripts/test_manage_worker_pool.py tests/test_plq_worker_pool_polyglot.py tests/test_v142_pool_and_rust_cache.py tests/test_ohk_worktree_and_pool.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-08T13:27:07Z",
+          "finished": "2026-12-08T13:27:47Z",
+          "output_tail": [
+            ".............................                                            [100%]",
+            "29 passed in 39.94s"
+          ],
+          "output_sha256": "2b5b953f1bd608f6b25771a2628dd24eac7d8c11fa909b2d6a26b3087239c5a9",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check skills/dev-implementation/resources/scripts/manage_worker_pool.py tests/test_dwpc_worker_pool_codegen_and_cleanup.py && ruff format --check skills/dev-implementation/resources/scripts/manage_worker_pool.py tests/test_dwpc_worker_pool_codegen_and_cleanup.py && mypy skills/dev-implementation/resources/scripts/manage_worker_pool.py tests/test_dwpc_worker_pool_codegen_and_cleanup.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-08T13:27:47Z",
+          "finished": "2026-12-08T13:27:47Z",
+          "output_tail": [
+            "All checks passed!",
+            "2 files already formatted",
+            "Success: no issues found in 2 source files"
+          ],
+          "output_sha256": "dc8af0b9426166fbdc06f8727dff7769b654f18c56ef61f528bccedcd72ea1bc",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/dwpc_task_03.xml tests/test_dwpc_worker_pool_codegen_and_cleanup.py",
+          "expect": "exit 0; results build/test-results/dwpc_task_03.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-08T13:27:47Z",
+          "finished": "2026-12-08T13:27:59Z",
+          "output_tail": [
+            ".........                                                                [100%]",
+            "9 passed in 11.37s"
+          ],
+          "output_sha256": "a7e176c9bde01743907c8378fe6c2f84357acd41f10829edfa3dc84bb8ee6191",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/dwpc_task_03.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 4,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_dwpc_hp_04_pool_init_and_sync_seed_gitignored_dart_codegen_and_relink_dart_tool",
+                  "classname": "tests.test_dwpc_worker_pool_codegen_and_cleanup",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dwpc_hp_04_integration_pool_init_and_sync",
+                  "classname": "tests.test_dwpc_worker_pool_codegen_and_cleanup.TestDwpcWorkerPool_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dwpc_st_02_merge_slot_propagates_single_slot_dart_codegen_and_purges_obsolete_for_wave_next",
+                  "classname": "tests.test_dwpc_worker_pool_codegen_and_cleanup.TestDwpcWorkerPool_Integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dwpc_st_03_merge_slot_detects_3way_collision_evicts_and_runs_manifest_codegen",
+                  "classname": "tests.test_dwpc_worker_pool_codegen_and_cleanup.TestDwpcWorkerPool_Integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/dev-implementation/resources/scripts/manage_worker_pool.py",
+            "tests/test_dwpc_worker_pool_codegen_and_cleanup.py"
+          ],
+          "violations": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "slot": 2,
+  "task_id": "task_03_worker_pool_codegen_sync_and_slot_deriveddata_cleanup",
+  "pass1_tree_sha": "4ed088bacde733efd8ddf284039384c46de00fff",
+  "pass1_head_sha": "dc4258d25937ddeaa9bfd9b3969e6405cde52428",
+  "pass1_blockers": [],
+  "review_passes_used": 1,
+  "fix_passes_used": 0,
+  "triage_fix": null,
+  "updated_at": "2026-12-08T13:28:41+00:00"
+}

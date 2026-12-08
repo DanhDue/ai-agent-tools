@@ -1,0 +1,11 @@
+{
+  "slot": 1,
+  "task_id": "task_01_dart_storage_relink_mtime_and_warm_base",
+  "pass1_tree_sha": "b1be296670f4cf2906793d721571e5eea4a1e6a5",
+  "pass1_head_sha": "339abaa23bfdd6f79d28a3589dc160a8fe150a68",
+  "pass1_blockers": [],
+  "review_passes_used": 1,
+  "fix_passes_used": 0,
+  "triage_fix": null,
+  "updated_at": "2026-12-08T13:09:27+00:00"
+}

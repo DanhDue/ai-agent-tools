@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import argparse
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 import json
 import os
@@ -468,6 +468,9 @@ def _prune_caches_unlocked(
         tracked = _run_git(entry.path, "ls-files", "--", cache_name)
         if tracked is None or tracked.returncode != 0 or tracked.stdout.strip():
             continue
+        if _worktree_storage.probe_active_writer_lock(target):
+            entry.actions.append(f"skipped:active_lock:{cache_name}")
+            continue
         if dry_run:
             entry.actions.append(f"would_prune:{cache_name}")
             continue
@@ -503,6 +506,159 @@ def prune_caches(
     with _state_envelope._state_lock((repo_root / ".devtool").resolve()):
         _prune_caches_unlocked(
             repo_root, entry, dry_run=False, integration_ref=integration_ref
+        )
+
+
+def _validate_prune_cache_dirs(
+    raw_dirs: Sequence[str],
+) -> tuple[list[str], str | None]:
+    """Validate and deduplicate repeatable `--prune-cache-dir` names against REGENERABLE_CACHE_NAMES."""
+    validated: list[str] = []
+    seen: set[str] = set()
+    allowed = _worktree_storage.REGENERABLE_CACHE_NAMES
+    for raw in raw_dirs:
+        name = raw.strip()
+        if (
+            not name
+            or "/" in name
+            or "\\" in name
+            or name in {".", ".."}
+            or name not in allowed
+        ):
+            allowed_list = ", ".join(sorted(allowed))
+            return (
+                [],
+                f"worktree-gc: invalid --prune-cache-dir {raw!r}: "
+                f"must be a regenerable cache directory name ({allowed_list})",
+            )
+        if name not in seen:
+            seen.add(name)
+            validated.append(name)
+    return validated, None
+
+
+def _has_dirty_tracked_files(checkout: Path) -> bool:
+    """Return True if tracked files are modified/staged/deleted (or on git error)."""
+    proc = _run_git(checkout, "status", "--porcelain", "--untracked-files=no")
+    if proc is None or proc.returncode != 0:
+        return True
+    return any(line for line in proc.stdout.splitlines() if line)
+
+
+def _is_eligible_for_named_cache_prune(
+    repo_root: Path,
+    entry: WorktreeEntry,
+    *,
+    now: datetime,
+    integration_ref: str,
+    dry_run: bool,
+) -> bool:
+    """Return True when `entry` is a safe target for `--prune-cache-dir` multi-clone pruning."""
+    if (
+        entry.bucket == "BRIDGE_SYMLINK_PROTECTED"
+        or entry.path.is_symlink()
+        or not entry.path.is_dir()
+    ):
+        return False
+    if _has_live_heartbeat(repo_root, entry.path, now=now):
+        return False
+    if entry.bucket in ("INACTIVE_UNMERGED", "MERGED_CLEAN"):
+        return dry_run or _reclassify_matches(
+            repo_root, entry, integration_ref=integration_ref
+        )
+    return (
+        entry.registered
+        and SLOT_BRANCH_RE.search(entry.name) is not None
+        and not _has_dirty_tracked_files(entry.path)
+    )
+
+
+def _prune_named_cache_dirs_unlocked(
+    repo_root: Path,
+    entries: Sequence[WorktreeEntry],
+    cache_names: Sequence[str],
+    *,
+    dry_run: bool,
+    integration_ref: str,
+    now: datetime | None = None,
+) -> list[str]:
+    validated, err = _validate_prune_cache_dirs(cache_names)
+    if err is not None:
+        raise ValueError(err)
+    if not validated:
+        return []
+
+    effective_now = now if now is not None else datetime.now(timezone.utc)
+    targets: list[tuple[str, Path]] = [("repo_root", repo_root)]
+    for entry in entries:
+        if _is_eligible_for_named_cache_prune(
+            repo_root,
+            entry,
+            now=effective_now,
+            integration_ref=integration_ref,
+            dry_run=dry_run,
+        ):
+            targets.append((entry.name, entry.path))
+
+    actions: list[str] = []
+    for checkout_label, checkout_path in targets:
+        for cache_name in validated:
+            target = checkout_path / cache_name
+            if not target.exists() and not target.is_symlink():
+                continue
+            tracked = _run_git(checkout_path, "ls-files", "--", cache_name)
+            if tracked is None or tracked.returncode != 0 or tracked.stdout.strip():
+                continue
+            if _worktree_storage.probe_active_writer_lock(target):
+                actions.append(f"skipped:active_lock:{checkout_label}:{cache_name}")
+                continue
+            if dry_run:
+                actions.append(f"would_prune:{checkout_label}:{cache_name}")
+                continue
+            try:
+                if target.is_symlink():
+                    target.unlink()
+                elif target.is_dir():
+                    shutil.rmtree(target)
+                else:
+                    continue
+            except OSError as exc:
+                actions.append(f"failed:prune:{checkout_label}:{cache_name}:{exc}")
+            else:
+                actions.append(f"pruned:{checkout_label}:{cache_name}")
+    return actions
+
+
+def prune_named_cache_dirs(
+    repo_root: Path,
+    entries: Sequence[WorktreeEntry],
+    cache_names: Sequence[str],
+    *,
+    dry_run: bool,
+    base_ref: str | None = None,
+    now: datetime | None = None,
+) -> list[str]:
+    """Prune named regenerable cache directories across `repo_root` and safe worktrees."""
+    if not cache_names:
+        return []
+    integration_ref = resolve_integration_ref(repo_root, base_ref)
+    if dry_run:
+        return _prune_named_cache_dirs_unlocked(
+            repo_root,
+            entries,
+            cache_names,
+            dry_run=True,
+            integration_ref=integration_ref,
+            now=now,
+        )
+    with _state_envelope._state_lock((repo_root / ".devtool").resolve()):
+        return _prune_named_cache_dirs_unlocked(
+            repo_root,
+            entries,
+            cache_names,
+            dry_run=False,
+            integration_ref=integration_ref,
+            now=now,
         )
 
 
@@ -658,11 +814,23 @@ def _print_text_report(mode: str, repo_reports: Sequence[dict[str, Any]]) -> Non
             print(
                 f"  {entry['bucket']} {entry['name']} {entry['reason']} {size_str}{suffix}"
             )
+        for dd in rep.get("orphaned_derived_data", ()):
+            size_str = _format_size(dd.get("logical_bytes"))
+            print(
+                f"  DERIVED_DATA {dd['name']} {dd['action']} {size_str} "
+                f"({dd['workspace_path']})"
+            )
+        named = rep.get("named_cache_actions", ())
+        if named:
+            print(f"  named caches: {', '.join(named)}")
         before_gb = rep["free_bytes_before"] / float(1024**3)
         after_gb = rep["free_bytes_after"] / float(1024**3)
+        reclaimed = int(rep.get("reclaimed_bytes", 0))
+        reclaimed_str = _format_size(reclaimed)
         print(
             f"  free space: before={before_gb:.2f} GiB ({rep['free_bytes_before']} B), "
-            f"after={after_gb:.2f} GiB ({rep['free_bytes_after']} B)"
+            f"after={after_gb:.2f} GiB ({rep['free_bytes_after']} B), "
+            f"reclaimed={reclaimed_str} ({reclaimed} B)"
         )
 
 
@@ -708,6 +876,17 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Prune regenerable caches inside INACTIVE_UNMERGED worktrees.",
     )
     parser.add_argument(
+        "--prune-cache-dir",
+        action="append",
+        default=[],
+        dest="prune_cache_dirs",
+        metavar="NAME",
+        help=(
+            "Repeatable regenerable cache directory name (e.g. target, .dart_tool) "
+            "to prune across the primary checkout and idle/inactive worktrees."
+        ),
+    )
+    parser.add_argument(
         "--json",
         action="store_true",
         dest="json_output",
@@ -716,10 +895,20 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main(argv: Sequence[str] | None = None) -> int:
+def main(
+    argv: Sequence[str] | None = None,
+    *,
+    platform: str | None = None,
+    derived_data_root: Path | None = None,
+) -> int:
     """CLI entrypoint for `d3nexus worktree-gc`."""
     parser = _build_parser()
     ns = parser.parse_args(list(argv) if argv is not None else None)
+
+    prune_cache_dirs, validation_err = _validate_prune_cache_dirs(ns.prune_cache_dirs)
+    if validation_err is not None:
+        print(validation_err, file=sys.stderr)
+        return 2
 
     is_dry_run = bool(ns.dry_run or (not ns.apply and not ns.prune_caches))
     if is_dry_run:
@@ -730,6 +919,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         mode = "apply"
     else:
         mode = "prune-caches"
+
+    eff_platform = platform if platform is not None else sys.platform
+    eff_dd_root: Path | None = derived_data_root
+    if eff_dd_root is None and eff_platform == "darwin":
+        env_dd = (os.environ.get("D3NEXUS_XCODE_DERIVED_DATA_DIR") or "").strip()
+        if env_dd:
+            eff_dd_root = Path(env_dd).expanduser()
 
     if ns.all_repos:
         ws_root = (
@@ -750,34 +946,71 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     repo_reports: list[dict[str, Any]] = []
     any_failed = False
+    dd_dry_run = not (not is_dry_run and ns.apply and ns.prune_caches)
 
     for repo in repos:
         free_before = int(shutil.disk_usage(repo).free)
         integration_ref = resolve_integration_ref(repo, ns.base)
         entries = classify_worktrees(repo, base_ref=ns.base, with_sizes=True)
+        named_actions: list[str] = []
+        dd_entries: list[_worktree_storage.DerivedDataReclaimEntry] = []
 
         if is_dry_run:
             if ns.apply:
                 apply_removals(repo, entries, dry_run=True, base_ref=ns.base)
+            if prune_cache_dirs:
+                named_actions = prune_named_cache_dirs(
+                    repo,
+                    entries,
+                    prune_cache_dirs,
+                    dry_run=True,
+                    base_ref=ns.base,
+                )
             if ns.prune_caches:
                 for entry in entries:
                     prune_caches(repo, entry, dry_run=True, base_ref=ns.base)
+            dd_entries = _worktree_storage.reap_orphaned_xcode_derived_data(
+                repo,
+                dry_run=True,
+                derived_data_root=eff_dd_root,
+                platform=eff_platform,
+            )
         else:
             with _state_envelope._state_lock((repo / ".devtool").resolve()):
                 if ns.apply:
                     apply_removals(repo, entries, dry_run=False, base_ref=ns.base)
+                if prune_cache_dirs:
+                    named_actions = prune_named_cache_dirs(
+                        repo,
+                        entries,
+                        prune_cache_dirs,
+                        dry_run=False,
+                        base_ref=ns.base,
+                    )
                 if ns.prune_caches:
                     for entry in entries:
                         prune_caches(repo, entry, dry_run=False, base_ref=ns.base)
+                dd_entries = _worktree_storage.reap_orphaned_xcode_derived_data(
+                    repo,
+                    dry_run=dd_dry_run,
+                    derived_data_root=eff_dd_root,
+                    platform=eff_platform,
+                )
                 wt_dir = repo / ".worktrees"
                 if not wt_dir.is_symlink():
                     _worktree_storage.ensure_worktrees_spotlight_noindex(wt_dir)
 
         free_after = int(shutil.disk_usage(repo).free)
+        reclaimed_bytes = max(0, free_after - free_before)
         serialized_entries = [_serialize_entry(e) for e in entries]
+        serialized_dd = [asdict(e) for e in dd_entries]
         for item in serialized_entries:
             if any(act.startswith("failed:") for act in item["actions"]):
                 any_failed = True
+        if any(act.startswith("failed:") for act in named_actions):
+            any_failed = True
+        if any(e.action == "remove_failed" for e in dd_entries):
+            any_failed = True
 
         repo_reports.append(
             {
@@ -785,7 +1018,10 @@ def main(argv: Sequence[str] | None = None) -> int:
                 "integration_ref": integration_ref,
                 "free_bytes_before": free_before,
                 "free_bytes_after": free_after,
+                "reclaimed_bytes": reclaimed_bytes,
                 "entries": serialized_entries,
+                "orphaned_derived_data": serialized_dd,
+                "named_cache_actions": named_actions,
             }
         )
 
