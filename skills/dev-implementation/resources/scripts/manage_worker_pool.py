@@ -2393,7 +2393,16 @@ def cleanup_slots_report(
                 repo_root, branch, integration_ref
             )
 
-            if dirty and not unmerged and status_ok and wt_path is not None:
+            if (
+                dirty
+                and not unmerged
+                and status_ok
+                and wt_path is not None
+                and all(
+                    line == " M .vscode/settings.json" or line.startswith("?? ")
+                    for line in status_lines
+                )
+            ):
                 if _ws.restore_ide_title_noise(wt_path):
                     st_after = subprocess.run(
                         ["git", "status", "--porcelain"],
