@@ -1,64 +1,58 @@
-# Release Notes: d3nexus v1.42.0
+# Release Notes: d3nexus v1.43.0
 
-- **Release Date:** December 7, 2026
-- **Version:** `1.42.0`
-- **Git Tag:** `v1.42.0`, `d3nexus--v1.42.0`
+- **Release Date:** December 8, 2026
+- **Version:** `1.43.0`
+- **Git Tag:** `v1.43.0`, `d3nexus--v1.43.0`
 
 ---
 
 ## Executive Summary
 
-`v1.42.0` ships **Dev-Lifecycle & Task-Observer Remediation** (`0a8cfdb7`), **Claude Quota Keychain Sync & Tasks Dashboard Epic Hygiene** (`138a3dfc`), and **12 Production Bug Fixes (`#2058`, `#2249`, `#2293`, `#2310`, `#2312`, `#2314`, `#2317`, `#2318`, `#2319`, `#2320`, `#2328`, `#2330`)** (`4dc9d167`) across worker-pool APFS CoW caching, Rust `sccache` configuration, task contract validation, headless subagent dispatch, external review pre-checks, shared contract scanning, secondary worktree `.vscode/settings.json` hygiene, and Web/Rust/Flutter quality providers.
+`v1.43.0` ships the **Full Auto Mode Skill Pair & Role 2.1 Circuit-Breaker Arbiter (`full_auto_mode_skills`, `c36273c0`)** across `d3nexus:full-auto-on`, `d3nexus:full-auto-off`, `bin/d3nexus`, `scripts/full_auto_mode.py`, `scripts/resume_context.py`, `sync_task_status.py`, and `lifecycle_runner.py`. When explicitly armed, agents execute continuously from any active stage (Stage 1, Stage 2, or Stage 3) through Gate 5 across single epics or multi-parent stacked epic queues, delegating non-fatal Circuit Breakers strictly to **Role 2.1 (`ai_architect_reviewer`)** with immutable JSONL Decision Ledger auditing while keeping disarmed `/dev-lifecycle` behavior 100% unchanged.
 
 ---
 
-## 1. Worker Pool APFS CoW Mtimes, `sccache` Incremental Guard & Outbound Slot Symlinks (`#2312`, `#2314`, `#2058`)
+## 1. Opt-In Full Auto Mode Skill Pair (`d3nexus:full-auto-on` & `d3nexus:full-auto-off`)
 
-- **Worker-pool slot mtime mirroring & duplicate test-binary pruning (`manage_worker_pool.py`, `scripts/_worktree_storage.py`, `#2312`)**:
-  - `link_shared_caches()` (invoked during `init_slots` and `sync_slot`) now calls `mirror_source_mtimes(main_wt, slot_wt)` whenever `cow_copy` mounts (such as `target/`) are materialized, preventing checkout-time `.rs` mtimes from invalidating CoW-cloned Cargo fingerprints across `slot-1` and `slot-2`.
-  - `prune_duplicate_rust_test_binaries()` removes superseded multi-hash executable test binaries and matching `.d` files in `target/debug/deps` across waves while disambiguating Cargo `.fingerprint` unit metadata and preserving `.rlib`/`.rmeta`/proc-macro libraries.
-- **Opt-in `sccache` on incremental Cargo builds (`scripts/_worktree_storage.py`, `#2314`)**:
-  - `build_rust_cache_env()` skips auto-injecting `RUSTC_WRAPPER=sccache` by default when Cargo incremental compilation is active (`CARGO_INCREMENTAL` unset or `!= "0"`), eliminating uncacheable `-C incremental` wrapper spawns alongside APFS CoW `target/` caches.
-  - Explicit `D3NEXUS_SCCACHE=1` (or cold `CARGO_INCREMENTAL=0`) activates `sccache`, pairs `D3NEXUS_SCCACHE=1` with `CARGO_INCREMENTAL=0`, and anchors `SCCACHE_BASEDIRS` to the shared repository/worktree parent prefix.
-- **Outbound `symlink` leaf validation inside pooled slots (`_stack_lifecycle_registry.py`, `#2058`)**:
-  - `_load_pool_mounts_with_errors()` passes `allow_symlink_leaf=(raw_mode == "symlink")` so `PoolWorkspaceStrategy.from_repo(slot_wt)` validates outbound slot symlinks (`node_modules`, `.venv`) cleanly without weakening `cow_copy` or `..` traversal guards.
+- **Any-stage autonomous activation to Gate 5 (`skills/full-auto-on/SKILL.md`, `skills/full-auto-on/arbiter-and-queue-protocol.md`)**:
+  - Arms TTL-bounded autonomous execution (`d3nexus full-auto on --epics <slug[,slug2,...]> --for 8h` or `--stage1-bootstrap`) from Stage 1 (`dev-brainstorming`), Stage 2 (`dev-designer` + `principal-review`), or Stage 3 (`dev-implementation` + `cross-model-review` + Gate 4) continuously to Gate 5 without intermediate human confirmation pauses.
+  - Preserves 100% of mechanical verification gates (`check_document.py`, `check_epic_readiness.py`, `run_task_checks.py`, `audit_epic.py`, `check_bdd_traceability.py`, `@quality_check --profile epic`), four-persona boundaries, and the strict Gate 5 boundary (never auto-merges into `<base_branch>` and never runs `git push`).
+- **Immediate kill-switch & audit summary (`skills/full-auto-off/SKILL.md`)**:
+  - Disarms `.devtool/state/full_auto_mode.json`, stops any active armed `lifecycle_runner.py` execution cleanly at its next boundary (`FULL_AUTO_DISARMED`), and renders recorded Role 2.1 `FAD-<NN>` decisions (`d3nexus full-auto render-report`) while preserving completed epics and commits.
 
 ---
 
-## 2. Task Contract Validators, Wrapper Path Resolution & Headless Dispatch (`#2249`, `#2330`, `#2319`)
+## 2. Shared-Flock State Engine, JSONL Decision Ledger & Structural Pivot Normalization (`scripts/full_auto_mode.py`, `bin/d3nexus`)
 
-- **Whole-crate Rust in-source unit-test check (`check_task_contract.py`, `dev-designer/references/*`, `#2249`)**:
-  - `check_rust_insource_unit_tests()` flags Rust tasks modifying existing `<crate>/src/*.rs` in crates containing `#[cfg(test)]` / `#[test]` when every non-RED verification row only targets `--test <integration_bin>`, guiding authors to run `cargo test -p <crate> --lib` in `REGRESSION`.
-- **Non-chdir `uv --project` vs chdir `uv --directory` (`_stack_lifecycle_registry.py`, `check_task_contract.py`, `#2330`)**:
-  - Excludes non-chdir `uv --project` / `--project=` from `_extract_monorepo_dir_wrapper()` and normalizes `..` segments via `posixpath.normpath` in `_resolve_target_with_wrapper_dir()`.
-- **Device/live `Downstream Callers` catch-22 & PTY `stdin` isolation (`check_task_contract.py`, `task_contract.py`, `agy_dispatch.py`, `dev_config.py`, `#2319`)**:
-  - Exempts `integration_test/` and HLD `live`/`needs:` paths from host `Downstream Callers` row requirements, allows `TIER-C`/`REGRESSION` rows with declared `Needs:` that record `BLOCKED ("unset: <VAR>")` on headless hosts to defer when host test rows pass, and sets `stdin=subprocess.DEVNULL` (with `start_new_session=True` on `zsh -ic` preflight/wave children) to prevent `SIGTTIN` stalls.
-
----
-
-## 3. External Review Live-BDD Filter, Contract Sync Route Matcher & Worktree Title Hygiene (`#2318`, `#2317`, `#2320`)
-
-- **Rust `.rs` & Cargo `--test` exclusion on skipped live BDD suites (`run_external_review.py`, `#2318`)**:
-  - `collect_facts()` includes `.rs` test files and named Cargo `--test <stem>` / `--test=<stem>` targets when filtering BDD scenario IDs covered solely by skipped `Integration results (live, needs: ...)` commands.
-- **Same-file parameterized route matching & satellite `--domain` auto-detection (`sync_contracts.py`, `dev-brainstorming/SKILL.md`, `#2317`)**:
-  - `scan_target_codebase()` matches ordered route segments (`{param}`, `:param`, `$param`, `${...}`) and 2-tier HTTP verb compatibility within the same file instead of a global cross-file substring bag, and `resolve_default_domain()` auto-detects the satellite domain across `brief`, `check`, and `ack`.
-- **Secondary worktree tracked `.vscode/settings.json` guard (`resume_context.py`, `sync_contracts.py`, `verify_polyglot_registry.py`, `run_external_review.py`, `#2320`)**:
-  - `sync_window_title()` skips mutating git-tracked `.vscode/settings.json` inside secondary git worktrees (`.git` file), and clean-tree verifiers tolerate benign `window.title` / bar-color metadata diffs.
+- **Unified `.full_auto.lock` concurrency & append-only Decision Ledger**:
+  - `d3nexus full-auto on|bind-epic|off|status|log-decision|bind-sha|complete-epic|render-report` coordinates `.devtool/state/full_auto_mode.json` and `.devtool/state/full_auto_decisions.<epic_slug>.jsonl` under one `fcntl.flock` lockfile (`.devtool/state/.full_auto.lock`), enforcing `decided_by_persona == "ai_architect_reviewer"`, `2..3` evaluated options, monotonic `FAD-01..FAD-<NN>` IDs, atomic `bind-sha` updates, and fail-closed `complete-epic` refusal when disarmed.
+- **Line-shift-resilient structural `compute_pivot_key` & TTL renewal preservation**:
+  - `compute_pivot_key()` normalizes file paths, symbols, and categories structurally (`"<rel_path>::<symbol_or_category>"`, stripping `:142`, `:L142-L155`, `#L10-L45`, `(line 142)`, `, line 142`, and `lines 10-20` suffixes with zero filesystem reads) so line shifts across fix rounds cannot bypass the `+1` `FIX_LOOP` pivot cap.
+  - `bind_stage1_epic()` eliminates Stage 1 wildcard leakage before `--gate 1 --by full-auto`, `enforce_ttl_or_halt()` executes before `is_full_auto_armed()` to record clean `TTL_EXPIRED` halts, and re-arming identical unfinished targets refreshes `expires_at` while preserving `completed_epics`, `stacked_bases`, `pivot_counts`, and `arbiter_extra_round_used`.
 
 ---
 
-## 4. Quality Check Providers, Dev-Lifecycle Remediation & Quota/Tasks Hygiene (`#2328`, `#2293`, `#2310`, `0a8cfdb7`, `138a3dfc`)
+## 3. Lifecycle Gate Guards & Stacked Gate 4 Worktree Certification (`scripts/resume_context.py`, `sync_task_status.py`)
 
-- **Monorepo `ui_review` short-circuit & Playwright worktree port probing (`audit_ui_state_and_styles.py`, `run_playwright_harness.py`, `#2328`)**:
-  - Short-circuits monorepo `ui_review` with `NOT_APPLICABLE` (`scope_unmodified`) when the repository diff against `--base-ref` touches zero UI files under `--project-root`, and adds `is_port_available()`, `resolve_worktree_port()`, and `--auto-worktree-port` to avoid host port collisions and detect early `webServer` exits.
-- **Disk headroom protection (`validate_rust_quality.py`, `validate_flutter_quality.py`, `#2293`, `#2310`)**:
-  - Prunes `target/debug/incremental` before `cargo llvm-cov` when free disk headroom drops below `10 GiB`, and reaps inactive `lsof`-verified `$TMPDIR/flutter_tools.*` (`flutter_test_*`) bundles before and after Flutter test runs.
-- **Dev-Lifecycle remediation & Quota/Tasks updates (`0a8cfdb7`, `138a3dfc`)**:
-  - Ships `d3nexus obs-search|obs-close|lifecycle-runner|check-spec-path`, `observation_log_tools.py check`, canonical `_state_envelope.py` multi-slot pool isolation, unified Stage 2/3 contract validators, bounded idle-stall watchdogs, real-time `dispatch --log` streaming, `--profile` review pinning, hypervisor/Docker process safety (`_process_safety.py`), Claude Keychain OAuth sync (`agy_quota.py`), and `check-tasks` Section II epic state hygiene.
+- **Autonomous Gate 1–2 validation & `[FULL-AUTO]` observability (`scripts/resume_context.py`)**:
+  - `--by full-auto` rejects `--gate 5` (exit `2`), enforces active TTL, bound `target_epics` membership, `[FULL-AUTO]` rationale markers, and exact slug-bound Gate 1 spec resolution (rejecting Stage 2 HLD overviews and substring neighbor specs), prefixes `"[FULL-AUTO] "` onto armed heartbeats, and injects the Role 2.1 Arbiter JSON contract into armed `fix-planner` briefs.
+- **Stacked prerequisite Gate 4 certification (`sync_task_status.py check-prereqs --allow-gate4-worktree`)**:
+  - Allows stacked child epics in an armed queue to advance atop unmerged parent epic worktrees only when the parent worktree is checked out on `refs/heads/epic/<prereq>` with a clean tree, all tasks `done`, and `build/quality/gate4_receipt.json` certified (`status == "PASS"`, `profile == "epic"`, `gate4_complete is True`, `repository_sha == HEAD`).
+
+---
+
+## 4. Role 2.1 Circuit-Breaker Arbiter, Hard-Halt Safety Floor & Multi-Parent Queue Coordinator (`lifecycle_runner.py`, `rules/CRITICAL_RULES.md`)
+
+- **Role 2.1 Arbiter & `+1` convergence caps**:
+  - Armed `step_principal_review()` and `step_cross_model_review()` parse real `run_external_review.py triage` `- **Action**:` directives and open `Critical` rows without substring false positives, recheck TTL/armed state across subprocess boundaries, dispatch read-only Role 2.1 (`ai_architect_reviewer`) to arbitrate Soft Circuit Breakers, enforce at most `+1` root-cause pivot per structural key and `+1` post-Round-3 convergence round per epic/stage (with durable `.pipeline.json` / ledger resume), and normalize hard-halts onto the five-code Safety Floor (`TIER1_CRITICAL_CONFLICT`, `PIVOT_EXHAUSTED_FIX_LOOP`, `TTL_EXPIRED`, `INFRA_QUOTA_OR_MODEL_STOP`, `CYCLIC_OR_BROKEN_DAG`).
+- **Multi-parent stacked queue (`lifecycle_runner.py --epics`) & Partial Queue Recovery**:
+  - Topologically orders queued epics, validates full coverage of remaining armed `target_epics`, supports pure read-only `--dry-run` plans, synthesizes multi-parent integration bases (`epic/<child>-base`) verified via `git merge-base --is-ancestor`, suppresses intermediate Finish prompts, auto-disarms on `gate5_reached` with a unified Gate 5 Executive Report (`## Autonomous Circuit-Breaker Decisions`), and emits `## Ready-to-Land Completed Epics` whenever a downstream stacked child hard-halts after upstream parent epics passed Gate 4.
+- **Zero-impact disarmed baseline & always-loaded rule budget (`rules/CRITICAL_RULES.md`)**:
+  - Keeps disarmed `lifecycle_runner.py` fix-plan naming, triage parsing, and interactive gates 100% identical to `v1.42.0`, and preserves verbatim `main` wording across Rules 1–5 and Stage 3 `AUTO MODE` within `8189 / 8192` bytes (`980 / 1000` words).
 
 ---
 
 ## Verifications & Quality Gates Passed
 
-- `bash scripts/verify.sh --full`: **189 test suites PASS** (`PASS — safe to publish`), including Sections 42 and 43.
-- `@quality_check` (`--profile epic`): **GATE_VERDICT: PASS** (`architecture`, `format`, `lint`, `test`, `type_check` all `GATE_PASS`).
+- `bash scripts/verify.sh --full`: **194 active test suites PASS** (`PASS — safe to publish`), including Section 44 (`93` Full Auto Mode unit, contract, hook, arbiter, and multi-parent E2E acceptance tests covering `16/16` `FAM-*` BDD scenarios).
+- `@quality_check` (`--profile epic`, `--mark-gate4-complete`): **GATE_VERDICT: PASS** (`gate4_complete: true` on `epic/full-auto-mode-skills` prior to Stage 4 archival and merge).
