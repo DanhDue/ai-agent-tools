@@ -49,10 +49,14 @@ _ROGUE_RUNTIME_DIRS: tuple[tuple[str, tuple[str, ...]], ...] = (
 )
 
 _CLAUDE_DISPLAY_RE: re.Pattern[str] = re.compile(
-    r"^Claude\s+(Opus|Sonnet|Haiku)\s+(\d+(?:\.\d+)?)$",
+    r"^Claude\s+(Opus|Sonnet|Haiku|Fable)\s+(\d+(?:\.\d+)?)$",
     re.IGNORECASE,
 )
-_EFFORT_ORDER: tuple[str, ...] = ("low", "medium", "high", "xhigh")
+_CLAUDE_FAMILY_ALIASES: frozenset[str] = frozenset({"opus", "sonnet", "haiku", "fable"})
+_EFFORT_ORDER: tuple[str, ...] = ("low", "medium", "high", "xhigh", "max")
+_CLAUDE_VERSIONED_ID_RE: re.Pattern[str] = re.compile(
+    r"^claude-(opus|sonnet|haiku|fable|mythos)-(\d+)(?:-(\d{1,2}))?(?!\d)"
+)
 _AGY_VARIANT_RE: re.Pattern[str] = re.compile(
     r"^(.+)-(low|medium|high|xhigh)$",
     re.IGNORECASE,
@@ -98,6 +102,8 @@ def normalize_claude_model_name(raw_name: str) -> str:
         family = match.group(1).lower()
         version = match.group(2).replace(".", "-")
         return f"claude-{family}-{version}"
+    if text.lower() in _CLAUDE_FAMILY_ALIASES:
+        return text.lower()
     return text
 
 
@@ -555,10 +561,18 @@ def _read_claude_local_models(real_home: Path | str | None = None) -> list[str]:
 
 
 def _default_claude_efforts(model_id: str) -> list[str]:
-    low = model_id.lower()
-    if "opus" in low:
-        return ["medium", "high", "xhigh"]
-    return ["medium", "high"]
+    """Levels `claude --effort` accepts for model_id; bare aliases (opus, sonnet) are current models."""
+    match = _CLAUDE_VERSIONED_ID_RE.match(model_id.lower())
+    if not match:
+        return list(_EFFORT_ORDER)
+    version = (int(match.group(2)), int(match.group(3) or 0))
+    if version >= (4, 7):
+        return list(_EFFORT_ORDER)
+    if version == (4, 6):
+        return ["low", "medium", "high", "max"]
+    if match.group(1) == "opus" and version == (4, 5):
+        return ["low", "medium", "high"]
+    return ["none"]
 
 
 def _merge_cli_entries(
@@ -577,6 +591,10 @@ def _merge_cli_entries(
         if not model_id:
             continue
         efforts = [str(e) for e in (cat_entry.get("efforts") or []) if str(e).strip()]
+        if cli == "claude":
+            supported = _default_claude_efforts(model_id)
+            if efforts and efforts != ["none"] and supported != ["none"]:
+                efforts = _sort_efforts([*efforts, *supported])
         merged_by_id[model_id] = {
             "alias": alias,
             "cli": cli,
@@ -871,6 +889,24 @@ def _find_matching_catalogue_alias(
     return None
 
 
+def _catalogued_under_other_cli(
+    models: Mapping[str, Mapping[str, Any]], cli: str, model_id: str
+) -> str | None:
+    """Return the cli of a catalogue entry for another provider that already names model_id."""
+    for entry in models.values():
+        other = str(entry.get("cli") or "")
+        if other == cli:
+            continue
+        tpl = str(entry.get("id") or "")
+        if tpl == model_id or any(
+            tpl.replace("{effort}", str(e)) == model_id
+            for e in (entry.get("efforts") or [])
+            if "{effort}" in tpl
+        ):
+            return other
+    return None
+
+
 def _unique_alias(
     models: Mapping[str, Mapping[str, Any]],
     cli: str,
@@ -973,6 +1009,14 @@ def update_persona_binding(
                     layer_models[matched_alias] = updated_model
             target_alias = matched_alias
         else:
+            owner_cli = _catalogued_under_other_cli(
+                merged_models, clean_cli, clean_model_id
+            )
+            if owner_cli is not None:
+                raise ValueError(
+                    f"Model '{clean_model_id}' belongs to cli '{owner_cli}', "
+                    f"not '{clean_cli}'"
+                )
             target_alias = _unique_alias(
                 merged_models,
                 clean_cli,

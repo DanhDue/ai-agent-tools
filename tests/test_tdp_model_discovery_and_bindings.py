@@ -52,6 +52,10 @@ def _post_json(url: str, body: dict) -> tuple[int, dict]:
         ("claude sonnet 10.2", "claude-sonnet-10-2"),
         ("opus", "opus"),
         ("claude-sonnet-4-6", "claude-sonnet-4-6"),
+        ("Claude Fable 5.2", "claude-fable-5-2"),
+        # Bare family names from per-model usage limits are `claude --model` aliases
+        ("Fable", "fable"),
+        ("Opus", "opus"),
     ],
 )
 def test_normalize_claude_model_name_dynamic_regex(
@@ -162,6 +166,32 @@ def test_discover_available_models_scans_only_chosen_agy_profile_plus_claude_cod
     }
 
 
+def test_discover_claude_efforts_follow_model_support(tmp_path: Path) -> None:
+    (tmp_path / "antigravity_homes" / "peter" / ".gemini").mkdir(parents=True)
+    repo = tmp_path / "repo"
+    repo.mkdir()
+
+    res = model_discovery.discover_available_models(
+        repo,
+        agy_profile="peter",
+        live_scan=True,
+        real_home=tmp_path,
+        cached_profiles={},
+        agy_scanner=lambda _p: [],
+        claude_scanner=lambda: ["Claude Opus 5.5", "Claude Sonnet 4.6", "Claude Haiku 4.5"],
+        codex_scanner=list,
+    )
+
+    claude = {m["id"]: m["efforts"] for m in res["models_by_cli"]["claude"]}
+    all_levels = ["low", "medium", "high", "xhigh", "max"]
+    assert claude["claude-opus-5-5"] == all_levels
+    # Catalogue aliases resolve to the current models, so they offer every level too
+    assert claude["opus"] == all_levels
+    assert claude["sonnet"] == all_levels
+    assert claude["claude-sonnet-4-6"] == ["low", "medium", "high", "max"]
+    assert claude["claude-haiku-4-5"] == ["none"]
+
+
 def test_discover_available_models_falls_back_gracefully_on_scanner_errors(
     tmp_path: Path,
 ) -> None:
@@ -263,6 +293,36 @@ def test_update_persona_binding_reuses_alias_auto_registers_and_warns_on_project
     assert res_masked["status"] == "ok"
     assert res_masked.get("warning")
     assert "project" in res_masked["warning"].lower()
+
+
+@pytest.mark.parametrize(
+    ("cli", "model_id"),
+    [
+        ("claude", "gemini-4-hydrogen-xhigh"),  # agy template variant
+        ("codex", "gemini-4-argon-medium"),  # agy template variant
+        ("agy", "opus"),  # claude-opus id
+    ],
+)
+def test_update_persona_binding_refuses_model_catalogued_under_another_cli(
+    tmp_path: Path, cli: str, model_id: str
+) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    before = persona_config.load_persona_config(repo, real_home=tmp_path)["models"]
+
+    with pytest.raises(ValueError, match="belongs to cli"):
+        model_discovery.update_persona_binding(
+            repo,
+            persona="programmer",
+            cli=cli,
+            model_id=model_id,
+            effort="high",
+            scope="global",
+            real_home=tmp_path,
+        )
+
+    after = persona_config.load_persona_config(repo, real_home=tmp_path)["models"]
+    assert after == before
 
 
 def test_http_persona_models_rescan_and_binding_endpoints(

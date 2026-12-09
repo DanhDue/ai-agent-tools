@@ -336,11 +336,20 @@ try {{
     'Rescan updates catalog with chosen agy profile + codex + claude',
   );
 
-  await cdp.evaluate(`(() => {{
+  // A real pick leaves the select focused; the lists must still redraw at once.
+  const afterCliSwitch = await cdp.evaluate(`(() => {{
     const cliSel = document.querySelector('#persona-bindings-demo_repo select.select-persona-cli[data-persona="programmer"]');
+    cliSel.focus();
     cliSel.value = 'codex';
     cliSel.dispatchEvent(new Event('change', {{ bubbles: true }}));
+    const mSel = document.querySelector('#persona-bindings-demo_repo select.select-persona-model[data-persona="programmer"]');
+    return {{ value: mSel?.value || '', options: Array.from(mSel?.options || []).map(o => o.value) }};
   }})()`);
+  assert.ok(afterCliSwitch.options.includes('gpt-6.2-sol'), `Switching CLI to codex must list codex models at once, got ${{JSON.stringify(afterCliSwitch.options)}}`);
+  assert.ok(
+    !afterCliSwitch.options.some(v => v.startsWith('gemini-')),
+    `codex model list must not carry the previous agy model, got ${{JSON.stringify(afterCliSwitch.options)}}`,
+  );
   await waitFor(
     cdp,
     `Boolean(document.querySelector('#persona-bindings-demo_repo select.select-persona-model[data-persona="programmer"] option[value="gpt-6.2-sol"]'))`,
@@ -348,9 +357,19 @@ try {{
   );
   await cdp.evaluate(`(() => {{
     const mSel = document.querySelector('#persona-bindings-demo_repo select.select-persona-model[data-persona="programmer"]');
+    mSel.focus();
     mSel.value = 'gpt-6.2-sol';
     mSel.dispatchEvent(new Event('change', {{ bubbles: true }}));
   }})()`);
+  await waitFor(
+    cdp,
+    `(() => {{
+      const e = document.querySelector('#persona-bindings-demo_repo select.select-persona-effort[data-persona="programmer"]');
+      return Boolean(e && Array.from(e.options).map(o => o.value).join(',') === 'low,medium,high');
+    }})()`,
+    'Effort list follows the chosen model without waiting for a poll',
+    2000,
+  );
   await waitFor(
     cdp,
     `(() => {{
@@ -391,6 +410,15 @@ try {{
     try:
         res1 = _run_node_script(phase1)
         assert res1["phase1"] == "ok"
+        persisted_models = json.loads(
+            (d3 / "personas.json").read_text(encoding="utf-8")
+        ).get("models", {})
+        cross_cli = {
+            alias: entry
+            for alias, entry in persisted_models.items()
+            if entry.get("cli") != "agy" and str(entry.get("id", "")).startswith("gemini-")
+        }
+        assert cross_cli == {}, f"agy model registered under another cli: {cross_cli}"
 
         # 3. Simulate Check Quota refreshing danhdue externally (CLI / separate tab) and postMessage wakeup
         agy_profile_pool.sync_cached_quota(

@@ -3602,8 +3602,15 @@ Loading evidence data...
       }
     }
 
-    function handlePersonaAgyProfileChange(profileName, selectEl) {
+    // A change event means the pick is made: release focus so the select focus guard
+    // does not hold the redraw of the dependent model/effort lists until the next poll.
+    function commitPersonaSelect(selectEl) {
       syncSelectTightWidth(selectEl);
+      if (selectEl && typeof selectEl.blur === 'function') selectEl.blur();
+    }
+
+    function handlePersonaAgyProfileChange(profileName, selectEl) {
+      commitPersonaSelect(selectEl);
       const clean = String(profileName || '').trim();
       selectedPersonaAgyProfile = clean;
       try {
@@ -3785,11 +3792,11 @@ Loading evidence data...
     }
 
     function handlePersonaCliChange(repoName, persona, newCli, selectEl) {
-      syncSelectTightWidth(selectEl);
+      commitPersonaSelect(selectEl);
       const repo = (currentReposData || []).find(r => r.name === repoName);
       const binding = (repo?.persona_bindings || []).find(b => b.persona === persona) || { persona };
-      const draft = { ...binding, cli: newCli };
-      const models = getPersonaModelsForCli(newCli, draft);
+      // Pass the binding as-is: relabelling its cli would list the old provider's model under newCli.
+      const models = getPersonaModelsForCli(newCli, binding);
       const firstModel = models[0];
       const nextEffort = firstModel && Array.isArray(firstModel.efforts) && firstModel.efforts.length
         ? firstModel.efforts[0]
@@ -3811,12 +3818,12 @@ Loading evidence data...
     }
 
     function handlePersonaModelChange(repoName, persona, selectedModelId, selectEl) {
-      syncSelectTightWidth(selectEl);
+      commitPersonaSelect(selectEl);
       const repo = (currentReposData || []).find(r => r.name === repoName);
       const binding = (repo?.persona_bindings || []).find(b => b.persona === persona) || { persona };
       const draft = pendingPersonaDrafts[persona] || {};
       const activeCli = draft.cli || binding.cli || 'agy';
-      const models = getPersonaModelsForCli(activeCli, { ...binding, cli: activeCli });
+      const models = getPersonaModelsForCli(activeCli, { ...binding, ...draft, cli: activeCli });
       const chosen = models.find(m => m.id === selectedModelId) || { id: selectedModelId, efforts: ['none'] };
       const curEffort = draft.effort || binding.effort || 'none';
       const effList = Array.isArray(chosen.efforts) && chosen.efforts.length ? chosen.efforts : ['none'];
@@ -3826,12 +3833,12 @@ Loading evidence data...
     }
 
     function handlePersonaEffortChange(repoName, persona, selectedEffort, selectEl) {
-      syncSelectTightWidth(selectEl);
+      commitPersonaSelect(selectEl);
       const repo = (currentReposData || []).find(r => r.name === repoName);
       const binding = (repo?.persona_bindings || []).find(b => b.persona === persona) || { persona };
       const draft = pendingPersonaDrafts[persona] || {};
       const activeCli = draft.cli || binding.cli || 'agy';
-      const models = getPersonaModelsForCli(activeCli, { ...binding, cli: activeCli });
+      const models = getPersonaModelsForCli(activeCli, { ...binding, ...draft, cli: activeCli });
       const chosen = findMatchingModelEntry(models, { ...binding, ...draft, cli: activeCli });
       const modelId = chosen ? chosen.id : (draft.model_id || binding.model_id || '');
       const effList = chosen && Array.isArray(chosen.efforts) ? chosen.efforts : [selectedEffort];
@@ -3840,13 +3847,13 @@ Loading evidence data...
     }
 
     function handlePersonaScopeChange(repoName, persona, newScope, selectEl) {
-      syncSelectTightWidth(selectEl);
+      commitPersonaSelect(selectEl);
       selectedPersonaScopes[persona] = newScope;
       const repo = (currentReposData || []).find(r => r.name === repoName);
       const binding = (repo?.persona_bindings || []).find(b => b.persona === persona) || { persona };
       const draft = pendingPersonaDrafts[persona] || {};
       const activeCli = draft.cli || binding.cli || 'agy';
-      const models = getPersonaModelsForCli(activeCli, { ...binding, cli: activeCli });
+      const models = getPersonaModelsForCli(activeCli, { ...binding, ...draft, cli: activeCli });
       const chosen = findMatchingModelEntry(models, { ...binding, ...draft, cli: activeCli });
       const modelId = chosen ? chosen.id : (draft.model_id || binding.model_id || '');
       const effList = chosen && Array.isArray(chosen.efforts) ? chosen.efforts : [binding.effort || 'none'];
