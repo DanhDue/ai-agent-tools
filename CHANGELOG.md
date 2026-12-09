@@ -8,6 +8,22 @@ every installed machine on the old cached copy.
 
 ---
 
+## 1.44.1 — 2026-12-09
+
+Fixes the **Persona Bindings** card of the Tasks Dashboard: switching provider no longer carries the previous provider's model, Claude effort lists match what each model accepts (including `max`), and the model and effort lists redraw as soon as a choice is made.
+
+### Fixed
+
+- **Provider switch saved the previous provider's model (`skills/check-tasks/resources/dashboard/tasks_dashboard.html`, `scripts/model_discovery.py`)**:
+  - `handlePersonaCliChange` passed the binding to `getPersonaModelsForCli` with its `cli` relabelled to the new provider, so the old model was listed first under the new provider and saved. `update_persona_binding()` then registered it as a new alias in `~/.d3nexus/personas.json`, for example `claude-carbon` pointing at `gemini-4-carbon-medium`. The handler now passes the binding unchanged and defaults to the first model the provider itself reported (`source` other than `catalogue`), so a leftover alias that sorts first is not picked. When the provider reported none (kiro never does; agy before a rescan or quota refresh), it falls back to the first entry. The model, effort and scope handlers merge the pending draft instead of relabelling the binding.
+  - Aliases written by this bug before 1.44.1 stay in `~/.d3nexus/personas.json` and in project-scope `<repo>/.agents/config/personas.json` files until removed. Section 4 of `RELEASE_NOTES.md` at tag `v1.44.1` explains how to find them and remove them safely.
+- **Claude effort levels (`scripts/model_discovery.py`)**: `_default_claude_efforts()` returns the levels `claude --effort` accepts for each model: `low`, `medium`, `high`, `xhigh` and `max` for Claude 4.7 and later and for the aliases `opus`, `sonnet` and `fable`; no `xhigh` for 4.6 models; `low` to `high` for Opus 4.5; none for earlier Claude 4 models (Haiku 4.5, Sonnet 4.5, Opus 4.1, Opus 4, Sonnet 4). Catalogue Claude entries are merged with these levels, so `claude-opus` and `claude-sonnet` now offer `max`. Picking a level that a catalogue entry lacks adds it to that entry, as before.
+- **Claude model names (`scripts/model_discovery.py`)**: `normalize_claude_model_name()` maps `Claude Fable X.Y` to `claude-fable-x-y`, and bare family names from per-model usage limits (`Fable`, `Opus`) to their `claude --model` aliases (`fable`, `opus`).
+- **Selector redraw delay (`skills/check-tasks/resources/dashboard/tasks_dashboard.html`)**: after a pick the select kept focus, and `rerenderActiveOrchestrationPanel()` held the redraw back until focus moved and the next 5-second poll ran. Persona selects now release focus on change (`commitPersonaSelect()`), so the dependent model and effort lists redraw at once.
+- **Tests**: `tests/test_tdp_model_discovery_and_bindings.py` covers binding a model id that two clis offer (agy's literal `claude-sonnet-4-6`), the Claude effort sets and the new name cases; `tests/test_tasks_dashboard_pool_persona_e2e.py` switches provider with the select focused and with a leftover alias seeded, waits at most 2 s for the effort list to follow the chosen model, and asserts that no agy model is saved under another cli.
+
+---
+
 ## 1.44.0 — 2026-12-08
 
 Delivers **Dart Worktree Pool Codegen, Cache Relinking, IDE Clean-Tree Guard & Xcode DerivedData GC Hardening (`dart_worktree_pool_codegen_and_deriveddata_hardening`, `ca5523c5`)** across `scripts/_worktree_storage.py`, `scripts/_bookkeeping_paths.py`, `skills/dev-implementation/resources/scripts/bootstrap_worktree.sh`, `skills/dev-implementation/resources/scripts/manage_worker_pool.py`, `scripts/agy_dispatch.py`, `skills/quality_check/resources/scripts/verify_polyglot_registry.py`, and `scripts/worktree_gc.py`, closing observations `#2109`, `#2220`, `#2229`, `#2230`, `#2333`, and `#2334` (`#2320` companion hardening).
