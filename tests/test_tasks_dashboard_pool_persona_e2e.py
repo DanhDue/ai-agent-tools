@@ -78,6 +78,12 @@ def test_tasks_dashboard_pool_quota_sync_and_persona_selector_e2e(
     (d3 / "agy_profile_leases.json").write_text(
         json.dumps({"schema_version": 1, "profiles": {}}), encoding="utf-8"
     )
+    # A cross-cli alias as written by the pre-1.44.1 provider-switch bug; it sorts first under claude.
+    stale_alias = {"cli": "claude", "id": "gemini-4-argon-medium", "efforts": ["medium"]}
+    (d3 / "personas.json").write_text(
+        json.dumps({"schema_version": 1, "models": {"claude-argon": stale_alias}}),
+        encoding="utf-8",
+    )
     codex_dir = tmp_path / ".codex"
     codex_dir.mkdir(parents=True)
     (codex_dir / "models_cache.json").write_text(
@@ -336,6 +342,22 @@ try {{
     'Rescan updates catalog with chosen agy profile + codex + claude',
   );
 
+  // The stale claude-argon alias sorts first; a switch must default to a model claude reported.
+  const orchSwitch = await cdp.evaluate(`(() => {{
+    const cliSel = document.querySelector('#persona-bindings-demo_repo select.select-persona-cli[data-persona="orchestrator"]');
+    cliSel.focus();
+    cliSel.value = 'claude';
+    cliSel.dispatchEvent(new Event('change', {{ bubbles: true }}));
+    const mSel = document.querySelector('#persona-bindings-demo_repo select.select-persona-model[data-persona="orchestrator"]');
+    const picked = (window.personaModelsCatalog?.models_by_cli?.claude || []).find(m => m.id === mSel?.value);
+    return {{ value: mSel?.value || '', first: mSel?.options[0]?.value || '', source: picked?.source || '' }};
+  }})()`);
+  assert.equal(orchSwitch.first, 'gemini-4-argon-medium', 'Seeded stale alias must sort first under claude');
+  assert.ok(
+    orchSwitch.source && orchSwitch.source !== 'catalogue',
+    `Provider switch must default to a model claude reported, got ${{orchSwitch.value}} (${{orchSwitch.source}})`,
+  );
+
   // A real pick leaves the select focused; the lists must still redraw at once.
   const afterCliSwitch = await cdp.evaluate(`(() => {{
     const cliSel = document.querySelector('#persona-bindings-demo_repo select.select-persona-cli[data-persona="programmer"]');
@@ -418,7 +440,9 @@ try {{
             for alias, entry in persisted_models.items()
             if entry.get("cli") != "agy" and str(entry.get("id", "")).startswith("gemini-")
         }
-        assert cross_cli == {}, f"agy model registered under another cli: {cross_cli}"
+        assert cross_cli == {"claude-argon": stale_alias}, (
+            f"agy model registered under another cli: {cross_cli}"
+        )
 
         # 3. Simulate Check Quota refreshing danhdue externally (CLI / separate tab) and postMessage wakeup
         agy_profile_pool.sync_cached_quota(

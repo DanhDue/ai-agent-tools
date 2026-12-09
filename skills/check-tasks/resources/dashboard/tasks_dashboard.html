@@ -3797,7 +3797,8 @@ Loading evidence data...
       const binding = (repo?.persona_bindings || []).find(b => b.persona === persona) || { persona };
       // Pass the binding as-is: relabelling its cli would list the old provider's model under newCli.
       const models = getPersonaModelsForCli(newCli, binding);
-      const firstModel = models[0];
+      // Default to a model the provider reported: a catalogue-only entry may be a stale cross-cli alias.
+      const firstModel = models.find(m => m.source !== 'catalogue') || models[0];
       const nextEffort = firstModel && Array.isArray(firstModel.efforts) && firstModel.efforts.length
         ? firstModel.efforts[0]
         : 'none';
