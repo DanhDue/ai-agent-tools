@@ -889,24 +889,6 @@ def _find_matching_catalogue_alias(
     return None
 
 
-def _catalogued_under_other_cli(
-    models: Mapping[str, Mapping[str, Any]], cli: str, model_id: str
-) -> str | None:
-    """Return the cli of a catalogue entry for another provider that already names model_id."""
-    for entry in models.values():
-        other = str(entry.get("cli") or "")
-        if other == cli:
-            continue
-        tpl = str(entry.get("id") or "")
-        if tpl == model_id or any(
-            tpl.replace("{effort}", str(e)) == model_id
-            for e in (entry.get("efforts") or [])
-            if "{effort}" in tpl
-        ):
-            return other
-    return None
-
-
 def _unique_alias(
     models: Mapping[str, Mapping[str, Any]],
     cli: str,
@@ -1009,14 +991,6 @@ def update_persona_binding(
                     layer_models[matched_alias] = updated_model
             target_alias = matched_alias
         else:
-            owner_cli = _catalogued_under_other_cli(
-                merged_models, clean_cli, clean_model_id
-            )
-            if owner_cli is not None:
-                raise ValueError(
-                    f"Model '{clean_model_id}' belongs to cli '{owner_cli}', "
-                    f"not '{clean_cli}'"
-                )
             target_alias = _unique_alias(
                 merged_models,
                 clean_cli,

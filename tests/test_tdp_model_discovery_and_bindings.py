@@ -295,34 +295,33 @@ def test_update_persona_binding_reuses_alias_auto_registers_and_warns_on_project
     assert "project" in res_masked["warning"].lower()
 
 
-@pytest.mark.parametrize(
-    ("cli", "model_id"),
-    [
-        ("claude", "gemini-4-hydrogen-xhigh"),  # agy template variant
-        ("codex", "gemini-4-argon-medium"),  # agy template variant
-        ("agy", "opus"),  # claude-opus id
-    ],
-)
-def test_update_persona_binding_refuses_model_catalogued_under_another_cli(
-    tmp_path: Path, cli: str, model_id: str
+def test_update_persona_binding_accepts_model_id_offered_by_two_clis(
+    tmp_path: Path,
 ) -> None:
+    # agy profiles list the literal `claude-sonnet-4-6`, which is also a `claude --model` id.
     repo = tmp_path / "repo"
     repo.mkdir()
-    before = persona_config.load_persona_config(repo, real_home=tmp_path)["models"]
-
-    with pytest.raises(ValueError, match="belongs to cli"):
-        model_discovery.update_persona_binding(
+    for persona, cli in (("programmer", "claude"), ("orchestrator", "agy")):
+        res = model_discovery.update_persona_binding(
             repo,
-            persona="programmer",
+            persona=persona,
             cli=cli,
-            model_id=model_id,
-            effort="high",
+            model_id="claude-sonnet-4-6",
+            effort="none" if cli == "agy" else "high",
             scope="global",
             real_home=tmp_path,
         )
+        assert res["status"] == "ok"
 
-    after = persona_config.load_persona_config(repo, real_home=tmp_path)["models"]
-    assert after == before
+    resolved = persona_config.resolve_all_personas(repo, real_home=tmp_path)
+    assert (resolved["programmer"].cli, resolved["programmer"].model_id) == (
+        "claude",
+        "claude-sonnet-4-6",
+    )
+    assert (resolved["orchestrator"].cli, resolved["orchestrator"].model_id) == (
+        "agy",
+        "claude-sonnet-4-6",
+    )
 
 
 def test_http_persona_models_rescan_and_binding_endpoints(
