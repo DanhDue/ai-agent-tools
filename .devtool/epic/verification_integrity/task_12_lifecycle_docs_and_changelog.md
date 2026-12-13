@@ -1,13 +1,13 @@
 ---
 id: "task_12_lifecycle_docs_and_changelog"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "verification_integrity"
 dueDate: null
 created: "2026-12-13T14:30:00+07:00"
-modified: "2026-12-13T14:30:00+07:00"
-completedAt: null
+modified: "2026-12-13T11:00:06Z"
+completedAt: "2026-12-13T11:00:06Z"
 labels: ["documentation", "quality_gate"]
 order: "a12"
 review_tier: "full"
@@ -101,9 +101,9 @@ RED: n/a — documentation only, no runtime behaviour
 
 ## Definition of Done
 
-- [ ] Every changed document passes `check_document.py` and the static suite, including the reference check for the three new scripts (V2)
-- [ ] The proof, the lock, `(amend)`, the flag, the switch and `--require-proof` are each described in the file named for them (V3)
-- [ ] Existing documentation suites pass (V1)
+- [x] Every changed document passes `check_document.py` and the static suite, including the reference check for the three new scripts (V2) — exit 0, 11 documents checked, 0 findings; verify.sh --static-only PASS (section 8 ok)
+- [x] The proof, the lock, `(amend)`, the flag, the switch and `--require-proof` are each described in the file named for them (V3) — exit 0, 7 greps matched
+- [x] Existing documentation suites pass (V1) — exit 0, 10 passed and 22 passed
 - [ ] Role 1.0 has read the changed Gate 4 and Gate 5 wording (Gate 5)
 
 ## Dependencies & Blockers

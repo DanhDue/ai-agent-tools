@@ -13,6 +13,7 @@ This document provides the canonical grammar rules, command syntax, and diagnost
 - [Rule 6: Dynamic Code Fencing for Embedded Tasks](#rule-6-dynamic-code-fencing-for-embedded-tasks)
 - [Rule 7: Mandatory REGRESSION Coverage and Full Allowed-Files TIER-B Scope](#rule-7-mandatory-regression-coverage-and-full-allowed-files-tier-b-scope)
 - [Rule 8: Definition of Done Checkbox Lock with status: "done"](#rule-8-definition-of-done-checkbox-lock-with-status-done)
+- [Rule 9: The `(amend)` Marker for Pre-Existing Tests](#rule-9-the-amend-marker-for-pre-existing-tests)
 - [Implicit Protected Paths Provenance](#implicit-protected-paths-provenance)
 
 ## Overview
@@ -85,6 +86,32 @@ When task contracts or BDD scenarios embed code blocks, task mirrors or HLD sect
 
 - **Authoring syntax**: Write `## Definition of Done` items as checkboxes `- [ ] <criterion> (V2, V3)`.
 - **Completion lock**: Setting frontmatter `status: "done"` (or a non-null `completedAt`) while any `- [ ]` checkbox remains in `## Definition of Done` is rejected by `check_task_contract.py`, `evaluate_done_gate()` (`run_task_checks.py status`), `sync_task_status.py task <id> done`, and `audit_epic.py`. After `run_task_checks.py verify` passes, the implementer must tick every checkbox to `- [x]` and append a brief mechanical result summary after the row reference (e.g. `- [x] Criterion (V2, V3) — exit 0, 42 passed`).
+
+## Rule 9: The `(amend)` Marker for Pre-Existing Tests
+
+A task may modify a test that exists at the merge base only when the `Allowed files` bullet for that file carries `(amend)` and a reason after the dash. What the lock covers, and where it is enforced, is defined in [gate4-semantic-integrity.md](../../dev-implementation/references/gate4-semantic-integrity.md#existing-test-lock).
+
+- **Authoring syntax**:
+  ```markdown
+  Allowed files:
+  - `src/session/verify.py`
+  - `tests/unit/test_verify.py` (amend) — BDD-AUTH-12 changes the expired-token status from 500 to 401
+  ```
+- **Tokens before the dash only**: `(new)` and `(amend)` are annotation tokens only before the dash of a bullet. The text after the dash is the reason and is never parsed for tokens, so `(amend)` written inside a reason opts nothing in.
+- **Who writes it**: Role 2.1 only, at design time (Role 1.0 sees it in the Gate 2 task list) or later through the fix-planner or epic-update path. The `Files` section is tamper-locked, so an implementer cannot grant itself the marker; a late opt-in shows under `Grader amendments` in the audit.
+- **Design-time problems** (`check_task_contract.py --design`):
+
+  | Condition | Problem text contains |
+  | :--- | :--- |
+  | `(amend)` without a reason | `(amend) requires a reason` |
+  | `(amend)` together with `(new)` | `(amend) cannot be combined with (new)` |
+  | Path neither exists nor is declared `(new)` by another task of the epic | `(amend) path does not exist` |
+  | Path is not a test path and has no inline tests | `(amend) path is not a test` |
+  | `(amend)` on a glob pattern | `(amend) requires an exact path` |
+
+- **Test paths**: a path is a test path when the stack's built-in test-file rules match it or a configured `test_routing` glob (`canonical_test_globs` or `lcov_unit_test_globs` in `.agents/quality/<stack>-quality.json`) does. The lock, the proof's revert set and the `(amend)` rule all use this one classifier, so a configured test directory is locked and stays at HEAD in the proof. A routing glob never classifies a `.rs` file as a test path (HLD SE-25): for a `.rs` path only the built-in rule applies, for example a file under a `tests/` directory. Every other `.rs` file is production code whose inline tests the lock and the Rust revert adapter handle separately. A Rust integration test kept in an unconventional directory is therefore reverted with the code and its row is `UNPROVABLE`, which raises `HUMAN_READ_REQUIRED`, never a false `PROVEN`.
+- **`proof_keep_globs`** (optional key in `.agents/quality/<stack>-quality.json`): a non-empty array of non-empty strings that replaces the stack's built-in globs of manifests, lockfiles and toolchain pins. A changed path that matches one stays at HEAD in the proof. A glob without `/` matches the file name; any other glob matches the whole path. Any other shape is reported as `invalid_proof_keep_globs`.
+- **No design-time RED/GREEN warning**: `--design` emits no finding for a RED row without a GREEN row of the same command (SE-22). The proof's control run enforces it at Gate 4: a RED command that does not pass at HEAD gives `BLOCKED control failed: ...`, so write each RED command so that it passes once the task is implemented.
 
 ## Implicit Protected Paths Provenance
 
