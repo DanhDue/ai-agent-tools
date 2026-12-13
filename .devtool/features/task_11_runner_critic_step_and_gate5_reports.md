@@ -6,7 +6,7 @@ assignee: null
 epic: "design_time_risk_prompts"
 dueDate: null
 created: "2026-12-13T23:55:00+07:00"
-modified: "2026-12-14T06:30:00+07:00"
+modified: "2026-12-14T10:00:00+07:00"
 completedAt: null
 labels: ["architecture", "concurrency"]
 order: "a11"
@@ -19,7 +19,7 @@ Epic: [design_time_risk_prompts](design_time_risk_prompts.md)
 
 ## Requirement Analysis
 
-The autonomous runner must run the critic at the one moment it is due, after the Cross-Model Review converges and before every Gate 4 verification attempt, and must show Role 1.0 the critic's position and the three least-confident decisions at Gate 5. This task adds the critic step and its one halt, the `--critic-not-due` flag on the Pre-Review audit, the hard-halt code `DESIGN_CRITIC_OPPOSE` and the block in both reports.
+The autonomous runner must run the critic at the one moment it is due, after the Cross-Model Review converges and before every Gate 4 verification attempt, and must show Role 1.0 the critic's position and the three least-confident decisions at Gate 5. This task adds the critic step and its one halt, the `--critic-not-due` flag on the Pre-Review audit, the hard-halt code `DESIGN_CRITIC_OPPOSE` and the block in both reports. It also makes the final report's `HUMAN_READ_REQUIRED:` line take its critic code from the record at `HEAD`, so a receipt written with `--critic-not-due` cannot hide a due critic at Gate 5.
 
 ## Files
 
@@ -34,6 +34,7 @@ Read-only context:
 - `.devtool/epic/design_time_risk_prompts/bdd_scenarios.md`
 - `skills/dev-implementation/resources/scripts/critic_review.py` (new)
 - `skills/dev-implementation/resources/scripts/run_external_review.py`
+- `skills/dev-implementation/resources/scripts/audit_epic.py`
 - `tests/test_vint_reports_and_briefs_integration.py`
 - `tests/test_lifecycle_runner.py`
 
@@ -44,6 +45,7 @@ Read-only context:
 - `run_gate4` applies production fixes between attempts, so a step that ran only on entry would leave Gate 5 with a stale record while providers were available.
 - A record that is current costs no subprocess and no provider call, so the step is free on every attempt that follows no code change.
 - The runner is Role 2.2: it runs a script and commits one record file under `.devtool/`. It reads no source and edits none.
+- An audit run with `--critic-not-due` (the Pre-Review Gate and the fact gathering of every review round) writes a receipt with no critic code that stays current until the Gate 4 code-tree fingerprint changes, and a `docs/**` commit leaves the receipt current while the critic record goes stale. A flag line that trusted the receipt for the critic would then say `no` at Gate 5 while a critic is due, so the critic code comes from the record at `HEAD`, and a failed evaluation counts as missing (HLD SE-21).
 
 ## Impact Analysis & Blast Radius
 
@@ -53,7 +55,7 @@ Read-only context:
   - `tests/dtrp_support.py`: a helper that builds a runner on the fixture repository, appended to the module of `make_design_repo` and `readiness` (Task 03).
 - **Downstream Callers**: `tests/test_lifecycle_runner.py`, `tests/test_vint_reports_and_briefs_integration.py`, `tests/test_fam_runner_arbiter.py`, `tests/test_fam_end_to_end_acceptance.py`, `tests/test_fam_skill_contracts.py`, `tests/test_fpg_runner_personas.py`, `tests/test_fpg_acceptance.py`, `tests/test_urc_lifecycle_runner_review_config.py`, `tests/test_rpe_review_exhaustion.py`, `tests/test_trc_runner_and_acceptance.py`, `tests/test_g4t_pre_review_gate.py`, `tests/test_token_throttling_acceptance.py`, `scripts/test_resume_context.py`.
 - **Cross-Platform Bridges**: the `gate4-verifier` prompt and brief contract; the final executive report and the unified Gate 5 report shown to Role 1.0.
-- **Target Coverage Threshold**: the step on exit codes 0, 2 and 3, the reuse of a current record, the refresh inside the Gate 4 retry loop, the flag on profile `pr` only, and the block in both reports have a test.
+- **Target Coverage Threshold**: the step on exit codes 0, 2 and 3, the reuse of a current record, the refresh inside the Gate 4 retry loop, the flag on profile `pr` only, the block in both reports, and the critic code of the flag line taken at `HEAD` after an audit run with `--critic-not-due` have a test.
 
 ### BDD SCENARIOS
 
@@ -122,8 +124,10 @@ And the runner state holds a halt reason containing "critic" and a pending decis
 - **New contract — Pre-Review flag**: `_build_gate4_verifier_prompt` appends ` --critic-not-due` to the step `3b` command when `profile == "pr"`, and leaves it unchanged for profile `epic`. In `scripts/resume_context.py` the `gate4-verifier` brief contract states that the Pre-Review Gate (`--profile pr`) runs the audit with `--critic-not-due` and that Gate 4 does not.
 - **New contract — hard halt**: `HARD_HALT_SAFETY_FLOOR_CODES` gains `DESIGN_CRITIC_OPPOSE`.
 - **New contract — reports**: `render_final_executive_report` inserts, after the `HUMAN_READ_REQUIRED:` line, a blank line and the lines of `critic_review.render_gate5_block(self.root, <epic_dir>, self.config.base_branch)`. `render_unified_gate5_report` adds the section `## Critic Positions and Least-Confident Decisions` with, for each epic of the report, its name as a bold label and its block (HLD SE-11). Load `critic_review.py` by path the way the runner loads its other sibling scripts.
+- **New contract — flag line**: `_human_read_line` keeps its missing-receipt form for a receipt that is absent, stale or malformed, as today. For a current receipt it builds the reasons from the receipt's codes other than `critic-concerns` and `critic-missing`, in their order, followed by the code `critic_review.evaluate_code_record(self.root, <epic_dir>, merge_base)` returns, with the merge base computed as step 1 of the critic step computes it. An `OSError` or `RuntimeError` raised while computing the merge base or the code counts as `critic-missing`. The flag is `yes` when that list is not empty or the receipt's `human_read` is true, and the line keeps its format. The audit's own output and receipt are not changed. `tests/test_vint_reports_and_briefs_integration.py` renders the report on a repository with no production change, so the code it gets is none and every line it expects is unchanged.
 - **New contract — `tests/dtrp_support.py`**: add a helper that builds a `LifecycleRunner` on the fixture repository in the state after Cross-Model Review convergence, with a recorded list of subprocess commands and a replaceable critic subprocess. Model it on the runner fixtures of `tests/test_vint_reports_and_briefs_integration.py`.
-- The runner step commits; `run_external_review.py` never does. The scenario test for DTRP-ST-08 asserts that the commit changes only the record file. The critic subprocess stub of the tests writes a schema-valid record bound to `critic_tree_fingerprint`, so the in-process evaluation of the next call finds it current.
+- The runner step commits; `run_external_review.py` never does. The scenario test for DTRP-ST-08 asserts that the commit changes only the record file. The critic subprocess stub of the tests writes a schema-valid record bound to `critic_tree_fingerprint`, so the in-process evaluation of the next call finds it current. The fixtures of DTRP-HP-10 and DTRP-FR-09 hold a production change and, for HP-10, the committed record bound to the current tree, so the code the flag line takes at `HEAD` agrees with the receipt each scenario writes.
+- **Test — a not-due receipt never hides a due critic**: `test_dtrp_fr_09_a_not_due_audit_receipt_never_hides_a_due_critic`, docstring `[DTRP-FR-09] [Tier C - Integration] ...`, parametrized over three states of `ds.audit_fixture_epic(tmp_path)` (Task 08): no record, a committed current record with position `concerns`, and one with `no-objection`, each committed with `ds.commit_critic_record` before the audit runs. It runs `audit_epic.py --epic-dir demo --base main --critic-not-due` as a subprocess in the fixture's worktree, with `HOME` and `REAL_HOME` inside `tmp_path`, asserts that this run printed `HUMAN_READ_REQUIRED: no reasons=none`, then builds a `LifecycleRunner` on that worktree with base branch `main` and asserts the line after the report title: `HUMAN_READ_REQUIRED: yes reasons=critic-missing`, `HUMAN_READ_REQUIRED: yes reasons=critic-concerns` and `HUMAN_READ_REQUIRED: no reasons=none`. A fourth case builds the runner with a base branch that does not exist and asserts that `_human_read_line()` returns `HUMAN_READ_REQUIRED: yes reasons=critic-missing`.
 - Test conventions for this epic: import existing modules at module top and reference symbols added by this task inside test bodies, so the RED row fails as a test failure and not as a collection error. Name each scenario test `test_dtrp_<dim>_<nn>_<slug>` and start its docstring with the bracketed scenario ID and tier, for example `[DTRP-EC-09] [Tier A - Unit]`. Build every repository, home directory and state directory inside `tmp_path`, with `HOME` and `REAL_HOME` pointing into it; use `@pytest.mark.parametrize` instead of copied test bodies.
 
 ## Definition of Done
@@ -135,6 +139,7 @@ And the runner state holds a halt reason containing "critic" and a pending decis
 - [ ] The Pre-Review prompt carries `--critic-not-due` and the Gate 4 prompt does not (V2)
 - [ ] The final report shows `**Critic**` after the `HUMAN_READ_REQUIRED:` line, and both reports show the position, the objection and the three LCD titles (V2)
 - [ ] `DESIGN_CRITIC_OPPOSE` is a hard-halt safety-floor code (V2)
+- [ ] After an audit run with `--critic-not-due`, the final report's flag line is `yes reasons=critic-missing` with no record and `yes reasons=critic-concerns` with a current `concerns` record, and a failed critic evaluation counts as `critic-missing` (V2)
 - [ ] Every existing runner, Full Auto and brief suite passes (V3, V4)
 - [ ] Lint, format and type checks pass on all four files (V5)
 - [ ] The assigned scenarios pass with a fresh JUnit report (V6)

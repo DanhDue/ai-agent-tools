@@ -532,7 +532,8 @@ of the existing kinds applies to it.
 Exit codes: `0` recorded, reused or not required; `2` usage error, dirty tree or modified tree;
 `3` no record; `4` design `oppose` under Full Auto Mode.
 
-`collect_facts` passes `--critic-not-due` to `audit_epic.py`.
+`collect_facts` passes `--critic-not-due` to `audit_epic.py`. The receipt that run writes says
+nothing about the critic ([Audit and Flag](#audit-and-flag)).
 
 Design target, after step 5 or 6, only when `full_auto_mode.is_full_auto_armed` is true for the
 epic: the command calls `full_auto_mode.apply_design_critic_outcome` and, when it returns `halt`,
@@ -555,6 +556,13 @@ Mode is not armed nothing else happens, whatever the position.
   appends the code after its reasons, so a critic code always follows `integrity-report-mode`.
   `EPIC_AUDIT:`, `Result:` and the exit code are computed exactly as before; `epic_audit.json`
   lists the new codes in `reasons`.
+- A run with `--critic-not-due` prints and records no critic code, yet its `epic_audit.json` stays
+  current until the Gate 4 code-tree fingerprint changes, and review rounds, ledgers and `docs/**`
+  do not change it. Its `HUMAN_READ_REQUIRED:` line therefore does not state the critic's state.
+  Two rules keep the guarantee that the flag never hides a due critic outcome at Gate 4 or Gate 5:
+  Gate 5 never quotes the line of a run with the flag, and the runner's flag line takes its critic
+  code from the record at `HEAD`, never from the receipt ([Runner and Gate 5](#runner-and-gate-5),
+  [SE-21](#spec-errata)). Gate 4 runs the audit without the flag, so its own line is always due.
 
 ### Full Auto Design Pass
 
@@ -641,13 +649,24 @@ review revises the HLD by design, and its reviewer is a second viewpoint on that
 - `render_final_executive_report` inserts `render_gate5_block` (with the runner's base branch)
   after the `HUMAN_READ_REQUIRED:` line; `render_unified_gate5_report` adds a section `## Critic Positions and Least-Confident
   Decisions` with one block per epic.
+- `_human_read_line` keeps its missing-receipt form for a receipt that is absent, stale or
+  malformed. For a current receipt it keeps the receipt's codes other than `critic-concerns` and
+  `critic-missing`, in their order, and appends the code `critic_review.evaluate_code_record`
+  returns for the merge base of the base branch and `HEAD`. An `OSError` or `RuntimeError` while
+  computing it counts as `critic-missing`. The flag is `yes` when that list is not empty or the
+  receipt's `human_read` is true. After a Gate 4 audit the code is the one the receipt holds; after
+  a run with `--critic-not-due`, or a `docs/**` commit that made the record stale, it is the code a
+  Gate 4 audit would print ([SE-21](#spec-errata)).
 
 `resume_context.py`: the `gate4-verifier` brief contract names the `--critic-not-due` flag for the
 Pre-Review Gate.
 
 Prose: Phase 4.1 of `dev-implementation` prints the output of `critic-report` under the
 `HUMAN_READ_REQUIRED:` line; the Orchestrator runs the critic after convergence and before the
-`gate4-verifier`, and again after any fix commit that precedes another Gate 4 run; `dev-designer` quotes the `DESIGN_RISKS` block and the `CRITIC_ELIGIBLE:` line
+`gate4-verifier`, and again after any fix commit that precedes another Gate 4 run;
+`gate4-semantic-integrity.md` states that Gate 5 never quotes the line of a run with
+`--critic-not-due` and that the runner's flag line takes its critic code from the record at
+`HEAD`; `dev-designer` quotes the `DESIGN_RISKS` block and the `CRITIC_ELIGIBLE:` line
 verbatim in the Gate 2 prompt. Detail lives in three new reference files:
 `dev-implementation/references/critic-review.md`, `dev-designer/references/design-risk-sections.md`
 and `dev-brainstorming/references/spec-risk-sections.md`, plus
@@ -760,6 +779,9 @@ bridge and a paired test for every file. Its caller list for the changed symbols
     Their `audit` helpers (L134-L143 and L122-L131) gain one inserted argument line,
     `"--critic-not-due",`. `build_audit` and `human_read_reasons` are not changed, because L715-L721
     of the first file pin the section list and the reasons of `build_audit`.
+  - Runner flag line: `tests/test_vint_reports_and_briefs_integration.py` (L130-L219) renders the
+    final report on a repository whose only commit is `main`, so there is no production change and
+    the critic code the runner takes at `HEAD` is none; every line those tests expect is unchanged.
   - Gate 2 stamps `--by full-auto`: `tests/test_fam_lifecycle_hooks.py` (L271-L317, L733) and
     `tests/test_fam_end_to_end_acceptance.py` (L337) stamp Gate 2 on a fixture with no design pass
     outcome. They gain inserted lines that record one, bound to the fixture's design fingerprint.
@@ -891,12 +913,13 @@ Transitions, Architecture and Isolation, and Fault Resilience are defined in
     the Full Auto consequence of the design pass (exit `4`).
 11. [Task 11](task_11_runner_critic_step_and_gate5_reports.md) — Critic step before Gate 4 and
     before every `epic` verification attempt, its halt on a refused run, the sixth hard-halt code,
-    the Pre-Review flag, both Gate 5 reports in `lifecycle_runner.py`; the `gate4-verifier` brief
-    contract.
+    the Pre-Review flag, both Gate 5 reports and the critic code of the flag line taken at `HEAD`
+    ([SE-21](#spec-errata)) in `lifecycle_runner.py`; the `gate4-verifier` brief contract.
 12. [Task 12](task_12_lifecycle_prose_and_release.md) — Critic step and codes in the lifecycle
     skills and references within their caps, the new `critic-review.md` reference, links to the
     new reference files, the two critic commands in `dev-designer/references/design-risk-sections.md`
-    ([SE-20](#spec-errata)), `CHANGELOG.md`.
+    ([SE-20](#spec-errata)), the not-due rule in `gate4-semantic-integrity.md`
+    ([SE-21](#spec-errata)), `CHANGELOG.md`.
 13. [Task 13](task_13_end_to_end_acceptance.md) — One acceptance test on a scratch repository from
     a failing HLD to the Gate 5 block, and the registration of its own suite in
     `scripts/verify.sh`, completing section `47`.
@@ -923,3 +946,4 @@ Transitions, Architecture and Isolation, and Fault Resilience are defined in
 - **[SE-18] Four of Task 03's pre-existing test files are not format-clean on `main`, and later anchors into `tests/dtrp_support.py` name its Task 03 helpers (Ref: HLD, Impact Analysis, Base health)**: the Base health line holds for the `format` scope of `.agents/quality/python-quality.json` (`skills/web-quality-check`, `tests/` and three named scripts), not for every file Task 03 lists. `test_check_epic_readiness.py`, `test_inter_epic_dependencies.py`, `test_package_and_revise_epic.py` and `test_replay_and_measure.py` under `skills/dev-implementation/resources/scripts/` fail `ruff format --check` at `6598e8c3` and at `main` (`2029d4d8`), and passing it would change existing lines, which the existing-test lock forbids. Task 03's V6 leaves these four out of `ruff format --check`, keeps them in `ruff check` and both `mypy` calls, and adds a check that the task adds no formatting drift to them: for each file, the lines that `ruff format --diff` would change must not outnumber those of the same file at `git merge-base HEAD main`. Once Task 03 creates `tests/dtrp_support.py` with more than 200 lines, the design contract requires each later task that edits it to anchor on a symbol the file already holds, so Task 06 anchors on `make_design_repo`, Tasks 08 to 11 on `make_design_repo` and `readiness`, and Task 06 marks its two helpers `new`.
 - **[SE-19] The RED-row hint is added only when the design run reports no problem (Ref: Source Spec, Design-Time Contract Hint; Acceptance Criteria, item 6)**: the spec requires the warning to fire on no fixture of a pre-existing test and, where it would, the rule to be narrowed and the test left unchanged. The HLD left that clause out, so Task 04 was contracted without it, and the rule as first built fires on three pre-existing fixtures: `tests/test_vint_amend_and_test_lock_integration.py` L561-L577 and `tests/test_slqr_task_and_plan_contracts.py` L703-L718 and L868-L883. Each is a negative fixture of another rule in a run that reports a problem. Both true cases the spec cites report none under `--design --allow-existing-done-new`; under plain `--design` a finished epic also reports the `(new)` files of its done tasks as existing. The rule is therefore narrowed to runs that report no problem. Narrowing to `(new)` test entries would miss `gate4_throughput/task_01_restore_green_baseline.md` and spare neither SLQR fixture, and narrowing to tasks with a `Covers:` line would miss the same task. The spec is unchanged, and Task 04 owns the Testing Strategy's regression test over the pre-existing fixtures.
 - **[SE-20] The critic commands reach `dev-designer` in Task 12, and the design pass command carries `--base` (Ref: Source Spec, Consumers of the Block and Design Pass Under Full Auto Mode)**: `tests/test_fpg_governance_text.py` parses every backticked `run_external_review.py run` command that shows an option in `skills/*/SKILL.md` and `skills/*/references/*.md` with the live parser and requires the options that parser marks required. Task 05 runs before Tasks 09 and 10, so at its merge the parser has no kind `critic`, no `--target` and no `critic-eligibility`; the spec's design pass command also omits the `--base` that `run` requires. The two commands Task 05 was contracted to write in `dev-designer` therefore failed its regression row. The test is locked, and moving Task 05 behind Task 10 would park its finished work in one of the two slots through Tasks 07 to 10. Task 05 names the design pass and the `CRITIC_ELIGIBLE:` line in words, with no command and no option fragment of one. Task 12, which follows Tasks 09 to 11, writes `critic-eligibility --epic-dir <epic_dir>` and the design pass command with `--base <base_ref>` into `dev-designer/references/design-risk-sections.md` and tests them; every critic command it writes carries `--base`. Between the two merges that reference names no command; at the end of the epic it states all the spec requires of it.
+- **[SE-21] The runner's flag line takes its critic code from the record at `HEAD`, not from the audit receipt (Ref: Source Spec, Human Read Required Flag Extension)**: the spec says forgetting `--critic-not-due` only adds noise and the flag can never hide a missing critic at Gate 4. A run with the flag still writes `epic_audit.json`, with no critic code, bound to the Gate 4 code-tree fingerprint, which leaves out `review_results.md`, the ledgers and `docs/**`. A review round after Gate 4, whose fact gathering passes the flag, or `--reset-stage awaiting_finish` after the Pre-Review Gate, leaves a current receipt that says nothing about the critic. `lifecycle_runner.py --resume` at `awaiting_finish` renders the final report from it without running the audit again, so the report would open with `HUMAN_READ_REQUIRED: no reasons=none` while the record is missing or carries concerns. A `docs/**` commit after the critic run has the same effect with a stale record, because the critic fingerprint covers `docs/**`. `_human_read_line` therefore keeps the receipt's other codes and replaces `critic-concerns` and `critic-missing` with the code `evaluate_code_record` returns at `HEAD`; an evaluation that fails counts as `critic-missing`. Gate 5 never quotes the line of a run with the flag. The audit's output and receipt are unchanged, so Task 08 and the receipt tests on `main` stand; a receipt marker would leave the runner trusting receipts written without it, and writing no receipt under the flag breaks the receipt tests on `main`.
