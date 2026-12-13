@@ -21,7 +21,7 @@
 ## Meta Data
 
 - **Epic name**: `design_time_risk_prompts`
-- **Status**: Packaged (2026-12-13)
+- **Status**: In Progress
 - **PIC**: `khangatuaon248`
 - **Target release**: Next `d3nexus` plugin release
 - **Platform**: Python 3.9+ stdlib CLI and Bash (`ai-agent-tools`)
