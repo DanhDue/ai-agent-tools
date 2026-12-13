@@ -6,12 +6,15 @@ standard library and `vint_support` only; kit scripts run as subprocesses.
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import subprocess
 import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
 
 import vint_support
 
@@ -284,3 +287,67 @@ def refactor_tasks(gamma_allowed: Sequence[str] | None = None) -> dict[str, str]
             blocked_by=[] if gamma_allowed else [beta],
         ),
     }
+
+
+def production_change(repo: Path, *, line: str = "# production change") -> str:
+    """One commit on the epic branch that appends `line` to `src/calc.py`; returns its SHA."""
+    calc = (repo / "src/calc.py").read_text(encoding="utf-8")
+    return vint_support.commit(
+        repo, "[DEMO] Change calc", {"src/calc.py": calc + line + "\n"}
+    )
+
+
+def commit_critic_record(
+    repo: Path,
+    *,
+    position: str = "no-objection",
+    provider: str = "codex",
+    profile: str = "default",
+    family: str = "openai",
+    target: str = "code",
+    strongest_objection: str = "none",
+    **overrides: Any,
+) -> str:
+    """Write the critic record of `target` for the current tree, commit it and return the SHA.
+
+    The record is built by `critic_review.build_record` and bound to the critic fingerprint
+    (code) or the design fingerprint (design) of the working tree; `overrides` replace fields
+    of the finished record, so a test can store a malformed one.
+    """
+    critic = vint_support.load_script_module("critic_review")
+    bound = (
+        critic.critic_tree_fingerprint(repo)
+        if target == "code"
+        else critic.design_fingerprint(repo, EPIC)
+    )
+    head = vint_support.git(repo, "rev-parse", "HEAD")
+    reply = {
+        "candidate_sha": head,
+        "position": position,
+        "strongest_objection": strongest_objection,
+        "assumptions_introduced": [],
+        "maintainability_cost": "none material",
+        "simpler_alternative": "none",
+        "would_a_stranger_understand": "yes",
+        "stranger_missing": "none",
+    }
+    record = critic.build_record(
+        reply,
+        target=target,
+        bound_sha=bound,
+        head_sha=head,
+        candidate=SimpleNamespace(
+            provider=provider, profile=None, model_id=f"{provider}-model", family=family
+        ),
+        profile=profile,
+        design_models=["claude-opus-5-5"],
+        design_family=["anthropic"],
+        design_model_source="hld",
+    )
+    record.update(overrides)
+    name = critic.CODE_RECORD if target == "code" else critic.DESIGN_RECORD
+    return vint_support.commit(
+        repo,
+        "[DEMO] Record critic review",
+        {f"{EPIC_PATH}/{name}": json.dumps(record, indent=2) + "\n"},
+    )
