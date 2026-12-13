@@ -456,7 +456,10 @@ class TestObservation2390WarmBaseWiring:
             else None
         )
 
-    def test_dry_run_switch_keeps_every_entry(self, tmp_path: Path) -> None:
+    @pytest.mark.parametrize("switch", ["dry-run", "dry_run", " Dry-Run "])
+    def test_dry_run_switch_keeps_every_entry(
+        self, tmp_path: Path, switch: str
+    ) -> None:
         repo = _make_repo(tmp_path)
         debug = _make_debug(repo)
         live = _lib_unit(debug, "demo", LIVE)
@@ -466,7 +469,7 @@ class TestObservation2390WarmBaseWiring:
         result = ws.warm_base(
             repo,
             steps=self.STEPS,
-            env=self._env(tmp_path, D3NEXUS_WARM_SWEEP="dry-run"),
+            env=self._env(tmp_path, D3NEXUS_WARM_SWEEP=switch),
             runner=lambda argv, cwd: 0,
             capture=lambda argv, cwd: (0, _log(_artifact(live["rmeta"]))),
         )

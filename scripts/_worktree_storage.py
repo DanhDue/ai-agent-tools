@@ -2446,7 +2446,8 @@ def warm_base(
     lock (see `sweep_stale_rust_units`). The build, check, clippy and test steps run
     through `capture` with `CARGO_ARTIFACT_FLAG` so the sweep knows the live units; with
     an injected `runner` and no `capture` nothing is captured and nothing is swept.
-    `D3NEXUS_WARM_SWEEP=0` turns the sweep off and `=dry-run` only reports.
+    `D3NEXUS_WARM_SWEEP=0` turns the sweep off and `=dry-run` (or `dry_run`, any case)
+    only reports; every other value sweeps.
     """
     if stack not in WARM_STAMP_RELS:
         return WarmResult("unsupported_stack", stack)
@@ -2454,7 +2455,11 @@ def warm_base(
     if active_steps is None:
         return WarmResult("unsupported_stack", f"{stack}: no steps configured")
     active = os.environ if env is None else env
-    sweep_mode = (active.get(WARM_SWEEP_ENV) or "").strip() if stack == "rust" else None
+    sweep_mode = (
+        (active.get(WARM_SWEEP_ENV) or "").strip().lower().replace("_", "-")
+        if stack == "rust"
+        else None
+    )
     if sweep_mode in (None, "0"):
         capture = None
     elif capture is None and runner is None:
