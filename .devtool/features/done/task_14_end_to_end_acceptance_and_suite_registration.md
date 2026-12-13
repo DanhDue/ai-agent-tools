@@ -1,13 +1,13 @@
 ---
 id: "task_14_end_to_end_acceptance_and_suite_registration"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "verification_integrity"
 dueDate: null
 created: "2026-12-13T14:30:00+07:00"
-modified: "2026-12-13T14:30:00+07:00"
-completedAt: null
+modified: "2026-12-13T12:13:17Z"
+completedAt: "2026-12-13T12:13:17Z"
 labels: ["acceptance", "quality_gate"]
 order: "a14"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 14: Certify the Full Chain on a Fixture Epic in Both Modes and Register the Suites
 
-Epic: [verification_integrity](../epic/verification_integrity/verification_integrity.md)
+Epic: [verification_integrity](../../epic/verification_integrity/verification_integrity.md)
 
 ## Requirement Analysis
 
@@ -109,17 +109,17 @@ And when a new commit changes an assertion in pre-existing "tests/test_legacy.py
 
 ## Definition of Done
 
-- [ ] In `enforce` mode the chain certifies a sound epic and the audit rejects an unauthorised edit of a pre-existing test (V2)
-- [ ] In `report` mode a failed proof is disclosed, the flag is `yes` with `integrity-report-mode`, and certification succeeds (V2)
-- [ ] All thirteen suites are registered in section 46 of `scripts/verify.sh`, the registration test fails before the entry exists and passes after, and the static suite passes (V1, V2, V4)
-- [ ] Every scenario is assigned to exactly one task (V4)
-- [ ] The epic's JUnit report is fresh and all thirteen suites pass (V5)
+- [x] In `enforce` mode the chain certifies a sound epic and the audit rejects an unauthorised edit of a pre-existing test (V2) — exit 0, 3 passed (VINT-ST-04: proof, audit and certification succeed; the audit then exits 1 on `tests/test_legacy.py — unauthorised (changed-lines)`)
+- [x] In `report` mode a failed proof is disclosed, the flag is `yes` with `integrity-report-mode`, and certification succeeds (V2) — exit 0, 3 passed (VINT-ST-03: proof exit 0 with `status=FAIL mode=report`, audit `Result: PASS`, `gate4_complete` true)
+- [x] All thirteen suites are registered in section 46 of `scripts/verify.sh`, the registration test fails before the entry exists and passes after, and the static suite passes (V1, V2, V4) — V1 exit 1 before section 46 existed, V2 exit 0, V4 exit 0 incl. `verify.sh --static-only --quiet`
+- [x] Every scenario is assigned to exactly one task (V4) — exit 0, `check_bdd_traceability.py plan` passed
+- [x] The epic's JUnit report is fresh and all thirteen suites pass (V5) — exit 0, 518 passed, 0 failed, `build/test-results/verification-integrity.xml` written, all 52 scenarios present
 
 ## Dependencies & Blockers
 
-- Blocked by [Task 04](../epic/verification_integrity/task_04_task_checks_fail_closed_and_scope_lock.md), [Task 08](../epic/verification_integrity/task_08_prove_reuse_faults_and_cli.md), [Task 09](../epic/verification_integrity/task_09_gate4_binding_and_integrity_mode.md), [Task 10](../epic/verification_integrity/task_10_audit_existing_tests_proof_and_flag.md), [Task 11](../epic/verification_integrity/task_11_runner_report_and_cold_diff_briefs.md), [Task 12](../epic/verification_integrity/task_12_lifecycle_docs_and_changelog.md), [Task 13](../epic/verification_integrity/task_13_measure_proof_cost_on_real_rust_repo.md), [Task 15](../epic/verification_integrity/task_15_rust_sources_are_not_test_paths_by_routing_globs.md) and [Task 16](../epic/verification_integrity/task_16_repair_suites_broken_by_the_new_gates.md).
+- Blocked by [Task 04](../../epic/verification_integrity/task_04_task_checks_fail_closed_and_scope_lock.md), [Task 08](../../epic/verification_integrity/task_08_prove_reuse_faults_and_cli.md), [Task 09](../../epic/verification_integrity/task_09_gate4_binding_and_integrity_mode.md), [Task 10](../../epic/verification_integrity/task_10_audit_existing_tests_proof_and_flag.md), [Task 11](../../epic/verification_integrity/task_11_runner_report_and_cold_diff_briefs.md), [Task 12](../../epic/verification_integrity/task_12_lifecycle_docs_and_changelog.md), [Task 13](../../epic/verification_integrity/task_13_measure_proof_cost_on_real_rust_repo.md), [Task 15](../../epic/verification_integrity/task_15_rust_sources_are_not_test_paths_by_routing_globs.md) and [Task 16](../../epic/verification_integrity/task_16_repair_suites_broken_by_the_new_gates.md).
 
 ## References & Rollback
 
-- Reference HLD: [verification_integrity.md](../epic/verification_integrity/verification_integrity.md)
+- Reference HLD: [verification_integrity.md](../../epic/verification_integrity/verification_integrity.md)
 - Rollback: Revert `scripts/verify.sh` and delete `tests/test_vint_e2e_acceptance.py`.

@@ -1,13 +1,13 @@
 ---
 id: "task_14_end_to_end_acceptance_and_suite_registration"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "verification_integrity"
 dueDate: null
 created: "2026-12-13T14:30:00+07:00"
-modified: "2026-12-13T14:30:00+07:00"
-completedAt: null
+modified: "2026-12-13T12:13:17Z"
+completedAt: "2026-12-13T12:13:17Z"
 labels: ["acceptance", "quality_gate"]
 order: "a14"
 review_tier: "full"
@@ -109,11 +109,11 @@ And when a new commit changes an assertion in pre-existing "tests/test_legacy.py
 
 ## Definition of Done
 
-- [ ] In `enforce` mode the chain certifies a sound epic and the audit rejects an unauthorised edit of a pre-existing test (V2)
-- [ ] In `report` mode a failed proof is disclosed, the flag is `yes` with `integrity-report-mode`, and certification succeeds (V2)
-- [ ] All thirteen suites are registered in section 46 of `scripts/verify.sh`, the registration test fails before the entry exists and passes after, and the static suite passes (V1, V2, V4)
-- [ ] Every scenario is assigned to exactly one task (V4)
-- [ ] The epic's JUnit report is fresh and all thirteen suites pass (V5)
+- [x] In `enforce` mode the chain certifies a sound epic and the audit rejects an unauthorised edit of a pre-existing test (V2) — exit 0, 3 passed (VINT-ST-04: proof, audit and certification succeed; the audit then exits 1 on `tests/test_legacy.py — unauthorised (changed-lines)`)
+- [x] In `report` mode a failed proof is disclosed, the flag is `yes` with `integrity-report-mode`, and certification succeeds (V2) — exit 0, 3 passed (VINT-ST-03: proof exit 0 with `status=FAIL mode=report`, audit `Result: PASS`, `gate4_complete` true)
+- [x] All thirteen suites are registered in section 46 of `scripts/verify.sh`, the registration test fails before the entry exists and passes after, and the static suite passes (V1, V2, V4) — V1 exit 1 before section 46 existed, V2 exit 0, V4 exit 0 incl. `verify.sh --static-only --quiet`
+- [x] Every scenario is assigned to exactly one task (V4) — exit 0, `check_bdd_traceability.py plan` passed
+- [x] The epic's JUnit report is fresh and all thirteen suites pass (V5) — exit 0, 518 passed, 0 failed, `build/test-results/verification-integrity.xml` written, all 52 scenarios present
 
 ## Dependencies & Blockers
 

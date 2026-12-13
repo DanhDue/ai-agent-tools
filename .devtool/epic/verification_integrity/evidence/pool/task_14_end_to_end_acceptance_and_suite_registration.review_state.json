@@ -1,0 +1,11 @@
+{
+  "slot": 1,
+  "task_id": "task_14_end_to_end_acceptance_and_suite_registration",
+  "pass1_tree_sha": "2e23765d43cd08b3b743e1656045a75177502eef",
+  "pass1_head_sha": "0eea3d010ef7289f6e280cf62a9b894a0ed9abcf",
+  "pass1_blockers": [],
+  "review_passes_used": 1,
+  "fix_passes_used": 0,
+  "triage_fix": null,
+  "updated_at": "2026-12-13T12:10:55+00:00"
+}

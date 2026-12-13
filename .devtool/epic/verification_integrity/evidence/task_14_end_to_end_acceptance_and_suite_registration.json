@@ -1,0 +1,2260 @@
+{
+  "schema": 1,
+  "task": "task_14_end_to_end_acceptance_and_suite_registration",
+  "runs": {
+    "red": {
+      "head": "0eea3d010ef7289f6e280cf62a9b894a0ed9abcf",
+      "tree": "088b36c456e9018ec44d7e7e84d4ed44d7b5e365",
+      "patch_id": "c7d8ac07db02ba4208812eb3e484b9dc670f5297",
+      "started": "2026-12-13T12:06:04Z",
+      "finished": "2026-12-13T12:06:04Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_e2e_acceptance.py::test_vint_suites_are_registered_in_verify_script",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T12:06:04Z",
+          "finished": "2026-12-13T12:06:04Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_______________ test_vint_suites_are_registered_in_verify_script _______________",
+            "tests/test_vint_e2e_acceptance.py:52: in test_vint_suites_are_registered_in_verify_script",
+            "    assert VERIFY_SH.read_text(encoding=\"utf-8\").count(SECTION_COMMENT) == 1",
+            "E   assert 0 == 1",
+            "E    +  where 0 = <built-in method count of str object at 0x74caad4000>('# 46. Verification Integrity suites')",
+            "E    +    where <built-in method count of str object at 0x74caad4000> = '#!/usr/bin/env bash\\n# Pre-release checks for the agent kit. Run before publishing — a broken skill\\n# propagates to ...; then\\n  echo \"PASS — safe to publish\"\\nelse\\n  echo \"FAILED — fix the above before publishing\"\\nfi\\nexit \"$FAILED\"\\n'.count",
+            "E    +      where '#!/usr/bin/env bash\\n# Pre-release checks for the agent kit. Run before publishing — a broken skill\\n# propagates to ...; then\\n  echo \"PASS — safe to publish\"\\nelse\\n  echo \"FAILED — fix the above before publishing\"\\nfi\\nexit \"$FAILED\"\\n' = read_text(encoding='utf-8')",
+            "E    +        where read_text = PosixPath('/Users/danhdueexoictif/AllProjects/ai-agent-tools/.worktrees/verification_integrity-slot-1/scripts/verify.sh').read_text",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_vint_e2e_acceptance.py::test_vint_suites_are_registered_in_verify_script",
+            "1 failed in 0.02s"
+          ],
+          "output_sha256": "d7e08e809f328eb04e0f41f48b8ef6fec7b1ca63a8e5495fd2ad66e6a382cba7",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "0eea3d010ef7289f6e280cf62a9b894a0ed9abcf",
+      "tree": "9e1938ec2af025d0e38aa827ed303c8f379bb181",
+      "patch_id": "440bf4218083a1d8d1e89a36a5e1e0502f173969",
+      "started": "2026-12-13T12:07:11Z",
+      "finished": "2026-12-13T12:10:19Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_e2e_acceptance.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T12:07:11Z",
+          "finished": "2026-12-13T12:07:16Z",
+          "output_tail": [
+            "...                                                                      [100%]",
+            "3 passed in 5.36s"
+          ],
+          "output_sha256": "3249e873e7c8ad2b7ca50eedbacbbff590f788417f33cf922abf9e950bd85df7",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_g4t_verify_flags.py tests/test_lte_docs_and_rules.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T12:07:16Z",
+          "finished": "2026-12-13T12:07:27Z",
+          "output_tail": [
+            "...........                                                              [100%]",
+            "11 passed in 10.43s"
+          ],
+          "output_sha256": "33f473bf8c6ec2efaca7de87a39b89c8be791de613783bc38d10ae767100c814",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check tests/test_vint_e2e_acceptance.py && ruff format --check tests/test_vint_e2e_acceptance.py && mypy tests/test_vint_e2e_acceptance.py --ignore-missing-imports --follow-imports=silent && python3 \"$D3NEXUS_KIT/skills/dev-implementation/resources/scripts/check_bdd_traceability.py\" plan --scenarios .devtool/epic/verification_integrity/bdd_scenarios.md --tasks .devtool/epic/verification_integrity/task_*.md && bash scripts/verify.sh --static-only --quiet",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T12:07:27Z",
+          "finished": "2026-12-13T12:07:31Z",
+          "output_tail": [
+            "VINT-FR-01    task_07_prove_epic_tests_classification.md",
+            "VINT-FR-02    task_07_prove_epic_tests_classification.md",
+            "VINT-FR-03    task_06_proof_workspace.md",
+            "VINT-FR-04    task_06_proof_workspace.md",
+            "VINT-FR-05    task_08_prove_reuse_faults_and_cli.md",
+            "VINT-FR-06    task_08_prove_reuse_faults_and_cli.md",
+            "VINT-FR-07    task_08_prove_reuse_faults_and_cli.md",
+            "VINT-FR-08    task_09_gate4_binding_and_integrity_mode.md",
+            "VINT-FR-09    task_05_proof_revert_set_and_adapters.md",
+            "VINT-FR-10    task_09_gate4_binding_and_integrity_mode.md",
+            "VINT-FR-11    task_09_gate4_binding_and_integrity_mode.md",
+            "Result: 52/52 covered — PASS",
+            "  ok   == 1. JSON manifests parse & 1b. Runtime versions and Codex marketplace agree ==",
+            "  ok   == 2. Skill frontmatter is exactly name + description ==",
+            "  ok   == 3. Relative links resolve ==",
+            "  ok   == 4. ToC anchors match headings ==",
+            "  ok   == 5. No stale cross-namespace references ==",
+            "  ok   == 5b. Rule files start with frontmatter ==",
+            "  ok   == 6. Session-start hook emits valid JSON for both runtimes ==",
+            "  ok   == 7. Methodology skills stay faithful to their sources ==",
+            "  ok   == 8. Every supporting skill file is referenced by something ==",
+            "  ok   == 9. The dev-* rename is complete ==",
+            "  ok   == 10. Orchestrators route to a variant, never the router ==",
+            "  ok   == 10b. Observation log filenames and frontmatter conform to schema ==",
+            "PASS — safe to publish"
+          ],
+          "output_sha256": "127030bc38c132b0eb03c925be6b70c9788d9f14f85aff67b4879706b48c3998",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/verification-integrity.xml tests/test_vint_runner_fixtures.py tests/test_vint_registry_signals.py tests/test_vint_amend_and_test_lock_integration.py tests/test_vint_task_checks_integration.py tests/test_vint_proof_revert_integration.py tests/test_vint_proof_workspace_integration.py tests/test_vint_prove_classification_integration.py tests/test_vint_prove_reuse_and_faults_integration.py tests/test_vint_gate4_binding_integration.py tests/test_vint_audit_and_flag_integration.py tests/test_vint_reports_and_briefs_integration.py tests/test_vint_rust_routing_globs_integration.py tests/test_vint_e2e_acceptance.py",
+          "expect": "exit 0; results build/test-results/verification-integrity.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T12:07:31Z",
+          "finished": "2026-12-13T12:10:18Z",
+          "output_tail": [
+            "........................................................................ [ 13%]",
+            "........................................................................ [ 27%]",
+            "........................................................................ [ 41%]",
+            "........................................................................ [ 55%]",
+            "........................................................................ [ 69%]",
+            "........................................................................ [ 83%]",
+            "........................................................................ [ 97%]",
+            "..............                                                           [100%]",
+            "518 passed in 166.87s (0:02:46)"
+          ],
+          "output_sha256": "885cf2732f60d4c330722cbdce8c50006bbd820c226b33e05ca8b491ad03b241",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/verification-integrity.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 415,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_recognises_captured_runner_output[pytest_deselected.txt]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_recognises_captured_runner_output[pytest_node_missing.txt]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_recognises_captured_runner_output[pytest_file_missing.txt]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_recognises_captured_runner_output[pytest_collection_error.txt]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_recognises_captured_runner_output[cargo_test_no_match.txt]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_recognises_captured_runner_output[cargo_test_compile_error.txt]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_recognises_captured_runner_output[cargo_nextest_no_match.txt]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_recognises_captured_runner_output[cargo_nextest_compile_error.txt]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_recognises_captured_runner_output[optional_flutter_test_no_match.txt]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_recognises_captured_runner_output[optional_swift_test_no_match.txt]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_recognises_captured_runner_output[optional_node_test_no_match.txt]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_manifest_names_the_scenario_fixtures",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_rules_by_runner[pytest -q tests-5--True]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_rules_by_runner[python3 -m pytest -q tests-4-no tests ran in 0.00s\\n-True]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_rules_by_runner[uv run python -m pytest -k x-5--True]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_rules_by_runner[python3 -m pytest -k 'unterminated-5--True]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_rules_by_runner[python3 -m pytest -q tests-4-1 error in 0.01s\\n-False]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_rules_by_runner[python3 -m pytest -q tests-1-1 failed, 2 passed in 0.02s\\n-False]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_rules_by_runner[python3 -m pytest -q tests-0-3 passed in 0.02s\\n-False]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_rules_by_runner[cargo test-0-running 0 tests\\n\\nrunning 0 tests\\n-True]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_rules_by_runner[cargo test-0-running 0 tests\\r\\nrunning 0 tests\\r\\n-True]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_rules_by_runner[cargo test-0-running 0 tests\\nrunning 2 tests\\n-False]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_rules_by_runner[cargo test-0-running 1 test\\n-False]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_rules_by_runner[cargo test-0-test result: ok. 0 passed\\n-False]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_rules_by_runner[cargo test-101-running 0 tests\\n-False]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_rules_by_runner[cd crate && cargo test --lib x-0-running 0 tests\\n-True]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_rules_by_runner[cargo build-0-running 0 tests\\n-False]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_rules_by_runner[cargo nextest run-4-error: no tests to run\\n-True]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_rules_by_runner[cargo nextest run-4-error: could not compile\\n-False]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_rules_by_runner[cargo nextest run-0-error: no tests to run\\n-False]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_rules_by_runner[fvm flutter test --plain-name x-79-No tests ran.\\n-True]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_rules_by_runner[flutter test-79-Test directory not found.\\n-False]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_rules_by_runner[flutter test-1-No tests ran.\\n-False]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_rules_by_runner[swift test --filter X-0-warning: No matching test cases were run\\n-True]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_rules_by_runner[swift test --filter X-0-Build complete!\\n-False]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_rules_by_runner[swift test --filter X-1-warning: No matching test cases were run\\n-False]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_rules_by_runner[node --test --test-name-pattern x-0-\\u2139 tests 1\\n-False]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_rules_by_runner[make test-5-no tests ran in 0.00s\\n-False]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_is_false_without_an_exit_code",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_06_splitter_separates_trailing_test_module",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_06_trailing_layouts_split_at_the_cfg_test_attribute[comments_and_attributes_between]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_06_trailing_layouts_split_at_the_cfg_test_attribute[braces_inside_literals]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_06_trailing_layouts_split_at_the_cfg_test_attribute[lifetimes_and_escaped_char_in_production]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_06_trailing_layouts_split_at_the_cfg_test_attribute[trailing_comment_and_blank_lines]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_06_trailing_layouts_split_at_the_cfg_test_attribute[tokio_test_inside_module]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_06_trailing_layouts_split_at_the_cfg_test_attribute[no_trailing_newline]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_06_unsplittable_layouts_return_empty_parts[test_function_without_module]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_06_unsplittable_layouts_return_empty_parts[tokio_test_without_module]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_06_unsplittable_layouts_return_empty_parts[test_function_before_the_module]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_06_unsplittable_layouts_return_empty_parts[cfg_test_on_a_function]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_06_unsplittable_layouts_return_empty_parts[cfg_test_declares_a_file_module]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_06_unsplittable_layouts_return_empty_parts[two_test_modules]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_06_unsplittable_layouts_return_empty_parts[code_after_the_test_module]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_06_unsplittable_layouts_return_empty_parts[cfg_test_nested_in_an_impl]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_06_unsplittable_layouts_return_empty_parts[cfg_test_nested_before_the_module]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_06_unsplittable_layouts_return_empty_parts[unbalanced_braces]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_06_unsplittable_layouts_return_empty_parts[extra_closing_brace]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_06_unsplittable_layouts_return_empty_parts[unterminated_block_comment]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_06_unsplittable_layouts_return_empty_parts[unterminated_string]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_06_sources_without_a_test_attribute_stay_whole[plain_production]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_06_sources_without_a_test_attribute_stay_whole[empty]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_06_sources_without_a_test_attribute_stay_whole[attribute_text_only_in_comments_and_strings]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_06_sources_without_a_test_attribute_stay_whole[cfg_with_another_predicate]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_06_sources_without_a_test_attribute_stay_whole[unterminated_string_without_attributes]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_06_sources_without_a_test_attribute_stay_whole[unbalanced_braces_without_attributes]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_schema_declares_proof_keep_globs[android]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_schema_declares_proof_keep_globs[flutter]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_schema_declares_proof_keep_globs[ios]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_schema_declares_proof_keep_globs[python]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_schema_declares_proof_keep_globs[rust]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_schema_declares_proof_keep_globs[web]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_validator_accepts_a_list_of_globs[value0]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_validator_accepts_a_list_of_globs[value1]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_validator_accepts_a_list_of_globs[value2]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_validator_rejects_a_malformed_value[Cargo.toml]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_validator_rejects_a_malformed_value[value1]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_validator_rejects_a_malformed_value[value2]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_validator_rejects_a_malformed_value[value3]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_validator_rejects_a_malformed_value[value4]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_validator_rejects_a_malformed_value[value5]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_validator_rejects_a_malformed_value[None]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_validator_rejects_a_malformed_value[3]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_validator_ignores_manifests_without_the_key",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_builtin_stacks_declare_their_keep_globs[rust-expected0]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_builtin_stacks_declare_their_keep_globs[python-expected1]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_builtin_stacks_declare_their_keep_globs[web-expected2]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_builtin_stacks_declare_their_keep_globs[flutter-expected3]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_builtin_stacks_declare_their_keep_globs[android-expected4]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_builtin_stacks_declare_their_keep_globs[ios-expected5]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_keep_globs_are_the_sorted_builtin_union",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_manifest_override_replaces_the_stack_list",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_malformed_override_keeps_the_builtin_list",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_custom_stack_can_declare_keep_globs",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_is_proof_kept_path_matches_name_or_whole_path[Cargo.toml-globs0-True]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_is_proof_kept_path_matches_name_or_whole_path[crates/core/Cargo.toml-globs1-True]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_is_proof_kept_path_matches_name_or_whole_path[./Cargo.toml-globs2-True]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_is_proof_kept_path_matches_name_or_whole_path[crates\\\\core\\\\Cargo.toml-globs3-True]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_is_proof_kept_path_matches_name_or_whole_path[Cargo.toml.bak-globs4-False]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_is_proof_kept_path_matches_name_or_whole_path[rust-toolchain.toml-globs5-True]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_is_proof_kept_path_matches_name_or_whole_path[app/build.gradle.kts-globs6-True]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_is_proof_kept_path_matches_name_or_whole_path[.cargo/config.toml-globs7-True]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_is_proof_kept_path_matches_name_or_whole_path[crate/.cargo/config.toml-globs8-False]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_is_proof_kept_path_matches_name_or_whole_path[gradle/wrapper/gradle-wrapper.properties-globs9-True]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_is_proof_kept_path_matches_name_or_whole_path[App.xcodeproj/project.pbxproj-globs10-True]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_is_proof_kept_path_matches_name_or_whole_path[src/lib.rs-globs11-False]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_is_proof_kept_path_matches_name_or_whole_path[Cargo.toml-globs12-False]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_is_test_path_uses_builtin_and_configured_globs",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_test_path_globs_are_empty_without_manifests",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_07_appending_to_a_pre_existing_test_file_is_not_a_modification[newline-at-eof-committed]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_07_appending_to_a_pre_existing_test_file_is_not_a_modification[newline-at-eof-working-tree]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_07_appending_to_a_pre_existing_test_file_is_not_a_modification[no-newline-at-eof-committed]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_07_appending_to_a_pre_existing_test_file_is_not_a_modification[no-newline-at-eof-working-tree]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_07_an_appended_test_may_replace_a_trailing_blank_line",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_08_an_added_skip_marker_counts_as_a_modification[python]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_08_an_added_skip_marker_counts_as_a_modification[rust]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_08_an_added_skip_marker_counts_as_a_modification[web]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_08_a_changed_line_outranks_a_skip_marker",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_09_deletions_renames_and_changed_lines_are_modifications[committed]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_09_deletions_renames_and_changed_lines_are_modifications[working-tree]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_09_whitespace_only_edits_are_not_modifications[blank-removed]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_09_whitespace_only_edits_are_not_modifications[blank-added]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_09_whitespace_only_edits_are_not_modifications[tab-indent]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_09_whitespace_only_edits_are_not_modifications[trailing-spaces]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_09_whitespace_only_edits_are_not_modifications[inner-spaces]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_09_results_are_sorted_by_the_reported_path",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_09_paths_outside_the_lock_are_never_reported[devtool-path]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_09_paths_outside_the_lock_are_never_reported[deleted-production-file]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_09_paths_outside_the_lock_are_never_reported[edited-production-file]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_09_untracked_files_are_ignored_in_the_working_tree",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_15_the_lock_covers_configured_globs_and_unsplittable_rust_files[configured]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_15_the_lock_covers_configured_globs_and_unsplittable_rust_files[default]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_15_only_the_trailing_test_module_of_a_rust_file_is_locked[production-edit]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_15_only_the_trailing_test_module_of_a_rust_file_is_locked[assertion-edit]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_15_only_the_trailing_test_module_of_a_rust_file_is_locked[test-appended]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_15_only_the_trailing_test_module_of_a_rust_file_is_locked[ignore-added]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_15_only_the_trailing_test_module_of_a_rust_file_is_locked[module-reindented]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_15_only_the_trailing_test_module_of_a_rust_file_is_locked[module-removed]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_15_only_the_trailing_test_module_of_a_rust_file_is_locked[file-became-unsplittable]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_15_only_the_trailing_test_module_of_a_rust_file_is_locked[file-deleted]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_15_only_the_trailing_test_module_of_a_rust_file_is_locked[duplicate-line-removed]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_15_only_the_trailing_test_module_of_a_rust_file_is_locked[tests-reordered]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_15_an_unsplittable_rust_file_is_locked_like_a_test_file[production-edit]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_15_an_unsplittable_rust_file_is_locked_like_a_test_file[append-only]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_15_an_unsplittable_rust_file_is_locked_like_a_test_file[ignore-added]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_15_an_unsplittable_rust_file_is_locked_like_a_test_file[deleted]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_15_an_unsplittable_rust_file_is_locked_like_a_test_file[renamed]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_10_amend_bullets_parse_with_the_reason_and_old_forms_are_unchanged[- `src/a.py`-expected0]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_10_amend_bullets_parse_with_the_reason_and_old_forms_are_unchanged[- `src/a.py` (new)-expected1]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_10_amend_bullets_parse_with_the_reason_and_old_forms_are_unchanged[- `src/a.py` (L10-L20)-expected2]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_10_amend_bullets_parse_with_the_reason_and_old_forms_are_unchanged[- `src/a.py` (L10 - 20) :: run-expected3]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_10_amend_bullets_parse_with_the_reason_and_old_forms_are_unchanged[- `src/a.py` \\u2014 plain reason-expected4]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_10_amend_bullets_parse_with_the_reason_and_old_forms_are_unchanged[- `src/a.py` \\u2014 notes the (new) flow-expected5]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_10_amend_bullets_parse_with_the_reason_and_old_forms_are_unchanged[- `tests/t.py` (amend)-expected6]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_10_amend_bullets_parse_with_the_reason_and_old_forms_are_unchanged[- `tests/t.py` (amend) \\u2014 because-expected7]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_10_amend_bullets_parse_with_the_reason_and_old_forms_are_unchanged[- `tests/t.py` (amend) - hyphen-expected8]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_10_amend_bullets_parse_with_the_reason_and_old_forms_are_unchanged[- `tests/t.py` (new) (amend) \\u2014 why-expected9]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_10_amend_bullets_parse_with_the_reason_and_old_forms_are_unchanged[- `tests/t.py` (amend) (L3-L9) :: test_x \\u2014 an (amend) mention-expected10]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_10_an_amend_bullet_does_not_truncate_the_list",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_10_the_designer_check_rejects_a_malformed_amend_bullet[no-reason]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_10_the_designer_check_rejects_a_malformed_amend_bullet[with-new]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_10_the_designer_check_rejects_a_malformed_amend_bullet[missing]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_10_the_designer_check_rejects_a_malformed_amend_bullet[not-a-test]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_10_the_designer_check_rejects_a_malformed_amend_bullet[glob]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_10_the_designer_check_rejects_a_malformed_amend_bullet[rust-without-tests]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_10_a_well_formed_amend_bullet_raises_no_amend_problem[test-file]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_10_a_well_formed_amend_bullet_raises_no_amend_problem[rust-trailing]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_10_a_well_formed_amend_bullet_raises_no_amend_problem[rust-unsplittable]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_10_a_well_formed_amend_bullet_raises_no_amend_problem[routing-glob]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_10_a_well_formed_amend_bullet_raises_no_amend_problem[planned-new]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_10_amend_problems_are_reported_by_the_design_check_only",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_10_a_red_row_with_another_green_command_raises_no_warning",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_08_verify_prints_one_verdict_line",
+                  "classname": "tests.test_vint_task_checks_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_08_red_and_measure_end_with_the_verdict_line[red]",
+                  "classname": "tests.test_vint_task_checks_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_08_red_and_measure_end_with_the_verdict_line[measure]",
+                  "classname": "tests.test_vint_task_checks_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_08_verdict_counts_match_the_printed_records",
+                  "classname": "tests.test_vint_task_checks_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_11_red_row_with_missing_command_fails",
+                  "classname": "tests.test_vint_task_checks_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_11_exit_126_and_127_fail_every_kind_of_red_command[not-executable]",
+                  "classname": "tests.test_vint_task_checks_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_11_exit_126_and_127_fail_every_kind_of_red_command[pytest-not-found]",
+                  "classname": "tests.test_vint_task_checks_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ar_04_scope_row_rejects_unauthorised_edit_and_opt_in_cannot_be_self_granted",
+                  "classname": "tests.test_vint_task_checks_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ar_04_scope_row_enforces_the_lock_by_amend_and_mode[enforce-default]",
+                  "classname": "tests.test_vint_task_checks_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ar_04_scope_row_enforces_the_lock_by_amend_and_mode[enforce-explicit]",
+                  "classname": "tests.test_vint_task_checks_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ar_04_scope_row_enforces_the_lock_by_amend_and_mode[report]",
+                  "classname": "tests.test_vint_task_checks_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ar_04_scope_row_enforces_the_lock_by_amend_and_mode[amended]",
+                  "classname": "tests.test_vint_task_checks_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ar_04_scope_row_enforces_the_lock_by_amend_and_mode[amended-report]",
+                  "classname": "tests.test_vint_task_checks_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ar_04_amend_on_another_path_does_not_unlock_the_edited_test",
+                  "classname": "tests.test_vint_task_checks_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_07_rust_adapter_keeps_inline_tests_and_module_wiring",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_04_manifests_stay_at_head_while_source_reverts",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_16_configured_test_glob_keeps_file_out_of_revert_set[configured]",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_16_configured_test_glob_keeps_file_out_of_revert_set[unconfigured]",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_09_unsplittable_rust_file_reverted_whole",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_04_changed_paths_cover_both_sides_of_a_rename_and_lifecycle_paths_stay",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_04_compute_revert_set_diffs_against_the_given_head",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_04_default_adapter_restores_existing_paths_and_removes_added_ones",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_07_modified_file_gets_base_production_then_head_tests[base-without-tests]",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_07_modified_file_gets_base_production_then_head_tests[base-with-trailing-tests]",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_07_modified_file_gets_base_production_then_head_tests[empty-base]",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_07_modified_file_without_head_tests_is_restored_whole",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_07_added_file_keeps_only_its_test_module_and_crate_roots_survive[tests-kept]",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_07_added_file_keeps_only_its_test_module_and_crate_roots_survive[no-tests-removed]",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_07_added_file_keeps_only_its_test_module_and_crate_roots_survive[unsplittable-removed]",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_07_added_file_keeps_only_its_test_module_and_crate_roots_survive[root-with-tests]",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_07_added_file_keeps_only_its_test_module_and_crate_roots_survive[lib-root-left-empty]",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_07_added_file_keeps_only_its_test_module_and_crate_roots_survive[main-root-left-empty]",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_07_added_file_keeps_only_its_test_module_and_crate_roots_survive[nested-root-left-empty]",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_07_added_file_keeps_only_its_test_module_and_crate_roots_survive[unsplittable-root-left-empty]",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_07_added_file_keeps_only_its_test_module_and_crate_roots_survive[no-manifest-no-root]",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_09_modified_file_is_reverted_whole_when_either_side_cannot_be_split[head-unsplittable]",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_09_modified_file_is_reverted_whole_when_either_side_cannot_be_split[base-unsplittable]",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_07_module_declaration_is_re_appended_only_when_its_file_is_kept[root-sibling-file]",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_07_module_declaration_is_re_appended_only_when_its_file_is_kept[root-sibling-mod-rs]",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_07_module_declaration_is_re_appended_only_when_its_file_is_kept[module-file-child]",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_07_module_declaration_is_re_appended_only_when_its_file_is_kept[module-file-mod-rs]",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_07_module_declaration_is_re_appended_only_when_its_file_is_kept[mod-rs-child]",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_07_module_declaration_is_re_appended_only_when_its_file_is_kept[module-file-wrong-directory]",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_07_module_declaration_is_re_appended_only_when_its_file_is_kept[no-such-module-file]",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_07_added_file_keeps_the_declarations_of_children_that_are_kept",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_07_wiring_is_appended_after_a_kept_test_module",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_07_probe_failures_are_returned_per_stack_and_never_raised",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_07_rust_probe_runs_cargo_metadata_when_the_worktree_has_a_manifest[fails]",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_07_rust_probe_runs_cargo_metadata_when_the_worktree_has_a_manifest[passes]",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_07_rust_probe_runs_cargo_metadata_when_the_worktree_has_a_manifest[no-manifest]",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_07_rust_probe_is_skipped_without_cargo_on_path",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_07_rust_probe_that_times_out_returns_a_failure_text",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_07_the_probe_runs_inside_apply_revert_after_the_revert",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_07_row_stack_names_the_stack_of_a_command[plain]",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_07_row_stack_names_the_stack_of_a_command[absolute-program]",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_07_row_stack_names_the_stack_of_a_command[after-a-chain]",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_07_row_stack_names_the_stack_of_a_command[unbalanced-quote]",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_07_row_stack_names_the_stack_of_a_command[other-runner]",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_07_row_stack_names_the_stack_of_a_command[program-name-must-be-equal]",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ar_01_proof_worktree_lives_under_worktrees_and_is_removed",
+                  "classname": "tests.test_vint_proof_workspace_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ar_01_proof_worktree_is_removed_when_the_body_raises[RuntimeError]",
+                  "classname": "tests.test_vint_proof_workspace_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ar_01_proof_worktree_is_removed_when_the_body_raises[KeyboardInterrupt]",
+                  "classname": "tests.test_vint_proof_workspace_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ar_02_caches_are_seeded_from_the_epic_worktree_through_the_pool_helper[seeded]",
+                  "classname": "tests.test_vint_proof_workspace_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ar_02_caches_are_seeded_from_the_epic_worktree_through_the_pool_helper[empty-return]",
+                  "classname": "tests.test_vint_proof_workspace_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ar_02_caches_are_seeded_from_the_epic_worktree_through_the_pool_helper[helper-raises]",
+                  "classname": "tests.test_vint_proof_workspace_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ar_02_the_real_pool_helper_links_caches_and_removal_keeps_the_source",
+                  "classname": "tests.test_vint_proof_workspace_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_03_a_blocked_disk_budget_stops_before_any_worktree_exists",
+                  "classname": "tests.test_vint_proof_workspace_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_03_a_warn_disk_budget_still_creates_the_worktree",
+                  "classname": "tests.test_vint_proof_workspace_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_03_an_invalid_name_is_rejected_before_any_worktree_exists[]",
+                  "classname": "tests.test_vint_proof_workspace_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_03_an_invalid_name_is_rejected_before_any_worktree_exists[a/b]",
+                  "classname": "tests.test_vint_proof_workspace_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_03_an_invalid_name_is_rejected_before_any_worktree_exists[a b]",
+                  "classname": "tests.test_vint_proof_workspace_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_03_an_invalid_name_is_rejected_before_any_worktree_exists[demo\\n]",
+                  "classname": "tests.test_vint_proof_workspace_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_03_an_invalid_name_is_rejected_before_any_worktree_exists[../demo]",
+                  "classname": "tests.test_vint_proof_workspace_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_03_an_invalid_name_is_rejected_before_any_worktree_exists[d\\xe9mo]",
+                  "classname": "tests.test_vint_proof_workspace_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_04_a_worktree_left_by_a_crashed_run_is_replaced[registered-worktree]",
+                  "classname": "tests.test_vint_proof_workspace_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_04_a_worktree_left_by_a_crashed_run_is_replaced[unregistered-directory]",
+                  "classname": "tests.test_vint_proof_workspace_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_01_genuine_red_row_is_proven_and_a_receipt_is_written",
+                  "classname": "tests.test_vint_prove_classification_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_01_receipt_binds_the_code_tree_and_leaves_no_trace",
+                  "classname": "tests.test_vint_prove_classification_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_01_matches_red_expect_records_the_rows_expectation[met]",
+                  "classname": "tests.test_vint_prove_classification_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_01_matches_red_expect_records_the_rows_expectation[unmet]",
+                  "classname": "tests.test_vint_prove_classification_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_01_vacuous_test_is_reported_as_not_proven",
+                  "classname": "tests.test_vint_prove_classification_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_02_row_that_needs_a_live_environment_is_never_executed",
+                  "classname": "tests.test_vint_prove_classification_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_03_task_without_red_rows_is_exempt",
+                  "classname": "tests.test_vint_prove_classification_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_03_collect_units_keeps_done_tasks_and_their_red_rows",
+                  "classname": "tests.test_vint_prove_classification_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_06_test_that_disappears_with_the_code_is_unprovable",
+                  "classname": "tests.test_vint_prove_classification_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_13_control_run_that_ran_no_tests_is_blocked",
+                  "classname": "tests.test_vint_prove_classification_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_13_classify_returns_the_first_matching_rule_of_the_table[exempt]",
+                  "classname": "tests.test_vint_prove_classification_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_13_classify_returns_the_first_matching_rule_of_the_table[needs]",
+                  "classname": "tests.test_vint_prove_classification_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_13_classify_returns_the_first_matching_rule_of_the_table[control-timeout]",
+                  "classname": "tests.test_vint_prove_classification_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_13_classify_returns_the_first_matching_rule_of_the_table[control-no-tests]",
+                  "classname": "tests.test_vint_prove_classification_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_13_classify_returns_the_first_matching_rule_of_the_table[control-exit]",
+                  "classname": "tests.test_vint_prove_classification_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_13_classify_returns_the_first_matching_rule_of_the_table[revert-timeout]",
+                  "classname": "tests.test_vint_prove_classification_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_13_classify_returns_the_first_matching_rule_of_the_table[revert-no-tests]",
+                  "classname": "tests.test_vint_prove_classification_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_13_classify_returns_the_first_matching_rule_of_the_table[revert-passes]",
+                  "classname": "tests.test_vint_prove_classification_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_13_classify_returns_the_first_matching_rule_of_the_table[revert-passes-beats-unsplittable]",
+                  "classname": "tests.test_vint_prove_classification_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_13_classify_returns_the_first_matching_rule_of_the_table[unsplittable-rust]",
+                  "classname": "tests.test_vint_prove_classification_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_13_classify_returns_the_first_matching_rule_of_the_table[proven]",
+                  "classname": "tests.test_vint_prove_classification_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_14_unsplittable_file_makes_a_failing_rust_row_unprovable",
+                  "classname": "tests.test_vint_prove_classification_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ar_03_all_control_runs_finish_before_the_tree_is_reverted",
+                  "classname": "tests.test_vint_prove_classification_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_01_command_that_cannot_run_is_blocked",
+                  "classname": "tests.test_vint_prove_classification_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_02_row_that_exceeds_its_timeout_is_blocked",
+                  "classname": "tests.test_vint_prove_classification_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_02_revert_run_that_exceeds_its_timeout_is_blocked",
+                  "classname": "tests.test_vint_prove_classification_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_02_metadata_only_commit_reuses_the_receipt_without_a_worktree",
+                  "classname": "tests.test_vint_prove_reuse_and_faults_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_02_no_cache_flag_skips_the_reuse_step",
+                  "classname": "tests.test_vint_prove_reuse_and_faults_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_02_reused_failing_receipt_exits_by_the_mode_in_force_now[enforce]",
+                  "classname": "tests.test_vint_prove_reuse_and_faults_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_02_reused_failing_receipt_exits_by_the_mode_in_force_now[report]",
+                  "classname": "tests.test_vint_prove_reuse_and_faults_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_07_receipt_that_does_not_qualify_is_computed_again[blocked-status]",
+                  "classname": "tests.test_vint_prove_reuse_and_faults_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_07_receipt_that_does_not_qualify_is_computed_again[blocked-row]",
+                  "classname": "tests.test_vint_prove_reuse_and_faults_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_07_receipt_that_does_not_qualify_is_computed_again[code-tree]",
+                  "classname": "tests.test_vint_prove_reuse_and_faults_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_07_receipt_that_does_not_qualify_is_computed_again[merge-base]",
+                  "classname": "tests.test_vint_prove_reuse_and_faults_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_07_receipt_that_does_not_qualify_is_computed_again[rows-digest]",
+                  "classname": "tests.test_vint_prove_reuse_and_faults_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_07_receipt_that_does_not_qualify_is_computed_again[schema]",
+                  "classname": "tests.test_vint_prove_reuse_and_faults_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_07_receipt_that_does_not_qualify_is_computed_again[bad-row]",
+                  "classname": "tests.test_vint_prove_reuse_and_faults_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_07_receipt_that_does_not_qualify_is_computed_again[not-json]",
+                  "classname": "tests.test_vint_prove_reuse_and_faults_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_07_receipt_that_does_not_qualify_is_computed_again[not-an-object]",
+                  "classname": "tests.test_vint_prove_reuse_and_faults_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_07_blocked_receipt_is_never_reused",
+                  "classname": "tests.test_vint_prove_reuse_and_faults_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_05_exception_during_the_runs_removes_the_worktree_and_writes_no_receipt[no-receipt]",
+                  "classname": "tests.test_vint_prove_reuse_and_faults_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_05_exception_during_the_runs_removes_the_worktree_and_writes_no_receipt[stale-receipt]",
+                  "classname": "tests.test_vint_prove_reuse_and_faults_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_06_dirty_candidate_worktree_is_refused",
+                  "classname": "tests.test_vint_prove_reuse_and_faults_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_06_every_kind_of_uncommitted_entry_makes_the_tree_dirty[_modify]",
+                  "classname": "tests.test_vint_prove_reuse_and_faults_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_06_every_kind_of_uncommitted_entry_makes_the_tree_dirty[_add_untracked]",
+                  "classname": "tests.test_vint_prove_reuse_and_faults_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_06_every_kind_of_uncommitted_entry_makes_the_tree_dirty[_delete]",
+                  "classname": "tests.test_vint_prove_reuse_and_faults_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_06_every_kind_of_uncommitted_entry_makes_the_tree_dirty[_rename_staged]",
+                  "classname": "tests.test_vint_prove_reuse_and_faults_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_06_lifecycle_and_receipt_entries_do_not_make_the_tree_dirty",
+                  "classname": "tests.test_vint_prove_reuse_and_faults_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_06_refused_candidate_exits_by_the_mode[enforce-1]",
+                  "classname": "tests.test_vint_prove_reuse_and_faults_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_06_refused_candidate_exits_by_the_mode[report-0]",
+                  "classname": "tests.test_vint_prove_reuse_and_faults_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_07_failed_state_probe_blocks_every_row_of_that_stack",
+                  "classname": "tests.test_vint_prove_reuse_and_faults_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_05_certification_accepts_a_proof_bound_to_the_same_code_tree",
+                  "classname": "tests.test_vint_gate4_binding_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_05_the_functions_require_a_proof_only_when_asked[mark]",
+                  "classname": "tests.test_vint_gate4_binding_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_05_the_functions_require_a_proof_only_when_asked[rebind]",
+                  "classname": "tests.test_vint_gate4_binding_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_01_code_change_after_proof_invalidates_receipt",
+                  "classname": "tests.test_vint_gate4_binding_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_01_a_stale_or_unsuccessful_proof_refuses_both_entry_points[stale-mark]",
+                  "classname": "tests.test_vint_gate4_binding_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_01_a_stale_or_unsuccessful_proof_refuses_both_entry_points[stale-rebind]",
+                  "classname": "tests.test_vint_gate4_binding_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_01_a_stale_or_unsuccessful_proof_refuses_both_entry_points[fail-mark]",
+                  "classname": "tests.test_vint_gate4_binding_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_01_a_stale_or_unsuccessful_proof_refuses_both_entry_points[fail-rebind]",
+                  "classname": "tests.test_vint_gate4_binding_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_01_a_stale_or_unsuccessful_proof_refuses_both_entry_points[blocked-mark]",
+                  "classname": "tests.test_vint_gate4_binding_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_01_a_stale_or_unsuccessful_proof_refuses_both_entry_points[blocked-rebind]",
+                  "classname": "tests.test_vint_gate4_binding_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_08_a_corrupt_or_absent_proof_receipt_is_treated_as_absent[absent-mark]",
+                  "classname": "tests.test_vint_gate4_binding_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_08_a_corrupt_or_absent_proof_receipt_is_treated_as_absent[absent-rebind]",
+                  "classname": "tests.test_vint_gate4_binding_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_08_a_corrupt_or_absent_proof_receipt_is_treated_as_absent[corrupt-mark]",
+                  "classname": "tests.test_vint_gate4_binding_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_08_a_corrupt_or_absent_proof_receipt_is_treated_as_absent[corrupt-rebind]",
+                  "classname": "tests.test_vint_gate4_binding_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_08_a_corrupt_or_absent_proof_receipt_is_treated_as_absent[not-an-object-mark]",
+                  "classname": "tests.test_vint_gate4_binding_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_08_a_corrupt_or_absent_proof_receipt_is_treated_as_absent[not-an-object-rebind]",
+                  "classname": "tests.test_vint_gate4_binding_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_08_a_corrupt_or_absent_proof_receipt_is_treated_as_absent[string-mark]",
+                  "classname": "tests.test_vint_gate4_binding_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_08_a_corrupt_or_absent_proof_receipt_is_treated_as_absent[string-rebind]",
+                  "classname": "tests.test_vint_gate4_binding_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_10_the_integrity_mode_is_validated_and_defaults_to_enforce[absent]",
+                  "classname": "tests.test_vint_gate4_binding_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_10_the_integrity_mode_is_validated_and_defaults_to_enforce[report]",
+                  "classname": "tests.test_vint_gate4_binding_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_10_the_integrity_mode_is_validated_and_defaults_to_enforce[audit]",
+                  "classname": "tests.test_vint_gate4_binding_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_10_an_unreadable_or_foreign_registry_means_enforce[absent]",
+                  "classname": "tests.test_vint_gate4_binding_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_10_an_unreadable_or_foreign_registry_means_enforce[corrupt]",
+                  "classname": "tests.test_vint_gate4_binding_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_10_an_unreadable_or_foreign_registry_means_enforce[not-an-object]",
+                  "classname": "tests.test_vint_gate4_binding_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_10_an_unreadable_or_foreign_registry_means_enforce[wrong-case]",
+                  "classname": "tests.test_vint_gate4_binding_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_10_an_unreadable_or_foreign_registry_means_enforce[list]",
+                  "classname": "tests.test_vint_gate4_binding_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_10_an_unreadable_or_foreign_registry_means_enforce[null]",
+                  "classname": "tests.test_vint_gate4_binding_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_11_a_certified_receipt_cannot_be_rebound_without_a_proof",
+                  "classname": "tests.test_vint_gate4_binding_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_11_report_mode_certifies_and_rebinds_without_reading_the_proof[absent-mark]",
+                  "classname": "tests.test_vint_gate4_binding_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_11_report_mode_certifies_and_rebinds_without_reading_the_proof[absent-rebind]",
+                  "classname": "tests.test_vint_gate4_binding_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_11_report_mode_certifies_and_rebinds_without_reading_the_proof[corrupt-mark]",
+                  "classname": "tests.test_vint_gate4_binding_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_11_report_mode_certifies_and_rebinds_without_reading_the_proof[corrupt-rebind]",
+                  "classname": "tests.test_vint_gate4_binding_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_03_amend_bullet_authorises_a_changed_assertion_and_raises_the_flag",
+                  "classname": "tests.test_vint_audit_and_flag_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_04_a_clean_epic_yields_a_negative_flag",
+                  "classname": "tests.test_vint_audit_and_flag_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_12_an_exempt_task_raises_the_flag_only_when_it_changed_source[source]",
+                  "classname": "tests.test_vint_audit_and_flag_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_12_an_exempt_task_raises_the_flag_only_when_it_changed_source[md]",
+                  "classname": "tests.test_vint_audit_and_flag_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_12_an_exempt_task_raises_the_flag_only_when_it_changed_source[mdx]",
+                  "classname": "tests.test_vint_audit_and_flag_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_12_an_exempt_task_raises_the_flag_only_when_it_changed_source[rst]",
+                  "classname": "tests.test_vint_audit_and_flag_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_12_an_exempt_task_raises_the_flag_only_when_it_changed_source[txt]",
+                  "classname": "tests.test_vint_audit_and_flag_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_12_an_exempt_task_raises_the_flag_only_when_it_changed_source[adoc]",
+                  "classname": "tests.test_vint_audit_and_flag_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_12_an_exempt_task_raises_the_flag_only_when_it_changed_source[outside-revert-set]",
+                  "classname": "tests.test_vint_audit_and_flag_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_02_an_amend_bullet_added_after_task_creation_is_disclosed",
+                  "classname": "tests.test_vint_audit_and_flag_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_05_review_fix_commit_editing_existing_test_fails_audit",
+                  "classname": "tests.test_vint_audit_and_flag_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_06_a_missing_receipt_fails_the_audit_only_when_the_proof_is_required[required]",
+                  "classname": "tests.test_vint_audit_and_flag_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_06_a_missing_receipt_fails_the_audit_only_when_the_proof_is_required[not-required]",
+                  "classname": "tests.test_vint_audit_and_flag_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_06_an_unreadable_receipt_counts_as_missing",
+                  "classname": "tests.test_vint_audit_and_flag_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_09_final_report_reads_statuses_from_receipts",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_09_flag_line_in_each_audit_state[yes-two-reasons]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_09_flag_line_in_each_audit_state[no]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_09_flag_line_in_each_audit_state[yes-without-reasons]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_09_flag_line_in_each_audit_state[absent]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_09_flag_line_in_each_audit_state[unparsable]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_09_flag_line_in_each_audit_state[not-an-object]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_09_flag_line_in_each_audit_state[wrong-types]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_09_flag_line_in_each_audit_state[no-flag-field]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_09_audit_receipt_of_another_code_tree_is_not_current",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_09_status_lines_in_each_receipt_state[current-gate4-pass]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_09_status_lines_in_each_receipt_state[current-gate4-fail]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_09_status_lines_in_each_receipt_state[current-gate4-incomplete]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_09_status_lines_in_each_receipt_state[current-proof-pass]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_09_status_lines_in_each_receipt_state[current-proof-fail]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_09_status_lines_in_each_receipt_state[current-proof-blocked]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_09_status_lines_in_each_receipt_state[absent-gate4-pass]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_09_status_lines_in_each_receipt_state[absent-gate4-fail]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_09_status_lines_in_each_receipt_state[absent-gate4-incomplete]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_09_status_lines_in_each_receipt_state[absent-proof-pass]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_09_status_lines_in_each_receipt_state[absent-proof-fail]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_09_status_lines_in_each_receipt_state[absent-proof-blocked]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_09_status_lines_in_each_receipt_state[stale-gate4-pass]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_09_status_lines_in_each_receipt_state[stale-gate4-fail]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_09_status_lines_in_each_receipt_state[stale-gate4-incomplete]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_09_status_lines_in_each_receipt_state[stale-proof-pass]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_09_status_lines_in_each_receipt_state[stale-proof-fail]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_09_status_lines_in_each_receipt_state[stale-proof-blocked]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_09_status_lines_in_each_receipt_state[unreadable-gate4-pass]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_09_status_lines_in_each_receipt_state[unreadable-gate4-fail]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_09_status_lines_in_each_receipt_state[unreadable-gate4-incomplete]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_09_status_lines_in_each_receipt_state[unreadable-proof-pass]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_09_status_lines_in_each_receipt_state[unreadable-proof-fail]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_09_status_lines_in_each_receipt_state[unreadable-proof-blocked]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_09_receipt_without_a_code_tree_is_stale",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_09_final_report_does_not_repeat_a_status_from_another_code_tree[production-change]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_09_final_report_does_not_repeat_a_status_from_another_code_tree[ledger-only-commit]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_09_runner_top3_table_discloses_dropped_findings[0]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_09_runner_top3_table_discloses_dropped_findings[2]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_09_runner_top3_table_discloses_dropped_findings[3]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_09_runner_top3_table_discloses_dropped_findings[4]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_09_runner_top3_table_discloses_dropped_findings[5]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_09_triage_top3_section_discloses_dropped_findings[0]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_09_triage_top3_section_discloses_dropped_findings[1]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_09_triage_top3_section_discloses_dropped_findings[3]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_09_triage_top3_section_discloses_dropped_findings[4]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_09_triage_top3_section_discloses_dropped_findings[7]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_08_fast_path_refuses_a_certified_receipt_without_proof",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_08_run_gate4_requires_the_proof_before_certifying",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_08_report_mode_certifies_without_a_proof_receipt",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ar_05_gate4_prompt_runs_the_proof_before_the_audit",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ar_05_briefs_forbid_implementer_narrative[reviewer-pass-1]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ar_05_briefs_forbid_implementer_narrative[reviewer-pass-2]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ar_05_briefs_forbid_implementer_narrative[gate4-verifier]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ar_05_verifier_brief_names_the_proof_before_the_audit",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_18_rust_source_matched_by_routing_glob_stays_production",
+                  "classname": "tests.test_vint_rust_routing_globs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_18_non_rust_path_matched_by_routing_glob_is_still_a_test_path[checks/case_math.py]",
+                  "classname": "tests.test_vint_rust_routing_globs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_18_non_rust_path_matched_by_routing_glob_is_still_a_test_path[checks/deep/case_math.py]",
+                  "classname": "tests.test_vint_rust_routing_globs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_18_rust_file_under_a_tests_directory_is_a_test_path[crates/core/tests/price_it.rs-globs0]",
+                  "classname": "tests.test_vint_rust_routing_globs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_18_rust_file_under_a_tests_directory_is_a_test_path[crates/core/tests/price_it.rs-globs1]",
+                  "classname": "tests.test_vint_rust_routing_globs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_18_rust_file_under_a_tests_directory_is_a_test_path[crates/core/tests/price_it.rs-globs2]",
+                  "classname": "tests.test_vint_rust_routing_globs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_18_rust_file_under_a_tests_directory_is_a_test_path[tests/api.rs-globs0]",
+                  "classname": "tests.test_vint_rust_routing_globs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_18_rust_file_under_a_tests_directory_is_a_test_path[tests/api.rs-globs1]",
+                  "classname": "tests.test_vint_rust_routing_globs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_18_rust_file_under_a_tests_directory_is_a_test_path[tests/api.rs-globs2]",
+                  "classname": "tests.test_vint_rust_routing_globs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_18_rust_source_is_not_a_test_path_with_or_without_globs[crates/core/src/price.rs]",
+                  "classname": "tests.test_vint_rust_routing_globs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_18_rust_source_is_not_a_test_path_with_or_without_globs[crates/core/src/deep/mod.rs]",
+                  "classname": "tests.test_vint_rust_routing_globs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_18_rust_source_is_not_a_test_path_with_or_without_globs[src/lib.rs]",
+                  "classname": "tests.test_vint_rust_routing_globs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_18_unsplittable_rust_source_matched_by_routing_glob_is_locked_and_reverted",
+                  "classname": "tests.test_vint_rust_routing_globs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_18_trailing_test_module_edit_in_a_matched_source_file_is_locked",
+                  "classname": "tests.test_vint_rust_routing_globs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_03_report_mode_discloses_a_failed_proof_without_blocking_certification",
+                  "classname": "tests.test_vint_e2e_acceptance",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_04_enforce_mode_certifies_a_sound_epic_and_rejects_an_unauthorised_test_edit",
+                  "classname": "tests.test_vint_e2e_acceptance",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "scripts/verify.sh",
+            "tests/test_vint_e2e_acceptance.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}
