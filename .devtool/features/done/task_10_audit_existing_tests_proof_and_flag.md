@@ -1,13 +1,13 @@
 ---
 id: "task_10_audit_existing_tests_proof_and_flag"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "verification_integrity"
 dueDate: null
 created: "2026-12-13T14:30:00+07:00"
-modified: "2026-12-13T14:30:00+07:00"
-completedAt: null
+modified: "2026-12-13T08:58:30Z"
+completedAt: "2026-12-13T08:58:30Z"
 labels: ["quality_gate", "audit"]
 order: "a10"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 10: Audit Existing-Test Modifications and the Proof Receipt, and Print the Human-Read Flag
 
-Epic: [verification_integrity](../epic/verification_integrity/verification_integrity.md)
+Epic: [verification_integrity](../../epic/verification_integrity/verification_integrity.md)
 
 ## Requirement Analysis
 
@@ -139,21 +139,21 @@ And without the flag it exits with code 0 and the section contains "not run"
 
 ## Definition of Done
 
-- [ ] An unauthorised change to a pre-existing test fails the audit, including one made by a commit outside the task commits; an `(amend)` bullet authorises it and names the task and reason (V2)
-- [ ] `Negative proof` reports `missing receipt`, `not run`, `stale receipt (<key>)` and non-`PROVEN` rows as specified (V2)
-- [ ] Each of the five reason codes is produced by its trigger and a clean epic prints `HUMAN_READ_REQUIRED: no reasons=none` (V2)
-- [ ] A late `(amend)` bullet appears under `Grader amendments` (V2)
-- [ ] `report` mode never fails on the new checks and raises `integrity-report-mode` (V2)
-- [ ] `build/quality/epic_audit.json` matches the printed lines (V2)
-- [ ] Existing audit suites pass (V3)
-- [ ] Lint and type checks pass on both files and the format check passes on the new test file (V4)
-- [ ] The assigned scenarios pass with a fresh JUnit report (V5)
+- [x] An unauthorised change to a pre-existing test fails the audit, including one made by a commit outside the task commits; an `(amend)` bullet authorises it and names the task and reason (V2) — exit 0, 46 passed (ST-05 exit 1 + HP-03 amended)
+- [x] `Negative proof` reports `missing receipt`, `not run`, `stale receipt (<key>)` and non-`PROVEN` rows as specified (V2) — exit 0, 46 passed
+- [x] Each of the five reason codes is produced by its trigger and a clean epic prints `HUMAN_READ_REQUIRED: no reasons=none` (V2) — exit 0, 46 passed
+- [x] A late `(amend)` bullet appears under `Grader amendments` (V2) — exit 0, 46 passed (ST-02)
+- [x] `report` mode never fails on the new checks and raises `integrity-report-mode` (V2) — exit 0, 46 passed
+- [x] `build/quality/epic_audit.json` matches the printed lines (V2) — exit 0, 46 passed
+- [x] Existing audit suites pass (V3) — exit 0, 96 passed, 10 subtests passed
+- [x] Lint and type checks pass on both files and the format check passes on the new test file (V4) — exit 0, ruff clean, mypy no issues in 2 files, 1 file already formatted
+- [x] The assigned scenarios pass with a fresh JUnit report (V5) — exit 0, 46 passed, build/test-results/vint-task-10.xml
 
 ## Dependencies & Blockers
 
-- Blocked by [Task 03](../epic/verification_integrity/task_03_amend_grammar_and_existing_test_detector.md) and [Task 07](../epic/verification_integrity/task_07_prove_epic_tests_classification.md).
+- Blocked by [Task 03](../../epic/verification_integrity/task_03_amend_grammar_and_existing_test_detector.md) and [Task 07](../../epic/verification_integrity/task_07_prove_epic_tests_classification.md).
 
 ## References & Rollback
 
-- Reference HLD: [verification_integrity.md](../epic/verification_integrity/verification_integrity.md)
+- Reference HLD: [verification_integrity.md](../../epic/verification_integrity/verification_integrity.md)
 - Rollback: Revert `skills/dev-implementation/resources/scripts/audit_epic.py` and delete `tests/test_vint_audit_and_flag_integration.py`.
