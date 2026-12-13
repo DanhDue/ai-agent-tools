@@ -197,6 +197,7 @@ To ensure this is a true creative collaboration and not just a rigid interrogati
   - (User preferences for spec location override this default)
   - The spec MUST contain a linked table of contents covering every `##` section. Produce a Vietnamese explanation only when Role 1.0 explicitly asks for it.
   - Every spec MUST include the section `## Shared Contract Warnings` documenting user decisions on contract warnings, or noting clean snapshot state / absence of `shared-contracts/`.
+  - Every spec MUST include `## Non-Goals` (what the work leaves out) and `## Shipped Announcement` (plain prose, no code spans); see [spec-risk-sections](references/spec-risk-sections.md).
   - **Markdown & Diagram Standards**: The document MUST adhere to markdown linting standards (single H1, no skipped heading levels, space after `#`, no trailing punctuation in headings, language tags on all fenced code blocks, clean formatting) and modern diagram standards:
     - **Mermaid**: Use `flowchart TD/LR` (NEVER legacy `graph TD/LR`), double-quote node labels containing special characters, parentheses `()`, brackets `[]`, braces `{}`, colons `:`, slashes `/`, ampersands `&` (e.g. `node1["Component (Core)"]`), use alphanumeric IDs, and avoid trailing semicolons.
     - **Graphviz (DOT)**: Semantic shapes (`diamond` for decisions `?`, `box` for actions, `plaintext` for commands, `ellipse` for states, `octagon` for warnings, `doublecircle` for start/complete), semicolons terminating every statement, and double-quoted multi-word labels.
@@ -204,7 +205,9 @@ To ensure this is a true creative collaboration and not just a rigid interrogati
 - Before user review, verify the spec mechanically (and check `.gitignore` via `--check-git-ignore` / `d3nexus check-spec-path` before staging):
   ```bash
   python3 skills/doc_quality_check/resources/scripts/check_document.py \
-    --check-git-ignore --require-toc docs/superpowers/specs/YYYY-MM-DD-<topic>-design.md
+    --check-git-ignore docs/superpowers/specs/YYYY-MM-DD-<topic>-design.md
+  python3 skills/doc_quality_check/resources/scripts/check_document.py \
+    --require-toc --require-spec-sections docs/superpowers/specs/YYYY-MM-DD-<topic>-design.md
   ```
   If `--check-git-ignore` exits `2`, stop and follow its 3 sanctioned options (pass untracked absolute path, ask repo owner before `git add -f`, or move to a tracked directory).
 - Use elements-of-style:writing-clearly-and-concisely skill if available

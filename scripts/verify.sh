@@ -659,6 +659,22 @@ SUITES = [
     ("46", "pytest", "tests/test_vint_reports_and_briefs_integration.py", 20, False),
     ("46", "pytest", "tests/test_vint_rust_routing_globs_integration.py", 20, False),
     ("46", "pytest", "tests/test_vint_e2e_acceptance.py", 20, False),
+
+    # 47. Design-Time Risk Prompts suites
+    ("47", "pytest", "tests/test_dtrp_model_family_and_critic_priority_integration.py", 20, False),
+    ("47", "pytest", "tests/test_dtrp_spec_sections_integration.py", 20, False),
+    ("47", "pytest", "tests/test_dtrp_design_risks_unit.py", 20, False),
+    ("47", "pytest", "tests/test_dtrp_readiness_r9_integration.py", 20, False),
+    ("47", "pytest", "tests/test_dtrp_red_row_hint_integration.py", 20, False),
+    ("47", "pytest", "tests/test_dtrp_design_risk_consumers_integration.py", 20, False),
+    ("47", "pytest", "tests/test_dtrp_critic_core_unit.py", 20, False),
+    ("47", "pytest", "tests/test_dtrp_critic_record_integration.py", 20, False),
+    ("47", "pytest", "tests/test_dtrp_full_auto_design_pass_integration.py", 20, False),
+    ("47", "pytest", "tests/test_dtrp_critic_run_integration.py", 20, False),
+    ("47", "pytest", "tests/test_dtrp_critic_design_pass_integration.py", 20, False),
+    ("47", "pytest", "tests/test_dtrp_audit_critic_integration.py", 20, False),
+    ("47", "pytest", "tests/test_dtrp_runner_critic_and_reports_integration.py", 20, False),
+    ("47", "pytest", "tests/test_dtrp_docs_contract_integration.py", 20, False),
 ]
 
 active_suites = [

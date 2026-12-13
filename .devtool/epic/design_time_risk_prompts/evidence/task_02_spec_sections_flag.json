@@ -1,0 +1,268 @@
+{
+  "schema": 1,
+  "task": "task_02_spec_sections_flag",
+  "runs": {
+    "red": {
+      "head": "e66abfcfff435286b1ea9a615dd54bbe6fc495d1",
+      "tree": "a49a0bf870375688f8f5e26be8ad21f6c9c509ba",
+      "patch_id": "6f4c889928f93920354865614380bf27b9955d26",
+      "started": "2026-12-13T19:34:45Z",
+      "finished": "2026-12-13T19:34:46Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dtrp_spec_sections_integration.py::test_dtrp_ec_01_a_spec_without_non_goals_fails_the_spec_flag",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T19:34:45Z",
+          "finished": "2026-12-13T19:34:46Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_________ test_dtrp_ec_01_a_spec_without_non_goals_fails_the_spec_flag _________",
+            "tests/test_dtrp_spec_sections_integration.py:151: in test_dtrp_ec_01_a_spec_without_non_goals_fails_the_spec_flag",
+            "    assert proc.returncode == 1, proc.stdout + proc.stderr",
+            "E   AssertionError: usage: check_document.py [-h] [--changed-files [CHANGED_FILES ...]]",
+            "E                              [--require-toc] [--require-bilingual]",
+            "E                              [--check-git-ignore]",
+            "E                              [files ...]",
+            "E     check_document.py: error: unrecognized arguments: --require-spec-sections",
+            "E     ",
+            "E   assert 2 == 1",
+            "E    +  where 2 = CompletedProcess(args=['/opt/homebrew/opt/python@3.15/bin/python3.15', '/Users/danhdueexoictif/AllProjects/ai-agent-to...e]\\n                         [files ...]\\ncheck_document.py: error: unrecognized arguments: --require-spec-sections\\n').returncode",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_dtrp_spec_sections_integration.py::test_dtrp_ec_01_a_spec_without_non_goals_fails_the_spec_flag",
+            "1 failed in 0.06s"
+          ],
+          "output_sha256": "e3641a97e0d7be0290ac29033a35309f406c5051f1e6aa52a40de76881891ced",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "e66abfcfff435286b1ea9a615dd54bbe6fc495d1",
+      "tree": "5aaf22fd3c572ccea0bcbe42f17a2bc9e5c3cc78",
+      "patch_id": "e0d1b71759039cbae53e022401dd02cf0776ed48",
+      "started": "2026-12-13T19:35:05Z",
+      "finished": "2026-12-13T19:39:09Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dtrp_spec_sections_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T19:35:05Z",
+          "finished": "2026-12-13T19:35:06Z",
+          "output_tail": [
+            "....................                                                     [100%]",
+            "20 passed in 0.91s"
+          ],
+          "output_sha256": "1503af45670b9b29692363c45db0d9974a26cb10e9d4c57600c3f099f6ebb694",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 skills/doc_quality_check/resources/scripts/test_check_document.py tests/test_g4t_verify_flags.py tests/test_ohk_docs_and_acceptance.py tests/test_rsdh_orchestration.py && python3 scripts/test_lifecycle_document_contract.py",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T19:35:06Z",
+          "finished": "2026-12-13T19:39:07Z",
+          "output_tail": [
+            ".............................................                            [100%]",
+            "45 passed in 240.72s (0:04:00)",
+            "......................",
+            "----------------------------------------------------------------------",
+            "Ran 22 tests in 0.005s",
+            "OK"
+          ],
+          "output_sha256": "33775a23ef7b1704d247799e7ce5ca82499c28f2e99c9eff931e223412e5df2d",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check skills/doc_quality_check/resources/scripts/check_document.py tests/test_dtrp_spec_sections_integration.py && ruff format --check tests/test_dtrp_spec_sections_integration.py && mypy skills/doc_quality_check/resources/scripts/check_document.py tests/test_dtrp_spec_sections_integration.py --ignore-missing-imports --follow-imports=silent && python3 skills/doc_quality_check/resources/scripts/check_document.py --require-toc --require-spec-sections .devtool/epic/design_time_risk_prompts/2026-12-13-design-time-risk-prompts-design.md && python3 \"$D3NEXUS_KIT/skills/doc_quality_check/resources/scripts/check_document.py\" skills/dev-brainstorming/SKILL.md skills/dev-brainstorming/references/spec-risk-sections.md",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T19:39:07Z",
+          "finished": "2026-12-13T19:39:07Z",
+          "output_tail": [
+            "All checks passed!",
+            "1 file already formatted",
+            "Success: no issues found in 2 source files",
+            "  checked 1 documents, 0 findings",
+            "  checked 2 documents, 0 findings"
+          ],
+          "output_sha256": "38aef54bd3bee12cea9819bd6598f57070e9bbcad01d6630a68e14c0f5565d16",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/dtrp-task-02.xml tests/test_dtrp_spec_sections_integration.py",
+          "expect": "exit 0; results build/test-results/dtrp-task-02.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T19:39:07Z",
+          "finished": "2026-12-13T19:39:08Z",
+          "output_tail": [
+            "....................                                                     [100%]",
+            "20 passed in 0.71s"
+          ],
+          "output_sha256": "1804e47d0c16616473cccb7ab04eca3914a1de88f0062b5efa25fdd01915492f",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/dtrp-task-02.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 20,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_dtrp_hp_01_a_spec_with_both_sections_passes_the_spec_flag",
+                  "classname": "tests.test_dtrp_spec_sections_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_hp_01_the_matching_rules_accept_these_specs[trailing-whitespace-on-headings]",
+                  "classname": "tests.test_dtrp_spec_sections_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_hp_01_the_matching_rules_accept_these_specs[level-three-heading-belongs-to-the-body]",
+                  "classname": "tests.test_dtrp_spec_sections_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_hp_01_the_matching_rules_accept_these_specs[code-span-allowed-in-non-goals]",
+                  "classname": "tests.test_dtrp_spec_sections_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_hp_01_the_matching_rules_accept_these_specs[announcement-before-non-goals]",
+                  "classname": "tests.test_dtrp_spec_sections_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_hp_01_without_the_flag_the_sections_are_not_checked",
+                  "classname": "tests.test_dtrp_spec_sections_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_01_a_spec_without_non_goals_fails_the_spec_flag",
+                  "classname": "tests.test_dtrp_spec_sections_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_01_a_missing_section_produces_only_its_missing_finding[announcement-missing]",
+                  "classname": "tests.test_dtrp_spec_sections_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_01_a_missing_section_produces_only_its_missing_finding[both-missing-non-goals-first]",
+                  "classname": "tests.test_dtrp_spec_sections_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_01_a_missing_section_produces_only_its_missing_finding[heading-must-equal-the-name]",
+                  "classname": "tests.test_dtrp_spec_sections_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_01_a_missing_section_produces_only_its_missing_finding[level-three-heading-does-not-match]",
+                  "classname": "tests.test_dtrp_spec_sections_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_01_a_missing_section_produces_only_its_missing_finding[heading-inside-a-fenced-block-is-ignored]",
+                  "classname": "tests.test_dtrp_spec_sections_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_02_an_announcement_with_a_code_span_or_an_empty_section_fails_the_spec_flag",
+                  "classname": "tests.test_dtrp_spec_sections_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_02_each_empty_or_code_condition_produces_its_message[announcement-empty]",
+                  "classname": "tests.test_dtrp_spec_sections_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_02_each_empty_or_code_condition_produces_its_message[empty-section-at-the-end-of-the-file]",
+                  "classname": "tests.test_dtrp_spec_sections_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_02_each_empty_or_code_condition_produces_its_message[non-goals-findings-precede-announcement-findings]",
+                  "classname": "tests.test_dtrp_spec_sections_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_02_each_empty_or_code_condition_produces_its_message[backtick-fenced-block]",
+                  "classname": "tests.test_dtrp_spec_sections_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_02_each_empty_or_code_condition_produces_its_message[tilde-fenced-block]",
+                  "classname": "tests.test_dtrp_spec_sections_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_02_each_empty_or_code_condition_produces_its_message[lone-backtick]",
+                  "classname": "tests.test_dtrp_spec_sections_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_02_each_empty_or_code_condition_produces_its_message[code-span-under-a-level-three-heading]",
+                  "classname": "tests.test_dtrp_spec_sections_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "scripts/verify.sh",
+            "skills/dev-brainstorming/SKILL.md",
+            "skills/dev-brainstorming/references/spec-risk-sections.md",
+            "skills/doc_quality_check/resources/scripts/check_document.py",
+            "tests/test_dtrp_spec_sections_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}
