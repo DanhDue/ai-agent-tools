@@ -171,7 +171,7 @@ def _remove_empty_directories(worktree: Path, directory: Path) -> None:
 def _restore_default(worktree: Path, merge_base: str, path: str) -> None:
     target = worktree / path
     if _exists_at(worktree, merge_base, path):
-        _git(worktree, "checkout", merge_base, "--", path)
+        _git(worktree, "--literal-pathspecs", "checkout", merge_base, "--", path)
     elif _is_crate_root(worktree, path):
         _write(target, "")
     else:

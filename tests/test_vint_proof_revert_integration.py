@@ -257,6 +257,22 @@ def test_vint_ec_04_default_adapter_restores_existing_paths_and_removes_added_on
     assert result.outcome.probe_failures == {}
 
 
+def test_vint_default_adapter_restores_a_path_with_glob_characters_by_its_literal_name(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A reverted name that reads as a glob restores that file alone; the kept manifest it matches stays at HEAD."""
+    result = revert(
+        tmp_path,
+        monkeypatch,
+        {"[pq]yproject.toml": "base\n", "pyproject.toml": "base\n"},
+        {"[pq]yproject.toml": "head\n", "pyproject.toml": "head\n"},
+    )
+    assert result.plan.revert_paths == ("[pq]yproject.toml",)
+    assert result.plan.kept_paths == ("pyproject.toml",)
+    assert result.text("[pq]yproject.toml") == "base\n"
+    assert result.text("pyproject.toml") == "head\n"
+
+
 @pytest.mark.parametrize(
     ("base_text", "expected"),
     [
