@@ -1,13 +1,13 @@
 ---
 id: "task_02_spec_sections_flag"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "design_time_risk_prompts"
 dueDate: null
 created: "2026-12-13T23:55:00+07:00"
-modified: "2026-12-14T03:30:00+07:00"
-completedAt: null
+modified: "2026-12-13T19:44:13Z"
+completedAt: "2026-12-13T19:44:13Z"
 labels: ["quality_gate", "docs"]
 order: "a02"
 review_tier: "full"
@@ -107,12 +107,12 @@ And it prints for "b.md" a line ending in "section \"## Non-Goals\" is empty"
 
 ## Definition of Done
 
-- [ ] A spec with both sections passes and each of the four messages is produced by its condition (V2)
-- [ ] Without the flag the output of `check_document.py` is unchanged for every existing suite (V3)
-- [ ] `scripts/verify.sh` registers the fourteen suites of Tasks 01 to 12 in section `47`, and every tracked `tests/test_*.py` file is registered exactly once (V3)
-- [ ] `dev-brainstorming` names the flag and links the new reference file (V4)
-- [ ] Lint, type and document checks pass, and the epic's own spec passes the flag (V4)
-- [ ] The assigned scenarios pass with a fresh JUnit report (V5)
+- [x] A spec with both sections passes and each of the four messages is produced by its condition (V2) — exit 0, 20 passed
+- [x] Without the flag the output of `check_document.py` is unchanged for every existing suite (V3) — exit 0, 45 passed; test_lifecycle_document_contract.py exit 0
+- [x] `scripts/verify.sh` registers the fourteen suites of Tasks 01 to 12 in section `47`, and every tracked `tests/test_*.py` file is registered exactly once (V3) — exit 0; 14 section-47 tuples, 16 lines added and 0 removed; test_g4t_ec_05 passed
+- [x] `dev-brainstorming` names the flag and links the new reference file (V4) — exit 0; SKILL.md runs the flag in a second command and links references/spec-risk-sections.md
+- [x] Lint, type and document checks pass, and the epic's own spec passes the flag (V4) — exit 0; ruff, ruff format, mypy and both check_document runs clean
+- [x] The assigned scenarios pass with a fresh JUnit report (V5) — exit 0, 20 passed; build/test-results/dtrp-task-02.xml
 
 ## Dependencies & Blockers
 
