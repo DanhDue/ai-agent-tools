@@ -1,13 +1,13 @@
 ---
 id: "task_01_model_family_and_critic_priority"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "design_time_risk_prompts"
 dueDate: null
 created: "2026-12-13T23:55:00+07:00"
-modified: "2026-12-13T23:55:00+07:00"
-completedAt: null
+modified: "2026-12-13T19:40:04Z"
+completedAt: "2026-12-13T19:40:04Z"
 labels: ["config", "contract"]
 order: "a01"
 review_tier: "full"
@@ -125,14 +125,14 @@ And the notices of the first call name "kiro" and "claude" as sharing the design
 
 ## Definition of Done
 
-- [ ] `derive_model_family` and `model_family_for` return the families of DTRP-EC-09, including the catalogue `family` override (V2)
-- [ ] `critic_candidates` returns the four candidate lists of DTRP-EC-11 with the notices for the dropped providers (V2)
-- [ ] `review critic-priority` stores, shows and resets the list in both scopes and rejects the malformed lists with exit code 1 (V2)
-- [ ] `models`, `review` and `status` show the family and the critic line in text and JSON, and `status` keeps exactly three persona keys (V2)
-- [ ] The live-store sentinel passes before any layer is written (V2)
-- [ ] Every existing `dev-config` and review-configuration suite passes (V3)
-- [ ] Lint, type and document checks pass (V4)
-- [ ] The assigned scenarios pass with a fresh JUnit report (V5)
+- [x] `derive_model_family` and `model_family_for` return the families of DTRP-EC-09, including the catalogue `family` override (V2) — exit 0, 56 passed
+- [x] `critic_candidates` returns the four candidate lists of DTRP-EC-11 with the notices for the dropped providers (V2) — exit 0, 56 passed
+- [x] `review critic-priority` stores, shows and resets the list in both scopes and rejects the malformed lists with exit code 1 (V2) — exit 0, 56 passed
+- [x] `models`, `review` and `status` show the family and the critic line in text and JSON, and `status` keeps exactly three persona keys (V2) — exit 0, 56 passed
+- [x] The live-store sentinel passes before any layer is written (V2) — exit 0, 56 passed
+- [x] Every existing `dev-config` and review-configuration suite passes (V3) — exit 0, 201 passed
+- [x] Lint, type and document checks pass (V4) — exit 0, ruff 0 findings, mypy 3 files clean, check_document 2 documents 0 findings
+- [x] The assigned scenarios pass with a fresh JUnit report (V5) — exit 0, 56 passed, build/test-results/dtrp-task-01.xml
 
 ## Dependencies & Blockers
 
