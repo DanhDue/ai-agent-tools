@@ -1,0 +1,196 @@
+{
+  "schema": 1,
+  "task": "task_05_design_risk_consumers",
+  "runs": {
+    "verify": {
+      "head": "cf2ecac4ce180bd76dd65103d915698e4e2497b6",
+      "tree": "e73857fde8697ff87e353adbe73297a48713ecac",
+      "patch_id": "daabc2b28e3de380fcf1ce4e0579e48402ea173c",
+      "started": "2026-12-13T22:22:56Z",
+      "finished": "2026-12-13T22:28:30Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dtrp_design_risk_consumers_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T22:22:56Z",
+          "finished": "2026-12-13T22:22:57Z",
+          "output_tail": [
+            ".......                                                                  [100%]",
+            "7 passed in 0.61s"
+          ],
+          "output_sha256": "1874b47a6432969fc829a7aa42f0385f4307a8d7af57a127368403918405344e",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V2",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_phase1a_review_and_streaming.py tests/test_tto_docs_and_slimming.py tests/test_fpg_english_only_text.py tests/test_fpg_governance_text.py tests/test_assistant_orchestrator_handoff.py tests/test_runtime_sync_and_dashboard_hardening.py tests/test_rsdh_orchestration.py tests/test_tto_bilingual_and_surgical.py tests/test_trc_reviewer_briefs_and_governance.py tests/test_ohk2_skill_docs.py tests/test_plq_end_to_end_acceptance.py tests/test_slqr_end_to_end_acceptance.py tests/test_ohk_docs_and_acceptance.py tests/test_v142_task_contract_and_dispatch.py tests/test_cqra_external_review_proposed.py tests/test_tto_external_review.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T22:22:57Z",
+          "finished": "2026-12-13T22:27:08Z",
+          "output_tail": [
+            "........................................................................ [ 44%]",
+            "........................................................................ [ 88%]",
+            "...................                                                      [100%]",
+            "163 passed in 250.53s (0:04:10)"
+          ],
+          "output_sha256": "21bc06bcb0ded7e42aacfd90b56d0f92831238669a96902c816b0343cddf53db",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 scripts/test_lifecycle_signals.py scripts/test_resume_context.py scripts/test_verifiable_handoff_text.py skills/dev-implementation/resources/scripts/test_package_and_revise_epic.py skills/dev-implementation/resources/scripts/test_run_external_review.py && python3 scripts/test_lifecycle_document_contract.py",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T22:27:08Z",
+          "finished": "2026-12-13T22:28:26Z",
+          "output_tail": [
+            ".................................................................... [ 55%]",
+            ".......................................................               [100%]",
+            "123 passed, 7 subtests passed in 78.32s (0:01:18)",
+            "......................",
+            "----------------------------------------------------------------------",
+            "Ran 22 tests in 0.005s",
+            "OK"
+          ],
+          "output_sha256": "6d50a606f84c5839fa2073412103890973ab7c6b811c081f420223a97104a569",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check tests/test_dtrp_design_risk_consumers_integration.py && ruff format --check tests/test_dtrp_design_risk_consumers_integration.py && mypy tests/test_dtrp_design_risk_consumers_integration.py --ignore-missing-imports --follow-imports=silent && python3 \"$D3NEXUS_KIT/skills/doc_quality_check/resources/scripts/check_document.py\" skills/principal-review/references/principal-review-prompt.md skills/principal-review/references/principal-review-rules.md skills/dev-lifecycle/references/handoff-template.md skills/dev-designer/SKILL.md skills/dev-designer/references/task-template-examples.md skills/dev-designer/references/design-risk-sections.md && bash scripts/verify.sh --static-only --quiet",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T22:28:26Z",
+          "finished": "2026-12-13T22:28:29Z",
+          "output_tail": [
+            "All checks passed!",
+            "1 file already formatted",
+            "Success: no issues found in 1 source file",
+            "  checked 6 documents, 0 findings",
+            "  ok   == 1. JSON manifests parse & 1b. Runtime versions and Codex marketplace agree ==",
+            "  ok   == 2. Skill frontmatter is exactly name + description ==",
+            "  ok   == 3. Relative links resolve ==",
+            "  ok   == 4. ToC anchors match headings ==",
+            "  ok   == 5. No stale cross-namespace references ==",
+            "  ok   == 5b. Rule files start with frontmatter ==",
+            "  ok   == 6. Session-start hook emits valid JSON for both runtimes ==",
+            "  ok   == 7. Methodology skills stay faithful to their sources ==",
+            "  ok   == 8. Every supporting skill file is referenced by something ==",
+            "  ok   == 9. The dev-* rename is complete ==",
+            "  ok   == 10. Orchestrators route to a variant, never the router ==",
+            "  ok   == 10b. Observation log filenames and frontmatter conform to schema ==",
+            "PASS — safe to publish"
+          ],
+          "output_sha256": "8f2e312493ec06791ef04554161e7854dd92a7f4f0a7b63399eef8da8956289a",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/dtrp-task-05.xml tests/test_dtrp_design_risk_consumers_integration.py",
+          "expect": "exit 0; results build/test-results/dtrp-task-05.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T22:28:29Z",
+          "finished": "2026-12-13T22:28:29Z",
+          "output_tail": [
+            ".......                                                                  [100%]",
+            "7 passed in 0.59s"
+          ],
+          "output_sha256": "55493507b7aa18a8cc82091b1ff98b8c42bd6ab2fff3e518139c9c364bccb147",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/dtrp-task-05.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 7,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_dtrp_hp_04_a_the_principal_review_prompt_carries_the_block_the_lcd_paragraph_and_p9",
+                  "classname": "tests.test_dtrp_design_risk_consumers_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_hp_04_b_the_edited_documents_carry_the_design_risk_contract[rules-range]",
+                  "classname": "tests.test_dtrp_design_risk_consumers_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_hp_04_b_the_edited_documents_carry_the_design_risk_contract[handoff-read-first]",
+                  "classname": "tests.test_dtrp_design_risk_consumers_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_hp_04_b_the_edited_documents_carry_the_design_risk_contract[hld-skeleton]",
+                  "classname": "tests.test_dtrp_design_risk_consumers_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_hp_04_b_the_edited_documents_carry_the_design_risk_contract[dev-designer]",
+                  "classname": "tests.test_dtrp_design_risk_consumers_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_hp_04_b_the_edited_documents_carry_the_design_risk_contract[reference-grammar]",
+                  "classname": "tests.test_dtrp_design_risk_consumers_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_hp_04_c_dev_designer_links_the_reference_and_the_design_pass_commits_first",
+                  "classname": "tests.test_dtrp_design_risk_consumers_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/dev-designer/SKILL.md",
+            "skills/dev-designer/references/design-risk-sections.md",
+            "skills/dev-designer/references/task-template-examples.md",
+            "skills/dev-lifecycle/references/handoff-template.md",
+            "skills/principal-review/references/principal-review-prompt.md",
+            "skills/principal-review/references/principal-review-rules.md",
+            "tests/test_dtrp_design_risk_consumers_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

@@ -1,13 +1,13 @@
 ---
 id: "task_05_design_risk_consumers"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "design_time_risk_prompts"
 dueDate: null
 created: "2026-12-13T23:55:00+07:00"
-modified: "2026-12-14T09:00:00+07:00"
-completedAt: null
+modified: "2026-12-13T22:30:04Z"
+completedAt: "2026-12-13T22:30:04Z"
 labels: ["docs", "prompt"]
 order: "a05"
 review_tier: "full"
@@ -107,11 +107,11 @@ RED: n/a — prompt template and skill prose only; no executable behaviour chang
 
 ## Definition of Done
 
-- [ ] The rendered Principal Review prompt carries the block, the LCD paragraph before `P1`, and item `P9`; the pointer copy is unchanged (V1)
-- [ ] `dev-designer` names the new HLD lines and the Gate 2 quoting rules and links the new reference file, which states the commit-first design pass sequence (V1)
-- [ ] Every existing suite that reads the edited documents passes (V2, V3)
-- [ ] Lint, type, document and static checks pass (V4)
-- [ ] The assigned scenario passes with a fresh JUnit report (V5)
+- [x] The rendered Principal Review prompt carries the block, the LCD paragraph before `P1`, and item `P9`; the pointer copy is unchanged (V1) — exit 0, 7 passed
+- [x] `dev-designer` names the new HLD lines and the Gate 2 quoting rules and links the new reference file, which states the commit-first design pass sequence (V1) — exit 0, 7 passed
+- [x] Every existing suite that reads the edited documents passes (V2, V3) — V2 exit 0, 163 passed; V3 exit 0, 123 passed, 7 subtests passed
+- [x] Lint, type, document and static checks pass (V4) — exit 0, ruff/format/mypy/check_document/verify.sh --static-only clean
+- [x] The assigned scenario passes with a fresh JUnit report (V5) — exit 0, 7 passed, build/test-results/dtrp-task-05.xml
 
 ## Dependencies & Blockers
 

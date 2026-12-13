@@ -1,0 +1,21 @@
+{
+  "slot": 2,
+  "task_id": "task_05_design_risk_consumers",
+  "pass1_tree_sha": "35d8bd5777f4ab51a4296ccdc4b2017f04154789",
+  "pass1_head_sha": "cf2ecac4ce180bd76dd65103d915698e4e2497b6",
+  "pass1_blockers": [],
+  "review_passes_used": 1,
+  "fix_passes_used": 1,
+  "triage_fix": {
+    "tier1_status": "ELIGIBLE_FOR_SHORT_CIRCUIT",
+    "triggers": [],
+    "non_test_changed_lines": 2,
+    "test_changed_lines": 1,
+    "changed_files": [
+      "skills/dev-designer/references/design-risk-sections.md",
+      "tests/test_dtrp_design_risk_consumers_integration.py"
+    ],
+    "curr_tree_sha": "3b17eb0fddfd8382af5b4d71774e49f45164e28a"
+  },
+  "updated_at": "2026-12-13T22:28:56+00:00"
+}
