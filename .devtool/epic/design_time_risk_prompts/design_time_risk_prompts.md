@@ -223,7 +223,7 @@ def critic_candidates(
 ### Spec Sections Flag
 
 `check_document.py --require-spec-sections` adds these findings per file, in the existing
-`<path>: <message>` form, exit `1`:
+`  FAIL <path>[:<line>] — <message>` form, exit `1`:
 
 | Condition | Message |
 | :--- | :--- |
@@ -851,7 +851,8 @@ Transitions, Architecture and Isolation, and Fault Resilience are defined in
    `family`, `review.critic_priority`, `critic_candidates`, and the `dev-config` surface (`models`,
    `models add --family`, `review critic-priority`, the critic line in `review` and `status`).
 2. [Task 02](task_02_spec_sections_flag.md) — `check_document.py --require-spec-sections`, the
-   `dev-brainstorming` verification command and `references/spec-risk-sections.md`.
+   `dev-brainstorming` verification command and `references/spec-risk-sections.md`, and the
+   section-`47` registration in `scripts/verify.sh` of the suites of Tasks 01 to 12.
 3. [Task 03](task_03_design_risk_parsers_and_readiness_r9.md) — New `design_risks.py`, rule `R9`
    and the `DESIGN_RISKS` block in `check_epic_readiness.py`, inserted design-risk lines in the
    readiness fixtures of pre-existing tests (LCD-1).
@@ -883,8 +884,8 @@ Transitions, Architecture and Isolation, and Fault Resilience are defined in
     skills and references within their caps, the new `critic-review.md` reference, links to the
     new reference files, `CHANGELOG.md`.
 13. [Task 13](task_13_end_to_end_acceptance.md) — One acceptance test on a scratch repository from
-    a failing HLD to the Gate 5 block, and the registration of the epic's suites in
-    `scripts/verify.sh`.
+    a failing HLD to the Gate 5 block, and the registration of its own suite in
+    `scripts/verify.sh`, completing section `47`.
 
 ## Spec Errata
 
@@ -904,3 +905,4 @@ Transitions, Architecture and Isolation, and Fault Resilience are defined in
 - **[SE-14] The prompt has one canonical copy and a pointer (Ref: Source Spec, Consumers of the Block)**: the spec says both copies of the Principal Review prompt receive the same text. `skills/dev-implementation/references/principal-review-prompt.md` and `principal-review-rules.md` are three-line pointers to the files under `skills/principal-review/references/`, which `principal_prompt_path()` and `principal_rules_path()` resolve first; `tests/test_tto_docs_and_slimming.py` pins the pointers. Only the canonical files are edited, and `DTRP-HP-04` checks that the pointer still points.
 - **[SE-15] The code record is bound to a critic fingerprint, not to the Gate 4 fingerprint (Ref: Source Spec, Record)**: the spec binds the record to the code-tree fingerprint of Epic 1. `compute_code_tree_fingerprint` excludes only `.devtool/GATE_LEDGER.md`, `.devtool/PROJECT_LEDGER.md`, `.devtool/state/**`, `.devtool/logs/**`, `docs/**` and three review logs of the epic directory, so it includes `critic_review.json` itself, the HLD and the task files; the commit that stores the record would make it stale. `critic_tree_fingerprint` hashes the tree outside `.devtool/`, which is the tree the critic's diff covers. Gate 4's fingerprint is untouched, so the record commit forces a full Gate 4 run, as any commit of a non-exempt file does.
 - **[SE-16] The runner halts when the critic run is refused, and repeats the step inside the Gate 4 retry loop (Ref: Source Spec, Orchestration)**: the spec has one critic step before Gate 4 that never blocks. An exit `2` is a dirty tree or a reviewer that modified the working tree; continuing would hand Gate 4 a tree that is no longer the candidate. The runner stops with a `blocker` decision. `run_gate4` applies production fixes between attempts, so the step also runs before each `epic` attempt; a current record makes it free.
+- **[SE-17] Suite registration moves to Task 02, and the spec check is two commands (Ref: Source Spec, Stage 1 Spec Sections)**: the full `scripts/verify.sh` fails on any tracked `tests/test_*.py` file it does not register (`tests/test_g4t_verify_flags.py`), and six Verification rows of five tasks run it before Task 13. Task 02 registers the fourteen suites of Tasks 01 to 12 as section `47`; a registered path with no file is skipped. `check_document.py --check-git-ignore` returns before any content flag is evaluated, so the Stage 1 command and the Full Auto bootstrap command are each split in two; the spec gives one command.

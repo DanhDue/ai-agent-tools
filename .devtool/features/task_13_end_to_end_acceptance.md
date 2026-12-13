@@ -6,7 +6,7 @@ assignee: null
 epic: "design_time_risk_prompts"
 dueDate: null
 created: "2026-12-13T23:55:00+07:00"
-modified: "2026-12-14T01:30:00+07:00"
+modified: "2026-12-14T03:30:00+07:00"
 completedAt: null
 labels: ["acceptance", "quality_gate"]
 order: "a13"
@@ -19,7 +19,7 @@ Epic: [design_time_risk_prompts](design_time_risk_prompts.md)
 
 ## Requirement Analysis
 
-Each earlier task proves one part. This task proves the chain on one scratch repository, from an HLD that fails readiness to the block Role 1.0 reads at Gate 5, and registers the epic's suites in `scripts/verify.sh` so a release run executes them.
+Each earlier task proves one part. This task proves the chain on one scratch repository, from an HLD that fails readiness to the block Role 1.0 reads at Gate 5, and registers its own suite in `scripts/verify.sh`, where Task 02 registered the other fourteen, so a release run executes all fifteen.
 
 ## Files
 
@@ -46,7 +46,7 @@ Read-only context:
 
 - **Target Files & Symbols**:
   - `tests/test_dtrp_e2e_acceptance.py` (new).
-  - `scripts/verify.sh`: the `SUITES` list (L384 onwards; the last section is `46`, L650-L661).
+  - `scripts/verify.sh`: the `SUITES` list (L384 onwards; section `46` at L650-L661, then the section-`47` block that Task 02 adds).
 - **Downstream Callers**: `scripts/verify.sh` is the release gate named in `CLAUDE.md`.
 - **Cross-Platform Bridges**: the HLD's `Integration results:` command, which Gate 4 runs.
 - **Target Coverage Threshold**: one test walks the whole chain; one test pins the registration of every `tests/test_dtrp_*.py` file.
@@ -90,8 +90,8 @@ And "run_external_review.py critic-report --epic-dir demo --base main" prints "p
 ## Decisions Already Made
 
 - **Source (`scripts/verify.sh`)**: `SUITES` is a list of tuples `(section, mode, path, priority_weight, affects_doc_only)`; the VINT suites are registered as `("46", "pytest", "tests/test_vint_....py", 20, False)`. The script ends with `PASS — safe to publish` and exit code 0, or `FAILED — fix the above before publishing`.
-- **New contract — registration**: add a section `47` with one `pytest` tuple, weight 20, `affects_doc_only` `False`, for each of the fifteen test files of this epic: `tests/test_dtrp_model_family_and_critic_priority_integration.py`, `tests/test_dtrp_spec_sections_integration.py`, `tests/test_dtrp_design_risks_unit.py`, `tests/test_dtrp_readiness_r9_integration.py`, `tests/test_dtrp_red_row_hint_integration.py`, `tests/test_dtrp_design_risk_consumers_integration.py`, `tests/test_dtrp_critic_core_unit.py`, `tests/test_dtrp_critic_record_integration.py`, `tests/test_dtrp_full_auto_design_pass_integration.py`, `tests/test_dtrp_critic_run_integration.py`, `tests/test_dtrp_critic_design_pass_integration.py`, `tests/test_dtrp_audit_critic_integration.py`, `tests/test_dtrp_runner_critic_and_reports_integration.py`, `tests/test_dtrp_docs_contract_integration.py`, `tests/test_dtrp_e2e_acceptance.py`. `tests/dtrp_support.py` is a helper and is not registered. Add the section header the script prints for a section, in the form the section `46` header has.
-- **New contract — registration test**: `test_dtrp_suites_are_registered_in_verify_script` lists `tests/test_dtrp_*.py` on disk and asserts that each path occurs in `scripts/verify.sh`. It fails before the registration and passes after it.
+- **New contract — registration**: Task 02 registered fourteen of the fifteen test files of this epic in section `47`, one tuple `("47", "pytest", "<path>", 20, False)` each. Append one tuple in the same form for `tests/test_dtrp_e2e_acceptance.py` as the last line of section `47`, before the closing bracket of `SUITES`. `tests/dtrp_support.py` is a helper and is not registered. Change no other line of `scripts/verify.sh`.
+- **New contract — registration test**: `test_dtrp_suites_are_registered_in_verify_script` lists `tests/test_dtrp_*.py` on disk and asserts that each path occurs exactly once in `scripts/verify.sh`, and that the path of every `("47", ...)` tuple exists on disk. It fails before the registration, on `tests/test_dtrp_e2e_acceptance.py`, and passes after it.
 - **New contract — acceptance test**: `test_dtrp_hp_11_end_to_end_from_a_failing_hld_to_the_gate_5_block` follows DTRP-HP-11 step by step on one fixture repository built with `tests/dtrp_support.py`: readiness fails on the missing `Change kind` line; with the valid feature HLD it passes and prints the block; a production change is committed; the critic code pass runs with the stub provider replying `oppose`; the record is committed; the audit names `critic-concerns` and its exit code equals that of the same audit with `--critic-not-due`; `critic-report --epic-dir demo --base main` prints the position, the objection and the first LCD title.
 - V6 runs the full release gate once. A failure there in a suite this epic did not write is a finding for Role 2.1, not something to repair inside this task: stop and report the suite name and its last lines.
 - Test conventions for this epic: import existing modules at module top and reference symbols added by this task inside test bodies, so the RED row fails as a test failure and not as a collection error. Name each scenario test `test_dtrp_<dim>_<nn>_<slug>` and start its docstring with the bracketed scenario ID and tier, for example `[DTRP-EC-09] [Tier A - Unit]`. Build every repository, home directory and state directory inside `tmp_path`, with `HOME` and `REAL_HOME` pointing into it; use `@pytest.mark.parametrize` instead of copied test bodies.
@@ -99,7 +99,7 @@ And "run_external_review.py critic-report --epic-dir demo --base main" prints "p
 ## Definition of Done
 
 - [ ] The acceptance test walks from the failing HLD to the Gate 5 block on one repository (V2)
-- [ ] Every `tests/test_dtrp_*.py` file is registered in `scripts/verify.sh` (V1, V2)
+- [ ] Every `tests/test_dtrp_*.py` file is registered exactly once in `scripts/verify.sh`, and every section-`47` path exists on disk (V1, V2)
 - [ ] The plan-level traceability check passes for all 55 scenarios and the static checks pass (V4)
 - [ ] All fifteen suites of the epic pass together with a fresh JUnit report at the HLD's results path (V5)
 - [ ] One full `scripts/verify.sh` run passes at the task head (V6)
@@ -111,4 +111,4 @@ And "run_external_review.py critic-report --epic-dir demo --base main" prints "p
 ## References & Rollback
 
 - Reference HLD: [design_time_risk_prompts.md](design_time_risk_prompts.md)
-- Rollback: Revert `scripts/verify.sh` and delete `tests/test_dtrp_e2e_acceptance.py`.
+- Rollback: Remove the `tests/test_dtrp_e2e_acceptance.py` tuple from `scripts/verify.sh` and delete `tests/test_dtrp_e2e_acceptance.py`.
