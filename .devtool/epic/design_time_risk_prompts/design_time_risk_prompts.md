@@ -323,14 +323,27 @@ then the block, then the unchanged `Result:` line, which stays the last line
 ### Design-Time Contract Hint
 
 In `check_task_contract.py`, design mode only, one warning per task that has at least one `RED` row
-while every `Allowed files` entry satisfies `_is_test_path`:
+while every `Allowed files` entry satisfies `_is_test_path`, added only when the run reports no
+problem:
 
 ```text
 warning: <task_stem>: RED row has no production file to fail on; use "RED: n/a — <reason>" or list the production file whose change the test needs
 ```
 
 It is appended to `Checker.warnings`, changes no exit code, and is not emitted for a task with no
-`Allowed files` entry.
+`Allowed files` entry. `main` evaluates it after every per-task and cross-task design check of the
+run (after `check_r2_r3_parity`) and only while `Checker.problems` is empty: a run that fails prints
+no hint, and the first run that passes prints it.
+
+The spec requires the warning to fire on no fixture of a pre-existing test, and the rule, not the
+test, to be narrowed where it would ([SE-19](#spec-errata)). Without the condition on problems the
+rule matches three such fixtures, each a negative fixture of another rule in a run that reports a
+problem: `tests/test_vint_amend_and_test_lock_integration.py` L561-L577 (`task_01_demo`), and
+`tests/test_slqr_task_and_plan_contracts.py` L703-L718 (`task_02_forbid`) and L868-L883
+(`task_01_canon`). Both true cases the spec cites pass `--design --allow-existing-done-new`, the
+mode of `check_epic_readiness.py --post-design`, with no problem, so they still warn.
+`tests/test_dtrp_red_row_hint_integration.py` rebuilds the three fixtures with their suites'
+builders and asserts that the line is absent.
 
 ### Critic Core
 
@@ -907,3 +920,4 @@ Transitions, Architecture and Isolation, and Fault Resilience are defined in
 - **[SE-16] The runner halts when the critic run is refused, and repeats the step inside the Gate 4 retry loop (Ref: Source Spec, Orchestration)**: the spec has one critic step before Gate 4 that never blocks. An exit `2` is a dirty tree or a reviewer that modified the working tree; continuing would hand Gate 4 a tree that is no longer the candidate. The runner stops with a `blocker` decision. `run_gate4` applies production fixes between attempts, so the step also runs before each `epic` attempt; a current record makes it free.
 - **[SE-17] Suite registration moves to Task 02, and the spec check is two commands (Ref: Source Spec, Stage 1 Spec Sections)**: the full `scripts/verify.sh` fails on any tracked `tests/test_*.py` file it does not register (`tests/test_g4t_verify_flags.py`), and six Verification rows of five tasks run it before Task 13. Task 02 registers the fourteen suites of Tasks 01 to 12 as section `47`; a registered path with no file is skipped. `check_document.py --check-git-ignore` returns before any content flag is evaluated, so the Stage 1 command and the Full Auto bootstrap command are each split in two; the spec gives one command.
 - **[SE-18] Four of Task 03's pre-existing test files are not format-clean on `main`, and later anchors into `tests/dtrp_support.py` name its Task 03 helpers (Ref: HLD, Impact Analysis, Base health)**: the Base health line holds for the `format` scope of `.agents/quality/python-quality.json` (`skills/web-quality-check`, `tests/` and three named scripts), not for every file Task 03 lists. `test_check_epic_readiness.py`, `test_inter_epic_dependencies.py`, `test_package_and_revise_epic.py` and `test_replay_and_measure.py` under `skills/dev-implementation/resources/scripts/` fail `ruff format --check` at `6598e8c3` and at `main` (`2029d4d8`), and passing it would change existing lines, which the existing-test lock forbids. Task 03's V6 leaves these four out of `ruff format --check`, keeps them in `ruff check` and both `mypy` calls, and adds a check that the task adds no formatting drift to them: for each file, the lines that `ruff format --diff` would change must not outnumber those of the same file at `git merge-base HEAD main`. Once Task 03 creates `tests/dtrp_support.py` with more than 200 lines, the design contract requires each later task that edits it to anchor on a symbol the file already holds, so Task 06 anchors on `make_design_repo`, Tasks 08 to 11 on `make_design_repo` and `readiness`, and Task 06 marks its two helpers `new`.
+- **[SE-19] The RED-row hint is added only when the design run reports no problem (Ref: Source Spec, Design-Time Contract Hint; Acceptance Criteria, item 6)**: the spec requires the warning to fire on no fixture of a pre-existing test and, where it would, the rule to be narrowed and the test left unchanged. The HLD left that clause out, so Task 04 was contracted without it, and the rule as first built fires on three pre-existing fixtures: `tests/test_vint_amend_and_test_lock_integration.py` L561-L577 and `tests/test_slqr_task_and_plan_contracts.py` L703-L718 and L868-L883. Each is a negative fixture of another rule in a run that reports a problem. Both true cases the spec cites report none under `--design --allow-existing-done-new`; under plain `--design` a finished epic also reports the `(new)` files of its done tasks as existing. The rule is therefore narrowed to runs that report no problem. Narrowing to `(new)` test entries would miss `gate4_throughput/task_01_restore_green_baseline.md` and spare neither SLQR fixture, and narrowing to tasks with a `Covers:` line would miss the same task. The spec is unchanged, and Task 04 owns the Testing Strategy's regression test over the pre-existing fixtures.
