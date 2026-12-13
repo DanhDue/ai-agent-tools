@@ -351,8 +351,8 @@ def render_prompt(target: str, *, sha: str, base: str, epic_dir: str, root: Path
                   diff_limit: int | None = None) -> str: ...
 def parse_reply(out: str, expected_sha: str) -> tuple[dict[str, Any] | None, str]: ...
 def build_record(reply: Mapping[str, Any], *, target: str, bound_sha: str, head_sha: str,
-                 candidate: Any, design_models: Sequence[str], design_family: Sequence[str],
-                 design_model_source: str) -> dict[str, Any]: ...
+                 candidate: Any, profile: str, design_models: Sequence[str],
+                 design_family: Sequence[str], design_model_source: str) -> dict[str, Any]: ...
 def evaluate_code_record(root: Path, epic_dir: str, merge_base: str) -> tuple[str, str | None, list[str]]: ...
 def read_design_record(root: Path, epic_dir: str) -> dict[str, Any] | None: ...
 def render_gate5_block(root: Path, epic_dir: str, base: str) -> list[str]: ...
@@ -403,6 +403,10 @@ def render_gate5_block(root: Path, epic_dir: str, base: str) -> list[str]: ...
 - A record is the reply fields plus `schema_version: 1`, `target`, `code_tree_sha` or `design_sha`,
   `head_sha`, `provider`, `profile`, `model`, `family`, `design_model`, `design_family`,
   `design_model_source` and `recorded_at`. `code_tree_sha` is `critic_tree_fingerprint`.
+  `provider`, `model` and `family` come from the `CriticCandidate`. `profile` is the argument: the
+  profile the walker ran the candidate on, which `finish` receives (`default` for a provider with
+  no pinned profile, the leased pool profile for `agy`). It is never `CriticCandidate.profile`,
+  which is `None` for an unpinned entry and would fail the record's own validation.
   `validate_record(record, target)` returns an empty string, or the first reason of
   `validate_reply` and of the bindings: `schema_version` is `1`, `target` equals the argument,
   `provider`, `profile`, `model`, `family`, `head_sha` and the bound fingerprint are non-empty
@@ -475,15 +479,24 @@ of the existing kinds applies to it.
    the pool is skipped with a notice.
 
    `first_review_provider(root, args, real_home, *, quota_fetcher, binary_resolver, pool_mod) -> str | None`
-   is new and read-only. It walks `_resolve_candidate_providers` for kind `principal` in order and
-   returns the first provider the review walker would launch, by the walker's own pre-launch tests:
-   the binary resolves, and then, for `claude`, `codex` and `kiro`, `evaluate_provider_quota` with
-   the resolved model accepts the fetched quota; for `agy` with pool entries, at least one pool
-   profile passes `agy_profile_offers_model` and `evaluate_provider_quota("agy", ...)` for the
-   resolved model, each profile's quota fetched as the walker fetches it; for `agy` without pool
-   entries, the host profile passes. It takes no lease and writes nothing.
-   `select_provider_by_quota` is not used here: it asks one profile and passes no model, so a
-   depleted host profile hides a pool profile the walker would use.
+   is new. It walks `_resolve_candidate_providers` for kind `principal` in order and returns the
+   first provider the review walker would launch for an unpinned `--auto-quota` review, which is
+   how the lifecycle runs it. It re-implements no admission rule:
+
+   - Every provider: `binary_resolver(provider)` is true.
+   - `claude`, `codex`, `kiro`: `evaluate_provider_quota(provider, quota, thresholds=...,
+     model_id=...)` accepts the quota read through `_call_quota_fetcher`; a read that raises fails.
+   - `agy` with pool entries: the walker's own call, `pool_mod.acquire(...)` with the same
+     `host_profile`, `quota_pool`, `thresholds`, `fetcher` (from `_make_agy_pool_fetcher`),
+     `resident_probe`, `wait_seconds=0`, `required_model` and `selection_strategy="max_headroom"`,
+     plus `dry_run=True`, returns an `Acquisition` whose `profile` is not `None`. Under `dry_run`
+     `acquire` applies every skip rule (`disabled`, `exhausted`, `leased`, `resident_process`,
+     `model_not_offered`, quota) and neither claims a lease nor writes the leases file.
+   - `agy` with no pool entry: the walker's non-pool branch, `evaluate_provider_quota("agy", ...)`
+     on the quota of the configured `providers.agy.profile`, else the host profile, else `default`.
+
+   It is a prediction at call time; a lease taken afterwards can still change the walker's choice.
+   `select_provider_by_quota` is not used here: it asks one profile and passes no model.
 4. Call `_run_with_candidate_exhaustion` once per candidate, with that single candidate, its profile
    pinned through `args.profile`, and three new keyword arguments, all defaulting to today's
    behaviour: `classify` (replaces `classify_review_attempt`), `finish` (replaces `_finish_verdict`)
@@ -798,8 +811,8 @@ token in its name, so its JUnit case classnames pass the Tier C provenance check
 
 ## Comprehensive BDD Scenario Coverage
 
-All 54 scenarios (`DTRP-HP-01`..`DTRP-HP-12`, `DTRP-EC-01`..`DTRP-EC-14`, `DTRP-ST-01`..`DTRP-ST-10`,
-`DTRP-AR-01`..`DTRP-AR-08`, `DTRP-FR-01`..`DTRP-FR-10`) across Happy Path, Edge Cases, State
+All 55 scenarios (`DTRP-HP-01`..`DTRP-HP-12`, `DTRP-EC-01`..`DTRP-EC-14`, `DTRP-ST-01`..`DTRP-ST-10`,
+`DTRP-AR-01`..`DTRP-AR-09`, `DTRP-FR-01`..`DTRP-FR-10`) across Happy Path, Edge Cases, State
 Transitions, Architecture and Isolation, and Fault Resilience are defined in
 [bdd_scenarios.md](bdd_scenarios.md).
 

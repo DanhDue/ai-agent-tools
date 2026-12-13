@@ -100,7 +100,7 @@ And "run_external_review.py critic-report --epic-dir demo --base main" prints "p
 
 - [ ] The acceptance test walks from the failing HLD to the Gate 5 block on one repository (V2)
 - [ ] Every `tests/test_dtrp_*.py` file is registered in `scripts/verify.sh` (V1, V2)
-- [ ] The plan-level traceability check passes for all 54 scenarios and the static checks pass (V4)
+- [ ] The plan-level traceability check passes for all 55 scenarios and the static checks pass (V4)
 - [ ] All fifteen suites of the epic pass together with a fresh JUnit report at the HLD's results path (V5)
 - [ ] One full `scripts/verify.sh` run passes at the task head (V6)
 

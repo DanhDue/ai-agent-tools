@@ -96,7 +96,7 @@ Given the fixture repository with a valid feature HLD, a production change, a cl
 And the stub provider replies "concerns" with strongest_objection "src/calc.py:4 retries forever"
 When "run_external_review.py run --kind critic --epic-dir demo --base main --auto-quota" runs
 Then it exits with code 0 and the only provider called is "codex"
-And ".devtool/epic/demo/critic_review.json" has "position" "concerns", "provider" "codex", "family" "openai", "design_model" ["claude-opus-5-5"], "design_model_source" "hld" and "code_tree_sha" equal to the critic fingerprint of HEAD
+And ".devtool/epic/demo/critic_review.json" has "position" "concerns", "provider" "codex", "profile" "default", "family" "openai", "design_model" ["claude-opus-5-5"], "design_model_source" "hld" and "code_tree_sha" equal to the critic fingerprint of HEAD
 And stdout contains a line matching "CRITIC_REVIEW: position=concerns provider=codex family=openai code_tree=[0-9a-f]{12}"
 And "git status --porcelain" lists only that file
 
@@ -367,6 +367,13 @@ Given the fixture repository with a valid feature HLD, the review settings, no "
 When the design pass runs with "--target design --auto-quota"
 Then the only provider called is "codex"
 And "run_external_review.py critic-eligibility --epic-dir demo --target design" prints the line "CRITIC_ELIGIBLE: codex design_family=anthropic order=derived"
+
+Scenario: [DTRP-AR-09] [Tier C - Integration] A disabled pool profile does not make agy the first review provider
+Given the fixture repository with a valid feature HLD, the review settings with every quota sufficient, no "critic_priority", an agy pool whose only entry "poolA" has "max_concurrent" 0, and the stub provider replying "no-objection"
+When "run_external_review.py critic-eligibility --epic-dir demo --target design" runs
+Then stdout contains the line "CRITIC_ELIGIBLE: agy design_family=anthropic order=derived" and the agy pool leases file is the same before and after the command
+When the design pass runs with "--target design --auto-quota"
+Then it exits with code 3, no provider is called, "codex" in particular is not called, and stdout contains a line beginning "CRITIC_REVIEW: missing"
 ```
 
 ## 5. Fault Resilience Scenarios (FR)
