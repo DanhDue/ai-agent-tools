@@ -1,0 +1,137 @@
+{
+  "schema": 1,
+  "task": "task_01_runner_output_fixtures_and_test_support",
+  "runs": {
+    "measure": {
+      "head": "eb5ab6b35befbd687ec5712eba1683b60f83ec6c",
+      "tree": "4079968af8f16e0c147444e77549b798de5c05d2",
+      "patch_id": "642e6f13f58a9dd897854b57f5cc726c8eee3ee2",
+      "started": "2026-12-13T06:28:14Z",
+      "finished": "2026-12-13T06:28:30Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "MEASURE",
+          "command": "python3 tests/vint_capture_runner_output.py --manifest tests/fixtures/vint_runner_output/MANIFEST.json --summary .devtool/epic/verification_integrity/evidence/runner_capture_summary.json",
+          "expect": "exit 0; contains \"captured: cargo_nextest_no_match\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T06:28:14Z",
+          "finished": "2026-12-13T06:28:29Z",
+          "output_tail": [
+            "captured: pytest_deselected",
+            "captured: pytest_node_missing",
+            "captured: pytest_file_missing",
+            "captured: pytest_collection_error",
+            "captured: cargo_test_no_match",
+            "captured: cargo_test_compile_error",
+            "captured: cargo_nextest_no_match",
+            "captured: cargo_nextest_compile_error",
+            "captured: optional_flutter_test_no_match",
+            "captured: optional_swift_test_no_match",
+            "captured: optional_node_test_no_match",
+            "unavailable: gradle (not found on PATH)",
+            "unavailable: vitest (not found on PATH)"
+          ],
+          "output_sha256": "39ba7afc7149e47771631576d3c41eaac2ae1f8cc212d592cf769a782011dc81"
+        }
+      ],
+      "passed": true,
+      "evidence_digests": {
+        ".devtool/epic/verification_integrity/evidence/runner_capture_summary.json": "c3044c1668770ccb1d70b8b34ccc7dc8748a0c2e6e8f0d88c61becb0c9e19369"
+      }
+    },
+    "verify": {
+      "head": "eb5ab6b35befbd687ec5712eba1683b60f83ec6c",
+      "tree": "4079968af8f16e0c147444e77549b798de5c05d2",
+      "patch_id": "642e6f13f58a9dd897854b57f5cc726c8eee3ee2",
+      "started": "2026-12-13T06:28:30Z",
+      "finished": "2026-12-13T06:28:54Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_runner_fixtures.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T06:28:30Z",
+          "finished": "2026-12-13T06:28:36Z",
+          "output_tail": [
+            "..........................                                               [100%]",
+            "26 passed in 5.84s"
+          ],
+          "output_sha256": "7aef2be0debd6f1046fe17d09939b40d174927c1804f52771e916639427c778d",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 skills/dev-implementation/resources/scripts/test_audit_epic.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T06:28:36Z",
+          "finished": "2026-12-13T06:28:54Z",
+          "output_tail": [
+            "...................                                            [100%]",
+            "19 passed, 10 subtests passed in 17.65s"
+          ],
+          "output_sha256": "96eb3b2e458dd255b2c4790d76ea623cbc395a406deb20e44d5bc4afbb5a671d",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check tests/vint_support.py tests/vint_capture_runner_output.py tests/test_vint_runner_fixtures.py && ruff format --check tests/vint_support.py tests/vint_capture_runner_output.py tests/test_vint_runner_fixtures.py && mypy tests/vint_support.py tests/vint_capture_runner_output.py tests/test_vint_runner_fixtures.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T06:28:54Z",
+          "finished": "2026-12-13T06:28:54Z",
+          "output_tail": [
+            "All checks passed!",
+            "3 files already formatted",
+            "Success: no issues found in 3 source files"
+          ],
+          "output_sha256": "c5c6c08982e5f414e59975e25c54efb6a40f89b31dc568fac65ec8b686aedfd3",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "tests/fixtures/vint_runner_output/MANIFEST.json",
+            "tests/fixtures/vint_runner_output/cargo_nextest_compile_error.txt",
+            "tests/fixtures/vint_runner_output/cargo_nextest_no_match.txt",
+            "tests/fixtures/vint_runner_output/cargo_test_compile_error.txt",
+            "tests/fixtures/vint_runner_output/cargo_test_no_match.txt",
+            "tests/fixtures/vint_runner_output/optional_flutter_test_no_match.txt",
+            "tests/fixtures/vint_runner_output/optional_node_test_no_match.txt",
+            "tests/fixtures/vint_runner_output/optional_swift_test_no_match.txt",
+            "tests/fixtures/vint_runner_output/pytest_collection_error.txt",
+            "tests/fixtures/vint_runner_output/pytest_deselected.txt",
+            "tests/fixtures/vint_runner_output/pytest_file_missing.txt",
+            "tests/fixtures/vint_runner_output/pytest_node_missing.txt",
+            "tests/test_vint_runner_fixtures.py",
+            "tests/vint_capture_runner_output.py",
+            "tests/vint_support.py"
+          ],
+          "violations": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

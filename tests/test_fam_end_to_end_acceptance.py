@@ -221,6 +221,18 @@ def _write_producer_gate4_receipt(
         "gate4_complete": False,
     }
     receipt_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    # Gate 4 certifies only beside a PASS proof receipt for the same code tree (SE-12).
+    proof = {
+        "schema": 1,
+        "status": "PASS",
+        "mode": "enforce",
+        "head_sha": head_sha,
+        "code_tree_sha": code_tree_sha,
+        "merge_base_sha": merge_base_sha,
+    }
+    (receipt_path.parent / "negative_proof.json").write_text(
+        json.dumps(proof, indent=2) + "\n", encoding="utf-8"
+    )
     return receipt_path
 
 

@@ -118,11 +118,11 @@ When the Pre-Review Gate (`audit_epic.py`, traceability, `--profile pr`) passes:
 2. **Fixer Loop (Max 3 Rounds)**: Route by risk: `fast-track` `review-fixer` (all `Valid`, no escalation marker) or Role 2.1 `fix-planner` returning `plan_markdown` (Orchestrator writes `fix_plan_round<N>.md`; `PLANNED` -> `apply-plan`; `ESCALATE` -> stop for Role 1.0). Role 2.3 fixer applies fixes, runs **Tier 1 scoped tests only**, commits `[<EPIC_NAME>] Fix ...`, records `fixed in <sha>` in `review_results.md`; Orchestrator scope-checks `git diff --name-only`. On convergence, a fresh `gate4-verifier` runs Gate 4 in full once (`--profile epic`, `--mark-gate4-complete`, then `--gate 4`); `--rebind-if-code-unchanged` (`< 2s`) applies only to a `gate4_complete=true` receipt with clean tree and allowed metadata changes. Halt on `SHARED_CONTRACT_CONFLICT`, `FIX_LOOP`, or Critical findings after Round 3.
 3. **Transition to Stage 4**: On convergence + Gate 4 PASS, render Top 3 Highest-Risk Findings and prompt Human Architect for **Stage 4 Finish Decision & Gate 5 Sign-off**.
 
-- **Zero-Pause, Test Efficiency & Anti-Test-Bloat**: Finish belongs in Stage 4 / Gate 5. Require `@pytest.mark.parametrize` (no copy-pasted per-input tests), ban boilerplate language/Pydantic-default/getter tests, enforce `scope="module"`/`scope="session"` read-only/server/browser fixtures, and follow Tier 1 (`uv run pytest <changed_test_files> -n auto --timeout=30 -q --tb=short`), Tier 2 (`--ignore=tests/e2e -n auto --dist loadscope --timeout=30 -q --tb=short`), and Tier 3 (Tier 2 + session `tests/e2e` + `quality_check` once per epic). Never delete deps/reports or fake fixtures. See [governance-checklists.md](references/governance-checklists.md).
+- **Zero-Pause, Test Efficiency & Anti-Test-Bloat**: Finish belongs in Stage 4 / Gate 5. Require `@pytest.mark.parametrize` (no copy-pasted per-input tests), ban boilerplate language/Pydantic-default/getter tests, enforce `scope="module"`/`scope="session"` read-only/server/browser fixtures, and follow Tier 1 (scoped files), Tier 2 (no e2e) and Tier 3 (once per epic) as in [governance-checklists.md](references/governance-checklists.md#52-tiered-test-execution-protocol-when-running-tests). Never delete deps/reports or fake fixtures.
 
 **Gate 4 Machine Acceptance Criteria:**
 Gate 4 grants `🟢 LGTM` only when:
-1. `audit_epic.py` exits 0 (committed evidence matches Verification tables, DoD checkboxes ticked, graders disclosed).
+1. `audit_epic.py --require-proof` exits 0 (committed evidence matches Verification tables, DoD checkboxes ticked, graders disclosed, no unauthorised existing-test change) beside a passing `d3nexus prove-tests` receipt ([proof, lock, flag](../dev-implementation/references/gate4-semantic-integrity.md)).
 2. Enforce result-based traceability: `check_bdd_traceability.py tests --results` exits 0.
 3. `@quality_check` returns aggregated verdict of **PASS** with `profile: "epic"` against `<base_ref>` bound to candidate `repository_sha`, certified via `--mark-gate4-complete` (never a `pr` receipt).
 
@@ -135,7 +135,7 @@ Gate 4 conditions:
 On failure, route back to `dev-implementation` with defect report; land fixes as `[EPIC_NAME] Fix <what>` commits and re-run Gate 4 in full.
 
 **Gate 5 Developer Kanban Review & Sign-Off:**
-Completed tasks stay in `.devtool/features/done/`. Stop calling tools and present the report; on approval advance to Stage 4 (adjustments land as Fix commits and re-run full Gate 4).
+Completed tasks stay in `.devtool/features/done/`. Stop calling tools and present the report, opening with the audit's `HUMAN_READ_REQUIRED:` line; on approval advance to Stage 4 (adjustments land as Fix commits and re-run full Gate 4).
 
 ### Stage 4 — Finish Branch → `finishing-a-development-branch`
 

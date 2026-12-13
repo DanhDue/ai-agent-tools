@@ -1,0 +1,11 @@
+{
+  "slot": 1,
+  "task_id": "task_09_gate4_binding_and_integrity_mode",
+  "pass1_tree_sha": "3951f7012be30b3f3b46bbc796da922e0639aa79",
+  "pass1_head_sha": "3501aab302e76b05508c09bd6ca61945c71997df",
+  "pass1_blockers": [],
+  "review_passes_used": 1,
+  "fix_passes_used": 0,
+  "triage_fix": null,
+  "updated_at": "2026-12-13T07:12:36+00:00"
+}

@@ -1,0 +1,341 @@
+{
+  "schema": 1,
+  "task": "task_09_gate4_binding_and_integrity_mode",
+  "runs": {
+    "red": {
+      "head": "3501aab302e76b05508c09bd6ca61945c71997df",
+      "tree": "fd5d4acc52f7bcf0bbd06de18cd92e1ebb8ba00d",
+      "patch_id": "81d07ecada788098091a492c5825a7b6fc3bf682",
+      "started": "2026-12-13T07:05:56Z",
+      "finished": "2026-12-13T07:05:57Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_gate4_binding_integration.py::test_vint_st_01_code_change_after_proof_invalidates_receipt",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T07:05:56Z",
+          "finished": "2026-12-13T07:05:57Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_________ test_vint_st_01_code_change_after_proof_invalidates_receipt __________",
+            "tests/test_vint_gate4_binding_integration.py:176: in test_vint_st_01_code_change_after_proof_invalidates_receipt",
+            "    payload = assert_refused(repo, \"mark\", outcome, before)",
+            "              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+            "tests/test_vint_gate4_binding_integration.py:109: in assert_refused",
+            "    assert code == 1",
+            "E   assert 0 == 1",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_vint_gate4_binding_integration.py::test_vint_st_01_code_change_after_proof_invalidates_receipt",
+            "1 failed in 0.55s"
+          ],
+          "output_sha256": "d67fbf0752b67703dbcd051f10d637338b30f22c24d38679c8bc5422375d182c",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "3501aab302e76b05508c09bd6ca61945c71997df",
+      "tree": "bbc93143d9f87e80dc434e68452fdffbd9392bc0",
+      "patch_id": "832e3e03e35abe04d7354d27740a5c649baf12b3",
+      "started": "2026-12-13T07:09:19Z",
+      "finished": "2026-12-13T07:11:28Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_gate4_binding_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T07:09:19Z",
+          "finished": "2026-12-13T07:09:31Z",
+          "output_tail": [
+            "................................                                         [100%]",
+            "32 passed in 12.13s"
+          ],
+          "output_sha256": "84f525df37e641c199ab6f8ffe512246373b0fba4d4996027111d15b8af02692",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_polyglot_gate4.py tests/test_gfhs_fast_path_and_runner.py tests/test_gfhs_end_to_end_acceptance.py tests/test_phase2b_cli_and_stage4.py tests/test_slqr_registry_and_schemas.py tests/test_g4t_pre_review_gate.py tests/test_dwpc_clean_tree_and_headless_env.py tests/test_v142_review_contracts_and_title.py tests/test_plq_quality_contracts_and_scaffolder.py tests/test_awso_pool_mounts_and_bootstrap.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T07:09:31Z",
+          "finished": "2026-12-13T07:11:16Z",
+          "output_tail": [
+            "........................................................................ [ 51%]",
+            "...................................................................      [100%]",
+            "139 passed in 104.37s (0:01:44)"
+          ],
+          "output_sha256": "b3993d86cab25f3dd50bdc2a36a71d2b3063bf5ca2b218eabfd8e331a60ce82f",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/quality_check/resources/scripts/validate_quality_contract.py tests/test_vint_gate4_binding_integration.py tests/test_gfhs_fast_path_and_runner.py tests/test_gfhs_end_to_end_acceptance.py tests/test_phase2b_cli_and_stage4.py && ruff format --check skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/quality_check/resources/scripts/validate_quality_contract.py tests/test_vint_gate4_binding_integration.py tests/test_gfhs_fast_path_and_runner.py tests/test_gfhs_end_to_end_acceptance.py tests/test_phase2b_cli_and_stage4.py && mypy skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/quality_check/resources/scripts/validate_quality_contract.py tests/test_vint_gate4_binding_integration.py tests/test_gfhs_fast_path_and_runner.py tests/test_gfhs_end_to_end_acceptance.py tests/test_phase2b_cli_and_stage4.py --ignore-missing-imports --follow-imports=silent && python3 -m json.tool skills/quality_check/resources/schemas/check-quality.schema.json",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T07:11:16Z",
+          "finished": "2026-12-13T07:11:16Z",
+          "output_tail": [
+            "                \"additionalProperties\": false,",
+            "                \"required\": [",
+            "                    \"path\",",
+            "                    \"mode\"",
+            "                ],",
+            "                \"properties\": {",
+            "                    \"path\": {",
+            "                        \"type\": \"string\",",
+            "                        \"minLength\": 1",
+            "                    },",
+            "                    \"mode\": {",
+            "                        \"type\": \"string\",",
+            "                        \"enum\": [",
+            "                            \"symlink\",",
+            "                            \"cow_copy\"",
+            "                        ]",
+            "                    },",
+            "                    \"optional\": {",
+            "                        \"type\": \"boolean\"",
+            "                    }",
+            "                }",
+            "            }",
+            "        }",
+            "    }",
+            "}"
+          ],
+          "output_sha256": "6694160dc6e66989993d028661ef549e710987e58c4f24768dbf20d6c5335a8e",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/vint-task-09.xml tests/test_vint_gate4_binding_integration.py",
+          "expect": "exit 0; results build/test-results/vint-task-09.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T07:11:16Z",
+          "finished": "2026-12-13T07:11:27Z",
+          "output_tail": [
+            "................................                                         [100%]",
+            "32 passed in 10.46s"
+          ],
+          "output_sha256": "b4ed6ef108ca2eacba40475890b1f8d6f8af2360721233dd4d396bfd11e1dc90",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/vint-task-09.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 32,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_vint_hp_05_certification_accepts_a_proof_bound_to_the_same_code_tree",
+                  "classname": "tests.test_vint_gate4_binding_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_05_the_functions_require_a_proof_only_when_asked[mark]",
+                  "classname": "tests.test_vint_gate4_binding_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_05_the_functions_require_a_proof_only_when_asked[rebind]",
+                  "classname": "tests.test_vint_gate4_binding_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_01_code_change_after_proof_invalidates_receipt",
+                  "classname": "tests.test_vint_gate4_binding_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_01_a_stale_or_unsuccessful_proof_refuses_both_entry_points[stale-mark]",
+                  "classname": "tests.test_vint_gate4_binding_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_01_a_stale_or_unsuccessful_proof_refuses_both_entry_points[stale-rebind]",
+                  "classname": "tests.test_vint_gate4_binding_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_01_a_stale_or_unsuccessful_proof_refuses_both_entry_points[fail-mark]",
+                  "classname": "tests.test_vint_gate4_binding_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_01_a_stale_or_unsuccessful_proof_refuses_both_entry_points[fail-rebind]",
+                  "classname": "tests.test_vint_gate4_binding_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_01_a_stale_or_unsuccessful_proof_refuses_both_entry_points[blocked-mark]",
+                  "classname": "tests.test_vint_gate4_binding_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_01_a_stale_or_unsuccessful_proof_refuses_both_entry_points[blocked-rebind]",
+                  "classname": "tests.test_vint_gate4_binding_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_08_a_corrupt_or_absent_proof_receipt_is_treated_as_absent[absent-mark]",
+                  "classname": "tests.test_vint_gate4_binding_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_08_a_corrupt_or_absent_proof_receipt_is_treated_as_absent[absent-rebind]",
+                  "classname": "tests.test_vint_gate4_binding_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_08_a_corrupt_or_absent_proof_receipt_is_treated_as_absent[corrupt-mark]",
+                  "classname": "tests.test_vint_gate4_binding_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_08_a_corrupt_or_absent_proof_receipt_is_treated_as_absent[corrupt-rebind]",
+                  "classname": "tests.test_vint_gate4_binding_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_08_a_corrupt_or_absent_proof_receipt_is_treated_as_absent[not-an-object-mark]",
+                  "classname": "tests.test_vint_gate4_binding_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_08_a_corrupt_or_absent_proof_receipt_is_treated_as_absent[not-an-object-rebind]",
+                  "classname": "tests.test_vint_gate4_binding_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_08_a_corrupt_or_absent_proof_receipt_is_treated_as_absent[string-mark]",
+                  "classname": "tests.test_vint_gate4_binding_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_08_a_corrupt_or_absent_proof_receipt_is_treated_as_absent[string-rebind]",
+                  "classname": "tests.test_vint_gate4_binding_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_10_the_integrity_mode_is_validated_and_defaults_to_enforce[absent]",
+                  "classname": "tests.test_vint_gate4_binding_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_10_the_integrity_mode_is_validated_and_defaults_to_enforce[report]",
+                  "classname": "tests.test_vint_gate4_binding_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_10_the_integrity_mode_is_validated_and_defaults_to_enforce[audit]",
+                  "classname": "tests.test_vint_gate4_binding_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_10_an_unreadable_or_foreign_registry_means_enforce[absent]",
+                  "classname": "tests.test_vint_gate4_binding_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_10_an_unreadable_or_foreign_registry_means_enforce[corrupt]",
+                  "classname": "tests.test_vint_gate4_binding_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_10_an_unreadable_or_foreign_registry_means_enforce[not-an-object]",
+                  "classname": "tests.test_vint_gate4_binding_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_10_an_unreadable_or_foreign_registry_means_enforce[wrong-case]",
+                  "classname": "tests.test_vint_gate4_binding_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_10_an_unreadable_or_foreign_registry_means_enforce[list]",
+                  "classname": "tests.test_vint_gate4_binding_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_10_an_unreadable_or_foreign_registry_means_enforce[null]",
+                  "classname": "tests.test_vint_gate4_binding_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_11_a_certified_receipt_cannot_be_rebound_without_a_proof",
+                  "classname": "tests.test_vint_gate4_binding_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_11_report_mode_certifies_and_rebinds_without_reading_the_proof[absent-mark]",
+                  "classname": "tests.test_vint_gate4_binding_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_11_report_mode_certifies_and_rebinds_without_reading_the_proof[absent-rebind]",
+                  "classname": "tests.test_vint_gate4_binding_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_11_report_mode_certifies_and_rebinds_without_reading_the_proof[corrupt-mark]",
+                  "classname": "tests.test_vint_gate4_binding_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_11_report_mode_certifies_and_rebinds_without_reading_the_proof[corrupt-rebind]",
+                  "classname": "tests.test_vint_gate4_binding_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/quality_check/resources/schemas/check-quality.schema.json",
+            "skills/quality_check/resources/scripts/validate_quality_contract.py",
+            "skills/quality_check/resources/scripts/verify_polyglot_registry.py",
+            "tests/test_gfhs_fast_path_and_runner.py",
+            "tests/test_phase2b_cli_and_stage4.py",
+            "tests/test_vint_gate4_binding_integration.py"
+          ],
+          "violations": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

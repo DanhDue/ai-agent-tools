@@ -29,6 +29,13 @@ review_tier: "full"     # optional: "full" for high-risk/multi-module tasks; omi
 3. **Requirement Analysis**: Context, boundaries, and acceptance constraints for this single task.
 4. **Files**:
    - `Allowed files:` Exact paths or globs (`*`, `?`, `**`) this task may create `(new)`, edit, or delete (no bare directories; omit `.devtool/` status/mirror/evidence files except explicit protected paths). Whenever a task modifies shared `.css` or `.js` assets, grep every referencing `*.html`, `*.astro`, `*.jinja`, and `*.jinja2` template and add all of them to the same task's `Allowed files` so `?v=` cache-bust updates commit atomically.
+   - **`(amend)` for a pre-existing test**: a task may change a test that exists at the merge base only through an exact-path bullet with `(amend)` and a reason after the dash (rules: [verification-row-grammar.md](verification-row-grammar.md#rule-9-the-amend-marker-for-pre-existing-tests)). Worked example, where the first test file is amended and the second is created:
+     ```markdown
+     Allowed files:
+     - `src/session/verify.py`
+     - `tests/unit/test_verify.py` (amend) — BDD-AUTH-12 changes the expired-token status from 500 to 401
+     - `tests/unit/test_verify_expiry.py` (new)
+     ```
    - `Read-only context:` Paths only read, including `(new)` files from upstream tasks.
    - **Surgical `target_files` Anchors**: Under `## Impact Analysis & Blast Radius`, whenever modifying an existing file `> 200` lines, list the exact target symbol plus `(L<start>-L<end>)` line range so Stage 3 implementers use bounded reads.
 5. **Design Rationale & Applicable Skills**:

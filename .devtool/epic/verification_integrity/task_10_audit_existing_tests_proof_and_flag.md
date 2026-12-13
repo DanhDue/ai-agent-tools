@@ -1,13 +1,13 @@
 ---
 id: "task_10_audit_existing_tests_proof_and_flag"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "verification_integrity"
 dueDate: null
 created: "2026-12-13T14:30:00+07:00"
-modified: "2026-12-13T14:30:00+07:00"
-completedAt: null
+modified: "2026-12-13T08:58:30Z"
+completedAt: "2026-12-13T08:58:30Z"
 labels: ["quality_gate", "audit"]
 order: "a10"
 review_tier: "full"
@@ -25,7 +25,7 @@ The audit is the authority for the existing-test lock, because it sees the whole
 
 Allowed files:
 - `skills/dev-implementation/resources/scripts/audit_epic.py`
-- `tests/test_vint_audit_and_flag.py` (new)
+- `tests/test_vint_audit_and_flag_integration.py` (new)
 
 Read-only context:
 - `.devtool/epic/verification_integrity/verification_integrity.md`
@@ -34,6 +34,8 @@ Read-only context:
 - `skills/dev-implementation/resources/scripts/prove_epic_tests.py` (new)
 - `tests/vint_support.py` (new)
 - `skills/dev-implementation/resources/scripts/test_audit_epic.py`
+- `tests/test_fpg_english_only_and_ownership.py`
+- `tests/test_phase2a_validator_parity.py`
 
 ## Design Rationale & Applicable Skills
 
@@ -44,9 +46,9 @@ Read-only context:
 ## Impact Analysis & Blast Radius
 
 - **Target Files & Symbols**:
-  - `skills/dev-implementation/resources/scripts/audit_epic.py` (374 lines): `audit_evidence` (L111-L174), `audit_protected` (L175-L197), `grader_text` (L198-L206), `build_report` (L299-L331), `main` (L333-L371); new `audit_existing_tests`, `audit_negative_proof`, `human_read_reasons`.
-  - `tests/test_vint_audit_and_flag.py` (new).
-- **Downstream Callers**: `skills/dev-implementation/resources/scripts/test_audit_epic.py`, `tests/test_g4t_pre_review_gate.py`, `tests/test_task_contract_ergonomics_e2e.py`.
+  - `skills/dev-implementation/resources/scripts/audit_epic.py` (374 lines): `audit_evidence` (L111-L174), `audit_protected` (L175-L197), `grader_text` (L198-L206), `build_report` (L299-L331), `main` (L333-L371); new `audit_existing_tests`, `audit_negative_proof`, `human_read_reasons`, `build_audit`.
+  - `tests/test_vint_audit_and_flag_integration.py` (new).
+- **Downstream Callers**: `skills/dev-implementation/resources/scripts/test_audit_epic.py`, `tests/test_g4t_pre_review_gate.py`, `tests/test_task_contract_ergonomics_e2e.py`, `tests/test_fpg_english_only_and_ownership.py`, `tests/test_phase2a_validator_parity.py`.
 - **Cross-Platform Bridges**: the audit's stdout quoted in Gate 4 and Gate 5 briefs; `build/quality/epic_audit.json`, read by Task 11.
 - **Target Coverage Threshold**: each reason code, both item forms of `Existing tests` and each `Negative proof` state have a test.
 
@@ -100,11 +102,11 @@ And without the flag it exits with code 0 and the section contains "not run"
 
 | ID | Phase | Command | Expect | Needs |
 |----|-------|---------|--------|-------|
-| V1 | RED | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_audit_and_flag.py::test_vint_st_05_review_fix_commit_editing_existing_test_fails_audit` | exit 1; contains "FAILED" | — |
-| V2 | GREEN | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_audit_and_flag.py` | exit 0; contains "passed" | — |
-| V3 | REGRESSION | `python3 -m pytest -q --tb=short --maxfail=3 skills/dev-implementation/resources/scripts/test_audit_epic.py tests/test_g4t_pre_review_gate.py tests/test_task_contract_ergonomics_e2e.py` | exit 0; contains "passed" | — |
-| V4 | TIER-B | `ruff check skills/dev-implementation/resources/scripts/audit_epic.py tests/test_vint_audit_and_flag.py && ruff format --check tests/test_vint_audit_and_flag.py && mypy skills/dev-implementation/resources/scripts/audit_epic.py tests/test_vint_audit_and_flag.py --ignore-missing-imports --follow-imports=silent` | exit 0 | — |
-| V5 | TIER-C | `python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/vint-task-10.xml tests/test_vint_audit_and_flag.py` | exit 0; results build/test-results/vint-task-10.xml | — |
+| V1 | RED | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_audit_and_flag_integration.py::test_vint_st_05_review_fix_commit_editing_existing_test_fails_audit` | exit 1; contains "FAILED" | — |
+| V2 | GREEN | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_audit_and_flag_integration.py` | exit 0; contains "passed" | — |
+| V3 | REGRESSION | `python3 -m pytest -q --tb=short --maxfail=3 skills/dev-implementation/resources/scripts/test_audit_epic.py tests/test_g4t_pre_review_gate.py tests/test_task_contract_ergonomics_e2e.py tests/test_fpg_english_only_and_ownership.py tests/test_phase2a_validator_parity.py` | exit 0; contains "passed" | — |
+| V4 | TIER-B | `ruff check skills/dev-implementation/resources/scripts/audit_epic.py tests/test_vint_audit_and_flag_integration.py && ruff format --check tests/test_vint_audit_and_flag_integration.py && mypy skills/dev-implementation/resources/scripts/audit_epic.py tests/test_vint_audit_and_flag_integration.py --ignore-missing-imports --follow-imports=silent` | exit 0 | — |
+| V5 | TIER-C | `python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/vint-task-10.xml tests/test_vint_audit_and_flag_integration.py` | exit 0; results build/test-results/vint-task-10.xml | — |
 
 ## Stop and Report If
 
@@ -117,7 +119,7 @@ And without the flag it exits with code 0 and the section contains "not run"
 ## Decisions Already Made
 
 - **Source (`skills/dev-implementation/resources/scripts/audit_epic.py`)**: `build_report` returns `(sections, failed)`; `main` prints each section as `### <name>` followed by `- <item>` lines or `None`, then `Result: PASS|FAIL`. `task_commits` are the commits that touch `<epic_path>/evidence/`. `grader_text` renders each `Allowed files` entry as its pattern plus ` (new)`. The file is written at a 120-column width and does not pass `ruff format --check` at HEAD; do not reformat it.
-- **New contract — command line**: add `--require-proof` (store true). `build_report(root, epic_dir, base, *, require_proof=False)` returns `(sections, failed, reasons)`.
+- **New contract — command line**: add `--require-proof` (store true). New function `build_audit(root, epic_dir, base, *, require_proof=False)` returns `(sections, failed, reasons)` and holds the whole report logic. `build_report(root, epic_dir, base)` keeps its signature and its two-value return `(sections, failed)` and delegates to `build_audit` with `require_proof=False`, dropping `reasons`; its two pre-existing callers in `tests/` are not changed (HLD SE-23). `main` calls `build_audit`.
 - **New contract — section order**: `Evidence`, `Legacy tasks`, `Protected paths`, `Anti-stub check`, `Existing tests`, `Negative proof`, `Grader amendments`, `Commits outside tasks`, `Gate 5 items`.
 - **New contract — `Existing tests`**: `existing_test_modifications(root, <merge-base of base and HEAD>, "HEAD")`. A change is authorised when a task mirror at HEAD has an `Allowed files` entry with `amend=True` whose pattern equals the path. Items: `<path> — amended, authorised by <task_stem>: <reason>` or `<path> — unauthorised (<kind>)`. An unauthorised item fails the audit in `enforce` mode.
 - **New contract — `Negative proof`**: read `build/quality/negative_proof.json`.
@@ -137,15 +139,15 @@ And without the flag it exits with code 0 and the section contains "not run"
 
 ## Definition of Done
 
-- [ ] An unauthorised change to a pre-existing test fails the audit, including one made by a commit outside the task commits; an `(amend)` bullet authorises it and names the task and reason (V2)
-- [ ] `Negative proof` reports `missing receipt`, `not run`, `stale receipt (<key>)` and non-`PROVEN` rows as specified (V2)
-- [ ] Each of the five reason codes is produced by its trigger and a clean epic prints `HUMAN_READ_REQUIRED: no reasons=none` (V2)
-- [ ] A late `(amend)` bullet appears under `Grader amendments` (V2)
-- [ ] `report` mode never fails on the new checks and raises `integrity-report-mode` (V2)
-- [ ] `build/quality/epic_audit.json` matches the printed lines (V2)
-- [ ] Existing audit suites pass (V3)
-- [ ] Lint and type checks pass on both files and the format check passes on the new test file (V4)
-- [ ] The assigned scenarios pass with a fresh JUnit report (V5)
+- [x] An unauthorised change to a pre-existing test fails the audit, including one made by a commit outside the task commits; an `(amend)` bullet authorises it and names the task and reason (V2) — exit 0, 46 passed (ST-05 exit 1 + HP-03 amended)
+- [x] `Negative proof` reports `missing receipt`, `not run`, `stale receipt (<key>)` and non-`PROVEN` rows as specified (V2) — exit 0, 46 passed
+- [x] Each of the five reason codes is produced by its trigger and a clean epic prints `HUMAN_READ_REQUIRED: no reasons=none` (V2) — exit 0, 46 passed
+- [x] A late `(amend)` bullet appears under `Grader amendments` (V2) — exit 0, 46 passed (ST-02)
+- [x] `report` mode never fails on the new checks and raises `integrity-report-mode` (V2) — exit 0, 46 passed
+- [x] `build/quality/epic_audit.json` matches the printed lines (V2) — exit 0, 46 passed
+- [x] Existing audit suites pass (V3) — exit 0, 96 passed, 10 subtests passed
+- [x] Lint and type checks pass on both files and the format check passes on the new test file (V4) — exit 0, ruff clean, mypy no issues in 2 files, 1 file already formatted
+- [x] The assigned scenarios pass with a fresh JUnit report (V5) — exit 0, 46 passed, build/test-results/vint-task-10.xml
 
 ## Dependencies & Blockers
 
@@ -154,4 +156,4 @@ And without the flag it exits with code 0 and the section contains "not run"
 ## References & Rollback
 
 - Reference HLD: [verification_integrity.md](verification_integrity.md)
-- Rollback: Revert `skills/dev-implementation/resources/scripts/audit_epic.py` and delete `tests/test_vint_audit_and_flag.py`.
+- Rollback: Revert `skills/dev-implementation/resources/scripts/audit_epic.py` and delete `tests/test_vint_audit_and_flag_integration.py`.

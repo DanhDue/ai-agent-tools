@@ -64,6 +64,13 @@
         "shared"
       ]
     },
+    "verification_integrity": {
+      "type": "string",
+      "enum": [
+        "enforce",
+        "report"
+      ]
+    },
     "pool_mounts": {
       "type": "array",
       "items": {

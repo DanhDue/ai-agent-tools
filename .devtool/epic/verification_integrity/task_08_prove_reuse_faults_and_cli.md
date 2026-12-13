@@ -1,13 +1,13 @@
 ---
 id: "task_08_prove_reuse_faults_and_cli"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "verification_integrity"
 dueDate: null
 created: "2026-12-13T14:30:00+07:00"
-modified: "2026-12-13T14:30:00+07:00"
-completedAt: null
+modified: "2026-12-13T08:58:28Z"
+completedAt: "2026-12-13T08:58:28Z"
 labels: ["quality_gate", "verification", "cli"]
 order: "a08"
 review_tier: "full"
@@ -26,7 +26,7 @@ The proof from Task 07 runs every time and assumes a clean candidate. This task 
 Allowed files:
 - `skills/dev-implementation/resources/scripts/prove_epic_tests.py`
 - `bin/d3nexus`
-- `tests/test_vint_prove_reuse_and_faults.py` (new)
+- `tests/test_vint_prove_reuse_and_faults_integration.py` (new)
 
 Read-only context:
 - `.devtool/epic/verification_integrity/verification_integrity.md`
@@ -34,7 +34,7 @@ Read-only context:
 - `skills/dev-implementation/resources/scripts/proof_revert.py` (new)
 - `skills/dev-implementation/resources/scripts/proof_workspace.py` (new)
 - `tests/vint_support.py` (new)
-- `tests/test_vint_prove_classification.py` (new)
+- `tests/test_vint_prove_classification_integration.py` (new)
 
 ## Design Rationale & Applicable Skills
 
@@ -47,8 +47,8 @@ Read-only context:
 - **Target Files & Symbols**:
   - `skills/dev-implementation/resources/scripts/prove_epic_tests.py` (created by Task 07): `prove_epic`, `main`; new `prove_command` for ad hoc mode.
   - `bin/d3nexus` (82 lines): `SUBCOMMANDS` (L14-L70).
-  - `tests/test_vint_prove_reuse_and_faults.py` (new).
-- **Downstream Callers**: `tests/test_vint_prove_classification.py`, `tests/test_awso_end_to_end_acceptance.py` (exercises `bin/d3nexus` dispatch).
+  - `tests/test_vint_prove_reuse_and_faults_integration.py` (new).
+- **Downstream Callers**: `tests/test_vint_prove_classification_integration.py`, `tests/test_awso_end_to_end_acceptance.py` (exercises `bin/d3nexus` dispatch).
 - **Cross-Platform Bridges**: the `d3nexus prove-tests` command named in Gate 4 briefs.
 - **Target Coverage Threshold**: reuse, dirty refusal, probe failure, crash path and ad hoc mode each have a test.
 
@@ -92,11 +92,11 @@ Then both rows are reported "BLOCKED revert state invalid" and no revert run is 
 
 | ID | Phase | Command | Expect | Needs |
 |----|-------|---------|--------|-------|
-| V1 | RED | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_prove_reuse_and_faults.py::test_vint_fr_06_dirty_candidate_worktree_is_refused` | exit 1; contains "FAILED" | — |
-| V2 | GREEN | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_prove_reuse_and_faults.py` | exit 0; contains "passed" | — |
-| V3 | REGRESSION | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_prove_classification.py tests/test_awso_end_to_end_acceptance.py` | exit 0; contains "passed" | — |
-| V4 | TIER-B | `ruff check skills/dev-implementation/resources/scripts/prove_epic_tests.py tests/test_vint_prove_reuse_and_faults.py && ruff format --check skills/dev-implementation/resources/scripts/prove_epic_tests.py tests/test_vint_prove_reuse_and_faults.py && mypy skills/dev-implementation/resources/scripts/prove_epic_tests.py tests/test_vint_prove_reuse_and_faults.py --ignore-missing-imports --follow-imports=silent && python3 bin/d3nexus prove-tests --help` | exit 0 | — |
-| V5 | TIER-C | `python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/vint-task-08.xml tests/test_vint_prove_reuse_and_faults.py` | exit 0; results build/test-results/vint-task-08.xml | — |
+| V1 | RED | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_prove_reuse_and_faults_integration.py::test_vint_fr_06_dirty_candidate_worktree_is_refused` | exit 1; contains "FAILED" | — |
+| V2 | GREEN | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_prove_reuse_and_faults_integration.py` | exit 0; contains "passed" | — |
+| V3 | REGRESSION | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_prove_classification_integration.py tests/test_awso_end_to_end_acceptance.py` | exit 0; contains "passed" | — |
+| V4 | TIER-B | `ruff check skills/dev-implementation/resources/scripts/prove_epic_tests.py tests/test_vint_prove_reuse_and_faults_integration.py && ruff format --check skills/dev-implementation/resources/scripts/prove_epic_tests.py tests/test_vint_prove_reuse_and_faults_integration.py && mypy skills/dev-implementation/resources/scripts/prove_epic_tests.py tests/test_vint_prove_reuse_and_faults_integration.py --ignore-missing-imports --follow-imports=silent && python3 bin/d3nexus prove-tests --help` | exit 0 | — |
+| V5 | TIER-C | `python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/vint-task-08.xml tests/test_vint_prove_reuse_and_faults_integration.py` | exit 0; results build/test-results/vint-task-08.xml | — |
 
 ## Stop and Report If
 
@@ -120,14 +120,14 @@ Then both rows are reported "BLOCKED revert state invalid" and no revert run is 
 
 ## Definition of Done
 
-- [ ] A matching receipt is reused with `cached=yes` and no worktree is created; a `BLOCKED` receipt with the same keys is computed again (V2)
-- [ ] A dirty candidate and a blocked disk budget yield a `BLOCKED` receipt without a worktree (V2)
-- [ ] A failed state probe blocks the rows of its stack without running them (V2)
-- [ ] An exception leaves no proof worktree and no new receipt (V2)
-- [ ] Ad hoc mode proves one command, writes no receipt and writes the measurement file (V2)
-- [ ] `d3nexus prove-tests` dispatches to the script; classification and CLI suites pass (V3)
-- [ ] Lint, format and type checks pass and `d3nexus prove-tests --help` exits 0 (V4)
-- [ ] The assigned scenarios pass with a fresh JUnit report (V5)
+- [x] A matching receipt is reused with `cached=yes` and no worktree is created; a `BLOCKED` receipt with the same keys is computed again (V2) — exit 0, 44 passed
+- [x] A dirty candidate and a blocked disk budget yield a `BLOCKED` receipt without a worktree (V2) — exit 0, 44 passed
+- [x] A failed state probe blocks the rows of its stack without running them (V2) — exit 0, 44 passed
+- [x] An exception leaves no proof worktree and no new receipt (V2) — exit 0, 44 passed
+- [x] Ad hoc mode proves one command, writes no receipt and writes the measurement file (V2) — exit 0, 44 passed
+- [x] `d3nexus prove-tests` dispatches to the script; classification and CLI suites pass (V3) — exit 0, 37 passed
+- [x] Lint, format and type checks pass and `d3nexus prove-tests --help` exits 0 (V4) — exit 0, ruff, mypy and --help clean
+- [x] The assigned scenarios pass with a fresh JUnit report (V5) — exit 0, 44 passed, build/test-results/vint-task-08.xml
 
 ## Dependencies & Blockers
 
@@ -136,4 +136,4 @@ Then both rows are reported "BLOCKED revert state invalid" and no revert run is 
 ## References & Rollback
 
 - Reference HLD: [verification_integrity.md](verification_integrity.md)
-- Rollback: Revert `skills/dev-implementation/resources/scripts/prove_epic_tests.py` to its Task 07 state and `bin/d3nexus`, and delete `tests/test_vint_prove_reuse_and_faults.py`.
+- Rollback: Revert `skills/dev-implementation/resources/scripts/prove_epic_tests.py` to its Task 07 state and `bin/d3nexus`, and delete `tests/test_vint_prove_reuse_and_faults_integration.py`.

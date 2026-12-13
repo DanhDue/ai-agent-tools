@@ -5,13 +5,21 @@ Read when: you are a Role 2.3 `task-implementer`, or you dispatch one, and need 
 ## Mechanical Verification vs. LLM Review & Tiered Execution
 
 - **Mandatory Per-Task Mechanical Verification (Role 2.3 Programmer)**: For **every task**, the Programmer must execute and pass the entire `Verification` table (`RED -> GREEN -> REGRESSION -> TIER-B -> TIER-C`):
-  1. `RED`: Exact node ID failing for the expected reason before production code changes.
+  1. `RED`: Exact node ID failing for the expected reason before production code changes. Exit 126 or 127 means the command could not run: the row is `FAIL` with reason `command could not run (exit <n>)`, never a valid RED.
   2. `GREEN`: New/updated unit tests for the task pass.
   3. `REGRESSION`: Full test suite of the touched module and all *Downstream Callers* from `## Impact Analysis & Blast Radius` pass (never run only the newly created unit test file).
   4. `TIER-B`: Lint/format (`ruff check`, `ruff format --check` or stack equivalent) and strict type-check (`mypy --strict` or stack equivalent) across **all** `Allowed files` (both production and new/modified test files), plus `lint-imports` / contract checks when touching cross-module imports or contracts.
   5. `TIER-C`: Integration / BDD scenario tests writing fresh report artifacts (`results <path>`).
   6. **Definition of Done Lock**: After `run_task_checks.py verify` passes, tick every `- [ ]` checkbox in `## Definition of Done` to `- [x]` and append a brief mechanical result note after the `(Vn)` reference (e.g. `- [x] Criterion (V2, V3) — exit 0, 42 passed`). Updating frontmatter to `status: "done"` (or setting `completedAt`) is strictly forbidden while any `- [ ]` remains.
+  7. **Verdict line**: The last stdout line of `run_task_checks.py red`, `measure` and `verify` is `TASK_CHECKS: mode=<mode> result=<PASS|FAIL> passed=<n> failed=<n> blocked=<n> failing=<ids|none>`, directly under the unchanged `Result:` and `Evidence:` lines. Quote it verbatim in your summary; never restate it from memory.
 - **Selective LLM / Cross-Model Review**: LLM review (`task-reviewer` Role 2.1) is skipped on small, purely mechanical tasks to avoid bottlenecks, and runs only at semantic/architectural boundaries or on high-risk tasks (`review_tier: "full"`, `security`/`architecture`/`concurrency`/`contract` labels, or `> 2` non-test modules changed), followed by epic-wide `/cross-model-review` after local Gate 4 passes.
+
+## Pre-Existing Tests: Stop and Report
+
+A test that exists at the merge base is locked ([definition](gate4-semantic-integrity.md#existing-test-lock)). When your change needs one to change and the task has no `(amend)` bullet for that file in `Allowed files`, stop: an implementer returns `"status": "BLOCKED"` and a review-fixer returns `BLOCKED`, each naming the path and the reason in `deviations_from_task` or `failures`.
+- **Never** edit the test, weaken an assertion, delete it or add a skip marker to get a pass. The SCOPE row of `run_task_checks.py verify` reports `existing test modified without (amend): <path>`, and the Gate 4 audit fails on an unauthorised change even when no SCOPE row ran.
+- **Only Role 2.1** adds the `(amend)` bullet, through the fix-planner or epic-update path.
+- Adding a new test file, or appending new lines to an existing one, is not a modification.
 
 ## Test Assertion Health, Anti-Bloat & Tiered Execution
 

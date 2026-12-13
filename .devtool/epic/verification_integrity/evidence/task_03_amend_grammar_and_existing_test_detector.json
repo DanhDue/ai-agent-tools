@@ -1,0 +1,483 @@
+{
+  "schema": 1,
+  "task": "task_03_amend_grammar_and_existing_test_detector",
+  "runs": {
+    "red": {
+      "head": "3ca8a3a9327a35c2b691abf192e0fa9fc66f289c",
+      "tree": "7d9cccbfc68d5e558e20de309105548780194ab3",
+      "patch_id": "11a058dcc814322c53aec1e7c02e3026ff75b45f",
+      "started": "2026-12-13T07:54:44Z",
+      "finished": "2026-12-13T07:54:45Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_amend_and_test_lock_integration.py::test_vint_ec_09_deletions_renames_and_changed_lines_are_modifications",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T07:54:44Z",
+          "finished": "2026-12-13T07:54:45Z",
+          "output_tail": [
+            "FF                                                                       [100%]",
+            "=================================== FAILURES ===================================",
+            "_ test_vint_ec_09_deletions_renames_and_changed_lines_are_modifications[committed] _",
+            "tests/test_vint_amend_and_test_lock_integration.py:172: in test_vint_ec_09_deletions_renames_and_changed_lines_are_modifications",
+            "    assert changes(repo, base, head) == [",
+            "           ^^^^^^^^^^^^^^^^^^^^^^^^^",
+            "tests/test_vint_amend_and_test_lock_integration.py:59: in changes",
+            "    found = tc.existing_test_modifications(repo, base, head)",
+            "            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+            "E   AttributeError: module 'task_contract' has no attribute 'existing_test_modifications'",
+            "_ test_vint_ec_09_deletions_renames_and_changed_lines_are_modifications[working-tree] _",
+            "tests/test_vint_amend_and_test_lock_integration.py:172: in test_vint_ec_09_deletions_renames_and_changed_lines_are_modifications",
+            "    assert changes(repo, base, head) == [",
+            "           ^^^^^^^^^^^^^^^^^^^^^^^^^",
+            "tests/test_vint_amend_and_test_lock_integration.py:59: in changes",
+            "    found = tc.existing_test_modifications(repo, base, head)",
+            "            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+            "E   AttributeError: module 'task_contract' has no attribute 'existing_test_modifications'",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_vint_amend_and_test_lock_integration.py::test_vint_ec_09_deletions_renames_and_changed_lines_are_modifications[committed]",
+            "FAILED tests/test_vint_amend_and_test_lock_integration.py::test_vint_ec_09_deletions_renames_and_changed_lines_are_modifications[working-tree]",
+            "2 failed in 0.44s"
+          ],
+          "output_sha256": "430343faa82254e8091fa60b88df16102fa16afea51f532c605b7a199f3d1a82",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "3ca8a3a9327a35c2b691abf192e0fa9fc66f289c",
+      "tree": "9632ad50c8e4250f8a34d6c3a018925c3d545e97",
+      "patch_id": "5b17878c1c381d502ac67c4c12b679cc9f6caa69",
+      "started": "2026-12-13T07:54:57Z",
+      "finished": "2026-12-13T07:56:40Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_amend_and_test_lock_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T07:54:57Z",
+          "finished": "2026-12-13T07:55:04Z",
+          "output_tail": [
+            "........................................................................ [ 90%]",
+            "........                                                                 [100%]",
+            "80 passed in 7.31s"
+          ],
+          "output_sha256": "21c9d24b5e4cd5844628f73d03cf23c0c7433be8b7675dcf801fe62d9a7ec6c9",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 skills/dev-implementation/resources/scripts/test_check_task_contract.py skills/dev-implementation/resources/scripts/test_run_task_checks.py skills/dev-implementation/resources/scripts/test_audit_epic.py skills/dev-implementation/resources/scripts/test_check_epic_readiness.py tests/test_task_contract_ergonomics_e2e.py tests/test_plq_task_contract_polyglot.py tests/test_v142_task_contract_and_dispatch.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T07:55:04Z",
+          "finished": "2026-12-13T07:56:31Z",
+          "output_tail": [
+            "...................................................................................................................... [ 68%]",
+            "......................................................     [100%]",
+            "172 passed, 40 subtests passed in 87.13s (0:01:27)"
+          ],
+          "output_sha256": "cf01392266045f75d31aca3cda5d9a40b8e6cdd1258650f8bde82c45a238c962",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check skills/dev-implementation/resources/scripts/task_contract.py skills/dev-implementation/resources/scripts/check_task_contract.py tests/test_vint_amend_and_test_lock_integration.py && ruff format --check skills/dev-implementation/resources/scripts/task_contract.py skills/dev-implementation/resources/scripts/check_task_contract.py tests/test_vint_amend_and_test_lock_integration.py && mypy skills/dev-implementation/resources/scripts/task_contract.py skills/dev-implementation/resources/scripts/check_task_contract.py tests/test_vint_amend_and_test_lock_integration.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T07:56:31Z",
+          "finished": "2026-12-13T07:56:32Z",
+          "output_tail": [
+            "All checks passed!",
+            "3 files already formatted",
+            "Success: no issues found in 3 source files"
+          ],
+          "output_sha256": "c5c6c08982e5f414e59975e25c54efb6a40f89b31dc568fac65ec8b686aedfd3",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/vint-task-03.xml tests/test_vint_amend_and_test_lock_integration.py",
+          "expect": "exit 0; results build/test-results/vint-task-03.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T07:56:32Z",
+          "finished": "2026-12-13T07:56:39Z",
+          "output_tail": [
+            "........................................................................ [ 90%]",
+            "........                                                                 [100%]",
+            "80 passed in 7.36s"
+          ],
+          "output_sha256": "1cd057611c856f8e36b7f891f82159d62089736112cf0cc60b24c433c6207c64",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/vint-task-03.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 63,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_vint_ec_07_appending_to_a_pre_existing_test_file_is_not_a_modification[newline-at-eof-committed]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_07_appending_to_a_pre_existing_test_file_is_not_a_modification[newline-at-eof-working-tree]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_07_appending_to_a_pre_existing_test_file_is_not_a_modification[no-newline-at-eof-committed]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_07_appending_to_a_pre_existing_test_file_is_not_a_modification[no-newline-at-eof-working-tree]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_07_an_appended_test_may_replace_a_trailing_blank_line",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_08_an_added_skip_marker_counts_as_a_modification[python]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_08_an_added_skip_marker_counts_as_a_modification[rust]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_08_an_added_skip_marker_counts_as_a_modification[web]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_08_a_changed_line_outranks_a_skip_marker",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_09_deletions_renames_and_changed_lines_are_modifications[committed]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_09_deletions_renames_and_changed_lines_are_modifications[working-tree]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_09_whitespace_only_edits_are_not_modifications[blank-removed]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_09_whitespace_only_edits_are_not_modifications[blank-added]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_09_whitespace_only_edits_are_not_modifications[tab-indent]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_09_whitespace_only_edits_are_not_modifications[trailing-spaces]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_09_whitespace_only_edits_are_not_modifications[inner-spaces]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_09_results_are_sorted_by_the_reported_path",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_09_paths_outside_the_lock_are_never_reported[devtool-path]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_09_paths_outside_the_lock_are_never_reported[deleted-production-file]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_09_paths_outside_the_lock_are_never_reported[edited-production-file]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_09_untracked_files_are_ignored_in_the_working_tree",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_15_the_lock_covers_configured_globs_and_unsplittable_rust_files[configured]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_15_the_lock_covers_configured_globs_and_unsplittable_rust_files[default]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_15_only_the_trailing_test_module_of_a_rust_file_is_locked[production-edit]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_15_only_the_trailing_test_module_of_a_rust_file_is_locked[assertion-edit]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_15_only_the_trailing_test_module_of_a_rust_file_is_locked[test-appended]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_15_only_the_trailing_test_module_of_a_rust_file_is_locked[ignore-added]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_15_only_the_trailing_test_module_of_a_rust_file_is_locked[module-reindented]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_15_only_the_trailing_test_module_of_a_rust_file_is_locked[module-removed]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_15_only_the_trailing_test_module_of_a_rust_file_is_locked[file-became-unsplittable]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_15_only_the_trailing_test_module_of_a_rust_file_is_locked[file-deleted]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_15_only_the_trailing_test_module_of_a_rust_file_is_locked[duplicate-line-removed]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_15_only_the_trailing_test_module_of_a_rust_file_is_locked[tests-reordered]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_15_an_unsplittable_rust_file_is_locked_like_a_test_file[production-edit]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_15_an_unsplittable_rust_file_is_locked_like_a_test_file[append-only]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_15_an_unsplittable_rust_file_is_locked_like_a_test_file[ignore-added]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_15_an_unsplittable_rust_file_is_locked_like_a_test_file[deleted]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_15_an_unsplittable_rust_file_is_locked_like_a_test_file[renamed]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_10_amend_bullets_parse_with_the_reason_and_old_forms_are_unchanged[- `src/a.py`-expected0]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_10_amend_bullets_parse_with_the_reason_and_old_forms_are_unchanged[- `src/a.py` (new)-expected1]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_10_amend_bullets_parse_with_the_reason_and_old_forms_are_unchanged[- `src/a.py` (L10-L20)-expected2]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_10_amend_bullets_parse_with_the_reason_and_old_forms_are_unchanged[- `src/a.py` (L10 - 20) :: run-expected3]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_10_amend_bullets_parse_with_the_reason_and_old_forms_are_unchanged[- `src/a.py` \\u2014 plain reason-expected4]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_10_amend_bullets_parse_with_the_reason_and_old_forms_are_unchanged[- `src/a.py` \\u2014 notes the (new) flow-expected5]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_10_amend_bullets_parse_with_the_reason_and_old_forms_are_unchanged[- `tests/t.py` (amend)-expected6]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_10_amend_bullets_parse_with_the_reason_and_old_forms_are_unchanged[- `tests/t.py` (amend) \\u2014 because-expected7]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_10_amend_bullets_parse_with_the_reason_and_old_forms_are_unchanged[- `tests/t.py` (amend) - hyphen-expected8]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_10_amend_bullets_parse_with_the_reason_and_old_forms_are_unchanged[- `tests/t.py` (new) (amend) \\u2014 why-expected9]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_10_amend_bullets_parse_with_the_reason_and_old_forms_are_unchanged[- `tests/t.py` (amend) (L3-L9) :: test_x \\u2014 an (amend) mention-expected10]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_10_an_amend_bullet_does_not_truncate_the_list",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_10_the_designer_check_rejects_a_malformed_amend_bullet[no-reason]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_10_the_designer_check_rejects_a_malformed_amend_bullet[with-new]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_10_the_designer_check_rejects_a_malformed_amend_bullet[missing]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_10_the_designer_check_rejects_a_malformed_amend_bullet[not-a-test]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_10_the_designer_check_rejects_a_malformed_amend_bullet[glob]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_10_the_designer_check_rejects_a_malformed_amend_bullet[rust-without-tests]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_10_a_well_formed_amend_bullet_raises_no_amend_problem[test-file]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_10_a_well_formed_amend_bullet_raises_no_amend_problem[rust-trailing]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_10_a_well_formed_amend_bullet_raises_no_amend_problem[rust-unsplittable]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_10_a_well_formed_amend_bullet_raises_no_amend_problem[routing-glob]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_10_a_well_formed_amend_bullet_raises_no_amend_problem[planned-new]",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_10_amend_problems_are_reported_by_the_design_check_only",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_10_a_red_row_with_another_green_command_raises_no_warning",
+                  "classname": "tests.test_vint_amend_and_test_lock_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/dev-implementation/resources/scripts/check_task_contract.py",
+            "skills/dev-implementation/resources/scripts/task_contract.py",
+            "tests/test_vint_amend_and_test_lock_integration.py"
+          ],
+          "violations": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

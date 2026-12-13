@@ -1221,11 +1221,48 @@ def _check_clean_working_tree(repo_root: Path) -> tuple[bool, list[str]]:
     return len(dirty) == 0, dirty
 
 
+def read_integrity_mode(repo_root: Path) -> str:
+    """The project's `verification_integrity` (`enforce` or `report`); a missing or unreadable key means `enforce`."""
+    try:
+        data = json.loads(
+            (repo_root / ".agents" / "quality" / "check_quality.json").read_text(
+                encoding="utf-8"
+            )
+        )
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        return "enforce"
+    is_report = (
+        isinstance(data, dict) and data.get("verification_integrity") == "report"
+    )
+    return "report" if is_report else "enforce"
+
+
+def _negative_proof_failure(root: Path) -> str | None:
+    """Why `build/quality/negative_proof.json` does not vouch for the code tree at HEAD, or None when it does."""
+    try:
+        proof = json.loads(
+            (root / "build" / "quality" / "negative_proof.json").read_text(
+                encoding="utf-8"
+            )
+        )
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        return "negative_proof_missing"
+    if not isinstance(proof, dict):
+        return "negative_proof_missing"
+    head_tree = compute_code_tree_fingerprint(root)
+    if proof.get("code_tree_sha") != head_tree:
+        return f"negative_proof_stale: receipt={proof.get('code_tree_sha')} head={head_tree}"
+    if proof.get("status") != "PASS":
+        return f"negative_proof_status_{proof.get('status')}"
+    return None
+
+
 def mark_gate4_complete_on_receipt(
     repo_root: Path,
     *,
     sha: str = "",
     base_ref: str = "",
+    require_negative_proof: bool = False,
 ) -> dict[str, Any]:
     """Certify an existing PASS gate4_receipt.json as complete after all Gate 4 checks pass."""
     root = repo_root.resolve()
@@ -1299,6 +1336,11 @@ def mark_gate4_complete_on_receipt(
     if cur_code_tree != rec_code_tree:
         return _fail("code_tree_sha_mismatch")
 
+    if require_negative_proof and read_integrity_mode(root) == "enforce":
+        proof_failure = _negative_proof_failure(root)
+        if proof_failure:
+            return _fail(proof_failure)
+
     updated = dict(receipt)
     if not str(updated.get("verified_code_sha") or "").strip():
         updated["verified_code_sha"] = head_sha
@@ -1328,6 +1370,7 @@ def rebind_gate4_receipt_if_code_unchanged(
     profile: str = "epic",
     base_ref: str = "develop",
     target_sha: str = "",
+    require_negative_proof: bool = False,
 ) -> dict[str, Any]:
     """Re-bind a complete PASS gate4_receipt.json to HEAD iff non-metadata code tree is unchanged."""
     root = repo_root.resolve()
@@ -1480,6 +1523,11 @@ def rebind_gate4_receipt_if_code_unchanged(
                 return _ineligible("code_tree_sha_mismatch")
     except RuntimeError as exc:
         return _ineligible(f"code_tree_fingerprint_failed: {exc}")
+
+    if require_negative_proof and read_integrity_mode(root) == "enforce":
+        proof_failure = _negative_proof_failure(root)
+        if proof_failure:
+            return _ineligible(proof_failure)
 
     prev_repo_sha = str(receipt.get("repository_sha") or "").strip()
     updated = dict(receipt)
@@ -2914,6 +2962,7 @@ def main(argv: list[str] | None = None) -> int:
             repo_root,
             sha=args.sha,
             base_ref=args.base_ref or "",
+            require_negative_proof=True,
         )
         print(json.dumps(res, indent=2))
         return 0 if res.get("status") == "PASS" else 1
@@ -2926,6 +2975,7 @@ def main(argv: list[str] | None = None) -> int:
             profile=args.profile,
             base_ref=rebind_base,
             target_sha=args.sha,
+            require_negative_proof=True,
         )
         print(json.dumps(res, indent=2))
         return 0 if res.get("status") == "PASS" else 1

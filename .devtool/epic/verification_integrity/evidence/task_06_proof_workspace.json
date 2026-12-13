@@ -1,0 +1,245 @@
+{
+  "schema": 1,
+  "task": "task_06_proof_workspace",
+  "runs": {
+    "red": {
+      "head": "6a66296e41afe8f634f2f3ca60e7f2811bb0bc92",
+      "tree": "934a9c4bd808f8200420d0efd17afea82c69c153",
+      "patch_id": "64f5faeaed9c3c9884be3c8d57c4b597bc82fed1",
+      "started": "2026-12-13T06:56:34Z",
+      "finished": "2026-12-13T06:56:35Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_proof_workspace_integration.py::test_vint_ar_01_proof_worktree_lives_under_worktrees_and_is_removed",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T06:56:34Z",
+          "finished": "2026-12-13T06:56:34Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_____ test_vint_ar_01_proof_worktree_lives_under_worktrees_and_is_removed ______",
+            "tests/test_vint_proof_workspace_integration.py:52: in test_vint_ar_01_proof_worktree_lives_under_worktrees_and_is_removed",
+            "    with proof_module().proof_worktree(worktree, \"demo\") as proof:",
+            "         ^^^^^^^^^^^^^^",
+            "tests/test_vint_proof_workspace_integration.py:19: in proof_module",
+            "    return support.load_script_module(\"proof_workspace\")",
+            "           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+            "tests/vint_support.py:61: in load_script_module",
+            "    directory = str(script_path(name).parent)",
+            "                    ^^^^^^^^^^^^^^^^^",
+            "tests/vint_support.py:56: in script_path",
+            "    raise FileNotFoundError(f\"no kit script named {file_name}\")",
+            "E   FileNotFoundError: no kit script named proof_workspace.py",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_vint_proof_workspace_integration.py::test_vint_ar_01_proof_worktree_lives_under_worktrees_and_is_removed",
+            "1 failed in 0.20s"
+          ],
+          "output_sha256": "29afe5e35281e697c8fdac49c071cabb5257ceb71493424abb8f11a69d25ff15",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "6a66296e41afe8f634f2f3ca60e7f2811bb0bc92",
+      "tree": "b59ffd35fe3dab2fef1991cb0b525c9d6bc9f68a",
+      "patch_id": "a70793239f61b61f639c31a4012c5d70717683de",
+      "started": "2026-12-13T06:56:41Z",
+      "finished": "2026-12-13T06:57:15Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_proof_workspace_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T06:56:41Z",
+          "finished": "2026-12-13T06:56:45Z",
+          "output_tail": [
+            ".................                                                        [100%]",
+            "17 passed in 3.92s"
+          ],
+          "output_sha256": "728854e35f7f1b60b8680c82fd073c59de97be650af0827736ac60d91135ae38",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_plq_worker_pool_polyglot.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T06:56:45Z",
+          "finished": "2026-12-13T06:57:11Z",
+          "output_tail": [
+            "........                                                                 [100%]",
+            "8 passed in 26.07s"
+          ],
+          "output_sha256": "01a86dd26efb37beaac3b13dad49dc6a5deed16fa4778c752d3a81be1e747240",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check skills/dev-implementation/resources/scripts/proof_workspace.py tests/test_vint_proof_workspace_integration.py && ruff format --check skills/dev-implementation/resources/scripts/proof_workspace.py tests/test_vint_proof_workspace_integration.py && mypy skills/dev-implementation/resources/scripts/proof_workspace.py tests/test_vint_proof_workspace_integration.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T06:57:11Z",
+          "finished": "2026-12-13T06:57:11Z",
+          "output_tail": [
+            "All checks passed!",
+            "2 files already formatted",
+            "Success: no issues found in 2 source files"
+          ],
+          "output_sha256": "dc8af0b9426166fbdc06f8727dff7769b654f18c56ef61f528bccedcd72ea1bc",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/vint-task-06.xml tests/test_vint_proof_workspace_integration.py",
+          "expect": "exit 0; results build/test-results/vint-task-06.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T06:57:11Z",
+          "finished": "2026-12-13T06:57:14Z",
+          "output_tail": [
+            ".................                                                        [100%]",
+            "17 passed in 2.85s"
+          ],
+          "output_sha256": "ef41e95558c689a9f96a02d1b0933f71c946b23157f48f63ff5986f70ce78f4d",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/vint-task-06.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 17,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_vint_ar_01_proof_worktree_lives_under_worktrees_and_is_removed",
+                  "classname": "tests.test_vint_proof_workspace_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ar_01_proof_worktree_is_removed_when_the_body_raises[RuntimeError]",
+                  "classname": "tests.test_vint_proof_workspace_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ar_01_proof_worktree_is_removed_when_the_body_raises[KeyboardInterrupt]",
+                  "classname": "tests.test_vint_proof_workspace_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ar_02_caches_are_seeded_from_the_epic_worktree_through_the_pool_helper[seeded]",
+                  "classname": "tests.test_vint_proof_workspace_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ar_02_caches_are_seeded_from_the_epic_worktree_through_the_pool_helper[empty-return]",
+                  "classname": "tests.test_vint_proof_workspace_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ar_02_caches_are_seeded_from_the_epic_worktree_through_the_pool_helper[helper-raises]",
+                  "classname": "tests.test_vint_proof_workspace_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ar_02_the_real_pool_helper_links_caches_and_removal_keeps_the_source",
+                  "classname": "tests.test_vint_proof_workspace_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_03_a_blocked_disk_budget_stops_before_any_worktree_exists",
+                  "classname": "tests.test_vint_proof_workspace_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_03_a_warn_disk_budget_still_creates_the_worktree",
+                  "classname": "tests.test_vint_proof_workspace_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_03_an_invalid_name_is_rejected_before_any_worktree_exists[]",
+                  "classname": "tests.test_vint_proof_workspace_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_03_an_invalid_name_is_rejected_before_any_worktree_exists[a/b]",
+                  "classname": "tests.test_vint_proof_workspace_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_03_an_invalid_name_is_rejected_before_any_worktree_exists[a b]",
+                  "classname": "tests.test_vint_proof_workspace_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_03_an_invalid_name_is_rejected_before_any_worktree_exists[demo\\n]",
+                  "classname": "tests.test_vint_proof_workspace_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_03_an_invalid_name_is_rejected_before_any_worktree_exists[../demo]",
+                  "classname": "tests.test_vint_proof_workspace_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_03_an_invalid_name_is_rejected_before_any_worktree_exists[d\\xe9mo]",
+                  "classname": "tests.test_vint_proof_workspace_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_04_a_worktree_left_by_a_crashed_run_is_replaced[registered-worktree]",
+                  "classname": "tests.test_vint_proof_workspace_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_04_a_worktree_left_by_a_crashed_run_is_replaced[unregistered-directory]",
+                  "classname": "tests.test_vint_proof_workspace_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/dev-implementation/resources/scripts/proof_workspace.py",
+            "tests/test_vint_proof_workspace_integration.py"
+          ],
+          "violations": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

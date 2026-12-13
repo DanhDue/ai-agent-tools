@@ -1,0 +1,715 @@
+{
+  "schema": 1,
+  "task": "task_02_registry_runner_signals_and_rust_splitter",
+  "runs": {
+    "red": {
+      "head": "0821afac2d471c4fbece9f0d3c6d1647eed5efbc",
+      "tree": "d65b75ee614ec1aeeb6515c70ddc55f7daf5a8ba",
+      "patch_id": "08ec72cadfed06d6daf352118ad7db743e82f1d2",
+      "started": "2026-12-13T06:39:24Z",
+      "finished": "2026-12-13T06:39:56Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_registry_signals.py::test_vint_ec_05_no_tests_ran_recognises_captured_runner_output",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T06:39:24Z",
+          "finished": "2026-12-13T06:39:56Z",
+          "output_tail": [
+            "FFF",
+            "=================================== FAILURES ===================================",
+            "_ test_vint_ec_05_no_tests_ran_recognises_captured_runner_output[pytest_deselected.txt] _",
+            "tests/test_vint_registry_signals.py:78: in test_vint_ec_05_no_tests_ran_recognises_captured_runner_output",
+            "    got = registry.no_tests_ran(",
+            "          ^^^^^^^^^^^^^^^^^^^^^",
+            "E   AttributeError: module '_stack_lifecycle_registry' has no attribute 'no_tests_ran'",
+            "_ test_vint_ec_05_no_tests_ran_recognises_captured_runner_output[pytest_node_missing.txt] _",
+            "tests/test_vint_registry_signals.py:78: in test_vint_ec_05_no_tests_ran_recognises_captured_runner_output",
+            "    got = registry.no_tests_ran(",
+            "          ^^^^^^^^^^^^^^^^^^^^^",
+            "E   AttributeError: module '_stack_lifecycle_registry' has no attribute 'no_tests_ran'",
+            "_ test_vint_ec_05_no_tests_ran_recognises_captured_runner_output[pytest_file_missing.txt] _",
+            "tests/test_vint_registry_signals.py:78: in test_vint_ec_05_no_tests_ran_recognises_captured_runner_output",
+            "    got = registry.no_tests_ran(",
+            "          ^^^^^^^^^^^^^^^^^^^^^",
+            "E   AttributeError: module '_stack_lifecycle_registry' has no attribute 'no_tests_ran'",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_vint_registry_signals.py::test_vint_ec_05_no_tests_ran_recognises_captured_runner_output[pytest_deselected.txt]",
+            "FAILED tests/test_vint_registry_signals.py::test_vint_ec_05_no_tests_ran_recognises_captured_runner_output[pytest_node_missing.txt]",
+            "FAILED tests/test_vint_registry_signals.py::test_vint_ec_05_no_tests_ran_recognises_captured_runner_output[pytest_file_missing.txt]",
+            "!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 3 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!",
+            "3 failed in 0.07s"
+          ],
+          "output_sha256": "ad47975d6503e6841fa7eeb67c9e64061fb8198ba573cb4ecab5d45c1ca57e11",
+          "test_state_wait_seconds": 31.707,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "0821afac2d471c4fbece9f0d3c6d1647eed5efbc",
+      "tree": "5c09872e835e7b5f4b4bcb81df83c01ae63bcca7",
+      "patch_id": "dccce27574d8285293e18f69551842bbc44e6c4b",
+      "started": "2026-12-13T06:43:09Z",
+      "finished": "2026-12-13T06:43:49Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_registry_signals.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T06:43:09Z",
+          "finished": "2026-12-13T06:43:09Z",
+          "output_tail": [
+            "........................................................................ [ 66%]",
+            "....................................                                     [100%]",
+            "108 passed in 0.40s"
+          ],
+          "output_sha256": "9b7ab8e80c8776ecda68ef1390d9b69253850de5cced6c0e6804605692f63152",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_stack_lifecycle_registry.py tests/test_slqr_registry_and_schemas.py tests/test_plq_task_contract_polyglot.py tests/test_plq_quality_contracts_and_scaffolder.py tests/test_awso_pool_mounts_and_bootstrap.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T06:43:09Z",
+          "finished": "2026-12-13T06:43:47Z",
+          "output_tail": [
+            "........................................................................ [ 93%]",
+            ".....                                                                    [100%]",
+            "77 passed in 37.45s"
+          ],
+          "output_sha256": "faf9ccb17450abe90d3769d2a89b3a2c2a825e51e7e804fddd03a7ebced17e40",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check skills/dev-implementation/resources/scripts/_stack_lifecycle_registry.py skills/quality_check/resources/scripts/_provider_manifest_common.py tests/test_vint_registry_signals.py && ruff format --check skills/dev-implementation/resources/scripts/_stack_lifecycle_registry.py skills/quality_check/resources/scripts/_provider_manifest_common.py tests/test_vint_registry_signals.py && mypy skills/dev-implementation/resources/scripts/_stack_lifecycle_registry.py skills/quality_check/resources/scripts/_provider_manifest_common.py tests/test_vint_registry_signals.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T06:43:47Z",
+          "finished": "2026-12-13T06:43:47Z",
+          "output_tail": [
+            "All checks passed!",
+            "3 files already formatted",
+            "Success: no issues found in 3 source files"
+          ],
+          "output_sha256": "c5c6c08982e5f414e59975e25c54efb6a40f89b31dc568fac65ec8b686aedfd3",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/vint-task-02.xml tests/test_vint_registry_signals.py",
+          "expect": "exit 0; results build/test-results/vint-task-02.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T06:43:47Z",
+          "finished": "2026-12-13T06:43:48Z",
+          "output_tail": [
+            "........................................................................ [ 66%]",
+            "....................................                                     [100%]",
+            "108 passed in 0.43s"
+          ],
+          "output_sha256": "e505e8850d752d4442624a326fd9676303b9f6f56dc58f5d161785c3202acfec",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/vint-task-02.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 108,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_recognises_captured_runner_output[pytest_deselected.txt]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_recognises_captured_runner_output[pytest_node_missing.txt]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_recognises_captured_runner_output[pytest_file_missing.txt]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_recognises_captured_runner_output[pytest_collection_error.txt]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_recognises_captured_runner_output[cargo_test_no_match.txt]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_recognises_captured_runner_output[cargo_test_compile_error.txt]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_recognises_captured_runner_output[cargo_nextest_no_match.txt]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_recognises_captured_runner_output[cargo_nextest_compile_error.txt]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_recognises_captured_runner_output[optional_flutter_test_no_match.txt]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_recognises_captured_runner_output[optional_swift_test_no_match.txt]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_recognises_captured_runner_output[optional_node_test_no_match.txt]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_manifest_names_the_scenario_fixtures",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_rules_by_runner[pytest -q tests-5--True]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_rules_by_runner[python3 -m pytest -q tests-4-no tests ran in 0.00s\\n-True]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_rules_by_runner[uv run python -m pytest -k x-5--True]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_rules_by_runner[python3 -m pytest -k 'unterminated-5--True]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_rules_by_runner[python3 -m pytest -q tests-4-1 error in 0.01s\\n-False]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_rules_by_runner[python3 -m pytest -q tests-1-1 failed, 2 passed in 0.02s\\n-False]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_rules_by_runner[python3 -m pytest -q tests-0-3 passed in 0.02s\\n-False]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_rules_by_runner[cargo test-0-running 0 tests\\n\\nrunning 0 tests\\n-True]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_rules_by_runner[cargo test-0-running 0 tests\\r\\nrunning 0 tests\\r\\n-True]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_rules_by_runner[cargo test-0-running 0 tests\\nrunning 2 tests\\n-False]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_rules_by_runner[cargo test-0-running 1 test\\n-False]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_rules_by_runner[cargo test-0-test result: ok. 0 passed\\n-False]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_rules_by_runner[cargo test-101-running 0 tests\\n-False]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_rules_by_runner[cd crate && cargo test --lib x-0-running 0 tests\\n-True]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_rules_by_runner[cargo build-0-running 0 tests\\n-False]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_rules_by_runner[cargo nextest run-4-error: no tests to run\\n-True]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_rules_by_runner[cargo nextest run-4-error: could not compile\\n-False]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_rules_by_runner[cargo nextest run-0-error: no tests to run\\n-False]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_rules_by_runner[fvm flutter test --plain-name x-79-No tests ran.\\n-True]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_rules_by_runner[flutter test-79-Test directory not found.\\n-False]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_rules_by_runner[flutter test-1-No tests ran.\\n-False]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_rules_by_runner[swift test --filter X-0-warning: No matching test cases were run\\n-True]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_rules_by_runner[swift test --filter X-0-Build complete!\\n-False]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_rules_by_runner[swift test --filter X-1-warning: No matching test cases were run\\n-False]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_rules_by_runner[node --test --test-name-pattern x-0-\\u2139 tests 1\\n-False]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_rules_by_runner[make test-5-no tests ran in 0.00s\\n-False]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_05_no_tests_ran_is_false_without_an_exit_code",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_06_splitter_separates_trailing_test_module",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_06_trailing_layouts_split_at_the_cfg_test_attribute[comments_and_attributes_between]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_06_trailing_layouts_split_at_the_cfg_test_attribute[braces_inside_literals]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_06_trailing_layouts_split_at_the_cfg_test_attribute[lifetimes_and_escaped_char_in_production]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_06_trailing_layouts_split_at_the_cfg_test_attribute[trailing_comment_and_blank_lines]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_06_trailing_layouts_split_at_the_cfg_test_attribute[tokio_test_inside_module]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_06_trailing_layouts_split_at_the_cfg_test_attribute[no_trailing_newline]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_06_unsplittable_layouts_return_empty_parts[test_function_without_module]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_06_unsplittable_layouts_return_empty_parts[tokio_test_without_module]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_06_unsplittable_layouts_return_empty_parts[test_function_before_the_module]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_06_unsplittable_layouts_return_empty_parts[cfg_test_on_a_function]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_06_unsplittable_layouts_return_empty_parts[cfg_test_declares_a_file_module]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_06_unsplittable_layouts_return_empty_parts[two_test_modules]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_06_unsplittable_layouts_return_empty_parts[code_after_the_test_module]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_06_unsplittable_layouts_return_empty_parts[cfg_test_nested_in_an_impl]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_06_unsplittable_layouts_return_empty_parts[cfg_test_nested_before_the_module]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_06_unsplittable_layouts_return_empty_parts[unbalanced_braces]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_06_unsplittable_layouts_return_empty_parts[extra_closing_brace]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_06_unsplittable_layouts_return_empty_parts[unterminated_block_comment]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_06_unsplittable_layouts_return_empty_parts[unterminated_string]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_06_sources_without_a_test_attribute_stay_whole[plain_production]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_06_sources_without_a_test_attribute_stay_whole[empty]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_06_sources_without_a_test_attribute_stay_whole[attribute_text_only_in_comments_and_strings]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_06_sources_without_a_test_attribute_stay_whole[cfg_with_another_predicate]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_06_sources_without_a_test_attribute_stay_whole[unterminated_string_without_attributes]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_06_sources_without_a_test_attribute_stay_whole[unbalanced_braces_without_attributes]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_schema_declares_proof_keep_globs[android]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_schema_declares_proof_keep_globs[flutter]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_schema_declares_proof_keep_globs[ios]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_schema_declares_proof_keep_globs[python]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_schema_declares_proof_keep_globs[rust]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_schema_declares_proof_keep_globs[web]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_validator_accepts_a_list_of_globs[value0]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_validator_accepts_a_list_of_globs[value1]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_validator_accepts_a_list_of_globs[value2]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_validator_rejects_a_malformed_value[Cargo.toml]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_validator_rejects_a_malformed_value[value1]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_validator_rejects_a_malformed_value[value2]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_validator_rejects_a_malformed_value[value3]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_validator_rejects_a_malformed_value[value4]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_validator_rejects_a_malformed_value[value5]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_validator_rejects_a_malformed_value[None]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_validator_rejects_a_malformed_value[3]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_validator_ignores_manifests_without_the_key",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_builtin_stacks_declare_their_keep_globs[rust-expected0]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_builtin_stacks_declare_their_keep_globs[python-expected1]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_builtin_stacks_declare_their_keep_globs[web-expected2]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_builtin_stacks_declare_their_keep_globs[flutter-expected3]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_builtin_stacks_declare_their_keep_globs[android-expected4]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_builtin_stacks_declare_their_keep_globs[ios-expected5]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_keep_globs_are_the_sorted_builtin_union",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_manifest_override_replaces_the_stack_list",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_malformed_override_keeps_the_builtin_list",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_custom_stack_can_declare_keep_globs",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_is_proof_kept_path_matches_name_or_whole_path[Cargo.toml-globs0-True]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_is_proof_kept_path_matches_name_or_whole_path[crates/core/Cargo.toml-globs1-True]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_is_proof_kept_path_matches_name_or_whole_path[./Cargo.toml-globs2-True]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_is_proof_kept_path_matches_name_or_whole_path[crates\\\\core\\\\Cargo.toml-globs3-True]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_is_proof_kept_path_matches_name_or_whole_path[Cargo.toml.bak-globs4-False]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_is_proof_kept_path_matches_name_or_whole_path[rust-toolchain.toml-globs5-True]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_is_proof_kept_path_matches_name_or_whole_path[app/build.gradle.kts-globs6-True]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_is_proof_kept_path_matches_name_or_whole_path[.cargo/config.toml-globs7-True]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_is_proof_kept_path_matches_name_or_whole_path[crate/.cargo/config.toml-globs8-False]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_is_proof_kept_path_matches_name_or_whole_path[gradle/wrapper/gradle-wrapper.properties-globs9-True]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_is_proof_kept_path_matches_name_or_whole_path[App.xcodeproj/project.pbxproj-globs10-True]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_is_proof_kept_path_matches_name_or_whole_path[src/lib.rs-globs11-False]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_is_proof_kept_path_matches_name_or_whole_path[Cargo.toml-globs12-False]",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_is_test_path_uses_builtin_and_configured_globs",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_17_test_path_globs_are_empty_without_manifests",
+                  "classname": "tests.test_vint_registry_signals",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/android-quality-check/resources/schemas/android-quality.schema.json",
+            "skills/dev-implementation/resources/scripts/_stack_lifecycle_registry.py",
+            "skills/flutter-quality-check/resources/schemas/flutter-quality.schema.json",
+            "skills/ios-quality-check/resources/schemas/ios-quality.schema.json",
+            "skills/python-quality-check/resources/schemas/python-quality.schema.json",
+            "skills/quality_check/resources/scripts/_provider_manifest_common.py",
+            "skills/rust-quality-check/resources/schemas/rust-quality.schema.json",
+            "skills/web-quality-check/resources/schemas/web-quality.schema.json",
+            "tests/test_vint_registry_signals.py"
+          ],
+          "violations": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

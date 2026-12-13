@@ -1,0 +1,11 @@
+{
+  "slot": 1,
+  "task_id": "task_04_task_checks_fail_closed_and_scope_lock",
+  "pass1_tree_sha": "26ecc17b98e9dcbcebe58d4e862c449c3cf2f809",
+  "pass1_head_sha": "afba1eefdeef6766d7d1f61829e37d3bbf415a11",
+  "pass1_blockers": [],
+  "review_passes_used": 1,
+  "fix_passes_used": 0,
+  "triage_fix": null,
+  "updated_at": "2026-12-13T08:11:43+00:00"
+}

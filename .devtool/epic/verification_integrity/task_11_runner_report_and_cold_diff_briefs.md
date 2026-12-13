@@ -1,13 +1,13 @@
 ---
 id: "task_11_runner_report_and_cold_diff_briefs"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "verification_integrity"
 dueDate: null
 created: "2026-12-13T14:30:00+07:00"
-modified: "2026-12-13T14:30:00+07:00"
-completedAt: null
+modified: "2026-12-13T10:23:59Z"
+completedAt: "2026-12-13T10:23:59Z"
 labels: ["quality_gate", "architecture", "reporting"]
 order: "a11"
 review_tier: "full"
@@ -27,7 +27,7 @@ Allowed files:
 - `skills/dev-lifecycle/resources/scripts/lifecycle_runner.py`
 - `skills/dev-implementation/resources/scripts/run_external_review.py`
 - `scripts/resume_context.py`
-- `tests/test_vint_reports_and_briefs.py` (new)
+- `tests/test_vint_reports_and_briefs_integration.py` (new)
 - `tests/test_lifecycle_runner.py`
 - `tests/test_gfhs_fast_path_and_runner.py`
 
@@ -48,10 +48,11 @@ Read-only context:
 
 - **Target Files & Symbols**:
   - `skills/dev-lifecycle/resources/scripts/lifecycle_runner.py` (7464 lines): `_build_gate4_verifier_prompt` (L4269-L4390), `run_gate4` call to `vpr.mark_gate4_complete_on_receipt` (L4470-L4490), `_try_fast_path_gate4_rebind` (L5678-L5752), `render_final_executive_report` (L6343-L6420).
-  - `skills/dev-implementation/resources/scripts/run_external_review.py` (6120 lines): `top_risk_findings_section` (L5455-L5520).
+  - `skills/dev-implementation/resources/scripts/run_external_review.py` (6120 lines): `status_lines` (L902-L916), `top_risk_findings_section` (L5455-L5520).
   - `scripts/resume_context.py` (4586 lines): the `task-reviewer` and `gate4-verifier` entries of the brief contract table (L3104-L3156).
-  - `tests/test_vint_reports_and_briefs.py` (new).
+  - `tests/test_vint_reports_and_briefs_integration.py` (new).
   - `tests/test_lifecycle_runner.py` (L765-L800, L1275-L1285) and `tests/test_gfhs_fast_path_and_runner.py` (L400-L440, L1300-L1360): fixtures that reach certification inside `run_gate4` or the fast-path rebind.
+  - `tests/test_lifecycle_runner.py` (L1644-L1654): the kit-script copy list of `test_tto_ar_01_parallel_pool_dispatch_and_path_only_prompts`.
 - **Downstream Callers**: `tests/test_lifecycle_runner.py`, `tests/test_gfhs_fast_path_and_runner.py`, `tests/test_trc_reviewer_briefs_and_governance.py`, `tests/test_fpg_checkpoint_and_briefs.py`, `tests/test_cqra_external_review_proposed.py`, `tests/test_tto_external_review.py`, `skills/dev-implementation/resources/scripts/test_run_external_review.py`.
 - **Cross-Platform Bridges**: the Gate 4 verifier prompt and the role briefs consumed by dispatched agents.
 - **Target Coverage Threshold**: the flag line in its three states, the two receipt-driven status lines in their current, absent and stale states, the fast-path refusal and the truncation line in both renderers have a test.
@@ -92,11 +93,11 @@ And the gate4-verifier output names "d3nexus prove-tests" before "audit_epic.py"
 
 | ID | Phase | Command | Expect | Needs |
 |----|-------|---------|--------|-------|
-| V1 | RED | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_reports_and_briefs.py::test_vint_hp_09_final_report_reads_statuses_from_receipts` | exit 1; contains "FAILED" | — |
-| V2 | GREEN | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_reports_and_briefs.py` | exit 0; contains "passed" | — |
-| V3 | REGRESSION | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_lifecycle_runner.py tests/test_gfhs_fast_path_and_runner.py tests/test_trc_reviewer_briefs_and_governance.py tests/test_fpg_checkpoint_and_briefs.py tests/test_cqra_external_review_proposed.py tests/test_tto_external_review.py skills/dev-implementation/resources/scripts/test_run_external_review.py` | exit 0; contains "passed" | — |
-| V4 | TIER-B | `ruff check skills/dev-lifecycle/resources/scripts/lifecycle_runner.py skills/dev-implementation/resources/scripts/run_external_review.py scripts/resume_context.py tests/test_vint_reports_and_briefs.py tests/test_lifecycle_runner.py tests/test_gfhs_fast_path_and_runner.py && ruff format --check skills/dev-lifecycle/resources/scripts/lifecycle_runner.py scripts/resume_context.py tests/test_vint_reports_and_briefs.py tests/test_lifecycle_runner.py tests/test_gfhs_fast_path_and_runner.py && mypy skills/dev-lifecycle/resources/scripts/lifecycle_runner.py skills/dev-implementation/resources/scripts/run_external_review.py scripts/resume_context.py tests/test_vint_reports_and_briefs.py tests/test_lifecycle_runner.py tests/test_gfhs_fast_path_and_runner.py --ignore-missing-imports --follow-imports=silent` | exit 0 | — |
-| V5 | TIER-C | `python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/vint-task-11.xml tests/test_vint_reports_and_briefs.py` | exit 0; results build/test-results/vint-task-11.xml | — |
+| V1 | RED | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_reports_and_briefs_integration.py::test_vint_hp_09_final_report_reads_statuses_from_receipts` | exit 1; contains "FAILED" | — |
+| V2 | GREEN | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_reports_and_briefs_integration.py` | exit 0; contains "passed" | — |
+| V3 | REGRESSION | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_lifecycle_runner.py tests/test_gfhs_fast_path_and_runner.py tests/test_trc_reviewer_briefs_and_governance.py tests/test_fpg_checkpoint_and_briefs.py tests/test_cqra_external_review_proposed.py tests/test_tto_external_review.py && python3 -m pytest -q --tb=short --maxfail=3 skills/dev-implementation/resources/scripts/test_run_external_review.py` | exit 0; contains "passed" | — |
+| V4 | TIER-B | `ruff check skills/dev-lifecycle/resources/scripts/lifecycle_runner.py skills/dev-implementation/resources/scripts/run_external_review.py scripts/resume_context.py tests/test_vint_reports_and_briefs_integration.py tests/test_lifecycle_runner.py tests/test_gfhs_fast_path_and_runner.py && ruff format --check skills/dev-lifecycle/resources/scripts/lifecycle_runner.py scripts/resume_context.py tests/test_vint_reports_and_briefs_integration.py tests/test_lifecycle_runner.py tests/test_gfhs_fast_path_and_runner.py && mypy skills/dev-lifecycle/resources/scripts/lifecycle_runner.py skills/dev-implementation/resources/scripts/run_external_review.py scripts/resume_context.py tests/test_vint_reports_and_briefs_integration.py tests/test_lifecycle_runner.py tests/test_gfhs_fast_path_and_runner.py --ignore-missing-imports --follow-imports=silent` | exit 0 | — |
+| V5 | TIER-C | `python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/vint-task-11.xml tests/test_vint_reports_and_briefs_integration.py` | exit 0; results build/test-results/vint-task-11.xml | — |
 
 ## Stop and Report If
 
@@ -118,18 +119,22 @@ And the gate4-verifier output names "d3nexus prove-tests" before "audit_epic.py"
 - **New contract — briefs**: the `task-reviewer` and `gate4-verifier` brief texts each contain the sentence `Ignore any narrative of what was implemented; read the diff.` and the sentence `Treat deviations_from_task as a claim to verify, not as a fact.` The `gate4-verifier` text names `d3nexus prove-tests` before `audit_epic.py` and requires quoting the `NEGATIVE_PROOF:` and `EPIC_AUDIT:` lines verbatim.
 - **Existing tests**: run the REGRESSION row after the change. For an existing test that fails only because its fixture reaches `run_gate4` certification or the fast-path rebind without a proof receipt, add one with `vint_support.write_proof_receipt(<repo>, base=<the fixture's base ref>, epic_dir=<the fixture's epic>)`. For an existing assertion that pins the removed constant `PASS (Candidate certified)`, stop and report instead of editing it.
 - Test conventions for this epic: import existing modules at module top and reference symbols added by this task inside test bodies, so the RED row fails as a test failure and not as a collection error. Name each scenario test `test_vint_<dim>_<nn>_<slug>` and start its docstring with the bracketed scenario ID, for example `[VINT-EC-05] [Tier A - Unit]`. Build every repository inside `tmp_path` with the helpers in `tests/vint_support.py`; use `@pytest.mark.parametrize` instead of copied test bodies.
+- **New contract — review dirty check (HLD SE-24)**: `run_external_review.status_lines()` also skips every path under `build/quality/` (the audit, Gate 4 and proof receipts), the same way it skips `build/reviews`. A review therefore starts after `audit_epic.py` has written `build/quality/epic_audit.json` in a repository that does not git-ignore `build/`. No other path is added to the skip list. Add one test to `tests/test_vint_reports_and_briefs_integration.py` that fails without this rule: in a repository whose `build/` is not ignored, an untracked `build/quality/epic_audit.json` does not appear in `status_lines()` and an untracked file elsewhere under `build/` still does.
+- **Regression repair — scratch-repository script list (HLD SE-24)**: in `tests/test_lifecycle_runner.py`, the list of kit scripts that `test_tto_ar_01_parallel_pool_dispatch_and_path_only_prompts` copies into its scratch repository gains `_stack_lifecycle_registry.py`, which `task_contract.py` imports since Task 03. Insert the entry as a new line; do not change, remove or reflow any existing line of that file. If the entry cannot be added without changing an existing line, stop and report `BLOCKED`.
+- **Regression sessions**: row V3 runs `test_run_external_review.py` in its own pytest session. In a shared session the module-scoped `review_mod` fixture of `tests/test_cqra_external_review_proposed.py` replaces `sys.modules['run_external_review']`, and `test_rwe_ec_04_facts_timeout_separated_from_cli_timeout` then patches a different module object and fails. This order dependence exists without this task's change; repairing the fixture is outside this task.
 
 ## Definition of Done
 
-- [ ] The final report opens with the flag line from the audit receipt and falls back to `yes reasons=audit-receipt-missing` (V2)
-- [ ] Gate 4 and proof statuses in the report come from current receipts, a receipt for another code tree prints `UNKNOWN (stale receipt)`, a ledger-only commit keeps the receipts current, and the constant string is gone (V2)
-- [ ] The fast-path rebind audits with `--require-proof`, refuses a certified receipt that has no proof and succeeds once the proof receipt exists (V2)
-- [ ] Both Top 3 renderers print `showing 3 of <N>` when findings were dropped (V2)
-- [ ] The Gate 4 verifier prompt runs the proof before the audit and `run_gate4` requires the proof (V2)
-- [ ] Both briefs contain the two cold-diff sentences (V2)
-- [ ] Existing runner, brief and external-review suites pass (V3)
-- [ ] Lint and type checks pass on all listed files and the format check passes on the files that pass it at HEAD (V4)
-- [ ] The assigned scenarios pass with a fresh JUnit report (V5)
+- [x] The final report opens with the flag line from the audit receipt and falls back to `yes reasons=audit-receipt-missing` (V2) — exit 0, 57 passed
+- [x] Gate 4 and proof statuses in the report come from current receipts, a receipt for another code tree prints `UNKNOWN (stale receipt)`, a ledger-only commit keeps the receipts current, and the constant string is gone (V2) — exit 0, 57 passed
+- [x] The fast-path rebind audits with `--require-proof`, refuses a certified receipt that has no proof and succeeds once the proof receipt exists (V2) — exit 0, 57 passed
+- [x] Both Top 3 renderers print `showing 3 of <N>` when findings were dropped (V2) — exit 0, 57 passed
+- [x] The Gate 4 verifier prompt runs the proof before the audit and `run_gate4` requires the proof (V2) — exit 0, 57 passed
+- [x] Both briefs contain the two cold-diff sentences (V2) — exit 0, 57 passed
+- [x] Existing runner, brief and external-review suites pass (V3) — exit 0, 94 passed (6 files) + 74 passed, 3 subtests passed (test_run_external_review.py, own session)
+- [x] Lint and type checks pass on all listed files and the format check passes on the files that pass it at HEAD (V4) — exit 0, ruff check/format --check/mypy clean
+- [x] The assigned scenarios pass with a fresh JUnit report (V5) — exit 0, 57 passed, build/test-results/vint-task-11.xml tests=57 failures=0 errors=0
+- [x] A review starts with an untracked `build/quality/` receipt present, and the two epic-caused failures of the REGRESSION row are repaired without changing an existing test line (V2, V3) — exit 0, 57 passed; V3 94 passed + 74 passed
 
 ## Dependencies & Blockers
 
@@ -138,4 +143,4 @@ And the gate4-verifier output names "d3nexus prove-tests" before "audit_epic.py"
 ## References & Rollback
 
 - Reference HLD: [verification_integrity.md](verification_integrity.md)
-- Rollback: Revert `skills/dev-lifecycle/resources/scripts/lifecycle_runner.py`, `skills/dev-implementation/resources/scripts/run_external_review.py`, `scripts/resume_context.py` and the two existing test files, and delete `tests/test_vint_reports_and_briefs.py`.
+- Rollback: Revert `skills/dev-lifecycle/resources/scripts/lifecycle_runner.py`, `skills/dev-implementation/resources/scripts/run_external_review.py`, `scripts/resume_context.py` and the two existing test files, and delete `tests/test_vint_reports_and_briefs_integration.py`.

@@ -1,13 +1,13 @@
 ---
 id: "task_04_task_checks_fail_closed_and_scope_lock"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "verification_integrity"
 dueDate: null
 created: "2026-12-13T14:30:00+07:00"
-modified: "2026-12-13T14:30:00+07:00"
-completedAt: null
+modified: "2026-12-13T08:16:06Z"
+completedAt: "2026-12-13T08:16:06Z"
 labels: ["quality_gate", "verification"]
 order: "a04"
 review_tier: "full"
@@ -25,7 +25,7 @@ Epic: [verification_integrity](verification_integrity.md)
 
 Allowed files:
 - `skills/dev-implementation/resources/scripts/run_task_checks.py`
-- `tests/test_vint_task_checks.py` (new)
+- `tests/test_vint_task_checks_integration.py` (new)
 
 Read-only context:
 - `.devtool/epic/verification_integrity/verification_integrity.md`
@@ -44,7 +44,7 @@ Read-only context:
 
 - **Target Files & Symbols**:
   - `skills/dev-implementation/resources/scripts/run_task_checks.py` (1005 lines): `run_row` (L634-L684), `scope_row` (L721-L747), `run` (L831-L954).
-  - `tests/test_vint_task_checks.py` (new).
+  - `tests/test_vint_task_checks_integration.py` (new).
 - **Downstream Callers**: `skills/dev-implementation/resources/scripts/test_run_task_checks.py`, `tests/test_tsl_test_state_lock.py`, `tests/test_hwt_wait_telemetry.py`, `tests/test_task_contract_ergonomics_e2e.py`, `tests/test_g4t_pre_review_gate.py`.
 - **Cross-Platform Bridges**: the stdout contract of `run_task_checks.py` read by implementer and reviewer briefs.
 - **Target Coverage Threshold**: both new failure reasons and the verdict line in `red`, `measure` and `verify` modes have a test.
@@ -75,11 +75,11 @@ And when the implementer adds "(amend) — because" to the bullet in ".devtool/f
 
 | ID | Phase | Command | Expect | Needs |
 |----|-------|---------|--------|-------|
-| V1 | RED | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_task_checks.py::test_vint_ec_11_red_row_with_missing_command_fails` | exit 1; contains "FAILED" | — |
-| V2 | GREEN | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_task_checks.py` | exit 0; contains "passed" | — |
+| V1 | RED | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_task_checks_integration.py::test_vint_ec_11_red_row_with_missing_command_fails` | exit 1; contains "FAILED" | — |
+| V2 | GREEN | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_task_checks_integration.py` | exit 0; contains "passed" | — |
 | V3 | REGRESSION | `python3 -m pytest -q --tb=short --maxfail=3 skills/dev-implementation/resources/scripts/test_run_task_checks.py tests/test_tsl_test_state_lock.py tests/test_hwt_wait_telemetry.py tests/test_task_contract_ergonomics_e2e.py tests/test_g4t_pre_review_gate.py` | exit 0; contains "passed" | — |
-| V4 | TIER-B | `ruff check skills/dev-implementation/resources/scripts/run_task_checks.py tests/test_vint_task_checks.py && ruff format --check skills/dev-implementation/resources/scripts/run_task_checks.py tests/test_vint_task_checks.py && mypy skills/dev-implementation/resources/scripts/run_task_checks.py tests/test_vint_task_checks.py --ignore-missing-imports --follow-imports=silent` | exit 0 | — |
-| V5 | TIER-C | `python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/vint-task-04.xml tests/test_vint_task_checks.py` | exit 0; results build/test-results/vint-task-04.xml | — |
+| V4 | TIER-B | `ruff check skills/dev-implementation/resources/scripts/run_task_checks.py tests/test_vint_task_checks_integration.py && ruff format --check skills/dev-implementation/resources/scripts/run_task_checks.py tests/test_vint_task_checks_integration.py && mypy skills/dev-implementation/resources/scripts/run_task_checks.py tests/test_vint_task_checks_integration.py --ignore-missing-imports --follow-imports=silent` | exit 0 | — |
+| V5 | TIER-C | `python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/vint-task-04.xml tests/test_vint_task_checks_integration.py` | exit 0; results build/test-results/vint-task-04.xml | — |
 
 ## Stop and Report If
 
@@ -99,13 +99,13 @@ And when the implementer adds "(amend) — because" to the bullet in ".devtool/f
 
 ## Definition of Done
 
-- [ ] A RED row that exits 126 or 127 is `FAIL` with `command could not run (exit <n>)` (V2)
-- [ ] The SCOPE row fails on a changed assertion in a tracked test without `(amend)`, passes with it, and only discloses in `report` mode (V2)
-- [ ] Adding `(amend)` to the features copy alone stops the run with `TASK_TAMPERED_ERROR` (V2)
-- [ ] `red`, `measure` and `verify` end with one `TASK_CHECKS:` line whose counts match the printed records (V2)
-- [ ] Existing task-check suites pass (V3)
-- [ ] Lint, format and type checks pass on both files (V4)
-- [ ] The assigned scenarios pass with a fresh JUnit report (V5)
+- [x] A RED row that exits 126 or 127 is `FAIL` with `command could not run (exit <n>)` (V2) — exit 0, 14 passed
+- [x] The SCOPE row fails on a changed assertion in a tracked test without `(amend)`, passes with it, and only discloses in `report` mode (V2) — exit 0, 14 passed
+- [x] Adding `(amend)` to the features copy alone stops the run with `TASK_TAMPERED_ERROR` (V2) — exit 0, 14 passed
+- [x] `red`, `measure` and `verify` end with one `TASK_CHECKS:` line whose counts match the printed records (V2) — exit 0, 14 passed
+- [x] Existing task-check suites pass (V3) — exit 0, 133 passed, 26 subtests passed
+- [x] Lint, format and type checks pass on both files (V4) — exit 0, ruff clean, mypy no issues in 2 source files
+- [x] The assigned scenarios pass with a fresh JUnit report (V5) — exit 0, 14 passed, build/test-results/vint-task-04.xml fresh
 
 ## Dependencies & Blockers
 
@@ -114,4 +114,4 @@ And when the implementer adds "(amend) — because" to the bullet in ".devtool/f
 ## References & Rollback
 
 - Reference HLD: [verification_integrity.md](verification_integrity.md)
-- Rollback: Revert `skills/dev-implementation/resources/scripts/run_task_checks.py` and delete `tests/test_vint_task_checks.py`.
+- Rollback: Revert `skills/dev-implementation/resources/scripts/run_task_checks.py` and delete `tests/test_vint_task_checks_integration.py`.

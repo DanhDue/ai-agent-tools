@@ -3089,6 +3089,11 @@ def build_compact_json(
     return minimal if len(minimal.encode("utf-8")) <= max_bytes else "{}"
 
 
+_COLD_DIFF_RULE = (
+    "Ignore any narrative of what was implemented; read the diff. "
+    "Treat deviations_from_task as a claim to verify, not as a fact."
+)
+
 _BRIEF_ROLE_CONTRACTS: dict[str, tuple[str, str]] = {
     "task-implementer": (
         "Implement assigned Kanban task in isolated slot worktree using strict Red-Green-Refactor TDD, "
@@ -3109,7 +3114,8 @@ _BRIEF_ROLE_CONTRACTS: dict[str, tuple[str, str]] = {
         "Report all BLOCKER defects upfront (`category` in `BDD_VIOLATION`, "
         "`CONTRACT_SCHEMA_VIOLATION`, `RUNTIME_SAFETY`, `OWNERSHIP_ARCHITECTURE_VIOLATION`) to return "
         "`CHANGES_REQUESTED`; log minor refinements/style nits as `NON_BLOCKING_OBSERVATION` under "
-        '`Observations (Non-Blocking)` / `"observations"` with `"verdict": "APPROVED"`.',
+        '`Observations (Non-Blocking)` / `"observations"` with `"verdict": "APPROVED"`. '
+        + _COLD_DIFF_RULE,
         '{"task_id": "...", "pass": 1, "verdict": "APPROVED|CHANGES_REQUESTED", "head_sha": "...", '
         '"done_gate": "PASS|FAIL", "blockers": [...], "observations": [...]}',
     ),
@@ -3130,9 +3136,10 @@ _BRIEF_ROLE_CONTRACTS: dict[str, tuple[str, str]] = {
         '"decision_sha": "...", "changed_files": [...], "tier1": "PASS|FAIL"}',
     ),
     "gate4-verifier": (
-        "Execute full Gate 4 verification (`generate_smoke_checklist.py`, `audit_epic.py`, "
-        "HLD integration results, `check_bdd_traceability.py`, `@quality_check --profile epic`) "
-        "without editing code.",
+        "Execute full Gate 4 verification (`generate_smoke_checklist.py`, `d3nexus prove-tests`, "
+        "`audit_epic.py --require-proof`, HLD integration results, `check_bdd_traceability.py`, "
+        "`@quality_check --profile epic`) without editing code, and quote the `NEGATIVE_PROOF:` "
+        "and `EPIC_AUDIT:` lines verbatim in your result. " + _COLD_DIFF_RULE,
         '{"candidate_sha": "...", "verdict": "PASS|FAIL", "audit_exit": 0, '
         '"quality_check_report": "...", "failures": [...]}',
     ),
@@ -3392,7 +3399,7 @@ MANDATORY TASKS & RULES:
                 f"Run Pass 2 Delta-Only Verification over the Fix Pass 1 diff (`git diff {sha_ref}`), "
                 "Pass 1 blockers, `run_task_checks.py status` (`done gate: PASS`), and "
                 "`check_bdd_traceability.py` as read-only Role 2.1 AI Architect & Reviewer; "
-                "do NOT edit files, mark tasks done, or commit."
+                f"do NOT edit files, mark tasks done, or commit. {_COLD_DIFF_RULE}"
             )
             schema = (
                 '{"task_id": "...", "pass": 2, "verdict": "APPROVED|CHANGES_REQUESTED", '

@@ -29,6 +29,12 @@ produces the test report a `TIER-C` row names after `results`. The table grammar
   imports, domain layers, or manifests are touched (enforced for all 6 stacks by
   `TierBContractAdapter` in `_stack_lifecycle_registry.py`). `TIER-C` rows run integration tests
   and name the report with `results <path>`.
+- At Gate 4 every `RED` command runs again, twice, in a proof worktree: at HEAD, where it must exit 0
+  once the task is implemented, and with the epic's production change removed, where it must not
+  pass ([Negative-Test Proof](../../dev-implementation/references/gate4-semantic-integrity.md#negative-test-proof)).
+  Name the test that proves the change, by exact node ID or filter. A `RED` row with a `Needs` value
+  is never re-run and a `RED: n/a` task is exempt; both are disclosed. A `RED` command that exits 126
+  or 127 could not run and fails the row.
 - Run `d3nexus resolve-quality --files <planned_files>` when `.agents/quality/*-quality.json`
   manifests exist to derive canonical/forbidden test roots, dual Web V8 LCOV + Tier C2 rules,
   `coverage_floors.json` ratchets, referencing `?v=` templates, and `$D3NEXUS_KIT/skills`-interpolated
@@ -166,6 +172,11 @@ nextest writes the file to `target/nextest/<profile>/junit.xml`. Any task editin
 crate/package that has in-source unit tests (`#[cfg(test)]` / `#[test]`) MUST include that
 crate/package's whole unit-test target (e.g. `cargo test -p <crate> --lib`) in `REGRESSION` rather
 than naming only `--test <integration_bin>` integration binaries.
+
+Keep a source file's inline tests in one trailing `#[cfg(test)]` module: the proof keeps that module
+at HEAD while it reverts the rest of the file. A file with `#[cfg(test)]` or `#[test]` items
+elsewhere is reverted whole, its failing rows are `UNPROVABLE`, and the existing-test lock treats
+the whole file as test content.
 
 ## Flutter
 

@@ -1,0 +1,11 @@
+{
+  "slot": 1,
+  "task_id": "task_16_repair_suites_broken_by_the_new_gates",
+  "pass1_tree_sha": "7185257fb69e2dcafa59b147dc472ff53e379041",
+  "pass1_head_sha": "e79afd7a4c9ec0189c1d8796f5cbafed892a976e",
+  "pass1_blockers": [],
+  "review_passes_used": 1,
+  "fix_passes_used": 0,
+  "triage_fix": null,
+  "updated_at": "2026-12-13T12:00:51+00:00"
+}

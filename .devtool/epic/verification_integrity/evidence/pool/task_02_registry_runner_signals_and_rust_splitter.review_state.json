@@ -1,0 +1,11 @@
+{
+  "slot": 1,
+  "task_id": "task_02_registry_runner_signals_and_rust_splitter",
+  "pass1_tree_sha": "17c771c3cac5e238bef950d27f0412f2cf563285",
+  "pass1_head_sha": "0821afac2d471c4fbece9f0d3c6d1647eed5efbc",
+  "pass1_blockers": [],
+  "review_passes_used": 1,
+  "fix_passes_used": 0,
+  "triage_fix": null,
+  "updated_at": "2026-12-13T06:49:33+00:00"
+}

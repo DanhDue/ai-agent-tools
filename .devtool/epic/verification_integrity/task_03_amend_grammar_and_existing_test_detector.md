@@ -1,13 +1,13 @@
 ---
 id: "task_03_amend_grammar_and_existing_test_detector"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "verification_integrity"
 dueDate: null
 created: "2026-12-13T14:30:00+07:00"
-modified: "2026-12-13T14:30:00+07:00"
-completedAt: null
+modified: "2026-12-13T08:03:19Z"
+completedAt: "2026-12-13T08:03:19Z"
 labels: ["contract", "quality_gate"]
 order: "a03"
 review_tier: "full"
@@ -26,7 +26,7 @@ A task that must change a pre-existing test says so with `(amend)` and a reason 
 Allowed files:
 - `skills/dev-implementation/resources/scripts/task_contract.py`
 - `skills/dev-implementation/resources/scripts/check_task_contract.py`
-- `tests/test_vint_amend_and_test_lock.py` (new)
+- `tests/test_vint_amend_and_test_lock_integration.py` (new)
 
 Read-only context:
 - `.devtool/epic/verification_integrity/verification_integrity.md`
@@ -44,8 +44,8 @@ Read-only context:
 
 - **Target Files & Symbols**:
   - `skills/dev-implementation/resources/scripts/task_contract.py` (1593 lines): `ALLOWED_BULLET` (L41-L43), `AllowedPath` (L107-L110), `parse_allowed_files` (L230-L245); new `ExistingTestChange`, `existing_test_modifications`, `red_command_could_not_run`, `integrity_mode` next to `changed_paths` (L1184-L1198).
-  - `skills/dev-implementation/resources/scripts/check_task_contract.py` (3543 lines): `check_allowed` (L293-L365) for the `(amend)` problems; `check_task` (L3124-L3260) for the warning.
-  - `tests/test_vint_amend_and_test_lock.py` (new).
+  - `skills/dev-implementation/resources/scripts/check_task_contract.py` (3543 lines): `check_allowed` (L293-L365) for the `(amend)` problems.
+  - `tests/test_vint_amend_and_test_lock_integration.py` (new).
 - **Downstream Callers**: `skills/dev-implementation/resources/scripts/test_check_task_contract.py`, `skills/dev-implementation/resources/scripts/test_run_task_checks.py`, `skills/dev-implementation/resources/scripts/test_audit_epic.py`, `skills/dev-implementation/resources/scripts/test_check_epic_readiness.py`, `tests/test_task_contract_ergonomics_e2e.py`, `tests/test_plq_task_contract_polyglot.py`, `tests/test_v142_task_contract_and_dispatch.py`.
 - **Cross-Platform Bridges**: none.
 - **Target Coverage Threshold**: every `kind` of `ExistingTestChange` and every `(amend)` problem has a test.
@@ -91,11 +91,11 @@ Then it returns exactly two entries: "checks/case_math.py" with kind "changed-li
 
 | ID | Phase | Command | Expect | Needs |
 |----|-------|---------|--------|-------|
-| V1 | RED | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_amend_and_test_lock.py::test_vint_ec_09_deletions_renames_and_changed_lines_are_modifications` | exit 1; contains "FAILED" | — |
-| V2 | GREEN | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_amend_and_test_lock.py` | exit 0; contains "passed" | — |
+| V1 | RED | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_amend_and_test_lock_integration.py::test_vint_ec_09_deletions_renames_and_changed_lines_are_modifications` | exit 1; contains "FAILED" | — |
+| V2 | GREEN | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_amend_and_test_lock_integration.py` | exit 0; contains "passed" | — |
 | V3 | REGRESSION | `python3 -m pytest -q --tb=short --maxfail=3 skills/dev-implementation/resources/scripts/test_check_task_contract.py skills/dev-implementation/resources/scripts/test_run_task_checks.py skills/dev-implementation/resources/scripts/test_audit_epic.py skills/dev-implementation/resources/scripts/test_check_epic_readiness.py tests/test_task_contract_ergonomics_e2e.py tests/test_plq_task_contract_polyglot.py tests/test_v142_task_contract_and_dispatch.py` | exit 0; contains "passed" | — |
-| V4 | TIER-B | `ruff check skills/dev-implementation/resources/scripts/task_contract.py skills/dev-implementation/resources/scripts/check_task_contract.py tests/test_vint_amend_and_test_lock.py && ruff format --check skills/dev-implementation/resources/scripts/task_contract.py skills/dev-implementation/resources/scripts/check_task_contract.py tests/test_vint_amend_and_test_lock.py && mypy skills/dev-implementation/resources/scripts/task_contract.py skills/dev-implementation/resources/scripts/check_task_contract.py tests/test_vint_amend_and_test_lock.py --ignore-missing-imports --follow-imports=silent` | exit 0 | — |
-| V5 | TIER-C | `python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/vint-task-03.xml tests/test_vint_amend_and_test_lock.py` | exit 0; results build/test-results/vint-task-03.xml | — |
+| V4 | TIER-B | `ruff check skills/dev-implementation/resources/scripts/task_contract.py skills/dev-implementation/resources/scripts/check_task_contract.py tests/test_vint_amend_and_test_lock_integration.py && ruff format --check skills/dev-implementation/resources/scripts/task_contract.py skills/dev-implementation/resources/scripts/check_task_contract.py tests/test_vint_amend_and_test_lock_integration.py && mypy skills/dev-implementation/resources/scripts/task_contract.py skills/dev-implementation/resources/scripts/check_task_contract.py tests/test_vint_amend_and_test_lock_integration.py --ignore-missing-imports --follow-imports=silent` | exit 0 | — |
+| V5 | TIER-C | `python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/vint-task-03.xml tests/test_vint_amend_and_test_lock_integration.py` | exit 0; results build/test-results/vint-task-03.xml | — |
 
 ## Stop and Report If
 
@@ -119,18 +119,18 @@ Then it returns exactly two entries: "checks/case_math.py" with kind "changed-li
   5a. A `.rs` path that is not a test path and whose content at `base_rev` splits as `unsplittable` is treated exactly like a test path in steps 3 and 4: the whole file is pre-existing test content, because its test lines cannot be told apart from its production lines (HLD SE-14). A production-only edit of such a file therefore needs `(amend)`.
   6. Paths under `.devtool/` are never reported.
 - **New contract — helpers**: `red_command_could_not_run(exit_code: int | None) -> bool` is true for 126 and 127 only. `integrity_mode(root: Path) -> str` reads the key `verification_integrity` of `<root>/.agents/quality/check_quality.json` and returns `"report"` only for that exact value; a missing file, unreadable JSON or any other value returns `"enforce"`.
-- **New contract — `skills/dev-implementation/resources/scripts/check_task_contract.py --design`**: for each `Allowed files` entry with `amend=True`, report through `check.problem` (location `<stem>:Files`): `(amend) requires a reason` when `reason` is empty; `(amend) cannot be combined with (new)` when `new` is true; `(amend) requires an exact path` when the pattern contains `*`, `?` or `[`; `(amend) path does not exist` when the path is neither in the repository nor declared `(new)` in the `Allowed files` of another task of the same epic; `(amend) path is not a test` when the path exists, is not a test path by `is_test_path(path, test_path_globs(root))`, and is not a `.rs` file that splits as `trailing` or `unsplittable`. Each message ends with `: <path>`. In `check_task`, for each RED row with no GREEN row whose command is identical, emit the warning `RED row <id> has no GREEN row with the same command` through the checker's warning channel; it must not change the exit code.
+- **New contract — `skills/dev-implementation/resources/scripts/check_task_contract.py --design`**: for each `Allowed files` entry with `amend=True`, report through `check.problem` (location `<stem>:Files`): `(amend) requires a reason` when `reason` is empty; `(amend) cannot be combined with (new)` when `new` is true; `(amend) requires an exact path` when the pattern contains `*`, `?` or `[`; `(amend) path does not exist` when the path is neither in the repository nor declared `(new)` in the `Allowed files` of another task of the same epic; `(amend) path is not a test` when the path exists, is not a test path by `is_test_path(path, test_path_globs(root))`, and is not a `.rs` file that splits as `trailing` or `unsplittable`. Each message ends with `: <path>`. `--design` emits no RED and GREEN same-command warning (HLD SE-22); `check_task` is not changed by this task.
 - Test conventions for this epic: import existing modules at module top and reference symbols added by this task inside test bodies, so the RED row fails as a test failure and not as a collection error. Name each scenario test `test_vint_<dim>_<nn>_<slug>` and start its docstring with the bracketed scenario ID, for example `[VINT-EC-05] [Tier A - Unit]`. Build every repository inside `tmp_path` with the helpers in `tests/vint_support.py`; use `@pytest.mark.parametrize` instead of copied test bodies.
 
 ## Definition of Done
 
-- [ ] `(amend)` bullets parse with `amend` and `reason`, and every existing bullet form parses as before (V2, V3)
-- [ ] The detector reports `changed-lines`, `deleted`, `renamed` and `skip-marker`, and reports nothing for append-only and whitespace-only edits (V2)
-- [ ] A path matched only by a configured routing glob and a pre-existing unsplittable `.rs` file are locked; a production-only edit of a `trailing` file is not reported (V2)
-- [ ] `--design` rejects the four malformed `(amend)` bullets of VINT-EC-10 and the glob form, and only warns on the RED and GREEN rule (V2)
-- [ ] Existing task-contract, readiness, audit and task-check suites pass (V3)
-- [ ] Lint, format and type checks pass on the three files (V4)
-- [ ] The assigned scenarios pass with a fresh JUnit report (V5)
+- [x] `(amend)` bullets parse with `amend` and `reason`, and every existing bullet form parses as before (V2, V3) — exit 0, 80 passed (V2); exit 0, 172 passed, 40 subtests passed (V3)
+- [x] The detector reports `changed-lines`, `deleted`, `renamed` and `skip-marker`, and reports nothing for append-only and whitespace-only edits (V2) — exit 0, 80 passed
+- [x] A path matched only by a configured routing glob and a pre-existing unsplittable `.rs` file are locked; a production-only edit of a `trailing` file is not reported (V2) — exit 0, 80 passed
+- [x] `--design` rejects the four malformed `(amend)` bullets of VINT-EC-10 and the glob form, and emits no RED and GREEN same-command warning (V2, V3) — exit 0, 80 passed (V2); exit 0, 172 passed incl. test_plq_task_contract_polyglot.py (V3)
+- [x] Existing task-contract, readiness, audit and task-check suites pass (V3) — exit 0, 172 passed, 40 subtests passed
+- [x] Lint, format and type checks pass on the three files (V4) — exit 0; ruff clean, 3 files formatted, mypy no issues in 3 source files
+- [x] The assigned scenarios pass with a fresh JUnit report (V5) — exit 0, 80 passed, build/test-results/vint-task-03.xml
 
 ## Dependencies & Blockers
 
@@ -139,4 +139,4 @@ Then it returns exactly two entries: "checks/case_math.py" with kind "changed-li
 ## References & Rollback
 
 - Reference HLD: [verification_integrity.md](verification_integrity.md)
-- Rollback: Revert `skills/dev-implementation/resources/scripts/task_contract.py` and `skills/dev-implementation/resources/scripts/check_task_contract.py`, and delete `tests/test_vint_amend_and_test_lock.py`.
+- Rollback: Revert `skills/dev-implementation/resources/scripts/task_contract.py` and `skills/dev-implementation/resources/scripts/check_task_contract.py`, and delete `tests/test_vint_amend_and_test_lock_integration.py`.

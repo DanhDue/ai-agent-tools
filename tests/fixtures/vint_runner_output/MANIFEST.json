@@ -1,0 +1,114 @@
+{
+  "schema": 1,
+  "fixtures": [
+    {
+      "file": "pytest_deselected.txt",
+      "runner": "pytest",
+      "case": "deselected",
+      "command": "python3 -m pytest -q tests/test_a.py -k vint_no_match",
+      "exit": 5,
+      "no_tests_ran": true,
+      "required": true
+    },
+    {
+      "file": "pytest_node_missing.txt",
+      "runner": "pytest",
+      "case": "node_missing",
+      "command": "python3 -m pytest -q tests/test_a.py::test_gone",
+      "exit": 4,
+      "no_tests_ran": true,
+      "required": true
+    },
+    {
+      "file": "pytest_file_missing.txt",
+      "runner": "pytest",
+      "case": "file_missing",
+      "command": "python3 -m pytest -q src/calc.py::test_inline",
+      "exit": 4,
+      "no_tests_ran": true,
+      "required": true
+    },
+    {
+      "file": "pytest_collection_error.txt",
+      "runner": "pytest",
+      "case": "collection_error",
+      "command": "python3 -m pytest -q tests/test_imp.py::test_add",
+      "exit": 4,
+      "no_tests_ran": false,
+      "required": true
+    },
+    {
+      "file": "cargo_test_no_match.txt",
+      "runner": "cargo-test",
+      "case": "no_match",
+      "command": "cargo test --lib vint_no_match",
+      "exit": 0,
+      "no_tests_ran": true,
+      "required": true
+    },
+    {
+      "file": "cargo_test_compile_error.txt",
+      "runner": "cargo-test",
+      "case": "compile_error",
+      "command": "cargo test --lib adds",
+      "exit": 101,
+      "no_tests_ran": false,
+      "required": true
+    },
+    {
+      "file": "cargo_nextest_no_match.txt",
+      "runner": "cargo-nextest",
+      "case": "no_match",
+      "command": "cargo nextest run --lib vint_no_match",
+      "exit": 4,
+      "no_tests_ran": true,
+      "required": true
+    },
+    {
+      "file": "cargo_nextest_compile_error.txt",
+      "runner": "cargo-nextest",
+      "case": "compile_error",
+      "command": "cargo nextest run --lib adds",
+      "exit": 101,
+      "no_tests_ran": false,
+      "required": true
+    },
+    {
+      "file": "optional_flutter_test_no_match.txt",
+      "runner": "flutter-test",
+      "case": "no_match",
+      "command": "flutter test --plain-name vint_no_match",
+      "exit": 79,
+      "no_tests_ran": true,
+      "required": false
+    },
+    {
+      "file": "optional_swift_test_no_match.txt",
+      "runner": "swift-test",
+      "case": "no_match",
+      "command": "swift test --filter VintNoMatch",
+      "exit": 0,
+      "no_tests_ran": true,
+      "required": false
+    },
+    {
+      "file": "optional_node_test_no_match.txt",
+      "runner": "node-test",
+      "case": "no_match",
+      "command": "node --test --test-name-pattern vint_no_match",
+      "exit": 0,
+      "no_tests_ran": false,
+      "required": false
+    }
+  ],
+  "unavailable": [
+    {
+      "runner": "gradle",
+      "reason": "not found on PATH"
+    },
+    {
+      "runner": "vitest",
+      "reason": "not found on PATH"
+    }
+  ]
+}

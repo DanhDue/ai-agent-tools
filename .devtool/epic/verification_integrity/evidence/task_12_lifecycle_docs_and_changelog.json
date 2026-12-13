@@ -1,0 +1,111 @@
+{
+  "schema": 1,
+  "task": "task_12_lifecycle_docs_and_changelog",
+  "runs": {
+    "verify": {
+      "head": "f04c5f19565c0ce1e3aeb4d163bc735bb4b0da28",
+      "tree": "c25f889a3bb537fc0140dcb5250e0eb3e304fdcd",
+      "patch_id": "c78437d99faca17d04c44cf81e2651fafa183668",
+      "started": "2026-12-13T10:51:42Z",
+      "finished": "2026-12-13T10:51:45Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_lte_docs_and_rules.py tests/test_tto_docs_and_slimming.py && python3 scripts/test_lifecycle_document_contract.py",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T10:51:42Z",
+          "finished": "2026-12-13T10:51:42Z",
+          "output_tail": [
+            "..........                                                               [100%]",
+            "10 passed in 0.02s",
+            "......................",
+            "----------------------------------------------------------------------",
+            "Ran 22 tests in 0.005s",
+            "OK"
+          ],
+          "output_sha256": "37b26f8f3b355a803f4f3d9415f48cb2d981943c756ae0cb54b306dd2bdedc18",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V2",
+          "phase": "TIER-B",
+          "command": "python3 \"$D3NEXUS_KIT/skills/doc_quality_check/resources/scripts/check_document.py\" skills/dev-implementation/SKILL.md skills/dev-implementation/references/gate4-semantic-integrity.md skills/dev-implementation/references/worker-execution-rules.md skills/dev-lifecycle/SKILL.md skills/dev-lifecycle/references/orchestration-roles.md skills/dev-lifecycle/references/governance-checklists.md skills/dev-designer/SKILL.md skills/dev-designer/references/verification-rows.md skills/dev-designer/references/verification-row-grammar.md skills/dev-designer/references/task-template-examples.md skills/quality_check/SKILL.md && bash scripts/verify.sh --static-only --quiet",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T10:51:42Z",
+          "finished": "2026-12-13T10:51:45Z",
+          "output_tail": [
+            "  checked 11 documents, 0 findings",
+            "  ok   == 1. JSON manifests parse & 1b. Runtime versions and Codex marketplace agree ==",
+            "  ok   == 2. Skill frontmatter is exactly name + description ==",
+            "  ok   == 3. Relative links resolve ==",
+            "  ok   == 4. ToC anchors match headings ==",
+            "  ok   == 5. No stale cross-namespace references ==",
+            "  ok   == 5b. Rule files start with frontmatter ==",
+            "  ok   == 6. Session-start hook emits valid JSON for both runtimes ==",
+            "  ok   == 7. Methodology skills stay faithful to their sources ==",
+            "  ok   == 8. Every supporting skill file is referenced by something ==",
+            "  ok   == 9. The dev-* rename is complete ==",
+            "  ok   == 10. Orchestrators route to a variant, never the router ==",
+            "  ok   == 10b. Observation log filenames and frontmatter conform to schema ==",
+            "PASS — safe to publish"
+          ],
+          "output_sha256": "4b87f94db2b420ebf0fc5dc90b0fc30ae31c6f71a60ab1e371878c4337550805"
+        },
+        {
+          "id": "V3",
+          "phase": "TIER-B",
+          "command": "grep -c 'prove_epic_tests.py' skills/dev-implementation/references/gate4-semantic-integrity.md && grep -c 'proof_revert.py' skills/dev-implementation/references/gate4-semantic-integrity.md && grep -c 'proof_workspace.py' skills/dev-implementation/references/gate4-semantic-integrity.md && grep -c '(amend)' skills/dev-designer/references/verification-row-grammar.md && grep -c 'HUMAN_READ_REQUIRED' skills/dev-implementation/SKILL.md && grep -c 'verification_integrity' skills/quality_check/SKILL.md && grep -c 'require-proof' skills/dev-lifecycle/references/governance-checklists.md",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T10:51:45Z",
+          "finished": "2026-12-13T10:51:45Z",
+          "output_tail": [
+            "1",
+            "2",
+            "2",
+            "11",
+            "2",
+            "3",
+            "2"
+          ],
+          "output_sha256": "a52d829cf387714ebd483ccb089223f9b14ad1f237b5a229783fa0892893efdc"
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "CHANGELOG.md",
+            "skills/dev-designer/SKILL.md",
+            "skills/dev-designer/references/task-template-examples.md",
+            "skills/dev-designer/references/verification-row-grammar.md",
+            "skills/dev-designer/references/verification-rows.md",
+            "skills/dev-implementation/SKILL.md",
+            "skills/dev-implementation/references/gate4-semantic-integrity.md",
+            "skills/dev-implementation/references/worker-execution-rules.md",
+            "skills/dev-lifecycle/SKILL.md",
+            "skills/dev-lifecycle/references/governance-checklists.md",
+            "skills/dev-lifecycle/references/orchestration-roles.md",
+            "skills/quality_check/SKILL.md"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

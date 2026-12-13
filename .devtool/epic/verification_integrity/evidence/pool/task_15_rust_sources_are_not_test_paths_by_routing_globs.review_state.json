@@ -1,0 +1,11 @@
+{
+  "slot": 2,
+  "task_id": "task_15_rust_sources_are_not_test_paths_by_routing_globs",
+  "pass1_tree_sha": "7c4e5a8bcc22b2951eebd965bc4ff15b1a1ff302",
+  "pass1_head_sha": "1afe4dbb697d16af602719be29cf74f391e736e0",
+  "pass1_blockers": [],
+  "review_passes_used": 1,
+  "fix_passes_used": 0,
+  "triage_fix": null,
+  "updated_at": "2026-12-13T10:13:37+00:00"
+}

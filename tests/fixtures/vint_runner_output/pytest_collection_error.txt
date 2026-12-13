@@ -1,0 +1,22 @@
+# runner: pytest
+# version: pytest 9.2.0
+# command: python3 -m pytest -q tests/test_imp.py::test_add
+# exit: 4
+# ---
+ERROR: found no collectors for <TMP>/tests/test_imp.py::test_add
+
+
+==================================== ERRORS ====================================
+______________________ ERROR collecting tests/test_imp.py ______________________
+ImportError while importing test module '<TMP>/tests/test_imp.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+<PYTHON>/lib/python3.15/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_imp.py:1: in <module>
+    from calc import subtract
+E   ImportError: cannot import name 'subtract' from 'calc' (<TMP>/calc.py)
+=========================== short test summary info ============================
+ERROR tests/test_imp.py
+1 error in 0.01s

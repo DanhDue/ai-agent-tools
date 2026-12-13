@@ -1,0 +1,239 @@
+{
+  "schema": 1,
+  "task": "task_10_audit_existing_tests_proof_and_flag",
+  "runs": {
+    "red": {
+      "head": "2aca4b3294ddb09de7a672b8f13df3043f41491d",
+      "tree": "0c222dc53d4a784f14a036dc3c52f44a30f17f43",
+      "patch_id": "8f76237f4d0ae0565dc842535e88f4dbb2ddddc9",
+      "started": "2026-12-13T08:45:53Z",
+      "finished": "2026-12-13T08:45:55Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_audit_and_flag_integration.py::test_vint_st_05_review_fix_commit_editing_existing_test_fails_audit",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T08:45:53Z",
+          "finished": "2026-12-13T08:45:54Z",
+          "output_tail": [
+            "E     None",
+            "E     ",
+            "E     ### Grader amendments",
+            "E     - scenario DEMO-HP-01 added",
+            "E     - demo.md: Protected paths or Integration results changed since base",
+            "E       --- demo.md at base",
+            "E       +++ demo.md at HEAD",
+            "E       @@ -0,0 +1,2 @@",
+            "E       +Protected paths: .agents/quality/**",
+            "E       +Integration results: python3 -m pytest -q --tb=short --junitxml=build/test-results/demo.xml tests -> build/test-results/demo.xml",
+            "E       changed by 1c80d99 [DEMO] Add the epic documents",
+            "E     ",
+            "E     ### Commits outside tasks",
+            "E     - 3092a16 [DEMO] Fix review finding",
+            "E     ",
+            "E     ### Gate 5 items",
+            "E     None",
+            "E     ",
+            "E     Result: PASS",
+            "E     ",
+            "E   assert 0 == 1",
+            "E    +  where 0 = CompletedProcess(args=['/opt/homebrew/opt/python@3.15/bin/python3.15', '/Users/danhdueexoictif/AllProjects/ai-agent-to...### Commits outside tasks\\n- 3092a16 [DEMO] Fix review finding\\n\\n### Gate 5 items\\nNone\\n\\nResult: PASS\\n', stderr='').returncode",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_vint_audit_and_flag_integration.py::test_vint_st_05_review_fix_commit_editing_existing_test_fails_audit",
+            "1 failed in 0.94s"
+          ],
+          "output_sha256": "f6af400919fb7be08bb9ac47b0b674f596f7e7dac14c04eef8a363a29e2624fe",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "2aca4b3294ddb09de7a672b8f13df3043f41491d",
+      "tree": "8f9769d350c493f37de6b7a7f9ee1f1445d5eba3",
+      "patch_id": "2e7c97b98d5cff320fca0bd724c4d2ca41c0fc87",
+      "started": "2026-12-13T08:51:21Z",
+      "finished": "2026-12-13T08:53:37Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_audit_and_flag_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T08:51:21Z",
+          "finished": "2026-12-13T08:51:58Z",
+          "output_tail": [
+            "..............................................                           [100%]",
+            "46 passed in 37.30s"
+          ],
+          "output_sha256": "0cde1578868bbac8421feaab7179e36d2a8e9abb225d85f0df64e8275e22d8d4",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 skills/dev-implementation/resources/scripts/test_audit_epic.py tests/test_g4t_pre_review_gate.py tests/test_task_contract_ergonomics_e2e.py tests/test_fpg_english_only_and_ownership.py tests/test_phase2a_validator_parity.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T08:51:58Z",
+          "finished": "2026-12-13T08:52:59Z",
+          "output_tail": [
+            ".............................................................. [ 64%]",
+            "..................................                                       [100%]",
+            "96 passed, 10 subtests passed in 61.10s (0:01:01)"
+          ],
+          "output_sha256": "84a31f50d20a09c98fd65dbaac2f7f9f88e95adf61057eabbd454ac955899b34",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check skills/dev-implementation/resources/scripts/audit_epic.py tests/test_vint_audit_and_flag_integration.py && ruff format --check tests/test_vint_audit_and_flag_integration.py && mypy skills/dev-implementation/resources/scripts/audit_epic.py tests/test_vint_audit_and_flag_integration.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T08:52:59Z",
+          "finished": "2026-12-13T08:53:00Z",
+          "output_tail": [
+            "All checks passed!",
+            "1 file already formatted",
+            "Success: no issues found in 2 source files"
+          ],
+          "output_sha256": "ac6d536e1dab7c2a33fc9a0a1c69c3192d2f37ddb459b78e53334861c3dccf91",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/vint-task-10.xml tests/test_vint_audit_and_flag_integration.py",
+          "expect": "exit 0; results build/test-results/vint-task-10.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T08:53:00Z",
+          "finished": "2026-12-13T08:53:37Z",
+          "output_tail": [
+            "..............................................                           [100%]",
+            "46 passed in 36.96s"
+          ],
+          "output_sha256": "ac3db79f8e056ffa090f156513d6ffcbe2423aac3f8f08b66897fbf04d390064",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/vint-task-10.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 14,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_vint_hp_03_amend_bullet_authorises_a_changed_assertion_and_raises_the_flag",
+                  "classname": "tests.test_vint_audit_and_flag_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_04_a_clean_epic_yields_a_negative_flag",
+                  "classname": "tests.test_vint_audit_and_flag_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_12_an_exempt_task_raises_the_flag_only_when_it_changed_source[source]",
+                  "classname": "tests.test_vint_audit_and_flag_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_12_an_exempt_task_raises_the_flag_only_when_it_changed_source[md]",
+                  "classname": "tests.test_vint_audit_and_flag_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_12_an_exempt_task_raises_the_flag_only_when_it_changed_source[mdx]",
+                  "classname": "tests.test_vint_audit_and_flag_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_12_an_exempt_task_raises_the_flag_only_when_it_changed_source[rst]",
+                  "classname": "tests.test_vint_audit_and_flag_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_12_an_exempt_task_raises_the_flag_only_when_it_changed_source[txt]",
+                  "classname": "tests.test_vint_audit_and_flag_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_12_an_exempt_task_raises_the_flag_only_when_it_changed_source[adoc]",
+                  "classname": "tests.test_vint_audit_and_flag_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_12_an_exempt_task_raises_the_flag_only_when_it_changed_source[outside-revert-set]",
+                  "classname": "tests.test_vint_audit_and_flag_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_02_an_amend_bullet_added_after_task_creation_is_disclosed",
+                  "classname": "tests.test_vint_audit_and_flag_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_05_review_fix_commit_editing_existing_test_fails_audit",
+                  "classname": "tests.test_vint_audit_and_flag_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_06_a_missing_receipt_fails_the_audit_only_when_the_proof_is_required[required]",
+                  "classname": "tests.test_vint_audit_and_flag_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_06_a_missing_receipt_fails_the_audit_only_when_the_proof_is_required[not-required]",
+                  "classname": "tests.test_vint_audit_and_flag_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_06_an_unreadable_receipt_counts_as_missing",
+                  "classname": "tests.test_vint_audit_and_flag_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/dev-implementation/resources/scripts/audit_epic.py",
+            "tests/test_vint_audit_and_flag_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

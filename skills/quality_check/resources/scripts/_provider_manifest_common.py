@@ -494,6 +494,21 @@ def validate_additive_provider_fields(config: dict[str, Any]) -> list[dict[str, 
                                 )
                             )
 
+    if "proof_keep_globs" in config:
+        keep_globs = config["proof_keep_globs"]
+        if (
+            not isinstance(keep_globs, list)
+            or len(keep_globs) == 0
+            or not all(isinstance(glob, str) and bool(glob) for glob in keep_globs)
+        ):
+            findings.append(
+                _finding(
+                    "invalid_proof_keep_globs",
+                    "Optional 'proof_keep_globs' must be a non-empty array of non-empty strings",
+                    field="proof_keep_globs",
+                )
+            )
+
     if "heavy_capabilities" in config:
         heavy_caps = config["heavy_capabilities"]
         if not isinstance(heavy_caps, list):

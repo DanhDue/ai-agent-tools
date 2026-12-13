@@ -1,0 +1,9 @@
+# runner: pytest
+# version: pytest 9.2.0
+# command: python3 -m pytest -q src/calc.py::test_inline
+# exit: 4
+# ---
+ERROR: file or directory not found: src/calc.py::test_inline
+
+
+no tests ran in 0.00s

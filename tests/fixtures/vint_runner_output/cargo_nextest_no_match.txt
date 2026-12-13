@@ -1,0 +1,14 @@
+# runner: cargo-nextest
+# version: cargo-nextest 0.9.148
+# command: cargo nextest run --lib vint_no_match
+# exit: 4
+# ---
+   Compiling calc v0.1.0 (<TMP>)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.19s
+────────────
+ Nextest run ID 021c64b5-defc-4391-af59-9ebb176921b3 with nextest profile: default
+    Starting 0 tests across 1 binary (1 test skipped)
+────────────
+     Summary [   0.000s] 0 tests run: 0 passed, 1 skipped
+error: no tests to run
+(hint: use `--no-tests` to customize)

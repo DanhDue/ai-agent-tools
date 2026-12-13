@@ -1,13 +1,13 @@
 ---
 id: "task_09_gate4_binding_and_integrity_mode"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "verification_integrity"
 dueDate: null
 created: "2026-12-13T14:30:00+07:00"
-modified: "2026-12-13T14:30:00+07:00"
-completedAt: null
+modified: "2026-12-13T07:16:12Z"
+completedAt: "2026-12-13T07:16:12Z"
 labels: ["quality_gate", "contract"]
 order: "a09"
 review_tier: "full"
@@ -27,7 +27,7 @@ Allowed files:
 - `skills/quality_check/resources/scripts/verify_polyglot_registry.py`
 - `skills/quality_check/resources/scripts/validate_quality_contract.py`
 - `skills/quality_check/resources/schemas/check-quality.schema.json`
-- `tests/test_vint_gate4_binding.py` (new)
+- `tests/test_vint_gate4_binding_integration.py` (new)
 - `tests/test_gfhs_fast_path_and_runner.py`
 - `tests/test_gfhs_end_to_end_acceptance.py`
 - `tests/test_phase2b_cli_and_stage4.py`
@@ -53,7 +53,7 @@ Read-only context:
   - `skills/quality_check/resources/scripts/verify_polyglot_registry.py` (3002 lines): `compute_code_tree_fingerprint` (L1002-L1036, read only), `mark_gate4_complete_on_receipt` (L1224-L1324), `rebind_gate4_receipt_if_code_unchanged` (L1325-L1510), the `--mark-gate4-complete` and `--rebind-if-code-unchanged` branches of `main` (L2911-L2933); new `read_integrity_mode`.
   - `skills/quality_check/resources/scripts/validate_quality_contract.py` (1101 lines): `validate_registry` (L68-L115).
   - `skills/quality_check/resources/schemas/check-quality.schema.json`: top-level `properties`.
-  - `tests/test_vint_gate4_binding.py` (new).
+  - `tests/test_vint_gate4_binding_integration.py` (new).
   - `tests/test_gfhs_fast_path_and_runner.py` (L225-L245, L380-L800, L1150-L1250), `tests/test_gfhs_end_to_end_acceptance.py` (L180-L295), `tests/test_phase2b_cli_and_stage4.py` (L885-L980): fixtures that certify or rebind through the command line.
 - **Downstream Callers**: `tests/test_polyglot_gate4.py`, `tests/test_gfhs_fast_path_and_runner.py`, `tests/test_gfhs_end_to_end_acceptance.py`, `tests/test_phase2b_cli_and_stage4.py`, `tests/test_slqr_registry_and_schemas.py`, `tests/test_g4t_pre_review_gate.py`, `tests/test_dwpc_clean_tree_and_headless_env.py`, `tests/test_v142_review_contracts_and_title.py`, `tests/test_plq_quality_contracts_and_scaffolder.py`, `tests/test_awso_pool_mounts_and_bootstrap.py`.
 - **Cross-Platform Bridges**: `.agents/quality/check_quality.json` in every consuming project (new optional key).
@@ -103,11 +103,11 @@ And in a copy of the fixture whose registry sets "verification_integrity": "repo
 
 | ID | Phase | Command | Expect | Needs |
 |----|-------|---------|--------|-------|
-| V1 | RED | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_gate4_binding.py::test_vint_st_01_code_change_after_proof_invalidates_receipt` | exit 1; contains "FAILED" | — |
-| V2 | GREEN | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_gate4_binding.py` | exit 0; contains "passed" | — |
+| V1 | RED | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_gate4_binding_integration.py::test_vint_st_01_code_change_after_proof_invalidates_receipt` | exit 1; contains "FAILED" | — |
+| V2 | GREEN | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_gate4_binding_integration.py` | exit 0; contains "passed" | — |
 | V3 | REGRESSION | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_polyglot_gate4.py tests/test_gfhs_fast_path_and_runner.py tests/test_gfhs_end_to_end_acceptance.py tests/test_phase2b_cli_and_stage4.py tests/test_slqr_registry_and_schemas.py tests/test_g4t_pre_review_gate.py tests/test_dwpc_clean_tree_and_headless_env.py tests/test_v142_review_contracts_and_title.py tests/test_plq_quality_contracts_and_scaffolder.py tests/test_awso_pool_mounts_and_bootstrap.py` | exit 0; contains "passed" | — |
-| V4 | TIER-B | `ruff check skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/quality_check/resources/scripts/validate_quality_contract.py tests/test_vint_gate4_binding.py tests/test_gfhs_fast_path_and_runner.py tests/test_gfhs_end_to_end_acceptance.py tests/test_phase2b_cli_and_stage4.py && ruff format --check skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/quality_check/resources/scripts/validate_quality_contract.py tests/test_vint_gate4_binding.py tests/test_gfhs_fast_path_and_runner.py tests/test_gfhs_end_to_end_acceptance.py tests/test_phase2b_cli_and_stage4.py && mypy skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/quality_check/resources/scripts/validate_quality_contract.py tests/test_vint_gate4_binding.py tests/test_gfhs_fast_path_and_runner.py tests/test_gfhs_end_to_end_acceptance.py tests/test_phase2b_cli_and_stage4.py --ignore-missing-imports --follow-imports=silent && python3 -m json.tool skills/quality_check/resources/schemas/check-quality.schema.json` | exit 0 | — |
-| V5 | TIER-C | `python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/vint-task-09.xml tests/test_vint_gate4_binding.py` | exit 0; results build/test-results/vint-task-09.xml | — |
+| V4 | TIER-B | `ruff check skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/quality_check/resources/scripts/validate_quality_contract.py tests/test_vint_gate4_binding_integration.py tests/test_gfhs_fast_path_and_runner.py tests/test_gfhs_end_to_end_acceptance.py tests/test_phase2b_cli_and_stage4.py && ruff format --check skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/quality_check/resources/scripts/validate_quality_contract.py tests/test_vint_gate4_binding_integration.py tests/test_gfhs_fast_path_and_runner.py tests/test_gfhs_end_to_end_acceptance.py tests/test_phase2b_cli_and_stage4.py && mypy skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/quality_check/resources/scripts/validate_quality_contract.py tests/test_vint_gate4_binding_integration.py tests/test_gfhs_fast_path_and_runner.py tests/test_gfhs_end_to_end_acceptance.py tests/test_phase2b_cli_and_stage4.py --ignore-missing-imports --follow-imports=silent && python3 -m json.tool skills/quality_check/resources/schemas/check-quality.schema.json` | exit 0 | — |
+| V5 | TIER-C | `python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/vint-task-09.xml tests/test_vint_gate4_binding_integration.py` | exit 0; results build/test-results/vint-task-09.xml | — |
 
 ## Stop and Report If
 
@@ -130,14 +130,14 @@ And in a copy of the fixture whose registry sets "verification_integrity": "repo
 
 ## Definition of Done
 
-- [ ] `--mark-gate4-complete` certifies with a `PASS` receipt bound to the same code tree and refuses a missing, corrupt, stale, `FAIL` or `BLOCKED` receipt in `enforce` mode (V2)
-- [ ] `--rebind-if-code-unchanged` refuses a certified receipt with a missing, stale or non-`PASS` proof receipt in `enforce` mode and rebinds with a matching `PASS` one (V2)
-- [ ] `report` mode certifies and rebinds without reading the proof receipt (V2)
-- [ ] Calling either function without `require_negative_proof` behaves as before (V2, V3)
-- [ ] The schema and `validate_registry` accept `enforce` and `report`, and the validator reports `invalid_verification_integrity` for any other value (V2)
-- [ ] Existing Gate 4 suites pass with fixture-only changes and no changed assertion (V3)
-- [ ] Lint, format and type checks pass, and the schema file parses as JSON (V4)
-- [ ] The assigned scenarios pass with a fresh JUnit report (V5)
+- [x] `--mark-gate4-complete` certifies with a `PASS` receipt bound to the same code tree and refuses a missing, corrupt, stale, `FAIL` or `BLOCKED` receipt in `enforce` mode (V2) — exit 0, 32 passed
+- [x] `--rebind-if-code-unchanged` refuses a certified receipt with a missing, stale or non-`PASS` proof receipt in `enforce` mode and rebinds with a matching `PASS` one (V2) — exit 0, 32 passed
+- [x] `report` mode certifies and rebinds without reading the proof receipt (V2) — exit 0, 32 passed
+- [x] Calling either function without `require_negative_proof` behaves as before (V2, V3) — exit 0, 32 passed (V2); exit 0, 139 passed (V3)
+- [x] The schema and `validate_registry` accept `enforce` and `report`, and the validator reports `invalid_verification_integrity` for any other value (V2) — exit 0, 32 passed
+- [x] Existing Gate 4 suites pass with fixture-only changes and no changed assertion (V3) — exit 0, 139 passed
+- [x] Lint, format and type checks pass, and the schema file parses as JSON (V4) — exit 0 (ruff check, ruff format --check, mypy, json.tool)
+- [x] The assigned scenarios pass with a fresh JUnit report (V5) — exit 0, 32 passed, build/test-results/vint-task-09.xml
 
 ## Dependencies & Blockers
 
@@ -146,4 +146,4 @@ And in a copy of the fixture whose registry sets "verification_integrity": "repo
 ## References & Rollback
 
 - Reference HLD: [verification_integrity.md](verification_integrity.md)
-- Rollback: Revert `skills/quality_check/resources/scripts/verify_polyglot_registry.py`, `skills/quality_check/resources/scripts/validate_quality_contract.py`, `skills/quality_check/resources/schemas/check-quality.schema.json` and the three existing test files, and delete `tests/test_vint_gate4_binding.py`.
+- Rollback: Revert `skills/quality_check/resources/scripts/verify_polyglot_registry.py`, `skills/quality_check/resources/scripts/validate_quality_contract.py`, `skills/quality_check/resources/schemas/check-quality.schema.json` and the three existing test files, and delete `tests/test_vint_gate4_binding_integration.py`.

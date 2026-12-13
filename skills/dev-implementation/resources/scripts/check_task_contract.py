@@ -290,6 +290,46 @@ def _task_status(text: str) -> str:
     return match.group(1).strip() if match else ""
 
 
+def _holds_inline_tests(check: Checker, path: str) -> bool:
+    """True for a Rust file whose tests are inline: a trailing test module or an unsplittable file."""
+    if not path.endswith(".rs"):
+        return False
+    try:
+        source = (check.root / path).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return False
+    return registry.split_rust_inline_tests(source).kind in ("trailing", "unsplittable")
+
+
+def check_amend(
+    check: Checker, stem: str, entries: Sequence[Any], created: set[str]
+) -> None:
+    """Report the `(amend)` bullets that cannot authorise a change to a pre-existing test."""
+    planned = {_normalize_rel_claim(path) for path in created}
+    routing_globs = registry.test_path_globs(check.root)
+    for entry in (e for e in entries if e.amend):
+        path = entry.pattern
+        if not entry.reason:
+            check.problem(f"{stem}:Files", f"(amend) requires a reason: {path}")
+        if entry.new:
+            check.problem(
+                f"{stem}:Files", f"(amend) cannot be combined with (new): {path}"
+            )
+        if GLOB_CHARS.search(path):
+            check.problem(f"{stem}:Files", f"(amend) requires an exact path: {path}")
+        elif not (
+            check.is_tracked(path)
+            or (check.root / path).is_file()
+            or _normalize_rel_claim(path) in planned
+        ):
+            check.problem(f"{stem}:Files", f"(amend) path does not exist: {path}")
+        elif (check.root / path).is_file() and not (
+            registry.is_test_path(path, routing_globs)
+            or _holds_inline_tests(check, path)
+        ):
+            check.problem(f"{stem}:Files", f"(amend) path is not a test: {path}")
+
+
 def check_allowed(
     check: Checker,
     stem: str,
@@ -300,13 +340,17 @@ def check_allowed(
     ancestor_new_files: set[str] | None = None,
     allow_existing_done_new: bool = False,
     task_status: str = "",
+    created: set[str] | None = None,
 ) -> None:
     skip_existing = (
         allow_existing_done_new and task_status in EXISTING_NEW_EXEMPT_STATUSES
     )
     known_planned = (prereq_files or set()) | (ancestor_new_files or set())
     planned_dirs_pool = ancestor_new_files or set()
-    for entry in tc.parse_allowed_files(text):
+    entries = tc.parse_allowed_files(text)
+    if design:
+        check_amend(check, stem, entries, created or set())
+    for entry in entries:
         pattern = entry.pattern
         if entry.new:
             if design:
@@ -3237,6 +3281,7 @@ def check_task(
             ancestor_new_files=ancestor_new_files,
             allow_existing_done_new=allow_existing_done_new,
             task_status=task_status,
+            created=created,
         )
         if design:
             check_surgical_anchors(check, stem, text)

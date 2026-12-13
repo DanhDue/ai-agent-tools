@@ -644,6 +644,21 @@ SUITES = [
     ("45", "pytest", "tests/test_dwpc_clean_tree_and_headless_env.py", 15, True),
     ("45", "pytest", "tests/test_dwpc_worker_pool_codegen_and_cleanup.py", 15, False),
     ("45", "pytest", "tests/test_dwpc_worktree_gc_and_acceptance.py", 15, True),
+
+    # 46. Verification Integrity suites
+    ("46", "pytest", "tests/test_vint_runner_fixtures.py", 20, False),
+    ("46", "pytest", "tests/test_vint_registry_signals.py", 20, True),
+    ("46", "pytest", "tests/test_vint_amend_and_test_lock_integration.py", 20, True),
+    ("46", "pytest", "tests/test_vint_task_checks_integration.py", 20, False),
+    ("46", "pytest", "tests/test_vint_proof_revert_integration.py", 20, False),
+    ("46", "pytest", "tests/test_vint_proof_workspace_integration.py", 20, False),
+    ("46", "pytest", "tests/test_vint_prove_classification_integration.py", 20, False),
+    ("46", "pytest", "tests/test_vint_prove_reuse_and_faults_integration.py", 20, False),
+    ("46", "pytest", "tests/test_vint_gate4_binding_integration.py", 20, True),
+    ("46", "pytest", "tests/test_vint_audit_and_flag_integration.py", 20, False),
+    ("46", "pytest", "tests/test_vint_reports_and_briefs_integration.py", 20, False),
+    ("46", "pytest", "tests/test_vint_rust_routing_globs_integration.py", 20, False),
+    ("46", "pytest", "tests/test_vint_e2e_acceptance.py", 20, False),
 ]
 
 active_suites = [

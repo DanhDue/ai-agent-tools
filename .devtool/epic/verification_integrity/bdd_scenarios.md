@@ -198,6 +198,14 @@ When the schemas are read, "validate_additive_provider_fields" validates the man
 Then every schema declares the top-level property "proof_keep_globs" with type "array" and string items
 And the validator returns no finding for the list and one finding with code "invalid_proof_keep_globs" for the value "Cargo.toml"
 And the returned globs contain "deny.toml" and "pyproject.toml" and do not contain "Cargo.lock"
+
+Scenario: [VINT-EC-18] [Tier C - Integration] A Rust source file matched by a configured test glob stays production code
+Given a repository whose rust provider manifest under ".agents/quality/" declares test_routing.canonical_test_globs ["crates/*/src/**/*.rs", "crates/*/tests/**/*.rs"]
+And pre-existing files "crates/core/src/price.rs" with one production function followed by one trailing "#[cfg(test)] mod tests", and "crates/core/tests/price_it.rs"
+And the epic branch changes one line of the production function in "crates/core/src/price.rs" and one assertion in "crates/core/tests/price_it.rs"
+When "compute_revert_set" and "existing_test_modifications" run for the merge base and HEAD
+Then the revert paths contain "crates/core/src/price.rs" and the kept paths contain "crates/core/tests/price_it.rs"
+And "existing_test_modifications" returns exactly one entry: "crates/core/tests/price_it.rs" with kind "changed-lines"
 ```
 
 ---

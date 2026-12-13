@@ -1,0 +1,13 @@
+# runner: cargo-test
+# version: cargo 1.98.1 (797e8a9bc 2026-08-05)
+# command: cargo test --lib vint_no_match
+# exit: 0
+# ---
+   Compiling calc v0.1.0 (<TMP>)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.19s
+     Running unittests src/lib.rs (<TMP>/target/debug/deps/calc-067038d884c5cb78)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.00s
+

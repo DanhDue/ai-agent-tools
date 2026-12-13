@@ -15,6 +15,7 @@ import shlex
 import subprocess
 import sys
 import tempfile
+from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -24,6 +25,7 @@ _SCRIPTS_DIR = Path(__file__).resolve().parent
 if str(_SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS_DIR))
 
+import _stack_lifecycle_registry as registry
 from _epic_docs import is_task_markdown, iter_task_files, resolve_epic_doc
 from check_bdd_traceability import covers_of, extract_covers_ids, iter_unfenced_lines
 from result_reports import Case, verdicts
@@ -39,7 +41,7 @@ ROW_ID = re.compile(r"V[0-9]+")
 CODE_SPAN = re.compile(r"`([^`]+)`")
 RED_NA = re.compile(r"^RED:\s*n/a\s*[—-]\s*(.+?)\s*$")
 ALLOWED_BULLET = re.compile(
-    r"^- `([^`]+)`((?:\s*(?:\(new\)|\(L\d+(?:\s*[-–:]\s*L?\d+)?\)|::\s*`?[A-Za-z_][\w.]*`?|[—–-]\s+.*))*)\s*$"
+    r"^- `([^`]+)`((?:\s*(?:(?P<new>\(new\))|(?P<amend>\(amend\))|\(L\d+(?:\s*[-–:]\s*L?\d+)?\)|::\s*`?[A-Za-z_][\w.]*`?|[—–-]\s+(?P<reason>.*)))*)\s*$"
 )
 EVIDENCE_BULLET = re.compile(r"^- `([^`]+)`( \(new\))?\s*$")
 _INNER_LINE_RANGE_RE = re.compile(r"\s*\(L\d+(?:\s*[-–:]\s*L?\d+)?\)\s*$")
@@ -107,6 +109,14 @@ class Row:
 class AllowedPath:
     pattern: str
     new: bool
+    amend: bool = False
+    reason: str = ""
+
+
+@dataclass(frozen=True)
+class ExistingTestChange:
+    path: str
+    kind: str  # "changed-lines" | "deleted" | "renamed" | "skip-marker"
 
 
 @dataclass(frozen=True)
@@ -239,8 +249,14 @@ def parse_allowed_files(task_text: str) -> list[AllowedPath]:
         if not bullet:
             break
         pattern = _INNER_LINE_RANGE_RE.sub("", bullet.group(1)).strip()
-        is_new = "(new)" in (bullet.group(2) or "")
-        allowed.append(AllowedPath(pattern, is_new))
+        allowed.append(
+            AllowedPath(
+                pattern,
+                bool(bullet.group("new")),
+                bool(bullet.group("amend")),
+                (bullet.group("reason") or "").strip(),
+            )
+        )
     return allowed
 
 
@@ -1194,6 +1210,144 @@ def changed_paths(root: Path) -> list[str]:
             paths.append(entries[index])
             index += 1
     return paths
+
+
+def _name_status(root: Path, revs: list[str]) -> list[tuple[str, str]]:
+    """`(status letter, path)` of every change between `revs`; a rename is listed under its old path."""
+    raw = git_run(root, "diff", *DIFF_PLAIN, "--name-status", "-M", "-z", *revs)
+    fields = raw.decode("utf-8", "surrogateescape").split("\0")
+    entries: list[tuple[str, str]] = []
+    index = 0
+    while index < len(fields) and fields[index]:
+        status = fields[index][0]
+        entries.append((status, fields[index + 1]))
+        index += 3 if status in ("R", "C") else 2
+    return entries
+
+
+def _text_at(root: Path, rev: str | None, path: str) -> str | None:
+    """Text of `path` at `rev`, or in the working tree for `None`; `None` when the file is absent."""
+    if rev is None:
+        try:
+            return (root / path).read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            return None
+    try:
+        return git_run(root, "show", f"{rev}:{path}").decode("utf-8", "replace")
+    except ContractError:
+        return None
+
+
+def _adds_skip_marker(
+    surfaces: registry.TriageSurfaceRegistry, path: str, lines: Sequence[str]
+) -> bool:
+    return any(surfaces.match_test_line(path, "+", line)[1] for line in lines)
+
+
+def _line_change_kind(
+    root: Path,
+    revs: list[str],
+    path: str,
+    surfaces: registry.TriageSurfaceRegistry,
+) -> str | None:
+    """`changed-lines` for a removed line, `skip-marker` for an added weakening line, else `None`."""
+    patch = git_run(
+        root,
+        "--literal-pathspecs",
+        "diff",
+        *DIFF_PLAIN,
+        "--no-textconv",
+        "-U0",
+        "-w",
+        "--ignore-blank-lines",
+        *revs,
+        "--",
+        path,
+    ).decode("utf-8", "replace")
+    _, has_hunk, hunks = patch.partition("\n@@")
+    lines = hunks.splitlines() if has_hunk else []
+    if any(line[:1] == "-" and line[1:].strip() for line in lines):
+        return "changed-lines"
+    added = [line[1:] for line in lines if line[:1] == "+"]
+    return "skip-marker" if _adds_skip_marker(surfaces, path, added) else None
+
+
+def _inline_tests_kind(
+    base_tests: str,
+    head_text: str | None,
+    path: str,
+    surfaces: registry.TriageSurfaceRegistry,
+) -> str | None:
+    """Compare the trailing test module of a Rust file with the one at head, ignoring blanks and indentation."""
+    head_tests = ""
+    if head_text is not None:
+        head_split = registry.split_rust_inline_tests(head_text)
+        head_tests = head_split.tests if head_split.kind == "trailing" else ""
+    base = [line.strip() for line in base_tests.splitlines() if line.strip()]
+    head = [line.strip() for line in head_tests.splitlines() if line.strip()]
+    # `in` on an iterator consumes it, so this asks whether base is a subsequence of head
+    remaining = iter(head)
+    if not all(line in remaining for line in base):
+        return "changed-lines"
+    added = list((Counter(head) - Counter(base)).elements())
+    return "skip-marker" if _adds_skip_marker(surfaces, path, added) else None
+
+
+def existing_test_modifications(
+    root: Path, base_rev: str, head_rev: str | None = None
+) -> list[ExistingTestChange]:
+    """Pre-existing test content that `head_rev` (the working tree for `None`) changes, deletes or renames.
+
+    A line removed or changed is a modification; a line only added is not, unless it disables a test.
+    Whitespace-only differences are ignored. A Rust file counts for its trailing test module, or for
+    its whole content when its test lines cannot be told from its production lines.
+    """
+    revs = [base_rev] if head_rev is None else [base_rev, head_rev]
+    globs = registry.test_path_globs(root)
+    surfaces = registry.TriageSurfaceRegistry.from_repo(root)
+    found: list[ExistingTestChange] = []
+    for status, path in _name_status(root, revs):
+        if path.startswith(".devtool/") or status not in ("M", "D", "R"):
+            continue
+        locked = registry.is_test_path(path, globs)
+        split: registry.InlineTestSplit | None = None
+        if not locked and path.endswith(".rs"):
+            split = registry.split_rust_inline_tests(
+                _text_at(root, base_rev, path) or ""
+            )
+            locked = split.kind == "unsplittable"
+        kind: str | None = None
+        if locked:
+            kind = {"D": "deleted", "R": "renamed"}.get(status) or _line_change_kind(
+                root, revs, path, surfaces
+            )
+        elif split is not None and split.kind == "trailing":
+            head_text = _text_at(root, head_rev, path)
+            kind = _inline_tests_kind(split.tests, head_text, path, surfaces)
+        if kind:
+            found.append(ExistingTestChange(path, kind))
+    return sorted(found, key=lambda change: (change.path, change.kind))
+
+
+def red_command_could_not_run(exit_code: int | None) -> bool:
+    """True when the shell could not start the command: 126 (not executable) or 127 (not found)."""
+    return exit_code in (126, 127)
+
+
+def integrity_mode(root: Path) -> str:
+    """`report` only when the quality registry sets `verification_integrity` to exactly that; else `enforce`."""
+    try:
+        data = json.loads(
+            (root / ".agents" / "quality" / "check_quality.json").read_text(
+                encoding="utf-8"
+            )
+        )
+    except (OSError, ValueError):
+        return "enforce"
+    is_report = (
+        isinstance(data, dict) and data.get("verification_integrity") == "report"
+    )
+    return "report" if is_report else "enforce"
 
 
 def load_evidence(path: Path) -> dict | None:

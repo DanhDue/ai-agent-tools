@@ -1,0 +1,229 @@
+{
+  "schema": 1,
+  "task": "task_15_rust_sources_are_not_test_paths_by_routing_globs",
+  "runs": {
+    "red": {
+      "head": "1afe4dbb697d16af602719be29cf74f391e736e0",
+      "tree": "1a20c55341efac3e6297536f3a120829080fbb6d",
+      "patch_id": "ec6d30a1bf395bc330d4c1bd02d043b5801af033",
+      "started": "2026-12-13T10:09:15Z",
+      "finished": "2026-12-13T10:09:17Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_rust_routing_globs_integration.py::test_vint_ec_18_rust_source_matched_by_routing_glob_stays_production",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T10:09:15Z",
+          "finished": "2026-12-13T10:09:16Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_____ test_vint_ec_18_rust_source_matched_by_routing_glob_stays_production _____",
+            "tests/test_vint_rust_routing_globs_integration.py:77: in test_vint_ec_18_rust_source_matched_by_routing_glob_stays_production",
+            "    assert PRICE_SOURCE in plan.revert_paths",
+            "E   AssertionError: assert 'crates/core/src/price.rs' in ()",
+            "E    +  where () = RevertPlan(merge_base='6c45d499d92c6a4e05bc8318e9ae9cbcaf78a39e', revert_paths=(), kept_paths=('crates/core/src/price.rs', 'crates/core/tests/price_it.rs')).revert_paths",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_vint_rust_routing_globs_integration.py::test_vint_ec_18_rust_source_matched_by_routing_glob_stays_production",
+            "1 failed in 1.12s"
+          ],
+          "output_sha256": "de3c098775cd5c7cec484ef795848793b6207aebd4ed78756f23e9abb3830b7c",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "1afe4dbb697d16af602719be29cf74f391e736e0",
+      "tree": "d4bb20ee49fc3ac6144957d08f1c16248a94b8af",
+      "patch_id": "77d00e75a497fdcd87ddf3e8426f87215896cc9a",
+      "started": "2026-12-13T10:11:21Z",
+      "finished": "2026-12-13T10:13:02Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_rust_routing_globs_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T10:11:21Z",
+          "finished": "2026-12-13T10:11:23Z",
+          "output_tail": [
+            "..............                                                           [100%]",
+            "14 passed in 1.59s"
+          ],
+          "output_sha256": "e99cdef153218b8b68583d67a576ab636f06f71b575d28643686b59ec24a1a59",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_registry_signals.py tests/test_vint_amend_and_test_lock_integration.py tests/test_vint_proof_revert_integration.py tests/test_vint_prove_classification_integration.py tests/test_vint_task_checks_integration.py tests/test_vint_audit_and_flag_integration.py tests/test_stack_lifecycle_registry.py tests/test_slqr_registry_and_schemas.py tests/test_plq_task_contract_polyglot.py tests/test_plq_quality_contracts_and_scaffolder.py tests/test_awso_pool_mounts_and_bootstrap.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T10:11:23Z",
+          "finished": "2026-12-13T10:13:00Z",
+          "output_tail": [
+            "........................................................................ [ 17%]",
+            "........................................................................ [ 35%]",
+            "........................................................................ [ 53%]",
+            "........................................................................ [ 71%]",
+            "........................................................................ [ 89%]",
+            ".........................................                                [100%]",
+            "401 passed in 97.30s (0:01:37)"
+          ],
+          "output_sha256": "5b2c578207bffc57565d790367ccdb205500a16dfcef025339a4f13cf59492d4",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check skills/dev-implementation/resources/scripts/_stack_lifecycle_registry.py tests/test_vint_rust_routing_globs_integration.py tests/test_vint_registry_signals.py && ruff format --check skills/dev-implementation/resources/scripts/_stack_lifecycle_registry.py tests/test_vint_rust_routing_globs_integration.py tests/test_vint_registry_signals.py && mypy skills/dev-implementation/resources/scripts/_stack_lifecycle_registry.py tests/test_vint_rust_routing_globs_integration.py tests/test_vint_registry_signals.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T10:13:00Z",
+          "finished": "2026-12-13T10:13:00Z",
+          "output_tail": [
+            "All checks passed!",
+            "3 files already formatted",
+            "Success: no issues found in 3 source files"
+          ],
+          "output_sha256": "c5c6c08982e5f414e59975e25c54efb6a40f89b31dc568fac65ec8b686aedfd3",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/vint-task-15.xml tests/test_vint_rust_routing_globs_integration.py",
+          "expect": "exit 0; results build/test-results/vint-task-15.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T10:13:00Z",
+          "finished": "2026-12-13T10:13:01Z",
+          "output_tail": [
+            "..............                                                           [100%]",
+            "14 passed in 0.56s"
+          ],
+          "output_sha256": "30c7e70fea595ad4c42bac94a50b79c28c5b6c451ba0a645680eacf0cd83aafc",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/vint-task-15.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 14,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_vint_ec_18_rust_source_matched_by_routing_glob_stays_production",
+                  "classname": "tests.test_vint_rust_routing_globs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_18_non_rust_path_matched_by_routing_glob_is_still_a_test_path[checks/case_math.py]",
+                  "classname": "tests.test_vint_rust_routing_globs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_18_non_rust_path_matched_by_routing_glob_is_still_a_test_path[checks/deep/case_math.py]",
+                  "classname": "tests.test_vint_rust_routing_globs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_18_rust_file_under_a_tests_directory_is_a_test_path[crates/core/tests/price_it.rs-globs0]",
+                  "classname": "tests.test_vint_rust_routing_globs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_18_rust_file_under_a_tests_directory_is_a_test_path[crates/core/tests/price_it.rs-globs1]",
+                  "classname": "tests.test_vint_rust_routing_globs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_18_rust_file_under_a_tests_directory_is_a_test_path[crates/core/tests/price_it.rs-globs2]",
+                  "classname": "tests.test_vint_rust_routing_globs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_18_rust_file_under_a_tests_directory_is_a_test_path[tests/api.rs-globs0]",
+                  "classname": "tests.test_vint_rust_routing_globs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_18_rust_file_under_a_tests_directory_is_a_test_path[tests/api.rs-globs1]",
+                  "classname": "tests.test_vint_rust_routing_globs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_18_rust_file_under_a_tests_directory_is_a_test_path[tests/api.rs-globs2]",
+                  "classname": "tests.test_vint_rust_routing_globs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_18_rust_source_is_not_a_test_path_with_or_without_globs[crates/core/src/price.rs]",
+                  "classname": "tests.test_vint_rust_routing_globs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_18_rust_source_is_not_a_test_path_with_or_without_globs[crates/core/src/deep/mod.rs]",
+                  "classname": "tests.test_vint_rust_routing_globs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_18_rust_source_is_not_a_test_path_with_or_without_globs[src/lib.rs]",
+                  "classname": "tests.test_vint_rust_routing_globs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_18_unsplittable_rust_source_matched_by_routing_glob_is_locked_and_reverted",
+                  "classname": "tests.test_vint_rust_routing_globs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_18_trailing_test_module_edit_in_a_matched_source_file_is_locked",
+                  "classname": "tests.test_vint_rust_routing_globs_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/dev-implementation/resources/scripts/_stack_lifecycle_registry.py",
+            "tests/test_vint_registry_signals.py",
+            "tests/test_vint_rust_routing_globs_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

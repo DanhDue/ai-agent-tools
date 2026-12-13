@@ -175,6 +175,7 @@ def _copy_dev_impl_scripts(repo_dir: Path) -> None:
     dst.mkdir(parents=True, exist_ok=True)
     for name in (
         "_epic_docs.py",
+        "_stack_lifecycle_registry.py",
         "check_bdd_traceability.py",
         "compute_execution_order.py",
         "manage_worker_pool.py",
