@@ -35,6 +35,7 @@ These are usually different strings. Never derive one from the other.
 2. `.devtool/epic/<epic_dir>/bdd_scenarios.md` — the behavioural contract.
 3. `.devtool/epic/<epic_dir>/<source spec>.md` — the approved source spec.
 4. `.devtool/epic/<epic_dir>/principal_review.md`, when present — Principal Review rounds and decisions.
+5. The HLD's `## Least-Confident Decisions` section, when present — the three decisions the design is least sure of and the tasks that carry them.
 
 ## Resume Prompt
 
