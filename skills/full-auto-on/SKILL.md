@@ -36,6 +36,7 @@ Disarm, checkpoint, record `--pending-decision`, append partial recovery for com
 - `TTL_EXPIRED`: `expires_at` reached at a transition boundary (never drop silently to interactive mode).
 - `INFRA_QUOTA_OR_MODEL_STOP`: `quota-check` exit `2`, `model_unavailable`/`no_profile`, `REVIEW_PROVIDERS_EXHAUSTED`, or `3x host_busy`.
 - `CYCLIC_OR_BROKEN_DAG`: cyclic DAG, multi-parent merge conflict, dirty/diverged base, or disk floor breach.
+- `DESIGN_CRITIC_OPPOSE`: the design critic opposes the design; no overrule is recorded.
 
 ## Red Flags
 

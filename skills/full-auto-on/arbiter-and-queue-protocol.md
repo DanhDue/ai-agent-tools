@@ -10,6 +10,7 @@ On-demand protocol companion for [d3nexus:full-auto-on](SKILL.md). Load before r
 - [4. Stacked Multi-Epic Worktree Recipe and Multi-Parent Base Resolution](#4-stacked-multi-epic-worktree-recipe-and-multi-parent-base-resolution)
 - [5. Partial Queue Recovery on Mid-Queue Hard-Halt](#5-partial-queue-recovery-on-mid-queue-hard-halt)
 - [6. dev-lifecycle-core Skill Family Reconciliation](#6-dev-lifecycle-core-skill-family-reconciliation)
+- [7. Design Critic Outcome and the Gate 2 Stamp](#7-design-critic-outcome-and-the-gate-2-stamp)
 
 ## 1. Stage 1 Persona Alignment and Wildcard Slug Containment
 
@@ -19,7 +20,8 @@ On-demand protocol companion for [d3nexus:full-auto-on](SKILL.md). Load before r
    - Immediately upon locking `<topic_slug>`, bind the concrete slug and verify the spec mechanically before stamping Gate 1:
      ```bash
      d3nexus full-auto bind-epic --epic <topic_slug>
-     python3 skills/doc_quality_check/resources/scripts/check_document.py --check-git-ignore --require-toc <spec_path>
+     python3 skills/doc_quality_check/resources/scripts/check_document.py --check-git-ignore <spec_path>
+     python3 skills/doc_quality_check/resources/scripts/check_document.py --require-toc --require-spec-sections <spec_path>
      python3 scripts/resume_context.py --gate 1 --epic <topic_slug> --by full-auto --approved "[FULL-AUTO] Spec verified"
      ```
 2. **Role 2.1 Decision Alignment**:
@@ -137,3 +139,18 @@ The halt report MUST include the section below so Role 1.0 can approve Gate 5 an
 - **Inherited from `dev-lifecycle-core`**: Five-gate `GATE_LEDGER.md` recording, Four-Persona boundaries (`orchestration-roles.md`), English SSOT and never reading/listing `*.vi.md` mirrors, 3-round review convergence funnel, mandatory mechanical quality gates (`check_document.py`, `check_epic_readiness.py`, `audit_epic.py`, `check_bdd_traceability.py`, `@quality_check --profile epic`), and human-gated Stage 4 branch landing.
 - **Added by `full-auto-on` / `full-auto-off`**: Lock-safe `<primary_root>/.devtool/state/full_auto_mode.json` state with TTL + auto-disarm, Role 2.1 (`ai_architect_reviewer`) Circuit-Breaker Arbiter with 2–3 option evaluation and `+1` pivot/convergence caps, append-only `.devtool/state/full_auto_decisions.<epic_slug>.jsonl` Decision Ledger, `--gate 1|2 --by full-auto` stamping, and `--allow-gate4-worktree` stacked multi-epic branching.
 - **Deliberately preserved / omitted**: Stage 4 (`d3nexus:finishing-a-development-branch`) remains strictly human-approved at Gate 5; Full Auto Mode never auto-merges into `<base_branch>` or executes `git push`, and never changes default behavior when disarmed.
+
+## 7. Design Critic Outcome and the Gate 2 Stamp
+
+`lifecycle_runner.py` starts at the Principal Review and never runs Stage 2, so no runner step can start the design pass. The first `--gate 2 --by full-auto` stamp is the enforcement point: it is refused unless an outcome is on record for the design being stamped, that is a `critic_design.json` bound to the current design (the HLD without its Kanban section, plus the BDD suite) or a `DESIGN_CRITIC_MISSING` entry for it. A design edited after its pass needs the pass again; a rewrite of the Kanban section alone does not. A re-stamp of an approved Gate 2 and any `--by developer` stamp are not checked.
+
+| Outcome | Effect |
+| :--- | :--- |
+| `no-objection` | Continue, no entry. |
+| `concerns` | Rule entry `DESIGN_CRITIC_CONCERNS`, continue. |
+| No outcome (no eligible provider) | Rule entry `DESIGN_CRITIC_MISSING`, continue. |
+| `oppose` with an overrule | Continue, no entry. |
+| `oppose` without an overrule | Hard-Halt `DESIGN_CRITIC_OPPOSE`: disarm, checkpoint, `blocker` pending decision; the stamp is refused. |
+
+- **Rule entries** (`full_auto_mode.log_rule_entry`) carry `decided_by_persona: "rule"` and `reported_location` `design@<first 12 characters of the design fingerprint>`; the same trigger and location is logged once.
+- **Overrule**: Role 1.0 records it with `run_external_review.py critic-decision --epic-dir <epic_dir> --decision "<words>"`, commits the record and re-arms with `/full-auto-on`.

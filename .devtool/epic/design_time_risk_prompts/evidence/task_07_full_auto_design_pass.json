@@ -1,0 +1,303 @@
+{
+  "schema": 1,
+  "task": "task_07_full_auto_design_pass",
+  "runs": {
+    "red": {
+      "head": "16d433494bd7983f5a9b7e62e8d75450754fa083",
+      "tree": "538fbc4acba03a9d5f72c1a823c53974d26c9d4b",
+      "patch_id": "7bde5a7db3f466fb6d82507f21961880e64864d8",
+      "started": "2026-12-13T22:36:09Z",
+      "finished": "2026-12-13T22:36:10Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dtrp_full_auto_design_pass_integration.py::test_dtrp_st_05_a_concerns_outcome_writes_one_rule_entry_and_is_not_repeated",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T22:36:09Z",
+          "finished": "2026-12-13T22:36:09Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_ test_dtrp_st_05_a_concerns_outcome_writes_one_rule_entry_and_is_not_repeated _",
+            "tests/test_dtrp_full_auto_design_pass_integration.py:277: in test_dtrp_st_05_a_concerns_outcome_writes_one_rule_entry_and_is_not_repeated",
+            "    first = apply_outcome(repo, **arguments)",
+            "            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+            "tests/test_dtrp_full_auto_design_pass_integration.py:260: in apply_outcome",
+            "    full_auto_mode.apply_design_critic_outcome(",
+            "    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+            "E   AttributeError: module 'full_auto_mode' has no attribute 'apply_design_critic_outcome'",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_dtrp_full_auto_design_pass_integration.py::test_dtrp_st_05_a_concerns_outcome_writes_one_rule_entry_and_is_not_repeated",
+            "1 failed in 0.31s"
+          ],
+          "output_sha256": "53f8468063e37d0447b9e48d1fc3fcd416c4c58503ba2ac0c67ee720932ba5dc",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "16d433494bd7983f5a9b7e62e8d75450754fa083",
+      "tree": "d2fddee6eca351a706bd405ca6b9dd4d8dde3502",
+      "patch_id": "94b2756734c74f5e92a725eeb421c842ca009cc1",
+      "started": "2026-12-13T22:40:23Z",
+      "finished": "2026-12-13T22:41:55Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dtrp_full_auto_design_pass_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T22:40:23Z",
+          "finished": "2026-12-13T22:40:37Z",
+          "output_tail": [
+            "............................                                             [100%]",
+            "28 passed in 13.57s"
+          ],
+          "output_sha256": "11609d31b85a8bd1f458dce64962c1b16dec5b05547527a345561f5a6ce6c168",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_fam_state_and_ledger.py tests/test_fam_runner_arbiter.py tests/test_fam_lifecycle_hooks.py tests/test_fam_end_to_end_acceptance.py tests/test_fam_skill_contracts.py scripts/test_resume_context.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T22:40:37Z",
+          "finished": "2026-12-13T22:41:40Z",
+          "output_tail": [
+            "........................................................................ [ 60%]",
+            "................................................                         [100%]",
+            "120 passed in 62.92s (0:01:02)"
+          ],
+          "output_sha256": "749bd098788bf68855f26e5f0eb8c01b690f5ca19f92326963a85479bec5b293",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check scripts/full_auto_mode.py scripts/resume_context.py tests/test_fam_lifecycle_hooks.py tests/test_fam_end_to_end_acceptance.py tests/test_dtrp_full_auto_design_pass_integration.py && ruff format --check scripts/full_auto_mode.py scripts/resume_context.py tests/test_fam_lifecycle_hooks.py tests/test_fam_end_to_end_acceptance.py tests/test_dtrp_full_auto_design_pass_integration.py && mypy scripts/full_auto_mode.py scripts/resume_context.py tests/test_fam_lifecycle_hooks.py tests/test_fam_end_to_end_acceptance.py tests/test_dtrp_full_auto_design_pass_integration.py --ignore-missing-imports --follow-imports=silent && python3 \"$D3NEXUS_KIT/skills/doc_quality_check/resources/scripts/check_document.py\" skills/full-auto-on/SKILL.md skills/full-auto-on/arbiter-and-queue-protocol.md",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T22:41:40Z",
+          "finished": "2026-12-13T22:41:40Z",
+          "output_tail": [
+            "All checks passed!",
+            "5 files already formatted",
+            "Success: no issues found in 5 source files",
+            "  checked 2 documents, 0 findings"
+          ],
+          "output_sha256": "24004c1ae26ab0da837fb6c4987b56d44431baa3dcf79df809ac60eb33d9d719",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/dtrp-task-07.xml tests/test_dtrp_full_auto_design_pass_integration.py",
+          "expect": "exit 0; results build/test-results/dtrp-task-07.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T22:41:40Z",
+          "finished": "2026-12-13T22:41:54Z",
+          "output_tail": [
+            "............................                                             [100%]",
+            "28 passed in 13.62s"
+          ],
+          "output_sha256": "7c13d5bd770fbe4c1ddc5c7ec6fb919bedb9e9b9e6db72458e3ee5a3ac2dd442",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/dtrp-task-07.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 28,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_dtrp_st_05_a_concerns_outcome_writes_one_rule_entry_and_is_not_repeated",
+                  "classname": "tests.test_dtrp_full_auto_design_pass_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_st_05_b_a_rule_entry_has_the_keys_of_a_logged_decision_and_renders_in_the_report",
+                  "classname": "tests.test_dtrp_full_auto_design_pass_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_st_05_c_a_no_objection_or_an_overruled_oppose_continues_without_an_entry[no-objection]",
+                  "classname": "tests.test_dtrp_full_auto_design_pass_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_st_05_c_a_no_objection_or_an_overruled_oppose_continues_without_an_entry[overruled-oppose]",
+                  "classname": "tests.test_dtrp_full_auto_design_pass_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_fr_08_a_missing_design_pass_is_recorded_and_does_not_halt",
+                  "classname": "tests.test_dtrp_full_auto_design_pass_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_st_07_a_an_unresolved_oppose_disarms_records_the_checkpoint_and_a_blocker_and_halts",
+                  "classname": "tests.test_dtrp_full_auto_design_pass_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_st_07_b_gate_2_cannot_be_stamped_by_full_auto_without_a_design_pass_outcome",
+                  "classname": "tests.test_dtrp_full_auto_design_pass_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_st_07_c_a_developer_stamp_in_an_armed_repository_needs_no_outcome",
+                  "classname": "tests.test_dtrp_full_auto_design_pass_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_st_07_d_each_row_of_the_gate_2_precondition_table_decides_as_specified[no-objection]",
+                  "classname": "tests.test_dtrp_full_auto_design_pass_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_st_07_d_each_row_of_the_gate_2_precondition_table_decides_as_specified[concerns]",
+                  "classname": "tests.test_dtrp_full_auto_design_pass_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_st_07_d_each_row_of_the_gate_2_precondition_table_decides_as_specified[overruled-oppose]",
+                  "classname": "tests.test_dtrp_full_auto_design_pass_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_st_07_d_each_row_of_the_gate_2_precondition_table_decides_as_specified[oppose]",
+                  "classname": "tests.test_dtrp_full_auto_design_pass_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_st_07_d_each_row_of_the_gate_2_precondition_table_decides_as_specified[oppose-empty-words]",
+                  "classname": "tests.test_dtrp_full_auto_design_pass_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_st_07_d_each_row_of_the_gate_2_precondition_table_decides_as_specified[oppose-blank-words]",
+                  "classname": "tests.test_dtrp_full_auto_design_pass_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_st_07_d_each_row_of_the_gate_2_precondition_table_decides_as_specified[oppose-overrule-of-another-design]",
+                  "classname": "tests.test_dtrp_full_auto_design_pass_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_st_07_d_each_row_of_the_gate_2_precondition_table_decides_as_specified[oppose-beside-a-missing-entry]",
+                  "classname": "tests.test_dtrp_full_auto_design_pass_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_st_07_d_each_row_of_the_gate_2_precondition_table_decides_as_specified[record-of-another-design]",
+                  "classname": "tests.test_dtrp_full_auto_design_pass_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_st_07_d_each_row_of_the_gate_2_precondition_table_decides_as_specified[no-record]",
+                  "classname": "tests.test_dtrp_full_auto_design_pass_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_st_07_d_each_row_of_the_gate_2_precondition_table_decides_as_specified[schema-invalid-record]",
+                  "classname": "tests.test_dtrp_full_auto_design_pass_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_st_07_d_each_row_of_the_gate_2_precondition_table_decides_as_specified[unreadable-record]",
+                  "classname": "tests.test_dtrp_full_auto_design_pass_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_st_07_d_each_row_of_the_gate_2_precondition_table_decides_as_specified[missing-entry]",
+                  "classname": "tests.test_dtrp_full_auto_design_pass_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_st_07_d_each_row_of_the_gate_2_precondition_table_decides_as_specified[missing-entry-beside-a-record-of-another-design]",
+                  "classname": "tests.test_dtrp_full_auto_design_pass_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_st_07_e_an_outcome_that_cannot_be_read_refuses_the_stamp",
+                  "classname": "tests.test_dtrp_full_auto_design_pass_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_st_10_a_a_kanban_rewrite_alone_is_accepted_and_a_restamp_of_an_approved_gate_is_not_checked",
+                  "classname": "tests.test_dtrp_full_auto_design_pass_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_st_10_b_a_design_changed_after_its_pass_is_refused_for_every_kind_of_stale_outcome[no-objection]",
+                  "classname": "tests.test_dtrp_full_auto_design_pass_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_st_10_b_a_design_changed_after_its_pass_is_refused_for_every_kind_of_stale_outcome[overruled-oppose]",
+                  "classname": "tests.test_dtrp_full_auto_design_pass_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_st_10_b_a_design_changed_after_its_pass_is_refused_for_every_kind_of_stale_outcome[missing-entry-of-another-design]",
+                  "classname": "tests.test_dtrp_full_auto_design_pass_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_st_10_c_a_missing_entry_for_the_current_design_satisfies_the_stamp_beside_a_stale_record",
+                  "classname": "tests.test_dtrp_full_auto_design_pass_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "scripts/full_auto_mode.py",
+            "scripts/resume_context.py",
+            "skills/full-auto-on/SKILL.md",
+            "skills/full-auto-on/arbiter-and-queue-protocol.md",
+            "tests/test_dtrp_full_auto_design_pass_integration.py",
+            "tests/test_fam_end_to_end_acceptance.py",
+            "tests/test_fam_lifecycle_hooks.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

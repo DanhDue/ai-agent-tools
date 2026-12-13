@@ -1,13 +1,13 @@
 ---
 id: "task_07_full_auto_design_pass"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "design_time_risk_prompts"
 dueDate: null
 created: "2026-12-13T23:55:00+07:00"
-modified: "2026-12-14T03:30:00+07:00"
-completedAt: null
+modified: "2026-12-13T22:57:37Z"
+completedAt: "2026-12-13T22:57:37Z"
 labels: ["architecture", "concurrency"]
 order: "a07"
 review_tier: "full"
@@ -132,14 +132,14 @@ And the state envelope holds no pending decision for "demo"
 
 ## Definition of Done
 
-- [ ] A `concerns` outcome writes one rule entry with `decided_by_persona` `rule` and `reported_location` `design@<sha12>`, and a repeated call writes none (V2)
-- [ ] A missing pass writes a `DESIGN_CRITIC_MISSING` entry, leaves Full Auto Mode armed and records no pending decision (V2)
-- [ ] An unresolved `oppose` disarms with `DESIGN_CRITIC_OPPOSE`, records the checkpoint and a `blocker` pending decision, and returns `halt` (V2)
-- [ ] The Gate 2 stamp `--by full-auto` is refused with no outcome and with an unresolved `oppose`, accepted with a `DESIGN_CRITIC_MISSING` entry for the current design, and a developer stamp is unaffected (V2)
-- [ ] A record, an overrule or a `DESIGN_CRITIC_MISSING` entry for another design is refused with `design changed since the design pass` or the command to run; a rewrite of the Kanban section alone is accepted; a re-stamp of an approved Gate 2 is accepted (V2)
-- [ ] Every Full Auto suite and `scripts/test_resume_context.py` pass, with inserted lines only in the two pre-existing test files (V3)
-- [ ] Lint, format, type and document checks pass (V4)
-- [ ] The assigned scenarios pass with a fresh JUnit report (V5)
+- [x] A `concerns` outcome writes one rule entry with `decided_by_persona` `rule` and `reported_location` `design@<sha12>`, and a repeated call writes none (V2) — exit 0, 28 passed
+- [x] A missing pass writes a `DESIGN_CRITIC_MISSING` entry, leaves Full Auto Mode armed and records no pending decision (V2) — exit 0, 28 passed
+- [x] An unresolved `oppose` disarms with `DESIGN_CRITIC_OPPOSE`, records the checkpoint and a `blocker` pending decision, and returns `halt` (V2) — exit 0, 28 passed
+- [x] The Gate 2 stamp `--by full-auto` is refused with no outcome and with an unresolved `oppose`, accepted with a `DESIGN_CRITIC_MISSING` entry for the current design, and a developer stamp is unaffected (V2) — exit 0, 28 passed
+- [x] A record, an overrule or a `DESIGN_CRITIC_MISSING` entry for another design is refused with `design changed since the design pass` or the command to run; a rewrite of the Kanban section alone is accepted; a re-stamp of an approved Gate 2 is accepted (V2) — exit 0, 28 passed
+- [x] Every Full Auto suite and `scripts/test_resume_context.py` pass, with inserted lines only in the two pre-existing test files (V3) — exit 0, 120 passed; git diff --numstat 40 added 0 removed in each pre-existing test file
+- [x] Lint, format, type and document checks pass (V4) — exit 0; ruff check, ruff format --check, mypy clean; check_document 0 findings
+- [x] The assigned scenarios pass with a fresh JUnit report (V5) — exit 0, 28 passed; build/test-results/dtrp-task-07.xml
 
 ## Dependencies & Blockers
 

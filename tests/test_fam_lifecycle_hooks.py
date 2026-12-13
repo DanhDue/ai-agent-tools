@@ -17,6 +17,7 @@ from pathlib import Path
 import subprocess
 import sys
 from types import ModuleType
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -261,6 +262,44 @@ def _valid_decision_payload() -> dict[str, Any]:
     }
 
 
+def _write_design_pass_record(repo: Path, epic_dir: str) -> None:
+    """Record a no-objection design pass for the fixture as it stands, so a Gate 2 stamp --by full-auto finds an outcome."""
+    critic = _load_module(
+        "critic_review",
+        REPO_ROOT
+        / "skills"
+        / "dev-implementation"
+        / "resources"
+        / "scripts"
+        / "critic_review.py",
+    )
+    reply = {
+        "candidate_sha": "0" * 40,
+        "position": "no-objection",
+        "strongest_objection": "none",
+        "assumptions_introduced": [],
+        "maintainability_cost": "none",
+        "simpler_alternative": "none",
+        "would_a_stranger_understand": "yes",
+        "stranger_missing": "",
+    }
+    record = critic.build_record(
+        reply,
+        target="design",
+        bound_sha=critic.design_fingerprint(repo, epic_dir),
+        head_sha="0" * 40,
+        candidate=SimpleNamespace(
+            provider="codex", model_id="gpt-5-5", family="openai"
+        ),
+        profile="default",
+        design_models=[],
+        design_family=[],
+        design_model_source="binding",
+    )
+    record_path = repo / ".devtool" / "epic" / epic_dir / "critic_design.json"
+    record_path.write_text(json.dumps(record) + "\n", encoding="utf-8")
+
+
 class TestFamLifecycleHooks_Integration:
     """[Tier C - Integration] Subcutaneous CLI and worktree tests for Full Auto lifecycle hooks."""
 
@@ -299,6 +338,7 @@ class TestFamLifecycleHooks_Integration:
         )
         assert g1_res.returncode == 0, g1_res.stderr
 
+        _write_design_pass_record(repo, "playlist_core")
         g2_res = _run_resume(
             repo,
             "--gate",
