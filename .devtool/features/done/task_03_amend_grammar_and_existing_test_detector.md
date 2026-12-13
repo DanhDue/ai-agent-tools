@@ -1,13 +1,13 @@
 ---
 id: "task_03_amend_grammar_and_existing_test_detector"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "verification_integrity"
 dueDate: null
 created: "2026-12-13T14:30:00+07:00"
-modified: "2026-12-13T14:30:00+07:00"
-completedAt: null
+modified: "2026-12-13T08:03:19Z"
+completedAt: "2026-12-13T08:03:19Z"
 labels: ["contract", "quality_gate"]
 order: "a03"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 03: Add the (amend) Grammar, the Existing-Test Modification Detector and the Integrity Mode Reader
 
-Epic: [verification_integrity](../epic/verification_integrity/verification_integrity.md)
+Epic: [verification_integrity](../../epic/verification_integrity/verification_integrity.md)
 
 ## Requirement Analysis
 
@@ -124,19 +124,19 @@ Then it returns exactly two entries: "checks/case_math.py" with kind "changed-li
 
 ## Definition of Done
 
-- [ ] `(amend)` bullets parse with `amend` and `reason`, and every existing bullet form parses as before (V2, V3)
-- [ ] The detector reports `changed-lines`, `deleted`, `renamed` and `skip-marker`, and reports nothing for append-only and whitespace-only edits (V2)
-- [ ] A path matched only by a configured routing glob and a pre-existing unsplittable `.rs` file are locked; a production-only edit of a `trailing` file is not reported (V2)
-- [ ] `--design` rejects the four malformed `(amend)` bullets of VINT-EC-10 and the glob form, and emits no RED and GREEN same-command warning (V2, V3)
-- [ ] Existing task-contract, readiness, audit and task-check suites pass (V3)
-- [ ] Lint, format and type checks pass on the three files (V4)
-- [ ] The assigned scenarios pass with a fresh JUnit report (V5)
+- [x] `(amend)` bullets parse with `amend` and `reason`, and every existing bullet form parses as before (V2, V3) — exit 0, 80 passed (V2); exit 0, 172 passed, 40 subtests passed (V3)
+- [x] The detector reports `changed-lines`, `deleted`, `renamed` and `skip-marker`, and reports nothing for append-only and whitespace-only edits (V2) — exit 0, 80 passed
+- [x] A path matched only by a configured routing glob and a pre-existing unsplittable `.rs` file are locked; a production-only edit of a `trailing` file is not reported (V2) — exit 0, 80 passed
+- [x] `--design` rejects the four malformed `(amend)` bullets of VINT-EC-10 and the glob form, and emits no RED and GREEN same-command warning (V2, V3) — exit 0, 80 passed (V2); exit 0, 172 passed incl. test_plq_task_contract_polyglot.py (V3)
+- [x] Existing task-contract, readiness, audit and task-check suites pass (V3) — exit 0, 172 passed, 40 subtests passed
+- [x] Lint, format and type checks pass on the three files (V4) — exit 0; ruff clean, 3 files formatted, mypy no issues in 3 source files
+- [x] The assigned scenarios pass with a fresh JUnit report (V5) — exit 0, 80 passed, build/test-results/vint-task-03.xml
 
 ## Dependencies & Blockers
 
-- Blocked by [Task 02](../epic/verification_integrity/task_02_registry_runner_signals_and_rust_splitter.md).
+- Blocked by [Task 02](../../epic/verification_integrity/task_02_registry_runner_signals_and_rust_splitter.md).
 
 ## References & Rollback
 
-- Reference HLD: [verification_integrity.md](../epic/verification_integrity/verification_integrity.md)
+- Reference HLD: [verification_integrity.md](../../epic/verification_integrity/verification_integrity.md)
 - Rollback: Revert `skills/dev-implementation/resources/scripts/task_contract.py` and `skills/dev-implementation/resources/scripts/check_task_contract.py`, and delete `tests/test_vint_amend_and_test_lock_integration.py`.

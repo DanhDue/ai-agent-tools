@@ -1,0 +1,11 @@
+{
+  "slot": 1,
+  "task_id": "task_03_amend_grammar_and_existing_test_detector",
+  "pass1_tree_sha": "c1e2ec5814f0a45391b1e99e1dfae92570e8ef50",
+  "pass1_head_sha": "3ca8a3a9327a35c2b691abf192e0fa9fc66f289c",
+  "pass1_blockers": [],
+  "review_passes_used": 1,
+  "fix_passes_used": 0,
+  "triage_fix": null,
+  "updated_at": "2026-12-13T07:57:32+00:00"
+}
