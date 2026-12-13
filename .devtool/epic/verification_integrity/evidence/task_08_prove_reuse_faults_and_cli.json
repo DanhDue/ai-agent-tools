@@ -1,0 +1,298 @@
+{
+  "schema": 1,
+  "task": "task_08_prove_reuse_faults_and_cli",
+  "runs": {
+    "red": {
+      "head": "fbf9f2b28622847654a0b2039e3de9bea8ff627c",
+      "tree": "68d71520605c42b3dea083724141e2cba70a71f3",
+      "patch_id": "ee1396c92b52ed241a5c8985eac39decfa351d2a",
+      "started": "2026-12-13T08:26:32Z",
+      "finished": "2026-12-13T08:26:33Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_prove_reuse_and_faults_integration.py::test_vint_fr_06_dirty_candidate_worktree_is_refused",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T08:26:32Z",
+          "finished": "2026-12-13T08:26:33Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_____________ test_vint_fr_06_dirty_candidate_worktree_is_refused ______________",
+            "tests/test_vint_prove_reuse_and_faults_integration.py:350: in test_vint_fr_06_dirty_candidate_worktree_is_refused",
+            "    assert proof.done.returncode == 1, proof.done.stderr",
+            "E   AssertionError: warning: proof cache seed is cold",
+            "E     ",
+            "E   assert 0 == 1",
+            "E    +  where 0 = CompletedProcess(args=['/opt/homebrew/opt/python@3.15/bin/python3.15', '/Users/danhdueexoictif/AllProjects/ai-agent-to...force proven=1 not_proven=0 unprovable=0 blocked=0 exempt=0 cached=no\\n', stderr='warning: proof cache seed is cold\\n').returncode",
+            "E    +    where CompletedProcess(args=['/opt/homebrew/opt/python@3.15/bin/python3.15', '/Users/danhdueexoictif/AllProjects/ai-agent-to...force proven=1 not_proven=0 unprovable=0 blocked=0 exempt=0 cached=no\\n', stderr='warning: proof cache seed is cold\\n') = Proof(epic=FixtureEpic(repo=PosixPath('/private/tmp/ag_khangatuaon248/pytest-of-danhdueexoictif/pytest-853/test_vint_f...orce proven=1 not_proven=0 unprovable=0 blocked=0 exempt=0 cached=no\\n', stderr='warning: proof cache seed is cold\\n')).done",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_vint_prove_reuse_and_faults_integration.py::test_vint_fr_06_dirty_candidate_worktree_is_refused",
+            "1 failed in 0.62s"
+          ],
+          "output_sha256": "c973652bdc7797684add5c8f8a0066a38bf66d17744dce61f62d21ced22c424d",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "fbf9f2b28622847654a0b2039e3de9bea8ff627c",
+      "tree": "16920fba4e9e8b7453f081832d9ea44160280929",
+      "patch_id": "01557dff8c7b8ee9de3d971f9e769b25608da609",
+      "started": "2026-12-13T08:29:22Z",
+      "finished": "2026-12-13T08:30:27Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_prove_reuse_and_faults_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T08:29:22Z",
+          "finished": "2026-12-13T08:29:44Z",
+          "output_tail": [
+            "............................................                             [100%]",
+            "44 passed in 22.53s"
+          ],
+          "output_sha256": "5e8692b553f98aa40f1df23956eb6b924b9dd25e35fdcae4e9449e946afadbc3",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_prove_classification_integration.py tests/test_awso_end_to_end_acceptance.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T08:29:44Z",
+          "finished": "2026-12-13T08:30:03Z",
+          "output_tail": [
+            ".....................................                                    [100%]",
+            "37 passed in 18.76s"
+          ],
+          "output_sha256": "7de572990284c0bc54cb2a81eecaab57602b7c724849b6be3365d2bd61254382",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check skills/dev-implementation/resources/scripts/prove_epic_tests.py tests/test_vint_prove_reuse_and_faults_integration.py && ruff format --check skills/dev-implementation/resources/scripts/prove_epic_tests.py tests/test_vint_prove_reuse_and_faults_integration.py && mypy skills/dev-implementation/resources/scripts/prove_epic_tests.py tests/test_vint_prove_reuse_and_faults_integration.py --ignore-missing-imports --follow-imports=silent && python3 bin/d3nexus prove-tests --help",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T08:30:03Z",
+          "finished": "2026-12-13T08:30:04Z",
+          "output_tail": [
+            "All checks passed!",
+            "2 files already formatted",
+            "Success: no issues found in 2 source files",
+            "usage: prove_epic_tests.py [-h] (--epic-dir EPIC_DIR | --command COMMAND)",
+            "                           --base BASE [--row-timeout ROW_TIMEOUT]",
+            "                           [--no-cache] [--repo REPO]",
+            "                           [--measure-out MEASURE_OUT]",
+            "Prove that the RED row of every done task fails without the epic's production",
+            "change.",
+            "options:",
+            "  -h, --help            show this help message and exit",
+            "  --epic-dir EPIC_DIR   prove every done task of this epic",
+            "  --command COMMAND     ad hoc mode: prove this one command",
+            "  --base BASE",
+            "  --row-timeout ROW_TIMEOUT",
+            "  --no-cache            prove again although the receipt matches",
+            "  --repo REPO           ad hoc mode: the source worktree (default: here)",
+            "  --measure-out MEASURE_OUT",
+            "                        ad hoc mode: write the measurement here"
+          ],
+          "output_sha256": "636c76d26e2fc216073d47be9dd72fcc3e0cb2f66787f2b71a2ba6bab9f9cb49",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/vint-task-08.xml tests/test_vint_prove_reuse_and_faults_integration.py",
+          "expect": "exit 0; results build/test-results/vint-task-08.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T08:30:04Z",
+          "finished": "2026-12-13T08:30:26Z",
+          "output_tail": [
+            "............................................                             [100%]",
+            "44 passed in 22.07s"
+          ],
+          "output_sha256": "c85efa230b32a6a65044991b650148392460fab8bc068dc04045985904f19546",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/vint-task-08.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 25,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_vint_hp_02_metadata_only_commit_reuses_the_receipt_without_a_worktree",
+                  "classname": "tests.test_vint_prove_reuse_and_faults_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_02_no_cache_flag_skips_the_reuse_step",
+                  "classname": "tests.test_vint_prove_reuse_and_faults_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_02_reused_failing_receipt_exits_by_the_mode_in_force_now[enforce]",
+                  "classname": "tests.test_vint_prove_reuse_and_faults_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_02_reused_failing_receipt_exits_by_the_mode_in_force_now[report]",
+                  "classname": "tests.test_vint_prove_reuse_and_faults_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_07_receipt_that_does_not_qualify_is_computed_again[blocked-status]",
+                  "classname": "tests.test_vint_prove_reuse_and_faults_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_07_receipt_that_does_not_qualify_is_computed_again[blocked-row]",
+                  "classname": "tests.test_vint_prove_reuse_and_faults_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_07_receipt_that_does_not_qualify_is_computed_again[code-tree]",
+                  "classname": "tests.test_vint_prove_reuse_and_faults_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_07_receipt_that_does_not_qualify_is_computed_again[merge-base]",
+                  "classname": "tests.test_vint_prove_reuse_and_faults_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_07_receipt_that_does_not_qualify_is_computed_again[rows-digest]",
+                  "classname": "tests.test_vint_prove_reuse_and_faults_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_07_receipt_that_does_not_qualify_is_computed_again[schema]",
+                  "classname": "tests.test_vint_prove_reuse_and_faults_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_07_receipt_that_does_not_qualify_is_computed_again[bad-row]",
+                  "classname": "tests.test_vint_prove_reuse_and_faults_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_07_receipt_that_does_not_qualify_is_computed_again[not-json]",
+                  "classname": "tests.test_vint_prove_reuse_and_faults_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_07_receipt_that_does_not_qualify_is_computed_again[not-an-object]",
+                  "classname": "tests.test_vint_prove_reuse_and_faults_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_07_blocked_receipt_is_never_reused",
+                  "classname": "tests.test_vint_prove_reuse_and_faults_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_05_exception_during_the_runs_removes_the_worktree_and_writes_no_receipt[no-receipt]",
+                  "classname": "tests.test_vint_prove_reuse_and_faults_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_05_exception_during_the_runs_removes_the_worktree_and_writes_no_receipt[stale-receipt]",
+                  "classname": "tests.test_vint_prove_reuse_and_faults_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_06_dirty_candidate_worktree_is_refused",
+                  "classname": "tests.test_vint_prove_reuse_and_faults_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_06_every_kind_of_uncommitted_entry_makes_the_tree_dirty[_modify]",
+                  "classname": "tests.test_vint_prove_reuse_and_faults_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_06_every_kind_of_uncommitted_entry_makes_the_tree_dirty[_add_untracked]",
+                  "classname": "tests.test_vint_prove_reuse_and_faults_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_06_every_kind_of_uncommitted_entry_makes_the_tree_dirty[_delete]",
+                  "classname": "tests.test_vint_prove_reuse_and_faults_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_06_every_kind_of_uncommitted_entry_makes_the_tree_dirty[_rename_staged]",
+                  "classname": "tests.test_vint_prove_reuse_and_faults_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_06_lifecycle_and_receipt_entries_do_not_make_the_tree_dirty",
+                  "classname": "tests.test_vint_prove_reuse_and_faults_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_06_refused_candidate_exits_by_the_mode[enforce-1]",
+                  "classname": "tests.test_vint_prove_reuse_and_faults_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_06_refused_candidate_exits_by_the_mode[report-0]",
+                  "classname": "tests.test_vint_prove_reuse_and_faults_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_07_failed_state_probe_blocks_every_row_of_that_stack",
+                  "classname": "tests.test_vint_prove_reuse_and_faults_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "bin/d3nexus",
+            "skills/dev-implementation/resources/scripts/prove_epic_tests.py",
+            "tests/test_vint_prove_reuse_and_faults_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

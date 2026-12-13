@@ -1,13 +1,13 @@
 ---
 id: "task_08_prove_reuse_faults_and_cli"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "verification_integrity"
 dueDate: null
 created: "2026-12-13T14:30:00+07:00"
-modified: "2026-12-13T14:30:00+07:00"
-completedAt: null
+modified: "2026-12-13T08:58:28Z"
+completedAt: "2026-12-13T08:58:28Z"
 labels: ["quality_gate", "verification", "cli"]
 order: "a08"
 review_tier: "full"
@@ -120,14 +120,14 @@ Then both rows are reported "BLOCKED revert state invalid" and no revert run is 
 
 ## Definition of Done
 
-- [ ] A matching receipt is reused with `cached=yes` and no worktree is created; a `BLOCKED` receipt with the same keys is computed again (V2)
-- [ ] A dirty candidate and a blocked disk budget yield a `BLOCKED` receipt without a worktree (V2)
-- [ ] A failed state probe blocks the rows of its stack without running them (V2)
-- [ ] An exception leaves no proof worktree and no new receipt (V2)
-- [ ] Ad hoc mode proves one command, writes no receipt and writes the measurement file (V2)
-- [ ] `d3nexus prove-tests` dispatches to the script; classification and CLI suites pass (V3)
-- [ ] Lint, format and type checks pass and `d3nexus prove-tests --help` exits 0 (V4)
-- [ ] The assigned scenarios pass with a fresh JUnit report (V5)
+- [x] A matching receipt is reused with `cached=yes` and no worktree is created; a `BLOCKED` receipt with the same keys is computed again (V2) — exit 0, 44 passed
+- [x] A dirty candidate and a blocked disk budget yield a `BLOCKED` receipt without a worktree (V2) — exit 0, 44 passed
+- [x] A failed state probe blocks the rows of its stack without running them (V2) — exit 0, 44 passed
+- [x] An exception leaves no proof worktree and no new receipt (V2) — exit 0, 44 passed
+- [x] Ad hoc mode proves one command, writes no receipt and writes the measurement file (V2) — exit 0, 44 passed
+- [x] `d3nexus prove-tests` dispatches to the script; classification and CLI suites pass (V3) — exit 0, 37 passed
+- [x] Lint, format and type checks pass and `d3nexus prove-tests --help` exits 0 (V4) — exit 0, ruff, mypy and --help clean
+- [x] The assigned scenarios pass with a fresh JUnit report (V5) — exit 0, 44 passed, build/test-results/vint-task-08.xml
 
 ## Dependencies & Blockers
 

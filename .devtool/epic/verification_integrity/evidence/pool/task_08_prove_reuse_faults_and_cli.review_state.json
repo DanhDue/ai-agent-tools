@@ -1,0 +1,11 @@
+{
+  "slot": 1,
+  "task_id": "task_08_prove_reuse_faults_and_cli",
+  "pass1_tree_sha": "33b2db56fa238b875f79311297889f370f1c18ca",
+  "pass1_head_sha": "fbf9f2b28622847654a0b2039e3de9bea8ff627c",
+  "pass1_blockers": [],
+  "review_passes_used": 1,
+  "fix_passes_used": 0,
+  "triage_fix": null,
+  "updated_at": "2026-12-13T08:32:30+00:00"
+}
