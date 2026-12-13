@@ -64,7 +64,8 @@ them first. An epic that migrates or restructures existing behaviour cannot be a
 says what proves the old and the new behaviour are the same. Once the code review has converged, a
 reviewer from a different model family than the one that wrote the design argues the case against
 the change, without re-running any check, and its position is the first thing you read at sign-off.
-Specs now state what is deliberately left out and announce the change as if it had already shipped.
+When the lifecycle runs unattended, the same kind of reviewer reads the design before any task is
+written, and a firm objection stops the run and waits for you. Specs now state what is deliberately left out and announce the change as if it had already shipped.
 
 ## Goals
 
@@ -76,17 +77,18 @@ Specs now state what is deliberately left out and announce the change as if it h
 - Add an adversarial critic that reviews the finished code of every epic that changes production
   code, runs on a model family other than the HLD author's, receives no gate results, and reports
   to Role 1.0 at Gate 5 without opening a fix loop.
+- Under Full Auto Mode, where Role 2.1 stamps Gate 2 on its own design, run the same critic on the
+  HLD before any task file is written, and stop for Role 1.0 when it opposes.
 - Record the model that wrote each HLD so that the critic's independence is computed, not assumed.
 - Extend the `HUMAN_READ_REQUIRED` flag with the critic's outcome.
 - Warn at design time about a RED row on a task that has no production file.
 
 ## Non-Goals
 
-- **A critic pass on the HLD before Gate 2.** Considered for Full Auto Mode and left out. It is the
-  only critic pass that would run before the Principal Review rounds, so it is the only one that
-  can take external quota from a mandatory review; the Principal Review already attacks the
-  least-confident decisions with an outside model. Revisit once the critic record shows how much
-  quota the code-time pass uses over several epics.
+- **An automatic critic pass on the HLD in interactive mode.** There Role 1.0 reads the HLD at the
+  task-breakdown checkpoint and is the second viewpoint, and the pass would spend external quota
+  ahead of the Principal Review. The pass runs automatically under Full Auto Mode only; in
+  interactive mode it is available on request with the same command.
 - **A design-time hint for RED and GREEN rows that run different commands** (Epic 1, SE-22).
   Reconsidered with data and rejected; see [Design-Time Contract Hint](#design-time-contract-hint).
 - **Applying model-family exclusion to `/principal-review` and `/cross-model-review`.** Their
@@ -97,7 +99,8 @@ Specs now state what is deliberately left out and announce the change as if it h
   changed here.
 - **Reviewing Orchestrator briefs** (observation 2403). Recorded for Role 1.0; not changed here.
 - **A fix loop for critic output.** The critic's position is shown to Role 1.0. It produces no
-  findings table, no triage and no fix round, and it never fails Gate 4.
+  findings table, no triage and no fix round, and it never fails Gate 4. The only automatic
+  consequence is the Full Auto halt on a design `oppose`.
 - **Risk-based triggers for the critic.** It runs on every epic that changes production code.
 - Repository `tier`, `load_bearing_paths`, charter and back-pressure. That is Epic 3.
 - Report items #9 (tracer-bullet first slice) and #3 (`doctor`), and observations 2399 and 2400.
@@ -112,7 +115,7 @@ Each item was read in the Factory template and in the kit, not taken from the re
 
 | Item | What Factory does | Kit at `40873464` | In this epic |
 |---|---|---|---|
-| Report #15, critic | `factory-critic`: six lenses, positions `no-objection`, `concerns`, `oppose`, a fixed six-field output; forbidden to re-run gates, to comment on style, to manufacture objections. Called from `factory-spec` gate 2 and from `factory-verify` step 5 | Absent | Yes, code-time pass |
+| Report #15, critic | `factory-critic`: six lenses, positions `no-objection`, `concerns`, `oppose`, a fixed six-field output; forbidden to re-run gates, to comment on style, to manufacture objections. Called from `factory-spec` gate 2 and from `factory-verify` step 5 | Absent | Yes: code pass on every epic, design pass under Full Auto Mode |
 | Report #16, remainder | `Human read required` line in `factory-verify` | Five reason codes in `human_read_reasons` | Yes, two codes added |
 | Report #8, least-confident decisions | `factory-spec` gate 3 (program design) | Absent; `handoff.md` has a free-form `Open Notes` | Yes |
 | Report #7, oracle | `factory-spec`, migrations only: build, typecheck, characterization tests, then migrate | Absent as a gate | Yes |
@@ -142,6 +145,9 @@ review feeds the flag that Role 1.0 reads at Gate 5.
 ```mermaid
 flowchart TD
     A["Stage 1: spec with Non-Goals and Shipped Announcement"] --> B["Stage 2: HLD with Change kind, Design model, three LCDs, Behaviour Oracle"]
+    B -->|"Full Auto Mode only"| B2["Design critic pass on the HLD and BDD suite"]
+    B2 -->|"oppose"| B3["Hard halt: wait for Role 1.0"]
+    B2 -->|"no-objection, concerns or missing"| C
     B --> C["check_epic_readiness.py rule R9"]
     C -->|"FAIL"| B
     C -->|"PASS"| D["DESIGN_RISKS block printed by readiness"]
@@ -155,7 +161,7 @@ flowchart TD
 ```
 
 The design-time parts are deterministic checks on document structure. The critic is one external
-model call per epic whose result is stored, then read mechanically.
+model call per epic, two under Full Auto Mode, whose result is stored, then read mechanically.
 
 ## Stage 1 Spec Sections
 
@@ -264,6 +270,8 @@ LCD-3: <title> [none]
   priority. It is never paraphrased (observation 2403). Below it the prompt prints one line from
   `run_external_review.py critic-eligibility`, for example
   `CRITIC_ELIGIBLE: agy,codex design_family=anthropic`, or a warning when no provider is eligible.
+  When a current design critic record exists, its `CRITIC_REVIEW:` line and strongest objection
+  follow.
 - **Principal Review.** `$readiness_output` already carries readiness output into the prompt, so the
   block reaches the reviewer with no new template variable. The prompt gains a paragraph placed
   before the checklist: open each LCD in the HLD, test its `Assumption` against the source at the
@@ -346,11 +354,11 @@ The critic is a third outside pass on work that two reviews already read, so the
 
 | | `/principal-review` | `/cross-model-review` | Critic |
 |---|---|---|---|
-| Reads | Design documents, before code | Finished code | Finished code |
+| Reads | Design documents, before code | Finished code | Finished code; under Full Auto Mode also the HLD |
 | Question | Is the design consistent, grounded in the source and implementable as written | Does the code do what the contract says, and is the evidence honest | Should it have been built this way, and what does it cost later |
 | Given | Readiness results | Audit and test results, then the diff | The diff, the spec and the HLD; no results |
 | Produces | Findings, each with a proposed edit | Findings, each with a proposed edit | One position and one strongest objection |
-| Then | Triage and auto-fix, up to three rounds | Triage and auto-fix, up to three rounds | Shown to Role 1.0 at Gate 5; nothing is fixed automatically |
+| Then | Triage and auto-fix, up to three rounds | Triage and auto-fix, up to three rounds | Shown to Role 1.0 at Gate 5; nothing is fixed automatically. A design `oppose` under Full Auto Mode stops the run |
 | Model family | Whatever the chain selects | Whatever the chain selects | Never the HLD author's |
 
 Evidence from Epic 1: its two Principal Review rounds and two Cross-Model Review rounds produced
@@ -369,8 +377,8 @@ the critic out of the reviews' work:
   only shown to Role 1.0, who can ask for a Fix commit under the existing Gate 5 rule.
 
 Merging the critic into a review round was considered and rejected. In the Principal Review its
-output would enter an auto-fix loop that redesigns without Role 1.0, and no human stop follows that
-review before Gate 5. In round 1 of the Cross-Model Review it would cost no extra call, but the same
+output would enter an auto-fix loop that redesigns without Role 1.0. The design pass therefore stays
+a separate call whose only effect is to inform or to stop. In round 1 of the Cross-Model Review it would cost no extra call, but the same
 model would verify and criticise in one pass after reading green results, and only one outside
 viewpoint would remain instead of two. If the recorded positions show no signal after several epics,
 merging into round 1 is the cheaper form to fall back to.
@@ -397,6 +405,9 @@ The critic runs through `run_external_review.py` as a fourth kind, `critic`.
 calling any of them. It is the source of the line in the Gate 2 prompt.
 
 ### Timing and Cost
+
+The points below describe the code pass. The design pass is described in
+[Design Pass Under Full Auto Mode](#design-pass-under-full-auto-mode).
 
 - **When.** After `/cross-model-review` has converged and before the Gate 4 `gate4-verifier` is
   dispatched. At that point every review round of the epic has already spent its quota, so the
@@ -448,6 +459,9 @@ not change the code tree and does not invalidate itself. The run prints:
 CRITIC_REVIEW: position=concerns provider=agy family=google code_tree=<sha12>
 ```
 
+The design pass writes `critic_design.json` in the same directory with the same fields, bound to
+`design_sha`, a fingerprint of the HLD and the BDD suite, in place of `code_tree_sha`.
+
 A reply with no parsable block, an unknown position, or a `candidate_sha` other than HEAD is
 unparsable: the next eligible provider is tried, as the existing kinds do. The existing
 tree-modified detection applies, so a critic that writes to the repository is rejected.
@@ -460,8 +474,49 @@ tree-modified detection applies, so a critic that writes to the repository is re
   does not act on the critic's content.
 - **Autonomous runner.** `lifecycle_runner.py` gains a step that does the same before `run_gate4`
   with profile `epic`, whenever the record is missing or stale.
-- **Full Auto Mode.** Unchanged in behaviour: no critic position halts the run. The position reaches
-  Role 1.0 in the Gate 5 report.
+- **Full Auto Mode.** The code pass behaves as above: no position of the code pass halts the run,
+  and it reaches Role 1.0 in the Gate 5 report.
+
+### Design Pass Under Full Auto Mode
+
+In interactive mode Role 1.0 reads the HLD before any task file is written. Under Full Auto Mode
+Role 2.1 stamps Gate 2 itself, so the author of the HLD approves the HLD. The design pass puts one
+outside viewpoint in front of that stamp.
+
+- **Trigger.** Full Auto Mode is armed for the epic, the HLD and `bdd_scenarios.md` are written and
+  pass `check_document.py`, and no task file exists yet. This is the task-breakdown checkpoint,
+  which Full Auto Mode does not pause at, and the cheapest point to change direction.
+- **Command.** `run_external_review.py run --kind critic --target design --epic-dir <dir>
+  --auto-quota`. `--target` defaults to `code`. The design prompt supplies the spec, the HLD and the
+  BDD suite, and no readiness output. The lenses, the prohibitions and the reply block are the same;
+  `candidate_sha` is the commit that holds the documents.
+- **Provider.** The hard rule and the reverse order apply. In addition, the design pass never uses
+  the provider the Principal Review would pick first, that is the first provider of the priority
+  order above its quota thresholds. If that is the only eligible provider, the pass is skipped and
+  recorded as missing. The pass therefore cannot take quota from the review that follows it.
+- **Outcome.**
+
+  | Position | Under Full Auto Mode |
+  |---|---|
+  | `no-objection` | Continue |
+  | `concerns` | One entry in the Full Auto decision ledger with position, provider and strongest objection, marked as continued by rule and not by a Role 2.1 ruling; continue; repeated in the Gate 5 report |
+  | `oppose` | Hard halt `DESIGN_CRITIC_OPPOSE`: disarm, checkpoint, record a pending decision, stop for Role 1.0 |
+  | No record: no eligible provider, quota, unparsable reply | One ledger entry `design critic missing`; continue; repeated in the Gate 5 report. This is not `REVIEW_PROVIDERS_EXHAUSTED` and does not halt |
+
+- **After an `oppose` halt.** Role 1.0 either has the design revised or overrules. A revised HLD or
+  BDD suite changes `design_sha`, so the pass runs again when Full Auto Mode is re-armed. An overrule
+  is recorded in `critic_design.json` with Role 1.0's words through the existing `decide` mode; an
+  overruled `oppose` does not halt again and is repeated in the Gate 5 report.
+- **Not re-run for later edits.** Edits the Principal Review causes after Gate 2 do not trigger the
+  pass again. It informs the Gate 2 stamp and nothing else.
+- **Interactive mode.** The pass never runs by itself. Role 1.0 or the designer may run the same
+  command once the HLD exists. The record is written and shown in the Gate 2 prompt; no position
+  halts anything.
+- **Flag.** The design record does not feed `HUMAN_READ_REQUIRED`. The code pass reads the final code
+  with the HLD in view and drives the flag. Both Gate 5 reports print the design record under the
+  critic block when one exists.
+- **Cost.** One more external call per epic under Full Auto Mode, and one per re-arm after a revised
+  design.
 
 ## Human Read Required Flag Extension
 
@@ -502,6 +557,8 @@ The kit updates on every machine at once, so in-flight epics meet the new rules 
   cannot skip it. An HLD that carries the line is always checked.
 - **The critic applies to every epic at its next Gate 4.** An in-flight epic gets one extra external
   call and uses the binding fallback for its design model. No project switch is added.
+- **Full Auto Mode gains a sixth hard-halt code,** `DESIGN_CRITIC_OPPOSE`. An epic that is already
+  past its task-breakdown checkpoint when the kit updates gets no design pass.
 - **The spec flag applies to new specs only.**
 - **The `--design` warning** adds a line to `warnings`; it changes no exit code.
 - **Receipts.** `epic_audit.json` may list two new reason codes. Evidence files, the proof receipt
@@ -526,14 +583,17 @@ The kit updates on every machine at once, so in-flight epics meet the new rules 
 | Critic | Model family table (module chosen in Stage 2) | Identifier to family |
 | Critic | `skills/dev-implementation/references/critic-review-prompt.md`, `critic-review.md` (new) | Prompt; lenses, record and codes |
 | Critic | `skills/dev-lifecycle/resources/scripts/lifecycle_runner.py` | Critic step, Gate 5 reports |
+| Design pass | `skills/full-auto-on/SKILL.md`, `skills/full-auto-on/arbiter-and-queue-protocol.md`, `scripts/full_auto_mode.py` | Halt code `DESIGN_CRITIC_OPPOSE`, ledger entries, trigger |
 | Flag | `skills/dev-implementation/resources/scripts/audit_epic.py` | `Critic` section, two codes, `--critic-not-due` |
 | Flag | `scripts/resume_context.py` | `gate4-verifier` contract names the Pre-Review flag |
 | Prose | `dev-implementation/SKILL.md`, `dev-lifecycle/SKILL.md`, `orchestration-roles.md`, `gate4-semantic-integrity.md`, `principal-review.md`, `cross-model-review/SKILL.md` | Critic step, codes; detail goes to references |
 | Release | `scripts/verify.sh`, `CHANGELOG.md` | New suites in `SUITES`; release note |
 
-Three files are at their caps: `dev-lifecycle/SKILL.md` has 2488 of 2500 words,
-`dev-implementation/SKILL.md` 4489 of 4500 words, and `rules/CRITICAL_RULES.md` 8189 of 8192 bytes.
-Edits to the two `SKILL.md` files are word-neutral or shrink them. `CRITICAL_RULES.md` is not
+Four files are at their caps: `dev-lifecycle/SKILL.md` has 2488 of 2500 words,
+`dev-implementation/SKILL.md` 4489 of 4500 words, `full-auto-on/SKILL.md` 437 of 450 words, and
+`rules/CRITICAL_RULES.md` 8189 of 8192 bytes. Edits to the first two `SKILL.md` files are
+word-neutral or shrink them; `full-auto-on/SKILL.md` gains the halt code in at most thirteen words,
+with the detail in its protocol reference. `CRITICAL_RULES.md` is not
 edited; no cap is raised.
 
 ## Error Handling
@@ -549,6 +609,10 @@ edited; no cap is raised.
 | Critic: no eligible provider, or all below quota thresholds | Exit 3, no record, lifecycle continues, `critic-missing` |
 | Critic: reply unparsable, or `candidate_sha` is not HEAD | Next eligible provider; none left is exit 3 |
 | Critic modified the working tree | Rejected by the existing tree-modified detection; next provider |
+| Design pass: the only eligible provider is the one the Principal Review would pick first | Skipped, ledger entry `design critic missing`, run continues |
+| Design pass: `oppose` under Full Auto Mode | Hard halt `DESIGN_CRITIC_OPPOSE` with a pending decision |
+| Design pass: `oppose` already overruled by Role 1.0 for the same `design_sha` | No halt; repeated in the Gate 5 report |
+| Design pass requested with `--target design` after task files exist | Runs and records; never halts outside the trigger |
 | Critic run on a dirty tree | Refused as the existing kinds refuse |
 | Record unreadable, schema-invalid, or its family equals the design family | Audit `invalid`, `critic-missing` |
 | Record bound to another code tree | Audit `stale`, `critic-missing` |
@@ -570,6 +634,9 @@ edited; no cap is raised.
 - **Critic run.** With a stub provider: valid reply recorded; wrong `candidate_sha`; no block;
   unknown position; tree modified; exit 3 with no record. The rendered prompt is asserted to name
   none of the omitted artefacts.
+- **Design pass.** Trigger armed and not armed; each row of the outcome table with a stub provider;
+  the provider the Principal Review would pick first is never used; an overruled `oppose` does not
+  halt again; a changed HLD makes the record stale; the pass in interactive mode halts nothing.
 - **Flag.** One fixture per row of the `Critic` table, plus `--critic-not-due`.
 - **Reports.** Phase 4.1 text and both runner reports show the critic block and the LCD titles.
 - **Acceptance.** One end-to-end test on a scratch repository: an HLD that fails R9, the corrected
@@ -623,6 +690,10 @@ This spec applies its own rule.
 
 ### Other Risks
 
+- **A critic that opposes too readily defeats Full Auto Mode.** Every design `oppose` stops an
+  unattended run. The prompt reserves `oppose` for a cost the critic would still argue after one
+  round of pushback, and the ledger makes the rate visible; no threshold is set because none has been
+  measured.
 - **Exactly three LCDs can produce filler on a small epic** and raise review cost through
   `review_tier: "full"`. Accepted: Role 1.0 ranks quality above token cost.
 - **`critic-missing` may become routine on a small external quota.** The flag then asks for a full
@@ -638,7 +709,6 @@ This spec applies its own rule.
 - Orchestrator briefs have no reviewer (observation 2403).
 - `/principal-review` and `/cross-model-review` can select the author's model family
   (observation 2405).
-- A critic pass on the HLD in Full Auto Mode, where Role 2.1 stamps Gate 2 on its own design.
 
 ### Dependencies
 
@@ -682,4 +752,13 @@ payload or schema shared with another repository.
 12. No pre-existing test file is modified except by appended lines or under an `(amend)` marker, and
     `dev-lifecycle/SKILL.md`, `dev-implementation/SKILL.md` and `rules/CRITICAL_RULES.md` stay within
     their current caps.
-13. `scripts/verify.sh` exits 0 on the epic branch with the new suites registered.
+13. Under Full Auto Mode, a design pass that returns `oppose` disarms the mode, records a pending
+    decision and stops with `DESIGN_CRITIC_OPPOSE`; `concerns` and a missing record each write one
+    ledger entry and the run continues.
+14. The design pass never calls the provider the Principal Review would pick first, and never calls a
+    provider of the design model's family.
+15. With Full Auto Mode not armed, no step of the lifecycle starts a design pass, and a design pass
+    run by hand halts nothing.
+16. An `oppose` that Role 1.0 overruled for the current `design_sha` does not halt a re-armed run and
+    appears in the Gate 5 report.
+17. `scripts/verify.sh` exits 0 on the epic branch with the new suites registered.
