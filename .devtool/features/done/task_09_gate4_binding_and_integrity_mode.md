@@ -1,13 +1,13 @@
 ---
 id: "task_09_gate4_binding_and_integrity_mode"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "verification_integrity"
 dueDate: null
 created: "2026-12-13T14:30:00+07:00"
-modified: "2026-12-13T14:30:00+07:00"
-completedAt: null
+modified: "2026-12-13T07:16:12Z"
+completedAt: "2026-12-13T07:16:12Z"
 labels: ["quality_gate", "contract"]
 order: "a09"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 09: Bind Gate 4 Certification to the Proof Receipt and Add the verification_integrity Switch
 
-Epic: [verification_integrity](../epic/verification_integrity/verification_integrity.md)
+Epic: [verification_integrity](../../epic/verification_integrity/verification_integrity.md)
 
 ## Requirement Analysis
 
@@ -130,20 +130,20 @@ And in a copy of the fixture whose registry sets "verification_integrity": "repo
 
 ## Definition of Done
 
-- [ ] `--mark-gate4-complete` certifies with a `PASS` receipt bound to the same code tree and refuses a missing, corrupt, stale, `FAIL` or `BLOCKED` receipt in `enforce` mode (V2)
-- [ ] `--rebind-if-code-unchanged` refuses a certified receipt with a missing, stale or non-`PASS` proof receipt in `enforce` mode and rebinds with a matching `PASS` one (V2)
-- [ ] `report` mode certifies and rebinds without reading the proof receipt (V2)
-- [ ] Calling either function without `require_negative_proof` behaves as before (V2, V3)
-- [ ] The schema and `validate_registry` accept `enforce` and `report`, and the validator reports `invalid_verification_integrity` for any other value (V2)
-- [ ] Existing Gate 4 suites pass with fixture-only changes and no changed assertion (V3)
-- [ ] Lint, format and type checks pass, and the schema file parses as JSON (V4)
-- [ ] The assigned scenarios pass with a fresh JUnit report (V5)
+- [x] `--mark-gate4-complete` certifies with a `PASS` receipt bound to the same code tree and refuses a missing, corrupt, stale, `FAIL` or `BLOCKED` receipt in `enforce` mode (V2) — exit 0, 32 passed
+- [x] `--rebind-if-code-unchanged` refuses a certified receipt with a missing, stale or non-`PASS` proof receipt in `enforce` mode and rebinds with a matching `PASS` one (V2) — exit 0, 32 passed
+- [x] `report` mode certifies and rebinds without reading the proof receipt (V2) — exit 0, 32 passed
+- [x] Calling either function without `require_negative_proof` behaves as before (V2, V3) — exit 0, 32 passed (V2); exit 0, 139 passed (V3)
+- [x] The schema and `validate_registry` accept `enforce` and `report`, and the validator reports `invalid_verification_integrity` for any other value (V2) — exit 0, 32 passed
+- [x] Existing Gate 4 suites pass with fixture-only changes and no changed assertion (V3) — exit 0, 139 passed
+- [x] Lint, format and type checks pass, and the schema file parses as JSON (V4) — exit 0 (ruff check, ruff format --check, mypy, json.tool)
+- [x] The assigned scenarios pass with a fresh JUnit report (V5) — exit 0, 32 passed, build/test-results/vint-task-09.xml
 
 ## Dependencies & Blockers
 
-- Blocked by [Task 01](../epic/verification_integrity/task_01_runner_output_fixtures_and_test_support.md).
+- Blocked by [Task 01](../../epic/verification_integrity/task_01_runner_output_fixtures_and_test_support.md).
 
 ## References & Rollback
 
-- Reference HLD: [verification_integrity.md](../epic/verification_integrity/verification_integrity.md)
+- Reference HLD: [verification_integrity.md](../../epic/verification_integrity/verification_integrity.md)
 - Rollback: Revert `skills/quality_check/resources/scripts/verify_polyglot_registry.py`, `skills/quality_check/resources/scripts/validate_quality_contract.py`, `skills/quality_check/resources/schemas/check-quality.schema.json` and the three existing test files, and delete `tests/test_vint_gate4_binding_integration.py`.

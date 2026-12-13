@@ -80,6 +80,7 @@ def validate_registry(
         "pool_mounts",
         "host_heavy_concurrency",
         "test_state_isolation",
+        "verification_integrity",
     }
     for k in sorted(registry_data.keys()):
         if k not in allowed_top:
@@ -108,6 +109,16 @@ def validate_registry(
                     "invalid_test_state_isolation",
                     "Optional 'test_state_isolation' must be 'slot' or 'shared'",
                     field="test_state_isolation",
+                )
+            )
+
+    if "verification_integrity" in registry_data:
+        if registry_data["verification_integrity"] not in ("enforce", "report"):
+            findings.append(
+                _finding(
+                    "invalid_verification_integrity",
+                    "Optional 'verification_integrity' must be 'enforce' or 'report'",
+                    field="verification_integrity",
                 )
             )
 

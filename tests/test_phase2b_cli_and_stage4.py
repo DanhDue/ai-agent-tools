@@ -19,6 +19,8 @@ from typing import Any
 
 import pytest  # type: ignore[import-not-found]
 
+import vint_support
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 D3NEXUS_BIN = REPO_ROOT / "bin" / "d3nexus"
 SCRIPTS_DIR = REPO_ROOT / "scripts"
@@ -890,6 +892,7 @@ class TestPhase2BCliAndStage4_Integration:
             check=False,
         )
         assert exec_p.returncode == 0, exec_p.stdout + exec_p.stderr
+        vint_support.write_proof_receipt(wt, base="develop")
         mark_p = subprocess.run(
             [
                 sys.executable,
@@ -945,6 +948,7 @@ class TestPhase2BCliAndStage4_Integration:
         assert vt_data["tier"] == "noop", f"Expected noop, got: {vt_data}"
 
         # 2. --rebind-if-code-unchanged succeeds across the Stage 4 archival commit!
+        vint_support.write_proof_receipt(wt, base="develop")
         rebind = subprocess.run(
             [
                 sys.executable,

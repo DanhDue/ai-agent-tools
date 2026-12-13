@@ -28,6 +28,8 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+import vint_support
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 QC_SCRIPTS = REPO_ROOT / "skills" / "quality_check" / "resources" / "scripts"
 WEB_SCRIPTS = REPO_ROOT / "skills" / "web-quality-check" / "resources" / "scripts"
@@ -234,6 +236,7 @@ def _create_complete_receipt(
         extra_env={"D3NEXUS_HEAVY_QUALITY_SLOTS": "0"},
     )
     assert exec_proc.returncode == 0, exec_proc.stdout + exec_proc.stderr
+    vint_support.write_proof_receipt(repo, base=base_ref)
     mark_proc = _run_vpr_cli(
         repo,
         ["--mark-gate4-complete", "--base-ref", base_ref],
