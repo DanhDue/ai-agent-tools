@@ -15,8 +15,8 @@
 
 | # | Severity | Location | Problem | Decision |
 |---|----------|----------|---------|----------|
-| 1 | Important | skills/dev-implementation/resources/scripts/proof_revert.py:242 | Module extraction matches declarations inside comments and string literals. A read-only probe confirmed that a commented mod ghost; becomes executable wiring when ghost.rs exists. This can introduce an unrelated compilation failure and falsely classify a vacuous test as PROVEN. Proposed: mask non-code text and track scope before extracting module declarations; add regression cases for comments and literals. |  |
-| 2 | Important | tests/test_vint_runner_fixtures.py:102 | The committed capture manifest is compared with the current machine’s installed programs. The test fails when Gradle or Vitest is installed, although neither is required to consume the fixtures. Calling the test with tool availability patched reproduced AssertionError. Proposed: validate recorded capture provenance independently of the current PATH; test availability detection separately with controlled inputs. |  |
+| 1 | Important | skills/dev-implementation/resources/scripts/proof_revert.py:242 | Module extraction matches declarations inside comments and string literals. A read-only probe confirmed that a commented mod ghost; becomes executable wiring when ghost.rs exists. This can introduce an unrelated compilation failure and falsely classify a vacuous test as PROVEN. Proposed: mask non-code text and track scope before extracting module declarations; add regression cases for comments and literals. | fixed in 694bd7a1 |
+| 2 | Important | tests/test_vint_runner_fixtures.py:102 | The committed capture manifest is compared with the current machine’s installed programs. The test fails when Gradle or Vitest is installed, although neither is required to consume the fixtures. Calling the test with tool availability patched reproduced AssertionError. Proposed: validate recorded capture provenance independently of the current PATH; test availability detection separately with controlled inputs. | fixed in a10c0a52 |
 
 Raw output:
 
