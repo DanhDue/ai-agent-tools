@@ -1,0 +1,286 @@
+"""Shared support for the design-time risk tests: the fixture repository and the valid feature HLD.
+
+Everything is built inside the `tmp_path` of the calling test. The module uses the
+standard library and `vint_support` only; kit scripts run as subprocesses.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import subprocess
+import sys
+from collections.abc import Mapping, Sequence
+from pathlib import Path
+
+import vint_support
+
+KIT_ROOT = Path(__file__).resolve().parents[1]
+READINESS = (
+    KIT_ROOT / "skills/dev-implementation/resources/scripts/check_epic_readiness.py"
+)
+EPIC = "demo"
+EPIC_PATH = f".devtool/epic/{EPIC}"
+FEATURES_PATH = ".devtool/features"
+STEMS = ("task_01_alpha", "task_02_beta", "task_03_gamma")
+SCENARIO_TIERS = (
+    ("DEMO-HP-01", "Tier A - Unit"),
+    ("DEMO-HP-02", "Tier C - Integration"),
+    ("DEMO-HP-03", "Tier A - Unit"),
+)
+LCD_TITLES = ("Cache key shape", "Retry budget", "Log format")
+DEFAULT_LCD_TASKS = (
+    "`task_01_alpha.md`",
+    "`task_02_beta.md`",
+    "none — documentation only",
+)
+DEFAULT_BASE_FILES = {
+    "tool.py": "def run():\n    pass\n",
+    "README.md": "# Demo\n",
+    "scripts/verify.sh": "#!/bin/sh\nexit 0\n",
+    "src/calc.py": "def add(a, b):\n    return a + b\n",
+    "src/fmt.py": "def show(value):\n    return str(value)\n",
+    "tests/test_calc.py": "def test_add():\n    assert 1 + 1 == 2\n",
+}
+HANDOFF = """# Handoff: demo
+
+## Table of Contents
+
+- [Status](#status)
+
+## Status
+
+- **Design commit**: `{design_commit}`
+"""
+
+
+def feature_hld(
+    *,
+    kind: str | None = "feature",
+    design_model: str | None = "claude-opus-5-5",
+    lcd_tasks: Sequence[str] = DEFAULT_LCD_TASKS,
+    status: str = "Planned",
+    append: str = "",
+) -> str:
+    """The valid feature HLD; `None` drops the Change kind or Design model line."""
+    meta = [f"- **Epic name**: {EPIC}", f"- **Status**: {status}"]
+    if kind is not None:
+        meta.append(f"- **Change kind**: {kind}")
+    if design_model is not None:
+        meta.append(f"- **Design model**: {design_model}")
+    lcds = "".join(
+        f"### LCD-{n}: {title}\n\n"
+        f"- **Assumption**: The {title.lower()} holds for every caller.\n"
+        f"- **If wrong**: The {title.lower()} needs a second design pass.\n"
+        f"- **Tasks**: {tasks}\n\n"
+        for n, (title, tasks) in enumerate(zip(LCD_TITLES, lcd_tasks), start=1)
+    )
+    kanban = "".join(
+        f"{n}. [Task {n:02d}]({stem}.md)\n" for n, stem in enumerate(STEMS, start=1)
+    )
+    extra_toc = "".join(
+        f"- [{heading}](#{heading.lower().replace(' ', '-')})\n"
+        for heading in re.findall(r"^## (.+)$", append, re.MULTILINE)
+    )
+    return (
+        f"# {EPIC} High-Level Design\n\n## Table of Contents\n\n"
+        "- [Meta Data](#meta-data)\n"
+        "- [Least-Confident Decisions](#least-confident-decisions)\n"
+        "- [Integration Test Plan](#integration-test-plan)\n"
+        "- [Verification Environment](#verification-environment)\n"
+        "- [Kanban Tasks Breakdown](#kanban-tasks-breakdown)\n" + extra_toc + "\n"
+        "## Meta Data\n\n" + "\n".join(meta) + "\n\n"
+        "## Least-Confident Decisions\n\n" + lcds + "## Integration Test Plan\n\n"
+        "Protected paths: scripts/verify.sh\n\n"
+        "Integration test roots: tests/\n\n"
+        "Integration results: python3 tool.py int -> build/test-results/int.xml\n\n"
+        "## Verification Environment\n\nTests run in temporary directories.\n\n"
+        "## Kanban Tasks Breakdown\n\n" + kanban + append
+    )
+
+
+def bdd_text() -> str:
+    """The BDD suite of the fixture epic: one scenario per task."""
+    rows = "".join(
+        f"| `[{sid}]` | Happy Path | `tool.py` | Scenario {sid} |\n"
+        for sid, _ in SCENARIO_TIERS
+    )
+    blocks = "".join(
+        f"### {sid}: Scenario {sid}\n\n```gherkin\n"
+        f"Scenario: [{sid}] [{tier}] Scenario {sid}\n"
+        "  Given something\n  When something happens\n  Then it passes\n```\n\n"
+        for sid, tier in SCENARIO_TIERS
+    )
+    return (
+        f"# {EPIC} BDD Scenarios\n\n## Table of Contents\n\n"
+        "- [Coverage Matrix](#coverage-matrix)\n- [Scenarios](#scenarios)\n\n"
+        "## Coverage Matrix\n\n"
+        "| Scenario ID | Dimension | Target Component | Description |\n"
+        "|---|---|---|---|\n" + rows + "\n## Scenarios\n\n" + blocks
+    )
+
+
+def task_text(
+    stem: str,
+    *,
+    allowed: Sequence[str] | None = None,
+    blocked_by: Sequence[str] = (),
+    labels: Sequence[str] = ("demo",),
+    review_tier: str | None = "full",
+    mention: str = "",
+) -> str:
+    """One fixture task; `review_tier=None` drops the line, `mention` is appended to the analysis."""
+    number = STEMS.index(stem) + 1
+    sid, tier = SCENARIO_TIERS[number - 1]
+    files = allowed if allowed is not None else (f"tests/test_{stem}.py (new)",)
+    allowed_lines = "".join(
+        f"- `{path.removesuffix(' (new)')}`{' (new)' if path.endswith(' (new)') else ''}\n"
+        for path in files
+    )
+    tier_line = f'review_tier: "{review_tier}"\n' if review_tier is not None else ""
+    label_list = ", ".join(f'"{label}"' for label in labels)
+    blockers = (
+        "\n## Dependencies & Blockers\n\n"
+        + "".join(f"- Blocked by [{b}]({b}.md)\n" for b in blocked_by)
+        if blocked_by
+        else ""
+    )
+    return (
+        f'---\nid: "{stem}"\nstatus: "todo"\npriority: "high"\nassignee: null\n'
+        f'epic: "{EPIC}"\ndueDate: null\ncreated: "2026-12-14T09:10:00Z"\n'
+        f'modified: "2026-12-14T09:10:00Z"\ncompletedAt: null\n'
+        f'labels: [{label_list}]\norder: "a{number:02d}"\n{tier_line}---\n\n'
+        f"# Task {number:02d}: {stem}\n\nEpic: [{EPIC}]({EPIC}.md)\n\nCovers: {sid}\n\n"
+        f"## Requirement Analysis\n\nRequirement text for {stem}. {mention}\n\n"
+        f"## Files\n\nAllowed files:\n{allowed_lines}\n"
+        "Read-only context:\n- `README.md` — context note\n\n"
+        f"## Design Rationale\n\nDesign rationale for {stem}.\n\n"
+        "## Impact Analysis & Blast Radius\n\n- **Target Files & Symbols**:\n"
+        "  - `tool.py`: `run`\n\n"
+        f"### BDD SCENARIOS\n\nCovers: {sid}\n\n```gherkin\n"
+        f"Scenario: [{sid}] [{tier}] Scenario {sid}\n"
+        "  Given something\n  When something happens\n  Then it passes\n```\n\n"
+        "## Verification\n\n| ID | Phase | Command | Expect | Needs |\n"
+        "|----|-------|---------|--------|-------|\n"
+        f"| V1 | RED | `python3 tool.py red{number}` | exit 1 | — |\n"
+        f"| V2 | GREEN | `python3 tool.py green{number}` | exit 0 | — |\n"
+        "| V3 | TIER-B | `ruff check tool.py` | exit 0 | — |\n"
+        "| V4 | TIER-B | `mypy tool.py` | exit 0 | — |\n"
+        "| V5 | TIER-C | `python3 tool.py int` | exit 0; results build/test-results/int.xml | — |\n\n"
+        "## Stop and Report If\n\n- A command fails unexpectedly.\n\n"
+        "## Decisions Already Made\n\n- Real grounded decision for tool.py.\n\n"
+        "## Definition of Done\n\n- [ ] All checks pass (V2, V3, V4, V5).\n" + blockers
+    )
+
+
+def default_tasks() -> dict[str, str]:
+    """The three task mirrors, each full tier and allowing only a new test file."""
+    return {
+        STEMS[0]: task_text(STEMS[0], mention="Carries LCD-1."),
+        STEMS[1]: task_text(STEMS[1], mention="Carries LCD-2.", blocked_by=[STEMS[0]]),
+        STEMS[2]: task_text(STEMS[2], blocked_by=[STEMS[1]]),
+    }
+
+
+def make_design_repo(
+    tmp_path: Path,
+    *,
+    hld: str | None = None,
+    tasks: Mapping[str, str] | None = None,
+    base_files: Mapping[str, str] | None = None,
+    packaged: bool = False,
+) -> Path:
+    """`<tmp_path>/repo` on `epic/demo`: the epic documents and the task mirrors, committed.
+
+    With `packaged=True` the default HLD has Status `Packaged` and a `handoff.md` naming the
+    design commit is committed after the documents.
+    """
+    repo = vint_support.make_repo(
+        tmp_path, {**DEFAULT_BASE_FILES, **(base_files or {})}
+    )
+    vint_support.git(repo, "checkout", "-q", "-b", f"epic/{EPIC}")
+    documents: dict[str, str | None] = {
+        f"{EPIC_PATH}/{EPIC}.md": hld
+        if hld is not None
+        else feature_hld(status="Packaged" if packaged else "Planned"),
+        f"{EPIC_PATH}/bdd_scenarios.md": bdd_text(),
+    }
+    for stem, text in (tasks if tasks is not None else default_tasks()).items():
+        documents[f"{EPIC_PATH}/{stem}.md"] = text
+        documents[f"{FEATURES_PATH}/{stem}.md"] = text.replace(
+            f"]({EPIC}.md)", f"](../epic/{EPIC}/{EPIC}.md)"
+        )
+    design_commit = vint_support.commit(
+        repo, "[DEMO] Add the epic documents", documents
+    )
+    if packaged:
+        vint_support.commit(
+            repo,
+            "[DEMO] Package the epic",
+            {f"{EPIC_PATH}/handoff.md": HANDOFF.format(design_commit=design_commit)},
+        )
+    return repo
+
+
+def readiness(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    """Run `check_epic_readiness.py demo` in `repo` with the home directories inside its parent."""
+    home = repo.parent / "home"
+    home.mkdir(exist_ok=True)
+    env = {
+        **os.environ,
+        "HOME": str(home),
+        "REAL_HOME": str(home),
+        "GIT_CONFIG_GLOBAL": "/dev/null",
+    }
+    return subprocess.run(
+        [sys.executable, str(READINESS), EPIC, *args],
+        cwd=repo,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+ORACLE_SECTION = (
+    "\n## Behaviour Oracle\n\n"
+    "- **Oracle**: {oracle}\n"
+    "- **Oracle tasks**: {tasks}\n"
+    "- **Pinned by**: {pinned}\n"
+)
+
+
+def refactor_hld(
+    *,
+    kind: str = "refactor",
+    oracle: str = "Characterization tests pin the output of calc.",
+    tasks: str = "`task_01_alpha.md`",
+    pinned: str = "`tests/test_calc.py`",
+) -> str:
+    """The valid feature HLD changed to a refactor with a `## Behaviour Oracle` section."""
+    section = ORACLE_SECTION.format(oracle=oracle, tasks=tasks, pinned=pinned)
+    return feature_hld(kind=kind, append=section)
+
+
+def refactor_tasks(gamma_allowed: Sequence[str] | None = None) -> dict[str, str]:
+    """Alpha is the oracle task; beta edits two tracked files and waits for it."""
+    alpha, beta, gamma = STEMS
+    return {
+        alpha: task_text(
+            alpha,
+            allowed=["tests/test_calc_characterization.py (new)"],
+            labels=("demo", "oracle"),
+            mention="Carries LCD-1.",
+        ),
+        beta: task_text(
+            beta,
+            allowed=["src/calc.py", "src/fmt.py"],
+            blocked_by=[alpha],
+            mention="Carries LCD-2.",
+        ),
+        gamma: task_text(
+            gamma,
+            allowed=gamma_allowed,
+            blocked_by=[] if gamma_allowed else [beta],
+        ),
+    }

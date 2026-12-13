@@ -1,13 +1,13 @@
 ---
 id: "task_03_design_risk_parsers_and_readiness_r9"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "design_time_risk_prompts"
 dueDate: null
 created: "2026-12-13T23:55:00+07:00"
-modified: "2026-12-14T06:30:00+07:00"
-completedAt: null
+modified: "2026-12-13T21:23:02Z"
+completedAt: "2026-12-13T21:23:02Z"
 labels: ["quality_gate", "architecture"]
 order: "a03"
 review_tier: "full"
@@ -200,13 +200,13 @@ And the "DESIGN_RISKS:" line ends with "unpinned=?"
 
 ## Definition of Done
 
-- [ ] A valid feature HLD prints `R9 PASS` and the four block lines immediately before the `Result:` line (V2)
-- [ ] Each `FAIL`, `WARN` and `NOTE` row of the HLD's finding table is produced by its condition, and no block is printed when a finding is `FAIL` (V2)
-- [ ] A refactor epic lists its unpinned files and an unavailable pairing helper degrades to `unpinned=?` (V2)
-- [ ] A packaged HLD without the new lines passes with the legacy note; the same HLD unpackaged fails (V2)
-- [ ] Every pre-existing suite that reaches readiness passes, with inserted lines only in the listed test files (V3, V4, V5)
-- [ ] Lint and type checks pass on every listed Python file, with only the five pre-existing error codes disabled in the second type-check call; the format check passes on every listed Python file that passes it on `main`, and the four that fail it there gain no formatting drift (V6)
-- [ ] The assigned scenarios pass with a fresh JUnit report (V7)
+- [x] A valid feature HLD prints `R9 PASS` and the four block lines immediately before the `Result:` line (V2) — exit 0, 69 passed
+- [x] Each `FAIL`, `WARN` and `NOTE` row of the HLD's finding table is produced by its condition, and no block is printed when a finding is `FAIL` (V2) — exit 0, 69 passed
+- [x] A refactor epic lists its unpinned files and an unavailable pairing helper degrades to `unpinned=?` (V2) — exit 0, 69 passed
+- [x] A packaged HLD without the new lines passes with the legacy note; the same HLD unpackaged fails (V2) — exit 0, 69 passed
+- [x] Every pre-existing suite that reaches readiness passes, with inserted lines only in the listed test files (V3, V4, V5) — exit 0; 110, 152 and 83 passed
+- [x] Lint and type checks pass on every listed Python file, with only the five pre-existing error codes disabled in the second type-check call; the format check passes on every listed Python file that passes it on `main`, and the four that fail it there gain no formatting drift (V6) — exit 0; ruff check, ruff format --check and no added format drift on the four exempt files, mypy clean on 23 and 26 files
+- [x] The assigned scenarios pass with a fresh JUnit report (V7) — exit 0, 69 passed, fresh build/test-results/dtrp-task-03.xml
 
 ## Dependencies & Blockers
 

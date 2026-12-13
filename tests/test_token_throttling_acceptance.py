@@ -367,9 +367,15 @@ def test_tto_hp_08_end_to_end_pipeline() -> None:
         )
         (epic_dir / "demo_epic.en.md").write_text(
             "# Demo Epic HLD\n\n- **Status**: Draft (fixture)\n\n## Table of Contents\n\n"
+            "- **Change kind**: feature\n- **Design model**: claude-opus-5-5\n\n"
+            "- [Least-Confident Decisions](#least-confident-decisions)\n"
             "- [Integration Test Plan](#integration-test-plan)\n"
             "- [Verification Environment](#verification-environment)\n"
             "- [Kanban Tasks Breakdown](#kanban-tasks-breakdown)\n\n"
+            "## Least-Confident Decisions\n\n"
+            "### LCD-1: Fixture decision one\n\n- **Assumption**: The fixture holds.\n- **If wrong**: The fixture is rebuilt.\n- **Tasks**: none — fixture\n\n"
+            "### LCD-2: Fixture decision two\n\n- **Assumption**: The fixture holds.\n- **If wrong**: The fixture is rebuilt.\n- **Tasks**: none — fixture\n\n"
+            "### LCD-3: Fixture decision three\n\n- **Assumption**: The fixture holds.\n- **If wrong**: The fixture is rebuilt.\n- **Tasks**: none — fixture\n\n"
             "## Integration Test Plan\n\n"
             "Protected paths: README.md\n\n"
             "Integration test roots: tests\n\n"

@@ -1,0 +1,32 @@
+{
+  "slot": 1,
+  "task_id": "task_03_design_risk_parsers_and_readiness_r9",
+  "pass1_tree_sha": "cd3e38b21eaa30cea1e8c022568dd2bc27257c4b",
+  "pass1_head_sha": "cff4a1d660b126868ecf1179c4fb5bcbde425647",
+  "pass1_blockers": [
+    {
+      "category": "CONTRACT_SCHEMA_VIOLATION",
+      "file": "skills/dev-implementation/resources/scripts/design_risks.py",
+      "line": "410-428",
+      "summary": "The ordering rule passes a non-oracle task that is blocked by any one oracle task (L427 `not closure[stem] & set(oracle_stems)`) and always names oracle_stems[0] (L422). The approved spec requires a block by every oracle task (2026-12-13-design-time-risk-prompts-design.md L235-237, L257, L771-772), and the HLD message (L292) names one <oracle> per finding. In-memory probe: oracle tasks alpha and gamma, beta blocked by alpha only, returned []. tests/test_dtrp_design_risks_unit.py:559-570 asserts this departure (no FAIL for beta although gamma is an oracle task).",
+      "required_fix": "Emit one FAIL `<task> edits existing production code and is not blocked by oracle task <oracle>` for each oracle task missing from the task's blocker closure. Change the two-oracle unit test so beta is blocked by both oracle tasks, and add a case where beta is blocked by only one of two oracle tasks, which must FAIL naming the other. If 'any' is the intended rule, record an HLD erratum instead of departing silently.",
+      "id": "BLK-1"
+    }
+  ],
+  "review_passes_used": 1,
+  "fix_passes_used": 1,
+  "triage_fix": {
+    "tier1_status": "ELIGIBLE_FOR_SHORT_CIRCUIT",
+    "triggers": [],
+    "non_test_changed_lines": 28,
+    "test_changed_lines": 42,
+    "changed_files": [
+      ".devtool/epic/design_time_risk_prompts/task_03_design_risk_parsers_and_readiness_r9.md",
+      ".devtool/features/task_03_design_risk_parsers_and_readiness_r9.md",
+      "skills/dev-implementation/resources/scripts/design_risks.py",
+      "tests/test_dtrp_design_risks_unit.py"
+    ],
+    "curr_tree_sha": "8225c54b2fdf5948796cfc058167d35072a51037"
+  },
+  "updated_at": "2026-12-13T21:21:47+00:00"
+}
