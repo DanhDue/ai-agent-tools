@@ -8,6 +8,24 @@ every installed machine on the old cached copy.
 
 ---
 
+## Unreleased
+
+Adds a stale Cargo unit sweep to `warm-base --stack rust`, so the base checkout's `target/debug` stops keeping every hash generation between warms (observation `#2390`).
+
+### Added
+
+- **Stale Cargo unit sweep in `warm-base --stack rust` (`scripts/_worktree_storage.py`, `#2390`)**:
+  - After the warm steps succeed and before the stamp is written, still under the warm lock, `sweep_stale_rust_units()` removes the entries of `target/debug/{deps,examples,build,.fingerprint}` whose unit hash no warm step used, and the `target/debug/incremental` directories those units wrote. A `.fingerprint` directory goes only together with a hashed artifact of the same unit. Only `target/debug` of the base checkout is swept: pool slots, other profile directories (`target/release`, `target/llvm-cov-target`, `target/<triple>`) and the `dart` stack are untouched.
+  - The live units come from Cargo: the `build`, `test` and `clippy` steps now run with `--message-format=json-render-diagnostics` and their stdout is captured, while diagnostics still reach the warm log on stderr. Cargo lists every unit of a build there, fresh or rebuilt, so the age of a file plays no part. Cargo reports a root binary, example, proc-macro or static library only by its uplifted path, which on macOS is a copy and not a hard link; the sweep matches it to its `deps/<name>-<hash>` twin by content.
+  - An `incremental` directory is removed when its object or metadata files are hard links to a removed unit and to no kept one. A directory without such links (check-mode binary and test units) is removed only when its mtime falls inside the compile window, from `invoked.timestamp` to the fingerprint file, of a removed unit of the same crate and of no kept one. Anything else stays.
+  - The sweep removes nothing and reports `skipped` with the reason when a captured step did not report `build-finished` with success (this includes a failing optional `clippy` step), when a reported unit cannot be matched to a hash, when `target/debug/.cargo-lock` is held or missing, or when `ps` shows a `cargo`, `rustc`, `rustdoc` or `clippy-driver` process using that `target/`. It holds `.cargo-lock` while it deletes, so a Cargo command started in the meantime waits.
+  - `WarmResult.sweep` carries a `SweepResult` (`status`, `detail`, `entries`, `bytes_freed`), and `warm-base` prints `WARM_SWEEP_STATUS`, `WARM_SWEEP_ENTRIES`, `WARM_SWEEP_BYTES` and `WARM_SWEEP_DETAIL` after `WARM_STATUS`. Bytes are allocated blocks, counted once per inode and only when every hard link to it was removed. Blocks an APFS clone in a worktree still shares are included in the count although the disk gets them back only when that clone goes.
+  - `D3NEXUS_WARM_SWEEP=0` turns the sweep off and runs the Cargo steps as before; `D3NEXUS_WARM_SWEEP=dry-run` reports what would be removed and deletes nothing.
+  - A command narrower than the warm steps that is run in the base checkout (`cargo test -p <crate>`, a build with other `RUSTFLAGS`) builds units the warm steps do not use, and the next warm removes them again.
+- **Tests**: `tests/test_rwc_rust_warm_sweep.py` builds fake `target/debug` trees for the hash rule, a fresh unit with an old mtime, hard-linked objects and the byte count, uplifted copies, the compile-window rule, dry run and each refusal, covers the `warm_base` wiring and the CLI lines, and runs one test against the installed Cargo (skipped without it): a clean warm removes nothing, a later warm removes exactly the entries that narrower commands added, and every warm unit is still fresh afterwards. `scripts/verify.sh` runs the file in section 30.
+
+---
+
 ## 1.44.1 — 2026-12-09
 
 Fixes the **Persona Bindings** card of the Tasks Dashboard: switching provider no longer carries the previous provider's model, Claude effort lists match what each model accepts (including `max`), and the model and effort lists redraw as soon as a choice is made.

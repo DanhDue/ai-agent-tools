@@ -4,9 +4,9 @@
 Provides race-safe CoW cloning with shared writer-lock guards, Spotlight no-index
 suppression, two-tier disk budget checks, monorepo subproject discovery, `.venv`
 fingerprinting/seeding/relinking, lockfile-gated cache seeding, subprocess Python
-environment isolation, source-mtime mirroring onto seeded worktrees, base-pool warming,
-ghost worktree detection/sweeping, verified IDE title-noise restoration, and the
-`bootstrap-seed` / `warm-base` / `exec` CLI subcommands.
+environment isolation, source-mtime mirroring onto seeded worktrees, base-pool warming
+with a stale Cargo unit sweep, ghost worktree detection/sweeping, verified IDE
+title-noise restoration, and the `bootstrap-seed` / `warm-base` / `exec` CLI subcommands.
 """
 
 from __future__ import annotations
@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation, Overflow
 import errno
 import fcntl
+import filecmp
 import fnmatch
 import functools
 import hashlib
@@ -1560,6 +1561,7 @@ FLUTTER_MANIFEST_REL = ".agents/quality/flutter-quality.json"
 WARM_STAMP_SCHEMA = 1
 WARM_BRANCH_DEFAULT = "develop"
 WarmStep = tuple[tuple[str, ...], bool]
+WarmCapture = Callable[[tuple[str, ...], Path], tuple[int, str]]
 WARM_STEPS: dict[str, tuple[WarmStep, ...]] = {
     "rust": (
         (("cargo", "fetch", "--locked"), True),
@@ -1583,11 +1585,22 @@ class MirrorResult:
 
 
 @dataclass(frozen=True)
-class WarmResult:
-    """Outcome of one base-pool warm run."""
+class SweepResult:
+    """Outcome of one stale Cargo unit sweep: `swept`, `dry_run`, `disabled` or `skipped`."""
 
     status: str
     detail: str = ""
+    entries: int = 0
+    bytes_freed: int = 0
+
+
+@dataclass(frozen=True)
+class WarmResult:
+    """Outcome of one base-pool warm run; `sweep` is set only for a warmed `rust` stack."""
+
+    status: str
+    detail: str = ""
+    sweep: SweepResult | None = None
 
 
 def _git_stdout(repo_dir: Path, *args: str) -> str | None:
@@ -1773,6 +1786,348 @@ def prune_duplicate_rust_test_binaries(deps_dir: Path) -> list[str]:
     return sorted(pruned)
 
 
+# ---------------------------------------------------------------------------
+# Stale Cargo unit sweep for the base `target/debug` (`warm-base --stack rust`)
+# ---------------------------------------------------------------------------
+
+WARM_SWEEP_ENV = "D3NEXUS_WARM_SWEEP"
+CARGO_ARTIFACT_FLAG = "--message-format=json-render-diagnostics"
+_CARGO_ARTIFACT_SUBCOMMANDS = frozenset({"build", "check", "clippy", "test"})
+_RUST_UNIT_HASH_RE = re.compile(r"-([0-9a-f]{16})(?=\.|$)")
+_RUST_HASHED_SUBDIRS = ("deps", "examples", "build")
+_RUST_BUILD_TOOL_RE = re.compile(
+    r"(?:^|/)(?:cargo[^/ ]*|rustc|rustdoc|clippy-driver)(?: |$)"
+)
+_SWEEP_WINDOW_SLACK_SEC = 1.0
+_FileId = tuple[int, int]
+
+
+def _rust_unit_hash(name: str) -> str | None:
+    match = _RUST_UNIT_HASH_RE.search(name)
+    return match.group(1) if match else None
+
+
+def _scan_real_dir(path: str | Path) -> list[os.DirEntry[str]]:
+    """List `path` without following it when it is a symlink; missing means empty."""
+    if os.path.islink(path):
+        return []
+    try:
+        with os.scandir(path) as entries:
+            return list(entries)
+    except OSError:
+        return []
+
+
+def _file_stats_under(path: str | Path) -> list[os.stat_result]:
+    """Return `lstat` results for `path` itself, or for every non-directory below it."""
+    try:
+        top = os.lstat(path)
+    except OSError:
+        return []
+    if not stat.S_ISDIR(top.st_mode):
+        return [top]
+    found: list[os.stat_result] = []
+    for dirpath, _dirnames, filenames in os.walk(path):
+        for name in filenames:
+            with contextlib.suppress(OSError):
+                found.append(os.lstat(os.path.join(dirpath, name)))
+    return found
+
+
+def _read_cargo_artifacts(
+    artifact_logs: Sequence[str], debug: Path
+) -> tuple[set[str], list[list[Path]]] | str:
+    """Read Cargo's JSON messages into the unit hashes reported under `debug`.
+
+    Returns the hashes plus, for each unit whose paths carry no hash, those paths; or
+    the reason the messages cannot be trusted as a complete list.
+    """
+    if not artifact_logs:
+        return "no cargo artifact messages were captured"
+    roots = {f"{root}{os.sep}" for root in (str(debug), os.path.realpath(debug))}
+    hashes: set[str] = set()
+    unhashed: list[list[Path]] = []
+    for log in artifact_logs:
+        finished = False
+        for line in log.splitlines():
+            if not line.startswith("{"):
+                continue
+            try:
+                msg = json.loads(line)
+            except json.JSONDecodeError:
+                return "a cargo step printed an unreadable artifact message"
+            reason = msg.get("reason")
+            if reason == "build-finished":
+                finished = msg.get("success") is True
+                continue
+            if reason == "compiler-artifact":
+                raw = [*(msg.get("filenames") or ()), msg.get("executable")]
+            elif reason == "build-script-executed":
+                raw = [msg.get("out_dir")]
+            else:
+                continue
+            rels = [
+                item[len(root) :]
+                for item in raw
+                if isinstance(item, str)
+                for root in roots
+                if item.startswith(root)
+            ]
+            found = {
+                unit_hash
+                for rel in rels
+                for part in rel.split(os.sep)
+                if (unit_hash := _rust_unit_hash(part)) is not None
+            }
+            if found:
+                hashes |= found
+            elif rels:
+                unhashed.append([debug / rel for rel in rels])
+        if not finished:
+            return "a cargo step did not finish successfully"
+    if not hashes:
+        return "cargo reported no hashed artifact under target/debug"
+    return hashes, unhashed
+
+
+def _same_file_content(left: Path, right: Path) -> bool:
+    try:
+        st_left, st_right = os.lstat(left), os.lstat(right)
+        if not (stat.S_ISREG(st_left.st_mode) and stat.S_ISREG(st_right.st_mode)):
+            return False
+        if os.path.samestat(st_left, st_right):
+            return True
+        return st_left.st_size == st_right.st_size and filecmp.cmp(
+            left, right, shallow=False
+        )
+    except OSError:
+        return False
+
+
+def _uplifted_unit_hashes(
+    paths: Sequence[Path], debug: Path, names: dict[Path, list[str]]
+) -> set[str] | None:
+    """Find the hashed twins of a unit Cargo reported only by its uplifted paths.
+
+    Cargo copies a root binary, example, proc-macro or static library out of `deps`
+    under a hash-less name, so the twin is the `<stem>-<hash><ext>` file with the same
+    bytes. An empty set means the `deps` file itself has no hash (a `cdylib`, reported
+    uplifted or in place); None means no twin was found.
+    """
+    deps = debug / "deps"
+    for path in paths:
+        stem, dot, ext = path.name.partition(".")
+        twin_re = re.compile(
+            rf"^{re.escape(stem)}-([0-9a-f]{{16}}){re.escape(dot + ext)}$"
+        )
+        found: set[str] = set()
+        for folder in dict.fromkeys((deps, path.parent)):
+            if folder not in names:
+                names[folder] = [entry.name for entry in _scan_real_dir(folder)]
+            for name in names[folder]:
+                match = twin_re.match(name)
+                if match and _same_file_content(path, folder / name):
+                    found.add(match.group(1))
+        if found:
+            return found
+        if _same_file_content(path, deps / path.name):
+            return set()
+    return None
+
+
+def _fingerprint_windows(
+    fp_dir: str, is_stale: bool, windows: dict[str, list[tuple[float, float, bool]]]
+) -> None:
+    """Index one fingerprint dir's compile window under every crate name it could mean.
+
+    The window runs from `invoked.timestamp` to the fingerprint file `<kind>-<target>`
+    Cargo writes after rustc exits; each `_`-separated suffix of that name is a key.
+    """
+    started: float | None = None
+    finished: list[tuple[str, float]] = []
+    for entry in _scan_real_dir(fp_dir):
+        try:
+            mtime = entry.stat(follow_symlinks=False).st_mtime
+        except OSError:
+            continue
+        if entry.name == "invoked.timestamp":
+            started = mtime
+        elif not entry.name.endswith(".json") and not entry.name.startswith(
+            ("dep-", "output-")
+        ):
+            finished.append((entry.name.replace("-", "_"), mtime))
+    if started is None:
+        return
+    for name, ended in finished:
+        for idx, char in enumerate(name):
+            if char == "_":
+                windows.setdefault(name[idx + 1 :], []).append(
+                    (started, ended, is_stale)
+                )
+
+
+def _plan_stale_rust_units(debug: Path, live: set[str]) -> list[Path]:
+    """Return the entries of `debug` that belong to no unit hash in `live`."""
+    doomed: list[Path] = []
+    stale_hashes: set[str] = set()
+    kept_files: set[_FileId] = set()
+    stale_files: set[_FileId] = set()
+    for sub in _RUST_HASHED_SUBDIRS:
+        for entry in _scan_real_dir(debug / sub):
+            unit_hash = _rust_unit_hash(entry.name)
+            is_stale = unit_hash is not None and unit_hash not in live
+            if unit_hash is not None and is_stale:
+                doomed.append(Path(entry.path))
+                stale_hashes.add(unit_hash)
+            children = (
+                _scan_real_dir(entry.path)
+                if sub == "build" and entry.is_dir(follow_symlinks=False)
+                else [entry]
+            )
+            for child in children:
+                with contextlib.suppress(OSError):
+                    if child.is_file(follow_symlinks=False):
+                        st = child.stat(follow_symlinks=False)
+                        (stale_files if is_stale else kept_files).add(
+                            (st.st_dev, st.st_ino)
+                        )
+
+    # A fingerprint dir goes only together with a hashed artifact of the same unit: a
+    # unit whose outputs carry no hash (cdylib) leaves nothing that proves it stale.
+    windows: dict[str, list[tuple[float, float, bool]]] = {}
+    for entry in _scan_real_dir(debug / ".fingerprint"):
+        if not entry.is_dir(follow_symlinks=False):
+            continue
+        match = _RUST_FP_DIR_RE.match(entry.name)
+        is_stale = match is not None and match.group("hash") in stale_hashes
+        if is_stale:
+            doomed.append(Path(entry.path))
+        _fingerprint_windows(entry.path, is_stale, windows)
+
+    # An incremental dir is useful only to the unit that last wrote it. Hard links to
+    # that unit's objects or metadata identify it exactly; a dir without any (check-mode
+    # bin and test units) is matched by the compile window its mtime falls into.
+    for entry in _scan_real_dir(debug / "incremental"):
+        if not entry.is_dir(follow_symlinks=False):
+            continue
+        files = {(st.st_dev, st.st_ino) for st in _file_stats_under(entry.path)}
+        if files & kept_files:
+            continue
+        if files & stale_files:
+            doomed.append(Path(entry.path))
+            continue
+        try:
+            written = entry.stat(follow_symlinks=False).st_mtime
+        except OSError:
+            continue
+        writers = [
+            is_stale
+            for started, ended, is_stale in windows.get(
+                entry.name.rpartition("-")[0], ()
+            )
+            if started - _SWEEP_WINDOW_SLACK_SEC
+            <= written
+            <= ended + _SWEEP_WINDOW_SLACK_SEC
+        ]
+        if writers and all(writers):
+            doomed.append(Path(entry.path))
+    return doomed
+
+
+def _list_process_commands() -> list[str] | None:
+    try:
+        proc = subprocess.run(
+            ["ps", "-axww", "-o", "command="],
+            capture_output=True,
+            text=True,
+            errors="replace",
+            check=False,
+        )
+    except OSError:
+        return None
+    return proc.stdout.splitlines() if proc.returncode == 0 else None
+
+
+def sweep_stale_rust_units(
+    target_dir: Path,
+    artifact_logs: Sequence[str],
+    *,
+    dry_run: bool = False,
+    list_processes: Callable[[], Sequence[str] | None] | None = None,
+) -> SweepResult:
+    """Delete `target_dir/debug` entries of Cargo units the given builds did not use.
+
+    `artifact_logs` holds the stdout of each Cargo step run with `CARGO_ARTIFACT_FLAG`.
+    Cargo names every unit of a build there, fresh or rebuilt, so their unit hashes are
+    the live set, whatever the files' age. Entries of `deps`, `examples`, `build` and
+    `.fingerprint` under any other hash are removed, with the `incremental` dirs those
+    units wrote. Nothing is removed unless every step finished, every reported unit maps
+    to a hash, Cargo's build lock is free and no Rust tool runs in `target_dir`.
+
+    `bytes_freed` counts allocated blocks once per inode, and only for inodes whose
+    every link was removed.
+    """
+    debug = target_dir / "debug"
+    if debug.is_symlink() or not debug.is_dir():
+        return SweepResult("skipped", "no target/debug directory")
+    parsed = _read_cargo_artifacts(artifact_logs, debug)
+    if isinstance(parsed, str):
+        return SweepResult("skipped", parsed)
+    live, uplifted = parsed
+    try:
+        lock_fh = (debug / ".cargo-lock").open("r+", encoding="utf-8")
+    except OSError:
+        return SweepResult("skipped", "no Cargo build lock in target/debug")
+    with lock_fh:
+        try:
+            fcntl.flock(lock_fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            return SweepResult("skipped", "Cargo holds the build lock")
+        commands = (list_processes or _list_process_commands)()
+        if commands is None:
+            return SweepResult("skipped", "process scan failed")
+        needles = {
+            f"{root}{os.sep}"
+            for root in (str(target_dir), os.path.realpath(target_dir))
+        }
+        for command in commands:
+            if _RUST_BUILD_TOOL_RE.search(command) and any(
+                n in command for n in needles
+            ):
+                return SweepResult(
+                    "skipped", f"Rust tool running in target: {command[:160]}"
+                )
+
+        names: dict[Path, list[str]] = {}
+        for paths in uplifted:
+            twins = _uplifted_unit_hashes(paths, debug, names)
+            if twins is None:
+                return SweepResult(
+                    "skipped", f"cannot match {paths[0].name} to a unit in deps"
+                )
+            live |= twins
+
+        entries = 0
+        failed = 0
+        links: dict[_FileId, list[int]] = {}
+        for path in _plan_stale_rust_units(debug, live):
+            inventory = _file_stats_under(path)
+            if not dry_run:
+                _remove_path(path)
+                if os.path.lexists(path):
+                    failed += 1
+                    continue
+            entries += 1
+            for st in inventory:
+                record = links.setdefault(
+                    (st.st_dev, st.st_ino), [st.st_nlink, 0, st.st_blocks * 512]
+                )
+                record[1] += 1
+    freed = sum(size for nlink, removed, size in links.values() if removed >= nlink)
+    detail = f"{failed} entries could not be removed" if failed else ""
+    return SweepResult("dry_run" if dry_run else "swept", detail, entries, freed)
+
+
 def _warm_real_home(env: Mapping[str, str]) -> Path:
     explicit = (env.get("REAL_HOME") or "").strip()
     if explicit:
@@ -1850,18 +2205,33 @@ def _warm_blockers(repo_root: Path, stack: str, dirty: set[str] | None) -> str |
     return None
 
 
-def _default_warm_runner(argv: tuple[str, ...], cwd: Path) -> int:
+def _run_warm_step(
+    argv: tuple[str, ...], cwd: Path, *, capture: bool
+) -> tuple[int, str]:
     print(f"$ {' '.join(argv)}", flush=True)
     try:
-        return subprocess.run(
+        proc = subprocess.run(
             ["nice", "-n", "10", *argv],
             cwd=cwd,
             check=False,
+            stdout=subprocess.PIPE if capture else None,
+            text=True,
+            errors="replace",
             env=build_toolchain_env(os.environ, job_limits=False, cwd=cwd),
-        ).returncode
+        )
     except OSError as exc:
         print(f"warm-base: cannot run {argv[0]}: {exc}", file=sys.stderr)
-        return 127
+        return 127, ""
+    return proc.returncode, proc.stdout or ""
+
+
+def _default_warm_runner(argv: tuple[str, ...], cwd: Path) -> int:
+    return _run_warm_step(argv, cwd, capture=False)[0]
+
+
+def _default_warm_capture(argv: tuple[str, ...], cwd: Path) -> tuple[int, str]:
+    """Run one warm step and return its stdout; stderr still reaches the warm log."""
+    return _run_warm_step(argv, cwd, capture=True)
 
 
 def _write_warm_stamp(repo_root: Path, payload: Mapping[str, Any], rel: str) -> None:
@@ -1989,6 +2359,8 @@ def _warm_locked(
     branch: str,
     steps: Sequence[WarmStep],
     runner: Callable[[tuple[str, ...], Path], int],
+    capture: WarmCapture | None,
+    sweep_mode: str | None,
 ) -> WarmResult:
     if _git_stdout(repo_root, "rev-parse", "--abbrev-ref", "HEAD") != branch:
         return WarmResult("skipped_branch", f"repo is not on {branch}")
@@ -2003,8 +2375,18 @@ def _warm_locked(
         (repo_root / stamp_rel).unlink()
     started_at = time.time()
     optional_failures: list[str] = []
+    artifact_logs: list[str] = []
     for argv, required in steps:
-        rc = runner(argv, repo_root)
+        if (
+            capture is not None
+            and argv[:1] == ("cargo",)
+            and argv[1:2]
+            and argv[1] in _CARGO_ARTIFACT_SUBCOMMANDS
+        ):
+            rc, stdout = capture((*argv[:2], CARGO_ARTIFACT_FLAG, *argv[2:]), repo_root)
+            artifact_logs.append(stdout)
+        else:
+            rc = runner(argv, repo_root)
         if rc == 0:
             continue
         if required:
@@ -2018,6 +2400,13 @@ def _warm_locked(
         return WarmResult("skipped_moved", "HEAD or tracked files changed during warm")
     if stack == "dart":
         scrub_stale_dart_build_artifacts(repo_root, keep_newest_flutter_build=True)
+    sweep: SweepResult | None = None
+    if sweep_mode == "0":
+        sweep = SweepResult("disabled", f"{WARM_SWEEP_ENV}=0")
+    elif sweep_mode is not None:
+        sweep = sweep_stale_rust_units(
+            repo_root / "target", artifact_logs, dry_run=sweep_mode == "dry-run"
+        )
     _write_warm_stamp(
         repo_root,
         {
@@ -2031,7 +2420,7 @@ def _warm_locked(
         },
         stamp_rel,
     )
-    return WarmResult("warmed", sha)
+    return WarmResult("warmed", sha, sweep)
 
 
 def warm_base(
@@ -2042,6 +2431,7 @@ def warm_base(
     steps: Sequence[WarmStep] | None = None,
     env: Mapping[str, str] | None = None,
     runner: Callable[[tuple[str, ...], Path], int] | None = None,
+    capture: WarmCapture | None = None,
 ) -> WarmResult:
     """Rebuild the base checkout's build tree on a clean `branch` and stamp its SHA.
 
@@ -2049,12 +2439,24 @@ def warm_base(
     runs the project's `codegen` capability from flutter-quality.json and requires only
     that no codegen input is changed or untracked; a step that modifies a tracked file
     leaves the base unstamped.
+
+    A warmed `rust` base then has its stale Cargo units swept, still under the warm
+    lock (see `sweep_stale_rust_units`). The build, check, clippy and test steps run
+    through `capture` with `CARGO_ARTIFACT_FLAG` so the sweep knows the live units; with
+    an injected `runner` and no `capture` nothing is captured and nothing is swept.
+    `D3NEXUS_WARM_SWEEP=0` turns the sweep off and `=dry-run` only reports.
     """
     if stack not in WARM_STAMP_RELS:
         return WarmResult("unsupported_stack", stack)
     active_steps = _resolve_warm_steps(repo_root, stack) if steps is None else steps
     if active_steps is None:
         return WarmResult("unsupported_stack", f"{stack}: no steps configured")
+    active = os.environ if env is None else env
+    sweep_mode = (active.get(WARM_SWEEP_ENV) or "").strip() if stack == "rust" else None
+    if sweep_mode in (None, "0"):
+        capture = None
+    elif capture is None and runner is None:
+        capture = _default_warm_capture
     lock_path = warm_lock_path(repo_root, stack, env)
     lock_path.parent.mkdir(parents=True, exist_ok=True)
     with lock_path.open("a", encoding="utf-8") as lock_fh:
@@ -2065,7 +2467,13 @@ def warm_base(
                 return WarmResult("skipped_running", str(lock_path))
             return WarmResult("skipped_lock_unsupported", str(exc))
         return _warm_locked(
-            repo_root, stack, branch, active_steps, runner or _default_warm_runner
+            repo_root,
+            stack,
+            branch,
+            active_steps,
+            runner or _default_warm_runner,
+            capture,
+            sweep_mode,
         )
 
 
@@ -3993,6 +4401,11 @@ def _cmd_warm_base(ns: argparse.Namespace) -> int:
     result = warm_base(repo_root.resolve(), stack=ns.stack, branch=ns.branch)
     print(f"WARM_STATUS={result.status}")
     print(f"WARM_DETAIL={result.detail}")
+    if result.sweep is not None:
+        print(f"WARM_SWEEP_STATUS={result.sweep.status}")
+        print(f"WARM_SWEEP_ENTRIES={result.sweep.entries}")
+        print(f"WARM_SWEEP_BYTES={result.sweep.bytes_freed}")
+        print(f"WARM_SWEEP_DETAIL={result.sweep.detail}")
     return 1 if result.status == "failed" else 0
 
 
@@ -4015,6 +4428,14 @@ def _build_parser() -> argparse.ArgumentParser:
     p_warm = sub.add_parser(
         "warm-base",
         help="Rebuild the base checkout's build tree on a clean branch and stamp its SHA.",
+        description=(
+            "Rebuild the base checkout's build tree on a clean branch and stamp its SHA. "
+            "With --stack rust, a successful warm then removes the target/debug entries "
+            "of Cargo units the warm steps did not use and prints WARM_SWEEP_STATUS, "
+            "WARM_SWEEP_ENTRIES, WARM_SWEEP_BYTES and WARM_SWEEP_DETAIL. Set "
+            f"{WARM_SWEEP_ENV}=0 to skip the sweep, or {WARM_SWEEP_ENV}=dry-run to "
+            "report what it would remove without deleting anything."
+        ),
     )
     p_warm.add_argument(
         "--repo-root", required=True, help="Primary repository checkout."

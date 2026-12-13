@@ -539,6 +539,7 @@ SUITES = [
     # 30. Rust/Dart/Python worktree build caches (mtime mirror, warm-base, codegen seed,
     #     env hooks, Python cache homes, pytest/mypy gating, pool .venv CoW clone)
     ("30", "pytest", "tests/test_rwc_rust_warm_cache.py", 5, False),
+    ("30", "pytest", "tests/test_rwc_rust_warm_sweep.py", 15, False),
     ("30", "pytest", "tests/test_rwc_rust_concurrency.py", 5, False),
     ("30", "pytest", "tests/test_rwc_rust_cache_env.py", 3, False),
     ("30", "pytest", "tests/test_rwc_codegen_seed.py", 5, False),
