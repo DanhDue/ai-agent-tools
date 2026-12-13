@@ -79,7 +79,11 @@ def test_tasks_dashboard_pool_quota_sync_and_persona_selector_e2e(
         json.dumps({"schema_version": 1, "profiles": {}}), encoding="utf-8"
     )
     # A cross-cli alias as written by the pre-1.44.1 provider-switch bug; it sorts first under claude.
-    stale_alias = {"cli": "claude", "id": "gemini-4-argon-medium", "efforts": ["medium"]}
+    stale_alias = {
+        "cli": "claude",
+        "id": "gemini-4-argon-medium",
+        "efforts": ["medium"],
+    }
     (d3 / "personas.json").write_text(
         json.dumps({"schema_version": 1, "models": {"claude-argon": stale_alias}}),
         encoding="utf-8",
@@ -438,7 +442,8 @@ try {{
         cross_cli = {
             alias: entry
             for alias, entry in persisted_models.items()
-            if entry.get("cli") != "agy" and str(entry.get("id", "")).startswith("gemini-")
+            if entry.get("cli") != "agy"
+            and str(entry.get("id", "")).startswith("gemini-")
         }
         assert cross_cli == {"claude-argon": stale_alias}, (
             f"agy model registered under another cli: {cross_cli}"

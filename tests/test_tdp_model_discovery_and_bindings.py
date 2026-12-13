@@ -178,7 +178,11 @@ def test_discover_claude_efforts_follow_model_support(tmp_path: Path) -> None:
         real_home=tmp_path,
         cached_profiles={},
         agy_scanner=lambda _p: [],
-        claude_scanner=lambda: ["Claude Opus 5.5", "Claude Sonnet 4.6", "Claude Haiku 4.5"],
+        claude_scanner=lambda: [
+            "Claude Opus 5.5",
+            "Claude Sonnet 4.6",
+            "Claude Haiku 4.5",
+        ],
         codex_scanner=list,
     )
 
