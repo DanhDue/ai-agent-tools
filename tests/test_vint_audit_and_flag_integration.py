@@ -139,6 +139,7 @@ def audit(epic: support.FixtureEpic, *extra: str) -> subprocess.CompletedProcess
         "--base",
         epic.base,
         *extra,
+        "--critic-not-due",
         cwd=epic.worktree,
     )
 

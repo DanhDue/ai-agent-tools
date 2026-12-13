@@ -1,13 +1,13 @@
 ---
 id: "task_08_audit_critic_section_and_flag"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "design_time_risk_prompts"
 dueDate: null
 created: "2026-12-13T23:55:00+07:00"
-modified: "2026-12-14T06:30:00+07:00"
-completedAt: null
+modified: "2026-12-13T22:30:06Z"
+completedAt: "2026-12-13T22:30:06Z"
 labels: ["quality_gate", "audit"]
 order: "a08"
 review_tier: "full"
@@ -125,14 +125,14 @@ Then the "Critic" section holds a line beginning "invalid — " and the "HUMAN_R
 
 ## Definition of Done
 
-- [ ] A current `no-objection` record adds no code; a current `concerns` or `oppose` record raises `critic-concerns` and prints the objection (V2)
-- [ ] A missing, stale or invalid record raises `critic-missing`, and an invalid record names its reason (V2)
-- [ ] A documentation-only epic prints `not required`, and `--critic-not-due` prints exactly `not due (pre-review)` with no code (V2)
-- [ ] The exit code and the `Result:` line are identical under five critic states, in `enforce` and in `report` mode (V2)
-- [ ] `build/quality/epic_audit.json` lists the critic code in `reasons` (V2)
-- [ ] Every existing audit suite passes, with one inserted line in each of the two VINT helpers (V3)
-- [ ] Lint and type checks pass on all five files and the format check passes on the four test files (V4)
-- [ ] The assigned scenarios pass with a fresh JUnit report (V5)
+- [x] A current `no-objection` record adds no code; a current `concerns` or `oppose` record raises `critic-concerns` and prints the objection (V2) — exit 0, 12 passed
+- [x] A missing, stale or invalid record raises `critic-missing`, and an invalid record names its reason (V2) — exit 0, 12 passed
+- [x] A documentation-only epic prints `not required`, and `--critic-not-due` prints exactly `not due (pre-review)` with no code (V2) — exit 0, 12 passed
+- [x] The exit code and the `Result:` line are identical under five critic states, in `enforce` and in `report` mode (V2) — exit 0, 12 passed
+- [x] `build/quality/epic_audit.json` lists the critic code in `reasons` (V2) — exit 0, 12 passed
+- [x] Every existing audit suite passes, with one inserted line in each of the two VINT helpers (V3) — exit 0, 236 passed, 10 subtests passed
+- [x] Lint and type checks pass on all five files and the format check passes on the four test files (V4) — exit 0, ruff clean, 4 files formatted, mypy no issues in 5 files
+- [x] The assigned scenarios pass with a fresh JUnit report (V5) — exit 0, 12 passed, build/test-results/dtrp-task-08.xml
 
 ## Dependencies & Blockers
 
