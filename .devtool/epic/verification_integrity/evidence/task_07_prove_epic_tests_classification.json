@@ -1,0 +1,290 @@
+{
+  "schema": 1,
+  "task": "task_07_prove_epic_tests_classification",
+  "runs": {
+    "red": {
+      "head": "afba1eefdeef6766d7d1f61829e37d3bbf415a11",
+      "tree": "af85535912b0a4bcb63e2ff8584c61548e163a73",
+      "patch_id": "1140c95384e2156ab590830f792bc93dcf4a4702",
+      "started": "2026-12-13T08:08:32Z",
+      "finished": "2026-12-13T08:08:40Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_prove_classification_integration.py::test_vint_ec_01_vacuous_test_is_reported_as_not_proven",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T08:08:32Z",
+          "finished": "2026-12-13T08:08:40Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "____________ test_vint_ec_01_vacuous_test_is_reported_as_not_proven ____________",
+            "tests/test_vint_prove_classification_integration.py:214: in test_vint_ec_01_vacuous_test_is_reported_as_not_proven",
+            "    proof = run_proof(tmp_path, [calc_task(files=files)])",
+            "            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+            "tests/test_vint_prove_classification_integration.py:131: in run_proof",
+            "    done = support.run_script(",
+            "tests/vint_support.py:75: in run_script",
+            "    [sys.executable, str(script_path(script)), *args],",
+            "                         ^^^^^^^^^^^^^^^^^^^",
+            "tests/vint_support.py:56: in script_path",
+            "    raise FileNotFoundError(f\"no kit script named {file_name}\")",
+            "E   FileNotFoundError: no kit script named prove_epic_tests.py",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_vint_prove_classification_integration.py::test_vint_ec_01_vacuous_test_is_reported_as_not_proven",
+            "1 failed in 0.38s"
+          ],
+          "output_sha256": "7df18e8d47096319645104eb8c557bfa7e3b8e05b62b53193c83efb48e12f74f",
+          "test_state_wait_seconds": 7.606,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "afba1eefdeef6766d7d1f61829e37d3bbf415a11",
+      "tree": "7902e59a7e7d4312977eb46d47a6cd7d1c6418c5",
+      "patch_id": "c942e423e1adae9c30cac86b2f561e015fccd6b5",
+      "started": "2026-12-13T08:16:30Z",
+      "finished": "2026-12-13T08:17:37Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_prove_classification_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T08:16:30Z",
+          "finished": "2026-12-13T08:16:45Z",
+          "output_tail": [
+            "...............................                                          [100%]",
+            "31 passed in 14.01s"
+          ],
+          "output_sha256": "6a11dd1b83f404a5f699644aa6e78d276c2496fe53b801aa61e0cafefbf579d1",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 skills/dev-implementation/resources/scripts/test_audit_epic.py skills/dev-implementation/resources/scripts/test_run_task_checks.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T08:16:45Z",
+          "finished": "2026-12-13T08:17:21Z",
+          "output_tail": [
+            ".................................... [ 49%]",
+            ".....................................                                    [100%]",
+            "73 passed, 36 subtests passed in 36.29s"
+          ],
+          "output_sha256": "26b694de67b2699e343ca60272b4474134200cb479634c36a15961d794d7a27f",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check skills/dev-implementation/resources/scripts/prove_epic_tests.py tests/test_vint_prove_classification_integration.py && ruff format --check skills/dev-implementation/resources/scripts/prove_epic_tests.py tests/test_vint_prove_classification_integration.py && mypy skills/dev-implementation/resources/scripts/prove_epic_tests.py tests/test_vint_prove_classification_integration.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T08:17:21Z",
+          "finished": "2026-12-13T08:17:22Z",
+          "output_tail": [
+            "All checks passed!",
+            "2 files already formatted",
+            "Success: no issues found in 2 source files"
+          ],
+          "output_sha256": "dc8af0b9426166fbdc06f8727dff7769b654f18c56ef61f528bccedcd72ea1bc",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/vint-task-07.xml tests/test_vint_prove_classification_integration.py",
+          "expect": "exit 0; results build/test-results/vint-task-07.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T08:17:22Z",
+          "finished": "2026-12-13T08:17:36Z",
+          "output_tail": [
+            "...............................                                          [100%]",
+            "31 passed in 13.92s"
+          ],
+          "output_sha256": "b1ce3c56c8d0f41b0a1640ad90ea0fc705f868cbe32d25f08f3d7806c01b18b8",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/vint-task-07.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 26,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_vint_hp_01_genuine_red_row_is_proven_and_a_receipt_is_written",
+                  "classname": "tests.test_vint_prove_classification_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_01_receipt_binds_the_code_tree_and_leaves_no_trace",
+                  "classname": "tests.test_vint_prove_classification_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_01_matches_red_expect_records_the_rows_expectation[met]",
+                  "classname": "tests.test_vint_prove_classification_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_01_matches_red_expect_records_the_rows_expectation[unmet]",
+                  "classname": "tests.test_vint_prove_classification_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_01_vacuous_test_is_reported_as_not_proven",
+                  "classname": "tests.test_vint_prove_classification_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_02_row_that_needs_a_live_environment_is_never_executed",
+                  "classname": "tests.test_vint_prove_classification_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_03_task_without_red_rows_is_exempt",
+                  "classname": "tests.test_vint_prove_classification_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_03_collect_units_keeps_done_tasks_and_their_red_rows",
+                  "classname": "tests.test_vint_prove_classification_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_06_test_that_disappears_with_the_code_is_unprovable",
+                  "classname": "tests.test_vint_prove_classification_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_13_control_run_that_ran_no_tests_is_blocked",
+                  "classname": "tests.test_vint_prove_classification_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_13_classify_returns_the_first_matching_rule_of_the_table[exempt]",
+                  "classname": "tests.test_vint_prove_classification_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_13_classify_returns_the_first_matching_rule_of_the_table[needs]",
+                  "classname": "tests.test_vint_prove_classification_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_13_classify_returns_the_first_matching_rule_of_the_table[control-timeout]",
+                  "classname": "tests.test_vint_prove_classification_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_13_classify_returns_the_first_matching_rule_of_the_table[control-no-tests]",
+                  "classname": "tests.test_vint_prove_classification_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_13_classify_returns_the_first_matching_rule_of_the_table[control-exit]",
+                  "classname": "tests.test_vint_prove_classification_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_13_classify_returns_the_first_matching_rule_of_the_table[revert-timeout]",
+                  "classname": "tests.test_vint_prove_classification_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_13_classify_returns_the_first_matching_rule_of_the_table[revert-no-tests]",
+                  "classname": "tests.test_vint_prove_classification_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_13_classify_returns_the_first_matching_rule_of_the_table[revert-passes]",
+                  "classname": "tests.test_vint_prove_classification_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_13_classify_returns_the_first_matching_rule_of_the_table[revert-passes-beats-unsplittable]",
+                  "classname": "tests.test_vint_prove_classification_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_13_classify_returns_the_first_matching_rule_of_the_table[unsplittable-rust]",
+                  "classname": "tests.test_vint_prove_classification_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_13_classify_returns_the_first_matching_rule_of_the_table[proven]",
+                  "classname": "tests.test_vint_prove_classification_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_14_unsplittable_file_makes_a_failing_rust_row_unprovable",
+                  "classname": "tests.test_vint_prove_classification_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ar_03_all_control_runs_finish_before_the_tree_is_reverted",
+                  "classname": "tests.test_vint_prove_classification_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_01_command_that_cannot_run_is_blocked",
+                  "classname": "tests.test_vint_prove_classification_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_02_row_that_exceeds_its_timeout_is_blocked",
+                  "classname": "tests.test_vint_prove_classification_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_02_revert_run_that_exceeds_its_timeout_is_blocked",
+                  "classname": "tests.test_vint_prove_classification_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/dev-implementation/resources/scripts/prove_epic_tests.py",
+            "tests/test_vint_prove_classification_integration.py"
+          ],
+          "violations": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

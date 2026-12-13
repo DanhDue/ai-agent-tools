@@ -1,13 +1,13 @@
 ---
 id: "task_07_prove_epic_tests_classification"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "verification_integrity"
 dueDate: null
 created: "2026-12-13T14:30:00+07:00"
-modified: "2026-12-13T14:30:00+07:00"
-completedAt: null
+modified: "2026-12-13T08:18:08Z"
+completedAt: "2026-12-13T08:18:08Z"
 labels: ["quality_gate", "verification"]
 order: "a07"
 review_tier: "full"
@@ -170,15 +170,15 @@ Then it finishes in under 15 seconds and stdout contains "task_01_calc V1 BLOCKE
 
 ## Definition of Done
 
-- [ ] A real test is `PROVEN`, a vacuous test is `NOT_PROVEN` and fails the proof (V2)
-- [ ] A missing command, a timeout and a control run that ran no tests are `BLOCKED`, never `PROVEN` (V2)
-- [ ] A failing `rust` row is `UNPROVABLE` when an unsplittable file was reverted whole, and `PROVEN` otherwise (V2)
-- [ ] A row with `Needs` is `UNPROVABLE` without being executed, an inline test removed with the code is `UNPROVABLE`, and a `RED: n/a` task is `EXEMPT` (V2)
-- [ ] All control runs finish before the tree is reverted (V2)
-- [ ] The receipt and the `NEGATIVE_PROOF:` line match the HLD contract (V2)
-- [ ] Audit and task-check suites pass (V3)
-- [ ] Lint, format and type checks pass on both files (V4)
-- [ ] The assigned scenarios pass with a fresh JUnit report (V5)
+- [x] A real test is `PROVEN`, a vacuous test is `NOT_PROVEN` and fails the proof (V2) — exit 0, 31 passed
+- [x] A missing command, a timeout and a control run that ran no tests are `BLOCKED`, never `PROVEN` (V2) — exit 0, 31 passed
+- [x] A failing `rust` row is `UNPROVABLE` when an unsplittable file was reverted whole, and `PROVEN` otherwise (V2) — exit 0, 31 passed
+- [x] A row with `Needs` is `UNPROVABLE` without being executed, an inline test removed with the code is `UNPROVABLE`, and a `RED: n/a` task is `EXEMPT` (V2) — exit 0, 31 passed
+- [x] All control runs finish before the tree is reverted (V2) — exit 0, 31 passed
+- [x] The receipt and the `NEGATIVE_PROOF:` line match the HLD contract (V2) — exit 0, 31 passed
+- [x] Audit and task-check suites pass (V3) — exit 0, 73 passed, 36 subtests passed
+- [x] Lint, format and type checks pass on both files (V4) — exit 0, ruff and mypy clean
+- [x] The assigned scenarios pass with a fresh JUnit report (V5) — exit 0, 31 passed, build/test-results/vint-task-07.xml
 
 ## Dependencies & Blockers
 

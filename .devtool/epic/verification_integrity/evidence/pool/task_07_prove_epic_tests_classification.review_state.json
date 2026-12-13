@@ -1,0 +1,30 @@
+{
+  "slot": 2,
+  "task_id": "task_07_prove_epic_tests_classification",
+  "pass1_tree_sha": "001d5c1cc4baeea9036d42f6ff170d112baa838e",
+  "pass1_head_sha": "afba1eefdeef6766d7d1f61829e37d3bbf415a11",
+  "pass1_blockers": [
+    {
+      "category": "BDD_VIOLATION",
+      "scenario": "VINT-FR-02",
+      "location": "tests/test_vint_prove_classification_integration.py:581-588 (test_vint_fr_02_row_that_exceeds_its_timeout_is_blocked)",
+      "defect": "The scenario's Then clause 'it finishes in under 15 seconds' is not asserted: the test file never measures elapsed time and vint_support.run_script has no timeout, so a proof that hung after the row timeout would still pass. Behaviour is correct today (JUnit time 1.503 s); only the assertion is missing.",
+      "fix": "Time the run_proof(...) call (or the script subprocess) with time.monotonic() and assert elapsed < 15. Test-file change only.",
+      "id": "BLK-1",
+      "summary": "{'category': 'BDD_VIOLATION', 'scenario': 'VINT-FR-02', 'location': 'tests/test_vint_prove_classification_integration.py:581-588 (test_vint_fr_02_row_that_exceeds_its_timeout_is_blocked)', 'defect': \"The scenario's Then clause 'it finishes in under 15 seconds' is not asserted: the test file never measures elapsed time and vint_support.run_script has no timeout, so a proof that hung after the row timeout would still pass. Behaviour is correct today (JUnit time 1.503 s); only the assertion is missing.\", 'fix': 'Time the run_proof(...) call (or the script subprocess) with time.monotonic() and assert elapsed < 15. Test-file change only.'}"
+    }
+  ],
+  "review_passes_used": 1,
+  "fix_passes_used": 1,
+  "triage_fix": {
+    "tier1_status": "ELIGIBLE_FOR_SHORT_CIRCUIT",
+    "triggers": [],
+    "non_test_changed_lines": 0,
+    "test_changed_lines": 4,
+    "changed_files": [
+      "tests/test_vint_prove_classification_integration.py"
+    ],
+    "curr_tree_sha": "626ab3d512ed00c8ba9f840c360a643564062e92"
+  },
+  "updated_at": "2026-12-13T08:17:49+00:00"
+}
