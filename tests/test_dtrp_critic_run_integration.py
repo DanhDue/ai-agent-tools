@@ -1,0 +1,596 @@
+"""Tier C tests of `run_external_review.py run --kind critic`, `critic-eligibility` and `critic-report`.
+
+Covers BDD scenarios:
+- DTRP-HP-07: A critic code pass records a position bound to the code tree
+- DTRP-HP-12: critic-eligibility lists the eligible providers without calling any
+- DTRP-EC-14: An HLD without a Design model line falls back to the architect binding
+- DTRP-ST-03: A current record is reused and --force calls a provider again
+- DTRP-AR-02: An explicit list is followed in order and never overrides the family rule
+- DTRP-AR-05: Existing review kinds keep their stopping behaviour
+- DTRP-FR-01: No eligible provider yields exit 3 and no record
+- DTRP-FR-02: An unparsable reply moves on to the next candidate
+- DTRP-FR-03: A critic that modifies the working tree is rejected
+- DTRP-FR-04: A dirty tree is refused before any call
+- DTRP-FR-07: An exhausted explicit list never reaches a provider outside it
+
+`run_external_review.main` runs in process in a repository built inside `tmp_path`, with both home
+directories inside `tmp_path` and the four override hooks of `StubProvider` installed, so no
+provider binary, quota service or agy pool is reached.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import json
+import re
+import sys
+from collections.abc import Callable, Iterator
+from pathlib import Path
+from types import ModuleType, SimpleNamespace
+from typing import Any
+
+import pytest
+import vint_support
+
+import dtrp_support as ds
+
+RECORD_PATH = f"{ds.EPIC_PATH}/critic_review.json"
+OBJECTION = "src/calc.py:4 retries forever"
+REVIEW_PRIORITY = ["agy", "codex", "claude", "kiro"]
+COMMIT_REFUSAL = "commit or stash your changes before a review"
+NO_PROVIDER_LINE = "CRITIC_REVIEW: missing — no eligible provider"
+EXHAUSTED_LINE = "CRITIC_REVIEW: missing — all candidates exhausted"
+VERDICT_LINE = re.compile(
+    r"^CRITIC_REVIEW: position=concerns provider=codex family=openai "
+    r"code_tree=[0-9a-f]{12}$",
+    re.MULTILINE,
+)
+StubFactory = Callable[..., ds.StubProvider]
+
+
+def rer() -> ModuleType:
+    """`run_external_review.py`, imported in the test body so a missing symbol fails the test."""
+    return vint_support.load_script_module("run_external_review")
+
+
+def write_settings(
+    tmp_path: Path,
+    *,
+    priority: list[str] | None = None,
+    critic_priority: list[str] | None = None,
+    architect: str | None = None,
+) -> None:
+    """The review settings of the BDD suite, as the global persona layer inside `tmp_path`."""
+    review: dict[str, Any] = {"provider_priority": priority or REVIEW_PRIORITY}
+    if critic_priority is not None:
+        review["critic_priority"] = critic_priority
+    layer: dict[str, Any] = {"schema_version": 1, "review": review}
+    if architect is not None:
+        layer["overrides"] = {
+            "ai_architect_reviewer": {"model": architect, "effort": "high"}
+        }
+    path = tmp_path / "home" / ".d3nexus" / "personas.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(layer), encoding="utf-8")
+
+
+@pytest.fixture(autouse=True)
+def isolated_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Keep every configuration read inside `tmp_path` and start with the review settings."""
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("REAL_HOME", str(home))
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+    for name in (*vint_support.AMBIENT_GIT, "AGY_PROFILE", "ANTIGRAVITY_PROFILE"):
+        monkeypatch.delenv(name, raising=False)
+    write_settings(tmp_path)
+    yield
+
+
+@pytest.fixture
+def make_stub() -> Iterator[StubFactory]:
+    """A factory of stub providers; every one it made is uninstalled when the test ends."""
+    with contextlib.ExitStack() as stack:
+        yield lambda **options: stack.enter_context(ds.StubProvider(rer(), **options))
+
+
+def with_change(tmp_path: Path, **options: Any) -> Path:
+    """The fixture repository with one production change committed."""
+    repo = ds.make_design_repo(tmp_path, **options)
+    ds.production_change(repo)
+    return repo
+
+
+def prepare_code_review(repo: Path) -> None:
+    """Give the fixture epic what the pre-checks of a code review read: a test per scenario and its results."""
+    names = [sid.lower().replace("-", "_") for sid, _ in ds.SCENARIO_TIERS]
+    tests = "".join(
+        f"# [{sid}]\ndef test_{name}() -> None:\n    pass\n\n"
+        for (sid, _), name in zip(ds.SCENARIO_TIERS, names)
+    )
+    vint_support.commit(
+        repo, "[DEMO] Add scenario tests", {"tests/test_demo.py": tests}
+    )
+    cases = "".join(
+        f'<testcase name="test_{name}" classname="tests.integration.test_demo"/>'
+        for name in names
+    )
+    results = repo / "build" / "test-results" / "int.xml"
+    results.parent.mkdir(parents=True)
+    results.write_text(
+        f'<testsuites><testsuite name="demo">{cases}</testsuite></testsuites>\n',
+        encoding="utf-8",
+    )
+
+
+def run_critic(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, *args: str, base: str = "main"
+) -> int:
+    """`run_external_review.py run --kind critic` for the fixture epic, in `repo`."""
+    monkeypatch.chdir(repo)
+    return rer().main(
+        ["run", "--kind", "critic", "--epic-dir", ds.EPIC, "--base", base, *args]
+    )
+
+
+def read_record(repo: Path) -> dict[str, Any]:
+    record = json.loads((repo / RECORD_PATH).read_text(encoding="utf-8"))
+    assert isinstance(record, dict)
+    return record
+
+
+def commit_record(repo: Path) -> None:
+    vint_support.git(repo, "add", "-A")
+    vint_support.git(repo, "commit", "-q", "-m", "[DEMO] Record critic review")
+
+
+def test_dtrp_hp_07_a_critic_code_pass_records_a_position_bound_to_the_code_tree(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    make_stub: StubFactory,
+) -> None:
+    """[DTRP-HP-07] [Tier C - Integration] A critic code pass records a position bound to the code tree."""
+    repo = with_change(tmp_path)
+    stub = make_stub(position="concerns", objection=OBJECTION)
+
+    code = run_critic(repo, monkeypatch, "--auto-quota")
+
+    captured = capsys.readouterr()
+    assert code == 0, captured.err
+    assert stub.calls == [("codex", "default")]
+    expected = {
+        "position": "concerns",
+        "strongest_objection": OBJECTION,
+        "provider": "codex",
+        "profile": "default",
+        "family": "openai",
+        "design_model": ["claude-opus-5-5"],
+        "design_model_source": "hld",
+        "code_tree_sha": vint_support.load_script_module(
+            "critic_review"
+        ).critic_tree_fingerprint(repo),
+    }
+    record = read_record(repo)
+    assert {name: record[name] for name in expected} == expected
+    assert VERDICT_LINE.search(captured.out), captured.out
+    assert vint_support.git(repo, "status", "--porcelain") == f"?? {RECORD_PATH}"
+
+
+def test_dtrp_hp_12_critic_eligibility_lists_the_eligible_providers_without_calling_any(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    make_stub: StubFactory,
+) -> None:
+    """[DTRP-HP-12] [Tier C - Integration] critic-eligibility lists the eligible providers without calling any."""
+    repo = ds.make_design_repo(tmp_path)
+    stub = make_stub()
+    monkeypatch.chdir(repo)
+
+    code = rer().main(["critic-eligibility", "--epic-dir", ds.EPIC])
+
+    captured = capsys.readouterr()
+    assert code == 0, captured.err
+    assert stub.calls == []
+    assert stub.quota_reads == []
+    assert (
+        "CRITIC_ELIGIBLE: codex,agy design_family=anthropic order=derived"
+        in captured.out.splitlines()
+    )
+    assert "claude skipped" in captured.err
+
+
+@pytest.mark.parametrize(
+    ("settings", "line"),
+    [
+        pytest.param(
+            {"critic_priority": ["agy:poolA", "codex"]},
+            "CRITIC_ELIGIBLE: agy:poolA,codex design_family=anthropic order=explicit",
+            id="explicit",
+        ),
+        pytest.param(
+            {"priority": ["claude", "kiro"]},
+            "CRITIC_ELIGIBLE: none design_family=anthropic order=derived",
+            id="none",
+        ),
+    ],
+)
+def test_dtrp_hp_12_critic_eligibility_prints_the_explicit_order_and_none(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    make_stub: StubFactory,
+    settings: dict[str, Any],
+    line: str,
+) -> None:
+    """[DTRP-HP-12] [Tier C - Integration] critic-eligibility prints the explicit order and the none line."""
+    repo = ds.make_design_repo(tmp_path)
+    write_settings(tmp_path, **settings)
+    stub = make_stub()
+    monkeypatch.chdir(repo)
+
+    code = rer().main(["critic-eligibility", "--epic-dir", ds.EPIC])
+
+    captured = capsys.readouterr()
+    assert code == 0, captured.err
+    assert stub.calls == []
+    assert line in captured.out.splitlines()
+
+
+def test_dtrp_ec_14_an_hld_without_a_design_model_line_falls_back_to_the_architect_binding(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    make_stub: StubFactory,
+) -> None:
+    """[DTRP-EC-14] [Tier C - Integration] An HLD without a Design model line falls back to the architect binding."""
+    write_settings(tmp_path, architect="claude-opus")
+    repo = with_change(
+        tmp_path,
+        hld=ds.feature_hld(design_model=None, status="Packaged"),
+        packaged=True,
+    )
+    stub = make_stub()
+
+    code = run_critic(repo, monkeypatch, "--auto-quota")
+
+    assert code == 0, capsys.readouterr().err
+    assert stub.calls == [("codex", "default")]
+    record = read_record(repo)
+    assert record["design_model_source"] == "binding"
+    assert record["design_family"] == ["anthropic"]
+
+
+def test_dtrp_st_03_a_current_record_is_reused_and_force_calls_a_provider_again(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    make_stub: StubFactory,
+) -> None:
+    """[DTRP-ST-03] [Tier C - Integration] A current record is reused and --force calls a provider again."""
+    repo = with_change(tmp_path)
+    stub = make_stub(position="concerns", objection=OBJECTION)
+    assert run_critic(repo, monkeypatch, "--auto-quota") == 0
+    commit_record(repo)
+    stub.calls.clear()
+    capsys.readouterr()
+
+    assert run_critic(repo, monkeypatch, "--auto-quota") == 0
+
+    captured = capsys.readouterr()
+    assert stub.calls == []
+    assert VERDICT_LINE.search(captured.out), captured.out
+    assert run_critic(repo, monkeypatch, "--auto-quota", "--force") == 0
+    assert stub.calls == [("codex", "default")]
+
+
+def test_dtrp_ar_02_an_explicit_list_is_followed_in_order_and_never_overrides_the_family_rule(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    make_stub: StubFactory,
+) -> None:
+    """[DTRP-AR-02] [Tier C - Integration] An explicit list is followed in order and never overrides the family rule."""
+    write_settings(tmp_path, critic_priority=["claude", "agy:poolA", "codex"])
+    repo = with_change(tmp_path)
+    stub = make_stub(pool=["poolA"])
+
+    code = run_critic(repo, monkeypatch, "--auto-quota")
+
+    captured = capsys.readouterr()
+    assert code == 0, captured.err
+    assert stub.calls == [("agy", "poolA")]
+    assert re.search(r"claude skipped:.*design family 'anthropic'", captured.err)
+    record = read_record(repo)
+    assert (record["provider"], record["profile"], record["family"]) == (
+        "agy",
+        "poolA",
+        "google",
+    )
+
+
+def test_dtrp_ar_02_an_agy_entry_outside_the_pool_is_skipped_with_a_notice(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    make_stub: StubFactory,
+) -> None:
+    """[DTRP-AR-02] [Tier C - Integration] An agy entry whose profile is not in the pool is skipped with a notice."""
+    write_settings(tmp_path, critic_priority=["agy:poolB", "codex"])
+    repo = with_change(tmp_path)
+    stub = make_stub(pool=["poolA"])
+
+    code = run_critic(repo, monkeypatch, "--auto-quota")
+
+    captured = capsys.readouterr()
+    assert code == 0, captured.err
+    assert stub.calls == [("codex", "default")]
+    assert re.search(r"agy:poolB skipped:.*not in the agy pool", captured.err)
+
+
+@pytest.mark.parametrize(
+    ("cli", "calls", "exit_code"),
+    [
+        pytest.param("agy", [("agy", "default")], 0, id="eligible-provider"),
+        pytest.param("claude", [], 3, id="design-family-provider"),
+    ],
+)
+def test_dtrp_ar_02_cli_restricts_the_candidates_to_one_entry_and_keeps_the_family_rule(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    make_stub: StubFactory,
+    cli: str,
+    calls: list[tuple[str, str]],
+    exit_code: int,
+) -> None:
+    """[DTRP-AR-02] [Tier C - Integration] --cli restricts the candidates to one entry and the family rule still applies."""
+    repo = with_change(tmp_path)
+    stub = make_stub()
+
+    code = run_critic(repo, monkeypatch, "--cli", cli)
+
+    assert code == exit_code, capsys.readouterr().err
+    assert stub.calls == calls
+
+
+def test_dtrp_ar_05_existing_review_kinds_keep_their_stopping_behaviour(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    make_stub: StubFactory,
+) -> None:
+    """[DTRP-AR-05] [Tier C - Integration] Existing review kinds keep their stopping behaviour."""
+    repo = with_change(tmp_path)
+    prepare_code_review(repo)
+    stub = make_stub()
+    stub.outputs["codex"] = "I reviewed the change and found nothing to report.\n"
+    monkeypatch.chdir(repo)
+
+    code = rer().main(
+        [
+            "run",
+            "--kind",
+            "code",
+            "--epic-dir",
+            ds.EPIC,
+            "--base",
+            "main",
+            "--cli",
+            "codex",
+            "--no-receipt-check",
+        ]
+    )
+
+    assert code == 2, capsys.readouterr().err
+    assert stub.calls == [("codex", "default")]
+    assert not (repo / RECORD_PATH).exists()
+
+
+def test_dtrp_ar_05_a_critic_pass_leaves_the_epic_heartbeat_alone(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    make_stub: StubFactory,
+) -> None:
+    """[DTRP-AR-05] [Tier C - Integration] A critic pass writes no review round to the epic heartbeat."""
+    writes: list[str] = []
+    state_envelope = SimpleNamespace(
+        read_json_safe=lambda path, default: default,
+        resolve_shared_devtool_dirs=lambda root: [],
+        update_epic_heartbeat=lambda *args, **options: writes.append("heartbeat"),
+        clear_pending_decision=lambda *args, **options: writes.append("decision"),
+    )
+    monkeypatch.setitem(sys.modules, "_state_envelope", state_envelope)
+    repo = with_change(tmp_path)
+    stub = make_stub()
+
+    code = run_critic(repo, monkeypatch, "--auto-quota")
+
+    assert code == 0, capsys.readouterr().err
+    assert stub.calls == [("codex", "default")]
+    assert writes == []
+
+
+def test_dtrp_fr_01_no_eligible_provider_yields_exit_3_and_no_record(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    make_stub: StubFactory,
+) -> None:
+    """[DTRP-FR-01] [Tier C - Integration] No eligible provider yields exit 3 and no record."""
+    write_settings(tmp_path, priority=["claude", "kiro"])
+    repo = with_change(tmp_path)
+    stub = make_stub()
+
+    code = run_critic(repo, monkeypatch, "--auto-quota")
+
+    captured = capsys.readouterr()
+    assert code == 3
+    assert stub.calls == []
+    assert not (repo / RECORD_PATH).exists()
+    assert any(
+        line.startswith(NO_PROVIDER_LINE) for line in captured.out.splitlines()
+    ), captured.out
+
+
+def test_dtrp_fr_02_an_unparsable_reply_moves_on_to_the_next_candidate(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    make_stub: StubFactory,
+) -> None:
+    """[DTRP-FR-02] [Tier C - Integration] An unparsable reply moves on to the next candidate."""
+    repo = with_change(tmp_path)
+    stub = make_stub()
+    stub.outputs["codex"] = "I looked at the change and have no objection.\n"
+
+    code = run_critic(repo, monkeypatch, "--auto-quota")
+
+    assert code == 0, capsys.readouterr().err
+    assert stub.calls == [("codex", "default"), ("agy", "default")]
+    assert read_record(repo)["provider"] == "agy"
+
+
+def test_dtrp_fr_03_a_critic_that_modifies_the_working_tree_is_rejected(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    make_stub: StubFactory,
+) -> None:
+    """[DTRP-FR-03] [Tier C - Integration] A critic that modifies the working tree is rejected."""
+    repo = with_change(tmp_path)
+    stub = make_stub()
+
+    def append_line(cwd: Path) -> None:
+        with (cwd / "src/calc.py").open("a", encoding="utf-8") as handle:
+            handle.write("# added by the critic\n")
+
+    stub.callbacks["codex"] = append_line
+
+    code = run_critic(repo, monkeypatch, "--auto-quota")
+
+    captured = capsys.readouterr()
+    assert code == 2
+    assert "reviewer modified working tree" in captured.err
+    assert stub.calls == [("codex", "default")]
+    assert not (repo / RECORD_PATH).exists()
+
+
+def test_dtrp_fr_04_a_dirty_tree_is_refused_before_any_call(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    make_stub: StubFactory,
+) -> None:
+    """[DTRP-FR-04] [Tier C - Integration] A dirty tree is refused before any call."""
+    repo = with_change(tmp_path)
+    with (repo / "src/calc.py").open("a", encoding="utf-8") as handle:
+        handle.write("# uncommitted edit\n")
+    stub = make_stub()
+
+    code = run_critic(repo, monkeypatch, "--auto-quota")
+
+    assert code == 2
+    assert COMMIT_REFUSAL in capsys.readouterr().err
+    assert stub.calls == []
+
+
+def test_dtrp_fr_07_an_exhausted_explicit_list_never_reaches_a_provider_outside_it(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    make_stub: StubFactory,
+) -> None:
+    """[DTRP-FR-07] [Tier C - Integration] An exhausted explicit list never reaches a provider outside it."""
+    write_settings(tmp_path, critic_priority=["codex"])
+    repo = with_change(tmp_path)
+    stub = make_stub()
+    stub.low.add("codex")
+
+    code = run_critic(repo, monkeypatch, "--auto-quota")
+
+    captured = capsys.readouterr()
+    assert code == 3
+    assert stub.calls == []
+    assert not (repo / RECORD_PATH).exists()
+    assert re.search(r"codex.*quota", captured.err)
+    assert "agy" not in captured.err
+    assert EXHAUSTED_LINE in captured.out.splitlines()
+
+
+def test_dtrp_st_03_a_change_without_production_paths_needs_no_critic(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    make_stub: StubFactory,
+) -> None:
+    """[DTRP-ST-03] [Tier C - Integration] An epic with no production change prints not required and calls nothing."""
+    repo = ds.make_design_repo(tmp_path)
+    stub = make_stub()
+
+    code = run_critic(repo, monkeypatch, "--auto-quota")
+
+    captured = capsys.readouterr()
+    assert code == 0, captured.err
+    assert stub.calls == []
+    assert "CRITIC_REVIEW: not required" in captured.out.splitlines()
+    assert not (repo / RECORD_PATH).exists()
+
+
+@pytest.mark.parametrize(
+    ("args", "base"),
+    [
+        pytest.param(("--auto-quota",), "no-such-ref", id="unknown-base-ref"),
+        pytest.param(("--auto-quota", "--model", "opus"), "main", id="model-argument"),
+        pytest.param(
+            ("--cli", "codex", "--profile", "poolA"), "main", id="profile-argument"
+        ),
+    ],
+)
+def test_dtrp_fr_04_a_usage_error_exits_2_before_any_call(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    make_stub: StubFactory,
+    args: tuple[str, ...],
+    base: str,
+) -> None:
+    """[DTRP-FR-04] [Tier C - Integration] A bad base ref or argument exits 2 with an error and no call."""
+    repo = with_change(tmp_path)
+    stub = make_stub()
+
+    code = run_critic(repo, monkeypatch, *args, base=base)
+
+    assert code == 2
+    assert capsys.readouterr().err.startswith("error:")
+    assert stub.calls == []
+    assert not (repo / RECORD_PATH).exists()
+
+
+def test_critic_report_prints_the_gate_5_block(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    make_stub: StubFactory,
+) -> None:
+    """[Tier C - Integration] critic-report prints the lines of the Gate 5 block for the base ref."""
+    repo = with_change(tmp_path)
+    stub = make_stub(position="concerns", objection=OBJECTION)
+    assert run_critic(repo, monkeypatch, "--auto-quota") == 0
+    commit_record(repo)
+    stub.calls.clear()
+    capsys.readouterr()
+
+    code = rer().main(["critic-report", "--epic-dir", ds.EPIC, "--base", "main"])
+
+    captured = capsys.readouterr()
+    block = vint_support.load_script_module("critic_review").render_gate5_block(
+        repo, ds.EPIC, "main"
+    )
+    assert code == 0, captured.err
+    assert captured.out.splitlines() == block
+    assert f"  - Strongest objection: {OBJECTION}" in block
+    assert stub.calls == []

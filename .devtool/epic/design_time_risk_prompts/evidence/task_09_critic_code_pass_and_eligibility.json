@@ -1,0 +1,297 @@
+{
+  "schema": 1,
+  "task": "task_09_critic_code_pass_and_eligibility",
+  "runs": {
+    "red": {
+      "head": "16d433494bd7983f5a9b7e62e8d75450754fa083",
+      "tree": "2e1fc22fe1e60b381944e3635637c2ad5c5cdee4",
+      "patch_id": "d00640a41b6742cf680eab37ad359d4e3809598c",
+      "started": "2026-12-13T22:39:53Z",
+      "finished": "2026-12-13T22:40:06Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dtrp_critic_run_integration.py::test_dtrp_hp_07_a_critic_code_pass_records_a_position_bound_to_the_code_tree",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T22:39:53Z",
+          "finished": "2026-12-13T22:40:05Z",
+          "output_tail": [
+            "/opt/homebrew/Cellar/python@3.15/3.15.2/Frameworks/Python.framework/Versions/3.15/lib/python3.15/argparse.py:2958: in error",
+            "    self.exit(2, fmt % args)",
+            "/opt/homebrew/Cellar/python@3.15/3.15.2/Frameworks/Python.framework/Versions/3.15/lib/python3.15/argparse.py:2940: in exit",
+            "    _sys.exit(status)",
+            "E   SystemExit: 2",
+            "----------------------------- Captured stderr call -----------------------------",
+            "usage: python3.15 -m pytest run [-h] [--kind {code,principal,epic}]",
+            "                                [--epic-dir EPIC_DIR] [--doc DOC] --base BASE",
+            "                                [--cli {claude,codex,ollama,agy,kiro}]",
+            "                                [--model MODEL]",
+            "                                [--thinking-level {none,light,low,medium,high,xhigh,extra-high}]",
+            "                                [--host HOST] [--num-ctx NUM_CTX]",
+            "                                [--timeout TIMEOUT]",
+            "                                [--idle-timeout IDLE_TIMEOUT]",
+            "                                [--facts-timeout FACTS_TIMEOUT]",
+            "                                [--diff-limit DIFF_LIMIT] [--commits COMMITS]",
+            "                                [--developer-note DEVELOPER_NOTE]",
+            "                                [--max-rounds MAX_ROUNDS] [--force]",
+            "                                [--no-receipt-check] [--auto-quota]",
+            "                                [--provider-priority PROVIDER_PRIORITY]",
+            "                                [--profile PROFILE] [--full]",
+            "python3.15 -m pytest run: error: argument --kind: invalid choice: 'critic' (choose from 'code', 'principal', 'epic')",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_dtrp_critic_run_integration.py::test_dtrp_hp_07_a_critic_code_pass_records_a_position_bound_to_the_code_tree",
+            "1 failed in 0.40s"
+          ],
+          "output_sha256": "6fb5f4d9c93a545484e9edfa4b48c4f30e97410056f64910da5ae4939172fbcf",
+          "test_state_wait_seconds": 11.873,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "16d433494bd7983f5a9b7e62e8d75450754fa083",
+      "tree": "007df5bf12236ced82b1a409c61628ab8dd395b7",
+      "patch_id": "6687398ef728ffda50d6821d77e186c62fd32456",
+      "started": "2026-12-13T22:46:42Z",
+      "finished": "2026-12-13T22:48:44Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dtrp_critic_run_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T22:46:42Z",
+          "finished": "2026-12-13T22:46:48Z",
+          "output_tail": [
+            "......................                                                   [100%]",
+            "22 passed in 5.85s"
+          ],
+          "output_sha256": "27045b1287230182cc7772dbe716874c348734e57021bae9195c00300d3e3e9c",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 skills/dev-implementation/resources/scripts/test_run_external_review.py tests/test_urc_external_review_integration.py tests/test_tto_external_review.py tests/test_phase1a_review_and_streaming.py tests/test_rpe_review_exhaustion.py tests/test_phase2a_validator_parity.py tests/test_v142_review_contracts_and_title.py tests/test_cqra_external_review_proposed.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T22:46:48Z",
+          "finished": "2026-12-13T22:48:18Z",
+          "output_tail": [
+            "..................................................................... [ 45%]",
+            "........................................................................ [ 93%]",
+            "..........                                                               [100%]",
+            "151 passed, 3 subtests passed in 90.09s (0:01:30)"
+          ],
+          "output_sha256": "337fcfd26335f2151737e4bdc416a0ed735dd474499db886f24c1392b23c2faf",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dtrp_critic_core_unit.py tests/test_dtrp_critic_record_integration.py tests/test_dtrp_audit_critic_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T22:48:18Z",
+          "finished": "2026-12-13T22:48:37Z",
+          "output_tail": [
+            "........................................................................ [ 45%]",
+            "........................................................................ [ 90%]",
+            "...............                                                          [100%]",
+            "159 passed in 18.92s"
+          ],
+          "output_sha256": "caa1e093c0d75334d101838eb618f26cb7c578b653a367164fcfe8d0d7b0fc73",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-B",
+          "command": "ruff check skills/dev-implementation/resources/scripts/run_external_review.py tests/dtrp_support.py tests/test_dtrp_critic_run_integration.py && ruff format --check tests/dtrp_support.py tests/test_dtrp_critic_run_integration.py && mypy skills/dev-implementation/resources/scripts/run_external_review.py tests/dtrp_support.py tests/test_dtrp_critic_run_integration.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T22:48:37Z",
+          "finished": "2026-12-13T22:48:37Z",
+          "output_tail": [
+            "All checks passed!",
+            "2 files already formatted",
+            "Success: no issues found in 3 source files"
+          ],
+          "output_sha256": "46b28232d40ead0747be9bc87608202d977e32c249a05e41093c0883d905c38a",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V6",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/dtrp-task-09.xml tests/test_dtrp_critic_run_integration.py",
+          "expect": "exit 0; results build/test-results/dtrp-task-09.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T22:48:37Z",
+          "finished": "2026-12-13T22:48:43Z",
+          "output_tail": [
+            "......................                                                   [100%]",
+            "22 passed in 5.76s"
+          ],
+          "output_sha256": "c9ef2e4323b800e37c1be20fcd644d8127d20219142cd078f1598ba6bcb2f2c4",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/dtrp-task-09.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 21,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_dtrp_hp_07_a_critic_code_pass_records_a_position_bound_to_the_code_tree",
+                  "classname": "tests.test_dtrp_critic_run_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_hp_12_critic_eligibility_lists_the_eligible_providers_without_calling_any",
+                  "classname": "tests.test_dtrp_critic_run_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_hp_12_critic_eligibility_prints_the_explicit_order_and_none[explicit]",
+                  "classname": "tests.test_dtrp_critic_run_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_hp_12_critic_eligibility_prints_the_explicit_order_and_none[none]",
+                  "classname": "tests.test_dtrp_critic_run_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_14_an_hld_without_a_design_model_line_falls_back_to_the_architect_binding",
+                  "classname": "tests.test_dtrp_critic_run_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_st_03_a_current_record_is_reused_and_force_calls_a_provider_again",
+                  "classname": "tests.test_dtrp_critic_run_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ar_02_an_explicit_list_is_followed_in_order_and_never_overrides_the_family_rule",
+                  "classname": "tests.test_dtrp_critic_run_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ar_02_an_agy_entry_outside_the_pool_is_skipped_with_a_notice",
+                  "classname": "tests.test_dtrp_critic_run_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ar_02_cli_restricts_the_candidates_to_one_entry_and_keeps_the_family_rule[eligible-provider]",
+                  "classname": "tests.test_dtrp_critic_run_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ar_02_cli_restricts_the_candidates_to_one_entry_and_keeps_the_family_rule[design-family-provider]",
+                  "classname": "tests.test_dtrp_critic_run_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ar_05_existing_review_kinds_keep_their_stopping_behaviour",
+                  "classname": "tests.test_dtrp_critic_run_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ar_05_a_critic_pass_leaves_the_epic_heartbeat_alone",
+                  "classname": "tests.test_dtrp_critic_run_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_fr_01_no_eligible_provider_yields_exit_3_and_no_record",
+                  "classname": "tests.test_dtrp_critic_run_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_fr_02_an_unparsable_reply_moves_on_to_the_next_candidate",
+                  "classname": "tests.test_dtrp_critic_run_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_fr_03_a_critic_that_modifies_the_working_tree_is_rejected",
+                  "classname": "tests.test_dtrp_critic_run_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_fr_04_a_dirty_tree_is_refused_before_any_call",
+                  "classname": "tests.test_dtrp_critic_run_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_fr_07_an_exhausted_explicit_list_never_reaches_a_provider_outside_it",
+                  "classname": "tests.test_dtrp_critic_run_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_st_03_a_change_without_production_paths_needs_no_critic",
+                  "classname": "tests.test_dtrp_critic_run_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_fr_04_a_usage_error_exits_2_before_any_call[unknown-base-ref]",
+                  "classname": "tests.test_dtrp_critic_run_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_fr_04_a_usage_error_exits_2_before_any_call[model-argument]",
+                  "classname": "tests.test_dtrp_critic_run_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_fr_04_a_usage_error_exits_2_before_any_call[profile-argument]",
+                  "classname": "tests.test_dtrp_critic_run_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/dev-implementation/resources/scripts/run_external_review.py",
+            "tests/dtrp_support.py",
+            "tests/test_dtrp_critic_run_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

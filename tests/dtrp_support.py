@@ -6,15 +6,19 @@ standard library and `vint_support` only; kit scripts run as subprocesses.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
 import subprocess
 import sys
 from collections.abc import Mapping, Sequence
+from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
+from types import ModuleType
 from typing import Any
+from typing import Self
 from unittest import mock
 
 import vint_support
@@ -399,3 +403,123 @@ def audit_fixture_epic(
             tasks=[task],
             registry=registry,
         )
+
+
+LOW_QUOTA = {
+    "status": "ACTIVE",
+    "gemini5h": {"fraction": 0.01},
+    "geminiWeekly": {"fraction": 0.5},
+}
+
+
+def critic_reply(head: str, position: str, objection: str) -> str:
+    """A critic reply: one line of prose and the fenced json block of the eight fields."""
+    fields = {
+        "candidate_sha": head,
+        "position": position,
+        "strongest_objection": objection,
+        "assumptions_introduced": [],
+        "maintainability_cost": "none material",
+        "simpler_alternative": "none",
+        "would_a_stranger_understand": "yes",
+        "stranger_missing": "none",
+    }
+    return f"Reviewed the change.\n\n```json\n{json.dumps(fields, indent=2)}\n```\n"
+
+
+class StubPool:
+    """The agy pool of the stub: the named profiles are acquired in order and never leased."""
+
+    def __init__(self, real: Any, profiles: Sequence[str]) -> None:
+        self._real = real
+        self.profiles = list(profiles)
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._real, name)
+
+    def load_pool_config(self, real_home: Path | str | None = None) -> dict[str, Any]:
+        return {"pool": [{"profile": name} for name in self.profiles]}
+
+    def detect_host_profile(self) -> None:
+        return None
+
+    def acquire(self, owner: Any, **options: Any) -> SimpleNamespace:
+        excluded = options.get("exclude_profiles") or ()
+        free = [name for name in self.profiles if name not in excluded]
+        return SimpleNamespace(
+            profile=free[0] if free else None,
+            via_ag_run=False,
+            owner_id="stub",
+            skipped={},
+            reason=None,
+        )
+
+    def heartbeat(self, *args: Any, **options: Any) -> None:
+        return None
+
+    def release(self, *args: Any, **options: Any) -> None:
+        return None
+
+    def mark_exhausted(self, *args: Any, **options: Any) -> None:
+        return None
+
+
+class StubProvider:
+    """The four override hooks of `run_external_review`, installed for the length of a `with` block.
+
+    Every binary resolves and every quota is sufficient, except those of the providers in `low`
+    (the agy pool ignores quota). A call to a provider is appended to `calls` as
+    `(provider, profile)`, runs its `callbacks` entry in the repository and returns exit code 0
+    with its `outputs` entry, else the reply for `position` and `objection` bound to `HEAD`.
+    Every quota read is appended to `quota_reads`.
+    """
+
+    def __init__(
+        self,
+        module: ModuleType,
+        *,
+        position: str = "no-objection",
+        objection: str = "none",
+        pool: Sequence[str] = (),
+    ) -> None:
+        self.module = module
+        self.position = position
+        self.objection = objection
+        self.low: set[str] = set()
+        self.outputs: dict[str, str] = {}
+        self.callbacks: dict[str, Callable[[Path], None]] = {}
+        self.calls: list[tuple[str, str]] = []
+        self.quota_reads: list[str] = []
+        self.pool = StubPool(module._load_pool_module(), pool)
+        self._stack = contextlib.ExitStack()
+
+    def __enter__(self) -> Self:
+        hooks = {
+            "_launcher_override": self._launch,
+            "_quota_fetcher_override": self._fetch,
+            "_binary_resolver_override": lambda cli: f"/stub/bin/{cli}",
+            "_pool_override": self.pool,
+        }
+        for name, hook in hooks.items():
+            self._stack.enter_context(mock.patch.object(self.module, name, hook))
+        return self
+
+    def __exit__(self, *exc_info: object) -> None:
+        self._stack.close()
+
+    def _fetch(self, cli: str, profile: str | None = None) -> dict[str, Any]:
+        self.quota_reads.append(cli)
+        return dict(LOW_QUOTA) if cli in self.low else {}
+
+    def _launch(
+        self, cmd: Sequence[str], *, cwd: Path, profile: str, **_: Any
+    ) -> tuple[int, str, str]:
+        name = Path(cmd[0]).name
+        provider = "kiro" if name.startswith("kiro") else name
+        self.calls.append((provider, profile))
+        if provider in self.callbacks:
+            self.callbacks[provider](Path(cwd))
+        if provider in self.outputs:
+            return 0, self.outputs[provider], ""
+        head = vint_support.git(Path(cwd), "rev-parse", "HEAD")
+        return 0, critic_reply(head, self.position, self.objection), ""
