@@ -1917,8 +1917,10 @@ def _uplifted_unit_hashes(
     deps = debug / "deps"
     for path in paths:
         stem, dot, ext = path.name.partition(".")
+        # Uplifted names keep the target's hyphens; `deps` uses the crate name.
         twin_re = re.compile(
-            rf"^{re.escape(stem)}-([0-9a-f]{{16}}){re.escape(dot + ext)}$"
+            rf"^{re.escape(stem.replace('-', '_'))}-([0-9a-f]{{16}})"
+            rf"{re.escape(dot + ext)}$"
         )
         found: set[str] = set()
         for folder in dict.fromkeys((deps, path.parent)):

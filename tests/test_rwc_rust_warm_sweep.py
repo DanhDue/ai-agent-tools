@@ -221,6 +221,9 @@ class TestObservation2390StaleUnitSweep:
         ("name", "deps_twin"),
         [
             pytest.param("server", f"server-{LIVE}", id="binary"),
+            pytest.param(
+                "d3n-speech-worker", f"d3n_speech_worker-{LIVE}", id="hyphenated-binary"
+            ),
             pytest.param("libpm.dylib", f"libpm-{LIVE}.dylib", id="proc-macro"),
             pytest.param("libcd.dylib", "libcd.dylib", id="cdylib-without-hash"),
             pytest.param("deps/libmix.rlib", "libmix.rlib", id="reported-in-deps"),
@@ -526,6 +529,7 @@ CARGO_FILES = {
     "a/build.rs": 'fn main() { println!("cargo:rerun-if-changed=build.rs"); }\n',
     "a/src/lib.rs": "pub fn a() -> i32 { common_lib::base() + common_lib::extra() }\n",
     "a/src/main.rs": 'fn main() { println!("{}", a::a()); }\n',
+    "a/src/bin/side-tool.rs": 'fn main() { println!("{}", a::a()); }\n',
     "a/tests/integ.rs": "#[test]\nfn it() { assert_eq!(a::a(), 3); }\n",
     "b/Cargo.toml": (
         '[package]\nname = "b"\nversion = "0.1.0"\nedition = "2021"\n'
@@ -533,6 +537,7 @@ CARGO_FILES = {
     ),
     "b/src/lib.rs": "pub fn b() -> i32 { common_lib::base() }\n",
     "b/examples/ex.rs": 'fn main() { println!("{}", b::b()); }\n',
+    "b/examples/dash-ex.rs": 'fn main() { println!("{}", b::b()); }\n',
     "cd/Cargo.toml": (
         '[package]\nname = "cd"\nversion = "0.1.0"\nedition = "2021"\n'
         '[lib]\ncrate-type = ["cdylib"]\n'
