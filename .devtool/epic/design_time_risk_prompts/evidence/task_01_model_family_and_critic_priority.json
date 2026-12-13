@@ -1,0 +1,447 @@
+{
+  "schema": 1,
+  "task": "task_01_model_family_and_critic_priority",
+  "runs": {
+    "red": {
+      "head": "5d6c66a1f36fd7c57c37bb891795886056a577c7",
+      "tree": "9dabb3b1ed8a4cee69da749c1046fb594e9299c8",
+      "patch_id": "c74d5f4ff0916622c971f376aef480be634d917c",
+      "started": "2026-12-13T18:12:49Z",
+      "finished": "2026-12-13T18:16:05Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dtrp_model_family_and_critic_priority_integration.py::test_dtrp_ec_09_model_identifiers_map_to_families_by_name",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T18:12:49Z",
+          "finished": "2026-12-13T18:16:05Z",
+          "output_tail": [
+            "FFF",
+            "=================================== FAILURES ===================================",
+            "______ test_dtrp_ec_09_model_identifiers_map_to_families_by_name[claude] _______",
+            "tests/test_dtrp_model_family_and_critic_priority_integration.py:430: in test_dtrp_ec_09_model_identifiers_map_to_families_by_name",
+            "    assert persona_config.derive_model_family(identifier) == family",
+            "           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+            "E   AttributeError: module 'persona_config' has no attribute 'derive_model_family'",
+            "_______ test_dtrp_ec_09_model_identifiers_map_to_families_by_name[opus] ________",
+            "tests/test_dtrp_model_family_and_critic_priority_integration.py:430: in test_dtrp_ec_09_model_identifiers_map_to_families_by_name",
+            "    assert persona_config.derive_model_family(identifier) == family",
+            "           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+            "E   AttributeError: module 'persona_config' has no attribute 'derive_model_family'",
+            "_______ test_dtrp_ec_09_model_identifiers_map_to_families_by_name[fable] _______",
+            "tests/test_dtrp_model_family_and_critic_priority_integration.py:430: in test_dtrp_ec_09_model_identifiers_map_to_families_by_name",
+            "    assert persona_config.derive_model_family(identifier) == family",
+            "           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+            "E   AttributeError: module 'persona_config' has no attribute 'derive_model_family'",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_dtrp_model_family_and_critic_priority_integration.py::test_dtrp_ec_09_model_identifiers_map_to_families_by_name[claude]",
+            "FAILED tests/test_dtrp_model_family_and_critic_priority_integration.py::test_dtrp_ec_09_model_identifiers_map_to_families_by_name[opus]",
+            "FAILED tests/test_dtrp_model_family_and_critic_priority_integration.py::test_dtrp_ec_09_model_identifiers_map_to_families_by_name[fable]",
+            "!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 3 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!",
+            "3 failed in 0.07s"
+          ],
+          "output_sha256": "dd3fbb4298588fe72820d16f032bdf3901c0c19d0b21562981008b2c6a139e2d",
+          "test_state_wait_seconds": 194.815,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "5d6c66a1f36fd7c57c37bb891795886056a577c7",
+      "tree": "a4a02d3149b18bcce2a201400b7821058efe0255",
+      "patch_id": "cf88ec67591a7cca25854e49b4cdf8b16d97304e",
+      "started": "2026-12-13T18:19:10Z",
+      "finished": "2026-12-13T18:19:55Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dtrp_model_family_and_critic_priority_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T18:19:10Z",
+          "finished": "2026-12-13T18:19:18Z",
+          "output_tail": [
+            "........................................................                 [100%]",
+            "56 passed in 7.90s"
+          ],
+          "output_sha256": "8db235c659ff40512ab0c4a669ac34b1bff0a77c09587df436969efdd1a0b58b",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_urc_dev_config_cli.py tests/test_urc_persona_review_config.py tests/test_fpg_persona_config.py tests/test_phase1a_review_and_streaming.py tests/test_trc_persona_limits.py tests/test_urc_end_to_end_acceptance.py tests/test_assistant_orchestrator_handoff.py tests/test_agy_effortless_models.py tests/test_urc_external_review_integration.py tests/test_rpe_lifecycle_and_docs.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T18:19:18Z",
+          "finished": "2026-12-13T18:19:50Z",
+          "output_tail": [
+            "........................................................................ [ 35%]",
+            "........................................................................ [ 71%]",
+            ".........................................................                [100%]",
+            "201 passed in 30.55s"
+          ],
+          "output_sha256": "0e899aa386f0a11acd8cf34b3d3e0cd9b3693a0c1731fde40d5c389f4977714f",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check scripts/persona_config.py scripts/dev_config.py tests/test_dtrp_model_family_and_critic_priority_integration.py && ruff format --check scripts/persona_config.py tests/test_dtrp_model_family_and_critic_priority_integration.py && mypy scripts/persona_config.py scripts/dev_config.py tests/test_dtrp_model_family_and_critic_priority_integration.py --ignore-missing-imports --follow-imports=silent && python3 \"$D3NEXUS_KIT/skills/doc_quality_check/resources/scripts/check_document.py\" skills/dev-config/SKILL.md skills/dev-config/references/critic-settings.md",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T18:19:50Z",
+          "finished": "2026-12-13T18:19:50Z",
+          "output_tail": [
+            "All checks passed!",
+            "2 files already formatted",
+            "Success: no issues found in 3 source files",
+            "  checked 2 documents, 0 findings"
+          ],
+          "output_sha256": "d7470e901e6922b524723dae2976390b69cf4bcdbcf06882e5142a9a02b1b4c1",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/dtrp-task-01.xml tests/test_dtrp_model_family_and_critic_priority_integration.py",
+          "expect": "exit 0; results build/test-results/dtrp-task-01.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T18:19:50Z",
+          "finished": "2026-12-13T18:19:54Z",
+          "output_tail": [
+            "........................................................                 [100%]",
+            "56 passed in 4.12s"
+          ],
+          "output_sha256": "01055226f0a4a9fb0ad1188be0f056eb737fc7e7026542f3f7fe3b09e6bcdcd2",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/dtrp-task-01.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 55,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_dtrp_hp_05_dev_config_shows_families_and_the_derived_critic_line",
+                  "classname": "tests.test_dtrp_model_family_and_critic_priority_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_hp_05_critic_line_follows_the_review_summary_in_text_and_json[review]",
+                  "classname": "tests.test_dtrp_model_family_and_critic_priority_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_hp_05_critic_line_follows_the_review_summary_in_text_and_json[status]",
+                  "classname": "tests.test_dtrp_model_family_and_critic_priority_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_hp_05_kit_default_binding_derives_the_critic_line_for_google",
+                  "classname": "tests.test_dtrp_model_family_and_critic_priority_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_hp_05_no_eligible_provider_prints_the_none_line_and_warns",
+                  "classname": "tests.test_dtrp_model_family_and_critic_priority_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_hp_05_first_critic_entry_matching_the_first_review_provider_warns",
+                  "classname": "tests.test_dtrp_model_family_and_critic_priority_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_hp_05_models_show_a_family_column_and_flag_unknown_families",
+                  "classname": "tests.test_dtrp_model_family_and_critic_priority_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_09_models_add_rejects_an_unknown_family_and_stores_nothing",
+                  "classname": "tests.test_dtrp_model_family_and_critic_priority_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_hp_06_an_explicit_critic_priority_is_stored_shown_and_reset",
+                  "classname": "tests.test_dtrp_model_family_and_critic_priority_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_hp_06_the_project_scope_replaces_the_global_list",
+                  "classname": "tests.test_dtrp_model_family_and_critic_priority_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_hp_06_an_entry_outside_the_pool_or_in_the_design_family_warns",
+                  "classname": "tests.test_dtrp_model_family_and_critic_priority_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_10_malformed_critic_priorities_are_rejected_and_store_nothing[unknown-provider]",
+                  "classname": "tests.test_dtrp_model_family_and_critic_priority_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_10_malformed_critic_priorities_are_rejected_and_store_nothing[suffix-on-codex]",
+                  "classname": "tests.test_dtrp_model_family_and_critic_priority_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_10_malformed_critic_priorities_are_rejected_and_store_nothing[duplicate]",
+                  "classname": "tests.test_dtrp_model_family_and_critic_priority_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_10_malformed_critic_priorities_are_rejected_and_store_nothing[bad-profile]",
+                  "classname": "tests.test_dtrp_model_family_and_critic_priority_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_10_malformed_critic_priorities_are_rejected_and_store_nothing[empty-profile]",
+                  "classname": "tests.test_dtrp_model_family_and_critic_priority_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_10_malformed_critic_priorities_are_rejected_and_store_nothing[empty-list]",
+                  "classname": "tests.test_dtrp_model_family_and_critic_priority_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_10_critic_priority_usage_errors_exit_one[nothing-to-store]",
+                  "classname": "tests.test_dtrp_model_family_and_critic_priority_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_10_critic_priority_usage_errors_exit_one[entries-with-reset]",
+                  "classname": "tests.test_dtrp_model_family_and_critic_priority_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_10_a_stored_malformed_list_is_rejected_when_the_layer_loads[empty-list]",
+                  "classname": "tests.test_dtrp_model_family_and_critic_priority_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_10_a_stored_malformed_list_is_rejected_when_the_layer_loads[not-a-list]",
+                  "classname": "tests.test_dtrp_model_family_and_critic_priority_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_10_a_stored_malformed_list_is_rejected_when_the_layer_loads[unknown-provider]",
+                  "classname": "tests.test_dtrp_model_family_and_critic_priority_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_10_a_stored_malformed_list_is_rejected_when_the_layer_loads[not-a-string]",
+                  "classname": "tests.test_dtrp_model_family_and_critic_priority_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_10_a_stored_malformed_list_is_rejected_when_the_layer_loads[duplicate]",
+                  "classname": "tests.test_dtrp_model_family_and_critic_priority_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_10_a_stored_malformed_list_is_rejected_when_the_layer_loads[duplicate-profile]",
+                  "classname": "tests.test_dtrp_model_family_and_critic_priority_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_10_a_stored_malformed_list_is_rejected_when_the_layer_loads[suffix-on-codex]",
+                  "classname": "tests.test_dtrp_model_family_and_critic_priority_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_10_a_stored_malformed_list_is_rejected_when_the_layer_loads[bad-profile]",
+                  "classname": "tests.test_dtrp_model_family_and_critic_priority_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_09_model_identifiers_map_to_families_by_name[claude]",
+                  "classname": "tests.test_dtrp_model_family_and_critic_priority_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_09_model_identifiers_map_to_families_by_name[opus]",
+                  "classname": "tests.test_dtrp_model_family_and_critic_priority_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_09_model_identifiers_map_to_families_by_name[fable]",
+                  "classname": "tests.test_dtrp_model_family_and_critic_priority_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_09_model_identifiers_map_to_families_by_name[gpt]",
+                  "classname": "tests.test_dtrp_model_family_and_critic_priority_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_09_model_identifiers_map_to_families_by_name[gemini]",
+                  "classname": "tests.test_dtrp_model_family_and_critic_priority_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_09_model_identifiers_map_to_families_by_name[qwen-tag]",
+                  "classname": "tests.test_dtrp_model_family_and_critic_priority_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_09_model_identifiers_map_to_families_by_name[unknown]",
+                  "classname": "tests.test_dtrp_model_family_and_critic_priority_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_09_each_family_rule_matches_in_order[case-insensitive]",
+                  "classname": "tests.test_dtrp_model_family_and_critic_priority_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_09_each_family_rule_matches_in_order[haiku]",
+                  "classname": "tests.test_dtrp_model_family_and_critic_priority_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_09_each_family_rule_matches_in_order[mythos]",
+                  "classname": "tests.test_dtrp_model_family_and_critic_priority_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_09_each_family_rule_matches_in_order[o1-prefix]",
+                  "classname": "tests.test_dtrp_model_family_and_critic_priority_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_09_each_family_rule_matches_in_order[o3-prefix]",
+                  "classname": "tests.test_dtrp_model_family_and_critic_priority_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_09_each_family_rule_matches_in_order[o4-prefix]",
+                  "classname": "tests.test_dtrp_model_family_and_critic_priority_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_09_each_family_rule_matches_in_order[gpt-prefix]",
+                  "classname": "tests.test_dtrp_model_family_and_critic_priority_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_09_each_family_rule_matches_in_order[codex]",
+                  "classname": "tests.test_dtrp_model_family_and_critic_priority_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_09_each_family_rule_matches_in_order[gpt-must-be-a-prefix]",
+                  "classname": "tests.test_dtrp_model_family_and_critic_priority_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_09_each_family_rule_matches_in_order[gemma-tag]",
+                  "classname": "tests.test_dtrp_model_family_and_critic_priority_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_09_each_family_rule_matches_in_order[llama]",
+                  "classname": "tests.test_dtrp_model_family_and_critic_priority_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_09_each_family_rule_matches_in_order[colon-only]",
+                  "classname": "tests.test_dtrp_model_family_and_critic_priority_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_09_each_family_rule_matches_in_order[anthropic-before-colon]",
+                  "classname": "tests.test_dtrp_model_family_and_critic_priority_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_09_each_family_rule_matches_in_order[empty]",
+                  "classname": "tests.test_dtrp_model_family_and_critic_priority_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_09_model_family_for_resolves_alias_override_and_name",
+                  "classname": "tests.test_dtrp_model_family_and_critic_priority_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_09_a_catalogue_family_outside_the_four_values_is_rejected",
+                  "classname": "tests.test_dtrp_model_family_and_critic_priority_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_11_critic_candidates_follow_the_family_rule_and_the_reverse_order",
+                  "classname": "tests.test_dtrp_model_family_and_critic_priority_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_11_candidates_carry_the_binding_model_and_family",
+                  "classname": "tests.test_dtrp_model_family_and_critic_priority_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_11_an_explicit_list_is_walked_in_order_and_ignores_the_exclusion",
+                  "classname": "tests.test_dtrp_model_family_and_critic_priority_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_11_a_provider_whose_model_has_no_family_is_dropped_with_a_notice",
+                  "classname": "tests.test_dtrp_model_family_and_critic_priority_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_11_a_catalogue_family_override_decides_eligibility",
+                  "classname": "tests.test_dtrp_model_family_and_critic_priority_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "scripts/dev_config.py",
+            "scripts/persona_config.py",
+            "skills/dev-config/SKILL.md",
+            "skills/dev-config/references/critic-settings.md",
+            "tests/test_dtrp_model_family_and_critic_priority_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

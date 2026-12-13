@@ -1,0 +1,11 @@
+{
+  "slot": 1,
+  "task_id": "task_01_model_family_and_critic_priority",
+  "pass1_tree_sha": "65cb63c4127a6af416aa665d03b9d48b62a39ae7",
+  "pass1_head_sha": "5d6c66a1f36fd7c57c37bb891795886056a577c7",
+  "pass1_blockers": [],
+  "review_passes_used": 1,
+  "fix_passes_used": 0,
+  "triage_fix": null,
+  "updated_at": "2026-12-13T18:26:05+00:00"
+}

@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 import copy
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -31,6 +31,17 @@ DEFAULT_MAX_PRINCIPAL_REVIEW_PASSES: int = 3
 DEFAULT_MAX_CROSS_MODEL_REVIEW_PASSES: int = 3
 REVIEW_PRIORITY_PROVIDERS: tuple[str, ...] = ("claude", "codex", "kiro", "agy")
 REVIEW_PROVIDERS: tuple[str, ...] = ("claude", "codex", "kiro", "agy", "ollama")
+MODEL_FAMILIES: tuple[str, ...] = ("anthropic", "openai", "google", "local")
+_ANTHROPIC_MARKERS: tuple[str, ...] = (
+    "claude",
+    "opus",
+    "sonnet",
+    "haiku",
+    "fable",
+    "mythos",
+)
+_OPENAI_PREFIXES: tuple[str, ...] = ("gpt", "o1", "o3", "o4")
+_LOCAL_MARKERS: tuple[str, ...] = ("qwen", "gemma", "llama", ":")
 REVIEW_THINKING_LEVELS: tuple[str, ...] = (
     "none",
     "light",
@@ -92,7 +103,7 @@ _ALLOWED_TOP_KEYS: frozenset[str] = frozenset(
     }
 )
 _ALLOWED_REVIEW_KEYS: frozenset[str] = frozenset(
-    {"provider_priority", "providers", "quota_thresholds"}
+    {"provider_priority", "providers", "quota_thresholds", "critic_priority"}
 )
 _ALLOWED_REVIEW_PROVIDER_FIELDS: frozenset[str] = frozenset(
     {"model", "effort", "thinking_level", "host", "profile"}
@@ -196,6 +207,7 @@ class ResolvedReviewConfig:
     quota_thresholds: dict[str, float]
     limits: ReviewLimits
     sources: dict[str, str]
+    critic_priority: tuple[str, ...] = ()
 
     def max_rounds_for_kind(self, kind: str) -> int:
         """Return the configured round cap for 'principal', 'code', or 'epic'."""
@@ -206,6 +218,16 @@ class ResolvedReviewConfig:
         raise PersonaConfigError(
             f"Unknown review kind '{kind}'; expected 'principal', 'code', or 'epic'"
         )
+
+
+@dataclass(frozen=True)
+class CriticCandidate:
+    """A review provider, an optional pinned agy profile, and the family of its model."""
+
+    provider: str
+    profile: str | None
+    model_id: str
+    family: str
 
 
 def get_real_home(real_home: Path | str | None = None) -> Path:
@@ -368,6 +390,39 @@ def _validate_review_priority(priority: Any) -> tuple[str, ...]:
     return tuple(validated)
 
 
+def _validate_critic_priority(priority: Any) -> tuple[str, ...]:
+    if not isinstance(priority, list) or not priority:
+        raise PersonaConfigError(
+            "Invalid review.critic_priority; must be a non-empty list of "
+            "'<provider>' or 'agy:<profile>' entries"
+        )
+    seen: set[str] = set()
+    validated: list[str] = []
+    for item in priority:
+        provider, colon, profile = (
+            item.partition(":") if isinstance(item, str) else (item, "", "")
+        )
+        if not isinstance(provider, str) or provider not in _REVIEW_PRIORITY_SET:
+            raise PersonaConfigError(
+                f"Invalid provider '{provider}' in review.critic_priority; "
+                f"allowed: {', '.join(REVIEW_PRIORITY_PROVIDERS)}"
+            )
+        if colon:
+            if provider != "agy":
+                raise PersonaConfigError(
+                    f"Invalid entry '{item}' in review.critic_priority; "
+                    "a profile suffix is accepted for agy only"
+                )
+            _validate_profile_name(profile, "review.critic_priority")
+        if item in seen:
+            raise PersonaConfigError(
+                f"Duplicate entry '{item}' in review.critic_priority"
+            )
+        seen.add(item)
+        validated.append(item)
+    return tuple(validated)
+
+
 def _validate_review_quota_thresholds(thresholds: Any) -> dict[str, float]:
     if not isinstance(thresholds, Mapping):
         raise PersonaConfigError(
@@ -448,6 +503,8 @@ def _validate_review_section(
         raise PersonaConfigError(f"Unknown key '{bad}' in configuration 'review'")
     if "provider_priority" in review:
         _validate_review_priority(review["provider_priority"])
+    if "critic_priority" in review:
+        _validate_critic_priority(review["critic_priority"])
     if "quota_thresholds" in review:
         _validate_review_quota_thresholds(review["quota_thresholds"])
     if "providers" in review:
@@ -652,6 +709,38 @@ def derive_quota_pool(entry: Mapping[str, Any], alias: str = "<model>") -> str:
     return "provider"
 
 
+def derive_model_family(model_id: str) -> str | None:
+    """Return the model family named by `model_id`, or None when no rule matches."""
+    name = model_id.lower()
+    if any(marker in name for marker in _ANTHROPIC_MARKERS):
+        return "anthropic"
+    if name.startswith(_OPENAI_PREFIXES) or "codex" in name:
+        return "openai"
+    if "gemini" in name:
+        return "google"
+    if any(marker in name for marker in _LOCAL_MARKERS):
+        return "local"
+    return None
+
+
+def model_family_for(identifier: str, models: Mapping[str, Any]) -> str | None:
+    """Resolve the family of a catalogue alias, a catalogue model id, or a raw model id."""
+    entry = models.get(identifier)
+    if isinstance(entry, Mapping):
+        family = entry.get("family")
+        return str(family) if family else derive_model_family(str(entry.get("id", "")))
+    for candidate in models.values():
+        if not isinstance(candidate, Mapping) or not candidate.get("family"):
+            continue
+        template = str(candidate.get("id", ""))
+        efforts = candidate.get("efforts") or ()
+        if any(
+            template.replace("{effort}", effort) == identifier for effort in efforts
+        ):
+            return str(candidate["family"])
+    return derive_model_family(identifier)
+
+
 def _validate_model_entry(alias: str, entry: Any) -> None:
     if not isinstance(alias, str) or not alias.strip():
         raise PersonaConfigError(f"Invalid model alias '{alias}'")
@@ -684,6 +773,11 @@ def _validate_model_entry(alias: str, entry: Any) -> None:
                 f"Invalid model id '{model_id}' for model '{alias}': "
                 "'{effort}' placeholder is not allowed when efforts is ['none']"
             )
+    if "family" in entry and entry["family"] not in MODEL_FAMILIES:
+        raise PersonaConfigError(
+            f"Invalid family '{entry['family']}' for model '{alias}'; "
+            f"allowed: {', '.join(MODEL_FAMILIES)}"
+        )
     derive_quota_pool(entry, alias)
 
 
@@ -1244,6 +1338,18 @@ def resolve_review_config(
         priority = tuple(kit_prio) if kit_prio else REVIEW_PRIORITY_PROVIDERS
         sources["provider_priority"] = "kit"
 
+    critic_priority: tuple[str, ...] = ()
+    sources["critic_priority"] = "derived"
+    for layer_name, layer_review in (
+        ("project", project_review),
+        ("global", global_review),
+        ("kit", kit_review),
+    ):
+        if isinstance(layer_review, Mapping) and "critic_priority" in layer_review:
+            critic_priority = tuple(layer_review["critic_priority"])
+            sources["critic_priority"] = layer_name
+            break
+
     kit_th = (
         kit_review.get("quota_thresholds", {})
         if isinstance(kit_review, Mapping)
@@ -1373,7 +1479,62 @@ def resolve_review_config(
         quota_thresholds=quota_thresholds,
         limits=limits,
         sources=sources,
+        critic_priority=critic_priority,
     )
+
+
+def _critic_entry_candidate(
+    entry: str,
+    review_cfg: ResolvedReviewConfig,
+    models: Mapping[str, Any],
+    design_families: Collection[str],
+) -> tuple[CriticCandidate | None, str | None]:
+    provider, _, profile = entry.partition(":")
+    model_id = review_cfg.providers[provider].model_id
+    family = model_family_for(model_id, models)
+    if family is None:
+        return None, f"{entry} skipped: model '{model_id}' has no known family"
+    if family in design_families:
+        return None, (
+            f"{entry} skipped: model '{model_id}' shares the design family '{family}'"
+        )
+    return CriticCandidate(provider, profile or None, model_id, family), None
+
+
+def critic_candidates(
+    review_cfg: ResolvedReviewConfig,
+    models: Mapping[str, Any],
+    design_families: Collection[str],
+    *,
+    exclude_provider: str | None = None,
+) -> tuple[list[CriticCandidate], list[str]]:
+    """Return the ordered critic candidates outside `design_families` and the notices.
+
+    An explicit `review.critic_priority` is walked in order and ignores
+    `exclude_provider`; otherwise `review.provider_priority` is walked reversed with
+    `exclude_provider` removed. Neither the agy pool nor any quota is read.
+    """
+    if not design_families:
+        return [], ["No design family is known; no critic candidate is eligible"]
+    if review_cfg.critic_priority:
+        entries: Sequence[str] = review_cfg.critic_priority
+    else:
+        entries = [
+            provider
+            for provider in reversed(review_cfg.provider_priority)
+            if provider != exclude_provider
+        ]
+    candidates: list[CriticCandidate] = []
+    notices: list[str] = []
+    for entry in entries:
+        candidate, notice = _critic_entry_candidate(
+            entry, review_cfg, models, design_families
+        )
+        if candidate is not None:
+            candidates.append(candidate)
+        if notice is not None:
+            notices.append(notice)
+    return candidates, notices
 
 
 def quota_pool_for(binding: PersonaBinding) -> str:
