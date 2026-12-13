@@ -2533,7 +2533,13 @@ def test_path_globs(repo_root: Path) -> tuple[str, ...]:
 
 
 def is_test_path(rel_path: str, routing_globs: Sequence[str] = ()) -> bool:
-    """The one definition of a test path: built-in classifier or a configured glob."""
+    """The one definition of a test path: built-in classifier or a configured glob.
+
+    A `.rs` path is the exception: Rust keeps unit tests inside its source files, so routing
+    globs list source files and never classify one; only the built-in rule can.
+    """
+    if rel_path.endswith(".rs"):
+        return TriageSurfaceRegistry.is_test_file(rel_path)
     return TriageSurfaceRegistry.is_test_file(rel_path) or any(
         _glob_matches(glob, rel_path) for glob in routing_globs
     )

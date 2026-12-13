@@ -409,8 +409,9 @@ def test_vint_ec_17_is_test_path_uses_builtin_and_configured_globs(
     assert registry.is_test_path("tests/api.rs") is True
     assert registry.is_test_path("src/geometry_test.rs") is True
     assert registry.is_test_path("qa/deep/case.rs") is False
-    assert registry.is_test_path("qa/deep/case.rs", globs) is True
-    assert registry.is_test_path("checks/case.rs", globs) is True
+    assert registry.is_test_path("qa/deep/case.rs", globs) is False
+    assert registry.is_test_path("checks/case.rs", globs) is False
+    assert registry.is_test_path("acceptance/case.py", globs) is True
     assert registry.is_test_path("forbidden/case.rs", globs) is False
     assert registry.is_test_path("src/lib.rs", globs) is False
 

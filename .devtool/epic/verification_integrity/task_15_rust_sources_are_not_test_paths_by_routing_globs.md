@@ -1,13 +1,13 @@
 ---
 id: "task_15_rust_sources_are_not_test_paths_by_routing_globs"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "verification_integrity"
 dueDate: null
 created: "2026-12-13T17:05:00+07:00"
-modified: "2026-12-13T17:05:00+07:00"
-completedAt: null
+modified: "2026-12-13T10:24:46Z"
+completedAt: "2026-12-13T10:24:46Z"
 labels: ["quality_gate", "rust", "contract"]
 order: "a15"
 review_tier: "full"
@@ -102,12 +102,12 @@ And "existing_test_modifications" returns exactly one entry: "crates/core/tests/
 
 ## Definition of Done
 
-- [ ] A `.rs` source file matched by a routing glob is in the revert paths and its production edit is not reported by the lock, while a `.rs` file under `tests/` stays kept and locked (V1, V2)
-- [ ] A non-`.rs` path matched only by a routing glob is still a test path, and an `unsplittable` `.rs` source file matched by a routing glob is locked whole and reverted (V2)
-- [ ] The two `.rs` assertions of the EC-17 registry test are inverted, one non-`.rs` assertion is added, and no other existing test line changes (V3)
-- [ ] Existing epic, registry, schema and provider-contract suites pass (V3)
-- [ ] Lint, format and type checks pass on the three Python files (V4)
-- [ ] The assigned scenario passes with a fresh JUnit report (V5)
+- [x] A `.rs` source file matched by a routing glob is in the revert paths and its production edit is not reported by the lock, while a `.rs` file under `tests/` stays kept and locked (V1, V2) — V1 exit 1 (1 failed) before the change; V2 exit 0, 14 passed
+- [x] A non-`.rs` path matched only by a routing glob is still a test path, and an `unsplittable` `.rs` source file matched by a routing glob is locked whole and reverted (V2) — V2 exit 0, 14 passed
+- [x] The two `.rs` assertions of the EC-17 registry test are inverted, one non-`.rs` assertion is added, and no other existing test line changes (V3) — V3 exit 0, 401 passed
+- [x] Existing epic, registry, schema and provider-contract suites pass (V3) — V3 exit 0, 401 passed
+- [x] Lint, format and type checks pass on the three Python files (V4) — V4 exit 0, ruff check, ruff format --check and mypy clean on 3 files
+- [x] The assigned scenario passes with a fresh JUnit report (V5) — V5 exit 0, 14 passed, build/test-results/vint-task-15.xml written
 
 ## Dependencies & Blockers
 
