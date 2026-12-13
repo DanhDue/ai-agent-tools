@@ -102,9 +102,9 @@ written, and a firm objection stops the run and waits for you. Specs now state w
   findings table, no triage and no fix round, and it never fails Gate 4. The only automatic
   consequence is the Full Auto halt on a design `oppose`.
 - **Risk-based triggers for the critic.** It runs on every epic that changes production code.
-- **A `critic` persona key, an on/off switch or a separate provider priority for the critic** in
-  `/d3nexus:dev-config`. The catalogue gains the model family and the review views gain one line;
-  nothing else is configurable.
+- **A `critic` persona key or an on/off switch for the critic** in `/d3nexus:dev-config`. The
+  catalogue gains the model family, the review settings gain the critic priority and one status
+  line; nothing else is configurable.
 - Repository `tier`, `load_bearing_paths`, charter and back-pressure. That is Epic 3.
 - Report items #9 (tracer-bullet first slice) and #3 (`doctor`), and observations 2399 and 2400.
 - The open items of Epic 1: `proof_keep_globs` matching from the repository root only, `enforce` on
@@ -395,9 +395,19 @@ The critic runs through `run_external_review.py` as a fourth kind, `critic`.
 - **Hard rule.** A provider is eligible only when the family of its resolved model differs from the
   family of every model on the HLD's `Design model` line. With a Claude-written HLD, the `claude` and
   `kiro` entries are never eligible. A provider whose model has no known family is not eligible.
-- **Order.** Eligible providers are tried in the reverse of the review priority. Reviews draw on the
-  first provider of that order; the critic starts from the last eligible one, so it prefers the
-  account the reviews used least.
+- **Order, by default.** Eligible providers are tried in the reverse of the review priority. Reviews
+  draw on the first provider of that order; the critic starts from the last eligible one, so it
+  prefers the account the reviews used least.
+- **Order, when Role 1.0 sets it.** `dev-config review critic-priority <entry>[,<entry>...]` names
+  the accounts the critic may spend, in order. An entry is a provider (`codex`) or an agy profile
+  (`agy:<profile>`), which pins that profile through the existing `--profile` mechanism. When the
+  list is set, the critic uses these entries only, in this order, for both passes; a provider that is
+  not listed is never called by the critic. `dev-config review critic-priority --reset` returns to
+  the default order. The list is stored as `review.critic_priority` in the same layered configuration
+  as the review priority, with the same `--scope`.
+- **The hard rule outranks the list.** A listed entry whose model family equals the design model's is
+  skipped at run time with a notice, and `critic-priority` warns when an entry matches the family of
+  the current `ai_architect_reviewer` binding.
 - **Quota.** The quota thresholds and the `(provider, profile)` exhaustion logic of the existing
   kinds apply unchanged.
 - **No eligible provider, or none with quota.** The run records nothing and exits 3. For this kind
@@ -414,12 +424,13 @@ calling any of them. It is the source of the line in the Gate 2 prompt.
 - `dev-config models` shows the family of every catalogue entry, and `unknown` with a warning where
   none can be derived.
 - `dev-config review` and `dev-config status` print one critic line for the family of the current
-  `ai_architect_reviewer` binding, for example `Critic eligible: agy, codex (design family:
-  anthropic)`, and a warning when no provider is eligible.
+  `ai_architect_reviewer` binding, for example `Critic eligible: agy:<profile>, codex (design
+  family: anthropic; explicit, global)` or `(derived: reverse of review priority)`, and a warning
+  when no provider is eligible or when the first critic entry is also the first usable review
+  provider.
 
 The critic gets no persona key, no on/off switch and no pass limit there. It is a kind of external
-review, not a persona; the three persona keys are unchanged. Its provider order is derived from the
-review priority and is not configured separately.
+review, not a persona; the three persona keys are unchanged.
 
 ### Timing and Cost
 
@@ -507,10 +518,12 @@ outside viewpoint in front of that stamp.
   --auto-quota`. `--target` defaults to `code`. The design prompt supplies the spec, the HLD and the
   BDD suite, and no readiness output. The lenses, the prohibitions and the reply block are the same;
   `candidate_sha` is the commit that holds the documents.
-- **Provider.** The hard rule and the reverse order apply. In addition, the design pass never uses
-  the provider the Principal Review would pick first, that is the first provider of the priority
-  order above its quota thresholds. If that is the only eligible provider, the pass is skipped and
-  recorded as missing. The pass therefore cannot take quota from the review that follows it.
+- **Provider.** The hard rule and the order rules apply. With the default order, the design pass in
+  addition never uses the provider the Principal Review would pick first, that is the first provider
+  of the review priority above its quota thresholds; if that is the only eligible provider, the pass
+  is skipped and recorded as missing, so it cannot take quota from the review that follows it. With
+  an explicit `critic-priority`, Role 1.0 has allocated the accounts and the list is followed as
+  written.
 - **Outcome.**
 
   | Position | Under Full Auto Mode |
@@ -596,8 +609,8 @@ The kit updates on every machine at once, so in-flight epics meet the new rules 
 | Design risks | `skills/principal-review/references/principal-review-prompt.md` and the copy under `dev-implementation/references/`, `principal-review-rules.md` | LCD paragraph, P9, `R1` to `R9` |
 | Design risks | `skills/dev-lifecycle/references/handoff-template.md` | One sentence under `Read First` |
 | Hint | `skills/dev-implementation/resources/scripts/check_task_contract.py` | Warning for a RED row with no production file |
-| Critic | `skills/dev-implementation/resources/scripts/run_external_review.py` | Kind `critic`, `critic-eligibility`, family filter, reverse order, record |
-| Critic | `scripts/persona_config.py`, `scripts/dev_config.py`, `skills/dev-config/SKILL.md` and its references | Catalogue `family`, `models add --family`, critic line in `review` and `status` |
+| Critic | `skills/dev-implementation/resources/scripts/run_external_review.py` | Kind `critic`, `--target`, `critic-eligibility`, family filter, provider order, record |
+| Critic | `scripts/persona_config.py`, `scripts/dev_config.py`, `skills/dev-config/SKILL.md` and its references | Catalogue `family`, `models add --family`, `review critic-priority`, critic line in `review` and `status` |
 | Critic | `skills/dev-implementation/references/critic-review-prompt.md`, `critic-review.md` (new) | Prompt; lenses, record and codes |
 | Critic | `skills/dev-lifecycle/resources/scripts/lifecycle_runner.py` | Critic step, Gate 5 reports |
 | Design pass | `skills/full-auto-on/SKILL.md`, `skills/full-auto-on/arbiter-and-queue-protocol.md`, `scripts/full_auto_mode.py` | Halt code `DESIGN_CRITIC_OPPOSE`, ledger entries, trigger |
@@ -622,6 +635,9 @@ edited; no cap is raised.
 | HLD packaged, no `Change kind` line | R9 `NOTE`, block `DESIGN_RISKS: legacy` |
 | `Design model` identifier with no known family | R9 `FAIL` naming the identifier |
 | Catalogue entry with no derivable family | Shown as `unknown` with a warning; its provider is never critic-eligible |
+| `critic-priority` with an unknown provider, or `<provider>:<profile>` for a provider other than agy | Usage error, nothing stored |
+| `critic-priority` names an agy profile that is not in the pool | Stored with a warning; skipped at run time |
+| Every entry of an explicit `critic-priority` is skipped or below its thresholds | Exit 3, no record, `critic-missing`; no provider outside the list is tried |
 | Dependency graph has a cycle | Reported by `R1` as today; R9 skips the ordering check |
 | `find_paired_test` cannot be imported | R9 `WARN` (`unpinned list unavailable`); the block prints `unpinned=?` |
 | Critic: no eligible provider, or all below quota thresholds | Exit 3, no record, lifecycle continues, `critic-missing` |
@@ -648,6 +664,8 @@ edited; no cap is raised.
   pre-existing suites that read `warnings` and asserts the new line is absent.
 - **Model family.** Derivation from a model identifier for each family, an explicit `--family`
   override, an identifier with no family, and the critic line in `dev-config review` and `status`.
+- **Critic priority.** Set, show and reset in both scopes; an `agy:<profile>` entry; the rejected
+  forms; an explicit list is followed in order and nothing outside it is called.
 - **Provider selection.** A pure function from the priority list, the design family and the quota
   results to an ordered candidate list: Claude-written HLD, Gemini-written HLD, unknown family, no
   eligible provider, legacy HLD.
@@ -758,7 +776,8 @@ payload or schema shared with another repository.
 6. `check_task_contract.py --design` warns on a test-only task with a RED row and on no fixture of a
    pre-existing test.
 7. `run_external_review.py critic-eligibility` lists no provider whose model family is on the HLD's
-   `Design model` line, and lists the others in reverse priority order.
+   `Design model` line, and lists the others in reverse priority order when no critic priority is
+   set.
 8. A critic run writes `critic_review.json` bound to the code tree at HEAD. Its rendered prompt
    names none of: the audit output, the results output, the proof receipt, `review_results.md`,
    `principal_review.md`; and it states that contract conformance and evidence quality are not the
@@ -777,8 +796,8 @@ payload or schema shared with another repository.
 13. Under Full Auto Mode, a design pass that returns `oppose` disarms the mode, records a pending
     decision and stops with `DESIGN_CRITIC_OPPOSE`; `concerns` and a missing record each write one
     ledger entry and the run continues.
-14. The design pass never calls the provider the Principal Review would pick first, and never calls a
-    provider of the design model's family.
+14. With the default order the design pass never calls the provider the Principal Review would pick
+    first; in every configuration no critic pass calls a provider of the design model's family.
 15. With Full Auto Mode not armed, no step of the lifecycle starts a design pass, and a design pass
     run by hand halts nothing.
 16. An `oppose` that Role 1.0 overruled for the current `design_sha` does not halt a re-armed run and
@@ -786,4 +805,7 @@ payload or schema shared with another repository.
 17. `dev-config models` shows a family for every catalogue entry, and `dev-config review` and
     `dev-config status` print the critic line for the current `ai_architect_reviewer` binding; the
     persona keys are the same three as before.
-18. `scripts/verify.sh` exits 0 on the epic branch with the new suites registered.
+18. After `dev-config review critic-priority agy:<profile>,codex`, both critic passes try exactly
+    those two accounts in that order and no other; after `--reset` the reverse of the review priority
+    applies again.
+19. `scripts/verify.sh` exits 0 on the epic branch with the new suites registered.
