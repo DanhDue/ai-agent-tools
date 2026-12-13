@@ -1,0 +1,119 @@
+{
+  "schema": 1,
+  "task": "task_13_measure_proof_cost_on_real_rust_repo",
+  "runs": {
+    "measure": {
+      "head": "e79afd7a4c9ec0189c1d8796f5cbafed892a976e",
+      "tree": "2e4292661007295996175c4242841ea790aab46b",
+      "patch_id": "2f165e4b35cf30a7b43f292fcb7a4f374d667acb",
+      "started": "2026-12-13T11:58:14Z",
+      "finished": "2026-12-13T11:58:42Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "MEASURE",
+          "command": "python3 skills/dev-implementation/resources/scripts/prove_epic_tests.py --repo \"$VINT_RUST_REPO\" --base \"$VINT_RUST_BASE\" --command \"$VINT_RUST_TEST_CMD\" --row-timeout 800 --measure-out .devtool/epic/verification_integrity/evidence/rust_proof_measure.json",
+          "expect": "exit 0; contains \"NEGATIVE_PROOF: status=PASS mode=adhoc\"",
+          "needs": [
+            "VINT_RUST_REPO",
+            "VINT_RUST_BASE",
+            "VINT_RUST_TEST_CMD"
+          ],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T11:58:14Z",
+          "finished": "2026-12-13T11:58:41Z",
+          "output_tail": [
+            "adhoc C1 PROVEN",
+            "NEGATIVE_PROOF: status=PASS mode=adhoc proven=1 not_proven=0 unprovable=0 blocked=0 exempt=0 cached=no"
+          ],
+          "output_sha256": "983c6a6e0c0e891901b031d863028d3659d8dd0bc91990a666be588a4ee9ce0e"
+        }
+      ],
+      "passed": true,
+      "evidence_digests": {
+        ".devtool/epic/verification_integrity/evidence/rust_proof_measure.json": "6d66ae8b35bf2b0fe2aa76a172a38d72671755dbae193df0183541dc6bedeedf"
+      }
+    },
+    "verify": {
+      "head": "e79afd7a4c9ec0189c1d8796f5cbafed892a976e",
+      "tree": "2e4292661007295996175c4242841ea790aab46b",
+      "patch_id": "2f165e4b35cf30a7b43f292fcb7a4f374d667acb",
+      "started": "2026-12-13T11:59:56Z",
+      "finished": "2026-12-13T12:00:15Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_prove_reuse_and_faults_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T11:59:56Z",
+          "finished": "2026-12-13T12:00:15Z",
+          "output_tail": [
+            "............................................                             [100%]",
+            "44 passed in 18.77s"
+          ],
+          "output_sha256": "a83417dc50f109c277cdabafa2e15603777157fe1644c0aa91515d6d7f2d40a0",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "TIER-B",
+          "command": "python3 -m json.tool .devtool/epic/verification_integrity/evidence/rust_proof_measure.json && python3 \"$D3NEXUS_KIT/skills/doc_quality_check/resources/scripts/check_document.py\" docs/reports/2026-12-13-verification-integrity-rust-proof-measurement.md .devtool/epic/verification_integrity/rust_proof_measurement.md",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T12:00:15Z",
+          "finished": "2026-12-13T12:00:15Z",
+          "output_tail": [
+            "        \"d3n-framework\",",
+            "        \"d3n-asset\",",
+            "        \"rayon\",",
+            "        \"priority-queue\",",
+            "        \"itertools\",",
+            "        \"rand\",",
+            "        \"rand_xorshift\",",
+            "        \"memchr\",",
+            "        \"proptest\",",
+            "        \"d3n-workspace-hack\",",
+            "        \"ts-rs\",",
+            "        \"chrono\",",
+            "        \"fsrs\",",
+            "        \"learning-domain\"",
+            "    ],",
+            "    \"revert_compiling\": [",
+            "        \"learning-domain\"",
+            "    ],",
+            "    \"proof_worktree_apparent_bytes\": 11207409664,",
+            "    \"free_bytes_before\": 82499514368,",
+            "    \"free_bytes_after_runs\": 82072838144,",
+            "    \"free_bytes_after_cleanup\": 82484154368,",
+            "    \"worktree_removed\": true",
+            "}",
+            "  checked 2 documents, 0 findings"
+          ],
+          "output_sha256": "e6f7ba4cd7025177c6d223ccb02a0cc66049f4e3a28d8b1a578ea39c487350bf"
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "docs/reports/2026-12-13-verification-integrity-rust-proof-measurement.md"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

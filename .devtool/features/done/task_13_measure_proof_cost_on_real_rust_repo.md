@@ -1,13 +1,13 @@
 ---
 id: "task_13_measure_proof_cost_on_real_rust_repo"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "verification_integrity"
 dueDate: null
 created: "2026-12-13T14:30:00+07:00"
-modified: "2026-12-13T14:30:00+07:00"
-completedAt: null
+modified: "2026-12-13T12:04:08Z"
+completedAt: "2026-12-13T12:04:08Z"
 labels: ["measurement", "rust", "quality_gate"]
 order: "a13"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 13: Measure the Cost of the Proof on a Real Rust Repository
 
-Epic: [verification_integrity](../epic/verification_integrity/verification_integrity.md)
+Epic: [verification_integrity](../../epic/verification_integrity/verification_integrity.md)
 
 ## Requirement Analysis
 
@@ -111,16 +111,16 @@ RED: n/a — measurement only, no change to runtime behaviour
 
 ## Definition of Done
 
-- [ ] The proof ran on the named repository, the row is `PROVEN`, and the proof worktree was removed (V1)
-- [ ] The ad hoc mode suite passes (V2)
-- [ ] The evidence file parses as JSON and both documents pass the document check (V3)
+- [x] The proof ran on the named repository, the row is `PROVEN`, and the proof worktree was removed (V1) — exit 0, status PROVEN, worktree_removed true
+- [x] The ad hoc mode suite passes (V2) — exit 0, 44 passed
+- [x] The evidence file parses as JSON and both documents pass the document check (V3) — exit 0, 2 documents, 0 findings
 - [ ] Role 1.0 has read both documents and decided whether `enforce` is acceptable for Rust repositories (Gate 5)
 
 ## Dependencies & Blockers
 
-- Blocked by [Task 08](../epic/verification_integrity/task_08_prove_reuse_faults_and_cli.md) and [Task 15](../epic/verification_integrity/task_15_rust_sources_are_not_test_paths_by_routing_globs.md).
+- Blocked by [Task 08](../../epic/verification_integrity/task_08_prove_reuse_faults_and_cli.md) and [Task 15](../../epic/verification_integrity/task_15_rust_sources_are_not_test_paths_by_routing_globs.md).
 
 ## References & Rollback
 
-- Reference HLD: [verification_integrity.md](../epic/verification_integrity/verification_integrity.md)
+- Reference HLD: [verification_integrity.md](../../epic/verification_integrity/verification_integrity.md)
 - Rollback: Delete `.devtool/epic/verification_integrity/evidence/rust_proof_measure.json`, `.devtool/epic/verification_integrity/rust_proof_measurement.md` and `docs/reports/2026-12-13-verification-integrity-rust-proof-measurement.md`.
