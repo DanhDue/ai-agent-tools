@@ -25,7 +25,7 @@ The audit is the authority for the existing-test lock, because it sees the whole
 
 Allowed files:
 - `skills/dev-implementation/resources/scripts/audit_epic.py`
-- `tests/test_vint_audit_and_flag.py` (new)
+- `tests/test_vint_audit_and_flag_integration.py` (new)
 
 Read-only context:
 - `.devtool/epic/verification_integrity/verification_integrity.md`
@@ -45,7 +45,7 @@ Read-only context:
 
 - **Target Files & Symbols**:
   - `skills/dev-implementation/resources/scripts/audit_epic.py` (374 lines): `audit_evidence` (L111-L174), `audit_protected` (L175-L197), `grader_text` (L198-L206), `build_report` (L299-L331), `main` (L333-L371); new `audit_existing_tests`, `audit_negative_proof`, `human_read_reasons`.
-  - `tests/test_vint_audit_and_flag.py` (new).
+  - `tests/test_vint_audit_and_flag_integration.py` (new).
 - **Downstream Callers**: `skills/dev-implementation/resources/scripts/test_audit_epic.py`, `tests/test_g4t_pre_review_gate.py`, `tests/test_task_contract_ergonomics_e2e.py`.
 - **Cross-Platform Bridges**: the audit's stdout quoted in Gate 4 and Gate 5 briefs; `build/quality/epic_audit.json`, read by Task 11.
 - **Target Coverage Threshold**: each reason code, both item forms of `Existing tests` and each `Negative proof` state have a test.
@@ -100,11 +100,11 @@ And without the flag it exits with code 0 and the section contains "not run"
 
 | ID | Phase | Command | Expect | Needs |
 |----|-------|---------|--------|-------|
-| V1 | RED | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_audit_and_flag.py::test_vint_st_05_review_fix_commit_editing_existing_test_fails_audit` | exit 1; contains "FAILED" | — |
-| V2 | GREEN | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_audit_and_flag.py` | exit 0; contains "passed" | — |
+| V1 | RED | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_audit_and_flag_integration.py::test_vint_st_05_review_fix_commit_editing_existing_test_fails_audit` | exit 1; contains "FAILED" | — |
+| V2 | GREEN | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_audit_and_flag_integration.py` | exit 0; contains "passed" | — |
 | V3 | REGRESSION | `python3 -m pytest -q --tb=short --maxfail=3 skills/dev-implementation/resources/scripts/test_audit_epic.py tests/test_g4t_pre_review_gate.py tests/test_task_contract_ergonomics_e2e.py` | exit 0; contains "passed" | — |
-| V4 | TIER-B | `ruff check skills/dev-implementation/resources/scripts/audit_epic.py tests/test_vint_audit_and_flag.py && ruff format --check tests/test_vint_audit_and_flag.py && mypy skills/dev-implementation/resources/scripts/audit_epic.py tests/test_vint_audit_and_flag.py --ignore-missing-imports --follow-imports=silent` | exit 0 | — |
-| V5 | TIER-C | `python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/vint-task-10.xml tests/test_vint_audit_and_flag.py` | exit 0; results build/test-results/vint-task-10.xml | — |
+| V4 | TIER-B | `ruff check skills/dev-implementation/resources/scripts/audit_epic.py tests/test_vint_audit_and_flag_integration.py && ruff format --check tests/test_vint_audit_and_flag_integration.py && mypy skills/dev-implementation/resources/scripts/audit_epic.py tests/test_vint_audit_and_flag_integration.py --ignore-missing-imports --follow-imports=silent` | exit 0 | — |
+| V5 | TIER-C | `python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/vint-task-10.xml tests/test_vint_audit_and_flag_integration.py` | exit 0; results build/test-results/vint-task-10.xml | — |
 
 ## Stop and Report If
 
@@ -154,4 +154,4 @@ And without the flag it exits with code 0 and the section contains "not run"
 ## References & Rollback
 
 - Reference HLD: [verification_integrity.md](verification_integrity.md)
-- Rollback: Revert `skills/dev-implementation/resources/scripts/audit_epic.py` and delete `tests/test_vint_audit_and_flag.py`.
+- Rollback: Revert `skills/dev-implementation/resources/scripts/audit_epic.py` and delete `tests/test_vint_audit_and_flag_integration.py`.

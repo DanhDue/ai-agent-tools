@@ -27,7 +27,7 @@ Allowed files:
 - `skills/dev-lifecycle/resources/scripts/lifecycle_runner.py`
 - `skills/dev-implementation/resources/scripts/run_external_review.py`
 - `scripts/resume_context.py`
-- `tests/test_vint_reports_and_briefs.py` (new)
+- `tests/test_vint_reports_and_briefs_integration.py` (new)
 - `tests/test_lifecycle_runner.py`
 - `tests/test_gfhs_fast_path_and_runner.py`
 
@@ -50,7 +50,7 @@ Read-only context:
   - `skills/dev-lifecycle/resources/scripts/lifecycle_runner.py` (7464 lines): `_build_gate4_verifier_prompt` (L4269-L4390), `run_gate4` call to `vpr.mark_gate4_complete_on_receipt` (L4470-L4490), `_try_fast_path_gate4_rebind` (L5678-L5752), `render_final_executive_report` (L6343-L6420).
   - `skills/dev-implementation/resources/scripts/run_external_review.py` (6120 lines): `top_risk_findings_section` (L5455-L5520).
   - `scripts/resume_context.py` (4586 lines): the `task-reviewer` and `gate4-verifier` entries of the brief contract table (L3104-L3156).
-  - `tests/test_vint_reports_and_briefs.py` (new).
+  - `tests/test_vint_reports_and_briefs_integration.py` (new).
   - `tests/test_lifecycle_runner.py` (L765-L800, L1275-L1285) and `tests/test_gfhs_fast_path_and_runner.py` (L400-L440, L1300-L1360): fixtures that reach certification inside `run_gate4` or the fast-path rebind.
 - **Downstream Callers**: `tests/test_lifecycle_runner.py`, `tests/test_gfhs_fast_path_and_runner.py`, `tests/test_trc_reviewer_briefs_and_governance.py`, `tests/test_fpg_checkpoint_and_briefs.py`, `tests/test_cqra_external_review_proposed.py`, `tests/test_tto_external_review.py`, `skills/dev-implementation/resources/scripts/test_run_external_review.py`.
 - **Cross-Platform Bridges**: the Gate 4 verifier prompt and the role briefs consumed by dispatched agents.
@@ -92,11 +92,11 @@ And the gate4-verifier output names "d3nexus prove-tests" before "audit_epic.py"
 
 | ID | Phase | Command | Expect | Needs |
 |----|-------|---------|--------|-------|
-| V1 | RED | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_reports_and_briefs.py::test_vint_hp_09_final_report_reads_statuses_from_receipts` | exit 1; contains "FAILED" | — |
-| V2 | GREEN | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_reports_and_briefs.py` | exit 0; contains "passed" | — |
+| V1 | RED | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_reports_and_briefs_integration.py::test_vint_hp_09_final_report_reads_statuses_from_receipts` | exit 1; contains "FAILED" | — |
+| V2 | GREEN | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_reports_and_briefs_integration.py` | exit 0; contains "passed" | — |
 | V3 | REGRESSION | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_lifecycle_runner.py tests/test_gfhs_fast_path_and_runner.py tests/test_trc_reviewer_briefs_and_governance.py tests/test_fpg_checkpoint_and_briefs.py tests/test_cqra_external_review_proposed.py tests/test_tto_external_review.py skills/dev-implementation/resources/scripts/test_run_external_review.py` | exit 0; contains "passed" | — |
-| V4 | TIER-B | `ruff check skills/dev-lifecycle/resources/scripts/lifecycle_runner.py skills/dev-implementation/resources/scripts/run_external_review.py scripts/resume_context.py tests/test_vint_reports_and_briefs.py tests/test_lifecycle_runner.py tests/test_gfhs_fast_path_and_runner.py && ruff format --check skills/dev-lifecycle/resources/scripts/lifecycle_runner.py scripts/resume_context.py tests/test_vint_reports_and_briefs.py tests/test_lifecycle_runner.py tests/test_gfhs_fast_path_and_runner.py && mypy skills/dev-lifecycle/resources/scripts/lifecycle_runner.py skills/dev-implementation/resources/scripts/run_external_review.py scripts/resume_context.py tests/test_vint_reports_and_briefs.py tests/test_lifecycle_runner.py tests/test_gfhs_fast_path_and_runner.py --ignore-missing-imports --follow-imports=silent` | exit 0 | — |
-| V5 | TIER-C | `python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/vint-task-11.xml tests/test_vint_reports_and_briefs.py` | exit 0; results build/test-results/vint-task-11.xml | — |
+| V4 | TIER-B | `ruff check skills/dev-lifecycle/resources/scripts/lifecycle_runner.py skills/dev-implementation/resources/scripts/run_external_review.py scripts/resume_context.py tests/test_vint_reports_and_briefs_integration.py tests/test_lifecycle_runner.py tests/test_gfhs_fast_path_and_runner.py && ruff format --check skills/dev-lifecycle/resources/scripts/lifecycle_runner.py scripts/resume_context.py tests/test_vint_reports_and_briefs_integration.py tests/test_lifecycle_runner.py tests/test_gfhs_fast_path_and_runner.py && mypy skills/dev-lifecycle/resources/scripts/lifecycle_runner.py skills/dev-implementation/resources/scripts/run_external_review.py scripts/resume_context.py tests/test_vint_reports_and_briefs_integration.py tests/test_lifecycle_runner.py tests/test_gfhs_fast_path_and_runner.py --ignore-missing-imports --follow-imports=silent` | exit 0 | — |
+| V5 | TIER-C | `python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/vint-task-11.xml tests/test_vint_reports_and_briefs_integration.py` | exit 0; results build/test-results/vint-task-11.xml | — |
 
 ## Stop and Report If
 
@@ -138,4 +138,4 @@ And the gate4-verifier output names "d3nexus prove-tests" before "audit_epic.py"
 ## References & Rollback
 
 - Reference HLD: [verification_integrity.md](../epic/verification_integrity/verification_integrity.md)
-- Rollback: Revert `skills/dev-lifecycle/resources/scripts/lifecycle_runner.py`, `skills/dev-implementation/resources/scripts/run_external_review.py`, `scripts/resume_context.py` and the two existing test files, and delete `tests/test_vint_reports_and_briefs.py`.
+- Rollback: Revert `skills/dev-lifecycle/resources/scripts/lifecycle_runner.py`, `skills/dev-implementation/resources/scripts/run_external_review.py`, `scripts/resume_context.py` and the two existing test files, and delete `tests/test_vint_reports_and_briefs_integration.py`.

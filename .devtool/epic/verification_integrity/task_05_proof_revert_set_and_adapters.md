@@ -25,7 +25,7 @@ The proof needs the tree as it would be without the epic's production change, wi
 
 Allowed files:
 - `skills/dev-implementation/resources/scripts/proof_revert.py` (new)
-- `tests/test_vint_proof_revert.py` (new)
+- `tests/test_vint_proof_revert_integration.py` (new)
 
 Read-only context:
 - `.devtool/epic/verification_integrity/verification_integrity.md`
@@ -43,7 +43,7 @@ Read-only context:
 
 - **Target Files & Symbols**:
   - `skills/dev-implementation/resources/scripts/proof_revert.py` (new): `RevertPlan`, `RevertOutcome`, `compute_revert_set`, `apply_revert`, `STATE_PROBES`, `PROBE_PROGRAMS`, `row_stack`.
-  - `tests/test_vint_proof_revert.py` (new).
+  - `tests/test_vint_proof_revert_integration.py` (new).
 - **Downstream Callers**: `tests/test_stack_lifecycle_registry.py` (registry functions this module consumes).
 - **Cross-Platform Bridges**: none.
 - **Target Coverage Threshold**: every Rust adapter rule and the default adapter's two cases have a test.
@@ -82,11 +82,11 @@ Then "src/pricing.rs" is byte-identical to its merge-base content
 
 | ID | Phase | Command | Expect | Needs |
 |----|-------|---------|--------|-------|
-| V1 | RED | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_proof_revert.py::test_vint_ec_04_manifests_stay_at_head_while_source_reverts` | exit 1; contains "FAILED" | — |
-| V2 | GREEN | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_proof_revert.py` | exit 0; contains "passed" | — |
+| V1 | RED | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_proof_revert_integration.py::test_vint_ec_04_manifests_stay_at_head_while_source_reverts` | exit 1; contains "FAILED" | — |
+| V2 | GREEN | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_proof_revert_integration.py` | exit 0; contains "passed" | — |
 | V3 | REGRESSION | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_stack_lifecycle_registry.py` | exit 0; contains "passed" | — |
-| V4 | TIER-B | `ruff check skills/dev-implementation/resources/scripts/proof_revert.py tests/test_vint_proof_revert.py && ruff format --check skills/dev-implementation/resources/scripts/proof_revert.py tests/test_vint_proof_revert.py && mypy skills/dev-implementation/resources/scripts/proof_revert.py tests/test_vint_proof_revert.py --ignore-missing-imports --follow-imports=silent` | exit 0 | — |
-| V5 | TIER-C | `python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/vint-task-05.xml tests/test_vint_proof_revert.py` | exit 0; results build/test-results/vint-task-05.xml | — |
+| V4 | TIER-B | `ruff check skills/dev-implementation/resources/scripts/proof_revert.py tests/test_vint_proof_revert_integration.py && ruff format --check skills/dev-implementation/resources/scripts/proof_revert.py tests/test_vint_proof_revert_integration.py && mypy skills/dev-implementation/resources/scripts/proof_revert.py tests/test_vint_proof_revert_integration.py --ignore-missing-imports --follow-imports=silent` | exit 0 | — |
+| V5 | TIER-C | `python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/vint-task-05.xml tests/test_vint_proof_revert_integration.py` | exit 0; results build/test-results/vint-task-05.xml | — |
 
 ## Stop and Report If
 
@@ -129,4 +129,4 @@ Then "src/pricing.rs" is byte-identical to its merge-base content
 ## References & Rollback
 
 - Reference HLD: [verification_integrity.md](verification_integrity.md)
-- Rollback: Delete `skills/dev-implementation/resources/scripts/proof_revert.py` and `tests/test_vint_proof_revert.py`.
+- Rollback: Delete `skills/dev-implementation/resources/scripts/proof_revert.py` and `tests/test_vint_proof_revert_integration.py`.

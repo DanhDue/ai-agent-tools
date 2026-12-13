@@ -26,7 +26,7 @@ A task that must change a pre-existing test says so with `(amend)` and a reason 
 Allowed files:
 - `skills/dev-implementation/resources/scripts/task_contract.py`
 - `skills/dev-implementation/resources/scripts/check_task_contract.py`
-- `tests/test_vint_amend_and_test_lock.py` (new)
+- `tests/test_vint_amend_and_test_lock_integration.py` (new)
 
 Read-only context:
 - `.devtool/epic/verification_integrity/verification_integrity.md`
@@ -45,7 +45,7 @@ Read-only context:
 - **Target Files & Symbols**:
   - `skills/dev-implementation/resources/scripts/task_contract.py` (1593 lines): `ALLOWED_BULLET` (L41-L43), `AllowedPath` (L107-L110), `parse_allowed_files` (L230-L245); new `ExistingTestChange`, `existing_test_modifications`, `red_command_could_not_run`, `integrity_mode` next to `changed_paths` (L1184-L1198).
   - `skills/dev-implementation/resources/scripts/check_task_contract.py` (3543 lines): `check_allowed` (L293-L365) for the `(amend)` problems; `check_task` (L3124-L3260) for the warning.
-  - `tests/test_vint_amend_and_test_lock.py` (new).
+  - `tests/test_vint_amend_and_test_lock_integration.py` (new).
 - **Downstream Callers**: `skills/dev-implementation/resources/scripts/test_check_task_contract.py`, `skills/dev-implementation/resources/scripts/test_run_task_checks.py`, `skills/dev-implementation/resources/scripts/test_audit_epic.py`, `skills/dev-implementation/resources/scripts/test_check_epic_readiness.py`, `tests/test_task_contract_ergonomics_e2e.py`, `tests/test_plq_task_contract_polyglot.py`, `tests/test_v142_task_contract_and_dispatch.py`.
 - **Cross-Platform Bridges**: none.
 - **Target Coverage Threshold**: every `kind` of `ExistingTestChange` and every `(amend)` problem has a test.
@@ -91,11 +91,11 @@ Then it returns exactly two entries: "checks/case_math.py" with kind "changed-li
 
 | ID | Phase | Command | Expect | Needs |
 |----|-------|---------|--------|-------|
-| V1 | RED | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_amend_and_test_lock.py::test_vint_ec_09_deletions_renames_and_changed_lines_are_modifications` | exit 1; contains "FAILED" | — |
-| V2 | GREEN | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_amend_and_test_lock.py` | exit 0; contains "passed" | — |
+| V1 | RED | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_amend_and_test_lock_integration.py::test_vint_ec_09_deletions_renames_and_changed_lines_are_modifications` | exit 1; contains "FAILED" | — |
+| V2 | GREEN | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_amend_and_test_lock_integration.py` | exit 0; contains "passed" | — |
 | V3 | REGRESSION | `python3 -m pytest -q --tb=short --maxfail=3 skills/dev-implementation/resources/scripts/test_check_task_contract.py skills/dev-implementation/resources/scripts/test_run_task_checks.py skills/dev-implementation/resources/scripts/test_audit_epic.py skills/dev-implementation/resources/scripts/test_check_epic_readiness.py tests/test_task_contract_ergonomics_e2e.py tests/test_plq_task_contract_polyglot.py tests/test_v142_task_contract_and_dispatch.py` | exit 0; contains "passed" | — |
-| V4 | TIER-B | `ruff check skills/dev-implementation/resources/scripts/task_contract.py skills/dev-implementation/resources/scripts/check_task_contract.py tests/test_vint_amend_and_test_lock.py && ruff format --check skills/dev-implementation/resources/scripts/task_contract.py skills/dev-implementation/resources/scripts/check_task_contract.py tests/test_vint_amend_and_test_lock.py && mypy skills/dev-implementation/resources/scripts/task_contract.py skills/dev-implementation/resources/scripts/check_task_contract.py tests/test_vint_amend_and_test_lock.py --ignore-missing-imports --follow-imports=silent` | exit 0 | — |
-| V5 | TIER-C | `python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/vint-task-03.xml tests/test_vint_amend_and_test_lock.py` | exit 0; results build/test-results/vint-task-03.xml | — |
+| V4 | TIER-B | `ruff check skills/dev-implementation/resources/scripts/task_contract.py skills/dev-implementation/resources/scripts/check_task_contract.py tests/test_vint_amend_and_test_lock_integration.py && ruff format --check skills/dev-implementation/resources/scripts/task_contract.py skills/dev-implementation/resources/scripts/check_task_contract.py tests/test_vint_amend_and_test_lock_integration.py && mypy skills/dev-implementation/resources/scripts/task_contract.py skills/dev-implementation/resources/scripts/check_task_contract.py tests/test_vint_amend_and_test_lock_integration.py --ignore-missing-imports --follow-imports=silent` | exit 0 | — |
+| V5 | TIER-C | `python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/vint-task-03.xml tests/test_vint_amend_and_test_lock_integration.py` | exit 0; results build/test-results/vint-task-03.xml | — |
 
 ## Stop and Report If
 
@@ -139,4 +139,4 @@ Then it returns exactly two entries: "checks/case_math.py" with kind "changed-li
 ## References & Rollback
 
 - Reference HLD: [verification_integrity.md](../epic/verification_integrity/verification_integrity.md)
-- Rollback: Revert `skills/dev-implementation/resources/scripts/task_contract.py` and `skills/dev-implementation/resources/scripts/check_task_contract.py`, and delete `tests/test_vint_amend_and_test_lock.py`.
+- Rollback: Revert `skills/dev-implementation/resources/scripts/task_contract.py` and `skills/dev-implementation/resources/scripts/check_task_contract.py`, and delete `tests/test_vint_amend_and_test_lock_integration.py`.

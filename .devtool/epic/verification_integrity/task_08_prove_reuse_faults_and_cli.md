@@ -26,7 +26,7 @@ The proof from Task 07 runs every time and assumes a clean candidate. This task 
 Allowed files:
 - `skills/dev-implementation/resources/scripts/prove_epic_tests.py`
 - `bin/d3nexus`
-- `tests/test_vint_prove_reuse_and_faults.py` (new)
+- `tests/test_vint_prove_reuse_and_faults_integration.py` (new)
 
 Read-only context:
 - `.devtool/epic/verification_integrity/verification_integrity.md`
@@ -34,7 +34,7 @@ Read-only context:
 - `skills/dev-implementation/resources/scripts/proof_revert.py` (new)
 - `skills/dev-implementation/resources/scripts/proof_workspace.py` (new)
 - `tests/vint_support.py` (new)
-- `tests/test_vint_prove_classification.py` (new)
+- `tests/test_vint_prove_classification_integration.py` (new)
 
 ## Design Rationale & Applicable Skills
 
@@ -47,8 +47,8 @@ Read-only context:
 - **Target Files & Symbols**:
   - `skills/dev-implementation/resources/scripts/prove_epic_tests.py` (created by Task 07): `prove_epic`, `main`; new `prove_command` for ad hoc mode.
   - `bin/d3nexus` (82 lines): `SUBCOMMANDS` (L14-L70).
-  - `tests/test_vint_prove_reuse_and_faults.py` (new).
-- **Downstream Callers**: `tests/test_vint_prove_classification.py`, `tests/test_awso_end_to_end_acceptance.py` (exercises `bin/d3nexus` dispatch).
+  - `tests/test_vint_prove_reuse_and_faults_integration.py` (new).
+- **Downstream Callers**: `tests/test_vint_prove_classification_integration.py`, `tests/test_awso_end_to_end_acceptance.py` (exercises `bin/d3nexus` dispatch).
 - **Cross-Platform Bridges**: the `d3nexus prove-tests` command named in Gate 4 briefs.
 - **Target Coverage Threshold**: reuse, dirty refusal, probe failure, crash path and ad hoc mode each have a test.
 
@@ -92,11 +92,11 @@ Then both rows are reported "BLOCKED revert state invalid" and no revert run is 
 
 | ID | Phase | Command | Expect | Needs |
 |----|-------|---------|--------|-------|
-| V1 | RED | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_prove_reuse_and_faults.py::test_vint_fr_06_dirty_candidate_worktree_is_refused` | exit 1; contains "FAILED" | — |
-| V2 | GREEN | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_prove_reuse_and_faults.py` | exit 0; contains "passed" | — |
-| V3 | REGRESSION | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_prove_classification.py tests/test_awso_end_to_end_acceptance.py` | exit 0; contains "passed" | — |
-| V4 | TIER-B | `ruff check skills/dev-implementation/resources/scripts/prove_epic_tests.py tests/test_vint_prove_reuse_and_faults.py && ruff format --check skills/dev-implementation/resources/scripts/prove_epic_tests.py tests/test_vint_prove_reuse_and_faults.py && mypy skills/dev-implementation/resources/scripts/prove_epic_tests.py tests/test_vint_prove_reuse_and_faults.py --ignore-missing-imports --follow-imports=silent && python3 bin/d3nexus prove-tests --help` | exit 0 | — |
-| V5 | TIER-C | `python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/vint-task-08.xml tests/test_vint_prove_reuse_and_faults.py` | exit 0; results build/test-results/vint-task-08.xml | — |
+| V1 | RED | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_prove_reuse_and_faults_integration.py::test_vint_fr_06_dirty_candidate_worktree_is_refused` | exit 1; contains "FAILED" | — |
+| V2 | GREEN | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_prove_reuse_and_faults_integration.py` | exit 0; contains "passed" | — |
+| V3 | REGRESSION | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_prove_classification_integration.py tests/test_awso_end_to_end_acceptance.py` | exit 0; contains "passed" | — |
+| V4 | TIER-B | `ruff check skills/dev-implementation/resources/scripts/prove_epic_tests.py tests/test_vint_prove_reuse_and_faults_integration.py && ruff format --check skills/dev-implementation/resources/scripts/prove_epic_tests.py tests/test_vint_prove_reuse_and_faults_integration.py && mypy skills/dev-implementation/resources/scripts/prove_epic_tests.py tests/test_vint_prove_reuse_and_faults_integration.py --ignore-missing-imports --follow-imports=silent && python3 bin/d3nexus prove-tests --help` | exit 0 | — |
+| V5 | TIER-C | `python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/vint-task-08.xml tests/test_vint_prove_reuse_and_faults_integration.py` | exit 0; results build/test-results/vint-task-08.xml | — |
 
 ## Stop and Report If
 
@@ -136,4 +136,4 @@ Then both rows are reported "BLOCKED revert state invalid" and no revert run is 
 ## References & Rollback
 
 - Reference HLD: [verification_integrity.md](verification_integrity.md)
-- Rollback: Revert `skills/dev-implementation/resources/scripts/prove_epic_tests.py` to its Task 07 state and `bin/d3nexus`, and delete `tests/test_vint_prove_reuse_and_faults.py`.
+- Rollback: Revert `skills/dev-implementation/resources/scripts/prove_epic_tests.py` to its Task 07 state and `bin/d3nexus`, and delete `tests/test_vint_prove_reuse_and_faults_integration.py`.

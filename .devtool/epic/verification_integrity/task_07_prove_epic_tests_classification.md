@@ -25,7 +25,7 @@ This task adds the proof itself: for every RED row of every done task it runs th
 
 Allowed files:
 - `skills/dev-implementation/resources/scripts/prove_epic_tests.py` (new)
-- `tests/test_vint_prove_classification.py` (new)
+- `tests/test_vint_prove_classification_integration.py` (new)
 
 Read-only context:
 - `.devtool/epic/verification_integrity/verification_integrity.md`
@@ -49,7 +49,7 @@ Read-only context:
 
 - **Target Files & Symbols**:
   - `skills/dev-implementation/resources/scripts/prove_epic_tests.py` (new): `ProofUnit`, `RunResult`, `collect_units`, `rows_digest`, `classify`, `prove_epic`, `main`.
-  - `tests/test_vint_prove_classification.py` (new).
+  - `tests/test_vint_prove_classification_integration.py` (new).
   - Read only: `skills/dev-implementation/resources/scripts/run_task_checks.py` `run_command` (L563-L602) and `mismatch` (L603-L612); `skills/dev-implementation/resources/scripts/audit_epic.py` `marked_done` (L81-L86) and `show` (L67-L72); `skills/quality_check/resources/scripts/verify_polyglot_registry.py` `compute_code_tree_fingerprint` (L1002-L1036).
 - **Downstream Callers**: `skills/dev-implementation/resources/scripts/test_audit_epic.py`, `skills/dev-implementation/resources/scripts/test_run_task_checks.py` (modules this script imports).
 - **Cross-Platform Bridges**: the receipt `build/quality/negative_proof.json`, read by Tasks 09, 10 and 11.
@@ -127,11 +127,11 @@ Then it finishes in under 15 seconds and stdout contains "task_01_calc V1 BLOCKE
 
 | ID | Phase | Command | Expect | Needs |
 |----|-------|---------|--------|-------|
-| V1 | RED | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_prove_classification.py::test_vint_ec_01_vacuous_test_is_reported_as_not_proven` | exit 1; contains "FAILED" | — |
-| V2 | GREEN | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_prove_classification.py` | exit 0; contains "passed" | — |
+| V1 | RED | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_prove_classification_integration.py::test_vint_ec_01_vacuous_test_is_reported_as_not_proven` | exit 1; contains "FAILED" | — |
+| V2 | GREEN | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_prove_classification_integration.py` | exit 0; contains "passed" | — |
 | V3 | REGRESSION | `python3 -m pytest -q --tb=short --maxfail=3 skills/dev-implementation/resources/scripts/test_audit_epic.py skills/dev-implementation/resources/scripts/test_run_task_checks.py` | exit 0; contains "passed" | — |
-| V4 | TIER-B | `ruff check skills/dev-implementation/resources/scripts/prove_epic_tests.py tests/test_vint_prove_classification.py && ruff format --check skills/dev-implementation/resources/scripts/prove_epic_tests.py tests/test_vint_prove_classification.py && mypy skills/dev-implementation/resources/scripts/prove_epic_tests.py tests/test_vint_prove_classification.py --ignore-missing-imports --follow-imports=silent` | exit 0 | — |
-| V5 | TIER-C | `python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/vint-task-07.xml tests/test_vint_prove_classification.py` | exit 0; results build/test-results/vint-task-07.xml | — |
+| V4 | TIER-B | `ruff check skills/dev-implementation/resources/scripts/prove_epic_tests.py tests/test_vint_prove_classification_integration.py && ruff format --check skills/dev-implementation/resources/scripts/prove_epic_tests.py tests/test_vint_prove_classification_integration.py && mypy skills/dev-implementation/resources/scripts/prove_epic_tests.py tests/test_vint_prove_classification_integration.py --ignore-missing-imports --follow-imports=silent` | exit 0 | — |
+| V5 | TIER-C | `python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/vint-task-07.xml tests/test_vint_prove_classification_integration.py` | exit 0; results build/test-results/vint-task-07.xml | — |
 
 ## Stop and Report If
 
@@ -187,4 +187,4 @@ Then it finishes in under 15 seconds and stdout contains "task_01_calc V1 BLOCKE
 ## References & Rollback
 
 - Reference HLD: [verification_integrity.md](verification_integrity.md)
-- Rollback: Delete `skills/dev-implementation/resources/scripts/prove_epic_tests.py` and `tests/test_vint_prove_classification.py`.
+- Rollback: Delete `skills/dev-implementation/resources/scripts/prove_epic_tests.py` and `tests/test_vint_prove_classification_integration.py`.

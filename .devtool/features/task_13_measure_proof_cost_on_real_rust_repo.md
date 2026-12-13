@@ -33,7 +33,7 @@ Read-only context:
 - `.devtool/epic/verification_integrity/verification_integrity.md`
 - `skills/dev-implementation/resources/scripts/prove_epic_tests.py` (new)
 - `skills/dev-implementation/resources/scripts/proof_workspace.py` (new)
-- `tests/test_vint_prove_reuse_and_faults.py` (new)
+- `tests/test_vint_prove_reuse_and_faults_integration.py` (new)
 
 ## Design Rationale & Applicable Skills
 
@@ -45,7 +45,7 @@ Read-only context:
 
 - **Target Files & Symbols**:
   - `docs/reports/2026-12-13-verification-integrity-rust-proof-measurement.md` (new): the measurement report.
-- **Downstream Callers**: `tests/test_vint_prove_reuse_and_faults.py` (the ad hoc mode this task runs).
+- **Downstream Callers**: `tests/test_vint_prove_reuse_and_faults_integration.py` (the ad hoc mode this task runs).
 - **Cross-Platform Bridges**: none.
 - **Target Coverage Threshold**: not applicable.
 
@@ -58,7 +58,7 @@ No scenario is assigned to this task; it produces inputs or records for other ta
 | ID | Phase | Command | Expect | Needs |
 |----|-------|---------|--------|-------|
 | V1 | MEASURE | `python3 skills/dev-implementation/resources/scripts/prove_epic_tests.py --repo "$VINT_RUST_REPO" --base "$VINT_RUST_BASE" --command "$VINT_RUST_TEST_CMD" --row-timeout 800 --measure-out .devtool/epic/verification_integrity/evidence/rust_proof_measure.json` | exit 0; contains "NEGATIVE_PROOF: status=PASS mode=adhoc" | VINT_RUST_REPO, VINT_RUST_BASE, VINT_RUST_TEST_CMD |
-| V2 | REGRESSION | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_prove_reuse_and_faults.py` | exit 0; contains "passed" | — |
+| V2 | REGRESSION | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_prove_reuse_and_faults_integration.py` | exit 0; contains "passed" | — |
 | V3 | TIER-B | `python3 -m json.tool .devtool/epic/verification_integrity/evidence/rust_proof_measure.json && python3 "$D3NEXUS_KIT/skills/doc_quality_check/resources/scripts/check_document.py" docs/reports/2026-12-13-verification-integrity-rust-proof-measurement.md` | exit 0 | — |
 
 RED: n/a — measurement only, no change to runtime behaviour

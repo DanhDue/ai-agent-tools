@@ -25,7 +25,7 @@ Epic: [verification_integrity](verification_integrity.md)
 
 Allowed files:
 - `skills/dev-implementation/resources/scripts/run_task_checks.py`
-- `tests/test_vint_task_checks.py` (new)
+- `tests/test_vint_task_checks_integration.py` (new)
 
 Read-only context:
 - `.devtool/epic/verification_integrity/verification_integrity.md`
@@ -44,7 +44,7 @@ Read-only context:
 
 - **Target Files & Symbols**:
   - `skills/dev-implementation/resources/scripts/run_task_checks.py` (1005 lines): `run_row` (L634-L684), `scope_row` (L721-L747), `run` (L831-L954).
-  - `tests/test_vint_task_checks.py` (new).
+  - `tests/test_vint_task_checks_integration.py` (new).
 - **Downstream Callers**: `skills/dev-implementation/resources/scripts/test_run_task_checks.py`, `tests/test_tsl_test_state_lock.py`, `tests/test_hwt_wait_telemetry.py`, `tests/test_task_contract_ergonomics_e2e.py`, `tests/test_g4t_pre_review_gate.py`.
 - **Cross-Platform Bridges**: the stdout contract of `run_task_checks.py` read by implementer and reviewer briefs.
 - **Target Coverage Threshold**: both new failure reasons and the verdict line in `red`, `measure` and `verify` modes have a test.
@@ -75,11 +75,11 @@ And when the implementer adds "(amend) — because" to the bullet in ".devtool/f
 
 | ID | Phase | Command | Expect | Needs |
 |----|-------|---------|--------|-------|
-| V1 | RED | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_task_checks.py::test_vint_ec_11_red_row_with_missing_command_fails` | exit 1; contains "FAILED" | — |
-| V2 | GREEN | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_task_checks.py` | exit 0; contains "passed" | — |
+| V1 | RED | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_task_checks_integration.py::test_vint_ec_11_red_row_with_missing_command_fails` | exit 1; contains "FAILED" | — |
+| V2 | GREEN | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_task_checks_integration.py` | exit 0; contains "passed" | — |
 | V3 | REGRESSION | `python3 -m pytest -q --tb=short --maxfail=3 skills/dev-implementation/resources/scripts/test_run_task_checks.py tests/test_tsl_test_state_lock.py tests/test_hwt_wait_telemetry.py tests/test_task_contract_ergonomics_e2e.py tests/test_g4t_pre_review_gate.py` | exit 0; contains "passed" | — |
-| V4 | TIER-B | `ruff check skills/dev-implementation/resources/scripts/run_task_checks.py tests/test_vint_task_checks.py && ruff format --check skills/dev-implementation/resources/scripts/run_task_checks.py tests/test_vint_task_checks.py && mypy skills/dev-implementation/resources/scripts/run_task_checks.py tests/test_vint_task_checks.py --ignore-missing-imports --follow-imports=silent` | exit 0 | — |
-| V5 | TIER-C | `python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/vint-task-04.xml tests/test_vint_task_checks.py` | exit 0; results build/test-results/vint-task-04.xml | — |
+| V4 | TIER-B | `ruff check skills/dev-implementation/resources/scripts/run_task_checks.py tests/test_vint_task_checks_integration.py && ruff format --check skills/dev-implementation/resources/scripts/run_task_checks.py tests/test_vint_task_checks_integration.py && mypy skills/dev-implementation/resources/scripts/run_task_checks.py tests/test_vint_task_checks_integration.py --ignore-missing-imports --follow-imports=silent` | exit 0 | — |
+| V5 | TIER-C | `python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/vint-task-04.xml tests/test_vint_task_checks_integration.py` | exit 0; results build/test-results/vint-task-04.xml | — |
 
 ## Stop and Report If
 
@@ -114,4 +114,4 @@ And when the implementer adds "(amend) — because" to the bullet in ".devtool/f
 ## References & Rollback
 
 - Reference HLD: [verification_integrity.md](verification_integrity.md)
-- Rollback: Revert `skills/dev-implementation/resources/scripts/run_task_checks.py` and delete `tests/test_vint_task_checks.py`.
+- Rollback: Revert `skills/dev-implementation/resources/scripts/run_task_checks.py` and delete `tests/test_vint_task_checks_integration.py`.

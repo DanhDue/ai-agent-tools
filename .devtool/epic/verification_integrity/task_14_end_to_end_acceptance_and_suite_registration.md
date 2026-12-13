@@ -24,7 +24,7 @@ Each earlier task tests one script. This task runs the chain a Gate 4 verifier r
 ## Files
 
 Allowed files:
-- `tests/test_vint_end_to_end_acceptance.py` (new)
+- `tests/test_vint_e2e_acceptance.py` (new)
 - `scripts/verify.sh`
 
 Read-only context:
@@ -33,15 +33,15 @@ Read-only context:
 - `tests/vint_support.py` (new)
 - `tests/test_vint_runner_fixtures.py` (new)
 - `tests/test_vint_registry_signals.py` (new)
-- `tests/test_vint_amend_and_test_lock.py` (new)
-- `tests/test_vint_task_checks.py` (new)
-- `tests/test_vint_proof_revert.py` (new)
-- `tests/test_vint_proof_workspace.py` (new)
-- `tests/test_vint_prove_classification.py` (new)
-- `tests/test_vint_prove_reuse_and_faults.py` (new)
-- `tests/test_vint_gate4_binding.py` (new)
-- `tests/test_vint_audit_and_flag.py` (new)
-- `tests/test_vint_reports_and_briefs.py` (new)
+- `tests/test_vint_amend_and_test_lock_integration.py` (new)
+- `tests/test_vint_task_checks_integration.py` (new)
+- `tests/test_vint_proof_revert_integration.py` (new)
+- `tests/test_vint_proof_workspace_integration.py` (new)
+- `tests/test_vint_prove_classification_integration.py` (new)
+- `tests/test_vint_prove_reuse_and_faults_integration.py` (new)
+- `tests/test_vint_gate4_binding_integration.py` (new)
+- `tests/test_vint_audit_and_flag_integration.py` (new)
+- `tests/test_vint_reports_and_briefs_integration.py` (new)
 - `skills/dev-implementation/resources/scripts/prove_epic_tests.py` (new)
 - `skills/dev-implementation/resources/scripts/audit_epic.py`
 - `skills/quality_check/resources/scripts/verify_polyglot_registry.py`
@@ -55,7 +55,7 @@ Read-only context:
 
 - **Target Files & Symbols**:
   - `scripts/verify.sh` (726 lines): `SUITES` (L384-L647), new section 46 after the section 45 entries (L642-L646).
-  - `tests/test_vint_end_to_end_acceptance.py` (new).
+  - `tests/test_vint_e2e_acceptance.py` (new).
 - **Downstream Callers**: `tests/test_g4t_verify_flags.py`, `tests/test_lte_docs_and_rules.py`.
 - **Cross-Platform Bridges**: none.
 - **Target Coverage Threshold**: 100% of the 51 `VINT-*` scenarios appear in the JUnit report.
@@ -84,11 +84,11 @@ And when a new commit changes an assertion in pre-existing "tests/test_legacy.py
 
 | ID | Phase | Command | Expect | Needs |
 |----|-------|---------|--------|-------|
-| V1 | RED | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_end_to_end_acceptance.py::test_vint_suites_are_registered_in_verify_script` | exit 1; contains "FAILED" | — |
-| V2 | GREEN | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_end_to_end_acceptance.py` | exit 0; contains "passed" | — |
+| V1 | RED | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_e2e_acceptance.py::test_vint_suites_are_registered_in_verify_script` | exit 1; contains "FAILED" | — |
+| V2 | GREEN | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_e2e_acceptance.py` | exit 0; contains "passed" | — |
 | V3 | REGRESSION | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_g4t_verify_flags.py tests/test_lte_docs_and_rules.py` | exit 0; contains "passed" | — |
-| V4 | TIER-B | `ruff check tests/test_vint_end_to_end_acceptance.py && ruff format --check tests/test_vint_end_to_end_acceptance.py && mypy tests/test_vint_end_to_end_acceptance.py --ignore-missing-imports --follow-imports=silent && python3 "$D3NEXUS_KIT/skills/dev-implementation/resources/scripts/check_bdd_traceability.py" plan --scenarios .devtool/epic/verification_integrity/bdd_scenarios.md --tasks .devtool/epic/verification_integrity/task_*.md && bash scripts/verify.sh --static-only --quiet` | exit 0 | — |
-| V5 | TIER-C | `python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/verification-integrity.xml tests/test_vint_runner_fixtures.py tests/test_vint_registry_signals.py tests/test_vint_amend_and_test_lock.py tests/test_vint_task_checks.py tests/test_vint_proof_revert.py tests/test_vint_proof_workspace.py tests/test_vint_prove_classification.py tests/test_vint_prove_reuse_and_faults.py tests/test_vint_gate4_binding.py tests/test_vint_audit_and_flag.py tests/test_vint_reports_and_briefs.py tests/test_vint_end_to_end_acceptance.py` | exit 0; results build/test-results/verification-integrity.xml | — |
+| V4 | TIER-B | `ruff check tests/test_vint_e2e_acceptance.py && ruff format --check tests/test_vint_e2e_acceptance.py && mypy tests/test_vint_e2e_acceptance.py --ignore-missing-imports --follow-imports=silent && python3 "$D3NEXUS_KIT/skills/dev-implementation/resources/scripts/check_bdd_traceability.py" plan --scenarios .devtool/epic/verification_integrity/bdd_scenarios.md --tasks .devtool/epic/verification_integrity/task_*.md && bash scripts/verify.sh --static-only --quiet` | exit 0 | — |
+| V5 | TIER-C | `python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/verification-integrity.xml tests/test_vint_runner_fixtures.py tests/test_vint_registry_signals.py tests/test_vint_amend_and_test_lock_integration.py tests/test_vint_task_checks_integration.py tests/test_vint_proof_revert_integration.py tests/test_vint_proof_workspace_integration.py tests/test_vint_prove_classification_integration.py tests/test_vint_prove_reuse_and_faults_integration.py tests/test_vint_gate4_binding_integration.py tests/test_vint_audit_and_flag_integration.py tests/test_vint_reports_and_briefs_integration.py tests/test_vint_e2e_acceptance.py` | exit 0; results build/test-results/verification-integrity.xml | — |
 
 ## Stop and Report If
 
@@ -103,7 +103,7 @@ And when a new commit changes an assertion in pre-existing "tests/test_legacy.py
 - **Source (`scripts/verify.sh`)**: `SUITES` entries are `(section, runner, path, estimated seconds, in quick mode)`; section 45 is the last one and ends at L646.
 - **New contract — acceptance tests**: both tests build one fixture epic with `make_fixture_epic` (a source file, a new test file, and a pre-existing test file committed on `main`), write a `PASS` epic Gate 4 receipt for HEAD in the shape `mark_gate4_complete_on_receipt` expects, and then run, as subprocesses inside the fixture worktree: `prove_epic_tests.py --epic-dir demo --base main`, `audit_epic.py --epic-dir demo --base main --require-proof`, `verify_polyglot_registry.py --mark-gate4-complete --base-ref main`. VINT-ST-04 runs the chain in `enforce` mode, then adds a commit that changes an assertion of the pre-existing test and asserts the audit's exit code 1 and its `unauthorised (changed-lines)` item. VINT-ST-03 sets `verification_integrity` to `report` through the `registry` argument and uses a vacuous new test.
 - **New contract — RED target**: `test_vint_suites_are_registered_in_verify_script` reads `scripts/verify.sh` from the kit root and asserts that each of the twelve suite paths of the TIER-C row occurs in a line that starts, after indentation, with `("46", "pytest", "<path>"`. Write it first: it fails until section 46 exists, and `scripts/verify.sh` is the only non-test file this task changes, so it is also the row the negative-test proof can prove. The two scenario tests exercise behaviour that Tasks 04 to 11 already delivered; they are expected to pass as soon as they are written and belong to the GREEN and TIER-C rows, not to RED.
-- **New contract — suite registration**: add after the section 45 entries the comment `# 46. Verification Integrity suites` and one entry `("46", "pytest", "<path>", 20, <quick>)` per file in the TIER-C row, in that row's order. `<quick>` is `True` for `tests/test_vint_registry_signals.py`, `tests/test_vint_amend_and_test_lock.py` and `tests/test_vint_gate4_binding.py`, and `False` for the others.
+- **New contract — suite registration**: add after the section 45 entries the comment `# 46. Verification Integrity suites` and one entry `("46", "pytest", "<path>", 20, <quick>)` per file in the TIER-C row, in that row's order. `<quick>` is `True` for `tests/test_vint_registry_signals.py`, `tests/test_vint_amend_and_test_lock_integration.py` and `tests/test_vint_gate4_binding_integration.py`, and `False` for the others.
 - Test conventions for this epic: import existing modules at module top and reference symbols added by this task inside test bodies, so the RED row fails as a test failure and not as a collection error. Name each scenario test `test_vint_<dim>_<nn>_<slug>` and start its docstring with the bracketed scenario ID, for example `[VINT-EC-05] [Tier A - Unit]`. Build every repository inside `tmp_path` with the helpers in `tests/vint_support.py`; use `@pytest.mark.parametrize` instead of copied test bodies.
 
 ## Definition of Done
@@ -121,4 +121,4 @@ And when a new commit changes an assertion in pre-existing "tests/test_legacy.py
 ## References & Rollback
 
 - Reference HLD: [verification_integrity.md](verification_integrity.md)
-- Rollback: Revert `scripts/verify.sh` and delete `tests/test_vint_end_to_end_acceptance.py`.
+- Rollback: Revert `scripts/verify.sh` and delete `tests/test_vint_e2e_acceptance.py`.
