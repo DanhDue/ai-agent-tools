@@ -96,7 +96,7 @@ RED: n/a — documentation only, no runtime behaviour
 - **New contract — implementer rule** (`worker-execution-rules.md`): when a pre-existing test must change and the task has no `(amend)` bullet for it, stop and report. Only Role 2.1 adds the bullet, through the fix-planner or epic-update path.
 - **New contract — Gate 5 prompt** (`dev-implementation/SKILL.md` Phase 4.1): the prompt's first line is the `HUMAN_READ_REQUIRED:` line from the audit, quoted verbatim, followed by one sentence per reason code in plain words.
 - **New contract — migration note** (`quality_check/SKILL.md` and `CHANGELOG.md`): a project with an epic in flight sets `"verification_integrity": "report"` in `.agents/quality/check_quality.json` until that epic lands. State that in `enforce` mode a Gate 4 receipt certified by an earlier release cannot be rebound with `--rebind-if-code-unchanged` until `d3nexus prove-tests` has written a passing receipt, so the first Gate 4 after the upgrade takes the full path.
-- **New contract — rules that surprise** (`gate4-semantic-integrity.md`): a control run that ran no tests is `BLOCKED`; a `BLOCKED` receipt is never reused; when an unsplittable Rust file was reverted whole, failing `rust` rows are `UNPROVABLE`, and such a file is locked whole by the existing-test lock, so the remedy is to move its tests into one trailing `#[cfg(test)]` module. In `verification-row-grammar.md`, state that a project's configured `test_routing` globs count as test paths for the lock and for the proof, and document the optional `proof_keep_globs` manifest key.
+- **New contract — rules that surprise** (`gate4-semantic-integrity.md`): a control run that ran no tests is `BLOCKED`; a `BLOCKED` receipt is never reused; when an unsplittable Rust file was reverted whole, failing `rust` rows are `UNPROVABLE`, and such a file is locked whole by the existing-test lock, so the remedy is to move its tests into one trailing `#[cfg(test)]` module. In `verification-row-grammar.md`, state that a project's configured `test_routing` globs count as test paths for the lock and for the proof, except that a routing glob never classifies a `.rs` file as a test path (HLD SE-25), and document the optional `proof_keep_globs` manifest key.
 - No Vietnamese file is opened, created or edited.
 
 ## Definition of Done
@@ -108,7 +108,7 @@ RED: n/a — documentation only, no runtime behaviour
 
 ## Dependencies & Blockers
 
-- Blocked by [Task 04](../epic/verification_integrity/task_04_task_checks_fail_closed_and_scope_lock.md), [Task 08](../epic/verification_integrity/task_08_prove_reuse_faults_and_cli.md), [Task 09](../epic/verification_integrity/task_09_gate4_binding_and_integrity_mode.md), [Task 10](../epic/verification_integrity/task_10_audit_existing_tests_proof_and_flag.md) and [Task 11](../epic/verification_integrity/task_11_runner_report_and_cold_diff_briefs.md).
+- Blocked by [Task 04](../epic/verification_integrity/task_04_task_checks_fail_closed_and_scope_lock.md), [Task 08](../epic/verification_integrity/task_08_prove_reuse_faults_and_cli.md), [Task 09](../epic/verification_integrity/task_09_gate4_binding_and_integrity_mode.md), [Task 10](../epic/verification_integrity/task_10_audit_existing_tests_proof_and_flag.md), [Task 11](../epic/verification_integrity/task_11_runner_report_and_cold_diff_briefs.md) and [Task 15](../epic/verification_integrity/task_15_rust_sources_are_not_test_paths_by_routing_globs.md).
 
 ## References & Rollback
 

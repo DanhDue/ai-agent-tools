@@ -120,7 +120,7 @@ review-fix commits, which never run a SCOPE row.
 
 | Capability | Canonical Entry Point | Paired Verification Suite |
 | :--- | :--- | :--- |
-| Runner "no tests ran" rules, test-path classifier, per-stack `proof_keep_globs` and its provider-schema key, Rust inline-test splitter | [_stack_lifecycle_registry.py](../../../skills/dev-implementation/resources/scripts/_stack_lifecycle_registry.py), [_provider_manifest_common.py](../../../skills/quality_check/resources/scripts/_provider_manifest_common.py), the six `skills/<stack>-quality-check/resources/schemas/<stack>-quality.schema.json` files | `tests/test_vint_registry_signals.py`, `tests/test_vint_runner_fixtures.py` |
+| Runner "no tests ran" rules, test-path classifier (routing globs never classify a `.rs` file), per-stack `proof_keep_globs` and its provider-schema key, Rust inline-test splitter | [_stack_lifecycle_registry.py](../../../skills/dev-implementation/resources/scripts/_stack_lifecycle_registry.py), [_provider_manifest_common.py](../../../skills/quality_check/resources/scripts/_provider_manifest_common.py), the six `skills/<stack>-quality-check/resources/schemas/<stack>-quality.schema.json` files | `tests/test_vint_registry_signals.py`, `tests/test_vint_runner_fixtures.py`, `tests/test_vint_rust_routing_globs_integration.py` |
 | `(amend)` grammar, existing-test modification detector, integrity mode reader | [task_contract.py](../../../skills/dev-implementation/resources/scripts/task_contract.py), [check_task_contract.py](../../../skills/dev-implementation/resources/scripts/check_task_contract.py) | `tests/test_vint_amend_and_test_lock_integration.py` |
 | SCOPE lock violation, RED exit 126 and 127, `TASK_CHECKS:` line | [run_task_checks.py](../../../skills/dev-implementation/resources/scripts/run_task_checks.py) | `tests/test_vint_task_checks_integration.py` |
 | Revert set and stack revert adapters | `skills/dev-implementation/resources/scripts/proof_revert.py` (new) | `tests/test_vint_proof_revert_integration.py` |
@@ -200,6 +200,9 @@ def is_test_path(rel_path: str, routing_globs: Sequence[str] = ()) -> bool: ...
 - `is_test_path` is true when `TriageSurfaceRegistry.is_test_file(rel_path)` is true or a routing
   glob matches the path. The existing-test lock, the revert set and the `(amend)` design rule all
   use this one classifier ([SE-13](#spec-errata)).
+- A routing glob never classifies a `.rs` path: for it `is_test_path` returns
+  `TriageSurfaceRegistry.is_test_file(rel_path)` alone, and every other `.rs` file is production
+  code whose inline tests `split_rust_inline_tests` handles ([SE-25](#spec-errata)).
 
 ### Contract Grammar and Lock Detector
 
@@ -533,7 +536,7 @@ repository).
 
 Integration test roots: tests
 Protected paths: .agents/quality/**, .devtool/epic/verification_integrity/bdd_scenarios.md
-Integration results: python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/verification-integrity.xml tests/test_vint_runner_fixtures.py tests/test_vint_registry_signals.py tests/test_vint_amend_and_test_lock_integration.py tests/test_vint_task_checks_integration.py tests/test_vint_proof_revert_integration.py tests/test_vint_proof_workspace_integration.py tests/test_vint_prove_classification_integration.py tests/test_vint_prove_reuse_and_faults_integration.py tests/test_vint_gate4_binding_integration.py tests/test_vint_audit_and_flag_integration.py tests/test_vint_reports_and_briefs_integration.py tests/test_vint_e2e_acceptance.py -> build/test-results/verification-integrity.xml
+Integration results: python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/verification-integrity.xml tests/test_vint_runner_fixtures.py tests/test_vint_registry_signals.py tests/test_vint_amend_and_test_lock_integration.py tests/test_vint_task_checks_integration.py tests/test_vint_proof_revert_integration.py tests/test_vint_proof_workspace_integration.py tests/test_vint_prove_classification_integration.py tests/test_vint_prove_reuse_and_faults_integration.py tests/test_vint_gate4_binding_integration.py tests/test_vint_audit_and_flag_integration.py tests/test_vint_reports_and_briefs_integration.py tests/test_vint_rust_routing_globs_integration.py tests/test_vint_e2e_acceptance.py -> build/test-results/verification-integrity.xml
 
 Each test file that holds a `[Tier C - Integration]` scenario carries an `integration` or `e2e`
 token in its name, so its JUnit case classnames pass the Tier C provenance check
@@ -571,7 +574,7 @@ token in its name, so its JUnit case classnames pass the Tier C provenance check
 
 ## Comprehensive BDD Scenario Coverage
 
-All 51 scenarios (`VINT-HP-01`..`VINT-HP-09`, `VINT-EC-01`..`VINT-EC-17`, `VINT-ST-01`..`VINT-ST-09`,
+All 52 scenarios (`VINT-HP-01`..`VINT-HP-09`, `VINT-EC-01`..`VINT-EC-18`, `VINT-ST-01`..`VINT-ST-09`,
 `VINT-AR-01`..`VINT-AR-05`, `VINT-FR-01`..`VINT-FR-11`) across Happy Path, Edge Cases, State
 Transitions, Architecture and Isolation, and Fault Resilience are defined in
 [bdd_scenarios.md](bdd_scenarios.md).
@@ -583,7 +586,7 @@ Transitions, Architecture and Isolation, and Fault Resilience are defined in
   - **Wave 1**: [Task 01](task_01_runner_output_fixtures_and_test_support.md).
   - **Wave 2**: [Task 02](task_02_registry_runner_signals_and_rust_splitter.md) in parallel with [Task 06](task_06_proof_workspace.md), then [Task 09](task_09_gate4_binding_and_integrity_mode.md).
   - **Wave 3**: [Task 03](task_03_amend_grammar_and_existing_test_detector.md) in parallel with [Task 05](task_05_proof_revert_set_and_adapters.md).
-  - **Wave 4**: [Task 04](task_04_task_checks_fail_closed_and_scope_lock.md) in parallel with [Task 07](task_07_prove_epic_tests_classification.md).
+  - **Wave 4**: [Task 04](task_04_task_checks_fail_closed_and_scope_lock.md) in parallel with [Task 07](task_07_prove_epic_tests_classification.md), then [Task 15](task_15_rust_sources_are_not_test_paths_by_routing_globs.md).
   - **Wave 5**: [Task 08](task_08_prove_reuse_faults_and_cli.md) in parallel with [Task 10](task_10_audit_existing_tests_proof_and_flag.md).
   - **Wave 6**: [Task 11](task_11_runner_report_and_cold_diff_briefs.md) in parallel with [Task 13](task_13_measure_proof_cost_on_real_rust_repo.md).
   - **Wave 7**: [Task 12](task_12_lifecycle_docs_and_changelog.md).
@@ -600,7 +603,12 @@ Transitions, Architecture and Isolation, and Fault Resilience are defined in
   script run by relative path inside the worktree is the candidate copy, and a script resolved
   through `$D3NEXUS_KIT` is 1.44.2. The route for this epic is written so that it holds whichever
   copy runs:
-  - No task of this epic uses `(amend)`, which the 1.44.2 parser cannot read.
+  - No task of this epic uses `(amend)`, which the 1.44.2 parser cannot read, with one narrow
+    exception ([SE-25](#spec-errata)): Task 15 amends `tests/test_vint_registry_signals.py`, a test
+    that Task 02 of this same epic created, after Task 03 delivered the grammar to the epic branch.
+    The bullet is last in its `Allowed files` list because the parser on the base branch stops
+    reading `Allowed files` at an `(amend)` token. Relative to the base branch the file is new, so
+    the Gate 4 audit reports no existing-test modification for it.
   - The Gate 4 verifier of this epic runs
     `python3 bin/d3nexus prove-tests --epic-dir verification_integrity --base main` from the epic
     worktree before the audit and before `--mark-gate4-complete`. A candidate certification then
@@ -648,6 +656,11 @@ Transitions, Architecture and Isolation, and Fault Resilience are defined in
     named by Role 1.0 and record the numbers for Gate 5.
 14. [Task 14: Certify the Full Chain on a Fixture Epic in Both Modes and Register the Suites](task_14_end_to_end_acceptance_and_suite_registration.md) — End-to-end acceptance on a fixture
     epic in both modes, and registration of every new suite in `scripts/verify.sh`.
+15. [Task 15: Classify a Rust File as a Test Path by the Built-In Rule Only, Never by a Routing Glob](task_15_rust_sources_are_not_test_paths_by_routing_globs.md) — `is_test_path` ignores routing
+    globs for a `.rs` path ([SE-25](#spec-errata)); one amended assertion pair in the Task 02 test.
+
+Task 15 was added in Stage 3. It runs after Tasks 02, 03 and 05 and before Tasks 12, 13 and 14,
+which are blocked by it.
 
 ## Spec Errata
 
@@ -675,3 +688,4 @@ Transitions, Architecture and Isolation, and Fault Resilience are defined in
 - **[SE-22] The RED and GREEN same-command rule is not emitted at design time (Ref: Source Spec, Control and Revert Runs)**: this supersedes SE-09; `check_task_contract.py --design` emits neither a problem nor a warning for a RED row with no GREEN row of the same command. The warning fires on the fixture of the pre-existing test `tests/test_plq_task_contract_polyglot.py` (RED `python3 tool.py red`, GREEN `python3 tool.py green`), which pins `warnings == []`, and changing that test would need an `(amend)` marker inside the epic that introduces `(amend)`, which the Self-application rules of the Rollout Strategy forbid. It would also fire on every task written in the canonical shape, RED by node ID and GREEN on the whole file. The control run enforces the property at Gate 4: a RED command that does not pass at HEAD gives `BLOCKED control failed: ...`. Role 1.0 decided this on 2026-12-13 during Stage 3, after the Task 03 implementer returned `BLOCKED`. A narrower design-time hint is deferred to the follow-up epic on design-time risk prompts.
 - **[SE-23] `audit_epic.build_report` keeps its two-value return (Ref: Source Spec, Human Read Required Flag)**: the approved breakdown had `build_report` take `require_proof` and return `(sections, failed, reasons)`. Two pre-existing passing tests, `tests/test_fpg_english_only_and_ownership.py` (L1544) and `tests/test_phase2a_validator_parity.py` (L561), unpack exactly two values from it, and changing them would need an `(amend)` marker inside the epic that introduces `(amend)`, which the Self-application rules of the Rollout Strategy forbid. A new function `build_audit(root, epic_dir, base, *, require_proof=False)` holds the report logic and returns `(sections, failed, reasons)`, the reasons for the human-read flag; `main` calls it. `build_report(root, epic_dir, base)` keeps its signature and delegates to `build_audit` with `require_proof=False`, dropping `reasons`. The Task 10 implementer found this in Stage 3. The audit's output, exit codes and receipt are unchanged.
 - **[SE-24] The review dirty check ignores `build/quality/` (Ref: Source Spec, Human Read Required Flag)**: the audit receipt `build/quality/epic_audit.json` that this epic adds is written on every audit run, and `run_external_review.status_lines()` skipped only `build/reviews`, `.devtool/logs` and bookkeeping paths. In a repository that does not git-ignore `build/`, a review after an audit therefore reported `?? build/quality/` and refused to start. This was found in Stage 3, when Task 11's REGRESSION row failed at the epic head. `status_lines()` also skips every path under `build/quality/`, as it skips `build/reviews`; no other path is added. Task 11 carries the fix and one regression repair: the list of kit scripts that `test_tto_ar_01_parallel_pool_dispatch_and_path_only_prompts` copies into its scratch repository gains `_stack_lifecycle_registry.py`, which `task_contract.py` imports since Task 03. The proof's own dirty check already ignored `build/quality/`.
+- **[SE-25] Routing globs do not apply to `.rs` paths (Ref: Source Spec, Revert Set and Existing-Test Lock; narrows SE-13)**: Task 13 measured the proof on a real Rust workspace and got `NOT_PROVEN — passes without the change` with nothing reverted (control 8.51 s, revert 0.13 s). The workspace lists source globs such as `crates/*/src/**/*.rs` under `test_routing.canonical_test_globs`, because Rust inline tests live in `src/`, so under SE-13 every Rust source file was a test path: `compute_revert_set` kept all of them, and `existing_test_modifications` would report every production edit as a change to an existing test. `is_test_path(rel_path, routing_globs)` therefore ignores `routing_globs` when `rel_path` ends with `.rs` and returns `TriageSurfaceRegistry.is_test_file(rel_path)`, which is true, for example, for a file under a `tests/` directory. Every other `.rs` file is production code whose inline tests `split_rust_inline_tests` handles (`trailing`, `unsplittable`, `none`), exactly as the lock and the Rust revert adapter already treat a `.rs` path that is not a test path. For every other file type SE-13 is unchanged. The rule fails safe: a Rust integration test kept in an unconventional directory is reverted with the code and its row becomes `UNPROVABLE`, which raises `HUMAN_READ_REQUIRED`, never a false `PROVEN`. Role 1.0 decided this on 2026-12-13 during Stage 3; Task 15 delivers it with scenario VINT-EC-18. Task 15 inverts the two `.rs` assertions of the Task 02 test that pin SE-13 through an `(amend)` bullet, the one narrow exception to the Self-application rule of the Rollout Strategy.

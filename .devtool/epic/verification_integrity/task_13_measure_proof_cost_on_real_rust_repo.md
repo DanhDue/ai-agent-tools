@@ -76,6 +76,7 @@ RED: n/a — measurement only, no change to runtime behaviour
 - **Source**: ad hoc mode and the `--measure-out` fields are defined in Task 08; with `--measure-out` the command exits 0 only when the row is `PROVEN` and the proof worktree was removed. The three variables are documented in the HLD's Verification Environment section.
 - **Inputs**: `VINT_RUST_REPO` is the absolute path of a Rust repository with a warm `target/`; `VINT_RUST_BASE` is a commit or ref such that the range from it to `HEAD` contains a production change exercised by the command; `VINT_RUST_TEST_CMD` is one test command in the form a RED row would use. When the row is not `PROVEN`, the triple does not describe a real proof: stop and report, do not pick other values.
 - **No thresholds**: this task asserts only that the run completed, the row was `PROVEN` and the worktree was removed. It does not judge the seconds, the list of recompiled crates or the disk numbers.
+- **First run (HLD SE-25)**: the first run of this task, before Task 15, measured `NOT_PROVEN` because the measured repository lists its source directories under `canonical_test_globs`; the measurement is repeated after Task 15 and the report states both runs when the first run's numbers are still available (control 8.51 s, revert 0.13 s, seeded cache, nothing reverted).
 - **New contract — report** (`docs/reports/2026-12-13-verification-integrity-rust-proof-measurement.md`, English, one H1, no table of contents needed): written for Role 1.0, who decides at Gate 5 whether `enforce` is acceptable on Rust repositories. It states, from the evidence file only: the command shape with the crate and filter names, `control_seconds` and `revert_seconds`; whether `control_compiling` is empty or limited to workspace crates; whether `revert_compiling` contains third-party crates; `free_bytes_before` against `free_bytes_after_runs` and against `free_bytes_after_cleanup`, in GiB; `cache_seed` and `cache_mounts`; and `worktree_removed`. It ends with one paragraph that says what the numbers do and do not show. It gives no recommendation the numbers do not support and names no absolute path.
 
 ## Definition of Done
@@ -87,7 +88,7 @@ RED: n/a — measurement only, no change to runtime behaviour
 
 ## Dependencies & Blockers
 
-- Blocked by [Task 08](task_08_prove_reuse_faults_and_cli.md).
+- Blocked by [Task 08](task_08_prove_reuse_faults_and_cli.md) and [Task 15](task_15_rust_sources_are_not_test_paths_by_routing_globs.md).
 
 ## References & Rollback
 
