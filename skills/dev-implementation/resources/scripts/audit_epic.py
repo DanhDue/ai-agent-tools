@@ -2,12 +2,14 @@
 """Gate 4 audit of an epic branch: check every done task's evidence and disclose every change to a grader.
 
 Usage:
-  audit_epic.py --epic-dir <epic_dir> --base <base_ref> [--require-proof]
+  audit_epic.py --epic-dir <epic_dir> --base <base_ref> [--require-proof] [--critic-not-due]
 
 The report is printed; the verdict is also written to build/quality/epic_audit.json. The last two lines are
-HUMAN_READ_REQUIRED: and EPIC_AUDIT:. Exit codes: 0 nothing fails; 1 missing evidence, a row that is not PASS,
-an unauthorised protected change outside .devtool/, an unauthorised change to a pre-existing test or, in
-enforce mode, a failed negative proof (--require-proof); 2 usage error (unknown base, no epic).
+HUMAN_READ_REQUIRED: and EPIC_AUDIT:. The Critic section and its reason codes inform Gate 5 and never change the
+result or the exit code; --critic-not-due is for the Pre-Review Gate, before the code stops changing.
+Exit codes: 0 nothing fails; 1 missing evidence, a row that is not PASS, an unauthorised protected change outside
+.devtool/, an unauthorised change to a pre-existing test or, in enforce mode, a failed negative proof
+(--require-proof); 2 usage error (unknown base, no epic).
 """
 from __future__ import annotations
 
@@ -459,6 +461,19 @@ def build_report(root: Path, epic_dir: str, base: str) -> tuple[list[tuple[str, 
     return sections, failed
 
 
+def audit_critic(root: Path, epic_dir: str, base: str, *, due: bool = True) -> tuple[list[str], str | None]:
+    """The items of the Critic section and its reason code; the critic informs Gate 5 and never fails the audit."""
+    if not due:
+        return ["not due (pre-review)"], None
+    critic: Any = importlib.import_module("critic_review")
+    merge_base = git_run(root, "merge-base", base, "HEAD").decode().strip()
+    try:
+        line, code, details = critic.evaluate_code_record(root, epic_dir, merge_base)
+    except RuntimeError as error:  # a failing git read leaves the critic state unknown, which counts as missing
+        return [f"missing — could not read the code record: {error}"], "critic-missing"
+    return [line, *details], code
+
+
 def write_audit_receipt(root: Path, epic_dir: str, failed: bool, reasons: list[str], require_proof: bool) -> None:
     receipt = {"schema": 1, "head_sha": git_run(root, "rev-parse", "HEAD").decode().strip(),
                "code_tree_sha": code_tree_fingerprint(root), "epic_dir": epic_dir,
@@ -477,6 +492,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--epic-dir", required=True)
     parser.add_argument("--base", required=True)
     parser.add_argument("--require-proof", action="store_true")
+    parser.add_argument("--critic-not-due", action="store_true")
     args = parser.parse_args(argv)
     try:
         top = subprocess.run(["git", "rev-parse", "--show-toplevel"], check=False, capture_output=True, text=True)
@@ -489,9 +505,13 @@ def main(argv: list[str] | None = None) -> int:
             raise ContractError(f"unknown base reference: {args.base}")
         sections, failed, reasons = build_audit(root, args.epic_dir, base.stdout.strip(),
                                                 require_proof=args.require_proof)
+        critic_items, critic_code = audit_critic(root, args.epic_dir, base.stdout.strip(), due=not args.critic_not_due)
     except ContractError as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
+    sections = [*sections, ("Critic", critic_items)]
+    if critic_code is not None:
+        reasons = [*reasons, critic_code]
     for name, items in sections:
         print(f"### {name}")
         print("\n".join(f"- {item}" for item in items) if items else "None")

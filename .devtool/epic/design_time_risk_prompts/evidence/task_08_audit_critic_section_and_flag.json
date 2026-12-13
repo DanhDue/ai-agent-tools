@@ -1,0 +1,234 @@
+{
+  "schema": 1,
+  "task": "task_08_audit_critic_section_and_flag",
+  "runs": {
+    "red": {
+      "head": "b9b84af862103f64e52151f17f80d9cf7de08d7d",
+      "tree": "bca0adebda178295f9d3cc61635eab12b90b7e7e",
+      "patch_id": "4221371a0b89feb6a298139cef320f42bd6299fe",
+      "started": "2026-12-13T22:04:08Z",
+      "finished": "2026-12-13T22:04:10Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dtrp_audit_critic_integration.py::test_dtrp_hp_09_a_current_concerns_record_raises_critic_concerns_with_the_objection",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T22:04:08Z",
+          "finished": "2026-12-13T22:04:10Z",
+          "output_tail": [
+            "E     ### Grader amendments",
+            "E     - scenario DEMO-HP-01 added",
+            "E     - demo.md: Protected paths or Integration results changed since base",
+            "E       --- demo.md at base",
+            "E       +++ demo.md at HEAD",
+            "E       @@ -0,0 +1,2 @@",
+            "E       +Protected paths: .agents/quality/**",
+            "E       +Integration results: python3 -m pytest -q --tb=short --junitxml=build/test-results/demo.xml tests -> build/test-results/demo.xml",
+            "E       changed by 5434baa [DEMO] Add the epic documents",
+            "E     ",
+            "E     ### Commits outside tasks",
+            "E     None",
+            "E     ",
+            "E     ### Gate 5 items",
+            "E     None",
+            "E     ",
+            "E     Result: PASS",
+            "E     HUMAN_READ_REQUIRED: no reasons=none",
+            "E     EPIC_AUDIT: result=PASS human_read=no",
+            "E     ",
+            "E   assert '### Critic\\n' in '### Evidence\\n- task_01_demo: PASS\\n\\n### Legacy tasks\\nNone\\n\\n### Protected paths\\nNone\\n\\n### Anti-stub check\\nNon...n### Gate 5 items\\nNone\\n\\nResult: PASS\\nHUMAN_READ_REQUIRED: no reasons=none\\nEPIC_AUDIT: result=PASS human_read=no\\n'",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_dtrp_audit_critic_integration.py::test_dtrp_hp_09_a_current_concerns_record_raises_critic_concerns_with_the_objection[concerns]",
+            "FAILED tests/test_dtrp_audit_critic_integration.py::test_dtrp_hp_09_a_current_concerns_record_raises_critic_concerns_with_the_objection[oppose]",
+            "2 failed in 1.60s"
+          ],
+          "output_sha256": "44c076b7357c612d0eb35b5feaa0766414036960ba5fe570726229cc6de9db40",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "b9b84af862103f64e52151f17f80d9cf7de08d7d",
+      "tree": "0a30a132d1c87bc4d0e69e43bd53621160705738",
+      "patch_id": "c32372d58d7c78cd0e2b88b80355b0786e9190f1",
+      "started": "2026-12-13T22:05:05Z",
+      "finished": "2026-12-13T22:07:02Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dtrp_audit_critic_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T22:05:05Z",
+          "finished": "2026-12-13T22:05:15Z",
+          "output_tail": [
+            "............                                                             [100%]",
+            "12 passed in 10.53s"
+          ],
+          "output_sha256": "ffd9a8e07fc9c241f245ef9779721df6014b4850a618f22bc534e1e2c3532c1a",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 skills/dev-implementation/resources/scripts/test_audit_epic.py tests/test_vint_audit_and_flag_integration.py tests/test_vint_e2e_acceptance.py tests/test_vint_runner_fixtures.py tests/test_vint_reports_and_briefs_integration.py tests/test_g4t_pre_review_gate.py tests/test_task_contract_ergonomics_e2e.py tests/test_gfhs_end_to_end_acceptance.py tests/test_fpg_english_only_and_ownership.py tests/test_phase2a_validator_parity.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T22:05:15Z",
+          "finished": "2026-12-13T22:06:50Z",
+          "output_tail": [
+            ".............................................................. [ 26%]",
+            "........................................................................ [ 56%]",
+            "........................................................................ [ 87%]",
+            "..............................                                           [100%]",
+            "236 passed, 10 subtests passed in 94.51s (0:01:34)"
+          ],
+          "output_sha256": "ac6154b276228a7d2ede56e406a6a42536c07dd29206ab12bd9a2eacd91a278f",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check skills/dev-implementation/resources/scripts/audit_epic.py tests/dtrp_support.py tests/test_vint_audit_and_flag_integration.py tests/test_vint_e2e_acceptance.py tests/test_dtrp_audit_critic_integration.py && ruff format --check tests/dtrp_support.py tests/test_vint_audit_and_flag_integration.py tests/test_vint_e2e_acceptance.py tests/test_dtrp_audit_critic_integration.py && mypy skills/dev-implementation/resources/scripts/audit_epic.py tests/dtrp_support.py tests/test_vint_audit_and_flag_integration.py tests/test_vint_e2e_acceptance.py tests/test_dtrp_audit_critic_integration.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T22:06:50Z",
+          "finished": "2026-12-13T22:06:50Z",
+          "output_tail": [
+            "All checks passed!",
+            "4 files already formatted",
+            "Success: no issues found in 5 source files"
+          ],
+          "output_sha256": "cc81367ef17452c72de0e6f6e08b2028587f76043521337bb887ce4c928d1e32",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/dtrp-task-08.xml tests/test_dtrp_audit_critic_integration.py",
+          "expect": "exit 0; results build/test-results/dtrp-task-08.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T22:06:50Z",
+          "finished": "2026-12-13T22:07:01Z",
+          "output_tail": [
+            "............                                                             [100%]",
+            "12 passed in 10.83s"
+          ],
+          "output_sha256": "987c38f18ee520ea936552cd22e679a6467feb1711687065d6d08fffd131cee5",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/dtrp-task-08.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 12,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_dtrp_hp_08_a_current_no_objection_record_adds_no_reason_code",
+                  "classname": "tests.test_dtrp_audit_critic_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_hp_09_a_current_concerns_record_raises_critic_concerns_with_the_objection[concerns]",
+                  "classname": "tests.test_dtrp_audit_critic_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_hp_09_a_current_concerns_record_raises_critic_concerns_with_the_objection[oppose]",
+                  "classname": "tests.test_dtrp_audit_critic_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_13_a_documentation_only_epic_needs_no_critic[docs-only]",
+                  "classname": "tests.test_dtrp_audit_critic_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_13_a_documentation_only_epic_needs_no_critic[no-change]",
+                  "classname": "tests.test_dtrp_audit_critic_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_13_before_review_the_critic_is_not_due[no-record]",
+                  "classname": "tests.test_dtrp_audit_critic_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_13_before_review_the_critic_is_not_due[oppose-record]",
+                  "classname": "tests.test_dtrp_audit_critic_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ar_06_no_critic_state_changes_the_audit_result[enforce]",
+                  "classname": "tests.test_dtrp_audit_critic_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ar_06_no_critic_state_changes_the_audit_result[report]",
+                  "classname": "tests.test_dtrp_audit_critic_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ar_06_a_critic_code_follows_integrity_report_mode",
+                  "classname": "tests.test_dtrp_audit_critic_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ar_06_a_critic_that_cannot_be_read_counts_as_missing",
+                  "classname": "tests.test_dtrp_audit_critic_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_fr_05_an_invalid_record_counts_as_missing",
+                  "classname": "tests.test_dtrp_audit_critic_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/dev-implementation/resources/scripts/audit_epic.py",
+            "tests/dtrp_support.py",
+            "tests/test_dtrp_audit_critic_integration.py",
+            "tests/test_vint_audit_and_flag_integration.py",
+            "tests/test_vint_e2e_acceptance.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

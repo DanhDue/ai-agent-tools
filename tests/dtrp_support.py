@@ -15,6 +15,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
+from unittest import mock
 
 import vint_support
 
@@ -351,3 +352,50 @@ def commit_critic_record(
         "[DEMO] Record critic review",
         {f"{EPIC_PATH}/{name}": json.dumps(record, indent=2) + "\n"},
     )
+
+
+AUDIT_META_DATA = "## Meta Data\n\n- **Design model**: claude-opus-5-5\n\n"
+AUDIT_PRODUCTION_FILES = {"src/calc.py": "def add(a, b):\n    return a + b\n"}
+AUDIT_DOCS_FILES = {"docs/guide.md": "# Guide\n"}
+AUDIT_GREEN_ROW = ("V1", "GREEN", "true", "exit 0", "")
+
+
+def audit_fixture_epic(
+    tmp_path: Path,
+    *,
+    production: bool = True,
+    docs_only: bool = False,
+    registry: Mapping[str, object] | None = None,
+) -> vint_support.FixtureEpic:
+    """The audit fixture epic: one done task with committed evidence, the audit passes it.
+
+    The task adds `src/calc.py` when `production` is true; `docs_only` makes it add
+    `docs/guide.md` instead, and `production=False` alone leaves it without a changed file.
+    The HLD names the Design model `claude-opus-5-5`. With `--critic-not-due` the audit exits
+    with code 0 and prints `HUMAN_READ_REQUIRED: no reasons=none`.
+    """
+    files: Mapping[str, str | None] = {}
+    if docs_only:
+        files = AUDIT_DOCS_FILES
+    elif production:
+        files = AUDIT_PRODUCTION_FILES
+    task = vint_support.FixtureTask(
+        stem="task_01_demo",
+        allowed=tuple(files) or tuple(AUDIT_PRODUCTION_FILES),
+        rows=(AUDIT_GREEN_ROW,),
+        files=files,
+        red_na="the change is covered by the audit fixture",
+    )
+    render = vint_support.hld_text
+
+    def hld_with_design_model(epic_dir: str) -> str:
+        heading = "## Integration Test Plan"
+        return render(epic_dir).replace(heading, AUDIT_META_DATA + heading, 1)
+
+    with mock.patch.object(vint_support, "hld_text", hld_with_design_model):
+        return vint_support.make_fixture_epic(
+            tmp_path,
+            base_files={"README.md": "demo\n"},
+            tasks=[task],
+            registry=registry,
+        )
