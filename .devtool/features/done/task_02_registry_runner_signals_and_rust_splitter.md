@@ -1,13 +1,13 @@
 ---
 id: "task_02_registry_runner_signals_and_rust_splitter"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "verification_integrity"
 dueDate: null
 created: "2026-12-13T14:30:00+07:00"
-modified: "2026-12-13T14:30:00+07:00"
-completedAt: null
+modified: "2026-12-13T06:57:59Z"
+completedAt: "2026-12-13T06:57:59Z"
 labels: ["quality_gate", "registry", "rust"]
 order: "a02"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 02: Add Runner No-Tests Rules, the Rust Inline-Test Splitter and Proof Keep Globs to the Stack Registry
 
-Epic: [verification_integrity](../epic/verification_integrity/verification_integrity.md)
+Epic: [verification_integrity](../../epic/verification_integrity/verification_integrity.md)
 
 ## Requirement Analysis
 
@@ -134,20 +134,20 @@ And the returned globs contain "deny.toml" and "pyproject.toml" and do not conta
 
 ## Definition of Done
 
-- [ ] `is_test_path` is true for a built-in test path and for a path matched only by a configured routing glob, and false for a source path (V2)
-- [ ] All six provider schemas declare `proof_keep_globs` and the common validator rejects a malformed value with `invalid_proof_keep_globs` (V2)
-- [ ] `no_tests_ran` returns the manifest's value for every captured fixture and `False` for a failing pytest run (V2)
-- [ ] `split_rust_inline_tests` returns `trailing`, `unsplittable` and `none` for the three layouts, with `production + tests == source` for `trailing` (V2)
-- [ ] `proof_keep_globs` returns the built-in union and honours a manifest override (V2)
-- [ ] Existing registry, schema and provider-contract suites pass (V3)
-- [ ] Lint, format and type checks pass on the three Python files (V4)
-- [ ] The assigned scenarios pass with a fresh JUnit report (V5)
+- [x] `is_test_path` is true for a built-in test path and for a path matched only by a configured routing glob, and false for a source path (V2) — exit 0, 108 passed
+- [x] All six provider schemas declare `proof_keep_globs` and the common validator rejects a malformed value with `invalid_proof_keep_globs` (V2) — exit 0, 108 passed
+- [x] `no_tests_ran` returns the manifest's value for every captured fixture and `False` for a failing pytest run (V2) — exit 0, 108 passed
+- [x] `split_rust_inline_tests` returns `trailing`, `unsplittable` and `none` for the three layouts, with `production + tests == source` for `trailing` (V2) — exit 0, 108 passed
+- [x] `proof_keep_globs` returns the built-in union and honours a manifest override (V2) — exit 0, 108 passed
+- [x] Existing registry, schema and provider-contract suites pass (V3) — exit 0, 77 passed
+- [x] Lint, format and type checks pass on the three Python files (V4) — exit 0, ruff clean, 3 files formatted, mypy no issues in 3 source files
+- [x] The assigned scenarios pass with a fresh JUnit report (V5) — exit 0, 108 passed, build/test-results/vint-task-02.xml
 
 ## Dependencies & Blockers
 
-- Blocked by [Task 01](../epic/verification_integrity/task_01_runner_output_fixtures_and_test_support.md).
+- Blocked by [Task 01](../../epic/verification_integrity/task_01_runner_output_fixtures_and_test_support.md).
 
 ## References & Rollback
 
-- Reference HLD: [verification_integrity.md](../epic/verification_integrity/verification_integrity.md)
+- Reference HLD: [verification_integrity.md](../../epic/verification_integrity/verification_integrity.md)
 - Rollback: Revert `skills/dev-implementation/resources/scripts/_stack_lifecycle_registry.py`, `skills/quality_check/resources/scripts/_provider_manifest_common.py` and the six provider schemas, and delete `tests/test_vint_registry_signals.py`.

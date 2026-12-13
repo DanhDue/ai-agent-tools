@@ -165,6 +165,31 @@ _BOUNDARY_KEYWORD_PREFIXES = frozenset(
         "apicheck",
     }
 )
+_NO_TESTS_RUNNER_BY_COMMAND: dict[tuple[str, str], str] = {
+    ("cargo", "nextest"): "cargo-nextest",
+    ("cargo", "test"): "cargo-test",
+    ("flutter", "test"): "flutter-test",
+    ("swift", "test"): "swift-test",
+}
+_PYTEST_NO_TESTS_RE = re.compile(r"no tests ran in")
+_CARGO_RUNNING_RE = re.compile(r"^running (\d+) tests?$")
+_RUST_CFG_TEST = r"#\s*\[\s*cfg\s*\(\s*test\s*\)\s*\]"
+_RUST_TEST_ATTR = r"#\s*\[\s*(?:[A-Za-z_]\w*\s*::\s*)*test\s*[\](]"
+_RUST_TOKEN_RE = re.compile(
+    rf"(?P<brace>[{{}}])|(?P<cfg>{_RUST_CFG_TEST})|(?P<attr>{_RUST_TEST_ATTR})"
+)
+_RUST_TEST_MARKER_RE = re.compile(f"{_RUST_CFG_TEST}|{_RUST_TEST_ATTR}")
+_RUST_NON_CODE_RE = re.compile(
+    r'(?P<raw>(?<!\w)(?:br|cr|r)(?P<hashes>#*)")|//|/\*|"|\''
+)
+_RUST_BLOCK_COMMENT_RE = re.compile(r"/\*|\*/")
+_RUST_STRING_PART_RE = re.compile(r'\\.|"', re.DOTALL)
+_RUST_ATTRIBUTE_OPEN_RE = re.compile(r"#\s*\[")
+_RUST_MODULE_RE = re.compile(r"mod\s+[^\W\d]\w*\s*\{")
+_RUST_BRACKET_RE = re.compile(r"[\[\]]")
+_RUST_BRACE_RE = re.compile(r"[{}]")
+_WHITESPACE_RE = re.compile(r"\s*")
+_NOT_NEWLINE_RE = re.compile(r"[^\n]")
 
 
 @dataclass(frozen=True)
@@ -233,6 +258,7 @@ class StackDescriptor:
     default_surfaces: SurfaceRuleSet
     tier_c_policy: TierCPolicy
     test_routing: TestRoutingPolicy = TestRoutingPolicy()
+    proof_keep_globs: tuple[str, ...] = ()
 
 
 BASELINE_SURFACES: SurfaceRuleSet = SurfaceRuleSet(
@@ -316,6 +342,12 @@ BUILTIN_STACKS: dict[str, StackDescriptor] = {
             tier_c2_command_patterns=(),
             default_needs_hint="DOCKER_LIVE",
         ),
+        proof_keep_globs=(
+            "pyproject.toml",
+            "uv.lock",
+            "poetry.lock",
+            "requirements*.txt",
+        ),
     ),
     "flutter": StackDescriptor(
         stack_id="flutter",
@@ -361,6 +393,7 @@ BUILTIN_STACKS: dict[str, StackDescriptor] = {
             ),
             default_needs_hint="FLUTTER_DEVICE",
         ),
+        proof_keep_globs=("pubspec.yaml", "pubspec.lock", "analysis_options.yaml"),
     ),
     "rust": StackDescriptor(
         stack_id="rust",
@@ -396,6 +429,12 @@ BUILTIN_STACKS: dict[str, StackDescriptor] = {
             tier_c1_examples=("cargo nextest run --test '*'", "cargo test --test '*'"),
             tier_c2_command_patterns=(),
             default_needs_hint="DOCKER_LIVE",
+        ),
+        proof_keep_globs=(
+            "Cargo.toml",
+            "Cargo.lock",
+            "rust-toolchain*",
+            ".cargo/config.toml",
         ),
     ),
     "web": StackDescriptor(
@@ -447,6 +486,13 @@ BUILTIN_STACKS: dict[str, StackDescriptor] = {
                 re.compile(r"\bplaywright\s+test\b", re.IGNORECASE),
             ),
             default_needs_hint="PLAYWRIGHT_BROWSER",
+        ),
+        proof_keep_globs=(
+            "package.json",
+            "pnpm-lock.yaml",
+            "package-lock.json",
+            "yarn.lock",
+            "tsconfig*.json",
         ),
     ),
     "android": StackDescriptor(
@@ -506,6 +552,7 @@ BUILTIN_STACKS: dict[str, StackDescriptor] = {
             tier_c2_command_patterns=(re.compile(r"\bconnected\w*AndroidTest\b"),),
             default_needs_hint="ANDROID_DEVICE",
         ),
+        proof_keep_globs=("*.gradle", "*.gradle.kts", "gradle.properties", "gradle/**"),
     ),
     "ios": StackDescriptor(
         stack_id="ios",
@@ -545,6 +592,13 @@ BUILTIN_STACKS: dict[str, StackDescriptor] = {
             tier_c1_examples=("swift test --filter FlowTests",),
             tier_c2_command_patterns=(re.compile(r"\bxcodebuild\b.*\btest\b"),),
             default_needs_hint="IOS_SIMULATOR",
+        ),
+        proof_keep_globs=(
+            "Package.swift",
+            "Package.resolved",
+            "Podfile",
+            "Podfile.lock",
+            "*.xcodeproj/**",
         ),
     ),
 }
@@ -1182,6 +1236,13 @@ def _parse_test_routing_policy(
     )
 
 
+def _parse_proof_keep_globs(raw: Any, base: tuple[str, ...]) -> tuple[str, ...]:
+    """A manifest list replaces the built-in globs; a malformed value keeps them."""
+    if isinstance(raw, list) and raw and all(isinstance(g, str) and g for g in raw):
+        return tuple(raw)
+    return base
+
+
 def _load_repo_manifests(
     repo_root: Path,
 ) -> tuple[dict[str, StackDescriptor], dict[str, Path], list[str]]:
@@ -1218,6 +1279,7 @@ def _load_repo_manifests(
             base_surfaces = SurfaceRuleSet()
             base_tier_c = TierCPolicy()
             base_test_routing = TestRoutingPolicy()
+            base_keep_globs: tuple[str, ...] = ()
         else:
             combined_exts = list(builtin.extensions)
             for ext in declared_exts:
@@ -1229,6 +1291,7 @@ def _load_repo_manifests(
             base_surfaces = builtin.default_surfaces
             base_tier_c = builtin.tier_c_policy
             base_test_routing = builtin.test_routing
+            base_keep_globs = builtin.proof_keep_globs
 
         merged_tier_b = _merge_tier_b_policy(
             base_tier_b,
@@ -1255,6 +1318,9 @@ def _load_repo_manifests(
             default_surfaces=merged_surfaces,
             tier_c_policy=base_tier_c,
             test_routing=test_routing,
+            proof_keep_globs=_parse_proof_keep_globs(
+                data.get("proof_keep_globs"), base_keep_globs
+            ),
         )
 
     return descriptors, manifest_paths, errors
@@ -2247,6 +2313,230 @@ class TriageSurfaceRegistry:
                 fired.add("CONCURRENCY_OR_LOCKING_CHANGED")
 
         return fired
+
+
+def _command_tokens(command: str) -> list[str]:
+    try:
+        return shlex.split(command)
+    except ValueError:
+        return command.split()
+
+
+def _no_tests_runner(command: str) -> str | None:
+    """The first runner named by the command tokens, or None when no rule knows it."""
+    tokens = _command_tokens(command)
+    for idx, token in enumerate(tokens):
+        tool = Path(token).name
+        if tool == "pytest":
+            return "pytest"
+        following = tokens[idx + 1] if idx + 1 < len(tokens) else ""
+        runner = _NO_TESTS_RUNNER_BY_COMMAND.get((tool, following))
+        if runner is not None:
+            return runner
+    return None
+
+
+def no_tests_ran(command: str, exit_code: int | None, output: str) -> bool:
+    """True when the runner reports that its selection matched no test.
+
+    A broken test build is not "no tests ran": every rule requires the exit code and
+    the text a real runner printed when it found nothing to run.
+    """
+    if exit_code is None:
+        return False
+    runner = _no_tests_runner(command)
+    if runner == "pytest":
+        return exit_code == 5 or (
+            exit_code == 4 and _PYTEST_NO_TESTS_RE.search(output) is not None
+        )
+    if runner == "cargo-test":
+        counts = [
+            int(found.group(1))
+            for line in output.splitlines()
+            if (found := _CARGO_RUNNING_RE.match(line))
+        ]
+        return exit_code == 0 and bool(counts) and all(n == 0 for n in counts)
+    if runner == "cargo-nextest":
+        return exit_code == 4 and "no tests to run" in output
+    if runner == "flutter-test":
+        return exit_code == 79 and "No tests ran" in output
+    if runner == "swift-test":
+        return exit_code == 0 and "No matching test cases were run" in output
+    return False
+
+
+@dataclass(frozen=True)
+class InlineTestSplit:
+    """A Rust source split into production and inline-test text.
+
+    `kind` is `none` (no test attribute), `trailing` (one `#[cfg(test)] mod` ends the
+    file; `production + tests == source`) or `unsplittable` (both parts empty).
+    """
+
+    kind: str
+    production: str
+    tests: str
+
+
+_UNSPLITTABLE = InlineTestSplit("unsplittable", "", "")
+
+
+def _rust_non_code_end(source: str, opener: re.Match[str]) -> int | None:
+    """End of the comment or literal that `opener` starts; None when it never closes."""
+    start = opener.start()
+    if opener.group("raw"):
+        close = '"' + opener.group("hashes")
+        end = source.find(close, opener.end())
+        return None if end < 0 else end + len(close)
+    if opener.group() == "//":
+        end = source.find("\n", opener.end())
+        return len(source) if end < 0 else end
+    if opener.group() == "/*":
+        depth = 1
+        for token in _RUST_BLOCK_COMMENT_RE.finditer(source, opener.end()):
+            depth += 1 if token.group() == "/*" else -1
+            if depth == 0:
+                return token.end()
+        return None
+    if opener.group() == '"':
+        for part in _RUST_STRING_PART_RE.finditer(source, opener.end()):
+            if part.group() == '"':
+                return part.end()
+        return None
+    if source.startswith("\\", start + 1):
+        end = source.find("'", start + 3)
+        return None if end < 0 else end + 1
+    if source.startswith("'", start + 2):
+        return start + 3
+    return opener.end()  # a lifetime or a loop label, not a literal
+
+
+def _mask_rust_non_code(source: str) -> str | None:
+    """`source` with comments and literals blanked, same length; None when one is open."""
+    pieces: list[str] = []
+    pos = 0
+    while (opener := _RUST_NON_CODE_RE.search(source, pos)) is not None:
+        end = _rust_non_code_end(source, opener)
+        if end is None:
+            return None
+        pieces.append(source[pos : opener.start()])
+        pieces.append(_NOT_NEWLINE_RE.sub(" ", source[opener.start() : end]))
+        pos = end
+    pieces.append(source[pos:])
+    return "".join(pieces)
+
+
+def _skip_whitespace(text: str, pos: int) -> int:
+    matched = _WHITESPACE_RE.match(text, pos)
+    return matched.end() if matched else pos
+
+
+def _rust_attribute_end(masked: str, pos: int) -> int | None:
+    opening = _RUST_ATTRIBUTE_OPEN_RE.match(masked, pos)
+    if opening is None:
+        return None
+    depth = 1
+    for bracket in _RUST_BRACKET_RE.finditer(masked, opening.end()):
+        depth += 1 if bracket.group() == "[" else -1
+        if depth == 0:
+            return bracket.end()
+    return None
+
+
+def _rust_test_module_end(masked: str, after_cfg: int) -> int | None:
+    """End of the `mod <name> { ... }` that follows the attribute, or None."""
+    pos = _skip_whitespace(masked, after_cfg)
+    while masked.startswith("#", pos):
+        attribute_end = _rust_attribute_end(masked, pos)
+        if attribute_end is None:
+            return None
+        pos = _skip_whitespace(masked, attribute_end)
+    module = _RUST_MODULE_RE.match(masked, pos)
+    if module is None:
+        return None
+    depth = 0
+    for brace in _RUST_BRACE_RE.finditer(masked, module.end() - 1):
+        depth += 1 if brace.group() == "{" else -1
+        if depth == 0:
+            return brace.end()
+    return None
+
+
+def _scan_rust_test_markers(
+    masked: str,
+) -> tuple[list[tuple[re.Match[str], int]], bool]:
+    """Test attributes with their brace depth, and whether the braces balance."""
+    depth = 0
+    balanced = True
+    markers: list[tuple[re.Match[str], int]] = []
+    for token in _RUST_TOKEN_RE.finditer(masked):
+        if token.lastgroup == "brace":
+            depth += 1 if token.group() == "{" else -1
+            balanced = balanced and depth >= 0
+        else:
+            markers.append((token, depth))
+    return markers, balanced and depth == 0
+
+
+def split_rust_inline_tests(source: str) -> InlineTestSplit:
+    """Split a Rust source at the `#[cfg(test)] mod` that ends it, or say it cannot be."""
+    masked = _mask_rust_non_code(source)
+    if masked is None:
+        found = _RUST_TEST_MARKER_RE.search(source) is not None
+        return _UNSPLITTABLE if found else InlineTestSplit("none", source, "")
+    markers, balanced = _scan_rust_test_markers(masked)
+    if not markers:
+        return InlineTestSplit("none", source, "")
+    roots = [tok for tok, level in markers if tok.lastgroup == "cfg" and level == 0]
+    if not balanced or len(roots) != 1:
+        return _UNSPLITTABLE
+    root = roots[0]
+    if any(tok.start() < root.start() for tok, _ in markers):
+        return _UNSPLITTABLE
+    module_end = _rust_test_module_end(masked, root.end())
+    if module_end is None or masked[module_end:].strip():
+        return _UNSPLITTABLE
+    return InlineTestSplit("trailing", source[: root.start()], source[root.start() :])
+
+
+def proof_keep_globs(repo_root: Path) -> tuple[str, ...]:
+    """Sorted union of the keep globs of every stack, manifest overrides applied."""
+    loaded, _, _ = _load_repo_manifests(repo_root)
+    stacks = {**BUILTIN_STACKS, **loaded}
+    return tuple(
+        sorted({glob for desc in stacks.values() for glob in desc.proof_keep_globs})
+    )
+
+
+def is_proof_kept_path(rel_path: str, globs: Sequence[str]) -> bool:
+    """A glob without `/` matches the file name at any depth; others the whole path."""
+    norm = rel_path.replace("\\", "/").removeprefix("./")
+    name = PurePosixPath(norm).name
+    return any(_glob_matches(glob, norm if "/" in glob else name) for glob in globs)
+
+
+def test_path_globs(repo_root: Path) -> tuple[str, ...]:
+    """Sorted union of the canonical and lcov unit-test globs the manifests configure."""
+    loaded, _, _ = _load_repo_manifests(repo_root)
+    return tuple(
+        sorted(
+            {
+                glob
+                for desc in loaded.values()
+                for glob in (
+                    *desc.test_routing.canonical_test_globs,
+                    *desc.test_routing.lcov_unit_test_globs,
+                )
+            }
+        )
+    )
+
+
+def is_test_path(rel_path: str, routing_globs: Sequence[str] = ()) -> bool:
+    """The one definition of a test path: built-in classifier or a configured glob."""
+    return TriageSurfaceRegistry.is_test_file(rel_path) or any(
+        _glob_matches(glob, rel_path) for glob in routing_globs
+    )
 
 
 class TierCTaxonomy:
