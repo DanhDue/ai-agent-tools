@@ -60,7 +60,7 @@ Read-only context:
   - `skills/dev-implementation/references/worker-execution-rules.md`: implementers and fixers stop and report when a pre-existing test must change; quote the `TASK_CHECKS:` line verbatim.
   - `skills/dev-lifecycle/SKILL.md` and `skills/dev-lifecycle/references/governance-checklists.md`: Gate 4 machine acceptance criteria gain the proof receipt; the commands show `--require-proof`.
   - `skills/dev-lifecycle/references/orchestration-roles.md`: an interactive Orchestrator builds reviewer and verifier briefs with `--emit-prompt brief` and appends no implementer prose.
-  - `skills/dev-designer/SKILL.md` and its three references: the `(amend)` marker with its reason and rules, the RED and GREEN same-command warning, and one worked `Allowed files` example.
+  - `skills/dev-designer/SKILL.md` and its three references: the `(amend)` marker with its reason and rules, and one worked `Allowed files` example.
   - `skills/quality_check/SKILL.md`: the new integrity switch key and the proof binding of the Gate 4 certification flag.
   - `CHANGELOG.md`: an entry under the unreleased heading.
 - **Downstream Callers**: `tests/test_lte_docs_and_rules.py`, `tests/test_tto_docs_and_slimming.py`, `scripts/test_lifecycle_document_contract.py`.
