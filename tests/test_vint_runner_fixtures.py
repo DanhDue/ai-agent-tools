@@ -88,7 +88,18 @@ def test_vint_required_runner_fixtures_are_captured_and_sanitised(
     assert entry["command"] == header["command"]
 
 
-def test_vint_manifest_lists_every_fixture_and_every_unavailable_runner() -> None:
+@pytest.mark.parametrize(
+    "on_path", [False, True], ids=["runners-not-on-path", "runners-on-path"]
+)
+def test_vint_manifest_lists_every_fixture_and_every_unavailable_runner(
+    monkeypatch: pytest.MonkeyPatch, on_path: bool
+) -> None:
+    """The committed manifest is checked on its own: this host's PATH changes nothing."""
+    monkeypatch.setattr(
+        shutil,
+        "which",
+        lambda name, *args, **kwargs: f"/bin/{name}" if on_path else None,
+    )
     manifest = json.loads((FIXTURES / "MANIFEST.json").read_text(encoding="utf-8"))
     assert manifest["schema"] == 1
     on_disk = {p.name for p in FIXTURES.glob("*.txt")}
@@ -97,9 +108,41 @@ def test_vint_manifest_lists_every_fixture_and_every_unavailable_runner() -> Non
     assert listed == on_disk
     assert sum(1 for e in manifest["fixtures"] if e["required"]) == 8
     assert all(e["reason"] for e in manifest["unavailable"])
-    for program in capture.UNAVAILABLE_PROGRAMS:
-        listed_missing = program in {e["runner"] for e in manifest["unavailable"]}
-        assert listed_missing is (shutil.which(program) is None)
+    unavailable = [e["runner"] for e in manifest["unavailable"]]
+    optional = {case.runner for case in capture.CASES if not case.required}
+    assert len(unavailable) == len(set(unavailable))
+    assert set(capture.UNAVAILABLE_PROGRAMS) <= set(unavailable)
+    assert set(unavailable) <= set(capture.UNAVAILABLE_PROGRAMS) | optional
+    assert set(unavailable).isdisjoint(e["runner"] for e in manifest["fixtures"])
+
+
+@pytest.mark.parametrize(
+    ("missing", "listed"),
+    [
+        pytest.param({"gradle", "vitest"}, ["gradle", "vitest"], id="both-missing"),
+        pytest.param({"vitest"}, ["vitest"], id="one-missing"),
+        pytest.param(set(), [], id="both-on-path"),
+    ],
+)
+def test_vint_capture_lists_a_program_as_unavailable_only_when_it_is_not_on_path(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    missing: set[str],
+    listed: list[str],
+) -> None:
+    """With no case to run, the unavailable list follows `shutil.which` alone."""
+    monkeypatch.setattr(capture, "CASES", ())
+    monkeypatch.setattr(
+        shutil,
+        "which",
+        lambda name, *args, **kwargs: None if name in missing else f"/bin/{name}",
+    )
+    manifest = tmp_path / "out" / "MANIFEST.json"
+    summary = tmp_path / "summary.json"
+    assert capture.main(["--manifest", str(manifest), "--summary", str(summary)]) == 0
+    assert json.loads(manifest.read_text(encoding="utf-8"))["unavailable"] == [
+        {"runner": program, "reason": "not found on PATH"} for program in listed
+    ]
 
 
 def test_vint_capture_sanitise_names_the_temporary_python_and_home_directories(
