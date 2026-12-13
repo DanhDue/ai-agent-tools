@@ -14,7 +14,7 @@
 ## Status
 
 - **Packaged**: 2026-12-13
-- **Design commit**: `ad2451e6`
+- **Design commit**: `a2d90316`
 - **Base branch**: `main`
 - **PIC / Assigned Profile**: `khangatuaon248` (e.g. `danhdue`, `buivantrong8901`, `huynhminhtien0510`)
 - **Gates passed**: 1 (spec), 2 (HLD and task breakdown)
@@ -31,7 +31,7 @@ These are usually different strings. Never derive one from the other.
 
 ## Read First
 
-1. `.devtool/epic/verification_integrity/verification_integrity.md` — the HLD. Its Kanban Tasks Breakdown lists the 15 tasks.
+1. `.devtool/epic/verification_integrity/verification_integrity.md` — the HLD. Its Kanban Tasks Breakdown lists the 16 tasks.
 2. `.devtool/epic/verification_integrity/bdd_scenarios.md` — the behavioural contract.
 3. `.devtool/epic/verification_integrity/2026-12-13-verification-integrity-design.md` — the approved source spec.
 4. `.devtool/epic/verification_integrity/principal_review.md`, when present — Principal Review rounds and decisions.
@@ -75,12 +75,13 @@ Fast executor models and receiving agents MUST adhere to these four hard guardra
 - **2026-12-13 (`1c459c5c` -> `2650bacb`)**: Stage 3 contract revision SE-24: review dirty check ignores build/quality; Task 11 carries the two regression repairs (Task 11 BLOCKED on V3)
 - **2026-12-13 (`2650bacb` -> `e69d78f2`)**: Stage 3 epic update SE-25 (Role 1.0 decision 2026-12-13): routing globs never classify .rs paths; Task 15 and scenario VINT-EC-18 added; Tasks 12, 13, 14 depend on Task 15; Task 15 amends one epic-created test
 - **2026-12-13 (`e69d78f2` -> `ad2451e6`)**: Stage 3 contract revision: Task 11 REGRESSION row runs test_run_external_review.py in its own pytest session (pre-existing test-order pollution)
+- **2026-12-13 (`ad2451e6` -> `a2d90316`)**: Stage 3 revision: Task 13 report in two documents (SE-26); add Task 16 suite repairs (SE-27); Task 12 line-range anchor
 
 ## Rules for the Receiving Agent
 
 - Do not re-run `dev-brainstorming` or `dev-designer`. Raise a wrong or missing document at Gate 3.
 - Gate 3 computes wave-parallel execution automatically via `compute_execution_order.py verification_integrity --parallel`, estimates wave heartbeat via `estimate_heartbeat.py`, dispatches independent wave tasks across isolated slots (`manage_worker_pool.py init|sync|triage-fix|finalize-slot|merge|cleanup` / `workspace:"share"` subagents — pass `--task <task_id> [--wave <k>] --status working|review` on `sync` or use `sync_task_status.py task <task_id> in-progress|review` in single-worktree mode before dispatch/review, enforce the 2-pass task review cap and 1 fix pass, then finalize via `finalize-slot` or `done` + commit in slot before `merge`), and pauses via `resume_context.py --pending-decision` only on Choice A gates or `CRITICAL_CONFLICT`.
-- Unless the design commit is `uncommitted`: if `git log ad2451e6..main -- .devtool/epic/verification_integrity` lists any commit besides the `Package epic for handoff` commit, the documents changed after packaging. The documents win, and this file may be stale. Comparing against the base branch keeps the epic branch's own task commits out of the check.
+- Unless the design commit is `uncommitted`: if `git log a2d90316..main -- .devtool/epic/verification_integrity` lists any commit besides the `Package epic for handoff` commit, the documents changed after packaging. The documents win, and this file may be stale. Comparing against the base branch keeps the epic branch's own task commits out of the check.
 - This file is updated only by `package_epic.py --revise`, which records each re-anchoring under `## Revisions` and clears any pending revision decision for this epic.
 - Never edit a task's Verification table, Definition of Done, Allowed files or a protected path; stop and report.
 - On a missing CLI, failed authentication or exhausted quota there is no automatic fallback and no retry: write `--checkpoint model_unavailable`, record a blocker with the fallback command, and stop. In low-quota mode finish the wave in flight, write `--checkpoint low_quota_stop`, print `--emit-prompt implement`, and stop.
