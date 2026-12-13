@@ -2,7 +2,7 @@
 
 - **Date**: 2026-12-13
 - **PIC**: khangatuaon248
-- **Status**: Draft, awaiting Gate 1 approval
+- **Status**: Approved at Gate 1 on 2026-12-13 (spec commit `557ddccf`)
 - **Epic slug**: `design_time_risk_prompts`
 - **Sequence**: Epic 2 of 3 adopting Factory practices (Epic 1: verification integrity, merged as `40873464`; Epic 3: project charter and back-pressure)
 - **Source**: Factory reference repository (`factory-spec`, `factory-critic`, `factory-verify`) and the review report of 2026-12-12, both cross-checked against the kit at `40873464`
