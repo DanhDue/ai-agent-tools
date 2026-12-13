@@ -567,7 +567,7 @@ and `dev-brainstorming/references/spec-risk-sections.md`, plus
   the two agy branches were read only at their classification and defect sites.
 - **If wrong**: Either an existing kind changes behaviour, or a critic reply is recorded as a review
   round. It shows first in `test_run_external_review.py` and `tests/test_urc_external_review_integration.py`.
-- **Tasks**: `task_09_critic_run_kind_and_commands.md`
+- **Tasks**: `task_09_critic_code_pass_and_eligibility.md`
 
 ### LCD-3: The Gate 2 stamp is the right place to enforce the Full Auto design pass
 
@@ -757,17 +757,20 @@ Transitions, Architecture and Isolation, and Fault Resilience are defined in
    `resume_context.py`; the halt code in `full-auto-on` and its protocol reference (LCD-3).
 8. `task_08_audit_critic_section_and_flag.md` — `Critic` section, `critic-concerns` and
    `critic-missing`, `--critic-not-due` in `audit_epic.py`.
-9. `task_09_critic_run_kind_and_commands.md` — Kind `critic`, `--target`, `critic-eligibility`,
-   `critic-decision` and `critic-report` in `run_external_review.py`; the three injected arguments
-   of the candidate loop; the Full Auto consequence of the design pass (LCD-2).
-10. `task_10_runner_critic_step_and_gate5_reports.md` — Critic step before Gate 4, the sixth
+9. `task_09_critic_code_pass_and_eligibility.md` — Kind `critic` for the code target in
+   `run_external_review.py`: the three injected arguments of the candidate loop, candidate order,
+   record writing and reuse, `critic-eligibility`, `critic-report`, and `--critic-not-due` in
+   `collect_facts` (LCD-2).
+10. `task_10_critic_design_pass_and_overrule.md` — `--target design`, the first-review-provider
+    exclusion, `critic-decision`, and the Full Auto consequence of the design pass (exit `4`).
+11. `task_11_runner_critic_step_and_gate5_reports.md` — Critic step before Gate 4, the sixth
     hard-halt code, the Pre-Review flag, both Gate 5 reports in `lifecycle_runner.py`; the
     `gate4-verifier` brief contract.
-11. `task_11_lifecycle_prose_and_release.md` — Critic step and codes in the lifecycle skills and
-    references within their caps, `dev-config` reference, `CHANGELOG.md`, new suites in
+12. `task_12_lifecycle_prose_and_release.md` — Critic step and codes in the lifecycle skills and
+    references within their caps, links to the new reference files, `CHANGELOG.md`, new suites in
     `scripts/verify.sh`.
-12. `task_12_end_to_end_acceptance.md` — One acceptance test on a scratch repository from a failing
-    HLD to the Gate 5 report, and the sweep of remaining scenario IDs.
+13. `task_13_end_to_end_acceptance.md` — One acceptance test on a scratch repository from a failing
+    HLD to the Gate 5 block.
 
 ## Spec Errata
 
@@ -783,4 +786,4 @@ Transitions, Architecture and Isolation, and Fault Resilience are defined in
 - **[SE-10] Exit code 4 and `critic-report` are additions (Ref: Source Spec, Orchestration)**: a design `oppose` under Full Auto Mode exits `4` so a caller can tell the halt from a missing record (`3`). `critic-report` prints the Gate 5 block so that Phase 4.1 quotes it verbatim.
 - **[SE-11] The unified Gate 5 report has no `HUMAN_READ_REQUIRED:` line to print under (Ref: Source Spec, Human Read Required Flag Extension)**: `render_unified_gate5_report` prints no flag line today. It gains its own section with one critic and LCD block per epic.
 - **[SE-12] `critic-eligibility` reads quota only for the design target (Ref: Source Spec, Independence and Provider Selection)**: the line in the Gate 2 prompt uses the default target and is a pure configuration read. Quota decides at run time which eligible candidate answers.
-- **[SE-13] All twelve tasks carry `review_tier: "full"` (Ref: Source Spec, Non-Goals)**: the spec leaves tasks below `full` with one viewpoint and defers that question. For this epic Role 1.0's rule that every persona output gets a second viewpoint is met by marking every task `full`.
+- **[SE-13] All thirteen tasks carry `review_tier: "full"` (Ref: Source Spec, Non-Goals)**: the spec leaves tasks below `full` with one viewpoint and defers that question. For this epic Role 1.0's rule that every persona output gets a second viewpoint is met by marking every task `full`.
