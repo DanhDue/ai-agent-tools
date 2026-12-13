@@ -1,0 +1,50 @@
+{
+  "slot": 2,
+  "task_id": "task_04_red_row_without_production_file_warning",
+  "pass1_tree_sha": "25139f1cdfd1930ce9cf838b0a59ec286cd12da0",
+  "pass1_head_sha": "d2a389786eef223e98a5e1daa1b37e2c4675442b",
+  "pass1_blockers": [
+    {
+      "category": "CONTRACT_SCHEMA_VIOLATION",
+      "file": "skills/dev-implementation/resources/scripts/check_task_contract.py",
+      "line": "3168-3183 (rule), 3306 (call)",
+      "affected_fixture": "tests/test_vint_amend_and_test_lock_integration.py:561-577",
+      "spec_ref": ".devtool/epic/design_time_risk_prompts/2026-12-13-design-time-risk-prompts-design.md:315-316, 662-664, 776",
+      "description": "The approved spec requires the warning to fire on no fixture of a pre-existing test (acceptance criterion 6): where it would, the rule is narrowed and the test is not amended. With the rule wrapped in memory over the V3 suites plus V2 (195 passed), it fired on the pre-existing VINT-EC-10 fixture (task_01_demo: Allowed files only `tests/test_x.py`, with a RED row), whose test passes only because its assertion filters on 'GREEN' (L576). The HLD section Design-Time Contract Hint (design_time_risk_prompts.md:323-334) and the task's Decisions (L84-86) omit the clause, no spec erratum records the omission, no later task owns criterion 6, and the spec's regression test over pre-existing fixtures (L662-664) was not built.",
+      "fix_route": "Design decision for Role 2.1 fix-planner or Role 1.0, not review-fixer: the diff follows the task's Decisions Already Made, which a fixer may not change. Narrowing to `(new)` test entries spares the VINT fixture but drops the spec's cited true case gate4_throughput/task_01_restore_green_baseline.md (both entries are existing tests). Options: (a) a different narrowing that keeps both cited true cases; (b) a spec erratum accepting the warning on the VINT fixture (its SE-22 intent holds because the assertion is GREEN-scoped). Either way, add the Testing Strategy regression test.",
+      "id": "BLK-1",
+      "summary": "{'category': 'CONTRACT_SCHEMA_VIOLATION', 'file': 'skills/dev-implementation/resources/scripts/check_task_contract.py', 'line': '3168-3183 (rule), 3306 (call)', 'affected_fixture': 'tests/test_vint_amend_and_test_lock_integration.py:561-577', 'spec_ref': '.devtool/epic/design_time_risk_prompts/2026-12-13-design-time-risk-prompts-design.md:315-316, 662-664, 776', 'description': \"The approved spec requires the warning to fire on no fixture of a pre-existing test (acceptance criterion 6): where it would, the rule is narrowed and the test is not amended. With the rule wrapped in memory over the V3 suites plus V2 (195 passed), it fired on the pre-existing VINT-EC-10 fixture (task_01_demo: Allowed files only `tests/test_x.py`, with a RED row), whose test passes only because its assertion filters on 'GREEN' (L576). The HLD section Design-Time Contract Hint (design_time_risk_prompts.md:323-334) and the task's Decisions (L84-86) omit the clause, no spec erratum records the omission, no later task owns criterion 6, and the spec's regression test over pre-existing fixtures (L662-664) was not built.\", 'fix_route': \"Design decision for Role 2.1 fix-planner or Role 1.0, not review-fixer: the diff follows the task's Decisions Already Made, which a fixer may not change. Narrowing to `(new)` test entries spares the VINT fixture but drops the spec's cited true case gate4_throughput/task_01_restore_green_baseline.md (both entries are existing tests). Options: (a) a different narrowing that keeps both cited true cases; (b) a spec erratum accepting the warning on the VINT fixture (its SE-22 intent holds because the assertion is GREEN-scoped). Either way, add the Testing Strategy regression test.\"}"
+    }
+  ],
+  "review_passes_used": 2,
+  "fix_passes_used": 1,
+  "triage_fix": {
+    "tier1_status": "HIGH_RISK",
+    "triggers": [
+      "NON_TEST_DIFF_OVER_30_LINES"
+    ],
+    "non_test_changed_lines": 172,
+    "test_changed_lines": 157,
+    "changed_files": [
+      ".devtool/epic/design_time_risk_prompts/design_time_risk_prompts.md",
+      ".devtool/epic/design_time_risk_prompts/task_03_design_risk_parsers_and_readiness_r9.md",
+      ".devtool/epic/design_time_risk_prompts/task_04_red_row_without_production_file_warning.md",
+      ".devtool/epic/design_time_risk_prompts/task_06_critic_core.md",
+      ".devtool/epic/design_time_risk_prompts/task_08_audit_critic_section_and_flag.md",
+      ".devtool/epic/design_time_risk_prompts/task_09_critic_code_pass_and_eligibility.md",
+      ".devtool/epic/design_time_risk_prompts/task_10_critic_design_pass_and_overrule.md",
+      ".devtool/epic/design_time_risk_prompts/task_11_runner_critic_step_and_gate5_reports.md",
+      ".devtool/features/task_03_design_risk_parsers_and_readiness_r9.md",
+      ".devtool/features/task_04_red_row_without_production_file_warning.md",
+      ".devtool/features/task_06_critic_core.md",
+      ".devtool/features/task_08_audit_critic_section_and_flag.md",
+      ".devtool/features/task_09_critic_code_pass_and_eligibility.md",
+      ".devtool/features/task_10_critic_design_pass_and_overrule.md",
+      ".devtool/features/task_11_runner_critic_step_and_gate5_reports.md",
+      "skills/dev-implementation/resources/scripts/check_task_contract.py",
+      "tests/test_dtrp_red_row_hint_integration.py"
+    ],
+    "curr_tree_sha": "658097383f057eaa5666d0f6883fb7c96b317c95"
+  },
+  "updated_at": "2026-12-13T21:22:56+00:00"
+}
