@@ -6,12 +6,17 @@ Usage:
   run_external_review.py run --epic-dir <epic_dir> --base <base_ref> --cli ollama --model <name> [--host <url>] [--num-ctx <tokens>] [--timeout 1800]
   run_external_review.py check --epic-dir <epic_dir>
   run_external_review.py triage --epic-dir <epic_dir>
+  run_external_review.py run --kind critic --epic-dir <epic_dir> --base <base_ref> [--auto-quota] [--cli claude|codex|agy|kiro [--profile <name>]] [--force]
+  run_external_review.py critic-eligibility --epic-dir <epic_dir>
+  run_external_review.py critic-report --epic-dir <epic_dir> --base <base_ref>
 
 `run` exit codes: 0 a completed round without a Critical or Important finding; 1 a completed round with
 one; 2 every other outcome, including CHANGES REQUIRED with no finding line (the round is recorded whenever
 the reviewer ran). `check` exit codes: 0 nothing undecided; 1 a Critical or Important finding of the latest
 completed round has no decision, or a findings row cannot be read. `triage` prints the latest round as a
 skeleton to fill before acting on it, with a comparison of every round; exit 0, or 2 with no round.
+`run --kind critic` records no round: exit 0 with a record (new, reused or not required), 2 for a usage error, a
+dirty or modified tree, 3 with no record. `critic-eligibility` and `critic-report` exit 0.
 """
 
 from __future__ import annotations
@@ -34,7 +39,7 @@ import sys
 import tempfile
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation, Overflow
 from types import FrameType
@@ -59,6 +64,7 @@ from _epic_docs import (
 )
 import local_review
 from check_bdd_traceability import load_scenarios
+import critic_review
 from result_reports import reference_pattern
 from task_contract import (
     ContractError,
@@ -70,6 +76,9 @@ from task_contract import (
 PROMPT = SCRIPTS.parent.parent / "references" / "external-review-prompt.md"
 RULES = SCRIPTS.parent.parent / "references" / "review-rules.md"
 KINDS = ("code", "principal", "epic")
+CRITIC_KIND = "critic"
+NO_CRITIC_PROVIDER_LINE = "CRITIC_REVIEW: missing — no eligible provider"
+CRITIC_EXHAUSTED_LINE = "CRITIC_REVIEW: missing — all candidates exhausted"
 REVIEW_CONFIG_FILE = ".devtool/review_config.json"
 REVIEW_RUNTIME_FILE = ".devtool/state/review_runtime.json"
 _PERSONA_CONFIG_PATH = (
@@ -1585,6 +1594,7 @@ def collect_facts(
         epic_dir,
         "--base",
         base,
+        "--critic-not-due",
     ]
     audit_code, audit_out, audit_err = run_gate("audit_epic.py", audit, root, timeout)
     audit_output = _format_audit_output(audit_code, audit_out, audit_err)
@@ -3204,6 +3214,12 @@ def _run_with_candidate_exhaustion(
     extra_round_meta: dict[str, str] | None = None,
     pass_label: str = "review",
     adhoc_title_prefix: str | None = None,
+    classify: Callable[
+        [int | None, str, str, Sequence[str]], AttemptClassification
+    ]
+    | None = None,
+    finish: Callable[..., int] | None = None,
+    continue_on_defect: bool = False,
 ) -> int:
     real_home = Path(_load_persona_config_module().get_real_home())
     providers, thresholds = _resolve_candidate_providers(root, args, kind, real_home)
@@ -3274,6 +3290,53 @@ def _run_with_candidate_exhaustion(
             merged_extra,
         )
 
+    classify_attempt = classify or classify_review_attempt
+    finish_attempt = finish or _finish_verdict
+
+    def _stop_or_continue(
+        cls: AttemptClassification,
+        *,
+        provider: str,
+        profile: str,
+        out: str,
+        err: str,
+        code: int | None,
+    ) -> int:
+        if continue_on_defect and cls.kind != "tree_modified":
+            _write_attempt_raw_log(
+                root,
+                target_slug,
+                kind,
+                attempt_num,
+                provider,
+                profile,
+                sha,
+                out,
+                err,
+                code,
+                args.timeout,
+                f"rejected ({cls.kind}: {cls.reason})",
+            )
+            print(
+                f"reviewer {provider}/{profile} gave no usable reply ({cls.reason})",
+                file=sys.stderr,
+            )
+            return EXIT_CANDIDATES_EXHAUSTED
+        return _handle_stopping_defect(
+            cls,
+            root=root,
+            target_slug=target_slug,
+            kind=kind,
+            attempt_num=attempt_num,
+            provider=provider,
+            profile=profile,
+            sha=sha,
+            out=out,
+            err=err,
+            code=code,
+            timeout=args.timeout,
+        )
+
     for provider, model_id, thinking_level in providers:
         if not binary_resolver(provider):
             ledger.append(f"{provider}/default: SKIPPED (binary not found on PATH)")
@@ -3332,9 +3395,9 @@ def _run_with_candidate_exhaustion(
                 before_vscode_settings=before_vscode,
                 active_epic=active_epic,
             )
-            cls = classify_review_attempt(code, out, err, changed)
+            cls = classify_attempt(code, out, err, changed)
             if cls.kind == "verdict":
-                return _finish_verdict(
+                return finish_attempt(
                     provider,
                     "default",
                     model_id,
@@ -3381,19 +3444,13 @@ def _run_with_candidate_exhaustion(
                     f"{provider}/default: FAILED at runtime (timeout: timed out after {args.timeout}s)"
                 )
                 continue
-            return _handle_stopping_defect(
+            return _stop_or_continue(
                 cls,
-                root=root,
-                target_slug=target_slug,
-                kind=kind,
-                attempt_num=attempt_num,
                 provider=provider,
                 profile="default",
-                sha=sha,
                 out=out,
                 err=err,
                 code=code,
-                timeout=args.timeout,
             )
 
         # provider == "agy"
@@ -3532,9 +3589,9 @@ def _run_with_candidate_exhaustion(
                     before_vscode_settings=before_vscode,
                     active_epic=active_epic,
                 )
-                cls = classify_review_attempt(code, out, err, changed)
+                cls = classify_attempt(code, out, err, changed)
                 if cls.kind == "verdict":
-                    return _finish_verdict(
+                    return finish_attempt(
                         "agy",
                         prof,
                         model_id,
@@ -3607,19 +3664,13 @@ def _run_with_candidate_exhaustion(
                         f"agy/{prof}: FAILED at runtime (timeout: timed out after {args.timeout}s)"
                     )
                     continue
-                return _handle_stopping_defect(
+                return _stop_or_continue(
                     cls,
-                    root=root,
-                    target_slug=target_slug,
-                    kind=kind,
-                    attempt_num=attempt_num,
                     provider="agy",
                     profile=prof,
-                    sha=sha,
                     out=out,
                     err=err,
                     code=code,
-                    timeout=args.timeout,
                 )
         else:
             explicit_prof = cli_pinned_profile or cfg_agy_profile
@@ -3680,9 +3731,9 @@ def _run_with_candidate_exhaustion(
                 before_vscode_settings=before_vscode,
                 active_epic=active_epic,
             )
-            cls = classify_review_attempt(code, out, err, changed)
+            cls = classify_attempt(code, out, err, changed)
             if cls.kind == "verdict":
-                return _finish_verdict(
+                return finish_attempt(
                     "agy",
                     prof,
                     model_id,
@@ -3729,19 +3780,13 @@ def _run_with_candidate_exhaustion(
                     f"agy/{prof}: FAILED at runtime (timeout: timed out after {args.timeout}s)"
                 )
                 continue
-            return _handle_stopping_defect(
+            return _stop_or_continue(
                 cls,
-                root=root,
-                target_slug=target_slug,
-                kind=kind,
-                attempt_num=attempt_num,
                 provider="agy",
                 profile=prof,
-                sha=sha,
                 out=out,
                 err=err,
                 code=code,
-                timeout=args.timeout,
             )
 
     print(
@@ -4449,6 +4494,246 @@ def run(args: argparse.Namespace) -> int:
         extra_round_meta=scope,
         pass_label="review",
     )
+
+
+@dataclass(frozen=True)
+class CriticEligibility:
+    """The critic candidates of an epic, the notices of the walk and the design they must differ from."""
+
+    candidates: list[Any]
+    notices: list[str]
+    design_models: list[str]
+    design_family: list[str]
+    design_model_source: str
+    explicit: bool
+
+
+def _critic_eligibility(root: Path, epic_dir: str) -> CriticEligibility:
+    """The configuration read behind `critic-eligibility` and the code pass: no quota, no pool, no call."""
+    pc = _load_persona_config_module()
+    real_home = Path(pc.get_real_home())
+    hld_doc = resolve_epic_doc(root / ".devtool" / "epic" / epic_dir, epic_dir)
+    hld_text = hld_doc.read_text(encoding="utf-8", errors="replace") if hld_doc else ""
+    identifiers, families, source = critic_review.design_families(root, hld_text)
+    review_cfg = pc.resolve_review_config(root, real_home=real_home)
+    models = pc.load_persona_config(root, real_home=real_home)["models"]
+    candidates, notices = pc.critic_candidates(review_cfg, models, families)
+    return CriticEligibility(
+        candidates, notices, identifiers, families, source, bool(review_cfg.critic_priority)
+    )
+
+
+def _critic_entry(candidate: Any) -> str:
+    """`<provider>` or `agy:<profile>`, as `review.critic_priority` writes an entry."""
+    if candidate.profile:
+        return f"{candidate.provider}:{candidate.profile}"
+    return str(candidate.provider)
+
+
+def _critic_review_line(record: Mapping[str, Any]) -> str:
+    return (
+        f"CRITIC_REVIEW: position={record['position']} provider={record['provider']} "
+        f"family={record['family']} code_tree={record['code_tree_sha'][:12]}"
+    )
+
+
+def _fail_closed(
+    command: Callable[[argparse.Namespace], int],
+) -> Callable[[argparse.Namespace], int]:
+    """Turn a git or configuration failure of a critic command into exit code 2 and no record."""
+
+    def guarded(args: argparse.Namespace) -> int:
+        try:
+            return command(args)
+        except (RuntimeError, ValueError) as error:
+            print(f"error: {error}", file=sys.stderr)
+            return 2
+
+    return guarded
+
+
+@_fail_closed
+def critic_eligibility(args: argparse.Namespace) -> int:
+    """Print the `CRITIC_ELIGIBLE:` line of an epic; the notices go to stderr."""
+    root = Path(git_run(Path.cwd(), "rev-parse", "--show-toplevel").decode().strip())
+    eligibility = _critic_eligibility(root, args.epic_dir)
+    for notice in eligibility.notices:
+        print(notice, file=sys.stderr)
+    entries = ",".join(_critic_entry(c) for c in eligibility.candidates) or "none"
+    families = ",".join(eligibility.design_family) or "none"
+    order = "explicit" if eligibility.explicit else "derived"
+    print(f"CRITIC_ELIGIBLE: {entries} design_family={families} order={order}")
+    return 0
+
+
+@_fail_closed
+def critic_report(args: argparse.Namespace) -> int:
+    """Print the Gate 5 block of the critic passes."""
+    root = Path(git_run(Path.cwd(), "rev-parse", "--show-toplevel").decode().strip())
+    print("\n".join(critic_review.render_gate5_block(root, args.epic_dir, args.base)))
+    return 0
+
+
+def _critic_usage_error(args: argparse.Namespace, epic_path: Path) -> str | None:
+    if not epic_path.is_dir():
+        return f"epic directory not found: {epic_path}"
+    if args.model:
+        return "--model is not supported with --kind critic; set it with 'dev-config review set'"
+    if args.profile and args.cli != "agy":
+        return "--profile is only supported with --cli agy"
+    return None
+
+
+def _critic_candidates_to_try(
+    args: argparse.Namespace,
+    eligibility: CriticEligibility,
+    pool_mod: Any,
+    real_home: Path,
+) -> list[Any]:
+    """The eligible candidates that `--cli` and `--profile` leave and the agy pool can serve."""
+    candidates = list(eligibility.candidates)
+    if args.cli:
+        chosen = [c for c in candidates if c.provider == args.cli][:1]
+        candidates = [replace(c, profile=args.profile or c.profile) for c in chosen]
+    pool: set[str] | None = None
+    servable = []
+    for candidate in candidates:
+        if candidate.provider == "agy" and candidate.profile:
+            if pool is None:
+                pool_cfg = pool_mod.load_pool_config(real_home=real_home)
+                pool = {str(entry["profile"]) for entry in pool_cfg.get("pool") or []}
+            if candidate.profile not in pool:
+                print(
+                    f"{_critic_entry(candidate)} skipped: profile "
+                    f"'{candidate.profile}' is not in the agy pool",
+                    file=sys.stderr,
+                )
+                continue
+        servable.append(candidate)
+    return servable
+
+
+def _critic_hooks(
+    root: Path,
+    epic_dir: str,
+    sha: str,
+    candidate: Any,
+    eligibility: CriticEligibility,
+) -> tuple[
+    Callable[[int | None, str, str, Sequence[str]], AttemptClassification],
+    Callable[..., int],
+]:
+    """The `classify` and `finish` arguments of the candidate loop for one critic candidate."""
+    reply: dict[str, Any] = {}
+
+    def classify(
+        code: int | None, out: str, err: str, changed: Sequence[str]
+    ) -> AttemptClassification:
+        cls = classify_review_attempt(code, out, err, changed)
+        if cls.kind in ("tree_modified", "timeout"):
+            return cls
+        parsed, reason = critic_review.parse_reply(out, sha)
+        if parsed is not None and code == 0:
+            reply.update(parsed)
+            return AttemptClassification("verdict", None, None, [], "completed")
+        if cls.kind == "profile_unusable":
+            return cls
+        return AttemptClassification(
+            "bad_review", None, None, [], reason or f"exit code {code}"
+        )
+
+    def finish(provider: str, profile: str, *_attempt: Any) -> int:
+        record = critic_review.build_record(
+            reply,
+            target="code",
+            bound_sha=critic_review.critic_tree_fingerprint(root),
+            head_sha=sha,
+            candidate=candidate,
+            profile=profile,
+            design_models=eligibility.design_models,
+            design_family=eligibility.design_family,
+            design_model_source=eligibility.design_model_source,
+        )
+        path = root / ".devtool" / "epic" / epic_dir / critic_review.CODE_RECORD
+        path.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
+        print(_critic_review_line(record))
+        return 0
+
+    return classify, finish
+
+
+@_fail_closed
+def run_critic(args: argparse.Namespace) -> int:
+    """`run --kind critic`: one critic pass on the code, recorded in `critic_review.json`."""
+    root = Path(git_run(Path.cwd(), "rev-parse", "--show-toplevel").decode().strip())
+    epic_path = root / ".devtool" / "epic" / args.epic_dir
+    usage_error = _critic_usage_error(args, epic_path)
+    if usage_error:
+        print(f"error: {usage_error}", file=sys.stderr)
+        return 2
+    if blocking_changes(root, args.epic_dir):
+        print("commit or stash your changes before a review", file=sys.stderr)
+        return 2
+    merge_base = git_run(root, "merge-base", args.base, "HEAD").decode().strip()
+    if not critic_review.production_paths_changed(root, merge_base):
+        print("CRITIC_REVIEW: not required")
+        return 0
+    _, reason_code, _ = critic_review.evaluate_code_record(
+        root, args.epic_dir, merge_base
+    )
+    if reason_code != "critic-missing" and not args.force:
+        record_path = epic_path / critic_review.CODE_RECORD
+        print(_critic_review_line(json.loads(record_path.read_text(encoding="utf-8"))))
+        return 0
+
+    eligibility = _critic_eligibility(root, args.epic_dir)
+    for notice in eligibility.notices:
+        print(notice, file=sys.stderr)
+    real_home = Path(_load_persona_config_module().get_real_home())
+    pool_mod = _pool_override if _pool_override is not None else _load_pool_module()
+    candidates = _critic_candidates_to_try(args, eligibility, pool_mod, real_home)
+    if not candidates:
+        print(NO_CRITIC_PROVIDER_LINE)
+        return EXIT_CANDIDATES_EXHAUSTED
+
+    sha = head_of(root)
+    prompt = critic_review.render_prompt(
+        "code",
+        sha=sha,
+        base=args.base,
+        epic_dir=args.epic_dir,
+        root=root,
+        diff_limit=args.diff_limit,
+    )
+    args.max_rounds = 1
+    for candidate in candidates:
+        classify, finish = _critic_hooks(root, args.epic_dir, sha, candidate, eligibility)
+        # the single-provider walk of `--auto-quota` resolves the model and the thinking level
+        probe = argparse.Namespace(
+            auto_quota=True,
+            provider_priority=candidate.provider,
+            thinking_level=args.thinking_level,
+            epic_dir=None,
+        )
+        args._resolved_candidates = _resolve_candidate_providers(
+            root, probe, CRITIC_KIND, real_home
+        )
+        args.profile = candidate.profile
+        code = _run_with_candidate_exhaustion(
+            root=root,
+            args=args,
+            sha=sha,
+            kind=CRITIC_KIND,
+            target_slug=args.epic_dir,
+            build_prompt=lambda provider, model_id: prompt,
+            classify=classify,
+            finish=finish,
+            continue_on_defect=True,
+        )
+        if code != EXIT_CANDIDATES_EXHAUSTED:
+            return code
+    print(CRITIC_EXHAUSTED_LINE)
+    return EXIT_CANDIDATES_EXHAUSTED
 
 
 def live_log_dir(root: Path, epic_dir: str) -> Path:
@@ -5796,7 +6081,7 @@ def _emit_review_heartbeat(
     sha: str = "",
     head_sha: str = "",
 ) -> None:
-    if not epic_dir:
+    if not epic_dir or kind == CRITIC_KIND:
         return
     try:
         scripts_dir = root / "scripts"
@@ -5984,7 +6269,7 @@ def main(argv: list[str] | None = None) -> int:
     runner = modes.add_parser(
         "run", help="have the CLI review the epic and record a round"
     )
-    runner.add_argument("--kind", choices=KINDS, default="code")
+    runner.add_argument("--kind", choices=(*KINDS, CRITIC_KIND), default="code")
     runner.add_argument("--epic-dir")
     runner.add_argument("--doc")
     runner.add_argument("--base", required=True)
@@ -6015,7 +6300,8 @@ def main(argv: list[str] | None = None) -> int:
     runner.add_argument(
         "--force",
         action="store_true",
-        help="override the max-rounds Circuit Breaker limit when explicitly requested",
+        help="override the max-rounds Circuit Breaker limit when explicitly requested; "
+        "with --kind critic, call a provider although a current record exists",
     )
     runner.add_argument(
         "--no-receipt-check",
@@ -6071,6 +6357,16 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="verify HEAD touched code/epic artefacts (and matches fixed-in SHA) before writing",
     )
+    eligibility_parser = modes.add_parser(
+        "critic-eligibility",
+        help="print the providers eligible for the critic pass without calling any",
+    )
+    eligibility_parser.add_argument("--epic-dir", required=True)
+    report_parser = modes.add_parser(
+        "critic-report", help="print the Gate 5 block of the critic passes"
+    )
+    report_parser.add_argument("--epic-dir", required=True)
+    report_parser.add_argument("--base", required=True)
     status_parser = modes.add_parser(
         "status", help="update review micro-step phase in epic heartbeat"
     )
@@ -6103,10 +6399,17 @@ def main(argv: list[str] | None = None) -> int:
                 file=sys.stderr,
             )
             return 2
+        elif not args.epic_dir and args.kind == CRITIC_KIND:
+            print("error: --epic-dir is required for --kind critic", file=sys.stderr)
+            return 2
 
     try:
+        if args.mode == "run" and args.kind == CRITIC_KIND:
+            return run_critic(args)
         return {
             "run": run,
+            "critic-eligibility": critic_eligibility,
+            "critic-report": critic_report,
             "check": check,
             "triage": triage,
             "record-decision": record_decision_cmd,

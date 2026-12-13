@@ -1,13 +1,13 @@
 ---
 id: "task_09_critic_code_pass_and_eligibility"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "design_time_risk_prompts"
 dueDate: null
 created: "2026-12-13T23:55:00+07:00"
-modified: "2026-12-14T06:30:00+07:00"
-completedAt: null
+modified: "2026-12-13T23:01:28Z"
+completedAt: "2026-12-13T23:01:28Z"
 labels: ["architecture", "contract"]
 order: "a09"
 review_tier: "full"
@@ -157,17 +157,17 @@ Then it exits with code 3, no provider is called, no record exists and stderr na
 
 ## Definition of Done
 
-- [ ] A code pass on a Claude-designed epic calls `codex` only, writes the record bound to the code tree with `profile` `default`, and leaves it as the only uncommitted path (V2)
-- [ ] An explicit list is followed in order with the pinned agy profile, and a provider of the design family is skipped with a notice (V2)
-- [ ] An unparsable reply moves on to the next candidate; a modified working tree stops with exit code 2 and no record (V2)
-- [ ] No eligible provider, an exhausted explicit list and a dirty tree end with the exit codes and lines of their scenarios, and no provider outside an explicit list is called (V2)
-- [ ] A current record is reused without a call and `--force` calls a provider again (V2)
-- [ ] An HLD without a `Design model` line falls back to the architect binding and records `design_model_source` `binding` (V2)
-- [ ] `critic-eligibility` prints the line without calling a provider and `critic-report` prints the Gate 5 block (V2)
-- [ ] Kind `code` still stops with exit code 2 on a reply with no Verdict line, and every existing review suite passes (V2, V3)
-- [ ] The critic core and audit suites still pass (V4)
-- [ ] Lint and type checks pass on all three files and the format check passes on the two test files (V5)
-- [ ] The assigned scenarios pass with a fresh JUnit report (V6)
+- [x] A code pass on a Claude-designed epic calls `codex` only, writes the record bound to the code tree with `profile` `default`, and leaves it as the only uncommitted path (V2) — exit 0, 22 passed
+- [x] An explicit list is followed in order with the pinned agy profile, and a provider of the design family is skipped with a notice (V2) — exit 0, 22 passed
+- [x] An unparsable reply moves on to the next candidate; a modified working tree stops with exit code 2 and no record (V2) — exit 0, 22 passed
+- [x] No eligible provider, an exhausted explicit list and a dirty tree end with the exit codes and lines of their scenarios, and no provider outside an explicit list is called (V2) — exit 0, 22 passed
+- [x] A current record is reused without a call and `--force` calls a provider again (V2) — exit 0, 22 passed
+- [x] An HLD without a `Design model` line falls back to the architect binding and records `design_model_source` `binding` (V2) — exit 0, 22 passed
+- [x] `critic-eligibility` prints the line without calling a provider and `critic-report` prints the Gate 5 block (V2) — exit 0, 22 passed
+- [x] Kind `code` still stops with exit code 2 on a reply with no Verdict line, and every existing review suite passes (V2, V3) — exit 0, 22 passed and 151 passed
+- [x] The critic core and audit suites still pass (V4) — exit 0, 159 passed
+- [x] Lint and type checks pass on all three files and the format check passes on the two test files (V5) — exit 0, ruff check, ruff format --check and mypy clean
+- [x] The assigned scenarios pass with a fresh JUnit report (V6) — exit 0, 22 tests 0 failures, build/test-results/dtrp-task-09.xml
 
 ## Dependencies & Blockers
 

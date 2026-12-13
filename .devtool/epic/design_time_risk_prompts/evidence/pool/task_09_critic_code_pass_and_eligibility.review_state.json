@@ -1,0 +1,11 @@
+{
+  "slot": 1,
+  "task_id": "task_09_critic_code_pass_and_eligibility",
+  "pass1_tree_sha": "3c33cdb41e39b6ea37669e268c6862173e08e595",
+  "pass1_head_sha": "16d433494bd7983f5a9b7e62e8d75450754fa083",
+  "pass1_blockers": [],
+  "review_passes_used": 1,
+  "fix_passes_used": 0,
+  "triage_fix": null,
+  "updated_at": "2026-12-13T22:50:02+00:00"
+}
