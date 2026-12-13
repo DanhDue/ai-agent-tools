@@ -1649,6 +1649,7 @@ def test_tto_ar_01_parallel_pool_dispatch_and_path_only_prompts() -> None:
             "sync_task_status.py",
             "check_bdd_traceability.py",
             "task_contract.py",
+            "_stack_lifecycle_registry.py",
             "result_reports.py",
         ):
             shutil.copy2(src_scripts_dir / script_name, repo_scripts / script_name)

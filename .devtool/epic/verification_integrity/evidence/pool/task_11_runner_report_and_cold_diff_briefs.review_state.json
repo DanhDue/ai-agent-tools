@@ -1,0 +1,11 @@
+{
+  "slot": 1,
+  "task_id": "task_11_runner_report_and_cold_diff_briefs",
+  "pass1_tree_sha": "f1f0f7604850a71be92763e773091b2b42e888cb",
+  "pass1_head_sha": "4d6199d628c1cc65dc31615a439a27207484c296",
+  "pass1_blockers": [],
+  "review_passes_used": 1,
+  "fix_passes_used": 0,
+  "triage_fix": null,
+  "updated_at": "2026-12-13T10:18:46+00:00"
+}

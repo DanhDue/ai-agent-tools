@@ -1,13 +1,13 @@
 ---
 id: "task_11_runner_report_and_cold_diff_briefs"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "verification_integrity"
 dueDate: null
 created: "2026-12-13T14:30:00+07:00"
-modified: "2026-12-13T14:30:00+07:00"
-completedAt: null
+modified: "2026-12-13T10:23:59Z"
+completedAt: "2026-12-13T10:23:59Z"
 labels: ["quality_gate", "architecture", "reporting"]
 order: "a11"
 review_tier: "full"
@@ -125,16 +125,16 @@ And the gate4-verifier output names "d3nexus prove-tests" before "audit_epic.py"
 
 ## Definition of Done
 
-- [ ] The final report opens with the flag line from the audit receipt and falls back to `yes reasons=audit-receipt-missing` (V2)
-- [ ] Gate 4 and proof statuses in the report come from current receipts, a receipt for another code tree prints `UNKNOWN (stale receipt)`, a ledger-only commit keeps the receipts current, and the constant string is gone (V2)
-- [ ] The fast-path rebind audits with `--require-proof`, refuses a certified receipt that has no proof and succeeds once the proof receipt exists (V2)
-- [ ] Both Top 3 renderers print `showing 3 of <N>` when findings were dropped (V2)
-- [ ] The Gate 4 verifier prompt runs the proof before the audit and `run_gate4` requires the proof (V2)
-- [ ] Both briefs contain the two cold-diff sentences (V2)
-- [ ] Existing runner, brief and external-review suites pass (V3)
-- [ ] Lint and type checks pass on all listed files and the format check passes on the files that pass it at HEAD (V4)
-- [ ] The assigned scenarios pass with a fresh JUnit report (V5)
-- [ ] A review starts with an untracked `build/quality/` receipt present, and the two epic-caused failures of the REGRESSION row are repaired without changing an existing test line (V2, V3)
+- [x] The final report opens with the flag line from the audit receipt and falls back to `yes reasons=audit-receipt-missing` (V2) — exit 0, 57 passed
+- [x] Gate 4 and proof statuses in the report come from current receipts, a receipt for another code tree prints `UNKNOWN (stale receipt)`, a ledger-only commit keeps the receipts current, and the constant string is gone (V2) — exit 0, 57 passed
+- [x] The fast-path rebind audits with `--require-proof`, refuses a certified receipt that has no proof and succeeds once the proof receipt exists (V2) — exit 0, 57 passed
+- [x] Both Top 3 renderers print `showing 3 of <N>` when findings were dropped (V2) — exit 0, 57 passed
+- [x] The Gate 4 verifier prompt runs the proof before the audit and `run_gate4` requires the proof (V2) — exit 0, 57 passed
+- [x] Both briefs contain the two cold-diff sentences (V2) — exit 0, 57 passed
+- [x] Existing runner, brief and external-review suites pass (V3) — exit 0, 94 passed (6 files) + 74 passed, 3 subtests passed (test_run_external_review.py, own session)
+- [x] Lint and type checks pass on all listed files and the format check passes on the files that pass it at HEAD (V4) — exit 0, ruff check/format --check/mypy clean
+- [x] The assigned scenarios pass with a fresh JUnit report (V5) — exit 0, 57 passed, build/test-results/vint-task-11.xml tests=57 failures=0 errors=0
+- [x] A review starts with an untracked `build/quality/` receipt present, and the two epic-caused failures of the REGRESSION row are repaired without changing an existing test line (V2, V3) — exit 0, 57 passed; V3 94 passed + 74 passed
 
 ## Dependencies & Blockers
 

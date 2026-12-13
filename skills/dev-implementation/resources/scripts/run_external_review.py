@@ -900,15 +900,15 @@ def _bookkeeping() -> Any:
 
 
 def status_lines(root: Path, active_epic: str | None = None) -> list[str]:
-    """`git status --porcelain` minus bookkeeping paths (state, telemetry logs, dashboard, sibling epics, raw review logs)."""
+    """`git status --porcelain` minus bookkeeping paths (state, telemetry logs, dashboard, sibling epics, raw review logs, quality receipts)."""
     bookkeeping = _bookkeeping()
     result: list[str] = []
     for line in (
         git_run(root, "status", "--porcelain").decode("utf-8", "replace").splitlines()
     ):
         rel = line[3:].strip().strip('"').rstrip("/")
-        if rel in ("build/reviews", ".devtool/logs") or rel.startswith(
-            ("build/reviews/", ".devtool/logs/")
+        if rel in ("build/reviews", "build/quality", ".devtool/logs") or rel.startswith(
+            ("build/reviews/", "build/quality/", ".devtool/logs/")
         ):
             continue
         if not bookkeeping.is_bookkeeping_path(line[3:], active_epic):
@@ -1324,7 +1324,7 @@ def _execute_streaming(
                 if log_handle is not None:
                     with contextlib.suppress(OSError):
                         log_handle.write(
-                            f"[STDERR] {timed_out_reason}\n".encode("utf-8")
+                            f"[STDERR] {timed_out_reason}\n".encode()
                         )
                         log_handle.flush()
                 _terminate_process_group(process)
@@ -5467,8 +5467,10 @@ def top_risk_findings_section(
             "None.",
         ]
     ranked = sorted(latest, key=_finding_risk_sort_key)[:limit]
-    lines = [
-        f"## Top {limit} Highest-Risk Findings (Executive Report)",
+    lines = [f"## Top {limit} Highest-Risk Findings (Executive Report)"]
+    if len(latest) > len(ranked):
+        lines.append(f"showing {len(ranked)} of {len(latest)} findings")
+    lines += [
         "",
         "> **Strict Approved-Design Anchoring & Forward-Alignment Rule**: Tier 1 (User-approved Spec `*-design.md` [legacy `*-design.en.md`] & HLD `<epic_dir>.md` [legacy `<epic_dir>.en.md`]) "
         "takes precedence over legacy `shared-contracts/` and legacy `src/` code. When Tier 1 intentionally changes steps/enums/schemas "

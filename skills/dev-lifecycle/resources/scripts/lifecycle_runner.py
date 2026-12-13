@@ -294,6 +294,27 @@ def _extract_last_fenced_json(text: str) -> dict[str, Any] | None:
     return parsed if isinstance(parsed, dict) else None
 
 
+def _gate4_status_text(receipt: dict[str, Any]) -> str:
+    """`<status> (gate4_complete=<true|false>)` for a current `gate4_receipt.json`."""
+    complete = str(receipt.get("gate4_complete") is True).lower()
+    return f"{receipt.get('status') or 'UNKNOWN'} (gate4_complete={complete})"
+
+
+def _negative_proof_text(receipt: dict[str, Any]) -> str:
+    """`<status> (proven=<n>, ...)` for a current `negative_proof.json`."""
+    rows = receipt.get("rows")
+    statuses = (
+        [row.get("status") for row in rows if isinstance(row, dict)]
+        if isinstance(rows, list)
+        else []
+    )
+    counts = ", ".join(
+        f"{name.lower()}={statuses.count(name)}"
+        for name in ("PROVEN", "NOT_PROVEN", "UNPROVABLE", "BLOCKED", "EXEMPT")
+    )
+    return f"{receipt.get('status') or 'UNKNOWN'} ({counts})"
+
+
 def _strip_yaml_inline_comment(value: str) -> str:
     """Strip an unquoted trailing `# ...` YAML comment while preserving quoted `#` characters."""
     in_single = False
@@ -3876,22 +3897,20 @@ class LifecycleRunner:
                         cand_wave = wave_num + 1
                         batch_tids = [tid for _, tid in ready_batch]
                         gate_ok = True
-                        if self._check_full_auto_ttl_or_halt():
-                            gate_ok = False
-                        elif self._check_disk_budget_stop(
-                            wave=cand_wave, context=f"before wave {cand_wave}"
-                        ):
-                            gate_ok = False
-                        elif self._check_low_quota_stop(
-                            wave=cand_wave, context=f"before wave {cand_wave}"
-                        ):
-                            gate_ok = False
-                        elif not self._run_quota_gate(
-                            self._wave_personas(batch_tids), wave=cand_wave
-                        ):
-                            gate_ok = False
-                        elif self._check_low_quota_stop(
-                            wave=cand_wave, context=f"before wave {cand_wave}"
+                        if (
+                            self._check_full_auto_ttl_or_halt()
+                            or self._check_disk_budget_stop(
+                                wave=cand_wave, context=f"before wave {cand_wave}"
+                            )
+                            or self._check_low_quota_stop(
+                                wave=cand_wave, context=f"before wave {cand_wave}"
+                            )
+                            or not self._run_quota_gate(
+                                self._wave_personas(batch_tids), wave=cand_wave
+                            )
+                            or self._check_low_quota_stop(
+                                wave=cand_wave, context=f"before wave {cand_wave}"
+                            )
                         ):
                             gate_ok = False
 
@@ -4324,7 +4343,8 @@ class LifecycleRunner:
             "Execute the complete Stage 3 Gate 4 verification sequence without modifying source or test files (commit only any generated smoke checklist so the working tree is clean):",
             f"1. `python3 skills/dev-implementation/resources/scripts/generate_smoke_checklist.py --epic-dir {self.epic_slug}`",
             f"2. `python3 skills/dev-implementation/resources/scripts/run_external_review.py check --epic-dir {self.epic_slug} --kind code`",
-            f"3. `python3 skills/dev-implementation/resources/scripts/audit_epic.py --epic-dir {self.epic_slug} --base {self.config.base_branch}`",
+            f"3a. `d3nexus prove-tests --epic-dir {self.epic_slug} --base {self.config.base_branch}`",
+            f"3b. `python3 skills/dev-implementation/resources/scripts/audit_epic.py --epic-dir {self.epic_slug} --base {self.config.base_branch} --require-proof`",
         ]
         if hld_integ_cmds:
             for icmd in hld_integ_cmds:
@@ -4352,6 +4372,7 @@ class LifecycleRunner:
                 f"4b. `{bdd_cmd}`",
                 step5_line,
                 "Ensure `git status --porcelain` is empty and report `candidate_sha` equal to `git rev-parse HEAD`.",
+                "Quote the `NEGATIVE_PROOF:`, `HUMAN_READ_REQUIRED:` and `EPIC_AUDIT:` lines of steps 3a and 3b verbatim in your result.",
             ]
         )
         if report_line:
@@ -4475,6 +4496,7 @@ class LifecycleRunner:
                             self.root,
                             sha=candidate_sha,
                             base_ref=self.config.base_branch,
+                            require_negative_proof=True,
                         )
                         if mark_res.get("status") != "PASS":
                             last_detail = (
@@ -5726,6 +5748,7 @@ class LifecycleRunner:
                 self.epic_slug,
                 "--base",
                 self.config.base_branch,
+                "--require-proof",
             ],
             cwd=self.root,
             capture_output=True,
@@ -5740,6 +5763,7 @@ class LifecycleRunner:
             self.root,
             profile="epic",
             base_ref=self.config.base_branch,
+            require_negative_proof=True,
         )
         if rebind_res.get("status") != "PASS" or not rebind_res.get("rebound"):
             return False, str(rebind_res.get("reason") or "rebind_ineligible")
@@ -6340,6 +6364,50 @@ class LifecycleRunner:
             )
         ).strip()
 
+    def _read_quality_receipt(self, name: str) -> tuple[str, dict[str, Any]]:
+        """State and content of `build/quality/<name>`; the content is empty unless the state is `current`.
+
+        `absent`: the file is missing, unreadable or not a JSON object. `current`: its `code_tree_sha`
+        equals the code-tree fingerprint at HEAD, which the runner's own ledger commit leaves alone.
+        `stale`: any other receipt, including one whose fingerprint cannot be compared.
+        """
+        try:
+            data = json.loads(
+                (self.root / "build" / "quality" / name).read_text(encoding="utf-8")
+            )
+        except (OSError, ValueError):
+            return "absent", {}
+        if not isinstance(data, dict):
+            return "absent", {}
+        try:
+            tree = _verify_polyglot_registry().compute_code_tree_fingerprint(self.root)
+        except (OSError, RuntimeError):
+            return "stale", {}
+        if data.get("code_tree_sha") != tree:
+            return "stale", {}
+        return "current", data
+
+    def _receipt_status_text(
+        self, name: str, describe: Callable[[dict[str, Any]], str]
+    ) -> str:
+        """`describe(receipt)` for a current receipt, else `UNKNOWN (no receipt)` or `UNKNOWN (stale receipt)`."""
+        state, receipt = self._read_quality_receipt(name)
+        if state == "current":
+            return describe(receipt)
+        return f"UNKNOWN ({'stale' if state == 'stale' else 'no'} receipt)"
+
+    def _human_read_line(self) -> str:
+        """The `HUMAN_READ_REQUIRED:` line of a current `epic_audit.json`, else the missing-receipt form."""
+        _, audit = self._read_quality_receipt("epic_audit.json")
+        human, reasons = audit.get("human_read"), audit.get("reasons")
+        if (
+            isinstance(human, bool)
+            and isinstance(reasons, list)
+            and all(isinstance(code, str) for code in reasons)
+        ):
+            return f"HUMAN_READ_REQUIRED: {'yes' if human else 'no'} reasons={','.join(reasons) or 'none'}"
+        return "HUMAN_READ_REQUIRED: yes reasons=audit-receipt-missing"
+
     def render_final_executive_report(self) -> str:
         """Render final executive markdown report synthesizing real findings across all rounds."""
         candidate_sha = self.state.last_commit_sha or ""
@@ -6358,23 +6426,35 @@ class LifecycleRunner:
 
         principal_max_rounds = self._resolve_external_review_bounds("principal")
         cross_model_max_rounds = self._resolve_external_review_bounds("code")
+        all_findings = self._collect_report_findings()
+        top_findings = all_findings[:3]
+        gate4_text = self._receipt_status_text("gate4_receipt.json", _gate4_status_text)
+        proof_text = self._receipt_status_text(
+            "negative_proof.json", _negative_proof_text
+        )
         lines = [
             f"# Executive Review Report: Epic '{self.epic_slug}'",
+            "",
+            self._human_read_line(),
             "",
             "## Review Lifecycle Summary",
             f"- **Principal Review Rounds**: {self.state.principal_round} / {principal_max_rounds}",
             f"- **Cross-Model Review Rounds**: {self.state.cross_model_round} / {cross_model_max_rounds}",
             f"- **Candidate SHA**: `{candidate_sha}`",
-            "- **Gate 4 Status**: PASS (Candidate certified)",
+            f"- **Gate 4 Status**: {gate4_text}",
+            f"- **Negative Proof**: {proof_text}",
             f"- **Completed Tasks ({len(self.state.completed_tasks)})**: {', '.join(self.state.completed_tasks)}",
             "",
             "## Top 3 Highest-Risk Findings (Synthesized Across All Rounds)",
+        ]
+        if len(all_findings) > len(top_findings):
+            lines.append(f"showing {len(top_findings)} of {len(all_findings)} findings")
+        lines += [
             "",
             "| # | Round | Area / Path | Risk / Severity | Resolution / Status |",
             "|---|-------|-------------|-----------------|---------------------|",
         ]
 
-        top_findings = self._collect_report_findings()[:3]
         if top_findings:
             for idx, item in enumerate(top_findings, start=1):
                 r_label = (

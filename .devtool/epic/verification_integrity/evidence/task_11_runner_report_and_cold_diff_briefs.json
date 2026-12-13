@@ -1,0 +1,438 @@
+{
+  "schema": 1,
+  "task": "task_11_runner_report_and_cold_diff_briefs",
+  "runs": {
+    "red": {
+      "head": "4d6199d628c1cc65dc31615a439a27207484c296",
+      "tree": "fe438f623173b939ec19b68207f9ef55b97f4f04",
+      "patch_id": "212b3ecd396f431128f8de5915706651e7ad26bd",
+      "started": "2026-12-13T10:13:09Z",
+      "finished": "2026-12-13T10:13:10Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_reports_and_briefs_integration.py::test_vint_hp_09_final_report_reads_statuses_from_receipts",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T10:13:09Z",
+          "finished": "2026-12-13T10:13:09Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "__________ test_vint_hp_09_final_report_reads_statuses_from_receipts ___________",
+            "tests/test_vint_reports_and_briefs_integration.py:140: in test_vint_hp_09_final_report_reads_statuses_from_receipts",
+            "    assert lines[1:4] == [",
+            "E   AssertionError: assert ['', '## Revi...nds**: 0 / 3'] == ['', 'HUMAN_R...-changed', '']",
+            "E     ",
+            "E     At index 1 diff: '## Review Lifecycle Summary' != 'HUMAN_READ_REQUIRED: yes reasons=protected-paths-changed'",
+            "E     Use -v to get more diff",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_vint_reports_and_briefs_integration.py::test_vint_hp_09_final_report_reads_statuses_from_receipts",
+            "1 failed in 0.26s"
+          ],
+          "output_sha256": "ea69455cf4c486acff6f18605c1c6909ff8417327181055523734c5a3ddfa718",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "4d6199d628c1cc65dc31615a439a27207484c296",
+      "tree": "30ff5935b605896730764e8de7e7e38a3d18821f",
+      "patch_id": "c46a0f216bdd59c67b636b02f98bb0aae6fe50ff",
+      "started": "2026-12-13T10:13:21Z",
+      "finished": "2026-12-13T10:15:48Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_reports_and_briefs_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T10:13:21Z",
+          "finished": "2026-12-13T10:13:32Z",
+          "output_tail": [
+            ".........................................................                [100%]",
+            "57 passed in 11.03s"
+          ],
+          "output_sha256": "0b2314cd3e96d9e23c13aa0a7347ebad0accf203b5e4547c0a49539268055f24",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_lifecycle_runner.py tests/test_gfhs_fast_path_and_runner.py tests/test_trc_reviewer_briefs_and_governance.py tests/test_fpg_checkpoint_and_briefs.py tests/test_cqra_external_review_proposed.py tests/test_tto_external_review.py && python3 -m pytest -q --tb=short --maxfail=3 skills/dev-implementation/resources/scripts/test_run_external_review.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T10:13:32Z",
+          "finished": "2026-12-13T10:15:37Z",
+          "output_tail": [
+            "........................................................................ [ 76%]",
+            "......................                                                   [100%]",
+            "94 passed in 60.19s (0:01:00)",
+            "..................................................................... [ 93%]",
+            ".....                                                                    [100%]",
+            "74 passed, 3 subtests passed in 64.38s (0:01:04)"
+          ],
+          "output_sha256": "545ed46e49f4a9067152005195087652a7cc90a59967ad6b6f1f7f7666735b43",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check skills/dev-lifecycle/resources/scripts/lifecycle_runner.py skills/dev-implementation/resources/scripts/run_external_review.py scripts/resume_context.py tests/test_vint_reports_and_briefs_integration.py tests/test_lifecycle_runner.py tests/test_gfhs_fast_path_and_runner.py && ruff format --check skills/dev-lifecycle/resources/scripts/lifecycle_runner.py scripts/resume_context.py tests/test_vint_reports_and_briefs_integration.py tests/test_lifecycle_runner.py tests/test_gfhs_fast_path_and_runner.py && mypy skills/dev-lifecycle/resources/scripts/lifecycle_runner.py skills/dev-implementation/resources/scripts/run_external_review.py scripts/resume_context.py tests/test_vint_reports_and_briefs_integration.py tests/test_lifecycle_runner.py tests/test_gfhs_fast_path_and_runner.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T10:15:37Z",
+          "finished": "2026-12-13T10:15:37Z",
+          "output_tail": [
+            "All checks passed!",
+            "5 files already formatted",
+            "Success: no issues found in 6 source files"
+          ],
+          "output_sha256": "5816142dd44b87c7e05c704a60e06222d3f21941f980489abaa5e1f0a147c64e",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/vint-task-11.xml tests/test_vint_reports_and_briefs_integration.py",
+          "expect": "exit 0; results build/test-results/vint-task-11.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T10:15:37Z",
+          "finished": "2026-12-13T10:15:47Z",
+          "output_tail": [
+            ".........................................................                [100%]",
+            "57 passed in 10.29s"
+          ],
+          "output_sha256": "cc10bc4a3393bec5b4006e696ee14adfc8e8d76158c1b9b690ed7c98060ec09a",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/vint-task-11.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 55,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_vint_hp_09_final_report_reads_statuses_from_receipts",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_09_flag_line_in_each_audit_state[yes-two-reasons]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_09_flag_line_in_each_audit_state[no]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_09_flag_line_in_each_audit_state[yes-without-reasons]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_09_flag_line_in_each_audit_state[absent]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_09_flag_line_in_each_audit_state[unparsable]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_09_flag_line_in_each_audit_state[not-an-object]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_09_flag_line_in_each_audit_state[wrong-types]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_09_flag_line_in_each_audit_state[no-flag-field]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_09_audit_receipt_of_another_code_tree_is_not_current",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_09_status_lines_in_each_receipt_state[current-gate4-pass]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_09_status_lines_in_each_receipt_state[current-gate4-fail]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_09_status_lines_in_each_receipt_state[current-gate4-incomplete]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_09_status_lines_in_each_receipt_state[current-proof-pass]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_09_status_lines_in_each_receipt_state[current-proof-fail]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_09_status_lines_in_each_receipt_state[current-proof-blocked]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_09_status_lines_in_each_receipt_state[absent-gate4-pass]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_09_status_lines_in_each_receipt_state[absent-gate4-fail]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_09_status_lines_in_each_receipt_state[absent-gate4-incomplete]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_09_status_lines_in_each_receipt_state[absent-proof-pass]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_09_status_lines_in_each_receipt_state[absent-proof-fail]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_09_status_lines_in_each_receipt_state[absent-proof-blocked]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_09_status_lines_in_each_receipt_state[stale-gate4-pass]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_09_status_lines_in_each_receipt_state[stale-gate4-fail]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_09_status_lines_in_each_receipt_state[stale-gate4-incomplete]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_09_status_lines_in_each_receipt_state[stale-proof-pass]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_09_status_lines_in_each_receipt_state[stale-proof-fail]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_09_status_lines_in_each_receipt_state[stale-proof-blocked]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_09_status_lines_in_each_receipt_state[unreadable-gate4-pass]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_09_status_lines_in_each_receipt_state[unreadable-gate4-fail]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_09_status_lines_in_each_receipt_state[unreadable-gate4-incomplete]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_09_status_lines_in_each_receipt_state[unreadable-proof-pass]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_09_status_lines_in_each_receipt_state[unreadable-proof-fail]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_09_status_lines_in_each_receipt_state[unreadable-proof-blocked]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_09_receipt_without_a_code_tree_is_stale",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_09_final_report_does_not_repeat_a_status_from_another_code_tree[production-change]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_09_final_report_does_not_repeat_a_status_from_another_code_tree[ledger-only-commit]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_09_runner_top3_table_discloses_dropped_findings[0]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_09_runner_top3_table_discloses_dropped_findings[2]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_09_runner_top3_table_discloses_dropped_findings[3]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_09_runner_top3_table_discloses_dropped_findings[4]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_09_runner_top3_table_discloses_dropped_findings[5]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_09_triage_top3_section_discloses_dropped_findings[0]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_09_triage_top3_section_discloses_dropped_findings[1]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_09_triage_top3_section_discloses_dropped_findings[3]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_09_triage_top3_section_discloses_dropped_findings[4]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_09_triage_top3_section_discloses_dropped_findings[7]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_08_fast_path_refuses_a_certified_receipt_without_proof",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_08_run_gate4_requires_the_proof_before_certifying",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_st_08_report_mode_certifies_without_a_proof_receipt",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ar_05_gate4_prompt_runs_the_proof_before_the_audit",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ar_05_briefs_forbid_implementer_narrative[reviewer-pass-1]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ar_05_briefs_forbid_implementer_narrative[reviewer-pass-2]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ar_05_briefs_forbid_implementer_narrative[gate4-verifier]",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ar_05_verifier_brief_names_the_proof_before_the_audit",
+                  "classname": "tests.test_vint_reports_and_briefs_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "scripts/resume_context.py",
+            "skills/dev-implementation/resources/scripts/run_external_review.py",
+            "skills/dev-lifecycle/resources/scripts/lifecycle_runner.py",
+            "tests/test_gfhs_fast_path_and_runner.py",
+            "tests/test_lifecycle_runner.py",
+            "tests/test_vint_reports_and_briefs_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

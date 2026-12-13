@@ -422,6 +422,7 @@ def test_gfhs_hp_04_receipt_code_tree_sha_and_runner_fast_path(
             "failures": [],
         }
     )
+    vint_support.write_proof_receipt(repo, base="develop", epic_dir="demo")
     with (
         patch.object(
             runner, "sync_gate_ledger", side_effect=_recording_sync_gate_ledger
