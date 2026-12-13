@@ -61,6 +61,7 @@ Read-only context:
   - `skills/dev-lifecycle/SKILL.md` and `skills/dev-lifecycle/references/governance-checklists.md`: Gate 4 machine acceptance criteria gain the proof receipt; the commands show `--require-proof`.
   - `skills/dev-lifecycle/references/orchestration-roles.md`: an interactive Orchestrator builds reviewer and verifier briefs with `--emit-prompt brief` and appends no implementer prose.
   - `skills/dev-designer/SKILL.md` and its three references: the `(amend)` marker with its reason and rules, and one worked `Allowed files` example.
+  - `skills/dev-designer/references/task-template-examples.md` (204 lines): the `(amend)` bullet and its worked `Allowed files` example under `### Canonical Section Layout`, item 4 **Files** (L32-L38).
   - `skills/quality_check/SKILL.md`: the new integrity switch key and the proof binding of the Gate 4 certification flag.
   - `CHANGELOG.md`: an entry under the unreleased heading.
 - **Downstream Callers**: `tests/test_lte_docs_and_rules.py`, `tests/test_tto_docs_and_slimming.py`, `scripts/test_lifecycle_document_contract.py`.
