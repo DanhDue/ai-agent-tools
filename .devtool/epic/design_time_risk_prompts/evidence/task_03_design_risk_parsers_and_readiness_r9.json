@@ -1,0 +1,547 @@
+{
+  "schema": 1,
+  "task": "task_03_design_risk_parsers_and_readiness_r9",
+  "runs": {
+    "red": {
+      "head": "cff4a1d660b126868ecf1179c4fb5bcbde425647",
+      "tree": "97220492ccb10e155767535244fd3f2806e436b9",
+      "patch_id": "a631f532e4d3f89f22e8790496c9fa3f39f18af6",
+      "started": "2026-12-13T20:53:51Z",
+      "finished": "2026-12-13T20:53:52Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dtrp_readiness_r9_integration.py::test_dtrp_hp_02_a_feature_epic_passes_r9_and_prints_the_block_before_the_result_line",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T20:53:51Z",
+          "finished": "2026-12-13T20:53:52Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_ test_dtrp_hp_02_a_feature_epic_passes_r9_and_prints_the_block_before_the_result_line _",
+            "tests/test_dtrp_readiness_r9_integration.py:23: in test_dtrp_hp_02_a_feature_epic_passes_r9_and_prints_the_block_before_the_result_line",
+            "    assert \"R9 PASS\" in lines",
+            "E   AssertionError: assert 'R9 PASS' in ['Epic: demo (demo), 3 tasks', 'R1 PASS', 'R2 PASS', 'R3 PASS', 'R4 PASS', 'R5 PASS', ...]",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_dtrp_readiness_r9_integration.py::test_dtrp_hp_02_a_feature_epic_passes_r9_and_prints_the_block_before_the_result_line",
+            "1 failed in 0.85s"
+          ],
+          "output_sha256": "4e55307a32886572d90eb23b6ca226017465365948ddb5e526b1610efe69d016",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "cff4a1d660b126868ecf1179c4fb5bcbde425647",
+      "tree": "e3028731486c75aa7212d490a9aa59e4b116d86d",
+      "patch_id": "33e04e0fb0f90147e611fa3d130f392edb3b1369",
+      "started": "2026-12-13T21:13:38Z",
+      "finished": "2026-12-13T21:21:16Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dtrp_design_risks_unit.py tests/test_dtrp_readiness_r9_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T21:13:38Z",
+          "finished": "2026-12-13T21:13:43Z",
+          "output_tail": [
+            ".....................................................................    [100%]",
+            "69 passed in 5.26s"
+          ],
+          "output_sha256": "0ea8f24c56996012015f3bdc1301aed796d6236978eef36cf528eb7775f4cd8b",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 skills/dev-implementation/resources/scripts/test_check_epic_readiness.py skills/dev-implementation/resources/scripts/test_inter_epic_dependencies.py skills/dev-implementation/resources/scripts/test_package_and_revise_epic.py skills/dev-implementation/resources/scripts/test_replay_and_measure.py skills/dev-implementation/resources/scripts/test_run_external_review.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T21:13:43Z",
+          "finished": "2026-12-13T21:15:05Z",
+          "output_tail": [
+            "..............................................................................................................                            [100%]",
+            "110 passed, 7 subtests passed in 81.67s (0:01:21)"
+          ],
+          "output_sha256": "2cbfe80998fdc85662e1e225b5953ba6f28f3380d9c2f49976b9cb1989a96960",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_execution_infra_acceptance.py tests/test_fpg_acceptance.py tests/test_fpg_english_only_and_ownership.py tests/test_fpg_runner_personas.py tests/test_lifecycle_runner.py tests/test_multi_epic_governance_acceptance.py tests/test_ohk_docs_and_acceptance.py tests/test_ohk_revise_and_replay.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T21:15:05Z",
+          "finished": "2026-12-13T21:19:12Z",
+          "output_tail": [
+            ".................................................................... [ 44%]",
+            "........................................................................ [ 92%]",
+            "............                                                             [100%]",
+            "152 passed, 4 subtests passed in 247.46s (0:04:07)"
+          ],
+          "output_sha256": "22337b1c9e761dc81606fab9ac46d7916f42aea78b57c64e9a13669e87cac05a",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_phase2a_validator_parity.py tests/test_phase2b_cli_and_stage4.py tests/test_rsdh_orchestration.py tests/test_runtime_sync_and_dashboard_hardening.py tests/test_token_throttling_acceptance.py tests/test_tto_bilingual_and_surgical.py tests/test_tto_external_review.py tests/test_urc_lifecycle_runner_review_config.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T21:19:12Z",
+          "finished": "2026-12-13T21:21:08Z",
+          "output_tail": [
+            "........................................................................ [ 86%]",
+            "...........                                                              [100%]",
+            "83 passed in 115.31s (0:01:55)"
+          ],
+          "output_sha256": "f98175955f01e584a02ceac0d1236c9a86af92cc76a1068180c415cf3a54701a",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V6",
+          "phase": "TIER-B",
+          "command": "ruff check skills/dev-implementation/resources/scripts/check_epic_readiness.py skills/dev-implementation/resources/scripts/design_risks.py tests/dtrp_support.py tests/test_dtrp_design_risks_unit.py tests/test_dtrp_readiness_r9_integration.py skills/dev-implementation/resources/scripts/test_check_epic_readiness.py skills/dev-implementation/resources/scripts/test_inter_epic_dependencies.py skills/dev-implementation/resources/scripts/test_package_and_revise_epic.py skills/dev-implementation/resources/scripts/test_replay_and_measure.py skills/dev-implementation/resources/scripts/test_run_external_review.py tests/test_execution_infra_acceptance.py tests/test_fpg_acceptance.py tests/test_fpg_english_only_and_ownership.py tests/test_fpg_runner_personas.py tests/test_lifecycle_runner.py tests/test_multi_epic_governance_acceptance.py tests/test_ohk_docs_and_acceptance.py tests/test_ohk_revise_and_replay.py tests/test_phase2a_validator_parity.py tests/test_phase2b_cli_and_stage4.py tests/test_rsdh_orchestration.py tests/test_runtime_sync_and_dashboard_hardening.py tests/test_token_throttling_acceptance.py tests/test_tto_bilingual_and_surgical.py tests/test_tto_external_review.py tests/test_urc_lifecycle_runner_review_config.py && ruff format --check skills/dev-implementation/resources/scripts/design_risks.py tests/dtrp_support.py tests/test_dtrp_design_risks_unit.py tests/test_dtrp_readiness_r9_integration.py skills/dev-implementation/resources/scripts/test_run_external_review.py tests/test_execution_infra_acceptance.py tests/test_fpg_acceptance.py tests/test_fpg_english_only_and_ownership.py tests/test_fpg_runner_personas.py tests/test_lifecycle_runner.py tests/test_multi_epic_governance_acceptance.py tests/test_ohk_docs_and_acceptance.py tests/test_ohk_revise_and_replay.py tests/test_phase2a_validator_parity.py tests/test_phase2b_cli_and_stage4.py tests/test_rsdh_orchestration.py tests/test_runtime_sync_and_dashboard_hardening.py tests/test_token_throttling_acceptance.py tests/test_tto_bilingual_and_surgical.py tests/test_tto_external_review.py tests/test_urc_lifecycle_runner_review_config.py && python3 -c \"import subprocess as s, sys; base = s.run(['git', 'merge-base', 'HEAD', 'main'], capture_output=True, text=True, check=True).stdout.strip(); drift = lambda src, f: sum(1 for x in s.run(['ruff', 'format', '--diff', '--stdin-filename', f, '-'], input=src, capture_output=True, text=True).stdout.splitlines() if x.startswith(('+', '-')) and not x.startswith(('+++', '---'))); added = [f for f in sys.argv[1:] if drift(open(f, encoding='utf-8').read(), f) > drift(s.run(['git', 'show', base + ':' + f], capture_output=True, text=True, check=True).stdout, f)]; print('format drift added: ' + (' '.join(added) or 'none')); sys.exit(1 if added else 0)\" skills/dev-implementation/resources/scripts/test_check_epic_readiness.py skills/dev-implementation/resources/scripts/test_inter_epic_dependencies.py skills/dev-implementation/resources/scripts/test_package_and_revise_epic.py skills/dev-implementation/resources/scripts/test_replay_and_measure.py && mypy skills/dev-implementation/resources/scripts/check_epic_readiness.py skills/dev-implementation/resources/scripts/design_risks.py tests/dtrp_support.py tests/test_dtrp_design_risks_unit.py tests/test_dtrp_readiness_r9_integration.py skills/dev-implementation/resources/scripts/test_check_epic_readiness.py skills/dev-implementation/resources/scripts/test_inter_epic_dependencies.py skills/dev-implementation/resources/scripts/test_package_and_revise_epic.py skills/dev-implementation/resources/scripts/test_run_external_review.py tests/test_execution_infra_acceptance.py tests/test_fpg_acceptance.py tests/test_fpg_english_only_and_ownership.py tests/test_lifecycle_runner.py tests/test_multi_epic_governance_acceptance.py tests/test_ohk_docs_and_acceptance.py tests/test_ohk_revise_and_replay.py tests/test_phase2a_validator_parity.py tests/test_phase2b_cli_and_stage4.py tests/test_runtime_sync_and_dashboard_hardening.py tests/test_token_throttling_acceptance.py tests/test_tto_bilingual_and_surgical.py tests/test_tto_external_review.py tests/test_urc_lifecycle_runner_review_config.py --ignore-missing-imports --follow-imports=silent && mypy skills/dev-implementation/resources/scripts/check_epic_readiness.py skills/dev-implementation/resources/scripts/design_risks.py tests/dtrp_support.py tests/test_dtrp_design_risks_unit.py tests/test_dtrp_readiness_r9_integration.py skills/dev-implementation/resources/scripts/test_check_epic_readiness.py skills/dev-implementation/resources/scripts/test_inter_epic_dependencies.py skills/dev-implementation/resources/scripts/test_package_and_revise_epic.py skills/dev-implementation/resources/scripts/test_replay_and_measure.py skills/dev-implementation/resources/scripts/test_run_external_review.py tests/test_execution_infra_acceptance.py tests/test_fpg_acceptance.py tests/test_fpg_english_only_and_ownership.py tests/test_fpg_runner_personas.py tests/test_lifecycle_runner.py tests/test_multi_epic_governance_acceptance.py tests/test_ohk_docs_and_acceptance.py tests/test_ohk_revise_and_replay.py tests/test_phase2a_validator_parity.py tests/test_phase2b_cli_and_stage4.py tests/test_rsdh_orchestration.py tests/test_runtime_sync_and_dashboard_hardening.py tests/test_token_throttling_acceptance.py tests/test_tto_bilingual_and_surgical.py tests/test_tto_external_review.py tests/test_urc_lifecycle_runner_review_config.py --ignore-missing-imports --follow-imports=silent --disable-error-code=union-attr --disable-error-code=index --disable-error-code=func-returns-value --disable-error-code=dict-item --disable-error-code=arg-type",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T21:21:08Z",
+          "finished": "2026-12-13T21:21:09Z",
+          "output_tail": [
+            "All checks passed!",
+            "21 files already formatted",
+            "format drift added: none",
+            "Success: no issues found in 23 source files",
+            "Success: no issues found in 26 source files"
+          ],
+          "output_sha256": "b3e9f1679a141650707a3cb2c30e26fd1474bc1d79e511b42da8811c746873ab",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V7",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/dtrp-task-03.xml tests/test_dtrp_design_risks_unit.py tests/test_dtrp_readiness_r9_integration.py",
+          "expect": "exit 0; results build/test-results/dtrp-task-03.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T21:21:09Z",
+          "finished": "2026-12-13T21:21:15Z",
+          "output_tail": [
+            ".....................................................................    [100%]",
+            "69 passed in 5.57s"
+          ],
+          "output_sha256": "2cb5ed7f2cecc7e120b4f78dc3a7d3df356d9fcded2c7c35c00d1ff110353a5f",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/dtrp-task-03.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 69,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_dtrp_hp_02_the_meta_data_parsers_read_the_kind_and_the_design_models",
+                  "classname": "tests.test_dtrp_design_risks_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_hp_02_the_lcd_parser_reads_task_names_in_every_accepted_form[`task_01_alpha.md`-stems0]",
+                  "classname": "tests.test_dtrp_design_risks_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_hp_02_the_lcd_parser_reads_task_names_in_every_accepted_form[`task_01_alpha.md`, `task_02_beta.md`-stems1]",
+                  "classname": "tests.test_dtrp_design_risks_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_hp_02_the_lcd_parser_reads_task_names_in_every_accepted_form[[Task 01](task_01_alpha.md) and [Task 02](task_02_beta.md)-stems2]",
+                  "classname": "tests.test_dtrp_design_risks_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_hp_02_the_lcd_parser_reads_task_names_in_every_accepted_form[[`task_01_alpha.md`](task_01_alpha.md)-stems3]",
+                  "classname": "tests.test_dtrp_design_risks_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_hp_02_the_lcd_parser_reads_task_names_in_every_accepted_form[none \\u2014 documentation only-stems4]",
+                  "classname": "tests.test_dtrp_design_risks_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_hp_02_the_lcd_parser_reads_task_names_in_every_accepted_form[none - a hyphen works-stems5]",
+                  "classname": "tests.test_dtrp_design_risks_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_hp_02_the_lcd_parser_reads_task_names_in_every_accepted_form[-stems6]",
+                  "classname": "tests.test_dtrp_design_risks_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_hp_02_a_bullet_value_runs_to_the_next_bullet",
+                  "classname": "tests.test_dtrp_design_risks_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_hp_03_the_oracle_parser_returns_the_three_fields",
+                  "classname": "tests.test_dtrp_design_risks_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_hp_02_a_valid_feature_epic_yields_the_block_and_no_failure",
+                  "classname": "tests.test_dtrp_design_risks_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_03_the_lcd_section_must_hold_exactly_three_entries",
+                  "classname": "tests.test_dtrp_design_risks_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_03_entries_that_are_not_one_two_and_three_fail[wrong-number]",
+                  "classname": "tests.test_dtrp_design_risks_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_03_entries_that_are_not_one_two_and_three_fail[duplicate]",
+                  "classname": "tests.test_dtrp_design_risks_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_03_entries_that_are_not_one_two_and_three_fail[section-absent]",
+                  "classname": "tests.test_dtrp_design_risks_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_03_an_lcd_field_that_is_empty_fails[assumption]",
+                  "classname": "tests.test_dtrp_design_risks_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_03_an_lcd_field_that_is_empty_fails[if-wrong]",
+                  "classname": "tests.test_dtrp_design_risks_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_03_an_lcd_field_that_is_empty_fails[tasks-blank]",
+                  "classname": "tests.test_dtrp_design_risks_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_03_an_lcd_field_that_is_empty_fails[none-without-reason]",
+                  "classname": "tests.test_dtrp_design_risks_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_03_an_lcd_field_that_is_empty_fails[no-task-file]",
+                  "classname": "tests.test_dtrp_design_risks_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_04_a_task_named_by_an_lcd_must_exist_be_full_tier_and_mention_it[no-tier-line]",
+                  "classname": "tests.test_dtrp_design_risks_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_04_a_task_named_by_an_lcd_must_exist_be_full_tier_and_mention_it[standard-tier]",
+                  "classname": "tests.test_dtrp_design_risks_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_04_a_task_named_by_an_lcd_must_exist_be_full_tier_and_mention_it[no-token]",
+                  "classname": "tests.test_dtrp_design_risks_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_04_a_task_named_by_an_lcd_must_exist_be_full_tier_and_mention_it[token-is-a-prefix-of-another]",
+                  "classname": "tests.test_dtrp_design_risks_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_04_a_task_named_by_an_lcd_must_exist_be_full_tier_and_mention_it[no-mirror]",
+                  "classname": "tests.test_dtrp_design_risks_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_04_a_task_named_by_an_lcd_must_exist_be_full_tier_and_mention_it[second-task-has-no-mirror]",
+                  "classname": "tests.test_dtrp_design_risks_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_07_the_meta_data_lines_must_be_present_and_valid[kind-missing]",
+                  "classname": "tests.test_dtrp_design_risks_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_07_the_meta_data_lines_must_be_present_and_valid[kind-unknown]",
+                  "classname": "tests.test_dtrp_design_risks_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_07_the_meta_data_lines_must_be_present_and_valid[model-line-missing]",
+                  "classname": "tests.test_dtrp_design_risks_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_07_the_meta_data_lines_must_be_present_and_valid[model-blank]",
+                  "classname": "tests.test_dtrp_design_risks_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_07_the_meta_data_lines_must_be_present_and_valid[one-model-without-family]",
+                  "classname": "tests.test_dtrp_design_risks_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_07_a_catalogue_alias_resolves_its_family",
+                  "classname": "tests.test_dtrp_design_risks_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_st_01_a_packaged_hld_without_the_lines_passes_with_the_legacy_note",
+                  "classname": "tests.test_dtrp_design_risks_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_st_01_a_packaged_hld_that_declares_a_kind_is_checked_in_full",
+                  "classname": "tests.test_dtrp_design_risks_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_06_a_migration_or_refactor_needs_a_valid_behaviour_oracle[section-missing]",
+                  "classname": "tests.test_dtrp_design_risks_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_06_a_migration_or_refactor_needs_a_valid_behaviour_oracle[oracle-blank]",
+                  "classname": "tests.test_dtrp_design_risks_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_06_a_migration_or_refactor_needs_a_valid_behaviour_oracle[oracle-tasks-blank]",
+                  "classname": "tests.test_dtrp_design_risks_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_06_a_migration_or_refactor_needs_a_valid_behaviour_oracle[pinned-blank]",
+                  "classname": "tests.test_dtrp_design_risks_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_06_a_migration_or_refactor_needs_a_valid_behaviour_oracle[oracle-task-has-no-mirror]",
+                  "classname": "tests.test_dtrp_design_risks_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_06_a_migration_or_refactor_needs_a_valid_behaviour_oracle[oracle-task-without-label]",
+                  "classname": "tests.test_dtrp_design_risks_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_06_a_migration_or_refactor_needs_a_valid_behaviour_oracle[pinned-path-missing]",
+                  "classname": "tests.test_dtrp_design_risks_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_06_an_existing_suite_oracle_accepts_tracked_files_and_directories[`tests/test_calc.py`]",
+                  "classname": "tests.test_dtrp_design_risks_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_06_an_existing_suite_oracle_accepts_tracked_files_and_directories[`tests/`]",
+                  "classname": "tests.test_dtrp_design_risks_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_06_an_existing_suite_oracle_accepts_tracked_files_and_directories[`tests/test_calc.py`, `src/`]",
+                  "classname": "tests.test_dtrp_design_risks_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_05_a_task_that_edits_production_code_must_follow_the_oracle_task",
+                  "classname": "tests.test_dtrp_design_risks_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_05_a_transitive_blocker_satisfies_the_ordering_rule",
+                  "classname": "tests.test_dtrp_design_risks_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_05_a_dependency_cycle_skips_the_ordering_rule",
+                  "classname": "tests.test_dtrp_design_risks_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_hp_03_the_unpinned_list_holds_existing_production_files_without_a_paired_test[literal]",
+                  "classname": "tests.test_dtrp_design_risks_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_hp_03_the_unpinned_list_holds_existing_production_files_without_a_paired_test[glob]",
+                  "classname": "tests.test_dtrp_design_risks_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_hp_03_the_unpinned_list_holds_existing_production_files_without_a_paired_test[directory]",
+                  "classname": "tests.test_dtrp_design_risks_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_hp_03_the_unpinned_list_holds_existing_production_files_without_a_paired_test[new-entries-are-skipped]",
+                  "classname": "tests.test_dtrp_design_risks_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_hp_03_the_unpinned_list_holds_existing_production_files_without_a_paired_test[tests-docs-and-devtool]",
+                  "classname": "tests.test_dtrp_design_risks_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_hp_03_the_unpinned_list_holds_existing_production_files_without_a_paired_test[untracked-entry]",
+                  "classname": "tests.test_dtrp_design_risks_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_hp_03_two_oracle_tasks_are_listed_in_the_block",
+                  "classname": "tests.test_dtrp_design_risks_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_05_a_task_blocked_by_only_one_of_two_oracle_tasks_fails_naming_the_other",
+                  "classname": "tests.test_dtrp_design_risks_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_05_a_task_blocked_by_neither_oracle_task_fails_once_per_oracle_task",
+                  "classname": "tests.test_dtrp_design_risks_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_fr_06_a_pairing_helper_that_fails_degrades_to_a_warning[load]",
+                  "classname": "tests.test_dtrp_design_risks_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_fr_06_a_pairing_helper_that_fails_degrades_to_a_warning[call]",
+                  "classname": "tests.test_dtrp_design_risks_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_fr_06_a_feature_epic_never_loads_the_pairing_helper",
+                  "classname": "tests.test_dtrp_design_risks_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_fr_06_the_real_pairing_helper_loads_by_path",
+                  "classname": "tests.test_dtrp_design_risks_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_fr_06_a_helper_that_fails_to_load_is_not_left_registered",
+                  "classname": "tests.test_dtrp_design_risks_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_hp_02_a_feature_epic_passes_r9_and_prints_the_block_before_the_result_line",
+                  "classname": "tests.test_dtrp_readiness_r9_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_hp_03_a_refactor_epic_with_an_oracle_task_lists_unpinned_files",
+                  "classname": "tests.test_dtrp_readiness_r9_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_04_a_task_named_by_an_lcd_must_be_full_tier_and_mention_the_lcd",
+                  "classname": "tests.test_dtrp_readiness_r9_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_05_a_refactor_task_not_blocked_by_the_oracle_task_fails_readiness",
+                  "classname": "tests.test_dtrp_readiness_r9_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_06_an_existing_suite_oracle_needs_pinned_paths_that_exist",
+                  "classname": "tests.test_dtrp_readiness_r9_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_07_a_design_model_with_no_known_family_fails_readiness",
+                  "classname": "tests.test_dtrp_readiness_r9_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_st_01_packaging_state_decides_whether_a_missing_change_kind_fails",
+                  "classname": "tests.test_dtrp_readiness_r9_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_fr_06_an_unavailable_pairing_helper_degrades_to_a_warning",
+                  "classname": "tests.test_dtrp_readiness_r9_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/dev-implementation/resources/scripts/check_epic_readiness.py",
+            "skills/dev-implementation/resources/scripts/design_risks.py",
+            "skills/dev-implementation/resources/scripts/test_check_epic_readiness.py",
+            "tests/dtrp_support.py",
+            "tests/test_dtrp_design_risks_unit.py",
+            "tests/test_dtrp_readiness_r9_integration.py",
+            "tests/test_fpg_acceptance.py",
+            "tests/test_fpg_english_only_and_ownership.py",
+            "tests/test_token_throttling_acceptance.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

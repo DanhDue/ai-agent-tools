@@ -140,6 +140,7 @@ Nội dung tổng quan thiết kế đã được phê duyệt.
 ## Table of Contents
 
 - [Meta Data](#meta-data)
+- [Least-Confident Decisions](#least-confident-decisions)
 - [Integration Test Plan](#integration-test-plan)
 - [Verification Environment](#verification-environment)
 - [Kanban Tasks Breakdown](#kanban-tasks-breakdown)
@@ -148,6 +149,28 @@ Nội dung tổng quan thiết kế đã được phê duyệt.
 
 - **Epic name**: demo_epic
 - **Status**: Planned
+- **Change kind**: feature
+- **Design model**: claude-opus-5-5
+
+## Least-Confident Decisions
+
+### LCD-1: First fixture decision
+
+- **Assumption**: The fixture holds for decision 1.
+- **If wrong**: The fixture needs a redesign for decision 1.
+- **Tasks**: none — fixture
+
+### LCD-2: Second fixture decision
+
+- **Assumption**: The fixture holds for decision 2.
+- **If wrong**: The fixture needs a redesign for decision 2.
+- **Tasks**: none — fixture
+
+### LCD-3: Third fixture decision
+
+- **Assumption**: The fixture holds for decision 3.
+- **If wrong**: The fixture needs a redesign for decision 3.
+- **Tasks**: none — fixture
 
 ## Integration Test Plan
 

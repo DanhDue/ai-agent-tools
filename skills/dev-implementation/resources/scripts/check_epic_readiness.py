@@ -23,6 +23,7 @@ if str(SCRIPTS_DIR) not in sys.path:
 from _epic_docs import iter_task_files, resolve_design_specs, resolve_epic_doc
 import check_bdd_traceability as cb
 import check_task_contract as ctc
+import design_risks
 import run_task_checks as rtc
 import sync_task_status as sts
 import task_contract as tc
@@ -911,6 +912,23 @@ def check_baseline(ctx: Context) -> list[Finding]:
     return findings
 
 
+def check_design_risks(ctx: Context) -> list[Finding]:
+    """R9: the design-risk sections of the HLD; the DESIGN_RISKS block rides as `BLOCK` findings."""
+    epic_path = ctx.root / ".devtool" / "epic" / ctx.epic_dir
+    packaged = (epic_path / "handoff.md").is_file()
+    try:
+        persona_config = design_risks.persona_config_module()
+        models = persona_config.load_persona_config(ctx.root)["models"]
+    except Exception:
+        models = {}
+    raw, block = design_risks.evaluate(
+        ctx.root, ctx.hld_text, ctx.tasks, packaged=packaged, models=models
+    )
+    findings = [Finding("R9", severity, message) for severity, message in raw]
+    findings.extend(Finding("R9", "BLOCK", line) for line in block)
+    return findings
+
+
 CHECKS: tuple[tuple[str, Callable[[Context], list[Finding]]], ...] = (
     ("R1", check_preflight),
     ("R2", check_task_mirrors),
@@ -920,6 +938,7 @@ CHECKS: tuple[tuple[str, Callable[[Context], list[Finding]]], ...] = (
     ("R6", check_gate4_coverage),
     ("R7", check_metadata),
     ("R8", check_baseline),
+    ("R9", check_design_risks),
 )
 
 
@@ -987,6 +1006,14 @@ def render_report(ctx: Context, findings: list[Finding]) -> str:
             lines.append("R8 PASS")
         for f in r8_findings:
             lines.append(f"{f.check} {f.severity} {f.message}".rstrip())
+
+    r9_findings = by_check.get("R9", [])
+    if not any(f.severity == "FAIL" for f in r9_findings):
+        lines.append("R9 PASS")
+    for f in r9_findings:
+        if f.severity != "BLOCK":
+            lines.append(f"{f.check} {f.severity} {f.message}")
+    lines.extend(f.message for f in r9_findings if f.severity == "BLOCK")
 
     fail_count = sum(1 for f in findings if f.severity == "FAIL")
     warn_count = sum(1 for f in findings if f.severity == "WARN")
