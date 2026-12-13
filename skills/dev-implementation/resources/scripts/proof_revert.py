@@ -223,6 +223,18 @@ def _module_file_exists(worktree: Path, declaring: str, name: str) -> bool:
     )
 
 
+def _top_level_declarations(text: str) -> list[re.Match[str]] | None:
+    """`mod x;` declarations in code outside every `{}` block; None when `text` cannot be masked."""
+    masked = registry._mask_rust_non_code(text)
+    if masked is None:
+        return None
+    return [
+        found
+        for found in _MOD_DECLARATION_RE.finditer(masked)
+        if masked.count("{", 0, found.start()) == masked.count("}", 0, found.start())
+    ]
+
+
 def _rewire_modules(
     worktree: Path, merge_base: str, path: str, head_production: str
 ) -> None:
@@ -231,15 +243,14 @@ def _rewire_modules(
     if not target.is_file():
         return
     base_bytes = _base_bytes(worktree, merge_base, path) or b""
-    base_names = {
-        found.group("name")
-        for found in _MOD_DECLARATION_RE.finditer(
-            base_bytes.decode("utf-8", "surrogateescape")
-        )
-    }
+    base = _top_level_declarations(base_bytes.decode("utf-8", "surrogateescape"))
+    head = _top_level_declarations(head_production)
+    if base is None or head is None:
+        return
+    base_names = {found.group("name") for found in base}
     lines = [
         found.group("decl") + "\n"
-        for found in _MOD_DECLARATION_RE.finditer(head_production)
+        for found in head
         if found.group("name") not in base_names
         and _module_file_exists(worktree, path, found.group("name"))
     ]

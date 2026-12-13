@@ -454,6 +454,34 @@ def test_vint_hp_07_wiring_is_appended_after_a_kept_test_module(
     )
 
 
+@pytest.mark.parametrize(
+    ("prefix", "appended"),
+    [
+        pytest.param("/*\nmod ghost;\n*/\n", "", id="block-comment"),
+        pytest.param('const NOTE: &str = "\nmod ghost;\n";\n', "", id="string-literal"),
+        pytest.param('const NOTE: &str = r#"\nmod ghost;\n"#;\n', "", id="raw-string"),
+        pytest.param("mod outer {\n    mod ghost;\n}\n", "", id="inner-block"),
+        pytest.param(
+            "/*\nmod ghost;\n*/\npub mod ghost;\n",
+            "pub mod ghost;\n",
+            id="code-after-comment",
+        ),
+    ],
+)
+def test_vint_module_wiring_ignores_declarations_in_comments_literals_and_blocks(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, prefix: str, appended: str
+) -> None:
+    """Only a top-level mod declaration in code is re-appended; text that reads like one is not."""
+    base_text = "pub fn run() {}\n"
+    result = revert(
+        tmp_path,
+        monkeypatch,
+        {"Cargo.toml": CARGO, "src/lib.rs": base_text, "src/ghost.rs": BASE_FN},
+        {"src/lib.rs": prefix + base_text},
+    )
+    assert result.text("src/lib.rs") == base_text + appended
+
+
 def test_vint_hp_07_probe_failures_are_returned_per_stack_and_never_raised(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
