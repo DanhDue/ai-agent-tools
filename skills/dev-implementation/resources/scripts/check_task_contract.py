@@ -3165,6 +3165,24 @@ def check_standalone_plan(
     return program_provenance
 
 
+def check_red_row_without_production_file(
+    check: Checker,
+    stem: str,
+    allowed_entries: Sequence[Any],
+    rows: Sequence[Any],
+) -> None:
+    """Warn when a task has a RED row but every Allowed files entry is a test path."""
+    if (
+        allowed_entries
+        and any(row.phase == "RED" for row in rows)
+        and all(_is_test_path(entry.pattern) for entry in allowed_entries)
+    ):
+        check.warnings.append(
+            f"warning: {stem}: RED row has no production file to fail on; "
+            'use "RED: n/a — <reason>" or list the production file whose change the test needs'
+        )
+
+
 def check_task(
     check: Checker,
     path: Path,
@@ -3532,6 +3550,14 @@ def main(argv: list[str] | None = None) -> int:
             if args.design:
                 check_exclusive_ownership(check, tasks)
                 check_r2_r3_parity(check, args.hld, tasks)
+                if not check.problems:
+                    for path, text in tasks.items():
+                        check_red_row_without_production_file(
+                            check,
+                            path.stem,
+                            tc.parse_allowed_files(text),
+                            _rows(text),
+                        )
             for path, text in tasks.items():
                 for row in _rows(text):
                     prog = tc.program_of(row.command, check.root)

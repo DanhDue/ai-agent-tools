@@ -1,13 +1,13 @@
 ---
 id: "task_04_red_row_without_production_file_warning"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "design_time_risk_prompts"
 dueDate: null
 created: "2026-12-13T23:55:00+07:00"
-modified: "2026-12-14T07:00:00+07:00"
-completedAt: null
+modified: "2026-12-13T21:37:31Z"
+completedAt: "2026-12-13T21:37:31Z"
 labels: ["quality_gate"]
 order: "a04"
 review_tier: "full"
@@ -96,13 +96,13 @@ And no entry of "warnings" names "task_02_beta" or "task_03_gamma" and the exit 
 
 ## Definition of Done
 
-- [ ] A test-only task with a RED row produces exactly one warning that names the task (V2)
-- [ ] A `RED: n/a` task, a task with a production file and a task with no `Allowed files` entry produce none, and the exit code is unchanged (V2)
-- [ ] Every existing task-contract suite passes (V3)
-- [ ] Lint, format and type checks pass on both files (V4)
-- [ ] The assigned scenario passes with a fresh JUnit report (V5)
-- [ ] No fixture of a pre-existing test gets the warning (V6)
-- [ ] Both true cases the spec cites still get the warning (V7)
+- [x] A test-only task with a RED row produces exactly one warning that names the task (V2) — exit 0, 8 passed
+- [x] A `RED: n/a` task, a task with a production file and a task with no `Allowed files` entry produce none, and the exit code is unchanged (V2) — exit 0, 8 passed
+- [x] Every existing task-contract suite passes (V3) — exit 0, 204 passed
+- [x] Lint, format and type checks pass on both files (V4) — exit 0, ruff clean, mypy no issues in 2 source files
+- [x] The assigned scenario passes with a fresh JUnit report (V5) — exit 0, 8 passed, build/test-results/dtrp-task-04.xml
+- [x] No fixture of a pre-existing test gets the warning (V6) — exit 0, 3 passed
+- [x] Both true cases the spec cites still get the warning (V7) — exit 0, both warnings printed
 
 ## Dependencies & Blockers
 
