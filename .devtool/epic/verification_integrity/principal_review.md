@@ -32,3 +32,27 @@ Raw output:
 ```text
 Verdict: CHANGES REQUIRED
 ```
+
+## Round 2
+
+- **Date**: 2026-12-13T06:12:10Z
+- **SHA**: 6354603ef1008a3d0dffddf68fe622e0f44d73d0
+- **Base**: main
+- **CLI**: codex
+- **Profile**: default
+- **Model**: gpt-6.1-sol
+- **Thinking**: high
+- **Status**: completed
+- **Verdict**: PASS
+- **Kind**: principal
+- **Scope**: delta from round 1 (7ee9344)
+- **Raw log**: `build/reviews/verification_integrity_principal_round2_6354603.raw.log`
+
+| # | Severity | Location | Problem | Decision |
+|---|----------|----------|---------|----------|
+
+Raw output:
+
+```text
+Verdict: PASS
+```
