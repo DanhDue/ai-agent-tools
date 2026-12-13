@@ -1,0 +1,29 @@
+# runner: swift-test
+# version: swift-driver version: 1.168.6 Apple Swift version 6.4.2 (swiftlang-6.4.2.1.9 clang-2100.4.1.1)
+# command: swift test --filter VintNoMatch
+# exit: 0
+# ---
+Building for debugging...
+[Planning deferred tasks]
+[27 / 50]
+[32 / 55] Vint
+[40 / 55] Vint
+[45 / 56] VintTests-product
+[54 / 124]
+[60 / 124]
+[65 / 124]
+[67 / 124]
+[73 / 124]
+[77 / 124]
+[84 / 124]
+[89 / 124]
+[90 / 124]
+[101 / 124]
+[104 / 124]
+[106 / 124]
+[109 / 124]
+[110 / 124]
+[118 / 124] VintTests-product
+[120 / 124] VintTests-product
+Build complete! (5,90 secs)
+warning: No matching test cases were run

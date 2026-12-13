@@ -1,0 +1,11 @@
+{
+  "slot": 1,
+  "task_id": "task_01_runner_output_fixtures_and_test_support",
+  "pass1_tree_sha": "98411f5bc270315ce641e90d37b9cf244ba64cde",
+  "pass1_head_sha": "eb5ab6b35befbd687ec5712eba1683b60f83ec6c",
+  "pass1_blockers": [],
+  "review_passes_used": 1,
+  "fix_passes_used": 0,
+  "triage_fix": null,
+  "updated_at": "2026-12-13T06:29:35+00:00"
+}

@@ -1,13 +1,13 @@
 ---
 id: "task_01_runner_output_fixtures_and_test_support"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "verification_integrity"
 dueDate: null
 created: "2026-12-13T14:30:00+07:00"
-modified: "2026-12-13T14:30:00+07:00"
-completedAt: null
+modified: "2026-12-13T06:34:29Z"
+completedAt: "2026-12-13T06:34:29Z"
 labels: ["testing", "fixtures"]
 order: "a01"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 01: Capture Real Runner Output as Fixtures and Add the Shared Fixture-Epic Test Support
 
-Epic: [verification_integrity](../epic/verification_integrity/verification_integrity.md)
+Epic: [verification_integrity](../../epic/verification_integrity/verification_integrity.md)
 
 ## Requirement Analysis
 
@@ -127,10 +127,10 @@ RED: n/a — fixtures and test support only; every file of this task is a test p
 
 ## Definition of Done
 
-- [ ] The eight required fixtures and `MANIFEST.json` are captured from real runners with the expected exit codes, and every unavailable runner is listed with a reason (V1, V2)
-- [ ] No fixture contains an absolute path of the capturing host (V2)
-- [ ] `make_fixture_epic` produces an epic that the unchanged `audit_epic.py` accepts, and a written proof receipt leaves its worktree clean (V2, V3)
-- [ ] Lint, format and type checks pass on the three Python files (V4)
+- [x] The eight required fixtures and `MANIFEST.json` are captured from real runners with the expected exit codes, and every unavailable runner is listed with a reason (V1, V2) — V1 exit 0, 11 fixtures captured, gradle and vitest listed as unavailable; V2 exit 0, 26 passed
+- [x] No fixture contains an absolute path of the capturing host (V2) — exit 0, 26 passed, no host path in any fixture
+- [x] `make_fixture_epic` produces an epic that the unchanged `audit_epic.py` accepts, and a written proof receipt leaves its worktree clean (V2, V3) — V2 exit 0, 26 passed; V3 exit 0, 19 passed, 10 subtests passed
+- [x] Lint, format and type checks pass on the three Python files (V4) — exit 0, ruff check, ruff format --check and mypy clean on 3 files
 
 ## Dependencies & Blockers
 
@@ -138,5 +138,5 @@ RED: n/a — fixtures and test support only; every file of this task is a test p
 
 ## References & Rollback
 
-- Reference HLD: [verification_integrity.md](../epic/verification_integrity/verification_integrity.md)
+- Reference HLD: [verification_integrity.md](../../epic/verification_integrity/verification_integrity.md)
 - Rollback: Delete `tests/vint_support.py`, `tests/vint_capture_runner_output.py`, `tests/test_vint_runner_fixtures.py` and `tests/fixtures/vint_runner_output/`.

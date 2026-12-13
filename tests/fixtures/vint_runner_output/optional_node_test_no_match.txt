@@ -1,0 +1,14 @@
+# runner: node-test
+# version: v25.6.0
+# command: node --test --test-name-pattern vint_no_match
+# exit: 0
+# ---
+✔ sample.test.js (65.774ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 71.449083
