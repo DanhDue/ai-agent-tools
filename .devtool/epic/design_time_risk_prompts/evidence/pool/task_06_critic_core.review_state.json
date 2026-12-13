@@ -1,0 +1,11 @@
+{
+  "slot": 1,
+  "task_id": "task_06_critic_core",
+  "pass1_tree_sha": "7c8ac51b284101987d34984760f04782c8817f3e",
+  "pass1_head_sha": "3acf67c2d8635ae9a9dc9896ed022d29680dfdbb",
+  "pass1_blockers": [],
+  "review_passes_used": 1,
+  "fix_passes_used": 0,
+  "triage_fix": null,
+  "updated_at": "2026-12-13T21:37:23+00:00"
+}
