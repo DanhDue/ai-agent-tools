@@ -6,6 +6,9 @@ Usage:
   run_task_checks.py verify <task mirror> [--timeout 1800]
   run_task_checks.py status <task mirror>   (read-only: print the recorded runs and the done-gate verdict)
 
+The red, measure and verify modes end with one line:
+  TASK_CHECKS: mode=<mode> result=<PASS|FAIL> passed=<n> failed=<n> blocked=<n> failing=<ids|none>
+
 Exit codes: 0 every row passed (status: the done gate passes); 1 a row failed (evidence still written) or
 the done gate fails; 2 usage error or a task
 file the parser rejects (no evidence written).
@@ -29,7 +32,7 @@ import subprocess
 import sys
 import threading
 import time
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator, Mapping, Sequence
 from datetime import datetime, timezone
 
 try:
@@ -58,8 +61,10 @@ Row: Any = _tc.Row
 changed_paths: Any = _tc.changed_paths
 epic_layout: Any = _tc.epic_layout
 evaluate_done_gate: Any = _tc.evaluate_done_gate
+existing_test_modifications: Any = _tc.existing_test_modifications
 fingerprint: Any = _tc.fingerprint
 git_run: Any = _tc.git_run
+integrity_mode: Any = _tc.integrity_mode
 load_evidence: Any = _tc.load_evidence
 parse_allowed_files: Any = _tc.parse_allowed_files
 parse_evidence_files: Any = _tc.parse_evidence_files
@@ -67,6 +72,7 @@ parse_protected_paths: Any = _tc.parse_protected_paths
 parse_verification: Any = _tc.parse_verification
 path_matches: Any = _tc.path_matches
 program_of: Any = _tc.program_of
+red_command_could_not_run: Any = _tc.red_command_could_not_run
 row_problems: Any = _tc.row_problems
 save_evidence: Any = _tc.save_evidence
 
@@ -671,6 +677,8 @@ def run_row(
             pytest_err = validate_pytest_red(row.command, code, text)
             if pytest_err:
                 reason = pytest_err
+            if red_command_could_not_run(code):
+                reason = f"command could not run (exit {code})"
         if row.expect.results:
             files = fresh_reports(row.expect.results, root, started)
             record["results"] = {"path": row.expect.results, "fresh": bool(files)}
@@ -718,10 +726,16 @@ def protected_patterns(layout: EpicLayout, root: Path) -> tuple[list[str], set[s
     return explicit, programs
 
 
-def scope_row(layout: EpicLayout, allowed_patterns: list[str]) -> dict[str, Any]:
+def scope_row(
+    layout: EpicLayout,
+    allowed_patterns: list[str],
+    *,
+    amend_patterns: Sequence[str] = (),
+) -> dict[str, Any]:
     explicit, programs = protected_patterns(layout, layout.root)
     changed: list[str] = []
     violations: list[str] = []
+    disclosed: list[str] = []
     exact = {p for p in allowed_patterns if not any(c in p for c in "*?")}
     for path in sorted(set(changed_paths(layout.root))):
         protected = path in programs or any(
@@ -737,12 +751,19 @@ def scope_row(layout: EpicLayout, allowed_patterns: list[str]) -> dict[str, Any]
                 )
         elif not any(path_matches(pattern, path) for pattern in allowed_patterns):
             violations.append(f"outside Allowed files: {path}")
+    # No base ref here (SE-02): a test tracked at HEAD counts as pre-existing.
+    locked = integrity_mode(layout.root) == "enforce"
+    for change in existing_test_modifications(layout.root, "HEAD", None):
+        if not any(path_matches(pattern, change.path) for pattern in amend_patterns):
+            text = f"existing test modified without (amend): {change.path}"
+            (violations if locked else disclosed).append(text)
     return {
         "id": "SCOPE",
         "phase": "SCOPE",
         "outcome": "FAIL" if violations else "PASS",
         "changed": changed,
         "violations": violations,
+        "disclosed": disclosed,
     }
 
 
@@ -753,6 +774,20 @@ def detail_of(record: dict[str, Any]) -> str:
             or f"{len(record['changed'])} changed path(s) in scope"
         )
     return record["reason"] or f"exit {record['exit']}"
+
+
+def verdict_line(mode: str, records: list[dict[str, Any]]) -> str:
+    """The `TASK_CHECKS:` line closing a red, measure or verify run; counts cover every printed record."""
+    counts = {
+        outcome: sum(record["outcome"] == outcome for record in records)
+        for outcome in ("PASS", "FAIL", "BLOCKED")
+    }
+    failing = ",".join(r["id"] for r in records if r["outcome"] == "FAIL") or "none"
+    result = "PASS" if counts["PASS"] == len(records) else "FAIL"
+    return (
+        f"TASK_CHECKS: mode={mode} result={result} passed={counts['PASS']} "
+        f"failed={counts['FAIL']} blocked={counts['BLOCKED']} failing={failing}"
+    )
 
 
 def resolve_task_mirror(task_file: Path) -> Path:
@@ -873,7 +908,13 @@ def run(args: argparse.Namespace) -> int:
         run_row(row, layout.root, args.timeout, scenario_ids) for row in selected
     ]
     if args.mode == "verify":
-        records.append(scope_row(layout, [entry.pattern for entry in allowed]))
+        records.append(
+            scope_row(
+                layout,
+                [entry.pattern for entry in allowed],
+                amend_patterns=[entry.pattern for entry in allowed if entry.amend],
+            )
+        )
     tree, patch_id = fingerprint(layout.root)
     head = git_run(layout.root, "rev-parse", "HEAD").decode().strip()
     evidence = load_evidence(layout.evidence) or {
@@ -908,6 +949,7 @@ def run(args: argparse.Namespace) -> int:
         )
     print(f"Result: {'PASS' if passed else 'FAIL'}")
     print(f"Evidence: {layout.evidence}")
+    print(verdict_line(args.mode, records))
     with contextlib.suppress(Exception):
         kit_scripts = Path(__file__).resolve().parents[4] / "scripts"
         if str(kit_scripts) not in sys.path:

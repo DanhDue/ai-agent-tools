@@ -1,13 +1,13 @@
 ---
 id: "task_04_task_checks_fail_closed_and_scope_lock"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "verification_integrity"
 dueDate: null
 created: "2026-12-13T14:30:00+07:00"
-modified: "2026-12-13T14:30:00+07:00"
-completedAt: null
+modified: "2026-12-13T08:16:06Z"
+completedAt: "2026-12-13T08:16:06Z"
 labels: ["quality_gate", "verification"]
 order: "a04"
 review_tier: "full"
@@ -99,13 +99,13 @@ And when the implementer adds "(amend) — because" to the bullet in ".devtool/f
 
 ## Definition of Done
 
-- [ ] A RED row that exits 126 or 127 is `FAIL` with `command could not run (exit <n>)` (V2)
-- [ ] The SCOPE row fails on a changed assertion in a tracked test without `(amend)`, passes with it, and only discloses in `report` mode (V2)
-- [ ] Adding `(amend)` to the features copy alone stops the run with `TASK_TAMPERED_ERROR` (V2)
-- [ ] `red`, `measure` and `verify` end with one `TASK_CHECKS:` line whose counts match the printed records (V2)
-- [ ] Existing task-check suites pass (V3)
-- [ ] Lint, format and type checks pass on both files (V4)
-- [ ] The assigned scenarios pass with a fresh JUnit report (V5)
+- [x] A RED row that exits 126 or 127 is `FAIL` with `command could not run (exit <n>)` (V2) — exit 0, 14 passed
+- [x] The SCOPE row fails on a changed assertion in a tracked test without `(amend)`, passes with it, and only discloses in `report` mode (V2) — exit 0, 14 passed
+- [x] Adding `(amend)` to the features copy alone stops the run with `TASK_TAMPERED_ERROR` (V2) — exit 0, 14 passed
+- [x] `red`, `measure` and `verify` end with one `TASK_CHECKS:` line whose counts match the printed records (V2) — exit 0, 14 passed
+- [x] Existing task-check suites pass (V3) — exit 0, 133 passed, 26 subtests passed
+- [x] Lint, format and type checks pass on both files (V4) — exit 0, ruff clean, mypy no issues in 2 source files
+- [x] The assigned scenarios pass with a fresh JUnit report (V5) — exit 0, 14 passed, build/test-results/vint-task-04.xml fresh
 
 ## Dependencies & Blockers
 

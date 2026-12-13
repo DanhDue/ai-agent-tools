@@ -1,0 +1,224 @@
+{
+  "schema": 1,
+  "task": "task_04_task_checks_fail_closed_and_scope_lock",
+  "runs": {
+    "red": {
+      "head": "afba1eefdeef6766d7d1f61829e37d3bbf415a11",
+      "tree": "d766350f255530331349aec57a2712ffb94bc8f5",
+      "patch_id": "76d96eb78c9e57e09cf81e9ddc91fc2089aa5bd3",
+      "started": "2026-12-13T08:06:57Z",
+      "finished": "2026-12-13T08:06:58Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_task_checks_integration.py::test_vint_ec_11_red_row_with_missing_command_fails",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T08:06:57Z",
+          "finished": "2026-12-13T08:06:57Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "______________ test_vint_ec_11_red_row_with_missing_command_fails ______________",
+            "tests/test_vint_task_checks_integration.py:153: in test_vint_ec_11_red_row_with_missing_command_fails",
+            "    assert code == 1",
+            "E   assert 0 == 1",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_vint_task_checks_integration.py::test_vint_ec_11_red_row_with_missing_command_fails",
+            "1 failed in 0.47s"
+          ],
+          "output_sha256": "79f8e28c487f368baf9be8a2363f01fdf37c14b4f6cca87ab7d82ced81c20d67",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "afba1eefdeef6766d7d1f61829e37d3bbf415a11",
+      "tree": "530031c810e814bacbc59889494dd6c2aa5598c5",
+      "patch_id": "025a4c571b513394358d3bfe5fddb67a1ea494bc",
+      "started": "2026-12-13T08:08:58Z",
+      "finished": "2026-12-13T08:09:49Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_task_checks_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T08:08:58Z",
+          "finished": "2026-12-13T08:09:03Z",
+          "output_tail": [
+            "..............                                                           [100%]",
+            "14 passed in 4.47s"
+          ],
+          "output_sha256": "5b90849de2deca00cca0875feef051e3ae31fb3eeac1003701333e7d38930ef0",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 skills/dev-implementation/resources/scripts/test_run_task_checks.py tests/test_tsl_test_state_lock.py tests/test_hwt_wait_telemetry.py tests/test_task_contract_ergonomics_e2e.py tests/test_g4t_pre_review_gate.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T08:09:03Z",
+          "finished": "2026-12-13T08:09:43Z",
+          "output_tail": [
+            ".............................................. [ 34%]",
+            "........................................................................ [ 88%]",
+            "...............                                                          [100%]",
+            "133 passed, 26 subtests passed in 40.00s"
+          ],
+          "output_sha256": "efa148e7faa41b8615486a2b7f40ec4e6ceabc22cdd55477d050dd87b8d90230",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check skills/dev-implementation/resources/scripts/run_task_checks.py tests/test_vint_task_checks_integration.py && ruff format --check skills/dev-implementation/resources/scripts/run_task_checks.py tests/test_vint_task_checks_integration.py && mypy skills/dev-implementation/resources/scripts/run_task_checks.py tests/test_vint_task_checks_integration.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T08:09:43Z",
+          "finished": "2026-12-13T08:09:43Z",
+          "output_tail": [
+            "All checks passed!",
+            "2 files already formatted",
+            "Success: no issues found in 2 source files"
+          ],
+          "output_sha256": "dc8af0b9426166fbdc06f8727dff7769b654f18c56ef61f528bccedcd72ea1bc",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/vint-task-04.xml tests/test_vint_task_checks_integration.py",
+          "expect": "exit 0; results build/test-results/vint-task-04.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T08:09:43Z",
+          "finished": "2026-12-13T08:09:48Z",
+          "output_tail": [
+            "..............                                                           [100%]",
+            "14 passed in 5.10s"
+          ],
+          "output_sha256": "00b0c681a2f2f49c08edbe632910562761d6488ea1b080bf6873de205812aaf3",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/vint-task-04.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 14,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_vint_hp_08_verify_prints_one_verdict_line",
+                  "classname": "tests.test_vint_task_checks_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_08_red_and_measure_end_with_the_verdict_line[red]",
+                  "classname": "tests.test_vint_task_checks_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_08_red_and_measure_end_with_the_verdict_line[measure]",
+                  "classname": "tests.test_vint_task_checks_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_08_verdict_counts_match_the_printed_records",
+                  "classname": "tests.test_vint_task_checks_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_11_red_row_with_missing_command_fails",
+                  "classname": "tests.test_vint_task_checks_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_11_exit_126_and_127_fail_every_kind_of_red_command[not-executable]",
+                  "classname": "tests.test_vint_task_checks_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_11_exit_126_and_127_fail_every_kind_of_red_command[pytest-not-found]",
+                  "classname": "tests.test_vint_task_checks_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ar_04_scope_row_rejects_unauthorised_edit_and_opt_in_cannot_be_self_granted",
+                  "classname": "tests.test_vint_task_checks_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ar_04_scope_row_enforces_the_lock_by_amend_and_mode[enforce-default]",
+                  "classname": "tests.test_vint_task_checks_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ar_04_scope_row_enforces_the_lock_by_amend_and_mode[enforce-explicit]",
+                  "classname": "tests.test_vint_task_checks_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ar_04_scope_row_enforces_the_lock_by_amend_and_mode[report]",
+                  "classname": "tests.test_vint_task_checks_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ar_04_scope_row_enforces_the_lock_by_amend_and_mode[amended]",
+                  "classname": "tests.test_vint_task_checks_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ar_04_scope_row_enforces_the_lock_by_amend_and_mode[amended-report]",
+                  "classname": "tests.test_vint_task_checks_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ar_04_amend_on_another_path_does_not_unlock_the_edited_test",
+                  "classname": "tests.test_vint_task_checks_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/dev-implementation/resources/scripts/run_task_checks.py",
+            "tests/test_vint_task_checks_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}
