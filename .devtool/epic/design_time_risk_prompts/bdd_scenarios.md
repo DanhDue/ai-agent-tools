@@ -25,6 +25,10 @@ used below:
   code 0 with output that ends in a fenced `json` block holding `candidate_sha` equal to `HEAD` and
   the stated `position`. Each call is appended to a list the test reads.
 - **A production change**: the epic branch adds one commit that modifies `src/calc.py`.
+- **The critic fingerprint**: `critic_review.critic_tree_fingerprint`, a digest of the committed
+  tree outside `.devtool/`.
+- **The design fingerprint**: `critic_review.design_fingerprint`, a digest of the HLD without its
+  `## Kanban Tasks Breakdown` section and of the BDD suite.
 - **The audit fixture epic**: the fixture repository with its task mirrors marked done and their
   evidence committed, so that `audit_epic.py --epic-dir demo --base main` exits with code 0 and
   prints `HUMAN_READ_REQUIRED: no reasons=none` before any critic state is added.
@@ -92,7 +96,7 @@ Given the fixture repository with a valid feature HLD, a production change, a cl
 And the stub provider replies "concerns" with strongest_objection "src/calc.py:4 retries forever"
 When "run_external_review.py run --kind critic --epic-dir demo --base main --auto-quota" runs
 Then it exits with code 0 and the only provider called is "codex"
-And ".devtool/epic/demo/critic_review.json" has "position" "concerns", "provider" "codex", "family" "openai", "design_model" ["claude-opus-5-5"], "design_model_source" "hld" and "code_tree_sha" equal to the code tree fingerprint of HEAD
+And ".devtool/epic/demo/critic_review.json" has "position" "concerns", "provider" "codex", "family" "openai", "design_model" ["claude-opus-5-5"], "design_model_source" "hld" and "code_tree_sha" equal to the critic fingerprint of HEAD
 And stdout contains a line matching "CRITIC_REVIEW: position=concerns provider=codex family=openai code_tree=[0-9a-f]{12}"
 And "git status --porcelain" lists only that file
 
@@ -229,10 +233,11 @@ Then it exits with code 0 and stdout contains "R9 NOTE legacy HLD — design-ris
 When "handoff.md" is removed, the Status is set to "Design" and readiness runs again
 Then it exits with code 1 and stdout contains "R9 FAIL Meta Data line \"- **Change kind**:\" is missing"
 
-Scenario: [DTRP-ST-02] [Tier C - Integration] A code commit makes the record stale and a metadata commit does not
-Given the fixture repository with a production change and a committed "critic_review.json" bound to the current code tree with position "no-objection"
-When a commit that changes only ".devtool/epic/demo/demo.md" is added
+Scenario: [DTRP-ST-02] [Tier C - Integration] A code commit makes the record stale and a record or review-log commit does not
+Given the fixture repository with a production change and a "critic_review.json" with position "no-objection" bound to the critic fingerprint of HEAD and then committed in a commit of its own
 Then "evaluate_code_record" returns a line ending in "(current)" and the reason code None
+When a commit that changes only ".devtool/epic/demo/review_results.md" and the HLD ".devtool/epic/demo/demo.md" is added
+Then "evaluate_code_record" still returns a line ending in "(current)" and the reason code None
 When a commit that changes "src/calc.py" is added
 Then "evaluate_code_record" returns a line beginning "stale — recorded for code tree " and the reason code "critic-missing"
 
@@ -263,17 +268,17 @@ Scenario: [DTRP-ST-06] [Tier C - Integration] An overruled oppose does not halt 
 Given the state after DTRP-ST-04 with the record committed
 When "run_external_review.py critic-decision --epic-dir demo --decision \"Proceed: the table split is planned in the next epic\"" runs
 Then it exits with code 0 and the record has "overrule.words" equal to that text and "overrule.design_sha" equal to the record's "design_sha"
-When Full Auto Mode is armed again, the stub provider list of calls is cleared and the design pass command runs again
+When the changed record is committed, Full Auto Mode is armed again, the stub provider list of calls is cleared and the design pass command runs again
 Then it exits with code 0, the list of calls is empty and Full Auto Mode is still armed
 And "run_external_review.py critic-report --epic-dir demo --base main" prints a line containing "overruled by Role 1.0" and "Proceed: the table split is planned in the next epic"
 
 Scenario: [DTRP-ST-07] [Tier C - Integration] Gate 2 cannot be stamped by full-auto without a design pass outcome
-Given a repository with Full Auto Mode armed for "demo", Gate 1 recorded and no "critic_design.json"
+Given a repository with an HLD and a BDD suite for "demo", Full Auto Mode armed for "demo", Gate 1 recorded and no "critic_design.json"
 When "resume_context.py --gate 2 --epic demo --by full-auto --approved \"[FULL-AUTO] tasks locked\"" runs
 Then it exits with a non-zero code, stderr names "--kind critic --target design" and Gate 2 is not recorded
-When a ledger entry with trigger "DESIGN_CRITIC_MISSING" is written for "demo" and the stamp runs again
+When a ledger entry with trigger "DESIGN_CRITIC_MISSING" and "reported_location" "design@" followed by the first 12 characters of the design fingerprint is written for "demo" and the stamp runs again
 Then it exits with code 0 and Gate 2 is recorded by "full-auto"
-Given a second repository in the same state with a "critic_design.json" whose position is "oppose" and which has no "overrule"
+Given a second repository in the same state with a "critic_design.json" bound to the design fingerprint whose position is "oppose" and which has no "overrule"
 When the stamp runs
 Then it exits with a non-zero code and stderr contains "DESIGN_CRITIC_OPPOSE"
 And in a third repository with no Full Auto state, "resume_context.py --gate 2 --epic demo --approved \"tasks confirmed\"" exits with code 0
@@ -284,19 +289,38 @@ When "_complete_post_review_gate4()" runs with a critic subprocess stub that wri
 Then the command list holds one command containing "--kind critic" that precedes every Gate 4 command
 And HEAD is a commit with the subject "[DEMO] Record critic review" that changes only ".devtool/epic/demo/critic_review.json"
 When "_complete_post_review_gate4()" runs again with the record current
-Then no new commit is created by the critic step
+Then no further command containing "--kind critic" is issued and no new commit is created by the critic step
+
+Scenario: [DTRP-ST-09] [Tier C - Integration] A production fix inside the Gate 4 retry loop refreshes the critic before the next attempt
+Given the runner state of DTRP-ST-08 with a current critic record, a Gate 4 verifier stub that fails its first attempt and passes its second, and a fixer stub that commits a change to "src/calc.py" between them
+When "run_gate4()" runs with profile "epic"
+Then no command containing "--kind critic" is issued before the first verifier dispatch
+And one command containing "--kind critic" is issued after the fix commit and before the second verifier dispatch
+And "run_gate4()" with profile "pr" on the same state issues no command containing "--kind critic"
+
+Scenario: [DTRP-ST-10] [Tier C - Integration] A design changed after its pass cannot be stamped until the pass is repeated
+Given a repository with an HLD and a BDD suite for "demo", Full Auto Mode armed for "demo", Gate 1 recorded and a "critic_design.json" with position "no-objection" bound to the design fingerprint
+When the "## Kanban Tasks Breakdown" section of the HLD is rewritten with task links and "resume_context.py --gate 2 --epic demo --by full-auto --approved \"[FULL-AUTO] tasks locked\"" runs
+Then it exits with code 0 and Gate 2 is recorded by "full-auto"
+When one sentence is added to the HLD's Architecture section of that repository and the stamp runs again with the text "[FULL-AUTO] passed Principal Review"
+Then it exits with code 0
+Given a second repository in the same starting state where one sentence is then added to the HLD's Architecture section
+When the stamp runs
+Then it exits with a non-zero code, stderr contains "design changed since the design pass" and names "--kind critic --target design"
+And the stamp is also refused, with stderr naming "--kind critic --target design", when the stale record is an overruled "oppose", and when the only outcome is a "DESIGN_CRITIC_MISSING" entry whose "reported_location" names another design
+And in the second repository, once a "DESIGN_CRITIC_MISSING" entry whose "reported_location" is "design@" followed by the first 12 characters of the current design fingerprint is written, the stamp exits with code 0 while the stale record is still present
 ```
 
 ## 4. Architecture and Isolation Scenarios (AR)
 
 ```gherkin
-Scenario: [DTRP-AR-01] [Tier C - Integration] The critic prompt omits every gate result
-Given the fixture repository with a valid feature HLD, a design spec "2026-01-01-demo-design.md" in the epic directory and a production change
+Scenario: [DTRP-AR-01] [Tier C - Integration] The critic prompt supplies no gate result as context
+Given the fixture repository with a valid feature HLD, a design spec "2026-01-01-demo-design.md" in the epic directory and a production change that adds the comment line "# see audit_epic.py" to "src/calc.py"
 When "critic_review.render_prompt" is called for target "code" and for target "design"
-Then neither prompt contains "audit_epic", "EPIC_AUDIT", "NEGATIVE_PROOF", "review_results.md", "principal_review.md" or "Result:"
+Then outside its fenced "diff" block neither prompt contains "audit_epic", "EPIC_AUDIT", "NEGATIVE_PROOF", "review_results.md", "principal_review.md" or "Result:"
 And both contain the sentence "Contract conformance and evidence quality are not your subject."
-And the code prompt contains the diff hunk header of "src/calc.py" and the paths of the spec and the HLD
-And the design prompt contains the paths of the spec, the HLD and "bdd_scenarios.md" and no diff hunk header
+And the fenced "diff" block of the code prompt contains the diff hunk header of "src/calc.py" and the line "+# see audit_epic.py", and the prompt names the paths of the spec and the HLD
+And the design prompt contains the paths of the spec, the HLD and "bdd_scenarios.md" and no fenced "diff" block
 
 Scenario: [DTRP-AR-02] [Tier C - Integration] An explicit list is followed in order and never overrides the family rule
 Given the fixture repository with a valid feature HLD, a production change, an agy pool holding "poolA", and "review.critic_priority" set to ["claude", "agy:poolA", "codex"]
@@ -337,6 +361,12 @@ Then "skills/dev-lifecycle/SKILL.md" has at most 2500 words, "skills/dev-impleme
 And "git diff --quiet main -- rules/CRITICAL_RULES.md" exits with code 0
 And "critic-review.md", "design-risk-sections.md", "spec-risk-sections.md" and "critic-settings.md" are each linked from the "SKILL.md" of their skill
 And "skills/dev-implementation/SKILL.md" names "critic-report" and "--kind critic", and "skills/dev-implementation/references/gate4-semantic-integrity.md" names "critic-concerns" and "critic-missing"
+
+Scenario: [DTRP-AR-08] [Tier C - Integration] The exclusion follows the agy pool, not the host profile
+Given the fixture repository with a valid feature HLD, the review settings, no "critic_priority", an agy pool holding "poolA", a stub quota fetcher that reports the agy host profile below its thresholds and "poolA" sufficient, and the stub provider replying "no-objection"
+When the design pass runs with "--target design --auto-quota"
+Then the only provider called is "codex"
+And "run_external_review.py critic-eligibility --epic-dir demo --target design" prints the line "CRITIC_ELIGIBLE: codex design_family=anthropic order=derived"
 ```
 
 ## 5. Fault Resilience Scenarios (FR)
@@ -392,4 +422,10 @@ Given the runner state of DTRP-ST-08 with a critic subprocess stub that exits 3 
 When "_complete_post_review_gate4()" runs
 Then the Gate 4 commands are still issued after the critic command and no critic commit is created
 And with an audit receipt whose reasons are ["critic-missing"], "render_final_executive_report()" contains the sentence "No critic covers this code tree; read the diff as the critic would."
+
+Scenario: [DTRP-FR-10] [Tier C - Integration] The runner stops when the critic run reports a dirty or modified tree
+Given the runner state of DTRP-ST-08 with a critic subprocess stub that exits 2 and prints "reviewer modified working tree"
+When "_complete_post_review_gate4()" runs
+Then it returns False and no Gate 4 command is issued
+And the runner state holds a halt reason containing "critic" and a pending decision of kind "blocker" is recorded for "demo"
 ```

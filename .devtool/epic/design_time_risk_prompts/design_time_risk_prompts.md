@@ -265,7 +265,9 @@ Grammar:
 - `## Least-Confident Decisions` holds headings `### LCD-<n>: <title>` and, under each, the bullets
   `- **Assumption**:`, `- **If wrong**:` and `- **Tasks**:`. A bullet's value runs to the next
   bullet or heading. `Tasks` is a list of task file names in code spans or Markdown links, or
-  `none — <reason>` (an em dash or a hyphen, reason required).
+  `none — <reason>` (an em dash or a hyphen, reason required). The authoring rule is code spans:
+  these lines are outside the Kanban section, so turning them into links after the checkpoint
+  would change `design_fingerprint`.
 - `## Behaviour Oracle` holds the bullets `- **Oracle**:`, `- **Oracle tasks**:` (task file names,
   or `none — existing suite`) and `- **Pinned by**:` (paths in code spans).
 
@@ -341,7 +343,10 @@ DESIGN_RECORD = "critic_design.json"
 
 def design_families(root: Path, hld_text: str) -> tuple[list[str], list[str], str]: ...
 def production_paths_changed(root: Path, merge_base: str) -> list[str]: ...
+def critic_tree_fingerprint(root: Path, ref: str = "HEAD") -> str: ...
 def design_fingerprint(root: Path, epic_dir: str) -> str: ...
+def validate_reply(reply: Any) -> str: ...
+def validate_record(record: Any, target: str) -> str: ...
 def render_prompt(target: str, *, sha: str, base: str, epic_dir: str, root: Path,
                   diff_limit: int | None = None) -> str: ...
 def parse_reply(out: str, expected_sha: str) -> tuple[dict[str, Any] | None, str]: ...
@@ -360,31 +365,58 @@ def render_gate5_block(root: Path, epic_dir: str, base: str) -> list[str]: ...
   no family and therefore no eligible provider.
 - `production_paths_changed` lists the paths of `git diff --name-only <merge_base> HEAD` that are
   outside `.devtool/`, are not test paths and are not documentation (same three tests as above).
-- `design_fingerprint` is the SHA-256 of the HLD bytes, a zero byte, and the BDD suite bytes, both
-  read from the working tree.
+- `critic_tree_fingerprint` is the SHA-256 of the entries of `git ls-tree -r -z <ref>` whose path is
+  outside `.devtool/` and does not end in `.vi.md`, sorted by path: exactly the tree the critic's
+  diff is taken from. It is not the Gate 4 fingerprint. `audit_epic.code_tree_fingerprint` hashes
+  every file of the epic directory except three review logs, so a record bound to it would be made
+  stale by the commit that stores it ([SE-15](#spec-errata)). The Gate 4 fingerprint and its
+  rebind rule are not changed.
+- `design_fingerprint` is the SHA-256 of the HLD text without its `## Kanban Tasks Breakdown`
+  section (from that heading up to the next `## ` heading or the end of the file), a zero byte, and
+  the BDD suite bytes, read from the working tree; a file that is absent contributes no byte. The
+  HLD, the BDD suite and the spec are resolved with `_epic_docs.resolve_epic_doc` and
+  `_epic_docs.resolve_design_specs`, so the legacy `.en.md` names are accepted and a Vietnamese
+  mirror is never read. Step 2 of `dev-designer` rewrites only the Kanban section, so the
+  fingerprint of a design that passed the checkpoint survives the writing of its task files
+  ([SE-08](#spec-errata)).
 - `render_prompt` fills `references/critic-review-prompt.md`. For `target="code"` the subject is the
   code diff (`git diff <base>...<sha>`, `.devtool/**` and `*.vi.md` excluded, the existing
-  `--diff-limit` rule applied) plus the paths of the spec and the HLD. For `target="design"` the
-  subject is the paths of the spec, the HLD and the BDD suite. The prompt never contains the audit
-  output, the results output, the proof receipt, or the names `review_results.md` and
-  `principal_review.md`, and it states that contract conformance and evidence quality are not the
-  critic's subject.
+  `--diff-limit` rule applied), placed in the prompt's one fenced `diff` block, plus the paths of
+  the spec and the HLD. For `target="design"` the subject is the paths of the spec, the HLD and the
+  BDD suite, and the prompt has no `diff` block. No gate result is supplied as context: outside the
+  `diff` block the prompt never contains the audit output, the results output, the proof receipt,
+  or the names `audit_epic`, `EPIC_AUDIT`, `NEGATIVE_PROOF`, `review_results.md`,
+  `principal_review.md` and `Result:`. The diff is the reviewed source and may contain any of them;
+  this kit's own diffs do. The prompt states that contract conformance and evidence quality are not
+  the critic's subject.
+- `validate_reply` is the one schema check, used for a provider's reply and for a stored record. It
+  returns an empty string, or the first reason of: `json block is not an object`;
+  `position '<value>' is not valid`; `strongest_objection is empty`;
+  `field '<name>' is missing or has the wrong type` for `candidate_sha` (non-empty string),
+  `assumptions_introduced` (a list of objects, each with a non-empty string `assumption` and a
+  string `breaks_if_wrong`), `maintainability_cost`, `simpler_alternative` and `stranger_missing`
+  (strings), and `would_a_stranger_understand` (`yes` or `no`).
 - `parse_reply` reads the last fenced `json` block of the output. It returns `(None, reason)` when
-  there is no block (`no json block`), the block is not an object (`json block is not an object`),
-  `position` is not in `POSITIONS` (`position '<value>' is not valid`), `strongest_objection` is not
-  a non-empty string (`strongest_objection is empty`), or `candidate_sha` neither equals nor is a
-  prefix of seven characters or more of `expected_sha` (`candidate_sha <value> is not HEAD`).
+  there is no block (`no json block`), the block does not parse (`json block is not valid JSON`),
+  `validate_reply` returns a reason, or `candidate_sha` neither equals nor is a prefix of seven
+  characters or more of `expected_sha` (`candidate_sha <value> is not HEAD`).
 - A record is the reply fields plus `schema_version: 1`, `target`, `code_tree_sha` or `design_sha`,
   `head_sha`, `provider`, `profile`, `model`, `family`, `design_model`, `design_family`,
-  `design_model_source` and `recorded_at`. `code_tree_sha` is `audit_epic.code_tree_fingerprint`.
+  `design_model_source` and `recorded_at`. `code_tree_sha` is `critic_tree_fingerprint`.
+  `validate_record(record, target)` returns an empty string, or the first reason of
+  `validate_reply` and of the bindings: `schema_version` is `1`, `target` equals the argument,
+  `provider`, `profile`, `model`, `family`, `head_sha` and the bound fingerprint are non-empty
+  strings, `design_model` and `design_family` are lists of strings. `evaluate_code_record`,
+  `read_design_record` and the reuse check of the run command accept a record only when it returns
+  an empty string, so a malformed record can never reach a renderer.
 - `evaluate_code_record` returns `(line, reason_code, detail_lines)`:
 
   | State | `line` | `reason_code` |
   | :--- | :--- | :--- |
   | No production path changed | `not required — no production change in <base12>..HEAD` | `None` |
   | No record | `missing — required: <n> production paths changed` | `critic-missing` |
-  | Unreadable, schema-invalid, `target` not `code`, or `family` in the design families | `invalid — <reason>` | `critic-missing` |
-  | `code_tree_sha` differs from the current fingerprint | `stale — recorded for code tree <sha12>` | `critic-missing` |
+  | Unreadable, rejected by `validate_record`, or `family` in the design families | `invalid — <reason>` | `critic-missing` |
+  | `code_tree_sha` differs from `critic_tree_fingerprint` of `HEAD` | `stale — recorded for code tree <sha12>` | `critic-missing` |
   | Current, `no-objection` | `position=no-objection provider=<p> family=<f> (current)` | `None` |
   | Current, `concerns` or `oppose` | `position=<pos> provider=<p> family=<f> (current)` and one detail line `strongest objection: <text>` | `critic-concerns` |
 
@@ -423,20 +455,35 @@ def render_gate5_block(root: Path, epic_dir: str, base: str) -> list[str]: ...
 | :--- | :--- |
 | `run --kind critic --epic-dir <dir> --base <ref> [--target code\|design] [--auto-quota] [--cli <p> [--profile <name>]] [--force]` | Runs the pass. `--target` defaults to `code`. `--cli` restricts the candidates to one entry; the family rule still applies |
 | `critic-eligibility --epic-dir <dir> [--target code\|design]` | Prints `CRITIC_ELIGIBLE: <entry>[,<entry>...]\|none design_family=<family>[,<family>...] order=derived\|explicit` to stdout and the notices to stderr; exit `0`; calls no provider. With `--target design` it also applies the first-review-provider exclusion, which reads quota |
-| `critic-decision --epic-dir <dir> --decision "<Role 1.0's words>"` | Adds `overrule: {"words", "design_sha", "recorded_at"}` to a design record whose position is `oppose`; exit `2` for any other record |
+| `critic-decision --epic-dir <dir> --decision "<Role 1.0's words>"` | Adds `overrule: {"words", "design_sha", "recorded_at"}` to a design record whose position is `oppose`; exit `2` for any other record. It never commits; the caller commits the record before the next run, which refuses a dirty tree |
 | `critic-report --epic-dir <dir> --base <ref>` | Prints `render_gate5_block`; `--base` is required, as for `run`, because the block needs the merge base to tell a missing record from one that is not required |
 
 `run --kind critic` is dispatched from `main` before `run`, so no round, receipt or max-rounds logic
 of the existing kinds applies to it.
 
-1. Refuse a dirty tree as the existing kinds do (`blocking_changes`), exit `2`.
+1. Refuse a dirty tree as the existing kinds do (`blocking_changes`), exit `2`. The files of the
+   active epic are not bookkeeping, so both targets need their subject committed: for the design
+   target Role 2.1 commits the spec, the HLD and the BDD suite of the checkpoint first, and every
+   record or overrule is committed before the next run.
 2. Code target: when `production_paths_changed` is empty, print `CRITIC_REVIEW: not required` and
-   exit `0`. When a valid record for the current code tree exists and `--force` is absent, print its
-   `CRITIC_REVIEW:` line and exit `0` without a call. Design target: the same reuse applies to a
-   record whose `design_sha` equals the current fingerprint.
+   exit `0`. When a record that `validate_record` accepts and that is bound to
+   `critic_tree_fingerprint` of `HEAD` exists and `--force` is absent, print its `CRITIC_REVIEW:`
+   line and exit `0` without a call. Design target: the same reuse applies to a record whose
+   `design_sha` equals the current `design_fingerprint`.
 3. Compute `design_families`, then `critic_candidates`. Design target with a derived order passes
-   `exclude_provider=` the provider returned by `select_provider_by_quota` for the review priority.
-   An `agy:<profile>` entry whose profile is not in the pool is skipped with a notice.
+   `exclude_provider=first_review_provider(...)`. An `agy:<profile>` entry whose profile is not in
+   the pool is skipped with a notice.
+
+   `first_review_provider(root, args, real_home, *, quota_fetcher, binary_resolver, pool_mod) -> str | None`
+   is new and read-only. It walks `_resolve_candidate_providers` for kind `principal` in order and
+   returns the first provider the review walker would launch, by the walker's own pre-launch tests:
+   the binary resolves, and then, for `claude`, `codex` and `kiro`, `evaluate_provider_quota` with
+   the resolved model accepts the fetched quota; for `agy` with pool entries, at least one pool
+   profile passes `agy_profile_offers_model` and `evaluate_provider_quota("agy", ...)` for the
+   resolved model, each profile's quota fetched as the walker fetches it; for `agy` without pool
+   entries, the host profile passes. It takes no lease and writes nothing.
+   `select_provider_by_quota` is not used here: it asks one profile and passes no model, so a
+   depleted host profile hides a pool profile the walker would use.
 4. Call `_run_with_candidate_exhaustion` once per candidate, with that single candidate, its profile
    pinned through `args.profile`, and three new keyword arguments, all defaulting to today's
    behaviour: `classify` (replaces `classify_review_attempt`), `finish` (replaces `_finish_verdict`)
@@ -444,7 +491,8 @@ of the existing kinds applies to it.
    logged and the function returns `EXIT_CANDIDATES_EXHAUSTED`, so the next candidate is tried. A
    modified working tree still stops the run with exit `2` ([SE-06](#spec-errata)).
 5. `finish` writes the record and prints the verdict line. The command never commits; the caller
-   commits the record as `[<EPIC_NAME>] Record critic review`.
+   commits the record as `[<EPIC_NAME>] Record critic review`. That commit leaves the record current,
+   because the record is bound to `critic_tree_fingerprint`.
 
    ```text
    CRITIC_REVIEW: position=concerns provider=agy family=google code_tree=<sha12>
@@ -516,11 +564,29 @@ def apply_design_critic_outcome(root: Path, epic_slug: str, *, position: str | N
 
   `reported_location` is `design@<design_sha12>` in both entries.
 
+`full_auto_mode.py` also gains `has_rule_entry(root, epic_slug, *, trigger, reported_location) -> bool`,
+a read of the ledger with `_read_ledger_records`.
+
 `scripts/resume_context.py`, `validate_full_auto_gate_approval`, `gate == 2`, after the existing
-checks: the stamp is refused unless the epic directory holds a `critic_design.json` whose position
-is `no-objection` or `concerns`, or `oppose` with an `overrule`, or the epic's decision ledger holds
-a `DESIGN_CRITIC_MISSING` entry. The refusal names the command to run; an unresolved `oppose` is
-refused with `DESIGN_CRITIC_OPPOSE`. Stamps `--by developer` are untouched.
+checks, and only while `check_gate_approval` reports no Gate 2 approval for the epic. The outcome
+must cover the design being approved. With `fp` the current `design_fingerprint` (the function is
+loaded from `critic_review.py` by path, as `resume_context.py` already loads `_epic_docs.py`):
+
+| State | Result |
+| :--- | :--- |
+| `read_design_record` returns a record whose `design_sha` is `fp`, position `no-objection` or `concerns` | Accepted |
+| The same, position `oppose`, with an `overrule` whose `words` is non-empty and whose `design_sha` is `fp` | Accepted |
+| The same, position `oppose`, no such overrule | Refused; the message contains `DESIGN_CRITIC_OPPOSE` and names `critic-decision` |
+| No record for `fp`, `has_rule_entry(trigger="DESIGN_CRITIC_MISSING", reported_location="design@<fp12>")` | Accepted |
+| No record for `fp`, no such entry, a record for another fingerprint exists | Refused; the message contains `design changed since the design pass` and names the design pass command |
+| Anything else | Refused; the message names `run_external_review.py run --kind critic --target design --epic-dir <dir> --base <ref>` |
+
+The rows are tested in this order, so a pass that finds no provider for a revised design (exit `3`,
+entry written for `fp`) satisfies the stamp even while the record of the earlier design is still
+in the epic directory. A Gate 2 that is already
+approved is re-stamped without this check: the re-stamp records the Principal Review result, the
+review revises the HLD by design, and its reviewer is a second viewpoint on that revision. Stamps
+`--by developer` are untouched.
 
 `lifecycle_runner.py`: `HARD_HALT_SAFETY_FLOOR_CODES` gains `DESIGN_CRITIC_OPPOSE`.
 
@@ -528,11 +594,22 @@ refused with `DESIGN_CRITIC_OPPOSE`. Stamps `--by developer` are untouched.
 
 `lifecycle_runner.py`:
 
-- `_run_critic_step()` runs at the start of `_complete_post_review_gate4`, before the fast-path
-  rebind: it invokes `run_external_review.py run --kind critic --epic-dir <slug> --base <base>
-  --auto-quota`, commits the record when the file changed, and continues on exit `0` and `3`. Exit
-  `2` is logged in `last_error` and the step still continues to Gate 4, where the audit reports
-  `critic-missing`. A current record costs no provider call.
+- `_run_critic_step() -> bool` keeps the critic record current. It evaluates
+  `critic_review.evaluate_code_record` in process for the merge base of the base branch and `HEAD`
+  and returns `True` without a subprocess unless the reason code is `critic-missing`. Otherwise it
+  invokes `run_external_review.py run --kind critic --epic-dir <slug> --base <base> --auto-quota`
+  and, on exit `0`, commits the record as `[<EPIC_NAME>] Record critic review` when the file
+  changed. Exit `3` returns `True` (Gate 4 reports `critic-missing`) and the fingerprint is
+  remembered, so the same code tree is not asked again in this runner process. Any other exit code
+  is not an advisory outcome: exit `2` means a dirty tree or a reviewer that modified the working
+  tree. The step then halts through `_halt_with_decision` (`checkpoint_event="runner_halted"`,
+  `decision_kind="blocker"`, a halt reason that begins `critic run refused`) and returns `False`.
+- The step is called in two places. `_complete_post_review_gate4` calls it before the fast-path
+  rebind and returns `False` when it does. `run_gate4` calls it at the top of every attempt when
+  `profile == "epic"` and returns `(False, <halt reason>)` when it does, so a production fix that
+  the Gate 4 retry loop applies is covered before the next verification attempt. The first attempt
+  after `_complete_post_review_gate4` finds the record current and costs nothing. Profile `pr`
+  never calls it.
 - `_build_gate4_verifier_prompt(attempt_num, profile)` appends ` --critic-not-due` to step `3b`
   when `profile == "pr"`.
 - `render_final_executive_report` inserts `render_gate5_block` (with the runner's base branch)
@@ -544,7 +621,7 @@ Pre-Review Gate.
 
 Prose: Phase 4.1 of `dev-implementation` prints the output of `critic-report` under the
 `HUMAN_READ_REQUIRED:` line; the Orchestrator runs the critic after convergence and before the
-`gate4-verifier`; `dev-designer` quotes the `DESIGN_RISKS` block and the `CRITIC_ELIGIBLE:` line
+`gate4-verifier`, and again after any fix commit that precedes another Gate 4 run; `dev-designer` quotes the `DESIGN_RISKS` block and the `CRITIC_ELIGIBLE:` line
 verbatim in the Gate 2 prompt. Detail lives in three new reference files:
 `dev-implementation/references/critic-review.md`, `dev-designer/references/design-risk-sections.md`
 and `dev-brainstorming/references/spec-risk-sections.md`, plus
@@ -566,7 +643,7 @@ and `dev-brainstorming/references/spec-risk-sections.md`, plus
 - **If wrong**: A fixture needs a changed line, which the existing-test lock rejects in the task's
   SCOPE row. It shows first in the REGRESSION rows of the R9 task; the task stops and reports, and
   the path then needs an `(amend)` bullet from Role 2.1.
-- **Tasks**: [task_03_design_risk_parsers_and_readiness_r9.md](task_03_design_risk_parsers_and_readiness_r9.md)
+- **Tasks**: `task_03_design_risk_parsers_and_readiness_r9.md`
 
 ### LCD-2: The candidate loop serves the critic through three injected arguments
 
@@ -576,18 +653,20 @@ and `dev-brainstorming/references/spec-risk-sections.md`, plus
   the two agy branches were read only at their classification and defect sites.
 - **If wrong**: Either an existing kind changes behaviour, or a critic reply is recorded as a review
   round. It shows first in `test_run_external_review.py` and `tests/test_urc_external_review_integration.py`.
-- **Tasks**: [task_09_critic_code_pass_and_eligibility.md](task_09_critic_code_pass_and_eligibility.md)
+- **Tasks**: `task_09_critic_code_pass_and_eligibility.md`
 
 ### LCD-3: The Gate 2 stamp is the right place to enforce the Full Auto design pass
 
 - **Assumption**: Every Full Auto path that reaches Stage 2 stamps Gate 2 through
-  `resume_context.py --gate 2 --by full-auto`, so a precondition there cannot be skipped, and an
-  epic armed after its Gate 2 never stamps it again. `run_full_auto_queue` was not traced end to
-  end for stacked epics.
+  `resume_context.py --gate 2 --by full-auto`, so a precondition there cannot be skipped; the only
+  later stamp of an approved Gate 2 is the one that records the Principal Review result; and
+  nothing outside the Kanban section changes between the task-breakdown checkpoint and the first
+  stamp unless the design itself changed. `run_full_auto_queue` was not traced end to end for
+  stacked epics.
 - **If wrong**: Either a Full Auto run stops at Gate 2 on an epic that cannot run the pass, or the
   pass is skipped silently on a path that does not use the stamp. It shows first in
   `tests/test_fam_lifecycle_hooks.py` and `tests/test_fam_end_to_end_acceptance.py`.
-- **Tasks**: [task_07_full_auto_design_pass.md](task_07_full_auto_design_pass.md)
+- **Tasks**: `task_07_full_auto_design_pass.md`
 
 ## Impact Analysis
 
@@ -615,19 +694,23 @@ bridge and a paired test for every file. Its caller list for the changed symbols
     (L957-L996).
   - `skills/dev-implementation/resources/scripts/check_task_contract.py` (3588 lines): `Checker`
     (L126), `_is_test_path` (L1038-L1060), design loop in `main` (L3505-L3545).
-  - `skills/dev-implementation/resources/scripts/audit_epic.py` (522 lines): `code_tree_fingerprint`
-    (L343), `build_audit` (L411-L455), `build_report` (L457-L459), `write_audit_receipt`
-    (L462-L472), `main` (L475-L522).
+  - `skills/dev-implementation/resources/scripts/audit_epic.py` (522 lines): `build_audit`
+    (L411-L455), `build_report` (L457-L459), `write_audit_receipt` (L462-L472), `main`
+    (L475-L522). `code_tree_fingerprint` (L343) is read, not used by the critic.
   - `skills/dev-implementation/resources/scripts/run_external_review.py` (6122 lines): `KINDS`
-    (L72), `select_provider_by_quota` (L600-L625), `collect_facts` (L1578-L1590),
-    `classify_review_attempt` (L2525-L2595), `_handle_stopping_defect` (L3120-L3169),
-    `_run_with_candidate_exhaustion` (L3196-L3753), `run` (L4218-L4451), `main` (L5981-L6122).
+    (L72), `evaluate_provider_quota` (L434), `blocking_changes` (L969), `collect_facts`
+    (L1578-L1590), `classify_review_attempt` (L2525-L2595), `_resolve_candidate_providers` (L2961),
+    `_handle_stopping_defect` (L3120-L3169), `_run_with_candidate_exhaustion` (L3196-L3753, the
+    pre-launch tests of the walker at L3277-L3293 and L3399-L3470), `run` (L4218-L4451), `main`
+    (L5981-L6122).
   - `scripts/full_auto_mode.py` (1688 lines): `disarm_full_auto` (L518-L539), `enforce_ttl_or_halt`
     (L574-L668), `log_decision` (L1062-L1089), `render_decisions_report` (L1241-L1356).
-  - `scripts/resume_context.py`: `validate_full_auto_gate_approval` (L1955-L2014),
+  - `scripts/resume_context.py`: the path loader of `_epic_docs.py` (L85-L114),
+    `validate_full_auto_gate_approval` (L1955-L2014), `check_gate_approval` (L2080),
     `_BRIEF_ROLE_CONTRACTS["gate4-verifier"]` (L3138-L3145).
   - `skills/dev-lifecycle/resources/scripts/lifecycle_runner.py` (7546 lines):
-    `HARD_HALT_SAFETY_FLOOR_CODES` (L49-L57), `_build_gate4_verifier_prompt` (L4288-L4384),
+    `HARD_HALT_SAFETY_FLOOR_CODES` (L49-L57), `_halt_with_decision` (L1419),
+    `_build_gate4_verifier_prompt` (L4288-L4384), `run_gate4` (L4412-L4595),
     `_complete_post_review_gate4` (L5778-L5802), `_human_read_line` and
     `render_final_executive_report` (L6401-L6495), `render_unified_gate5_report` (L6808-L6879).
 - **Outputs that existing tests read**:
@@ -653,7 +736,7 @@ bridge and a paired test for every file. Its caller list for the changed symbols
     of the first file pin the section list and the reasons of `build_audit`.
   - Gate 2 stamps `--by full-auto`: `tests/test_fam_lifecycle_hooks.py` (L271-L317, L733) and
     `tests/test_fam_end_to_end_acceptance.py` (L337) stamp Gate 2 on a fixture with no design pass
-    outcome. They gain inserted lines that record one.
+    outcome. They gain inserted lines that record one, bound to the fixture's design fingerprint.
   - Hard-halt codes: `tests/test_fam_skill_contracts.py` (L38-L44) requires the five existing codes
     to be present; a sixth is compatible.
 - **Readiness fixtures that may need inserted design-risk lines** (see LCD-1):
@@ -715,8 +798,8 @@ token in its name, so its JUnit case classnames pass the Tier C provenance check
 
 ## Comprehensive BDD Scenario Coverage
 
-All 50 scenarios (`DTRP-HP-01`..`DTRP-HP-12`, `DTRP-EC-01`..`DTRP-EC-14`, `DTRP-ST-01`..`DTRP-ST-08`,
-`DTRP-AR-01`..`DTRP-AR-07`, `DTRP-FR-01`..`DTRP-FR-09`) across Happy Path, Edge Cases, State
+All 54 scenarios (`DTRP-HP-01`..`DTRP-HP-12`, `DTRP-EC-01`..`DTRP-EC-14`, `DTRP-ST-01`..`DTRP-ST-10`,
+`DTRP-AR-01`..`DTRP-AR-08`, `DTRP-FR-01`..`DTRP-FR-10`) across Happy Path, Edge Cases, State
 Transitions, Architecture and Isolation, and Fault Resilience are defined in
 [bdd_scenarios.md](bdd_scenarios.md).
 
@@ -739,8 +822,9 @@ Transitions, Architecture and Isolation, and Fault Resilience are defined in
 - **In-flight epics get the critic at their next Gate 4**, with the binding fallback for the design
   family. A missing record raises `critic-missing`; it never fails Gate 4.
 - **Full Auto Mode**: a queue armed before the update and already past Gate 2 is unaffected. A run
-  that reaches the Gate 2 stamp after the update needs a design-pass outcome; when no provider is
-  eligible the pass itself writes the `DESIGN_CRITIC_MISSING` entry that satisfies the stamp.
+  that reaches its first Gate 2 stamp after the update needs a design-pass outcome for the design
+  it stamps; when no provider is eligible the pass itself writes the `DESIGN_CRITIC_MISSING` entry
+  for that design, which satisfies the stamp. A design revised after its pass needs the pass again.
 - **Mitigation**: the critic is removed from a run by nothing short of having no eligible provider;
   that is deliberate. If the pass proves to be noise, `review critic-priority` cannot disable it,
   and the fallback recorded in the spec (merge into review round 1) is a later epic. Reverting the
@@ -765,10 +849,10 @@ Transitions, Architecture and Isolation, and Fault Resilience are defined in
    `dev-designer` with `references/design-risk-sections.md`.
 6. [Task 06](task_06_critic_core.md) — New `critic_review.py` and `critic-review-prompt.md`:
    prompt rendering, reply parsing, records, outcome evaluation, Gate 5 block.
-7. [Task 07](task_07_full_auto_design_pass.md) — `log_rule_entry`, `apply_design_critic_outcome`
-   and the `DESIGN_CRITIC_OPPOSE` halt in `full_auto_mode.py`; the Gate 2 `--by full-auto`
-   precondition in `resume_context.py`; the halt code in `full-auto-on` and its protocol reference
-   (LCD-3).
+7. [Task 07](task_07_full_auto_design_pass.md) — `log_rule_entry`, `has_rule_entry`,
+   `apply_design_critic_outcome` and the `DESIGN_CRITIC_OPPOSE` halt in `full_auto_mode.py`; the
+   Gate 2 `--by full-auto` precondition bound to the design fingerprint in `resume_context.py`; the
+   halt code in `full-auto-on` and its protocol reference (LCD-3).
 8. [Task 08](task_08_audit_critic_section_and_flag.md) — `Critic` section, `critic-concerns` and
    `critic-missing`, `--critic-not-due` in `audit_epic.py`.
 9. [Task 09](task_09_critic_code_pass_and_eligibility.md) — Kind `critic` for the code target in
@@ -776,11 +860,12 @@ Transitions, Architecture and Isolation, and Fault Resilience are defined in
    record writing and reuse, `critic-eligibility`, `critic-report`, and `--critic-not-due` in
    `collect_facts` (LCD-2).
 10. [Task 10](task_10_critic_design_pass_and_overrule.md) — `--target design`, the
-    first-review-provider exclusion, `critic-decision`, and the Full Auto consequence of the design
-    pass (exit `4`).
-11. [Task 11](task_11_runner_critic_step_and_gate5_reports.md) — Critic step before Gate 4, the
-    sixth hard-halt code, the Pre-Review flag, both Gate 5 reports in `lifecycle_runner.py`; the
-    `gate4-verifier` brief contract.
+    first-review-provider exclusion through the new `first_review_provider`, `critic-decision`, and
+    the Full Auto consequence of the design pass (exit `4`).
+11. [Task 11](task_11_runner_critic_step_and_gate5_reports.md) — Critic step before Gate 4 and
+    before every `epic` verification attempt, its halt on a refused run, the sixth hard-halt code,
+    the Pre-Review flag, both Gate 5 reports in `lifecycle_runner.py`; the `gate4-verifier` brief
+    contract.
 12. [Task 12](task_12_lifecycle_prose_and_release.md) — Critic step and codes in the lifecycle
     skills and references within their caps, the new `critic-review.md` reference, links to the
     new reference files, `CHANGELOG.md`.
@@ -796,11 +881,13 @@ Transitions, Architecture and Isolation, and Fault Resilience are defined in
 - **[SE-04] Critic logic lives in a new module and candidate selection in `persona_config.py` (Ref: Source Spec, Components and Files Touched)**: `critic_review.py` holds the prompt, parser, records, outcome and Gate 5 block; `persona_config.critic_candidates` holds the family filter and the order, so `dev-config` and the runner share one implementation. `run_external_review.py` gains wiring and four commands.
 - **[SE-05] Readiness checks pinned paths in the working tree, not "at the base" (Ref: Source Spec, Behaviour Oracle)**: `check_epic_readiness.py` receives no base ref and runs before the epic branch diverges. A `Pinned by` path must be a tracked file or directory of the tree readiness runs in.
 - **[SE-06] Existing kinds stop on an unparsable reply; the critic deliberately does not (Ref: Source Spec, Record)**: the spec says the next provider is tried "as the existing kinds do". `_handle_stopping_defect` returns exit `2` for `bad_review` and `unparseable_verdict`. The critic passes `continue_on_defect=True` and moves to the next candidate. A reply that modified the working tree still stops with exit `2` for every kind, because the tree is no longer the candidate; the spec's "next provider" for that row is not implemented.
-- **[SE-07] The Full Auto trigger is enforced at the Gate 2 stamp (Ref: Source Spec, Design Pass Under Full Auto Mode)**: `lifecycle_runner.py` starts at the Principal Review and never executes Stage 2, so no runner step can start the pass. Role 2.1 runs it at the task-breakdown checkpoint, and `validate_full_auto_gate_approval` refuses a Gate 2 stamp `--by full-auto` with no outcome on record. This precondition is an addition to the spec.
-- **[SE-08] The design record is shown whenever it exists, not only when current (Ref: Source Spec, Consumers of the Block)**: Step 2 of `dev-designer` rewrites the HLD's Kanban section after the checkpoint and the Principal Review edits it later, so `design_sha` rarely matches at Gate 2 or Gate 5. The Gate 2 prompt and the Gate 5 block print the record with its `candidate_sha`. `design_sha` decides only whether a re-armed run reuses the record or calls a provider again.
+- **[SE-07] The Full Auto trigger is enforced at the Gate 2 stamp (Ref: Source Spec, Design Pass Under Full Auto Mode)**: `lifecycle_runner.py` starts at the Principal Review and never executes Stage 2, so no runner step can start the pass. Role 2.1 commits the checkpoint documents and runs the pass at the task-breakdown checkpoint, and `validate_full_auto_gate_approval` refuses the first Gate 2 stamp `--by full-auto` unless an outcome for the design being stamped is on record. This precondition is an addition to the spec.
+- **[SE-08] `design_sha` leaves the Kanban section out, and the reports show a design record whenever it exists (Ref: Source Spec, Consumers of the Block)**: the spec defines `design_sha` as a fingerprint of the HLD and the BDD suite. Step 2 of `dev-designer` rewrites the HLD's Kanban section after the checkpoint, so that definition would make every record stale before the Gate 2 stamp it must support. The fingerprint omits that one section; any other change to the HLD or the BDD suite changes it. The Gate 2 stamp and the reuse by a re-armed run require a record for the current fingerprint. The Gate 2 prompt and the Gate 5 block print whatever record exists with its `candidate_sha`, because the Principal Review revises the HLD later and the reader still needs the position.
 - **[SE-09] "Continued by rule" entries use a new ledger function (Ref: Source Spec, Design Pass Under Full Auto Mode)**: `log_decision` rejects any `decided_by_persona` other than `ai_architect_reviewer`. `log_rule_entry` writes entries with `decided_by_persona: "rule"`; `render_decisions_report` already prints whatever persona a record holds.
 - **[SE-10] Exit code 4 and `critic-report` are additions (Ref: Source Spec, Orchestration)**: a design `oppose` under Full Auto Mode exits `4` so a caller can tell the halt from a missing record (`3`). `critic-report` prints the Gate 5 block so that Phase 4.1 quotes it verbatim.
 - **[SE-11] The unified Gate 5 report has no `HUMAN_READ_REQUIRED:` line to print under (Ref: Source Spec, Human Read Required Flag Extension)**: `render_unified_gate5_report` prints no flag line today. It gains its own section with one critic and LCD block per epic.
 - **[SE-12] `critic-eligibility` reads quota only for the design target (Ref: Source Spec, Independence and Provider Selection)**: the line in the Gate 2 prompt uses the default target and is a pure configuration read. Quota decides at run time which eligible candidate answers.
 - **[SE-13] All thirteen tasks carry `review_tier: "full"` (Ref: Source Spec, Non-Goals)**: the spec leaves tasks below `full` with one viewpoint and defers that question. For this epic Role 1.0's rule that every persona output gets a second viewpoint is met by marking every task `full`.
 - **[SE-14] The prompt has one canonical copy and a pointer (Ref: Source Spec, Consumers of the Block)**: the spec says both copies of the Principal Review prompt receive the same text. `skills/dev-implementation/references/principal-review-prompt.md` and `principal-review-rules.md` are three-line pointers to the files under `skills/principal-review/references/`, which `principal_prompt_path()` and `principal_rules_path()` resolve first; `tests/test_tto_docs_and_slimming.py` pins the pointers. Only the canonical files are edited, and `DTRP-HP-04` checks that the pointer still points.
+- **[SE-15] The code record is bound to a critic fingerprint, not to the Gate 4 fingerprint (Ref: Source Spec, Record)**: the spec binds the record to the code-tree fingerprint of Epic 1. `compute_code_tree_fingerprint` excludes only `.devtool/GATE_LEDGER.md`, `.devtool/PROJECT_LEDGER.md`, `.devtool/state/**`, `.devtool/logs/**`, `docs/**` and three review logs of the epic directory, so it includes `critic_review.json` itself, the HLD and the task files; the commit that stores the record would make it stale. `critic_tree_fingerprint` hashes the tree outside `.devtool/`, which is the tree the critic's diff covers. Gate 4's fingerprint is untouched, so the record commit forces a full Gate 4 run, as any commit of a non-exempt file does.
+- **[SE-16] The runner halts when the critic run is refused, and repeats the step inside the Gate 4 retry loop (Ref: Source Spec, Orchestration)**: the spec has one critic step before Gate 4 that never blocks. An exit `2` is a dirty tree or a reviewer that modified the working tree; continuing would hand Gate 4 a tree that is no longer the candidate. The runner stops with a `blocker` decision. `run_gate4` applies production fixes between attempts, so the step also runs before each `epic` attempt; a current record makes it free.

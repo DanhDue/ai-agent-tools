@@ -6,7 +6,7 @@ assignee: null
 epic: "design_time_risk_prompts"
 dueDate: null
 created: "2026-12-13T23:55:00+07:00"
-modified: "2026-12-13T23:55:00+07:00"
+modified: "2026-12-14T01:30:00+07:00"
 completedAt: null
 labels: ["architecture", "contract"]
 order: "a10"
@@ -34,28 +34,30 @@ Read-only context:
 - `skills/dev-implementation/resources/scripts/critic_review.py` (new)
 - `scripts/full_auto_mode.py`
 - `scripts/persona_config.py`
+- `scripts/agy_profile_pool.py`
 - `tests/test_dtrp_critic_run_integration.py` (new)
 
 ## Design Rationale & Applicable Skills
 
 - Apply `d3nexus:test-driven-development` and `d3nexus:python-quality-check`.
 - The design pass and the Principal Review read the same documents. If the same provider ran both, the design would again have one outside viewpoint, so the derived order drops the provider the review would pick first.
+- That provider is predicted with the review walker's own pre-launch tests. `select_provider_by_quota` asks one profile and passes no model, so a depleted host profile would hide an agy pool profile the walker goes on to use.
 - A design pass run by hand informs and halts nothing; only an armed Full Auto run gives it a consequence.
 - Exit code 4 lets a caller tell a halt from a missing record (HLD SE-10).
 
 ## Impact Analysis & Blast Radius
 
 - **Target Files & Symbols**:
-  - `skills/dev-implementation/resources/scripts/run_external_review.py` (6122 lines): `select_provider_by_quota` (L600-L625), `main` (L5981-L6122); new `critic_decision`. The functions that Task 09 adds for the kind `critic` are extended.
+  - `skills/dev-implementation/resources/scripts/run_external_review.py` (6122 lines): `_call_quota_fetcher` (L399), `evaluate_provider_quota` (L434), `blocking_changes` (L969), `_resolve_candidate_providers` (L2961-L3068), `_make_agy_pool_fetcher` (L3184), the pre-launch tests of `_run_with_candidate_exhaustion` (L3277-L3293 for `claude`, `codex` and `kiro`; L3399-L3470 for `agy`), `main` (L5981-L6122); new `first_review_provider`, `critic_decision`. The functions that Task 09 adds for the kind `critic` are extended.
   - `tests/dtrp_support.py`: helpers to arm Full Auto Mode in a fixture and to read its state.
   - `tests/test_dtrp_critic_design_pass_integration.py` (new).
 - **Downstream Callers**: `tests/test_dtrp_critic_run_integration.py`, `skills/dev-implementation/resources/scripts/test_run_external_review.py`, `tests/test_urc_external_review_integration.py`, `tests/test_dtrp_full_auto_design_pass_integration.py`, `tests/test_fam_state_and_ledger.py`.
 - **Cross-Platform Bridges**: `.devtool/epic/<epic_dir>/critic_design.json`; the line `DESIGN_CRITIC_OPPOSE:` and exit code 4; the Full Auto state, ledger and pending decisions written through `full_auto_mode.apply_design_critic_outcome`.
-- **Target Coverage Threshold**: the halt, the overrule and its reuse, the exclusion in both of its outcomes, and the unarmed run have a test.
+- **Target Coverage Threshold**: the halt, the overrule and its reuse, the exclusion in both of its outcomes and with a depleted host profile beside a usable pool profile, and the unarmed run have a test.
 
 ### BDD SCENARIOS
 
-Covers: DTRP-ST-04, DTRP-ST-06, DTRP-AR-03, DTRP-AR-04
+Covers: DTRP-ST-04, DTRP-ST-06, DTRP-AR-03, DTRP-AR-04, DTRP-AR-08
 
 ```gherkin
 Scenario: [DTRP-ST-04] [Tier C - Integration] A design oppose under Full Auto Mode disarms and stops
@@ -70,7 +72,7 @@ Scenario: [DTRP-ST-06] [Tier C - Integration] An overruled oppose does not halt 
 Given the state after DTRP-ST-04 with the record committed
 When "run_external_review.py critic-decision --epic-dir demo --decision \"Proceed: the table split is planned in the next epic\"" runs
 Then it exits with code 0 and the record has "overrule.words" equal to that text and "overrule.design_sha" equal to the record's "design_sha"
-When Full Auto Mode is armed again, the stub provider list of calls is cleared and the design pass command runs again
+When the changed record is committed, Full Auto Mode is armed again, the stub provider list of calls is cleared and the design pass command runs again
 Then it exits with code 0, the list of calls is empty and Full Auto Mode is still armed
 And "run_external_review.py critic-report --epic-dir demo --base main" prints a line containing "overruled by Role 1.0" and "Proceed: the table split is planned in the next epic"
 
@@ -86,6 +88,12 @@ Scenario: [DTRP-AR-04] [Tier C - Integration] A design pass run by hand halts no
 Given the fixture repository with a valid feature HLD, no Full Auto state file and the stub provider replying "oppose"
 When the design pass runs with "--target design --auto-quota"
 Then it exits with code 0, "critic_design.json" has "position" "oppose", no decision ledger file exists and the state envelope holds no pending decision for "demo"
+
+Scenario: [DTRP-AR-08] [Tier C - Integration] The exclusion follows the agy pool, not the host profile
+Given the fixture repository with a valid feature HLD, the review settings, no "critic_priority", an agy pool holding "poolA", a stub quota fetcher that reports the agy host profile below its thresholds and "poolA" sufficient, and the stub provider replying "no-objection"
+When the design pass runs with "--target design --auto-quota"
+Then the only provider called is "codex"
+And "run_external_review.py critic-eligibility --epic-dir demo --target design" prints the line "CRITIC_ELIGIBLE: codex design_family=anthropic order=derived"
 ```
 
 ## Verification
@@ -108,19 +116,20 @@ Then it exits with code 0, "critic_design.json" has "position" "oppose", no deci
 
 ## Decisions Already Made
 
-- **Source**: Task 09 left `run_critic(args)` handling the code target. `select_provider_by_quota` returns the provider a review round would use first for `review.provider_priority`. `full_auto_mode.is_full_auto_armed` and `apply_design_critic_outcome` (Task 07) are loaded by path from `scripts/full_auto_mode.py`. `critic_review.design_fingerprint`, `read_design_record` and `DESIGN_RECORD` come from Task 06.
-- **New contract — target**: `run` gains `--target code|design`, default `code`; `--target design` with a kind other than `critic` is a usage error, exit code 2. For the design target `run_critic` skips the production-change check, renders the prompt with `target="design"`, binds the record to `design_sha = critic_review.design_fingerprint(root, epic_dir)`, writes `.devtool/epic/<epic_dir>/critic_design.json` and prints `CRITIC_REVIEW: position=<position> provider=<provider> family=<family> design=<sha12>`. A design record whose `design_sha` equals the current fingerprint is reused when `--force` is absent: its line is printed and no provider is called. The dirty-tree refusal, the candidate walk, the exit codes 0, 2 and 3 and the `missing` lines are those of the code target.
-- **New contract — exclusion**: for the design target with a derived order, pass `exclude_provider=` the provider that `select_provider_by_quota` returns for the review priority. An explicit `review.critic_priority` is followed as written, with no exclusion. `critic-eligibility` gains `--target code|design`; with `design` it applies the same exclusion and therefore reads quota (HLD SE-12).
-- **New contract — Full Auto consequence**: after the design target has produced, reused or failed to produce a record, and only when `full_auto_mode.is_full_auto_armed` is true for the epic, call `apply_design_critic_outcome` with the record's `position` (or `None` when there is no record), its `provider`, its `strongest_objection`, the `design_sha` and `overruled=True` when the record holds an `overrule`. When it returns `halt`, print `DESIGN_CRITIC_OPPOSE: provider=<provider> family=<family> design=<sha12>` and exit 4. Otherwise keep the exit code the pass already has. When Full Auto Mode is not armed nothing else happens, whatever the position: no ledger file is created and no pending decision is recorded.
-- **New contract — overrule**: `critic-decision --epic-dir <dir> --decision "<Role 1.0's words>"` adds `overrule: {"words", "design_sha", "recorded_at"}` to a design record whose `position` is `oppose`, with `design_sha` copied from the record, and exits 0. For a missing record, a record with another position, or empty words it writes nothing and exits 2. The command never commits. A new provider call replaces the record and with it the overrule, so an overrule covers only the design it was given for.
+- **Source**: Task 09 left `run_critic(args)` handling the code target. `_resolve_candidate_providers(root, args, kind, real_home)` returns the review candidates as `(provider, model_id, thinking)` in priority order, with the thresholds. The review walker launches a provider only when its binary resolves and then, for `claude`, `codex` and `kiro`, when `evaluate_provider_quota(provider, quota, thresholds=..., model_id=...)` accepts the quota read through `_call_quota_fetcher`; for `agy` with pool entries it asks `agy_profile_pool.acquire(..., required_model=model_id, selection_strategy="max_headroom")`, which skips a profile that does not offer the model or is below its thresholds, each profile's quota read through the fetcher that `_make_agy_pool_fetcher` builds. `blocking_changes` treats the files of the active epic, its JSON records included, as changes that block a run. `full_auto_mode.is_full_auto_armed` and `apply_design_critic_outcome` (Task 07) are loaded by path from `scripts/full_auto_mode.py`. `critic_review.design_fingerprint`, `read_design_record` and `DESIGN_RECORD` come from Task 06.
+- **New contract — target**: `run` gains `--target code|design`, default `code`; `--target design` with a kind other than `critic` is a usage error, exit code 2. For the design target `run_critic` skips the production-change check, renders the prompt with `target="design"`, binds the record to `design_sha = critic_review.design_fingerprint(root, epic_dir)`, writes `.devtool/epic/<epic_dir>/critic_design.json` and prints `CRITIC_REVIEW: position=<position> provider=<provider> family=<family> design=<sha12>`. A design record whose `design_sha` equals the current fingerprint is reused when `--force` is absent: its line is printed and no provider is called. The dirty-tree refusal, the candidate walk, the exit codes 0, 2 and 3 and the `missing` lines are those of the code target. The refusal is deliberate: the caller commits the checkpoint documents before the pass and commits the record after it (the sequence in `design-risk-sections.md`, Task 05).
+- **New contract — exclusion**: `first_review_provider(root, args, real_home, *, quota_fetcher, binary_resolver, pool_mod) -> str | None` is read-only: it takes no lease and writes nothing. It walks `_resolve_candidate_providers` for the kind `principal` in order and returns the first provider that passes the walker's pre-launch tests: the binary resolves; for `claude`, `codex` and `kiro`, `evaluate_provider_quota` with the resolved model accepts the fetched quota (a quota read that raises fails the test); for `agy` with pool entries, at least one pool profile passes both `pool_mod.agy_profile_offers_model(quota, model_id)` and `evaluate_provider_quota("agy", quota, thresholds=..., model_id=...)`, each profile's quota read through `_make_agy_pool_fetcher`; for `agy` with no pool entry, the host profile's quota passes. It returns `None` when no provider passes. For the design target with a derived order, pass `exclude_provider=first_review_provider(...)`. Do not use `select_provider_by_quota` for this. An explicit `review.critic_priority` is followed as written, with no exclusion. `critic-eligibility` gains `--target code|design`; with `design` it applies the same exclusion and therefore reads quota (HLD SE-12).
+- **New contract — Full Auto consequence**: after the design target has produced, reused or failed to produce a record, and only when `full_auto_mode.is_full_auto_armed` is true for the epic, call `apply_design_critic_outcome` with the record's `position` (or `None` when there is no record), its `provider`, its `strongest_objection`, `design_sha` set to the current `critic_review.design_fingerprint` (so a missing pass is logged for the design it was attempted on) and `overruled=True` when the record holds an `overrule`. A record of an earlier design is not an outcome of this pass: when no provider produced a record for the current fingerprint, the position passed is `None`. When it returns `halt`, print `DESIGN_CRITIC_OPPOSE: provider=<provider> family=<family> design=<sha12>` and exit 4. Otherwise keep the exit code the pass already has. When Full Auto Mode is not armed nothing else happens, whatever the position: no ledger file is created and no pending decision is recorded.
+- **New contract — overrule**: `critic-decision --epic-dir <dir> --decision "<Role 1.0's words>"` adds `overrule: {"words", "design_sha", "recorded_at"}` to a design record whose `position` is `oppose`, with `design_sha` copied from the record, and exits 0. For a missing record, a record with another position, or empty words it writes nothing and exits 2. The command never commits; the caller commits the changed record before the next design pass, which refuses a dirty tree. A new provider call replaces the record and with it the overrule, so an overrule covers only the design it was given for.
 - **New contract — `tests/dtrp_support.py`**: add helpers that arm Full Auto Mode for `demo` in a fixture repository through `full_auto_mode.arm_full_auto` and read its state, ledger and pending decisions, all inside `tmp_path`.
 - Test conventions for this epic: import existing modules at module top and reference symbols added by this task inside test bodies, so the RED row fails as a test failure and not as a collection error. Name each scenario test `test_dtrp_<dim>_<nn>_<slug>` and start its docstring with the bracketed scenario ID and tier, for example `[DTRP-EC-09] [Tier A - Unit]`. Build every repository, home directory and state directory inside `tmp_path`, with `HOME` and `REAL_HOME` pointing into it; use `@pytest.mark.parametrize` instead of copied test bodies.
 
 ## Definition of Done
 
 - [ ] A design `oppose` under armed Full Auto Mode writes the record, disarms with `DESIGN_CRITIC_OPPOSE`, records a `blocker` pending decision that holds the objection and exits 4 (V2)
-- [ ] `critic-decision` records the overrule, a re-armed run reuses the record without a call and stays armed, and `critic-report` shows the overrule (V2)
+- [ ] `critic-decision` records the overrule; once the record is committed a re-armed run reuses it without a call and stays armed, and `critic-report` shows the overrule (V2)
 - [ ] The derived order never uses the first review provider, and exits 3 with a `missing` line when no other provider is eligible (V2)
+- [ ] With the agy host profile depleted and a pool profile sufficient, `agy` is still the excluded provider and `codex` runs the design pass (V2)
 - [ ] An unarmed design pass with `oppose` exits 0 and writes neither a ledger nor a pending decision (V2)
 - [ ] The code pass suite, the review suites and the Full Auto suites still pass (V3)
 - [ ] Lint and type checks pass on all three files and the format check passes on the two test files (V4)
