@@ -10,6 +10,7 @@ modified: "2026-12-13T14:30:00+07:00"
 completedAt: null
 labels: ["testing", "fixtures"]
 order: "a01"
+review_tier: "full"
 ---
 
 # Task 01: Capture Real Runner Output as Fixtures and Add the Shared Fixture-Epic Test Support
@@ -73,11 +74,12 @@ No scenario is assigned to this task; it produces inputs or records for other ta
 
 | ID | Phase | Command | Expect | Needs |
 |----|-------|---------|--------|-------|
-| V1 | RED | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_runner_fixtures.py::test_vint_required_runner_fixtures_are_captured_and_sanitised` | exit 1; contains "FAILED" | — |
-| V2 | MEASURE | `python3 tests/vint_capture_runner_output.py --manifest tests/fixtures/vint_runner_output/MANIFEST.json --summary .devtool/epic/verification_integrity/evidence/runner_capture_summary.json` | exit 0; contains "captured: cargo_nextest_no_match" | — |
-| V3 | GREEN | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_runner_fixtures.py` | exit 0; contains "passed" | — |
-| V4 | REGRESSION | `python3 -m pytest -q --tb=short --maxfail=3 skills/dev-implementation/resources/scripts/test_audit_epic.py` | exit 0; contains "passed" | — |
-| V5 | TIER-B | `ruff check tests/vint_support.py tests/vint_capture_runner_output.py tests/test_vint_runner_fixtures.py && ruff format --check tests/vint_support.py tests/vint_capture_runner_output.py tests/test_vint_runner_fixtures.py && mypy tests/vint_support.py tests/vint_capture_runner_output.py tests/test_vint_runner_fixtures.py --ignore-missing-imports --follow-imports=silent` | exit 0 | — |
+| V1 | MEASURE | `python3 tests/vint_capture_runner_output.py --manifest tests/fixtures/vint_runner_output/MANIFEST.json --summary .devtool/epic/verification_integrity/evidence/runner_capture_summary.json` | exit 0; contains "captured: cargo_nextest_no_match" | — |
+| V2 | GREEN | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_runner_fixtures.py` | exit 0; contains "passed" | — |
+| V3 | REGRESSION | `python3 -m pytest -q --tb=short --maxfail=3 skills/dev-implementation/resources/scripts/test_audit_epic.py` | exit 0; contains "passed" | — |
+| V4 | TIER-B | `ruff check tests/vint_support.py tests/vint_capture_runner_output.py tests/test_vint_runner_fixtures.py && ruff format --check tests/vint_support.py tests/vint_capture_runner_output.py tests/test_vint_runner_fixtures.py && mypy tests/vint_support.py tests/vint_capture_runner_output.py tests/test_vint_runner_fixtures.py --ignore-missing-imports --follow-imports=silent` | exit 0 | — |
+
+RED: n/a — fixtures and test support only; every file of this task is a test path, so no production change exists for a RED row to fail on
 
 ## Stop and Report If
 
@@ -113,21 +115,22 @@ No scenario is assigned to this task; it produces inputs or records for other ta
 - **New contract — `tests/vint_support.py`** (stdlib and pytest only):
   - `KIT_ROOT: Path`, `DI_SCRIPTS: Path`, `QC_SCRIPTS: Path`; `load_script_module(name: str) -> ModuleType` imports a kit script by file name after putting its directory on `sys.path`.
   - `git(cwd: Path, *args: str) -> str` runs git with `GIT_CONFIG_GLOBAL=/dev/null`, a fixed author and committer, and returns stripped stdout; it raises on a non-zero exit.
-  - `make_repo(tmp_path: Path, files: Mapping[str, str]) -> Path` creates `<tmp_path>/repo` on branch `main` with one commit.
+  - `make_repo(tmp_path: Path, files: Mapping[str, str]) -> Path` creates `<tmp_path>/repo` on branch `main` with one commit. Unless `files` provides `.gitignore`, the commit contains one with the lines `build/` and `.worktrees/`, so receipts written by the scripts under test never make a worktree dirty.
   - `commit(repo: Path, message: str, files: Mapping[str, str | None]) -> str` writes or deletes (`None`) files, commits and returns the SHA.
   - `FixtureTask(stem: str, allowed: Sequence[str], rows: Sequence[tuple[str, str, str, str, str]], files: Mapping[str, str | None], red_na: str | None = None, done: bool = True)`; a row is `(id, phase, command, expect, needs)`.
   - `FixtureEpic(repo: Path, worktree: Path, epic_dir: str, base: str)`.
   - `make_fixture_epic(tmp_path: Path, *, base_files: Mapping[str, str], tasks: Sequence[FixtureTask], epic_dir: str = "demo", registry: Mapping[str, object] | None = None) -> FixtureEpic`: commits `base_files` on `main`; adds the worktree `<repo>/.worktrees/<epic_dir>` on branch `epic/<epic_dir>`; commits an HLD with the three Integration Test Plan lines, a `bdd_scenarios.md` and one mirror per task; then, per done task, commits its `files` together with an evidence file that the audit accepts and a mirror whose status is `done`. When `registry` is given it is written to `.agents/quality/check_quality.json` in the base commit. `base` is `main`.
-  - `write_proof_receipt(worktree: Path, *, status: str = "PASS", mode: str = "enforce", rows: Sequence[Mapping[str, object]] = (), revert_set: Sequence[str] = ()) -> Path` writes `build/quality/negative_proof.json` in the HLD's receipt shape, with `code_tree_sha` from `compute_code_tree_fingerprint(worktree)` and `merge_base_sha` from `git merge-base main HEAD`.
+  - `write_proof_receipt(worktree: Path, *, status: str = "PASS", mode: str = "enforce", rows: Sequence[Mapping[str, object]] = (), revert_set: Sequence[str] = (), base: str = "main", epic_dir: str | None = None, rows_digest: str | None = None) -> Path` writes `build/quality/negative_proof.json` in the HLD's receipt shape, with `code_tree_sha` from `compute_code_tree_fingerprint(worktree)` and `merge_base_sha` from `git merge-base <base> HEAD` (the empty string when `base` does not resolve). `rows_digest` is the argument when given; otherwise, when `epic_dir` is given, it is `prove_epic_tests.rows_digest(prove_epic_tests.collect_units(worktree, epic_dir))`, with `prove_epic_tests` loaded at call time through `load_script_module` (that script exists from Task 07 on); otherwise it is the empty string.
   - `run_script(script: str, *args: str, cwd: Path, env: Mapping[str, str] | None = None) -> subprocess.CompletedProcess[str]` runs a kit script by file name with the current interpreter.
-- **New contract — tests**: `test_vint_required_runner_fixtures_are_captured_and_sanitised` asserts that each required fixture and the manifest exist, that each header `# exit:` equals the table above, and that no fixture contains the home directory of the current user or the string `/private/var/folders`. A second test builds a fixture epic with one done task and asserts that `audit_epic.py --epic-dir demo --base main` exits 0 in its worktree.
+- **New contract — tests**: `test_vint_required_runner_fixtures_are_captured_and_sanitised` asserts that each required fixture and the manifest exist, that each header `# exit:` equals the table above, and that no fixture contains the home directory of the current user or the string `/private/var/folders`. A second test builds a fixture epic with one done task and asserts that `audit_epic.py --epic-dir demo --base main` exits 0 in its worktree and that `git status --porcelain` there is empty after `write_proof_receipt` has run.
+- **Why no RED row**: the capture script, the support module, the fixtures and the test file are all test paths. The negative-test proof keeps test paths at HEAD, so a RED row here could never fail without "the change". The MEASURE row produces the fixtures from real runners and the GREEN row asserts their content.
 
 ## Definition of Done
 
-- [ ] The eight required fixtures and `MANIFEST.json` are captured from real runners with the expected exit codes, and every unavailable runner is listed with a reason (V2, V3)
-- [ ] No fixture contains an absolute path of the capturing host (V3)
-- [ ] `make_fixture_epic` produces an epic that the unchanged `audit_epic.py` accepts (V3, V4)
-- [ ] Lint, format and type checks pass on the three Python files (V5)
+- [ ] The eight required fixtures and `MANIFEST.json` are captured from real runners with the expected exit codes, and every unavailable runner is listed with a reason (V1, V2)
+- [ ] No fixture contains an absolute path of the capturing host (V2)
+- [ ] `make_fixture_epic` produces an epic that the unchanged `audit_epic.py` accepts, and a written proof receipt leaves its worktree clean (V2, V3)
+- [ ] Lint, format and type checks pass on the three Python files (V4)
 
 ## Dependencies & Blockers
 

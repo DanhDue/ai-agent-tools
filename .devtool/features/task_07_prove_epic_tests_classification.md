@@ -48,7 +48,7 @@ Read-only context:
 ## Impact Analysis & Blast Radius
 
 - **Target Files & Symbols**:
-  - `skills/dev-implementation/resources/scripts/prove_epic_tests.py` (new): `ProofUnit`, `collect_units`, `rows_digest`, `classify`, `prove_epic`, `main`.
+  - `skills/dev-implementation/resources/scripts/prove_epic_tests.py` (new): `ProofUnit`, `RunResult`, `collect_units`, `rows_digest`, `classify`, `prove_epic`, `main`.
   - `tests/test_vint_prove_classification.py` (new).
   - Read only: `skills/dev-implementation/resources/scripts/run_task_checks.py` `run_command` (L563-L602) and `mismatch` (L603-L612); `skills/dev-implementation/resources/scripts/audit_epic.py` `marked_done` (L81-L86) and `show` (L67-L72); `skills/quality_check/resources/scripts/verify_polyglot_registry.py` `compute_code_tree_fingerprint` (L1002-L1036).
 - **Downstream Callers**: `skills/dev-implementation/resources/scripts/test_audit_epic.py`, `skills/dev-implementation/resources/scripts/test_run_task_checks.py` (modules this script imports).
@@ -57,7 +57,7 @@ Read-only context:
 
 ### BDD SCENARIOS
 
-Covers: VINT-HP-01, VINT-EC-01, VINT-EC-02, VINT-EC-03, VINT-EC-06, VINT-AR-03, VINT-FR-01, VINT-FR-02
+Covers: VINT-HP-01, VINT-EC-01, VINT-EC-02, VINT-EC-03, VINT-EC-06, VINT-EC-13, VINT-EC-14, VINT-AR-03, VINT-FR-01, VINT-FR-02
 
 ```gherkin
 Scenario: [VINT-HP-01] [Tier C - Integration] A genuine RED row is proven and a receipt is written
@@ -92,6 +92,19 @@ And task "task_01_calc" has RED row V1 with command "python3 -m pytest -q src/ca
 When "prove_epic_tests.py --epic-dir demo --base main" runs
 Then stdout contains "task_01_calc V1 UNPROVABLE tests removed with the code"
 And the last stdout line contains "status=PASS", "proven=0" and "unprovable=1"
+
+Scenario: [VINT-EC-13] [Tier A - Unit] A control run that ran no tests is blocked, never proven
+Given a proof unit with command "cargo test --lib vint_no_match"
+And a control result built from the fixture "cargo_test_no_match.txt" (exit 0) and a revert result built from the fixture "cargo_test_compile_error.txt" (exit 101)
+When "prove_epic_tests.classify" classifies the unit
+Then it returns status "BLOCKED" with detail "control ran no tests"
+
+Scenario: [VINT-EC-14] [Tier A - Unit] A Rust row is unprovable when an unsplittable file was reverted whole
+Given a proof unit with command "cargo test -p cart --lib pricing", a control result with exit 0 whose output contains "running 2 tests", and a revert result built from the fixture "cargo_test_compile_error.txt" (exit 101)
+When "prove_epic_tests.classify" classifies the unit with unsplittable paths ["src/pricing.rs"]
+Then it returns status "UNPROVABLE" with detail "unsplittable inline tests reverted: src/pricing.rs"
+And with no unsplittable path the same inputs return status "PROVEN"
+And a unit with command "python3 -m pytest -q tests/test_calc.py::test_add", control exit 0 and revert exit 1 returns status "PROVEN" for unsplittable paths ["src/pricing.rs"]
 
 Scenario: [VINT-AR-03] [Tier C - Integration] All control runs finish before the tree is reverted
 Given three done tasks, each with one RED row whose command appends its row label and the output of "test -f src/calc.py && echo present || echo absent" to "<tmp>/order.log"
@@ -133,20 +146,22 @@ Then it finishes in under 15 seconds and stdout contains "task_01_calc V1 BLOCKE
 - **Source**: `run_task_checks.run_command(command, root, timeout, phase=None, wait_stats=None) -> tuple[int | None, bytes]` returns `None` as the exit code when the process group was killed on timeout. `audit_epic.marked_done(root, mirror, text)` decides whether a task is done. `task_contract.parse_verification(text)` returns `(rows, red_na_reason)`.
 - **New contract — command line**: `prove_epic_tests.py --epic-dir <epic_dir> --base <base_ref> [--row-timeout 600]`, run inside the candidate worktree. An unknown base, a missing epic directory or no task mirror prints `error: <text>` on stderr and exits 2 without writing a receipt.
 - **New contract — units**: `collect_units(root: Path, epic_dir: str) -> list[ProofUnit]` with `ProofUnit(task: str, row: str, command: str, needs: tuple[str, ...], expect_text: str, exempt_reason: str | None)`. It reads the task mirrors at HEAD under `.devtool/epic/<epic_dir>/`, keeps those that are done and have a `## Verification` section, and yields one unit per RED row. A task with `RED: n/a` yields one unit with `row="-"` and the reason; a done task with no RED row and no `RED: n/a` yields one with the reason `no RED row`. `rows_digest(units) -> str` is the SHA-256 of the sorted lines `<task>\t<row>\t<command>`.
-- **New contract — classification**, in this order:
+- **New contract — classification**: `RunResult(exit_code: int | None, output: str, seconds: float)` and the pure function `classify(unit: ProofUnit, control: RunResult | None, revert: RunResult | None, *, timeout: int, unsplittable: Sequence[str] = ()) -> tuple[str, str]`, which returns `(status, detail)` by the first matching rule:
 
   | Condition | Status | Detail |
   |---|---|---|
   | `exempt_reason` set | `EXEMPT` | the reason |
   | `needs` not empty | `UNPROVABLE` | `needs live environment` |
   | control exit is `None` | `BLOCKED` | `control failed: timeout after <t> s` |
+  | `no_tests_ran(command, control exit, control output)` | `BLOCKED` | `control ran no tests` |
   | control exit is not 0 | `BLOCKED` | `control failed: exit <n>` |
   | revert exit is `None` | `BLOCKED` | `timeout after <t> s` |
   | `no_tests_ran(command, revert exit, revert output)` | `UNPROVABLE` | `tests removed with the code` |
   | revert exit is 0 | `NOT_PROVEN` | `passes without the change` |
+  | `unsplittable` is not empty and `proof_revert.row_stack(command) == "rust"` | `UNPROVABLE` | `unsplittable inline tests reverted: <first path>`, followed by ` (+<n> more)` when there are more |
   | otherwise | `PROVEN` | empty |
 
-  Rows with a `needs` cell are never executed. Units with an identical command are executed once and share the result. The row's own `Expect` is not enforced on the revert run; `matches_red_expect` records `run_task_checks.mismatch(...) is None` for information.
+  The fourth rule: `cargo test` exits 0 when its filter matches nothing, so a passing control proves nothing unless tests ran (HLD SE-15). The ninth rule: `prove_epic` passes `RevertOutcome.unsplittable`; when a file with inline tests was reverted whole, a failing `rust` row may have lost its test together with the code, so it is never `PROVEN` (HLD SE-16). A row that passes in the revert state is still `NOT_PROVEN`. Rows with a `needs` cell are never executed. Units with an identical command are executed once and share the result. The row's own `Expect` is not enforced on the revert run; `matches_red_expect` records `run_task_checks.mismatch(...) is None` for information.
 - **New contract — sequence**: resolve `merge_base = git merge-base <base> HEAD`; enter `proof_worktree(root, epic_dir)`; run every control with `run_command(command, workspace.path, timeout)`; call `compute_revert_set(root, merge_base)` and `apply_revert(workspace.path, plan)` once; run the revert command for each row whose control exited 0; leave the context; print; write the receipt.
 - **New contract — output**: one line per unit, `<task> <row> <STATUS> <detail>` with single spaces and no trailing space when the detail is empty. Aggregate status: `FAIL` when any row is `NOT_PROVEN`, otherwise `BLOCKED` when any row is `BLOCKED`, otherwise `PASS`. Last stdout line: `NEGATIVE_PROOF: status=<S> mode=<enforce|report> proven=<n> not_proven=<n> unprovable=<n> blocked=<n> exempt=<n> cached=no`. Exit code 0 for `PASS`, and for any status when `task_contract.integrity_mode(root)` is `report`; otherwise 1.
 - **New contract — receipt**: `<root>/build/quality/negative_proof.json` with exactly the keys of the HLD example (`schema`, `status`, `mode`, `head_sha`, `code_tree_sha`, `merge_base_sha`, `rows_digest`, `cache_seed`, `cache_mounts`, `revert_set`, `rows`). Each row has `task`, `row`, `command`, `status`, `detail`, `control_exit`, `revert_exit`, `matches_red_expect`, `control_seconds`, `revert_seconds` and `output_tail` (the last 20 non-empty lines of the revert run, or of the control run when there was no revert run). It is written to a temporary file in the same directory and moved into place as the last step.
@@ -156,7 +171,8 @@ Then it finishes in under 15 seconds and stdout contains "task_01_calc V1 BLOCKE
 ## Definition of Done
 
 - [ ] A real test is `PROVEN`, a vacuous test is `NOT_PROVEN` and fails the proof (V2)
-- [ ] A missing command and a timeout are `BLOCKED`, never `PROVEN` (V2)
+- [ ] A missing command, a timeout and a control run that ran no tests are `BLOCKED`, never `PROVEN` (V2)
+- [ ] A failing `rust` row is `UNPROVABLE` when an unsplittable file was reverted whole, and `PROVEN` otherwise (V2)
 - [ ] A row with `Needs` is `UNPROVABLE` without being executed, an inline test removed with the code is `UNPROVABLE`, and a `RED: n/a` task is `EXEMPT` (V2)
 - [ ] All control runs finish before the tree is reverted (V2)
 - [ ] The receipt and the `NEGATIVE_PROOF:` line match the HLD contract (V2)

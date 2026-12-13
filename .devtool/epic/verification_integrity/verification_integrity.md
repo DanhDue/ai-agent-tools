@@ -80,14 +80,16 @@ flowchart TD
     Units -->|"row has Needs"| NeedsRow["UNPROVABLE (needs live environment)"]
     Units -->|"runnable rows"| Workspace["proof_workspace.py: detached worktree under .worktrees, caches linked from the epic worktree"]
     Workspace --> Control["Control run at HEAD"]
-    Control -->|"non-zero exit or timeout"| Blocked["BLOCKED"]
+    Control -->|"non-zero exit, timeout or no tests ran"| Blocked["BLOCKED"]
     Control -->|"exit 0"| Revert["proof_revert.py: restore the revert set to the merge base once"]
     Revert --> Probe{"State probe passes?"}
     Probe -->|"no"| Blocked
     Probe -->|"yes"| Rerun["Revert run of the same command"]
-    Rerun -->|"no tests ran"| Removed["UNPROVABLE (tests removed with the code)"]
+    Rerun -->|"no tests ran"| Removed["UNPROVABLE (tests removed with the code, or not separable from it)"]
     Rerun -->|"exit 0"| NotProven["NOT_PROVEN"]
-    Rerun -->|"other non-zero exit"| Proven["PROVEN"]
+    Rerun -->|"other non-zero exit"| Unsplit{"Rust row and an unsplittable file was reverted whole?"}
+    Unsplit -->|"yes"| Removed
+    Unsplit -->|"no"| Proven["PROVEN"]
     Rerun -->|"timeout"| Blocked
     Exempt --> Receipt["build/quality/negative_proof.json"]
     NeedsRow --> Receipt
@@ -99,7 +101,7 @@ flowchart TD
     Lock["task_contract.existing_test_modifications"] --> Audit
     Lock --> Scope["run_task_checks.py SCOPE row"]
     Audit --> AuditReceipt["build/quality/epic_audit.json"]
-    Receipt --> Certify["verify_polyglot_registry.mark_gate4_complete_on_receipt"]
+    Receipt --> Certify["verify_polyglot_registry: mark_gate4_complete_on_receipt and rebind_gate4_receipt_if_code_unchanged"]
     AuditReceipt --> Report["Gate 5 prompt and final executive report"]
     Certify --> Report
 ```
@@ -118,15 +120,15 @@ review-fix commits, which never run a SCOPE row.
 
 | Capability | Canonical Entry Point | Paired Verification Suite |
 | :--- | :--- | :--- |
-| Runner "no tests ran" rules, per-stack `proof_keep_globs`, Rust inline-test splitter | [_stack_lifecycle_registry.py](../../../skills/dev-implementation/resources/scripts/_stack_lifecycle_registry.py) | `tests/test_vint_registry_signals.py`, `tests/test_vint_runner_fixtures.py` |
+| Runner "no tests ran" rules, test-path classifier, per-stack `proof_keep_globs` and its provider-schema key, Rust inline-test splitter | [_stack_lifecycle_registry.py](../../../skills/dev-implementation/resources/scripts/_stack_lifecycle_registry.py), [_provider_manifest_common.py](../../../skills/quality_check/resources/scripts/_provider_manifest_common.py), the six `skills/<stack>-quality-check/resources/schemas/<stack>-quality.schema.json` files | `tests/test_vint_registry_signals.py`, `tests/test_vint_runner_fixtures.py` |
 | `(amend)` grammar, existing-test modification detector, integrity mode reader | [task_contract.py](../../../skills/dev-implementation/resources/scripts/task_contract.py), [check_task_contract.py](../../../skills/dev-implementation/resources/scripts/check_task_contract.py) | `tests/test_vint_amend_and_test_lock.py` |
 | SCOPE lock violation, RED exit 126 and 127, `TASK_CHECKS:` line | [run_task_checks.py](../../../skills/dev-implementation/resources/scripts/run_task_checks.py) | `tests/test_vint_task_checks.py` |
 | Revert set and stack revert adapters | `skills/dev-implementation/resources/scripts/proof_revert.py` (new) | `tests/test_vint_proof_revert.py` |
 | Proof worktree lifecycle and cache seeding | `skills/dev-implementation/resources/scripts/proof_workspace.py` (new) | `tests/test_vint_proof_workspace.py` |
 | Negative-test proof, receipt, `d3nexus prove-tests` | `skills/dev-implementation/resources/scripts/prove_epic_tests.py` (new), [bin/d3nexus](../../../bin/d3nexus) | `tests/test_vint_prove_classification.py`, `tests/test_vint_prove_reuse_and_faults.py` |
-| Gate 4 binding and `verification_integrity` switch | [verify_polyglot_registry.py](../../../skills/quality_check/resources/scripts/verify_polyglot_registry.py), [check-quality.schema.json](../../../skills/quality_check/resources/schemas/check-quality.schema.json) | `tests/test_vint_gate4_binding.py` |
+| Gate 4 certification and rebind binding, `verification_integrity` switch and its validation | [verify_polyglot_registry.py](../../../skills/quality_check/resources/scripts/verify_polyglot_registry.py), [validate_quality_contract.py](../../../skills/quality_check/resources/scripts/validate_quality_contract.py), [check-quality.schema.json](../../../skills/quality_check/resources/schemas/check-quality.schema.json) | `tests/test_vint_gate4_binding.py` |
 | `Existing tests` and `Negative proof` sections, human-read flag, `EPIC_AUDIT:` line | [audit_epic.py](../../../skills/dev-implementation/resources/scripts/audit_epic.py) | `tests/test_vint_audit_and_flag.py` |
-| Gate 4 verifier steps, final report, Top 3 totals, cold-diff briefs | [lifecycle_runner.py](../../../skills/dev-lifecycle/resources/scripts/lifecycle_runner.py), [run_external_review.py](../../../skills/dev-implementation/resources/scripts/run_external_review.py), [resume_context.py](../../../scripts/resume_context.py) | `tests/test_vint_reports_and_briefs.py` |
+| Gate 4 verifier steps, fast-path rebind, final report, Top 3 totals, cold-diff briefs | [lifecycle_runner.py](../../../skills/dev-lifecycle/resources/scripts/lifecycle_runner.py), [run_external_review.py](../../../skills/dev-implementation/resources/scripts/run_external_review.py), [resume_context.py](../../../scripts/resume_context.py) | `tests/test_vint_reports_and_briefs.py` |
 | End-to-end acceptance and suite registration | [verify.sh](../../../scripts/verify.sh) | `tests/test_vint_end_to_end_acceptance.py` |
 
 ## Module Contracts and Interfaces
@@ -182,6 +184,23 @@ source spec, overridable by the key `proof_keep_globs` in `.agents/quality/<stac
 `is_proof_kept_path(rel_path: str, globs: Sequence[str]) -> bool` matches a glob without `/`
 against the file name and any other glob against the whole path.
 
+The override key is part of the provider contract. Each of the six provider schemas
+(`skills/<stack>-quality-check/resources/schemas/<stack>-quality.schema.json`) gains the optional
+top-level property `proof_keep_globs`, an array of at least one non-empty string, and
+`validate_additive_provider_fields` in `_provider_manifest_common.py` reports the finding code
+`invalid_proof_keep_globs` for any other shape ([SE-19](#spec-errata)).
+
+```python
+def test_path_globs(repo_root: Path) -> tuple[str, ...]: ...
+def is_test_path(rel_path: str, routing_globs: Sequence[str] = ()) -> bool: ...
+```
+
+- `test_path_globs` returns the sorted union of `canonical_test_globs` and `lcov_unit_test_globs`
+  over the stacks loaded for the repository.
+- `is_test_path` is true when `TriageSurfaceRegistry.is_test_file(rel_path)` is true or a routing
+  glob matches the path. The existing-test lock, the revert set and the `(amend)` design rule all
+  use this one classifier ([SE-13](#spec-errata)).
+
 ### Contract Grammar and Lock Detector
 
 ```python
@@ -206,10 +225,13 @@ def integrity_mode(root: Path) -> str: ...                          # "enforce" 
 ```
 
 - `ALLOWED_BULLET` accepts `(amend)` as a token. The text after the dash is `reason`.
-- `existing_test_modifications` inspects test paths that exist at `base_rev`, plus the trailing test
-  module of `.rs` files that exist at `base_rev`. `head_rev=None` means the working tree. Lines are
-  compared with whitespace-only differences ignored. Appended lines are not a modification unless
-  one matches the stack's `test_weakening` patterns.
+- `existing_test_modifications` inspects test paths (`is_test_path` with `test_path_globs(root)`)
+  that exist at `base_rev`, plus `.rs` source files that exist at `base_rev` and hold inline tests:
+  the trailing test module of a file that splits as `trailing`, and the whole file when it splits
+  as `unsplittable`, because its test lines cannot be told apart from its production lines
+  ([SE-14](#spec-errata)). `head_rev=None` means the working tree. Lines are compared with
+  whitespace-only differences ignored. Appended lines are not a modification unless one matches
+  the stack's `test_weakening` patterns.
 - `integrity_mode` returns `report` only for the exact value `"report"`; anything else, including a
   missing or unreadable file, is `enforce`.
 
@@ -256,8 +278,8 @@ def compute_revert_set(root: Path, merge_base: str, head: str = "HEAD") -> Rever
 def apply_revert(worktree: Path, plan: RevertPlan) -> RevertOutcome: ...
 ```
 
-- A changed path is kept when it is a test path, is under `.devtool/` or `.agents/`, or matches
-  `proof_keep_globs`.
+- A changed path is kept when it is a test path (`is_test_path` with `test_path_globs(root)`), is
+  under `.devtool/` or `.agents/`, or matches `proof_keep_globs`.
 - Default adapter: `git checkout <merge_base> -- <path>` when the path exists at the merge base,
   removal otherwise.
 - Rust adapter, for `.rs` paths: the four rules of the source spec (trailing module kept, added
@@ -305,7 +327,24 @@ d3nexus prove-tests --command "<test command>" --base <base_ref> [--repo <path>]
 - Exit code: 0 for `PASS` and for any status in `report` mode; 1 for `FAIL` or `BLOCKED`; 2 for a
   usage error. No receipt is written on exit 2 or on an unexpected exception.
 - Epic mode refuses a dirty candidate worktree with `BLOCKED` and the detail
-  `working tree not clean`.
+  `working tree not clean`. Entries under `.devtool/` and `build/quality/` do not count.
+- A runnable row is classified by the first rule that matches:
+
+  | Condition | Status | Detail |
+  | :--- | :--- | :--- |
+  | Control run timed out | `BLOCKED` | `control failed: timeout after <t> s` |
+  | `no_tests_ran` is true for the control run | `BLOCKED` | `control ran no tests` |
+  | Control exit is not 0 | `BLOCKED` | `control failed: exit <n>` |
+  | State probe of the row's stack failed | `BLOCKED` | `revert state invalid` |
+  | Revert run timed out | `BLOCKED` | `timeout after <t> s` |
+  | `no_tests_ran` is true for the revert run | `UNPROVABLE` | `tests removed with the code` |
+  | Revert exit is 0 | `NOT_PROVEN` | `passes without the change` |
+  | `RevertOutcome.unsplittable` is not empty and the row's stack is `rust` | `UNPROVABLE` | `unsplittable inline tests reverted: <path>` |
+  | Otherwise | `PROVEN` | empty |
+
+  The second rule exists because `cargo test` exits 0 when its filter matches nothing
+  ([SE-15](#spec-errata)). The eighth keeps the source spec's guarantee that the tests of an
+  unsplittable file are never `PROVEN` ([SE-16](#spec-errata)).
 - Rows run through `run_task_checks.run_command`, so `kit_env`, the heavy-slot semaphore and
   process-group timeouts apply.
 - Ad hoc mode proves one command with no task contract and writes no receipt. `--measure-out`
@@ -348,11 +387,16 @@ Receipt `build/quality/negative_proof.json`:
 ```
 
 A receipt is reused, with `cached=yes` and no worktree, when `code_tree_sha`, `merge_base_sha` and
-`rows_digest` all match.
+`rows_digest` all match, its `status` is not `BLOCKED` and none of its rows is `BLOCKED`. A blocked
+result describes the environment of one run, so it is always computed again
+([SE-17](#spec-errata)).
 
 ### Gate 4 Binding and Mode Switch
 
 - `check-quality.schema.json` gains `"verification_integrity": {"enum": ["enforce", "report"]}`.
+  `validate_quality_contract.validate_registry` keeps its own list of top-level keys; it accepts
+  the key and reports the finding code `invalid_verification_integrity` for any other value
+  ([SE-19](#spec-errata)).
 - `read_integrity_mode(repo_root: Path) -> str` in `verify_polyglot_registry.py`, same semantics as
   `task_contract.integrity_mode`.
 - `mark_gate4_complete_on_receipt` gains the keyword `require_negative_proof: bool = False`. The
@@ -365,6 +409,14 @@ A receipt is reused, with `cached=yes` and no worktree, when `code_tree_sha`, `m
 | Receipt absent, unreadable or not a JSON object | `negative_proof_missing` |
 | `code_tree_sha` differs from the fingerprint at HEAD | `negative_proof_stale: receipt=<sha> head=<sha>` |
 | `status` is not `PASS` | `negative_proof_status_<status>` |
+
+- `rebind_gate4_receipt_if_code_unchanged` gains the same keyword, default `False`. The command
+  line `--rebind-if-code-unchanged` and the runner's `_try_fast_path_gate4_rebind` pass `True`.
+  When it is `True` and the mode is `enforce`, the function applies the three checks above after
+  its existing eligibility checks and before it rewrites the receipt, and returns its usual
+  ineligible result (`status` `REBIND_INELIGIBLE`, `rebound` false) with the same `reason` values.
+  A receipt certified before this release has no proof receipt beside it, so in `enforce` mode it
+  cannot be rebound until the proof has run ([SE-18](#spec-errata)).
 
 ### Audit and Human-Read Flag
 
@@ -390,18 +442,24 @@ EPIC_AUDIT: result=<PASS|FAIL> human_read=<yes|no>
   `unproven-production-change`, `out-of-scope-fix`, `integrity-report-mode`. For an exempt task,
   `unproven-production-change` counts only paths in the receipt's `revert_set` that are not
   documentation ([SE-11](#spec-errata)).
-- The audit writes `build/quality/epic_audit.json` with `head_sha`, `result`, `human_read` and
-  `reasons`.
+- The audit writes `build/quality/epic_audit.json` with `head_sha`, `code_tree_sha`
+  (`compute_code_tree_fingerprint` at HEAD), `result`, `human_read` and `reasons`.
 
 ### Runner, Review and Brief Changes
 
 - `_build_gate4_verifier_prompt`: the step list runs `d3nexus prove-tests` before
   `audit_epic.py --require-proof` and requires both verdict lines to be quoted verbatim.
-- `render_final_executive_report`: the first line after the title is the `HUMAN_READ_REQUIRED:`
-  line from `build/quality/epic_audit.json`. When that file is absent or its `head_sha` is not HEAD,
-  the line is `HUMAN_READ_REQUIRED: yes reasons=audit-receipt-missing`. The Gate 4 status and the
-  proof status are read from `gate4_receipt.json` and `negative_proof.json`; an absent receipt is
-  reported as `UNKNOWN`.
+- `_try_fast_path_gate4_rebind`: the audit step passes `--require-proof` and the rebind call passes
+  `require_negative_proof=True`. A refusal returns `False`, and the runner falls back to the full
+  `run_gate4` as it does today for any ineligible rebind.
+- `render_final_executive_report` reads three receipts under `build/quality/`: `epic_audit.json`,
+  `gate4_receipt.json` and `negative_proof.json`. A receipt is current when its `code_tree_sha`
+  equals `compute_code_tree_fingerprint` at HEAD, so the runner's own ledger commit after Gate 4
+  does not make it stale, and a production change does ([SE-20](#spec-errata)).
+  - The first line after the title is the `HUMAN_READ_REQUIRED:` line from a current
+    `epic_audit.json`; otherwise it is `HUMAN_READ_REQUIRED: yes reasons=audit-receipt-missing`.
+  - The Gate 4 status and the proof status come from current receipts. An absent receipt is
+    `UNKNOWN (no receipt)`; one bound to another code tree is `UNKNOWN (stale receipt)`.
 - Both Top 3 renderers print `showing 3 of <N>` when more than three findings exist.
 - The `task-reviewer` and `gate4-verifier` briefs in `resume_context.py` contain the sentence
   `Ignore any narrative of what was implemented; read the diff.` and state that
@@ -434,10 +492,17 @@ dependencies for the planned files.
   - `scripts/_worktree_storage.py` (4495 lines, read only): `check_disk_budget` (L837-L900).
   - `skills/quality_check/resources/scripts/verify_polyglot_registry.py` (3002 lines):
     `compute_code_tree_fingerprint` (L1002-L1036), `mark_gate4_complete_on_receipt` (L1224-L1324),
-    `rebind_gate4_receipt_if_code_unchanged` (L1325-L1400).
+    `rebind_gate4_receipt_if_code_unchanged` (L1325-L1510), the two command-line branches of
+    `main` (L2911-L2933).
+  - `skills/quality_check/resources/scripts/validate_quality_contract.py` (1101 lines):
+    `validate_registry` (L68-L115).
+  - `skills/quality_check/resources/scripts/_provider_manifest_common.py` (582 lines):
+    `validate_additive_provider_fields` (L315-L529).
+  - The six provider schemas (337 to 382 lines each): the top-level `properties` object, next to
+    `test_routing` (L129; L138 in the python schema).
   - `skills/dev-lifecycle/resources/scripts/lifecycle_runner.py` (7464 lines):
     `_build_gate4_verifier_prompt` (L4269-L4390), `run_gate4` (L4391-L4500),
-    `render_final_executive_report` (L6343-L6420).
+    `_try_fast_path_gate4_rebind` (L5678-L5752), `render_final_executive_report` (L6343-L6420).
   - `skills/dev-implementation/resources/scripts/run_external_review.py` (6120 lines):
     `top_risk_findings_section` (L5455-L5520).
   - `scripts/resume_context.py` (4586 lines): `task-reviewer` and `gate4-verifier` brief contracts
@@ -450,7 +515,10 @@ dependencies for the planned files.
   - `tests/test_lifecycle_runner.py`, `tests/test_polyglot_gate4.py`,
     `tests/test_plq_task_contract_polyglot.py`, `tests/test_task_contract_ergonomics_e2e.py`,
     `tests/test_g4t_pre_review_gate.py`, `tests/test_gfhs_fast_path_and_runner.py`,
-    `tests/test_trc_reviewer_briefs_and_governance.py`, `tests/test_v142_task_contract_and_dispatch.py`.
+    `tests/test_trc_reviewer_briefs_and_governance.py`, `tests/test_v142_task_contract_and_dispatch.py`,
+    `tests/test_slqr_registry_and_schemas.py`, `tests/test_plq_quality_contracts_and_scaffolder.py`,
+    `tests/test_awso_pool_mounts_and_bootstrap.py`, `tests/test_gfhs_end_to_end_acceptance.py`,
+    `tests/test_phase2b_cli_and_stage4.py`.
 - **Output consumers**: `run_external_review.py` (L1463) skips lines that start with `Result:`. No
   script parses the last stdout line of `run_task_checks.py` or `audit_epic.py`, so appending
   verdict lines after `Result:` is additive.
@@ -498,8 +566,8 @@ Integration results: python3 -m pytest -q --tb=short --maxfail=3 --junitxml=buil
 
 ## Comprehensive BDD Scenario Coverage
 
-All 42 scenarios (`VINT-HP-01`..`VINT-HP-09`, `VINT-EC-01`..`VINT-EC-12`, `VINT-ST-01`..`VINT-ST-06`,
-`VINT-AR-01`..`VINT-AR-05`, `VINT-FR-01`..`VINT-FR-10`) across Happy Path, Edge Cases, State
+All 51 scenarios (`VINT-HP-01`..`VINT-HP-09`, `VINT-EC-01`..`VINT-EC-17`, `VINT-ST-01`..`VINT-ST-09`,
+`VINT-AR-01`..`VINT-AR-05`, `VINT-FR-01`..`VINT-FR-11`) across Happy Path, Edge Cases, State
 Transitions, Architecture and Isolation, and Fault Resilience are defined in
 [bdd_scenarios.md](bdd_scenarios.md).
 
@@ -521,12 +589,24 @@ Transitions, Architecture and Isolation, and Fault Resilience are defined in
 - **Rollback**: reverting the epic merge commit restores 1.44.2 behaviour. The 1.44.2 grammar does
   not accept the `(amend)` token, and `parse_allowed_files` stops at the first bullet it cannot
   parse, so task files that use `(amend)` must have the marker removed after a rollback.
-- **Self-application**: the tasks of this epic are validated by the kit version in the primary
-  checkout, so none of them uses `(amend)`. The scripts that gate this epic are resolved from that
-  checkout as well and stay on 1.44.2 until the epic lands; this was not verified for every
-  invocation path. If a verifier runs the worktree copies instead, `prove-tests` from the worktree
-  must run before `--mark-gate4-complete`. The epic's RED rows are pytest node IDs under `tests/`,
-  which the proof can run. Task 14 exercises the full chain on a fixture epic either way.
+- **Self-application**: this repository is the kit, so during Stage 3 every gate script exists
+  twice: 1.44.2 in the primary checkout and the candidate in the epic worktree.
+  `lifecycle_runner._resolve_kit_script` (L5671) prefers the copy under the worktree root, a
+  script run by relative path inside the worktree is the candidate copy, and a script resolved
+  through `$D3NEXUS_KIT` is 1.44.2. The route for this epic is written so that it holds whichever
+  copy runs:
+  - No task of this epic uses `(amend)`, which the 1.44.2 parser cannot read.
+  - The Gate 4 verifier of this epic runs
+    `python3 bin/d3nexus prove-tests --epic-dir verification_integrity --base main` from the epic
+    worktree before the audit and before `--mark-gate4-complete`. A candidate certification then
+    finds its receipt, and a 1.44.2 certification ignores it.
+  - Tasks 01, 12 and 13 change no production behaviour and declare `RED: n/a`, so the proof
+    reports them `EXEMPT`. Every other task has a RED row that is a pytest node ID under `tests/`
+    and fails once the revert removes that task's production change; Task 14's RED row targets
+    the suite registration in `scripts/verify.sh`, the only non-test file it changes.
+  - Tasks 09 and 11 only insert lines into pre-existing test files, which the lock does not count
+    as a modification.
+  - Task 14 exercises the full chain on a fixture epic in both modes either way.
 
 ## Kanban Tasks Breakdown
 
@@ -534,7 +614,8 @@ Transitions, Architecture and Isolation, and Fault Resilience are defined in
    build-break output from pytest, cargo test and cargo nextest (best effort for flutter, swift and
    node) as sanitised fixtures, and add the shared fixture-epic builder used by later tests.
 2. [Task 02: Add Runner No-Tests Rules, the Rust Inline-Test Splitter and Proof Keep Globs to the Stack Registry](task_02_registry_runner_signals_and_rust_splitter.md) — `no_tests_ran`,
-   `split_rust_inline_tests` and `proof_keep_globs` in `_stack_lifecycle_registry.py`.
+   `split_rust_inline_tests`, `is_test_path` and `proof_keep_globs` in
+   `_stack_lifecycle_registry.py`; the `proof_keep_globs` key in the six provider schemas.
 3. [Task 03: Add the (amend) Grammar, the Existing-Test Modification Detector and the Integrity Mode Reader](task_03_amend_grammar_and_existing_test_detector.md) — `(amend)` grammar, the modification
    detector and the mode reader in `task_contract.py`; design-time rules in
    `check_task_contract.py`.
@@ -549,12 +630,13 @@ Transitions, Architecture and Isolation, and Fault Resilience are defined in
 8. [Task 08: Add Receipt Reuse, Precondition Refusals, Probe Handling, Ad Hoc Mode and the prove-tests Subcommand](task_08_prove_reuse_faults_and_cli.md) — Receipt reuse, clean-tree refusal, probe handling,
    crash safety, ad hoc mode with `--measure-out`, and `d3nexus prove-tests`.
 9. [Task 09: Bind Gate 4 Certification to the Proof Receipt and Add the verification_integrity Switch](task_09_gate4_binding_and_integrity_mode.md) — `verification_integrity` in the schema and the
-   proof binding in `mark_gate4_complete_on_receipt`.
+   registry validator; the proof binding in `mark_gate4_complete_on_receipt` and in
+   `rebind_gate4_receipt_if_code_unchanged`.
 10. [Task 10: Audit Existing-Test Modifications and the Proof Receipt, and Print the Human-Read Flag](task_10_audit_existing_tests_proof_and_flag.md) — `Existing tests` and `Negative proof`
     sections, `HUMAN_READ_REQUIRED:` and `EPIC_AUDIT:` lines, `--require-proof` and
     `epic_audit.json` in `audit_epic.py`.
-11. [Task 11: Drive the Gate 4 Steps and the Final Report From Receipts, Disclose Top 3 Truncation and Add Cold-Diff Brief Sentences](task_11_runner_report_and_cold_diff_briefs.md) — Gate 4 verifier steps, receipt-driven final
-    report, Top 3 totals and cold-diff brief sentences.
+11. [Task 11: Drive the Gate 4 Steps and the Final Report From Receipts, Disclose Top 3 Truncation and Add Cold-Diff Brief Sentences](task_11_runner_report_and_cold_diff_briefs.md) — Gate 4 verifier steps, proof-bound fast path,
+    final report driven by current receipts, Top 3 totals and cold-diff brief sentences.
 12. [Task 12: Document the Proof, the Existing-Test Lock, (amend) and the Human-Read Flag in Skills and References](task_12_lifecycle_docs_and_changelog.md) — Reference and skill prose for the proof, the lock,
     `(amend)` and the flag; `CHANGELOG.md`.
 13. [Task 13: Measure the Cost of the Proof on a Real Rust Repository](task_13_measure_proof_cost_on_real_rust_repo.md) — MEASURE the proof on a real Rust repository
@@ -576,3 +658,11 @@ Transitions, Architecture and Isolation, and Fault Resilience are defined in
 - **[SE-10] `report` mode skips the proof binding entirely (Ref: Source Spec, Receipt and Gate 4 Binding)**: the spec accepts "any status" in `report` mode; a missing or stale receipt is accepted as well, and the audit discloses it.
 - **[SE-11] Documentation paths do not count as an unproven production change (Ref: Source Spec, Human Read Required Flag)**: the spec puts prose in the revert set and also says a documentation-only task stays quiet. For the `unproven-production-change` trigger on an exempt task, paths ending in `.md`, `.mdx`, `.rst`, `.txt` or `.adoc` are ignored.
 - **[SE-12] The proof binding is on by default at the command line, not in the function (Ref: Source Spec, Receipt and Gate 4 Binding)**: six existing test files call `mark_gate4_complete_on_receipt` directly on fixtures that have no proof receipt. The function keeps its behaviour for those callers through a keyword that defaults to `False`. The two entry points the lifecycle uses, `--mark-gate4-complete` and `run_gate4`, always pass `True`. Existing tests that certify through those two entry points get a proof receipt added to their fixture; no assertion changes.
+- **[SE-13] One test-path classifier for the lock, the revert set and `(amend)` (Ref: Source Spec, Revert Set and Existing-Test Lock)**: the spec names `is_test_file` plus the stack's `test_routing` globs for the revert set and says only "a test path" for the lock. Both, and the `(amend)` design rule, use `is_test_path`, which adds `canonical_test_globs` and `lcov_unit_test_globs` to `is_test_file`, so a configured test directory is locked and is kept at HEAD by the revert.
+- **[SE-14] An unsplittable Rust file is locked whole (Ref: Source Spec, Existing-Test Lock, Definition)**: the spec defines the inline test region only for a file the adapter can split. A pre-existing `.rs` file that splits as `unsplittable` is treated as test content in full: any deleted or changed line is a modification and needs `(amend)`. A regex approximation of the splitter, run on 2026-12-13 over a Rust workspace with 147 source files that hold inline tests, classified 146 as `trailing` and 1 as `unsplittable`.
+- **[SE-15] A control run that ran no tests is blocked (Ref: Source Spec, Control and Revert Runs)**: the spec accepts every control run that exits 0. `cargo test` exits 0 when its filter matches nothing, so a build failure in the revert state would be counted as proof of a test that never ran. A control run for which `no_tests_ran` is true gives `BLOCKED control ran no tests`.
+- **[SE-16] How an unsplittable file reaches the row status (Ref: Source Spec, Stack Adapters and Rust Inline Tests)**: the spec says the tests of an unsplittable file report as `UNPROVABLE`, never as `PROVEN`, without saying how a row is tied to a file. When the revert restored at least one unsplittable file whole, every `rust` row that would otherwise be `PROVEN` is `UNPROVABLE`; a row that passes in the revert state stays `NOT_PROVEN`. The rule is deliberately wider than one file, given how rare such files are (SE-14).
+- **[SE-17] A blocked receipt is never reused (Ref: Source Spec, Receipt and Gate 4 Binding)**: the spec reuses any receipt whose three keys match. A `BLOCKED` status or row records a missing command, a full disk, a dirty tree or a timeout, none of which the keys capture, so such a receipt is always computed again.
+- **[SE-18] The rebind fast path requires the proof too (Ref: Source Spec, Receipt and Gate 4 Binding)**: the spec binds only `mark_gate4_complete_on_receipt`. `rebind_gate4_receipt_if_code_unchanged` moves a certified receipt to a new HEAD without passing through that function, so a receipt certified before this release could be rebound with no proof. The rebind takes the same keyword, on at the command line and in the runner's fast path and off by default in the function, and the fast-path audit passes `--require-proof`.
+- **[SE-19] The new keys are added to the validators and the provider schemas (Ref: Source Spec, Files Changed)**: the spec lists only `check-quality.schema.json`. `validate_quality_contract.py` keeps its own list of top-level registry keys and the six provider schemas reject unknown properties, so `verification_integrity` is added to the former and `proof_keep_globs` to the latter and to `_provider_manifest_common.py`.
+- **[SE-20] Report freshness is decided by the code tree (Ref: Source Spec, Human Read Required Flag)**: SE-07 compared the audit receipt's `head_sha` with HEAD, which the runner's own Gate 4 ledger commit would always break, and gave the Gate 4 and proof receipts no freshness check at all. All three receipts are current when their `code_tree_sha` equals the fingerprint at HEAD; a receipt for another code tree is shown as `UNKNOWN (stale receipt)` and never as `PASS`.

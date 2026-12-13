@@ -19,7 +19,7 @@ Epic: [verification_integrity](verification_integrity.md)
 
 ## Requirement Analysis
 
-Each earlier task tests one script. This task runs the chain a Gate 4 verifier runs — proof, audit, certification — on one fixture epic, in `enforce` and in `report` mode, registers every new suite in `scripts/verify.sh`, and produces the epic's integration result with all 42 scenarios.
+Each earlier task tests one script. This task runs the chain a Gate 4 verifier runs — proof, audit, certification — on one fixture epic, in `enforce` and in `report` mode, registers every new suite in `scripts/verify.sh`, and produces the epic's integration result with all 51 scenarios.
 
 ## Files
 
@@ -58,7 +58,7 @@ Read-only context:
   - `tests/test_vint_end_to_end_acceptance.py` (new).
 - **Downstream Callers**: `tests/test_g4t_verify_flags.py`, `tests/test_lte_docs_and_rules.py`.
 - **Cross-Platform Bridges**: none.
-- **Target Coverage Threshold**: 100% of the 42 `VINT-*` scenarios appear in the JUnit report.
+- **Target Coverage Threshold**: 100% of the 51 `VINT-*` scenarios appear in the JUnit report.
 
 ### BDD SCENARIOS
 
@@ -84,7 +84,7 @@ And when a new commit changes an assertion in pre-existing "tests/test_legacy.py
 
 | ID | Phase | Command | Expect | Needs |
 |----|-------|---------|--------|-------|
-| V1 | RED | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_end_to_end_acceptance.py::test_vint_st_04_enforce_mode_certifies_then_rejects_unauthorised_test_edit` | exit 1; contains "FAILED" | — |
+| V1 | RED | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_end_to_end_acceptance.py::test_vint_suites_are_registered_in_verify_script` | exit 1; contains "FAILED" | — |
 | V2 | GREEN | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_end_to_end_acceptance.py` | exit 0; contains "passed" | — |
 | V3 | REGRESSION | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_g4t_verify_flags.py tests/test_lte_docs_and_rules.py` | exit 0; contains "passed" | — |
 | V4 | TIER-B | `ruff check tests/test_vint_end_to_end_acceptance.py && ruff format --check tests/test_vint_end_to_end_acceptance.py && mypy tests/test_vint_end_to_end_acceptance.py --ignore-missing-imports --follow-imports=silent && python3 "$D3NEXUS_KIT/skills/dev-implementation/resources/scripts/check_bdd_traceability.py" plan --scenarios .devtool/epic/verification_integrity/bdd_scenarios.md --tasks .devtool/epic/verification_integrity/task_*.md && bash scripts/verify.sh --static-only --quiet` | exit 0 | — |
@@ -102,6 +102,7 @@ And when a new commit changes an assertion in pre-existing "tests/test_legacy.py
 
 - **Source (`scripts/verify.sh`)**: `SUITES` entries are `(section, runner, path, estimated seconds, in quick mode)`; section 45 is the last one and ends at L646.
 - **New contract — acceptance tests**: both tests build one fixture epic with `make_fixture_epic` (a source file, a new test file, and a pre-existing test file committed on `main`), write a `PASS` epic Gate 4 receipt for HEAD in the shape `mark_gate4_complete_on_receipt` expects, and then run, as subprocesses inside the fixture worktree: `prove_epic_tests.py --epic-dir demo --base main`, `audit_epic.py --epic-dir demo --base main --require-proof`, `verify_polyglot_registry.py --mark-gate4-complete --base-ref main`. VINT-ST-04 runs the chain in `enforce` mode, then adds a commit that changes an assertion of the pre-existing test and asserts the audit's exit code 1 and its `unauthorised (changed-lines)` item. VINT-ST-03 sets `verification_integrity` to `report` through the `registry` argument and uses a vacuous new test.
+- **New contract — RED target**: `test_vint_suites_are_registered_in_verify_script` reads `scripts/verify.sh` from the kit root and asserts that each of the twelve suite paths of the TIER-C row occurs in a line that starts, after indentation, with `("46", "pytest", "<path>"`. Write it first: it fails until section 46 exists, and `scripts/verify.sh` is the only non-test file this task changes, so it is also the row the negative-test proof can prove. The two scenario tests exercise behaviour that Tasks 04 to 11 already delivered; they are expected to pass as soon as they are written and belong to the GREEN and TIER-C rows, not to RED.
 - **New contract — suite registration**: add after the section 45 entries the comment `# 46. Verification Integrity suites` and one entry `("46", "pytest", "<path>", 20, <quick>)` per file in the TIER-C row, in that row's order. `<quick>` is `True` for `tests/test_vint_registry_signals.py`, `tests/test_vint_amend_and_test_lock.py` and `tests/test_vint_gate4_binding.py`, and `False` for the others.
 - Test conventions for this epic: import existing modules at module top and reference symbols added by this task inside test bodies, so the RED row fails as a test failure and not as a collection error. Name each scenario test `test_vint_<dim>_<nn>_<slug>` and start its docstring with the bracketed scenario ID, for example `[VINT-EC-05] [Tier A - Unit]`. Build every repository inside `tmp_path` with the helpers in `tests/vint_support.py`; use `@pytest.mark.parametrize` instead of copied test bodies.
 
@@ -109,7 +110,7 @@ And when a new commit changes an assertion in pre-existing "tests/test_legacy.py
 
 - [ ] In `enforce` mode the chain certifies a sound epic and the audit rejects an unauthorised edit of a pre-existing test (V2)
 - [ ] In `report` mode a failed proof is disclosed, the flag is `yes` with `integrity-report-mode`, and certification succeeds (V2)
-- [ ] All twelve suites are registered in section 46 of `scripts/verify.sh` and the static suite passes (V3, V4)
+- [ ] All twelve suites are registered in section 46 of `scripts/verify.sh`, the registration test fails before the entry exists and passes after, and the static suite passes (V1, V2, V4)
 - [ ] Every scenario is assigned to exactly one task (V4)
 - [ ] The epic's JUnit report is fresh and all twelve suites pass (V5)
 

@@ -50,7 +50,7 @@ Read-only context:
 
 ### BDD SCENARIOS
 
-Covers: VINT-HP-07, VINT-EC-04, VINT-FR-09
+Covers: VINT-HP-07, VINT-EC-04, VINT-EC-16, VINT-FR-09
 
 ```gherkin
 Scenario: [VINT-HP-07] [Tier C - Integration] The Rust adapter keeps inline tests and the module wiring they need
@@ -65,6 +65,12 @@ Given the epic branch changes "requirements.txt", "pyproject.toml", "src/calc.py
 When "compute_revert_set" and "apply_revert" run in a detached worktree at HEAD
 Then the revert set is exactly ["src/calc.py"]
 And "requirements.txt", "pyproject.toml" and "tests/test_calc.py" have their HEAD content while "src/calc.py" has its merge-base content
+
+Scenario: [VINT-EC-16] [Tier C - Integration] A configured test glob keeps a file out of the revert set
+Given a repository whose python provider manifest under ".agents/quality/" declares test_routing.canonical_test_globs ["checks/**/*.py"]
+And the epic branch changes "checks/case_math.py" and "src/calc.py"
+When "compute_revert_set" runs for the merge base and HEAD
+Then the revert paths are exactly ["src/calc.py"] and the kept paths contain "checks/case_math.py"
 
 Scenario: [VINT-FR-09] [Tier C - Integration] An unsplittable Rust file is reverted whole
 Given a git fixture where HEAD modifies "src/pricing.rs", which has a "#[cfg(test)]" function in the middle of the file followed by production code
@@ -92,8 +98,8 @@ Then "src/pricing.rs" is byte-identical to its merge-base content
 
 ## Decisions Already Made
 
-- **Source (`skills/dev-implementation/resources/scripts/_stack_lifecycle_registry.py`, after Task 02)**: `TriageSurfaceRegistry.is_test_file`, `proof_keep_globs`, `is_proof_kept_path`, `split_rust_inline_tests`.
-- **New contract — `compute_revert_set(root: Path, merge_base: str, head: str = "HEAD") -> RevertPlan`** with `RevertPlan(merge_base: str, revert_paths: tuple[str, ...], kept_paths: tuple[str, ...])`, both tuples sorted: the changed paths are both sides of every entry of `git diff --name-status -M -z <merge_base> <head>`. A path is kept when it is a test path, starts with `.devtool/` or `.agents/`, or `is_proof_kept_path(path, proof_keep_globs(root))`. Every other changed path is in `revert_paths`.
+- **Source (`skills/dev-implementation/resources/scripts/_stack_lifecycle_registry.py`, after Task 02)**: `is_test_path`, `test_path_globs`, `proof_keep_globs`, `is_proof_kept_path`, `split_rust_inline_tests`.
+- **New contract — `compute_revert_set(root: Path, merge_base: str, head: str = "HEAD") -> RevertPlan`** with `RevertPlan(merge_base: str, revert_paths: tuple[str, ...], kept_paths: tuple[str, ...])`, both tuples sorted: the changed paths are both sides of every entry of `git diff --name-status -M -z <merge_base> <head>`. A path is kept when `is_test_path(path, test_path_globs(root))` is true, when it starts with `.devtool/` or `.agents/`, or when `is_proof_kept_path(path, proof_keep_globs(root))` is true. Every other changed path is in `revert_paths`. This is the same test-path classifier the existing-test lock uses.
 - **New contract — `apply_revert(worktree: Path, plan: RevertPlan) -> RevertOutcome`** with `RevertOutcome(unsplittable: tuple[str, ...], probe_failures: dict[str, str])`:
   - Pass 1, per path. Default: `git checkout <merge_base> -- <path>` when the path exists at the merge base, otherwise delete the file and any directory left empty. For a `.rs` path, split the content found in the worktree (`head`) and the merge-base content (`base`):
     - `head` is `unsplittable`, or `base` is `unsplittable`: default behaviour, and the path is added to `unsplittable`.
@@ -109,7 +115,7 @@ Then "src/pricing.rs" is byte-identical to its merge-base content
 
 ## Definition of Done
 
-- [ ] The revert set excludes test paths, `.devtool/`, `.agents/` and kept manifests (V2)
+- [ ] The revert set excludes test paths, including a path matched only by a configured routing glob, `.devtool/`, `.agents/` and kept manifests (V2)
 - [ ] The Rust adapter keeps a trailing test module, re-appends module wiring and reverts an unsplittable file whole (V2)
 - [ ] Probe failures are returned per stack and never raised (V2)
 - [ ] The registry suite passes (V3)

@@ -54,7 +54,7 @@ Read-only context:
 
 ### BDD SCENARIOS
 
-Covers: VINT-HP-02, VINT-FR-05, VINT-FR-06, VINT-FR-07
+Covers: VINT-HP-02, VINT-ST-07, VINT-FR-05, VINT-FR-06, VINT-FR-07
 
 ```gherkin
 Scenario: [VINT-HP-02] [Tier C - Integration] A metadata-only commit reuses the receipt without creating a worktree
@@ -63,6 +63,13 @@ And a commit that changes only ".devtool/epic/demo/review_results.md" is added t
 When "prove_epic_tests.py --epic-dir demo --base main" runs again
 Then it exits with code 0 and the last stdout line ends with "cached=yes"
 And no directory "<repo>/.worktrees/demo-proof" was created during the run
+
+Scenario: [VINT-ST-07] [Tier C - Integration] A blocked receipt is never reused
+Given the proof of VINT-FR-06 has written a receipt with status "BLOCKED" for a dirty epic worktree
+And the uncommitted change is discarded, so HEAD and the task rows are the same as in that run
+When "prove_epic_tests.py --epic-dir demo --base main" runs again
+Then the last stdout line contains "status=PASS" and ends with "cached=no"
+And "build/quality/negative_proof.json" has "status" "PASS"
 
 Scenario: [VINT-FR-05] [Tier C - Integration] An exception during the runs still removes the worktree and writes no receipt
 Given the revert step raises an unexpected OSError
@@ -102,8 +109,8 @@ Then both rows are reported "BLOCKED revert state invalid" and no revert run is 
 ## Decisions Already Made
 
 - **Source**: `bin/d3nexus` maps a subcommand to a script path in `SUBCOMMANDS`, for example `"audit-epic": "skills/dev-implementation/resources/scripts/audit_epic.py"`.
-- **New contract — reuse**: before creating a workspace, read `build/quality/negative_proof.json`. When it parses, has `schema` 1, and its `code_tree_sha`, `merge_base_sha` and `rows_digest` equal the values computed now, print its rows and the verdict line with `cached=yes`, create no worktree, leave the file untouched, and exit by the same rule as a fresh run. `--no-cache` skips this step. An unreadable or mismatching receipt is ignored.
-- **New contract — clean candidate**: in epic mode, when `git status --porcelain` has an entry outside `.devtool/`, print `- - BLOCKED working tree not clean`, write a receipt with status `BLOCKED`, an empty `rows` list and the extra key `blocked_reason`, print the verdict line with `status=BLOCKED`, and exit 1 (0 in `report` mode). No worktree is created. `ProofBlocked` from `proof_worktree` is handled the same way with its `reason` as the text.
+- **New contract — reuse**: before creating a workspace, read `build/quality/negative_proof.json`. When it parses, has `schema` 1, its `code_tree_sha`, `merge_base_sha` and `rows_digest` equal the values computed now, its `status` is not `BLOCKED` and none of its rows has the status `BLOCKED`, print its rows and the verdict line with `cached=yes`, create no worktree, leave the file untouched, and exit by the same rule as a fresh run. `--no-cache` skips this step. An unreadable or mismatching receipt is ignored. A blocked receipt is never reused, because it records the environment of one run (a dirty tree, a full disk, a missing command, a timeout) and none of the three keys changes when that environment recovers (HLD SE-17).
+- **New contract — clean candidate**: in epic mode, when `git status --porcelain` has an entry outside `.devtool/` and `build/quality/`, print `- - BLOCKED working tree not clean`, write a receipt with status `BLOCKED`, an empty `rows` list and the extra key `blocked_reason`, print the verdict line with `status=BLOCKED`, and exit 1 (0 in `report` mode). No worktree is created. `ProofBlocked` from `proof_worktree` is handled the same way with its `reason` as the text.
 - **New contract — probes**: after `apply_revert`, a row whose `proof_revert.row_stack(command)` is a key of `probe_failures` gets `BLOCKED` with the detail `revert state invalid` and has no revert run.
 - **New contract — crash safety**: an unexpected exception propagates with a non-zero exit after the context manager has removed the worktree. No receipt is written or replaced on that path.
 - **New contract — ad hoc mode**: `prove_epic_tests.py --command "<cmd>" --base <base_ref> [--repo <path>] [--row-timeout 600] [--measure-out <file>]`. `--command` and `--epic-dir` are mutually exclusive and one is required. The source worktree is `--repo` or the current git top level; the workspace name is `adhoc`; the single unit is task `adhoc`, row `C1`. A dirty source prints `warning: working tree not clean; proving HEAD` on stderr and continues. The verdict line has `mode=adhoc`. No receipt is written. Exit code 0 when the row is `PROVEN` and, if `--measure-out` was given, the proof worktree no longer exists after cleanup; otherwise 1.
@@ -113,7 +120,7 @@ Then both rows are reported "BLOCKED revert state invalid" and no revert run is 
 
 ## Definition of Done
 
-- [ ] A matching receipt is reused with `cached=yes` and no worktree is created (V2)
+- [ ] A matching receipt is reused with `cached=yes` and no worktree is created; a `BLOCKED` receipt with the same keys is computed again (V2)
 - [ ] A dirty candidate and a blocked disk budget yield a `BLOCKED` receipt without a worktree (V2)
 - [ ] A failed state probe blocks the rows of its stack without running them (V2)
 - [ ] An exception leaves no proof worktree and no new receipt (V2)

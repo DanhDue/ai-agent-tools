@@ -52,7 +52,7 @@ Read-only context:
 
 ### BDD SCENARIOS
 
-Covers: VINT-EC-07, VINT-EC-08, VINT-EC-09, VINT-EC-10
+Covers: VINT-EC-07, VINT-EC-08, VINT-EC-09, VINT-EC-10, VINT-EC-15
 
 ```gherkin
 Scenario: [VINT-EC-07] [Tier A - Unit] Appending to a pre-existing test file is not a modification
@@ -78,6 +78,13 @@ Scenario: [VINT-EC-10] [Tier C - Integration] The designer check rejects a malfo
 Given four task files whose Allowed files contain respectively "- `tests/test_x.py` (amend)", "- `tests/test_new.py` (new) (amend) — reason", "- `tests/missing.py` (amend) — reason" and "- `src/calc.py` (amend) — reason"
 When "check_task_contract.py --design" runs on each
 Then each run exits with code 1 and the outputs contain respectively "(amend) requires a reason", "(amend) cannot be combined with (new)", "(amend) path does not exist" and "(amend) path is not a test"
+
+Scenario: [VINT-EC-15] [Tier A - Unit] The lock covers configured test globs and unsplittable Rust files
+Given a repository whose python provider manifest under ".agents/quality/" declares test_routing.canonical_test_globs ["checks/**/*.py"]
+And pre-existing files "checks/case_math.py", "src/pricing.rs" with a "#[test]" function between two production functions, and "src/cart.rs" with one trailing "#[cfg(test)] mod tests"
+And HEAD changes one assertion in "checks/case_math.py", one line of the last production function in "src/pricing.rs" and one line of the production part of "src/cart.rs"
+When "existing_test_modifications" compares the merge base with HEAD
+Then it returns exactly two entries: "checks/case_math.py" with kind "changed-lines" and "src/pricing.rs" with kind "changed-lines"
 ```
 
 ## Verification
@@ -100,23 +107,26 @@ Then each run exits with code 1 and the outputs contain respectively "(amend) re
 
 ## Decisions Already Made
 
+- **Source (`skills/dev-implementation/resources/scripts/_stack_lifecycle_registry.py`, after Task 02)**: `is_test_path`, `test_path_globs`, `split_rust_inline_tests`. `skills/dev-implementation/resources/scripts/task_contract.py` imports the registry the way `skills/dev-implementation/resources/scripts/check_task_contract.py` does.
 - **Source (`skills/dev-implementation/resources/scripts/task_contract.py`)**: `ALLOWED_BULLET` accepts the annotation tokens `(new)`, `(L<a>-<b>)`, `:: symbol` and a trailing dash followed by text. `parse_allowed_files` stops at the first bullet that does not match, so a token the pattern does not know silently truncates the list. `AllowedPath(pattern, new)` is constructed positionally in several places.
 - **New contract — grammar**: `ALLOWED_BULLET` gains `\(amend\)` as one more alternative in the annotation group. `AllowedPath` becomes `AllowedPath(pattern: str, new: bool, amend: bool = False, reason: str = "")`. `parse_allowed_files` sets `amend` when the annotations contain `(amend)` and sets `reason` to the stripped text after the first dash annotation, or `""` when there is none.
 - **New contract — `existing_test_modifications(root: Path, base_rev: str, head_rev: str | None = None) -> list[ExistingTestChange]`** with `ExistingTestChange(path: str, kind: str)`, sorted by path:
   1. List changes with `git diff --name-status -M -z <base_rev> [<head_rev>]`. With `head_rev=None` the comparison is against the working tree; untracked files are ignored.
-  2. A path is a test path when `TriageSurfaceRegistry.is_test_file(path)` is true.
+  2. A path is a test path when `is_test_path(path, test_path_globs(root))` from the stack registry is true. Compute `test_path_globs(root)` once per call.
   3. Status `D` on a test path gives kind `deleted`. Status `R` whose old path is a test path gives kind `renamed`, reported under the old path.
   4. Status `M` on a test path: read `git diff -U0 -w --ignore-blank-lines <base_rev> [<head_rev>] -- <path>`. Any removed line gives kind `changed-lines`. Otherwise, an added line that matches a `test_weakening` pattern of the stack that owns the file suffix gives kind `skip-marker`. Otherwise the file is not reported.
   5. A `.rs` path that is not a test path and whose content at `base_rev` splits as `trailing` (`split_rust_inline_tests`): compare the base test module with the head test module, or with an empty text when the head file is gone or does not split as `trailing`, line by line after stripping whitespace and dropping blank lines. A base line missing from the head sequence gives kind `changed-lines`; an added line matching the rust `test_weakening` patterns gives kind `skip-marker`.
+  5a. A `.rs` path that is not a test path and whose content at `base_rev` splits as `unsplittable` is treated exactly like a test path in steps 3 and 4: the whole file is pre-existing test content, because its test lines cannot be told apart from its production lines (HLD SE-14). A production-only edit of such a file therefore needs `(amend)`.
   6. Paths under `.devtool/` are never reported.
 - **New contract — helpers**: `red_command_could_not_run(exit_code: int | None) -> bool` is true for 126 and 127 only. `integrity_mode(root: Path) -> str` reads the key `verification_integrity` of `<root>/.agents/quality/check_quality.json` and returns `"report"` only for that exact value; a missing file, unreadable JSON or any other value returns `"enforce"`.
-- **New contract — `skills/dev-implementation/resources/scripts/check_task_contract.py --design`**: for each `Allowed files` entry with `amend=True`, report through `check.problem` (location `<stem>:Files`): `(amend) requires a reason` when `reason` is empty; `(amend) cannot be combined with (new)` when `new` is true; `(amend) requires an exact path` when the pattern contains `*`, `?` or `[`; `(amend) path does not exist` when the path is neither in the repository nor declared `(new)` in the `Allowed files` of another task of the same epic; `(amend) path is not a test` when the path exists, is not a test path, and is not a `.rs` file that splits as `trailing` or `unsplittable`. Each message ends with `: <path>`. In `check_task`, for each RED row with no GREEN row whose command is identical, emit the warning `RED row <id> has no GREEN row with the same command` through the checker's warning channel; it must not change the exit code.
+- **New contract — `skills/dev-implementation/resources/scripts/check_task_contract.py --design`**: for each `Allowed files` entry with `amend=True`, report through `check.problem` (location `<stem>:Files`): `(amend) requires a reason` when `reason` is empty; `(amend) cannot be combined with (new)` when `new` is true; `(amend) requires an exact path` when the pattern contains `*`, `?` or `[`; `(amend) path does not exist` when the path is neither in the repository nor declared `(new)` in the `Allowed files` of another task of the same epic; `(amend) path is not a test` when the path exists, is not a test path by `is_test_path(path, test_path_globs(root))`, and is not a `.rs` file that splits as `trailing` or `unsplittable`. Each message ends with `: <path>`. In `check_task`, for each RED row with no GREEN row whose command is identical, emit the warning `RED row <id> has no GREEN row with the same command` through the checker's warning channel; it must not change the exit code.
 - Test conventions for this epic: import existing modules at module top and reference symbols added by this task inside test bodies, so the RED row fails as a test failure and not as a collection error. Name each scenario test `test_vint_<dim>_<nn>_<slug>` and start its docstring with the bracketed scenario ID, for example `[VINT-EC-05] [Tier A - Unit]`. Build every repository inside `tmp_path` with the helpers in `tests/vint_support.py`; use `@pytest.mark.parametrize` instead of copied test bodies.
 
 ## Definition of Done
 
 - [ ] `(amend)` bullets parse with `amend` and `reason`, and every existing bullet form parses as before (V2, V3)
 - [ ] The detector reports `changed-lines`, `deleted`, `renamed` and `skip-marker`, and reports nothing for append-only and whitespace-only edits (V2)
+- [ ] A path matched only by a configured routing glob and a pre-existing unsplittable `.rs` file are locked; a production-only edit of a `trailing` file is not reported (V2)
 - [ ] `--design` rejects the four malformed `(amend)` bullets of VINT-EC-10 and the glob form, and only warns on the RED and GREEN rule (V2)
 - [ ] Existing task-contract, readiness, audit and task-check suites pass (V3)
 - [ ] Lint, format and type checks pass on the three files (V4)

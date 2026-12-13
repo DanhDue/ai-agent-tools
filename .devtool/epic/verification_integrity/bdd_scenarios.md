@@ -164,6 +164,40 @@ And epic B whose only task is exempt and changed only "docs/guide.md"
 When "audit_epic.py" runs for each epic with a PASS proof receipt
 Then epic A prints "HUMAN_READ_REQUIRED: yes reasons=unproven-production-change"
 And epic B prints "HUMAN_READ_REQUIRED: no reasons=none"
+
+Scenario: [VINT-EC-13] [Tier A - Unit] A control run that ran no tests is blocked, never proven
+Given a proof unit with command "cargo test --lib vint_no_match"
+And a control result built from the fixture "cargo_test_no_match.txt" (exit 0) and a revert result built from the fixture "cargo_test_compile_error.txt" (exit 101)
+When "prove_epic_tests.classify" classifies the unit
+Then it returns status "BLOCKED" with detail "control ran no tests"
+
+Scenario: [VINT-EC-14] [Tier A - Unit] A Rust row is unprovable when an unsplittable file was reverted whole
+Given a proof unit with command "cargo test -p cart --lib pricing", a control result with exit 0 whose output contains "running 2 tests", and a revert result built from the fixture "cargo_test_compile_error.txt" (exit 101)
+When "prove_epic_tests.classify" classifies the unit with unsplittable paths ["src/pricing.rs"]
+Then it returns status "UNPROVABLE" with detail "unsplittable inline tests reverted: src/pricing.rs"
+And with no unsplittable path the same inputs return status "PROVEN"
+And a unit with command "python3 -m pytest -q tests/test_calc.py::test_add", control exit 0 and revert exit 1 returns status "PROVEN" for unsplittable paths ["src/pricing.rs"]
+
+Scenario: [VINT-EC-15] [Tier A - Unit] The lock covers configured test globs and unsplittable Rust files
+Given a repository whose python provider manifest under ".agents/quality/" declares test_routing.canonical_test_globs ["checks/**/*.py"]
+And pre-existing files "checks/case_math.py", "src/pricing.rs" with a "#[test]" function between two production functions, and "src/cart.rs" with one trailing "#[cfg(test)] mod tests"
+And HEAD changes one assertion in "checks/case_math.py", one line of the last production function in "src/pricing.rs" and one line of the production part of "src/cart.rs"
+When "existing_test_modifications" compares the merge base with HEAD
+Then it returns exactly two entries: "checks/case_math.py" with kind "changed-lines" and "src/pricing.rs" with kind "changed-lines"
+
+Scenario: [VINT-EC-16] [Tier C - Integration] A configured test glob keeps a file out of the revert set
+Given a repository whose python provider manifest under ".agents/quality/" declares test_routing.canonical_test_globs ["checks/**/*.py"]
+And the epic branch changes "checks/case_math.py" and "src/calc.py"
+When "compute_revert_set" runs for the merge base and HEAD
+Then the revert paths are exactly ["src/calc.py"] and the kept paths contain "checks/case_math.py"
+
+Scenario: [VINT-EC-17] [Tier A - Unit] The proof_keep_globs override is part of the provider contract
+Given the six provider schemas "skills/<stack>-quality-check/resources/schemas/<stack>-quality.schema.json"
+And a repository whose rust provider manifest declares "proof_keep_globs": ["Cargo.toml", "deny.toml"]
+When the schemas are read, "validate_additive_provider_fields" validates the manifest and "proof_keep_globs" is called for the repository
+Then every schema declares the top-level property "proof_keep_globs" with type "array" and string items
+And the validator returns no finding for the list and one finding with code "invalid_proof_keep_globs" for the value "Cargo.toml"
+And the returned globs contain "deny.toml" and "pyproject.toml" and do not contain "Cargo.lock"
 ```
 
 ---
@@ -209,6 +243,26 @@ Given the fixture epic has no "build/quality/negative_proof.json"
 When "audit_epic.py --epic-dir demo --base main" runs with and without "--require-proof"
 Then with the flag it exits with code 1 and the "### Negative proof" section contains "missing receipt"
 And without the flag it exits with code 0 and the section contains "not run"
+
+Scenario: [VINT-ST-07] [Tier C - Integration] A blocked receipt is never reused
+Given the proof of VINT-FR-06 has written a receipt with status "BLOCKED" for a dirty epic worktree
+And the uncommitted change is discarded, so HEAD and the task rows are the same as in that run
+When "prove_epic_tests.py --epic-dir demo --base main" runs again
+Then the last stdout line contains "status=PASS" and ends with "cached=no"
+And "build/quality/negative_proof.json" has "status" "PASS"
+
+Scenario: [VINT-ST-08] [Tier C - Integration] The runner's fast path refuses a certified receipt that has no proof
+Given a runner for epic "demo" whose worktree has a Gate 4 receipt with "gate4_complete" true, a converged review record, one metadata-only commit after certification and no "build/quality/negative_proof.json"
+When "_try_fast_path_gate4_rebind" runs
+Then it returns False with a reason that starts with "audit_epic_failed" and the receipt's "repository_sha" is unchanged
+And after "prove_epic_tests.py --epic-dir demo --base main" has written a PASS receipt, it returns True and the receipt's "repository_sha" equals HEAD
+
+Scenario: [VINT-ST-09] [Tier C - Integration] The final report does not repeat a status from another code tree
+Given Gate 4, proof and audit receipts that all record PASS and are bound to the code tree of commit C1
+And commit C2 changes "src/calc.py"
+When "render_final_executive_report" renders the report at C2
+Then the Gate 4 status line and the Negative Proof line both contain "UNKNOWN (stale receipt)" and the flag line is "HUMAN_READ_REQUIRED: yes reasons=audit-receipt-missing"
+And when C2 instead changes only ".devtool/GATE_LEDGER.md", both status lines contain "PASS" and the flag line is the one recorded in the audit receipt
 ```
 
 ---
@@ -301,7 +355,16 @@ Then "src/pricing.rs" is byte-identical to its merge-base content
 
 Scenario: [VINT-FR-10] [Tier C - Integration] The integrity mode is validated and defaults to enforce
 Given three registries: one without the key, one with "verification_integrity": "report" and one with "verification_integrity": "audit"
-When the quality registry is validated and "read_integrity_mode" is called for each
-Then the modes are "enforce" and "report" for the first two
-And validation of the third fails with a message naming "verification_integrity"
+When "validate_quality_contract.validate_registry" validates each and "read_integrity_mode" is called for each
+Then the modes are "enforce", "report" and "enforce"
+And validation of the first two reports no finding whose field is "verification_integrity"
+And validation of the third reports a finding with code "invalid_verification_integrity"
+
+Scenario: [VINT-FR-11] [Tier C - Integration] A certified receipt cannot be rebound without a proof
+Given a Gate 4 receipt with "gate4_complete" true bound to commit C1, as an earlier release would have certified it, and no "build/quality/negative_proof.json"
+And commit C2 changes only ".devtool/epic/demo/review_results.md"
+When "verify_polyglot_registry.py --rebind-if-code-unchanged --base-ref main" runs at C2
+Then it exits with code 1, its JSON output has "rebound" false and "reason" "negative_proof_missing", and the receipt's "repository_sha" is still C1
+And after a PASS proof receipt bound to the same code tree is written, the same command exits with code 0 and the receipt's "repository_sha" is C2
+And in a copy of the fixture whose registry sets "verification_integrity": "report" and that has no proof receipt, the command exits with code 0
 ```
