@@ -117,7 +117,7 @@ And when a new commit changes an assertion in pre-existing "tests/test_legacy.py
 
 ## Dependencies & Blockers
 
-- Blocked by [Task 04](task_04_task_checks_fail_closed_and_scope_lock.md), [Task 08](task_08_prove_reuse_faults_and_cli.md), [Task 09](task_09_gate4_binding_and_integrity_mode.md), [Task 10](task_10_audit_existing_tests_proof_and_flag.md), [Task 11](task_11_runner_report_and_cold_diff_briefs.md), [Task 12](task_12_lifecycle_docs_and_changelog.md), [Task 13](task_13_measure_proof_cost_on_real_rust_repo.md) and [Task 15](task_15_rust_sources_are_not_test_paths_by_routing_globs.md).
+- Blocked by [Task 04](task_04_task_checks_fail_closed_and_scope_lock.md), [Task 08](task_08_prove_reuse_faults_and_cli.md), [Task 09](task_09_gate4_binding_and_integrity_mode.md), [Task 10](task_10_audit_existing_tests_proof_and_flag.md), [Task 11](task_11_runner_report_and_cold_diff_briefs.md), [Task 12](task_12_lifecycle_docs_and_changelog.md), [Task 13](task_13_measure_proof_cost_on_real_rust_repo.md), [Task 15](task_15_rust_sources_are_not_test_paths_by_routing_globs.md) and [Task 16](task_16_repair_suites_broken_by_the_new_gates.md).
 
 ## References & Rollback
 
