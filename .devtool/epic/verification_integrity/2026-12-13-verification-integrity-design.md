@@ -2,7 +2,7 @@
 
 - **Date**: 2026-12-13
 - **PIC**: khangatuaon248
-- **Status**: Draft — awaiting Gate 1 approval
+- **Status**: Approved at Gate 1 on 2026-12-13 (ledger commit `14d6f8f4`)
 - **Epic slug**: `verification_integrity`
 - **Sequence**: Epic 1 of 3 adopting Factory practices (Epic 2: design-time risk prompts; Epic 3: project charter and back-pressure)
 - **Source**: Factory reference repository (`prove-test.sh`, `factory-verifier`, `CHARTER.md`) cross-checked against kit release 1.44.1
@@ -457,7 +457,8 @@ Assumptions not verified in this session:
   `mirror_source_mtimes`. Pool slots rely on this today; it was not measured for the proof.
 - `build/` is gitignored in every consuming project, as `gate4_receipt.json` already requires.
 
-The three decisions least certain to be right:
+The three decisions least certain to be right. Role 1.0 confirmed all three as written at Gate 1;
+they are settled and Stage 2 does not reopen them:
 
 1. **Append-only edits to a pre-existing test file are free.** The stricter rule, that any change to
    such a file needs `(amend)`, closes one loophole this design leaves open: inserting an early
