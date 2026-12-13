@@ -6,7 +6,7 @@ assignee: null
 epic: "design_time_risk_prompts"
 dueDate: null
 created: "2026-12-13T23:55:00+07:00"
-modified: "2026-12-13T23:55:00+07:00"
+modified: "2026-12-14T06:30:00+07:00"
 completedAt: null
 labels: ["quality_gate", "audit"]
 order: "a08"
@@ -50,7 +50,7 @@ Read-only context:
   - `skills/dev-implementation/resources/scripts/audit_epic.py` (522 lines): `code_tree_fingerprint` (L343), `build_audit` (L411-L455), `build_report` (L457-L459), `write_audit_receipt` (L462-L472), `main` (L475-L522); new `audit_critic`.
   - `tests/test_vint_audit_and_flag_integration.py`: the `audit` helper (L134-L143), one inserted line.
   - `tests/test_vint_e2e_acceptance.py`: the `audit` helper (L122-L131), one inserted line.
-  - `tests/dtrp_support.py`: new helper for the audit fixture epic.
+  - `tests/dtrp_support.py`: new `audit_fixture_epic` for the audit fixture epic, appended to the module of `make_design_repo` and `readiness` (Task 03).
 - **Downstream Callers**: `skills/dev-implementation/resources/scripts/test_audit_epic.py`, `tests/test_vint_audit_and_flag_integration.py`, `tests/test_vint_e2e_acceptance.py`, `tests/test_vint_runner_fixtures.py`, `tests/test_vint_reports_and_briefs_integration.py`, `tests/test_g4t_pre_review_gate.py`, `tests/test_task_contract_ergonomics_e2e.py`, `tests/test_gfhs_end_to_end_acceptance.py`, `tests/test_fpg_english_only_and_ownership.py`, `tests/test_phase2a_validator_parity.py`.
 - **Cross-Platform Bridges**: the audit's stdout, quoted in Gate 4 and Gate 5 briefs; `build/quality/epic_audit.json`, whose `reasons` the lifecycle runner reads (Task 11).
 - **Target Coverage Threshold**: each state of the critic section, both reason codes and the unchanged result under five critic states and both integrity modes have a test.

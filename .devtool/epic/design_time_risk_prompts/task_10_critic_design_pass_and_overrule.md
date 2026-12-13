@@ -6,7 +6,7 @@ assignee: null
 epic: "design_time_risk_prompts"
 dueDate: null
 created: "2026-12-13T23:55:00+07:00"
-modified: "2026-12-14T01:30:00+07:00"
+modified: "2026-12-14T06:30:00+07:00"
 completedAt: null
 labels: ["architecture", "contract"]
 order: "a10"
@@ -49,7 +49,7 @@ Read-only context:
 
 - **Target Files & Symbols**:
   - `skills/dev-implementation/resources/scripts/run_external_review.py` (6122 lines): `_call_quota_fetcher` (L399), `evaluate_provider_quota` (L434), `blocking_changes` (L969), `_resolve_candidate_providers` (L2961-L3068), `_make_agy_pool_fetcher` (L3184), the pre-launch tests of `_run_with_candidate_exhaustion` (L3277-L3293 for `claude`, `codex` and `kiro`; L3399-L3470 for `agy` with a pool, the `pool_mod.acquire` call at L3441-L3453; L3624-L3638 for `agy` without one), `main` (L5981-L6122); new `first_review_provider`, `critic_decision`. The functions that Task 09 adds for the kind `critic` are extended.
-  - `tests/dtrp_support.py`: helpers to arm Full Auto Mode in a fixture and to read its state.
+  - `tests/dtrp_support.py`: helpers to arm Full Auto Mode in a fixture and to read its state, appended to the module of `make_design_repo` and `readiness` (Task 03).
   - `tests/test_dtrp_critic_design_pass_integration.py` (new).
 - **Downstream Callers**: `tests/test_dtrp_critic_run_integration.py`, `skills/dev-implementation/resources/scripts/test_run_external_review.py`, `tests/test_urc_external_review_integration.py`, `tests/test_dtrp_full_auto_design_pass_integration.py`, `tests/test_fam_state_and_ledger.py`.
 - **Cross-Platform Bridges**: `.devtool/epic/<epic_dir>/critic_design.json`; the line `DESIGN_CRITIC_OPPOSE:` and exit code 4; the Full Auto state, ledger and pending decisions written through `full_auto_mode.apply_design_critic_outcome`.

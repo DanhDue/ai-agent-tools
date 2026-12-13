@@ -6,7 +6,7 @@ assignee: null
 epic: "design_time_risk_prompts"
 dueDate: null
 created: "2026-12-13T23:55:00+07:00"
-modified: "2026-12-14T01:30:00+07:00"
+modified: "2026-12-14T06:30:00+07:00"
 completedAt: null
 labels: ["architecture", "concurrency"]
 order: "a11"
@@ -50,7 +50,7 @@ Read-only context:
 - **Target Files & Symbols**:
   - `skills/dev-lifecycle/resources/scripts/lifecycle_runner.py` (7546 lines): `HARD_HALT_SAFETY_FLOOR_CODES` (L49-L57), `_halt_on_mid_review_disarm` (L1201-L1218), `_hard_halt_full_auto` (L1309-L1341), `_halt_with_decision` (L1419-L1461), `_build_gate4_verifier_prompt` (L4288-L4384, step `3b` at L4347), `run_gate4` (L4412-L4595, the attempt loop at L4422), `_try_fast_path_gate4_rebind` (L5702-L5777), `_complete_post_review_gate4` (L5778-L5802), `_human_read_line` (L6401-L6411), `render_final_executive_report` (L6413-L6495), `render_unified_gate5_report` (L6808-L6879); new `_run_critic_step`.
   - `scripts/resume_context.py`: `_BRIEF_ROLE_CONTRACTS["gate4-verifier"]` (L3138-L3145).
-  - `tests/dtrp_support.py`: a helper that builds a runner on the fixture repository.
+  - `tests/dtrp_support.py`: a helper that builds a runner on the fixture repository, appended to the module of `make_design_repo` and `readiness` (Task 03).
 - **Downstream Callers**: `tests/test_lifecycle_runner.py`, `tests/test_vint_reports_and_briefs_integration.py`, `tests/test_fam_runner_arbiter.py`, `tests/test_fam_end_to_end_acceptance.py`, `tests/test_fam_skill_contracts.py`, `tests/test_fpg_runner_personas.py`, `tests/test_fpg_acceptance.py`, `tests/test_urc_lifecycle_runner_review_config.py`, `tests/test_rpe_review_exhaustion.py`, `tests/test_trc_runner_and_acceptance.py`, `tests/test_g4t_pre_review_gate.py`, `tests/test_token_throttling_acceptance.py`, `scripts/test_resume_context.py`.
 - **Cross-Platform Bridges**: the `gate4-verifier` prompt and brief contract; the final executive report and the unified Gate 5 report shown to Role 1.0.
 - **Target Coverage Threshold**: the step on exit codes 0, 2 and 3, the reuse of a current record, the refresh inside the Gate 4 retry loop, the flag on profile `pr` only, and the block in both reports have a test.

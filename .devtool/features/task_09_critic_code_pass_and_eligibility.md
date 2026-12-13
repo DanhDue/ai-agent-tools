@@ -6,7 +6,7 @@ assignee: null
 epic: "design_time_risk_prompts"
 dueDate: null
 created: "2026-12-13T23:55:00+07:00"
-modified: "2026-12-14T01:30:00+07:00"
+modified: "2026-12-14T06:30:00+07:00"
 completedAt: null
 labels: ["architecture", "contract"]
 order: "a09"
@@ -48,7 +48,7 @@ Read-only context:
 
 - **Target Files & Symbols**:
   - `skills/dev-implementation/resources/scripts/run_external_review.py` (6122 lines): `KINDS` (L72), `EXIT_CANDIDATES_EXHAUSTED` (L84), the override hooks (L86-L90), `select_provider_by_quota` (L600-L625), `collect_facts` (L1578-L1590), `classify_review_attempt` (L2525-L2595), `_resolve_candidate_providers` (L2961-L3068), `_handle_stopping_defect` (L3120-L3169), `_run_with_candidate_exhaustion` (L3196-L3753), `run` (L4218-L4451), `tree_changes` (L4689-L4703), `main` (L5981-L6122); new `CRITIC_KIND`, `run_critic`, `critic_eligibility`, `critic_report`.
-  - `tests/dtrp_support.py`: new stub-provider helper.
+  - `tests/dtrp_support.py`: new `StubProvider`, appended to the module of `make_design_repo` and `readiness` (Task 03).
   - `tests/test_dtrp_critic_run_integration.py` (new).
 - **Downstream Callers**: `skills/dev-implementation/resources/scripts/test_run_external_review.py`, `tests/test_urc_external_review_integration.py`, `tests/test_tto_external_review.py`, `tests/test_phase1a_review_and_streaming.py`, `tests/test_rpe_review_exhaustion.py`, `tests/test_phase2a_validator_parity.py`, `tests/test_v142_review_contracts_and_title.py`, `tests/test_cqra_external_review_proposed.py`, and `skills/dev-lifecycle/resources/scripts/lifecycle_runner.py`, which runs the script as a subprocess.
 - **Cross-Platform Bridges**: the lines `CRITIC_REVIEW:` and `CRITIC_ELIGIBLE:` on stdout; the exit codes 0, 2 and 3; `.devtool/epic/<epic_dir>/critic_review.json`.

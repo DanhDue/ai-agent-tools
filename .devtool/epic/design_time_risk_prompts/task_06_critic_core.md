@@ -6,7 +6,7 @@ assignee: null
 epic: "design_time_risk_prompts"
 dueDate: null
 created: "2026-12-13T23:55:00+07:00"
-modified: "2026-12-14T01:30:00+07:00"
+modified: "2026-12-14T06:30:00+07:00"
 completedAt: null
 labels: ["architecture", "contract"]
 order: "a06"
@@ -55,7 +55,7 @@ Read-only context:
 - **Target Files & Symbols**:
   - `skills/dev-implementation/resources/scripts/critic_review.py` (new): `POSITIONS`, `CODE_RECORD`, `DESIGN_RECORD`, `design_families`, `production_paths_changed`, `critic_tree_fingerprint`, `design_fingerprint`, `validate_reply`, `validate_record`, `render_prompt`, `parse_reply`, `build_record`, `evaluate_code_record`, `read_design_record`, `render_gate5_block`.
   - `skills/dev-implementation/references/critic-review-prompt.md` (new): the template `render_prompt` fills.
-  - `tests/dtrp_support.py`: new helpers `production_change` and `commit_critic_record`.
+  - `tests/dtrp_support.py`: new `production_change` and new `commit_critic_record`, which act on the repository that `make_design_repo` (Task 03) builds.
 - **Downstream Callers**: none yet; Tasks 08, 09, 10 and 11 import the module.
 - **Cross-Platform Bridges**: `.devtool/epic/<epic_dir>/critic_review.json` and `critic_design.json`; the Gate 5 block printed by `critic-report` and by both runner reports.
 - **Target Coverage Threshold**: every reason of `validate_reply`, `validate_record` and `parse_reply`, every state of `evaluate_code_record`, both fingerprints, both targets of `render_prompt` and the legacy document names have a test.
