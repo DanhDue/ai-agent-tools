@@ -4590,6 +4590,8 @@ class LifecycleRunner:
             if not fixer_ok:
                 return False, self.state.last_error or last_detail
 
+        self.state.last_error = last_detail
+        self.save_state()
         return False, last_detail
 
     def run_intermediate_check(self) -> tuple[bool, str]:

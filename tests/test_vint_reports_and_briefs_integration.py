@@ -490,6 +490,24 @@ def test_vint_st_08_run_gate4_requires_the_proof_before_certifying(
     assert json.loads(receipt_path.read_text())["gate4_complete"] is True
 
 
+def test_vint_se_27_run_gate4_records_the_rejection_reason_in_last_error(
+    tmp_path: Path,
+) -> None:
+    """[SE-27] [Tier C - Integration] When every attempt is rejected, `run_gate4` records the last rejection reason in `last_error`."""
+    epic = certified_epic(tmp_path, complete=False)
+    runner = make_runner(epic.worktree)
+    stdout = gate4_pass_payload(epic.worktree)
+
+    with (
+        patch.object(runner, "sync_gate_ledger", return_value=True),
+        patch.object(runner.dispatcher, "dispatch", return_value=(0, stdout, "")),
+    ):
+        refused, detail = runner.run_gate4()
+
+    assert (refused, runner.state.last_error) == (False, detail)
+    assert "negative_proof_missing" in detail
+
+
 def test_vint_st_08_report_mode_certifies_without_a_proof_receipt(
     tmp_path: Path,
 ) -> None:

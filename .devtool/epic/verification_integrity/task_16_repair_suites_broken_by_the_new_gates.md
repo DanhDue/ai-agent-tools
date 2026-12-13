@@ -1,13 +1,13 @@
 ---
 id: "task_16_repair_suites_broken_by_the_new_gates"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "verification_integrity"
 dueDate: null
 created: "2026-12-13T19:00:00+07:00"
-modified: "2026-12-13T19:00:00+07:00"
-completedAt: null
+modified: "2026-12-13T12:04:16Z"
+completedAt: "2026-12-13T12:04:16Z"
 labels: ["quality_gate", "regression", "tests"]
 order: "a16"
 review_tier: "full"
@@ -123,12 +123,12 @@ No scenario is assigned to this task; it repairs fixtures of pre-existing suites
 
 ## Definition of Done
 
-- [ ] `run_gate4` records its last rejection reason in `last_error`; the new test fails before the change and passes after it (V1, V2)
-- [ ] The three scratch-repository script lists include `_stack_lifecycle_registry.py` and every test of the three files passes (V3)
-- [ ] The review exhaustion test passes with its clean-tree assertion unchanged (V3)
-- [ ] The full-auto acceptance test passes with a proof receipt beside its fake Gate 4 receipt (V3)
-- [ ] The runner suites pass (V3)
-- [ ] Lint, format and type checks pass on the seven Python files (V4)
+- [x] `run_gate4` records its last rejection reason in `last_error`; the new test fails before the change and passes after it (V1, V2) — V1 exit 1 (assertion `None != 'Gate 4 receipt certification rejected (negative_proof_missing)'`), V2 exit 0, 58 passed
+- [x] The three scratch-repository script lists include `_stack_lifecycle_registry.py` and every test of the three files passes (V3) — exit 0, 56 passed (fpg_runner_personas), 5 passed (fpg_acceptance), 8 passed (trc)
+- [x] The review exhaustion test passes with its clean-tree assertion unchanged (V3) — exit 0, 11 passed
+- [x] The full-auto acceptance test passes with a proof receipt beside its fake Gate 4 receipt (V3) — exit 0, 2 passed
+- [x] The runner suites pass (V3) — exit 0, 46 passed (lifecycle_runner + gfhs), 6 passed (urc)
+- [x] Lint, format and type checks pass on the seven Python files (V4) — exit 0, ruff check clean, 7 files already formatted, mypy no issues in 6 and 7 source files
 
 ## Dependencies & Blockers
 

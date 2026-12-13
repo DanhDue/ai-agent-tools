@@ -52,6 +52,8 @@ def _init_epic_repo(tmp_path: Path) -> tuple[Path, str, Path]:
     (repo / ".gitignore").write_text(
         "build/reviews/\n.devtool/state/\n.devtool/logs/\n", encoding="utf-8"
     )
+    with (repo / ".gitignore").open("a", encoding="utf-8") as ignore:
+        ignore.write("build/quality/\n")
     (repo / "README.md").write_text("demo\n", encoding="utf-8")
     _git(repo, "add", "-A")
     _git(repo, "commit", "-q", "-m", "Start")

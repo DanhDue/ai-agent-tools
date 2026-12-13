@@ -1,0 +1,141 @@
+{
+  "schema": 1,
+  "task": "task_16_repair_suites_broken_by_the_new_gates",
+  "runs": {
+    "red": {
+      "head": "e79afd7a4c9ec0189c1d8796f5cbafed892a976e",
+      "tree": "adc529924f74db2fc9eb6cfc321f08abf049b237",
+      "patch_id": "d70e55b8980cd5c92b94369fbc090aad32a96039",
+      "started": "2026-12-13T11:56:54Z",
+      "finished": "2026-12-13T11:56:56Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_reports_and_briefs_integration.py::test_vint_se_27_run_gate4_records_the_rejection_reason_in_last_error",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T11:56:54Z",
+          "finished": "2026-12-13T11:56:55Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_____ test_vint_se_27_run_gate4_records_the_rejection_reason_in_last_error _____",
+            "tests/test_vint_reports_and_briefs_integration.py:507: in test_vint_se_27_run_gate4_records_the_rejection_reason_in_last_error",
+            "    assert (refused, runner.state.last_error) == (False, detail)",
+            "E   AssertionError: assert (False, None) == (False, 'Gate...oof_missing)')",
+            "E     ",
+            "E     At index 1 diff: None != 'Gate 4 receipt certification rejected (negative_proof_missing)'",
+            "E     Use -v to get more diff",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_vint_reports_and_briefs_integration.py::test_vint_se_27_run_gate4_records_the_rejection_reason_in_last_error",
+            "1 failed in 1.18s"
+          ],
+          "output_sha256": "a4d79fe6fc931c1bb5377e3169cbec67f1b06c4623a8fc3dd7dfcc10829466be",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "e79afd7a4c9ec0189c1d8796f5cbafed892a976e",
+      "tree": "9bf05fb2e7ecabdeaa2e292d0c862fba6235e356",
+      "patch_id": "2f8bd5e1d870d00dc222c2dc879917dac79ae81c",
+      "started": "2026-12-13T11:57:21Z",
+      "finished": "2026-12-13T11:59:55Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_reports_and_briefs_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T11:57:21Z",
+          "finished": "2026-12-13T11:57:32Z",
+          "output_tail": [
+            "..........................................................               [100%]",
+            "58 passed in 10.37s"
+          ],
+          "output_sha256": "ad6d74c163b32aa3d697d1f28b33e4b52abefbd39a59ed129f2cfbcfe187efc8",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_fpg_runner_personas.py && python3 -m pytest -q --tb=short --maxfail=3 tests/test_fpg_acceptance.py && python3 -m pytest -q --tb=short --maxfail=3 tests/test_trc_runner_and_acceptance.py && python3 -m pytest -q --tb=short --maxfail=3 tests/test_rpe_review_exhaustion.py && python3 -m pytest -q --tb=short --maxfail=3 tests/test_fam_end_to_end_acceptance.py && python3 -m pytest -q --tb=short --maxfail=3 tests/test_lifecycle_runner.py tests/test_gfhs_fast_path_and_runner.py && python3 -m pytest -q --tb=short --maxfail=3 tests/test_urc_lifecycle_runner_review_config.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T11:57:32Z",
+          "finished": "2026-12-13T11:59:53Z",
+          "output_tail": [
+            "........................................................                 [100%]",
+            "56 passed in 56.80s",
+            ".....                                                                [100%]",
+            "5 passed, 4 subtests passed in 6.81s",
+            "........                                                                 [100%]",
+            "8 passed in 24.66s",
+            "...........                                                              [100%]",
+            "11 passed in 10.58s",
+            "..                                                                       [100%]",
+            "2 passed in 11.05s",
+            "..............................................                           [100%]",
+            "46 passed in 30.39s",
+            "......                                                                   [100%]",
+            "6 passed in 0.13s"
+          ],
+          "output_sha256": "326a36a7f8014efac3780ff62b97c01db2f5ebf70c9ac99d1410470d9d173880",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check skills/dev-lifecycle/resources/scripts/lifecycle_runner.py tests/test_vint_reports_and_briefs_integration.py tests/test_fpg_runner_personas.py tests/test_fpg_acceptance.py tests/test_trc_runner_and_acceptance.py tests/test_rpe_review_exhaustion.py tests/test_fam_end_to_end_acceptance.py && ruff format --check skills/dev-lifecycle/resources/scripts/lifecycle_runner.py tests/test_vint_reports_and_briefs_integration.py tests/test_fpg_runner_personas.py tests/test_fpg_acceptance.py tests/test_trc_runner_and_acceptance.py tests/test_rpe_review_exhaustion.py tests/test_fam_end_to_end_acceptance.py && mypy skills/dev-lifecycle/resources/scripts/lifecycle_runner.py tests/test_vint_reports_and_briefs_integration.py tests/test_fpg_acceptance.py tests/test_trc_runner_and_acceptance.py tests/test_rpe_review_exhaustion.py tests/test_fam_end_to_end_acceptance.py --ignore-missing-imports --follow-imports=silent && mypy skills/dev-lifecycle/resources/scripts/lifecycle_runner.py tests/test_vint_reports_and_briefs_integration.py tests/test_fpg_runner_personas.py tests/test_fpg_acceptance.py tests/test_trc_runner_and_acceptance.py tests/test_rpe_review_exhaustion.py tests/test_fam_end_to_end_acceptance.py --ignore-missing-imports --follow-imports=silent --disable-error-code=func-returns-value --disable-error-code=dict-item",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T11:59:53Z",
+          "finished": "2026-12-13T11:59:54Z",
+          "output_tail": [
+            "All checks passed!",
+            "7 files already formatted",
+            "Success: no issues found in 6 source files",
+            "Success: no issues found in 7 source files"
+          ],
+          "output_sha256": "7571880862f03fcdfdc09f7aa73b04dfdab3aec49659e4655ad9c3f92c3fa114",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/dev-lifecycle/resources/scripts/lifecycle_runner.py",
+            "tests/test_fam_end_to_end_acceptance.py",
+            "tests/test_fpg_acceptance.py",
+            "tests/test_fpg_runner_personas.py",
+            "tests/test_rpe_review_exhaustion.py",
+            "tests/test_trc_runner_and_acceptance.py",
+            "tests/test_vint_reports_and_briefs_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}
