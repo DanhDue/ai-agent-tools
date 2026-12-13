@@ -140,14 +140,14 @@ autonomous runner starts at the Principal Review and never executes Stage 2
 | Spec sections flag | [check_document.py](../../../skills/doc_quality_check/resources/scripts/check_document.py) | `tests/test_dtrp_spec_sections_integration.py` |
 | Design-risk parsers, rule `R9`, `DESIGN_RISKS` block | `skills/dev-implementation/resources/scripts/design_risks.py` (new), [check_epic_readiness.py](../../../skills/dev-implementation/resources/scripts/check_epic_readiness.py) | `tests/test_dtrp_design_risks_unit.py`, `tests/test_dtrp_readiness_r9_integration.py` |
 | RED row with no production file | [check_task_contract.py](../../../skills/dev-implementation/resources/scripts/check_task_contract.py) | `tests/test_dtrp_red_row_hint_integration.py` |
-| LCD paragraph, `P9`, handoff pointer, Gate 2 quoting rules | [principal-review-prompt.md](../../../skills/principal-review/references/principal-review-prompt.md), [handoff-template.md](../../../skills/dev-lifecycle/references/handoff-template.md), [dev-designer SKILL.md](../../../skills/dev-designer/SKILL.md) | `tests/test_dtrp_design_risk_consumers_integration.py` |
+| LCD paragraph, `P9`, `R1` to `R9`, handoff pointer, Gate 2 quoting rules | [principal-review-prompt.md](../../../skills/principal-review/references/principal-review-prompt.md), [handoff-template.md](../../../skills/dev-lifecycle/references/handoff-template.md), [dev-designer SKILL.md](../../../skills/dev-designer/SKILL.md) | `tests/test_dtrp_design_risk_consumers_integration.py` |
 | Critic prompt, reply parser, records, outcome evaluation, Gate 5 block | `skills/dev-implementation/resources/scripts/critic_review.py` (new) | `tests/test_dtrp_critic_core_unit.py`, `tests/test_dtrp_critic_record_integration.py` |
 | `Critic` audit section, reason codes, `--critic-not-due` | [audit_epic.py](../../../skills/dev-implementation/resources/scripts/audit_epic.py) | `tests/test_dtrp_audit_critic_integration.py` |
 | Rule ledger entries, `DESIGN_CRITIC_OPPOSE`, Gate 2 precondition | [full_auto_mode.py](../../../scripts/full_auto_mode.py), [resume_context.py](../../../scripts/resume_context.py) | `tests/test_dtrp_full_auto_design_pass_integration.py` |
-| Kind `critic`, `--target`, eligibility, overrule, report | [run_external_review.py](../../../skills/dev-implementation/resources/scripts/run_external_review.py) | `tests/test_dtrp_critic_run_integration.py` |
+| Kind `critic`, `--target`, eligibility, overrule, report | [run_external_review.py](../../../skills/dev-implementation/resources/scripts/run_external_review.py) | `tests/test_dtrp_critic_run_integration.py`, `tests/test_dtrp_critic_design_pass_integration.py` |
 | Runner critic step, Gate 5 reports, Pre-Review flag | [lifecycle_runner.py](../../../skills/dev-lifecycle/resources/scripts/lifecycle_runner.py) | `tests/test_dtrp_runner_critic_and_reports_integration.py` |
-| Lifecycle prose, release note, suite registration | [verify.sh](../../../scripts/verify.sh), [CHANGELOG.md](../../../CHANGELOG.md) | `tests/test_dtrp_docs_contract_integration.py` |
-| End-to-end acceptance | `tests/test_dtrp_e2e_acceptance.py` (new) | `tests/test_dtrp_e2e_acceptance.py` |
+| Lifecycle prose, release note | [dev-implementation SKILL.md](../../../skills/dev-implementation/SKILL.md), [CHANGELOG.md](../../../CHANGELOG.md) | `tests/test_dtrp_docs_contract_integration.py` |
+| End-to-end acceptance, suite registration | [verify.sh](../../../scripts/verify.sh) | `tests/test_dtrp_e2e_acceptance.py` |
 
 ## Module Contracts and Interfaces
 
@@ -342,14 +342,15 @@ DESIGN_RECORD = "critic_design.json"
 def design_families(root: Path, hld_text: str) -> tuple[list[str], list[str], str]: ...
 def production_paths_changed(root: Path, merge_base: str) -> list[str]: ...
 def design_fingerprint(root: Path, epic_dir: str) -> str: ...
-def render_prompt(target: str, *, sha: str, base: str, epic_dir: str, root: Path) -> str: ...
+def render_prompt(target: str, *, sha: str, base: str, epic_dir: str, root: Path,
+                  diff_limit: int | None = None) -> str: ...
 def parse_reply(out: str, expected_sha: str) -> tuple[dict[str, Any] | None, str]: ...
 def build_record(reply: Mapping[str, Any], *, target: str, bound_sha: str, head_sha: str,
                  candidate: Any, design_models: Sequence[str], design_family: Sequence[str],
                  design_model_source: str) -> dict[str, Any]: ...
 def evaluate_code_record(root: Path, epic_dir: str, merge_base: str) -> tuple[str, str | None, list[str]]: ...
 def read_design_record(root: Path, epic_dir: str) -> dict[str, Any] | None: ...
-def render_gate5_block(root: Path, epic_dir: str) -> list[str]: ...
+def render_gate5_block(root: Path, epic_dir: str, base: str) -> list[str]: ...
 ```
 
 - `design_families` returns `(models, families, source)`: the identifiers of the HLD's
@@ -423,7 +424,7 @@ def render_gate5_block(root: Path, epic_dir: str) -> list[str]: ...
 | `run --kind critic --epic-dir <dir> --base <ref> [--target code\|design] [--auto-quota] [--cli <p> [--profile <name>]] [--force]` | Runs the pass. `--target` defaults to `code`. `--cli` restricts the candidates to one entry; the family rule still applies |
 | `critic-eligibility --epic-dir <dir> [--target code\|design]` | Prints `CRITIC_ELIGIBLE: <entry>[,<entry>...]\|none design_family=<family>[,<family>...] order=derived\|explicit` to stdout and the notices to stderr; exit `0`; calls no provider. With `--target design` it also applies the first-review-provider exclusion, which reads quota |
 | `critic-decision --epic-dir <dir> --decision "<Role 1.0's words>"` | Adds `overrule: {"words", "design_sha", "recorded_at"}` to a design record whose position is `oppose`; exit `2` for any other record |
-| `critic-report --epic-dir <dir>` | Prints `render_gate5_block` |
+| `critic-report --epic-dir <dir> --base <ref>` | Prints `render_gate5_block`; `--base` is required, as for `run`, because the block needs the merge base to tell a missing record from one that is not required |
 
 `run --kind critic` is dispatched from `main` before `run`, so no round, receipt or max-rounds logic
 of the existing kinds applies to it.
@@ -468,13 +469,18 @@ Mode is not armed nothing else happens, whatever the position.
 
 `audit_epic.py`:
 
-- `human_read_reasons(existing, protected, unproven, out_of_scope, report_only_failure, *, critic: str | None = None)`
-  appends `critic` after `integrity-report-mode` when it is not `None`.
-- `build_audit(root, epic_dir, base, *, require_proof=False, critic_due=True)` adds the section
-  `("Critic", [line, *detail_lines])` after the existing sections. With `critic_due=False` the
-  section is `["not due (pre-review)"]` and no code is added. The section never changes `failed`.
-- `main` accepts `--critic-not-due`. `EPIC_AUDIT:`, `Result:` and the exit code are computed exactly
-  as before; `epic_audit.json` lists the new codes in `reasons`.
+- New function `audit_critic(root, epic_dir, base, *, due=True) -> tuple[list[str], str | None]`
+  returns the items of the `Critic` section and the reason code: `[line, *detail_lines]` and the
+  code of `critic_review.evaluate_code_record` for the merge base of `base` and `HEAD`, or
+  `["not due (pre-review)"]` and `None` when `due` is false. It imports `critic_review` inside the
+  function.
+- `build_audit`, `build_report` and `human_read_reasons` keep their signatures and their return
+  values. `tests/test_vint_audit_and_flag_integration.py` pins the section list of `build_audit`
+  and an empty reason list for a legacy epic, so the section is not added there.
+- `main` accepts `--critic-not-due`, prints `Critic` after the sections of `build_audit` and
+  appends the code after its reasons, so a critic code always follows `integrity-report-mode`.
+  `EPIC_AUDIT:`, `Result:` and the exit code are computed exactly as before; `epic_audit.json`
+  lists the new codes in `reasons`.
 
 ### Full Auto Design Pass
 
@@ -529,8 +535,8 @@ refused with `DESIGN_CRITIC_OPPOSE`. Stamps `--by developer` are untouched.
   `critic-missing`. A current record costs no provider call.
 - `_build_gate4_verifier_prompt(attempt_num, profile)` appends ` --critic-not-due` to step `3b`
   when `profile == "pr"`.
-- `render_final_executive_report` inserts `render_gate5_block` after the `HUMAN_READ_REQUIRED:`
-  line; `render_unified_gate5_report` adds a section `## Critic Positions and Least-Confident
+- `render_final_executive_report` inserts `render_gate5_block` (with the runner's base branch)
+  after the `HUMAN_READ_REQUIRED:` line; `render_unified_gate5_report` adds a section `## Critic Positions and Least-Confident
   Decisions` with one block per epic.
 
 `resume_context.py`: the `gate4-verifier` brief contract names the `--critic-not-due` flag for the
@@ -552,12 +558,15 @@ and `dev-brainstorming/references/spec-risk-sections.md`, plus
   (candidates: the 21 test files that reach `check_epic_readiness.py` or `package_epic.py`) builds
   that HLD from a multi-line string into which the design-risk lines can be inserted without
   changing or removing an existing line, and no such test asserts the complete readiness output.
-  This was read from the lock (`existing_test_modifications` flags removed lines only) and from the
-  assertions of `test_check_epic_readiness.py`; the 21 files were counted, not each read.
+  This was read from the lock (`existing_test_modifications` flags removed lines only), from the
+  assertions of `test_check_epic_readiness.py`, and from a scan that located in each of the 21
+  files the function that writes a fixture HLD or invokes readiness or packaging (the anchors of
+  Task 03). Five files show no fixture HLD of their own. No test was run against a prototype of
+  `R9`, so which fixtures actually fail is not known.
 - **If wrong**: A fixture needs a changed line, which the existing-test lock rejects in the task's
   SCOPE row. It shows first in the REGRESSION rows of the R9 task; the task stops and reports, and
   the path then needs an `(amend)` bullet from Role 2.1.
-- **Tasks**: `task_03_design_risk_parsers_and_readiness_r9.md`
+- **Tasks**: [task_03_design_risk_parsers_and_readiness_r9.md](task_03_design_risk_parsers_and_readiness_r9.md)
 
 ### LCD-2: The candidate loop serves the critic through three injected arguments
 
@@ -567,7 +576,7 @@ and `dev-brainstorming/references/spec-risk-sections.md`, plus
   the two agy branches were read only at their classification and defect sites.
 - **If wrong**: Either an existing kind changes behaviour, or a critic reply is recorded as a review
   round. It shows first in `test_run_external_review.py` and `tests/test_urc_external_review_integration.py`.
-- **Tasks**: `task_09_critic_code_pass_and_eligibility.md`
+- **Tasks**: [task_09_critic_code_pass_and_eligibility.md](task_09_critic_code_pass_and_eligibility.md)
 
 ### LCD-3: The Gate 2 stamp is the right place to enforce the Full Auto design pass
 
@@ -578,7 +587,7 @@ and `dev-brainstorming/references/spec-risk-sections.md`, plus
 - **If wrong**: Either a Full Auto run stops at Gate 2 on an epic that cannot run the pass, or the
   pass is skipped silently on a path that does not use the stamp. It shows first in
   `tests/test_fam_lifecycle_hooks.py` and `tests/test_fam_end_to_end_acceptance.py`.
-- **Tasks**: `task_07_full_auto_design_pass.md`
+- **Tasks**: [task_07_full_auto_design_pass.md](task_07_full_auto_design_pass.md)
 
 ## Impact Analysis
 
@@ -607,7 +616,8 @@ bridge and a paired test for every file. Its caller list for the changed symbols
   - `skills/dev-implementation/resources/scripts/check_task_contract.py` (3588 lines): `Checker`
     (L126), `_is_test_path` (L1038-L1060), design loop in `main` (L3505-L3545).
   - `skills/dev-implementation/resources/scripts/audit_epic.py` (522 lines): `code_tree_fingerprint`
-    (L343), `human_read_reasons` (L400-L408), `build_audit` (L411-L470), `main` (L490-L522).
+    (L343), `build_audit` (L411-L455), `build_report` (L457-L459), `write_audit_receipt`
+    (L462-L472), `main` (L475-L522).
   - `skills/dev-implementation/resources/scripts/run_external_review.py` (6122 lines): `KINDS`
     (L72), `select_provider_by_quota` (L600-L625), `collect_facts` (L1578-L1590),
     `classify_review_attempt` (L2525-L2595), `_handle_stopping_defect` (L3120-L3169),
@@ -635,9 +645,12 @@ bridge and a paired test for every file. Its caller list for the changed symbols
     `tests/test_urc_end_to_end_acceptance.py`, `tests/test_assistant_orchestrator_handoff.py`,
     `tests/test_agy_effortless_models.py`. Every addition is a new column at the end, a new line or
     a new JSON key.
-  - `human_read_reasons` and `build_audit`: `tests/test_vint_audit_and_flag_integration.py`,
-    `skills/dev-implementation/resources/scripts/test_audit_epic.py`; both gain keyword arguments
-    with defaults.
+  - Audit stdout: `tests/test_vint_audit_and_flag_integration.py` (L181-L187, L222, L238-L239,
+    L281, L676-L677) and `tests/test_vint_e2e_acceptance.py` (L166) compare the
+    `HUMAN_READ_REQUIRED:` line of fixtures that change production code and hold no critic record.
+    Their `audit` helpers (L134-L143 and L122-L131) gain one inserted argument line,
+    `"--critic-not-due",`. `build_audit` and `human_read_reasons` are not changed, because L715-L721
+    of the first file pin the section list and the reasons of `build_audit`.
   - Gate 2 stamps `--by full-auto`: `tests/test_fam_lifecycle_hooks.py` (L271-L317, L733) and
     `tests/test_fam_end_to_end_acceptance.py` (L337) stamp Gate 2 on a fixture with no design pass
     outcome. They gain inserted lines that record one.
@@ -671,7 +684,7 @@ repository).
 
 Integration test roots: tests
 Protected paths: .agents/quality/**, .devtool/epic/design_time_risk_prompts/bdd_scenarios.md
-Integration results: python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/design-time-risk-prompts.xml tests/test_dtrp_model_family_and_critic_priority_integration.py tests/test_dtrp_spec_sections_integration.py tests/test_dtrp_design_risks_unit.py tests/test_dtrp_readiness_r9_integration.py tests/test_dtrp_red_row_hint_integration.py tests/test_dtrp_design_risk_consumers_integration.py tests/test_dtrp_critic_core_unit.py tests/test_dtrp_critic_record_integration.py tests/test_dtrp_full_auto_design_pass_integration.py tests/test_dtrp_critic_run_integration.py tests/test_dtrp_audit_critic_integration.py tests/test_dtrp_runner_critic_and_reports_integration.py tests/test_dtrp_docs_contract_integration.py tests/test_dtrp_e2e_acceptance.py -> build/test-results/design-time-risk-prompts.xml
+Integration results: python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/design-time-risk-prompts.xml tests/test_dtrp_model_family_and_critic_priority_integration.py tests/test_dtrp_spec_sections_integration.py tests/test_dtrp_design_risks_unit.py tests/test_dtrp_readiness_r9_integration.py tests/test_dtrp_red_row_hint_integration.py tests/test_dtrp_design_risk_consumers_integration.py tests/test_dtrp_critic_core_unit.py tests/test_dtrp_critic_record_integration.py tests/test_dtrp_full_auto_design_pass_integration.py tests/test_dtrp_critic_run_integration.py tests/test_dtrp_critic_design_pass_integration.py tests/test_dtrp_audit_critic_integration.py tests/test_dtrp_runner_critic_and_reports_integration.py tests/test_dtrp_docs_contract_integration.py tests/test_dtrp_e2e_acceptance.py -> build/test-results/design-time-risk-prompts.xml
 
 Each test file that holds a `[Tier C - Integration]` scenario carries an `integration` or `e2e`
 token in its name, so its JUnit case classnames pass the Tier C provenance check.
@@ -737,40 +750,43 @@ Transitions, Architecture and Isolation, and Fault Resilience are defined in
 
 ## Kanban Tasks Breakdown
 
-1. `task_01_model_family_and_critic_priority.md` — Model family derivation, catalogue `family`,
-   `review.critic_priority`, `critic_candidates`, and the `dev-config` surface (`models`,
+1. [Task 01](task_01_model_family_and_critic_priority.md) — Model family derivation, catalogue
+   `family`, `review.critic_priority`, `critic_candidates`, and the `dev-config` surface (`models`,
    `models add --family`, `review critic-priority`, the critic line in `review` and `status`).
-2. `task_02_spec_sections_flag.md` — `check_document.py --require-spec-sections`, the
+2. [Task 02](task_02_spec_sections_flag.md) — `check_document.py --require-spec-sections`, the
    `dev-brainstorming` verification command and `references/spec-risk-sections.md`.
-3. `task_03_design_risk_parsers_and_readiness_r9.md` — New `design_risks.py`, rule `R9` and the
-   `DESIGN_RISKS` block in `check_epic_readiness.py`, inserted design-risk lines in the readiness
-   fixtures of pre-existing tests (LCD-1).
-4. `task_04_red_row_without_production_file_warning.md` — The design-time warning of observation
-   2398 in `check_task_contract.py`.
-5. `task_05_design_risk_consumers.md` — LCD paragraph and `P9` in both Principal Review prompt
-   copies, `R1` to `R9` in the rules, the handoff pointer, HLD structure and Gate 2 quoting in
+3. [Task 03](task_03_design_risk_parsers_and_readiness_r9.md) — New `design_risks.py`, rule `R9`
+   and the `DESIGN_RISKS` block in `check_epic_readiness.py`, inserted design-risk lines in the
+   readiness fixtures of pre-existing tests (LCD-1).
+4. [Task 04](task_04_red_row_without_production_file_warning.md) — The design-time warning of
+   observation 2398 in `check_task_contract.py`.
+5. [Task 05](task_05_design_risk_consumers.md) — LCD paragraph and `P9` in the Principal Review
+   prompt, `R1` to `R9` in its rules, the handoff pointer, HLD structure and Gate 2 quoting in
    `dev-designer` with `references/design-risk-sections.md`.
-6. `task_06_critic_core.md` — New `critic_review.py`, `critic-review-prompt.md` and
-   `critic-review.md`: prompt rendering, reply parsing, records, outcome evaluation, Gate 5 block.
-7. `task_07_full_auto_design_pass.md` — `log_rule_entry`, `apply_design_critic_outcome` and the
-   `DESIGN_CRITIC_OPPOSE` halt in `full_auto_mode.py`; the Gate 2 `--by full-auto` precondition in
-   `resume_context.py`; the halt code in `full-auto-on` and its protocol reference (LCD-3).
-8. `task_08_audit_critic_section_and_flag.md` — `Critic` section, `critic-concerns` and
+6. [Task 06](task_06_critic_core.md) — New `critic_review.py` and `critic-review-prompt.md`:
+   prompt rendering, reply parsing, records, outcome evaluation, Gate 5 block.
+7. [Task 07](task_07_full_auto_design_pass.md) — `log_rule_entry`, `apply_design_critic_outcome`
+   and the `DESIGN_CRITIC_OPPOSE` halt in `full_auto_mode.py`; the Gate 2 `--by full-auto`
+   precondition in `resume_context.py`; the halt code in `full-auto-on` and its protocol reference
+   (LCD-3).
+8. [Task 08](task_08_audit_critic_section_and_flag.md) — `Critic` section, `critic-concerns` and
    `critic-missing`, `--critic-not-due` in `audit_epic.py`.
-9. `task_09_critic_code_pass_and_eligibility.md` — Kind `critic` for the code target in
+9. [Task 09](task_09_critic_code_pass_and_eligibility.md) — Kind `critic` for the code target in
    `run_external_review.py`: the three injected arguments of the candidate loop, candidate order,
    record writing and reuse, `critic-eligibility`, `critic-report`, and `--critic-not-due` in
    `collect_facts` (LCD-2).
-10. `task_10_critic_design_pass_and_overrule.md` — `--target design`, the first-review-provider
-    exclusion, `critic-decision`, and the Full Auto consequence of the design pass (exit `4`).
-11. `task_11_runner_critic_step_and_gate5_reports.md` — Critic step before Gate 4, the sixth
-    hard-halt code, the Pre-Review flag, both Gate 5 reports in `lifecycle_runner.py`; the
+10. [Task 10](task_10_critic_design_pass_and_overrule.md) — `--target design`, the
+    first-review-provider exclusion, `critic-decision`, and the Full Auto consequence of the design
+    pass (exit `4`).
+11. [Task 11](task_11_runner_critic_step_and_gate5_reports.md) — Critic step before Gate 4, the
+    sixth hard-halt code, the Pre-Review flag, both Gate 5 reports in `lifecycle_runner.py`; the
     `gate4-verifier` brief contract.
-12. `task_12_lifecycle_prose_and_release.md` — Critic step and codes in the lifecycle skills and
-    references within their caps, links to the new reference files, `CHANGELOG.md`, new suites in
+12. [Task 12](task_12_lifecycle_prose_and_release.md) — Critic step and codes in the lifecycle
+    skills and references within their caps, the new `critic-review.md` reference, links to the
+    new reference files, `CHANGELOG.md`.
+13. [Task 13](task_13_end_to_end_acceptance.md) — One acceptance test on a scratch repository from
+    a failing HLD to the Gate 5 block, and the registration of the epic's suites in
     `scripts/verify.sh`.
-13. `task_13_end_to_end_acceptance.md` — One acceptance test on a scratch repository from a failing
-    HLD to the Gate 5 block.
 
 ## Spec Errata
 
@@ -787,3 +803,4 @@ Transitions, Architecture and Isolation, and Fault Resilience are defined in
 - **[SE-11] The unified Gate 5 report has no `HUMAN_READ_REQUIRED:` line to print under (Ref: Source Spec, Human Read Required Flag Extension)**: `render_unified_gate5_report` prints no flag line today. It gains its own section with one critic and LCD block per epic.
 - **[SE-12] `critic-eligibility` reads quota only for the design target (Ref: Source Spec, Independence and Provider Selection)**: the line in the Gate 2 prompt uses the default target and is a pure configuration read. Quota decides at run time which eligible candidate answers.
 - **[SE-13] All thirteen tasks carry `review_tier: "full"` (Ref: Source Spec, Non-Goals)**: the spec leaves tasks below `full` with one viewpoint and defers that question. For this epic Role 1.0's rule that every persona output gets a second viewpoint is met by marking every task `full`.
+- **[SE-14] The prompt has one canonical copy and a pointer (Ref: Source Spec, Consumers of the Block)**: the spec says both copies of the Principal Review prompt receive the same text. `skills/dev-implementation/references/principal-review-prompt.md` and `principal-review-rules.md` are three-line pointers to the files under `skills/principal-review/references/`, which `principal_prompt_path()` and `principal_rules_path()` resolve first; `tests/test_tto_docs_and_slimming.py` pins the pointers. Only the canonical files are edited, and `DTRP-HP-04` checks that the pointer still points.

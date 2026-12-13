@@ -64,12 +64,13 @@ When "check_epic_readiness.py demo" runs
 Then it exits with code 0 and stdout contains the line "R9 WARN unpinned: src/fmt.py"
 And stdout contains the line "DESIGN_RISKS: kind=refactor design_model=claude-opus-5-5 lcd=3 oracle=task_01_alpha unpinned=1"
 
-Scenario: [DTRP-HP-04] [Tier C - Integration] Both Principal Review prompt copies carry the block, the LCD paragraph and P9
+Scenario: [DTRP-HP-04] [Tier C - Integration] The Principal Review prompt carries the block, the LCD paragraph and P9
 Given the readiness output of DTRP-HP-02 as the value of "readiness_output"
-When the template "skills/principal-review/references/principal-review-prompt.md" and the template "skills/dev-implementation/references/principal-review-prompt.md" are each rendered with that value
-Then each rendered prompt contains the line "DESIGN_RISKS: kind=feature design_model=claude-opus-5-5 lcd=3 oracle=n/a unpinned=n/a"
-And each contains the sentence beginning "Attack the least-confident decisions first" before the first checklist item "P1"
-And each contains a checklist item beginning "P9 (Change kind and oracle)"
+When the template "skills/principal-review/references/principal-review-prompt.md" is rendered with that value
+Then the rendered prompt contains the line "DESIGN_RISKS: kind=feature design_model=claude-opus-5-5 lcd=3 oracle=n/a unpinned=n/a"
+And it contains the sentence beginning "Attack the least-confident decisions first" before the first checklist item "P1"
+And it contains a checklist item beginning "P9 (Change kind and oracle)"
+And "skills/dev-implementation/references/principal-review-prompt.md" contains the link target "../../principal-review/references/principal-review-prompt.md" and no line beginning "- **P"
 
 Scenario: [DTRP-HP-05] [Tier C - Integration] dev-config shows model families and the derived critic line
 Given the kit default catalogue, the review settings and "ai_architect_reviewer" bound to the alias "claude-opus"
@@ -124,7 +125,7 @@ Then it exits with code 0 and prints the "DESIGN_RISKS:" block
 When a production change is committed and the critic code pass runs with the stub provider replying "oppose" with strongest_objection "the cache is never invalidated"
 And the record is committed and "audit_epic.py --epic-dir demo --base main" runs
 Then the "HUMAN_READ_REQUIRED:" line names "critic-concerns" and the audit exit code equals the exit code of the same audit run with "--critic-not-due"
-And "run_external_review.py critic-report --epic-dir demo" prints "position=oppose", "Strongest objection: the cache is never invalidated" and "- LCD-1: Cache key shape"
+And "run_external_review.py critic-report --epic-dir demo --base main" prints "position=oppose", "Strongest objection: the cache is never invalidated" and "- LCD-1: Cache key shape"
 
 Scenario: [DTRP-HP-12] [Tier C - Integration] critic-eligibility lists the eligible providers without calling any
 Given the fixture repository with a valid feature HLD, the review settings and the stub provider
@@ -264,7 +265,7 @@ When "run_external_review.py critic-decision --epic-dir demo --decision \"Procee
 Then it exits with code 0 and the record has "overrule.words" equal to that text and "overrule.design_sha" equal to the record's "design_sha"
 When Full Auto Mode is armed again, the stub provider list of calls is cleared and the design pass command runs again
 Then it exits with code 0, the list of calls is empty and Full Auto Mode is still armed
-And "run_external_review.py critic-report --epic-dir demo" prints a line containing "overruled by Role 1.0" and "Proceed: the table split is planned in the next epic"
+And "run_external_review.py critic-report --epic-dir demo --base main" prints a line containing "overruled by Role 1.0" and "Proceed: the table split is planned in the next epic"
 
 Scenario: [DTRP-ST-07] [Tier C - Integration] Gate 2 cannot be stamped by full-auto without a design pass outcome
 Given a repository with Full Auto Mode armed for "demo", Gate 1 recorded and no "critic_design.json"
