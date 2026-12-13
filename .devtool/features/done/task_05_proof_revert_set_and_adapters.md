@@ -1,13 +1,13 @@
 ---
 id: "task_05_proof_revert_set_and_adapters"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "verification_integrity"
 dueDate: null
 created: "2026-12-13T14:30:00+07:00"
-modified: "2026-12-13T14:30:00+07:00"
-completedAt: null
+modified: "2026-12-13T08:03:17Z"
+completedAt: "2026-12-13T08:03:17Z"
 labels: ["quality_gate", "architecture", "rust"]
 order: "a05"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 05: Compute the Revert Set and Restore It With the Default and Rust Adapters
 
-Epic: [verification_integrity](../epic/verification_integrity/verification_integrity.md)
+Epic: [verification_integrity](../../epic/verification_integrity/verification_integrity.md)
 
 ## Requirement Analysis
 
@@ -115,18 +115,18 @@ Then "src/pricing.rs" is byte-identical to its merge-base content
 
 ## Definition of Done
 
-- [ ] The revert set excludes test paths, including a path matched only by a configured routing glob, `.devtool/`, `.agents/` and kept manifests (V2)
-- [ ] The Rust adapter keeps a trailing test module, re-appends module wiring and reverts an unsplittable file whole (V2)
-- [ ] Probe failures are returned per stack and never raised (V2)
-- [ ] The registry suite passes (V3)
-- [ ] Lint, format and type checks pass on both files (V4)
-- [ ] The assigned scenarios pass with a fresh JUnit report (V5)
+- [x] The revert set excludes test paths, including a path matched only by a configured routing glob, `.devtool/`, `.agents/` and kept manifests (V2) — exit 0, 45 passed
+- [x] The Rust adapter keeps a trailing test module, re-appends module wiring and reverts an unsplittable file whole (V2) — exit 0, 45 passed
+- [x] Probe failures are returned per stack and never raised (V2) — exit 0, 45 passed
+- [x] The registry suite passes (V3) — exit 0, 11 passed
+- [x] Lint, format and type checks pass on both files (V4) — exit 0, ruff check/format and mypy clean on both files
+- [x] The assigned scenarios pass with a fresh JUnit report (V5) — exit 0, 45 passed, JUnit build/test-results/vint-task-05.xml 0 failures
 
 ## Dependencies & Blockers
 
-- Blocked by [Task 02](../epic/verification_integrity/task_02_registry_runner_signals_and_rust_splitter.md).
+- Blocked by [Task 02](../../epic/verification_integrity/task_02_registry_runner_signals_and_rust_splitter.md).
 
 ## References & Rollback
 
-- Reference HLD: [verification_integrity.md](../epic/verification_integrity/verification_integrity.md)
+- Reference HLD: [verification_integrity.md](../../epic/verification_integrity/verification_integrity.md)
 - Rollback: Delete `skills/dev-implementation/resources/scripts/proof_revert.py` and `tests/test_vint_proof_revert_integration.py`.

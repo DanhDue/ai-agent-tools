@@ -1,0 +1,388 @@
+{
+  "schema": 1,
+  "task": "task_05_proof_revert_set_and_adapters",
+  "runs": {
+    "red": {
+      "head": "9ac8960912d56dad9cb9dbd1237636b774e808a6",
+      "tree": "fbc8580652471cc7fc734dda472472bc07824676",
+      "patch_id": "860f2302e09c5db84f8606472e0f06aca17186c9",
+      "started": "2026-12-13T07:21:37Z",
+      "finished": "2026-12-13T07:21:38Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_proof_revert_integration.py::test_vint_ec_04_manifests_stay_at_head_while_source_reverts",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T07:21:37Z",
+          "finished": "2026-12-13T07:21:37Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_________ test_vint_ec_04_manifests_stay_at_head_while_source_reverts __________",
+            "tests/test_vint_proof_revert_integration.py:128: in test_vint_ec_04_manifests_stay_at_head_while_source_reverts",
+            "    result = revert(tmp_path, monkeypatch, base, head)",
+            "             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+            "tests/test_vint_proof_revert_integration.py:69: in revert",
+            "    proof = proof_module()",
+            "            ^^^^^^^^^^^^^^",
+            "tests/test_vint_proof_revert_integration.py:42: in proof_module",
+            "    return support.load_script_module(\"proof_revert\")",
+            "           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+            "tests/vint_support.py:61: in load_script_module",
+            "    directory = str(script_path(name).parent)",
+            "                    ^^^^^^^^^^^^^^^^^",
+            "tests/vint_support.py:56: in script_path",
+            "    raise FileNotFoundError(f\"no kit script named {file_name}\")",
+            "E   FileNotFoundError: no kit script named proof_revert.py",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_vint_proof_revert_integration.py::test_vint_ec_04_manifests_stay_at_head_while_source_reverts",
+            "1 failed in 0.19s"
+          ],
+          "output_sha256": "51b9d5130ad35c95874bba4f3445bd9cc5fca53dd88492e36fdf2e160227f971",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "9ac8960912d56dad9cb9dbd1237636b774e808a6",
+      "tree": "50e63055078b7b9ad3c2eb28194242a6dd685e81",
+      "patch_id": "cc608b2fb922e438dd5cc17c2f8448f9186b2fa8",
+      "started": "2026-12-13T07:23:14Z",
+      "finished": "2026-12-13T07:23:31Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_proof_revert_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T07:23:14Z",
+          "finished": "2026-12-13T07:23:21Z",
+          "output_tail": [
+            ".............................................                            [100%]",
+            "45 passed in 7.52s"
+          ],
+          "output_sha256": "e82be486d4c081dcb64a259bd4dfc97eb99a97cc9bc4a674c5d89d24d8317b34",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_stack_lifecycle_registry.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T07:23:21Z",
+          "finished": "2026-12-13T07:23:23Z",
+          "output_tail": [
+            "...........                                                              [100%]",
+            "11 passed in 1.55s"
+          ],
+          "output_sha256": "1ce0b1202f056189ce36cad135b1e64831c3a271a5c07e82370443404eee458e",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check skills/dev-implementation/resources/scripts/proof_revert.py tests/test_vint_proof_revert_integration.py && ruff format --check skills/dev-implementation/resources/scripts/proof_revert.py tests/test_vint_proof_revert_integration.py && mypy skills/dev-implementation/resources/scripts/proof_revert.py tests/test_vint_proof_revert_integration.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T07:23:23Z",
+          "finished": "2026-12-13T07:23:23Z",
+          "output_tail": [
+            "All checks passed!",
+            "2 files already formatted",
+            "Success: no issues found in 2 source files"
+          ],
+          "output_sha256": "dc8af0b9426166fbdc06f8727dff7769b654f18c56ef61f528bccedcd72ea1bc",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/vint-task-05.xml tests/test_vint_proof_revert_integration.py",
+          "expect": "exit 0; results build/test-results/vint-task-05.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T07:23:23Z",
+          "finished": "2026-12-13T07:23:30Z",
+          "output_tail": [
+            ".............................................                            [100%]",
+            "45 passed in 7.12s"
+          ],
+          "output_sha256": "7654f25f97f5054f516e8ed72cdd5b28339d3151d1544f263a6f50490bcf7048",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/vint-task-05.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 45,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_vint_hp_07_rust_adapter_keeps_inline_tests_and_module_wiring",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_04_manifests_stay_at_head_while_source_reverts",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_16_configured_test_glob_keeps_file_out_of_revert_set[configured]",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_16_configured_test_glob_keeps_file_out_of_revert_set[unconfigured]",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_09_unsplittable_rust_file_reverted_whole",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_04_changed_paths_cover_both_sides_of_a_rename_and_lifecycle_paths_stay",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_04_compute_revert_set_diffs_against_the_given_head",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_ec_04_default_adapter_restores_existing_paths_and_removes_added_ones",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_07_modified_file_gets_base_production_then_head_tests[base-without-tests]",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_07_modified_file_gets_base_production_then_head_tests[base-with-trailing-tests]",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_07_modified_file_gets_base_production_then_head_tests[empty-base]",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_07_modified_file_without_head_tests_is_restored_whole",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_07_added_file_keeps_only_its_test_module_and_crate_roots_survive[tests-kept]",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_07_added_file_keeps_only_its_test_module_and_crate_roots_survive[no-tests-removed]",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_07_added_file_keeps_only_its_test_module_and_crate_roots_survive[unsplittable-removed]",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_07_added_file_keeps_only_its_test_module_and_crate_roots_survive[root-with-tests]",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_07_added_file_keeps_only_its_test_module_and_crate_roots_survive[lib-root-left-empty]",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_07_added_file_keeps_only_its_test_module_and_crate_roots_survive[main-root-left-empty]",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_07_added_file_keeps_only_its_test_module_and_crate_roots_survive[nested-root-left-empty]",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_07_added_file_keeps_only_its_test_module_and_crate_roots_survive[unsplittable-root-left-empty]",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_07_added_file_keeps_only_its_test_module_and_crate_roots_survive[no-manifest-no-root]",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_09_modified_file_is_reverted_whole_when_either_side_cannot_be_split[head-unsplittable]",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_fr_09_modified_file_is_reverted_whole_when_either_side_cannot_be_split[base-unsplittable]",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_07_module_declaration_is_re_appended_only_when_its_file_is_kept[root-sibling-file]",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_07_module_declaration_is_re_appended_only_when_its_file_is_kept[root-sibling-mod-rs]",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_07_module_declaration_is_re_appended_only_when_its_file_is_kept[module-file-child]",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_07_module_declaration_is_re_appended_only_when_its_file_is_kept[module-file-mod-rs]",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_07_module_declaration_is_re_appended_only_when_its_file_is_kept[mod-rs-child]",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_07_module_declaration_is_re_appended_only_when_its_file_is_kept[module-file-wrong-directory]",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_07_module_declaration_is_re_appended_only_when_its_file_is_kept[no-such-module-file]",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_07_added_file_keeps_the_declarations_of_children_that_are_kept",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_07_wiring_is_appended_after_a_kept_test_module",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_07_probe_failures_are_returned_per_stack_and_never_raised",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_07_rust_probe_runs_cargo_metadata_when_the_worktree_has_a_manifest[fails]",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_07_rust_probe_runs_cargo_metadata_when_the_worktree_has_a_manifest[passes]",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_07_rust_probe_runs_cargo_metadata_when_the_worktree_has_a_manifest[no-manifest]",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_07_rust_probe_is_skipped_without_cargo_on_path",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_07_rust_probe_that_times_out_returns_a_failure_text",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_07_the_probe_runs_inside_apply_revert_after_the_revert",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_07_row_stack_names_the_stack_of_a_command[plain]",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_07_row_stack_names_the_stack_of_a_command[absolute-program]",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_07_row_stack_names_the_stack_of_a_command[after-a-chain]",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_07_row_stack_names_the_stack_of_a_command[unbalanced-quote]",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_07_row_stack_names_the_stack_of_a_command[other-runner]",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vint_hp_07_row_stack_names_the_stack_of_a_command[program-name-must-be-equal]",
+                  "classname": "tests.test_vint_proof_revert_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/dev-implementation/resources/scripts/proof_revert.py",
+            "tests/test_vint_proof_revert_integration.py"
+          ],
+          "violations": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}
