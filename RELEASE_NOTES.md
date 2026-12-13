@@ -1,67 +1,97 @@
-# Release Notes: d3nexus v1.44.1
+# Release Notes: d3nexus v1.44.2
 
-- **Release Date:** December 9, 2026
-- **Version:** `1.44.1`
-- **Git Tag:** `v1.44.1`, `d3nexus--v1.44.1`
+- **Release Date:** December 13, 2026
+- **Version:** `1.44.2`
+- **Git Tag:** `v1.44.2`, `d3nexus--v1.44.2`
 
 ---
 
 ## Executive Summary
 
-`v1.44.1` is a bug-fix release for the **Persona Bindings** card of the Tasks Dashboard. Choosing a provider, then a model, then an effort now binds exactly what was chosen: the model list holds that provider's models, the effort list holds only the levels the chosen model accepts, and both lists update as soon as a choice is made. Earlier versions could leave aliases that pair one provider with another provider's model in your persona files. They still appear in the model lists after the upgrade, so remove them as described in section 4.
+`v1.44.2` makes `warm-base --stack rust` clean up after Cargo. After each successful warm it removes the build units in the base checkout's `target/debug` that the warm steps did not use. Until now nothing removed them: every Cargo command that picked a different set of packages left a full extra generation behind, and in one project `target/` grew from about 8 GiB to 38 GiB in five days.
+
+The sweep runs by itself with the next warm. It touches only `target/debug` of the base checkout. Pool slots, `target/release` and other profile directories, and the `dart` stack are unchanged. Section 4 describes a dry run for a first warm on a target that has already grown.
 
 ---
 
-## 1. Switching provider no longer saves the previous provider's model
+## 1. What the sweep removes
 
-Before this release, switching a persona to another provider listed the persona's current model first under the new provider and saved it. When the new provider had no catalogue entry for that model, the save also added an alias that paired the new provider with the old provider's model, such as `claude-carbon` → `gemini-4-carbon-medium` or `agy-claude-opus` → `opus`, and that alias stayed in the new provider's model list.
+The warm steps `cargo build`, `cargo test --no-run` and `cargo clippy` now run with `--message-format=json-render-diagnostics`. Cargo lists every unit of a build in that output, including units it did not rebuild, so the sweep knows exactly which unit hashes the warm uses. Compiler diagnostics still appear in the warm log.
 
-- After a switch, the dashboard lists only the new provider's models.
-- When the provider has reported models, from **↻ Rescan** or the Check Quota cache, the dashboard selects and saves the first of them, so a leftover alias from an earlier version is not picked automatically.
-- kiro never reports models, and agy reports none for a profile until it is rescanned or its quota is refreshed. In those cases the switch uses the first entry in the list, which can be a leftover alias until you remove it (section 4). Pick the model you want right after switching.
+- In `target/debug/deps`, `examples` and `build`, every entry that carries another unit hash is removed.
+- A `.fingerprint` directory is removed only together with an artifact of the same unit.
+- A `target/debug/incremental` directory is removed when the unit that last wrote it was removed.
+
+The age of a file plays no part in deciding whether a unit is in use. Cargo never rewrites a unit that is still up to date, so a file in use can be weeks old.
 
 ---
 
-## 2. Claude effort levels follow each model, including `max`
+## 2. When the sweep does nothing
 
-The Claude effort list was a fixed table that offered `medium` to `xhigh` for Opus and only `medium` and `high` for every other model, so `low` and `max` never appeared. It now follows what `claude --effort` accepts for each model:
+A sweep is attempted only after a successful warm of the `rust` stack, that is with `WARM_STATUS=warmed`. With any other `WARM_STATUS` no sweep runs and no `WARM_SWEEP_*` line is printed. Examples are `failed` when `cargo build` or `cargo test --no-run` fails, `skipped_dirty` when the base has tracked changes, and `skipped_branch` when the base is not on the warm branch.
 
-| Claude model | Effort levels |
+After a successful warm, the sweep removes nothing and reports `skipped` with the reason in any of these cases:
+
+- The optional `clippy` step failed. A base where `cargo clippy -- -D warnings` fails is still warmed and stamped, but not swept.
+- A unit Cargo reported cannot be matched to a hash in `target/debug/deps`.
+- `target/debug` does not exist, or Cargo wrote its artifacts somewhere else, for example because `CARGO_TARGET_DIR` is set.
+- Another Cargo command holds the build lock `target/debug/.cargo-lock`, or the lock file is missing.
+- A `cargo`, `rustc`, `rustdoc` or `clippy-driver` process is using that `target/` directory.
+
+While it deletes, the sweep holds Cargo's build lock, so a Cargo command started in the meantime waits for it.
+
+---
+
+## 3. Reading the result and switching the sweep off
+
+After a successful warm of the `rust` stack, `warm-base` prints four more lines after `WARM_STATUS` and `WARM_DETAIL`, for example:
+
+```text
+WARM_SWEEP_STATUS=swept
+WARM_SWEEP_ENTRIES=52
+WARM_SWEEP_BYTES=2289664
+WARM_SWEEP_DETAIL=
+```
+
+| `WARM_SWEEP_STATUS` | Meaning |
 |---|---|
-| Aliases `opus`, `sonnet`, `fable`; Claude 4.7 and later | `low`, `medium`, `high`, `xhigh`, `max` |
-| Opus 4.6, Sonnet 4.6 | `low`, `medium`, `high`, `max` |
-| Opus 4.5 | `low`, `medium`, `high` |
-| Earlier Claude 4 models: Haiku 4.5, Sonnet 4.5, Opus 4.1, Opus 4, Sonnet 4 | none; the effort selector is disabled |
+| `swept` | Stale entries were removed. `0` entries means there were none. `WARM_SWEEP_DETAIL` is filled only when some entries could not be removed |
+| `dry_run` | Nothing was removed; the counts say what a sweep would remove |
+| `skipped` | Nothing was removed; `WARM_SWEEP_DETAIL` gives the reason |
+| `disabled` | The sweep was switched off |
 
-The bare `Fable` name reported by Claude's per-model usage limits is now listed as the `fable` alias.
+`WARM_SWEEP_BYTES` is the size in bytes of the allocated blocks, counted once per file and only when every hard link to the file was removed. Space that a worktree still shares through an APFS clone is included in the count, although the disk gets it back only when that clone is removed.
+
+| Setting | Effect |
+|---|---|
+| `D3NEXUS_WARM_SWEEP=0` | No sweep. The Cargo steps run exactly as in 1.44.1 |
+| `D3NEXUS_WARM_SWEEP=dry-run` | Reports what would be removed and deletes nothing. `dry_run` and any letter case are accepted |
+
+Any other value, and an unset variable, runs the sweep.
+
+A warm that worktree bootstrap starts in the background writes these lines to `~/.cache/d3nexus/rust/warm/<repo>-<hash>.log`. It takes `D3NEXUS_WARM_SWEEP` from the environment of the session that started it, so set the variable there and not only in another shell.
+
+In code, the same result is in `WarmResult.sweep`.
 
 ---
 
-## 3. Model and effort lists redraw at once
+## 4. What to expect after updating
 
-After a provider or model was picked, the dashboard waited for focus to leave the selector and for the next 5-second poll before it redrew the dependent lists, which made the card feel slow. The lists now redraw immediately after each pick. Loading was never the cause: the page already holds the model catalogue and refreshes it only when **↻ Rescan** is pressed.
+- **A target that has already grown.** The first warm after the update removes every generation the warm steps do not use, which can be tens of GiB. To see the size first, run one dry run:
 
----
+  ```bash
+  D3NEXUS_WARM_SWEEP=dry-run python3 <kit>/scripts/_worktree_storage.py warm-base --repo-root <repo> --stack rust
+  ```
 
-## 4. Remove aliases left by earlier versions
-
-Leftover aliases sit in the `models` section of `~/.d3nexus/personas.json`, and in `<repo>/.agents/config/personas.json` for bindings saved with the **project** scope.
-
-1. Back up each file you will edit.
-2. For every entry in `models`, check whether its `cli` actually offers its `id`:
-   - `gemini-*` ids belong to `agy` only.
-   - `gpt-*` ids belong to `codex`; `agy` also lists `gpt-oss-*` models.
-   - `opus`, `sonnet`, `fable` and `claude-<family>-<major>-<minor>` ids such as `claude-sonnet-5-5` belong to `claude`. `agy` lists Claude models only with an effort suffix or template (`claude-sonnet-5-5-{effort}`), plus a few literal ids such as `claude-sonnet-4-6`; `kiro` uses dotted ids such as `claude-opus-5.5`.
-   - Outside `agy`, an `id` containing `{effort}` is never valid.
-
-   An entry whose `cli` does not offer its `id` is a leftover. Most leftovers are named `<cli>-<other alias>`, optionally with a `-2`-style suffix, and carry the `id` of that other alias, or that id with `{effort}` filled in. If you are unsure about an entry, keep it.
-3. Before deleting a leftover, search `presets`, `overrides` and `review.providers` in the global file and in every repository's project file for its alias name. If a persona override still uses it, rebind that persona in the card: open that repository's tab, set the card's scope to the file where you found the reference, and pick a model of the persona's provider. For a hit in `presets`, in a `fallback_model` or in `review.providers`, edit that entry to name a valid alias of the same provider. Deleting an alias that a preset or override still names makes the whole persona configuration invalid, and the card then shows **Persona configuration invalid**. A review provider that still names it does not fail validation; it passes the alias name to its CLI as a model id instead of the model the alias stood for.
-4. Delete the leftover entries, either by editing the file or by running `python3 <kit>/scripts/dev_config.py models remove <alias> --scope global` (`--scope project` for a project file) inside a repository. The command refuses while that repository's configuration still uses the alias, but it does not check other repositories. Then reload the Tasks Dashboard.
+  `<kit>` is the directory of this kit: a clone of the repository or the installed plugin directory. `<repo>` is the base checkout. It must be on the warm branch (`develop`, unless `--branch` or `D3NEXUS_WARM_BRANCH` names another) and have no tracked changes; otherwise the warm is skipped and no `WARM_SWEEP_*` line appears. The dry run is a normal warm in every other respect: it runs the Cargo steps and rewrites the warm stamp.
+- **Narrower commands in the base checkout.** `cargo test -p <crate>` or a build with other `RUSTFLAGS`, run in the base checkout, builds units the warm steps do not use. The next warm removes them, so such a command builds its units again afterwards. Commands run in a worktree or a pool slot are not affected.
+- **Not covered.** `target/release`, `target/llvm-cov-target` and `target/<triple>` are not swept, and nothing is swept on a base that is never warmed, for example one that stays off the warm branch or always has tracked changes. Both are tracked as observation `#2393`.
 
 ---
 
 ## Verifications & Quality Gates Passed
 
-- `bash scripts/verify.sh --full`: **198 active test suites PASS** in 157.11 s across 14 workers (`PASS — safe to publish`), including section 32 (`tests/test_tdp_model_discovery_and_bindings.py`, `tests/test_tasks_dashboard_pool_persona_e2e.py`).
-- The dashboard, persona and model-discovery suites (49 files) passed with **825 tests**. The new tests failed before their fixes and passed after them.
-- `@quality_check` (`--profile pr`): **GATE_VERDICT: PASS** (`agent-tools-python:lint`, `agent-tools-python:test`).
+- `@quality_check` (`--profile pr`) on `f8a7fd3c`: **GATE_VERDICT: PASS** (`agent-tools-python:lint`, `agent-tools-python:test`); the test capability ran **199 test suites** in 180.05 s across 14 workers (`PASS — safe to publish`). On the previous commit `3976f287` one run of the same gate failed on `tests/test_gfhs_fast_path_and_runner.py::…::test_gfhs_ar_02_web_peer_serialization_and_nested_reentrancy_no_deadlock` (`assert 2.08 < 2.0`, a wall-clock bound), with a load average of 17 measured right after the run; the test does not touch the changed code, and the gate passed on the same commit (199 suites, 181.26 s) once the host was idle.
+- `tests/test_rwc_rust_warm_sweep.py`: **26 tests** pass. One of them runs the installed Cargo (1.98.1) on a temporary workspace: a clean warm removes nothing, a later warm removes exactly the entries that `-p` commands added, and Cargo rebuilds no unit afterwards.
+- Dry run on a real workspace (`D3NEXUS_WARM_SWEEP=dry-run`, a `target/debug` of 7.6 GiB built the same day by `cargo clean` and `warm-base`; 18,634 `deps` entries, 1,233 fingerprint directories, 320 incremental directories): `WARM_SWEEP_STATUS=dry_run`, `WARM_SWEEP_ENTRIES=0`, `WARM_SWEEP_BYTES=0`, and no unit was rebuilt. A first dry run stopped with `skipped` on a binary whose name contains hyphens; that case is fixed in `3976f287` and covered by tests. The dry run was repeated on `f8a7fd3c` with the spelling `dry_run`, with the same result.
+- The sweep has not yet removed anything from a real project's `target/`; all deletions so far were on temporary workspaces.

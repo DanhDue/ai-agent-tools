@@ -8,7 +8,7 @@ every installed machine on the old cached copy.
 
 ---
 
-## Unreleased
+## 1.44.2 — 2026-12-13
 
 Adds a stale Cargo unit sweep to `warm-base --stack rust`, so the base checkout's `target/debug` stops keeping every hash generation between warms (observation `#2390`).
 
@@ -20,7 +20,7 @@ Adds a stale Cargo unit sweep to `warm-base --stack rust`, so the base checkout'
   - An `incremental` directory is removed when its object or metadata files are hard links to a removed unit and to no kept one. A directory without such links (check-mode binary and test units) is removed only when its mtime falls inside the compile window, from `invoked.timestamp` to the fingerprint file, of a removed unit of the same crate and of no kept one. Anything else stays.
   - The sweep removes nothing and reports `skipped` with the reason when a captured step did not report `build-finished` with success (this includes a failing optional `clippy` step), when a reported unit cannot be matched to a hash, when `target/debug/.cargo-lock` is held or missing, or when `ps` shows a `cargo`, `rustc`, `rustdoc` or `clippy-driver` process using that `target/`. It holds `.cargo-lock` while it deletes, so a Cargo command started in the meantime waits.
   - `WarmResult.sweep` carries a `SweepResult` (`status`, `detail`, `entries`, `bytes_freed`), and `warm-base` prints `WARM_SWEEP_STATUS`, `WARM_SWEEP_ENTRIES`, `WARM_SWEEP_BYTES` and `WARM_SWEEP_DETAIL` after `WARM_STATUS`. Bytes are allocated blocks, counted once per inode and only when every hard link to it was removed. Blocks an APFS clone in a worktree still shares are included in the count although the disk gets them back only when that clone goes.
-  - `D3NEXUS_WARM_SWEEP=0` turns the sweep off and runs the Cargo steps as before; `D3NEXUS_WARM_SWEEP=dry-run` reports what would be removed and deletes nothing.
+  - `D3NEXUS_WARM_SWEEP=0` turns the sweep off and runs the Cargo steps as before; `D3NEXUS_WARM_SWEEP=dry-run` (also `dry_run`, in any letter case) reports what would be removed and deletes nothing. Any other value, and an unset variable, runs the sweep. The `WARM_SWEEP_*` lines appear only when `WARM_STATUS` is `warmed`.
   - A command narrower than the warm steps that is run in the base checkout (`cargo test -p <crate>`, a build with other `RUSTFLAGS`) builds units the warm steps do not use, and the next warm removes them again.
 - **Tests**: `tests/test_rwc_rust_warm_sweep.py` builds fake `target/debug` trees for the hash rule, a fresh unit with an old mtime, hard-linked objects and the byte count, uplifted copies, the compile-window rule, dry run and each refusal, covers the `warm_base` wiring and the CLI lines, and runs one test against the installed Cargo (skipped without it): a clean warm removes nothing, a later warm removes exactly the entries that narrower commands added, and every warm unit is still fresh afterwards. `scripts/verify.sh` runs the file in section 30.
 
