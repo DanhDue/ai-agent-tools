@@ -32,3 +32,29 @@ Raw output:
 ```text
 Verdict: CHANGES REQUIRED
 ```
+
+## Round 2
+
+- **Date**: 2026-12-13T17:30:35Z
+- **SHA**: 07295b83f36110e404ab6e49f31021ce0c6be885
+- **Base**: main
+- **CLI**: codex
+- **Profile**: default
+- **Model**: gpt-6.1-sol
+- **Thinking**: high
+- **Status**: completed
+- **Verdict**: CHANGES REQUIRED
+- **Kind**: principal
+- **Scope**: delta from round 1 (0d3ec35)
+- **Raw log**: `build/reviews/design_time_risk_prompts_principal_round2_07295b8.raw.log`
+
+| # | Severity | Location | Problem | Decision |
+|---|----------|----------|---------|----------|
+| 1 | Important | .devtool/epic/design_time_risk_prompts/task_06_critic_core.md:113, Decisions Already Made | [NEW_REGRESSION] `build_record` copies `candidate.profile`, but the new validator requires a nonempty string while the HLD permits `None` (`design_time_risk_prompts.md:167`). The contract probe rejects that valid candidate’s record, breaking reuse and design-gate acceptance. The existing walker supplies `"default"` for Codex (`skills/dev-implementation/resources/scripts/run_external_review.py:3339`). Proposed: define profile normalization in the record builder, preserve the actual leased agy profile, and test builder-to-validator round trips for unpinned candidates. | fixed in 3679b64d |
+| 2 | Important | .devtool/epic/design_time_risk_prompts/task_10_critic_design_pass_and_overrule.md:121, Decisions Already Made | [INCOMPLETE_FIX] `first_review_provider` still does not predict the walker’s selection. Its quota/model checks accept a disabled pool profile; actual acquisition rejects `max_concurrent == 0` before checking quota (`scripts/agy_profile_pool.py:1489–1492`). A read-only probe reproduced this discrepancy. With the fixture priority, the predictor excludes agy and sends the design pass to Codex, which the Principal Review also selects after skipping agy. Proposed: mirror the pool’s disabled, capacity, exhaustion and resident-process admission checks without mutation, honor profile restrictions, and add a disabled-only pool regression scenario. | fixed in 3679b64d |
+
+Raw output:
+
+```text
+Verdict: CHANGES REQUIRED
+```
