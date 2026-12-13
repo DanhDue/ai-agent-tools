@@ -6,8 +6,9 @@ Usage:
   run_external_review.py run --epic-dir <epic_dir> --base <base_ref> --cli ollama --model <name> [--host <url>] [--num-ctx <tokens>] [--timeout 1800]
   run_external_review.py check --epic-dir <epic_dir>
   run_external_review.py triage --epic-dir <epic_dir>
-  run_external_review.py run --kind critic --epic-dir <epic_dir> --base <base_ref> [--auto-quota] [--cli claude|codex|agy|kiro [--profile <name>]] [--force]
-  run_external_review.py critic-eligibility --epic-dir <epic_dir>
+  run_external_review.py run --kind critic --epic-dir <epic_dir> --base <base_ref> [--target code|design] [--auto-quota] [--cli claude|codex|agy|kiro [--profile <name>]] [--force]
+  run_external_review.py critic-eligibility --epic-dir <epic_dir> [--target code|design]
+  run_external_review.py critic-decision --epic-dir <epic_dir> --decision "<words>"
   run_external_review.py critic-report --epic-dir <epic_dir> --base <base_ref>
 
 `run` exit codes: 0 a completed round without a Critical or Important finding; 1 a completed round with
@@ -16,7 +17,8 @@ the reviewer ran). `check` exit codes: 0 nothing undecided; 1 a Critical or Impo
 completed round has no decision, or a findings row cannot be read. `triage` prints the latest round as a
 skeleton to fill before acting on it, with a comparison of every round; exit 0, or 2 with no round.
 `run --kind critic` records no round: exit 0 with a record (new, reused or not required), 2 for a usage error, a
-dirty or modified tree, 3 with no record. `critic-eligibility` and `critic-report` exit 0.
+dirty or modified tree, 3 with no record, 4 for a design `oppose` under armed Full Auto Mode. `critic-decision` exits
+0 with the overrule written and 2 with nothing written. `critic-eligibility` and `critic-report` exit 0.
 """
 
 from __future__ import annotations
@@ -90,7 +92,9 @@ _POOL_MODULE_PATH = (
 _BOOKKEEPING_PATH = (
     Path(__file__).resolve().parents[4] / "scripts" / "_bookkeeping_paths.py"
 )
+_FULL_AUTO_PATH = Path(__file__).resolve().parents[4] / "scripts" / "full_auto_mode.py"
 EXIT_CANDIDATES_EXHAUSTED: int = 3
+EXIT_DESIGN_CRITIC_OPPOSE: int = 4
 
 _pool_override: Any = None
 _quota_fetcher_override: Callable[..., Mapping[str, Any]] | None = None
@@ -185,6 +189,23 @@ def _load_persona_config_module() -> Any:
         raise RuntimeError(f"Failed to create import spec for {target}")
     mod = importlib.util.module_from_spec(spec)
     sys.modules[mod_name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _load_full_auto_module() -> Any:
+    """Load scripts/full_auto_mode.py relative to the installed plugin path."""
+    target = _FULL_AUTO_PATH.resolve()
+    cached = sys.modules.get("full_auto_mode")
+    if cached is not None:
+        cached_file = getattr(cached, "__file__", None)
+        if cached_file and Path(cached_file).resolve() == target:
+            return cached
+    spec = importlib.util.spec_from_file_location("full_auto_mode", target)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"Failed to create import spec for {target}")
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["full_auto_mode"] = mod
     spec.loader.exec_module(mod)
     return mod
 
@@ -4496,6 +4517,117 @@ def run(args: argparse.Namespace) -> int:
     )
 
 
+def _quota_accepts(
+    provider: str,
+    model_id: str,
+    thresholds: Mapping[str, float],
+    quota_fetcher: Callable[..., Mapping[str, Any]],
+    profile: str | None = None,
+) -> bool:
+    """The walker's quota test of one provider: a read that raises or a quota below its thresholds is a no."""
+    try:
+        quota = _call_quota_fetcher(quota_fetcher, provider, profile)
+    except Exception:
+        return False
+    return evaluate_provider_quota(
+        provider, quota, thresholds=thresholds, model_id=model_id
+    )[0]
+
+
+def _agy_would_launch(
+    root: Path,
+    args: argparse.Namespace,
+    real_home: Path,
+    model_id: str,
+    thresholds: Mapping[str, float],
+    quota_fetcher: Callable[..., Mapping[str, Any]],
+    pool_mod: Any,
+) -> bool:
+    """The walker's test of `agy` for an unpinned review: the pool when it has entries, else one profile."""
+    pool_cfg = pool_mod.load_pool_config(real_home=real_home)
+    host_profile = pool_mod.detect_host_profile()
+    if pool_cfg.get("pool"):
+        owner = {
+            "repo": root.name,
+            "epic": args.epic_dir,
+            "task": "principal-review",
+            "role": "orchestrator",
+        }
+        acquisition = pool_mod.acquire(
+            owner,
+            real_home=real_home,
+            host_profile=host_profile,
+            quota_pool=pool_mod.agy_quota_pool_for_model(model_id),
+            thresholds=thresholds,
+            fetcher=_make_agy_pool_fetcher(quota_fetcher, {}),
+            resident_probe=_resident_probe_override,
+            wait_seconds=0,
+            dry_run=True,
+            required_model=model_id,
+            selection_strategy="max_headroom",
+        )
+        return bool(acquisition.profile is not None)
+    agy_entry = (
+        load_review_config(root, real_home=real_home)
+        .get("providers", {})
+        .get("agy", {})
+    )
+    configured = agy_entry.get("profile")
+    if not (isinstance(configured, str) and configured.strip()):
+        configured = None
+    profile = (configured.strip() if configured else None) or host_profile or "default"
+    return _quota_accepts("agy", model_id, thresholds, quota_fetcher, profile)
+
+
+def first_review_provider(
+    root: Path,
+    args: argparse.Namespace,
+    real_home: Path,
+    *,
+    quota_fetcher: Callable[..., Mapping[str, Any]],
+    binary_resolver: Callable[[str], str | None],
+    pool_mod: Any,
+) -> str | None:
+    """The provider an unpinned `--auto-quota` Principal Review would launch first, or None.
+
+    A prediction at call time. It walks the candidates of the review in order and applies the walker's
+    own tests; for `agy` with pool entries that is `acquire(dry_run=True)`, which takes no lease and
+    leaves the leases file unchanged."""
+    probe = argparse.Namespace(
+        auto_quota=True, provider_priority=None, thinking_level=None, epic_dir=None
+    )
+    providers, thresholds = _resolve_candidate_providers(
+        root, probe, "principal", real_home
+    )
+    for provider, model_id, _thinking in providers:
+        if not binary_resolver(provider):
+            continue
+        if provider == "agy":
+            launches = _agy_would_launch(
+                root, args, real_home, model_id, thresholds, quota_fetcher, pool_mod
+            )
+        else:
+            launches = _quota_accepts(provider, model_id, thresholds, quota_fetcher)
+        if launches:
+            return provider
+    return None
+
+
+def _review_hooks() -> tuple[
+    Callable[..., Mapping[str, Any]], Callable[[str], str | None], Any
+]:
+    """The quota fetcher, binary resolver and agy pool of the review walker, overrides included."""
+    return (
+        _quota_fetcher_override
+        if _quota_fetcher_override is not None
+        else _default_quota_fetcher,
+        _binary_resolver_override
+        if _binary_resolver_override is not None
+        else resolve_cli_binary,
+        _pool_override if _pool_override is not None else _load_pool_module(),
+    )
+
+
 @dataclass(frozen=True)
 class CriticEligibility:
     """The critic candidates of an epic, the notices of the walk and the design they must differ from."""
@@ -4508,16 +4640,34 @@ class CriticEligibility:
     explicit: bool
 
 
-def _critic_eligibility(root: Path, epic_dir: str) -> CriticEligibility:
-    """The configuration read behind `critic-eligibility` and the code pass: no quota, no pool, no call."""
+def _critic_eligibility(root: Path, args: argparse.Namespace) -> CriticEligibility:
+    """The configuration read behind `critic-eligibility` and the critic pass; it calls no provider.
+
+    The code target reads no quota and no pool. The design target with a derived order reads both, to
+    leave out the provider the Principal Review would pick first."""
     pc = _load_persona_config_module()
     real_home = Path(pc.get_real_home())
-    hld_doc = resolve_epic_doc(root / ".devtool" / "epic" / epic_dir, epic_dir)
+    hld_doc = resolve_epic_doc(
+        root / ".devtool" / "epic" / args.epic_dir, args.epic_dir
+    )
     hld_text = hld_doc.read_text(encoding="utf-8", errors="replace") if hld_doc else ""
     identifiers, families, source = critic_review.design_families(root, hld_text)
     review_cfg = pc.resolve_review_config(root, real_home=real_home)
     models = pc.load_persona_config(root, real_home=real_home)["models"]
-    candidates, notices = pc.critic_candidates(review_cfg, models, families)
+    excluded: str | None = None
+    if args.target == "design" and not review_cfg.critic_priority:
+        quota_fetcher, binary_resolver, pool_mod = _review_hooks()
+        excluded = first_review_provider(
+            root,
+            args,
+            real_home,
+            quota_fetcher=quota_fetcher,
+            binary_resolver=binary_resolver,
+            pool_mod=pool_mod,
+        )
+    candidates, notices = pc.critic_candidates(
+        review_cfg, models, families, exclude_provider=excluded
+    )
     return CriticEligibility(
         candidates, notices, identifiers, families, source, bool(review_cfg.critic_priority)
     )
@@ -4531,9 +4681,14 @@ def _critic_entry(candidate: Any) -> str:
 
 
 def _critic_review_line(record: Mapping[str, Any]) -> str:
+    bound = (
+        f"design={record['design_sha'][:12]}"
+        if record["target"] == "design"
+        else f"code_tree={record['code_tree_sha'][:12]}"
+    )
     return (
         f"CRITIC_REVIEW: position={record['position']} provider={record['provider']} "
-        f"family={record['family']} code_tree={record['code_tree_sha'][:12]}"
+        f"family={record['family']} {bound}"
     )
 
 
@@ -4556,7 +4711,7 @@ def _fail_closed(
 def critic_eligibility(args: argparse.Namespace) -> int:
     """Print the `CRITIC_ELIGIBLE:` line of an epic; the notices go to stderr."""
     root = Path(git_run(Path.cwd(), "rev-parse", "--show-toplevel").decode().strip())
-    eligibility = _critic_eligibility(root, args.epic_dir)
+    eligibility = _critic_eligibility(root, args)
     for notice in eligibility.notices:
         print(notice, file=sys.stderr)
     entries = ",".join(_critic_entry(c) for c in eligibility.candidates) or "none"
@@ -4619,6 +4774,7 @@ def _critic_hooks(
     sha: str,
     candidate: Any,
     eligibility: CriticEligibility,
+    target: str,
 ) -> tuple[
     Callable[[int | None, str, str, Sequence[str]], AttemptClassification],
     Callable[..., int],
@@ -4643,10 +4799,13 @@ def _critic_hooks(
         )
 
     def finish(provider: str, profile: str, *_attempt: Any) -> int:
+        design = target == "design"
         record = critic_review.build_record(
             reply,
-            target="code",
-            bound_sha=critic_review.critic_tree_fingerprint(root),
+            target=target,
+            bound_sha=critic_review.design_fingerprint(root, epic_dir)
+            if design
+            else critic_review.critic_tree_fingerprint(root),
             head_sha=sha,
             candidate=candidate,
             profile=profile,
@@ -4654,7 +4813,8 @@ def _critic_hooks(
             design_family=eligibility.design_family,
             design_model_source=eligibility.design_model_source,
         )
-        path = root / ".devtool" / "epic" / epic_dir / critic_review.CODE_RECORD
+        name = critic_review.DESIGN_RECORD if design else critic_review.CODE_RECORD
+        path = root / ".devtool" / "epic" / epic_dir / name
         path.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
         print(_critic_review_line(record))
         return 0
@@ -4662,31 +4822,9 @@ def _critic_hooks(
     return classify, finish
 
 
-@_fail_closed
-def run_critic(args: argparse.Namespace) -> int:
-    """`run --kind critic`: one critic pass on the code, recorded in `critic_review.json`."""
-    root = Path(git_run(Path.cwd(), "rev-parse", "--show-toplevel").decode().strip())
-    epic_path = root / ".devtool" / "epic" / args.epic_dir
-    usage_error = _critic_usage_error(args, epic_path)
-    if usage_error:
-        print(f"error: {usage_error}", file=sys.stderr)
-        return 2
-    if blocking_changes(root, args.epic_dir):
-        print("commit or stash your changes before a review", file=sys.stderr)
-        return 2
-    merge_base = git_run(root, "merge-base", args.base, "HEAD").decode().strip()
-    if not critic_review.production_paths_changed(root, merge_base):
-        print("CRITIC_REVIEW: not required")
-        return 0
-    _, reason_code, _ = critic_review.evaluate_code_record(
-        root, args.epic_dir, merge_base
-    )
-    if reason_code != "critic-missing" and not args.force:
-        record_path = epic_path / critic_review.CODE_RECORD
-        print(_critic_review_line(json.loads(record_path.read_text(encoding="utf-8"))))
-        return 0
-
-    eligibility = _critic_eligibility(root, args.epic_dir)
+def _critic_walk(root: Path, args: argparse.Namespace, target: str) -> int:
+    """One call per eligible candidate until one records; exit 3 and a `missing` line when none does."""
+    eligibility = _critic_eligibility(root, args)
     for notice in eligibility.notices:
         print(notice, file=sys.stderr)
     real_home = Path(_load_persona_config_module().get_real_home())
@@ -4698,7 +4836,7 @@ def run_critic(args: argparse.Namespace) -> int:
 
     sha = head_of(root)
     prompt = critic_review.render_prompt(
-        "code",
+        target,
         sha=sha,
         base=args.base,
         epic_dir=args.epic_dir,
@@ -4707,7 +4845,9 @@ def run_critic(args: argparse.Namespace) -> int:
     )
     args.max_rounds = 1
     for candidate in candidates:
-        classify, finish = _critic_hooks(root, args.epic_dir, sha, candidate, eligibility)
+        classify, finish = _critic_hooks(
+            root, args.epic_dir, sha, candidate, eligibility, target
+        )
         # the single-provider walk of `--auto-quota` resolves the model and the thinking level
         probe = argparse.Namespace(
             auto_quota=True,
@@ -4734,6 +4874,117 @@ def run_critic(args: argparse.Namespace) -> int:
             return code
     print(CRITIC_EXHAUSTED_LINE)
     return EXIT_CANDIDATES_EXHAUSTED
+
+
+def _overrule_words(record: Mapping[str, Any]) -> str:
+    """The words of the record's overrule; empty when it holds none or its words are blank."""
+    overrule = record.get("overrule")
+    words = overrule.get("words") if isinstance(overrule, Mapping) else None
+    return words if isinstance(words, str) and words.strip() else ""
+
+
+def _apply_design_outcome(root: Path, epic_dir: str, design_sha: str, code: int) -> int:
+    """Under armed Full Auto Mode give the design pass its consequence; exit 4 when the critic opposes.
+
+    A record bound to another design is not an outcome of this pass, so the position is then None."""
+    full_auto = _load_full_auto_module()
+    if not full_auto.is_full_auto_armed(root, epic_dir):
+        return code
+    record = critic_review.read_design_record(root, epic_dir)
+    current: Mapping[str, Any] = (
+        record if record is not None and record["design_sha"] == design_sha else {}
+    )
+    outcome = full_auto.apply_design_critic_outcome(
+        root,
+        epic_dir,
+        position=current.get("position"),
+        provider=current.get("provider"),
+        design_sha=design_sha,
+        strongest_objection=current.get("strongest_objection", ""),
+        overruled=bool(_overrule_words(current)),
+    )
+    if outcome["action"] != "halt":
+        return code
+    print(
+        f"DESIGN_CRITIC_OPPOSE: provider={current['provider']} "
+        f"family={current['family']} design={design_sha[:12]}"
+    )
+    return EXIT_DESIGN_CRITIC_OPPOSE
+
+
+def _run_design_critic(root: Path, args: argparse.Namespace) -> int:
+    """The pass on the HLD and the BDD suite: reuse a record of this design or call a provider.
+
+    Only a reuse, a record (exit 0) or no eligible provider (exit 3) has a Full Auto consequence;
+    a stop of the walk (exit 2: the reviewer modified the tree, or timed out) applies nothing."""
+    design_sha = critic_review.design_fingerprint(root, args.epic_dir)
+    record = critic_review.read_design_record(root, args.epic_dir)
+    if record is not None and record["design_sha"] == design_sha and not args.force:
+        print(_critic_review_line(record))
+        code = 0
+    else:
+        code = _critic_walk(root, args, "design")
+    if code not in (0, EXIT_CANDIDATES_EXHAUSTED):
+        return code
+    return _apply_design_outcome(root, args.epic_dir, design_sha, code)
+
+
+@_fail_closed
+def run_critic(args: argparse.Namespace) -> int:
+    """`run --kind critic`: one critic pass on the code or the design, recorded in `critic_review.json` or `critic_design.json`."""
+    root = Path(git_run(Path.cwd(), "rev-parse", "--show-toplevel").decode().strip())
+    epic_path = root / ".devtool" / "epic" / args.epic_dir
+    usage_error = _critic_usage_error(args, epic_path)
+    if usage_error:
+        print(f"error: {usage_error}", file=sys.stderr)
+        return 2
+    if blocking_changes(root, args.epic_dir):
+        print("commit or stash your changes before a review", file=sys.stderr)
+        return 2
+    if args.target == "design":
+        return _run_design_critic(root, args)
+    merge_base = git_run(root, "merge-base", args.base, "HEAD").decode().strip()
+    if not critic_review.production_paths_changed(root, merge_base):
+        print("CRITIC_REVIEW: not required")
+        return 0
+    _, reason_code, _ = critic_review.evaluate_code_record(
+        root, args.epic_dir, merge_base
+    )
+    if reason_code != "critic-missing" and not args.force:
+        record_path = epic_path / critic_review.CODE_RECORD
+        print(_critic_review_line(json.loads(record_path.read_text(encoding="utf-8"))))
+        return 0
+    return _critic_walk(root, args, "code")
+
+
+@_fail_closed
+def critic_decision(args: argparse.Namespace) -> int:
+    """Record Role 1.0's overrule of a design `oppose`; any other record, or blank words, writes nothing."""
+    root = Path(git_run(Path.cwd(), "rev-parse", "--show-toplevel").decode().strip())
+    record = critic_review.read_design_record(root, args.epic_dir)
+    if not args.decision.strip():
+        print("error: --decision is empty", file=sys.stderr)
+        return 2
+    if record is None:
+        print(
+            f"error: no design critic record for epic '{args.epic_dir}'",
+            file=sys.stderr,
+        )
+        return 2
+    if record["position"] != "oppose":
+        print(
+            f"error: the design record is '{record['position']}'; only an 'oppose' is overruled",
+            file=sys.stderr,
+        )
+        return 2
+    record["overrule"] = {
+        "words": args.decision,
+        "design_sha": record["design_sha"],
+        "recorded_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    }
+    path = root / ".devtool" / "epic" / args.epic_dir / critic_review.DESIGN_RECORD
+    path.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
+    return 0
 
 
 def live_log_dir(root: Path, epic_dir: str) -> Path:
@@ -6271,6 +6522,12 @@ def main(argv: list[str] | None = None) -> int:
     )
     runner.add_argument("--kind", choices=(*KINDS, CRITIC_KIND), default="code")
     runner.add_argument("--epic-dir")
+    runner.add_argument(
+        "--target",
+        choices=("code", "design"),
+        default="code",
+        help="with --kind critic, what the pass reads: the code change or the HLD and the BDD suite",
+    )
     runner.add_argument("--doc")
     runner.add_argument("--base", required=True)
     runner.add_argument(
@@ -6362,6 +6619,18 @@ def main(argv: list[str] | None = None) -> int:
         help="print the providers eligible for the critic pass without calling any",
     )
     eligibility_parser.add_argument("--epic-dir", required=True)
+    eligibility_parser.add_argument(
+        "--target",
+        choices=("code", "design"),
+        default="code",
+        help="with design, leave out the provider the Principal Review would pick first (reads quota)",
+    )
+    overrule_parser = modes.add_parser(
+        "critic-decision",
+        help="record Role 1.0's overrule of a design oppose in critic_design.json",
+    )
+    overrule_parser.add_argument("--epic-dir", required=True)
+    overrule_parser.add_argument("--decision", required=True)
     report_parser = modes.add_parser(
         "critic-report", help="print the Gate 5 block of the critic passes"
     )
@@ -6383,6 +6652,9 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     if args.mode == "run":
+        if args.target == "design" and args.kind != CRITIC_KIND:
+            print("error: --target design requires --kind critic", file=sys.stderr)
+            return 2
         if args.doc:
             if getattr(args, "kind", "code") != "principal":
                 print("error: --doc requires --kind principal", file=sys.stderr)
@@ -6409,6 +6681,7 @@ def main(argv: list[str] | None = None) -> int:
         return {
             "run": run,
             "critic-eligibility": critic_eligibility,
+            "critic-decision": critic_decision,
             "critic-report": critic_report,
             "check": check,
             "triage": triage,

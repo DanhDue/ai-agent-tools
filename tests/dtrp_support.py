@@ -7,6 +7,7 @@ standard library and `vint_support` only; kit scripts run as subprocesses.
 from __future__ import annotations
 
 import contextlib
+import importlib.util
 import json
 import os
 import re
@@ -523,3 +524,50 @@ class StubProvider:
             return 0, self.outputs[provider], ""
         head = vint_support.git(Path(cwd), "rev-parse", "HEAD")
         return 0, critic_reply(head, self.position, self.objection), ""
+
+
+STATE_PATH = ".devtool/state"
+
+
+def full_auto_module() -> ModuleType:
+    """`scripts/full_auto_mode.py`, loaded by its path and cached under its module name."""
+    path = KIT_ROOT / "scripts" / "full_auto_mode.py"
+    cached = sys.modules.get("full_auto_mode")
+    if cached is not None and Path(str(cached.__file__)).resolve() == path:
+        return cached
+    spec = importlib.util.spec_from_file_location("full_auto_mode", path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["full_auto_mode"] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def arm_full_auto(repo: Path) -> None:
+    """Arm Full Auto Mode for `demo` in `repo`; the state files are written under `repo`."""
+    full_auto_module().arm_full_auto(repo, epics=[EPIC], base_branch="main")
+
+
+def full_auto_state(repo: Path) -> dict[str, Any]:
+    """The Full Auto state file of `repo`."""
+    path = repo / STATE_PATH / "full_auto_mode.json"
+    state = json.loads(path.read_text(encoding="utf-8"))
+    assert isinstance(state, dict)
+    return state
+
+
+def decision_ledger(repo: Path) -> list[dict[str, Any]]:
+    """The entries of the decision ledger of `demo`; empty while no ledger file exists."""
+    path = repo / STATE_PATH / f"full_auto_decisions.{EPIC}.jsonl"
+    if not path.is_file():
+        return []
+    return [json.loads(line) for line in path.read_text("utf-8").splitlines() if line]
+
+
+def pending_decision(repo: Path) -> dict[str, Any] | None:
+    """The pending decision the state envelope holds for `demo`, or None."""
+    path = repo / STATE_PATH / "pending_decision.json"
+    if not path.is_file():
+        return None
+    entry = json.loads(path.read_text(encoding="utf-8"))["decisions"].get(EPIC)
+    return dict(entry) if entry is not None else None

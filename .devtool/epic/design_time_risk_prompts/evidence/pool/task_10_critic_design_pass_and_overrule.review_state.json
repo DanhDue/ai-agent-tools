@@ -1,0 +1,35 @@
+{
+  "slot": 1,
+  "task_id": "task_10_critic_design_pass_and_overrule",
+  "pass1_tree_sha": "3758c541ab5107c8d40f94b8f89e374bce34887a",
+  "pass1_head_sha": "04de8297a7b243f4c96272f4f74788189d4c5ed7",
+  "pass1_blockers": [
+    {
+      "category": "RUNTIME_SAFETY",
+      "file": "skills/dev-implementation/resources/scripts/run_external_review.py",
+      "line": "4915-4924",
+      "summary": "Under armed Full Auto Mode a walker exit 2 (reviewer modified the working tree or moved HEAD) is passed to _apply_design_outcome with position None, which logs DESIGN_CRITIC_MISSING for design@<fp12>; Task 07 row 4 (scripts/resume_context.py L2020-L2026) then accepts the Gate 2 --by full-auto stamp although an eligible provider ran and its reply (possibly oppose) was discarded. The entry is logged once per design, stays after the tree is cleaned, and also overrides the row 5 'design changed' refusal.",
+      "evidence": "HLD L538-L541 applies the consequence only after step 5 or 6; the modified-tree stop is step 4 (HLD L517-L518, SE-06); the spec's no-record row (spec L534) and the merged prose (dev-designer/references/design-risk-sections.md L130, full-auto-on/arbiter-and-queue-protocol.md L151) exclude a modified tree; SE-16 treats exit 2 as non-advisory.",
+      "fix": "Apply the outcome only after a reuse, exit 0 or exit 3; on exit 2 return 2 with nothing applied, so the stamp stays refused at the 'Anything else' row. Add a test where the stub modifies the tree under armed Full Auto Mode: exit 2, empty ledger, still armed, no pending decision.",
+      "id": "BLK-1"
+    }
+  ],
+  "review_passes_used": 2,
+  "fix_passes_used": 1,
+  "triage_fix": {
+    "tier1_status": "HIGH_RISK",
+    "triggers": [
+      "NON_TEST_DIFF_OVER_30_LINES"
+    ],
+    "non_test_changed_lines": 35,
+    "test_changed_lines": 30,
+    "changed_files": [
+      ".devtool/epic/design_time_risk_prompts/task_10_critic_design_pass_and_overrule.md",
+      ".devtool/features/task_10_critic_design_pass_and_overrule.md",
+      "skills/dev-implementation/resources/scripts/run_external_review.py",
+      "tests/test_dtrp_critic_design_pass_integration.py"
+    ],
+    "curr_tree_sha": "ba9017ce10323bcd9d6a6e5cfb91e3135ce5662e"
+  },
+  "updated_at": "2026-12-13T23:27:21+00:00"
+}
