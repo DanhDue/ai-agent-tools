@@ -102,6 +102,9 @@ written, and a firm objection stops the run and waits for you. Specs now state w
   findings table, no triage and no fix round, and it never fails Gate 4. The only automatic
   consequence is the Full Auto halt on a design `oppose`.
 - **Risk-based triggers for the critic.** It runs on every epic that changes production code.
+- **A `critic` persona key, an on/off switch or a separate provider priority for the critic** in
+  `/d3nexus:dev-config`. The catalogue gains the model family and the review views gain one line;
+  nothing else is configurable.
 - Repository `tier`, `load_bearing_paths`, charter and back-pressure. That is Epic 3.
 - Report items #9 (tracer-bullet first slice) and #3 (`doctor`), and observations 2399 and 2400.
 - The open items of Epic 1: `proof_keep_globs` matching from the repository root only, `enforce` on
@@ -192,8 +195,10 @@ Two lines join the HLD Meta Data.
 | `- **Change kind**:` | `feature`, `migration`, `refactor` | `migration` moves existing behaviour to another stack, library, schema or storage. `refactor` restructures existing production code and promises unchanged behaviour. Everything else is `feature`. A mixed epic takes the riskier value: `migration`, then `refactor`, then `feature` |
 | `- **Design model**:` | One or more model identifiers, comma-separated | The model or models that wrote the HLD. An interactive session states its own model identifier; the autonomous runner writes the resolved `ai_architect_reviewer` binding |
 
-A model identifier maps to a family (`anthropic`, `openai`, `google`, `local`) through one table in
-one module. An identifier that maps to no family is rejected by readiness.
+A model identifier maps to a family (`anthropic`, `openai`, `google`, `local`) through the model
+catalogue of `/d3nexus:dev-config`. Each catalogue entry carries a `family`, derived from the model
+identifier when it is not set and settable with `dev-config models add --family`. An identifier that
+maps to no family is rejected by readiness.
 
 ### Least-Confident Decisions
 
@@ -404,6 +409,18 @@ The critic runs through `run_external_review.py` as a fourth kind, `critic`.
 `run_external_review.py critic-eligibility --epic-dir <dir>` prints the eligible providers without
 calling any of them. It is the source of the line in the Gate 2 prompt.
 
+`/d3nexus:dev-config` makes the same facts visible before an epic starts:
+
+- `dev-config models` shows the family of every catalogue entry, and `unknown` with a warning where
+  none can be derived.
+- `dev-config review` and `dev-config status` print one critic line for the family of the current
+  `ai_architect_reviewer` binding, for example `Critic eligible: agy, codex (design family:
+  anthropic)`, and a warning when no provider is eligible.
+
+The critic gets no persona key, no on/off switch and no pass limit there. It is a kind of external
+review, not a persona; the three persona keys are unchanged. Its provider order is derived from the
+review priority and is not configured separately.
+
 ### Timing and Cost
 
 The points below describe the code pass. The design pass is described in
@@ -580,7 +597,7 @@ The kit updates on every machine at once, so in-flight epics meet the new rules 
 | Design risks | `skills/dev-lifecycle/references/handoff-template.md` | One sentence under `Read First` |
 | Hint | `skills/dev-implementation/resources/scripts/check_task_contract.py` | Warning for a RED row with no production file |
 | Critic | `skills/dev-implementation/resources/scripts/run_external_review.py` | Kind `critic`, `critic-eligibility`, family filter, reverse order, record |
-| Critic | Model family table (module chosen in Stage 2) | Identifier to family |
+| Critic | `scripts/persona_config.py`, `scripts/dev_config.py`, `skills/dev-config/SKILL.md` and its references | Catalogue `family`, `models add --family`, critic line in `review` and `status` |
 | Critic | `skills/dev-implementation/references/critic-review-prompt.md`, `critic-review.md` (new) | Prompt; lenses, record and codes |
 | Critic | `skills/dev-lifecycle/resources/scripts/lifecycle_runner.py` | Critic step, Gate 5 reports |
 | Design pass | `skills/full-auto-on/SKILL.md`, `skills/full-auto-on/arbiter-and-queue-protocol.md`, `scripts/full_auto_mode.py` | Halt code `DESIGN_CRITIC_OPPOSE`, ledger entries, trigger |
@@ -604,6 +621,7 @@ edited; no cap is raised.
 | HLD not packaged, no `Change kind` line | R9 `FAIL` |
 | HLD packaged, no `Change kind` line | R9 `NOTE`, block `DESIGN_RISKS: legacy` |
 | `Design model` identifier with no known family | R9 `FAIL` naming the identifier |
+| Catalogue entry with no derivable family | Shown as `unknown` with a warning; its provider is never critic-eligible |
 | Dependency graph has a cycle | Reported by `R1` as today; R9 skips the ordering check |
 | `find_paired_test` cannot be imported | R9 `WARN` (`unpinned list unavailable`); the block prints `unpinned=?` |
 | Critic: no eligible provider, or all below quota thresholds | Exit 3, no record, lifecycle continues, `critic-missing` |
@@ -628,6 +646,8 @@ edited; no cap is raised.
 - **Hint.** A test-only task with a RED row warns; the same task with `RED: n/a` does not; a task
   with one production file does not. A regression test runs `--design` over the fixtures of the
   pre-existing suites that read `warnings` and asserts the new line is absent.
+- **Model family.** Derivation from a model identifier for each family, an explicit `--family`
+  override, an identifier with no family, and the critic line in `dev-config review` and `status`.
 - **Provider selection.** A pure function from the priority list, the design family and the quota
   results to an ordered candidate list: Claude-written HLD, Gemini-written HLD, unknown family, no
   eligible provider, legacy HLD.
@@ -662,6 +682,8 @@ Lessons of Epic 1 (observations 2398 to 2403), binding on Stage 2 and Stage 3 of
   `tests/test_stack_lifecycle_registry.py`, `tests/test_vint_amend_and_test_lock_integration.py`,
   `tests/test_slqr_receipt_coverage_and_scaffolder.py`) and the callers of `audit_epic.py`
   (`lifecycle_runner.py`, `run_external_review.py`, the `gate4-verifier` contract, `bin/d3nexus`).
+  The output of `dev-config models`, `review` and `status` is read by existing tests as well; the new
+  column, line and JSON keys are appended, and Stage 2 lists those tests in the task contract.
 - **Tier C test files carry `integration` or `e2e` in their name.**
 - **New prose goes to `references/`,** given the caps listed above.
 - **One full `scripts/verify.sh` run** is part of the Pre-Review Gate.
@@ -761,4 +783,7 @@ payload or schema shared with another repository.
     run by hand halts nothing.
 16. An `oppose` that Role 1.0 overruled for the current `design_sha` does not halt a re-armed run and
     appears in the Gate 5 report.
-17. `scripts/verify.sh` exits 0 on the epic branch with the new suites registered.
+17. `dev-config models` shows a family for every catalogue entry, and `dev-config review` and
+    `dev-config status` print the critic line for the current `ai_architect_reviewer` binding; the
+    persona keys are the same three as before.
+18. `scripts/verify.sh` exits 0 on the epic branch with the new suites registered.
