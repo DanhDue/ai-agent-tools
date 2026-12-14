@@ -82,8 +82,23 @@ working way out of `BACK_PRESSURE_STOP`.
 | 9 | No `SKILL.md` may name the charter, so a cold reader cannot find it | debatable | the step pages each role already reads link to the charter page; the ban in PCB-AR-07 is stricter than the word caps need | Role 1.0 decides |
 | 10 | The section is added in `main`, outside `build_audit` | debatable | erratum SE-03: an existing test pins the section list of `build_audit` | accept |
 
-Open decision for Role 1.0: whether the points marked `fix` are fixed in the design before Gate 2
-is recorded. A fix changes the design, so the record above becomes stale and the pass is run again.
+### Decision of Role 1.0 on the Design Pass (2026-12-14)
+
+| # | Disposition | Where it landed |
+|---|-------------|-----------------|
+| 1 | fix | Task 06 (a release is recorded whenever the queue is full), Task 08 (the halt reason names the way out), Task 09 (the Full Auto page documents it); PCB-ST-03, PCB-ST-06, PCB-ST-09; erratum SE-11 |
+| 2 | follow-up | not in this epic |
+| 3 | fix | Task 06 (reads the ledger files itself, groups by the normalised slug); PCB-EC-08, PCB-AR-09; erratum SE-12 |
+| 4 | keep the design | LCD-1 and erratum SE-04 stand |
+| 5 | fix | Task 01 (`first_load_bearing` uses the module's matcher); PCB-EC-11 |
+| 6 | fix | Task 04 (the unpinned check leaves out documentation suffixes); PCB-AR-06; erratum SE-13 |
+| 7 | fix | Task 08 (the unified queue report prints the lines per epic); PCB-HP-14; erratum SE-09 revised |
+| 8 | accept | no change |
+| 9 | change, the light way | PCB-AR-07 no longer forbids the word in `SKILL.md`; the word caps guard the size |
+| 10 | accept | no change |
+
+The fixes change the design, so the record of attempt 3 is stale and the pass is run again on the
+revised design.
 
 ## Code Pass
 

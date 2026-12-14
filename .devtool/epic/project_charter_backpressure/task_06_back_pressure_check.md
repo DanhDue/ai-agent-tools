@@ -57,7 +57,7 @@ Read-only context:
 
 ### BDD SCENARIOS
 
-Covers: PCB-HP-06, PCB-HP-07, PCB-HP-08, PCB-HP-09, PCB-EC-08, PCB-EC-09, PCB-ST-01, PCB-ST-02, PCB-ST-03, PCB-ST-04, PCB-AR-09, PCB-FR-03, PCB-FR-04, PCB-FR-07
+Covers: PCB-HP-06, PCB-HP-07, PCB-HP-08, PCB-HP-09, PCB-EC-08, PCB-EC-09, PCB-ST-01, PCB-ST-02, PCB-ST-03, PCB-ST-04, PCB-ST-09, PCB-AR-09, PCB-FR-03, PCB-FR-04, PCB-FR-07
 
 ```gherkin
 Scenario: [PCB-HP-06] [Tier C - Integration] A queue below the limit is ok
@@ -84,7 +84,7 @@ When the back-pressure command runs again with "--epic demo"
 Then it exits with code 0 and prints the same line
 
 Scenario: [PCB-EC-08] [Tier C - Integration] The count skips revoked, landed, unknown and opening epics
-Given the queue fixture with the oss charter and these further ledger entries: a Gate 4 revocation for "beta" after its approval, a Gate 4 entry for "delta" whose HLD says "- **Status**: done — released", a Gate 4 entry for "ghost" that has no epic directory, a Gate 4 entry for "eps-ilon" whose directory is "eps_ilon" with the Status "Packaged", and a Gate 4 entry for "demo"
+Given the queue fixture with the oss charter and these further ledger entries: a Gate 4 revocation for "beta" after its approval, a Gate 4 entry for "delta" whose HLD says "- **Status**: done — released", a Gate 4 entry for "ghost" that has no epic directory, a Gate 4 entry for "eps-ilon" whose directory is "eps_ilon" with the Status "Packaged", a Gate 4 entry for "the_ta" followed by a Gate 4 revocation for "the-ta" where the HLD of "the_ta" says "- **Status**: Packaged", and a Gate 4 entry for "demo"
 When the back-pressure command runs with "--epic demo"
 Then stdout is exactly the line "BACK_PRESSURE: status=warn awaiting=3 limit=3 tier=oss epics=alpha,eps-ilon,gamma release=none"
 
@@ -106,8 +106,8 @@ Given the queue fixture with the strict charter and a release recorded for "demo
 When the ledger gains a Gate 4 entry for "zeta", whose HLD says "- **Status**: Packaged", and the back-pressure command runs with "--epic demo"
 Then it exits with code 2 and stdout is exactly the line "BACK_PRESSURE: status=stop awaiting=4 limit=3 tier=client-production epics=alpha,beta,gamma,zeta release=none"
 
-Scenario: [PCB-ST-03] [Tier C - Integration] A release is refused when nothing is stopped
-Given the queue fixture with the oss charter
+Scenario: [PCB-ST-03] [Tier C - Integration] A release is refused when the queue is not full
+Given the queue fixture with the oss charter, where the HLD of "gamma" says "- **Status**: Done"
 When the back-pressure command runs with "--epic demo --release --confirm-text 'Proceed'"
 Then it exits with code 2, stderr contains "nothing to release" and ".devtool/state/back_pressure_releases.jsonl" does not exist
 When the command runs with "--epic demo --release" and no "--confirm-text" on the queue fixture with the strict charter
@@ -118,10 +118,20 @@ Given the queue fixture with the oss charter, for which the back-pressure comman
 When Full Auto Mode is armed for "demo" and the command runs again
 Then it exits with code 2 and stdout is exactly the line "BACK_PRESSURE: status=stop awaiting=3 limit=3 tier=oss epics=alpha,beta,gamma release=none"
 
+Scenario: [PCB-ST-09] [Tier C - Integration] A release recorded after a halt lets the re-armed run pass
+Given the queue fixture with the oss charter and Full Auto Mode not armed
+When the back-pressure command runs with "--epic demo --release --confirm-text 'Proceed with demo'"
+Then it exits with code 0 and stdout is exactly the line "BACK_PRESSURE: status=warn awaiting=3 limit=3 tier=oss epics=alpha,beta,gamma release=recorded"
+When Full Auto Mode is armed for "demo" and the command runs with "--epic demo"
+Then it exits with code 0 and prints the same line
+
 Scenario: [PCB-AR-09] [Tier C - Integration] The back-pressure command reads and never writes the ledger
 Given the queue fixture with the strict charter
 When the back-pressure command runs with "--epic demo"
 Then the bytes of ".devtool/state/gate_ledger.jsonl" and of ".devtool/GATE_LEDGER.md", if present, are unchanged, no pending decision file is created and stderr holds no "BACK_PRESSURE:" line
+Given a git repository with the oss charter and the HLDs of the queue fixture, whose ".devtool/GATE_LEDGER.md" holds Gate 4 rows for "alpha", "beta" and "gamma" and which has no ".devtool/state/gate_ledger.jsonl"
+When the back-pressure command runs with "--epic demo"
+Then stdout begins "BACK_PRESSURE: status=warn awaiting=3" and ".devtool/state/gate_ledger.jsonl" still does not exist
 
 Scenario: [PCB-FR-03] [Tier C - Integration] An invalid charter stops the queue check and cannot be released
 Given the queue fixture whose charter is the text "not json"
@@ -162,16 +172,16 @@ Then it exits with code 2, stdout is exactly the stop line and stderr contains "
 
 ## Decisions Already Made
 
-- **Source (`resume_context.py`)**: `scan_gate_ledger(root)` (L1730-L1762) returns the entries of `<root>/.devtool/state/gate_ledger.jsonl` in file order, skipping lines it cannot parse, and falls back to `GATE_LEDGER.md` when the jsonl file is absent. An entry has `epic`, `gate` (an integer) and, for a revocation, `status` `REVOKED` and an `approved` text beginning `REVOKED`. `check_gate_approval` treats the latest entry of a gate as the truth. `file_lock(devtool_dir)` is the lock the ledger writers use. Gate entries written in an epic worktree are mirrored into the primary checkout's jsonl file.
+- **Source (`resume_context.py`)**: `scan_gate_ledger(root)` (L1730-L1762) first calls `hydrate_gate_ledger_jsonl_if_needed` (L462), which can rewrite the jsonl file, so this command must not call it. `parse_gate_ledger_markdown(md_path)` reads `.devtool/GATE_LEDGER.md` without writing. An entry has `epic`, `gate` (an integer) and, for a revocation, `status` `REVOKED` and an `approved` text beginning `REVOKED`. `check_gate_approval` treats the latest entry of a gate as the truth. `file_lock(devtool_dir)` is the lock the ledger writers use. Gate entries written in an epic worktree are mirrored into the primary checkout's jsonl file.
 - **Source (`full_auto_mode.py`)**: `resolve_primary_repo_root(start_path)` (L126-L165) returns the primary checkout of a worktree; `is_full_auto_armed(root, epic_slug)` (L556-L572) is a pure read of the armed state and its expiry.
 - **Source (`bin/d3nexus`)**: a Python script whose dictionary maps a subcommand to a script path relative to the kit root, for example `"audit-epic": "skills/dev-implementation/resources/scripts/audit_epic.py"`. Add `"back-pressure": "scripts/back_pressure.py"` in alphabetical position.
 - **New contract — CLI**: `back_pressure.py --epic <slug> [--release --confirm-text <text>]`. Import `resume_context`, `full_auto_mode` and `project_charter` as sibling modules of `scripts/`. Standard output holds exactly one line; reasons go to standard error.
 - **New contract — `Evaluation`**: a frozen dataclass with `status: str`, `awaiting: tuple[str, ...]`, `limit: int`, `tier: str`, `released: bool`, `error: str`; `line()` returns `BACK_PRESSURE: status=<status> awaiting=<n> limit=<limit> tier=<tier> epics=<slugs joined by commas|none> release=<recorded|none>`, or, when `error` is not empty, `BACK_PRESSURE: status=stop awaiting=? limit=? tier=? epics=? release=none`; `exit_code()` returns 2 for `stop` and 0 otherwise.
 - **New contract — `has_landed(primary_root, slug) -> bool`**: look for `.devtool/epic/<dir>/<dir>.md`, then `<dir>.en.md`, with `<dir>` being the slug, the slug with `-` replaced by `_`, and the slug with `_` replaced by `-`, in that order. No HLD found: True. Otherwise True when the value of the first line matching `^-\s*\*\*Status\*\*:\s*(.*)$` begins with `done` in lower case; a HLD without such a line has not landed.
-- **New contract — `awaiting_epics(primary_root, exclude) -> list[str]`**: from `scan_gate_ledger(primary_root)`, take for each epic its last entry with `gate == 4`; skip the epic when that entry is a revocation, when `has_landed` is true, or when its slug equals `exclude` with `-` and `_` treated as equal. Return the ledger slugs sorted.
-- **New contract — `evaluate(primary_root, epic) -> Evaluation`**: errors, each giving `status` `stop` with `error` set: `CharterError` from `load_charter(primary_root)` (`error` is the message); a jsonl ledger file that exists and cannot be read (`gate ledger: <reason>`) or holds a non-blank line that is not a JSON object (`gate ledger: line <n> is not a JSON object`, lines counted from 1). Otherwise `limit` is the charter's value or 3, `tier` the charter's tier or `none`, `n = len(awaiting)`. `n < limit`: `ok`. Otherwise strict is `tier == "client-production" or is_full_auto_armed(primary_root, epic)`; not strict: `warn`; strict with a matching release: `warn` and `released` true; strict without one: `stop`. A release matches when its `epic` equals `epic` and the current awaiting list is a subset of its `awaiting` list.
-- **New contract — `main`**: when `git rev-parse --show-toplevel` fails in the working directory, print the error line and `not inside a git repository` on standard error and return 2. With `--release`: missing or blank `--confirm-text` prints `--release requires --confirm-text` on standard error and returns 2 after printing the evaluated line; a status that is not `stop`, or a `stop` with `error` set, prints `nothing to release` (or the error) on standard error, records nothing and returns 2; otherwise append `{"timestamp": <UTC ISO>, "epic": ..., "awaiting": [...], "confirm_text": ...}` as one line to `<primary>/.devtool/state/back_pressure_releases.jsonl` under `file_lock`, evaluate again and print that line. Without `--release`, print the line and return its exit code. Every refusal of `--release` still prints the evaluated line on standard output. The command never writes the ledger or a pending decision.
-- **Decision — fixtures**: `pcb_support.queue_repo`, `pcb_support.ledger_entry` and `pcb_support.run_back_pressure`; arm Full Auto with `dtrp_support.arm_full_auto(repo)` (it arms for the epic `demo`). For PCB-FR-07 run the command in an empty directory under `tmp_path`.
+- **New contract — `awaiting_epics(primary_root, exclude) -> list[str]`**: read the entries of `<primary_root>/.devtool/state/gate_ledger.jsonl` (one JSON object per non-blank line); when that file does not exist, take `resume_context.parse_gate_ledger_markdown(<primary_root>/.devtool/GATE_LEDGER.md)` when that file exists, else no entry. Never create or change either file. Group the entries by the slug with `-` replaced by `_`; take for each group its last entry whose gate is 4 (compare as an integer); skip the group when that entry is a revocation (`status` is `REVOKED`, or its `approved` text begins with `REVOKED`), when `has_landed` is true, or when the group equals that of `exclude`. Return, sorted, the slug as spelled in that last entry.
+- **New contract — `evaluate(primary_root, epic) -> Evaluation`**: errors, each giving `status` `stop` with `error` set: `CharterError` from `load_charter(primary_root)` (`error` is the message); a jsonl ledger file that exists and cannot be read (`gate ledger: <reason>`) or holds a non-blank line that is not a JSON object (`gate ledger: line <n> is not a JSON object`, lines counted from 1). Otherwise `limit` is the charter's value or 3, `tier` the charter's tier or `none`, `n = len(awaiting)`. `n < limit`: `ok`. Otherwise strict is `tier == "client-production" or is_full_auto_armed(primary_root, epic)`; not strict: `warn`; strict with a matching release: `warn` and `released` true; strict without one: `stop`. A release matches when its `epic` equals `epic` and the current awaiting list is a subset of its `awaiting` list. `released` is true whenever `n >= limit` and a matching release exists, strict or not, so a release recorded while Full Auto Mode was disarmed prints `release=recorded` and still holds once it is armed again.
+- **New contract — `main`**: when `git rev-parse --show-toplevel` fails in the working directory, print the error line and `not inside a git repository` on standard error and return 2. With `--release`: missing or blank `--confirm-text` prints `--release requires --confirm-text` on standard error and returns 2 after printing the evaluated line; an evaluation with `error` set prints the error on standard error, records nothing and returns 2; a queue below the limit (`ok`) prints `nothing to release` on standard error, records nothing and returns 2; otherwise, for a full queue whether the status is `stop` or `warn`, append `{"timestamp": <UTC ISO>, "epic": ..., "awaiting": [...], "confirm_text": ...}` as one line to `<primary>/.devtool/state/back_pressure_releases.jsonl` under `file_lock`, evaluate again and print that line. Without `--release`, print the line and return its exit code. Every refusal of `--release` still prints the evaluated line on standard output. The command never writes the ledger or a pending decision.
+- **Decision — fixtures**: `pcb_support.queue_repo`, `pcb_support.ledger_entry` and `pcb_support.run_back_pressure`; arm Full Auto with `dtrp_support.arm_full_auto(repo)` (it arms for the epic `demo`). For PCB-FR-07 run the command in an empty directory under `tmp_path`. For the second half of PCB-AR-09 build `queue_repo`, delete its jsonl ledger and write `.devtool/GATE_LEDGER.md` with the header and row format of this repository's own `.devtool/GATE_LEDGER.md` (`| Timestamp | Epic | Gate | Commit | Approved Scope | Deviations | By |`).
 - Test conventions for this epic: import existing modules at module top and reference symbols added by this task inside test bodies, so the RED row fails as a test failure and not as a collection error. Name each scenario test `test_pcb_<dim>_<nn>_<slug>` and start its docstring with the bracketed scenario ID and tier, for example `[PCB-EC-04] [Tier C - Integration]`. Build every repository, home directory and state directory inside `tmp_path`, with `HOME` and `REAL_HOME` pointing into it; use `@pytest.mark.parametrize` instead of copied test bodies and give read-only git fixtures module scope.
 
 ## Definition of Done
@@ -180,9 +190,9 @@ Then it exits with code 2, stdout is exactly the stop line and stderr contains "
 - [ ] The count skips a revoked Gate 4, a landed epic, an epic with no HLD and the epic being opened, and matches a hyphenated slug to its underscore directory (V2)
 - [ ] Without a charter the limit is 3 and the tier `none`; without a ledger the count is 0 (V2)
 - [ ] A release is recorded with Role 1.0's words, turns that stop into `warn release=recorded`, and stops matching when another epic joins the queue (V2)
-- [ ] A release is refused when nothing is stopped, when `--confirm-text` is missing and when the charter is invalid (V2)
+- [ ] A release is refused when the queue is below the limit, when `--confirm-text` is missing and when the charter is invalid; a release for a full queue is recorded while Full Auto Mode is disarmed and still matches once it is armed (V2)
 - [ ] An invalid charter, a malformed ledger line and a directory outside git each print the stop line and exit 2 (V2)
-- [ ] The command writes neither the ledger nor a pending decision, and `d3nexus back-pressure` is mapped (V2)
+- [ ] The command writes neither ledger file nor a pending decision, also when only the Markdown ledger exists; a revocation under the other slug spelling is honoured; `d3nexus back-pressure` is mapped (V2)
 - [ ] The ledger, Full Auto and wrapper suites pass unchanged (V3)
 - [ ] Lint, format and type checks pass on the two Python files, and lint and format checks on the wrapper (V4, V5)
 - [ ] The assigned scenarios pass with a fresh JUnit report (V6)

@@ -47,14 +47,14 @@ Read-only context:
 ## Impact Analysis & Blast Radius
 
 - **Target Files & Symbols**:
-  - `skills/dev-lifecycle/resources/scripts/lifecycle_runner.py` (7709 lines): `_dev_config` (L100-L101), `PipelineState` and `from_dict` (L631-L671), `self.quota_gate` in `__init__` (L1075), `_halt_with_decision` (L1441-L1482), the `IMPLEMENTATION` branch of `_run_stages` (L1992-L1998), `_human_read_line` (L6537-L6560), `render_final_executive_report` (L6562-L6645, the call of `_human_read_line` at L6589); new `_back_pressure`, `_back_pressure_gate`, `_load_bearing_gate5_lines`.
+  - `skills/dev-lifecycle/resources/scripts/lifecycle_runner.py` (7709 lines): `_dev_config` (L100-L101), `PipelineState` and `from_dict` (L631-L671), `self.quota_gate` in `__init__` (L1075), `_halt_with_decision` (L1441-L1482), the `IMPLEMENTATION` branch of `_run_stages` (L1992-L1998), `_human_read_line` (L6537-L6560), `render_final_executive_report` (L6562-L6645, the call of `_human_read_line` at L6589); `render_unified_gate5_report` (L6959-L7041, the per-epic loop that calls `_critic_gate5_block` at L7014-L7023); new `_back_pressure`, `_back_pressure_gate`, module-level `_load_bearing_gate5_lines`.
 - **Downstream Callers**: `tests/test_lifecycle_runner.py` and the runner suites of the REGRESSION rows; `d3nexus lifecycle-runner`.
 - **Cross-Platform Bridges**: the runner state file (one new key), the pending decision of kind `back_pressure`, the final executive report.
 - **Target Coverage Threshold**: the gate has a test for `ok` or `warn`, `stop`, a raising evaluation, a resumed state and an old state file; the report has a test with and without recorded paths.
 
 ### BDD SCENARIOS
 
-Covers: PCB-HP-10, PCB-ST-05, PCB-ST-06, PCB-ST-07, PCB-FR-08
+Covers: PCB-HP-10, PCB-HP-14, PCB-ST-05, PCB-ST-06, PCB-ST-07, PCB-FR-08
 
 ```gherkin
 Scenario: [PCB-HP-10] [Tier C - Integration] The runner's Gate 5 report names the load-bearing paths
@@ -62,6 +62,13 @@ Given a runner on the fixture repository and a current "build/quality/epic_audit
 When "render_final_executive_report" runs
 Then the report contains the line "HUMAN_READ_REQUIRED: yes reasons=load-bearing-path"
 And the next non-blank lines are "This epic changed load-bearing paths; read these diffs line by line:", "- scripts/verify.sh" and "- src/pay/ledger.py"
+
+Scenario: [PCB-HP-14] [Tier C - Integration] The unified Gate 5 report names the load-bearing paths of each epic
+Given a summary of one queue epic whose worktree holds a current "build/quality/epic_audit.json" with "load_bearing" ["scripts/verify.sh", "src/pay/ledger.py"]
+When "render_unified_gate5_report" runs for that summary
+Then the report contains the line "This epic changed load-bearing paths; read these diffs line by line:" followed by "- scripts/verify.sh" and "- src/pay/ledger.py"
+When the receipt holds an empty "load_bearing" list
+Then the report does not contain "This epic changed load-bearing paths"
 
 Scenario: [PCB-ST-05] [Tier C - Integration] The runner checks the queue once per epic
 Given a runner whose state is in the stage "implementation" with "back_pressure_checked" false, a back-pressure evaluation that returns the status "warn", and a stubbed "step_implementation" that returns true
@@ -75,6 +82,7 @@ Given a runner whose state is in the stage "implementation" with "back_pressure_
 When the runner runs
 Then it returns 1, "step_implementation" was not called, the halt reason is "BACK_PRESSURE_STOP" and the saved state has "back_pressure_checked" false
 And the pending decision of "demo" has the kind "back_pressure"
+And the reason of that pending decision names "--release" and "--reset-stage implementation"
 
 Scenario: [PCB-ST-07] [Tier C - Integration] A runner state written before this epic loads with the check pending
 Given a runner state file that holds no key "back_pressure_checked"
@@ -112,18 +120,18 @@ Then it returns 1, "step_implementation" was not called and the halt reason is "
 - **Source (`back_pressure.py`, Task 06)**: `evaluate(primary_root, epic) -> Evaluation` with `status`, `line()` and `exit_code()`.
 - **New contract — state**: `PipelineState.back_pressure_checked: bool = False`, read in `from_dict` with `bool(data.get("back_pressure_checked", False))`.
 - **New contract — loader and attribute**: `_back_pressure()` returns `_load_kit_module("back_pressure", "scripts/back_pressure.py")`, as `_dev_config()` does for `dev_config`. `__init__` stores `self.back_pressure_eval: Any = _back_pressure().evaluate`.
-- **New contract — `_back_pressure_gate(self) -> bool`**: return True at once when `self.state.back_pressure_checked` is true. Otherwise call `self.back_pressure_eval(<primary root>, self.epic_slug)`, where the primary root is `_load_full_auto_module().resolve_primary_repo_root(self.root)`, as in `_check_full_auto_ttl_or_halt` (L1189-L1199). On an exception, or a result whose status is `stop`, call `self._halt_with_decision(halt_reason="BACK_PRESSURE_STOP", checkpoint_event="runner_halted", decision_kind="back_pressure", decision_reason=<the line, or the exception text>)` and return False. Otherwise print the line, set `back_pressure_checked` true, save the state and return True.
+- **New contract — `_back_pressure_gate(self) -> bool`**: return True at once when `self.state.back_pressure_checked` is true. Otherwise call `self.back_pressure_eval(<primary root>, self.epic_slug)`, where the primary root is `_load_full_auto_module().resolve_primary_repo_root(self.root)`, as in `_check_full_auto_ttl_or_halt` (L1189-L1199). On an exception, or a result whose status is `stop`, call `self._halt_with_decision(halt_reason="BACK_PRESSURE_STOP", checkpoint_event="runner_halted", decision_kind="back_pressure", decision_reason=<the line, or the exception text, followed by a newline and BACK_PRESSURE_RECOVERY>)` and return False. `BACK_PRESSURE_RECOVERY` is the module constant `To continue: finish an epic of the queue, or run "d3nexus back-pressure --epic <slug> --release --confirm-text <words>"; then re-arm Full Auto Mode if it was armed and run the runner with "--reset-stage implementation".` The steps are needed because `_halt_with_decision` disarms Full Auto Mode and sets the stage `halted`, which a plain resume does not leave (L2039-L2041). Otherwise print the line, set `back_pressure_checked` true, save the state and return True.
 - **New contract — `_run_stages`**: in the `IMPLEMENTATION` branch, when not `dry_run`, call `self._back_pressure_gate()` before `self._check_full_auto_ttl_or_halt()` and return 1 when it is False.
-- **New contract — `_load_bearing_gate5_lines(self) -> list[str]`**: read `load_bearing` from the receipt of `_read_quality_receipt("epic_audit.json")`; when it is a non-empty list of strings return `["This epic changed load-bearing paths; read these diffs line by line:", *[f"- {path}" for path in sorted(paths)]]`, else `[]`. In `render_final_executive_report` insert `*self._load_bearing_gate5_lines(),` directly after `self._human_read_line(),`.
+- **New contract — `_load_bearing_gate5_lines(root: Path) -> list[str]`**, a module-level function beside `_critic_gate5_block` (L177): read `<root>/build/quality/epic_audit.json`; it is current when it is a JSON object whose `code_tree_sha` equals `_verify_polyglot_registry().compute_code_tree_fingerprint(root)`, the test of `_read_quality_receipt` (L6505-L6526); any read or fingerprint error gives `[]`. When the current receipt's `load_bearing` is a non-empty list of strings return `["This epic changed load-bearing paths; read these diffs line by line:", *[f"- {path}" for path in sorted(paths)]]`, else `[]`. In `render_final_executive_report` insert `*_load_bearing_gate5_lines(self.root),` directly after `self._human_read_line(),`. In `render_unified_gate5_report`, inside the per-epic loop, extend the lines with `_load_bearing_gate5_lines(Path(str(item.get("worktree") or primary_root)))` directly after the `_critic_gate5_block(...)` lines of that epic.
 - **Decision — fixtures**: build the runner the way `tests/test_dtrp_runner_critic_and_reports_integration.py` does, with `dtrp_support.lifecycle_runner_module()`; write the receipt with `dtrp_support.write_audit_receipt(repo, human_read=True, reasons=["load-bearing-path"])` and add the key `load_bearing` to the file it returns; replace `runner.back_pressure_eval` and `runner.step_implementation` with recording stubs; read the pending decision with `dtrp_support.pending_decision(repo)`. The stub evaluation returns a `types.SimpleNamespace` with `status` and `line`.
 - Test conventions for this epic: import existing modules at module top and reference symbols added by this task inside test bodies, so the RED row fails as a test failure and not as a collection error. Name each scenario test `test_pcb_<dim>_<nn>_<slug>` and start its docstring with the bracketed scenario ID and tier, for example `[PCB-EC-04] [Tier C - Integration]`. Build every repository, home directory and state directory inside `tmp_path`, with `HOME` and `REAL_HOME` pointing into it; use `@pytest.mark.parametrize` instead of copied test bodies and give read-only git fixtures module scope.
 
 ## Definition of Done
 
 - [ ] With `ok` or `warn` the runner prints the line once, starts Stage 3 and saves `back_pressure_checked` true; a second run does not evaluate again (V2)
-- [ ] With `stop`, and with a raising evaluation, the runner returns 1, does not start Stage 3, records the halt reason `BACK_PRESSURE_STOP` and a pending decision of kind `back_pressure`, and leaves the flag false (V2)
+- [ ] With `stop`, and with a raising evaluation, the runner returns 1, does not start Stage 3, records the halt reason `BACK_PRESSURE_STOP` and a pending decision of kind `back_pressure` whose reason names `--release` and `--reset-stage implementation`, and leaves the flag false (V2)
 - [ ] A state file without the key loads with the flag false (V2)
-- [ ] The final report prints the sentence and the sorted paths directly under the `HUMAN_READ_REQUIRED:` line, and nothing when the receipt holds no path (V2)
+- [ ] The final report prints the sentence and the sorted paths directly under the `HUMAN_READ_REQUIRED:` line, the unified queue report prints them for each epic, and neither prints them when the receipt holds no path (V2)
 - [ ] Every existing runner suite passes unchanged (V3, V4)
 - [ ] Lint, format and type checks pass on both files (V5)
 - [ ] The assigned scenarios pass with a fresh JUnit report (V6)

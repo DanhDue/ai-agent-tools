@@ -128,6 +128,13 @@ Scenario: [PCB-HP-13] [Tier C - Integration] The wrapper exposes the back-pressu
 Given the queue fixture with the oss charter
 When "bin/d3nexus back-pressure --epic demo" runs with the queue fixture as its working directory
 Then it exits with code 0 and stdout is exactly the line "BACK_PRESSURE: status=warn awaiting=3 limit=3 tier=oss epics=alpha,beta,gamma release=none"
+
+Scenario: [PCB-HP-14] [Tier C - Integration] The unified Gate 5 report names the load-bearing paths of each epic
+Given a summary of one queue epic whose worktree holds a current "build/quality/epic_audit.json" with "load_bearing" ["scripts/verify.sh", "src/pay/ledger.py"]
+When "render_unified_gate5_report" runs for that summary
+Then the report contains the line "This epic changed load-bearing paths; read these diffs line by line:" followed by "- scripts/verify.sh" and "- src/pay/ledger.py"
+When the receipt holds an empty "load_bearing" list
+Then the report does not contain "This epic changed load-bearing paths"
 ```
 
 ## 2. Edge Case and Boundary Scenarios (EC)
@@ -188,7 +195,7 @@ Then the "Load-bearing paths" section holds exactly the item "charter absent"
 And stdout contains "HUMAN_READ_REQUIRED: no reasons=none" and "build/quality/epic_audit.json" has "load_bearing" equal to []
 
 Scenario: [PCB-EC-08] [Tier C - Integration] The count skips revoked, landed, unknown and opening epics
-Given the queue fixture with the oss charter and these further ledger entries: a Gate 4 revocation for "beta" after its approval, a Gate 4 entry for "delta" whose HLD says "- **Status**: done — released", a Gate 4 entry for "ghost" that has no epic directory, a Gate 4 entry for "eps-ilon" whose directory is "eps_ilon" with the Status "Packaged", and a Gate 4 entry for "demo"
+Given the queue fixture with the oss charter and these further ledger entries: a Gate 4 revocation for "beta" after its approval, a Gate 4 entry for "delta" whose HLD says "- **Status**: done — released", a Gate 4 entry for "ghost" that has no epic directory, a Gate 4 entry for "eps-ilon" whose directory is "eps_ilon" with the Status "Packaged", a Gate 4 entry for "the_ta" followed by a Gate 4 revocation for "the-ta" where the HLD of "the_ta" says "- **Status**: Packaged", and a Gate 4 entry for "demo"
 When the back-pressure command runs with "--epic demo"
 Then stdout is exactly the line "BACK_PRESSURE: status=warn awaiting=3 limit=3 tier=oss epics=alpha,eps-ilon,gamma release=none"
 
@@ -204,6 +211,13 @@ Scenario: [PCB-EC-10] [Tier C - Integration] Without a charter readiness passes 
 Given the fixture repository with no charter, where "task_02_beta.md" has no review_tier line and its Allowed files name "src/pay/ledger.py"
 When "check_epic_readiness.py demo" runs
 Then stdout contains the lines "R10 PASS" and "R10 NOTE charter: absent" and no line that begins "R10 FAIL"
+
+Scenario: [PCB-EC-11] [Tier A - Unit] An Allowed files glob is resolved with the matcher that enforces it
+Given the tracked files "hooks.json" and "src/pay/ledger.py" and a charter whose "load_bearing_paths" is ["hooks.json", "src/pay/**"]
+When "first_load_bearing" runs for the single entry "**/*.json" that is not marked new
+Then it returns "hooks.json"
+When it runs for the single entry "src/*" that is not marked new
+Then it returns None
 ```
 
 ## 3. State Transition Scenarios (ST)
@@ -219,8 +233,8 @@ Given the queue fixture with the strict charter and a release recorded for "demo
 When the ledger gains a Gate 4 entry for "zeta", whose HLD says "- **Status**: Packaged", and the back-pressure command runs with "--epic demo"
 Then it exits with code 2 and stdout is exactly the line "BACK_PRESSURE: status=stop awaiting=4 limit=3 tier=client-production epics=alpha,beta,gamma,zeta release=none"
 
-Scenario: [PCB-ST-03] [Tier C - Integration] A release is refused when nothing is stopped
-Given the queue fixture with the oss charter
+Scenario: [PCB-ST-03] [Tier C - Integration] A release is refused when the queue is not full
+Given the queue fixture with the oss charter, where the HLD of "gamma" says "- **Status**: Done"
 When the back-pressure command runs with "--epic demo --release --confirm-text 'Proceed'"
 Then it exits with code 2, stderr contains "nothing to release" and ".devtool/state/back_pressure_releases.jsonl" does not exist
 When the command runs with "--epic demo --release" and no "--confirm-text" on the queue fixture with the strict charter
@@ -243,6 +257,7 @@ Given a runner whose state is in the stage "implementation" with "back_pressure_
 When the runner runs
 Then it returns 1, "step_implementation" was not called, the halt reason is "BACK_PRESSURE_STOP" and the saved state has "back_pressure_checked" false
 And the pending decision of "demo" has the kind "back_pressure"
+And the reason of that pending decision names "--release" and "--reset-stage implementation"
 
 Scenario: [PCB-ST-07] [Tier C - Integration] A runner state written before this epic loads with the check pending
 Given a runner state file that holds no key "back_pressure_checked"
@@ -253,6 +268,13 @@ Scenario: [PCB-ST-08] [Tier C - Integration] An epic may repair a broken charter
 Given the audit fixture epic whose charter on "main" is the text "not json" and whose task replaced it with the oss charter
 When "audit_epic.py --epic-dir demo --base main --critic-not-due" runs
 Then it exits with code 0, the "Load-bearing paths" section holds an item ending with " .agents/config/charter.json" and the "HUMAN_READ_REQUIRED:" line names "load-bearing-path"
+
+Scenario: [PCB-ST-09] [Tier C - Integration] A release recorded after a halt lets the re-armed run pass
+Given the queue fixture with the oss charter and Full Auto Mode not armed
+When the back-pressure command runs with "--epic demo --release --confirm-text 'Proceed with demo'"
+Then it exits with code 0 and stdout is exactly the line "BACK_PRESSURE: status=warn awaiting=3 limit=3 tier=oss epics=alpha,beta,gamma release=recorded"
+When Full Auto Mode is armed for "demo" and the command runs with "--epic demo"
+Then it exits with code 0 and prints the same line
 ```
 
 ## 4. Architecture and Isolation Scenarios (AR)
@@ -298,6 +320,7 @@ Scenario: [PCB-AR-06] [Tier C - Integration] Oracle ordering sees a declared doc
 Given the fixture repository with a refactor HLD whose oracle task is "task_01_alpha.md", where "task_03_gamma.md" allows the existing file "skills/demo/SKILL.md" and is not blocked by "task_01_alpha.md"
 When "check_epic_readiness.py demo" runs with the oss charter
 Then stdout contains "R9 FAIL task_03_gamma edits existing production code and is not blocked by oracle task task_01_alpha"
+And stdout contains no line with "unpinned: skills/demo/SKILL.md"
 When it runs with no charter
 Then stdout contains no line with "task_03_gamma edits existing production code"
 
@@ -308,7 +331,7 @@ Then "skills/dev-lifecycle/references/project-charter.md" exists and names each 
 And each of "skills/dev-designer/references/design-risk-sections.md", "skills/dev-designer/references/task-template-examples.md", "skills/dev-implementation/references/entry-point-and-resume.md", "skills/dev-implementation/references/gate4-semantic-integrity.md" and "skills/full-auto-on/arbiter-and-queue-protocol.md" links to that page
 And "skills/dev-implementation/references/gate4-semantic-integrity.md" holds the code "load-bearing-path"
 And "CHANGELOG.md" holds the text "BACK_PRESSURE"
-And no "SKILL.md" under "skills/dev-lifecycle", "skills/dev-designer", "skills/dev-implementation", "skills/dev-brainstorming" or "skills/full-auto-on" holds the word "charter"
+And "skills/full-auto-on/arbiter-and-queue-protocol.md" holds the text "--reset-stage implementation"
 
 Scenario: [PCB-AR-08] [Tier A - Unit] The charter module's glob matcher equals the task-contract matcher
 Given a table of at least twelve pattern and path pairs that covers "**/", "**", "*", "?" and literal text
@@ -319,6 +342,9 @@ Scenario: [PCB-AR-09] [Tier C - Integration] The back-pressure command reads and
 Given the queue fixture with the strict charter
 When the back-pressure command runs with "--epic demo"
 Then the bytes of ".devtool/state/gate_ledger.jsonl" and of ".devtool/GATE_LEDGER.md", if present, are unchanged, no pending decision file is created and stderr holds no "BACK_PRESSURE:" line
+Given a git repository with the oss charter and the HLDs of the queue fixture, whose ".devtool/GATE_LEDGER.md" holds Gate 4 rows for "alpha", "beta" and "gamma" and which has no ".devtool/state/gate_ledger.jsonl"
+When the back-pressure command runs with "--epic demo"
+Then stdout begins "BACK_PRESSURE: status=warn awaiting=3" and ".devtool/state/gate_ledger.jsonl" still does not exist
 ```
 
 ## 5. Fault Resilience Scenarios (FR)
