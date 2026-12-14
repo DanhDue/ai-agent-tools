@@ -444,7 +444,13 @@ def _design_pass_line(record: Mapping[str, Any]) -> str:
     )
     overrule = record.get("overrule")
     words = overrule.get("words") if isinstance(overrule, Mapping) else None
-    if isinstance(words, str) and words.strip():
+    if (
+        record["position"] == "oppose"
+        and isinstance(overrule, Mapping)
+        and overrule.get("design_sha") == record["design_sha"]
+        and isinstance(words, str)
+        and words.strip()
+    ):
         line += f' — overruled by Role 1.0: "{words}"'
     return line
 

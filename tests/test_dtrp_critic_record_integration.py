@@ -554,12 +554,16 @@ def test_dtrp_st_02_k_the_gate5_block_prints_both_passes_the_sentence_and_the_lc
         would_a_stranger_understand="no",
         stranger_missing="why the default is 2",
     )
+    design_sha = critic().design_fingerprint(repo, ds.EPIC)
     ds.commit_critic_record(
         repo,
         target="design",
         position="oppose",
         strongest_objection="two layers for one caller",
-        overrule={"words": "Accepted: Task 9 needs the layer", "design_sha": "x"},
+        overrule={
+            "words": "Accepted: Task 9 needs the layer",
+            "design_sha": design_sha,
+        },
     )
 
     assert gate5(repo) == [
@@ -783,3 +787,31 @@ def test_an_inline_span_or_an_indented_marker_leaves_the_kanban_section_out_of_t
 
     assert after_kanban == before
     assert after_prose != before
+
+
+@pytest.mark.parametrize(
+    ("position", "for_the_record", "overruled"),
+    [
+        pytest.param("oppose", True, True, id="oppose-overruled-for-its-design"),
+        pytest.param("oppose", False, False, id="overrule-of-another-design"),
+        pytest.param("concerns", True, False, id="overrule-beside-concerns"),
+    ],
+)
+def test_the_design_pass_line_names_only_an_overrule_given_for_the_records_design(
+    tmp_path: Path, position: str, for_the_record: bool, overruled: bool
+) -> None:
+    """[Tier C - Integration] The Gate 5 design pass line names an overrule only on an oppose whose overrule was given for the record's design."""
+    repo = ds.make_design_repo(tmp_path)
+    design_sha = (
+        critic().design_fingerprint(repo, ds.EPIC) if for_the_record else "f" * 64
+    )
+    ds.commit_critic_record(
+        repo,
+        target="design",
+        position=position,
+        overrule={"words": "Proceed", "design_sha": design_sha},
+    )
+
+    line = next(entry for entry in gate5(repo) if entry.startswith("- Design pass:"))
+
+    assert line.endswith(' — overruled by Role 1.0: "Proceed"') is overruled
