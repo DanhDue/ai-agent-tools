@@ -53,6 +53,7 @@ HARD_HALT_SAFETY_FLOOR_CODES: frozenset[str] = frozenset(
         "TTL_EXPIRED",
         "INFRA_QUOTA_OR_MODEL_STOP",
         "CYCLIC_OR_BROKEN_DAG",
+        "DESIGN_CRITIC_OPPOSE",
     }
 )
 _HIGH_RISK_LABELS: frozenset[str] = frozenset(
@@ -164,6 +165,26 @@ def _task_contract() -> Any:
 
 def _bookkeeping_paths() -> Any:
     return _load_kit_module("_bookkeeping_paths", "scripts/_bookkeeping_paths.py")
+
+
+def _critic_review() -> Any:
+    return _load_kit_module(
+        "critic_review",
+        "skills/dev-implementation/resources/scripts/critic_review.py",
+    )
+
+
+def _critic_gate5_block(root: Path, epic_dir: str, base: str) -> list[str]:
+    """The Gate 5 critic block; when git cannot answer, the lines of a missing critic."""
+    critic = _critic_review()
+    try:
+        return list(critic.render_gate5_block(root, epic_dir, base))
+    except (OSError, RuntimeError) as exc:
+        return [
+            "**Critic**",
+            f"- Code pass: unavailable — {' '.join(str(exc).split())}",
+            f"- {critic.REASON_SENTENCES['critic-missing']}",
+        ]
 
 
 def _fast_primary_root_hint(root: Path) -> Path:
@@ -1061,6 +1082,7 @@ class LifecycleRunner:
         self._pending_quota_warning: str | None = None
         self._round_decision_ids: dict[int, list[str]] = {}
         self._last_fix_commit_sha: str = ""
+        self._critic_unanswered_tree: str | None = None
         self.state = self.load_or_init_state()
 
     @property
@@ -4285,6 +4307,112 @@ class LifecycleRunner:
 
         return True
 
+    def _critic_merge_base(self) -> str:
+        """The merge base of the base branch and `HEAD`; a failed git call raises `RuntimeError`."""
+        done = subprocess.run(
+            ["git", "merge-base", self.config.base_branch, "HEAD"],
+            cwd=self.root,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if done.returncode != 0 or not done.stdout.strip():
+            detail = (done.stderr or "").strip() or f"exit {done.returncode}"
+            raise RuntimeError(
+                f"git merge-base {self.config.base_branch} HEAD failed: {detail}"
+            )
+        return str(done.stdout.strip())
+
+    def _critic_reason_code(self) -> str | None:
+        """The reason code of the code critic record at `HEAD`; an evaluation that fails counts as `critic-missing`."""
+        try:
+            return _critic_review().evaluate_code_record(
+                self.root, self.epic_slug, self._critic_merge_base()
+            )[1]
+        except (OSError, RuntimeError):
+            return "critic-missing"
+
+    def _commit_critic_record(self) -> bool:
+        """Commit the record a critic run wrote, alone; halt and return False when git refuses."""
+        record = f".devtool/epic/{self.epic_slug}/critic_review.json"
+        status = subprocess.run(
+            ["git", "status", "--porcelain", "--", record],
+            cwd=self.root,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if not status.stdout.strip():
+            return True
+        subject = f"[{self.epic_slug.upper()}] Record critic review"
+        for cmd in (
+            ["git", "add", "--", record],
+            ["git", "commit", "-m", subject, "--", record],
+        ):
+            done = subprocess.run(
+                cmd, cwd=self.root, capture_output=True, text=True, check=False
+            )
+            if done.returncode != 0:
+                self._halt_with_decision(
+                    halt_reason="critic record not committed",
+                    checkpoint_event="runner_halted",
+                    decision_kind="blocker",
+                    decision_reason=_tail_lines(f"{done.stdout}\n{done.stderr}", 1)
+                    or f"{' '.join(cmd[:2])} exited {done.returncode}",
+                )
+                return False
+        return True
+
+    def _run_critic_step(self) -> bool:
+        """Keep the code critic record current before a Gate 4 attempt; False once the runner has halted."""
+        resolved_root = self.root.resolve()
+        if not os.environ.get("GIT_DIR") and not any(
+            (p / ".git").exists() for p in (resolved_root, *resolved_root.parents)
+        ):
+            return True
+        if self._critic_reason_code() != "critic-missing":
+            return True
+        try:
+            tree: str | None = _critic_review().critic_tree_fingerprint(self.root)
+        except RuntimeError:
+            tree = None
+        if tree is not None and tree == self._critic_unanswered_tree:
+            return True
+        script = self._resolve_kit_script(
+            "skills/dev-implementation/resources/scripts/run_external_review.py"
+        )
+        done = subprocess.run(
+            [
+                sys.executable,
+                str(script),
+                "run",
+                "--kind",
+                "critic",
+                "--epic-dir",
+                self.epic_slug,
+                "--base",
+                self.config.base_branch,
+                "--auto-quota",
+            ],
+            cwd=self.root,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if done.returncode == 0:
+            return self._commit_critic_record()
+        if done.returncode == 3:
+            self._critic_unanswered_tree = tree
+            return True
+        last_line = _tail_lines(f"{done.stdout}\n{done.stderr}", 1)
+        self._halt_with_decision(
+            halt_reason=f"critic run refused (exit {done.returncode})",
+            checkpoint_event="runner_halted",
+            decision_kind="blocker",
+            decision_reason=f"The critic run stopped before Gate 4: {last_line or 'no output'}",
+        )
+        return False
+
     def _build_gate4_verifier_prompt(
         self, attempt_num: int, profile: str = "epic"
     ) -> str:
@@ -4338,13 +4466,14 @@ class LifecycleRunner:
             f"tests --roots tests --scenarios {scenarios_rel}{results_opt}"
         )
 
+        critic_flag = " --critic-not-due" if profile == "pr" else ""
         lines = [
             f"You are Role 2.3 Programmer (`gate4-verifier`, attempt {attempt_num}) inside `{self.root}`.",
             "Execute the complete Stage 3 Gate 4 verification sequence without modifying source or test files (commit only any generated smoke checklist so the working tree is clean):",
             f"1. `python3 skills/dev-implementation/resources/scripts/generate_smoke_checklist.py --epic-dir {self.epic_slug}`",
             f"2. `python3 skills/dev-implementation/resources/scripts/run_external_review.py check --epic-dir {self.epic_slug} --kind code`",
             f"3a. `d3nexus prove-tests --epic-dir {self.epic_slug} --base {self.config.base_branch}`",
-            f"3b. `python3 skills/dev-implementation/resources/scripts/audit_epic.py --epic-dir {self.epic_slug} --base {self.config.base_branch} --require-proof`",
+            f"3b. `python3 skills/dev-implementation/resources/scripts/audit_epic.py --epic-dir {self.epic_slug} --base {self.config.base_branch} --require-proof{critic_flag}`",
         ]
         if hld_integ_cmds:
             for icmd in hld_integ_cmds:
@@ -4420,6 +4549,8 @@ class LifecycleRunner:
         last_detail = "Gate 4 verification failed"
 
         for attempt_idx in range(max_attempts):
+            if profile == "epic" and not self._run_critic_step():
+                return False, self.state.halt_reason or last_detail
             prompt = self._build_gate4_verifier_prompt(attempt_idx + 1, profile)
             exit_code, stdout, stderr, disp_ok = self._dispatch_persona(
                 "programmer",
@@ -5779,6 +5910,8 @@ class LifecycleRunner:
         """Complete post-review Gate 4 via fast-path receipt rebind when eligible, else full run_gate4."""
         if self._check_full_auto_ttl_or_halt():
             return False
+        if not self._run_critic_step():
+            return False
         fast_ok, detail = self._try_fast_path_gate4_rebind()
         if fast_ok:
             if self._check_full_auto_ttl_or_halt():
@@ -6399,16 +6532,29 @@ class LifecycleRunner:
         return f"UNKNOWN ({'stale' if state == 'stale' else 'no'} receipt)"
 
     def _human_read_line(self) -> str:
-        """The `HUMAN_READ_REQUIRED:` line of a current `epic_audit.json`, else the missing-receipt form."""
+        """The `HUMAN_READ_REQUIRED:` line of a current `epic_audit.json`, else the missing-receipt form.
+
+        The critic code is the one the record at `HEAD` gives, never the receipt's: a receipt written
+        with `--critic-not-due` holds none, and a `docs/**` commit can leave it current while the
+        record goes stale.
+        """
         _, audit = self._read_quality_receipt("epic_audit.json")
         human, reasons = audit.get("human_read"), audit.get("reasons")
-        if (
+        if not (
             isinstance(human, bool)
             and isinstance(reasons, list)
             and all(isinstance(code, str) for code in reasons)
         ):
-            return f"HUMAN_READ_REQUIRED: {'yes' if human else 'no'} reasons={','.join(reasons) or 'none'}"
-        return "HUMAN_READ_REQUIRED: yes reasons=audit-receipt-missing"
+            return "HUMAN_READ_REQUIRED: yes reasons=audit-receipt-missing"
+        codes = [
+            code
+            for code in reasons
+            if code not in ("critic-concerns", "critic-missing")
+        ]
+        critic_code = self._critic_reason_code()
+        if critic_code is not None:
+            codes.append(critic_code)
+        return f"HUMAN_READ_REQUIRED: {'yes' if human or codes else 'no'} reasons={','.join(codes) or 'none'}"
 
     def render_final_executive_report(self) -> str:
         """Render final executive markdown report synthesizing real findings across all rounds."""
@@ -6438,6 +6584,8 @@ class LifecycleRunner:
             f"# Executive Review Report: Epic '{self.epic_slug}'",
             "",
             self._human_read_line(),
+            "",
+            *_critic_gate5_block(self.root, self.epic_slug, self.config.base_branch),
             "",
             "## Review Lifecycle Summary",
             f"- **Principal Review Rounds**: {self.state.principal_round} / {principal_max_rounds}",
@@ -6857,6 +7005,17 @@ def render_unified_gate5_report(
     if not any_finding:
         lines.append(
             "| All Epics | All Rounds | Reviewed Epic Artifacts | 0 Open High-Risk Findings | Gate 4 Verified |"
+        )
+
+    lines.extend(["", "## Critic Positions and Least-Confident Decisions"])
+    for item in summaries:
+        lines.extend(["", f"**{item['norm_slug']}**", ""])
+        lines.extend(
+            _critic_gate5_block(
+                Path(str(item.get("worktree") or primary_root)),
+                str(item.get("epic_dir") or item["norm_slug"]),
+                str(item.get("base_ref") or base_branch),
+            )
         )
 
     decisions_md = fam.render_decisions_report(
@@ -7290,6 +7449,7 @@ def run_full_auto_queue(
                 {
                     "norm_slug": norm_slug,
                     "epic_dir": epic_dir_name,
+                    "worktree": str(wt_path),
                     "base_ref": epic_base_ref,
                     "candidate_sha": candidate_sha,
                     "findings": runner._collect_report_findings()[:3],

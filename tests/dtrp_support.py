@@ -571,3 +571,178 @@ def pending_decision(repo: Path) -> dict[str, Any] | None:
         return None
     entry = json.loads(path.read_text(encoding="utf-8"))["decisions"].get(EPIC)
     return dict(entry) if entry is not None else None
+
+
+CRITIC_RECORD_PATH = f"{EPIC_PATH}/critic_review.json"
+CRITIC_SUBJECT = "[DEMO] Record critic review"
+CRITIC_OBJECTION = "src/calc.py:4 retries forever"
+RUNNER_IGNORE = "build/\n.worktrees/\n.devtool/state/\n.devtool/logs/\n"
+VERIFIER_DISPATCH = "dispatch gate4-verifier"
+FIXER_COMMIT = "fixer commit src/calc.py"
+FAST_PATH_REBIND = "fast-path rebind"
+LIFECYCLE_SCRIPTS = KIT_ROOT / "skills/dev-lifecycle/resources/scripts"
+
+
+def lifecycle_runner_module() -> ModuleType:
+    """`lifecycle_runner`, imported by name once its directory and the review scripts are on `sys.path`."""
+    for directory in (LIFECYCLE_SCRIPTS, vint_support.DI_SCRIPTS):
+        if str(directory) not in sys.path:
+            sys.path.insert(0, str(directory))
+    return importlib.import_module("lifecycle_runner")
+
+
+def write_critic_record(
+    repo: Path, *, position: str = "no-objection", objection: str = "none"
+) -> Path:
+    """Write the schema-valid code record of the tree at HEAD, bound to its critic fingerprint; no commit."""
+    critic = vint_support.load_script_module("critic_review")
+    head = vint_support.git(repo, "rev-parse", "HEAD")
+    reply, reason = critic.parse_reply(critic_reply(head, position, objection), head)
+    assert reply is not None, reason
+    record = critic.build_record(
+        reply,
+        target="code",
+        bound_sha=critic.critic_tree_fingerprint(repo),
+        head_sha=head,
+        candidate=SimpleNamespace(
+            provider="codex", profile=None, model_id="codex-model", family="openai"
+        ),
+        profile="default",
+        design_models=["claude-opus-5-5"],
+        design_family=["anthropic"],
+        design_model_source="hld",
+    )
+    path = repo / CRITIC_RECORD_PATH
+    path.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
+    return path
+
+
+def write_audit_receipt(
+    repo: Path, *, human_read: bool, reasons: Sequence[str]
+) -> Path:
+    """Write `build/quality/epic_audit.json` bound to the Gate 4 code-tree fingerprint at HEAD."""
+    registry = vint_support.load_script_module("verify_polyglot_registry")
+    path = repo / "build" / "quality" / "epic_audit.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    receipt = {
+        "result": "PASS",
+        "human_read": human_read,
+        "reasons": list(reasons),
+        "code_tree_sha": registry.compute_code_tree_fingerprint(repo),
+    }
+    path.write_text(json.dumps(receipt), encoding="utf-8")
+    return path
+
+
+class RecordingSubprocess:
+    """The `subprocess` module of the runner: each command line is recorded, a critic run is answered by `critic`."""
+
+    def __init__(
+        self,
+        commands: list[str],
+        critic: Callable[[Path], subprocess.CompletedProcess[str]],
+    ) -> None:
+        self.commands = commands
+        self.critic = critic
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(subprocess, name)
+
+    def run(
+        self, cmd: Sequence[str], *args: Any, **kwargs: Any
+    ) -> subprocess.CompletedProcess[str]:
+        words = [str(part) for part in cmd]
+        self.commands.append(" ".join(words))
+        if "--kind" in words and words[words.index("--kind") + 1 :][:1] == ["critic"]:
+            return self.critic(Path(kwargs["cwd"]))
+        return subprocess.run(cmd, *args, **kwargs)
+
+
+class CriticRunner:
+    """A `LifecycleRunner` on the design fixture repository after Cross-Model Review convergence.
+
+    The epic branch holds a production change and no critic record. Inside a `with` block the
+    runner's `subprocess.run` appends each command line to `commands`; a critic run exits with
+    `critic_exit` and, for exit 0, writes the record of `position` and `objection` without
+    committing it, else prints `message` to stderr. The fast-path rebind appends
+    `FAST_PATH_REBIND` and declines; each verifier dispatch appends `VERIFIER_DISPATCH` and
+    answers the next of `verdicts`; the fixer commits a change to `src/calc.py` and appends
+    `FIXER_COMMIT`.
+    """
+
+    def __init__(self, repo: Path) -> None:
+        self.repo = repo
+        self.module = lifecycle_runner_module()
+        config = self.module.RunnerConfig(base_branch="main")
+        self.runner = self.module.LifecycleRunner(
+            root=repo, epic_slug=EPIC, config=config
+        )
+        self.commands: list[str] = []
+        self.critic_exit = 0
+        self.position = "no-objection"
+        self.objection = "none"
+        self.message = ""
+        self.verdicts = ["PASS"]
+        self._stack = contextlib.ExitStack()
+
+    def __enter__(self) -> Self:
+        recorder = RecordingSubprocess(self.commands, self._critic)
+        self._stack.enter_context(
+            mock.patch.object(self.module, "subprocess", recorder)
+        )
+        self._stack.enter_context(
+            mock.patch.object(self.runner.dispatcher, "dispatch", self._verify)
+        )
+        self._stack.enter_context(
+            mock.patch.object(self.runner, "_apply_code_fixes", self._fix)
+        )
+        self._stack.enter_context(
+            mock.patch.object(self.runner, "_try_fast_path_gate4_rebind", self._rebind)
+        )
+        return self
+
+    def __exit__(self, *exc_info: object) -> None:
+        self._stack.close()
+
+    @property
+    def critic_commands(self) -> list[int]:
+        """Indexes of the recorded critic runs."""
+        return [i for i, line in enumerate(self.commands) if "--kind critic" in line]
+
+    def _critic(self, cwd: Path) -> subprocess.CompletedProcess[str]:
+        if self.critic_exit == 0:
+            write_critic_record(cwd, position=self.position, objection=self.objection)
+        return subprocess.CompletedProcess(
+            ["run_external_review.py"], self.critic_exit, "", self.message
+        )
+
+    def _verify(
+        self, *, cli: str, args: Sequence[str], prompt: str
+    ) -> tuple[int, str, str]:
+        self.commands.append(VERIFIER_DISPATCH)
+        verdict = self.verdicts.pop(0)
+        passed = verdict == "PASS"
+        body = {
+            "candidate_sha": vint_support.git(self.repo, "rev-parse", "HEAD"),
+            "verdict": verdict,
+            "audit_exit": 0 if passed else 1,
+            "quality_check_report": "pass" if passed else "fail",
+            "failures": [] if passed else ["lint: failed"],
+        }
+        return 0, f"```json\n{json.dumps(body)}\n```\n", ""
+
+    def _rebind(self) -> tuple[bool, str]:
+        self.commands.append(FAST_PATH_REBIND)
+        return False, "declined by the stub"
+
+    def _fix(self, *args: Any, **kwargs: Any) -> bool:
+        self.commands.append(FIXER_COMMIT)
+        production_change(self.repo, line="# fixed")
+        return True
+
+
+def make_critic_runner(tmp_path: Path) -> CriticRunner:
+    """The design fixture repository with a production change committed, and a runner on it."""
+    repo = make_design_repo(tmp_path, base_files={".gitignore": RUNNER_IGNORE})
+    production_change(repo)
+    return CriticRunner(repo)

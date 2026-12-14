@@ -3236,7 +3236,9 @@ _BRIEF_ROLE_CONTRACTS: dict[str, tuple[str, str]] = {
         "Execute full Gate 4 verification (`generate_smoke_checklist.py`, `d3nexus prove-tests`, "
         "`audit_epic.py --require-proof`, HLD integration results, `check_bdd_traceability.py`, "
         "`@quality_check --profile epic`) without editing code, and quote the `NEGATIVE_PROOF:` "
-        "and `EPIC_AUDIT:` lines verbatim in your result. " + _COLD_DIFF_RULE,
+        "and `EPIC_AUDIT:` lines verbatim in your result. "
+        "The Pre-Review Gate (`--profile pr`) runs the audit with `--critic-not-due`; "
+        "Gate 4 does not. " + _COLD_DIFF_RULE,
         '{"candidate_sha": "...", "verdict": "PASS|FAIL", "audit_exit": 0, '
         '"quality_check_report": "...", "failures": [...]}',
     ),

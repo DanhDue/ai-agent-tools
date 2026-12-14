@@ -1,13 +1,13 @@
 ---
 id: "task_11_runner_critic_step_and_gate5_reports"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "design_time_risk_prompts"
 dueDate: null
 created: "2026-12-13T23:55:00+07:00"
-modified: "2026-12-14T12:00:00+07:00"
-completedAt: null
+modified: "2026-12-14T00:53:38Z"
+completedAt: "2026-12-14T00:53:38Z"
 labels: ["architecture", "concurrency"]
 order: "a11"
 review_tier: "full"
@@ -139,19 +139,19 @@ And the runner state holds a halt reason containing "critic" and a pending decis
 
 ## Definition of Done
 
-- [ ] The critic command precedes every Gate 4 command, and a record it writes is committed alone as `[DEMO] Record critic review` (V2)
-- [ ] A current record issues no critic command and no new commit, and exit code 3 still reaches the Gate 4 commands (V2)
-- [ ] A fix commit between two `epic` verification attempts is followed by one critic command before the second attempt, and profile `pr` issues none (V2)
-- [ ] Exit code 2 from the critic run stops the runner before any Gate 4 command, with a halt reason naming the critic and a `blocker` pending decision (V2)
-- [ ] The Pre-Review prompt carries `--critic-not-due` and the Gate 4 prompt does not (V2)
-- [ ] The final report shows `**Critic**` after the `HUMAN_READ_REQUIRED:` line, and both reports show the position, the objection and the three LCD titles (V2)
-- [ ] `DESIGN_CRITIC_OPPOSE` is a hard-halt safety-floor code (V2)
-- [ ] After an audit run with `--critic-not-due`, the final report's flag line is `yes reasons=critic-missing` with no record and `yes reasons=critic-concerns` with a current `concerns` record, and a failed critic evaluation counts as `critic-missing` (V2)
-- [ ] The critic step starts no subprocess where no `.git` entry and no `GIT_DIR` exist, the final report there still prints the `critic-missing` sentence, and with `GIT_DIR` naming the repository the step runs the critic (V2)
-- [ ] Every existing runner, Full Auto and brief suite passes (V3, V4)
-- [ ] `tests/test_g4t_pre_review_gate.py` differs from its state after Task 10 only by the two inserted lines that answer the critic run with exit 3, and its runner-order tests pass, with `git diff --numstat` showing 2 added and 0 removed (V4)
-- [ ] Lint, format and type checks pass on all five files (V5)
-- [ ] The assigned scenarios pass with a fresh JUnit report (V6)
+- [x] The critic command precedes every Gate 4 command, and a record it writes is committed alone as `[DEMO] Record critic review` (V2) — exit 0, 17 passed (ST-08, FR-09)
+- [x] A current record issues no critic command and no new commit, and exit code 3 still reaches the Gate 4 commands (V2) — exit 0, 17 passed (ST-08 second call, FR-09 exit 3)
+- [x] A fix commit between two `epic` verification attempts is followed by one critic command before the second attempt, and profile `pr` issues none (V2) — exit 0, 17 passed (ST-09)
+- [x] Exit code 2 from the critic run stops the runner before any Gate 4 command, with a halt reason naming the critic and a `blocker` pending decision (V2) — exit 0, 17 passed (FR-10)
+- [x] The Pre-Review prompt carries `--critic-not-due` and the Gate 4 prompt does not (V2) — exit 0, 17 passed (ST-09 prompt flag, both profiles)
+- [x] The final report shows `**Critic**` after the `HUMAN_READ_REQUIRED:` line, and both reports show the position, the objection and the three LCD titles (V2) — exit 0, 17 passed (HP-10)
+- [x] `DESIGN_CRITIC_OPPOSE` is a hard-halt safety-floor code (V2) — exit 0, 17 passed (FR-10 hard-halt code)
+- [x] After an audit run with `--critic-not-due`, the final report's flag line is `yes reasons=critic-missing` with no record and `yes reasons=critic-concerns` with a current `concerns` record, and a failed critic evaluation counts as `critic-missing` (V2) — exit 0, 17 passed (FR-09 not-due receipt, 4 cases)
+- [x] The critic step starts no subprocess where no `.git` entry and no `GIT_DIR` exist, the final report there still prints the `critic-missing` sentence, and with `GIT_DIR` naming the repository the step runs the critic (V2) — exit 0, 17 passed (FR-09 b, no-repository and git-dir-from-environment)
+- [x] Every existing runner, Full Auto and brief suite passes (V3, V4) — exit 0, V3 237 passed and 4 subtests passed, V4 125 passed
+- [x] `tests/test_g4t_pre_review_gate.py` differs from its state after Task 10 only by the two inserted lines that answer the critic run with exit 3, and its runner-order tests pass, with `git diff --numstat` showing 2 added and 0 removed (V4) — exit 0, 125 passed; `git diff --numstat` shows 2 added, 0 removed
+- [x] Lint, format and type checks pass on all five files (V5) — exit 0, ruff check, ruff format --check and mypy on 5 files
+- [x] The assigned scenarios pass with a fresh JUnit report (V6) — exit 0, 17 passed, build/test-results/dtrp-task-11.xml fresh
 
 ## Dependencies & Blockers
 
