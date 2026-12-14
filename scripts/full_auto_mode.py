@@ -1218,13 +1218,18 @@ def apply_design_critic_outcome(
         raise ValueError(f"Unknown design critic position: {position!r}")
 
     primary_root = resolve_primary_repo_root(root)
-    disarm_full_auto(root, reason="DESIGN_CRITIC_OPPOSE", now_utc=now_utc)
+    disarmed = disarm_full_auto(root, reason="DESIGN_CRITIC_OPPOSE", now_utc=now_utc)
     message = (
         f"Full Auto Mode stopped: the design critic ({provider}) opposes design "
         f"{location} of epic '{norm_slug}'. Strongest objection: {strongest_objection} "
         'To overrule, run `run_external_review.py critic-decision --decision "<words>" '
         "--epic-dir <epic_dir>`, commit the record and re-arm with `/full-auto-on`."
     )
+    if any(
+        normalize_epic_slug(str(c)) for c in (disarmed.get("completed_epics") or [])
+    ):
+        report = render_decisions_report(primary_root, include_partial_recovery=True)
+        message = f"{message}\n\n{report}"
     envelope = _load_state_envelope()
     envelope.update_epic_checkpoint(
         primary_root,

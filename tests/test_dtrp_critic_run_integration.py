@@ -311,13 +311,13 @@ def test_dtrp_ar_02_an_explicit_list_is_followed_in_order_and_never_overrides_th
     )
 
 
-def test_dtrp_ar_02_an_agy_entry_outside_the_pool_is_skipped_with_a_notice(
+def test_an_agy_entry_outside_the_pool_is_skipped_with_a_notice(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     make_stub: StubFactory,
 ) -> None:
-    """[DTRP-AR-02] [Tier C - Integration] An agy entry whose profile is not in the pool is skipped with a notice."""
+    """[Tier C - Integration] An agy entry whose profile is not in the pool is skipped with a notice."""
     write_settings(tmp_path, critic_priority=["agy:poolB", "codex"])
     repo = with_change(tmp_path)
     stub = make_stub(pool=["poolA"])
@@ -337,7 +337,7 @@ def test_dtrp_ar_02_an_agy_entry_outside_the_pool_is_skipped_with_a_notice(
         pytest.param("claude", [], 3, id="design-family-provider"),
     ],
 )
-def test_dtrp_ar_02_cli_restricts_the_candidates_to_one_entry_and_keeps_the_family_rule(
+def test_cli_restricts_the_candidates_to_one_entry_and_keeps_the_family_rule(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -346,7 +346,7 @@ def test_dtrp_ar_02_cli_restricts_the_candidates_to_one_entry_and_keeps_the_fami
     calls: list[tuple[str, str]],
     exit_code: int,
 ) -> None:
-    """[DTRP-AR-02] [Tier C - Integration] --cli restricts the candidates to one entry and the family rule still applies."""
+    """[Tier C - Integration] --cli restricts the candidates to one entry and the family rule still applies."""
     repo = with_change(tmp_path)
     stub = make_stub()
 
@@ -389,13 +389,13 @@ def test_dtrp_ar_05_existing_review_kinds_keep_their_stopping_behaviour(
     assert not (repo / RECORD_PATH).exists()
 
 
-def test_dtrp_ar_05_a_critic_pass_leaves_the_epic_heartbeat_alone(
+def test_a_critic_pass_leaves_the_epic_heartbeat_alone(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     make_stub: StubFactory,
 ) -> None:
-    """[DTRP-AR-05] [Tier C - Integration] A critic pass writes no review round to the epic heartbeat."""
+    """[Tier C - Integration] A critic pass writes no review round to the epic heartbeat."""
     writes: list[str] = []
     state_envelope = SimpleNamespace(
         read_json_safe=lambda path, default: default,
@@ -521,13 +521,13 @@ def test_dtrp_fr_07_an_exhausted_explicit_list_never_reaches_a_provider_outside_
     assert EXHAUSTED_LINE in captured.out.splitlines()
 
 
-def test_dtrp_st_03_a_change_without_production_paths_needs_no_critic(
+def test_a_change_without_production_paths_needs_no_critic(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     make_stub: StubFactory,
 ) -> None:
-    """[DTRP-ST-03] [Tier C - Integration] An epic with no production change prints not required and calls nothing."""
+    """[Tier C - Integration] An epic with no production change prints not required and calls nothing."""
     repo = ds.make_design_repo(tmp_path)
     stub = make_stub()
 
@@ -550,7 +550,7 @@ def test_dtrp_st_03_a_change_without_production_paths_needs_no_critic(
         ),
     ],
 )
-def test_dtrp_fr_04_a_usage_error_exits_2_before_any_call(
+def test_a_usage_error_exits_2_before_any_call(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -558,7 +558,7 @@ def test_dtrp_fr_04_a_usage_error_exits_2_before_any_call(
     args: tuple[str, ...],
     base: str,
 ) -> None:
-    """[DTRP-FR-04] [Tier C - Integration] A bad base ref or argument exits 2 with an error and no call."""
+    """[Tier C - Integration] A bad base ref or argument exits 2 with an error and no call."""
     repo = with_change(tmp_path)
     stub = make_stub()
 
@@ -594,3 +594,112 @@ def test_critic_report_prints_the_gate_5_block(
     assert captured.out.splitlines() == block
     assert f"  - Strongest objection: {OBJECTION}" in block
     assert stub.calls == []
+
+
+@pytest.mark.parametrize(
+    "command",
+    [["critic-eligibility"], ["critic-report", "--base", "main"]],
+    ids=["critic-eligibility", "critic-report"],
+)
+def test_critic_eligibility_and_critic_report_refuse_a_missing_epic_directory(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    make_stub: StubFactory,
+    command: list[str],
+) -> None:
+    """[Tier C - Integration] critic-eligibility and critic-report exit 2 for an epic directory that does not exist."""
+    repo = with_change(tmp_path)
+    stub = make_stub()
+    monkeypatch.chdir(repo)
+
+    code = rer().main([*command, "--epic-dir", "no_such_epic"])
+
+    captured = capsys.readouterr()
+    assert code == 2
+    assert captured.err.startswith("error: epic directory not found")
+    assert captured.out == ""
+    assert stub.calls == []
+
+
+def test_a_candidate_skipped_before_a_record_is_not_reported_as_exhausted(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    make_stub: StubFactory,
+) -> None:
+    """[Tier C - Integration] A critic candidate that produced no record is skipped with a notice, not reported as an exhausted review."""
+    repo = with_change(tmp_path)
+    stub = make_stub()
+    stub.low.add("codex")
+
+    code = run_critic(repo, monkeypatch, "--auto-quota")
+
+    captured = capsys.readouterr()
+    assert code == 0, captured.err
+    assert stub.calls == [("agy", "default")]
+    assert read_record(repo)["provider"] == "agy"
+    assert "all review provider/profile candidates exhausted" not in captured.err
+    assert "codex/default: SKIPPED" in captured.err
+
+
+def test_critic_report_refuses_a_base_without_a_merge_base(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    make_stub: StubFactory,
+) -> None:
+    """[Tier C - Integration] The Gate 5 block fails closed when the base ref shares no history with HEAD."""
+    repo = with_change(tmp_path)
+    make_stub()
+    sha = vint_support.git(
+        repo,
+        "-c",
+        "user.name=t",
+        "-c",
+        "user.email=t@t",
+        "commit-tree",
+        "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
+        "-m",
+        "unrelated",
+    )
+    vint_support.git(repo, "branch", "other", sha.strip())
+
+    with pytest.raises(RuntimeError):
+        vint_support.load_script_module("critic_review").render_gate5_block(
+            repo, ds.EPIC, "other"
+        )
+    monkeypatch.chdir(repo)
+    capsys.readouterr()
+
+    code = rer().main(["critic-report", "--epic-dir", ds.EPIC, "--base", "other"])
+
+    captured = capsys.readouterr()
+    assert code == 2
+    assert captured.out == ""
+
+
+def test_collect_facts_runs_the_audit_with_critic_not_due(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """[Tier A - Unit] The facts of a review round come from an audit that reports nothing about the critic."""
+    module = rer()
+    recorded: list[tuple[str, list[str]]] = []
+
+    def fake(
+        label: str,
+        command: list[str] | str,
+        root: Path,
+        timeout: int,
+        shell: bool = False,
+    ) -> tuple[int, str, str]:
+        recorded.append((label, list(command)))
+        return 0, "", ""
+
+    monkeypatch.setattr(module, "run_gate", fake)
+
+    module.collect_facts(tmp_path, ds.EPIC, "main", "# Demo\n", 10)
+
+    label, command = recorded[0]
+    assert label == "audit_epic.py"
+    assert command[-5:] == ["--epic-dir", ds.EPIC, "--base", "main", "--critic-not-due"]

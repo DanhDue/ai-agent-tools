@@ -120,7 +120,7 @@ The flag is `yes` when any trigger holds; each is computed, none is a judgement.
 | `out-of-scope-fix` | A commit outside task commits touched a path that no task's `Allowed files` matches |
 | `integrity-report-mode` | The project runs in `report` mode and a check that would have failed was only disclosed |
 | `critic-concerns` | A production path changed and the current code critic record's position is `concerns` or `oppose`; the `Critic` section lists its strongest objection |
-| `critic-missing` | A production path changed and the code critic record is missing, invalid, stale, names a design family or could not be read |
+| `critic-missing` | A production path changed and the code critic record is missing, invalid, stale or names a design family, or git could not be read to tell |
 
 Neither critic code changes `Result:`, the `EPIC_AUDIT:` result or the exit code; they only raise the flag.
 

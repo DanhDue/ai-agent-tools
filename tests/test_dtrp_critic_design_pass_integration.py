@@ -245,6 +245,80 @@ def test_dtrp_st_06_an_overruled_oppose_does_not_halt_a_re_armed_run(
     assert OVERRULE in report[0]
 
 
+def test_an_overrule_given_for_another_design_does_not_continue_an_armed_pass(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    make_stub: StubFactory,
+) -> None:
+    """[Tier C - Integration] An overrule that was given for another design does not continue an armed pass."""
+    repo = design_repo(tmp_path)
+    ds.arm_full_auto(repo)
+    stub = make_stub(position="oppose", objection=OBJECTION)
+    assert run_design(repo, monkeypatch, "--auto-quota") == 4
+    commit_record(repo)
+    capsys.readouterr()
+    decision = ["critic-decision", "--epic-dir", ds.EPIC, "--decision", OVERRULE]
+
+    code = run_command(repo, monkeypatch, *decision)
+
+    captured = capsys.readouterr()
+    assert code == 0, captured.err
+    assert "notice:" not in captured.err
+    record = read_record(repo)
+    record["overrule"]["design_sha"] = "0" * 64
+    (repo / RECORD_PATH).write_text(
+        json.dumps(record, indent=2) + "\n", encoding="utf-8"
+    )
+    commit_record(repo)
+    ds.arm_full_auto(repo)
+    stub.calls.clear()
+
+    code = run_design(repo, monkeypatch, "--auto-quota")
+
+    captured = capsys.readouterr()
+    assert code == 4, captured.err
+    assert OPPOSE_LINE.search(captured.out), captured.out
+    assert stub.calls == []
+    assert ds.full_auto_state(repo)["armed"] is False
+
+
+def test_critic_decision_on_a_record_of_an_earlier_design_prints_a_notice(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    make_stub: StubFactory,
+) -> None:
+    """[Tier C - Integration] critic-decision names the design its overrule covers when the record is not for the current design."""
+    repo = design_repo(tmp_path)
+    make_stub(position="oppose", objection=OBJECTION)
+    assert run_design(repo, monkeypatch, "--auto-quota") == 0
+    commit_record(repo)
+    bdd = repo / ds.EPIC_PATH / "bdd_scenarios.md"
+    vint_support.commit(
+        repo,
+        "[DEMO] Change the design",
+        {f"{ds.EPIC_PATH}/bdd_scenarios.md": bdd.read_text(encoding="utf-8") + "\n"},
+    )
+    capsys.readouterr()
+
+    code = run_command(
+        repo,
+        monkeypatch,
+        "critic-decision",
+        "--epic-dir",
+        ds.EPIC,
+        "--decision",
+        OVERRULE,
+    )
+
+    captured = capsys.readouterr()
+    assert code == 0, captured.err
+    assert "notice: the design record is for design" in captured.err
+    assert "not the current design" in captured.err
+    assert read_record(repo)["overrule"]["words"] == OVERRULE
+
+
 def test_dtrp_st_06_a_new_provider_call_replaces_the_record_and_with_it_the_overrule(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -531,7 +605,19 @@ def test_dtrp_ar_09_a_disabled_pool_profile_does_not_make_agy_the_first_review_p
     pool = [{"profile": "poolA", "priority": 1, "max_concurrent": 0}]
 
     with agy_pool(tmp_path, pool, {"poolA": SUFFICIENT}) as leases:
-        before = leases.read_bytes() if leases.exists() else None
+        stale = {
+            "owner_id": "stale-owner",
+            "host": "elsewhere",
+            "pid": 1,
+            "heartbeat_at": "2000-01-01T00:00:00Z",
+        }
+        leases.write_text(
+            json.dumps(
+                {"schema_version": 1, "profiles": {"poolA": {"leases": [stale]}}}
+            ),
+            encoding="utf-8",
+        )
+        before = leases.read_bytes()
         eligibility = [
             "critic-eligibility",
             "--epic-dir",
@@ -548,7 +634,7 @@ def test_dtrp_ar_09_a_disabled_pool_profile_does_not_make_agy_the_first_review_p
             "CRITIC_ELIGIBLE: agy design_family=anthropic order=derived"
             in listed.out.splitlines()
         )
-        assert (leases.read_bytes() if leases.exists() else None) == before
+        assert leases.read_bytes() == before
         code = run_design(repo, monkeypatch, "--auto-quota")
 
     captured = capsys.readouterr()
@@ -560,15 +646,50 @@ def test_dtrp_ar_09_a_disabled_pool_profile_does_not_make_agy_the_first_review_p
     assert not (repo / RECORD_PATH).exists()
 
 
+def test_a_quota_read_that_raises_does_not_make_that_provider_the_first_review_provider(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    make_stub: StubFactory,
+) -> None:
+    """[Tier C - Integration] A provider whose quota read raises is not accepted, so it is not the first review provider the design pass leaves alone."""
+    write_settings(tmp_path, priority=["codex", "claude", "kiro"])
+    repo = design_repo(tmp_path)
+    stub = make_stub()
+
+    def fetch(cli: str, profile: str | None = None) -> dict[str, Any]:
+        if cli == "codex":
+            raise RuntimeError("quota service down")
+        return stub._fetch(cli, profile)
+
+    with mock.patch.object(rer(), "_quota_fetcher_override", fetch):
+        code = run_command(
+            repo,
+            monkeypatch,
+            "critic-eligibility",
+            "--epic-dir",
+            ds.EPIC,
+            "--target",
+            "design",
+        )
+
+    captured = capsys.readouterr()
+    assert code == 0, captured.err
+    assert (
+        "CRITIC_ELIGIBLE: codex design_family=anthropic order=derived"
+        in captured.out.splitlines()
+    )
+
+
 @pytest.mark.parametrize("kind", ["code", "principal", "epic"])
-def test_dtrp_fr_04_target_design_with_another_kind_is_a_usage_error(
+def test_target_design_with_another_kind_is_a_usage_error(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     make_stub: StubFactory,
     kind: str,
 ) -> None:
-    """[DTRP-FR-04] [Tier C - Integration] --target design with a kind other than critic exits 2 before any call."""
+    """[Tier C - Integration] --target design with a kind other than critic exits 2 before any call."""
     repo = design_repo(tmp_path)
     stub = make_stub()
 

@@ -33,6 +33,18 @@ MISSING_FLAG = "HUMAN_READ_REQUIRED: yes reasons=critic-missing"
 CONCERNS_FLAG = "HUMAN_READ_REQUIRED: yes reasons=critic-concerns"
 
 
+@pytest.fixture(autouse=True)
+def isolated_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep every in-process git read of the tests out of the real home directory."""
+    home = tmp_path / "home"
+    home.mkdir(exist_ok=True)
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("REAL_HOME", str(home))
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+    for name in vint_support.AMBIENT_GIT:
+        monkeypatch.delenv(name, raising=False)
+
+
 def current_line(position: str) -> str:
     return f"position={position} provider=codex family=openai (current)"
 
@@ -203,15 +215,11 @@ def test_dtrp_ar_06_a_critic_code_follows_integrity_report_mode(tmp_path: Path) 
     assert audit_receipt(epic)["reasons"] == ["integrity-report-mode", "critic-missing"]
 
 
-def test_dtrp_ar_06_a_critic_that_cannot_be_read_counts_as_missing(
+def test_a_critic_that_cannot_be_read_counts_as_missing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """[DTRP-AR-06] [Tier C - Integration] A git failure while reading the critic state does not raise out of the audit."""
+    """[Tier A - Unit] A git failure while reading the critic state counts as missing and does not raise out of the audit."""
     epic = ds.audit_fixture_epic(tmp_path)
-    home = tmp_path / "home"
-    home.mkdir()
-    monkeypatch.setenv("HOME", str(home))
-    monkeypatch.setenv("REAL_HOME", str(home))
     critic = vint_support.load_script_module("critic_review")
 
     def fail(root: Path, merge_base: str) -> list[str]:
@@ -224,14 +232,16 @@ def test_dtrp_ar_06_a_critic_that_cannot_be_read_counts_as_missing(
     )
 
     assert code == "critic-missing"
-    assert len(items) == 1, items
-    assert items[0].startswith("missing — ")
-    assert "boom" in items[0]
+    assert items == [
+        "missing — the critic state could not be read: git diff --name-only failed: boom"
+    ]
 
 
 def test_dtrp_fr_05_an_invalid_record_counts_as_missing(tmp_path: Path) -> None:
     """[DTRP-FR-05] [Tier C - Integration] An invalid record counts as missing."""
     epic = ds.audit_fixture_epic(tmp_path)
+    hld = epic.worktree / ".devtool" / "epic" / epic.epic_dir / f"{epic.epic_dir}.md"
+    assert "- **Design model**: claude-opus-5-5" in hld.read_text("utf-8").splitlines()
     ds.commit_critic_record(epic.worktree, family="anthropic")
     design_family = audit(epic)
     vint_support.commit(

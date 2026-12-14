@@ -16,9 +16,10 @@ one; 2 every other outcome, including CHANGES REQUIRED with no finding line (the
 the reviewer ran). `check` exit codes: 0 nothing undecided; 1 a Critical or Important finding of the latest
 completed round has no decision, or a findings row cannot be read. `triage` prints the latest round as a
 skeleton to fill before acting on it, with a comparison of every round; exit 0, or 2 with no round.
-`run --kind critic` records no round: exit 0 with a record (new, reused or not required), 2 for a usage error, a
-dirty or modified tree, 3 with no record, 4 for a design `oppose` under armed Full Auto Mode. `critic-decision` exits
-0 with the overrule written and 2 with nothing written. `critic-eligibility` and `critic-report` exit 0.
+`run --kind critic` records no round: exit 0 when a record is written or reused, or none is required, 2 for a usage
+error, a dirty or modified tree, 3 with no record, 4 for a design `oppose` under armed Full Auto Mode. `critic-decision`
+exits 0 with the overrule written and 2 with nothing written. `critic-eligibility` and `critic-report` exit 0, or 2 for
+a missing epic directory or a git or configuration failure.
 """
 
 from __future__ import annotations
@@ -3811,7 +3812,9 @@ def _run_with_candidate_exhaustion(
             )
 
     print(
-        "error: all review provider/profile candidates exhausted (0 verdicts produced):",
+        "notice: this critic candidate produced no record:"
+        if continue_on_defect
+        else "error: all review provider/profile candidates exhausted (0 verdicts produced):",
         file=sys.stderr,
     )
     for item in ledger:
@@ -4707,10 +4710,20 @@ def _fail_closed(
     return guarded
 
 
+def _missing_epic_dir(root: Path, epic_dir: str) -> str | None:
+    """The refusal for an epic directory that does not exist, else None."""
+    epic_path = root / ".devtool" / "epic" / epic_dir
+    return None if epic_path.is_dir() else f"epic directory not found: {epic_path}"
+
+
 @_fail_closed
 def critic_eligibility(args: argparse.Namespace) -> int:
     """Print the `CRITIC_ELIGIBLE:` line of an epic; the notices go to stderr."""
     root = Path(git_run(Path.cwd(), "rev-parse", "--show-toplevel").decode().strip())
+    missing = _missing_epic_dir(root, args.epic_dir)
+    if missing:
+        print(f"error: {missing}", file=sys.stderr)
+        return 2
     eligibility = _critic_eligibility(root, args)
     for notice in eligibility.notices:
         print(notice, file=sys.stderr)
@@ -4725,13 +4738,18 @@ def critic_eligibility(args: argparse.Namespace) -> int:
 def critic_report(args: argparse.Namespace) -> int:
     """Print the Gate 5 block of the critic passes."""
     root = Path(git_run(Path.cwd(), "rev-parse", "--show-toplevel").decode().strip())
+    missing = _missing_epic_dir(root, args.epic_dir)
+    if missing:
+        print(f"error: {missing}", file=sys.stderr)
+        return 2
     print("\n".join(critic_review.render_gate5_block(root, args.epic_dir, args.base)))
     return 0
 
 
-def _critic_usage_error(args: argparse.Namespace, epic_path: Path) -> str | None:
-    if not epic_path.is_dir():
-        return f"epic directory not found: {epic_path}"
+def _critic_usage_error(args: argparse.Namespace, root: Path) -> str | None:
+    missing = _missing_epic_dir(root, args.epic_dir)
+    if missing:
+        return missing
     if args.model:
         return "--model is not supported with --kind critic; set it with 'dev-config review set'"
     if args.profile and args.cli != "agy":
@@ -4876,10 +4894,12 @@ def _critic_walk(root: Path, args: argparse.Namespace, target: str) -> int:
     return EXIT_CANDIDATES_EXHAUSTED
 
 
-def _overrule_words(record: Mapping[str, Any]) -> str:
-    """The words of the record's overrule; empty when it holds none or its words are blank."""
+def _overrule_words(record: Mapping[str, Any], design_sha: str) -> str:
+    """The words of the record's overrule for this design; empty when it holds none, was given for another design or has blank words."""
     overrule = record.get("overrule")
-    words = overrule.get("words") if isinstance(overrule, Mapping) else None
+    if not isinstance(overrule, Mapping) or overrule.get("design_sha") != design_sha:
+        return ""
+    words = overrule.get("words")
     return words if isinstance(words, str) and words.strip() else ""
 
 
@@ -4901,7 +4921,7 @@ def _apply_design_outcome(root: Path, epic_dir: str, design_sha: str, code: int)
         provider=current.get("provider"),
         design_sha=design_sha,
         strongest_objection=current.get("strongest_objection", ""),
-        overruled=bool(_overrule_words(current)),
+        overruled=bool(_overrule_words(current, design_sha)),
     )
     if outcome["action"] != "halt":
         return code
@@ -4915,8 +4935,10 @@ def _apply_design_outcome(root: Path, epic_dir: str, design_sha: str, code: int)
 def _run_design_critic(root: Path, args: argparse.Namespace) -> int:
     """The pass on the HLD and the BDD suite: reuse a record of this design or call a provider.
 
-    Only a reuse, a record (exit 0) or no eligible provider (exit 3) has a Full Auto consequence;
-    a stop of the walk (exit 2: the reviewer modified the tree, or timed out) applies nothing."""
+    Only a reuse or a record (exit 0) and no record (exit 3: no eligible provider or every candidate
+    spent) have a Full Auto consequence; a stop of the walk (exit 2: a usage error, or a reviewer that
+    modified the working tree or moved HEAD) applies nothing. A reviewer that times out or gives no
+    usable reply passes the pass to the next candidate."""
     design_sha = critic_review.design_fingerprint(root, args.epic_dir)
     record = critic_review.read_design_record(root, args.epic_dir)
     if record is not None and record["design_sha"] == design_sha and not args.force:
@@ -4934,7 +4956,7 @@ def run_critic(args: argparse.Namespace) -> int:
     """`run --kind critic`: one critic pass on the code or the design, recorded in `critic_review.json` or `critic_design.json`."""
     root = Path(git_run(Path.cwd(), "rev-parse", "--show-toplevel").decode().strip())
     epic_path = root / ".devtool" / "epic" / args.epic_dir
-    usage_error = _critic_usage_error(args, epic_path)
+    usage_error = _critic_usage_error(args, root)
     if usage_error:
         print(f"error: {usage_error}", file=sys.stderr)
         return 2
@@ -4977,6 +4999,14 @@ def critic_decision(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         return 2
+    current = critic_review.design_fingerprint(root, args.epic_dir)
+    if record["design_sha"] != current:
+        print(
+            f"notice: the design record is for design {record['design_sha'][:12]}, "
+            f"not the current design {current[:12]}; this overrule covers only that "
+            "earlier design, so run the design pass again",
+            file=sys.stderr,
+        )
     record["overrule"] = {
         "words": args.decision,
         "design_sha": record["design_sha"],

@@ -118,7 +118,7 @@ For ordered multi-epic queues (`d3nexus full-auto on --epics <slug1>,<slug2>,...
 
 ## 5. Partial Queue Recovery on Mid-Queue Hard-Halt
 
-If one or more parent epics passed Gate 4 (`completed_epics` non-empty) and a subsequent stacked child epic triggers any Hard-Halt (`TIER1_CRITICAL_CONFLICT`, `PIVOT_EXHAUSTED_FIX_LOOP`, `TTL_EXPIRED`, `INFRA_QUOTA_OR_MODEL_STOP`, or `CYCLIC_OR_BROKEN_DAG`), disarm via shared cleanup and run:
+If one or more parent epics passed Gate 4 (`completed_epics` non-empty) and a subsequent stacked child epic triggers any Hard-Halt (`TIER1_CRITICAL_CONFLICT`, `PIVOT_EXHAUSTED_FIX_LOOP`, `TTL_EXPIRED`, `INFRA_QUOTA_OR_MODEL_STOP`, `CYCLIC_OR_BROKEN_DAG`, or `DESIGN_CRITIC_OPPOSE`), disarm via shared cleanup and run:
 
 ```bash
 d3nexus full-auto render-report --include-partial-recovery

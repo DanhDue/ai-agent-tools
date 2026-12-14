@@ -1,6 +1,6 @@
 # Critic Review
 
-Read when: you run, read or skip the critic pass, commit its record, stamp Gate 2 under Full Auto Mode after a design pass, or write the Gate 5 critic block. Run every command below as `python3 "$SKILL_DIR"/resources/scripts/<script>` from the epic worktree.
+Read when: you run, read or skip the critic pass, commit its record, stamp Gate 2 under Full Auto Mode after a design pass, or write the Gate 5 critic block. Run every command below as `python3 "$SKILL_DIR"/resources/scripts/<script>` from the epic worktree; before Gate 3 creates it, run the design pass, `critic-eligibility` for the Gate 2 prompt and `critic-decision` from the checkout that holds the epic documents.
 
 ## Table of Contents
 
@@ -49,10 +49,10 @@ Exit codes of `run --kind critic`:
 
 - `0`: a record exists: new, reused (no provider call) or not required.
 - `2`: a usage error, a dirty or modified working tree (including a reviewer that edited a file), or a git or configuration failure. No record is written and no Full Auto consequence applies.
-- `3`: no record: no eligible provider or every candidate spent (`CRITIC_REVIEW: missing — <reason>`). A reviewer that times out or returns an unusable reply passes the pass to the next candidate.
+- `3`: no record: no eligible provider or every candidate spent (`CRITIC_REVIEW: missing — <reason>`). A reviewer that times out, exits non-zero, or whose last `json` block fails the reply schema passes the pass to the next candidate.
 - `4`: a design `oppose` with no overrule under armed Full Auto Mode (`DESIGN_CRITIC_OPPOSE: provider=<provider> family=<family> design=<sha12>`).
 
-`critic-decision` exits `0` with the overrule written and `2` with nothing written (no design record, a position other than `oppose`, or blank words). `critic-eligibility` and `critic-report` exit `0`, or `2` on a git or configuration failure.
+`critic-decision` exits `0` with the overrule written and `2` with nothing written (no design record, a position other than `oppose`, or blank words). `critic-eligibility` and `critic-report` exit `0`, or `2` for a missing epic directory or a git or configuration failure.
 
 ## Records
 
@@ -68,12 +68,12 @@ Each pass writes one file under `.devtool/epic/<epic_dir>/`: `critic_review.json
 A code record is current when `code_tree_sha` equals the fingerprint of the tree at `HEAD` outside `.devtool/`, so committing the record, a review row or any other `.devtool/` change keeps it current. A design record is current when `design_sha` equals the fingerprint of the HLD without its `## Kanban Tasks Breakdown` section followed by the BDD suite, so writing the task files keeps it current, and editing the HLD outside that section or the BDD suite does not.
 
 - **Stale**: the bound fingerprint differs. **Invalid**: unreadable, rejected by the schema, or (a code record only) `family` is a design family. Both count as no record: the audit prints `stale` or `invalid` and the code `critic-missing`.
-- **Missing**: a production path changed and no record exists (`critic-missing`); when git cannot be read the audit prints `missing — could not read the code record: <error>`.
+- **Missing**: a production path changed and no record exists (`critic-missing`); when git cannot be read the audit prints `missing — the critic state could not be read: <error>`.
 - **Reuse**: a run that finds a current record prints its line and exits `0` without a provider call.
 
 ## Who Runs It and Who Commits
 
-The commands never commit and refuse a dirty tree, so the caller commits the subject before a run and the record or overrule after it.
+No command commits, and only `run --kind critic` refuses a dirty tree, so the caller commits the subject before a run and the record or overrule after it. `critic-decision` writes on any tree; `critic-eligibility` and `critic-report` only read.
 
 - **Code pass**: after Cross-Model Review converges and before the `gate4-verifier`, the Orchestrator (Role 2.2) runs the code pass and commits `critic_review.json` as `[<EPIC_NAME>] Record critic review`. The commit leaves the record current. The Orchestrator runs the pass again after any fix commit that precedes another Gate 4 run, because the fix changes the code tree.
 - **Pre-Review Gate**: the code is still changing, so its audit runs with `--critic-not-due` and reports `not due (pre-review)`.
@@ -89,7 +89,7 @@ The pass runs only when Full Auto Mode is armed for the epic, before the task fi
 - No record (exit `3`): one ledger entry `DESIGN_CRITIC_MISSING`; continue.
 - `oppose` with no overrule: hard halt `DESIGN_CRITIC_OPPOSE`. Full Auto Mode is disarmed and a `blocker` pending decision is recorded.
 
-Role 1.0 resolves an `oppose` by revising the design, which needs a new pass, or by `critic-decision`. Commit `critic_design.json` after the overrule. Because the halt disarmed Full Auto Mode, arm it again with `d3nexus:full-auto-on` before `--gate 2 --by full-auto` can stamp Gate 2. That stamp is refused without an outcome for the current design (a record, an overrule or a `DESIGN_CRITIC_MISSING` entry). A stamp `--by developer` needs none.
+Role 1.0 resolves an `oppose` by revising the design, which needs a new pass, or by `critic-decision`. Commit `critic_design.json` after the overrule. Because the halt disarmed Full Auto Mode, arm it again with `d3nexus:full-auto-on` before `--gate 2 --by full-auto` can stamp Gate 2. That stamp is refused without an outcome for the current design (a `no-objection` or `concerns` record, an `oppose` record with Role 1.0's overrule, or a `DESIGN_CRITIC_MISSING` entry). A stamp `--by developer` needs none.
 
 ## Gate 5 Block
 

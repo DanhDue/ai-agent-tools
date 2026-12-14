@@ -130,6 +130,13 @@ def test_dtrp_hp_11_end_to_end_from_a_failing_hld_to_the_gate_5_block(
 
     assert passing.returncode == 0, passing.stdout
     assert BLOCK_FEATURE in passing.stdout.splitlines()
+    lines = passing.stdout.splitlines()
+    start = lines.index(BLOCK_FEATURE)
+    assert lines[start + 1 : start + 4] == [
+        "LCD-1: Cache key shape [task_01_alpha]",
+        "LCD-2: Retry budget [task_02_beta]",
+        "LCD-3: Log format [none]",
+    ]
 
     ds.production_change(repo)
     monkeypatch.chdir(repo)

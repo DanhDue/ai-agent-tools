@@ -411,13 +411,6 @@ def read_design_record(root: Path, epic_dir: str) -> dict[str, Any] | None:
     return _read_record(path, "design")[0] if path.is_file() else None
 
 
-def _merge_base(root: Path, base: str) -> str:
-    try:
-        return _git(root, "merge-base", base, "HEAD").decode().strip() or base
-    except RuntimeError:
-        return base
-
-
 def _assumption_text(assumptions: Sequence[Mapping[str, str]]) -> str:
     return (
         "; ".join(
@@ -455,9 +448,8 @@ def _design_pass_line(record: Mapping[str, Any]) -> str:
 
 def render_gate5_block(root: Path, epic_dir: str, base: str) -> list[str]:
     """The Gate 5 lines: the critic passes, one sentence per reason code and the LCD titles."""
-    line, reason_code, _, record = _code_outcome(
-        root, epic_dir, _merge_base(root, base)
-    )
+    merge_base = _git(root, "merge-base", base, "HEAD").decode().strip()
+    line, reason_code, _, record = _code_outcome(root, epic_dir, merge_base)
     lines = ["**Critic**", *_code_pass_lines(line, record)]
     design = read_design_record(root, epic_dir)
     if design is not None:

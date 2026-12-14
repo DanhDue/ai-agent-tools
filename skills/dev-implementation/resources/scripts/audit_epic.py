@@ -6,7 +6,8 @@ Usage:
 
 The report is printed; the verdict is also written to build/quality/epic_audit.json. The last two lines are
 HUMAN_READ_REQUIRED: and EPIC_AUDIT:. The Critic section and its reason codes inform Gate 5 and never change the
-result or the exit code; --critic-not-due is for the Pre-Review Gate, before the code stops changing.
+result or the exit code; --critic-not-due is for the Pre-Review Gate and the fact gathering of review rounds,
+before the code stops changing.
 Exit codes: 0 nothing fails; 1 missing evidence, a row that is not PASS, an unauthorised protected change outside
 .devtool/, an unauthorised change to a pre-existing test or, in enforce mode, a failed negative proof
 (--require-proof); 2 usage error (unknown base, no epic).
@@ -470,7 +471,8 @@ def audit_critic(root: Path, epic_dir: str, base: str, *, due: bool = True) -> t
     try:
         line, code, details = critic.evaluate_code_record(root, epic_dir, merge_base)
     except RuntimeError as error:  # a failing git read leaves the critic state unknown, which counts as missing
-        return [f"missing — could not read the code record: {error}"], "critic-missing"
+        unread = f"missing — the critic state could not be read: {error}"
+        return [unread], "critic-missing"
     return [line, *details], code
 
 

@@ -4335,13 +4335,26 @@ class LifecycleRunner:
     def _commit_critic_record(self) -> bool:
         """Commit the record a critic run wrote, alone; halt and return False when git refuses."""
         record = f".devtool/epic/{self.epic_slug}/critic_review.json"
-        status = subprocess.run(
-            ["git", "status", "--porcelain", "--", record],
-            cwd=self.root,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
+
+        def run_git(cmd: list[str]) -> subprocess.CompletedProcess[str] | None:
+            """The finished command, or None once its failure has halted the runner."""
+            done = subprocess.run(
+                cmd, cwd=self.root, capture_output=True, text=True, check=False
+            )
+            if done.returncode == 0:
+                return done
+            self._halt_with_decision(
+                halt_reason="critic record not committed",
+                checkpoint_event="runner_halted",
+                decision_kind="blocker",
+                decision_reason=_tail_lines(f"{done.stdout}\n{done.stderr}", 1)
+                or f"{' '.join(cmd[:2])} exited {done.returncode}",
+            )
+            return None
+
+        status = run_git(["git", "status", "--porcelain", "--", record])
+        if status is None:
+            return False
         if not status.stdout.strip():
             return True
         subject = f"[{self.epic_slug.upper()}] Record critic review"
@@ -4349,17 +4362,7 @@ class LifecycleRunner:
             ["git", "add", "--", record],
             ["git", "commit", "-m", subject, "--", record],
         ):
-            done = subprocess.run(
-                cmd, cwd=self.root, capture_output=True, text=True, check=False
-            )
-            if done.returncode != 0:
-                self._halt_with_decision(
-                    halt_reason="critic record not committed",
-                    checkpoint_event="runner_halted",
-                    decision_kind="blocker",
-                    decision_reason=_tail_lines(f"{done.stdout}\n{done.stderr}", 1)
-                    or f"{' '.join(cmd[:2])} exited {done.returncode}",
-                )
+            if run_git(cmd) is None:
                 return False
         return True
 
@@ -4374,7 +4377,7 @@ class LifecycleRunner:
             return True
         try:
             tree: str | None = _critic_review().critic_tree_fingerprint(self.root)
-        except RuntimeError:
+        except (OSError, RuntimeError):
             tree = None
         if tree is not None and tree == self._critic_unanswered_tree:
             return True

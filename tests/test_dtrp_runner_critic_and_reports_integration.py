@@ -17,6 +17,7 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 from unittest import mock
@@ -362,3 +363,119 @@ def test_dtrp_fr_09_b_the_critic_step_does_nothing_only_where_git_finds_no_repos
         with fx:
             assert fx.runner._run_critic_step() is True
         assert len(fx.critic_commands) == 1
+
+
+def test_a_critic_record_that_git_cannot_commit_halts_the_runner(
+    tmp_path: Path,
+) -> None:
+    """[Tier C - Integration] A critic record that git refuses to commit halts the runner with a blocker."""
+    fx = ds.make_critic_runner(tmp_path)
+    hook = fx.repo / ".git" / "hooks" / "pre-commit"
+    hook.parent.mkdir(exist_ok=True)
+    hook.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+    hook.chmod(0o755)
+
+    with fx:
+        assert fx.runner._run_critic_step() is False
+
+    assert fx.runner.state.halt_reason == "critic record not committed"
+    decision = ds.pending_decision(fx.repo)
+    assert decision is not None
+    assert decision["kind"] == "blocker"
+
+
+def test_a_git_status_failure_halts_instead_of_skipping_the_commit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """[Tier C - Integration] A failing git status halts the runner; only a clean status means there is nothing to commit."""
+    fx = ds.make_critic_runner(tmp_path)
+
+    with fx:
+        recorder = fx.module.subprocess
+        original = recorder.run
+
+        def status_fails(
+            cmd: Sequence[str], *args: Any, **kwargs: Any
+        ) -> subprocess.CompletedProcess[str]:
+            if list(cmd[:2]) == ["git", "status"]:
+                return subprocess.CompletedProcess(
+                    cmd, 128, "", "fatal: index file corrupt"
+                )
+            return original(cmd, *args, **kwargs)
+
+        monkeypatch.setattr(recorder, "run", status_fails)
+        assert fx.runner._run_critic_step() is False
+
+    assert fx.runner.state.halt_reason == "critic record not committed"
+    decision = ds.pending_decision(fx.repo)
+    assert decision is not None
+    assert decision["kind"] == "blocker"
+    assert "index file corrupt" in decision["reason"]
+
+
+def test_a_fingerprint_that_raises_os_error_still_runs_the_critic(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """[Tier C - Integration] A code tree fingerprint that cannot be computed does not stop the critic step."""
+    fx = ds.make_critic_runner(tmp_path)
+    fx.critic_exit = 3
+
+    def no_git(root: Path) -> str:
+        raise FileNotFoundError("git")
+
+    monkeypatch.setattr(fx.module._critic_review(), "critic_tree_fingerprint", no_git)
+
+    with fx:
+        assert fx.runner._run_critic_step() is True
+
+    assert len(fx.critic_commands) == 1
+
+
+@pytest.mark.parametrize("case", ["linked-worktree", "parent-repository"])
+def test_the_critic_step_runs_wherever_git_finds_a_repository(
+    tmp_path: Path, case: str
+) -> None:
+    """[Tier C - Integration] The critic step runs in a linked worktree, whose `.git` is a file, and below the repository root."""
+    fx = ds.make_critic_runner(tmp_path)
+    if case == "linked-worktree":
+        linked = tmp_path / "linked"
+        vint_support.git(
+            fx.repo, "worktree", "add", "-q", "--detach", str(linked), "HEAD"
+        )
+        runner = ds.CriticRunner(linked)
+    else:
+        (fx.repo / "sub").mkdir()
+        runner = ds.CriticRunner(fx.repo / "sub")
+    runner.critic_exit = 3
+
+    with runner:
+        assert runner.runner._run_critic_step() is True
+
+    assert len(runner.critic_commands) == 1
+
+
+def test_an_empty_git_dir_does_not_count_as_a_repository(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """[Tier C - Integration] A set but empty GIT_DIR does not make the critic step run outside a repository."""
+    plain = tmp_path / "plain"
+    (plain / ".devtool" / "epic" / ds.EPIC).mkdir(parents=True)
+    module = ds.lifecycle_runner_module()
+    runner = module.LifecycleRunner(
+        root=plain,
+        epic_slug=ds.EPIC,
+        config=module.RunnerConfig(base_branch="main"),
+    )
+    commands: list[str] = []
+
+    def no_critic(cwd: Path) -> subprocess.CompletedProcess[str]:
+        raise AssertionError(f"the critic run started in {cwd}")
+
+    monkeypatch.setenv("GIT_DIR", "")
+
+    with mock.patch.object(
+        module, "subprocess", ds.RecordingSubprocess(commands, no_critic)
+    ):
+        assert runner._run_critic_step() is True
+
+    assert commands == []

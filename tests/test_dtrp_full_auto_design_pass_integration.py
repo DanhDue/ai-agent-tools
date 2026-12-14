@@ -409,6 +409,29 @@ def test_dtrp_st_07_a_an_unresolved_oppose_disarms_records_the_checkpoint_and_a_
     assert "critic-decision --decision" in pending["reason"]
 
 
+def test_an_oppose_halt_appends_partial_recovery_for_completed_epics(
+    tmp_path: Path,
+) -> None:
+    """[Tier C - Integration] An oppose halt in a queue appends the partial recovery report of the completed epics."""
+    repo = make_repo(tmp_path, "repo", armed=False)
+    full_auto_mode.arm_full_auto(repo, epics=["core", EPIC], base_branch="main")
+    full_auto_mode.complete_epic(repo, "core")
+    assert state_of(repo)["armed"] is True
+
+    result = apply_outcome(
+        repo, position="oppose", provider="codex", strongest_objection=OBJECTION
+    )
+
+    assert result == {"action": "halt", "decision_id": None}
+    pending = pending_for(repo)
+    assert pending is not None
+    assert OBJECTION in pending["reason"]
+    assert (
+        "## Ready-to-Land Completed Epics (Partial Queue Recovery)" in pending["reason"]
+    )
+    assert "core" in pending["reason"]
+
+
 def test_dtrp_st_07_b_gate_2_cannot_be_stamped_by_full_auto_without_a_design_pass_outcome(
     tmp_path: Path,
 ) -> None:
