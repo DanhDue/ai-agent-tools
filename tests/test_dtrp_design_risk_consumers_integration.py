@@ -48,6 +48,8 @@ def test_dtrp_hp_04_a_the_principal_review_prompt_carries_the_block_the_lcd_para
     assert rendered.index(sentence) < rendered.index("- **P1 ")
     for token in ("DESIGN_RISKS", "LCD-1", "LCD-3", "## Least-Confident Decisions"):
         assert token in paragraph
+    for token in ("Verification row", "`If wrong`", "Stop condition", "rollback"):
+        assert token in paragraph
     assert lines[lines.index("## Checklist") - 2] == paragraph
 
     items = re.findall(r"^- \*\*(P\d+) \(([^)]+)\)\*\*: (.+)$", rendered, re.MULTILINE)

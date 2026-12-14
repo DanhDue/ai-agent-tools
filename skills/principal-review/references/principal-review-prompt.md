@@ -36,7 +36,7 @@ Do not rely solely on static diff inspection. For any language processing logic,
 
 $rules
 
-**Attack the least-confident decisions first.** Just above their `Result:` line, the readiness facts hold a `DESIGN_RISKS` block that names the change kind and the decisions `LCD-1` to `LCD-3` with the tasks that carry them. Read those decisions in the HLD's `## Least-Confident Decisions` section before anything else, test each assumption against the source at the candidate commit, and report a finding for every assumption that does not hold. When the block is the single line `DESIGN_RISKS: legacy`, the HLD predates these sections: skip this paragraph and P9.
+**Attack the least-confident decisions first.** Just above their `Result:` line, the readiness facts hold a `DESIGN_RISKS` block that names the change kind and the decisions `LCD-1` to `LCD-3` with the tasks that carry them. Read those decisions in the HLD's `## Least-Confident Decisions` section before anything else, test each assumption against the source at the candidate commit, and report a finding when an assumption does not hold, when no Verification row would notice it failing, or when its `If wrong` has no Stop condition or rollback. When the block is the single line `DESIGN_RISKS: legacy`, the HLD predates these sections: skip this paragraph and P9.
 
 ## Checklist
 

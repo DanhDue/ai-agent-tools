@@ -718,3 +718,37 @@ def test_a_kanban_heading_inside_an_example_leaves_the_prose_after_it_in_the_fin
 
     assert after_prose != before
     assert after_kanban == before
+
+
+CRITIC_LENSES = (
+    "Assumption propagation",
+    "Abstraction bloat",
+    "Behaviour change behind a green suite",
+    "Dead code and orphans",
+    "Maintainability",
+    "Blast radius",
+)
+CRITIC_PROHIBITIONS = (
+    "Do not run tests, linters, builds or gates",
+    "Do not comment on formatting, naming or style.",
+    "Do not manufacture objections",
+    "after one round of pushback",
+)
+
+
+def test_both_critic_prompts_carry_the_lenses_the_prohibitions_and_the_oppose_threshold(
+    tmp_path: Path,
+) -> None:
+    """[Tier C - Integration] Both critic prompts carry the six lenses, the prohibitions and the pushback threshold for oppose."""
+    cr = critic()
+    repo, head, base = prompt_repo(tmp_path)
+
+    for target in ("code", "design"):
+        prompt = cr.render_prompt(
+            target, sha=head, base=base, epic_dir=ds.EPIC, root=repo
+        )
+        outside, _ = split_prompt(prompt)
+
+        assert [lens for lens in CRITIC_LENSES if lens not in outside] == []
+        assert [text for text in CRITIC_PROHIBITIONS if text not in outside] == []
+        assert "would not merge the change as it stands" not in outside
