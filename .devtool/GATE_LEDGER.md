@@ -143,3 +143,4 @@
 | 2026-12-13T18:05:52.880184+00:00 | design_time_risk_prompts | 3 | 0df775f2 | Execution order auto-resolved: 01,02 \| 04 \| 03 \| 05,06 \| 07,08 \| 09 \| 10 \| 11 \| 12 \| 13 |  | developer |
 | 2026-12-14T06:56:13.038817+00:00 | design_time_risk_prompts | 4 | 34bb796c | Gate 4 PASS (34bb796c): proof 11/11, audit PASS, BDD 55/55, epic profile PASS, verify.sh --full PASS; run 1 failed verify.sh on two timing suites under host load, run 2 passed with no code change |  | developer |
 | 2026-12-14T07:05:42.836080+00:00 | design_time_risk_prompts | 5 | 34bb796c | Role 1.0 chose Finish option 1: merge locally into main, no push; critic objection carried as a follow-up |  | developer |
+| 2026-12-14T07:51:21.625937+00:00 | project_charter_backpressure | 1 | 64a21518 | Spec approved; proposals P1-P5 confirmed as written (P4: both tier effects kept) |  | developer |
