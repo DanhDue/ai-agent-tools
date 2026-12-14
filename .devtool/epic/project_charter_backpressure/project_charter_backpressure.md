@@ -291,7 +291,9 @@ def evaluate(primary_root: Path, epic: str) -> Evaluation
 - **Strict ledger read.** `scan_gate_ledger` skips a line it cannot parse. Before it is called, the
   command reads `.devtool/state/gate_ledger.jsonl` itself when the file exists: a non-blank line
   that is not a JSON object is the error `gate ledger: line <n> is not a JSON object`, and a file
-  that cannot be read is the error `gate ledger: <reason>`. Either one is a `stop`.
+  that cannot be read is the error `gate ledger: <reason>`. Either one is a `stop`. A Markdown data
+  row that the ledger parser cannot read, and a jsonl entry without a text `epic` or an integer
+  `gate`, are errors of the same kind: a dropped row would undercount.
 - **Counted.** `awaiting_epics` reads both ledger files of the primary checkout itself and only reads
   them: the entries of `.devtool/state/gate_ledger.jsonl`, then every entry of
   `resume_context.parse_gate_ledger_markdown` for `.devtool/GATE_LEDGER.md` whose key (timestamp,
@@ -306,8 +308,9 @@ def evaluate(primary_root: Path, epic: str) -> Evaluation
   or its `-`/`_` variant) and its Status value begins with `done`, compared in lower case after backticks and quotes are
   stripped. The Status line is found with the patterns of `sync_task_status.py`, so every form the
   board sync accepts is accepted here.
-  It is also true when the primary checkout holds no HLD for the slug: such an entry has nothing
-  left to finish in this repository. See LCD-1.
+  When the primary checkout holds no HLD for the slug, the epic has not landed and is counted: its
+  documents may still sit on an unmerged branch. Role 1.0 removes a stale entry by revoking its
+  Gate 4. See LCD-1.
 - **Status.** `limit` is the charter's `max_epics_awaiting_finish` or `3`. `tier` is the charter's
   tier or `none`. With `n = len(awaiting)`:
 
@@ -376,7 +379,11 @@ BACK_PRESSURE: status=<ok|warn|stop> awaiting=<n> limit=<m> tier=<tier|none> epi
   the task dashboard raises only `quota` and `blocker` decisions. A passing check that follows
   such a halt clears the halt reason, the last error and the pending decision. `sync_gate_ledger`
   falls back to the kit's own `scripts/resume_context.py` when the repository has none, so a runner
-  in a consumer repository records its gates and the queue can be counted (erratum SE-14). That helper
+  in a consumer repository records its gates and the queue can be counted (erratum SE-14). At both
+  places where Gate 4 completes, a failed recording halts with the reason `GATE_LEDGER_SYNC_FAILED`
+  and a `blocker` decision: a finished epic that is missing from the ledger is missing from the
+  queue. After a `BACK_PRESSURE_STOP` of the same epic a `warn` passes only with a recorded release,
+  because the halt has disarmed Full Auto Mode and a plain re-run would otherwise pass unreleased. That helper
   disarms Full Auto Mode, as every runner halt does. A resumed run with the field set skips the
   gate. A dry run does not evaluate.
 - **Gate 5 sentence.** `_load_bearing_gate5_lines(root) -> list[str]`, a module-level function,
@@ -510,8 +517,8 @@ name.
 
 ## Comprehensive BDD Scenario Coverage
 
-All 56 scenarios (`PCB-HP-01`..`PCB-HP-14`, `PCB-EC-01`..`PCB-EC-12`, `PCB-ST-01`..`PCB-ST-10`,
-`PCB-AR-01`..`PCB-AR-09`, `PCB-FR-01`..`PCB-FR-11`) across Happy Path, Edge Cases, State
+All 57 scenarios (`PCB-HP-01`..`PCB-HP-14`, `PCB-EC-01`..`PCB-EC-12`, `PCB-ST-01`..`PCB-ST-10`,
+`PCB-AR-01`..`PCB-AR-09`, `PCB-FR-01`..`PCB-FR-12`) across Happy Path, Edge Cases, State
 Transitions, Architecture and Isolation, and Fault Resilience are defined in
 [bdd_scenarios.md](bdd_scenarios.md).
 
@@ -564,7 +571,7 @@ Dependencies: 01 blocks 02 to 07; 05 and 06 block 08; 02 to 08 block 09; 09 bloc
 - **[SE-01] `load-bearing-path` sits before the critic code, not last (Ref: Source Spec, Gate 4: Reason Code, and Acceptance Criterion 7)**: the spec appends the new code after all existing codes. `lifecycle_runner._human_read_line` rebuilds its line from the receipt's reasons without the critic codes and then appends the critic code derived at `HEAD`. Appending the new code last in the audit would make the audit and the runner print different orders. The new code therefore follows `integrity-report-mode` and precedes `critic-concerns` or `critic-missing`. The relative order of the codes of 1.45.0 is unchanged, and the runner's line needs no change.
 - **[SE-02] The `BACK_PRESSURE:` line has a sixth field, `release` (Ref: Source Spec, The Check)**: the spec lists five fields and says a release is recorded. Without a field, a `warn` that Role 1.0 released cannot be told from a `warn` on a lenient tier. The line ends with `release=<none|recorded>`.
 - **[SE-03] The audit section is added in `main`, and an absent charter is one item (Ref: Source Spec, Gate 4: Reason Code)**: `tests/test_vint_audit_and_flag_integration.py` pins the section list of `build_audit`. The section is computed by `audit_load_bearing` and merged in `main` before `Critic`. `build_audit`, `build_report` and `human_read_reasons` keep their signatures.
-- **[SE-04] An epic with a Gate 4 entry and no HLD in the primary checkout counts as landed (Ref: Source Spec, Error Handling, "An epic in the ledger has no epic directory")**: the spec left this to Stage 2. The count needs a rule that cannot leave a permanent entry; such an epic has nothing to finish in this repository.
+- **[SE-04] An epic with a Gate 4 entry and no HLD in the primary checkout is counted as awaiting (Ref: Source Spec, Error Handling, "An epic in the ledger has no epic directory")**: the spec left this to Stage 2. The first design counted such an epic as landed; the design critic and the Principal Review (round 1, finding 1) showed that this hides an epic whose documents sit on an unmerged branch. The count is conservative now, and Role 1.0 removes a stale entry by revoking its Gate 4. On the real ledger no Gate 4 entry lacks an HLD, so the count on `main` stays 0.
 - **[SE-05] The charter module lives in `scripts/`, not beside the lifecycle scripts (Ref: Source Spec, Components and Files Touched)**: `resume_context.py` and the new `back_pressure.py` are in `scripts/` and must not import from a skill directory; skill scripts already load `scripts/persona_config.py` through a loader.
 - **[SE-06] The behaviour-document rule of the previous epic's HLD is superseded (Ref: `design_time_risk_prompts.md`, Design-Risk Sections and Rule R9, the definition of an existing production file)**: that HLD excludes every path whose suffix is `.md`, `.mdx`, `.rst`, `.txt` or `.adoc`. From this epic on, such a path is production when the charter's `behaviour_doc_paths` matches it. The archived HLD is not edited.
 - **[SE-10] The epic writes the changelog entry, not the release notes (Ref: Source Spec, Components and Files Touched)**: `RELEASE_NOTES.md` describes one released version and is rewritten by the release commit. The epic adds its entry to `CHANGELOG.md` under a heading that no test pins.

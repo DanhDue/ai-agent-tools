@@ -198,10 +198,10 @@ When "audit_epic.py --epic-dir demo --base main --critic-not-due" runs
 Then the "Load-bearing paths" section holds exactly the item "charter absent"
 And stdout contains "HUMAN_READ_REQUIRED: no reasons=none" and "build/quality/epic_audit.json" has "load_bearing" equal to []
 
-Scenario: [PCB-EC-08] [Tier C - Integration] The count skips revoked, landed, unknown and opening epics
+Scenario: [PCB-EC-08] [Tier C - Integration] The count skips revoked, landed and opening epics and keeps an epic with no HLD
 Given the queue fixture with the oss charter and these further ledger entries: a Gate 4 revocation for "beta" after its approval, a Gate 4 entry for "delta" whose HLD says "- **Status**: done — released", a Gate 4 entry for "ghost" that has no epic directory, a Gate 4 entry for "eps-ilon" whose directory is "eps_ilon" with the Status "Packaged", a Gate 4 entry for "the_ta" followed by a Gate 4 revocation for "the-ta" where the HLD of "the_ta" says "- **Status**: Packaged", a Gate 4 entry for "kappa" whose HLD says "**Status:** `Done`", and a Gate 4 entry for "demo"
 When the back-pressure command runs with "--epic demo"
-Then stdout is exactly the line "BACK_PRESSURE: status=warn awaiting=3 limit=3 tier=oss epics=alpha,eps-ilon,gamma release=none"
+Then stdout is exactly the line "BACK_PRESSURE: status=warn awaiting=4 limit=3 tier=oss epics=alpha,eps-ilon,gamma,ghost release=none"
 
 Scenario: [PCB-EC-09] [Tier C - Integration] Without a charter the defaults apply and the tier is none
 Given the queue fixture with no charter
@@ -266,7 +266,9 @@ Given a runner whose state is in the stage "implementation" with "back_pressure_
 When the runner runs
 Then it returns 1, "step_implementation" was not called, the halt reason is "BACK_PRESSURE_STOP" and the saved state has the stage "implementation" and "back_pressure_checked" false
 And the pending decision of "demo" has the kind "blocker" and a reason that names "--release"
-When the back-pressure evaluation then returns the status "warn" and the runner runs again with that state
+When the back-pressure evaluation then returns the status "warn" without a release and the runner runs again with that state
+Then it returns 1 and "step_implementation" was not called
+When the evaluation returns the status "warn" with a recorded release and the runner runs again
 Then "step_implementation" is called once, the saved state has no halt reason and "demo" has no pending decision
 
 Scenario: [PCB-ST-07] [Tier C - Integration] A runner state written before this epic loads with the check pending
@@ -398,6 +400,12 @@ Then it exits with code 2, stdout is exactly the stop line and stderr contains "
 Given the queue fixture with the strict charter, whose ".devtool/state/back_pressure_releases.jsonl" has the text "not json" as its first line
 When the back-pressure command runs with "--epic demo"
 Then it exits with code 2, stdout is exactly the stop line and stderr contains "releases: line 1 is not a JSON object"
+Given a git repository with the oss charter whose only ledger is ".devtool/GATE_LEDGER.md", in which one data row has the gate "four"
+When the back-pressure command runs with "--epic demo"
+Then it exits with code 2, stdout is exactly the stop line and stderr contains "gate ledger: GATE_LEDGER.md holds a row that cannot be read"
+Given the queue fixture with the oss charter, whose ledger file has a fourth line that is a JSON object without a "gate"
+When the back-pressure command runs with "--epic demo"
+Then it exits with code 2 and stderr contains "gate ledger: line 4 lacks a valid epic or gate"
 
 Scenario: [PCB-FR-05] [Tier C - Integration] An invalid charter refuses the Full Auto stamp
 Given the fixture repository whose charter is the text "not json", Full Auto Mode armed for "demo" and a design pass outcome on record for the current design
@@ -436,4 +444,9 @@ Scenario: [PCB-FR-11] [Tier C - Integration] The runner records a gate in a repo
 Given a runner on the fixture repository, which holds no "scripts/resume_context.py"
 When "sync_gate_ledger" runs for gate 4 with the text "Gate 4 passed"
 Then it returns true and ".devtool/state/gate_ledger.jsonl" of the repository holds a Gate 4 entry for "demo"
+
+Scenario: [PCB-FR-12] [Tier C - Integration] A Gate 4 that cannot be recorded halts the runner
+Given a runner at the point where Gate 4 has passed and a "sync_gate_ledger" that returns false
+When the runner completes Gate 4, on the verification path and on the fast path
+Then each run halts with the reason "GATE_LEDGER_SYNC_FAILED" and the pending decision of "demo" has the kind "blocker"
 ```
