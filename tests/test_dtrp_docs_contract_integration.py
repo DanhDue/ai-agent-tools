@@ -278,8 +278,8 @@ def test_dtrp_ar_07_j_gate4_integrity_ties_the_flag_to_the_receipt_in_one_paragr
 
 
 def test_dtrp_ar_07_k_the_changelog_entry_states_the_behaviour_change() -> None:
-    """[DTRP-AR-07] [Tier C - Integration] The unreleased section covers the epic and the change for existing users."""
-    unreleased = _section(_read("CHANGELOG.md"), "## Unreleased")
+    """[DTRP-AR-07] [Tier C - Integration] The 1.45.0 section covers the epic and the change for existing users."""
+    unreleased = _section(_read("CHANGELOG.md"), "## 1.45.0")
     entries = [
         entry
         for entry in re.split(r"^- \*\*", unreleased, flags=re.MULTILINE)

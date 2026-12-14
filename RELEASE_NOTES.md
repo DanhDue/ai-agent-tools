@@ -1,97 +1,139 @@
-# Release Notes: d3nexus v1.44.2
+# Release Notes: d3nexus v1.45.0
 
-- **Release Date:** December 13, 2026
-- **Version:** `1.44.2`
-- **Git Tag:** `v1.44.2`, `d3nexus--v1.44.2`
+- **Release Date:** December 14, 2026
+- **Version:** `1.45.0`
+- **Git Tag:** `v1.45.0`, `d3nexus--v1.45.0`
 
 ---
 
 ## Executive Summary
 
-`v1.44.2` makes `warm-base --stack rust` clean up after Cargo. After each successful warm it removes the build units in the base checkout's `target/debug` that the warm steps did not use. Until now nothing removed them: every Cargo command that picked a different set of packages left a full extra generation behind, and in one project `target/` grew from about 8 GiB to 38 GiB in five days.
+`v1.45.0` changes what the epic lifecycle takes on trust. It ships two epics.
 
-The sweep runs by itself with the next warm. It touches only `target/debug` of the base checkout. Pool slots, `target/release` and other profile directories, and the `dart` stack are unchanged. Section 4 describes a dry run for a first warm on a target that has already grown.
+- **`verification_integrity`** makes Gate 4 check claims that it used to accept. It proves that each RED test fails without the epic's production change, it locks the tests that existed before the epic, and it ends every audit with one computed line that tells you whether you must read the change yourself.
+- **`design_time_risk_prompts`** asks for the weak points of a design before any code exists. An HLD now names its three least-confident decisions, and a reviewer from another model family, the critic, argues against the finished change once.
 
----
-
-## 1. What the sweep removes
-
-The warm steps `cargo build`, `cargo test --no-run` and `cargo clippy` now run with `--message-format=json-render-diagnostics`. Cargo lists every unit of a build in that output, including units it did not rebuild, so the sweep knows exactly which unit hashes the warm uses. Compiler diagnostics still appear in the warm log.
-
-- In `target/debug/deps`, `examples` and `build`, every entry that carries another unit hash is removed.
-- A `.fingerprint` directory is removed only together with an artifact of the same unit.
-- A `target/debug/incremental` directory is removed when the unit that last wrote it was removed.
-
-The age of a file plays no part in deciding whether a unit is in use. Cargo never rewrites a unit that is still up to date, so a file in use can be weeks old.
+Two things can stop work that passed under 1.44.2: an HLD that is not yet packaged fails readiness until it has the new design-risk lines, and a task that edits a pre-existing test fails unless that test is marked `(amend)`. Section 6 lists what to do after updating.
 
 ---
 
-## 2. When the sweep does nothing
+## 1. Gate 4 proves the RED tests
 
-A sweep is attempted only after a successful warm of the `rust` stack, that is with `WARM_STATUS=warmed`. With any other `WARM_STATUS` no sweep runs and no `WARM_SWEEP_*` line is printed. Examples are `failed` when `cargo build` or `cargo test --no-run` fails, `skipped_dirty` when the base has tracked changes, and `skipped_branch` when the base is not on the warm branch.
+`d3nexus prove-tests --epic-dir <epic_dir> --base <base_ref>` runs the RED row of every done task twice in a separate proof worktree: once at `HEAD`, and once after the epic's production files are restored to the merge base. A test that passes both times proves nothing about the change.
 
-After a successful warm, the sweep removes nothing and reports `skipped` with the reason in any of these cases:
+| Row status | Meaning |
+|---|---|
+| `PROVEN` | The test passes at `HEAD` and fails without the production change |
+| `NOT_PROVEN` | The test passes either way |
+| `UNPROVABLE` | The row cannot be proven: it needs a live environment (a non-empty `Needs` cell), or the production change could not be separated from the test, for example a Rust file with tests outside one trailing test module |
+| `BLOCKED` | The control run could not run or ran no tests |
+| `EXEMPT` | The task declares `RED: n/a` |
 
-- The optional `clippy` step failed. A base where `cargo clippy -- -D warnings` fails is still warmed and stamped, but not swept.
-- A unit Cargo reported cannot be matched to a hash in `target/debug/deps`.
-- `target/debug` does not exist, or Cargo wrote its artifacts somewhere else, for example because `CARGO_TARGET_DIR` is set.
-- Another Cargo command holds the build lock `target/debug/.cargo-lock`, or the lock file is missing.
-- A `cargo`, `rustc`, `rustdoc` or `clippy-driver` process is using that `target/` directory.
-
-While it deletes, the sweep holds Cargo's build lock, so a Cargo command started in the meantime waits for it.
-
----
-
-## 3. Reading the result and switching the sweep off
-
-After a successful warm of the `rust` stack, `warm-base` prints four more lines after `WARM_STATUS` and `WARM_DETAIL`, for example:
+The last line of output is the verdict:
 
 ```text
-WARM_SWEEP_STATUS=swept
-WARM_SWEEP_ENTRIES=52
-WARM_SWEEP_BYTES=2289664
-WARM_SWEEP_DETAIL=
+NEGATIVE_PROOF: status=PASS mode=enforce proven=11 not_proven=0 unprovable=0 blocked=0 exempt=2 cached=no
 ```
 
-| `WARM_SWEEP_STATUS` | Meaning |
-|---|---|
-| `swept` | Stale entries were removed. `0` entries means there were none. `WARM_SWEEP_DETAIL` is filled only when some entries could not be removed |
-| `dry_run` | Nothing was removed; the counts say what a sweep would remove |
-| `skipped` | Nothing was removed; `WARM_SWEEP_DETAIL` gives the reason |
-| `disabled` | The sweep was switched off |
+A `NOT_PROVEN` row fails the proof. `UNPROVABLE` and `EXEMPT` rows do not; they are disclosed and raise the human-read flag of section 3.
 
-`WARM_SWEEP_BYTES` is the size in bytes of the allocated blocks, counted once per file and only when every hard link to the file was removed. Space that a worktree still shares through an APFS clone is included in the count, although the disk gets it back only when that clone is removed.
+In `enforce` mode Gate 4 cannot be certified without a passing proof for the same code tree. `--mark-gate4-complete` and `--rebind-if-code-unchanged` fail with `negative_proof_missing`, `negative_proof_stale` or `negative_proof_status_<status>`. The proof refuses a dirty working tree.
 
-| Setting | Effect |
-|---|---|
-| `D3NEXUS_WARM_SWEEP=0` | No sweep. The Cargo steps run exactly as in 1.44.1 |
-| `D3NEXUS_WARM_SWEEP=dry-run` | Reports what would be removed and deletes nothing. `dry_run` and any letter case are accepted |
-
-Any other value, and an unset variable, runs the sweep.
-
-A warm that worktree bootstrap starts in the background writes these lines to `~/.cache/d3nexus/rust/warm/<repo>-<hash>.log`. It takes `D3NEXUS_WARM_SWEEP` from the environment of the session that started it, so set the variable there and not only in another shell.
-
-In code, the same result is in `WarmResult.sweep`.
+A RED row whose command cannot run (exit code 126 or 127) is now a failure on every stack. It used to count as the expected failure.
 
 ---
 
-## 4. What to expect after updating
+## 2. Pre-existing tests are locked
 
-- **A target that has already grown.** The first warm after the update removes every generation the warm steps do not use, which can be tens of GiB. To see the size first, run one dry run:
+A test that exists at the merge base cannot be changed, deleted, renamed or skipped by a task. The same holds for the inline tests of a pre-existing `.rs` file. To change one, Role 2.1 adds its exact path to the task's `Allowed files` with the marker and a reason:
+
+```markdown
+- `tests/test_checkout.py` (amend) — the total now includes shipping
+```
+
+Implementers and fixers do not add the marker. They stop and report. The task checks report `existing test modified without (amend): <path>`, and the epic audit reports the same for review-fix commits.
+
+---
+
+## 3. One line tells you when to read the change yourself
+
+`audit_epic.py` ends with two lines, and the Gate 5 prompt opens with the first of them:
+
+```text
+HUMAN_READ_REQUIRED: yes reasons=protected-paths-changed,critic-concerns
+EPIC_AUDIT: result=PASS human_read=yes
+```
+
+| Reason code | Raised when |
+|---|---|
+| `existing-tests-amended` | A pre-existing test was modified, authorised or not |
+| `protected-paths-changed` | A protected path outside `.devtool/` changed |
+| `unproven-production-change` | A proof row is `UNPROVABLE`, or an `EXEMPT` task changed a production path that is not documentation |
+| `out-of-scope-fix` | A commit outside the task commits touched a path that no task's `Allowed files` matches |
+| `integrity-report-mode` | The project runs in `report` mode and something would have failed |
+| `critic-concerns` | A production path changed and the critic's position is `concerns` or `oppose` |
+| `critic-missing` | A production path changed and the critic's code record is missing, invalid or stale |
+
+The flag does not change the audit result. It tells Role 1.0 that a green gate is not enough for this change.
+
+---
+
+## 4. An HLD states its design risks
+
+Readiness rule `R9` checks four things in an HLD:
+
+- `- **Change kind**:` with the value `feature`, `migration` or `refactor`.
+- `- **Design model**:` with the model that wrote the design.
+- A `## Least-Confident Decisions` section with exactly three entries, `LCD-1` to `LCD-3`. Each names the tasks that carry it, and those tasks have `review_tier: "full"`.
+- A `## Behaviour Oracle` section when the change kind is `migration` or `refactor`.
+
+`check_epic_readiness.py` prints these as a `DESIGN_RISKS` block. The Principal Review attacks that block first, and `dev-designer` quotes it in the Gate 2 prompt. The format is in `skills/dev-designer/references/design-risk-sections.md`.
+
+A Stage 1 spec now needs a `## Non-Goals` section and a `## Shipped Announcement` section written in plain prose (`check_document.py --require-spec-sections`).
+
+---
+
+## 5. The critic
+
+After Cross-Model Review converges, one reviewer from a model family other than the designer's argues against the change. Cross-Model Review asks whether the work matches its contract. The critic asks whether the change should have been built this way. It returns one position per code tree: `no-objection`, `concerns` or `oppose`.
+
+- **It is advisory.** It has no findings table, no triage and no fix loop, and it never fails Gate 4. A position of `concerns` or `oppose` raises `critic-concerns`. Role 1.0 decides at Gate 5 whether to accept the change, ask for a fix or plan a follow-up.
+- **When it runs.** Only when a production path changed. A path under `.devtool/`, a test path and a documentation file do not count.
+- **Who may run it.** A provider whose review model belongs to another family than the HLD's `Design model`. `dev-config review` and `dev-config status` print a `Critic eligible:` line.
+- **Which accounts it may spend.** By default the eligible providers in the reverse of the review priority. To name the accounts yourself:
 
   ```bash
-  D3NEXUS_WARM_SWEEP=dry-run python3 <kit>/scripts/_worktree_storage.py warm-base --repo-root <repo> --stack rust
+  python3 scripts/dev_config.py review critic-priority codex,agy:<profile> --scope global
   ```
 
-  `<kit>` is the directory of this kit: a clone of the repository or the installed plugin directory. `<repo>` is the base checkout. It must be on the warm branch (`develop`, unless `--branch` or `D3NEXUS_WARM_BRANCH` names another) and have no tracked changes; otherwise the warm is skipped and no `WARM_SWEEP_*` line appears. The dry run is a normal warm in every other respect: it runs the Cargo steps and rewrites the warm stamp.
-- **Narrower commands in the base checkout.** `cargo test -p <crate>` or a build with other `RUSTFLAGS`, run in the base checkout, builds units the warm steps do not use. The next warm removes them, so such a command builds its units again afterwards. Commands run in a worktree or a pool slot are not affected.
-- **Not covered.** `target/release`, `target/llvm-cov-target` and `target/<triple>` are not swept, and nothing is swept on a base that is never warmed, for example one that stays off the warm branch or always has tracked changes. Both are tracked as observation `#2393`.
+- **The Gate 5 report** prints the critic's position, its strongest objection and the three least-confident decisions.
+
+Under armed Full Auto Mode the critic also reads the design before task files exist. `concerns` and a missing pass are logged and the run continues. `oppose` without an overrule from Role 1.0 stops the run with the new hard-halt code `DESIGN_CRITIC_OPPOSE`. The commands, exit codes and record fields are in `skills/dev-implementation/references/critic-review.md`.
+
+---
+
+## 6. What to do after updating
+
+- **An epic in flight.** Set `"verification_integrity": "report"` in `.agents/quality/check_quality.json` until it lands. The proof and the test lock then disclose and never block, and the flag reads `yes` with `integrity-report-mode` whenever something would have failed. The default is `enforce`.
+- **The first Gate 4 after the update.** A receipt certified by 1.44.2 cannot be rebound with `--rebind-if-code-unchanged` until `d3nexus prove-tests` has written a passing receipt, so that Gate 4 takes the full path.
+- **An HLD that is not yet packaged.** Add the `Change kind` line, the `Design model` line and the three least-confident decisions before the next readiness run. A packaged HLD stays valid and prints the note `legacy HLD — design-risk sections not required`.
+- **A project that ignores nothing under `build/`.** Add `build/` to `.gitignore`. The review dirty check skips `build/quality/`, but git reports a wholly untracked `build/` directory as one entry, and that entry stops a review.
+- **Rollback.** Reverting both epics restores 1.44.2 behaviour. The 1.44.2 grammar does not accept `(amend)`, so remove the marker from every task file that uses it first.
+
+---
+
+## 7. Known limits
+
+- **Skill-only changes get no critic.** Files ending in `.md`, `.mdx`, `.rst`, `.txt` or `.adoc` count as documentation. An epic that changes only skill instructions or prompt files prints `CRITIC_REVIEW: not required`, although those files steer agent behaviour. The critic raised this against its own epic; it is planned for the next epic.
+- **Built-in `proof_keep_globs` that contain `/` match from the repository root only.** In a repository where the project sits one level down, a manifest or lockfile is reverted with the code unless the project lists it under `proof_keep_globs`. Tracked as a backlog card of `verification_integrity_followups`.
+- **The critic's effect is not measured yet.** One code pass has run on a real epic. A record stores no field for what Role 1.0 did with an objection.
+- **Two timing-bound tests of this kit fail on a loaded host.** `tests/test_cehm_e2e_cdp.py` and `test_gfhs_ar_02` failed once in this release's Gate 4 while another session ran browser tests, and passed on an idle host. Tracked as observation `#2416`.
 
 ---
 
 ## Verifications & Quality Gates Passed
 
-- `@quality_check` (`--profile pr`) on `f8a7fd3c`: **GATE_VERDICT: PASS** (`agent-tools-python:lint`, `agent-tools-python:test`); the test capability ran **199 test suites** in 180.05 s across 14 workers (`PASS — safe to publish`). On the previous commit `3976f287` one run of the same gate failed on `tests/test_gfhs_fast_path_and_runner.py::…::test_gfhs_ar_02_web_peer_serialization_and_nested_reentrancy_no_deadlock` (`assert 2.08 < 2.0`, a wall-clock bound), with a load average of 17 measured right after the run; the test does not touch the changed code, and the gate passed on the same commit (199 suites, 181.26 s) once the host was idle.
-- `tests/test_rwc_rust_warm_sweep.py`: **26 tests** pass. One of them runs the installed Cargo (1.98.1) on a temporary workspace: a clean warm removes nothing, a later warm removes exactly the entries that `-p` commands added, and Cargo rebuilds no unit afterwards.
-- Dry run on a real workspace (`D3NEXUS_WARM_SWEEP=dry-run`, a `target/debug` of 7.6 GiB built the same day by `cargo clean` and `warm-base`; 18,634 `deps` entries, 1,233 fingerprint directories, 320 incremental directories): `WARM_SWEEP_STATUS=dry_run`, `WARM_SWEEP_ENTRIES=0`, `WARM_SWEEP_BYTES=0`, and no unit was rebuilt. A first dry run stopped with `skipped` on a binary whose name contains hyphens; that case is fixed in `3976f287` and covered by tests. The dry run was repeated on `f8a7fd3c` with the spelling `dry_run`, with the same result.
-- The sweep has not yet removed anything from a real project's `target/`; all deletions so far were on temporary workspaces.
+- **Gate 4 of `design_time_risk_prompts`** on `34bb796c`, which contains both epics: `NEGATIVE_PROOF: status=PASS mode=enforce proven=11 not_proven=0 unprovable=0 blocked=0 exempt=2`, `EPIC_AUDIT: result=PASS human_read=yes`, BDD traceability `55/55 covered`, `@quality_check` profile `epic` `GATE_VERDICT: PASS`, and `bash scripts/verify.sh --quiet --full` with **227 test suites** in 173.32 s (`PASS — safe to publish`). The first Gate 4 run on the same commit failed in `verify.sh` on the two timing-bound tests named in section 7; nothing was changed between the runs.
+- **Cross-Model Review** of `design_time_risk_prompts`: four rounds. Round 1 (codex) and round 3 (agy, Gemini) found nine defects in total, all fixed; round 2 (claude, the designer's family) and round 4 (agy) passed.
+- **Critic code pass** (codex, family `openai`): position `concerns`, with the objection described in section 7. It was accepted as a follow-up at Gate 5.
+- **Release commit**: `bash scripts/verify.sh` passed after the version bump. One test of the epic that read the `## Unreleased` heading of `CHANGELOG.md` now reads `## 1.45.0`.

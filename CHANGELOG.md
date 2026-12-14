@@ -8,7 +8,7 @@ every installed machine on the old cached copy.
 
 ---
 
-## Unreleased
+## 1.45.0 — 2026-12-14
 
 Makes the lifecycle check its claims instead of accepting them (epic `verification_integrity`): Gate 4 proves that every RED test fails without the epic's production change, pre-existing tests are locked against modification, failures that used to pass silently now fail, and every audit ends with one computed `HUMAN_READ_REQUIRED:` line that opens the Gate 5 prompt. It also adds design-time risk prompts: readiness rule `R9` for an HLD's design-risk sections, and a critic from another model family whose position Gate 5 shows.
 
