@@ -135,6 +135,8 @@ When "render_unified_gate5_report" runs for that summary
 Then the report contains the line "This epic changed load-bearing paths; read these diffs line by line:" followed by "- scripts/verify.sh" and "- src/pay/ledger.py"
 When the receipt holds an empty "load_bearing" list
 Then the report does not contain "This epic changed load-bearing paths"
+When the worktree holds no "build/quality/epic_audit.json"
+Then the report contains the line "Load-bearing paths: unknown (no current audit receipt)"
 ```
 
 ## 2. Edge Case and Boundary Scenarios (EC)
@@ -255,9 +257,10 @@ Then the back-pressure evaluation is not called a second time
 Scenario: [PCB-ST-06] [Tier C - Integration] A stop halts the runner before Stage 3
 Given a runner whose state is in the stage "implementation" with "back_pressure_checked" false and a back-pressure evaluation that returns the status "stop"
 When the runner runs
-Then it returns 1, "step_implementation" was not called, the halt reason is "BACK_PRESSURE_STOP" and the saved state has "back_pressure_checked" false
-And the pending decision of "demo" has the kind "back_pressure"
-And the reason of that pending decision names "--release" and "--reset-stage implementation"
+Then it returns 1, "step_implementation" was not called, the halt reason is "BACK_PRESSURE_STOP" and the saved state has the stage "implementation" and "back_pressure_checked" false
+And the pending decision of "demo" has the kind "blocker" and a reason that names "--release"
+When the back-pressure evaluation then returns the status "warn" and the runner runs again with that state
+Then "step_implementation" is called once
 
 Scenario: [PCB-ST-07] [Tier C - Integration] A runner state written before this epic loads with the check pending
 Given a runner state file that holds no key "back_pressure_checked"
@@ -275,6 +278,14 @@ When the back-pressure command runs with "--epic demo --release --confirm-text '
 Then it exits with code 0 and stdout is exactly the line "BACK_PRESSURE: status=warn awaiting=3 limit=3 tier=oss epics=alpha,beta,gamma release=recorded"
 When Full Auto Mode is armed for "demo" and the command runs with "--epic demo"
 Then it exits with code 0 and prints the same line
+Given the queue fixture with the strict charter and a release recorded with "--epic my-epic"
+When the back-pressure command runs with "--epic my_epic"
+Then stdout is exactly the line "BACK_PRESSURE: status=warn awaiting=3 limit=3 tier=client-production epics=alpha,beta,gamma release=recorded"
+
+Scenario: [PCB-ST-10] [Tier C - Integration] An expired Full Auto window halts before the queue is checked
+Given a runner whose state is in the stage "implementation" with "back_pressure_checked" false and whose Full Auto TTL check halts
+When the runner runs
+Then it returns 1, the back-pressure evaluation was not called and the saved state has "back_pressure_checked" false
 ```
 
 ## 4. Architecture and Isolation Scenarios (AR)
@@ -331,7 +342,7 @@ Then "skills/dev-lifecycle/references/project-charter.md" exists and names each 
 And each of "skills/dev-designer/references/design-risk-sections.md", "skills/dev-designer/references/task-template-examples.md", "skills/dev-implementation/references/entry-point-and-resume.md", "skills/dev-implementation/references/gate4-semantic-integrity.md" and "skills/full-auto-on/arbiter-and-queue-protocol.md" links to that page
 And "skills/dev-implementation/references/gate4-semantic-integrity.md" holds the code "load-bearing-path"
 And "CHANGELOG.md" holds the text "BACK_PRESSURE"
-And "skills/full-auto-on/arbiter-and-queue-protocol.md" holds the text "--reset-stage implementation"
+And "skills/full-auto-on/arbiter-and-queue-protocol.md" holds the text "BACK_PRESSURE_STOP"
 
 Scenario: [PCB-AR-08] [Tier A - Unit] The charter module's glob matcher equals the task-contract matcher
 Given a table of at least twelve pattern and path pairs that covers "**/", "**", "*", "?" and literal text
@@ -345,6 +356,9 @@ Then the bytes of ".devtool/state/gate_ledger.jsonl" and of ".devtool/GATE_LEDGE
 Given a git repository with the oss charter and the HLDs of the queue fixture, whose ".devtool/GATE_LEDGER.md" holds Gate 4 rows for "alpha", "beta" and "gamma" and which has no ".devtool/state/gate_ledger.jsonl"
 When the back-pressure command runs with "--epic demo"
 Then stdout begins "BACK_PRESSURE: status=warn awaiting=3" and ".devtool/state/gate_ledger.jsonl" still does not exist
+Given the queue fixture with the oss charter, whose ".devtool/GATE_LEDGER.md" holds a Gate 4 row for "zeta" that the jsonl file lacks, where the HLD of "zeta" says "- **Status**: Packaged"
+When the back-pressure command runs with "--epic demo"
+Then stdout is exactly the line "BACK_PRESSURE: status=warn awaiting=4 limit=3 tier=oss epics=alpha,beta,gamma,zeta release=none" and the bytes of both ledger files are unchanged
 ```
 
 ## 5. Fault Resilience Scenarios (FR)
@@ -371,6 +385,9 @@ Scenario: [PCB-FR-04] [Tier C - Integration] A malformed ledger line stops the q
 Given the queue fixture with the oss charter, whose ledger file has the text "not json" as its third line
 When the back-pressure command runs with "--epic demo"
 Then it exits with code 2, stdout is exactly the stop line and stderr contains "gate ledger: line 3 is not a JSON object"
+Given the queue fixture with the strict charter, whose ".devtool/state/back_pressure_releases.jsonl" has the text "not json" as its first line
+When the back-pressure command runs with "--epic demo"
+Then it exits with code 2, stdout is exactly the stop line and stderr contains "releases: line 1 is not a JSON object"
 
 Scenario: [PCB-FR-05] [Tier C - Integration] An invalid charter refuses the Full Auto stamp
 Given the fixture repository whose charter is the text "not json", Full Auto Mode armed for "demo" and a design pass outcome on record for the current design
@@ -399,4 +416,9 @@ Scenario: [PCB-FR-09] [Tier C - Integration] Reading the charter at a git ref di
 Given a git repository whose commit "A" has no charter and whose commit "B" adds the oss charter
 When "project_charter.load_charter" reads the ref of "A", the ref of "B" and the ref "no-such-ref"
 Then it returns None for "A", a charter with tier "oss" for "B" and raises "CharterError" for "no-such-ref"
+
+Scenario: [PCB-FR-10] [Tier C - Integration] An error stop reaches the halt with its reason and without the release advice
+Given a runner whose state is in the stage "implementation" with "back_pressure_checked" false and a back-pressure evaluation that returns the status "stop" with the error "charter is not valid JSON"
+When the runner runs
+Then it returns 1 and the reason of the pending decision of "demo" contains "charter is not valid JSON" and does not contain "--release"
 ```

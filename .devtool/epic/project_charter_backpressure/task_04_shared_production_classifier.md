@@ -43,7 +43,7 @@ Read-only context:
 - One classifier for two checks: the objection the critic raised on the previous epic was that the same rule existed in two places.
 - With no charter, or an empty `behaviour_doc_paths`, both functions must return exactly what they return at 1.45.0; the `dtrp` suites in the REGRESSION rows prove it and are not edited.
 - The negative proof is out of scope: `audit_epic.DOC_SUFFIXES` and `unproven_production_change` are not touched.
-- LCD-2: `find_paired_test` was never run on a Markdown path. If it raises there, or the `unpinned` warnings of a refactor fixture change for a path the charter does not declare, stop and report.
+- LCD-2: a declared document is production for oracle ordering and stays out of the unpinned list. If the `unpinned` warnings of a refactor fixture change for any path, or a negative-proof suite changes its result, stop and report.
 
 ## Impact Analysis & Blast Radius
 

@@ -288,9 +288,11 @@ def evaluate(primary_root: Path, epic: str) -> Evaluation
   command reads `.devtool/state/gate_ledger.jsonl` itself when the file exists: a non-blank line
   that is not a JSON object is the error `gate ledger: line <n> is not a JSON object`, and a file
   that cannot be read is the error `gate ledger: <reason>`. Either one is a `stop`.
-- **Counted.** `awaiting_epics` reads `.devtool/state/gate_ledger.jsonl` of the primary checkout
-  itself and only reads it; when that file is absent it takes the entries of
-  `resume_context.parse_gate_ledger_markdown` for `.devtool/GATE_LEDGER.md`. It does not call
+- **Counted.** `awaiting_epics` reads both ledger files of the primary checkout itself and only reads
+  them: the entries of `.devtool/state/gate_ledger.jsonl`, then every entry of
+  `resume_context.parse_gate_ledger_markdown` for `.devtool/GATE_LEDGER.md` whose key (timestamp,
+  epic, gate, commit) the jsonl file lacks, the key the hydration uses; the union is ordered by
+  timestamp. A row that arrived by a pull is therefore counted although the local jsonl file exists. It does not call
   `scan_gate_ledger`, which rewrites the jsonl file (erratum SE-12). Entries are grouped by the
   slug with `-` replaced by `_`. An epic is counted when the latest Gate 4 entry of its group is not
   a revocation, it has not landed, and its group differs from that of `exclude`. The printed slug is
@@ -329,7 +331,9 @@ BACK_PRESSURE: status=<ok|warn|stop> awaiting=<n> limit=<m> tier=<tier|none> epi
   `stop` comes from the first row of the table. It records whenever the queue is full, also when
   the status is `warn`: the runner's halt disarms Full Auto Mode, so the release must be recordable
   after the halt (erratum SE-11). The `release` field prints `recorded` whenever the queue is full
-  and a matching release exists.
+  and a matching release exists. Slugs in a release are compared with `-` replaced by `_`, as
+  in the count. A line of the release file that is not a JSON object is the error
+  `releases: line <n> is not a JSON object`, a `stop`.
 - The command never writes to the ledger and never changes a pending decision; the caller does
   that, as with `quota-check`.
 
@@ -356,11 +360,14 @@ BACK_PRESSURE: status=<ok|warn|stop> awaiting=<n> limit=<m> tier=<tier|none> epi
   `_run_stages` before `step_implementation` when the field is false, prints the line, and sets
   the field on `ok` and `warn`. On `stop`, and when the evaluation raises, it calls
   `_halt_with_decision` with the halt reason `BACK_PRESSURE_STOP`, the checkpoint event
-  `runner_halted` and the decision kind `back_pressure`, and Stage 3 does not start. The decision
-  reason holds the line and the way out: finish an epic of the queue or record a release with
-  `d3nexus back-pressure --epic <slug> --release --confirm-text <words>`, re-arm Full Auto Mode if
-  it was armed, and run the runner with `--reset-stage implementation`, because a halted stage does
-  not resume by itself. That helper
+  `runner_halted` and the decision kind `blocker`, and Stage 3 does not start. The decision
+  reason holds the line, the error of an error stop, and the way out: finish an epic of the queue
+  or record a release (for an error stop: repair the charter or the ledger), re-arm Full Auto Mode
+  if it was armed, and run the runner again. After the halt the gate puts the stage back to
+  `implementation`, so a plain re-run repeats the check; `--reset-stage` is not needed, and in a
+  queue it would restart every epic. The gate runs after the Full Auto TTL check, so an expired
+  window halts first and never marks the queue as checked. The decision kind is `blocker`, because
+  the task dashboard raises only `quota` and `blocker` decisions. That helper
   disarms Full Auto Mode, as every runner halt does. A resumed run with the field set skips the
   gate. A dry run does not evaluate.
 - **Gate 5 sentence.** `_load_bearing_gate5_lines(root) -> list[str]`, a module-level function,
@@ -369,7 +376,10 @@ BACK_PRESSURE: status=<ok|warn|stop> awaiting=<n> limit=<m> tier=<tier|none> epi
   line each, sorted. `render_final_executive_report`, the one report that prints
   `_human_read_line()`, prints these lines directly under it. `_human_read_line` itself is
   unchanged. `render_unified_gate5_report` prints the same lines for each epic of a queue, under
-  its critic block and read from that epic's worktree (erratum SE-09).
+  its critic block and read from that epic's worktree (erratum SE-09). Without a current receipt
+  there it prints `Load-bearing paths: unknown (no current audit receipt)`; the single-epic report
+  prints nothing in that case, because its `HUMAN_READ_REQUIRED:` line already says
+  `audit-receipt-missing`.
 
 ### Charter Files and Prose
 
@@ -403,13 +413,13 @@ BACK_PRESSURE: status=<ok|warn|stop> awaiting=<n> limit=<m> tier=<tier|none> epi
 
 ### LCD-2: Declared documents enter oracle ordering through the same classifier as the critic
 
-- **Assumption**: One classifier for both checks is right, and listing a declared skill file as
-  `unpinned` in a `refactor` or `migration` epic is useful. `find_paired_test` was not run on a
-  Markdown path; it is assumed to return nothing and not to fail.
-- **If wrong**: Every refactor epic of the kit prints one warning per edited skill file and
-  designers stop reading the list, or `find_paired_test` raises on a document path and `R9` fails
-  for a reason unrelated to the design. It shows first in the regression rows of the classifier
-  task, on the `dtrp` design-risk suite.
+- **Assumption**: One classifier for both checks is right: a declared skill file is production for
+  the critic and for oracle ordering, and it stays out of the unpinned list because no test can be
+  paired with a Markdown file.
+- **If wrong**: A refactor epic must order a declared document after the oracle task although no
+  test can pin a document, and designers read that as noise; or the classifier disagrees with the
+  negative proof, which still treats the same file as documentation. It shows first in the
+  regression rows of the classifier task, on the `dtrp` design-risk suite.
 - **Tasks**: `task_04_shared_production_classifier.md`
 
 ### LCD-3: New output is inserted where no existing test looks
@@ -489,8 +499,8 @@ name.
 
 ## Comprehensive BDD Scenario Coverage
 
-All 52 scenarios (`PCB-HP-01`..`PCB-HP-14`, `PCB-EC-01`..`PCB-EC-11`, `PCB-ST-01`..`PCB-ST-09`,
-`PCB-AR-01`..`PCB-AR-09`, `PCB-FR-01`..`PCB-FR-09`) across Happy Path, Edge Cases, State
+All 54 scenarios (`PCB-HP-01`..`PCB-HP-14`, `PCB-EC-01`..`PCB-EC-11`, `PCB-ST-01`..`PCB-ST-10`,
+`PCB-AR-01`..`PCB-AR-09`, `PCB-FR-01`..`PCB-FR-10`) across Happy Path, Edge Cases, State
 Transitions, Architecture and Isolation, and Fault Resilience are defined in
 [bdd_scenarios.md](bdd_scenarios.md).
 
@@ -550,6 +560,6 @@ Dependencies: 01 blocks 02 to 07; 05 and 06 block 08; 02 to 08 block 09; 09 bloc
 - **[SE-08] The queue check validates the ledger file itself (Ref: Source Spec, Error Handling, "Gate ledger unreadable or malformed")**: `resume_context.scan_gate_ledger` drops a line it cannot parse and returns the rest, which would undercount in silence. `back_pressure.py` checks every line before it calls the scanner.
 - **[SE-09] One report prints the load-bearing sentence (Ref: Source Spec, Gate 4: Reason Code, Gate 5)**: only `render_final_executive_report` prints the `HUMAN_READ_REQUIRED:` line in the runner. The unified queue report prints no such line today and is not changed; Phase 4.1 of `dev-implementation` learns the sentence from the reason-code table of `gate4-semantic-integrity.md`. Revised after the design critic pass: the unified queue report prints the same lines for each epic, because a queue suppresses the single-epic report.
 - **[SE-07] An invalid charter reaches the critic as `critic-missing`, not as an audit error of its own (Ref: Source Spec, Silence Is Stop, clause 1)**: the audit already stops with exit `2` through `audit_load_bearing` before the critic section matters. In the critic's own commands an invalid charter surfaces through the existing `RuntimeError` path. No new exit code is added to `run_external_review.py`.
-- **[SE-11] A release is recorded whenever the queue is full (Ref: Source Spec, The Check, Release)**: the spec lets Role 1.0 release a `stop`. The runner's halt disarms Full Auto Mode, after which the same queue reads `warn` on a lenient tier and the release would be refused. The command therefore records a release for any full queue, and the halt reason names the steps: release, re-arm, `--reset-stage implementation`. Found by the design critic pass.
-- **[SE-12] The queue check parses the ledger files itself (Ref: Source Spec, Back-Pressure, "reads the gate ledger")**: `scan_gate_ledger` hydrates the jsonl file from the Markdown ledger without the lock, so a read-only command cannot call it. Entries are grouped by the slug with `-` replaced by `_`, so a revocation written under the other spelling counts. This narrows SE-08. Found by the design critic pass.
+- **[SE-11] A release is recorded whenever the queue is full (Ref: Source Spec, The Check, Release)**: the spec lets Role 1.0 release a `stop`. The runner's halt disarms Full Auto Mode, after which the same queue reads `warn` on a lenient tier and the release would be refused. The command therefore records a release for any full queue, and the halt reason names the steps: release, re-arm, run again; the gate leaves the stage at `implementation`, so no `--reset-stage` is needed. The decision kind is `blocker`, not a kind of its own. Found by the design critic pass.
+- **[SE-12] The queue check parses the ledger files itself (Ref: Source Spec, Back-Pressure, "reads the gate ledger")**: `scan_gate_ledger` hydrates the jsonl file from the Markdown ledger without the lock, so a read-only command cannot call it. Entries are grouped by the slug with `-` replaced by `_`, so a revocation written under the other spelling counts. This narrows SE-08. Found by the design critic pass. Revised after the second pass: both ledger files are merged in memory by the key the hydration uses.
 - **[SE-13] Declared documents enter oracle ordering and not the unpinned check (Ref: Source Spec, Behaviour-Bearing Documents)**: the spec says a declared document counts as production for the design-risk checks. `find_paired_test` can never pair a Markdown file with a Python test, so the unpinned warning would be permanent noise. Found by the design critic pass.

@@ -100,6 +100,37 @@ working way out of `BACK_PRESSURE_STOP`.
 The fixes change the design, so the record of attempt 3 is stale and the pass is run again on the
 revised design.
 
+### Attempt 4: the Pass on the Revised Design
+
+| Field | Value |
+|-------|-------|
+| Provider, model, family | `agy` (profile `khangatuaon248`), `gemini-4-neon-xhigh`, `google` |
+| Time and duration | 2026-12-14 17:01 to 17:13, 707 s |
+| Candidate and design | `cd842d09`, design `1cdeb8747d90` |
+| Position | `oppose` |
+| Raised elsewhere | not yet comparable: the Principal Review has not run |
+
+Strongest objection, in short: the new way out of `BACK_PRESSURE_STOP` still fails for a
+multi-epic queue, because `--reset-stage implementation` is passed to every epic of the queue and
+restarts the finished ones, and a release recorded under the hyphenated slug does not match the
+underscore slug the queue uses.
+
+| # | Point | Verdict | Evidence | Disposition |
+|---|-------|---------|----------|-------------|
+| 11 | `--reset-stage` restarts every epic of a queue; release slugs are compared raw | true | `run_full_auto_queue` passes `reset_stage` to each runner (`lifecycle_runner.py` L7394-L7402) | fixed: the gate puts the stage back to `implementation`, a plain re-run repeats the check; slugs are normalised; PCB-ST-06, PCB-ST-09 |
+| 12 | The gate ran before the Full Auto TTL check, so an expired window marked the queue as checked | true | the order written in Task 08 | fixed: the TTL check runs first; PCB-ST-10 |
+| 13 | A Markdown ledger row that the jsonl file lacks is ignored | true | the hydration merges such rows (`resume_context.py` L485-L499) | fixed: both files are merged in memory; PCB-AR-09 |
+| 14 | An error stop hides its error and advises a release that is refused | true | `Evaluation.line()` prints `?` fields | fixed: the reason carries the error and its own advice; PCB-FR-10 |
+| 15 | With the primary checkout on another branch than the epics' base, every epic counts as landed | debatable | LCD-1 again | kept, as Role 1.0 decided for point 4 |
+| 16 | The dashboard raises only `quota` and `blocker` decisions | true | `check_tasks.py` L5688 | fixed: the decision kind is `blocker` |
+| 17 | A missing or stale receipt is silent in the unified report | true | the unified report prints no `HUMAN_READ_REQUIRED:` line | fixed: one `unknown` line; PCB-HP-14 |
+| 18 | A malformed release line is undefined; the stamp check globs mirror files | true | the contracts of Tasks 06 and 07 | fixed: an error `stop`; names ending `.vi.md` are left out; PCB-FR-04 |
+| 19 | LCD-2 still said a declared document enters the unpinned check | true | HLD LCD-2 against erratum SE-13 | fixed: LCD-2 rewritten |
+| 20 | `R9` resolves globs with `fnmatch`, `R10` with the matcher; the matcher is a copy held equal by a test | debatable | `design_risks._resolve` is the behaviour of 1.45.0; the copy is erratum SE-05 | follow-up |
+
+Role 2.1 applied the rule Role 1.0 set for the first pass: points verified as true are fixed, and
+LCD-1 stays. Role 1.0 has not confirmed these ten dispositions one by one.
+
 ## Code Pass
 
 Not run yet. It runs before Gate 4. If it would print `not required`, Role 2.1 tells Role 1.0
