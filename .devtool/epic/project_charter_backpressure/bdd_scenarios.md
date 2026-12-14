@@ -441,9 +441,9 @@ When the runner runs
 Then it returns 1 and the reason of the pending decision of "demo" contains "charter is not valid JSON" and does not contain "--release"
 
 Scenario: [PCB-FR-11] [Tier C - Integration] The runner records a gate in a repository that has no scripts directory of its own
-Given a runner on the fixture repository, which holds no "scripts/resume_context.py" and has a clean tree
+Given a runner on the fixture repository, which holds no "scripts/resume_context.py", has a committed ".devtool/GATE_LEDGER.md" with one Gate 4 row for "alpha", no ".devtool/state/gate_ledger.jsonl" and a clean tree
 When "sync_gate_ledger" runs for gate 4 with the text "Gate 4 passed"
-Then it returns true, ".devtool/state/gate_ledger.jsonl" of the repository holds a Gate 4 entry for "demo" and "git status --porcelain" prints nothing there
+Then it returns true, ".devtool/state/gate_ledger.jsonl" of the repository holds the Gate 4 row of "alpha" and a Gate 4 entry for "demo", and "git status --porcelain" prints nothing there
 
 Scenario: [PCB-FR-12] [Tier C - Integration] A Gate 4 that cannot be recorded halts the runner
 Given a runner at the point where Gate 4 has passed and a "sync_gate_ledger" that returns false
