@@ -37,23 +37,53 @@ Design commit: `ac1323f6`. Design model: `claude-fable-5-2` (family `anthropic`)
 | 1 | 16:06 | `run_external_review.py run --kind critic --target design --epic-dir project_charter_backpressure --base main` | 179 s | exit 3, `CRITIC_REVIEW: missing — all candidates exhausted` |
 | 2 | 16:10 | the same with `--cli codex` | 10 s | exit 3, `CRITIC_REVIEW: missing — no eligible provider` |
 
-No record was produced, so there is no position and no objection yet.
-
-Why no provider answered:
+Attempts 1 and 2 produced no record:
 
 - `claude` and `kiro` are excluded: their models share the design family `anthropic`.
 - `codex` is excluded for the design target: with a derived order the critic leaves out the
-  provider the Principal Review would pick first, and that provider is `codex` today.
-  `critic-eligibility --target design` prints `CRITIC_ELIGIBLE: agy design_family=anthropic order=derived`.
-- `agy` is the only candidate and no profile of its pool could serve: 9 profiles were
+  provider the Principal Review would pick first.
+- `agy` was the only candidate and no profile of its pool could serve: 9 profiles were
   `INELIGIBLE`, 3 had 0.0% of the Argon quota left, 1 does not offer `gemini-4-carbon-medium`.
 
-Quota used: none on a critic provider. The Claude weekly quota of Role 2.1 read 5.0% before the
-attempts and 4.0% after them and the diagnosis.
+Role 1.0 then chose the fallback: `agy`, profile `khangatuaon248`, model `neon`, effort `xhigh`.
+Role 2.1 added the profile to the agy pool and set, in the global scope, the agy review model to
+`neon` with effort `xhigh` and `review.critic_priority` to `agy:khangatuaon248`.
 
-Open decision for Role 1.0: which provider runs the design pass, or whether the epic goes on
-without one. Until a record exists, the comparison with the Principal Review findings cannot be
-made.
+### Attempt 3: the Recorded Pass
+
+| Field | Value |
+|-------|-------|
+| Command | `run_external_review.py run --kind critic --target design --epic-dir project_charter_backpressure --base main` |
+| Provider, model, family | `agy` (profile `khangatuaon248`), `gemini-4-neon-xhigh`, `google` |
+| Time and duration | 2026-12-14 16:24 to 16:32, 511 s |
+| Quota used | not measurable: the probe before the pass read 5H=80.4% and 7D=88.2%; the probe after it printed no figures |
+| Candidate and design | `835106f3`, design `166fe3dcd62b` |
+| Position | `oppose` |
+| Raised elsewhere | not yet comparable: the Principal Review has not run |
+
+The record is `critic_design.json`. Strongest objection, in short: on every tier other than
+`client-production` the queue check stops only while Full Auto Mode is armed, but the runner's
+halt disarms Full Auto Mode and sets the stage `halted`; `--release` then sees `warn` and refuses
+with `nothing to release`, and `--resume` does not leave the halted stage. The design documents no
+working way out of `BACK_PRESSURE_STOP`.
+
+### Verdicts of Role 2.1 (Read-Only, Against Source)
+
+| # | Point | Verdict | Evidence | Proposed disposition |
+|---|-------|---------|----------|----------------------|
+| 1 | No working recovery from `BACK_PRESSURE_STOP` under Full Auto Mode | true | `_halt_with_decision` disarms and sets `HALTED` (`lifecycle_runner.py` L1453-L1477); a halted state returns 1 on resume (L2039-L2041); the HLD refuses a release unless the status is `stop` | fix: allow a release whenever the queue is full, print the recovery steps in the halt reason, document them |
+| 2 | The runner records no gate in a consumer repository, so the count stays 0 | debatable | `sync_gate_ledger` looks for `scripts/resume_context.py` under the repository root (L1861); the ledgers of two consumer repositories do hold Gate 4 entries (36 and 61), written by another path; a runner-driven queue was not checked | follow-up |
+| 3 | `scan_gate_ledger` writes the jsonl ledger without the lock, and a revocation under the other slug spelling is missed | true | `scan_gate_ledger` calls `hydrate_gate_ledger_jsonl_if_needed` (`resume_context.py` L1734, L462); `awaiting_epics` groups by the raw slug | fix: read the ledger files directly and read-only, group by the normalised slug |
+| 4 | An epic whose HLD is not on the primary checkout counts as landed | debatable | this is LCD-1 and erratum SE-04; it was chosen to drop two ledger entries with no epic directory | Role 1.0 decides |
+| 5 | `first_load_bearing` resolves globs with `fnmatch`, the scope check uses `path_matches` | true | `**/*.json` matches the root file `hooks.json` under `path_matches` and not under `fnmatch`, so `R10` and the stamp refusal can be bypassed | fix: resolve with the module's own matcher |
+| 6 | A declared Markdown document can never be paired with a test, so `unpinned` warns for ever | true | `find_paired_test` scans `*<ext>` under the test directories (`check_code_impact.py` L284) | fix: keep documentation suffixes out of the unpinned check |
+| 7 | A multi-epic Full Auto queue prints no load-bearing lines at Gate 5 | true | the queue suppresses the final report (L7399); `_human_read_line` has one call site (L6589) | fix: print the lines in the unified report as well |
+| 8 | Three of the four tiers behave alike | debatable | decided by Role 1.0 at Gate 1 (proposal P4) | accept |
+| 9 | No `SKILL.md` may name the charter, so a cold reader cannot find it | debatable | the step pages each role already reads link to the charter page; the ban in PCB-AR-07 is stricter than the word caps need | Role 1.0 decides |
+| 10 | The section is added in `main`, outside `build_audit` | debatable | erratum SE-03: an existing test pins the section list of `build_audit` | accept |
+
+Open decision for Role 1.0: whether the points marked `fix` are fixed in the design before Gate 2
+is recorded. A fix changes the design, so the record above becomes stale and the pass is run again.
 
 ## Code Pass
 

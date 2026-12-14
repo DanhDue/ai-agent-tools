@@ -1,0 +1,55 @@
+{
+  "candidate_sha": "835106f331c394b25eac98bede29588e7605a705",
+  "position": "oppose",
+  "strongest_objection": "Deadlocked Full Auto recovery: on every non-client-production tier (including the kit's own oss tier and every charter-absent repo), back_pressure.evaluate returns status=stop only while Full Auto is armed (.devtool/epic/project_charter_backpressure/project_charter_backpressure.md:303-305,315), but lifecycle_runner._back_pressure_gate handles stop via _halt_with_decision (.devtool/epic/project_charter_backpressure/project_charter_backpressure.md:347-350), which immediately disarms Full Auto and sets active_stage=HALTED (skills/dev-lifecycle/resources/scripts/lifecycle_runner.py:1453-1455,1477); Role 1.0's documented `d3nexus back-pressure --release` then sees status=warn and refuses with exit 2 'nothing to release' (.devtool/epic/project_charter_backpressure/project_charter_backpressure.md:321-322), and even after re-arming or on client-production, `lifecycle_runner.py --resume` never leaves StageName.HALTED (skills/dev-lifecycle/resources/scripts/lifecycle_runner.py:1906-2043) and re-disarms Full Auto via _ensure_armed_failure_disarmed (skills/dev-lifecycle/resources/scripts/lifecycle_runner.py:1425-1439,1904).",
+  "assumptions_introduced": [
+    {
+      "assumption": "Full Auto remains armed when Role 1.0 runs `back_pressure.py --release`, and `lifecycle_runner.py --resume` can continue out of `BACK_PRESSURE_STOP`.",
+      "breaks_if_wrong": "On revival, greenfield, oss, and charter-absent repos, `_halt_with_decision` disarms Full Auto so `--release` fails with exit 2 ('nothing to release'); on all tiers, `--resume` stays stuck in `StageName.HALTED`, exits 1, and re-disarms Full Auto unless an undocumented `--reset-stage implementation` is passed."
+    },
+    {
+      "assumption": "Consumer repositories running `lifecycle_runner.py` record Gate 4 entries in `.devtool/state/gate_ledger.jsonl`.",
+      "breaks_if_wrong": "`sync_gate_ledger` (skills/dev-lifecycle/resources/scripts/lifecycle_runner.py:1861) checks `self.root / 'scripts' / 'resume_context.py'` and returns False in consumer repos where that path does not exist, so Full Auto multi-epic queues never increment `awaiting` and back-pressure silently stays at 0."
+    },
+    {
+      "assumption": "`resume_context.scan_gate_ledger` is strictly read-only and every ledger entry for an epic uses one consistent hyphen/underscore slug spelling.",
+      "breaks_if_wrong": "On a fresh clone or post-pull checkout where tracked `.devtool/GATE_LEDGER.md` exists, `scan_gate_ledger` calls `hydrate_gate_ledger_jsonl_if_needed` (scripts/resume_context.py:462-511,1734) and mutates `.devtool/state/gate_ledger.jsonl` without holding `file_lock`; and an approval under `foo_bar` revoked under `foo-bar` leaves `foo_bar` counted as awaiting."
+    },
+    {
+      "assumption": "Every unlanded epic already has its HLD committed on the primary checkout's currently checked-out branch under `.devtool/epic/<slug>/<slug>.md`.",
+      "breaks_if_wrong": "Epics created on a branch or stacked queue, repos whose primary checkout is not on the base branch, or epics with `hld.md`/`overview.md` or a distinct directory name have `has_landed` silently return True, hiding finished epics from the back-pressure queue."
+    },
+    {
+      "assumption": "`fnmatch.fnmatchcase` over currently tracked files enforces the same `Allowed files` scope as `task_contract.path_matches`.",
+      "breaks_if_wrong": "`Allowed files` globs like `**/*.json` permit editing root-level load-bearing files such as `hooks.json` and `plugin.json` under `path_matches` while returning False under `fnmatch.fnmatchcase`, silently bypassing R10 and the `client-production` Full Auto Gate 2 stamp refusal; conversely `dir/*` false-matches nested paths."
+    },
+    {
+      "assumption": "`check_code_impact.find_paired_test` can pair a Markdown behaviour-bearing document with a Python test.",
+      "breaks_if_wrong": "`find_paired_test` (skills/impact-analysis/resources/scripts/check_code_impact.py:249,284) scans only `*{ext}` (`*.md`) under `tests/`, so no Python test can ever pin a declared `.md` skill or rule file and every `refactor`/`migration` epic emits permanent unfixable `R9 WARN unpinned:` noise."
+    },
+    {
+      "assumption": "Full Auto multi-epic queues do not need load-bearing path disclosure at Gate 5 (`render_unified_gate5_report` left unchanged per SE-09).",
+      "breaks_if_wrong": "`run_full_auto_queue` suppresses `render_final_executive_report` (skills/dev-lifecycle/resources/scripts/lifecycle_runner.py:7401), so Role 1.0 receives zero `load-bearing-path` flag or changed-path list at Gate 5 for any multi-epic Full Auto queue."
+    }
+  ],
+  "maintainability_cost": "Bolting `Load-bearing paths` onto `audit_epic.main()` outside `build_audit()` (SE-03) compounds Epic 2's workaround and leaves the programmatic audit API incomplete; validating four `tier` values when three (`revival`, `greenfield`, `oss`) have zero distinct callers adds dead policy taxonomy; scattering five inconsistent invalid-charter failure modes and ad-hoc `importlib` path-loaders across five consumers plus duplicating `path_matches` alongside `fnmatch` inside `project_charter.py` creates guaranteed drift; and banning the word `charter` from all five entrypoint `SKILL.md` files hides mandatory lifecycle behaviour behind second-hop reference pages.",
+  "simpler_alternative": "Replace the four-tier enum, the separate `back_pressure_releases.jsonl` state machine, and the `audit_epic.main`/dynamic-loader split with a single boolean `strict_human_gates` flag in the charter, an explicit `--allow-full-queue` runner/entry override instead of a disarming halt plus refusal-prone `--release` file, and a direct read-only ledger parser.",
+  "would_a_stranger_understand": "no",
+  "stranger_missing": "Entrypoint `SKILL.md` files are explicitly forbidden from mentioning `charter` (PCB-AR-07), so a cold reader cannot discover that charters, R10, or back-pressure exist; there is no documented working recovery sequence from a Full Auto `BACK_PRESSURE_STOP` (re-arming order vs `--release` refusal vs `--reset-stage implementation`); and nothing explains why `build_audit()` omits sections printed by `audit_epic.main()`, why three of four tiers behave identically, or why `first_load_bearing` uses `fnmatch` right below `path_matches` in the same file.",
+  "schema_version": 1,
+  "target": "design",
+  "design_sha": "166fe3dcd62b718865bde85c3e1664c829a85331996bee99490bdd388b238afe",
+  "head_sha": "835106f331c394b25eac98bede29588e7605a705",
+  "provider": "agy",
+  "model": "gemini-4-neon-xhigh",
+  "family": "google",
+  "profile": "khangatuaon248",
+  "design_model": [
+    "claude-fable-5-2"
+  ],
+  "design_family": [
+    "anthropic"
+  ],
+  "design_model_source": "hld",
+  "recorded_at": "2026-12-14T09:32:34Z"
+}
