@@ -25,6 +25,7 @@ if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
 import _stack_lifecycle_registry as slr
+import check_bdd_traceability as cbt
 import compute_execution_order as ceo
 import task_contract as tc
 
@@ -69,8 +70,45 @@ class Lcd:
     tasks: tuple[str, ...]  # task stems; empty when "none — <reason>"
 
 
+def prose_flags(lines: Sequence[str]) -> list[bool]:
+    """Per line, True outside fenced code blocks and HTML comments, so an example is never read as a declaration."""
+    flags: list[bool] = []
+    fence = ""
+    in_comment = False
+    for line in lines:
+        marker = cbt.FENCE.match(line)
+        if in_comment:
+            in_comment = "-->" not in line
+            flags.append(False)
+        elif fence:
+            if (
+                marker
+                and marker.group(1)[0] == fence[0]
+                and len(marker.group(1)) >= len(fence)
+                and not marker.group(2).strip()
+            ):
+                fence = ""
+            flags.append(False)
+        elif marker:
+            fence = marker.group(1)
+            flags.append(False)
+        elif line.lstrip().startswith("<!--"):
+            in_comment = "-->" not in line.lstrip()[4:]
+            flags.append(False)
+        else:
+            flags.append(True)
+    return flags
+
+
+def _prose_lines(hld_text: str) -> list[str]:
+    """The lines of `hld_text`, with every line inside a fenced block or an HTML comment emptied."""
+    lines = hld_text.splitlines()
+    return [line if prose else "" for line, prose in zip(lines, prose_flags(lines))]
+
+
 def _meta_value(hld_text: str, label: str) -> str | None:
-    match = re.search(rf"^- \*\*{label}\*\*:[ \t]*(.*)$", hld_text, re.MULTILINE)
+    prose = "\n".join(_prose_lines(hld_text))
+    match = re.search(rf"^- \*\*{label}\*\*:[ \t]*(.*)$", prose, re.MULTILINE)
     return match.group(1).replace("`", "").strip() if match else None
 
 
@@ -88,7 +126,7 @@ def parse_design_models(hld_text: str) -> list[str]:
 
 def _section(hld_text: str, heading: str) -> list[str] | None:
     """The lines of `## <heading>` up to the next `## ` heading; None when it is absent."""
-    lines = hld_text.splitlines()
+    lines = _prose_lines(hld_text)
     for index, line in enumerate(lines):
         if line.rstrip() == f"## {heading}":
             body: list[str] = []

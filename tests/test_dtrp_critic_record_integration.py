@@ -686,3 +686,35 @@ def test_dtrp_st_02_o_read_design_record_accepts_only_a_valid_design_record(
     )
     assert unreadable is None
     assert wrong_target is None
+
+
+@pytest.mark.parametrize(
+    "example",
+    [
+        pytest.param(
+            "```markdown\n## Kanban Tasks Breakdown\n\n1. Example\n```\n\n", id="fenced"
+        ),
+        pytest.param("<!--\n## Kanban Tasks Breakdown\n-->\n\n", id="comment"),
+    ],
+)
+def test_a_kanban_heading_inside_an_example_leaves_the_prose_after_it_in_the_fingerprint(
+    tmp_path: Path, example: str
+) -> None:
+    """[Tier C - Integration] A Kanban heading inside a fenced block or a comment starts no excluded section."""
+    cr = critic()
+    heading = "## Verification Environment\n\n"
+    hld = ds.feature_hld().replace(heading, heading + example, 1)
+    repo = ds.make_design_repo(tmp_path, hld=hld)
+    before = cr.design_fingerprint(repo, ds.EPIC)
+
+    (repo / HLD_PATH).write_text(
+        hld.replace("Tests run in temporary", "Tests run in scratch"), encoding="utf-8"
+    )
+    after_prose = cr.design_fingerprint(repo, ds.EPIC)
+    (repo / HLD_PATH).write_text(
+        hld.replace("1. [Task 01]", "9. [Task 09]"), encoding="utf-8"
+    )
+    after_kanban = cr.design_fingerprint(repo, ds.EPIC)
+
+    assert after_prose != before
+    assert after_kanban == before

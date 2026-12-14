@@ -675,3 +675,37 @@ def test_dtrp_fr_06_a_helper_that_fails_to_load_is_not_left_registered(
         design_risks._load_module(broken, "_dtrp_broken_helper")
 
     assert "_dtrp_broken_helper" not in sys.modules
+
+
+@pytest.mark.parametrize(
+    "form",
+    [
+        pytest.param("```markdown\n{}\n```\n\n", id="fenced"),
+        pytest.param("~~~\n{}\n~~~\n\n", id="tilde-fenced"),
+        pytest.param("<!--\n{}\n-->\n\n", id="comment"),
+    ],
+)
+def test_an_example_in_a_fence_or_a_comment_is_not_a_declaration(
+    design_risks: ModuleType, form: str
+) -> None:
+    """[Tier A - Unit] The parsers skip Meta Data lines and sections inside a fenced block or an HTML comment."""
+    meta = form.format("- **Change kind**: feature\n- **Design model**: gpt-6.1-sol")
+    declared = meta + ds.feature_hld(kind="refactor")
+    undeclared = meta + ds.feature_hld(kind=None, design_model=None)
+    oracle = form.format(
+        ds.ORACLE_SECTION.format(
+            oracle="x", tasks="`task_01_alpha.md`", pinned="`tests/test_calc.py`"
+        ).strip()
+    )
+    decisions = form.format(
+        "## Least-Confident Decisions\n\n### LCD-9: Example\n\n"
+        "- **Assumption**: a\n- **If wrong**: b\n- **Tasks**: none — example"
+    )
+
+    assert design_risks.parse_change_kind(declared) == "refactor"
+    assert design_risks.parse_design_models(declared) == ["claude-opus-5-5"]
+    assert design_risks.parse_change_kind(undeclared) is None
+    assert design_risks.parse_design_models(undeclared) == []
+    assert design_risks.parse_oracle(oracle + ds.feature_hld()) is None
+    lcds = design_risks.parse_lcds(decisions + ds.feature_hld())
+    assert [lcd.number for lcd in lcds] == [1, 2, 3]

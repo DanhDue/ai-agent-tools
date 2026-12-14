@@ -228,3 +228,41 @@ def test_dtrp_fr_06_an_unavailable_pairing_helper_degrades_to_a_warning(
     block = [line for line in report if line.startswith("DESIGN_RISKS:")]
     assert len(block) == 1
     assert block[0].endswith("unpinned=?")
+
+
+@pytest.mark.parametrize(
+    "example",
+    [
+        pytest.param("```markdown\n- **Change kind**: feature\n```\n\n", id="fenced"),
+        pytest.param("<!--\n- **Change kind**: feature\n-->\n\n", id="comment"),
+    ],
+)
+@pytest.mark.parametrize(
+    ("kind", "failure"),
+    [
+        pytest.param(
+            "refactor",
+            "R9 FAIL Behaviour Oracle section is missing for a refactor epic",
+            id="declared-refactor",
+        ),
+        pytest.param(
+            None,
+            'R9 FAIL Meta Data line "- **Change kind**:" is missing',
+            id="undeclared",
+        ),
+    ],
+)
+def test_an_example_change_kind_line_neither_replaces_nor_supplies_the_declaration(
+    tmp_path: Path, example: str, kind: str | None, failure: str
+) -> None:
+    """[Tier C - Integration] A Change kind line in a fenced block or a comment neither replaces nor supplies the declaration."""
+    hld = ds.feature_hld(kind=kind).replace(
+        "## Table of Contents", example + "## Table of Contents", 1
+    )
+    tasks = ds.refactor_tasks() if kind else None
+    done = ds.readiness(ds.make_design_repo(tmp_path, hld=hld, tasks=tasks))
+    lines = done.stdout.splitlines()
+
+    assert done.returncode == 1, done.stdout
+    assert failure in lines
+    assert not any(line.startswith("DESIGN_RISKS:") for line in lines)

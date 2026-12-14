@@ -138,13 +138,16 @@ def critic_tree_fingerprint(root: Path, ref: str = "HEAD") -> str:
 
 
 def _without_section(text: str, heading: str) -> str:
-    """`text` without the lines from `heading` up to, not including, the next `## ` line."""
+    """`text` without the lines from `heading` up to, not including, the next `## ` line.
+
+    A line inside a fenced block or an HTML comment is never a heading."""
+    lines = re.findall(r"[^\n]*\n|[^\n]+", text)
     kept: list[str] = []
     skipping = False
-    for line in re.findall(r"[^\n]*\n|[^\n]+", text):
-        if skipping and line.startswith("## "):
+    for line, prose in zip(lines, design_risks.prose_flags(lines)):
+        if prose and skipping and line.startswith("## "):
             skipping = False
-        if line.rstrip() == heading:
+        if prose and line.rstrip() == heading:
             skipping = True
         if not skipping:
             kept.append(line)
