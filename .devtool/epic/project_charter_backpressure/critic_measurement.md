@@ -170,6 +170,67 @@ Three recorded passes, 511 s, 707 s and 615 s, all on `agy` with `gemini-4-neon-
 of one pass under 2 minutes with one objection, the design pass cost about 30 minutes of provider
 time and found defects in the design before any code existed.
 
+## Comparison With the Principal Review
+
+Role 1.0 asked on 2026-12-14 how the design critic compares with the Principal Review, with the
+aim of merging the two if they find the same things, so the workflow does not grow.
+
+### What Each Review Cost and Found
+
+| Review | Runs | Provider and model | Provider time | Points | Verified true |
+|---|---|---|---|---|---|
+| Design critic | 3 passes | `agy` / `gemini-4-neon-xhigh` (google) | 1833 s | 28 | 19 |
+| Principal Review | 3 rounds | round 1 `codex` / `gpt-6.1-sol` (openai); rounds 2 and 3 `agy` / `gemini-4-neon-xhigh` | 1501 s | 7 | 7 |
+
+Codex did not run in rounds 2 and 3. The logs do not print why; Role 1.0 reported its 5H quota
+empty that day. The Principal Review stopped on `FIX_LOOP` after round 3 of 3; Role 1.0 ruled that
+the round 3 finding be fixed and the epic packaged without a fourth round.
+
+### Each Principal Review Finding Against the Critic
+
+| Round | # | Severity | Finding | Raised by the critic? | Origin |
+|---|---|---|---|---|---|
+| 1 | 1 | Critical | LCD-1: an epic with no HLD on the primary checkout counted as landed | yes: points 4, 15 and 23, once per pass | original design; kept by Role 1.0's decision until the Principal Review |
+| 1 | 2 | Important | after a `BACK_PRESSURE_STOP` a `warn` passed without a release | no | introduced by the fix after critic pass 2; pass 3 did not see it |
+| 1 | 3 | Important | malformed Markdown ledger rows and entries without epic or gate were dropped | no | the ledger merge added after critic pass 2 |
+| 1 | 4 | Important | a failed Gate 4 recording did not halt the runner | partly: point 21 named both call sites | the fix of point 21 added only the fallback |
+| 2 | 1 | Important | the fallback ran the kit's script in the repository and left the tree dirty | no | introduced by the fix of point 21 |
+| 2 | 2 | Minor | empty epic cell, `bool` gate and non-ASCII digits passed the ledger read | no | gap in the fix of round 1 finding 3 |
+| 3 | 1 | Important | the jsonl-only fallback let a later render drop tracked Markdown rows | no | introduced by the fix of round 2 finding 1 |
+
+### Reading
+
+- Two of the seven findings overlap with the critic: one fully, one in part. The one Critical
+  finding is the full overlap, and the critic had raised it three times. Role 2.1 first rated that
+  point `debatable`; that rating was too light.
+- The other five findings are defects in revisions, not in the design the critic first read. Four
+  come from fixes of critic points and of earlier findings; one decision, the ledger fallback of
+  point 21, was reported four times because each fix was partial.
+- The comparison is not a fair one. The Principal Review read the design only after 19 critic
+  points were fixed, so it could not show whether it would have found them. Nothing here says the
+  critic's other true points would have been missed or found.
+- What the data does show: a third critic pass did not catch a defect that its own fixes
+  introduced (round 1 finding 2), and repeated passes of either review mostly inspect the author's
+  latest fixes. A second or third critic pass on a design costs about as much as a review round.
+
+### A/B Run Still Owed
+
+To settle the question, run the Principal Review once on the design as it was before any critic
+fix: commit `ac1323f6`, in a separate worktree so that this epic's `principal_review.md` is not
+touched, with `codex` as the reviewer (`--cli codex`), scope full. Then compare its findings with
+the 28 points above and record:
+
+- how many of the 19 true points the round reports, and at what severity;
+- what it reports that no critic pass did;
+- its duration against the 511 s of the first critic pass.
+
+Role 1.0 decides from those numbers. If the round finds most of what the first critic pass found,
+the proposal to bring to Role 1.0 is to drop the separate design pass and carry its one distinct
+instruction, a stated position with the strongest objection, into round 1 of the Principal
+Review. If it does not, the design pass stays, limited to one pass (Role 1.0's rule of
+2026-12-14). Ask Role 1.0 before running it; it was not run on 2026-12-14 because the Codex 5H
+quota was empty.
+
 ## Code Pass
 
 Not run yet. It runs before Gate 4. If it would print `not required`, Role 2.1 tells Role 1.0
