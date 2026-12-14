@@ -675,6 +675,7 @@ SUITES = [
     ("47", "pytest", "tests/test_dtrp_audit_critic_integration.py", 20, False),
     ("47", "pytest", "tests/test_dtrp_runner_critic_and_reports_integration.py", 20, False),
     ("47", "pytest", "tests/test_dtrp_docs_contract_integration.py", 20, False),
+    ("47", "pytest", "tests/test_dtrp_e2e_acceptance.py", 20, False),
 ]
 
 active_suites = [

@@ -1,0 +1,11 @@
+{
+  "slot": 1,
+  "task_id": "task_13_end_to_end_acceptance",
+  "pass1_tree_sha": "bc84c810716112a6b382ac81aca43646b2b7dc8b",
+  "pass1_head_sha": "b8a9465c7ce993419caf7179be136d54efa5d3e5",
+  "pass1_blockers": [],
+  "review_passes_used": 1,
+  "fix_passes_used": 0,
+  "triage_fix": null,
+  "updated_at": "2026-12-14T02:05:23+00:00"
+}
