@@ -1,0 +1,11 @@
+{
+  "slot": 1,
+  "task_id": "task_11_runner_critic_step_and_gate5_reports",
+  "pass1_tree_sha": "5917996b17796ad127c33ebb077a23fd9e1c484a",
+  "pass1_head_sha": "bc8260b18c395c68ba9b55ef2a17070958313b53",
+  "pass1_blockers": [],
+  "review_passes_used": 1,
+  "fix_passes_used": 0,
+  "triage_fix": null,
+  "updated_at": "2026-12-14T00:44:47+00:00"
+}

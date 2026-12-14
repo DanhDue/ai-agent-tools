@@ -1,0 +1,11 @@
+{
+  "slot": 2,
+  "task_id": "task_07_full_auto_design_pass",
+  "pass1_tree_sha": "88487d3f6bb6358dea44cd6aee2d1a1f6688d8f3",
+  "pass1_head_sha": "16d433494bd7983f5a9b7e62e8d75450754fa083",
+  "pass1_blockers": [],
+  "review_passes_used": 1,
+  "fix_passes_used": 0,
+  "triage_fix": null,
+  "updated_at": "2026-12-13T22:50:02+00:00"
+}

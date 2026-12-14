@@ -36,6 +36,8 @@ Do not rely solely on static diff inspection. For any language processing logic,
 
 $rules
 
+**Attack the least-confident decisions first.** Just above their `Result:` line, the readiness facts hold a `DESIGN_RISKS` block that names the change kind and the decisions `LCD-1` to `LCD-3` with the tasks that carry them. Read those decisions in the HLD's `## Least-Confident Decisions` section before anything else, test each assumption against the source at the candidate commit, and report a finding when an assumption does not hold, when no Verification row would notice it failing, or when its `If wrong` has no Stop condition or rollback. When the block is the single line `DESIGN_RISKS: legacy`, the HLD predates these sections: skip this paragraph and P9.
+
 ## Checklist
 
 - **P1 (Consistency)**: Consistency across spec, HLD, BDD, tasks, and documentation: decisions, field names, numbers, titles, statuses.
@@ -46,6 +48,7 @@ $rules
 - **P6 (BDD quality)**: BDD quality: valid Gherkin, dimensions that match scenarios, grounded assertions, tier tags.
 - **P7 (Shared Contracts & Feasibility)**: Verification Environment, integration test feasibility, and cross-repo contract audit. When `shared-contracts/` (or an external service/FFI boundary) is touched, inspect `shared-contracts/<domain>/` canonical files (`api_contract.md`, `architecture_and_flow.md`, `gaps_and_rfcs.md`) on disk (including resolving symlinks to target repositories if applicable). Verify that the HLD contains a dedicated `## Shared Contract Impact` section, guarantees backward compatibility (optional fields, safe defaults, no breaking wire changes), reserves `task_01` for contract synchronization, and outputs the Parallel Handoff Summary for satellite repos.
 - **P8 (Risks, rollout and rollback)**: Risks, rollout and rollback.
+- **P9 (Change kind and oracle)**: Change kind and oracle: whether the declared change kind matches what the tasks do and, for a `migration` or `refactor` epic, whether the named oracle would fail if behaviour changed and whether every path of the `R9 WARN unpinned:` lines is covered by an oracle task.
 
 ## Required output
 

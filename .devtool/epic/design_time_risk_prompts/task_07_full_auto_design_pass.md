@@ -1,13 +1,13 @@
 ---
 id: "task_07_full_auto_design_pass"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "design_time_risk_prompts"
 dueDate: null
 created: "2026-12-13T23:55:00+07:00"
-modified: "2026-12-14T01:30:00+07:00"
-completedAt: null
+modified: "2026-12-13T22:57:37Z"
+completedAt: "2026-12-13T22:57:37Z"
 labels: ["architecture", "concurrency"]
 order: "a07"
 review_tier: "full"
@@ -126,19 +126,20 @@ And the state envelope holds no pending decision for "demo"
 - **New contract — Gate 2 precondition**: in `validate_full_auto_gate_approval`, for `gate == 2`, after the existing checks, and only when `check_gate_approval(root, epic_slug, 2, worktree_root=worktree_root)` returns `None` (a Gate 2 that is already approved is re-stamped without this check: that stamp records the Principal Review result, which revises the HLD by design). Load `critic_review.py` by path, as the module already loads `_epic_docs.py`, and let `fp = critic_review.design_fingerprint(root, epic_dir)` and `record = critic_review.read_design_record(root, epic_dir)`, where `epic_dir` is the epic's directory under `.devtool/epic/`. Decide in this order: (1) `record` with `design_sha == fp` and `position` `no-objection` or `concerns`: accept. (2) `record` with `design_sha == fp`, `position` `oppose` and an `overrule` object whose `words` is a non-empty string and whose `design_sha` is `fp`: accept. (3) `record` with `design_sha == fp` and `position` `oppose` otherwise: refuse with a message that contains `DESIGN_CRITIC_OPPOSE` and names `critic-decision`. (4) `full_auto_mode.has_rule_entry(..., trigger="DESIGN_CRITIC_MISSING", reported_location=f"design@{fp[:12]}")`: accept, even when a record of an earlier design is still present. (5) `record` with another `design_sha`: refuse with a message that contains `design changed since the design pass` and names the command below. (6) otherwise refuse with a message that names the command `run_external_review.py run --kind critic --target design --epic-dir <epic_dir> --base <base>`. An unreadable or schema-invalid record counts as no record. Stamps `--by developer` and every other gate are untouched.
 - **Decision — pre-existing tests (LCD-3)**: `tests/test_fam_lifecycle_hooks.py` and `tests/test_fam_end_to_end_acceptance.py` stamp Gate 2 `--by full-auto` on fixtures with no design-pass outcome and expect success. Add to each file one helper function, as inserted lines, that loads `critic_review.py` by path and writes `.devtool/epic/<epic_dir>/critic_design.json` built with `critic_review.build_record` for `target="design"`, position `no-objection`, `profile="default"`, bound to `critic_review.design_fingerprint` of the fixture as it stands; insert a call to it directly before each such first stamp. A record needs no commit for the stamp. Do not change or remove an existing line of either file. A stamp that cannot be repaired by insertion alone, or a Full Auto path that reaches Stage 3 without this stamp, is a stop: report the file and the line.
 - **New contract — prose**: `skills/full-auto-on/SKILL.md` lists `DESIGN_CRITIC_OPPOSE` beside the five existing hard-halt codes in one added line of at most 13 words (the file holds 437 of its 450 words; `tests/test_fam_skill_contracts.py` enforces the cap, which is not raised). `arbiter-and-queue-protocol.md` gains one section, linked from its table of contents, that states the outcome table, the two rule triggers, the halt and how Role 1.0 overrules it, and that the first Gate 2 stamp needs an outcome for the design being stamped.
+- **New contract — Stage 1 spec check**: in the `Wildcard Bootstrap Containment` step of `arbiter-and-queue-protocol.md`, replace `check_document.py --check-git-ignore --require-toc <spec_path>` with two commands, `check_document.py --check-git-ignore <spec_path>` and then `check_document.py --require-toc --require-spec-sections <spec_path>`. `main` returns after the git-ignore check, so a content flag given with it never runs; Task 02 splits the interactive Stage 1 command the same way.
 - The new test file builds its own repository, state directory and ledger with helpers it defines itself, and loads `critic_review.py` by path to compute the design fingerprint and to build records.
 - Test conventions for this epic: import existing modules at module top and reference symbols added by this task inside test bodies, so the RED row fails as a test failure and not as a collection error. Name each scenario test `test_dtrp_<dim>_<nn>_<slug>` and start its docstring with the bracketed scenario ID and tier, for example `[DTRP-EC-09] [Tier A - Unit]`. Build every repository, home directory and state directory inside `tmp_path`, with `HOME` and `REAL_HOME` pointing into it; use `@pytest.mark.parametrize` instead of copied test bodies.
 
 ## Definition of Done
 
-- [ ] A `concerns` outcome writes one rule entry with `decided_by_persona` `rule` and `reported_location` `design@<sha12>`, and a repeated call writes none (V2)
-- [ ] A missing pass writes a `DESIGN_CRITIC_MISSING` entry, leaves Full Auto Mode armed and records no pending decision (V2)
-- [ ] An unresolved `oppose` disarms with `DESIGN_CRITIC_OPPOSE`, records the checkpoint and a `blocker` pending decision, and returns `halt` (V2)
-- [ ] The Gate 2 stamp `--by full-auto` is refused with no outcome and with an unresolved `oppose`, accepted with a `DESIGN_CRITIC_MISSING` entry for the current design, and a developer stamp is unaffected (V2)
-- [ ] A record, an overrule or a `DESIGN_CRITIC_MISSING` entry for another design is refused with `design changed since the design pass` or the command to run; a rewrite of the Kanban section alone is accepted; a re-stamp of an approved Gate 2 is accepted (V2)
-- [ ] Every Full Auto suite and `scripts/test_resume_context.py` pass, with inserted lines only in the two pre-existing test files (V3)
-- [ ] Lint, format, type and document checks pass (V4)
-- [ ] The assigned scenarios pass with a fresh JUnit report (V5)
+- [x] A `concerns` outcome writes one rule entry with `decided_by_persona` `rule` and `reported_location` `design@<sha12>`, and a repeated call writes none (V2) — exit 0, 28 passed
+- [x] A missing pass writes a `DESIGN_CRITIC_MISSING` entry, leaves Full Auto Mode armed and records no pending decision (V2) — exit 0, 28 passed
+- [x] An unresolved `oppose` disarms with `DESIGN_CRITIC_OPPOSE`, records the checkpoint and a `blocker` pending decision, and returns `halt` (V2) — exit 0, 28 passed
+- [x] The Gate 2 stamp `--by full-auto` is refused with no outcome and with an unresolved `oppose`, accepted with a `DESIGN_CRITIC_MISSING` entry for the current design, and a developer stamp is unaffected (V2) — exit 0, 28 passed
+- [x] A record, an overrule or a `DESIGN_CRITIC_MISSING` entry for another design is refused with `design changed since the design pass` or the command to run; a rewrite of the Kanban section alone is accepted; a re-stamp of an approved Gate 2 is accepted (V2) — exit 0, 28 passed
+- [x] Every Full Auto suite and `scripts/test_resume_context.py` pass, with inserted lines only in the two pre-existing test files (V3) — exit 0, 120 passed; git diff --numstat 40 added 0 removed in each pre-existing test file
+- [x] Lint, format, type and document checks pass (V4) — exit 0; ruff check, ruff format --check, mypy clean; check_document 0 findings
+- [x] The assigned scenarios pass with a fresh JUnit report (V5) — exit 0, 28 passed; build/test-results/dtrp-task-07.xml
 
 ## Dependencies & Blockers
 

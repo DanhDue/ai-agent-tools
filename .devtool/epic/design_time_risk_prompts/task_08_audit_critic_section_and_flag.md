@@ -1,13 +1,13 @@
 ---
 id: "task_08_audit_critic_section_and_flag"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "design_time_risk_prompts"
 dueDate: null
 created: "2026-12-13T23:55:00+07:00"
-modified: "2026-12-13T23:55:00+07:00"
-completedAt: null
+modified: "2026-12-13T22:30:06Z"
+completedAt: "2026-12-13T22:30:06Z"
 labels: ["quality_gate", "audit"]
 order: "a08"
 review_tier: "full"
@@ -50,7 +50,7 @@ Read-only context:
   - `skills/dev-implementation/resources/scripts/audit_epic.py` (522 lines): `code_tree_fingerprint` (L343), `build_audit` (L411-L455), `build_report` (L457-L459), `write_audit_receipt` (L462-L472), `main` (L475-L522); new `audit_critic`.
   - `tests/test_vint_audit_and_flag_integration.py`: the `audit` helper (L134-L143), one inserted line.
   - `tests/test_vint_e2e_acceptance.py`: the `audit` helper (L122-L131), one inserted line.
-  - `tests/dtrp_support.py`: new helper for the audit fixture epic.
+  - `tests/dtrp_support.py`: new `audit_fixture_epic` for the audit fixture epic, appended to the module of `make_design_repo` and `readiness` (Task 03).
 - **Downstream Callers**: `skills/dev-implementation/resources/scripts/test_audit_epic.py`, `tests/test_vint_audit_and_flag_integration.py`, `tests/test_vint_e2e_acceptance.py`, `tests/test_vint_runner_fixtures.py`, `tests/test_vint_reports_and_briefs_integration.py`, `tests/test_g4t_pre_review_gate.py`, `tests/test_task_contract_ergonomics_e2e.py`, `tests/test_gfhs_end_to_end_acceptance.py`, `tests/test_fpg_english_only_and_ownership.py`, `tests/test_phase2a_validator_parity.py`.
 - **Cross-Platform Bridges**: the audit's stdout, quoted in Gate 4 and Gate 5 briefs; `build/quality/epic_audit.json`, whose `reasons` the lifecycle runner reads (Task 11).
 - **Target Coverage Threshold**: each state of the critic section, both reason codes and the unchanged result under five critic states and both integrity modes have a test.
@@ -125,14 +125,14 @@ Then the "Critic" section holds a line beginning "invalid — " and the "HUMAN_R
 
 ## Definition of Done
 
-- [ ] A current `no-objection` record adds no code; a current `concerns` or `oppose` record raises `critic-concerns` and prints the objection (V2)
-- [ ] A missing, stale or invalid record raises `critic-missing`, and an invalid record names its reason (V2)
-- [ ] A documentation-only epic prints `not required`, and `--critic-not-due` prints exactly `not due (pre-review)` with no code (V2)
-- [ ] The exit code and the `Result:` line are identical under five critic states, in `enforce` and in `report` mode (V2)
-- [ ] `build/quality/epic_audit.json` lists the critic code in `reasons` (V2)
-- [ ] Every existing audit suite passes, with one inserted line in each of the two VINT helpers (V3)
-- [ ] Lint and type checks pass on all five files and the format check passes on the four test files (V4)
-- [ ] The assigned scenarios pass with a fresh JUnit report (V5)
+- [x] A current `no-objection` record adds no code; a current `concerns` or `oppose` record raises `critic-concerns` and prints the objection (V2) — exit 0, 12 passed
+- [x] A missing, stale or invalid record raises `critic-missing`, and an invalid record names its reason (V2) — exit 0, 12 passed
+- [x] A documentation-only epic prints `not required`, and `--critic-not-due` prints exactly `not due (pre-review)` with no code (V2) — exit 0, 12 passed
+- [x] The exit code and the `Result:` line are identical under five critic states, in `enforce` and in `report` mode (V2) — exit 0, 12 passed
+- [x] `build/quality/epic_audit.json` lists the critic code in `reasons` (V2) — exit 0, 12 passed
+- [x] Every existing audit suite passes, with one inserted line in each of the two VINT helpers (V3) — exit 0, 236 passed, 10 subtests passed
+- [x] Lint and type checks pass on all five files and the format check passes on the four test files (V4) — exit 0, ruff clean, 4 files formatted, mypy no issues in 5 files
+- [x] The assigned scenarios pass with a fresh JUnit report (V5) — exit 0, 12 passed, build/test-results/dtrp-task-08.xml
 
 ## Dependencies & Blockers
 

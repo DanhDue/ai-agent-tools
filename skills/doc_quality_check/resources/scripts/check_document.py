@@ -8,11 +8,13 @@ Usage:
   check_document.py FILE [FILE ...]           run the mechanical checks
   check_document.py --require-toc FILE ...    require a complete table of contents
   check_document.py --require-bilingual FILE ... require matching .en.md/.vi.md files
+  check_document.py --require-spec-sections FILE ... require Non-Goals and Shipped Announcement
   check_document.py --changed-files F [F ...] apply the refusal rule and exit
 
 --require-toc and --require-bilingual apply to lifecycle deliverables. They are opt-in because
 task files, epic records and SKILL.md files are not deliverables and were never meant to carry
-either contract.
+either contract. --require-spec-sections applies to dev-brainstorming specs only, for the same
+reason.
 
 Exit 0 clean, 1 on any finding.
 """
@@ -180,6 +182,58 @@ def check_file(path: pathlib.Path, require_toc: bool = False) -> list:
     return findings
 
 
+def spec_sections(raw_lines: list[str]) -> dict[str, tuple[int, list[tuple[int, str]]]]:
+    """Map each level-two heading outside a fenced block to its line and its numbered body lines.
+
+    A body runs to the next level-two heading, so deeper headings belong to it. A repeated
+    heading keeps its first occurrence. A fence opens only on a line indented by at most three
+    spaces, and a backtick run followed by another backtick on the same line is an inline code
+    span, not a fence.
+    """
+    sections: dict[str, tuple[int, list[tuple[int, str]]]] = {}
+    body: list[tuple[int, str]] | None = None
+    fence = ""
+    for number, line in enumerate(raw_lines, 1):
+        m_fence = re.match(r" {0,3}(`{3,}|~{3,})(.*)", line)
+        if fence:
+            if (m_fence and m_fence.group(1)[0] == fence[0]
+                    and len(m_fence.group(1)) >= len(fence) and not m_fence.group(2).strip()):
+                fence = ""
+        elif m_fence and not (m_fence.group(1)[0] == "`" and "`" in m_fence.group(2)):
+            fence = m_fence.group(1)
+        elif re.match(r"##(\s|$)", line):
+            body = []
+            sections.setdefault(line.rstrip(), (number, body))
+            continue
+        if body is not None:
+            body.append((number, line))
+    return sections
+
+
+def check_spec_sections(path: pathlib.Path) -> list:
+    """Require the sections dev-brainstorming adds to a spec: Non-Goals and Shipped Announcement.
+
+    The announcement is what a user reads in release notes, so it must be plain prose; a code
+    span or a fenced block there means the spec describes an implementation, not an outcome.
+    """
+    findings = []
+    sections = spec_sections(path.read_text().split("\n"))
+    for heading in ("## Non-Goals", "## Shipped Announcement"):
+        if heading not in sections:
+            findings.append((path, 0, f'missing section "{heading}"'))
+            continue
+        start, body = sections[heading]
+        if not any(text.strip() for _, text in body):
+            findings.append((path, start, f'section "{heading}" is empty'))
+        elif heading == "## Shipped Announcement":
+            for number, text in body:
+                if "`" in text or text.lstrip().startswith("~~~"):
+                    findings.append((path, number,
+                                     f'"{heading}" must not contain code spans or fenced blocks'))
+                    break
+    return findings
+
+
 def check_language_pairs(paths: list[pathlib.Path]) -> list:
     """Require every lifecycle document to have matching English and Vietnamese files."""
     findings = []
@@ -280,6 +334,8 @@ def main() -> int:
                     help="require a complete table of contents (lifecycle deliverables)")
     ap.add_argument("--require-bilingual", action="store_true",
                     help="require matching .en.md and .vi.md lifecycle documents")
+    ap.add_argument("--require-spec-sections", action="store_true",
+                    help="require non-empty Non-Goals and plain-prose Shipped Announcement sections (specs)")
     ap.add_argument("--check-git-ignore", action="store_true",
                     help="exit 2 when a target spec/plan path is ignored by git")
     args = ap.parse_args()
@@ -324,6 +380,8 @@ def main() -> int:
     paths = [pathlib.Path(f) for f in args.files]
     for path in paths:
         findings += check_file(path, require_toc=args.require_toc)
+        if args.require_spec_sections:
+            findings += check_spec_sections(path)
     if args.require_bilingual:
         findings += check_language_pairs(paths)
     for path, line, msg in findings:

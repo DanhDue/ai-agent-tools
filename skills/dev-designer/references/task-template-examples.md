@@ -184,7 +184,7 @@ flowchart TD
 
 Required sections for `.devtool/epic/<epic_name>/<epic_name>.md` (English-only; a legacy `.en.md` name is accepted):
 1. **Table of Contents**: Links every `##` heading.
-2. **Meta Data**: Epic name, Status (pre-packaging Stage 2 `- **Status**:` MUST start with a valid lifecycle token — e.g. `Draft (...)`, `Design (...)`, `Proposed (...)`, `Planning (...)`, `Planned (...)`, or `Queued (backlog) — behind <epic>` when queued behind another epic, matching `check_epic_readiness.py` and `check_tasks.py`; never invent free-form prefixes; `package_epic.py` transitions this to `Packaged (YYYY-MM-DD)` -> `In Progress` -> `Done`), `- **PIC**: <profile_account_id>`, Target Release, Platform, `- **Depends on epic**: <list or none>`, `Source Spec` link (when derived from `dev-brainstorming`), and `Approved Visual Companions` linking `assets/*.html` whenever Stage 1 persisted approved HTML mockups into `.devtool/epic/<epic_name>/assets/`.
+2. **Meta Data**: Epic name, Status (pre-packaging Stage 2 `- **Status**:` MUST start with a valid lifecycle token — e.g. `Draft (...)`, `Design (...)`, `Proposed (...)`, `Planning (...)`, `Planned (...)`, or `Queued (backlog) — behind <epic>` when queued behind another epic, matching `check_epic_readiness.py` and `check_tasks.py`; never invent free-form prefixes; `package_epic.py` transitions this to `Packaged (YYYY-MM-DD)` -> `In Progress` -> `Done`), `- **PIC**: <profile_account_id>`, `- **Change kind**: feature|migration|refactor`, `- **Design model**: <model id>`, Target Release, Platform, `- **Depends on epic**: <list or none>`, `Source Spec` link (when derived from `dev-brainstorming`), and `Approved Visual Companions` linking `assets/*.html` whenever Stage 1 persisted approved HTML mockups into `.devtool/epic/<epic_name>/assets/`.
 3. **Background**: Problem statement and goals.
 4. **Goals & Non-Goals**: Scope fence.
 5. **Architecture, Feature Map & Technical Design ("Prompt to Maintain")**:
@@ -192,6 +192,8 @@ Required sections for `.devtool/epic/<epic_name>/<epic_name>.md` (English-only; 
    - Conditional `mermaid sequenceDiagram` (multi-actor/async/IPC/state-machine epics only).
    - **Feature Maintenance Map**: Canonical Source Paths & Entry Points, Core Invariants & Config Knobs, Extension & Troubleshooting Guide.
    - **Integration Test Plan**: `Integration test roots:`, `Protected paths:`, `Integration results:`, optional `Integration results (live, needs: ...)`, and `## Verification Environment`.
+   - **Least-Confident Decisions**: `## Least-Confident Decisions` holds exactly three entries `### LCD-<n>: <title>`, each with `- **Assumption**:`, `- **If wrong**:` and `- **Tasks**:` ([grammar](design-risk-sections.md)).
+   - **Behaviour Oracle**: for a `migration` or `refactor`, `## Behaviour Oracle` with `- **Oracle**:`, `- **Oracle tasks**:` and `- **Pinned by**:` ([grammar](design-risk-sections.md)).
 6. **Shared Contract Impact**: `None — self-contained feature` or schema/field/protocol rules + compatibility plan.
 7. **BDD Suite Reference**: Links `.devtool/epic/<epic_name>/bdd_scenarios.md` (do not inline raw Gherkin in the HLD).
 8. **Rollout Strategy & Mitigation**: Phased rollout and rollback plan.

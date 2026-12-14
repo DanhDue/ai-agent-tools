@@ -1,13 +1,13 @@
 ---
 id: "task_06_critic_core"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "design_time_risk_prompts"
 dueDate: null
 created: "2026-12-13T23:55:00+07:00"
-modified: "2026-12-14T01:30:00+07:00"
-completedAt: null
+modified: "2026-12-13T21:59:17Z"
+completedAt: "2026-12-13T21:59:17Z"
 labels: ["architecture", "contract"]
 order: "a06"
 review_tier: "full"
@@ -55,7 +55,7 @@ Read-only context:
 - **Target Files & Symbols**:
   - `skills/dev-implementation/resources/scripts/critic_review.py` (new): `POSITIONS`, `CODE_RECORD`, `DESIGN_RECORD`, `design_families`, `production_paths_changed`, `critic_tree_fingerprint`, `design_fingerprint`, `validate_reply`, `validate_record`, `render_prompt`, `parse_reply`, `build_record`, `evaluate_code_record`, `read_design_record`, `render_gate5_block`.
   - `skills/dev-implementation/references/critic-review-prompt.md` (new): the template `render_prompt` fills.
-  - `tests/dtrp_support.py`: new helpers `production_change` and `commit_critic_record`.
+  - `tests/dtrp_support.py`: new `production_change` and new `commit_critic_record`, which act on the repository that `make_design_repo` (Task 03) builds.
 - **Downstream Callers**: none yet; Tasks 08, 09, 10 and 11 import the module.
 - **Cross-Platform Bridges**: `.devtool/epic/<epic_dir>/critic_review.json` and `critic_design.json`; the Gate 5 block printed by `critic-report` and by both runner reports.
 - **Target Coverage Threshold**: every reason of `validate_reply`, `validate_record` and `parse_reply`, every state of `evaluate_code_record`, both fingerprints, both targets of `render_prompt` and the legacy document names have a test.
@@ -123,15 +123,15 @@ And the design prompt contains the paths of the spec, the HLD and "bdd_scenarios
 
 ## Definition of Done
 
-- [ ] `parse_reply` returns each of its reasons, including invalid JSON and a wrongly typed field, and accepts a twelve-character prefix of the expected commit (V2)
-- [ ] A record built for a candidate with no pinned profile and for a pinned agy candidate passes `validate_record` for both targets (V2)
-- [ ] `evaluate_code_record` returns each state of the table; the record's own commit and a commit of the HLD and a review log leave it current; a commit to `src/calc.py` makes it stale; a malformed stored record is `invalid` and never raises (V2)
-- [ ] Outside its `diff` block neither rendered prompt names a gate result, both carry the required sentence, only the code prompt carries a diff, and that diff keeps a line naming `audit_epic.py` (V2)
-- [ ] Both fingerprints and both prompts work on an epic whose documents use the legacy `.en.md` names (V2)
-- [ ] `render_gate5_block` prints the code pass, the design pass with an overrule, the reason sentences and the LCD titles (V2)
-- [ ] The design-risk suites and the audit suite still pass (V3)
-- [ ] Lint, format, type and document checks pass (V4)
-- [ ] The assigned scenarios pass with a fresh JUnit report (V5)
+- [x] `parse_reply` returns each of its reasons, including invalid JSON and a wrongly typed field, and accepts a twelve-character prefix of the expected commit (V2) — exit 0, 147 passed
+- [x] A record built for a candidate with no pinned profile and for a pinned agy candidate passes `validate_record` for both targets (V2) — exit 0, 147 passed
+- [x] `evaluate_code_record` returns each state of the table; the record's own commit and a commit of the HLD and a review log leave it current; a commit to `src/calc.py` makes it stale; a malformed stored record is `invalid` and never raises (V2) — exit 0, 147 passed
+- [x] Outside its `diff` block neither rendered prompt names a gate result, both carry the required sentence, only the code prompt carries a diff, and that diff keeps a line naming `audit_epic.py` (V2) — exit 0, 147 passed
+- [x] Both fingerprints and both prompts work on an epic whose documents use the legacy `.en.md` names (V2) — exit 0, 147 passed
+- [x] `render_gate5_block` prints the code pass, the design pass with an overrule, the reason sentences and the LCD titles (V2) — exit 0, 147 passed
+- [x] The design-risk suites and the audit suite still pass (V3) — exit 0, 88 passed, 10 subtests passed
+- [x] Lint, format, type and document checks pass (V4) — exit 0, ruff check, ruff format --check, mypy and check_document clean
+- [x] The assigned scenarios pass with a fresh JUnit report (V5) — exit 0, 147 passed, build/test-results/dtrp-task-06.xml written
 
 ## Dependencies & Blockers
 

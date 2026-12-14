@@ -34,6 +34,7 @@ LOCK_FILENAME = ".full_auto.lock"
 DECISION_FILE_PREFIX = "full_auto_decisions."
 DECISION_FILE_SUFFIX = ".jsonl"
 REQUIRED_ARBITER_PERSONA = "ai_architect_reviewer"
+RULE_PERSONA = "rule"
 DEFAULT_BASE_BRANCH = "develop"
 DEFAULT_TTL_HOURS = 12.0
 MIN_OPTIONS = 2
@@ -1087,6 +1088,166 @@ def log_decision(
         _append_jsonl_synced(ledger_path, record)
 
     return record
+
+
+def _matching_entry(
+    records: Sequence[Mapping[str, Any]], trigger: str, reported_location: str
+) -> dict[str, Any] | None:
+    for row in records:
+        if (
+            row.get("trigger") == trigger
+            and row.get("reported_location") == reported_location
+        ):
+            return dict(row)
+    return None
+
+
+def log_rule_entry(
+    root: Path,
+    epic_slug: str,
+    *,
+    trigger: str,
+    rationale: str,
+    reported_location: str,
+    stage: str = "design_critic",
+    now_utc: datetime | None = None,
+) -> dict[str, Any]:
+    """Append a continuation decided by a rule as `FAD-<NN>`, or return the entry already logged for it."""
+    norm_slug = _require_epic_slug(epic_slug)
+    primary_root = resolve_primary_repo_root(root)
+    ledger_path = _decision_ledger_path(primary_root, norm_slug)
+
+    with _full_auto_lock(primary_root):
+        existing = _read_ledger_records(ledger_path)
+        logged = _matching_entry(existing, trigger, reported_location)
+        if logged is not None:
+            return logged
+        max_num = 0
+        for row in existing:
+            match = _DECISION_ID_RE.match(str(row.get("decision_id") or "").strip())
+            if match:
+                max_num = max(max_num, int(match.group(1)))
+        record: dict[str, Any] = {
+            "decision_id": f"FAD-{max_num + 1:02d}",
+            "timestamp": _format_utc_iso(_utc_now(now_utc)),
+            "epic_slug": norm_slug,
+            "stage": stage,
+            "round": 1,
+            "trigger": trigger,
+            "reported_location": reported_location,
+            "pivot_key": compute_pivot_key(reported_location),
+            "decided_by_persona": RULE_PERSONA,
+            "decided_by_model": None,
+            "options": [
+                {
+                    "id": "continue",
+                    "summary": "Continue the run and keep the outcome on record",
+                    "tradeoffs": "No human reads this design before tasks are written",
+                },
+                {
+                    "id": "halt",
+                    "summary": "Disarm Full Auto Mode and stop for Role 1.0",
+                    "tradeoffs": "Stops the run for an outcome the rule lets pass",
+                },
+            ],
+            "selected_option": "continue",
+            "rationale": rationale.strip(),
+            "contract_gap_note": None,
+            "applied_commit_sha": None,
+        }
+        _append_jsonl_synced(ledger_path, record)
+
+    return record
+
+
+def has_rule_entry(
+    root: Path, epic_slug: str, *, trigger: str, reported_location: str
+) -> bool:
+    """Report whether the epic's ledger holds an entry with this `trigger` and `reported_location`."""
+    ledger_path = _decision_ledger_path(
+        resolve_primary_repo_root(root), _require_epic_slug(epic_slug)
+    )
+    records = _read_ledger_records(ledger_path)
+    return _matching_entry(records, trigger, reported_location) is not None
+
+
+def apply_design_critic_outcome(
+    root: Path,
+    epic_slug: str,
+    *,
+    position: str | None,
+    provider: str | None,
+    design_sha: str,
+    strongest_objection: str = "",
+    overruled: bool = False,
+    now_utc: datetime | None = None,
+) -> dict[str, Any]:
+    """Give the design critic's outcome its consequence: continue with an entry, or disarm and halt."""
+    norm_slug = _require_epic_slug(epic_slug)
+    location = f"design@{design_sha[:12]}"
+
+    if position == "no-objection" or (position == "oppose" and overruled):
+        return {"action": "continue", "decision_id": None}
+    if position == "concerns":
+        entry = log_rule_entry(
+            root,
+            norm_slug,
+            trigger="DESIGN_CRITIC_CONCERNS",
+            rationale=(
+                f"The design critic ({provider}) has concerns about design {location}: "
+                f"{strongest_objection} Continued by rule."
+            ),
+            reported_location=location,
+            now_utc=now_utc,
+        )
+        return {"action": "continue", "decision_id": entry["decision_id"]}
+    if position is None:
+        entry = log_rule_entry(
+            root,
+            norm_slug,
+            trigger="DESIGN_CRITIC_MISSING",
+            rationale=(
+                f"No design critic outcome is on record for design {location}. "
+                "Continued by rule."
+            ),
+            reported_location=location,
+            now_utc=now_utc,
+        )
+        return {"action": "continue", "decision_id": entry["decision_id"]}
+    if position != "oppose":
+        raise ValueError(f"Unknown design critic position: {position!r}")
+
+    primary_root = resolve_primary_repo_root(root)
+    disarmed = disarm_full_auto(root, reason="DESIGN_CRITIC_OPPOSE", now_utc=now_utc)
+    message = (
+        f"Full Auto Mode stopped: the design critic ({provider}) opposes design "
+        f"{location} of epic '{norm_slug}'. Strongest objection: {strongest_objection} "
+        'To overrule, run `run_external_review.py critic-decision --decision "<words>" '
+        "--epic-dir <epic_dir>`, commit the record and re-arm with `/full-auto-on`."
+    )
+    if any(
+        normalize_epic_slug(str(c)) for c in (disarmed.get("completed_epics") or [])
+    ):
+        report = render_decisions_report(primary_root, include_partial_recovery=True)
+        message = f"{message}\n\n{report}"
+    envelope = _load_state_envelope()
+    envelope.update_epic_checkpoint(
+        primary_root,
+        norm_slug,
+        {
+            "event": "full_auto_design_critic_oppose",
+            "persona": "orchestrator",
+            "next_step": "DESIGN_CRITIC_OPPOSE",
+        },
+    )
+    envelope.record_pending_decision(
+        primary_root,
+        norm_slug,
+        message,
+        kind="blocker",
+        stage="full_auto_design_critic_oppose",
+    )
+    return {"action": "halt", "decision_id": None}
 
 
 def bind_decision_sha(

@@ -6,7 +6,7 @@ Evaluate design documents and epic artefacts against these standalone principles
    - **Critical**: Fatal architectural flaw or missing core contract preventing the epic from reaching its goal or passing execution gates.
    - **Important**: Would trigger Stop-and-Report, ship incorrect behavior, or break module isolation during implementation.
    - **Minor**: Wording, formatting, typo, or minor consistency adjustments.
-2. **Readiness Report Is Proven Fact**: Mechanical checks (`R1`–`R8` in `check_epic_readiness.py`) already passed prior to review; do not re-verify or re-report them. Focus strictly on judgement, architecture, and source grounding.
+2. **Readiness Report Is Proven Fact**: Mechanical checks (`R1`–`R9` in `check_epic_readiness.py`) already passed prior to review; do not re-verify or re-report them. Focus strictly on judgement, architecture, and source grounding.
 3. **Grounding in Active Source**: Every claim about repository code must cite an observed file path and line number proving the symbol/config exists at the candidate commit.
 4. **Actionable Findings**: Each finding must name the artefact path, section heading, and a concrete `Proposed: <edit>` recommendation.
 5. **Shared Contracts & Source-of-Truth Hierarchy (Forward Alignment over Legacy Reversion)**:

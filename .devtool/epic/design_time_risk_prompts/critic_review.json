@@ -1,0 +1,31 @@
+{
+  "candidate_sha": "d4b2d8bf70a0481129a9966136c438bd250fe7fd",
+  "position": "concerns",
+  "strongest_objection": "skills/dev-implementation/resources/scripts/critic_review.py:122 excludes every Markdown file from production changes, including this kit's executable skill instructions and review prompts. An epic changing only skills/dev-implementation/SKILL.md can alter dispatch and approval behavior while the critic reports 'not required' and the audit adds no critic warning. The same exclusion at skills/dev-implementation/resources/scripts/design_risks.py:317 also exempts these files from oracle dependency ordering.",
+  "assumptions_introduced": [
+    {
+      "assumption": "Files with documentation suffixes cannot carry production behavior.",
+      "breaks_if_wrong": "Skill and prompt changes bypass the critic; refactors of those instructions can execute before their oracle tasks. This repository already loads those Markdown files as runtime instructions."
+    }
+  ],
+  "maintainability_cost": "Behavior-bearing file classification is repeated in critic scheduling and oracle ordering, while fingerprinting uses a broader scope; future maintainers must reconcile these policies whenever executable text formats are added.",
+  "simpler_alternative": "Use one shared classifier that recognizes shipped skills and prompts as production behavior while excluding ordinary documentation.",
+  "would_a_stranger_understand": "yes",
+  "stranger_missing": "none",
+  "schema_version": 1,
+  "target": "code",
+  "code_tree_sha": "75ffce34aad7f3829f9df929be1c21383e16d59110d5bf3a6eca1b52811b2f31",
+  "head_sha": "d4b2d8bf70a0481129a9966136c438bd250fe7fd",
+  "provider": "codex",
+  "model": "gpt-6.1-sol",
+  "family": "openai",
+  "profile": "default",
+  "design_model": [
+    "claude-fable-5-2"
+  ],
+  "design_family": [
+    "anthropic"
+  ],
+  "design_model_source": "hld",
+  "recorded_at": "2026-12-14T06:32:19Z"
+}

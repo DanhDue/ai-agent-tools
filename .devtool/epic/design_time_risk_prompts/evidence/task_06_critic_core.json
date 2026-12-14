@@ -1,0 +1,905 @@
+{
+  "schema": 1,
+  "task": "task_06_critic_core",
+  "runs": {
+    "red": {
+      "head": "3acf67c2d8635ae9a9dc9896ed022d29680dfdbb",
+      "tree": "7a4669012ec92e3e564fde2075c13bfd4318842f",
+      "patch_id": "2fd0732bd9d296207605ecdc27b0f3ddf7b7ec7b",
+      "started": "2026-12-13T21:31:43Z",
+      "finished": "2026-12-13T21:31:43Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dtrp_critic_core_unit.py::test_dtrp_ec_12_a_critic_reply_is_accepted_only_with_a_valid_final_json_block",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T21:31:43Z",
+          "finished": "2026-12-13T21:31:43Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_ test_dtrp_ec_12_a_critic_reply_is_accepted_only_with_a_valid_final_json_block _",
+            "tests/test_dtrp_critic_core_unit.py:87: in test_dtrp_ec_12_a_critic_reply_is_accepted_only_with_a_valid_final_json_block",
+            "    cr = critic()",
+            "         ^^^^^^^^",
+            "tests/test_dtrp_critic_core_unit.py:33: in critic",
+            "    return vint_support.load_script_module(\"critic_review\")",
+            "           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+            "tests/vint_support.py:61: in load_script_module",
+            "    directory = str(script_path(name).parent)",
+            "                    ^^^^^^^^^^^^^^^^^",
+            "tests/vint_support.py:56: in script_path",
+            "    raise FileNotFoundError(f\"no kit script named {file_name}\")",
+            "E   FileNotFoundError: no kit script named critic_review.py",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_dtrp_critic_core_unit.py::test_dtrp_ec_12_a_critic_reply_is_accepted_only_with_a_valid_final_json_block",
+            "1 failed in 0.07s"
+          ],
+          "output_sha256": "8bc30cad612671ecb15034acd9137d3a5790dac27120d031c4cb6df18a7f3c4a",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "3acf67c2d8635ae9a9dc9896ed022d29680dfdbb",
+      "tree": "9209021918dfb9055a9a8370ea8aeccee7bcc762",
+      "patch_id": "c360d318f03f2147a80abb0f075695299c3ccf20",
+      "started": "2026-12-13T21:36:09Z",
+      "finished": "2026-12-13T21:36:46Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dtrp_critic_core_unit.py tests/test_dtrp_critic_record_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T21:36:09Z",
+          "finished": "2026-12-13T21:36:17Z",
+          "output_tail": [
+            "........................................................................ [ 48%]",
+            "........................................................................ [ 97%]",
+            "...                                                                      [100%]",
+            "147 passed in 8.44s"
+          ],
+          "output_sha256": "9f7a13fbf082c887cbd072913b4e9d8470f66ba7d3d86df6f7ccc0ab8c508b63",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dtrp_design_risks_unit.py tests/test_dtrp_readiness_r9_integration.py skills/dev-implementation/resources/scripts/test_audit_epic.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T21:36:17Z",
+          "finished": "2026-12-13T21:36:36Z",
+          "output_tail": [
+            "........................................................................ [ 81%]",
+            "................                                               [100%]",
+            "88 passed, 10 subtests passed in 18.77s"
+          ],
+          "output_sha256": "376b64bc5250346d76e82ea1b737b5cd4aad38fe15ccda5eb5ce9a8f54513627",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check skills/dev-implementation/resources/scripts/critic_review.py tests/dtrp_support.py tests/test_dtrp_critic_core_unit.py tests/test_dtrp_critic_record_integration.py && ruff format --check skills/dev-implementation/resources/scripts/critic_review.py tests/dtrp_support.py tests/test_dtrp_critic_core_unit.py tests/test_dtrp_critic_record_integration.py && mypy skills/dev-implementation/resources/scripts/critic_review.py tests/dtrp_support.py tests/test_dtrp_critic_core_unit.py tests/test_dtrp_critic_record_integration.py --ignore-missing-imports --follow-imports=silent && python3 \"$D3NEXUS_KIT/skills/doc_quality_check/resources/scripts/check_document.py\" skills/dev-implementation/references/critic-review-prompt.md",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T21:36:36Z",
+          "finished": "2026-12-13T21:36:36Z",
+          "output_tail": [
+            "All checks passed!",
+            "4 files already formatted",
+            "Success: no issues found in 4 source files",
+            "  checked 1 documents, 0 findings"
+          ],
+          "output_sha256": "000e6ce3cd65b54a2eb3d9c636d4f68de478450ffd9e07d7a49e48e0916e156f",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/dtrp-task-06.xml tests/test_dtrp_critic_core_unit.py tests/test_dtrp_critic_record_integration.py",
+          "expect": "exit 0; results build/test-results/dtrp-task-06.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T21:36:36Z",
+          "finished": "2026-12-13T21:36:45Z",
+          "output_tail": [
+            "........................................................................ [ 48%]",
+            "........................................................................ [ 97%]",
+            "...                                                                      [100%]",
+            "147 passed in 8.49s"
+          ],
+          "output_sha256": "5d152580c436c68924df8c4e4fb293b7404c5cd43905300d3ac52c348bc72de3",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/dtrp-task-06.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 147,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_dtrp_ec_12_a_critic_reply_is_accepted_only_with_a_valid_final_json_block",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_b_parse_reply_returns_each_reason_and_never_raises[empty-output]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_b_parse_reply_returns_each_reason_and_never_raises[other-fence]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_b_parse_reply_returns_each_reason_and_never_raises[unclosed-block]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_b_parse_reply_returns_each_reason_and_never_raises[broken-json]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_b_parse_reply_returns_each_reason_and_never_raises[empty-block]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_b_parse_reply_returns_each_reason_and_never_raises[array]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_b_parse_reply_returns_each_reason_and_never_raises[wrong-type]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_b_parse_reply_returns_each_reason_and_never_raises[short-prefix]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_b_parse_reply_returns_each_reason_and_never_raises[other-commit]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_b_parse_reply_returns_each_reason_and_never_raises[longer-than-head]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_b_parse_reply_returns_each_reason_and_never_raises[last-block-wins]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_b_parse_reply_returns_each_reason_and_never_raises[earlier-block-ignored]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_b_parse_reply_returns_each_reason_and_never_raises[full-sha]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_b_parse_reply_returns_each_reason_and_never_raises[seven-character-prefix]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_b_parse_reply_returns_each_reason_and_never_raises[twelve-character-prefix]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_c_validate_reply_returns_the_first_reason_or_an_empty_string[list]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_c_validate_reply_returns_the_first_reason_or_an_empty_string[null]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_c_validate_reply_returns_the_first_reason_or_an_empty_string[bad-position]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_c_validate_reply_returns_the_first_reason_or_an_empty_string[missing-position]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_c_validate_reply_returns_the_first_reason_or_an_empty_string[empty-objection]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_c_validate_reply_returns_the_first_reason_or_an_empty_string[blank-objection]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_c_validate_reply_returns_the_first_reason_or_an_empty_string[missing-objection]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_c_validate_reply_returns_the_first_reason_or_an_empty_string[empty-sha]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_c_validate_reply_returns_the_first_reason_or_an_empty_string[numeric-sha]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_c_validate_reply_returns_the_first_reason_or_an_empty_string[assumptions-number]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_c_validate_reply_returns_the_first_reason_or_an_empty_string[assumptions-missing]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_c_validate_reply_returns_the_first_reason_or_an_empty_string[assumption-item-not-object]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_c_validate_reply_returns_the_first_reason_or_an_empty_string[assumption-item-without-assumption]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_c_validate_reply_returns_the_first_reason_or_an_empty_string[assumption-item-empty-assumption]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_c_validate_reply_returns_the_first_reason_or_an_empty_string[assumption-item-breaks-not-text]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_c_validate_reply_returns_the_first_reason_or_an_empty_string[cost-missing]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_c_validate_reply_returns_the_first_reason_or_an_empty_string[alternative-number]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_c_validate_reply_returns_the_first_reason_or_an_empty_string[stranger-maybe]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_c_validate_reply_returns_the_first_reason_or_an_empty_string[stranger-missing-null]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_c_validate_reply_returns_the_first_reason_or_an_empty_string[first-reason-wins]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_c_validate_reply_returns_the_first_reason_or_an_empty_string[valid]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_c_validate_reply_returns_the_first_reason_or_an_empty_string[no-objection]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_c_validate_reply_returns_the_first_reason_or_an_empty_string[oppose]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_c_validate_reply_returns_the_first_reason_or_an_empty_string[empty-assumptions]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_c_validate_reply_returns_the_first_reason_or_an_empty_string[stranger-yes]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_d_a_record_built_for_any_candidate_profile_passes_validation[codex-None-default-code]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_d_a_record_built_for_any_candidate_profile_passes_validation[codex-None-default-design]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_d_a_record_built_for_any_candidate_profile_passes_validation[agy-poolA-poolA-code]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_d_a_record_built_for_any_candidate_profile_passes_validation[agy-poolA-poolA-design]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_e_build_record_keeps_only_the_eight_reply_fields",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_f_validate_record_returns_the_first_reason_or_an_empty_string[not-an-object-code]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_f_validate_record_returns_the_first_reason_or_an_empty_string[not-an-object-design]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_f_validate_record_returns_the_first_reason_or_an_empty_string[schema-two-code]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_f_validate_record_returns_the_first_reason_or_an_empty_string[schema-two-design]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_f_validate_record_returns_the_first_reason_or_an_empty_string[schema-true-code]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_f_validate_record_returns_the_first_reason_or_an_empty_string[schema-true-design]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_f_validate_record_returns_the_first_reason_or_an_empty_string[schema-missing-code]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_f_validate_record_returns_the_first_reason_or_an_empty_string[schema-missing-design]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_f_validate_record_returns_the_first_reason_or_an_empty_string[other-target-code]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_f_validate_record_returns_the_first_reason_or_an_empty_string[other-target-design]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_f_validate_record_returns_the_first_reason_or_an_empty_string[reply-reason-first-code]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_f_validate_record_returns_the_first_reason_or_an_empty_string[reply-reason-first-design]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_f_validate_record_returns_the_first_reason_or_an_empty_string[empty-objection-code]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_f_validate_record_returns_the_first_reason_or_an_empty_string[empty-objection-design]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_f_validate_record_returns_the_first_reason_or_an_empty_string[design-model-text-code]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_f_validate_record_returns_the_first_reason_or_an_empty_string[design-model-text-design]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_f_validate_record_returns_the_first_reason_or_an_empty_string[design-model-item-code]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_f_validate_record_returns_the_first_reason_or_an_empty_string[design-model-item-design]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_f_validate_record_returns_the_first_reason_or_an_empty_string[design-family-missing-code]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_f_validate_record_returns_the_first_reason_or_an_empty_string[design-family-missing-design]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_f_validate_record_returns_the_first_reason_or_an_empty_string[overrule-permitted-code]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_f_validate_record_returns_the_first_reason_or_an_empty_string[overrule-permitted-design]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_f_validate_record_returns_the_first_reason_or_an_empty_string[valid-code]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_f_validate_record_returns_the_first_reason_or_an_empty_string[valid-design]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_f_validate_record_requires_every_binding_as_a_non_empty_string[null-provider-code]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_f_validate_record_requires_every_binding_as_a_non_empty_string[null-provider-design]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_f_validate_record_requires_every_binding_as_a_non_empty_string[null-profile-code]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_f_validate_record_requires_every_binding_as_a_non_empty_string[null-profile-design]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_f_validate_record_requires_every_binding_as_a_non_empty_string[null-model-code]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_f_validate_record_requires_every_binding_as_a_non_empty_string[null-model-design]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_f_validate_record_requires_every_binding_as_a_non_empty_string[null-family-code]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_f_validate_record_requires_every_binding_as_a_non_empty_string[null-family-design]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_f_validate_record_requires_every_binding_as_a_non_empty_string[null-head_sha-code]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_f_validate_record_requires_every_binding_as_a_non_empty_string[null-head_sha-design]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_f_validate_record_requires_every_binding_as_a_non_empty_string[null-bound-code]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_f_validate_record_requires_every_binding_as_a_non_empty_string[null-bound-design]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_f_validate_record_requires_every_binding_as_a_non_empty_string[empty-provider-code]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_f_validate_record_requires_every_binding_as_a_non_empty_string[empty-provider-design]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_f_validate_record_requires_every_binding_as_a_non_empty_string[empty-profile-code]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_f_validate_record_requires_every_binding_as_a_non_empty_string[empty-profile-design]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_f_validate_record_requires_every_binding_as_a_non_empty_string[empty-model-code]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_f_validate_record_requires_every_binding_as_a_non_empty_string[empty-model-design]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_f_validate_record_requires_every_binding_as_a_non_empty_string[empty-family-code]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_f_validate_record_requires_every_binding_as_a_non_empty_string[empty-family-design]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_f_validate_record_requires_every_binding_as_a_non_empty_string[empty-head_sha-code]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_f_validate_record_requires_every_binding_as_a_non_empty_string[empty-head_sha-design]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_f_validate_record_requires_every_binding_as_a_non_empty_string[empty-bound-code]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_f_validate_record_requires_every_binding_as_a_non_empty_string[empty-bound-design]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_f_validate_record_requires_every_binding_as_a_non_empty_string[missing-provider-code]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_f_validate_record_requires_every_binding_as_a_non_empty_string[missing-provider-design]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_f_validate_record_requires_every_binding_as_a_non_empty_string[missing-profile-code]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_f_validate_record_requires_every_binding_as_a_non_empty_string[missing-profile-design]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_f_validate_record_requires_every_binding_as_a_non_empty_string[missing-model-code]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_f_validate_record_requires_every_binding_as_a_non_empty_string[missing-model-design]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_f_validate_record_requires_every_binding_as_a_non_empty_string[missing-family-code]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_f_validate_record_requires_every_binding_as_a_non_empty_string[missing-family-design]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_f_validate_record_requires_every_binding_as_a_non_empty_string[missing-head_sha-code]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_f_validate_record_requires_every_binding_as_a_non_empty_string[missing-head_sha-design]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_f_validate_record_requires_every_binding_as_a_non_empty_string[missing-bound-code]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_f_validate_record_requires_every_binding_as_a_non_empty_string[missing-bound-design]",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_g_design_families_come_from_the_hld_line_without_duplicates",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_12_h_design_families_fall_back_to_the_architect_binding",
+                  "classname": "tests.test_dtrp_critic_core_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_st_02_a_code_commit_makes_the_record_stale_and_a_record_or_review_log_commit_does_not",
+                  "classname": "tests.test_dtrp_critic_record_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_st_02_b_evaluate_code_record_returns_each_state_of_the_table[missing]",
+                  "classname": "tests.test_dtrp_critic_record_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_st_02_b_evaluate_code_record_returns_each_state_of_the_table[not-an-object]",
+                  "classname": "tests.test_dtrp_critic_record_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_st_02_b_evaluate_code_record_returns_each_state_of_the_table[rejected-by-validate-record]",
+                  "classname": "tests.test_dtrp_critic_record_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_st_02_b_evaluate_code_record_returns_each_state_of_the_table[no-objection]",
+                  "classname": "tests.test_dtrp_critic_record_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_st_02_b_evaluate_code_record_returns_each_state_of_the_table[concerns]",
+                  "classname": "tests.test_dtrp_critic_record_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_st_02_b_evaluate_code_record_returns_each_state_of_the_table[oppose]",
+                  "classname": "tests.test_dtrp_critic_record_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_st_02_c_an_unreadable_record_is_invalid",
+                  "classname": "tests.test_dtrp_critic_record_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_st_02_c_a_record_of_a_design_family_is_invalid[anthropic-False]",
+                  "classname": "tests.test_dtrp_critic_record_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_st_02_c_a_record_of_a_design_family_is_invalid[openai-True]",
+                  "classname": "tests.test_dtrp_critic_record_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_st_02_c_a_record_of_a_design_family_is_invalid[mystery-True]",
+                  "classname": "tests.test_dtrp_critic_record_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_st_02_d_a_stale_record_names_the_tree_it_was_recorded_for",
+                  "classname": "tests.test_dtrp_critic_record_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_st_02_e_a_range_without_a_production_change_needs_no_critic[nothing]",
+                  "classname": "tests.test_dtrp_critic_record_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_st_02_e_a_range_without_a_production_change_needs_no_critic[test]",
+                  "classname": "tests.test_dtrp_critic_record_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_st_02_e_a_range_without_a_production_change_needs_no_critic[markdown]",
+                  "classname": "tests.test_dtrp_critic_record_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_st_02_e_a_range_without_a_production_change_needs_no_critic[documents]",
+                  "classname": "tests.test_dtrp_critic_record_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_st_02_e_a_range_without_a_production_change_needs_no_critic[devtool]",
+                  "classname": "tests.test_dtrp_critic_record_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_st_02_e_a_range_without_a_production_change_needs_no_critic[mirror]",
+                  "classname": "tests.test_dtrp_critic_record_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_st_02_f_production_paths_changed_lists_every_changed_production_path",
+                  "classname": "tests.test_dtrp_critic_record_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_st_02_g_the_critic_fingerprint_follows_the_tree_outside_devtool[source]",
+                  "classname": "tests.test_dtrp_critic_record_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_st_02_g_the_critic_fingerprint_follows_the_tree_outside_devtool[readme]",
+                  "classname": "tests.test_dtrp_critic_record_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_st_02_g_the_critic_fingerprint_follows_the_tree_outside_devtool[docs-are-in-the-tree]",
+                  "classname": "tests.test_dtrp_critic_record_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_st_02_g_the_critic_fingerprint_follows_the_tree_outside_devtool[new-file]",
+                  "classname": "tests.test_dtrp_critic_record_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_st_02_g_the_critic_fingerprint_follows_the_tree_outside_devtool[record]",
+                  "classname": "tests.test_dtrp_critic_record_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_st_02_g_the_critic_fingerprint_follows_the_tree_outside_devtool[hld]",
+                  "classname": "tests.test_dtrp_critic_record_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_st_02_g_the_critic_fingerprint_follows_the_tree_outside_devtool[review-log]",
+                  "classname": "tests.test_dtrp_critic_record_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_st_02_g_the_critic_fingerprint_follows_the_tree_outside_devtool[mirror]",
+                  "classname": "tests.test_dtrp_critic_record_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_st_02_g_the_critic_fingerprint_follows_the_tree_outside_devtool[devtool-mirror]",
+                  "classname": "tests.test_dtrp_critic_record_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_st_02_h_the_design_fingerprint_leaves_out_only_the_kanban_section",
+                  "classname": "tests.test_dtrp_critic_record_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_st_02_i_an_absent_design_document_contributes_no_byte",
+                  "classname": "tests.test_dtrp_critic_record_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_st_02_j_a_legacy_named_epic_has_a_fingerprint_and_both_prompts",
+                  "classname": "tests.test_dtrp_critic_record_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ar_01_the_critic_prompt_supplies_no_gate_result_as_context",
+                  "classname": "tests.test_dtrp_critic_record_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ar_01_b_a_diff_over_the_limit_is_replaced_by_its_stat_and_command",
+                  "classname": "tests.test_dtrp_critic_record_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ar_01_c_a_diff_with_a_fenced_context_line_gets_a_longer_fence",
+                  "classname": "tests.test_dtrp_critic_record_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_st_02_k_the_gate5_block_prints_both_passes_the_sentence_and_the_lcds",
+                  "classname": "tests.test_dtrp_critic_record_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_st_02_l_the_gate5_block_for_each_other_outcome",
+                  "classname": "tests.test_dtrp_critic_record_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_st_02_m_a_stale_record_and_a_legacy_hld_are_shown_as_such",
+                  "classname": "tests.test_dtrp_critic_record_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_st_02_n_a_malformed_record_never_reaches_the_renderer",
+                  "classname": "tests.test_dtrp_critic_record_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_st_02_o_read_design_record_accepts_only_a_valid_design_record",
+                  "classname": "tests.test_dtrp_critic_record_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/dev-implementation/references/critic-review-prompt.md",
+            "skills/dev-implementation/resources/scripts/critic_review.py",
+            "tests/dtrp_support.py",
+            "tests/test_dtrp_critic_core_unit.py",
+            "tests/test_dtrp_critic_record_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

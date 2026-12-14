@@ -1,13 +1,13 @@
 ---
 id: "task_09_critic_code_pass_and_eligibility"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "design_time_risk_prompts"
 dueDate: null
 created: "2026-12-13T23:55:00+07:00"
-modified: "2026-12-14T01:30:00+07:00"
-completedAt: null
+modified: "2026-12-13T23:01:28Z"
+completedAt: "2026-12-13T23:01:28Z"
 labels: ["architecture", "contract"]
 order: "a09"
 review_tier: "full"
@@ -48,7 +48,7 @@ Read-only context:
 
 - **Target Files & Symbols**:
   - `skills/dev-implementation/resources/scripts/run_external_review.py` (6122 lines): `KINDS` (L72), `EXIT_CANDIDATES_EXHAUSTED` (L84), the override hooks (L86-L90), `select_provider_by_quota` (L600-L625), `collect_facts` (L1578-L1590), `classify_review_attempt` (L2525-L2595), `_resolve_candidate_providers` (L2961-L3068), `_handle_stopping_defect` (L3120-L3169), `_run_with_candidate_exhaustion` (L3196-L3753), `run` (L4218-L4451), `tree_changes` (L4689-L4703), `main` (L5981-L6122); new `CRITIC_KIND`, `run_critic`, `critic_eligibility`, `critic_report`.
-  - `tests/dtrp_support.py`: new stub-provider helper.
+  - `tests/dtrp_support.py`: new `StubProvider`, appended to the module of `make_design_repo` and `readiness` (Task 03).
   - `tests/test_dtrp_critic_run_integration.py` (new).
 - **Downstream Callers**: `skills/dev-implementation/resources/scripts/test_run_external_review.py`, `tests/test_urc_external_review_integration.py`, `tests/test_tto_external_review.py`, `tests/test_phase1a_review_and_streaming.py`, `tests/test_rpe_review_exhaustion.py`, `tests/test_phase2a_validator_parity.py`, `tests/test_v142_review_contracts_and_title.py`, `tests/test_cqra_external_review_proposed.py`, and `skills/dev-lifecycle/resources/scripts/lifecycle_runner.py`, which runs the script as a subprocess.
 - **Cross-Platform Bridges**: the lines `CRITIC_REVIEW:` and `CRITIC_ELIGIBLE:` on stdout; the exit codes 0, 2 and 3; `.devtool/epic/<epic_dir>/critic_review.json`.
@@ -157,17 +157,17 @@ Then it exits with code 3, no provider is called, no record exists and stderr na
 
 ## Definition of Done
 
-- [ ] A code pass on a Claude-designed epic calls `codex` only, writes the record bound to the code tree with `profile` `default`, and leaves it as the only uncommitted path (V2)
-- [ ] An explicit list is followed in order with the pinned agy profile, and a provider of the design family is skipped with a notice (V2)
-- [ ] An unparsable reply moves on to the next candidate; a modified working tree stops with exit code 2 and no record (V2)
-- [ ] No eligible provider, an exhausted explicit list and a dirty tree end with the exit codes and lines of their scenarios, and no provider outside an explicit list is called (V2)
-- [ ] A current record is reused without a call and `--force` calls a provider again (V2)
-- [ ] An HLD without a `Design model` line falls back to the architect binding and records `design_model_source` `binding` (V2)
-- [ ] `critic-eligibility` prints the line without calling a provider and `critic-report` prints the Gate 5 block (V2)
-- [ ] Kind `code` still stops with exit code 2 on a reply with no Verdict line, and every existing review suite passes (V2, V3)
-- [ ] The critic core and audit suites still pass (V4)
-- [ ] Lint and type checks pass on all three files and the format check passes on the two test files (V5)
-- [ ] The assigned scenarios pass with a fresh JUnit report (V6)
+- [x] A code pass on a Claude-designed epic calls `codex` only, writes the record bound to the code tree with `profile` `default`, and leaves it as the only uncommitted path (V2) — exit 0, 22 passed
+- [x] An explicit list is followed in order with the pinned agy profile, and a provider of the design family is skipped with a notice (V2) — exit 0, 22 passed
+- [x] An unparsable reply moves on to the next candidate; a modified working tree stops with exit code 2 and no record (V2) — exit 0, 22 passed
+- [x] No eligible provider, an exhausted explicit list and a dirty tree end with the exit codes and lines of their scenarios, and no provider outside an explicit list is called (V2) — exit 0, 22 passed
+- [x] A current record is reused without a call and `--force` calls a provider again (V2) — exit 0, 22 passed
+- [x] An HLD without a `Design model` line falls back to the architect binding and records `design_model_source` `binding` (V2) — exit 0, 22 passed
+- [x] `critic-eligibility` prints the line without calling a provider and `critic-report` prints the Gate 5 block (V2) — exit 0, 22 passed
+- [x] Kind `code` still stops with exit code 2 on a reply with no Verdict line, and every existing review suite passes (V2, V3) — exit 0, 22 passed and 151 passed
+- [x] The critic core and audit suites still pass (V4) — exit 0, 159 passed
+- [x] Lint and type checks pass on all three files and the format check passes on the two test files (V5) — exit 0, ruff check, ruff format --check and mypy clean
+- [x] The assigned scenarios pass with a fresh JUnit report (V6) — exit 0, 22 tests 0 failures, build/test-results/dtrp-task-09.xml
 
 ## Dependencies & Blockers
 

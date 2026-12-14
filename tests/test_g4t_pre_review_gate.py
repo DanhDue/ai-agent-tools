@@ -459,6 +459,8 @@ def _runner_run(
     def fake_subprocess(cmd: Any, **kwargs: Any) -> Any:
         parts = [str(part) for part in cmd]
         if any("run_external_review.py" in part for part in parts):
+            if "--kind" in parts and parts[parts.index("--kind") + 1] == "critic":
+                return MagicMock(returncode=3, stdout="", stderr="")
             if "run" in parts:
                 events.append("review")
                 review = repo / ".devtool" / "epic" / "demo" / "review_results.md"

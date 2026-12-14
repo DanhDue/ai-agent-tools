@@ -125,6 +125,19 @@ def _load_full_auto_mode() -> Any:
     )
 
 
+def _load_critic_review() -> Any:
+    """Load skills/dev-implementation/resources/scripts/critic_review.py by explicit path."""
+    return _load_module_by_path(
+        "critic_review",
+        _KIT_SCRIPTS_DIR.parent
+        / "skills"
+        / "dev-implementation"
+        / "resources"
+        / "scripts"
+        / "critic_review.py",
+    )
+
+
 def normalize_role(role: str) -> str:
     """Normalize legacy 'assistant' role alias to 'architect'."""
     cleaned = role.lower().strip()
@@ -1952,6 +1965,83 @@ def _has_matching_gate1_spec(roots: Sequence[Path], epic_slug: str) -> bool:
     return False
 
 
+def _find_epic_dir(roots: Sequence[Path], epic_slug: str) -> tuple[Path, str] | None:
+    """The first root holding `.devtool/epic/<dir>` for `epic_slug`, with that directory's name."""
+    fam = _load_full_auto_mode()
+    norm_slug = fam.normalize_epic_slug(epic_slug)
+    for base in dict.fromkeys(roots):
+        for variant in _epic_slug_variants(epic_slug):
+            epic_dir = base / ".devtool" / "epic" / variant
+            if (
+                epic_dir.is_dir()
+                and fam.normalize_epic_slug(epic_dir.name) == norm_slug
+            ):
+                return base, epic_dir.name
+    return None
+
+
+def _overrule_covers(record: dict[str, Any], design_sha: str) -> bool:
+    """Whether `record` holds an overrule with words that was given for `design_sha`."""
+    overrule = record.get("overrule")
+    return (
+        isinstance(overrule, dict)
+        and isinstance(overrule.get("words"), str)
+        and bool(overrule["words"].strip())
+        and overrule.get("design_sha") == design_sha
+    )
+
+
+def _design_pass_refusal(root: Path, epic_slug: str, worktree_root: Path | None) -> str:
+    """Why the first Gate 2 stamp `--by full-auto` has no design pass outcome to rest on; empty when it has."""
+    fam = _load_full_auto_mode()
+    critic = _load_critic_review()
+    primary_root = fam.resolve_primary_repo_root(root)
+    # the design pass records where it runs, so read the stamping checkout first
+    roots = [*([worktree_root] if worktree_root else []), root, primary_root]
+    epic_root, epic_dir = _find_epic_dir(roots, epic_slug) or (root, epic_slug)
+    base = fam.read_full_auto_state(primary_root).get("base_branch") or (
+        fam.DEFAULT_BASE_BRANCH
+    )
+    command = (
+        "run_external_review.py run --kind critic --target design "
+        f"--epic-dir {epic_dir} --base {base}"
+    )
+    try:
+        fingerprint = critic.design_fingerprint(epic_root, epic_dir)
+        record = critic.read_design_record(epic_root, epic_dir)
+        if record is not None and record["design_sha"] == fingerprint:
+            if record["position"] != "oppose" or _overrule_covers(record, fingerprint):
+                return ""
+            return (
+                f"DESIGN_CRITIC_OPPOSE: the design critic opposes the design of "
+                f"'{epic_slug}' and no overrule covers it. Role 1.0 overrules with "
+                f'`run_external_review.py critic-decision --decision "<words>" '
+                f"--epic-dir {epic_dir}`; commit the record, then stamp again."
+            )
+        if fam.has_rule_entry(
+            primary_root,
+            epic_slug,
+            trigger="DESIGN_CRITIC_MISSING",
+            reported_location=f"design@{fingerprint[:12]}",
+        ):
+            return ""
+    except (OSError, RuntimeError, ValueError, TypeError) as exc:
+        # an outcome that cannot be read is not a passing one
+        return (
+            f"The design pass outcome for '{epic_slug}' could not be read ({exc}); "
+            f"run `{command}`."
+        )
+    if record is not None:
+        return (
+            f"Gate 2 --by full-auto refused: the design changed since the design pass "
+            f"of '{epic_slug}'; run `{command}` and stamp again."
+        )
+    return (
+        f"Gate 2 --by full-auto refused: no design pass outcome is on record for "
+        f"'{epic_slug}'; run `{command}`."
+    )
+
+
 def validate_full_auto_gate_approval(
     root: Path,
     epic_slug: str,
@@ -2010,6 +2100,14 @@ def validate_full_auto_gate_approval(
                 f"Gate 1 --by full-auto requires a matching English spec .md file "
                 f"for '{epic_slug}' under .devtool/epic/ or docs/superpowers/specs/.",
             )
+
+    if (
+        gate == 2
+        and check_gate_approval(root, epic_slug, 2, worktree_root=worktree_root) is None
+    ):
+        refusal = _design_pass_refusal(root, epic_slug, worktree_root)
+        if refusal:
+            return False, refusal
 
     return True, ""
 
@@ -3139,7 +3237,9 @@ _BRIEF_ROLE_CONTRACTS: dict[str, tuple[str, str]] = {
         "Execute full Gate 4 verification (`generate_smoke_checklist.py`, `d3nexus prove-tests`, "
         "`audit_epic.py --require-proof`, HLD integration results, `check_bdd_traceability.py`, "
         "`@quality_check --profile epic`) without editing code, and quote the `NEGATIVE_PROOF:` "
-        "and `EPIC_AUDIT:` lines verbatim in your result. " + _COLD_DIFF_RULE,
+        "and `EPIC_AUDIT:` lines verbatim in your result. "
+        "The Pre-Review Gate (`--profile pr`) runs the audit with `--critic-not-due`; "
+        "Gate 4 does not. " + _COLD_DIFF_RULE,
         '{"candidate_sha": "...", "verdict": "PASS|FAIL", "audit_exit": 0, '
         '"quality_check_report": "...", "failures": [...]}',
     ),

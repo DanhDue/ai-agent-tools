@@ -1,0 +1,247 @@
+{
+  "schema": 1,
+  "task": "task_04_red_row_without_production_file_warning",
+  "runs": {
+    "red": {
+      "head": "aba1addb6e8f7e6bdab3ca769468df0c76ac307c",
+      "tree": "627cc27ec5f3c91272c0fd30226f0c6e8d0c25c7",
+      "patch_id": "d0511dbd434083cc775497ac9bed34d0bd273cde",
+      "started": "2026-12-13T21:14:42Z",
+      "finished": "2026-12-13T21:21:09Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dtrp_red_row_hint_integration.py::test_dtrp_ec_08_a_red_row_on_a_test_only_task_warns_at_design_time",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T21:14:42Z",
+          "finished": "2026-12-13T21:21:09Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "______ test_dtrp_ec_08_a_red_row_on_a_test_only_task_warns_at_design_time ______",
+            "tests/test_dtrp_red_row_hint_integration.py:186: in test_dtrp_ec_08_a_red_row_on_a_test_only_task_warns_at_design_time",
+            "    assert len([w for w in warnings if w.startswith(ALPHA_WARNING)]) == 1, warnings",
+            "E   AssertionError: []",
+            "E   assert 0 == 1",
+            "E    +  where 0 = len([])",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_dtrp_red_row_hint_integration.py::test_dtrp_ec_08_a_red_row_on_a_test_only_task_warns_at_design_time",
+            "1 failed in 0.47s"
+          ],
+          "output_sha256": "5d03de9bf68ed442f6dfaa8e59a586cb19c60f206b90520f202181ef199b4eb9",
+          "test_state_wait_seconds": 386.233,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "aba1addb6e8f7e6bdab3ca769468df0c76ac307c",
+      "tree": "aa6bd965156dba58aa41f88b7924e75bf8f1d8b5",
+      "patch_id": "321271024441dd5bde980279c1dc2e521e3ec7be",
+      "started": "2026-12-13T21:21:19Z",
+      "finished": "2026-12-13T21:22:03Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dtrp_red_row_hint_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T21:21:19Z",
+          "finished": "2026-12-13T21:21:22Z",
+          "output_tail": [
+            "........                                                                 [100%]",
+            "8 passed in 2.54s"
+          ],
+          "output_sha256": "1b0516f589655504a32b6c5d1c4f6b8829050688a712122211a15becfcebd289",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 skills/dev-implementation/resources/scripts/test_check_task_contract.py tests/test_plq_task_contract_polyglot.py tests/test_stack_lifecycle_registry.py tests/test_vint_amend_and_test_lock_integration.py tests/test_slqr_receipt_coverage_and_scaffolder.py tests/test_slqr_task_and_plan_contracts.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T21:21:22Z",
+          "finished": "2026-12-13T21:21:59Z",
+          "output_tail": [
+            "........................................................................ [ 35%]",
+            "........................................................................ [ 70%]",
+            "............................................................             [100%]",
+            "204 passed in 37.32s"
+          ],
+          "output_sha256": "e99d385c7a4c4f990e4eb1386fee956fd5334287e9c474a28753ea8d152560f8",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check skills/dev-implementation/resources/scripts/check_task_contract.py tests/test_dtrp_red_row_hint_integration.py && ruff format --check skills/dev-implementation/resources/scripts/check_task_contract.py tests/test_dtrp_red_row_hint_integration.py && mypy skills/dev-implementation/resources/scripts/check_task_contract.py tests/test_dtrp_red_row_hint_integration.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T21:21:59Z",
+          "finished": "2026-12-13T21:21:59Z",
+          "output_tail": [
+            "All checks passed!",
+            "2 files already formatted",
+            "Success: no issues found in 2 source files"
+          ],
+          "output_sha256": "dc8af0b9426166fbdc06f8727dff7769b654f18c56ef61f528bccedcd72ea1bc",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/dtrp-task-04.xml tests/test_dtrp_red_row_hint_integration.py",
+          "expect": "exit 0; results build/test-results/dtrp-task-04.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T21:21:59Z",
+          "finished": "2026-12-13T21:22:02Z",
+          "output_tail": [
+            "........                                                                 [100%]",
+            "8 passed in 2.13s"
+          ],
+          "output_sha256": "f5af5078494ab6d944835b68cfe0fb05d341d7d87956d4b7591ecaeb1e1be936",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/dtrp-task-04.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 8,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_dtrp_ec_08_a_red_row_on_a_test_only_task_warns_at_design_time",
+                  "classname": "tests.test_dtrp_red_row_hint_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_08_these_tasks_do_not_warn[no-allowed-files-entry]",
+                  "classname": "tests.test_dtrp_red_row_hint_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_08_these_tasks_do_not_warn[red-n-a]",
+                  "classname": "tests.test_dtrp_red_row_hint_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_08_these_tasks_do_not_warn[production-file]",
+                  "classname": "tests.test_dtrp_red_row_hint_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_08_outside_design_mode_the_warning_is_not_emitted",
+                  "classname": "tests.test_dtrp_red_row_hint_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_08_no_pre_existing_fixture_gets_the_warning[vint-ec-10]",
+                  "classname": "tests.test_dtrp_red_row_hint_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_08_no_pre_existing_fixture_gets_the_warning[slqr-fr-04-forbid]",
+                  "classname": "tests.test_dtrp_red_row_hint_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ec_08_no_pre_existing_fixture_gets_the_warning[slqr-canon]",
+                  "classname": "tests.test_dtrp_red_row_hint_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "V6",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dtrp_red_row_hint_integration.py::test_dtrp_ec_08_no_pre_existing_fixture_gets_the_warning",
+          "expect": "exit 0; contains \"3 passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T21:22:02Z",
+          "finished": "2026-12-13T21:22:02Z",
+          "output_tail": [
+            "...                                                                      [100%]",
+            "3 passed in 0.74s"
+          ],
+          "output_sha256": "190978ccb7fded13c33c0b8e36942d66da7067836936105aefe1605d7a8279ff",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V7",
+          "phase": "GREEN",
+          "command": "python3 skills/dev-implementation/resources/scripts/check_task_contract.py --design --allow-existing-done-new --json --hld .devtool/epic/gate4_throughput/gate4_throughput.md --tasks .devtool/epic/gate4_throughput/task_01_restore_green_baseline.md && python3 skills/dev-implementation/resources/scripts/check_task_contract.py --design --allow-existing-done-new --json --hld .devtool/epic/lifecycle_telemetry_and_stage_progress_ui/lifecycle_telemetry_and_stage_progress_ui.en.md --tasks .devtool/epic/lifecycle_telemetry_and_stage_progress_ui/task_04_integration_and_cdp_acceptance_verification.md",
+          "expect": "exit 0; contains \"warning: task_01_restore_green_baseline: RED row has no production file to fail on\"; contains \"warning: task_04_integration_and_cdp_acceptance_verification: RED row has no production file to fail on\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-13T21:22:02Z",
+          "finished": "2026-12-13T21:22:03Z",
+          "output_tail": [
+            "{",
+            "  \"status\": \"PASS\",",
+            "  \"problems\": [],",
+            "  \"warnings\": [",
+            "    \"warning: task_01_restore_green_baseline: RED row has no production file to fail on; use \\\"RED: n/a — <reason>\\\" or list the production file whose change the test needs\"",
+            "  ],",
+            "  \"implicit_protected_paths\": []",
+            "}",
+            "{",
+            "  \"status\": \"PASS\",",
+            "  \"problems\": [],",
+            "  \"warnings\": [",
+            "    \"warning: task_04_integration_and_cdp_acceptance_verification: RED row has no production file to fail on; use \\\"RED: n/a — <reason>\\\" or list the production file whose change the test needs\"",
+            "  ],",
+            "  \"implicit_protected_paths\": []",
+            "}"
+          ],
+          "output_sha256": "8b4153edce0f1b41660e6692c215c67142892dc822510eb26af5be65f1e3dbe1",
+          "test_state_wait_seconds": 0.0
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/dev-implementation/resources/scripts/check_task_contract.py",
+            "tests/test_dtrp_red_row_hint_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

@@ -95,12 +95,13 @@ A change is a modification when a line of that content is deleted or changed (wh
 
 ## Audit and the Human-Read Flag
 
-`audit_epic.py --epic-dir <epic_dir> --base <base_ref> [--require-proof]`. Gate 4 passes `--require-proof`. Sections, in order: `Evidence`, `Legacy tasks`, `Protected paths`, `Anti-stub check`, `Existing tests`, `Negative proof`, `Grader amendments`, `Commits outside tasks`, `Gate 5 items`.
+`audit_epic.py --epic-dir <epic_dir> --base <base_ref> [--require-proof] [--critic-not-due]`. Gate 4 passes `--require-proof`. Sections, in order: `Evidence`, `Legacy tasks`, `Protected paths`, `Anti-stub check`, `Existing tests`, `Negative proof`, `Grader amendments`, `Commits outside tasks`, `Gate 5 items`, `Critic`.
 
 - `Existing tests`: `<path> — amended, authorised by <task_stem>: <reason>` or `<path> — unauthorised (<kind>)`; an unauthorised item fails the audit in `enforce` mode.
 - `Negative proof`: every row that is not `PROVEN`, in the proof's line format; with `--require-proof`, `missing receipt` or `stale receipt (<key>)` fails the audit in `enforce` mode; without the flag the section reads `not run`.
 - `Evidence`: recorded RED evidence with exit 126 or 127 fails it.
 - `Grader amendments`: renders `(amend)` and its reason, so a late opt-in is disclosed.
+- `Critic`: the state of the code critic record: `not required`, `missing`, `invalid`, `stale`, `position=<position> provider=<provider> family=<family> (current)` or `not due (pre-review)` ([critic-review.md](critic-review.md)).
 
 After the unchanged `Result:` line, the last two stdout lines are:
 
@@ -118,10 +119,14 @@ The flag is `yes` when any trigger holds; each is computed, none is a judgement.
 | `unproven-production-change` | A row is `UNPROVABLE`, or an `EXEMPT` task changed a path in the receipt's `revert_set` that is not documentation (`.md`, `.mdx`, `.rst`, `.txt`, `.adoc`) |
 | `out-of-scope-fix` | A commit outside task commits touched a path that no task's `Allowed files` matches |
 | `integrity-report-mode` | The project runs in `report` mode and a check that would have failed was only disclosed |
+| `critic-concerns` | A production path changed and the current code critic record's position is `concerns` or `oppose`; the `Critic` section lists its strongest objection |
+| `critic-missing` | A production path changed and the code critic record is missing, invalid, stale or names a design family, or git could not be read to tell |
+
+Neither critic code changes `Result:`, the `EPIC_AUDIT:` result or the exit code; they only raise the flag.
 
 `RED: n/a` alone does not raise the flag; a documentation-only task stays quiet.
 
-The audit writes `build/quality/epic_audit.json` (`head_sha`, `code_tree_sha`, `result`, `human_read`, `reasons`). The runner's final executive report opens with the `HUMAN_READ_REQUIRED:` line from a current receipt, or with `HUMAN_READ_REQUIRED: yes reasons=audit-receipt-missing` when none is current. A receipt is current when its `code_tree_sha` equals the fingerprint at HEAD, so the runner's own ledger commit does not make it stale; the report shows the Gate 4 and proof status of another code tree as `UNKNOWN (stale receipt)`, never `PASS`, and of a missing receipt as `UNKNOWN (no receipt)`. The Gate 5 prompt quotes the audit's own line ([dev-implementation Phase 4.1](../SKILL.md#phase-41--unified-gate-5-sign-off--stage-4-finish-choice--single-final-stop--wait)).
+The audit writes `build/quality/epic_audit.json` (`head_sha`, `code_tree_sha`, `result`, `human_read`, `reasons`). The runner's final executive report opens with the `HUMAN_READ_REQUIRED:` line from a current receipt, or with `HUMAN_READ_REQUIRED: yes reasons=audit-receipt-missing` when none is current. A receipt is current when its `code_tree_sha` equals the fingerprint at HEAD, so the runner's own ledger commit does not make it stale; the report shows the Gate 4 and proof status of another code tree as `UNKNOWN (stale receipt)`, never `PASS`, and of a missing receipt as `UNKNOWN (no receipt)`. A run with `--critic-not-due` (the Pre-Review Gate's) reports nothing about the critic: the `Critic` section reads `not due (pre-review)`, the receipt holds no critic code and stays current until the code tree changes. The Gate 5 prompt therefore never quotes the `HUMAN_READ_REQUIRED:` line of such a run; it quotes the line of the Gate 4 audit, which runs without the flag. The runner's final report takes the critic code of its flag line (`critic-concerns` or `critic-missing`) from the critic record at `HEAD` instead of from the receipt, so a missing or stale record still shows after a run with the flag or a `docs/**` commit. The Gate 5 prompt quotes the audit's own line ([dev-implementation Phase 4.1](../SKILL.md#phase-41--unified-gate-5-sign-off--stage-4-finish-choice--single-final-stop--wait)).
 
 The review dirty check in `run_external_review.py` ignores every path under `build/quality/`, so the receipts do not block a review. It cannot skip a wholly untracked, non-ignored `build/` directory, which git lists as the single entry `?? build/`; git-ignore `build/` in the project.
 

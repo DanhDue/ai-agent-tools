@@ -1,13 +1,13 @@
 ---
 id: "task_10_critic_design_pass_and_overrule"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "design_time_risk_prompts"
 dueDate: null
 created: "2026-12-13T23:55:00+07:00"
-modified: "2026-12-14T01:30:00+07:00"
-completedAt: null
+modified: "2026-12-13T23:30:10Z"
+completedAt: "2026-12-13T23:30:10Z"
 labels: ["architecture", "contract"]
 order: "a10"
 review_tier: "full"
@@ -49,7 +49,7 @@ Read-only context:
 
 - **Target Files & Symbols**:
   - `skills/dev-implementation/resources/scripts/run_external_review.py` (6122 lines): `_call_quota_fetcher` (L399), `evaluate_provider_quota` (L434), `blocking_changes` (L969), `_resolve_candidate_providers` (L2961-L3068), `_make_agy_pool_fetcher` (L3184), the pre-launch tests of `_run_with_candidate_exhaustion` (L3277-L3293 for `claude`, `codex` and `kiro`; L3399-L3470 for `agy` with a pool, the `pool_mod.acquire` call at L3441-L3453; L3624-L3638 for `agy` without one), `main` (L5981-L6122); new `first_review_provider`, `critic_decision`. The functions that Task 09 adds for the kind `critic` are extended.
-  - `tests/dtrp_support.py`: helpers to arm Full Auto Mode in a fixture and to read its state.
+  - `tests/dtrp_support.py`: helpers to arm Full Auto Mode in a fixture and to read its state, appended to the module of `make_design_repo` and `readiness` (Task 03).
   - `tests/test_dtrp_critic_design_pass_integration.py` (new).
 - **Downstream Callers**: `tests/test_dtrp_critic_run_integration.py`, `skills/dev-implementation/resources/scripts/test_run_external_review.py`, `tests/test_urc_external_review_integration.py`, `tests/test_dtrp_full_auto_design_pass_integration.py`, `tests/test_fam_state_and_ledger.py`.
 - **Cross-Platform Bridges**: `.devtool/epic/<epic_dir>/critic_design.json`; the line `DESIGN_CRITIC_OPPOSE:` and exit code 4; the Full Auto state, ledger and pending decisions written through `full_auto_mode.apply_design_critic_outcome`.
@@ -133,15 +133,15 @@ Then it exits with code 3, no provider is called, "codex" in particular is not c
 
 ## Definition of Done
 
-- [ ] A design `oppose` under armed Full Auto Mode writes the record, disarms with `DESIGN_CRITIC_OPPOSE`, records a `blocker` pending decision that holds the objection and exits 4 (V2)
-- [ ] `critic-decision` records the overrule; once the record is committed a re-armed run reuses it without a call and stays armed, and `critic-report` shows the overrule (V2)
-- [ ] The derived order never uses the first review provider, and exits 3 with a `missing` line when no other provider is eligible (V2)
-- [ ] With the agy host profile depleted and a pool profile sufficient, `agy` is still the excluded provider and `codex` runs the design pass (V2)
-- [ ] With a pool whose only profile is disabled, `codex` is the excluded provider, the design pass exits 3 without a call, and `critic-eligibility` leaves the leases file unchanged (V2)
-- [ ] An unarmed design pass with `oppose` exits 0 and writes neither a ledger nor a pending decision (V2)
-- [ ] The code pass suite, the review suites and the Full Auto suites still pass (V3)
-- [ ] Lint and type checks pass on all three files and the format check passes on the two test files (V4)
-- [ ] The assigned scenarios pass with a fresh JUnit report (V5)
+- [x] A design `oppose` under armed Full Auto Mode writes the record, disarms with `DESIGN_CRITIC_OPPOSE`, records a `blocker` pending decision that holds the objection and exits 4 (V2) — exit 0, 21 passed
+- [x] `critic-decision` records the overrule; once the record is committed a re-armed run reuses it without a call and stays armed, and `critic-report` shows the overrule (V2) — exit 0, 21 passed
+- [x] The derived order never uses the first review provider, and exits 3 with a `missing` line when no other provider is eligible (V2) — exit 0, 21 passed
+- [x] With the agy host profile depleted and a pool profile sufficient, `agy` is still the excluded provider and `codex` runs the design pass (V2) — exit 0, 21 passed
+- [x] With a pool whose only profile is disabled, `codex` is the excluded provider, the design pass exits 3 without a call, and `critic-eligibility` leaves the leases file unchanged (V2) — exit 0, 21 passed
+- [x] An unarmed design pass with `oppose` exits 0 and writes neither a ledger nor a pending decision (V2) — exit 0, 21 passed
+- [x] The code pass suite, the review suites and the Full Auto suites still pass (V3) — exit 0, 173 passed, 3 subtests passed
+- [x] Lint and type checks pass on all three files and the format check passes on the two test files (V4) — exit 0, ruff check clean, 2 files already formatted, mypy no issues in 3 files
+- [x] The assigned scenarios pass with a fresh JUnit report (V5) — exit 0, 21 passed, build/test-results/dtrp-task-10.xml fresh
 
 ## Dependencies & Blockers
 

@@ -1,0 +1,266 @@
+{
+  "schema": 1,
+  "task": "task_11_runner_critic_step_and_gate5_reports",
+  "runs": {
+    "red": {
+      "head": "bc8260b18c395c68ba9b55ef2a17070958313b53",
+      "tree": "029d4e2bd8c946d3b5c9b9acb67700ee00c550dc",
+      "patch_id": "721b43973b5b25f81daf0ee16215a31257ff4996",
+      "started": "2026-12-14T00:26:11Z",
+      "finished": "2026-12-14T00:26:12Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dtrp_runner_critic_and_reports_integration.py::test_dtrp_hp_10_both_gate_5_reports_show_the_critic_block_and_the_lcd_titles",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-14T00:26:11Z",
+          "finished": "2026-12-14T00:26:11Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_ test_dtrp_hp_10_both_gate_5_reports_show_the_critic_block_and_the_lcd_titles _",
+            "tests/test_dtrp_runner_critic_and_reports_integration.py:95: in test_dtrp_hp_10_both_gate_5_reports_show_the_critic_block_and_the_lcd_titles",
+            "    assert lines[flag + 1 : flag + 3] == [\"\", \"**Critic**\"]",
+            "E   AssertionError: assert ['', '## Revi...ycle Summary'] == ['', '**Critic**']",
+            "E     ",
+            "E     At index 1 diff: '## Review Lifecycle Summary' != '**Critic**'",
+            "E     Use -v to get more diff",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_dtrp_runner_critic_and_reports_integration.py::test_dtrp_hp_10_both_gate_5_reports_show_the_critic_block_and_the_lcd_titles",
+            "1 failed in 0.40s"
+          ],
+          "output_sha256": "dcf0d5360951222aec636bcaaae3d96b3a5f27d5a4a78ad6b434b19b45fab776",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "bc8260b18c395c68ba9b55ef2a17070958313b53",
+      "tree": "9fc628ee8feb05c5efa82359f3e90135bc06c188",
+      "patch_id": "7213e83dd5166990c7952141a1524767b3d703d6",
+      "started": "2026-12-14T00:35:05Z",
+      "finished": "2026-12-14T00:43:42Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dtrp_runner_critic_and_reports_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-14T00:35:05Z",
+          "finished": "2026-12-14T00:35:11Z",
+          "output_tail": [
+            ".................                                                        [100%]",
+            "17 passed in 6.36s"
+          ],
+          "output_sha256": "1d9ad7e4dfcc79cc6dd3fe569862b430e6326c4d0d6e25b6282ff18e87a4d916",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_lifecycle_runner.py tests/test_vint_reports_and_briefs_integration.py tests/test_fam_runner_arbiter.py tests/test_fam_end_to_end_acceptance.py tests/test_fam_skill_contracts.py tests/test_fpg_runner_personas.py tests/test_fpg_acceptance.py tests/test_gfhs_fast_path_and_runner.py tests/test_rpe_lifecycle_and_docs.py tests/test_phase3_watchdog_se12_and_c7.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-14T00:35:11Z",
+          "finished": "2026-12-14T00:39:14Z",
+          "output_tail": [
+            "........................................................................ [ 30%]",
+            "........................................................................ [ 60%]",
+            ".................................................................... [ 89%]",
+            ".........................                                                [100%]",
+            "237 passed, 4 subtests passed in 243.17s (0:04:03)"
+          ],
+          "output_sha256": "f6d3f2d2240adbae737eea4b8beaa23cb02dc1c37775ec1700a8d10f9b132cac",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_urc_lifecycle_runner_review_config.py tests/test_rpe_review_exhaustion.py tests/test_trc_runner_and_acceptance.py tests/test_g4t_pre_review_gate.py tests/test_token_throttling_acceptance.py scripts/test_resume_context.py tests/test_dtrp_critic_run_integration.py tests/test_dtrp_critic_design_pass_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-14T00:39:14Z",
+          "finished": "2026-12-14T00:43:34Z",
+          "output_tail": [
+            "........................................................................ [ 57%]",
+            ".....................................................                    [100%]",
+            "125 passed in 259.82s (0:04:19)"
+          ],
+          "output_sha256": "e8b80a6fab414f776f64a9fa21689f089fdbdfd8d5216cdd35b61d04cf30442c",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-B",
+          "command": "ruff check skills/dev-lifecycle/resources/scripts/lifecycle_runner.py scripts/resume_context.py tests/dtrp_support.py tests/test_dtrp_runner_critic_and_reports_integration.py tests/test_g4t_pre_review_gate.py && ruff format --check skills/dev-lifecycle/resources/scripts/lifecycle_runner.py scripts/resume_context.py tests/dtrp_support.py tests/test_dtrp_runner_critic_and_reports_integration.py tests/test_g4t_pre_review_gate.py && mypy skills/dev-lifecycle/resources/scripts/lifecycle_runner.py scripts/resume_context.py tests/dtrp_support.py tests/test_dtrp_runner_critic_and_reports_integration.py tests/test_g4t_pre_review_gate.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-14T00:43:34Z",
+          "finished": "2026-12-14T00:43:34Z",
+          "output_tail": [
+            "All checks passed!",
+            "5 files already formatted",
+            "Success: no issues found in 5 source files"
+          ],
+          "output_sha256": "3af39c8f5d7f85e26cdaf25b5850a33d03666adb69b1c108a6e59ac629768822",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V6",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/dtrp-task-11.xml tests/test_dtrp_runner_critic_and_reports_integration.py",
+          "expect": "exit 0; results build/test-results/dtrp-task-11.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-14T00:43:34Z",
+          "finished": "2026-12-14T00:43:42Z",
+          "output_tail": [
+            ".................                                                        [100%]",
+            "17 passed in 6.99s"
+          ],
+          "output_sha256": "20696a255020b4d47574a3024008925d9c32630be9495e875981854a73172fe9",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/dtrp-task-11.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 17,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_dtrp_hp_10_both_gate_5_reports_show_the_critic_block_and_the_lcd_titles",
+                  "classname": "tests.test_dtrp_runner_critic_and_reports_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_hp_10_unified_report_reads_each_epic_from_its_own_worktree[worktree-of-the-epic]",
+                  "classname": "tests.test_dtrp_runner_critic_and_reports_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_hp_10_unified_report_reads_each_epic_from_its_own_worktree[no-repository-to-read]",
+                  "classname": "tests.test_dtrp_runner_critic_and_reports_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_st_08_the_runner_runs_the_critic_before_gate_4_only_when_the_record_is_not_current",
+                  "classname": "tests.test_dtrp_runner_critic_and_reports_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_st_09_a_production_fix_inside_the_gate_4_retry_loop_refreshes_the_critic_before_the_next_attempt",
+                  "classname": "tests.test_dtrp_runner_critic_and_reports_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_st_09_only_the_pre_review_prompt_carries_critic_not_due[pr]",
+                  "classname": "tests.test_dtrp_runner_critic_and_reports_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_st_09_only_the_pre_review_prompt_carries_critic_not_due[epic]",
+                  "classname": "tests.test_dtrp_runner_critic_and_reports_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_st_09_the_gate4_verifier_brief_names_the_flag_for_the_pre_review_gate",
+                  "classname": "tests.test_dtrp_runner_critic_and_reports_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_fr_09_the_runner_reaches_gate_4_when_the_critic_produces_no_record",
+                  "classname": "tests.test_dtrp_runner_critic_and_reports_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_fr_10_the_runner_stops_when_the_critic_run_reports_a_dirty_or_modified_tree",
+                  "classname": "tests.test_dtrp_runner_critic_and_reports_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_fr_10_design_critic_oppose_is_a_hard_halt_code",
+                  "classname": "tests.test_dtrp_runner_critic_and_reports_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_fr_09_a_not_due_audit_receipt_never_hides_a_due_critic[no-record]",
+                  "classname": "tests.test_dtrp_runner_critic_and_reports_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_fr_09_a_not_due_audit_receipt_never_hides_a_due_critic[concerns]",
+                  "classname": "tests.test_dtrp_runner_critic_and_reports_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_fr_09_a_not_due_audit_receipt_never_hides_a_due_critic[no-objection]",
+                  "classname": "tests.test_dtrp_runner_critic_and_reports_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_fr_09_a_not_due_audit_receipt_never_hides_a_due_critic[failed-evaluation]",
+                  "classname": "tests.test_dtrp_runner_critic_and_reports_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_fr_09_b_the_critic_step_does_nothing_only_where_git_finds_no_repository[no-repository]",
+                  "classname": "tests.test_dtrp_runner_critic_and_reports_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_fr_09_b_the_critic_step_does_nothing_only_where_git_finds_no_repository[git-dir-from-environment]",
+                  "classname": "tests.test_dtrp_runner_critic_and_reports_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "scripts/resume_context.py",
+            "skills/dev-lifecycle/resources/scripts/lifecycle_runner.py",
+            "tests/dtrp_support.py",
+            "tests/test_dtrp_runner_critic_and_reports_integration.py",
+            "tests/test_g4t_pre_review_gate.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

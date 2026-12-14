@@ -227,6 +227,61 @@ def _print_review_summary(project_root: Path, review_cfg: Any) -> None:
         )
 
 
+def _critic_state(
+    review_cfg: Any, models: Mapping[str, Any], design_alias: str
+) -> dict[str, Any]:
+    family = _pc.model_family_for(design_alias, models)
+    candidates, _ = _pc.critic_candidates(
+        review_cfg, models, [family] if family else []
+    )
+    return {
+        "design_family": family or "unknown",
+        "eligible": [
+            c.provider if c.profile is None else f"{c.provider}:{c.profile}"
+            for c in candidates
+        ],
+        "order_source": "explicit" if review_cfg.critic_priority else "derived",
+        "source": review_cfg.sources["critic_priority"],
+    }
+
+
+def _critic_warnings(review_cfg: Any, critic: Mapping[str, Any]) -> list[str]:
+    eligible = critic["eligible"]
+    if not eligible:
+        return [
+            f"Critic: no provider is eligible for a design by the "
+            f"'{critic['design_family']}' model family; add a review provider of "
+            "another family or rebind ai_architect_reviewer."
+        ]
+    first = review_cfg.provider_priority[0]
+    if eligible[0].partition(":")[0] == first:
+        return [
+            f"Critic: the first critic entry '{eligible[0]}' is also the first review "
+            f"provider '{first}' of review.provider_priority, so the critic and the "
+            "first review would spend the same account."
+        ]
+    return []
+
+
+def _print_critic_line(critic: Mapping[str, Any]) -> None:
+    family = critic["design_family"]
+    if not critic["eligible"]:
+        print(
+            f"Critic eligible: none (design family: {family}) "
+            "— no provider outside the design family"
+        )
+        return
+    order = (
+        "derived: reverse of review priority"
+        if critic["order_source"] == "derived"
+        else f"explicit, {critic['source']}"
+    )
+    print(
+        f"Critic eligible: {', '.join(critic['eligible'])} "
+        f"(design family: {family}; {order})"
+    )
+
+
 def _warn_project_masks_global_limits(
     project_root: Path,
     updates: Mapping[str, int],
@@ -245,6 +300,7 @@ def _warn_project_masks_global_review(
     project_root: Path,
     *,
     priority: bool = False,
+    critic_priority: bool = False,
     provider: str | None = None,
     threshold_keys: Sequence[str] = (),
 ) -> None:
@@ -256,6 +312,12 @@ def _warn_project_masks_global_review(
         print(
             "Warning: project override in .agents/config/personas.json masks "
             f"global review.provider_priority with {proj_review['provider_priority']}.",
+            file=sys.stderr,
+        )
+    if critic_priority and "critic_priority" in proj_review:
+        print(
+            "Warning: project override in .agents/config/personas.json masks "
+            f"global review.critic_priority with {proj_review['critic_priority']}.",
             file=sys.stderr,
         )
     if provider is not None:
@@ -442,6 +504,11 @@ def cmd_status(
         entry["cli_on_path"] = on_path
         personas_payload[persona] = entry
 
+    critic = _critic_state(
+        review_cfg, cfg["models"], bindings["ai_architect_reviewer"].alias
+    )
+    warnings.extend(_critic_warnings(review_cfg, critic))
+
     payload: dict[str, Any] = {
         "schema_version": cfg["schema_version"],
         "active_preset": cfg["active_preset"],
@@ -454,6 +521,7 @@ def cmd_status(
         },
         "review_limits": asdict(limits),
         "review": review_payload,
+        "critic": critic,
         "low_quota": lq_state,
         "personas": personas_payload,
         "warnings": warnings,
@@ -496,6 +564,7 @@ def cmd_status(
         )
     print()
     _print_review_summary(project_root, review_cfg)
+    _print_critic_line(critic)
     if warnings:
         print("\nWarnings:")
         for w in warnings:
@@ -572,6 +641,7 @@ def cmd_models(
                 "cli_on_path": on_path,
                 "used_by": usage_by_alias.get(alias, []),
                 "quota_line": quota_line,
+                "family": _pc.model_family_for(alias, cfg["models"]) or "unknown",
             }
         )
 
@@ -583,8 +653,10 @@ def cmd_models(
         print(json.dumps(payload, indent=2))
         return 0
 
+    used_width = max([len("Used By")] + [len(",".join(e["used_by"])) for e in entries])
     print(
-        f"{'Alias':<16} {'CLI':<7} {'PATH':<6} {'Pool':<12} {'Efforts':<22} {'Used By'}"
+        f"{'Alias':<16} {'CLI':<7} {'PATH':<6} {'Pool':<12} {'Efforts':<22} "
+        f"{'Used By':<{used_width}} Family"
     )
     for e in entries:
         eff_str = ",".join(e["efforts"])
@@ -592,8 +664,14 @@ def cmd_models(
         path_str = "yes" if e["cli_on_path"] else "no"
         print(
             f"{e['alias']:<16} {e['cli']:<7} {path_str:<6} {e['quota_pool']:<12} "
-            f"{eff_str:<22} {used_str}"
+            f"{eff_str:<22} {used_str:<{used_width}} {e['family']}"
         )
+    for e in entries:
+        if e["family"] == "unknown":
+            print(
+                f"Warning: model '{e['alias']}' has no known family; "
+                "set one with 'models add' --family."
+            )
     return 0
 
 
@@ -607,6 +685,7 @@ def cmd_models_add(
     quota_pool: str | None = None,
     scope: str = "global",
     real_home: Path | None = None,
+    family: str | None = None,
 ) -> int:
     """Add or replace a model alias in the target layer."""
     _validate_scope(scope)
@@ -622,6 +701,8 @@ def cmd_models_add(
     entry: dict[str, Any] = {"cli": cli, "id": model_id, "efforts": efforts}
     if quota_pool is not None:
         entry["quota_pool"] = quota_pool
+    if family is not None:
+        entry["family"] = family
     _pc.derive_quota_pool(entry, alias)
 
     def _mutate(layer: dict[str, Any]) -> None:
@@ -1181,12 +1262,20 @@ def cmd_review_status(
     warnings = _pc.detect_legacy_warnings(project_root, real_home=real_home)
     payload = _serialize_review_config(project_root, review_cfg)
     payload["limits"] = asdict(review_cfg.limits)
+    design = _pc.resolve_persona(
+        "ai_architect_reviewer", project_root, real_home=real_home
+    )
+    models = _pc.load_persona_config(project_root, real_home=real_home)["models"]
+    critic = _critic_state(review_cfg, models, design.alias)
+    warnings.extend(_critic_warnings(review_cfg, critic))
+    payload["critic"] = critic
     payload["warnings"] = warnings
     if json_output:
         print(json.dumps(payload, indent=2))
         return 0
 
     _print_review_summary(project_root, review_cfg)
+    _print_critic_line(critic)
     print("\nQuota thresholds:")
     for key, val in review_cfg.quota_thresholds.items():
         src = review_cfg.sources.get(f"quota_thresholds.{key}", "kit")
@@ -1222,6 +1311,88 @@ def cmd_review_priority(
     if scope == "global":
         _warn_project_masks_global_review(project_root, priority=True)
     print(f"Set review.provider_priority={list(validated)} in {scope} scope.")
+    return 0
+
+
+def _critic_entry_warnings(
+    project_root: Path,
+    entries: Sequence[str],
+    *,
+    real_home: Path | None,
+) -> list[str]:
+    review_cfg = _pc.resolve_review_config(project_root, real_home=real_home)
+    models = _pc.load_persona_config(project_root, real_home=real_home)["models"]
+    design = _pc.resolve_persona(
+        "ai_architect_reviewer", project_root, real_home=real_home
+    )
+    design_family = _pc.model_family_for(design.alias, models)
+    pool = {
+        item["profile"] for item in _pool.load_pool_config(real_home=real_home)["pool"]
+    }
+    warnings: list[str] = []
+    for entry in entries:
+        provider, _, profile = entry.partition(":")
+        if profile and profile not in pool:
+            warnings.append(
+                f"agy profile '{profile}' of critic entry '{entry}' is not in the agy "
+                f"pool; it is stored and skipped until it is added "
+                f"(profiles add {profile})."
+            )
+        family = _pc.model_family_for(review_cfg.providers[provider].model_id, models)
+        if design_family is not None and family == design_family:
+            warnings.append(
+                f"critic entry '{entry}' uses the '{family}' model family, which is "
+                "also the family of the current ai_architect_reviewer binding; the "
+                "critic skips it for designs written by that family."
+            )
+    return warnings
+
+
+def cmd_review_critic_priority(
+    project_root: Path,
+    *,
+    entries: Sequence[str],
+    reset: bool = False,
+    scope: str = "global",
+    real_home: Path | None = None,
+) -> int:
+    """Set or clear review.critic_priority, the ordered accounts the critic may spend."""
+    _validate_scope(scope)
+    if reset:
+        if entries:
+            raise PersonaConfigError("Cannot combine critic entries with --reset")
+        target_path = _pc.config_path_for_scope(
+            project_root, scope, real_home=real_home
+        )
+        if target_path.is_file():
+
+            def _clear(layer: dict[str, Any]) -> None:
+                review = layer.get("review")
+                if isinstance(review, dict):
+                    review.pop("critic_priority", None)
+                _prune_empty_review(layer)
+
+            _pc.locked_update_layer(project_root, scope, _clear, real_home=real_home)
+        print(f"Reset review.critic_priority in {scope} scope.")
+        return 0
+    if not entries:
+        raise PersonaConfigError("Specify at least one entry or --reset")
+    items = [item.strip() for raw in entries for item in raw.split(",") if item.strip()]
+    validated = _pc._validate_critic_priority(items)
+    warnings = _critic_entry_warnings(project_root, validated, real_home=real_home)
+
+    def _mutate(layer: dict[str, Any]) -> None:
+        review = layer.setdefault("review", {})
+        if not isinstance(review, dict):
+            raise PersonaConfigError("Invalid 'review' section; expected JSON object")
+        review["critic_priority"] = list(validated)
+
+    _pc.locked_update_layer(project_root, scope, _mutate, real_home=real_home)
+    if scope == "global":
+        _warn_project_masks_global_review(project_root, critic_priority=True)
+    print(f"Set review.critic_priority={list(validated)} in {scope} scope.")
+    for warning in warnings:
+        print(f"Warning: {warning}", file=sys.stderr)
     return 0
 
 
@@ -2539,6 +2710,7 @@ def _build_parser() -> _DevConfigParser:
     p_madd.add_argument("--id", required=True, dest="model_id")
     p_madd.add_argument("--efforts", default="none")
     p_madd.add_argument("--quota-pool", default=None)
+    p_madd.add_argument("--family", default=None)
     p_madd.add_argument("--scope", default=argparse.SUPPRESS)
 
     p_mrm = models_sub.add_parser("remove", help="Remove a model alias from a layer.")
@@ -2607,6 +2779,14 @@ def _build_parser() -> _DevConfigParser:
     )
     p_rprio.add_argument("review_providers", nargs="+")
     p_rprio.add_argument("--scope", default=argparse.SUPPRESS)
+
+    p_rcrit = review_sub.add_parser(
+        "critic-priority",
+        help="Set or clear the ordered accounts the critic may spend.",
+    )
+    p_rcrit.add_argument("critic_entries", nargs="*")
+    p_rcrit.add_argument("--reset", dest="critic_reset", action="store_true")
+    p_rcrit.add_argument("--scope", default=argparse.SUPPRESS)
 
     p_rset = review_sub.add_parser(
         "set",
@@ -2807,6 +2987,7 @@ def _dispatch_args(args: argparse.Namespace, project_root: Path) -> int:
     )
     review_mutating = cmd == "review" and args.review_action in (
         "priority",
+        "critic-priority",
         "set",
         "thresholds",
         "reset",
@@ -2832,6 +3013,7 @@ def _dispatch_args(args: argparse.Namespace, project_root: Path) -> int:
                 efforts_raw=args.efforts,
                 quota_pool=args.quota_pool,
                 scope=scope,
+                family=args.family,
             )
         if args.models_action == "remove":
             return cmd_models_remove(project_root, alias=args.alias, scope=scope)
@@ -2894,6 +3076,13 @@ def _dispatch_args(args: argparse.Namespace, project_root: Path) -> int:
             return cmd_review_priority(
                 project_root,
                 providers=args.review_providers,
+                scope=scope,
+            )
+        if action == "critic-priority":
+            return cmd_review_critic_priority(
+                project_root,
+                entries=args.critic_entries,
+                reset=args.critic_reset,
                 scope=scope,
             )
         if action == "set":
