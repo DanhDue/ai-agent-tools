@@ -107,7 +107,7 @@ When no finding is `FAIL`, readiness prints the `DESIGN_RISKS` block (a `DESIGN_
 ## Gate 2 Quoting Rules
 
 1. Quote the `DESIGN_RISKS` block of the readiness output verbatim in the Gate 2 prompt, above the provider priority. Never paraphrase it and never recompute a number or a title.
-2. Below it quote the `CRITIC_ELIGIBLE:` line as printed by the critic's eligibility check, or one warning sentence when it names no eligible provider. When a design critic record exists, current or not, its `CRITIC_REVIEW:` line, its `candidate_sha` and its strongest objection follow.
+2. Below it quote the `CRITIC_ELIGIBLE:` line as printed by `run_external_review.py critic-eligibility --epic-dir <epic_dir>`, or one warning sentence when it names no eligible provider. When a design critic record exists, current or not, its `CRITIC_REVIEW:` line, its `candidate_sha` and its strongest objection follow.
 
 ## Code Spans Stay Code Spans
 
@@ -118,7 +118,7 @@ Write the `Tasks` and `Oracle tasks` values as code spans. These lines sit outsi
 Trigger: Full Auto Mode is armed for the epic, the HLD and `bdd_scenarios.md` pass `check_document.py`, and no task file exists yet. In interactive mode the pass never runs by itself.
 
 1. Commit the spec, the HLD and the BDD suite of the checkpoint, staging only `.devtool/epic/<epic_dir>/`, because the pass refuses a dirty tree.
-2. Run the critic's design pass.
+2. Run the critic's design pass: `run_external_review.py run --kind critic --target design --epic-dir <epic_dir> --base <base_ref> --auto-quota`.
 3. Commit `critic_design.json` when the pass wrote it.
 4. Repeat the pass when the HLD outside its `## Kanban Tasks Breakdown` section or the BDD suite changes before the first Gate 2 stamp, which is otherwise refused.
 

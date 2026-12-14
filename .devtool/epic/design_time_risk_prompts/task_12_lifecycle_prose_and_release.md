@@ -1,13 +1,13 @@
 ---
 id: "task_12_lifecycle_prose_and_release"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "design_time_risk_prompts"
 dueDate: null
 created: "2026-12-13T23:55:00+07:00"
-modified: "2026-12-14T10:00:00+07:00"
-completedAt: null
+modified: "2026-12-14T01:54:13Z"
+completedAt: "2026-12-14T01:54:13Z"
 labels: ["docs", "release"]
 order: "a12"
 review_tier: "full"
@@ -114,15 +114,15 @@ RED: n/a — documentation only; no executable behaviour changes
 
 ## Definition of Done
 
-- [ ] `skills/dev-implementation/SKILL.md` names `--kind critic`, `critic-report` and `--critic-not-due`, links `references/critic-review.md` and holds at most 4500 words (V1)
-- [ ] `skills/dev-lifecycle/SKILL.md` holds at most 2500 words and `rules/CRITICAL_RULES.md` is identical to `main` (V1)
-- [ ] `gate4-semantic-integrity.md` names both reason codes and each of the four new reference files is linked from its skill (V1)
-- [ ] `gate4-semantic-integrity.md` states, in its paragraph on `epic_audit.json`, that Gate 5 never quotes the line of a run with `--critic-not-due` and that the runner takes the critic code from the record at `HEAD` (V1)
-- [ ] `design-risk-sections.md` names the `critic-eligibility` command and the design pass command with `--base`, and Task 05's suite still passes (V1, V2)
-- [ ] `CHANGELOG.md` holds the release entry with the behaviour change for existing users (V4)
-- [ ] Every existing documentation suite passes (V2, V3)
-- [ ] Lint, type, document and static checks pass (V4)
-- [ ] The assigned scenario passes with a fresh JUnit report (V5)
+- [x] `skills/dev-implementation/SKILL.md` names `--kind critic`, `critic-report` and `--critic-not-due`, links `references/critic-review.md` and holds at most 4500 words (V1) — exit 0, 41 passed; 4483 words (locked cap test_phase3: 4490)
+- [x] `skills/dev-lifecycle/SKILL.md` holds at most 2500 words and `rules/CRITICAL_RULES.md` is identical to `main` (V1) — exit 0, 41 passed; 2491 words; `git diff --quiet main -- rules/CRITICAL_RULES.md` exit 0
+- [x] `gate4-semantic-integrity.md` names both reason codes and each of the four new reference files is linked from its skill (V1) — exit 0, 41 passed (both codes named; four references linked)
+- [x] `gate4-semantic-integrity.md` states, in its paragraph on `epic_audit.json`, that Gate 5 never quotes the line of a run with `--critic-not-due` and that the runner takes the critic code from the record at `HEAD` (V1) — exit 0, 41 passed (one paragraph names `--critic-not-due` and `epic_audit.json`)
+- [x] `design-risk-sections.md` names the `critic-eligibility` command and the design pass command with `--base`, and Task 05's suite still passes (V1, V2) — V1 exit 0, 41 passed; V2 exit 0, 159 passed
+- [x] `CHANGELOG.md` holds the release entry with the behaviour change for existing users (V4) — exit 0, document check 0 findings
+- [x] Every existing documentation suite passes (V2, V3) — V2 exit 0, 159 passed; V3 exit 0, 22 tests OK
+- [x] Lint, type, document and static checks pass (V4) — exit 0, ruff/mypy clean, verify.sh static PASS
+- [x] The assigned scenario passes with a fresh JUnit report (V5) — exit 0, 41 passed, build/test-results/dtrp-task-12.xml
 
 ## Dependencies & Blockers
 

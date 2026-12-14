@@ -14,6 +14,8 @@ Principal Review is a cross-model review of an epic's architecture and task desi
    > - 1. **Triển khai (tự động)** (Recommended) — run `/principal-review` (zero-pause across rounds unless halted) -> package `handoff.md` -> automatically enter Stage 3 (`d3nexus:dev-implementation`, automated Gate 3 & TDD) -> `/cross-model-review` without pausing again.
    > - 2. **Dừng lại** — run `/principal-review` -> package `handoff.md` -> Dừng lại ở đây để tôi lấy prompt cho một AI Agents khác triển khai.
 
+   Quote verbatim, above the provider priority, the `DESIGN_RISKS` block of the readiness output and the `CRITIC_ELIGIBLE:` line printed by `run_external_review.py critic-eligibility --epic-dir <epic_dir>` (one warning sentence when it names no eligible provider); when a design critic record exists, add its `CRITIC_REVIEW:` line, `candidate_sha` and strongest objection ([rules](../../dev-designer/references/design-risk-sections.md#gate-2-quoting-rules)).
+
    State in the prompt that option 1 continues Stage 3 in this session, so Role 2.2 Orchestrator runs on this session's model, and name the configured `orchestrator` binding (`python3 scripts/dev_config.py status`). When the two differ, note that option 2 allows opening a new session on the `orchestrator` model with the printed prompt.
 
    Add the recommendation when it applies:

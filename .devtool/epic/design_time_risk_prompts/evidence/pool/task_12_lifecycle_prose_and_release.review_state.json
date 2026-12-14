@@ -1,0 +1,11 @@
+{
+  "slot": 1,
+  "task_id": "task_12_lifecycle_prose_and_release",
+  "pass1_tree_sha": "4b0f2ec88418741150f74959fb36b80b7b9ab49d",
+  "pass1_head_sha": "92a2a34c7b5ec480ee527468091329bf8a7b71c8",
+  "pass1_blockers": [],
+  "review_passes_used": 1,
+  "fix_passes_used": 0,
+  "triage_fix": null,
+  "updated_at": "2026-12-14T01:43:42+00:00"
+}

@@ -1,0 +1,369 @@
+{
+  "schema": 1,
+  "task": "task_12_lifecycle_prose_and_release",
+  "runs": {
+    "verify": {
+      "head": "92a2a34c7b5ec480ee527468091329bf8a7b71c8",
+      "tree": "d067b6708d934bfd2bd26398ea1fc00011e5eaa9",
+      "patch_id": "1350c7f536ca838918900d7a38f3edcbd33a2b6d",
+      "started": "2026-12-14T01:34:43Z",
+      "finished": "2026-12-14T01:42:26Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dtrp_docs_contract_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-14T01:34:43Z",
+          "finished": "2026-12-14T01:34:44Z",
+          "output_tail": [
+            ".........................................                                [100%]",
+            "41 passed in 0.13s"
+          ],
+          "output_sha256": "9b1313cb25793db354216293e19ab0d6dddd3c94213bcd8d91d19fea9e29ad19",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V2",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dtrp_design_risk_consumers_integration.py tests/test_fam_skill_contracts.py tests/test_lte_docs_and_rules.py tests/test_lte_skill_mass.py tests/test_tto_docs_and_slimming.py tests/test_gfhs_end_to_end_acceptance.py tests/test_fpg_governance_text.py tests/test_rpe_lifecycle_and_docs.py tests/test_fpg_english_only_text.py tests/test_plq_end_to_end_acceptance.py tests/test_awso_end_to_end_acceptance.py tests/test_g4t_pre_review_gate.py tests/test_ohk_docs_and_acceptance.py tests/test_token_throttling_acceptance.py tests/test_trc_reviewer_briefs_and_governance.py tests/test_ghc_docs_and_rules.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-14T01:34:44Z",
+          "finished": "2026-12-14T01:40:49Z",
+          "output_tail": [
+            "........................................................................ [ 45%]",
+            "........................................................................ [ 90%]",
+            "...............                                                          [100%]",
+            "159 passed in 365.55s (0:06:05)"
+          ],
+          "output_sha256": "7db31cd69d9cdfacd3511096f56b32ca127728d45c23e2d13ab8ec762e76f336",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_urc_end_to_end_acceptance.py tests/test_assistant_orchestrator_handoff.py tests/test_phase1a_review_and_streaming.py tests/test_rsdh_orchestration.py tests/test_ohk_python_env_and_doc_refusal.py tests/test_phase2b_cli_and_stage4.py tests/test_g4t_end_to_end_acceptance.py tests/test_polyglot_gate4.py scripts/test_verifiable_handoff_text.py scripts/test_lifecycle_signals.py && python3 scripts/test_lifecycle_document_contract.py",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-14T01:40:49Z",
+          "finished": "2026-12-14T01:42:23Z",
+          "output_tail": [
+            "........................................................................ [ 68%]",
+            ".................................                                    [100%]",
+            "105 passed, 4 subtests passed in 92.96s (0:01:32)",
+            "......................",
+            "----------------------------------------------------------------------",
+            "Ran 22 tests in 0.006s",
+            "OK"
+          ],
+          "output_sha256": "f5230e9cdc00481f6ea24359ad9eb4149656523837f86f7b6e9e602ce590928c",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check tests/test_dtrp_docs_contract_integration.py && ruff format --check tests/test_dtrp_docs_contract_integration.py && mypy tests/test_dtrp_docs_contract_integration.py --ignore-missing-imports --follow-imports=silent && python3 \"$D3NEXUS_KIT/skills/doc_quality_check/resources/scripts/check_document.py\" skills/dev-implementation/SKILL.md skills/dev-implementation/references/critic-review.md skills/dev-implementation/references/gate4-semantic-integrity.md skills/dev-lifecycle/SKILL.md skills/dev-lifecycle/references/orchestration-roles.md skills/dev-lifecycle/references/principal-review.md skills/cross-model-review/SKILL.md skills/dev-designer/references/design-risk-sections.md CHANGELOG.md && bash scripts/verify.sh --static-only --quiet",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-14T01:42:23Z",
+          "finished": "2026-12-14T01:42:25Z",
+          "output_tail": [
+            "All checks passed!",
+            "1 file already formatted",
+            "Success: no issues found in 1 source file",
+            "  checked 9 documents, 0 findings",
+            "  ok   == 1. JSON manifests parse & 1b. Runtime versions and Codex marketplace agree ==",
+            "  ok   == 2. Skill frontmatter is exactly name + description ==",
+            "  ok   == 3. Relative links resolve ==",
+            "  ok   == 4. ToC anchors match headings ==",
+            "  ok   == 5. No stale cross-namespace references ==",
+            "  ok   == 5b. Rule files start with frontmatter ==",
+            "  ok   == 6. Session-start hook emits valid JSON for both runtimes ==",
+            "  ok   == 7. Methodology skills stay faithful to their sources ==",
+            "  ok   == 8. Every supporting skill file is referenced by something ==",
+            "  ok   == 9. The dev-* rename is complete ==",
+            "  ok   == 10. Orchestrators route to a variant, never the router ==",
+            "  ok   == 10b. Observation log filenames and frontmatter conform to schema ==",
+            "PASS — safe to publish"
+          ],
+          "output_sha256": "55af8d2cde1f2ad0d955de0fda9267ed203e3cbd3b87a4755c7723f085fcbbca",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/dtrp-task-12.xml tests/test_dtrp_docs_contract_integration.py",
+          "expect": "exit 0; results build/test-results/dtrp-task-12.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-14T01:42:25Z",
+          "finished": "2026-12-14T01:42:26Z",
+          "output_tail": [
+            ".........................................                                [100%]",
+            "41 passed in 0.10s"
+          ],
+          "output_sha256": "24ac4413f50484c7d7d7c01823c8c1d328dbb5139f5a6e6b7c9521a07d0d8bf5",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/dtrp-task-12.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 41,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_dtrp_ar_07_a_each_skill_stays_within_its_word_cap[dev-lifecycle]",
+                  "classname": "tests.test_dtrp_docs_contract_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ar_07_a_each_skill_stays_within_its_word_cap[dev-implementation]",
+                  "classname": "tests.test_dtrp_docs_contract_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ar_07_a_each_skill_stays_within_its_word_cap[full-auto-on]",
+                  "classname": "tests.test_dtrp_docs_contract_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ar_07_b_the_critical_rules_are_identical_to_main",
+                  "classname": "tests.test_dtrp_docs_contract_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ar_07_c_each_new_reference_is_linked_from_the_skill_of_its_skill[critic-review]",
+                  "classname": "tests.test_dtrp_docs_contract_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ar_07_c_each_new_reference_is_linked_from_the_skill_of_its_skill[design-risk-sections]",
+                  "classname": "tests.test_dtrp_docs_contract_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ar_07_c_each_new_reference_is_linked_from_the_skill_of_its_skill[spec-risk-sections]",
+                  "classname": "tests.test_dtrp_docs_contract_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ar_07_c_each_new_reference_is_linked_from_the_skill_of_its_skill[critic-settings]",
+                  "classname": "tests.test_dtrp_docs_contract_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ar_07_d_each_file_names_its_part_of_the_critic_contract[full-auto-on-oppose]",
+                  "classname": "tests.test_dtrp_docs_contract_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ar_07_d_each_file_names_its_part_of_the_critic_contract[dev-implementation-report]",
+                  "classname": "tests.test_dtrp_docs_contract_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ar_07_d_each_file_names_its_part_of_the_critic_contract[dev-implementation-kind]",
+                  "classname": "tests.test_dtrp_docs_contract_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ar_07_d_each_file_names_its_part_of_the_critic_contract[dev-implementation-not-due]",
+                  "classname": "tests.test_dtrp_docs_contract_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ar_07_d_each_file_names_its_part_of_the_critic_contract[gate4-concerns]",
+                  "classname": "tests.test_dtrp_docs_contract_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ar_07_d_each_file_names_its_part_of_the_critic_contract[gate4-missing]",
+                  "classname": "tests.test_dtrp_docs_contract_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ar_07_d_each_file_names_its_part_of_the_critic_contract[lifecycle-kind]",
+                  "classname": "tests.test_dtrp_docs_contract_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ar_07_d_each_file_names_its_part_of_the_critic_contract[roles-kind]",
+                  "classname": "tests.test_dtrp_docs_contract_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ar_07_d_each_file_names_its_part_of_the_critic_contract[roles-commit]",
+                  "classname": "tests.test_dtrp_docs_contract_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ar_07_d_each_file_names_its_part_of_the_critic_contract[principal-review-block]",
+                  "classname": "tests.test_dtrp_docs_contract_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ar_07_d_each_file_names_its_part_of_the_critic_contract[principal-review-line]",
+                  "classname": "tests.test_dtrp_docs_contract_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ar_07_d_each_file_names_its_part_of_the_critic_contract[cmr-kind]",
+                  "classname": "tests.test_dtrp_docs_contract_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ar_07_d_each_file_names_its_part_of_the_critic_contract[cmr-no-fix-loop]",
+                  "classname": "tests.test_dtrp_docs_contract_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ar_07_e_dev_implementation_places_the_critic_commands_in_the_sequence",
+                  "classname": "tests.test_dtrp_docs_contract_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ar_07_f_critic_review_has_a_linked_table_of_contents",
+                  "classname": "tests.test_dtrp_docs_contract_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ar_07_g_critic_review_states_its_contract[critic_review.json]",
+                  "classname": "tests.test_dtrp_docs_contract_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ar_07_g_critic_review_states_its_contract[critic_design.json]",
+                  "classname": "tests.test_dtrp_docs_contract_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ar_07_g_critic_review_states_its_contract[critic-eligibility]",
+                  "classname": "tests.test_dtrp_docs_contract_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ar_07_g_critic_review_states_its_contract[critic-decision]",
+                  "classname": "tests.test_dtrp_docs_contract_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ar_07_g_critic_review_states_its_contract[critic-report]",
+                  "classname": "tests.test_dtrp_docs_contract_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ar_07_g_critic_review_states_its_contract[review.critic_priority]",
+                  "classname": "tests.test_dtrp_docs_contract_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ar_07_g_critic_review_states_its_contract[[<EPIC_NAME>] Record critic review]",
+                  "classname": "tests.test_dtrp_docs_contract_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ar_07_g_critic_review_states_its_contract[--critic-not-due]",
+                  "classname": "tests.test_dtrp_docs_contract_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ar_07_g_critic_review_states_its_contract[DESIGN_CRITIC_OPPOSE]",
+                  "classname": "tests.test_dtrp_docs_contract_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ar_07_g_critic_review_states_its_contract[DESIGN_CRITIC_CONCERNS]",
+                  "classname": "tests.test_dtrp_docs_contract_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ar_07_g_critic_review_states_its_contract[DESIGN_CRITIC_MISSING]",
+                  "classname": "tests.test_dtrp_docs_contract_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ar_07_g_critic_review_states_its_contract[no fix loop]",
+                  "classname": "tests.test_dtrp_docs_contract_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ar_07_g_critic_review_states_its_contract[never fails Gate 4]",
+                  "classname": "tests.test_dtrp_docs_contract_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ar_07_g_critic_review_states_its_contract[design_family=none]",
+                  "classname": "tests.test_dtrp_docs_contract_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ar_07_h_critic_review_states_the_four_exit_codes_and_the_runner_rule",
+                  "classname": "tests.test_dtrp_docs_contract_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ar_07_i_design_risk_sections_holds_both_commands_in_sequence",
+                  "classname": "tests.test_dtrp_docs_contract_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ar_07_j_gate4_integrity_ties_the_flag_to_the_receipt_in_one_paragraph",
+                  "classname": "tests.test_dtrp_docs_contract_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtrp_ar_07_k_the_changelog_entry_states_the_behaviour_change",
+                  "classname": "tests.test_dtrp_docs_contract_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "CHANGELOG.md",
+            "skills/cross-model-review/SKILL.md",
+            "skills/dev-designer/references/design-risk-sections.md",
+            "skills/dev-implementation/SKILL.md",
+            "skills/dev-implementation/references/critic-review.md",
+            "skills/dev-implementation/references/gate4-semantic-integrity.md",
+            "skills/dev-lifecycle/SKILL.md",
+            "skills/dev-lifecycle/references/orchestration-roles.md",
+            "skills/dev-lifecycle/references/principal-review.md",
+            "tests/test_dtrp_docs_contract_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}
