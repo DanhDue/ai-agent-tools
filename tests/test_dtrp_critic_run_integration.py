@@ -703,3 +703,42 @@ def test_collect_facts_runs_the_audit_with_critic_not_due(
     label, command = recorded[0]
     assert label == "audit_epic.py"
     assert command[-5:] == ["--epic-dir", ds.EPIC, "--base", "main", "--critic-not-due"]
+
+
+@pytest.mark.parametrize(
+    ("critic_priority", "profile", "calls", "exit_code"),
+    [
+        pytest.param(["agy:poolA", "codex"], "poolB", [], 3, id="unlisted-profile"),
+        pytest.param(
+            ["agy:poolA", "codex"], "poolA", [("agy", "poolA")], 0, id="listed-profile"
+        ),
+        pytest.param(
+            ["codex", "agy"], "poolB", [("agy", "poolB")], 0, id="unpinned-agy-entry"
+        ),
+        pytest.param(None, "poolB", [("agy", "poolB")], 0, id="derived-order"),
+    ],
+)
+def test_cli_agy_with_a_profile_never_spends_an_account_the_critic_priority_leaves_out(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    make_stub: StubFactory,
+    critic_priority: list[str] | None,
+    profile: str,
+    calls: list[tuple[str, str]],
+    exit_code: int,
+) -> None:
+    """[Tier C - Integration] --profile pins an unpinned agy entry and never replaces the profile an entry names."""
+    write_settings(tmp_path, critic_priority=critic_priority)
+    repo = with_change(tmp_path)
+    stub = make_stub(pool=["poolA", "poolB"])
+
+    code = run_critic(repo, monkeypatch, "--cli", "agy", "--profile", profile)
+
+    captured = capsys.readouterr()
+    assert code == exit_code, captured.err
+    assert stub.calls == calls
+    if exit_code == 3:
+        assert NO_PROVIDER_LINE in captured.out.splitlines()
+        assert f"agy:{profile} skipped" in captured.err
+        assert not (repo / RECORD_PATH).exists()

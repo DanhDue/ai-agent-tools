@@ -4766,8 +4766,17 @@ def _critic_candidates_to_try(
     """The eligible candidates that `--cli` and `--profile` leave and the agy pool can serve."""
     candidates = list(eligibility.candidates)
     if args.cli:
-        chosen = [c for c in candidates if c.provider == args.cli][:1]
-        candidates = [replace(c, profile=args.profile or c.profile) for c in chosen]
+        chosen = [c for c in candidates if c.provider == args.cli]
+        if args.profile:
+            allowed = [c for c in chosen if c.profile in (None, args.profile)]
+            if chosen and not allowed:
+                print(
+                    f"{args.cli}:{args.profile} skipped: the critic priority does not "
+                    f"list profile '{args.profile}'",
+                    file=sys.stderr,
+                )
+            chosen = [replace(c, profile=args.profile) for c in allowed]
+        candidates = chosen[:1]
     pool: set[str] | None = None
     servable = []
     for candidate in candidates:
