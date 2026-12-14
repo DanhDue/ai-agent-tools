@@ -2,7 +2,7 @@
 
 - **Date**: 2026-12-14
 - **PIC**: khangatuaon248
-- **Status**: Draft, awaiting Gate 1
+- **Status**: Approved at Gate 1 on 2026-12-14 (spec commit `67149bf6`)
 - **Epic slug**: `project_charter_backpressure`
 - **Sequence**: Epic 3 of 3 adopting Factory practices (Epic 1: verification integrity; Epic 2: design-time risk prompts; both released in 1.45.0 as `76a012c8`)
 - **Source**: Factory reference repository (`template/docs/factory/CHARTER.md`, `CONTRACT.md`, `.claude/hooks/block-merge.sh`, `.factory/scripts/doctor.sh`) and the review report of 2026-12-12, both cross-checked against the kit at `76a012c8`
@@ -142,7 +142,8 @@ Decided by Role 1.0 on 2026-12-14:
 | D3 | `load_bearing_paths` and `Protected paths:` | Two independent concepts and two reason codes. |
 | D4 | What tier does | It controls only the two mechanisms this epic adds. |
 
-Proposed by Role 2.1 in this spec, for Role 1.0 to confirm or strike at Gate 1:
+Proposed by Role 2.1 in this spec and confirmed by Role 1.0 at Gate 1 on 2026-12-14, all five as
+written (for P4, both effects are kept):
 
 | # | Question | Proposal | Alternative rejected |
 |---|---|---|---|
@@ -367,7 +368,7 @@ not run per wave.
 ## The Kit's Own Charter
 
 The epic adds a charter to this repository, so that the new rules apply to the kit and decision D2
-has an effect here. Proposed content, for Role 1.0 to confirm at Gate 1:
+has an effect here. Content, confirmed by Role 1.0 at Gate 1:
 
 | Key | Value | Reason |
 |---|---|---|
@@ -532,7 +533,7 @@ Candidates for the three the HLD must carry.
 - **A broad `load_bearing_paths` list makes every task `full`** and the reason code permanent, which
   removes its signal. The reference page says so; the kit's own list is kept short.
 - **The Gate 2 stamp refusal touches Full Auto code** that Epic 2 changed last. It is isolated to the
-  one enforcement point and can be struck at Gate 1 (proposal P4) without affecting the rest.
+  one enforcement point. Role 1.0 kept it at Gate 1 (proposal P4).
 - **Tests that pin the audit's section list** may need a new line appended; none may be edited.
 
 ### Deferred for Role 1.0
