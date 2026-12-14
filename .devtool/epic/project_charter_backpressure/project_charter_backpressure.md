@@ -292,8 +292,9 @@ def evaluate(primary_root: Path, epic: str) -> Evaluation
   command reads `.devtool/state/gate_ledger.jsonl` itself when the file exists: a non-blank line
   that is not a JSON object is the error `gate ledger: line <n> is not a JSON object`, and a file
   that cannot be read is the error `gate ledger: <reason>`. Either one is a `stop`. A Markdown data
-  row that the ledger parser cannot read, and a jsonl entry without a text `epic` or an integer
-  `gate`, are errors of the same kind: a dropped row would undercount.
+  row that the ledger parser cannot read or whose epic cell is empty, and a jsonl entry without a
+  text `epic` or an integer `gate` (a `bool` and non-ASCII digits are refused), are errors of the
+  same kind: a dropped row would undercount.
 - **Counted.** `awaiting_epics` reads both ledger files of the primary checkout itself and only reads
   them: the entries of `.devtool/state/gate_ledger.jsonl`, then every entry of
   `resume_context.parse_gate_ledger_markdown` for `.devtool/GATE_LEDGER.md` whose key (timestamp,
@@ -378,8 +379,9 @@ BACK_PRESSURE: status=<ok|warn|stop> awaiting=<n> limit=<m> tier=<tier|none> epi
   window halts first and never marks the queue as checked. The decision kind is `blocker`, because
   the task dashboard raises only `quota` and `blocker` decisions. A passing check that follows
   such a halt clears the halt reason, the last error and the pending decision. `sync_gate_ledger`
-  falls back to the kit's own `scripts/resume_context.py` when the repository has none, so a runner
-  in a consumer repository records its gates and the queue can be counted (erratum SE-14). At both
+  appends the entry to the jsonl ledger of the primary checkout when the repository has no
+  `scripts/resume_context.py`, and writes nothing else, so a runner in a consumer repository records
+  its gates, the tree stays clean for Gate 4 and the queue can be counted (erratum SE-14). At both
   places where Gate 4 completes, a failed recording halts with the reason `GATE_LEDGER_SYNC_FAILED`
   and a `blocker` decision: a finished epic that is missing from the ledger is missing from the
   queue. After a `BACK_PRESSURE_STOP` of the same epic a `warn` passes only with a recorded release,
@@ -581,4 +583,4 @@ Dependencies: 01 blocks 02 to 07; 05 and 06 block 08; 02 to 08 block 09; 09 bloc
 - **[SE-11] A release is recorded whenever the queue is full (Ref: Source Spec, The Check, Release)**: the spec lets Role 1.0 release a `stop`. The runner's halt disarms Full Auto Mode, after which the same queue reads `warn` on a lenient tier and the release would be refused. The command therefore records a release for any full queue, and the halt reason names the steps: release, re-arm, run again; the gate leaves the stage at `implementation`, so no `--reset-stage` is needed. The decision kind is `blocker`, not a kind of its own. Found by the design critic pass.
 - **[SE-12] The queue check parses the ledger files itself (Ref: Source Spec, Back-Pressure, "reads the gate ledger")**: `scan_gate_ledger` hydrates the jsonl file from the Markdown ledger without the lock, so a read-only command cannot call it. Entries are grouped by the slug with `-` replaced by `_`, so a revocation written under the other spelling counts. This narrows SE-08. Found by the design critic pass. Revised after the second pass: both ledger files are merged in memory by the key the hydration uses.
 - **[SE-13] Declared documents enter oracle ordering and not the unpinned check (Ref: Source Spec, Behaviour-Bearing Documents)**: the spec says a declared document counts as production for the design-risk checks. `find_paired_test` can never pair a Markdown file with a Python test, so the unpinned warning would be permanent noise. Found by the design critic pass.
-- **[SE-14] The runner records its gates in a consumer repository (Ref: Source Spec, Back-Pressure, "counted from the gate ledger")**: the spec counts Gate 4 entries and assumes the runner writes them. `sync_gate_ledger` looked for `scripts/resume_context.py` under the repository root and returned false elsewhere, so a runner-driven queue in a consumer repository would always count 0. It now falls back to the kit's own script. Found by the design critic pass.
+- **[SE-14] The runner records its gates in a consumer repository (Ref: Source Spec, Back-Pressure, "counted from the gate ledger")**: the spec counts Gate 4 entries and assumes the runner writes them. `sync_gate_ledger` looked for `scripts/resume_context.py` under the repository root and returned false elsewhere, so a runner-driven queue in a consumer repository would always count 0. It now appends the entry to `.devtool/state/gate_ledger.jsonl` of the primary checkout and writes neither the Markdown ledger nor the lock file, either of which would leave the tree dirty before Gate 4. Found by the design critic pass. Revised after Principal Review round 2: the first form ran the kit's script inside the repository.
