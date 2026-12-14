@@ -21,7 +21,7 @@
 ## Meta Data
 
 - **Epic name**: `project_charter_backpressure`
-- **Status**: Design (HLD drafted; BDD suite and task breakdown pending)
+- **Status**: Planned (HLD, BDD suite and ten tasks written; awaiting Gate 2)
 - **PIC**: `khangatuaon248`
 - **Target release**: Next `d3nexus` plugin release
 - **Platform**: Python 3.9+ stdlib CLI and Bash (`ai-agent-tools`)
@@ -165,6 +165,7 @@ def parse_charter(text: str) -> Charter
 def load_charter(root: Path, ref: str | None = None) -> Charter | None
 def is_load_bearing(path: str, charter: Charter | None) -> bool
 def is_production_path(path: str, charter: Charter | None, is_test: Callable[[str], bool]) -> bool
+def first_load_bearing(entries: Iterable[tuple[str, bool]], tracked: Sequence[str], charter: Charter | None) -> str | None
 def summary(charter: Charter | None) -> str
 ```
 
@@ -186,6 +187,12 @@ def summary(charter: Charter | None) -> str
 - `is_production_path` is false for a path under `.devtool/`, for a path ending in `.vi.md`, and
   when `is_test(path)` is true. Otherwise it is true when the lower-cased path does not end in one
   of `DOC_SUFFIXES`, or when the path matches a glob of `behaviour_doc_paths`.
+- `first_load_bearing` is the "may edit" rule shared by readiness and the Full Auto stamp. Each
+  entry is `(pattern, is_new)` from a task's `Allowed files`. An entry with `is_new` true is tested
+  as the literal path. Any other entry is resolved over `tracked` literally, as a directory prefix
+  and, when it holds `*`, `?` or `[`, with `fnmatch.fnmatchcase`, the rule of
+  `design_risks._resolve`; an entry that resolves to nothing is tested as the literal path. The
+  function returns the first load-bearing path in sorted order, or `None`.
 - `summary` returns `charter: absent` or
   `charter: tier=<tier> load_bearing_paths=<n> behaviour_doc_paths=<n> max_epics_awaiting_finish=<m>`.
 
@@ -203,11 +210,9 @@ block, so the block still sits directly above `Result:`.
 | A glob of either list matches no tracked file | `R10 WARN charter: glob matches no tracked file: <glob>` |
 | A task may edit a load-bearing path and is not `review_tier: "full"` | `R10 FAIL <task stem>: may edit load-bearing path <path> and is not review_tier "full"` |
 
-- A task **may edit** a path when an entry of `task_contract.parse_allowed_files` names it. An
-  entry marked `(new)` is tested as the literal path. Any other entry is resolved over
-  `git ls-files` literally, as a directory prefix and as a glob, the rule of
-  `design_risks._resolve`; an entry that resolves to nothing is tested as the literal path.
-- One `FAIL` per task, naming the first load-bearing path in sorted order.
+- A task **may edit** a load-bearing path when `project_charter.first_load_bearing` returns one for
+  the entries of `task_contract.parse_allowed_files` and the files of `git ls-files`.
+- One `FAIL` per task, naming the path the function returns.
 - `review_tier` is read with `design_risks`' frontmatter reader, the one `R9` uses.
 - Tasks whose mirror is already `status: "done"` (`_is_task_done`) are skipped.
 
@@ -223,8 +228,9 @@ block, so the block still sits directly above `Result:`.
 - An invalid charter makes both functions raise. `production_paths_changed` re-raises
   `CharterError` as `RuntimeError("charter: <message>")`, the error type its callers already
   handle: the audit renders it as `missing — the critic state could not be read: ...` with the code
-  `critic-missing`. `design_risks.evaluate` returns one `FAIL` finding `charter: <message>` and
-  skips the oracle checks.
+  `critic-missing`. `design_risks.evaluate` calls the classifier only for the change kinds
+  `migration` and `refactor`; there it adds one `FAIL` finding `charter: <message>` and skips the
+  oracle checks. For a `feature` an invalid charter is reported by `R10` alone.
 
 ### Audit Section and Reason Code
 
@@ -256,12 +262,28 @@ back_pressure.py --epic <slug> [--release --confirm-text "<Role 1.0's words>"]
 ```
 
 ```python
+@dataclass(frozen=True)
+class Evaluation:
+    status: str            # "ok", "warn" or "stop"
+    awaiting: tuple[str, ...]
+    limit: int
+    tier: str              # a tier name or "none"
+    released: bool
+    error: str             # empty unless the first row of the status table applies
+    def line(self) -> str
+    def exit_code(self) -> int   # 2 for "stop", else 0
+
 def has_landed(primary_root: Path, slug: str) -> bool
 def awaiting_epics(primary_root: Path, exclude: str) -> list[str]
-def evaluate(primary_root: Path, epic: str) -> tuple[str, int, int, str, list[str], bool]
+def evaluate(primary_root: Path, epic: str) -> Evaluation
 ```
 
-- **Primary root** is `full_auto_mode.resolve_primary_repo_root(cwd)`.
+- **Primary root** is `full_auto_mode.resolve_primary_repo_root(cwd)`. Outside a git repository
+  the command prints the stop line and `not inside a git repository` on standard error.
+- **Strict ledger read.** `scan_gate_ledger` skips a line it cannot parse. Before it is called, the
+  command reads `.devtool/state/gate_ledger.jsonl` itself when the file exists: a non-blank line
+  that is not a JSON object is the error `gate ledger: line <n> is not a JSON object`, and a file
+  that cannot be read is the error `gate ledger: <reason>`. Either one is a `stop`.
 - **Counted.** `awaiting_epics` reads `resume_context.scan_gate_ledger(primary_root)`. An epic is
   counted when its latest Gate 4 entry is not a revocation (the test of `check_gate_approval`), it
   has not landed, and its slug differs from `exclude`. Slugs are compared with `-` and `_` treated
@@ -290,7 +312,7 @@ BACK_PRESSURE: status=<ok|warn|stop> awaiting=<n> limit=<m> tier=<tier|none> epi
 
   A `stop` caused by the first row prints `awaiting=? limit=? tier=? epics=? release=none` and the
   reason on standard error. The `release` field is erratum SE-02.
-- **Full Auto armed** is `full_auto_mode.is_full_auto_armed(primary_root)`.
+- **Full Auto armed** is `full_auto_mode.is_full_auto_armed(primary_root, epic)`.
 - **Release.** `--release` requires `--confirm-text` with non-blank text. It appends
   `{"timestamp", "epic", "awaiting": [...], "confirm_text"}` to
   `.devtool/state/back_pressure_releases.jsonl` in the primary checkout, under the state lock the
@@ -304,8 +326,9 @@ BACK_PRESSURE: status=<ok|warn|stop> awaiting=<n> limit=<m> tier=<tier|none> epi
 ### Full Auto Gate 2 Stamp
 
 `resume_context._load_bearing_stamp_refusal(root, epic_slug, worktree_root) -> str`, called by
-`validate_full_auto_gate_approval` for gate `2` after the existing design-pass check, on every
-`--by full-auto` stamp of Gate 2.
+`validate_full_auto_gate_approval` for gate `2` after the existing design-pass block, on every
+`--by full-auto` stamp of Gate 2, a re-stamp included. It reads `Allowed files` with
+`task_contract.parse_allowed_files`, loaded the way `_load_critic_review` loads `critic_review`.
 
 - Charter absent, or tier other than `client-production`: empty string, the stamp proceeds.
 - Charter invalid: `Gate 2 --by full-auto refused: charter: <message>`.
@@ -316,18 +339,22 @@ BACK_PRESSURE: status=<ok|warn|stop> awaiting=<n> limit=<m> tier=<tier|none> epi
 
 ### Runner and Gate 5
 
-- **Back-pressure gate.** `lifecycle_runner._back_pressure_gate() -> bool` calls
-  `back_pressure.evaluate` once per epic. The runner state gains the field
+- **Back-pressure gate.** `lifecycle_runner._back_pressure_gate() -> bool` calls the injectable
+  attribute `self.back_pressure_eval` (default `back_pressure.evaluate`, as `self.quota_gate` holds
+  the quota check) once per epic. `PipelineState` gains the field
   `back_pressure_checked: bool = False`; the gate runs in the `IMPLEMENTATION` branch of
   `_run_stages` before `step_implementation` when the field is false, prints the line, and sets
-  the field on `ok` and `warn`. On `stop` it records a pending decision of kind `back_pressure`,
-  checkpoints, sets the halt reason `BACK_PRESSURE_STOP` and returns without starting Stage 3. A
-  resumed run with the field set skips the gate. A dry run prints what it would check.
+  the field on `ok` and `warn`. On `stop`, and when the evaluation raises, it calls
+  `_halt_with_decision` with the halt reason `BACK_PRESSURE_STOP`, the checkpoint event
+  `runner_halted` and the decision kind `back_pressure`, and Stage 3 does not start. That helper
+  disarms Full Auto Mode, as every runner halt does. A resumed run with the field set skips the
+  gate. A dry run does not evaluate.
 - **Gate 5 sentence.** `_load_bearing_gate5_lines() -> list[str]` reads `load_bearing` from a
   current `epic_audit.json`. When the list is not empty it returns
   `This epic changed load-bearing paths; read these diffs line by line:` followed by one `- <path>`
-  line each. Both reports that print `_human_read_line()` print these lines directly under it.
-  `_human_read_line` itself is unchanged.
+  line each, sorted. `render_final_executive_report`, the one report that prints
+  `_human_read_line()`, prints these lines directly under it. `_human_read_line` itself is
+  unchanged, and the unified queue report is not changed.
 
 ### Charter Files and Prose
 
@@ -397,7 +424,7 @@ BACK_PRESSURE: status=<ok|warn|stop> awaiting=<n> limit=<m> tier=<tier|none> epi
 | `skills/dev-lifecycle/resources/scripts/lifecycle_runner.py` | `_back_pressure_gate`, state field, `_load_bearing_gate5_lines`, two report sites | The runner suites; the state file of a run started on 1.45.0 lacks the new field and must load with the default |
 | `scripts/verify.sh` | Registration of the new suites | — |
 | `.agents/config/charter.json` (new), `templates/charter.json` (new) | Data | — |
-| Six reference pages, `CHANGELOG.md`, `RELEASE_NOTES.md` | Prose | The docs-contract tests of earlier epics (word caps, link checks) |
+| Six reference pages, `CHANGELOG.md` | Prose | The docs-contract tests of earlier epics (word caps, link checks) |
 
 Blast radius outside the kit: a consumer repository gains the `BACK_PRESSURE:` line and, under Full
 Auto, a stop when three epics await finish. Nothing else changes there until it adds a charter.
@@ -414,7 +441,7 @@ None — self-contained feature. The repository has no `shared-contracts/` direc
 
 Integration test roots: tests
 Protected paths: .agents/quality/**, .devtool/epic/project_charter_backpressure/bdd_scenarios.md
-Integration results: python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/project-charter-backpressure.xml tests/test_pcb_charter_unit.py tests/test_pcb_readiness_r10_integration.py tests/test_pcb_classifier_integration.py tests/test_pcb_audit_load_bearing_integration.py tests/test_pcb_back_pressure_integration.py tests/test_pcb_full_auto_stamp_integration.py tests/test_pcb_runner_integration.py tests/test_pcb_docs_contract_integration.py tests/test_pcb_e2e_acceptance.py -> build/test-results/project-charter-backpressure.xml
+Integration results: python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/project-charter-backpressure.xml tests/test_pcb_charter_unit.py tests/test_pcb_charter_git_integration.py tests/test_pcb_kit_charter_integration.py tests/test_pcb_readiness_r10_integration.py tests/test_pcb_classifier_integration.py tests/test_pcb_audit_load_bearing_integration.py tests/test_pcb_back_pressure_integration.py tests/test_pcb_full_auto_stamp_integration.py tests/test_pcb_runner_integration.py tests/test_pcb_docs_contract_integration.py tests/test_pcb_e2e_acceptance.py -> build/test-results/project-charter-backpressure.xml
 
 Each test file that holds a `[Tier C - Integration]` scenario carries `integration` or `e2e` in its
 name.
@@ -436,9 +463,10 @@ name.
   `REAL_HOME` pointing into `tmp_path`. The gate ledger, the release file, the Full Auto state and
   the charter are always the fixture's.
 - **No external model is called.** No task of this epic starts a review provider.
-- **Forbidden Live Stores**: the real `.devtool/state/` of this repository, the real
-  `.agents/config/charter.json` as a test input, `~/.claude`, `~/.codex`, `~/.gemini` and any
-  network endpoint. No task has a `Needs` variable.
+- **Forbidden Live Stores**: the real `.devtool/state/` of this repository, `~/.claude`,
+  `~/.codex`, `~/.gemini` and any network endpoint. The kit's own
+  `.agents/config/charter.json` is read by one test only, the one that checks it is valid; no
+  other test takes it as input. No task has a `Needs` variable.
 - **Live-store sentinel**: the first task asserts that the fixture's primary root resolves inside
   `tmp_path` before any state file is written.
 - **Fixture reuse**: read-only git fixtures are module-scoped; inputs that differ only in value use
@@ -446,9 +474,10 @@ name.
 
 ## Comprehensive BDD Scenario Coverage
 
-The scenarios carry the prefix `PCB-` across Happy Path, Edge Cases, State Transitions,
-Architecture and Isolation, and Fault Resilience, and are defined in `bdd_scenarios.md` in this
-directory. The suite is written after this document and before the task files.
+All 49 scenarios (`PCB-HP-01`..`PCB-HP-13`, `PCB-EC-01`..`PCB-EC-10`, `PCB-ST-01`..`PCB-ST-08`,
+`PCB-AR-01`..`PCB-AR-09`, `PCB-FR-01`..`PCB-FR-09`) across Happy Path, Edge Cases, State
+Transitions, Architecture and Isolation, and Fault Resilience are defined in
+[bdd_scenarios.md](bdd_scenarios.md).
 
 ## Rollout Strategy and Mitigation
 
@@ -466,26 +495,26 @@ directory. The suite is written after this document and before the task files.
 
 ## Kanban Tasks Breakdown
 
-Proposed; task files are written after Role 1.0 confirms the breakdown.
-
-1. `task_01_charter_module.md` — `scripts/project_charter.py` with `parse_charter`,
-   `load_charter`, `is_load_bearing`, `is_production_path`, `summary`, and the live-store sentinel.
-2. `task_02_kit_charter_template_and_reference.md` — `.agents/config/charter.json`,
+1. [Task 01](task_01_charter_module.md) — `scripts/project_charter.py` with `parse_charter`,
+   `load_charter`, `is_load_bearing`, `is_production_path`, `first_load_bearing`, `summary`, the
+   loader `design_risks.project_charter_module`, the shared test support and the live-store
+   sentinel.
+2. [Task 02](task_02_kit_charter_template_and_reference.md) — `.agents/config/charter.json`,
    `templates/charter.json`, `skills/dev-lifecycle/references/project-charter.md`.
-3. `task_03_readiness_charter_rule.md` — rule `R10` in `check_epic_readiness.py` (LCD-3).
-4. `task_04_shared_production_classifier.md` — `critic_review.py` and `design_risks.py` call the
+3. [Task 03](task_03_readiness_charter_rule.md) — rule `R10` in `check_epic_readiness.py` (LCD-3).
+4. [Task 04](task_04_shared_production_classifier.md) — `critic_review.py` and `design_risks.py` call the
    shared classifier (LCD-2).
-5. `task_05_audit_load_bearing_section.md` — `audit_load_bearing`, the section, the reason code
+5. [Task 05](task_05_audit_load_bearing_section.md) — `audit_load_bearing`, the section, the reason code
    and the receipt key in `audit_epic.py` (LCD-3).
-6. `task_06_back_pressure_check.md` — `scripts/back_pressure.py`, the `d3nexus back-pressure`
+6. [Task 06](task_06_back_pressure_check.md) — `scripts/back_pressure.py`, the `d3nexus back-pressure`
    mapping, the release record (LCD-1).
-7. `task_07_full_auto_gate2_stamp_refusal.md` — `_load_bearing_stamp_refusal` in
+7. [Task 07](task_07_full_auto_gate2_stamp_refusal.md) — `_load_bearing_stamp_refusal` in
    `resume_context.py`.
-8. `task_08_runner_back_pressure_gate_and_gate5_lines.md` — the runner gate, the state field and
+8. [Task 08](task_08_runner_back_pressure_gate_and_gate5_lines.md) — the runner gate, the state field and
    the Gate 5 lines in `lifecycle_runner.py`.
-9. `task_09_lifecycle_prose_and_release_notes.md` — the five reference pages, `CHANGELOG.md`,
-   `RELEASE_NOTES.md`, the docs-contract test.
-10. `task_10_end_to_end_acceptance_and_suite_registration.md` — the end-to-end acceptance suite,
+9. [Task 09](task_09_lifecycle_prose_and_changelog.md) — the five reference pages, `CHANGELOG.md`, the
+   docs-contract test.
+10. [Task 10](task_10_end_to_end_acceptance_and_suite_registration.md) — the end-to-end acceptance suite,
     the registration of every new suite in `scripts/verify.sh`, the remaining scenario IDs.
 
 All ten tasks are `review_tier: "full"`: tasks 03 to 06 carry a least-confident decision, tasks 02
@@ -502,4 +531,7 @@ Dependencies: 01 blocks 02 to 07; 05 and 06 block 08; 02 to 08 block 09; 09 bloc
 - **[SE-04] An epic with a Gate 4 entry and no HLD in the primary checkout counts as landed (Ref: Source Spec, Error Handling, "An epic in the ledger has no epic directory")**: the spec left this to Stage 2. The count needs a rule that cannot leave a permanent entry; such an epic has nothing to finish in this repository.
 - **[SE-05] The charter module lives in `scripts/`, not beside the lifecycle scripts (Ref: Source Spec, Components and Files Touched)**: `resume_context.py` and the new `back_pressure.py` are in `scripts/` and must not import from a skill directory; skill scripts already load `scripts/persona_config.py` through a loader.
 - **[SE-06] The behaviour-document rule of the previous epic's HLD is superseded (Ref: `design_time_risk_prompts.md`, Design-Risk Sections and Rule R9, the definition of an existing production file)**: that HLD excludes every path whose suffix is `.md`, `.mdx`, `.rst`, `.txt` or `.adoc`. From this epic on, such a path is production when the charter's `behaviour_doc_paths` matches it. The archived HLD is not edited.
+- **[SE-10] The epic writes the changelog entry, not the release notes (Ref: Source Spec, Components and Files Touched)**: `RELEASE_NOTES.md` describes one released version and is rewritten by the release commit. The epic adds its entry to `CHANGELOG.md` under a heading that no test pins.
+- **[SE-08] The queue check validates the ledger file itself (Ref: Source Spec, Error Handling, "Gate ledger unreadable or malformed")**: `resume_context.scan_gate_ledger` drops a line it cannot parse and returns the rest, which would undercount in silence. `back_pressure.py` checks every line before it calls the scanner.
+- **[SE-09] One report prints the load-bearing sentence (Ref: Source Spec, Gate 4: Reason Code, Gate 5)**: only `render_final_executive_report` prints the `HUMAN_READ_REQUIRED:` line in the runner. The unified queue report prints no such line today and is not changed; Phase 4.1 of `dev-implementation` learns the sentence from the reason-code table of `gate4-semantic-integrity.md`.
 - **[SE-07] An invalid charter reaches the critic as `critic-missing`, not as an audit error of its own (Ref: Source Spec, Silence Is Stop, clause 1)**: the audit already stops with exit `2` through `audit_load_bearing` before the critic section matters. In the critic's own commands an invalid charter surfaces through the existing `RuntimeError` path. No new exit code is added to `run_external_review.py`.
