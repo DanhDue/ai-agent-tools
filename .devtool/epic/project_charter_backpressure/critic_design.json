@@ -1,45 +1,37 @@
 {
-  "candidate_sha": "cd842d097b004449f4eed5ca136dc047e6dbfe10",
+  "candidate_sha": "7024e70be15864d1613d13a7a594673a9f0211ba",
   "position": "oppose",
-  "strongest_objection": "The revised BACK_PRESSURE_STOP recovery path (SE-11) still breaks on Full Auto multi-epic queues and hyphen/underscore slugs: run_full_auto_queue passes reset_stage to every epic in ordered_items (skills/dev-lifecycle/resources/scripts/lifecycle_runner.py:7394-7402) and _run_stages unconditionally resets active_stage (lifecycle_runner.py:1917-1919), so re-running with --reset-stage implementation re-executes already-certified epics (while passing only the halted epic drops finished epics from summaries and render_unified_gate5_report at lifecycle_runner.py:7178,7451); furthermore, run_full_auto_queue sets epic_slug=epic_dir_name with underscores (lifecycle_runner.py:7394) while release matching (.devtool/epic/project_charter_backpressure/project_charter_backpressure.md:326-328, task_06_back_pressure_check.md:182) compares epic and awaiting entries raw instead of normalizing -/_, so a --release recorded under the hyphenated --epics slug fails to match on retry.",
+  "strongest_objection": "skills/dev-lifecycle/resources/scripts/lifecycle_runner.py:1861-1863: sync_gate_ledger hardcodes `self.root / \"scripts\" / \"resume_context.py\"` and silently returns False (ignored by run_gate4 at L4646 and _complete_post_review_gate4 at L5924) whenever that file is absent, which is true in every consumer repository using the d3nexus plugin; because back_pressure.py counts only gate-ledger Gate 4 entries and ignores full_auto_mode.json completed_epics, runner and Full Auto queue back-pressure silently evaluates awaiting=0 in every consumer repository while all planned tests stay green via hand-seeded ledgers and stubbed back_pressure_eval/sync_gate_ledger.",
   "assumptions_introduced": [
     {
-      "assumption": "Calling _back_pressure_gate() before _check_full_auto_ttl_or_halt() in _run_stages (task_08_runner_back_pressure_gate_and_gate5_lines.md:124) cannot interact with an expired Full Auto TTL.",
-      "breaks_if_wrong": "On a lenient tier with a full queue and an expired TTL, is_full_auto_armed returns False, evaluate returns warn and persists back_pressure_checked=True before TTL_EXPIRED halts; after Role 1.0 re-arms and resumes, the Full Auto back-pressure stop is bypassed completely. On client-production, TTL expiry is misclassified and disarmed as BACK_PRESSURE_STOP."
+      "assumption": "lifecycle_runner.py writes Gate 4 records into .devtool/state/gate_ledger.jsonl for consumer repositories (and interactive Stage 3 can invoke python3 scripts/resume_context.py).",
+      "breaks_if_wrong": "In every consumer repository without a repo-local scripts/resume_context.py, sync_gate_ledger silently returns False at lifecycle_runner.py:1861-1863, so Full Auto multi-epic queues and runner runs never increment awaiting_epics and back-pressure never warns or stops."
     },
     {
-      "assumption": "When .devtool/state/gate_ledger.jsonl exists on disk, tracked .devtool/GATE_LEDGER.md never contains rows absent from it (SE-12, project_charter_backpressure.md:291-294, task_06_back_pressure_check.md:181).",
-      "breaks_if_wrong": "Any Gate 4 approval or revocation brought into GATE_LEDGER.md via git pull, merge, or another clone is silently ignored as soon as a local gitignored gate_ledger.jsonl file exists, undercounting or miscounting awaiting epics."
+      "assumption": "Every epic's HLD exists on the primary checkout before Stage 3, the primary checkout stays on the base branch, and landed HLDs match strictly `^-\\s*\\*\\*Status\\*\\*:\\s*(.*)$` starting with plain `done`.",
+      "breaks_if_wrong": "Epics designed on branches in branch-protected repos have no HLD in the primary checkout and are misclassified as landed (awaiting=0); conversely, landed HLDs using table, colon, or backticked Status syntax already accepted by sync_task_status.py:1060-1082 and lifecycle_runner.py:6685 (such as provider_based_quality_check.en.md:23) never match has_landed and permanently consume queue slots."
     },
     {
-      "assumption": "Evaluation.line() carries enough information for lifecycle_runner._back_pressure_gate() to explain every stop (task_06_back_pressure_check.md:179, task_08_runner_back_pressure_gate_and_gate5_lines.md:123).",
-      "breaks_if_wrong": "When a charter is invalid or the gate ledger is malformed, Evaluation.line() hides Evaluation.error behind awaiting=? and the runner halts with a pending decision that omits the real error and tells Role 1.0 to run --release, which is refused for error stops."
+      "assumption": "build/quality/epic_audit.json's code_tree_sha covers all charter load_bearing_paths/behaviour_doc_paths and audit_epic.load_commits sees all paths changed in base..HEAD.",
+      "breaks_if_wrong": "verify_polyglot_registry.py:885-886 excludes docs/** from compute_code_tree_fingerprint, so post-audit edits to load-bearing docs/** paths keep epic_audit.json current and silently drop load-bearing-path from Gate 5 reports; and audit_epic.py:107-113 uses git diff-tree without -m/-c, silently missing load-bearing edits made in merge commits."
     },
     {
-      "assumption": "The primary checkout is always on the active integration branch and already holds every unlanded epic's HLD (project_charter_backpressure.md:298-302, SE-04).",
-      "breaks_if_wrong": "In repositories where the primary checkout is on main while epics target develop (the kit's default base branch) or where Stage 2 commits the HLD on an epic branch, has_landed finds no HLD on the primary checkout, returns True, and silently reports awaiting=0."
+      "assumption": "Restoring PipelineState.active_stage to implementation after _halt_with_decision in _back_pressure_gate is sufficient for a clean resume after --release.",
+      "breaks_if_wrong": "halt_reason ('BACK_PRESSURE_STOP'), last_error, and the kind='blocker' pending decision recorded at lifecycle_runner.py:1469-1482 are never cleared by --release or on the passing re-run, leaving a stale blocker in the dashboard and causing any later runner failure or unhandled exception to be misattributed to BACK_PRESSURE_STOP."
     },
     {
-      "assumption": "Pending decisions with kind='back_pressure' surface as human blockers in existing tooling (project_charter_backpressure.md:359, task_08:123, task_09:106).",
-      "breaks_if_wrong": "skills/check-tasks/resources/scripts/check_tasks.py:5687,5928 only alerts on kinds in {'quota', 'blocker'} and tokens in _HUMAN_HALT_TOKENS (check_tasks.py:5680-5685), so back-pressure halts are silently skipped from dashboard blocker alerts."
-    },
-    {
-      "assumption": "A missing or stale build/quality/epic_audit.json in a queue worktree implies no load-bearing paths changed (task_08_runner_back_pressure_gate_and_gate5_lines.md:125).",
-      "breaks_if_wrong": "render_unified_gate5_report prints no HUMAN_READ_REQUIRED line and _load_bearing_gate5_lines returns [] on read or fingerprint failure, silently hiding a stale or missing audit receipt instead of failing toward a human read."
-    },
-    {
-      "assumption": ".devtool/state/back_pressure_releases.jsonl is always readable and valid JSONL, and epic directories never contain legacy task_*.vi.md mirrors (task_06:182, task_07:99).",
-      "breaks_if_wrong": "A corrupted release line has undefined behaviour (unhandled crash vs silent bypass) during back_pressure.evaluate, and raw task_*.md globbing in _load_bearing_stamp_refusal reads *.vi.md files in violation of Rule 11."
+      "assumption": "Using the task_contract.path_matches dialect in project_charter.first_load_bearing while leaving design_risks._resolve on fnmatch.fnmatchcase keeps readiness rules R9 and R10 consistent.",
+      "breaks_if_wrong": "Within a single check_epic_readiness.py run, R9 and R10 expand the same task's Allowed files globs with incompatible semantics (e.g., src/* matches nested files in R9 but not R10; **/*.md matches root files in R10 but not R9)."
     }
   ],
-  "maintainability_cost": "Splits equivalent mechanics across incompatible copies that will drift: R9 (design_risks._resolve with fnmatch) vs R10 (project_charter.first_load_bearing with path_matches), three distinct gate-ledger readers with conflicting GATE_LEDGER.md merge rules, a duplicated path_matches implementation held equal only by a unit test, a one-off decision_kind='back_pressure' outside check_tasks._HUMAN_DECISION_KINDS, and a Load-bearing paths section grafted onto audit_epic.main outside build_audit.",
-  "simpler_alternative": "Check Full Auto TTL before back-pressure, reuse decision_kind='blocker', normalize slugs across both awaiting_epics and releases, merge gate_ledger.jsonl and GATE_LEDGER.md read-only in memory, and make BACK_PRESSURE_STOP resumable per halted epic (forwarding Evaluation.error on error stops) rather than instructing operators to broadcast --reset-stage implementation across a queue.",
+  "maintainability_cost": "Adds a third independent gate-ledger parser (with a different slug-normalization convention than full_auto_mode.py) plus a new back_pressure_releases.jsonl state file and CLI release protocol; threads a four-tier enum where three tiers are behavioural no-ops; splits audit_epic.py between build_audit() and main() (calling load_commits twice and leaving programmatic callers missing Load-bearing paths and Critic); duplicates path_matches across modules while leaving design_risks._resolve on fnmatch; and scatters mandatory workflow steps across six reference pages outside SKILL.md.",
+  "simpler_alternative": "Fix lifecycle_runner.sync_gate_ledger to resolve resume_context.py from KIT_ROOT, expose one shared read-only ledger and HLD-status reader from resume_context.py and sync_task_status.py instead of a third parser in back_pressure.py, and collapse the four-tier charter field (three values of which are identical) into a boolean strict-mode flag.",
   "would_a_stranger_understand": "no",
-  "stranger_missing": "LCD-2 in project_charter_backpressure.md:404-413 and task_04:46 directly contradicts SE-13 by still claiming declared Markdown files enter _unpinned via find_paired_test; there is no working procedure for resuming a multi-epic Full Auto queue halted by BACK_PRESSURE_STOP; Evaluation.error is dropped on runner error halts; and nothing explains why awaiting_epics normalizes -/_ while release matching does not or why R9 and R10 still use different glob dialects.",
+  "stranger_missing": "How consumer repositories populate gate_ledger.jsonl during lifecycle_runner runs given sync_gate_ledger only looks for self.root/scripts/resume_context.py; why three of the four validated tier values have identical behaviour; what clears the BACK_PRESSURE_STOP blocker pending decision and halt_reason when a halted runner resumes; and why R9 and R10 evaluate Allowed files globs with two different matchers.",
   "schema_version": 1,
   "target": "design",
-  "design_sha": "1cdeb8747d904423adac24a15fcdc381bb1606713680bef9b2870b44371982bb",
-  "head_sha": "cd842d097b004449f4eed5ca136dc047e6dbfe10",
+  "design_sha": "11dbcbf26b5b1b9a068799e8adf1c06f6cd6d559cc3b61bf70f9ea72e2472bed",
+  "head_sha": "7024e70be15864d1613d13a7a594673a9f0211ba",
   "provider": "agy",
   "model": "gemini-4-neon-xhigh",
   "family": "google",
@@ -51,5 +43,5 @@
     "anthropic"
   ],
   "design_model_source": "hld",
-  "recorded_at": "2026-12-14T10:12:47Z"
+  "recorded_at": "2026-12-14T10:26:18Z"
 }

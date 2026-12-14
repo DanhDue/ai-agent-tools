@@ -49,7 +49,7 @@ Read-only context:
 
 - **Target Files & Symbols**:
   - `skills/dev-implementation/resources/scripts/critic_review.py` (473 lines): `production_paths_changed` (L111-L124).
-  - `skills/dev-implementation/resources/scripts/design_risks.py` (591 lines): `DOC_SUFFIXES` (L44), `_production_files` (L305-L321), `evaluate` (L561-L591, the call of `_production_files` near L583).
+  - `skills/dev-implementation/resources/scripts/design_risks.py` (591 lines): `DOC_SUFFIXES` (L44), `_resolve` (L296-L302), `_production_files` (L305-L321), `evaluate` (L561-L591, the call of `_production_files` near L583).
 - **Downstream Callers**: `audit_epic.audit_critic` and `run_external_review.py` (through `critic_review.evaluate_code_record`), `check_epic_readiness.check_design_risks` (through `design_risks.evaluate`).
 - **Cross-Platform Bridges**: the `CRITIC_REVIEW:` and `Critic` lines, the `R9` findings and the `unpinned=` value of the `DESIGN_RISKS` block.
 - **Target Coverage Threshold**: each function has a test with the key set, with the key empty, with no charter and with an invalid charter.
@@ -80,6 +80,9 @@ When "check_epic_readiness.py demo" runs with the oss charter
 Then stdout contains "R9 FAIL task_03_gamma edits existing production code and is not blocked by oracle task task_01_alpha"
 And stdout contains no line with "unpinned: skills/demo/SKILL.md"
 When it runs with no charter
+Then stdout contains no line with "task_03_gamma edits existing production code"
+Given the same repository, where "task_03_gamma.md" allows "skills/*" in place of the file
+When "check_epic_readiness.py demo" runs with the oss charter
 Then stdout contains no line with "task_03_gamma edits existing production code"
 
 Scenario: [PCB-FR-06] [Tier C - Integration] An invalid charter reaches the critic and R9 as an error, never as defaults
@@ -116,6 +119,7 @@ Then stdout contains "R9 FAIL charter: charter is not valid JSON"
 - **Source (`design_risks.py`)**: `_production_files(root, mirrors, tracked)` keeps, per task, the tracked names resolved from `_allowed_existing(text)` that do not start with `.devtool/`, do not end with `DOC_SUFFIXES` and are not test paths. `evaluate` returns `(findings, block)` where a finding is `(severity, message)`; the oracle message is `<stem> edits existing production code and is not blocked by oracle task <oracle>`.
 - **New contract — `production_paths_changed`**: load the charter at `HEAD` with `design_risks.project_charter_module().load_charter(root, "HEAD")` and keep a name when `is_production_path(name, charter, lambda path: slr.is_test_path(path, test_globs))` is true. A `CharterError` is re-raised as `RuntimeError(f"charter: {error}")`. The signature and the sorted return value do not change.
 - **New contract — `_production_files`**: load the charter from the working tree with `load_charter(root)` and apply the same function. It lets `CharterError` propagate. `evaluate` calls it only when the change kind is `migration` or `refactor`; there a `CharterError` adds the finding `("FAIL", f"charter: {error}")` and the oracle and unpinned checks do not run. As with any `FAIL`, the `DESIGN_RISKS` block is then empty. For a `feature` the classifier is not called and `R10` (Task 03) reports the charter. In the same branch, `_unpinned` receives only the names whose lower-cased form does not end with `DOC_SUFFIXES`: `find_paired_test` pairs a file only with a test of the same suffix, so a declared document would be reported as `unpinned` for ever. Oracle ordering still receives every production file.
+- **New contract — `_resolve(entry, tracked)`**: for an entry that holds `*`, `?` or `[`, keep the tracked names for which `project_charter_module().path_matches(path, name)` is true, in place of `fnmatch.fnmatchcase`; the literal and directory-prefix branch does not change. `R9` and `R10` then read `Allowed files` in the dialect that enforces them. If a `dtrp` suite depends on the `fnmatch` behaviour, stop and report.
 - **New contract — `design_risks.DOC_SUFFIXES`**: the name stays and is bound to `project_charter_module().DOC_SUFFIXES`, because `critic_review.py` and existing tests read it.
 - **Decision — fixtures**: `pcb_support.audit_epic(tmp_path, main_charter=..., files={...})` for the critic scenarios, loading `critic_review` with `vint_support.load_script_module("critic_review")` and computing the merge base with `vint_support.git(epic.worktree, "merge-base", "main", "HEAD")`; `pcb_support.design_repo` with `dtrp_support.refactor_hld()` and `dtrp_support.refactor_tasks(gamma_allowed=["skills/demo/SKILL.md"])` for the oracle scenario. For PCB-FR-06 commit the text `not json` as the charter on the epic branch for the critic half, and use `dtrp_support.refactor_hld()` with `dtrp_support.refactor_tasks()` and `charter="not json"` for the readiness half.
 - Test conventions for this epic: import existing modules at module top and reference symbols added by this task inside test bodies, so the RED row fails as a test failure and not as a collection error. Name each scenario test `test_pcb_<dim>_<nn>_<slug>` and start its docstring with the bracketed scenario ID and tier, for example `[PCB-EC-04] [Tier C - Integration]`. Build every repository, home directory and state directory inside `tmp_path`, with `HOME` and `REAL_HOME` pointing into it; use `@pytest.mark.parametrize` instead of copied test bodies and give read-only git fixtures module scope.
@@ -124,7 +128,7 @@ Then stdout contains "R9 FAIL charter: charter is not valid JSON"
 
 - [ ] A change in a declared document makes `production_paths_changed` return it and the audit print `missing — required: 1 production paths changed` (V2)
 - [ ] With no charter and with an empty key the function returns only the code path (V2)
-- [ ] A refactor task that edits a declared document and is not blocked by the oracle task fails `R9`, and no `unpinned` warning names the document; without a charter it does not fail (V2)
+- [ ] A refactor task that edits a declared document and is not blocked by the oracle task fails `R9`, and no `unpinned` warning names the document; without a charter it does not fail; an entry `skills/*` does not reach a nested file (V2)
 - [ ] An invalid charter raises `RuntimeError` beginning `charter: ` in the critic and prints `R9 FAIL charter: ...` in readiness (V2)
 - [ ] Every critic, design-risk, audit and readiness suite of the previous epic passes unchanged (V3, V4)
 - [ ] Lint, format and type checks pass on the three files (V5)

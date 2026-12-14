@@ -235,6 +235,8 @@ block, so the block still sits directly above `Result:`.
 - The unpinned check leaves out every path with a documentation suffix, declared or not:
   `find_paired_test` pairs a file only with a test of the same suffix, so a declared document
   would warn for ever (erratum SE-13). Oracle ordering still sees it.
+- `design_risks._resolve` expands a glob entry with the charter module's `path_matches` in place of
+  `fnmatch`, so `R9` and `R10` read `Allowed files` in the dialect that enforces them.
 
 ### Audit Section and Reason Code
 
@@ -252,7 +254,9 @@ def audit_load_bearing(root: Path, merge_base: str, commits: list[Commit]) -> tu
   `ContractError` into exit `2`, with the commits of `load_commits(root, base)`. The printed
   sections become the nine of `build_audit`, then `Load-bearing paths`, then `Critic`.
 - The reason list becomes the reasons of `build_audit`, then `load-bearing-path` when the path list
-  is not empty, then the critic code (erratum SE-01).
+  is not empty, then the critic code (erratum SE-01). A load-bearing path of the net diff
+  `merge_base..HEAD` that no listed commit names, as after a merge resolution, is listed as
+  `(merge) <path>` and counts for the code.
 - `write_audit_receipt` gains a keyword argument `load_bearing: list[str] = ()` and writes it as
   the receipt key `load_bearing`. No other key changes.
 - `Result:` and the exit code do not depend on the section.
@@ -299,7 +303,9 @@ def evaluate(primary_root: Path, epic: str) -> Evaluation
   the spelling of that latest entry. The result is sorted.
 - **Landed signal.** `has_landed` is true when the primary checkout holds the epic's HLD
   (`.devtool/epic/<dir>/<dir>.md` or the legacy `<dir>.en.md`, the directory found under the slug
-  or its `-`/`_` variant) and its `- **Status**:` value begins with `done`, compared in lower case.
+  or its `-`/`_` variant) and its Status value begins with `done`, compared in lower case after backticks and quotes are
+  stripped. The Status line is found with the patterns of `sync_task_status.py`, so every form the
+  board sync accepts is accepted here.
   It is also true when the primary checkout holds no HLD for the slug: such an entry has nothing
   left to finish in this repository. See LCD-1.
 - **Status.** `limit` is the charter's `max_epics_awaiting_finish` or `3`. `tier` is the charter's
@@ -367,7 +373,10 @@ BACK_PRESSURE: status=<ok|warn|stop> awaiting=<n> limit=<m> tier=<tier|none> epi
   `implementation`, so a plain re-run repeats the check; `--reset-stage` is not needed, and in a
   queue it would restart every epic. The gate runs after the Full Auto TTL check, so an expired
   window halts first and never marks the queue as checked. The decision kind is `blocker`, because
-  the task dashboard raises only `quota` and `blocker` decisions. That helper
+  the task dashboard raises only `quota` and `blocker` decisions. A passing check that follows
+  such a halt clears the halt reason, the last error and the pending decision. `sync_gate_ledger`
+  falls back to the kit's own `scripts/resume_context.py` when the repository has none, so a runner
+  in a consumer repository records its gates and the queue can be counted (erratum SE-14). That helper
   disarms Full Auto Mode, as every runner halt does. A resumed run with the field set skips the
   gate. A dry run does not evaluate.
 - **Gate 5 sentence.** `_load_bearing_gate5_lines(root) -> list[str]`, a module-level function,
@@ -379,7 +388,9 @@ BACK_PRESSURE: status=<ok|warn|stop> awaiting=<n> limit=<m> tier=<tier|none> epi
   its critic block and read from that epic's worktree (erratum SE-09). Without a current receipt
   there it prints `Load-bearing paths: unknown (no current audit receipt)`; the single-epic report
   prints nothing in that case, because its `HUMAN_READ_REQUIRED:` line already says
-  `audit-receipt-missing`.
+  `audit-receipt-missing`. When a current receipt names a `head_sha` other than `HEAD`, both reports add
+  `Load-bearing paths: commits after the audit at <sha> are not listed`, because a receipt stays
+  current across commits under `docs/**`.
 
 ### Charter Files and Prose
 
@@ -499,8 +510,8 @@ name.
 
 ## Comprehensive BDD Scenario Coverage
 
-All 54 scenarios (`PCB-HP-01`..`PCB-HP-14`, `PCB-EC-01`..`PCB-EC-11`, `PCB-ST-01`..`PCB-ST-10`,
-`PCB-AR-01`..`PCB-AR-09`, `PCB-FR-01`..`PCB-FR-10`) across Happy Path, Edge Cases, State
+All 56 scenarios (`PCB-HP-01`..`PCB-HP-14`, `PCB-EC-01`..`PCB-EC-12`, `PCB-ST-01`..`PCB-ST-10`,
+`PCB-AR-01`..`PCB-AR-09`, `PCB-FR-01`..`PCB-FR-11`) across Happy Path, Edge Cases, State
 Transitions, Architecture and Isolation, and Fault Resilience are defined in
 [bdd_scenarios.md](bdd_scenarios.md).
 
@@ -563,3 +574,4 @@ Dependencies: 01 blocks 02 to 07; 05 and 06 block 08; 02 to 08 block 09; 09 bloc
 - **[SE-11] A release is recorded whenever the queue is full (Ref: Source Spec, The Check, Release)**: the spec lets Role 1.0 release a `stop`. The runner's halt disarms Full Auto Mode, after which the same queue reads `warn` on a lenient tier and the release would be refused. The command therefore records a release for any full queue, and the halt reason names the steps: release, re-arm, run again; the gate leaves the stage at `implementation`, so no `--reset-stage` is needed. The decision kind is `blocker`, not a kind of its own. Found by the design critic pass.
 - **[SE-12] The queue check parses the ledger files itself (Ref: Source Spec, Back-Pressure, "reads the gate ledger")**: `scan_gate_ledger` hydrates the jsonl file from the Markdown ledger without the lock, so a read-only command cannot call it. Entries are grouped by the slug with `-` replaced by `_`, so a revocation written under the other spelling counts. This narrows SE-08. Found by the design critic pass. Revised after the second pass: both ledger files are merged in memory by the key the hydration uses.
 - **[SE-13] Declared documents enter oracle ordering and not the unpinned check (Ref: Source Spec, Behaviour-Bearing Documents)**: the spec says a declared document counts as production for the design-risk checks. `find_paired_test` can never pair a Markdown file with a Python test, so the unpinned warning would be permanent noise. Found by the design critic pass.
+- **[SE-14] The runner records its gates in a consumer repository (Ref: Source Spec, Back-Pressure, "counted from the gate ledger")**: the spec counts Gate 4 entries and assumes the runner writes them. `sync_gate_ledger` looked for `scripts/resume_context.py` under the repository root and returned false elsewhere, so a runner-driven queue in a consumer repository would always count 0. It now falls back to the kit's own script. Found by the design critic pass.

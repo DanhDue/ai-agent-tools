@@ -131,6 +131,45 @@ underscore slug the queue uses.
 Role 2.1 applied the rule Role 1.0 set for the first pass: points verified as true are fixed, and
 LCD-1 stays. Role 1.0 has not confirmed these ten dispositions one by one.
 
+### Attempt 5: the Second Pass on a Revised Design
+
+| Field | Value |
+|-------|-------|
+| Provider, model, family | `agy` (profile `khangatuaon248`), `gemini-4-neon-xhigh`, `google` |
+| Time and duration | 2026-12-14 17:16 to 17:26, 615 s |
+| Candidate and design | `7024e70b`, design `11dbcbf26b5b` |
+| Position | `oppose` |
+| Raised elsewhere | not yet comparable: the Principal Review has not run |
+
+Strongest objection, in short: `lifecycle_runner.sync_gate_ledger` looks for
+`scripts/resume_context.py` under the repository root and returns false elsewhere, so a runner in a
+consumer repository records no Gate 4 and the queue count stays 0, while every planned test stays
+green on a hand-written ledger.
+
+Role 1.0 then decided: fix all findings, run no further critic pass, and go on to the Principal
+Review in its usual flow.
+
+| # | Point | Verdict | Disposition |
+|---|-------|---------|-------------|
+| 21 | The runner records no gate in a consumer repository (point 2 again, now with the call sites) | true for the runner path (`lifecycle_runner.py` L1861-L1863) | fixed: fall back to the kit's script; Task 08, PCB-FR-11, erratum SE-14 |
+| 22 | A landed HLD with another Status syntax never matches `has_landed` | true (`sync_task_status.py` L1060-L1082 accepts more forms) | fixed: Task 06 copies those patterns; PCB-EC-08 |
+| 23 | An epic whose HLD is not on the primary checkout counts as landed | debatable, LCD-1 | kept: Role 1.0 decided this explicitly for point 4 |
+| 24 | A receipt stays current across `docs/**` commits, so later load-bearing changes there are not listed | true (`verify_polyglot_registry.py` L885-L886) | fixed: both reports name commits after the audit as not listed; Task 08, PCB-HP-10 |
+| 25 | A change made only in a merge commit is missed | true (`audit_epic.py` L107-L113 uses `diff-tree` without `-m`) | fixed: the net diff adds `(merge) <path>` items; Task 05, PCB-EC-12 |
+| 26 | A passing re-run leaves the halt reason and the blocker decision behind | true | fixed: the passing check clears them; Task 08, PCB-ST-06 |
+| 27 | `R9` and `R10` expand globs with two matchers (point 20 again) | true | fixed: `design_risks._resolve` uses `path_matches`; Task 04, PCB-AR-06 |
+| 28 | Three of four tiers behave alike; a third ledger reader | debatable | accepted, as for points 8 and 20 |
+
+The record `critic_design.json` is bound to design `11dbcbf26b5b` and is stale against the design
+that goes to the Principal Review. That is known and accepted by Role 1.0's decision above.
+
+### Summary of the Design Pass
+
+Three recorded passes, 511 s, 707 s and 615 s, all on `agy` with `gemini-4-neon-xhigh`; position
+`oppose` each time; 28 points in all, of which Role 2.1 verified 19 as true. Against the baseline
+of one pass under 2 minutes with one objection, the design pass cost about 30 minutes of provider
+time and found defects in the design before any code existed.
+
 ## Code Pass
 
 Not run yet. It runs before Gate 4. If it would print `not required`, Role 2.1 tells Role 1.0

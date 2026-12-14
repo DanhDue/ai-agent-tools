@@ -58,7 +58,7 @@ Read-only context:
 
 ### BDD SCENARIOS
 
-Covers: PCB-HP-04, PCB-EC-06, PCB-EC-07, PCB-ST-08, PCB-AR-02, PCB-AR-03, PCB-AR-04, PCB-FR-02
+Covers: PCB-HP-04, PCB-EC-06, PCB-EC-07, PCB-EC-12, PCB-ST-08, PCB-AR-02, PCB-AR-03, PCB-AR-04, PCB-FR-02
 
 ```gherkin
 Scenario: [PCB-HP-04] [Tier C - Integration] The audit lists a changed load-bearing path and raises the reason code
@@ -80,6 +80,11 @@ Given the audit fixture epic with no charter on "main" or on the epic branch, wh
 When "audit_epic.py --epic-dir demo --base main --critic-not-due" runs
 Then the "Load-bearing paths" section holds exactly the item "charter absent"
 And stdout contains "HUMAN_READ_REQUIRED: no reasons=none" and "build/quality/epic_audit.json" has "load_bearing" equal to []
+
+Scenario: [PCB-EC-12] [Tier C - Integration] A load-bearing change made in a merge resolution is still listed
+Given the audit fixture epic with the oss charter, where "scripts/verify.sh" was changed only in the resolution of a merge commit on the epic branch
+When "audit_epic.py --epic-dir demo --base main --critic-not-due" runs
+Then the "Load-bearing paths" section holds the item "(merge) scripts/verify.sh" and the "HUMAN_READ_REQUIRED:" line names "load-bearing-path"
 
 Scenario: [PCB-ST-08] [Tier C - Integration] An epic may repair a broken charter
 Given the audit fixture epic whose charter on "main" is the text "not json" and whose task replaced it with the oss charter
@@ -133,7 +138,7 @@ Then it exits with code 2, stderr contains "error: charter: charter is not valid
 
 - **Source (`audit_epic.py`)**: `main` resolves the base commit, calls `build_audit(root, epic_dir, base, require_proof=...)` which returns `(sections, failed, reasons)`, then `audit_critic(root, epic_dir, base, due=...)` which returns `(items, code)`; both calls sit in a `try` whose `except ContractError` prints `error: <message>` on standard error and returns 2. It then appends `("Critic", critic_items)` to the sections and the critic code to the reasons, prints each section as `### <name>` followed by `- <item>` lines or `None`, prints `Result:`, `HUMAN_READ_REQUIRED: <yes|no> reasons=<codes|none>` and `EPIC_AUDIT:`, and calls `write_audit_receipt(root, args.epic_dir, failed, reasons, args.require_proof)`. `load_commits(root, base)` returns commits with `.short`, `.sha` and `.paths`. The file is written at a 120-column width and does not pass `ruff format --check` at HEAD; do not reformat it.
 - **Source (pinned behaviour)**: `build_audit`, `build_report` and `human_read_reasons` keep their signatures and return values.
-- **New contract — `audit_load_bearing(root: Path, merge_base: str, commits: list[Commit]) -> tuple[list[str], list[str]]`**: load the module through `design_risks.project_charter_module()`, imported inside the function as `audit_critic` imports `critic_review`. `head = load_charter(root, "HEAD")`; a `CharterError` there raises `ContractError(f"charter: {error}")`. `base = load_charter(root, merge_base)`; a `CharterError` there counts as no charter at the base. When both are None return `(["charter absent"], [])`. Otherwise a path is listed when `is_load_bearing(path, head)` or `is_load_bearing(path, base)` is true, or when the path equals `CHARTER_PATH`. Items are `f"{commit.short} {path}"` for each commit in the order of `commits` and each of its paths in sorted order; the second value is the sorted, unique list of the paths.
+- **New contract — `audit_load_bearing(root: Path, merge_base: str, commits: list[Commit]) -> tuple[list[str], list[str]]`**: load the module through `design_risks.project_charter_module()`, imported inside the function as `audit_critic` imports `critic_review`. `head = load_charter(root, "HEAD")`; a `CharterError` there raises `ContractError(f"charter: {error}")`. `base = load_charter(root, merge_base)`; a `CharterError` there counts as no charter at the base. When both are None return `(["charter absent"], [])`. Otherwise a path is listed when `is_load_bearing(path, head)` or `is_load_bearing(path, base)` is true, or when the path equals `CHARTER_PATH`. Items are `f"{commit.short} {path}"` for each commit in the order of `commits` and each of its paths in sorted order; the second value is the sorted, unique list of the paths. Then take `git diff --name-only --no-renames <merge_base> HEAD`: every path of it that is load-bearing by the same test and that no commit item names, as after a merge resolution (`load_commits` reads `git diff-tree` without `-m`), adds the item `(merge) <path>`, after the commit items and in sorted order, and joins the path list.
 - **New contract — `main`**: compute the merge base as `audit_critic` does, call `audit_load_bearing` after `build_audit` and before `audit_critic`, inside the same `try`. The printed sections are those of `build_audit`, then `("Load-bearing paths", items)`, then `("Critic", critic_items)`. The reasons are those of `build_audit`, then `load-bearing-path` when the path list is not empty, then the critic code. `failed`, `Result:`, the `EPIC_AUDIT:` result and the exit code come from `build_audit` alone.
 - **New contract — `write_audit_receipt`**: add the keyword-only parameter `load_bearing: Sequence[str] = ()` and write `"load_bearing": list(load_bearing)` into the receipt. `main` passes the path list.
 - **Decision — fixtures**: `pcb_support.audit_epic(tmp_path, main_charter=..., files={...})` and `pcb_support.run_audit(epic, "--critic-not-due")`. A value of `files` may be the new charter text under `.agents/config/charter.json`. For PCB-AR-03 the task also changes a path that the fixture HLD protects and that is in its `Allowed files`, so the audit passes and prints `protected-paths-changed`. For PCB-AR-04 write the proof receipt with `vint_support.write_proof_receipt(epic.worktree, rows=[{"task": "task_01_demo", "status": "EXEMPT"}], revert_set=["skills/demo/SKILL.md"])`; if the receipt reader requires further row fields, take them from `tests/test_vint_audit_and_flag_integration.py`. For the `report` mode of PCB-AR-02 pass `registry={..., "verification_integrity": "report"}` as the `dtrp` audit tests do.
@@ -142,7 +147,7 @@ Then it exits with code 2, stderr contains "error: charter: charter is not valid
 ## Definition of Done
 
 - [ ] A changed load-bearing path is listed with its commit, raises `load-bearing-path` and is written to the receipt key `load_bearing` (V2)
-- [ ] A glob removed inside the epic still lists the path, and the charter change is listed (V2)
+- [ ] A glob removed inside the epic still lists the path, and the charter change is listed; a path changed only in a merge resolution is listed as `(merge) <path>` (V2)
 - [ ] With no charter on either side the section holds `charter absent`, no code is added and the key is an empty list (V2)
 - [ ] A charter that is invalid at the merge base and valid at `HEAD` is used; a charter invalid at `HEAD` exits 2 with `error: charter: ...` (V2)
 - [ ] The exit code and the `Result:` line do not depend on the section, in `enforce` and in `report` mode, and the code needs no critic record (V2)

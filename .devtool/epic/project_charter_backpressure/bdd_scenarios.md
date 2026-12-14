@@ -108,6 +108,8 @@ Given a runner on the fixture repository and a current "build/quality/epic_audit
 When "render_final_executive_report" runs
 Then the report contains the line "HUMAN_READ_REQUIRED: yes reasons=load-bearing-path"
 And the next non-blank lines are "This epic changed load-bearing paths; read these diffs line by line:", "- scripts/verify.sh" and "- src/pay/ledger.py"
+When the receipt is still current and its "head_sha" names an earlier commit than HEAD
+Then the report also contains a line that begins "Load-bearing paths: commits after the audit at "
 
 Scenario: [PCB-HP-11] [Tier C - Integration] The kit's own charter and the template are valid
 Given the files ".agents/config/charter.json" and "templates/charter.json" of the kit repository
@@ -197,7 +199,7 @@ Then the "Load-bearing paths" section holds exactly the item "charter absent"
 And stdout contains "HUMAN_READ_REQUIRED: no reasons=none" and "build/quality/epic_audit.json" has "load_bearing" equal to []
 
 Scenario: [PCB-EC-08] [Tier C - Integration] The count skips revoked, landed, unknown and opening epics
-Given the queue fixture with the oss charter and these further ledger entries: a Gate 4 revocation for "beta" after its approval, a Gate 4 entry for "delta" whose HLD says "- **Status**: done — released", a Gate 4 entry for "ghost" that has no epic directory, a Gate 4 entry for "eps-ilon" whose directory is "eps_ilon" with the Status "Packaged", a Gate 4 entry for "the_ta" followed by a Gate 4 revocation for "the-ta" where the HLD of "the_ta" says "- **Status**: Packaged", and a Gate 4 entry for "demo"
+Given the queue fixture with the oss charter and these further ledger entries: a Gate 4 revocation for "beta" after its approval, a Gate 4 entry for "delta" whose HLD says "- **Status**: done — released", a Gate 4 entry for "ghost" that has no epic directory, a Gate 4 entry for "eps-ilon" whose directory is "eps_ilon" with the Status "Packaged", a Gate 4 entry for "the_ta" followed by a Gate 4 revocation for "the-ta" where the HLD of "the_ta" says "- **Status**: Packaged", a Gate 4 entry for "kappa" whose HLD says "**Status:** `Done`", and a Gate 4 entry for "demo"
 When the back-pressure command runs with "--epic demo"
 Then stdout is exactly the line "BACK_PRESSURE: status=warn awaiting=3 limit=3 tier=oss epics=alpha,eps-ilon,gamma release=none"
 
@@ -220,6 +222,11 @@ When "first_load_bearing" runs for the single entry "**/*.json" that is not mark
 Then it returns "hooks.json"
 When it runs for the single entry "src/*" that is not marked new
 Then it returns None
+
+Scenario: [PCB-EC-12] [Tier C - Integration] A load-bearing change made in a merge resolution is still listed
+Given the audit fixture epic with the oss charter, where "scripts/verify.sh" was changed only in the resolution of a merge commit on the epic branch
+When "audit_epic.py --epic-dir demo --base main --critic-not-due" runs
+Then the "Load-bearing paths" section holds the item "(merge) scripts/verify.sh" and the "HUMAN_READ_REQUIRED:" line names "load-bearing-path"
 ```
 
 ## 3. State Transition Scenarios (ST)
@@ -260,7 +267,7 @@ When the runner runs
 Then it returns 1, "step_implementation" was not called, the halt reason is "BACK_PRESSURE_STOP" and the saved state has the stage "implementation" and "back_pressure_checked" false
 And the pending decision of "demo" has the kind "blocker" and a reason that names "--release"
 When the back-pressure evaluation then returns the status "warn" and the runner runs again with that state
-Then "step_implementation" is called once
+Then "step_implementation" is called once, the saved state has no halt reason and "demo" has no pending decision
 
 Scenario: [PCB-ST-07] [Tier C - Integration] A runner state written before this epic loads with the check pending
 Given a runner state file that holds no key "back_pressure_checked"
@@ -333,6 +340,9 @@ When "check_epic_readiness.py demo" runs with the oss charter
 Then stdout contains "R9 FAIL task_03_gamma edits existing production code and is not blocked by oracle task task_01_alpha"
 And stdout contains no line with "unpinned: skills/demo/SKILL.md"
 When it runs with no charter
+Then stdout contains no line with "task_03_gamma edits existing production code"
+Given the same repository, where "task_03_gamma.md" allows "skills/*" in place of the file
+When "check_epic_readiness.py demo" runs with the oss charter
 Then stdout contains no line with "task_03_gamma edits existing production code"
 
 Scenario: [PCB-AR-07] [Tier C - Integration] The lifecycle prose points every role at the charter page
@@ -421,4 +431,9 @@ Scenario: [PCB-FR-10] [Tier C - Integration] An error stop reaches the halt with
 Given a runner whose state is in the stage "implementation" with "back_pressure_checked" false and a back-pressure evaluation that returns the status "stop" with the error "charter is not valid JSON"
 When the runner runs
 Then it returns 1 and the reason of the pending decision of "demo" contains "charter is not valid JSON" and does not contain "--release"
+
+Scenario: [PCB-FR-11] [Tier C - Integration] The runner records a gate in a repository that has no scripts directory of its own
+Given a runner on the fixture repository, which holds no "scripts/resume_context.py"
+When "sync_gate_ledger" runs for gate 4 with the text "Gate 4 passed"
+Then it returns true and ".devtool/state/gate_ledger.jsonl" of the repository holds a Gate 4 entry for "demo"
 ```
