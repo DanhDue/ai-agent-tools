@@ -55,7 +55,13 @@ class Sandbox(NamedTuple):
         env["HOME"] = str(self.home)
         env["REAL_HOME"] = str(self.home)
         env["GIT_CONFIG_GLOBAL"] = os.devnull
-        for key in ("AGY_PROFILE", "ANTIGRAVITY_PROFILE", "AGY_PROGRAMMER_MODEL"):
+        for key in (
+            "AGY_PROFILE",
+            "ANTIGRAVITY_PROFILE",
+            "AGY_PROGRAMMER_MODEL",
+            "AGY_PROGRAMMER_EFFORT",
+            "AGY_ASSISTANT_MODEL",
+        ):
             env.pop(key, None)
         return subprocess.run(
             [sys.executable, str(DEV_CONFIG_SCRIPT), *args],
@@ -322,6 +328,19 @@ def test_dtrp_hp_06_the_project_scope_replaces_the_global_list(
     assert review_cfg.sources["critic_priority"] == "global"
 
 
+def test_dtrp_hp_06_a_global_write_masked_by_the_project_list_warns(
+    sandbox: Sandbox,
+) -> None:
+    """[DTRP-HP-06] [Tier C - Integration] A global critic priority masked by the project list warns on stderr."""
+    _arrange_review_settings(sandbox)
+    _ok(sandbox.run("review", "critic-priority", "agy", "--scope", "project"))
+
+    result = _ok(sandbox.run("review", "critic-priority", "codex", "--scope", "global"))
+
+    assert "masks global review.critic_priority with ['agy']" in result.stderr
+    assert sandbox.read_layer("global")["review"]["critic_priority"] == ["codex"]
+
+
 def test_dtrp_hp_06_an_entry_outside_the_pool_or_in_the_design_family_warns(
     sandbox: Sandbox,
 ) -> None:
@@ -363,11 +382,15 @@ def test_dtrp_ec_10_malformed_critic_priorities_are_rejected_and_store_nothing(
     sandbox: Sandbox, entries: str, scope: str, fragment: str
 ) -> None:
     """[DTRP-EC-10] [Tier C - Integration] Each malformed list exits 1, names the problem and stores nothing."""
+    _arrange_review_settings(sandbox)
+    before = sandbox.read_layer("global")
+
     result = sandbox.run("review", "critic-priority", entries, "--scope", scope)
+
     assert result.returncode == 1
     assert fragment in result.stderr
-    for layer_scope in ("global", "project"):
-        assert "critic_priority" not in json.dumps(sandbox.read_layer(layer_scope))
+    assert sandbox.read_layer("global") == before
+    assert not sandbox.layer_path("project").exists()
 
 
 @pytest.mark.parametrize(

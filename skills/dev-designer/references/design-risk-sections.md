@@ -7,7 +7,7 @@ Read when: you write or revise an HLD and need the grammar of its design-risk li
 | Line | Value |
 |------|-------|
 | `- **Change kind**: <value>` | `feature`, `migration` or `refactor`. `migration` moves existing behaviour to another stack, library, schema or storage; `refactor` restructures existing production code and promises unchanged behaviour; everything else is `feature`. A mixed epic takes the riskier value: `migration`, then `refactor`, then `feature` |
-| `- **Design model**: <id>[, <id>...]` | The model or models that wrote the HLD, each an identifier that maps to a model family in the catalogue of `/d3nexus:dev-config` |
+| `- **Design model**: <id>[, <id>...]` | The model or models that wrote the HLD, each a catalogue alias or a model identifier that maps to a model family ([families](../../dev-config/references/critic-settings.md#model-families)) |
 
 Backticks around a value are ignored and the kind is compared in lower case.
 
@@ -35,7 +35,7 @@ A `migration` or `refactor` HLD also holds `## Behaviour Oracle`:
 - **Pinned by**: `<existing test path>`, `<existing test path>`
 ```
 
-`Oracle tasks` may read `none — existing suite` when every `Pinned by` path is a tracked file or directory at the base.
+`Oracle tasks` may read `none — existing suite` when every `Pinned by` path is a tracked file or directory of the tree readiness runs in.
 
 ## Rules for a Named Task
 
@@ -102,7 +102,7 @@ Readiness rule `R9` prints one line per finding as `R9 <FAIL|WARN|NOTE> <message
 | `unpinned: <path>` (`WARN`) | An existing production file has no paired test; informs Role 1.0 |
 | `unpinned list unavailable` (`WARN`) | The pairing helper could not be loaded |
 
-When no finding is `FAIL`, readiness prints the `DESIGN_RISKS` block (a `DESIGN_RISKS:` line and one `LCD-<n>:` line per entry) before its `Result:` line.
+When no finding is `FAIL`, readiness prints the `DESIGN_RISKS` block (a `DESIGN_RISKS:` line and one `LCD-<n>:` line per entry) before its `Result:` line. A packaged HLD with no `Change kind` line prints only the `NOTE` above and the single line `DESIGN_RISKS: legacy`.
 
 ## Gate 2 Quoting Rules
 
@@ -111,7 +111,7 @@ When no finding is `FAIL`, readiness prints the `DESIGN_RISKS` block (a `DESIGN_
 
 ## Code Spans Stay Code Spans
 
-Write the `Tasks` and `Oracle tasks` values as code spans. These lines sit outside `## Kanban Tasks Breakdown`, so they are part of the design fingerprint, the hash of the HLD text without that section. When Step 2 upgrades the Kanban code spans to links, leave these lines as code spans: turning them into links after the task files exist changes the fingerprint and voids the design pass.
+Write the `Tasks` and `Oracle tasks` values as code spans. These lines sit outside `## Kanban Tasks Breakdown`, so they are part of the design fingerprint, the hash of the HLD text without that section and of the BDD suite. When Step 2 upgrades the Kanban code spans to links, leave these lines as code spans: turning them into links after the task files exist changes the fingerprint and voids the design pass.
 
 ## Design Pass Under Full Auto Mode
 
@@ -125,6 +125,6 @@ Trigger: Full Auto Mode is armed for the epic, the HLD and `bdd_scenarios.md` pa
 | Position | Under Full Auto Mode |
 |----------|----------------------|
 | `no-objection` | Continue |
-| `concerns` | One ledger entry; continue; repeated in the Gate 5 report |
+| `concerns` | One ledger entry `DESIGN_CRITIC_CONCERNS`; continue; repeated in the Gate 5 report |
 | `oppose` | Hard halt `DESIGN_CRITIC_OPPOSE`: stop for Role 1.0, who revises the design or overrules |
-| No record (no eligible provider, quota, unparsable reply) | One ledger entry `design critic missing`; continue |
+| No record (no eligible provider, quota, unparsable reply) | One ledger entry `DESIGN_CRITIC_MISSING`; continue |

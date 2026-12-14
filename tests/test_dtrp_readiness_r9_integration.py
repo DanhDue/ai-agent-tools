@@ -88,6 +88,24 @@ def test_dtrp_ec_05_a_refactor_task_not_blocked_by_the_oracle_task_fails_readine
     )
 
 
+def test_dtrp_ec_05_an_allowed_entry_with_an_inner_line_range_is_existing_production_code(
+    tmp_path: Path,
+) -> None:
+    """[DTRP-EC-05] [Tier C - Integration] An Allowed files entry with a line range inside its code span still counts as existing production code."""
+    repo = ds.make_design_repo(
+        tmp_path,
+        hld=ds.refactor_hld(),
+        tasks=ds.refactor_tasks(gamma_allowed=["src/calc.py (L1-L2)"]),
+    )
+    done = ds.readiness(repo)
+
+    assert done.returncode == 1, done.stdout
+    assert (
+        "R9 FAIL task_03_gamma edits existing production code and is not blocked "
+        "by oracle task task_01_alpha" in done.stdout.splitlines()
+    )
+
+
 def test_dtrp_ec_06_an_existing_suite_oracle_needs_pinned_paths_that_exist(
     tmp_path: Path,
 ) -> None:
@@ -132,6 +150,22 @@ def test_dtrp_ec_07_a_design_model_with_no_known_family_fails_readiness(
     assert (
         "R9 FAIL Design model 'zeta-9' maps to no model family"
         in done.stdout.splitlines()
+    )
+
+
+def test_dtrp_ec_07_a_catalogue_only_alias_maps_to_its_family(
+    tmp_path: Path,
+) -> None:
+    """[DTRP-EC-07] [Tier C - Integration] A design model known only to the merged catalogue has a family and passes R9."""
+    repo = ds.make_design_repo(tmp_path, hld=ds.feature_hld(design_model="hydrogen"))
+    done = ds.readiness(repo)
+
+    assert done.returncode == 0, done.stdout
+    lines = done.stdout.splitlines()
+    assert any(line.startswith("R9 PASS") for line in lines), done.stdout
+    assert (
+        "DESIGN_RISKS: kind=feature design_model=hydrogen lcd=3 oracle=n/a unpinned=n/a"
+        in lines
     )
 
 

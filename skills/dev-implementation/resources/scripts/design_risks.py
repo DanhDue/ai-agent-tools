@@ -26,6 +26,7 @@ if str(SCRIPTS_DIR) not in sys.path:
 
 import _stack_lifecycle_registry as slr
 import compute_execution_order as ceo
+import task_contract as tc
 
 KIT_ROOT = SCRIPTS_DIR.parents[3]
 PERSONA_CONFIG_PATH = KIT_ROOT / "scripts" / "persona_config.py"
@@ -57,7 +58,6 @@ _CODE_SPAN = re.compile(r"`([^`]+)`")
 _TASK_FILE = re.compile(r"`([^`]+\.md)`|\]\(([^)\s]+\.md)\)")
 _NONE = re.compile(r"^none\b", re.IGNORECASE)
 _NONE_REASON = re.compile(r"^none\s*[—–-]+\s*\S", re.IGNORECASE)
-_ALLOWED = re.compile(r"^\s*-\s*`([^`]+)`(.*)$")
 
 
 @dataclass(frozen=True)
@@ -232,21 +232,8 @@ def _frontmatter(text: str) -> tuple[str, set[str]]:
 
 
 def _allowed_existing(text: str) -> list[str]:
-    """`Allowed files` entries of a task that are not marked `(new)`."""
-    entries: list[str] = []
-    in_allowed = False
-    for line in text.splitlines():
-        stripped = line.strip()
-        if stripped == "Allowed files:":
-            in_allowed = True
-            continue
-        match = _ALLOWED.match(line) if in_allowed else None
-        if match:
-            if "(new)" not in match.group(2):
-                entries.append(match.group(1).strip())
-        elif in_allowed and stripped and not stripped.startswith("-"):
-            break
-    return entries
+    """`Allowed files` entries of a task that are not marked `(new)`, read by `task_contract.parse_allowed_files`."""
+    return [entry.pattern for entry in tc.parse_allowed_files(text) if not entry.new]
 
 
 def _tracked_files(root: Path) -> list[str]:

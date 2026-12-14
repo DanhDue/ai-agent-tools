@@ -280,6 +280,24 @@ def test_dtrp_st_02_f_production_paths_changed_lists_every_changed_production_pa
     assert critic().production_paths_changed(repo, "HEAD") == []
 
 
+def test_dtrp_st_02_f_a_production_file_moved_to_a_test_path_still_counts(
+    tmp_path: Path,
+) -> None:
+    """[DTRP-ST-02] [Tier C - Integration] Moving a production file under tests/ still lists its old path."""
+    repo = ds.make_design_repo(tmp_path)
+    base = base_of(repo)
+    vint_support.commit(
+        repo,
+        "[DEMO] Move a production file under tests",
+        {
+            "src/fmt.py": None,
+            "tests/test_fmt_moved.py": "def show(value):\n    return str(value)\n",
+        },
+    )
+
+    assert critic().production_paths_changed(repo, base) == ["src/fmt.py"]
+
+
 FINGERPRINT_CHANGES = [
     pytest.param({"src/calc.py": "VALUE = 2\n"}, True, id="source"),
     pytest.param({"README.md": "# Changed\n"}, True, id="readme"),

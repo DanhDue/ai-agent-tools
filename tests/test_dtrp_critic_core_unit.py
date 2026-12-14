@@ -140,6 +140,7 @@ PARSE_CASES = [
     ("full-sha", output(reply(candidate_sha=SHA)), ""),
     ("seven-character-prefix", output(reply(candidate_sha=SHA[:7])), ""),
     ("twelve-character-prefix", output(reply(candidate_sha=SHA[:12])), ""),
+    ("crlf-line-endings", output(reply()).replace("\n", "\r\n"), ""),
 ]
 
 
@@ -233,6 +234,11 @@ REPLY_CASES = [
     (
         "stranger-missing-null",
         reply(stranger_missing=None),
+        "field 'stranger_missing' is missing or has the wrong type",
+    ),
+    (
+        "stranger-fields-in-contract-order",
+        reply(would_a_stranger_understand="maybe", stranger_missing=None),
         "field 'stranger_missing' is missing or has the wrong type",
     ),
     (
@@ -431,14 +437,10 @@ def test_dtrp_ec_12_h_design_families_fall_back_to_the_architect_binding(
 ) -> None:
     """[DTRP-EC-12] [Tier A - Unit] Without a Design model line the resolved architect binding supplies the family."""
     cr = critic()
-    config = persona_config()
-    binding = config.resolve_persona("ai_architect_reviewer", tmp_path)
-    models = config.load_persona_config(tmp_path)["models"]
-    family = config.model_family_for(binding.model_id, models)
+    binding = persona_config().resolve_persona("ai_architect_reviewer", tmp_path)
 
-    models_found, families, source = cr.design_families(
-        tmp_path, ds.feature_hld(design_model=None)
+    assert cr.design_families(tmp_path, ds.feature_hld(design_model=None)) == (
+        [binding.model_id],
+        ["google"],
+        "binding",
     )
-
-    assert family is not None
-    assert (models_found, families, source) == ([binding.model_id], [family], "binding")

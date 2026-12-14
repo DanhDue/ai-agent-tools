@@ -300,6 +300,7 @@ def _warn_project_masks_global_review(
     project_root: Path,
     *,
     priority: bool = False,
+    critic_priority: bool = False,
     provider: str | None = None,
     threshold_keys: Sequence[str] = (),
 ) -> None:
@@ -311,6 +312,12 @@ def _warn_project_masks_global_review(
         print(
             "Warning: project override in .agents/config/personas.json masks "
             f"global review.provider_priority with {proj_review['provider_priority']}.",
+            file=sys.stderr,
+        )
+    if critic_priority and "critic_priority" in proj_review:
+        print(
+            "Warning: project override in .agents/config/personas.json masks "
+            f"global review.critic_priority with {proj_review['critic_priority']}.",
             file=sys.stderr,
         )
     if provider is not None:
@@ -1381,6 +1388,8 @@ def cmd_review_critic_priority(
         review["critic_priority"] = list(validated)
 
     _pc.locked_update_layer(project_root, scope, _mutate, real_home=real_home)
+    if scope == "global":
+        _warn_project_masks_global_review(project_root, critic_priority=True)
     print(f"Set review.critic_priority={list(validated)} in {scope} scope.")
     for warning in warnings:
         print(f"Warning: {warning}", file=sys.stderr)

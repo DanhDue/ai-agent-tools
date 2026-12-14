@@ -77,4 +77,4 @@ Critic eligible: none (design family: anthropic) — no provider outside the des
 - **No provider is eligible**: every provider is in the design family or has no family. Add a provider of another family, or change the binding of `ai_architect_reviewer`.
 - **First review provider**: the first eligible critic entry is also the first entry of `review.provider_priority`, so the critic and the first review would spend the same account.
 
-`review critic-priority` also warns on `stderr`, after it has stored the list, when an entry names a profile that is not in the pool or when an entry's model is in the family of the current `ai_architect_reviewer` binding.
+`review critic-priority` also warns on `stderr`, after it has stored the list, when an entry names a profile that is not in the pool, when an entry's model is in the family of the current `ai_architect_reviewer` binding, or, for a `--scope global` write, when `.agents/config/personas.json` holds its own `review.critic_priority`, which masks the global list.

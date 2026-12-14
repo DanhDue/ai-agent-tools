@@ -13,7 +13,8 @@ Usage:
 
 --require-toc and --require-bilingual apply to lifecycle deliverables. They are opt-in because
 task files, epic records and SKILL.md files are not deliverables and were never meant to carry
-either contract.
+either contract. --require-spec-sections applies to dev-brainstorming specs only, for the same
+reason.
 
 Exit 0 clean, 1 on any finding.
 """
@@ -185,18 +186,20 @@ def spec_sections(raw_lines: list[str]) -> dict[str, tuple[int, list[tuple[int, 
     """Map each level-two heading outside a fenced block to its line and its numbered body lines.
 
     A body runs to the next level-two heading, so deeper headings belong to it. A repeated
-    heading keeps its first occurrence.
+    heading keeps its first occurrence. A fence opens only on a line indented by at most three
+    spaces, and a backtick run followed by another backtick on the same line is an inline code
+    span, not a fence.
     """
     sections: dict[str, tuple[int, list[tuple[int, str]]]] = {}
     body: list[tuple[int, str]] | None = None
     fence = ""
     for number, line in enumerate(raw_lines, 1):
-        m_fence = re.match(r"\s*(`{3,}|~{3,})(.*)", line)
+        m_fence = re.match(r" {0,3}(`{3,}|~{3,})(.*)", line)
         if fence:
             if (m_fence and m_fence.group(1)[0] == fence[0]
                     and len(m_fence.group(1)) >= len(fence) and not m_fence.group(2).strip()):
                 fence = ""
-        elif m_fence:
+        elif m_fence and not (m_fence.group(1)[0] == "`" and "`" in m_fence.group(2)):
             fence = m_fence.group(1)
         elif re.match(r"##(\s|$)", line):
             body = []

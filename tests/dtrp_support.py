@@ -1,7 +1,8 @@
 """Shared support for the design-time risk tests: the fixture repository and the valid feature HLD.
 
 Everything is built inside the `tmp_path` of the calling test. The module uses the
-standard library and `vint_support` only; kit scripts run as subprocesses.
+standard library and `vint_support` only; kit scripts run as subprocesses or, where a helper
+calls one of their functions, are loaded in-process by path.
 """
 
 from __future__ import annotations
@@ -317,8 +318,8 @@ def commit_critic_record(
     """Write the critic record of `target` for the current tree, commit it and return the SHA.
 
     The record is built by `critic_review.build_record` and bound to the critic fingerprint
-    (code) or the design fingerprint (design) of the working tree; `overrides` replace fields
-    of the finished record, so a test can store a malformed one.
+    of HEAD (code) or the design fingerprint of the working tree (design); `overrides`
+    replace fields of the finished record, so a test can store a malformed one.
     """
     critic = vint_support.load_script_module("critic_review")
     bound = (

@@ -114,6 +114,21 @@ def test_dtrp_hp_01_a_spec_with_both_sections_passes_the_spec_flag(
             [(ANNOUNCEMENT, GOOD_ANNOUNCEMENT), (NON_GOALS, GOOD_NON_GOALS)],
             id="announcement-before-non-goals",
         ),
+        pytest.param(
+            [
+                (NON_GOALS, "```x``` is inline.\n\n```y``` is inline too.\n"),
+                (ANNOUNCEMENT, GOOD_ANNOUNCEMENT),
+            ],
+            id="inline-triple-backtick-spans-open-no-fence",
+        ),
+        pytest.param(
+            [
+                (NON_GOALS, GOOD_NON_GOALS + "\n    ```text\n"),
+                (ANNOUNCEMENT, GOOD_ANNOUNCEMENT),
+                ("## Notes", "    ```\n"),
+            ],
+            id="a-fence-marker-indented-four-spaces-opens-no-fence",
+        ),
     ],
 )
 def test_dtrp_hp_01_the_matching_rules_accept_these_specs(
@@ -270,6 +285,12 @@ def test_dtrp_ec_02_an_announcement_with_a_code_span_or_an_empty_section_fails_t
             ),
             [CODE_IN_ANNOUNCEMENT],
             id="code-span-under-a-level-three-heading",
+        ),
+        pytest.param(
+            "# Refund Speed\n\n## Non-Goals\n## Shipped Announcement\n\n"
+            "Refunds now arrive the same day.\n",
+            [EMPTY_NON_GOALS],
+            id="non-goals-followed-directly-by-the-next-heading",
         ),
     ],
 )

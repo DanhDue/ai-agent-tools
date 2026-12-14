@@ -56,7 +56,7 @@ DIFF_EXCLUDES = (":(exclude).devtool/**", ":(exclude)*.vi.md")
 NOT_FOUND = "(not found)"
 
 _JSON_BLOCK = re.compile(
-    r"^[ \t]*```json[ \t]*\r?\n(.*?)^[ \t]*```[ \t]*$", re.MULTILINE | re.DOTALL
+    r"^[ \t]*```json[ \t]*\r?\n(.*?)^[ \t]*```[ \t]*\r?$", re.MULTILINE | re.DOTALL
 )
 
 
@@ -109,8 +109,10 @@ def design_families(root: Path, hld_text: str) -> tuple[list[str], list[str], st
 
 
 def production_paths_changed(root: Path, merge_base: str) -> list[str]:
-    """Changed paths outside `.devtool/` that are neither test paths nor documentation."""
-    listing = _git(root, "diff", "--name-only", "-z", merge_base, "HEAD")
+    """Changed, added and deleted paths, a rename counting as both, outside `.devtool/` that are neither test paths nor documentation."""
+    listing = _git(
+        root, "diff", "--name-only", "--no-renames", "-z", merge_base, "HEAD"
+    )
     test_globs = slr.test_path_globs(root)
     return sorted(
         name
@@ -197,10 +199,10 @@ def validate_reply(reply: Any) -> str:
     for name in ("maintainability_cost", "simpler_alternative"):
         if not _is_text(reply.get(name)):
             return _wrong_type(name)
-    if reply.get("would_a_stranger_understand") not in ("yes", "no"):
-        return _wrong_type("would_a_stranger_understand")
     if not _is_text(reply.get("stranger_missing")):
         return _wrong_type("stranger_missing")
+    if reply.get("would_a_stranger_understand") not in ("yes", "no"):
+        return _wrong_type("would_a_stranger_understand")
     return ""
 
 

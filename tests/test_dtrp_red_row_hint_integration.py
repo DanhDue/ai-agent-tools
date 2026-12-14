@@ -12,11 +12,13 @@ import subprocess
 import sys
 from collections.abc import Callable
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 import test_slqr_task_and_plan_contracts as slqr
 import test_vint_amend_and_test_lock_integration as vint
+import vint_support
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 CHECK_CONTRACT = (
@@ -30,6 +32,10 @@ CHECK_CONTRACT = (
 
 RULE = "RED row has no production file to fail on"
 ALPHA_WARNING = f"warning: task_01_alpha: {RULE}"
+ALPHA_LINE = (
+    f'{ALPHA_WARNING}; use "RED: n/a — <reason>" '
+    "or list the production file whose change the test needs"
+)
 
 ISOLATED_GIT_ENV = {
     "GIT_CONFIG_GLOBAL": os.devnull,
@@ -184,6 +190,7 @@ def test_dtrp_ec_08_a_red_row_on_a_test_only_task_warns_at_design_time(
     warnings = payload["warnings"]
     assert isinstance(warnings, list)
     assert len([w for w in warnings if w.startswith(ALPHA_WARNING)]) == 1, warnings
+    assert ALPHA_LINE in warnings, warnings
     assert not [w for w in warnings if "task_02_beta" in w or "task_03_gamma" in w]
     assert payload["problems"] == [], payload["problems"]
     assert payload["status"] == "PASS"
@@ -208,6 +215,22 @@ def test_dtrp_ec_08_these_tasks_do_not_warn(
 
     assert _rule_warnings(payload) == []
     assert proc.returncode == exit_code, proc.stderr
+
+
+def test_dtrp_ec_08_the_rule_ignores_a_task_with_no_allowed_files_entry() -> None:
+    """[DTRP-EC-08] [Tier C - Integration] The rule stays silent for a task with no Allowed files entry and warns for a test-only one."""
+    module = vint_support.load_script_module("check_task_contract")
+    rows = [SimpleNamespace(phase="RED"), SimpleNamespace(phase="GREEN")]
+    silent = SimpleNamespace(warnings=[])
+    flagged = SimpleNamespace(warnings=[])
+
+    module.check_red_row_without_production_file(silent, "task_01_alpha", [], rows)
+    module.check_red_row_without_production_file(
+        flagged, "task_01_alpha", [SimpleNamespace(pattern="tests/test_calc.py")], rows
+    )
+
+    assert silent.warnings == []
+    assert flagged.warnings == [ALPHA_LINE]
 
 
 def test_dtrp_ec_08_outside_design_mode_the_warning_is_not_emitted(
