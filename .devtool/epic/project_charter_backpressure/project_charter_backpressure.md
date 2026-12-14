@@ -21,7 +21,7 @@
 ## Meta Data
 
 - **Epic name**: `project_charter_backpressure`
-- **Status**: Planned (HLD, BDD suite and ten tasks written; awaiting Gate 2)
+- **Status**: Packaged (2026-12-14)
 - **PIC**: `khangatuaon248`
 - **Target release**: Next `d3nexus` plugin release
 - **Platform**: Python 3.9+ stdlib CLI and Bash (`ai-agent-tools`)
