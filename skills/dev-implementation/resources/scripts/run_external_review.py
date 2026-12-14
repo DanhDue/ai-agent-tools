@@ -4875,6 +4875,9 @@ def _critic_walk(root: Path, args: argparse.Namespace, target: str) -> int:
         classify, finish = _critic_hooks(
             root, args.epic_dir, sha, candidate, eligibility, target
         )
+        # the loop overwrites cli, model and thinking_level: give each candidate a copy
+        attempt = copy.copy(args)
+        attempt.profile = candidate.profile
         # the single-provider walk of `--auto-quota` resolves the model and the thinking level
         probe = argparse.Namespace(
             auto_quota=True,
@@ -4882,13 +4885,12 @@ def _critic_walk(root: Path, args: argparse.Namespace, target: str) -> int:
             thinking_level=args.thinking_level,
             epic_dir=None,
         )
-        args._resolved_candidates = _resolve_candidate_providers(
+        attempt._resolved_candidates = _resolve_candidate_providers(
             root, probe, CRITIC_KIND, real_home
         )
-        args.profile = candidate.profile
         code = _run_with_candidate_exhaustion(
             root=root,
-            args=args,
+            args=attempt,
             sha=sha,
             kind=CRITIC_KIND,
             target_slug=args.epic_dir,

@@ -471,7 +471,7 @@ class StubProvider:
 
     Every binary resolves and every quota is sufficient, except those of the providers in `low`
     (the agy pool ignores quota). A call to a provider is appended to `calls` as
-    `(provider, profile)`, runs its `callbacks` entry in the repository and returns exit code 0
+    `(provider, profile)` and its argv to `commands`, runs its `callbacks` entry in the repository and returns exit code 0
     with its `outputs` entry, else the reply for `position` and `objection` bound to `HEAD`.
     Every quota read is appended to `quota_reads`.
     """
@@ -491,6 +491,7 @@ class StubProvider:
         self.outputs: dict[str, str] = {}
         self.callbacks: dict[str, Callable[[Path], None]] = {}
         self.calls: list[tuple[str, str]] = []
+        self.commands: list[list[str]] = []
         self.quota_reads: list[str] = []
         self.pool = StubPool(module._load_pool_module(), pool)
         self._stack = contextlib.ExitStack()
@@ -519,6 +520,7 @@ class StubProvider:
         name = Path(cmd[0]).name
         provider = "kiro" if name.startswith("kiro") else name
         self.calls.append((provider, profile))
+        self.commands.append(list(cmd))
         if provider in self.callbacks:
             self.callbacks[provider](Path(cwd))
         if provider in self.outputs:

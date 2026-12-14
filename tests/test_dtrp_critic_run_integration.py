@@ -59,11 +59,14 @@ def write_settings(
     priority: list[str] | None = None,
     critic_priority: list[str] | None = None,
     architect: str | None = None,
+    providers: dict[str, Any] | None = None,
 ) -> None:
     """The review settings of the BDD suite, as the global persona layer inside `tmp_path`."""
     review: dict[str, Any] = {"provider_priority": priority or REVIEW_PRIORITY}
     if critic_priority is not None:
         review["critic_priority"] = critic_priority
+    if providers is not None:
+        review["providers"] = providers
     layer: dict[str, Any] = {"schema_version": 1, "review": review}
     if architect is not None:
         layer["overrides"] = {
@@ -742,3 +745,48 @@ def test_cli_agy_with_a_profile_never_spends_an_account_the_critic_priority_leav
         assert NO_PROVIDER_LINE in captured.out.splitlines()
         assert f"agy:{profile} skipped" in captured.err
         assert not (repo / RECORD_PATH).exists()
+
+
+@pytest.mark.parametrize(
+    ("thinking", "codex_effort", "claude_effort"),
+    [
+        pytest.param((), "model_reasoning_effort=extra-high", "low", id="configured"),
+        pytest.param(
+            ("--thinking-level", "medium"),
+            "model_reasoning_effort=medium",
+            "medium",
+            id="explicit-thinking-level",
+        ),
+    ],
+)
+def test_a_critic_candidate_tried_after_a_failed_one_keeps_its_own_effort(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    make_stub: StubFactory,
+    thinking: tuple[str, ...],
+    codex_effort: str,
+    claude_effort: str,
+) -> None:
+    """[Tier C - Integration] The next critic candidate runs at its own configured effort, not at the one the failed candidate resolved."""
+    write_settings(
+        tmp_path,
+        critic_priority=["codex", "claude"],
+        providers={
+            "codex": {"model": "gpt-6.1-sol", "effort": "xhigh"},
+            "claude": {"model": "opus", "effort": "low"},
+        },
+    )
+    repo = with_change(tmp_path, hld=ds.feature_hld(design_model="gemini-4-neon-xhigh"))
+    stub = make_stub(position="concerns", objection=OBJECTION)
+    stub.outputs["codex"] = "no reply block"
+
+    code = run_critic(repo, monkeypatch, *thinking)
+
+    captured = capsys.readouterr()
+    assert code == 0, captured.err
+    assert stub.calls == [("codex", "default"), ("claude", "default")]
+    assert codex_effort in stub.commands[0]
+    claude = stub.commands[1]
+    assert claude[claude.index("--effort") + 1] == claude_effort
+    assert read_record(repo)["provider"] == "claude"
