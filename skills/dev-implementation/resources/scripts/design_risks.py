@@ -25,7 +25,6 @@ if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
 import _stack_lifecycle_registry as slr
-import check_bdd_traceability as cbt
 import compute_execution_order as ceo
 import task_contract as tc
 
@@ -59,6 +58,8 @@ _CODE_SPAN = re.compile(r"`([^`]+)`")
 _TASK_FILE = re.compile(r"`([^`]+\.md)`|\]\(([^)\s]+\.md)\)")
 _NONE = re.compile(r"^none\b", re.IGNORECASE)
 _NONE_REASON = re.compile(r"^none\s*[—–-]+\s*\S", re.IGNORECASE)
+_FENCE = re.compile(r" {0,3}(`{3,}|~{3,})(.*)")
+_COMMENT = re.compile(r" {0,3}<!--")
 
 
 @dataclass(frozen=True)
@@ -71,12 +72,16 @@ class Lcd:
 
 
 def prose_flags(lines: Sequence[str]) -> list[bool]:
-    """Per line, True outside fenced code blocks and HTML comments, so an example is never read as a declaration."""
+    """Per line, True outside fenced code blocks and HTML comments, so an example is never read as a declaration.
+
+    As in CommonMark, a fence or a comment opens only on a line indented by at most three spaces,
+    and a backtick run followed by another backtick on the same line is an inline code span.
+    """
     flags: list[bool] = []
     fence = ""
     in_comment = False
     for line in lines:
-        marker = cbt.FENCE.match(line)
+        marker = _FENCE.match(line)
         if in_comment:
             in_comment = "-->" not in line
             flags.append(False)
@@ -89,10 +94,10 @@ def prose_flags(lines: Sequence[str]) -> list[bool]:
             ):
                 fence = ""
             flags.append(False)
-        elif marker:
+        elif marker and not (marker.group(1)[0] == "`" and "`" in marker.group(2)):
             fence = marker.group(1)
             flags.append(False)
-        elif line.lstrip().startswith("<!--"):
+        elif _COMMENT.match(line):
             in_comment = "-->" not in line.lstrip()[4:]
             flags.append(False)
         else:

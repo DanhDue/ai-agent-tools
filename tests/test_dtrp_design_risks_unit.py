@@ -709,3 +709,32 @@ def test_an_example_in_a_fence_or_a_comment_is_not_a_declaration(
     assert design_risks.parse_oracle(oracle + ds.feature_hld()) is None
     lcds = design_risks.parse_lcds(decisions + ds.feature_hld())
     assert [lcd.number for lcd in lcds] == [1, 2, 3]
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        pytest.param("```mermaid``` blocks render in the viewer.", id="inline-span"),
+        pytest.param("    ```python", id="indented-fence-marker"),
+        pytest.param("    <!-- an example comment", id="indented-comment"),
+    ],
+)
+def test_a_line_that_opens_no_block_in_commonmark_hides_no_declaration(
+    design_risks: ModuleType, line: str
+) -> None:
+    """[Tier A - Unit] An inline triple-backtick span or a marker indented four spaces opens no fence or comment."""
+    hld = f"{line}\n\n" + ds.refactor_hld()
+
+    assert design_risks.parse_change_kind(hld) == "refactor"
+    assert design_risks.parse_design_models(hld) == ["claude-opus-5-5"]
+    assert [lcd.number for lcd in design_risks.parse_lcds(hld)] == [1, 2, 3]
+    assert design_risks.parse_oracle(hld) is not None
+
+
+def test_a_marker_indented_four_spaces_does_not_close_a_fence(
+    design_risks: ModuleType,
+) -> None:
+    """[Tier A - Unit] Inside a fence, a marker indented four spaces is content, so the example after it stays hidden."""
+    example = "```markdown\n1. Step\n\n    ```\n- **Change kind**: feature\n```\n\n"
+
+    assert design_risks.parse_change_kind(example + ds.refactor_hld()) == "refactor"

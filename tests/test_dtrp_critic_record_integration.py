@@ -752,3 +752,34 @@ def test_both_critic_prompts_carry_the_lenses_the_prohibitions_and_the_oppose_th
         assert [lens for lens in CRITIC_LENSES if lens not in outside] == []
         assert [text for text in CRITIC_PROHIBITIONS if text not in outside] == []
         assert "would not merge the change as it stands" not in outside
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        pytest.param("```mermaid``` blocks render in the viewer.", id="inline-span"),
+        pytest.param("    ```python", id="indented-fence-marker"),
+        pytest.param("    <!-- an example comment", id="indented-comment"),
+    ],
+)
+def test_an_inline_span_or_an_indented_marker_leaves_the_kanban_section_out_of_the_fingerprint(
+    tmp_path: Path, line: str
+) -> None:
+    """[Tier C - Integration] A line that opens no block in CommonMark does not hide the Kanban heading from the fingerprint."""
+    cr = critic()
+    heading = "## Verification Environment\n\n"
+    hld = ds.feature_hld().replace(heading, f"{heading}{line}\n\n", 1)
+    repo = ds.make_design_repo(tmp_path, hld=hld)
+    before = cr.design_fingerprint(repo, ds.EPIC)
+
+    (repo / HLD_PATH).write_text(
+        hld.replace("1. [Task 01]", "9. [Task 09]"), encoding="utf-8"
+    )
+    after_kanban = cr.design_fingerprint(repo, ds.EPIC)
+    (repo / HLD_PATH).write_text(
+        hld.replace("Tests run in temporary", "Tests run in scratch"), encoding="utf-8"
+    )
+    after_prose = cr.design_fingerprint(repo, ds.EPIC)
+
+    assert after_kanban == before
+    assert after_prose != before
