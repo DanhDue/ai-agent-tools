@@ -654,3 +654,57 @@ def test_dtrp_st_10_c_a_missing_entry_for_the_current_design_satisfies_the_stamp
     assert (repo / RECORD_PATH).is_file()
     assert done.returncode == 0, done.stderr
     assert gate2_by(repo) == "full-auto"
+
+
+def oppose_in_the_worktree_beside_a_primary_no_objection(
+    repo: Path, worktree: Path
+) -> None:
+    write_record(repo, "no-objection")
+    write_record(worktree, "oppose")
+
+
+LINKED_WORKTREE_OUTCOMES: list[
+    tuple[str, Callable[[Path, Path], object], str | None]
+] = [
+    (
+        "no-objection-in-the-worktree",
+        lambda repo, worktree: write_record(worktree, "no-objection"),
+        None,
+    ),
+    (
+        "missing-entry-for-the-worktree-design",
+        lambda repo, worktree: write_missing_entry(worktree),
+        None,
+    ),
+    (
+        "oppose-in-the-worktree-beside-a-primary-no-objection",
+        oppose_in_the_worktree_beside_a_primary_no_objection,
+        OPPOSE,
+    ),
+]
+
+
+@pytest.mark.parametrize(
+    ("arrange", "refusal"),
+    [(row[1], row[2]) for row in LINKED_WORKTREE_OUTCOMES],
+    ids=[row[0] for row in LINKED_WORKTREE_OUTCOMES],
+)
+def test_a_stamp_from_a_linked_worktree_decides_on_the_design_pass_of_that_worktree(
+    tmp_path: Path, arrange: Callable[[Path, Path], object], refusal: str | None
+) -> None:
+    """[Tier C - Integration] A Gate 2 stamp from a linked worktree reads that worktree's design and record, not the primary checkout's copy."""
+    repo = make_repo(tmp_path, "repo")
+    worktree = repo / ".worktrees" / EPIC
+    git(repo, "worktree", "add", "-q", "-b", f"epic/{EPIC}", str(worktree))
+    add_architecture_sentence(worktree)
+    arrange(repo, worktree)
+
+    done = stamp_gate2(worktree)
+
+    if refusal is None:
+        assert done.returncode == 0, done.stderr
+        assert gate2_by(worktree) == "full-auto"
+        return
+    assert done.returncode != 0
+    assert refusal in done.stderr
+    assert gate2_by(worktree) is None

@@ -1996,7 +1996,8 @@ def _design_pass_refusal(root: Path, epic_slug: str, worktree_root: Path | None)
     fam = _load_full_auto_mode()
     critic = _load_critic_review()
     primary_root = fam.resolve_primary_repo_root(root)
-    roots = [root, primary_root, *([worktree_root] if worktree_root else [])]
+    # the design pass records where it runs, so read the stamping checkout first
+    roots = [*([worktree_root] if worktree_root else []), root, primary_root]
     epic_root, epic_dir = _find_epic_dir(roots, epic_slug) or (root, epic_slug)
     base = fam.read_full_auto_state(primary_root).get("base_branch") or (
         fam.DEFAULT_BASE_BRANCH
