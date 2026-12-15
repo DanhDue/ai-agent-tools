@@ -1,13 +1,13 @@
 ---
 id: "task_08_runner_back_pressure_gate_and_gate5_lines"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "project_charter_backpressure"
 dueDate: null
 created: "2026-12-14T16:30:00+07:00"
-modified: "2026-12-14T16:30:00+07:00"
-completedAt: null
+modified: "2026-12-15T13:14:11Z"
+completedAt: "2026-12-15T13:14:11Z"
 labels: ["architecture", "concurrency", "back_pressure"]
 order: "a08"
 review_tier: "full"
@@ -157,15 +157,15 @@ Then each run halts with the reason "GATE_LEDGER_SYNC_FAILED" and the pending de
 
 ## Definition of Done
 
-- [ ] With `ok` or `warn` the runner prints the line once, starts Stage 3 and saves `back_pressure_checked` true; a second run does not evaluate again (V2)
-- [ ] With `stop`, and with a raising evaluation, the runner returns 1, does not start Stage 3, records the halt reason `BACK_PRESSURE_STOP` and a pending decision of kind `blocker` whose reason names `--release`, puts the stage back to `implementation` and leaves the flag false; a re-run repeats the check, halts again on `warn` without a release and, when it passes, clears the halt reason and the pending decision (V2)
-- [ ] An error stop puts its error and no release advice into the reason; an expired Full Auto window halts before the queue is evaluated (V2)
-- [ ] A state file without the key loads with the flag false (V2)
-- [ ] `sync_gate_ledger` records a gate in a repository without `scripts/resume_context.py`, writing only `.devtool/state/gate_ledger.jsonl` after copying into it the Markdown ledger rows it lacks, and a Gate 4 that cannot be recorded halts with `GATE_LEDGER_SYNC_FAILED` on both paths; a receipt older than `HEAD` adds the line about commits after the audit (V2)
-- [ ] The final report prints the sentence and the sorted paths directly under the `HUMAN_READ_REQUIRED:` line, the unified queue report prints them for each epic and one `unknown` line without a current receipt, and neither prints the sentence when the receipt holds no path (V2)
-- [ ] Every existing runner suite passes unchanged (V3, V4)
-- [ ] Lint, format and type checks pass on both files (V5)
-- [ ] The assigned scenarios pass with a fresh JUnit report (V6)
+- [x] With `ok` or `warn` the runner prints the line once, starts Stage 3 and saves `back_pressure_checked` true; a second run does not evaluate again (V2) — exit 0, 14 passed
+- [x] With `stop`, and with a raising evaluation, the runner returns 1, does not start Stage 3, records the halt reason `BACK_PRESSURE_STOP` and a pending decision of kind `blocker` whose reason names `--release`, puts the stage back to `implementation` and leaves the flag false; a re-run repeats the check, halts again on `warn` without a release and, when it passes, clears the halt reason and the pending decision (V2) — exit 0, 14 passed
+- [x] An error stop puts its error and no release advice into the reason; an expired Full Auto window halts before the queue is evaluated (V2) — exit 0, 14 passed
+- [x] A state file without the key loads with the flag false (V2) — exit 0, 14 passed
+- [x] `sync_gate_ledger` records a gate in a repository without `scripts/resume_context.py`, writing only `.devtool/state/gate_ledger.jsonl` after copying into it the Markdown ledger rows it lacks, and a Gate 4 that cannot be recorded halts with `GATE_LEDGER_SYNC_FAILED` on both paths; a receipt older than `HEAD` adds the line about commits after the audit (V2) — exit 0, 14 passed
+- [x] The final report prints the sentence and the sorted paths directly under the `HUMAN_READ_REQUIRED:` line, the unified queue report prints them for each epic and one `unknown` line without a current receipt, and neither prints the sentence when the receipt holds no path (V2) — exit 0, 14 passed
+- [x] Every existing runner suite passes unchanged (V3, V4) — exit 0, V3 237 passed (4 subtests), V4 160 passed (2 deselected)
+- [x] Lint, format and type checks pass on both files (V5) — exit 0, ruff check/format and mypy clean
+- [x] The assigned scenarios pass with a fresh JUnit report (V6) — exit 0, 14 passed, fresh build/test-results/pcb-task-08.xml
 
 ## Dependencies & Blockers
 
