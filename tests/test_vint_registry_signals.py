@@ -25,7 +25,7 @@ KEEP_SCHEMA = {
     "items": {"type": "string", "minLength": 1},
 }
 BUILTIN_KEEP_GLOBS = {
-    "rust": ("Cargo.toml", "Cargo.lock", "rust-toolchain*", ".cargo/config.toml"),
+    "rust": ("Cargo.toml", "Cargo.lock", "rust-toolchain*", "**/.cargo/config.toml"),
     "python": ("pyproject.toml", "uv.lock", "poetry.lock", "requirements*.txt"),
     "web": (
         "package.json",
@@ -35,13 +35,13 @@ BUILTIN_KEEP_GLOBS = {
         "tsconfig*.json",
     ),
     "flutter": ("pubspec.yaml", "pubspec.lock", "analysis_options.yaml"),
-    "android": ("*.gradle", "*.gradle.kts", "gradle.properties", "gradle/**"),
+    "android": ("*.gradle", "*.gradle.kts", "gradle.properties", "**/gradle/**"),
     "ios": (
         "Package.swift",
         "Package.resolved",
         "Podfile",
         "Podfile.lock",
-        "*.xcodeproj/**",
+        "**/*.xcodeproj/**",
     ),
 }
 

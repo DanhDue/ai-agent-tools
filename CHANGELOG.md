@@ -30,6 +30,11 @@ Every repository now gets the `BACK_PRESSURE:` check before Stage 3 with limit `
 - **Full Auto Gate 2 stamp refusal (`scripts/resume_context.py`)**:
   - Refuses `--gate 2 --by full-auto` on tier `client-production` whenever any task of the epic may edit a load-bearing path, and refuses the stamp on every tier when the charter is invalid; Role 1.0 stamps Gate 2 for such epics.
 
+### Changed
+
+- **Nested built-in `proof_keep_globs` (`_stack_lifecycle_registry.py`)**:
+  - Updated built-in Rust, Android, and iOS slash-containing keep globs to `**/.cargo/config.toml`, `**/gradle/**`, and `**/*.xcodeproj/**` so negative-proof revert planning keeps both root and nested workspace/mobile build files while preserving root-anchored semantics for custom manifest slash globs without `**/`.
+
 ---
 
 ## 1.45.0 — 2026-12-14

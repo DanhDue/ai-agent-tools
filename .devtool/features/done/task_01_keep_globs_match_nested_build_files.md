@@ -1,13 +1,13 @@
 ---
 id: "task_01_keep_globs_match_nested_build_files"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "verification_and_ledger_hardening"
 dueDate: null
 created: "2026-12-16T03:30:00+07:00"
-modified: "2026-12-16T03:30:00+07:00"
-completedAt: null
+modified: "2026-12-15T21:14:26Z"
+completedAt: "2026-12-15T21:14:26Z"
 labels: ["quality_gate", "negative_proof", "contract"]
 order: "a01"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 01: Match Nested Build Files in Built-In Proof Keep Globs
 
-Epic: [verification_and_ledger_hardening](../epic/verification_and_ledger_hardening/verification_and_ledger_hardening.md)
+Epic: [verification_and_ledger_hardening](../../epic/verification_and_ledger_hardening/verification_and_ledger_hardening.md)
 
 ## Requirement Analysis
 
@@ -108,12 +108,12 @@ And the subprocess git environment sets "GIT_CONFIG_GLOBAL" to "/dev/null" and p
 
 ## Definition of Done
 
-- [ ] Built-in `proof_keep_globs` for Rust, Android, and iOS use `**/.cargo/config.toml`, `**/gradle/**`, and `**/*.xcodeproj/**`, keeping both nested and root build files in `proof_revert.compute_revert_set` (V2)
-- [ ] Custom slash-containing `proof_keep_globs` without `**/` remain root-anchored in `is_proof_kept_path` (V2)
-- [ ] Fixture sentinel confirms `tmp_path` and git environment isolation, and `CHANGELOG.md` documents the three updated globs cleanly (V2, V4)
-- [ ] Existing registry and revert-set suites pass unchanged alongside the amended `test_vint_registry_signals.py` (V2, V3)
-- [ ] Lint, format, type, and document checks pass on all Allowed files (V4)
-- [ ] Assigned scenarios pass with a fresh JUnit XML report at `build/test-results/vlh-task-01.xml` (V5)
+- [x] Built-in `proof_keep_globs` for Rust, Android, and iOS use `**/.cargo/config.toml`, `**/gradle/**`, and `**/*.xcodeproj/**`, keeping both nested and root build files in `proof_revert.compute_revert_set` (V2) — exit 0, 125 passed
+- [x] Custom slash-containing `proof_keep_globs` without `**/` remain root-anchored in `is_proof_kept_path` (V2) — exit 0, 125 passed
+- [x] Fixture sentinel confirms `tmp_path` and git environment isolation, and `CHANGELOG.md` documents the three updated globs cleanly (V2, V4) — exit 0, 125 passed; 0 doc findings
+- [x] Existing registry and revert-set suites pass unchanged alongside the amended `test_vint_registry_signals.py` (V2, V3) — exit 0, 125 passed (V2), 98 passed (V3)
+- [x] Lint, format, type, and document checks pass on all Allowed files (V4) — exit 0, ruff/mypy/check_document clean
+- [x] Assigned scenarios pass with a fresh JUnit XML report at `build/test-results/vlh-task-01.xml` (V5) — exit 0, 17 passed, 3/3 BDD covered
 
 ## Dependencies & Blockers
 
@@ -121,5 +121,5 @@ And the subprocess git environment sets "GIT_CONFIG_GLOBAL" to "/dev/null" and p
 
 ## References & Rollback
 
-- Reference HLD: [verification_and_ledger_hardening.md](../epic/verification_and_ledger_hardening/verification_and_ledger_hardening.md)
+- Reference HLD: [verification_and_ledger_hardening.md](../../epic/verification_and_ledger_hardening/verification_and_ledger_hardening.md)
 - Rollback: Revert `skills/dev-implementation/resources/scripts/_stack_lifecycle_registry.py`, `CHANGELOG.md`, and `tests/test_vint_registry_signals.py`; delete `tests/test_vlh_proof_keep_globs_integration.py`.
