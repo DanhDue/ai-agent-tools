@@ -10,6 +10,7 @@ turns that text and the task mirrors into R9 findings and the block that
 from __future__ import annotations
 
 import importlib.util
+import os
 import re
 import subprocess
 import sys
@@ -278,18 +279,47 @@ def _allowed_existing(text: str) -> list[str]:
     return [entry.pattern for entry in tc.parse_allowed_files(text) if not entry.new]
 
 
+_AMBIENT_GIT_VARS = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")
+
+
+def tracked_files(root: Path) -> list[str]:
+    """List tracked repository paths via `git ls-files -z`, raising `RuntimeError` on failure."""
+    env: dict[str, str] | None = None
+    if any(name in os.environ for name in _AMBIENT_GIT_VARS):
+        env = {k: v for k, v in os.environ.items() if k not in _AMBIENT_GIT_VARS}
+    try:
+        if env is None:
+            done = subprocess.run(
+                ["git", "-C", str(root), "ls-files", "-z"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+        else:
+            done = subprocess.run(
+                ["git", "-C", str(root), "ls-files", "-z"],
+                capture_output=True,
+                text=True,
+                check=False,
+                env=env,
+            )
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise RuntimeError(f"cannot list tracked files: {exc}") from exc
+    if done.returncode != 0:
+        raw = (done.stderr or "").strip() or (done.stdout or "").strip()
+        lines = [line.strip() for line in raw.splitlines() if line.strip()]
+        detail = (
+            lines[-1] if lines else f"git ls-files exited with code {done.returncode}"
+        )
+        raise RuntimeError(f"cannot list tracked files: {detail}")
+    return [path for path in done.stdout.split("\0") if path]
+
+
 def _tracked_files(root: Path) -> list[str]:
-    done = subprocess.run(
-        ["git", "-C", str(root), "ls-files", "-z"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    return (
-        [path for path in done.stdout.split("\0") if path]
-        if done.returncode == 0
-        else []
-    )
+    try:
+        return tracked_files(root)
+    except RuntimeError:
+        return []
 
 
 def _resolve(entry: str, tracked: Sequence[str]) -> list[str]:

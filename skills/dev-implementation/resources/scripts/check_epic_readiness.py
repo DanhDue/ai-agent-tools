@@ -940,7 +940,11 @@ def check_charter(ctx: Context) -> list[Finding]:
         return [Finding("R10", "NOTE", "charter: absent")]
 
     findings: list[Finding] = [Finding("R10", "NOTE", charter_mod.summary(charter))]
-    tracked = design_risks._tracked_files(ctx.root)
+    try:
+        tracked = design_risks.tracked_files(ctx.root)
+    except RuntimeError as error:
+        findings.append(Finding("R10", "FAIL", f"charter: {error}"))
+        return findings
     for glob in (*charter.load_bearing_paths, *charter.behaviour_doc_paths):
         if not any(charter_mod.path_matches(glob, path) for path in tracked):
             findings.append(

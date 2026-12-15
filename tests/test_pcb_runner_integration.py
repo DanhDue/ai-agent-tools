@@ -15,7 +15,9 @@ Covers BDD scenarios:
 
 from __future__ import annotations
 
+import importlib
 import json
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -598,3 +600,95 @@ def test_pcb_fr_12_a_gate_4_that_cannot_be_recorded_halts_the_runner(
     decision = ds.pending_decision(fx.repo)
     assert decision is not None
     assert decision["kind"] == "blocker"
+
+
+def _load_kit_script(name: str) -> Any:
+    scripts_dir = str(ds.KIT_ROOT / "scripts")
+    if scripts_dir not in sys.path:
+        sys.path.insert(0, scripts_dir)
+    return importlib.import_module(name)
+
+
+def test_sync_gate_ledger_fallback_merges_markdown_entries_when_jsonl_has_more_rows(
+    tmp_path: Path,
+) -> None:
+    """[Tier C - Integration] Fallback gate ledger sync merges Markdown-only rows even when JSONL already has more rows."""
+    back_pressure = _load_kit_script("back_pressure")
+    resume_context = _load_kit_script("resume_context")
+
+    ledger_md = (
+        "# Gate Approval Ledger (Permanent)\n\n"
+        "| Timestamp | Epic | Gate | Commit | Approved Scope | Deviations | By |\n"
+        "|---|---|---|---|---|---|---|\n"
+        "| 2026-12-14T10:00:00Z | alpha | 4 | abc1234 | Gate 4 passed |  | developer |\n"
+    )
+    base_files: dict[str, str] = {
+        ".gitignore": ds.RUNNER_IGNORE,
+        ".devtool/GATE_LEDGER.md": ledger_md,
+    }
+    for slug in ("alpha", "beta", "gamma"):
+        base_files[f".devtool/epic/{slug}/{slug}.md"] = (
+            f"# {slug} High-Level Design\n\n## Meta Data\n\n"
+            f"- **Epic name**: `{slug}`\n- **Status**: Packaged\n"
+        )
+
+    repo = ds.make_design_repo(tmp_path, base_files=base_files)
+    assert not (repo / "scripts" / "resume_context.py").exists()
+
+    state_dir = repo / ".devtool" / "state"
+    state_dir.mkdir(parents=True, exist_ok=True)
+    jsonl_path = state_dir / "gate_ledger.jsonl"
+    jsonl_rows = [
+        {
+            "timestamp": "2026-12-15T10:00:01Z",
+            "epic": "beta",
+            "gate": 4,
+            "commit": "def5678",
+            "approved": "Gate 4 passed",
+            "deviations": "",
+            "by": "developer",
+        },
+        {
+            "timestamp": "2026-12-15T10:00:02Z",
+            "epic": "gamma",
+            "gate": 4,
+            "commit": "9876543",
+            "approved": "Gate 4 passed",
+            "deviations": "",
+            "by": "developer",
+        },
+    ]
+    jsonl_path.write_text(
+        "".join(json.dumps(row) + "\n" for row in jsonl_rows),
+        encoding="utf-8",
+    )
+
+    assert back_pressure.awaiting_epics(repo, ds.EPIC) == ["alpha", "beta", "gamma"]
+
+    _, runner = _make_runner(repo)
+    assert runner.sync_gate_ledger(4, "Gate 4 passed") is True
+    assert vint_support.git(repo, "status", "--porcelain") == ""
+
+    synced_entries = [
+        json.loads(line)
+        for line in jsonl_path.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+    assert [entry["epic"] for entry in synced_entries] == [
+        "alpha",
+        "beta",
+        "gamma",
+        ds.EPIC,
+    ]
+
+    resume_context.render_gate_ledger_markdown(repo / ".devtool")
+    rendered_md_entries = resume_context.parse_gate_ledger_markdown(
+        repo / ".devtool" / "GATE_LEDGER.md"
+    )
+    assert [entry["epic"] for entry in rendered_md_entries] == [
+        "alpha",
+        "beta",
+        "gamma",
+        ds.EPIC,
+    ]
+    assert back_pressure.awaiting_epics(repo, ds.EPIC) == ["alpha", "beta", "gamma"]

@@ -8,6 +8,7 @@ Covers BDD scenarios:
 
 from __future__ import annotations
 
+import importlib
 import json
 import os
 import subprocess
@@ -311,3 +312,50 @@ def test_pcb_ar_05_linked_worktree_charter_and_tasks_are_checked(
         "in task_02_beta; Role 1.0 stamps Gate 2 for this epic" in refused.stderr
     )
     assert _gate2_entries(repo) == []
+
+
+def test_full_auto_gate2_stamp_refused_when_tracked_file_discovery_fails(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Full Auto Gate 2 stamp fails closed when tracked-file discovery fails while keeping Role 1.0 unblocked."""
+    repo = _prepare_armed_repo(
+        tmp_path / "strict_corrupt",
+        charter=pcb_support.charter_text(tier="client-production"),
+        tasks=_tasks_with_beta_allowed(["src/**/*.py"]),
+    )
+    (repo / ".git" / "index").write_bytes(b"corrupt-index")
+
+    refused = _stamp_gate2(repo)
+
+    assert refused.returncode != 0
+    assert (
+        "Gate 2 --by full-auto refused: charter: cannot list tracked files:"
+        in refused.stderr
+    )
+    assert _gate2_entries(repo) == []
+
+    scripts_dir = str(KIT_ROOT / "scripts")
+    if scripts_dir not in sys.path:
+        sys.path.insert(0, scripts_dir)
+    resume_context = importlib.import_module("resume_context")
+    real_run = resume_context.subprocess.run
+
+    def fail_ls_files(cmd: Any, *args: Any, **kwargs: Any) -> Any:
+        if isinstance(cmd, (list, tuple)) and "ls-files" in cmd:
+            raise OSError("git unavailable")
+        return real_run(cmd, *args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(resume_context.subprocess, "run", fail_ls_files)
+        assert resume_context._load_bearing_stamp_refusal(repo, EPIC, None) == (
+            "Gate 2 --by full-auto refused: charter: cannot list tracked files: "
+            "git unavailable"
+        )
+
+    developer = _stamp_gate2(repo, by="developer", approved=DEVELOPER_APPROVED)
+
+    assert developer.returncode == 0, developer.stderr
+    entries = _gate2_entries(repo)
+    assert len(entries) == 1
+    assert entries[0]["by"] == "developer"

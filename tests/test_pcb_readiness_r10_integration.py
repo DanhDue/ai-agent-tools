@@ -9,6 +9,7 @@ import pytest
 
 import dtrp_support
 import pcb_support
+import vint_support
 
 
 def _tasks_with_beta(
@@ -224,3 +225,47 @@ def test_r10_reports_one_fail_per_non_full_task_naming_smallest_path(
         'R10 FAIL task_02_beta: may edit load-bearing path scripts/verify.sh and is not review_tier "full"',
         'R10 FAIL task_03_gamma: may edit load-bearing path src/pay/ledger.py and is not review_tier "full"',
     ]
+
+
+def test_r10_fails_closed_when_tracked_file_discovery_fails(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """R10 fails closed with a charter error when listing tracked files fails."""
+    repo = pcb_support.design_repo(
+        tmp_path,
+        charter=pcb_support.charter_text(tier="client-production"),
+        tasks=_tasks_with_beta(allowed=["src/**/*.py"], review_tier=None),
+    )
+    (repo / ".git" / "index").write_bytes(b"corrupt-index")
+
+    result = dtrp_support.readiness(repo)
+    assert result.returncode == 1, result.stdout + result.stderr
+
+    lines = result.stdout.splitlines()
+    assert "R10 PASS" not in lines
+    assert not any(
+        line.startswith("R10 WARN charter: glob matches no tracked file")
+        for line in lines
+    )
+    assert any(
+        line.startswith("R10 FAIL charter: cannot list tracked files:")
+        for line in lines
+    )
+
+    readiness_mod = vint_support.load_script_module("check_epic_readiness")
+    ctx = readiness_mod.load_context(repo, dtrp_support.EPIC)
+
+    def raise_oserror(*args: object, **kwargs: object) -> object:
+        raise OSError("git unavailable")
+
+    monkeypatch.setattr(readiness_mod.design_risks.subprocess, "run", raise_oserror)
+    findings = readiness_mod.check_charter(ctx)
+
+    assert (
+        readiness_mod.Finding(
+            "R10", "FAIL", "charter: cannot list tracked files: git unavailable"
+        )
+        in findings
+    )
+    assert not any(finding.severity == "WARN" for finding in findings)

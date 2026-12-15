@@ -484,44 +484,64 @@ def hydrate_gate_ledger_jsonl_if_needed(devtool_dir: Path) -> None:
         return
 
     jsonl_entries: list[dict[str, object]] = []
+    had_unparsed_line = False
+    needs_newline = False
     if jsonl_path.exists():
-        for line in jsonl_path.read_text(encoding="utf-8").splitlines():
+        raw_jsonl = jsonl_path.read_text(encoding="utf-8")
+        needs_newline = bool(raw_jsonl) and not raw_jsonl.endswith("\n")
+        for line in raw_jsonl.splitlines():
             line_str = line.strip()
             if not line_str:
                 continue
             try:
                 data = json.loads(line_str)
-                if isinstance(data, dict):
-                    jsonl_entries.append(data)
             except Exception:
+                had_unparsed_line = True
                 continue
+            if isinstance(data, dict):
+                jsonl_entries.append(data)
+            else:
+                had_unparsed_line = True
 
-    if not jsonl_path.exists() or len(jsonl_entries) < len(existing_md_entries):
-        seen = {
-            (
-                str(e.get("timestamp")),
-                str(e.get("epic")),
-                str(e.get("gate")),
-                str(e.get("commit")),
-            )
-            for e in jsonl_entries
-        }
-        missing = [
-            e
-            for e in existing_md_entries
-            if (
-                str(e.get("timestamp")),
-                str(e.get("epic")),
-                str(e.get("gate")),
-                str(e.get("commit")),
-            )
-            not in seen
-        ]
-        if missing or not jsonl_path.exists():
-            state_dir.mkdir(parents=True, exist_ok=True)
-            with jsonl_path.open("a", encoding="utf-8") as f:
-                for entry in missing:
-                    f.write(json.dumps(entry) + "\n")
+    seen = {
+        (
+            str(e.get("timestamp")),
+            str(e.get("epic")),
+            str(e.get("gate")),
+            str(e.get("commit")),
+        )
+        for e in jsonl_entries
+    }
+    missing: list[dict[str, object]] = []
+    for entry in existing_md_entries:
+        key = (
+            str(entry.get("timestamp")),
+            str(entry.get("epic")),
+            str(entry.get("gate")),
+            str(entry.get("commit")),
+        )
+        if key in seen:
+            continue
+        seen.add(key)
+        missing.append(entry)
+
+    if not missing and jsonl_path.exists():
+        return
+
+    state_dir.mkdir(parents=True, exist_ok=True)
+    if jsonl_entries and missing and not had_unparsed_line:
+        merged = sorted(
+            [*missing, *jsonl_entries],
+            key=lambda e: str(e.get("timestamp", "")),
+        )
+        with jsonl_path.open("w", encoding="utf-8") as f:
+            f.write("".join(json.dumps(entry) + "\n" for entry in merged))
+    else:
+        with jsonl_path.open("a", encoding="utf-8") as f:
+            if needs_newline:
+                f.write("\n")
+            for entry in missing:
+                f.write(json.dumps(entry) + "\n")
 
 
 def render_gate_ledger_markdown(devtool_dir: Path) -> Path:
@@ -2088,18 +2108,30 @@ def _load_bearing_stamp_refusal(
         for key, value in os.environ.items()
         if key not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")
     }
-    listed = subprocess.run(
-        ["git", "-C", str(epic_root), "ls-files"],
-        env=env,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    tracked = (
-        [line for line in listed.stdout.splitlines() if line]
-        if listed.returncode == 0
-        else []
-    )
+    try:
+        listed = subprocess.run(
+            ["git", "-C", str(epic_root), "ls-files"],
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError) as error:
+        return (
+            "Gate 2 --by full-auto refused: charter: "
+            f"cannot list tracked files: {error}"
+        )
+    if listed.returncode != 0:
+        raw = (listed.stderr or "").strip() or (listed.stdout or "").strip()
+        lines = [line.strip() for line in raw.splitlines() if line.strip()]
+        detail = (
+            lines[-1] if lines else f"git ls-files exited with code {listed.returncode}"
+        )
+        return (
+            "Gate 2 --by full-auto refused: charter: "
+            f"cannot list tracked files: {detail}"
+        )
+    tracked = [line for line in listed.stdout.splitlines() if line]
 
     stems: list[str] = []
     for task_path in task_paths:
