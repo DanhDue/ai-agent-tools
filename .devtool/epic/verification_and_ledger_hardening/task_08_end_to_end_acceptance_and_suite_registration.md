@@ -1,13 +1,13 @@
 ---
 id: "task_08_end_to_end_acceptance_and_suite_registration"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "verification_and_ledger_hardening"
 dueDate: null
 created: "2026-12-16T03:30:00+07:00"
-modified: "2026-12-16T03:30:00+07:00"
-completedAt: null
+modified: "2026-12-15T22:15:48Z"
+completedAt: "2026-12-15T22:15:48Z"
 labels: ["acceptance", "quality_gate"]
 order: "a08"
 review_tier: "full"

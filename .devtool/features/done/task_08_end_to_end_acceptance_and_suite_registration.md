@@ -1,13 +1,13 @@
 ---
 id: "task_08_end_to_end_acceptance_and_suite_registration"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "verification_and_ledger_hardening"
 dueDate: null
 created: "2026-12-16T03:30:00+07:00"
-modified: "2026-12-16T03:30:00+07:00"
-completedAt: null
+modified: "2026-12-15T22:15:48Z"
+completedAt: "2026-12-15T22:15:48Z"
 labels: ["acceptance", "quality_gate"]
 order: "a08"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 08: End-to-End Acceptance Suite and Section 49 Registration in scripts/verify.sh
 
-Epic: [verification_and_ledger_hardening](../epic/verification_and_ledger_hardening/verification_and_ledger_hardening.md)
+Epic: [verification_and_ledger_hardening](../../epic/verification_and_ledger_hardening/verification_and_ledger_hardening.md)
 
 ## Requirement Analysis
 
@@ -147,9 +147,9 @@ And "verify_polyglot_registry.py --rebind-if-code-unchanged --base-ref develop" 
 
 ## Dependencies & Blockers
 
-- Blocked by [Task 01](../epic/verification_and_ledger_hardening/task_01_keep_globs_match_nested_build_files.md), [Task 02](../epic/verification_and_ledger_hardening/task_02_review_dirty_check_untracked_build_dir.md), [Task 03](../epic/verification_and_ledger_hardening/task_03_rust_measurement_report_wording.md), [Task 05](../epic/verification_and_ledger_hardening/task_05_utc_timestamp_sorting_in_ledger_readers.md), [Task 06](../epic/verification_and_ledger_hardening/task_06_host_memory_gate_env_isolation_in_verify_sh.md), and [Task 07](../epic/verification_and_ledger_hardening/task_07_rebind_allow_critic_measurement_metadata.md).
+- Blocked by [Task 01](../../epic/verification_and_ledger_hardening/task_01_keep_globs_match_nested_build_files.md), [Task 02](../../epic/verification_and_ledger_hardening/task_02_review_dirty_check_untracked_build_dir.md), [Task 03](../../epic/verification_and_ledger_hardening/task_03_rust_measurement_report_wording.md), [Task 05](../../epic/verification_and_ledger_hardening/task_05_utc_timestamp_sorting_in_ledger_readers.md), [Task 06](../../epic/verification_and_ledger_hardening/task_06_host_memory_gate_env_isolation_in_verify_sh.md), and [Task 07](../../epic/verification_and_ledger_hardening/task_07_rebind_allow_critic_measurement_metadata.md).
 
 ## References & Rollback
 
-- Reference HLD: [verification_and_ledger_hardening.md](../epic/verification_and_ledger_hardening/verification_and_ledger_hardening.md)
+- Reference HLD: [verification_and_ledger_hardening.md](../../epic/verification_and_ledger_hardening/verification_and_ledger_hardening.md)
 - Rollback: Revert `scripts/verify.sh` and `skills/quality_check/resources/scripts/verify_polyglot_registry.py`; delete `tests/test_vlh_e2e_acceptance.py`.
