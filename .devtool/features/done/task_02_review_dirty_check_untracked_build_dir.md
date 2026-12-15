@@ -1,13 +1,13 @@
 ---
 id: "task_02_review_dirty_check_untracked_build_dir"
-status: "todo"
+status: "done"
 priority: "medium"
 assignee: null
 epic: "verification_and_ledger_hardening"
 dueDate: null
 created: "2026-12-16T03:30:00+07:00"
-modified: "2026-12-16T03:30:00+07:00"
-completedAt: null
+modified: "2026-12-15T21:27:33Z"
+completedAt: "2026-12-15T21:27:33Z"
 labels: ["review", "tooling"]
 order: "a02"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 02: Parse NUL-Delimited Untracked Build Paths in External Review Dirty Checks
 
-Epic: [verification_and_ledger_hardening](../epic/verification_and_ledger_hardening/verification_and_ledger_hardening.md)
+Epic: [verification_and_ledger_hardening](../../epic/verification_and_ledger_hardening/verification_and_ledger_hardening.md)
 
 ## Requirement Analysis
 
@@ -124,5 +124,5 @@ And "blocking_changes" returns ["?? build/rogue.txt"]
 
 ## References & Rollback
 
-- Reference HLD: [verification_and_ledger_hardening.md](../epic/verification_and_ledger_hardening/verification_and_ledger_hardening.md)
+- Reference HLD: [verification_and_ledger_hardening.md](../../epic/verification_and_ledger_hardening/verification_and_ledger_hardening.md)
 - Rollback: Revert `skills/dev-implementation/resources/scripts/run_external_review.py` and `tests/test_gfhs_vscode_settings_guard.py`; delete `tests/test_vlh_review_dirty_check_integration.py`.

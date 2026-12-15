@@ -1,13 +1,13 @@
 ---
 id: "task_02_review_dirty_check_untracked_build_dir"
-status: "todo"
+status: "done"
 priority: "medium"
 assignee: null
 epic: "verification_and_ledger_hardening"
 dueDate: null
 created: "2026-12-16T03:30:00+07:00"
-modified: "2026-12-16T03:30:00+07:00"
-completedAt: null
+modified: "2026-12-15T21:27:33Z"
+completedAt: "2026-12-15T21:27:33Z"
 labels: ["review", "tooling"]
 order: "a02"
 review_tier: "full"
