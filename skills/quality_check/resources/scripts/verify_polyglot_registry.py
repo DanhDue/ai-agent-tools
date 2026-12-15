@@ -1173,9 +1173,22 @@ def _is_benign_ide_title_settings_change(repo_root: Path) -> bool:
     return True
 
 
+_CLEAN_CHECK_EXEMPT_PREFIXES: tuple[str, ...] = (
+    "build/quality",
+    "build/reviews",
+    ".devtool/logs",
+)
+
+
 def _is_clean_check_exempt(repo_root: Path, rel_path: str) -> bool:
     """Bookkeeping paths shared with run_external_review.py (obs #2047, #2040, #2320)."""
     norm = _normalize_repo_rel_path(rel_path)
+    clean = _normalize_repo_rel_path(rel_path.replace("\\", "/")).rstrip("/")
+    if ".." not in PurePosixPath(clean).parts and (
+        clean in _CLEAN_CHECK_EXEMPT_PREFIXES
+        or clean.startswith(("build/quality/", "build/reviews/", ".devtool/logs/"))
+    ):
+        return True
     bookkeeping = _load_bookkeeping_paths()
     if bookkeeping is None:
         if _is_devtool_state_path(rel_path):

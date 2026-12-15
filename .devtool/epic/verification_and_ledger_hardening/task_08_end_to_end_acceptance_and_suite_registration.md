@@ -139,11 +139,11 @@ And "verify_polyglot_registry.py --rebind-if-code-unchanged --base-ref develop" 
 
 ## Definition of Done
 
-- [ ] All seven `tests/test_vlh_*.py` suites are registered once under Section `"49"` in `scripts/verify.sh` and `bash scripts/verify.sh --static-only --quiet` passes (V2, V4)
-- [ ] End-to-end cross-component pipelines for nested `proof_keep_globs`, untracked `build/quality/` admission, critic metadata rebinding, read-only mixed-TZ gate ledger queries, doc contracts, Epic B `task_04` preservation, and combined fault guards all pass (V2)
-- [ ] Prior end-to-end acceptance suites (`test_pcb_e2e_acceptance.py`, `test_vint_e2e_acceptance.py`) pass unchanged (V3)
-- [ ] Lint, format, type, BDD traceability plan (`28/28`), and static `verify.sh` checks pass (V4)
-- [ ] All 28 epic scenarios across the seven `tests/test_vlh_*.py` suites pass and emit `build/test-results/verification-and-ledger-hardening.xml` (V5)
+- [x] All seven `tests/test_vlh_*.py` suites are registered once under Section `"49"` in `scripts/verify.sh` and `bash scripts/verify.sh --static-only --quiet` passes (V2, V4) — exit 0, 20 passed (V2), static verify PASS (V4)
+- [x] End-to-end cross-component pipelines for nested `proof_keep_globs`, untracked `build/quality/` admission, critic metadata rebinding, read-only mixed-TZ gate ledger queries, doc contracts, Epic B `task_04` preservation, and combined fault guards all pass (V2) — exit 0, 20 passed
+- [x] Prior end-to-end acceptance suites (`test_pcb_e2e_acceptance.py`, `test_vint_e2e_acceptance.py`) pass unchanged (V3) — exit 0, 16 passed
+- [x] Lint, format, type, BDD traceability plan (`28/28`), and static `verify.sh` checks pass (V4) — exit 0, ruff/mypy/28/28 BDD/static verify PASS
+- [x] All 28 epic scenarios across the seven `tests/test_vlh_*.py` suites pass and emit `build/test-results/verification-and-ledger-hardening.xml` (V5) — exit 0, 126 passed, 28/28 BDD covered
 
 ## Dependencies & Blockers
 
