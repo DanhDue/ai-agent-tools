@@ -1,13 +1,13 @@
 ---
 id: "task_07_rebind_allow_critic_measurement_metadata"
-status: "todo"
+status: "done"
 priority: "low"
 assignee: null
 epic: "verification_and_ledger_hardening"
 dueDate: null
 created: "2026-12-16T03:30:00+07:00"
-modified: "2026-12-16T03:30:00+07:00"
-completedAt: null
+modified: "2026-12-15T21:51:24Z"
+completedAt: "2026-12-15T21:51:24Z"
 labels: ["quality_gate", "critic", "tooling"]
 order: "a07"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 07: Allow Critic Metadata Artifacts in Fast-Path Gate 4 Rebinding
 
-Epic: [verification_and_ledger_hardening](../epic/verification_and_ledger_hardening/verification_and_ledger_hardening.md)
+Epic: [verification_and_ledger_hardening](../../epic/verification_and_ledger_hardening/verification_and_ledger_hardening.md)
 
 ## Requirement Analysis
 
@@ -106,12 +106,12 @@ Then it exits with code 1 and prints JSON with "status" equal to "REBIND_INELIGI
 
 ## Definition of Done
 
-- [ ] `REBIND_ALLOWED_METADATA_PATTERNS` and `_is_rebind_allowed_metadata_path` accept `critic_measurement.md`, `critic_review.json`, and `critic_design.json` at `.devtool/epic/<slug>/<fname>` and reject nested, traversal, and contract files (V2)
-- [ ] `--rebind-if-code-unchanged` succeeds on commits touching only those three critic files and preserves `verified_code_sha` across consecutive metadata commits (V2)
-- [ ] `--rebind-if-code-unchanged` fails closed with `REBIND_INELIGIBLE` when `critic_measurement.md` is committed alongside a modified `task_*.md` contract (V2)
-- [ ] Existing Gate 4 fast-path and polyglot suites pass unchanged (V3)
-- [ ] Lint, format, and strict `mypy` checks pass across Allowed files (V4)
-- [ ] Assigned scenarios pass with a fresh JUnit XML report at `build/test-results/vlh-task-07.xml` (V5)
+- [x] `REBIND_ALLOWED_METADATA_PATTERNS` and `_is_rebind_allowed_metadata_path` accept `critic_measurement.md`, `critic_review.json`, and `critic_design.json` at `.devtool/epic/<slug>/<fname>` and reject nested, traversal, and contract files (V2) — exit 0, 44 passed
+- [x] `--rebind-if-code-unchanged` succeeds on commits touching only those three critic files and preserves `verified_code_sha` across consecutive metadata commits (V2) — exit 0, 44 passed
+- [x] `--rebind-if-code-unchanged` fails closed with `REBIND_INELIGIBLE` when `critic_measurement.md` is committed alongside a modified `task_*.md` contract (V2) — exit 0, 44 passed
+- [x] Existing Gate 4 fast-path and polyglot suites pass unchanged (V3) — exit 0, 32 passed
+- [x] Lint, format, and strict `mypy` checks pass across Allowed files (V4) — exit 0, ruff check/format and mypy clean
+- [x] Assigned scenarios pass with a fresh JUnit XML report at `build/test-results/vlh-task-07.xml` (V5) — exit 0, 44 passed, 4/4 BDD covered
 
 ## Dependencies & Blockers
 
@@ -119,5 +119,5 @@ Then it exits with code 1 and prints JSON with "status" equal to "REBIND_INELIGI
 
 ## References & Rollback
 
-- Reference HLD: [verification_and_ledger_hardening.md](../epic/verification_and_ledger_hardening/verification_and_ledger_hardening.md)
+- Reference HLD: [verification_and_ledger_hardening.md](../../epic/verification_and_ledger_hardening/verification_and_ledger_hardening.md)
 - Rollback: Revert `skills/quality_check/resources/scripts/verify_polyglot_registry.py`; delete `tests/test_vlh_rebind_critic_metadata_integration.py`.
