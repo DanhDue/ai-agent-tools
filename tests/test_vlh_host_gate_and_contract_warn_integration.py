@@ -520,6 +520,124 @@ def test_check_full_verify_sh_rows_unit_branch_coverage(tmp_path: Path) -> None:
     )
 
 
+@pytest.mark.parametrize(
+    ("command", "expected_fragment"),
+    [
+        pytest.param(
+            'bash -c "bash scripts/verify.sh"',
+            "invokes full scripts/verify.sh",
+            id="bash-c-direct",
+        ),
+        pytest.param(
+            'sh -c "./scripts/verify.sh --quiet"',
+            "invokes full scripts/verify.sh",
+            id="sh-c-dot-slash",
+        ),
+        pytest.param(
+            'bash -ec "bash scripts/verify.sh"',
+            "invokes full scripts/verify.sh",
+            id="bash-combined-ec",
+        ),
+        pytest.param(
+            'bash -euo pipefail -c "echo ok && bash scripts/verify.sh"',
+            "invokes full scripts/verify.sh",
+            id="bash-euo-pipefail-c-chained",
+        ),
+        pytest.param(
+            "env -S 'bash scripts/verify.sh'",
+            "invokes full scripts/verify.sh",
+            id="env-short-S-direct",
+        ),
+        pytest.param(
+            "env --split-string='bash scripts/verify.sh --quiet'",
+            "invokes full scripts/verify.sh",
+            id="env-long-split-string-eq",
+        ),
+        pytest.param(
+            "env -S 'bash -c \"bash scripts/verify.sh\"'",
+            "invokes full scripts/verify.sh",
+            id="env-S-wrapping-bash-c",
+        ),
+        pytest.param(
+            "VERIFY_SH_ACTIVE=1 env -S '-u VERIFY_SH_ACTIVE bash scripts/verify.sh'",
+            "invokes full scripts/verify.sh",
+            id="env-S-unsets-verify-sh-active",
+        ),
+        pytest.param(
+            'bash -c "python3 -m pytest -q tests/test_repo_root_spawn.py"',
+            "runs tests/test_repo_root_spawn.py which spawns full scripts/verify.sh",
+            id="bash-c-indirect-pytest",
+        ),
+        pytest.param(
+            'bash -c "bash scripts/verify.sh --static-only"',
+            None,
+            id="bash-c-static-only-safe",
+        ),
+        pytest.param(
+            'bash -c "VERIFY_SH_ACTIVE=1 ./scripts/verify.sh"',
+            None,
+            id="bash-c-inner-verify-sh-active-safe",
+        ),
+        pytest.param(
+            'VERIFY_SH_ACTIVE=1 bash -c "bash scripts/verify.sh"',
+            None,
+            id="bash-c-outer-verify-sh-active-safe",
+        ),
+        pytest.param(
+            "env -S 'VERIFY_SH_ACTIVE=1 bash scripts/verify.sh'",
+            None,
+            id="env-S-verify-sh-active-safe",
+        ),
+        pytest.param(
+            "env -S 'bash scripts/verify.sh --static-only'",
+            None,
+            id="env-S-static-only-safe",
+        ),
+        pytest.param(
+            """python3 -c 'print("scripts/verify.sh")'""",
+            None,
+            id="python-c-not-a-shell-safe",
+        ),
+    ],
+)
+def test_check_full_verify_sh_rows_unwraps_shell_c_and_env_s(
+    tmp_path: Path, command: str, expected_fragment: str | None
+) -> None:
+    """check_full_verify_sh_rows unwraps shell -c and env -S wrappers without false positives."""
+    ctc = _load_module("check_task_contract", CONTRACT_SCRIPT)
+
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "test_repo_root_spawn.py").write_text(
+        "import subprocess\n"
+        "REPO_ROOT = '.'\n"
+        "def test_y():\n"
+        '    subprocess.check_call(["sh", "./scripts/verify.sh"], cwd=REPO_ROOT)\n',
+        encoding="utf-8",
+    )
+
+    class _FakeRow:
+        def __init__(self, row_id: str, phase: str, cmd: str) -> None:
+            self.id = row_id
+            self.phase = phase
+            self.command = cmd
+
+    class _FakeChecker:
+        def __init__(self, root: Path) -> None:
+            self.root = root
+            self.warnings: list[str] = []
+
+    checker = _FakeChecker(tmp_path)
+    ctc.check_full_verify_sh_rows(
+        checker, "task_wrap", [_FakeRow("V1", "REGRESSION", command)]
+    )
+
+    if expected_fragment is None:
+        assert checker.warnings == [], checker.warnings
+    else:
+        assert len(checker.warnings) == 1, checker.warnings
+        assert expected_fragment in checker.warnings[0], checker.warnings[0]
+
+
 def test_vlh_st_02_heavy_slot_queuing_passes_under_ambient_host_gate_pressure(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,

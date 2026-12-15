@@ -485,6 +485,31 @@ def test_vlh_ar_04_gate4_speed_guide_and_changelog_pass_lint_and_state_contracts
     assert "**/*.xcodeproj/**" in changelog_text
 
 
+def test_changelog_unreleased_documents_vlh_behaviour_changes() -> None:
+    """CHANGELOG.md Unreleased section documents all user-visible VLH behaviour changes."""
+    changelog_text = CHANGELOG_PATH.read_text(encoding="utf-8")
+    unreleased = changelog_text.split("## Unreleased", 1)[1].split("\n## ", 1)[0]
+    changed_section = unreleased.split("### Changed", 1)[1]
+    for token in (
+        "**/.cargo/config.toml",
+        "back_pressure.py",
+        "VERIFY_SH_ACTIVE=1",
+        "D3NEXUS_HOST_LOAD_MAX",
+        "D3NEXUS_HOST_MEMORY_GATE",
+        "--untracked-files=all",
+        "critic_measurement.md",
+        "critic_review.json",
+        "critic_design.json",
+        "build/quality",
+        "build/reviews",
+        ".devtool/logs",
+        "scan_gate_ledger",
+    ):
+        assert token in changed_section, (
+            f"CHANGELOG Unreleased/Changed missing {token!r}"
+        )
+
+
 def test_vlh_ar_05_epic_b_backlog_card_task_04_preserved() -> None:
     """[VLH-AR-05] [Tier C - Integration] Epic B backlog card task_04_drop_design_critic_fold_into_principal_review.md remains preserved in .devtool/features/."""
     assert TASK_04_BACKLOG.is_file()
