@@ -43,7 +43,7 @@ Read-only context:
 ## Impact Analysis & Blast Radius
 
 - **Target Files & Symbols**:
-  - `docs/reports/2026-12-13-verification-integrity-rust-proof-measurement.md` (80 lines): `L6` (`Measured repository`), `L14` (input disclosure sentence), `L24` (missing-run `[]` vs `null` and timeout `null` sentence), `L34-L35` (`control_exit` and `revert_exit` table rows), `L42` (`revert_compiling` table row).
+  - `docs/reports/2026-12-13-verification-integrity-rust-proof-measurement.md` (80 lines): `L6` (`Measured repository`), below `L8` (dated erratum note), `L14` (input disclosure sentence), `L24` (missing-run `[]` vs `null` and timeout `null` sentence), `L34-L35` (`control_exit` and `revert_exit` table rows), `L42` (`revert_compiling` table row).
   - `.devtool/epic/verification_integrity/rust_proof_measurement.md` (55 lines): `L5` (`Measured repository`).
   - `tests/test_vlh_rust_report_docs_integration.py` (new): integration tests checking report accuracy, anonymization, `check_document.py` pass, and untouched `evidence/rust_proof_measure.json`.
 - **Downstream Callers**: `check_document.py`, `tests/test_vint_reports_and_briefs_integration.py`.
@@ -91,6 +91,7 @@ And the evidence JSON still parses with "status" equal to "PROVEN" and "revert_s
 
 - **Source (`docs/reports/2026-12-13-verification-integrity-rust-proof-measurement.md`)**:
   - `L6`: change `- **Measured repository**: D3Nexus (a private Rust workspace)` to `- **Measured repository**: a private Rust workspace`.
+  - Below `L8` (which states the report `"is not changed afterwards"`), add a one-line dated erratum note separated by blank lines: `*Erratum (2026-12-16): Anonymized the measured repository header and corrected the prose descriptions of input-value disclosure and \`[]\` / timeout-\`null\` field semantics below; all measured numbers and the run-of-record evidence JSON remain unchanged.*` (line numbers `L14`, `L24`, `L34-L35`, and `L42` below refer to the pre-erratum 80-line baseline).
   - `L14`: change `"Three inputs, set by Role 1.0, select what is measured; the report names them and never gives their values:"` to `"Three inputs, set by Role 1.0, select what is measured; the report withholds the repository path (\`VINT_RUST_REPO\`) while stating the test command (\`VINT_RUST_TEST_CMD\`) and the merge base resolved from \`VINT_RUST_BASE\`:"`.
   - `L24`: change `"Its keys are the following; a field that belongs to a run that did not happen is \`null\`."` to `"Its keys are the following; when no revert run happened, scalar fields of the revert run (\`revert_exit\`, \`revert_seconds\`) are \`null\` while \`revert_compiling\` is an empty list \`[]\`, and \`control_exit\` or \`revert_exit\` is also \`null\` when its run timed out."`.
   - `L34`: change `control_exit` description to `"Exit code of the control run; \`null\` when the control run timed out."`.

@@ -41,7 +41,7 @@ And both documents contain the line "- **Measured repository**: a private Rust w
 And "docs/reports/2026-12-13-verification-integrity-rust-proof-measurement.md" states that the report withholds "VINT_RUST_REPO" while stating "VINT_RUST_TEST_CMD" and the merge base from "VINT_RUST_BASE", that "revert_compiling" is "[]" when no revert run happened, and that "control_exit" and "revert_exit" are "null" when their run timed out
 
 Scenario: [VLH-HP-04] [Tier C - Integration] All three gate ledger readers agree on UTC chronological ordering across Z, fractional +00:00, and +07:00 offsets
-Given a git repository with an unpackaged HLD ".devtool/epic/alpha/alpha.md" at Status "Packaged" and an unpackaged HLD ".devtool/epic/beta/beta.md" at Status "Packaged"
+Given a git repository with an HLD ".devtool/epic/alpha/alpha.md" at Status "Packaged" (not landed) and an HLD ".devtool/epic/beta/beta.md" at Status "Packaged" (not landed)
 And ".devtool/state/gate_ledger.jsonl" records Gate 4 approved for "alpha" at "2026-12-14T10:00:00Z" and Gate 4 REVOKED for "alpha" at "2026-12-14T10:00:00.500000+00:00"
 And ".devtool/GATE_LEDGER.md" records Gate 4 REVOKED for "beta" at "2026-12-14T16:30:00+07:00" and Gate 4 approved for "beta" at "2026-12-14T10:00:00Z"
 When "resume_context.check_gate_approval", "back_pressure.awaiting_epics", and "check_tasks.parse_gate_ledger_entries" evaluate the repository
@@ -198,7 +198,7 @@ Then "status_lines" returns ["?? build/rogue.txt"]
 And "blocking_changes" returns ["?? build/rogue.txt"]
 
 Scenario: [VLH-FR-02] [Tier C - Integration] back_pressure.py fails closed with exit code 2 and status=stop on unparsable timestamps in JSONL or GATE_LEDGER.md
-Given a git repository with the oss charter and an unpackaged HLD ".devtool/epic/alpha/alpha.md" at Status "Packaged"
+Given a git repository with the oss charter and an HLD ".devtool/epic/alpha/alpha.md" at Status "Packaged" (not landed)
 When ".devtool/state/gate_ledger.jsonl" holds a Gate 4 entry for "alpha" whose "timestamp" is "not-an-iso-date" and "scripts/back_pressure.py --epic demo" runs
 Then it exits with code 2, stdout starts with "BACK_PRESSURE: status=stop", and stderr contains "timestamp"
 When ".devtool/state/gate_ledger.jsonl" is removed and ".devtool/GATE_LEDGER.md" holds a Gate 4 row for "alpha" whose Timestamp cell is "2026-99-99" and "scripts/back_pressure.py --epic demo" runs
