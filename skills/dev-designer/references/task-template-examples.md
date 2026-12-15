@@ -23,6 +23,8 @@ review_tier: "full"     # optional: "full" for high-risk/multi-module tasks; omi
 ---
 ```
 
+Set `review_tier: "full"` for any task whose `Allowed files` may edit a load-bearing path of `.agents/config/charter.json` (including the charter file itself); readiness rule `R10` fails otherwise ([project-charter.md](../../dev-lifecycle/references/project-charter.md#load-bearing-paths)).
+
 ### Canonical Section Layout (`task_<number>_<name>.md`)
 1. **Title**: `# Task <number>: <Task Name>`
 2. **Epic Reference**: `Epic: [<epic_name>](../epic/<epic_name>/<epic_name>.md)`

@@ -80,6 +80,7 @@ When `d3nexus:full-auto-on` is armed, non-fatal Circuit Breakers (`Debatable`, `
     d3nexus full-auto bind-sha --epic <epic_slug> --decision-id FAD-01 --commit-sha <fix_sha>
     ```
   - `log-decision` fails closed if `decided_by_persona != "ai_architect_reviewer"`, `len(options)` is not `2` or `3`, `rationale` is empty, or a `FIX_LOOP` record omits both `symbol` and `category`.
+- **Back-pressure stop (not Role 2.1's to decide)**: a `BACK_PRESSURE: status=stop` is Role 1.0's to release; Role 2.1 never runs `--release`. To recover from a runner halt `BACK_PRESSURE_STOP`: Role 1.0 finishes an epic of the queue or records the release (`d3nexus back-pressure --epic <epic_slug> --release --confirm-text "<words>"`), re-arms Full Auto Mode, and starts the runner again; the halt has disarmed Full Auto Mode, and no `--reset-stage` is needed because the gate leaves the stage at `implementation` ([project-charter.md](../dev-lifecycle/references/project-charter.md#the-queue-check)).
 
 ## 3. Structural pivot_key, +1 Pivot Cap and Post-Round-3 Convergence
 
@@ -154,3 +155,5 @@ The halt report MUST include the section below so Role 1.0 can approve Gate 5 an
 
 - **Rule entries** (`full_auto_mode.log_rule_entry`) carry `decided_by_persona: "rule"` and `reported_location` `design@<first 12 characters of the design fingerprint>`; the same trigger and location is logged once.
 - **Overrule**: Role 1.0 records it with `run_external_review.py critic-decision --epic-dir <epic_dir> --decision "<words>"`, commits the record and re-arms with `/full-auto-on`.
+
+On tier `client-production`, a `--by full-auto` stamp of Gate 2 is refused when a task of the epic may edit a load-bearing path of `.agents/config/charter.json`, and an invalid charter refuses the stamp on every tier; Role 1.0 stamps Gate 2 for such an epic ([project-charter.md](../dev-lifecycle/references/project-charter.md#tiers)).

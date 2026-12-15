@@ -35,6 +35,14 @@ If this exits `1`, halt immediately and report the blocking prerequisite epics. 
 | 6 | Epic branch exists, every task `done` | Tasks finished | Recreate worktree if missing (`git worktree add .worktrees/<epic_dir> epic/<epic_slug>`, no `-b`) and bootstrap (Phase 1 step 5), run Resume Procedure preflight (step 2), then Phase 4 in full; its PASS transitions automatically to `/cross-model-review` |
 | 7 | Anything else — branch only on remote, or tasks `in-progress` or `done` with no epic branch | Inconsistent | Stop, report signals, ask |
 
+On a fresh Stage 3 entry (row 3, not a resume), run the queue check beside the pre-Stage-3 quota check ([project-charter.md](../../dev-lifecycle/references/project-charter.md#the-queue-check)):
+
+```bash
+d3nexus back-pressure --epic <epic_slug>
+```
+
+Quote a `warn` line verbatim to Role 1.0 and continue. On exit code `2`, record `python3 scripts/resume_context.py --pending-decision "<the line>" --decision-kind blocker --epic <epic_slug>` and stop. Role 1.0 releases a full queue with `d3nexus back-pressure --epic <epic_slug> --release --confirm-text "<words>"`; a release is accepted whenever the queue is full.
+
 ## Resume Procedure
 
 For rows 4 and 5. Phase 1 step 4's `git worktree add -b` never runs here.

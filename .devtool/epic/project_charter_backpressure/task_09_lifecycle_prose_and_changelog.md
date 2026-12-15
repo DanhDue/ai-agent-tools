@@ -1,13 +1,13 @@
 ---
 id: "task_09_lifecycle_prose_and_changelog"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "project_charter_backpressure"
 dueDate: null
 created: "2026-12-14T16:30:00+07:00"
-modified: "2026-12-14T16:30:00+07:00"
-completedAt: null
+modified: "2026-12-15T13:26:22Z"
+completedAt: "2026-12-15T13:26:22Z"
 labels: ["docs", "architecture"]
 order: "a09"
 review_tier: "full"
@@ -113,12 +113,12 @@ And "skills/full-auto-on/arbiter-and-queue-protocol.md" holds the text "BACK_PRE
 
 ## Definition of Done
 
-- [ ] Each of the five pages links to the charter page, and the reason-code page holds `load-bearing-path` (V2)
-- [ ] The charter page names the six literals of the scenario, and the changelog holds `BACK_PRESSURE` (V2)
-- [ ] The Full Auto page holds the recovery steps for `BACK_PRESSURE_STOP` (V2)
-- [ ] Every documentation and skill-contract suite passes unchanged, including the word caps and the rule-file comparison (V3, V4)
-- [ ] The edited pages pass the document check and the static part of `scripts/verify.sh` passes (V5)
-- [ ] The assigned scenario passes with a fresh JUnit report (V6)
+- [x] Each of the five pages links to the charter page, and the reason-code page holds `load-bearing-path` (V2) — exit 0, 10 passed
+- [x] The charter page names the six literals of the scenario, and the changelog holds `BACK_PRESSURE` (V2) — exit 0, 10 passed
+- [x] The Full Auto page holds the recovery steps for `BACK_PRESSURE_STOP` (V2) — exit 0, 10 passed
+- [x] Every documentation and skill-contract suite passes unchanged, including the word caps and the rule-file comparison (V3, V4) — exit 0, V3 192 passed / 2 deselected, V4 105 passed + 22 unittest OK
+- [x] The edited pages pass the document check and the static part of `scripts/verify.sh` passes (V5) — exit 0, ruff/mypy clean, 6 documents 0 findings, verify.sh --static-only PASS
+- [x] The assigned scenario passes with a fresh JUnit report (V6) — exit 0, 10 passed, build/test-results/pcb-task-09.xml fresh
 
 ## Dependencies & Blockers
 

@@ -95,12 +95,13 @@ A change is a modification when a line of that content is deleted or changed (wh
 
 ## Audit and the Human-Read Flag
 
-`audit_epic.py --epic-dir <epic_dir> --base <base_ref> [--require-proof] [--critic-not-due]`. Gate 4 passes `--require-proof`. Sections, in order: `Evidence`, `Legacy tasks`, `Protected paths`, `Anti-stub check`, `Existing tests`, `Negative proof`, `Grader amendments`, `Commits outside tasks`, `Gate 5 items`, `Critic`.
+`audit_epic.py --epic-dir <epic_dir> --base <base_ref> [--require-proof] [--critic-not-due]`. Gate 4 passes `--require-proof`. Sections, in order: `Evidence`, `Legacy tasks`, `Protected paths`, `Anti-stub check`, `Existing tests`, `Negative proof`, `Grader amendments`, `Commits outside tasks`, `Gate 5 items`, `Load-bearing paths`, `Critic`.
 
 - `Existing tests`: `<path> — amended, authorised by <task_stem>: <reason>` or `<path> — unauthorised (<kind>)`; an unauthorised item fails the audit in `enforce` mode.
 - `Negative proof`: every row that is not `PROVEN`, in the proof's line format; with `--require-proof`, `missing receipt` or `stale receipt (<key>)` fails the audit in `enforce` mode; without the flag the section reads `not run`.
 - `Evidence`: recorded RED evidence with exit 126 or 127 fails it.
 - `Grader amendments`: renders `(amend)` and its reason, so a late opt-in is disclosed.
+- `Load-bearing paths`: each commit path the charter calls load-bearing at the merge base or at `HEAD` (including `.agents/config/charter.json`), listed as `<short sha> <path>`, or `(merge) <path>` when changed only in a merge resolution; `charter absent` when neither side has a charter ([project-charter.md](../../dev-lifecycle/references/project-charter.md#load-bearing-paths)).
 - `Critic`: the state of the code critic record: `not required`, `missing`, `invalid`, `stale`, `position=<position> provider=<provider> family=<family> (current)` or `not due (pre-review)` ([critic-review.md](critic-review.md)).
 
 After the unchanged `Result:` line, the last two stdout lines are:
@@ -119,10 +120,11 @@ The flag is `yes` when any trigger holds; each is computed, none is a judgement.
 | `unproven-production-change` | A row is `UNPROVABLE`, or an `EXEMPT` task changed a path in the receipt's `revert_set` that is not documentation (`.md`, `.mdx`, `.rst`, `.txt`, `.adoc`) |
 | `out-of-scope-fix` | A commit outside task commits touched a path that no task's `Allowed files` matches |
 | `integrity-report-mode` | The project runs in `report` mode and a check that would have failed was only disclosed |
+| `load-bearing-path` | A commit of the epic changed a path the charter calls load-bearing at the merge base or at `HEAD` (the charter file included), or changed it only in a merge resolution (`(merge) <path>`); listed before the critic code; Gate 5 prints `This epic changed load-bearing paths; read these diffs line by line:` followed by the paths, and names commits made after the audit as not listed ([project-charter.md](../../dev-lifecycle/references/project-charter.md#load-bearing-paths)) |
 | `critic-concerns` | A production path changed and the current code critic record's position is `concerns` or `oppose`; the `Critic` section lists its strongest objection |
 | `critic-missing` | A production path changed and the code critic record is missing, invalid, stale or names a design family, or git could not be read to tell |
 
-Neither critic code changes `Result:`, the `EPIC_AUDIT:` result or the exit code; they only raise the flag.
+Neither `load-bearing-path` nor the critic codes change `Result:`, the `EPIC_AUDIT:` result or the exit code; they only raise the flag.
 
 `RED: n/a` alone does not raise the flag; a documentation-only task stays quiet.
 

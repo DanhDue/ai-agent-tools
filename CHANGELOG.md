@@ -8,6 +8,30 @@ every installed machine on the old cached copy.
 
 ---
 
+## Unreleased
+
+Every repository now gets the `BACK_PRESSURE:` check before Stage 3 with limit `3` epics awaiting finish, as a warning in interactive mode and as a stop under Full Auto Mode (epic `project_charter_backpressure`). Repositories can also declare a project charter at `.agents/config/charter.json` to mark load-bearing paths, behaviour-bearing documents, a tier and a custom queue limit.
+
+### Added
+
+- **Back-pressure check, `d3nexus back-pressure` (`scripts/back_pressure.py`, `bin/d3nexus`, `lifecycle_runner.py`)**:
+  - Counts epics whose latest primary-checkout Gate 4 entry is not `REVOKED` and whose primary-checkout HLD `Status` does not begin with `done` (default limit `3`, overridden by `max_epics_awaiting_finish`), printing one `BACK_PRESSURE: status=<ok|warn|stop> awaiting=<n> limit=<m> tier=<tier|none> epics=<slug,slug|none> release=<none|recorded>` line without modifying the gate ledger.
+  - Warns (exit `0`) when a lenient repository reaches the limit in interactive mode, and stops (exit `2`) on tier `client-production`, under armed Full Auto Mode, or on an invalid charter or unreadable ledger. Role 1.0 can release a full queue for one epic with `--release --confirm-text "<words>"`.
+  - Runs at Gate 2 confirmation, on fresh Stage 3 entry, and once per epic in `lifecycle_runner.py` before Stage 3 (halting with `BACK_PRESSURE_STOP`, disarming Full Auto Mode, and leaving the stage at `implementation` so a re-run after release and re-arm needs no `--reset-stage`).
+- **Project charter and readiness rule `R10` (`scripts/project_charter.py`, `check_epic_readiness.py`, `.agents/config/charter.json`, `templates/charter.json`)**:
+  - Parses and validates `.agents/config/charter.json` (`schema_version`, `tier`, `load_bearing_paths`, `behaviour_doc_paths`, `max_epics_awaiting_finish`) fail-closed; absent charters are reported explicitly and fall back to defaults.
+  - Readiness rule `R10` reports the charter summary, warns on globs matching no tracked file, and fails any non-done task whose `Allowed files` may edit a load-bearing path unless it carries `review_tier: "full"`.
+  - Ships the kit's own `.agents/config/charter.json`, `templates/charter.json`, and the reference page `skills/dev-lifecycle/references/project-charter.md`.
+- **Audit reason code `load-bearing-path` and Gate 5 diff notice (`audit_epic.py`, `lifecycle_runner.py`)**:
+  - Adds the `Load-bearing paths` audit section before `Critic`, checks both merge base and `HEAD` charters (including `.agents/config/charter.json` and merge-only changes as `(merge) <path>`), writes `load_bearing` to `epic_audit.json`, and appends `load-bearing-path` before the critic codes in `HUMAN_READ_REQUIRED:` without altering `Result:`.
+  - Both single-epic and unified Gate 5 reports print `This epic changed load-bearing paths; read these diffs line by line:` followed by the changed paths, and note when commits landed after the audit.
+- **Shared production classifier for `behaviour_doc_paths` (`scripts/project_charter.py`, `critic_review.py`, `design_risks.py`)**:
+  - `project_charter.is_production_path` classifies documentation files matching `behaviour_doc_paths` as production for critic eligibility and `R9` oracle ordering while keeping `.devtool/`, `*.vi.md`, tests, and negative-proof exemptions unchanged.
+- **Full Auto Gate 2 stamp refusal (`scripts/resume_context.py`)**:
+  - Refuses `--gate 2 --by full-auto` on tier `client-production` whenever any task of the epic may edit a load-bearing path, and refuses the stamp on every tier when the charter is invalid; Role 1.0 stamps Gate 2 for such epics.
+
+---
+
 ## 1.45.0 — 2026-12-14
 
 Makes the lifecycle check its claims instead of accepting them (epic `verification_integrity`): Gate 4 proves that every RED test fails without the epic's production change, pre-existing tests are locked against modification, failures that used to pass silently now fail, and every audit ends with one computed `HUMAN_READ_REQUIRED:` line that opens the Gate 5 prompt. It also adds design-time risk prompts: readiness rule `R9` for an HLD's design-risk sections, and a critic from another model family whose position Gate 5 shows.

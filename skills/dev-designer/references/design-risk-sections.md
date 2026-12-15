@@ -108,6 +108,7 @@ When no finding is `FAIL`, readiness prints the `DESIGN_RISKS` block (a `DESIGN_
 
 1. Quote the `DESIGN_RISKS` block of the readiness output verbatim in the Gate 2 prompt, above the provider priority. Never paraphrase it and never recompute a number or a title.
 2. Below it quote the `CRITIC_ELIGIBLE:` line as printed by `run_external_review.py critic-eligibility --epic-dir <epic_dir>`, or one warning sentence when it names no eligible provider. When a design critic record exists, current or not, its `CRITIC_REVIEW:` line, its `candidate_sha` and its strongest objection follow.
+3. Run `d3nexus back-pressure --epic <epic_slug>` and quote its `BACK_PRESSURE:` line verbatim above the execution-mode menu. When it reports `status=stop`, state that Stage 3 cannot open until Role 1.0 finishes an awaiting epic or releases the stop ([project-charter.md](../../dev-lifecycle/references/project-charter.md#the-queue-check)).
 
 ## Code Spans Stay Code Spans
 
