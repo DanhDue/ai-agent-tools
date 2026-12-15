@@ -1,0 +1,180 @@
+{
+  "schema": 1,
+  "task": "task_02_kit_charter_template_and_reference",
+  "runs": {
+    "red": {
+      "head": "4f50a456d7aecbf5b40dcf0940086bd27e79c8ce",
+      "tree": "9f940be3bd8748aff305228f6d14878ddacd282c",
+      "patch_id": "8bd93a155eaa85e62660c19e52bd3cfb710cab56",
+      "started": "2026-12-15T09:13:13Z",
+      "finished": "2026-12-15T09:13:14Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_pcb_kit_charter_integration.py::test_pcb_hp_11_the_kits_own_charter_and_the_template_are_valid",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T09:13:13Z",
+          "finished": "2026-12-15T09:13:13Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "________ test_pcb_hp_11_the_kits_own_charter_and_the_template_are_valid ________",
+            "tests/test_pcb_kit_charter_integration.py:52: in test_pcb_hp_11_the_kits_own_charter_and_the_template_are_valid",
+            "    assert kit_charter_path.is_file(), f\"missing kit charter: {kit_charter_path}\"",
+            "E   AssertionError: missing kit charter: /Users/danhdueexoictif/AllProjects/ai-agent-tools/.worktrees/project_charter_backpressure-slot-1/.agents/config/charter.json",
+            "E   assert False",
+            "E    +  where False = is_file()",
+            "E    +    where is_file = PosixPath('/Users/danhdueexoictif/AllProjects/ai-agent-tools/.worktrees/project_charter_backpressure-slot-1/.agents/config/charter.json').is_file",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_pcb_kit_charter_integration.py::test_pcb_hp_11_the_kits_own_charter_and_the_template_are_valid",
+            "1 failed in 0.05s"
+          ],
+          "output_sha256": "49610ca9d6869bec98051d52a6945295a7af4b1f6688415cf0814aa06baae095",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "4f50a456d7aecbf5b40dcf0940086bd27e79c8ce",
+      "tree": "b9ddc54183fc003b62fff906cc29bb844735ad51",
+      "patch_id": "f4e20bd7171b2b7ea100be55c6baf9b1d5ce60dd",
+      "started": "2026-12-15T09:14:56Z",
+      "finished": "2026-12-15T09:27:57Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_pcb_kit_charter_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T09:14:56Z",
+          "finished": "2026-12-15T09:27:39Z",
+          "output_tail": [
+            ".                                                                        [100%]",
+            "1 passed in 0.05s"
+          ],
+          "output_sha256": "5b19689a97d618d5cdfce632de67285a8efa3c57100a80350a5bb7ca9e05ae34",
+          "test_state_wait_seconds": 762.932,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_lte_docs_and_rules.py tests/test_lte_skill_mass.py tests/test_fam_skill_contracts.py tests/test_dtrp_docs_contract_integration.py && python3 scripts/test_lifecycle_document_contract.py",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T09:27:39Z",
+          "finished": "2026-12-15T09:27:48Z",
+          "output_tail": [
+            "...........................................................              [100%]",
+            "59 passed in 8.19s",
+            "......................",
+            "----------------------------------------------------------------------",
+            "Ran 22 tests in 0.005s",
+            "OK"
+          ],
+          "output_sha256": "48938cb44451870532a1394a221a686010d9cd18aa9cbb0eeb85d2f911374bc3",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check tests/test_pcb_kit_charter_integration.py && ruff format --check tests/test_pcb_kit_charter_integration.py && mypy tests/test_pcb_kit_charter_integration.py --ignore-missing-imports --follow-imports=silent && python3 \"$D3NEXUS_KIT/skills/doc_quality_check/resources/scripts/check_document.py\" skills/dev-lifecycle/references/project-charter.md && bash scripts/verify.sh --static-only --quiet",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T09:27:48Z",
+          "finished": "2026-12-15T09:27:51Z",
+          "output_tail": [
+            "All checks passed!",
+            "1 file already formatted",
+            "Success: no issues found in 1 source file",
+            "  checked 1 documents, 0 findings",
+            "  ok   == 1. JSON manifests parse & 1b. Runtime versions and Codex marketplace agree ==",
+            "  ok   == 2. Skill frontmatter is exactly name + description ==",
+            "  ok   == 3. Relative links resolve ==",
+            "  ok   == 4. ToC anchors match headings ==",
+            "  ok   == 5. No stale cross-namespace references ==",
+            "  ok   == 5b. Rule files start with frontmatter ==",
+            "  ok   == 6. Session-start hook emits valid JSON for both runtimes ==",
+            "  ok   == 7. Methodology skills stay faithful to their sources ==",
+            "  ok   == 8. Every supporting skill file is referenced by something ==",
+            "  ok   == 9. The dev-* rename is complete ==",
+            "  ok   == 10. Orchestrators route to a variant, never the router ==",
+            "  ok   == 10b. Observation log filenames and frontmatter conform to schema ==",
+            "PASS — safe to publish"
+          ],
+          "output_sha256": "a84a31ee7f7961aa96613b5a545a983c3b3cd1e043e3b57695bbd55c441fb9a5",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/pcb-task-02.xml tests/test_pcb_kit_charter_integration.py",
+          "expect": "exit 0; results build/test-results/pcb-task-02.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T09:27:51Z",
+          "finished": "2026-12-15T09:27:56Z",
+          "output_tail": [
+            ".                                                                        [100%]",
+            "1 passed in 0.04s"
+          ],
+          "output_sha256": "f4c77b58e2280613a49ba18da1c4a02d440e862c49a6c8fe5daaf277333ff99d",
+          "test_state_wait_seconds": 5.57,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/pcb-task-02.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 1,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_pcb_hp_11_the_kits_own_charter_and_the_template_are_valid",
+                  "classname": "tests.test_pcb_kit_charter_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            ".agents/config/charter.json",
+            "skills/dev-lifecycle/references/project-charter.md",
+            "templates/charter.json",
+            "tests/test_pcb_kit_charter_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

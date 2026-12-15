@@ -1,0 +1,11 @@
+{
+  "slot": 1,
+  "task_id": "task_04_shared_production_classifier",
+  "pass1_tree_sha": "05200240af90d7d4edd8eb435bfb4b9a15a78715",
+  "pass1_head_sha": "eac28de27d46ed83ba7fdf60b85715ae35e0ad35",
+  "pass1_blockers": [],
+  "review_passes_used": 1,
+  "fix_passes_used": 0,
+  "triage_fix": null,
+  "updated_at": "2026-12-15T11:02:46+00:00"
+}

@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "tier": "oss",
+  "load_bearing_paths": [
+    "rules/**",
+    ".agents/**",
+    "hooks/**",
+    "hooks.json",
+    "plugin.json",
+    ".claude-plugin/**",
+    ".codex-plugin/**",
+    "scripts/verify.sh"
+  ],
+  "behaviour_doc_paths": [
+    "skills/**/*.md",
+    "rules/**/*.md"
+  ],
+  "max_epics_awaiting_finish": 3
+}

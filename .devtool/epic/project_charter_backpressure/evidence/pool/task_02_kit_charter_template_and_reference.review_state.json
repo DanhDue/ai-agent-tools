@@ -1,0 +1,11 @@
+{
+  "slot": 1,
+  "task_id": "task_02_kit_charter_template_and_reference",
+  "pass1_tree_sha": "7d6596dc4cadf62a1c5511cf4cde099a8e424a03",
+  "pass1_head_sha": "4f50a456d7aecbf5b40dcf0940086bd27e79c8ce",
+  "pass1_blockers": [],
+  "review_passes_used": 1,
+  "fix_passes_used": 0,
+  "triage_fix": null,
+  "updated_at": "2026-12-15T09:29:37+00:00"
+}

@@ -1,0 +1,11 @@
+{
+  "slot": 1,
+  "task_id": "task_06_back_pressure_check",
+  "pass1_tree_sha": "ee29d13b7e85de69f4afc425737dbc1ebe4d0730",
+  "pass1_head_sha": "7dbc1e8b9b6b2abc48025c05e4a5b6c4df61a595",
+  "pass1_blockers": [],
+  "review_passes_used": 1,
+  "fix_passes_used": 0,
+  "triage_fix": null,
+  "updated_at": "2026-12-15T11:31:50+00:00"
+}

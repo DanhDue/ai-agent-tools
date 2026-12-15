@@ -929,6 +929,46 @@ def check_design_risks(ctx: Context) -> list[Finding]:
     return findings
 
 
+def check_charter(ctx: Context) -> list[Finding]:
+    """R10: charter validity, summary, stale globs, and review_tier for load-bearing tasks."""
+    charter_mod = design_risks.project_charter_module()
+    try:
+        charter = charter_mod.load_charter(ctx.root)
+    except charter_mod.CharterError as error:
+        return [Finding("R10", "FAIL", f"charter: {error}")]
+    if charter is None:
+        return [Finding("R10", "NOTE", "charter: absent")]
+
+    findings: list[Finding] = [Finding("R10", "NOTE", charter_mod.summary(charter))]
+    try:
+        tracked = design_risks.tracked_files(ctx.root)
+    except RuntimeError as error:
+        findings.append(Finding("R10", "FAIL", f"charter: {error}"))
+        return findings
+    for glob in (*charter.load_bearing_paths, *charter.behaviour_doc_paths):
+        if not any(charter_mod.path_matches(glob, path) for path in tracked):
+            findings.append(
+                Finding("R10", "WARN", f"charter: glob matches no tracked file: {glob}")
+            )
+    for task_path, task_text in sorted(ctx.tasks.items(), key=lambda item: item[0].stem):
+        if _is_task_done(task_text):
+            continue
+        entries = [(entry.pattern, entry.new) for entry in tc.parse_allowed_files(task_text)]
+        load_bearing_path = charter_mod.first_load_bearing(entries, tracked, charter)
+        if load_bearing_path is None:
+            continue
+        review_tier, _ = design_risks._frontmatter(task_text)
+        if review_tier != "full":
+            findings.append(
+                Finding(
+                    "R10",
+                    "FAIL",
+                    f'{task_path.stem}: may edit load-bearing path {load_bearing_path} and is not review_tier "full"',
+                )
+            )
+    return findings
+
+
 CHECKS: tuple[tuple[str, Callable[[Context], list[Finding]]], ...] = (
     ("R1", check_preflight),
     ("R2", check_task_mirrors),
@@ -939,6 +979,7 @@ CHECKS: tuple[tuple[str, Callable[[Context], list[Finding]]], ...] = (
     ("R7", check_metadata),
     ("R8", check_baseline),
     ("R9", check_design_risks),
+    ("R10", check_charter),
 )
 
 
@@ -1013,6 +1054,13 @@ def render_report(ctx: Context, findings: list[Finding]) -> str:
     for f in r9_findings:
         if f.severity != "BLOCK":
             lines.append(f"{f.check} {f.severity} {f.message}")
+
+    r10_findings = by_check.get("R10", [])
+    if not any(f.severity == "FAIL" for f in r10_findings):
+        lines.append("R10 PASS")
+    for f in r10_findings:
+        lines.append(f"{f.check} {f.severity} {f.message}")
+
     lines.extend(f.message for f in r9_findings if f.severity == "BLOCK")
 
     fail_count = sum(1 for f in findings if f.severity == "FAIL")

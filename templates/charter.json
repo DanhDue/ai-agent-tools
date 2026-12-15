@@ -1,0 +1,7 @@
+{
+  "schema_version": 1,
+  "tier": "greenfield",
+  "load_bearing_paths": [],
+  "behaviour_doc_paths": [],
+  "max_epics_awaiting_finish": 3
+}

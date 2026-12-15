@@ -1,0 +1,11 @@
+{
+  "slot": 2,
+  "task_id": "task_03_readiness_charter_rule",
+  "pass1_tree_sha": "2101cafb09bce3d75e6fee37f46dd33c77d04405",
+  "pass1_head_sha": "668eeb9f6bfe42b29b7368596c8b657201277a13",
+  "pass1_blockers": [],
+  "review_passes_used": 1,
+  "fix_passes_used": 0,
+  "triage_fix": null,
+  "updated_at": "2026-12-15T10:45:26+00:00"
+}

@@ -1,0 +1,249 @@
+{
+  "schema": 1,
+  "task": "task_06_back_pressure_check",
+  "runs": {
+    "red": {
+      "head": "7dbc1e8b9b6b2abc48025c05e4a5b6c4df61a595",
+      "tree": "4195ebf2c0ed9241febaf4a31736a6567b1262cf",
+      "patch_id": "8c8b43bae7a5fbd436f36aeb111e71fcf282fdd6",
+      "started": "2026-12-15T11:25:17Z",
+      "finished": "2026-12-15T11:25:18Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_pcb_back_pressure_integration.py::test_pcb_hp_07_a_full_queue_warns_on_a_lenient_tier",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T11:25:17Z",
+          "finished": "2026-12-15T11:25:18Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_____________ test_pcb_hp_07_a_full_queue_warns_on_a_lenient_tier ______________",
+            "tests/test_pcb_back_pressure_integration.py:98: in test_pcb_hp_07_a_full_queue_warns_on_a_lenient_tier",
+            "    assert res.returncode == 0, res.stderr",
+            "E   AssertionError: /opt/homebrew/Cellar/python@3.15/3.15.2/Frameworks/Python.framework/Versions/3.15/Resources/Python.app/Contents/MacOS/Python: can't open file '/Users/danhdueexoictif/AllProjects/ai-agent-tools/.worktrees/project_charter_backpressure-slot-1/scripts/back_pressure.py': [Errno 2] No such file or directory",
+            "E     ",
+            "E   assert 2 == 0",
+            "E    +  where 2 = CompletedProcess(args=['/opt/homebrew/opt/python@3.15/bin/python3.15', '/Users/danhdueexoictif/AllProjects/ai-agent-to...tools/.worktrees/project_charter_backpressure-slot-1/scripts/back_pressure.py': [Errno 2] No such file or directory\\n\").returncode",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_pcb_back_pressure_integration.py::test_pcb_hp_07_a_full_queue_warns_on_a_lenient_tier",
+            "1 failed in 0.27s"
+          ],
+          "output_sha256": "385eea230c73e2cf6fb80dbf2d2c1f4eb933780fc1355e5f5301ebf5fddaf544",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "7dbc1e8b9b6b2abc48025c05e4a5b6c4df61a595",
+      "tree": "f9b67385f293040b802ccb95dab4ff3ce739fc18",
+      "patch_id": "9d99973ed83cac42b8444b2f9ae426fe3ada572f",
+      "started": "2026-12-15T11:29:47Z",
+      "finished": "2026-12-15T11:30:33Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_pcb_back_pressure_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T11:29:47Z",
+          "finished": "2026-12-15T11:29:52Z",
+          "output_tail": [
+            ".........................                                                [100%]",
+            "25 passed in 5.21s"
+          ],
+          "output_sha256": "f470b62c6f66b87997f9da998d27bdd7b83056aef600deade029ec292b8acffb",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_fam_state_and_ledger.py scripts/test_resume_context.py tests/test_phase2b_cli_and_stage4.py tests/test_phase3_watchdog_se12_and_c7.py tests/test_task_contract_ergonomics_e2e.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T11:29:52Z",
+          "finished": "2026-12-15T11:30:27Z",
+          "output_tail": [
+            "........................................................................ [ 68%]",
+            ".................................                                        [100%]",
+            "105 passed in 34.44s"
+          ],
+          "output_sha256": "ca6b834e31d7d166bf42068939419989290baf878fd56abf04e0cc09c814727b",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check scripts/back_pressure.py tests/test_pcb_back_pressure_integration.py && ruff format --check scripts/back_pressure.py tests/test_pcb_back_pressure_integration.py && mypy scripts/back_pressure.py tests/test_pcb_back_pressure_integration.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T11:30:27Z",
+          "finished": "2026-12-15T11:30:27Z",
+          "output_tail": [
+            "All checks passed!",
+            "2 files already formatted",
+            "Success: no issues found in 2 source files"
+          ],
+          "output_sha256": "dc8af0b9426166fbdc06f8727dff7769b654f18c56ef61f528bccedcd72ea1bc",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-B",
+          "command": "ruff check bin/d3nexus && ruff format --check bin/d3nexus",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T11:30:27Z",
+          "finished": "2026-12-15T11:30:27Z",
+          "output_tail": [
+            "All checks passed!",
+            "1 file already formatted"
+          ],
+          "output_sha256": "ce04ce92b16073000b77c97a42c00b98b96305692d9d5ed4dcfa5a9ca9ea62d6"
+        },
+        {
+          "id": "V6",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/pcb-task-06.xml tests/test_pcb_back_pressure_integration.py",
+          "expect": "exit 0; results build/test-results/pcb-task-06.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T11:30:27Z",
+          "finished": "2026-12-15T11:30:33Z",
+          "output_tail": [
+            ".........................                                                [100%]",
+            "25 passed in 5.64s"
+          ],
+          "output_sha256": "a4f1e4b674eac926d8b2dd70fd34227c71ec1da08de929836e7d1e18cadbaf00",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/pcb-task-06.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 15,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_pcb_hp_06_a_queue_below_the_limit_is_ok",
+                  "classname": "tests.test_pcb_back_pressure_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_hp_07_a_full_queue_warns_on_a_lenient_tier",
+                  "classname": "tests.test_pcb_back_pressure_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_hp_08_a_full_queue_stops_on_the_strict_tier",
+                  "classname": "tests.test_pcb_back_pressure_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_hp_09_role_1_0_releases_a_stop_for_one_epic",
+                  "classname": "tests.test_pcb_back_pressure_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ec_08_the_count_skips_revoked_landed_and_opening_epics_and_keeps_an_epic_with_no_hld",
+                  "classname": "tests.test_pcb_back_pressure_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ec_09_without_a_charter_the_defaults_apply_and_the_tier_is_none",
+                  "classname": "tests.test_pcb_back_pressure_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_st_01_landing_an_epic_frees_a_place_in_the_queue",
+                  "classname": "tests.test_pcb_back_pressure_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_st_02_a_release_stops_matching_when_another_epic_joins_the_queue",
+                  "classname": "tests.test_pcb_back_pressure_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_st_03_a_release_is_refused_when_the_queue_is_not_full",
+                  "classname": "tests.test_pcb_back_pressure_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_st_04_arming_full_auto_turns_a_warning_into_a_stop",
+                  "classname": "tests.test_pcb_back_pressure_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_st_09_a_release_recorded_after_a_halt_lets_the_re_armed_run_pass",
+                  "classname": "tests.test_pcb_back_pressure_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ar_09_the_back_pressure_command_reads_and_never_writes_the_ledger",
+                  "classname": "tests.test_pcb_back_pressure_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_fr_03_an_invalid_charter_stops_the_queue_check_and_cannot_be_released",
+                  "classname": "tests.test_pcb_back_pressure_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_fr_04_a_malformed_ledger_line_stops_the_queue_check",
+                  "classname": "tests.test_pcb_back_pressure_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_fr_07_outside_a_git_repository_the_queue_check_stops",
+                  "classname": "tests.test_pcb_back_pressure_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "bin/d3nexus",
+            "scripts/back_pressure.py",
+            "tests/test_pcb_back_pressure_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

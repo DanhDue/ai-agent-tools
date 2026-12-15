@@ -1,13 +1,13 @@
 ---
 id: "task_05_audit_load_bearing_section"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "project_charter_backpressure"
 dueDate: null
 created: "2026-12-14T16:30:00+07:00"
-modified: "2026-12-14T16:30:00+07:00"
-completedAt: null
+modified: "2026-12-15T11:21:00Z"
+completedAt: "2026-12-15T11:21:00Z"
 labels: ["quality_gate", "audit", "charter"]
 order: "a05"
 review_tier: "full"
@@ -148,16 +148,16 @@ Then it exits with code 2, stderr contains "error: charter: charter is not valid
 
 ## Definition of Done
 
-- [ ] A changed load-bearing path is listed with its commit, raises `load-bearing-path` and is written to the receipt key `load_bearing` (V2)
-- [ ] A glob removed inside the epic still lists the path, and the charter change is listed; a path changed only in a merge resolution is listed as `(merge) <path>` (V2)
-- [ ] With no charter on either side the section holds `charter absent`, no code is added and the key is an empty list (V2)
-- [ ] A charter that is invalid at the merge base is used safely on repair and still reported as load-bearing when deleted at `HEAD`; a charter invalid at `HEAD` exits 2 with `error: charter: ...` (V2)
-- [ ] The exit code and the `Result:` line do not depend on the section, in `enforce` and in `report` mode, and the code needs no critic record (V2)
-- [ ] The reasons print as integrity codes, then `load-bearing-path`, then the critic code, and the headings as `Gate 5 items`, `Load-bearing paths`, `Critic` (V2)
-- [ ] A declared document in an `EXEMPT` task does not raise `unproven-production-change` (V2)
-- [ ] Every existing audit suite passes unchanged (V3, V4)
-- [ ] Lint and type checks pass on both files and the format check passes on the test file (V5)
-- [ ] The assigned scenarios pass with a fresh JUnit report (V6)
+- [x] A changed load-bearing path is listed with its commit, raises `load-bearing-path` and is written to the receipt key `load_bearing` (V2) — PASS (`11 passed in 10.68s`, exit 0)
+- [x] A glob removed inside the epic still lists the path, and the charter change is listed; a path changed only in a merge resolution is listed as `(merge) <path>` (V2) — PASS (`11 passed in 10.68s`, exit 0)
+- [x] With no charter on either side the section holds `charter absent`, no code is added and the key is an empty list (V2) — PASS (`11 passed in 10.68s`, exit 0)
+- [x] A charter that is invalid at the merge base is used safely on repair and still reported as load-bearing when deleted at `HEAD`; a charter invalid at `HEAD` exits 2 with `error: charter: ...` (V2) — PASS (`11 passed in 10.68s`, exit 0)
+- [x] The exit code and the `Result:` line do not depend on the section, in `enforce` and in `report` mode, and the code needs no critic record (V2) — PASS (`11 passed in 10.68s`, exit 0)
+- [x] The reasons print as integrity codes, then `load-bearing-path`, then the critic code, and the headings as `Gate 5 items`, `Load-bearing paths`, `Critic` (V2) — PASS (`11 passed in 10.68s`, exit 0)
+- [x] A declared document in an `EXEMPT` task does not raise `unproven-production-change` (V2) — PASS (`11 passed in 10.68s`, exit 0)
+- [x] Every existing audit suite passes unchanged (V3, V4) — PASS (V3: `236 passed, 10 subtests passed`, exit 0; V4: `44 passed`, exit 0)
+- [x] Lint and type checks pass on both files and the format check passes on the test file (V5) — PASS (`ruff check`, `ruff format --check`, `mypy` all exit 0)
+- [x] The assigned scenarios pass with a fresh JUnit report (V6) — PASS (`11 passed`, fresh `build/test-results/pcb-task-05.xml`, exit 0)
 
 ## Dependencies & Blockers
 

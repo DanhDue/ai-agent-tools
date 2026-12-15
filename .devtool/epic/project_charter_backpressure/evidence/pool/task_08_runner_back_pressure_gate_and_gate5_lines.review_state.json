@@ -1,0 +1,11 @@
+{
+  "slot": 1,
+  "task_id": "task_08_runner_back_pressure_gate_and_gate5_lines",
+  "pass1_tree_sha": "4b0329eb87e3a201125ab9795dd4f7c7b4a2057e",
+  "pass1_head_sha": "20f1c7bba4a2f667db509876e328f1d8e5a05d35",
+  "pass1_blockers": [],
+  "review_passes_used": 1,
+  "fix_passes_used": 0,
+  "triage_fix": null,
+  "updated_at": "2026-12-15T13:06:24+00:00"
+}

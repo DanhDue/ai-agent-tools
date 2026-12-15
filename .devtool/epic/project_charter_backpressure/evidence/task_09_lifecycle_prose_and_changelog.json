@@ -1,0 +1,248 @@
+{
+  "schema": 1,
+  "task": "task_09_lifecycle_prose_and_changelog",
+  "runs": {
+    "red": {
+      "head": "4b4eb6bef93c2fa11c06ba731f4d508e82d8ad99",
+      "tree": "9d453715e3e6924029b9d322aba2bff92d4b2130",
+      "patch_id": "d96cda4a08955bd7863d70c445f591673c11b02b",
+      "started": "2026-12-15T13:18:07Z",
+      "finished": "2026-12-15T13:18:08Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_pcb_docs_contract_integration.py::test_pcb_ar_07_the_lifecycle_prose_points_every_role_at_the_charter_page",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T13:18:07Z",
+          "finished": "2026-12-15T13:18:07Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "___ test_pcb_ar_07_the_lifecycle_prose_points_every_role_at_the_charter_page ___",
+            "tests/test_pcb_docs_contract_integration.py:64: in test_pcb_ar_07_the_lifecycle_prose_points_every_role_at_the_charter_page",
+            "    assert links, f\"{relative} has no link to {CHARTER_PAGE}\"",
+            "E   AssertionError: skills/dev-designer/references/design-risk-sections.md has no link to skills/dev-lifecycle/references/project-charter.md",
+            "E   assert []",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_pcb_docs_contract_integration.py::test_pcb_ar_07_the_lifecycle_prose_points_every_role_at_the_charter_page",
+            "1 failed in 0.03s"
+          ],
+          "output_sha256": "34f5bcd1d1ca382517d21a49e231ad97e4ab48125dcf607424fa06c82ec25c2a",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "4b4eb6bef93c2fa11c06ba731f4d508e82d8ad99",
+      "tree": "bf027cba95d92832e20d2a99afd44d961eadd8de",
+      "patch_id": "740366c30bf183df842496a3b481072d341759e9",
+      "started": "2026-12-15T13:19:31Z",
+      "finished": "2026-12-15T13:22:06Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_pcb_docs_contract_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T13:19:31Z",
+          "finished": "2026-12-15T13:19:31Z",
+          "output_tail": [
+            "..........                                                               [100%]",
+            "10 passed in 0.02s"
+          ],
+          "output_sha256": "4c78d91fecebd9ff2601366b209fedef5a34c74b72f29aadd727b0d4e4957970",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 -k \"not test_tto_ec_06\" tests/test_dtrp_design_risk_consumers_integration.py tests/test_dtrp_docs_contract_integration.py tests/test_fam_skill_contracts.py tests/test_lte_docs_and_rules.py tests/test_lte_skill_mass.py tests/test_tto_docs_and_slimming.py tests/test_gfhs_end_to_end_acceptance.py tests/test_fpg_governance_text.py tests/test_rpe_lifecycle_and_docs.py tests/test_fpg_english_only_text.py tests/test_plq_end_to_end_acceptance.py tests/test_awso_end_to_end_acceptance.py tests/test_g4t_pre_review_gate.py tests/test_token_throttling_acceptance.py tests/test_trc_reviewer_briefs_and_governance.py tests/test_ghc_docs_and_rules.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T13:19:31Z",
+          "finished": "2026-12-15T13:20:42Z",
+          "output_tail": [
+            "........................................................................ [ 37%]",
+            "........................................................................ [ 75%]",
+            "................................................                         [100%]",
+            "192 passed, 2 deselected in 70.63s (0:01:10)"
+          ],
+          "output_sha256": "dff7aa50e11b1dca093d253afd0caf00a501c6925a627923c945151417176ee0",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_urc_end_to_end_acceptance.py tests/test_assistant_orchestrator_handoff.py tests/test_phase1a_review_and_streaming.py tests/test_rsdh_orchestration.py tests/test_ohk_python_env_and_doc_refusal.py tests/test_phase2b_cli_and_stage4.py tests/test_g4t_end_to_end_acceptance.py tests/test_polyglot_gate4.py scripts/test_verifiable_handoff_text.py scripts/test_lifecycle_signals.py && python3 scripts/test_lifecycle_document_contract.py",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T13:20:42Z",
+          "finished": "2026-12-15T13:22:02Z",
+          "output_tail": [
+            "........................................................................ [ 68%]",
+            ".................................                                    [100%]",
+            "105 passed, 4 subtests passed in 80.03s (0:01:20)",
+            "......................",
+            "----------------------------------------------------------------------",
+            "Ran 22 tests in 0.005s",
+            "OK"
+          ],
+          "output_sha256": "07e6d908d39fd18a4cdef7f0e701874acbb44d0f1c39c04ea6b096a74bd870cd",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-B",
+          "command": "ruff check tests/test_pcb_docs_contract_integration.py && ruff format --check tests/test_pcb_docs_contract_integration.py && mypy tests/test_pcb_docs_contract_integration.py --ignore-missing-imports --follow-imports=silent && python3 \"$D3NEXUS_KIT/skills/doc_quality_check/resources/scripts/check_document.py\" skills/dev-designer/references/design-risk-sections.md skills/dev-designer/references/task-template-examples.md skills/dev-implementation/references/entry-point-and-resume.md skills/dev-implementation/references/gate4-semantic-integrity.md skills/full-auto-on/arbiter-and-queue-protocol.md CHANGELOG.md && bash scripts/verify.sh --static-only --quiet",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T13:22:02Z",
+          "finished": "2026-12-15T13:22:05Z",
+          "output_tail": [
+            "All checks passed!",
+            "1 file already formatted",
+            "Success: no issues found in 1 source file",
+            "  checked 6 documents, 0 findings",
+            "  ok   == 1. JSON manifests parse & 1b. Runtime versions and Codex marketplace agree ==",
+            "  ok   == 2. Skill frontmatter is exactly name + description ==",
+            "  ok   == 3. Relative links resolve ==",
+            "  ok   == 4. ToC anchors match headings ==",
+            "  ok   == 5. No stale cross-namespace references ==",
+            "  ok   == 5b. Rule files start with frontmatter ==",
+            "  ok   == 6. Session-start hook emits valid JSON for both runtimes ==",
+            "  ok   == 7. Methodology skills stay faithful to their sources ==",
+            "  ok   == 8. Every supporting skill file is referenced by something ==",
+            "  ok   == 9. The dev-* rename is complete ==",
+            "  ok   == 10. Orchestrators route to a variant, never the router ==",
+            "  ok   == 10b. Observation log filenames and frontmatter conform to schema ==",
+            "PASS — safe to publish"
+          ],
+          "output_sha256": "8f2e312493ec06791ef04554161e7854dd92a7f4f0a7b63399eef8da8956289a",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V6",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/pcb-task-09.xml tests/test_pcb_docs_contract_integration.py",
+          "expect": "exit 0; results build/test-results/pcb-task-09.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T13:22:05Z",
+          "finished": "2026-12-15T13:22:05Z",
+          "output_tail": [
+            "..........                                                               [100%]",
+            "10 passed in 0.02s"
+          ],
+          "output_sha256": "4c78d91fecebd9ff2601366b209fedef5a34c74b72f29aadd727b0d4e4957970",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/pcb-task-09.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 10,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_pcb_ar_07_the_lifecycle_prose_points_every_role_at_the_charter_page",
+                  "classname": "tests.test_pcb_docs_contract_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ar_07_each_reference_page_carries_its_charter_instructions[design-risk-sections-gate2-rule3]",
+                  "classname": "tests.test_pcb_docs_contract_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ar_07_each_reference_page_carries_its_charter_instructions[task-template-examples-review-tier]",
+                  "classname": "tests.test_pcb_docs_contract_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ar_07_each_reference_page_carries_its_charter_instructions[entry-point-fresh-stage3-queue-check]",
+                  "classname": "tests.test_pcb_docs_contract_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ar_07_each_reference_page_carries_its_charter_instructions[gate4-integrity-load-bearing-code]",
+                  "classname": "tests.test_pcb_docs_contract_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ar_07_each_reference_page_carries_its_charter_instructions[arbiter-protocol-section7-stamp-refusal]",
+                  "classname": "tests.test_pcb_docs_contract_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ar_07_gate4_reason_code_precedes_critic_codes",
+                  "classname": "tests.test_pcb_docs_contract_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ar_07_full_auto_protocol_states_back_pressure_stop_recovery",
+                  "classname": "tests.test_pcb_docs_contract_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ar_07_changelog_records_charter_and_back_pressure_entry",
+                  "classname": "tests.test_pcb_docs_contract_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ar_07_no_edited_page_breaks_relative_link_targets",
+                  "classname": "tests.test_pcb_docs_contract_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "CHANGELOG.md",
+            "skills/dev-designer/references/design-risk-sections.md",
+            "skills/dev-designer/references/task-template-examples.md",
+            "skills/dev-implementation/references/entry-point-and-resume.md",
+            "skills/dev-implementation/references/gate4-semantic-integrity.md",
+            "skills/full-auto-on/arbiter-and-queue-protocol.md",
+            "tests/test_pcb_docs_contract_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

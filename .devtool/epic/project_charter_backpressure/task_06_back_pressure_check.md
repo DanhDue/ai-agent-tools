@@ -1,13 +1,13 @@
 ---
 id: "task_06_back_pressure_check"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "project_charter_backpressure"
 dueDate: null
 created: "2026-12-14T16:30:00+07:00"
-modified: "2026-12-14T16:30:00+07:00"
-completedAt: null
+modified: "2026-12-15T11:45:34Z"
+completedAt: "2026-12-15T11:45:34Z"
 labels: ["architecture", "back_pressure"]
 order: "a06"
 review_tier: "full"
@@ -202,16 +202,16 @@ Then it exits with code 2, stdout is exactly the stop line and stderr contains "
 
 ## Definition of Done
 
-- [ ] The line and the exit code match every row of the status table: `ok`, `warn` on a lenient tier, `stop` on `client-production`, `stop` under Full Auto (V2)
-- [ ] The count skips a revoked Gate 4, a landed epic and the epic being opened, keeps an epic with no HLD, matches a hyphenated slug to its underscore directory, and reads a Status written as `**Status:**` with a backticked value (V2)
-- [ ] Without a charter the limit is 3 and the tier `none`; without a ledger the count is 0 (V2)
-- [ ] A release is recorded with Role 1.0's words, turns that stop into `warn release=recorded`, matches under either slug spelling, and stops matching when another epic joins the queue (V2)
-- [ ] A release is refused when the queue is below the limit, when `--confirm-text` is missing and when the charter is invalid; a release for a full queue is recorded while Full Auto Mode is disarmed and still matches once it is armed (V2)
-- [ ] An invalid charter, a malformed ledger line, a malformed release line, a ledger entry without a valid epic or gate, an unreadable Markdown row and a directory outside git each print the stop line and exit 2; a Markdown ledger row that the jsonl file lacks is counted (V2)
-- [ ] The command writes neither ledger file nor a pending decision, also when only the Markdown ledger exists; a revocation under the other slug spelling is honoured; `d3nexus back-pressure` is mapped (V2)
-- [ ] The ledger, Full Auto and wrapper suites pass unchanged (V3)
-- [ ] Lint, format and type checks pass on the two Python files, and lint and format checks on the wrapper (V4, V5)
-- [ ] The assigned scenarios pass with a fresh JUnit report (V6)
+- [x] The line and the exit code match every row of the status table: `ok`, `warn` on a lenient tier, `stop` on `client-production`, `stop` under Full Auto (V2) — exit 0, 25 passed
+- [x] The count skips a revoked Gate 4, a landed epic and the epic being opened, keeps an epic with no HLD, matches a hyphenated slug to its underscore directory, and reads a Status written as `**Status:**` with a backticked value (V2) — exit 0, 25 passed
+- [x] Without a charter the limit is 3 and the tier `none`; without a ledger the count is 0 (V2) — exit 0, 25 passed
+- [x] A release is recorded with Role 1.0's words, turns that stop into `warn release=recorded`, matches under either slug spelling, and stops matching when another epic joins the queue (V2) — exit 0, 25 passed
+- [x] A release is refused when the queue is below the limit, when `--confirm-text` is missing and when the charter is invalid; a release for a full queue is recorded while Full Auto Mode is disarmed and still matches once it is armed (V2) — exit 0, 25 passed
+- [x] An invalid charter, a malformed ledger line, a malformed release line, a ledger entry without a valid epic or gate, an unreadable Markdown row and a directory outside git each print the stop line and exit 2; a Markdown ledger row that the jsonl file lacks is counted (V2) — exit 0, 25 passed
+- [x] The command writes neither ledger file nor a pending decision, also when only the Markdown ledger exists; a revocation under the other slug spelling is honoured; `d3nexus back-pressure` is mapped (V2) — exit 0, 25 passed
+- [x] The ledger, Full Auto and wrapper suites pass unchanged (V3) — exit 0, 105 passed
+- [x] Lint, format and type checks pass on the two Python files, and lint and format checks on the wrapper (V4, V5) — exit 0, ruff + mypy clean
+- [x] The assigned scenarios pass with a fresh JUnit report (V6) — exit 0, 25 passed, build/test-results/pcb-task-06.xml fresh
 
 ## Dependencies & Blockers
 

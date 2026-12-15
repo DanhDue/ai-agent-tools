@@ -1,0 +1,261 @@
+{
+  "schema": 1,
+  "task": "task_08_runner_back_pressure_gate_and_gate5_lines",
+  "runs": {
+    "red": {
+      "head": "20f1c7bba4a2f667db509876e328f1d8e5a05d35",
+      "tree": "609c6a977711df510a936c30af2ff4baa9ce23ea",
+      "patch_id": "e91e035be39c24682573ab2a0c089765e4dc2082",
+      "started": "2026-12-15T12:56:15Z",
+      "finished": "2026-12-15T12:56:17Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_pcb_runner_integration.py::test_pcb_st_06_a_stop_halts_the_runner_before_stage_3",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T12:56:15Z",
+          "finished": "2026-12-15T12:56:17Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "____________ test_pcb_st_06_a_stop_halts_the_runner_before_stage_3 _____________",
+            "tests/test_pcb_runner_integration.py:343: in test_pcb_st_06_a_stop_halts_the_runner_before_stage_3",
+            "    assert impl_calls == []",
+            "E   AssertionError: assert ['step_implementation'] == []",
+            "E     ",
+            "E     Left contains one more item: 'step_implementation'",
+            "E     Use -v to get more diff",
+            "----------------------------- Captured stdout call -----------------------------",
+            "🛑 REVIEW_EXECUTION_FAILED: External review failed before verdict (exit 2): \u001b[1;36m⏳ [Pre-check]\u001b[0m audit_epic.py ... \u001b[1;32m✅ PASS\u001b[0m",
+            "\u001b[1;36m⏳ [Pre-check]\u001b[0m Integration: python3 tool.py int ... \u001b[1;32m✅ PASS\u001b[0m",
+            "\u001b[1;36m⏳ [Pre-check]\u001b[0m check_bdd_traceability.py ... \u001b[1;31m❌ FAILED (exit 2)\u001b[0m",
+            "\u001b[1;31m==========================================================================\u001b[0m",
+            "\u001b[1;31m🚨 [PRECONDITION BLOCKED] — CLAUDE CLI WAS NOT INVOKED (0 CREDITS USED)\u001b[0m",
+            "\u001b[1;31m==========================================================================\u001b[0m",
+            "\u001b[1;33mFailed Gate :\u001b[0m check_bdd_traceability.py",
+            "\u001b[1;33mReason      :\u001b[0m failed with exit code 2",
+            "\u001b[1;33mDetails (last 25 lines):\u001b[0m",
+            "error: results path not found: build/test-results/int.xml",
+            "\u001b[1;31m==========================================================================\u001b[0m",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_pcb_runner_integration.py::test_pcb_st_06_a_stop_halts_the_runner_before_stage_3",
+            "1 failed in 1.61s"
+          ],
+          "output_sha256": "b3ecb57fb958a6bab4d30ab863bf3bb03ae365bceaa230e6e9e93d828a3c287b",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "20f1c7bba4a2f667db509876e328f1d8e5a05d35",
+      "tree": "7584db465e2a7454b88e7a779d864446e8b953ff",
+      "patch_id": "da07604bc018af8180b7cf826b04cb5b710cfd4a",
+      "started": "2026-12-15T12:57:57Z",
+      "finished": "2026-12-15T13:05:19Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_pcb_runner_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T12:57:57Z",
+          "finished": "2026-12-15T12:58:07Z",
+          "output_tail": [
+            "..............                                                           [100%]",
+            "14 passed in 4.71s"
+          ],
+          "output_sha256": "4896c168628dfa31f5071bfa86cd7246662bbda74c0d7c8fd8342e9128301a14",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 5.331
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_lifecycle_runner.py tests/test_vint_reports_and_briefs_integration.py tests/test_fam_runner_arbiter.py tests/test_fam_end_to_end_acceptance.py tests/test_fam_skill_contracts.py tests/test_fpg_runner_personas.py tests/test_fpg_acceptance.py tests/test_gfhs_fast_path_and_runner.py tests/test_rpe_lifecycle_and_docs.py tests/test_phase3_watchdog_se12_and_c7.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T12:58:07Z",
+          "finished": "2026-12-15T13:03:14Z",
+          "output_tail": [
+            "........................................................................ [ 30%]",
+            "........................................................................ [ 60%]",
+            ".................................................................... [ 89%]",
+            ".........................                                                [100%]",
+            "237 passed, 4 subtests passed in 307.11s (0:05:07)"
+          ],
+          "output_sha256": "ab2467397cdc21bf13368f516dd1b0693eab5dfdd005b0ba17f2f20c4e398d25",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 -k \"not test_tto_ec_06\" tests/test_urc_lifecycle_runner_review_config.py tests/test_rpe_review_exhaustion.py tests/test_trc_runner_and_acceptance.py tests/test_g4t_pre_review_gate.py tests/test_token_throttling_acceptance.py scripts/test_resume_context.py tests/test_dtrp_critic_run_integration.py tests/test_dtrp_critic_design_pass_integration.py tests/test_dtrp_runner_critic_and_reports_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T13:03:14Z",
+          "finished": "2026-12-15T13:05:14Z",
+          "output_tail": [
+            "........................................................................ [ 45%]",
+            "........................................................................ [ 90%]",
+            "................                                                         [100%]",
+            "160 passed, 2 deselected in 119.04s (0:01:59)"
+          ],
+          "output_sha256": "64a660addc2ae51ce66c14c9e329133648f59d9db8909461ceab316d426767c4",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-B",
+          "command": "ruff check skills/dev-lifecycle/resources/scripts/lifecycle_runner.py tests/test_pcb_runner_integration.py && ruff format --check skills/dev-lifecycle/resources/scripts/lifecycle_runner.py tests/test_pcb_runner_integration.py && mypy skills/dev-lifecycle/resources/scripts/lifecycle_runner.py tests/test_pcb_runner_integration.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T13:05:14Z",
+          "finished": "2026-12-15T13:05:14Z",
+          "output_tail": [
+            "All checks passed!",
+            "2 files already formatted",
+            "Success: no issues found in 2 source files"
+          ],
+          "output_sha256": "dc8af0b9426166fbdc06f8727dff7769b654f18c56ef61f528bccedcd72ea1bc",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V6",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/pcb-task-08.xml tests/test_pcb_runner_integration.py",
+          "expect": "exit 0; results build/test-results/pcb-task-08.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T13:05:14Z",
+          "finished": "2026-12-15T13:05:18Z",
+          "output_tail": [
+            "..............                                                           [100%]",
+            "14 passed in 4.12s"
+          ],
+          "output_sha256": "c7d8aa0cb1bd682c0d8da110c6f3532328b15680cbc555f4cac4ef7ce3738156",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/pcb-task-08.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 14,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_pcb_hp_10_the_runners_gate_5_report_names_the_load_bearing_paths",
+                  "classname": "tests.test_pcb_runner_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_hp_14_the_unified_gate_5_report_names_the_load_bearing_paths_of_each_epic[with-paths]",
+                  "classname": "tests.test_pcb_runner_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_hp_14_the_unified_gate_5_report_names_the_load_bearing_paths_of_each_epic[empty-list]",
+                  "classname": "tests.test_pcb_runner_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_hp_14_the_unified_gate_5_report_names_the_load_bearing_paths_of_each_epic[missing-receipt]",
+                  "classname": "tests.test_pcb_runner_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_st_05_the_runner_checks_the_queue_once_per_epic[ok]",
+                  "classname": "tests.test_pcb_runner_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_st_05_the_runner_checks_the_queue_once_per_epic[warn]",
+                  "classname": "tests.test_pcb_runner_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_st_06_a_stop_halts_the_runner_before_stage_3",
+                  "classname": "tests.test_pcb_runner_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_st_07_a_runner_state_written_before_this_epic_loads_with_the_check_pending",
+                  "classname": "tests.test_pcb_runner_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_st_10_an_expired_full_auto_window_halts_before_the_queue_is_checked",
+                  "classname": "tests.test_pcb_runner_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_fr_08_a_failing_evaluation_stops_the_runner",
+                  "classname": "tests.test_pcb_runner_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_fr_10_an_error_stop_reaches_the_halt_with_its_reason_and_without_the_release_advice",
+                  "classname": "tests.test_pcb_runner_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_fr_11_the_runner_records_a_gate_in_a_repository_that_has_no_scripts_directory_of_its_own",
+                  "classname": "tests.test_pcb_runner_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_fr_12_a_gate_4_that_cannot_be_recorded_halts_the_runner[verification]",
+                  "classname": "tests.test_pcb_runner_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_fr_12_a_gate_4_that_cannot_be_recorded_halts_the_runner[fast_path]",
+                  "classname": "tests.test_pcb_runner_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/dev-lifecycle/resources/scripts/lifecycle_runner.py",
+            "tests/test_pcb_runner_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

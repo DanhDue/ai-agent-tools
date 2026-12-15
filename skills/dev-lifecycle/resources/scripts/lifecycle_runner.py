@@ -29,6 +29,7 @@ from concurrent.futures import (
     wait as wait_futures,
 )
 from dataclasses import asdict, dataclass, field
+from datetime import datetime, timezone
 from enum import Enum
 from pathlib import Path
 from typing import Any
@@ -58,6 +59,19 @@ HARD_HALT_SAFETY_FLOOR_CODES: frozenset[str] = frozenset(
 )
 _HIGH_RISK_LABELS: frozenset[str] = frozenset(
     {"security", "architecture", "concurrency", "contract"}
+)
+BACK_PRESSURE_RECOVERY = (
+    "To continue: finish an epic of the queue, or run "
+    '"d3nexus back-pressure --epic <slug> --release --confirm-text <words>"; '
+    "then re-arm Full Auto Mode if it was armed and run the runner again."
+)
+BACK_PRESSURE_ERROR_RECOVERY = (
+    "To continue: repair the charter or the gate ledger named above; "
+    "then re-arm Full Auto Mode if it was armed and run the runner again."
+)
+_GATE_LEDGER_SYNC_FAILED_REASON = (
+    "Gate 4 passed but could not be recorded in the gate ledger; "
+    "record it with resume_context.py --gate 4 and run the runner again."
 )
 _MODULE_LOAD_LOCK = threading.Lock()
 
@@ -99,6 +113,10 @@ def _persona_config() -> Any:
 
 def _dev_config() -> Any:
     return _load_kit_module("dev_config", "scripts/dev_config.py")
+
+
+def _back_pressure() -> Any:
+    return _load_kit_module("back_pressure", "scripts/back_pressure.py")
 
 
 def _agy_dispatch() -> Any:
@@ -185,6 +203,57 @@ def _critic_gate5_block(root: Path, epic_dir: str, base: str) -> list[str]:
             f"- Code pass: unavailable — {' '.join(str(exc).split())}",
             f"- {critic.REASON_SENTENCES['critic-missing']}",
         ]
+
+
+def _load_bearing_gate5_lines(root: Path) -> list[str] | None:
+    """Load-bearing path lines from a current `epic_audit.json` under `root`, or None if absent/stale."""
+    try:
+        data = json.loads(
+            (root / "build" / "quality" / "epic_audit.json").read_text(encoding="utf-8")
+        )
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    try:
+        tree = _verify_polyglot_registry().compute_code_tree_fingerprint(root)
+    except (OSError, RuntimeError):
+        return None
+    if data.get("code_tree_sha") != tree:
+        return None
+
+    raw_paths = data.get("load_bearing")
+    lines: list[str] = []
+    if (
+        isinstance(raw_paths, list)
+        and raw_paths
+        and all(isinstance(path, str) for path in raw_paths)
+    ):
+        lines.append(
+            "This epic changed load-bearing paths; read these diffs line by line:"
+        )
+        lines.extend(f"- {path}" for path in sorted(raw_paths))
+
+    receipt_head = data.get("head_sha")
+    if isinstance(receipt_head, str) and receipt_head.strip():
+        expected_head = receipt_head.strip()
+        try:
+            rev = subprocess.run(
+                ["git", "rev-parse", "HEAD"],
+                cwd=root,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+        except OSError:
+            rev = None
+        if rev is not None and rev.returncode == 0:
+            current_head = rev.stdout.strip()
+            if current_head and current_head != expected_head:
+                lines.append(
+                    f"Load-bearing paths: commits after the audit at {expected_head[:8]} are not listed"
+                )
+    return lines
 
 
 def _fast_primary_root_hint(root: Path) -> Path:
@@ -643,6 +712,7 @@ class PipelineState:
     last_error: str | None = None
     task_order: list[str] = field(default_factory=list)
     completed_tasks: list[str] = field(default_factory=list)
+    back_pressure_checked: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         """Convert state to dictionary."""
@@ -668,6 +738,7 @@ class PipelineState:
             last_error=data.get("last_error"),
             task_order=list(data.get("task_order", [])),
             completed_tasks=list(data.get("completed_tasks", [])),
+            back_pressure_checked=bool(data.get("back_pressure_checked", False)),
         )
 
 
@@ -1073,6 +1144,7 @@ class LifecycleRunner:
             real_home=self.config.real_home,
         )
         self.quota_gate: Any = _dev_config().cmd_quota_check
+        self.back_pressure_eval: Any = _back_pressure().evaluate
         self.checkpoint_writer: Any = _state_envelope().update_epic_checkpoint
         self._turns_since_budget_checkpoint: int = 0
         self._checkpoint_lock = threading.Lock()
@@ -1859,22 +1931,119 @@ class LifecycleRunner:
     ) -> bool:
         """Record gate milestone approval in .devtool/GATE_LEDGER.md via resume_context.py."""
         script = self.root / "scripts" / "resume_context.py"
-        if not script.is_file():
+        if script.is_file():
+            cmd = [
+                sys.executable,
+                str(script),
+                "--gate",
+                str(gate_num),
+                "--epic",
+                self.epic_slug,
+                "--approved",
+                approved_text,
+                "--by",
+                by,
+            ]
+            res = subprocess.run(cmd, cwd=self.root, capture_output=True, check=False)
+            return res.returncode == 0
+        return self._sync_gate_ledger_fallback(gate_num, approved_text, by)
+
+    def _sync_gate_ledger_fallback(
+        self,
+        gate_num: int,
+        approved_text: str,
+        by: str,
+    ) -> bool:
+        """Append one gate entry to the primary JSONL ledger when no local resume_context.py exists."""
+        commit_sha = "unknown"
+        try:
+            rev_res = subprocess.run(
+                ["git", "rev-parse", "--short", "HEAD"],
+                cwd=self.root,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if rev_res.returncode == 0 and rev_res.stdout.strip():
+                commit_sha = rev_res.stdout.strip()
+        except OSError:
+            commit_sha = "unknown"
+
+        entry: dict[str, object] = {
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "epic": self.epic_slug,
+            "gate": int(gate_num),
+            "commit": commit_sha,
+            "approved": approved_text,
+            "deviations": "",
+            "by": by,
+        }
+        try:
+            primary_root = _load_full_auto_module().resolve_primary_repo_root(self.root)
+            devtool_dir = primary_root / ".devtool"
+            rc_mod = _resume_context()
+            with rc_mod.gate_ledger_lock(devtool_dir) as handle:
+                rc_mod.hydrate_gate_ledger_jsonl_if_needed(devtool_dir)
+                raw_jsonl = rc_mod._read_locked_jsonl_text(handle)
+                rc_mod._append_jsonl_entries_locked(handle, raw_jsonl, [entry])
+            return True
+        except OSError:
             return False
-        cmd = [
-            sys.executable,
-            str(script),
-            "--gate",
-            str(gate_num),
-            "--epic",
-            self.epic_slug,
-            "--approved",
-            approved_text,
-            "--by",
-            by,
-        ]
-        res = subprocess.run(cmd, cwd=self.root, capture_output=True, check=False)
-        return res.returncode == 0
+
+    def _back_pressure_gate(self) -> bool:
+        """Run the back-pressure check once per epic before Stage 3 begins."""
+        if self.state.back_pressure_checked:
+            return True
+        try:
+            primary_root = _load_full_auto_module().resolve_primary_repo_root(self.root)
+            result = self.back_pressure_eval(primary_root, self.epic_slug)
+        except Exception as exc:
+            self._halt_with_decision(
+                halt_reason="BACK_PRESSURE_STOP",
+                checkpoint_event="runner_halted",
+                decision_kind="blocker",
+                decision_reason=f"{exc}\n{BACK_PRESSURE_ERROR_RECOVERY}",
+            )
+            self.state.active_stage = StageName.IMPLEMENTATION.value
+            self.save_state()
+            return False
+
+        line_attr = getattr(result, "line", "")
+        line = str(line_attr() if callable(line_attr) else line_attr)
+        status = str(getattr(result, "status", "") or "")
+        error = str(getattr(result, "error", "") or "")
+        released = bool(getattr(result, "released", False))
+
+        should_halt = status not in ("ok", "warn") or (
+            self.state.halt_reason == "BACK_PRESSURE_STOP"
+            and status == "warn"
+            and not released
+        )
+        if should_halt:
+            parts = [line]
+            if error:
+                parts.append(f"error: {error}")
+                parts.append(BACK_PRESSURE_ERROR_RECOVERY)
+            else:
+                parts.append(BACK_PRESSURE_RECOVERY)
+            self._halt_with_decision(
+                halt_reason="BACK_PRESSURE_STOP",
+                checkpoint_event="runner_halted",
+                decision_kind="blocker",
+                decision_reason="\n".join(parts),
+            )
+            self.state.active_stage = StageName.IMPLEMENTATION.value
+            self.save_state()
+            return False
+
+        print(line)
+        self.state.back_pressure_checked = True
+        if self.state.halt_reason == "BACK_PRESSURE_STOP":
+            self.state.halt_reason = None
+            self.state.last_error = None
+            _state_envelope().clear_pending_decision(self.root, self.epic_slug)
+        self.save_state()
+        return True
 
     def run(
         self,
@@ -1994,6 +2163,8 @@ class LifecycleRunner:
                 print("[DRY-RUN] Would execute Stage 3 Implementation")
             else:
                 if self._check_full_auto_ttl_or_halt():
+                    return 1
+                if not self._back_pressure_gate():
                     return 1
                 ok = self.step_implementation()
                 if not ok:
@@ -4643,10 +4814,17 @@ class LifecycleRunner:
                             )
                             continue
                     self.state.last_commit_sha = candidate_sha
-                    self.sync_gate_ledger(
+                    if not self.sync_gate_ledger(
                         4,
                         f"Gate 4 verification passed for candidate SHA {candidate_sha}",
-                    )
+                    ):
+                        self._halt_with_decision(
+                            halt_reason="GATE_LEDGER_SYNC_FAILED",
+                            checkpoint_event="runner_halted",
+                            decision_kind="blocker",
+                            decision_reason=_GATE_LEDGER_SYNC_FAILED_REASON,
+                        )
+                        return False, "GATE_LEDGER_SYNC_FAILED"
                     self.save_state()
                     return True, "Gate 4 PASS"
 
@@ -5921,10 +6099,17 @@ class LifecycleRunner:
                 return False
             head_sha = detail or self._git_head_sha(self.root)
             self.state.last_commit_sha = head_sha
-            self.sync_gate_ledger(
+            if not self.sync_gate_ledger(
                 4,
                 f"Gate 4 fast-path receipt re-bound for SHA {head_sha}",
-            )
+            ):
+                self._halt_with_decision(
+                    halt_reason="GATE_LEDGER_SYNC_FAILED",
+                    checkpoint_event="runner_halted",
+                    decision_kind="blocker",
+                    decision_reason=_GATE_LEDGER_SYNC_FAILED_REASON,
+                )
+                return False
             self.state.active_stage = StageName.AWAITING_FINISH.value
             self.save_state()
             return self._maybe_complete_full_auto_epic()
@@ -6587,6 +6772,7 @@ class LifecycleRunner:
             f"# Executive Review Report: Epic '{self.epic_slug}'",
             "",
             self._human_read_line(),
+            *(_load_bearing_gate5_lines(self.root) or []),
             "",
             *_critic_gate5_block(self.root, self.epic_slug, self.config.base_branch),
             "",
@@ -7012,14 +7198,20 @@ def render_unified_gate5_report(
 
     lines.extend(["", "## Critic Positions and Least-Confident Decisions"])
     for item in summaries:
+        epic_root = Path(str(item.get("worktree") or primary_root))
         lines.extend(["", f"**{item['norm_slug']}**", ""])
         lines.extend(
             _critic_gate5_block(
-                Path(str(item.get("worktree") or primary_root)),
+                epic_root,
                 str(item.get("epic_dir") or item["norm_slug"]),
                 str(item.get("base_ref") or base_branch),
             )
         )
+        lb_lines = _load_bearing_gate5_lines(epic_root)
+        if lb_lines is None:
+            lines.append("Load-bearing paths: unknown (no current audit receipt)")
+        else:
+            lines.extend(lb_lines)
 
     decisions_md = fam.render_decisions_report(
         primary_root,

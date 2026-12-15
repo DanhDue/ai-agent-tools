@@ -281,9 +281,54 @@ at `ac1323f6` and are excluded from the denominator.)*
 
 ## Code Pass
 
-Not run yet. It runs before Gate 4. If it would print `not required`, Role 2.1 tells Role 1.0
-before Gate 4.
+Recorded on 2026-12-15 after Cross-Model Review converged in Round 3 (`PASS`, 0 findings at `7d8aa361`) and before full Gate 4 (`--profile epic`).
+
+| Field | Value |
+|---|---|
+| Command | `run_external_review.py run --kind critic --target code --epic-dir project_charter_backpressure --base main --auto-quota` |
+| Eligibility | `CRITIC_ELIGIBLE: codex design_family=anthropic order=explicit` (`kiro` dropped: `claude-opus-5.5` shares HLD design family `anthropic`) |
+| Provider, model, family | `codex` (profile `default`), `gpt-6.1-sol` (effort `high`), `openai` |
+| Time and duration | 2026-12-15 17:52:16Z to 17:54:52Z, `156 s` |
+| Quota used | Codex 5H: `37.0% -> 20.0%` (`-17.0%`); 7D: `4.0% -> 2.0%` (`-2.0%`) |
+| Candidate and code tree | `7d8aa361` (committed record at `58600d2d`), code tree `6198ed8761ca` |
+| Position | `concerns` |
+| Objections | `1` strongest objection (+ `2` assumptions introduced, `1` maintainability cost / simpler alternative; stranger test: `yes — none`) |
+| Raised elsewhere | **no** — searched 3 Cross-Model Review rounds (`3` findings across `review_results.md`), 10 task-review passes (`23` observations across `build/logs/w*_task*_rev1.json` / `19` entries in `review_audit_notes.jsonl`), and 3 Principal Review rounds (`7` findings). Design Critic `#20`/`#28` noted the general "third ledger reader" duplication before code existed, and `#4`/`#15`/`#23` + PR Round 1 `#1` covered Assumption 2 (LCD-1), but none raised the `back_pressure.py:224` lexical vs `resume_context.py:541` UTC timestamp ordering drift (introduced when Round 2 fix `3e07c45c` updated `resume_context.py` while `back_pressure.py` lay outside the Round 2->3 delta diff). |
+| Role 2.1 source verdict | **`true`** (proposed disposition: **`follow-up`**; Role 1.0 decides at Gate 5) |
+
+### Record Summary (`critic_review.json`)
+
+- **Strongest objection (verbatim)**: `scripts/back_pressure.py:224 sorts timestamps lexicographically, then selects the last Gate 4 entry. An approval at 2026-12-14T10:00:00Z sorts after its later revocation at 2026-12-14T10:00:00.500000+00:00. The revoked epic remains counted and can incorrectly stop Stage 3. Conversely, reversed event types can hide an active approval. resume_context.py:541 already parses timestamps chronologically, so two readers can disagree about the same ledger.`
+- **Assumptions introduced**:
+  1. *Every ledger timestamp uses a representation whose lexical order equals chronological order.* — Breaks if wrong: mixed fractional precision, timezone offsets, or `Z` versus `+00:00` representations can select the wrong approval or revocation, causing false stops or undercounting.
+  2. *The primary checkout remains on the intended landing branch with trustworthy working-tree HLD status.* — Breaks if wrong: switching that checkout to an unmerged branch or editing its `Status` to `Done` can remove unfinished work from the queue without a merge. *(Explicitly documented as LCD-1 / SE-04 and kept by Role 1.0 in Design Pass `#4`/`#15`/`#23`.)*
+- **Maintainability cost**: Back-pressure independently implements ledger reconciliation, ordering, and revocation selection alongside `resume_context`; changes to ledger semantics must be coordinated across both implementations, and their ordering already differs.
+- **Simpler alternative**: Share a read-only ledger reconciliation helper that normalizes timestamps to UTC, while keeping hydration and writes separate.
+- **Stranger test**: `yes` (`stranger_missing`: `none`).
+
+### Role 2.1 Read-Only Source Verification
+
+| # | Item | Verdict | Evidence | Proposed disposition |
+|---|---|---|---|---|
+| C-1 | `back_pressure.py:224` lexical timestamp sort diverges from `resume_context.py:541` UTC chronological sort | `true` | `scripts/back_pressure.py:224` sorts via `str(entry.get("timestamp", ""))` (per `task_06_back_pressure_check.md:197`) whereas `scripts/resume_context.py:541-546` (`_gate_entry_sort_key`, added in Round 2 fix `3e07c45c`) parses timestamps to UTC via `_state_envelope._parse_iso_datetime`. Because ASCII `'Z'` (90) > `'.'` (46) > `'+'` (43), `2026-12-14T10:00:00Z` sorts after `2026-12-14T10:00:00.500000+00:00` (and `+07:00` offsets invert across hours), so `resume_context` and `back_pressure` disagree on the same ledger. Exposure today is bounded: all 3 live gate-ledger writers (`resume_context.py:1775, 2317`; `lifecycle_runner.py:1935-1948, 1973`) emit `datetime.now(timezone.utc).isoformat()` (`+00:00`, all 145 rows of `.devtool/GATE_LEDGER.md` use `+00:00`), so mixed `Z`/offset rows enter only via hand edits, migrations, or external scripts. | `follow-up` (align `back_pressure.py:224` and `check_tasks.py:3009` to a shared read-only UTC-normalizing helper in the post-Gate-5 follow-up without invalidating Round 3 convergence or `critic_review.json`) |
+| C-2 | Assumption 2: primary checkout working-tree HLD `Status` as landed signal | `debatable` (known LCD-1) | `scripts/back_pressure.py:124-147, 407`; documented as LCD-1 / SE-04 and tightened for missing HLDs in Principal Review Round 1 `#1`. | `accept` (already kept by Role 1.0 in Design Pass `#4`/`#15`/`#23`) |
+
+### Cross-Pass Measurement Comparison (Goal G8 / AC13)
+
+| Pass | Epic | Provider / Model / Family | Duration | Quota Used | Position | Objections / Points | Raised Elsewhere | Role 2.1 Verdict |
+|---|---|---|---|---|---|---|---|---|
+| Baseline (Code) | `design_time_risk_prompts` | `codex` (openai) | `< 120 s` | n/a | `concerns` | `1` | no (`9` review findings, `103` task obs) | `true` |
+| Design Pass (3 runs) | `project_charter_backpressure` | `agy` / `gemini-4-neon-xhigh` (google) | `1833 s` (`511+707+615 s`) | unreadable post-run | `oppose` (x3) | `28` points (`19` true) | pre-PR; Blind Codex A/B found `5/7` Pass-1 true + `1` Pass-2 + `1` net-new bug in `414 s` | `19/28 true` |
+| Code Pass (1 run) | `project_charter_backpressure` | `codex` / `gpt-6.1-sol` (openai) | `156 s` | Codex 5H `-17.0%`, 7D `-2.0%` | `concerns` | `1` strongest objection | **no** (`3` CR findings, `23` task obs, `7` PR findings) | **`true`** |
+
+**Signal takeaway for Gate 5**: Across two epics, the single **Code Pass Critic** took `< 3 min` each (`< 120 s` and `156 s`) and found **1 verified true cross-module defect per epic** that every prior review round and task review missed (here, semantic drift created by a Round 2 delta fix in a file outside the delta diff), reinforcing Role 1.0's Option A decision to drop the expensive multi-pass Design Critic while keeping the lightweight Code Pass Critic.
 
 ## Gate 5 Dispositions
 
-Not decided yet.
+Recorded on 2026-12-16 upon Role 1.0 Gate 5 sign-off and approval to merge `epic/project_charter_backpressure` locally into `main`:
+
+| # | Pass / Item | Role 2.1 Verdict | Role 1.0 Disposition | Action / Tracking |
+|---|---|---|---|---|
+| C-1 | Code Pass strongest objection: `scripts/back_pressure.py:224` lexical timestamp sort vs `scripts/resume_context.py:541` UTC chronological sort | `true` (bounded exposure: all 3 live writers emit UTC `+00:00`) | `follow-up` | Align `scripts/back_pressure.py:224` and `skills/check-tasks/resources/scripts/check_tasks.py:3009` via a shared read-only UTC-normalizing ledger helper in the post-Gate-5 follow-up pass |
+| C-2 | Code Pass Assumption 2: primary checkout working-tree HLD `Status` as landed signal (LCD-1 / SE-04) | `debatable` | `accept` | Kept as designed (consistent with Role 1.0's Design Pass `#4`/`#15`/`#23` decision and Principal Review Round 1 `#1` hardening) |
+| D-11..28 | Design Pass Attempts 4–5 points applied during design revision | `12` true fixed, `3` debatable accepted/follow-up | `confirmed` | Already reflected in shipped Tasks 01–10 and BDD suite (`57/57` PASS); workflow decision (Option A: drop separate `--kind critic --target design`, keep Code Pass Critic before Gate 4, fold overall Position + Strongest Objection into Principal Review Round 1) scheduled for the post-Gate-5 kit follow-up and ADR |

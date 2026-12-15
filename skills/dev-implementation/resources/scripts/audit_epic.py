@@ -24,6 +24,7 @@ import re
 import subprocess
 import sys
 import tempfile
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -462,6 +463,50 @@ def build_report(root: Path, epic_dir: str, base: str) -> tuple[list[tuple[str, 
     return sections, failed
 
 
+def audit_load_bearing(root: Path, merge_base: str, commits: list[Commit]) -> tuple[list[str], list[str]]:
+    """Items of the `Load-bearing paths` section and the changed load-bearing paths, sorted and unique."""
+    charter_mod: Any = importlib.import_module("design_risks").project_charter_module()
+    charter_path: str = charter_mod.CHARTER_PATH
+    try:
+        head = charter_mod.load_charter(root, "HEAD")
+    except charter_mod.CharterError as error:
+        raise ContractError(f"charter: {error}") from error
+    try:
+        base = charter_mod.load_charter(root, merge_base)
+        base_exists = base is not None
+    except charter_mod.CharterError:
+        base = None
+        try:
+            git_run(root, "cat-file", "-e", f"{merge_base}:{charter_path}")
+            base_exists = True
+        except ContractError:
+            base_exists = False
+    if head is None and not base_exists:
+        return ["charter absent"], []
+
+    def is_lb(path: str) -> bool:
+        return bool(
+            charter_mod.is_load_bearing(path, head)
+            or charter_mod.is_load_bearing(path, base)
+            or path == charter_path
+        )
+
+    items: list[str] = []
+    seen: set[str] = set()
+    for commit in commits:
+        for path in sorted(commit.paths):
+            if is_lb(path):
+                items.append(f"{commit.short} {path}")
+                seen.add(path)
+    raw_diff = git_run(root, "diff", "--name-only", "--no-renames", "-z", merge_base, "HEAD")
+    net_paths = {p for p in raw_diff.decode("utf-8", "replace").split("\0") if p}
+    for path in sorted(net_paths - seen):
+        if is_lb(path):
+            items.append(f"(merge) {path}")
+            seen.add(path)
+    return items, sorted(seen)
+
+
 def audit_critic(root: Path, epic_dir: str, base: str, *, due: bool = True) -> tuple[list[str], str | None]:
     """The items of the Critic section and its reason code; the critic informs Gate 5 and never fails the audit."""
     if not due:
@@ -476,11 +521,12 @@ def audit_critic(root: Path, epic_dir: str, base: str, *, due: bool = True) -> t
     return [line, *details], code
 
 
-def write_audit_receipt(root: Path, epic_dir: str, failed: bool, reasons: list[str], require_proof: bool) -> None:
+def write_audit_receipt(root: Path, epic_dir: str, failed: bool, reasons: list[str], require_proof: bool,
+                        *, load_bearing: Sequence[str] = ()) -> None:
     receipt = {"schema": 1, "head_sha": git_run(root, "rev-parse", "HEAD").decode().strip(),
                "code_tree_sha": code_tree_fingerprint(root), "epic_dir": epic_dir,
                "result": "FAIL" if failed else "PASS", "human_read": bool(reasons), "reasons": reasons,
-               "require_proof": require_proof}
+               "require_proof": require_proof, "load_bearing": list(load_bearing)}
     target = root / AUDIT_RECEIPT
     try:
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -505,13 +551,18 @@ def main(argv: list[str] | None = None) -> int:
                               check=False, capture_output=True, text=True)
         if base.returncode != 0 or args.base.startswith("-"):
             raise ContractError(f"unknown base reference: {args.base}")
-        sections, failed, reasons = build_audit(root, args.epic_dir, base.stdout.strip(),
+        base_sha = base.stdout.strip()
+        sections, failed, reasons = build_audit(root, args.epic_dir, base_sha,
                                                 require_proof=args.require_proof)
-        critic_items, critic_code = audit_critic(root, args.epic_dir, base.stdout.strip(), due=not args.critic_not_due)
+        merge_base = git_run(root, "merge-base", base_sha, "HEAD").decode().strip()
+        lb_items, lb_paths = audit_load_bearing(root, merge_base, load_commits(root, base_sha))
+        critic_items, critic_code = audit_critic(root, args.epic_dir, base_sha, due=not args.critic_not_due)
     except ContractError as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
-    sections = [*sections, ("Critic", critic_items)]
+    sections = [*sections, ("Load-bearing paths", lb_items), ("Critic", critic_items)]
+    if lb_paths:
+        reasons = [*reasons, "load-bearing-path"]
     if critic_code is not None:
         reasons = [*reasons, critic_code]
     for name, items in sections:
@@ -522,7 +573,7 @@ def main(argv: list[str] | None = None) -> int:
     human = "yes" if reasons else "no"
     print(f"HUMAN_READ_REQUIRED: {human} reasons={','.join(reasons) or 'none'}")
     print(f"EPIC_AUDIT: result={'FAIL' if failed else 'PASS'} human_read={human}")
-    write_audit_receipt(root, args.epic_dir, failed, reasons, args.require_proof)
+    write_audit_receipt(root, args.epic_dir, failed, reasons, args.require_proof, load_bearing=lb_paths)
     with contextlib.suppress(Exception):
         if (root / ".devtool" / "state").is_dir():
             repo_root = Path(__file__).resolve().parents[4]
