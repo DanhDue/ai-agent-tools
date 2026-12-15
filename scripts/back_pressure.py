@@ -178,6 +178,10 @@ def _read_jsonl_ledger(jsonl_path: Path) -> list[dict[str, object]]:
             raise _BackPressureError(
                 f"gate ledger: line {lineno} lacks a valid epic or gate"
             )
+        if resume_context.parse_gate_timestamp_utc(data.get("timestamp")) is None:
+            raise _BackPressureError(
+                f"gate ledger: line {lineno} lacks a valid ISO-8601 timestamp"
+            )
         entries.append(data)
     return entries
 
@@ -207,6 +211,13 @@ def _read_markdown_ledger(md_path: Path) -> list[dict[str, object]]:
         raise _BackPressureError(
             "gate ledger: GATE_LEDGER.md holds a row that cannot be read"
         )
+    if not all(
+        resume_context.parse_gate_timestamp_utc(entry.get("timestamp")) is not None
+        for entry in entries
+    ):
+        raise _BackPressureError(
+            "gate ledger: GATE_LEDGER.md holds a row without a valid ISO-8601 timestamp"
+        )
     return entries
 
 
@@ -221,7 +232,7 @@ def awaiting_epics(primary_root: Path, exclude: str) -> list[str]:
     for entry in md_entries:
         if _entry_key(entry) not in seen:
             merged.append(entry)
-    merged.sort(key=lambda entry: str(entry.get("timestamp", "")))
+    merged.sort(key=resume_context.gate_entry_utc_sort_key)
 
     last_gate4: dict[str, dict[str, object]] = {}
     for entry in merged:

@@ -1,13 +1,13 @@
 ---
 id: "task_05_utc_timestamp_sorting_in_ledger_readers"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "verification_and_ledger_hardening"
 dueDate: null
 created: "2026-12-16T03:30:00+07:00"
-modified: "2026-12-16T03:30:00+07:00"
-completedAt: null
+modified: "2026-12-15T21:20:23Z"
+completedAt: "2026-12-15T21:20:23Z"
 labels: ["back_pressure", "gate_ledger", "bug", "concurrency"]
 order: "a05"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 05: Pure Read-Only Gate Ledger Scan and Unified UTC Timestamp Sorting
 
-Epic: [verification_and_ledger_hardening](../epic/verification_and_ledger_hardening/verification_and_ledger_hardening.md)
+Epic: [verification_and_ledger_hardening](../../epic/verification_and_ledger_hardening/verification_and_ledger_hardening.md)
 
 ## Requirement Analysis
 
@@ -133,13 +133,13 @@ Then it exits with code 2, stdout starts with "BACK_PRESSURE: status=stop", and 
 
 ## Definition of Done
 
-- [ ] `resume_context`, `back_pressure`, and `check_tasks` agree on chronological UTC ordering across `Z`, fractional `+00:00`, and `+07:00` timestamps (V2)
-- [ ] `scan_gate_ledger` merges JSONL and Markdown entries in memory without creating `.devtool/state/gate_ledger.jsonl`, while `record_gate_approval` still hydrates on write (V2)
-- [ ] `resume_context.py --check-gate` and `--json` exit `0` on `0o555`/`0o444` read-only `.devtool` trees without `PermissionError` (V2)
-- [ ] `back_pressure.py` fails closed with exit `2` and `BACK_PRESSURE: status=stop` on unparsable timestamps in JSONL or Markdown ledgers (V2)
-- [ ] Existing `resume_context`, gate-ledger, back-pressure, runner, and `check_tasks` suites pass unchanged (V3)
-- [ ] Lint, format, and type checks pass across Allowed files (V4)
-- [ ] Assigned scenarios pass with a fresh JUnit XML report at `build/test-results/vlh-task-05.xml` (V5)
+- [x] `resume_context`, `back_pressure`, and `check_tasks` agree on chronological UTC ordering across `Z`, fractional `+00:00`, and `+07:00` timestamps (V2) — exit 0, 7 passed
+- [x] `scan_gate_ledger` merges JSONL and Markdown entries in memory without creating `.devtool/state/gate_ledger.jsonl`, while `record_gate_approval` still hydrates on write (V2) — exit 0, 7 passed
+- [x] `resume_context.py --check-gate` and `--json` exit `0` on `0o555`/`0o444` read-only `.devtool` trees without `PermissionError` (V2) — exit 0, 7 passed
+- [x] `back_pressure.py` fails closed with exit `2` and `BACK_PRESSURE: status=stop` on unparsable timestamps in JSONL or Markdown ledgers (V2) — exit 0, 7 passed
+- [x] Existing `resume_context`, gate-ledger, back-pressure, runner, and `check_tasks` suites pass unchanged (V3) — exit 0, 98 passed
+- [x] Lint, format, and type checks pass across Allowed files (V4) — exit 0, ruff + mypy clean
+- [x] Assigned scenarios pass with a fresh JUnit XML report at `build/test-results/vlh-task-05.xml` (V5) — exit 0, 7 passed, JUnit XML written
 
 ## Dependencies & Blockers
 
@@ -147,5 +147,5 @@ Then it exits with code 2, stdout starts with "BACK_PRESSURE: status=stop", and 
 
 ## References & Rollback
 
-- Reference HLD: [verification_and_ledger_hardening.md](../epic/verification_and_ledger_hardening/verification_and_ledger_hardening.md)
+- Reference HLD: [verification_and_ledger_hardening.md](../../epic/verification_and_ledger_hardening/verification_and_ledger_hardening.md)
 - Rollback: Revert `scripts/resume_context.py`, `scripts/back_pressure.py`, and `skills/check-tasks/resources/scripts/check_tasks.py`; delete `tests/test_vlh_gate_ledger_utc_integration.py`.

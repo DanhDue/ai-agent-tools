@@ -2955,6 +2955,31 @@ def _read_markdown_ledger_file(
     return rows
 
 
+def _gate_utc_sort_key(entry: Mapping[str, Any]) -> tuple[int, datetime, str, int]:
+    """Chronological UTC sort key placing valid timestamps first and malformed strings in a deterministic tail bucket."""
+    raw_val = entry.get("timestamp")
+    raw_ts = str(entry.get("timestamp", ""))
+    gate_int = int(entry.get("gate", 0))
+    state_env = _load_state_envelope()
+    parsed: datetime | None = None
+    if state_env is not None:
+        parsed = state_env._parse_iso_datetime(raw_val)
+    elif isinstance(raw_val, str) and raw_val.strip():
+        text = raw_val.strip()
+        if text.endswith("Z"):
+            text = text[:-1] + "+00:00"
+        with contextlib.suppress(ValueError):
+            dt = datetime.fromisoformat(text)
+            parsed = (
+                dt.replace(tzinfo=timezone.utc)
+                if dt.tzinfo is None
+                else dt.astimezone(timezone.utc)
+            )
+    if parsed is not None:
+        return (0, parsed, "", gate_int)
+    return (1, datetime.min.replace(tzinfo=timezone.utc), raw_ts, gate_int)
+
+
 def parse_gate_ledger_entries(
     repo_path: Path, active_epic: str | None = None
 ) -> list[dict[str, Any]]:
@@ -3006,7 +3031,7 @@ def parse_gate_ledger_entries(
             _read_markdown_ledger_file(devtool_dir / "GATE_LEDGER.md", read_filter)
         )
 
-    merged.sort(key=lambda e: (str(e.get("timestamp", "")), int(e.get("gate", 0))))
+    merged.sort(key=_gate_utc_sort_key)
     if isinstance(cache, dict):
         cache[all_key] = [dict(r) for r in merged]
         if norm_active is not None:
