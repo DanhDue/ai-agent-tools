@@ -1,0 +1,258 @@
+{
+  "schema": 1,
+  "task": "task_03_readiness_charter_rule",
+  "runs": {
+    "red": {
+      "head": "668eeb9f6bfe42b29b7368596c8b657201277a13",
+      "tree": "4ae24ec98fc12f284879e0e9d2017d2d28f7871f",
+      "patch_id": "79569d9d9cbc92d76cc72e1213a082c4a3bddd67",
+      "started": "2026-12-15T10:37:21Z",
+      "finished": "2026-12-15T10:37:23Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_pcb_readiness_r10_integration.py::test_pcb_hp_02_readiness_reports_a_valid_charter_in_rule_r10",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T10:37:21Z",
+          "finished": "2026-12-15T10:37:23Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_________ test_pcb_hp_02_readiness_reports_a_valid_charter_in_rule_r10 _________",
+            "tests/test_pcb_readiness_r10_integration.py:62: in test_pcb_hp_02_readiness_reports_a_valid_charter_in_rule_r10",
+            "    assert \"R10 PASS\" in lines",
+            "E   AssertionError: assert 'R10 PASS' in ['Epic: demo (demo), 3 tasks', 'R1 PASS', 'R2 PASS', 'R3 PASS', 'R4 PASS', 'R5 PASS', ...]",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_pcb_readiness_r10_integration.py::test_pcb_hp_02_readiness_reports_a_valid_charter_in_rule_r10",
+            "1 failed in 1.11s"
+          ],
+          "output_sha256": "21f7bd2b1b7ec1fe51bb34f564bc7c6ccd3986675cb576606a5e6d073820ad53",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "668eeb9f6bfe42b29b7368596c8b657201277a13",
+      "tree": "6d530a1f53ed4172e062ec7d18f08e103057eed1",
+      "patch_id": "6f763cca010ce101800710b9edf166193a3e1b61",
+      "started": "2026-12-15T10:37:34Z",
+      "finished": "2026-12-15T10:44:25Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_pcb_readiness_r10_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T10:37:34Z",
+          "finished": "2026-12-15T10:37:42Z",
+          "output_tail": [
+            "...........                                                              [100%]",
+            "11 passed in 7.73s"
+          ],
+          "output_sha256": "f9f7805ba140310235968be1fa8025dd76ad3a0068fab65be115076f4b9ac98a",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 skills/dev-implementation/resources/scripts/test_check_epic_readiness.py skills/dev-implementation/resources/scripts/test_inter_epic_dependencies.py skills/dev-implementation/resources/scripts/test_package_and_revise_epic.py skills/dev-implementation/resources/scripts/test_replay_and_measure.py skills/dev-implementation/resources/scripts/test_run_external_review.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T10:37:42Z",
+          "finished": "2026-12-15T10:39:26Z",
+          "output_tail": [
+            "..............................................................................................................                            [100%]",
+            "110 passed, 7 subtests passed in 104.07s (0:01:44)"
+          ],
+          "output_sha256": "32b29b81793bd9f1dd7ebd0c5359363bf11853cb2105fe021dd9f72c2414472e",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_execution_infra_acceptance.py tests/test_fpg_acceptance.py tests/test_fpg_english_only_and_ownership.py tests/test_fpg_runner_personas.py tests/test_lifecycle_runner.py tests/test_multi_epic_governance_acceptance.py tests/test_ohk_revise_and_replay.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T10:39:26Z",
+          "finished": "2026-12-15T10:41:42Z",
+          "output_tail": [
+            ".................................................................... [ 46%]",
+            "........................................................................ [ 95%]",
+            "......                                                                   [100%]",
+            "146 passed, 4 subtests passed in 135.42s (0:02:15)"
+          ],
+          "output_sha256": "697e81a8a888c6c3146e671ab68f29a5486d79a26497a7a9b5fa3fda538b8375",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 -k \"not test_tto_ec_06\" tests/test_phase2a_validator_parity.py tests/test_phase2b_cli_and_stage4.py tests/test_rsdh_orchestration.py tests/test_runtime_sync_and_dashboard_hardening.py tests/test_token_throttling_acceptance.py tests/test_tto_bilingual_and_surgical.py tests/test_tto_external_review.py tests/test_urc_lifecycle_runner_review_config.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T10:41:42Z",
+          "finished": "2026-12-15T10:44:00Z",
+          "output_tail": [
+            "........................................................................ [ 88%]",
+            ".........                                                                [100%]",
+            "81 passed, 2 deselected in 138.22s (0:02:18)"
+          ],
+          "output_sha256": "76ac5043745327c49129e993e2bb9ef6372f48c09581132705d76ebe42eb0ad9",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V6",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dtrp_design_risks_unit.py tests/test_dtrp_readiness_r9_integration.py tests/test_dtrp_design_risk_consumers_integration.py tests/test_dtrp_e2e_acceptance.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T10:44:00Z",
+          "finished": "2026-12-15T10:44:15Z",
+          "output_tail": [
+            "........................................................................ [ 79%]",
+            "...................                                                      [100%]",
+            "91 passed in 14.48s"
+          ],
+          "output_sha256": "c0e2c57f1b8a06c83599d499819558d9565092f0d5f8b68b0e6f72cb01d749e2",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V7",
+          "phase": "TIER-B",
+          "command": "ruff check skills/dev-implementation/resources/scripts/check_epic_readiness.py tests/test_pcb_readiness_r10_integration.py && ruff format --check tests/test_pcb_readiness_r10_integration.py && mypy skills/dev-implementation/resources/scripts/check_epic_readiness.py tests/test_pcb_readiness_r10_integration.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T10:44:15Z",
+          "finished": "2026-12-15T10:44:15Z",
+          "output_tail": [
+            "All checks passed!",
+            "1 file already formatted",
+            "Success: no issues found in 2 source files"
+          ],
+          "output_sha256": "ac6d536e1dab7c2a33fc9a0a1c69c3192d2f37ddb459b78e53334861c3dccf91",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V8",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/pcb-task-03.xml tests/test_pcb_readiness_r10_integration.py",
+          "expect": "exit 0; results build/test-results/pcb-task-03.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T10:44:15Z",
+          "finished": "2026-12-15T10:44:24Z",
+          "output_tail": [
+            "...........                                                              [100%]",
+            "11 passed in 8.29s"
+          ],
+          "output_sha256": "41a27bcac4e5913ff62b7dcd53455216c74c3a3f700cf4026e53bac7094a2f09",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/pcb-task-03.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 9,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_pcb_hp_02_readiness_reports_a_valid_charter_in_rule_r10",
+                  "classname": "tests.test_pcb_readiness_r10_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_hp_03_a_full_tier_task_may_edit_a_load_bearing_path",
+                  "classname": "tests.test_pcb_readiness_r10_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ec_04_non_full_load_bearing_task_fails_r10[src/pay/ledger.py-src/pay/ledger.py]",
+                  "classname": "tests.test_pcb_readiness_r10_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ec_04_non_full_load_bearing_task_fails_r10[src/pay/*.py-src/pay/ledger.py]",
+                  "classname": "tests.test_pcb_readiness_r10_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ec_04_non_full_load_bearing_task_fails_r10[src/pay/refund.py (new)-src/pay/refund.py]",
+                  "classname": "tests.test_pcb_readiness_r10_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ec_04_non_full_load_bearing_task_fails_r10[.agents/config/charter.json-.agents/config/charter.json]",
+                  "classname": "tests.test_pcb_readiness_r10_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ec_05_stale_glob_is_a_warning",
+                  "classname": "tests.test_pcb_readiness_r10_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ec_10_without_charter_readiness_passes_r10_and_reports_absent",
+                  "classname": "tests.test_pcb_readiness_r10_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_fr_01_invalid_charter_fails_readiness",
+                  "classname": "tests.test_pcb_readiness_r10_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/dev-implementation/resources/scripts/check_epic_readiness.py",
+            "tests/test_pcb_readiness_r10_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

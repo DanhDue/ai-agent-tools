@@ -1,13 +1,13 @@
 ---
 id: "task_03_readiness_charter_rule"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "project_charter_backpressure"
 dueDate: null
 created: "2026-12-14T16:30:00+07:00"
-modified: "2026-12-14T16:30:00+07:00"
-completedAt: null
+modified: "2026-12-15T10:49:18Z"
+completedAt: "2026-12-15T10:49:18Z"
 labels: ["quality_gate", "charter"]
 order: "a03"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 03: Readiness Rule R10: Charter Validity and the Review Tier of Load-Bearing Tasks
 
-Epic: [project_charter_backpressure](../epic/project_charter_backpressure/project_charter_backpressure.md)
+Epic: [project_charter_backpressure](../../epic/project_charter_backpressure/project_charter_backpressure.md)
 
 ## Requirement Analysis
 
@@ -125,13 +125,13 @@ Then it exits with code 1 and stdout contains "R10 FAIL charter: unknown key 'lo
 
 ## Definition of Done
 
-- [ ] A valid charter prints `R10 PASS` and the summary line between the `R9` lines and the `DESIGN_RISKS` block, and the result stays `0 FAIL, 0 WARN` (V2)
-- [ ] A task below the full tier that may edit a load-bearing path fails `R10` for a literal entry, a glob entry, a `(new)` entry and the charter file; the same task at the full tier passes (V2)
-- [ ] A glob that matches no tracked file is one `WARN` and does not fail readiness (V2)
-- [ ] Without a charter `R10` passes and says `charter: absent`; an invalid charter fails `R10` with the parser's message (V2)
-- [ ] Every existing suite that runs readiness or packaging passes unchanged (V3, V4, V5, V6)
-- [ ] Lint and type checks pass on both files and the format check passes on the test file (V7)
-- [ ] The assigned scenarios pass with a fresh JUnit report (V8)
+- [x] A valid charter prints `R10 PASS` and the summary line between the `R9` lines and the `DESIGN_RISKS` block, and the result stays `0 FAIL, 0 WARN` (V2) — PASS (11 passed)
+- [x] A task below the full tier that may edit a load-bearing path fails `R10` for a literal entry, a glob entry, a `(new)` entry and the charter file; the same task at the full tier passes (V2) — PASS (11 passed)
+- [x] A glob that matches no tracked file is one `WARN` and does not fail readiness (V2) — PASS (11 passed)
+- [x] Without a charter `R10` passes and says `charter: absent`; an invalid charter fails `R10` with the parser's message (V2) — PASS (11 passed)
+- [x] Every existing suite that runs readiness or packaging passes unchanged (V3, V4, V5, V6) — PASS (V3: 110 passed, 7 subtests; V4: 146 passed, 4 subtests; V5: 81 passed, 2 deselected; V6: 91 passed)
+- [x] Lint and type checks pass on both files and the format check passes on the test file (V7) — PASS (ruff check, ruff format --check, mypy clean)
+- [x] The assigned scenarios pass with a fresh JUnit report (V8) — PASS (11 passed, `build/test-results/pcb-task-03.xml` fresh)
 
 ## Dependencies & Blockers
 
@@ -139,5 +139,5 @@ Then it exits with code 1 and stdout contains "R10 FAIL charter: unknown key 'lo
 
 ## References & Rollback
 
-- Reference HLD: [project_charter_backpressure.md](../epic/project_charter_backpressure/project_charter_backpressure.md)
+- Reference HLD: [project_charter_backpressure.md](../../epic/project_charter_backpressure/project_charter_backpressure.md)
 - Rollback: Revert `skills/dev-implementation/resources/scripts/check_epic_readiness.py`; delete `tests/test_pcb_readiness_r10_integration.py`.
