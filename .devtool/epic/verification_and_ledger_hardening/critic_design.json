@@ -1,0 +1,51 @@
+{
+  "candidate_sha": "e71bcb97d441e8de7d1a852a850f665f8165d73e",
+  "position": "concerns",
+  "strongest_objection": ".devtool/epic/verification_and_ledger_hardening/verification_and_ledger_hardening.md:109 changes the Android keep glob to \"**/gradle/**\", but proof_keep_globs() (_stack_lifecycle_registry.py:2502-2508) unions every built-in stack's globs for every repository and compute_revert_set (proof_revert.py:124-137) applies them to all changed paths. Any file under any directory named 'gradle' at any depth, in any stack (for example src/main/kotlin/com/acme/gradle/Plugin.kt, packages/gradle/index.ts, crates/gradle/src/lib.rs), is therefore never reverted. Its tests pass after the revert (false UNPROVEN), or kept code that depends on reverted code breaks the revert build, which is the failure this task is meant to remove. No BDD scenario checks a non-build gradle/ path. The acceptance criteria only need **/gradle/libs.versions.toml and **/gradle/wrapper/**.",
+  "assumptions_introduced": [
+    {
+      "assumption": "\"**/gradle/**\" only ever matches Gradle build configuration",
+      "breaks_if_wrong": "Source files under any 'gradle' path segment, in any stack's repository, are kept unreverted, which gives false UNPROVEN verdicts or broken revert builds"
+    },
+    {
+      "assumption": "scan_gate_ledger is never called while the same process holds gate_ledger_lock (HLD:167)",
+      "breaks_if_wrong": "A blocking LOCK_SH on a second file handle waits forever on the process's own LOCK_EX. suppress(OSError) does not help because a blocked call raises nothing, and the old read path was reentrant through the lock slot's depth counter"
+    },
+    {
+      "assumption": "Test suites that spawn full verify.sh pass the path as a literal 'scripts/verify.sh' and set cwd to a variable named REPO_ROOT or KIT_ROOT (HLD:228)",
+      "breaks_if_wrong": "Suites using a constant, a path built with '/', or a cwd variable named ROOT or repo_root get no warning"
+    },
+    {
+      "assumption": "check_task_contract warning text always contains 'scripts/verify.sh' (HLD:201)",
+      "breaks_if_wrong": "Rewording the warning silently stops R1 WARN propagation in check_epic_readiness"
+    },
+    {
+      "assumption": "datetime.fromisoformat accepts the same timestamp forms on every supported Python version",
+      "breaks_if_wrong": "back_pressure's new fail-closed check stops on one machine (Python 3.9) and passes on another (3.11+) for the same hand-edited ledger"
+    },
+    {
+      "assumption": "critic_design.json will still be written after Gate 4",
+      "breaks_if_wrong": "Epic B removes the design critic, leaving the allowlist entry as dead code"
+    }
+  ],
+  "maintainability_cost": "The 'shared' UTC sort key exists in two shapes: a 3-tuple in resume_context (reused by back_pressure) and a 4-tuple in check_tasks that also breaks ties on the gate number and uses its own loader. Tie-break changes must be made in both places, and nothing checks that they agree. The AST-based verify.sh detector, coupled to check_epic_readiness by matching warning text, is a heuristic that costs a lot to maintain for one motivating suite.",
+  "simpler_alternative": "Use **/gradle/libs.versions.toml and **/gradle/wrapper/** instead of **/gradle/**, and flag only direct verify.sh invocations plus test modules that opt in with a module-level marker instead of guessing from the AST.",
+  "would_a_stranger_understand": "yes",
+  "stranger_missing": "The documents do not say that keep globs are a union across all stacks (needed to judge the reach of **/gradle/**), that the new scan_gate_ledger read is no longer reentrant, or that the critic_* allowlist entries are expected to go stale after Epic B.",
+  "schema_version": 1,
+  "target": "design",
+  "design_sha": "08d850c600379b19e8a7033234209ea9126e1f05ea10e2ef363cb7834f4546a3",
+  "head_sha": "e71bcb97d441e8de7d1a852a850f665f8165d73e",
+  "provider": "kiro",
+  "model": "claude-opus-5.5",
+  "family": "anthropic",
+  "profile": "default",
+  "design_model": [
+    "gemini-4-carbon-high"
+  ],
+  "design_family": [
+    "google"
+  ],
+  "design_model_source": "hld",
+  "recorded_at": "2026-12-15T20:29:48Z"
+}
