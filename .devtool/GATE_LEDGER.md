@@ -150,3 +150,4 @@
 | 2026-12-15T18:10:51.553684+00:00 | project_charter_backpressure | 4 | 89c35ef5 | Gate 4 PASS (89c35ef5) |  | developer |
 | 2026-12-15T18:41:02.664179+00:00 | project_charter_backpressure | 5 | 979f2a7b | Gate 5 approved; merge back to main locally (C-1 follow-up, C-2 accept) |  | developer |
 | 2026-12-15T20:15:54.664762+00:00 | verification_and_ledger_hardening | 1 | b0f6f185 | [FULL-AUTO] Spec verified |  | full-auto |
+| 2026-12-15T20:36:19.436841+00:00 | verification_and_ledger_hardening | 2 | 5c1f5ae6 | [FULL-AUTO] Readiness R1-R10 verified (0 FAIL, 0 WARN) |  | full-auto |
