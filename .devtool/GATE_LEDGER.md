@@ -149,3 +149,4 @@
 | 2026-12-15T08:57:19.614887+00:00 | project_charter_backpressure | 3 | d535b150 | Execution order auto-resolved: 01 \| 02,03 \| 04,05 \| 06,07 \| 08 \| 09 \| 10 |  | developer |
 | 2026-12-15T18:10:51.553684+00:00 | project_charter_backpressure | 4 | 89c35ef5 | Gate 4 PASS (89c35ef5) |  | developer |
 | 2026-12-15T18:41:02.664179+00:00 | project_charter_backpressure | 5 | 979f2a7b | Gate 5 approved; merge back to main locally (C-1 follow-up, C-2 accept) |  | developer |
+| 2026-12-15T20:15:54.664762+00:00 | verification_and_ledger_hardening | 1 | b0f6f185 | [FULL-AUTO] Spec verified |  | full-auto |

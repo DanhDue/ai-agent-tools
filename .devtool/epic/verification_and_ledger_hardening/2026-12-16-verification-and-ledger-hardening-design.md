@@ -4,7 +4,7 @@
 - **Epic**: `verification_and_ledger_hardening`
 - **Repository**: `ai-agent-tools` (`d3nexus`)
 - **PIC**: trananh
-- **Status**: Draft (Awaiting Gate 1 Approval)
+- **Status**: Approved (Gate 1)
 - **Prerequisite for**: `merged_red_team_review_consolidation` (Epic B + `ADR 0002`)
 
 ## Table of Contents
@@ -26,7 +26,7 @@
 
 ## 1. Problem Statement and Goals
 
-Six post-merge follow-up items from [`verification_integrity`](../../../.devtool/epic/verification_integrity/verification_integrity.md) and [`project_charter_backpressure`](../../../.devtool/epic/project_charter_backpressure/project_charter_backpressure.md), together with one read-only sandbox regression uncovered during the [`2026-12-16-critic-consolidation-and-merged-review-ab-report.md`](../../reports/2026-12-16-critic-consolidation-and-merged-review-ab-report.md) benchmark (Case C2), currently affect verification soundness, gate-ledger consistency, and Gate 4 execution reliability:
+Six post-merge follow-up items from [`verification_integrity`](../../../.devtool/epic/verification_integrity/verification_integrity.md) and [`project_charter_backpressure`](../../../.devtool/epic/project_charter_backpressure/project_charter_backpressure.md), together with one read-only sandbox regression uncovered during the [`2026-12-16-critic-consolidation-and-merged-review-ab-report.md`](../../../docs/reports/2026-12-16-critic-consolidation-and-merged-review-ab-report.md) benchmark (Case C2), currently affect verification soundness, gate-ledger consistency, and Gate 4 execution reliability:
 
 1. **False-`PROVEN` verdicts on nested projects (`task_01`)**: Built-in `proof_keep_globs` containing `/` (`.cargo/config.toml`, `gradle/**`, `*.xcodeproj/**`) match only from the repository root, so reverting changes in nested mobile or workspace layouts (`android/gradle/...`, `ios/Runner.xcodeproj/...`, `crate/.cargo/config.toml`) breaks the revert build and misclassifies unproven tests as `PROVEN`.
 2. **External review refusal on un-ignored `build/` directories (`task_02`)**: `run_external_review.py:status_lines()` runs `git status --porcelain` without `--untracked-files=all`, causing git to collapse an untracked `build/` directory holding only `build/quality/` or `build/reviews/` artifacts into `?? build/` and blocking reviews.
@@ -84,7 +84,7 @@ flowchart TD
 
 ### 2.3 Rust Proof Measurement Report Accuracy and Anonymization
 
-- **Target**: [`docs/reports/2026-12-13-verification-integrity-rust-proof-measurement.md`](../../reports/2026-12-13-verification-integrity-rust-proof-measurement.md) and [`.devtool/epic/verification_integrity/rust_proof_measurement.md`](../../../.devtool/epic/verification_integrity/rust_proof_measurement.md).
+- **Target**: [`docs/reports/2026-12-13-verification-integrity-rust-proof-measurement.md`](../../../docs/reports/2026-12-13-verification-integrity-rust-proof-measurement.md) and [`.devtool/epic/verification_integrity/rust_proof_measurement.md`](../../../.devtool/epic/verification_integrity/rust_proof_measurement.md).
 - **Contract**:
   - Anonymize `- **Measured repository**: D3Nexus (a private Rust workspace)` to `- **Measured repository**: a private Rust workspace` in both documents.
   - In `2026-12-13-verification-integrity-rust-proof-measurement.md`:
