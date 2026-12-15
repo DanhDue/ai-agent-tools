@@ -148,3 +148,4 @@
 | 2026-12-14T11:17:52.110663+00:00 | project_charter_backpressure | 2 | 62e508b4 | Packaged after Principal Review round 3 (CHANGES REQUIRED, 1 Important fixed in fe0e119d; no fourth round by Role 1.0 decision) | Principal Review did not converge: round 3 of 3 halted on FIX_LOOP at Task 08; Role 1.0 ruled fix and hand off without re-review | developer |
 | 2026-12-15T08:57:19.614887+00:00 | project_charter_backpressure | 3 | d535b150 | Execution order auto-resolved: 01 \| 02,03 \| 04,05 \| 06,07 \| 08 \| 09 \| 10 |  | developer |
 | 2026-12-15T18:10:51.553684+00:00 | project_charter_backpressure | 4 | 89c35ef5 | Gate 4 PASS (89c35ef5) |  | developer |
+| 2026-12-15T18:41:02.664179+00:00 | project_charter_backpressure | 5 | 979f2a7b | Gate 5 approved; merge back to main locally (C-1 follow-up, C-2 accept) |  | developer |
