@@ -1,0 +1,35 @@
+{
+  "candidate_sha": "7d8aa3618ad2fb854ced6ebde2173c31acd56339",
+  "position": "concerns",
+  "strongest_objection": "scripts/back_pressure.py:224 sorts timestamps lexicographically, then selects the last Gate 4 entry. An approval at 2026-12-14T10:00:00Z sorts after its later revocation at 2026-12-14T10:00:00.500000+00:00. The revoked epic remains counted and can incorrectly stop Stage 3. Conversely, reversed event types can hide an active approval. resume_context.py:541 already parses timestamps chronologically, so two readers can disagree about the same ledger.",
+  "assumptions_introduced": [
+    {
+      "assumption": "Every ledger timestamp uses a representation whose lexical order equals chronological order.",
+      "breaks_if_wrong": "Mixed fractional precision, timezone offsets, or Z versus +00:00 representations can select the wrong approval or revocation, causing false stops or undercounting."
+    },
+    {
+      "assumption": "The primary checkout remains on the intended landing branch with trustworthy working-tree HLD status.",
+      "breaks_if_wrong": "Switching that checkout to an unmerged branch or editing its Status to Done can remove unfinished work from the queue without a merge."
+    }
+  ],
+  "maintainability_cost": "Back-pressure independently implements ledger reconciliation, ordering, and revocation selection alongside resume_context. Changes to ledger semantics must be coordinated across both implementations; their ordering already differs.",
+  "simpler_alternative": "Share a read-only ledger reconciliation helper that normalizes timestamps to UTC, while keeping hydration and writes separate.",
+  "would_a_stranger_understand": "yes",
+  "stranger_missing": "none",
+  "schema_version": 1,
+  "target": "code",
+  "code_tree_sha": "6198ed8761cab8d9b97d93700fb4d289db018f817c332f4b1f57cda72194e4d1",
+  "head_sha": "7d8aa3618ad2fb854ced6ebde2173c31acd56339",
+  "provider": "codex",
+  "model": "gpt-6.1-sol",
+  "family": "openai",
+  "profile": "default",
+  "design_model": [
+    "claude-fable-5-2"
+  ],
+  "design_family": [
+    "anthropic"
+  ],
+  "design_model_source": "hld",
+  "recorded_at": "2026-12-15T17:54:52Z"
+}
