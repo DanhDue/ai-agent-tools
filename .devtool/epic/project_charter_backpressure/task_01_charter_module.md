@@ -1,13 +1,13 @@
 ---
 id: "task_01_charter_module"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "project_charter_backpressure"
 dueDate: null
 created: "2026-12-14T16:30:00+07:00"
-modified: "2026-12-14T16:30:00+07:00"
-completedAt: null
+modified: "2026-12-15T09:10:43Z"
+completedAt: "2026-12-15T09:10:43Z"
 labels: ["architecture", "charter"]
 order: "a01"
 review_tier: "full"
@@ -154,15 +154,15 @@ Then it returns None for "A", a charter with tier "oss" for "B" and raises "Char
 
 ## Definition of Done
 
-- [ ] A charter with only the required keys takes the defaults, and `summary` prints both forms (V2)
-- [ ] Each of the eleven invalid forms raises `CharterError` with its exact message (V2)
-- [ ] `is_load_bearing`, `is_production_path` and `first_load_bearing` answer as the scenarios state, with and without a charter (V2)
-- [ ] The module's matcher equals `task_contract.path_matches` on the shared table (V2)
-- [ ] `load_charter` at a ref returns None for an absent file and raises for an unknown ref (V2)
-- [ ] `design_risks.project_charter_module()` returns the module and the design-risk suites still pass (V3)
-- [ ] The fixture builders stay inside `tmp_path` (V2)
-- [ ] Lint, format and type checks pass on the five files (V4)
-- [ ] The assigned scenarios pass with a fresh JUnit report (V5)
+- [x] A charter with only the required keys takes the defaults, and `summary` prints both forms (V2) — exit 0, 68 passed
+- [x] Each of the eleven invalid forms raises `CharterError` with its exact message (V2) — exit 0, 68 passed
+- [x] `is_load_bearing`, `is_production_path` and `first_load_bearing` answer as the scenarios state, with and without a charter (V2) — exit 0, 68 passed
+- [x] The module's matcher equals `task_contract.path_matches` on the shared table (V2) — exit 0, 68 passed
+- [x] `load_charter` at a ref returns None for an absent file and raises for an unknown ref (V2) — exit 0, 68 passed
+- [x] `design_risks.project_charter_module()` returns the module and the design-risk suites still pass (V3) — exit 0, 136 passed
+- [x] The fixture builders stay inside `tmp_path` (V2) — exit 0, 68 passed
+- [x] Lint, format and type checks pass on the five files (V4) — exit 0, ruff + mypy clean
+- [x] The assigned scenarios pass with a fresh JUnit report (V5) — exit 0, 68 passed, build/test-results/pcb-task-01.xml
 
 ## Dependencies & Blockers
 

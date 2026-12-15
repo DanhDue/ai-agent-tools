@@ -1,0 +1,11 @@
+{
+  "slot": 1,
+  "task_id": "task_01_charter_module",
+  "pass1_tree_sha": "8b828404a491fa0a396d53c504bd6c028b528b46",
+  "pass1_head_sha": "e8abe45ca05692feb7238e5812ef84b53acc0f18",
+  "pass1_blockers": [],
+  "review_passes_used": 1,
+  "fix_passes_used": 0,
+  "triage_fix": null,
+  "updated_at": "2026-12-15T09:05:27+00:00"
+}

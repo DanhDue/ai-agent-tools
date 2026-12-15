@@ -30,6 +30,7 @@ import task_contract as tc
 
 KIT_ROOT = SCRIPTS_DIR.parents[3]
 PERSONA_CONFIG_PATH = KIT_ROOT / "scripts" / "persona_config.py"
+PROJECT_CHARTER_PATH = KIT_ROOT / "scripts" / "project_charter.py"
 CODE_IMPACT_PATH = (
     KIT_ROOT
     / "skills"
@@ -517,6 +518,11 @@ def _load_module(path: Path, alias: str) -> ModuleType:
 def persona_config_module() -> ModuleType:
     """`scripts/persona_config.py` of the kit, loaded by path."""
     return _load_module(PERSONA_CONFIG_PATH, "_dtrp_persona_config")
+
+
+def project_charter_module() -> ModuleType:
+    """`scripts/project_charter.py` of the kit, loaded by path."""
+    return _load_module(PROJECT_CHARTER_PATH, "_pcb_project_charter")
 
 
 def load_find_paired_test() -> Callable[[Path, Path], Path | None]:

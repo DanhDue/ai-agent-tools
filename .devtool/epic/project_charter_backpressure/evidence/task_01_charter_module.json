@@ -1,0 +1,485 @@
+{
+  "schema": 1,
+  "task": "task_01_charter_module",
+  "runs": {
+    "red": {
+      "head": "e8abe45ca05692feb7238e5812ef84b53acc0f18",
+      "tree": "b3faa0d55cdbb7e43d0a77867c74d34b084d54a5",
+      "patch_id": "9acd6192e39506c3fa2c2261bc0b0e7f1c6ac627",
+      "started": "2026-12-15T09:01:57Z",
+      "finished": "2026-12-15T09:01:58Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_pcb_charter_unit.py::test_pcb_hp_01_a_charter_with_only_the_required_keys_takes_the_defaults",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T09:01:57Z",
+          "finished": "2026-12-15T09:01:57Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "___ test_pcb_hp_01_a_charter_with_only_the_required_keys_takes_the_defaults ____",
+            "tests/test_pcb_charter_unit.py:26: in test_pcb_hp_01_a_charter_with_only_the_required_keys_takes_the_defaults",
+            "    pc = ps.charter_module()",
+            "         ^^^^^^^^^^^^^^^^^^^",
+            "tests/pcb_support.py:56: in charter_module",
+            "    raise FileNotFoundError(f\"charter module not found: {path}\")",
+            "E   FileNotFoundError: charter module not found: /Users/danhdueexoictif/AllProjects/ai-agent-tools/.worktrees/project_charter_backpressure-slot-1/scripts/project_charter.py",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_pcb_charter_unit.py::test_pcb_hp_01_a_charter_with_only_the_required_keys_takes_the_defaults",
+            "1 failed in 0.03s"
+          ],
+          "output_sha256": "256cd3d7d2630c6904f71bf15b1ca90e66d6f9b241cbcc019bdffa836cc357ec",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "e8abe45ca05692feb7238e5812ef84b53acc0f18",
+      "tree": "5bc3cada1c78aebe0f6deaec83d3d22edcb2969c",
+      "patch_id": "5bd6c34c22ad02c2bea9f98f38cf8032c24ef763",
+      "started": "2026-12-15T09:03:52Z",
+      "finished": "2026-12-15T09:04:18Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_pcb_charter_unit.py tests/test_pcb_charter_git_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T09:03:52Z",
+          "finished": "2026-12-15T09:03:53Z",
+          "output_tail": [
+            "....................................................................     [100%]",
+            "68 passed in 0.35s"
+          ],
+          "output_sha256": "97c2cd61ec43de8479587545be04f9937dded9b534c2e05f4b025e83bfbf29c7",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dtrp_design_risks_unit.py tests/test_dtrp_readiness_r9_integration.py skills/dev-implementation/resources/scripts/test_run_task_checks.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T09:03:53Z",
+          "finished": "2026-12-15T09:04:16Z",
+          "output_tail": [
+            "........................................................................ [ 52%]",
+            ".............................................. [ 86%]",
+            "..................                                                       [100%]",
+            "136 passed, 26 subtests passed in 23.10s"
+          ],
+          "output_sha256": "fe54a0d217017f41dc047ffa0d32c2b35232553739351fba623b828e1b46478d",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check scripts/project_charter.py skills/dev-implementation/resources/scripts/design_risks.py tests/pcb_support.py tests/test_pcb_charter_unit.py tests/test_pcb_charter_git_integration.py && ruff format --check scripts/project_charter.py skills/dev-implementation/resources/scripts/design_risks.py tests/pcb_support.py tests/test_pcb_charter_unit.py tests/test_pcb_charter_git_integration.py && mypy scripts/project_charter.py skills/dev-implementation/resources/scripts/design_risks.py tests/pcb_support.py tests/test_pcb_charter_unit.py tests/test_pcb_charter_git_integration.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T09:04:16Z",
+          "finished": "2026-12-15T09:04:16Z",
+          "output_tail": [
+            "All checks passed!",
+            "5 files already formatted",
+            "Success: no issues found in 5 source files"
+          ],
+          "output_sha256": "3af39c8f5d7f85e26cdaf25b5850a33d03666adb69b1c108a6e59ac629768822",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/pcb-task-01.xml tests/test_pcb_charter_unit.py tests/test_pcb_charter_git_integration.py",
+          "expect": "exit 0; results build/test-results/pcb-task-01.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T09:04:16Z",
+          "finished": "2026-12-15T09:04:17Z",
+          "output_tail": [
+            "....................................................................     [100%]",
+            "68 passed in 0.32s"
+          ],
+          "output_sha256": "4f58c666bdca2136aac2663d4b9738c8e46f1b1501c08ac584fe9758214c6daf",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/pcb-task-01.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 65,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_pcb_hp_01_a_charter_with_only_the_required_keys_takes_the_defaults",
+                  "classname": "tests.test_pcb_charter_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ec_01_each_invalid_charter_is_rejected_with_one_message[not json-charter is not valid JSON]",
+                  "classname": "tests.test_pcb_charter_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ec_01_each_invalid_charter_is_rejected_with_one_message[[]-charter is not an object]",
+                  "classname": "tests.test_pcb_charter_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ec_01_each_invalid_charter_is_rejected_with_one_message[{}-missing key 'schema_version']",
+                  "classname": "tests.test_pcb_charter_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ec_01_each_invalid_charter_is_rejected_with_one_message[{\"schema_version\": 1}-missing key 'tier']",
+                  "classname": "tests.test_pcb_charter_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ec_01_each_invalid_charter_is_rejected_with_one_message[{\"schema_version\": 1, \"tier\": \"oss\", \"load_bearing_path\": []}-unknown key 'load_bearing_path']",
+                  "classname": "tests.test_pcb_charter_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ec_01_each_invalid_charter_is_rejected_with_one_message[{\"schema_version\": 1, \"tier\": \"oss\", \"z_extra\": 1, \"a_extra\": 2}-unknown key 'a_extra']",
+                  "classname": "tests.test_pcb_charter_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ec_01_each_invalid_charter_is_rejected_with_one_message[{\"schema_version\": true, \"tier\": \"oss\"}-key 'schema_version' has the wrong type]",
+                  "classname": "tests.test_pcb_charter_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ec_01_each_invalid_charter_is_rejected_with_one_message[{\"schema_version\": 1, \"tier\": 42}-key 'tier' has the wrong type]",
+                  "classname": "tests.test_pcb_charter_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ec_01_each_invalid_charter_is_rejected_with_one_message[{\"schema_version\": 1, \"tier\": \"oss\", \"load_bearing_paths\": \"src/**\"}-key 'load_bearing_paths' has the wrong type]",
+                  "classname": "tests.test_pcb_charter_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ec_01_each_invalid_charter_is_rejected_with_one_message[{\"schema_version\": 1, \"tier\": \"oss\", \"load_bearing_paths\": [123]}-key 'load_bearing_paths' has the wrong type]",
+                  "classname": "tests.test_pcb_charter_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ec_01_each_invalid_charter_is_rejected_with_one_message[{\"schema_version\": 1, \"tier\": \"oss\", \"behaviour_doc_paths\": \"skills/**\"}-key 'behaviour_doc_paths' has the wrong type]",
+                  "classname": "tests.test_pcb_charter_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ec_01_each_invalid_charter_is_rejected_with_one_message[{\"schema_version\": 1, \"tier\": \"oss\", \"max_epics_awaiting_finish\": true}-key 'max_epics_awaiting_finish' has the wrong type]",
+                  "classname": "tests.test_pcb_charter_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ec_01_each_invalid_charter_is_rejected_with_one_message[{\"schema_version\": 2, \"tier\": \"oss\"}-schema_version must be 1]",
+                  "classname": "tests.test_pcb_charter_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ec_01_each_invalid_charter_is_rejected_with_one_message[{\"schema_version\": 1, \"tier\": \"prod\"}-tier 'prod' is not one of revival, greenfield, oss, client-production]",
+                  "classname": "tests.test_pcb_charter_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ec_01_each_invalid_charter_is_rejected_with_one_message[{\"schema_version\": 1, \"tier\": \"oss\", \"max_epics_awaiting_finish\": 0}-max_epics_awaiting_finish must be at least 1]",
+                  "classname": "tests.test_pcb_charter_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ec_01_each_invalid_charter_is_rejected_with_one_message[{\"schema_version\": 1, \"tier\": \"oss\", \"load_bearing_paths\": [\"\"]}-'load_bearing_paths' holds an empty glob]",
+                  "classname": "tests.test_pcb_charter_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ec_01_each_invalid_charter_is_rejected_with_one_message[{\"schema_version\": 1, \"tier\": \"oss\", \"behaviour_doc_paths\": [\"\"]}-'behaviour_doc_paths' holds an empty glob]",
+                  "classname": "tests.test_pcb_charter_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ec_01_each_invalid_charter_is_rejected_with_one_message[{\"schema_version\": 1, \"tier\": \"oss\", \"load_bearing_paths\": [\"/root/**\"]}-'load_bearing_paths' holds an absolute glob: /root/**]",
+                  "classname": "tests.test_pcb_charter_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ec_01_each_invalid_charter_is_rejected_with_one_message[{\"schema_version\": 1, \"tier\": \"oss\", \"behaviour_doc_paths\": [\"/etc/**\"]}-'behaviour_doc_paths' holds an absolute glob: /etc/**]",
+                  "classname": "tests.test_pcb_charter_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ec_02_load_bearing_matching_follows_the_glob_dialect_and_always_includes_the_charter_file[src/pay/ledger.py-True]",
+                  "classname": "tests.test_pcb_charter_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ec_02_load_bearing_matching_follows_the_glob_dialect_and_always_includes_the_charter_file[src/pay/a/b.py-True]",
+                  "classname": "tests.test_pcb_charter_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ec_02_load_bearing_matching_follows_the_glob_dialect_and_always_includes_the_charter_file[scripts/verify.sh-True]",
+                  "classname": "tests.test_pcb_charter_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ec_02_load_bearing_matching_follows_the_glob_dialect_and_always_includes_the_charter_file[db/x.sql-True]",
+                  "classname": "tests.test_pcb_charter_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ec_02_load_bearing_matching_follows_the_glob_dialect_and_always_includes_the_charter_file[x.sql-True]",
+                  "classname": "tests.test_pcb_charter_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ec_02_load_bearing_matching_follows_the_glob_dialect_and_always_includes_the_charter_file[.agents/config/charter.json-True]",
+                  "classname": "tests.test_pcb_charter_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ec_02_load_bearing_matching_follows_the_glob_dialect_and_always_includes_the_charter_file[src/payments.py-False]",
+                  "classname": "tests.test_pcb_charter_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ec_02_load_bearing_matching_follows_the_glob_dialect_and_always_includes_the_charter_file[scripts/verify.sh.bak-False]",
+                  "classname": "tests.test_pcb_charter_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ec_02_load_bearing_matching_follows_the_glob_dialect_and_always_includes_the_charter_file[docs/guide.md-False]",
+                  "classname": "tests.test_pcb_charter_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ec_03_the_production_classifier_separates_code_declared_documents_and_plain_documents[src/a.py-True-True]",
+                  "classname": "tests.test_pcb_charter_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ec_03_the_production_classifier_separates_code_declared_documents_and_plain_documents[skills/x/SKILL.md-True-False]",
+                  "classname": "tests.test_pcb_charter_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ec_03_the_production_classifier_separates_code_declared_documents_and_plain_documents[skills/x/references/y.md-True-False]",
+                  "classname": "tests.test_pcb_charter_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ec_03_the_production_classifier_separates_code_declared_documents_and_plain_documents[requirements.txt-True-False]",
+                  "classname": "tests.test_pcb_charter_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ec_03_the_production_classifier_separates_code_declared_documents_and_plain_documents[docs/guide.md-False-False]",
+                  "classname": "tests.test_pcb_charter_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ec_03_the_production_classifier_separates_code_declared_documents_and_plain_documents[CHANGELOG.md-False-False]",
+                  "classname": "tests.test_pcb_charter_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ec_03_the_production_classifier_separates_code_declared_documents_and_plain_documents[skills/x/SKILL.vi.md-False-False]",
+                  "classname": "tests.test_pcb_charter_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ec_03_the_production_classifier_separates_code_declared_documents_and_plain_documents[.devtool/epic/x/a.py-False-False]",
+                  "classname": "tests.test_pcb_charter_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ec_03_the_production_classifier_separates_code_declared_documents_and_plain_documents[tests/test_a.py-False-False]",
+                  "classname": "tests.test_pcb_charter_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ec_03_the_production_classifier_separates_code_declared_documents_and_plain_documents[notes.txt-False-False]",
+                  "classname": "tests.test_pcb_charter_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ec_11_an_allowed_files_glob_is_resolved_with_the_matcher_that_enforces_it[entries0-True-hooks.json]",
+                  "classname": "tests.test_pcb_charter_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ec_11_an_allowed_files_glob_is_resolved_with_the_matcher_that_enforces_it[entries1-True-None]",
+                  "classname": "tests.test_pcb_charter_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ec_11_an_allowed_files_glob_is_resolved_with_the_matcher_that_enforces_it[entries2-True-src/pay/ledger.py]",
+                  "classname": "tests.test_pcb_charter_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ec_11_an_allowed_files_glob_is_resolved_with_the_matcher_that_enforces_it[entries3-True-src/pay/refund.py]",
+                  "classname": "tests.test_pcb_charter_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ec_11_an_allowed_files_glob_is_resolved_with_the_matcher_that_enforces_it[entries4-True-src/pay/ledger.py]",
+                  "classname": "tests.test_pcb_charter_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ec_11_an_allowed_files_glob_is_resolved_with_the_matcher_that_enforces_it[entries5-True-src/pay/ledger.py]",
+                  "classname": "tests.test_pcb_charter_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ec_11_an_allowed_files_glob_is_resolved_with_the_matcher_that_enforces_it[entries6-True-.agents/config/charter.json]",
+                  "classname": "tests.test_pcb_charter_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ec_11_an_allowed_files_glob_is_resolved_with_the_matcher_that_enforces_it[entries7-True-hooks.json]",
+                  "classname": "tests.test_pcb_charter_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ec_11_an_allowed_files_glob_is_resolved_with_the_matcher_that_enforces_it[entries8-False-None]",
+                  "classname": "tests.test_pcb_charter_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ar_08_the_charter_modules_glob_matcher_equals_the_task_contract_matcher[**/*.json-hooks.json]",
+                  "classname": "tests.test_pcb_charter_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ar_08_the_charter_modules_glob_matcher_equals_the_task_contract_matcher[**/*.json-a/b/hooks.json]",
+                  "classname": "tests.test_pcb_charter_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ar_08_the_charter_modules_glob_matcher_equals_the_task_contract_matcher[**/*.json-hooks.json.bak]",
+                  "classname": "tests.test_pcb_charter_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ar_08_the_charter_modules_glob_matcher_equals_the_task_contract_matcher[src/**-src/pay/ledger.py]",
+                  "classname": "tests.test_pcb_charter_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ar_08_the_charter_modules_glob_matcher_equals_the_task_contract_matcher[src/**-src/payments.py]",
+                  "classname": "tests.test_pcb_charter_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ar_08_the_charter_modules_glob_matcher_equals_the_task_contract_matcher[src/pay/**-src/payments.py]",
+                  "classname": "tests.test_pcb_charter_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ar_08_the_charter_modules_glob_matcher_equals_the_task_contract_matcher[src/*-src/pay/ledger.py]",
+                  "classname": "tests.test_pcb_charter_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ar_08_the_charter_modules_glob_matcher_equals_the_task_contract_matcher[src/*-src/calc.py]",
+                  "classname": "tests.test_pcb_charter_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ar_08_the_charter_modules_glob_matcher_equals_the_task_contract_matcher[skills/**/*.md-skills/demo/SKILL.md]",
+                  "classname": "tests.test_pcb_charter_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ar_08_the_charter_modules_glob_matcher_equals_the_task_contract_matcher[skills/**/*.md-skills/a/b/c.md]",
+                  "classname": "tests.test_pcb_charter_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ar_08_the_charter_modules_glob_matcher_equals_the_task_contract_matcher[skills/**/*.md-skills/demo/SKILL.txt]",
+                  "classname": "tests.test_pcb_charter_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ar_08_the_charter_modules_glob_matcher_equals_the_task_contract_matcher[a/b?.py-a/b1.py]",
+                  "classname": "tests.test_pcb_charter_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ar_08_the_charter_modules_glob_matcher_equals_the_task_contract_matcher[a/b?.py-a/b/.py]",
+                  "classname": "tests.test_pcb_charter_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ar_08_the_charter_modules_glob_matcher_equals_the_task_contract_matcher[scripts/verify.sh-scripts/verify.sh]",
+                  "classname": "tests.test_pcb_charter_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ar_08_the_charter_modules_glob_matcher_equals_the_task_contract_matcher[scripts/verify.sh-scripts/verifyXsh]",
+                  "classname": "tests.test_pcb_charter_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ar_08_the_charter_modules_glob_matcher_equals_the_task_contract_matcher[dir/file[1].txt-dir/file[1].txt]",
+                  "classname": "tests.test_pcb_charter_unit",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_fr_09_reading_the_charter_at_a_git_ref_distinguishes_absent_from_unreadable",
+                  "classname": "tests.test_pcb_charter_git_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "scripts/project_charter.py",
+            "skills/dev-implementation/resources/scripts/design_risks.py",
+            "tests/pcb_support.py",
+            "tests/test_pcb_charter_git_integration.py",
+            "tests/test_pcb_charter_unit.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}
