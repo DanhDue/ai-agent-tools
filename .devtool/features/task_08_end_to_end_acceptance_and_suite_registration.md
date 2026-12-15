@@ -25,6 +25,7 @@ Each Wave 1 task verifies its own subsystem in isolation. This final Wave 2 task
 
 Allowed files:
 - `scripts/verify.sh`
+- `skills/quality_check/resources/scripts/verify_polyglot_registry.py`
 - `tests/test_vlh_e2e_acceptance.py` (new)
 
 Read-only context:
@@ -36,7 +37,6 @@ Read-only context:
 - `scripts/resume_context.py`
 - `scripts/back_pressure.py`
 - `skills/check-tasks/resources/scripts/check_tasks.py`
-- `skills/quality_check/resources/scripts/verify_polyglot_registry.py`
 - `skills/quality_check/references/gate4-speed-guide.md`
 - `CHANGELOG.md`
 - `.devtool/features/task_04_drop_design_critic_fold_into_principal_review.md`
@@ -52,6 +52,7 @@ Read-only context:
 
 - **Target Files & Symbols**:
   - `scripts/verify.sh` (771 lines): `SUITES` list after `# 48. Project Charter and Back-Pressure suites` (`L680-L692`); add `# 49. Verification and Gate Ledger Hardening suites`.
+  - `skills/quality_check/resources/scripts/verify_polyglot_registry.py` (3055 lines): `_is_clean_check_exempt` (`L1176-L1205`), `_check_clean_working_tree` (`L1206-L1235`).
   - `tests/test_vlh_e2e_acceptance.py` (new): end-to-end acceptance tests for `VLH-HP-07`, `VLH-EC-07`, `VLH-ST-04`, `VLH-AR-04`, `VLH-AR-05`, and `VLH-FR-05`.
 - **Downstream Callers**: `bash scripts/verify.sh` (`--static-only`, `--suites-only`, `--full`, `--quiet`) and `.agents/quality/python-quality.json` Gate 4 `test` / `architecture` capabilities.
 - **Cross-Platform Bridges**: none.
@@ -111,8 +112,8 @@ And "verify_polyglot_registry.py --rebind-if-code-unchanged --base-ref develop" 
 |----|-------|---------|--------|-------|
 | V1 | RED | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_vlh_e2e_acceptance.py::test_vlh_hp_07_all_seven_vlh_suites_registered_in_verify_sh` | exit 1; contains "FAILED" | — |
 | V2 | GREEN | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_vlh_e2e_acceptance.py` | exit 0; contains "passed" | — |
-| V3 | REGRESSION | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_pcb_e2e_acceptance.py tests/test_vint_e2e_acceptance.py` | exit 0; contains "passed" | — |
-| V4 | TIER-B | `ruff check tests/test_vlh_e2e_acceptance.py && ruff format --check tests/test_vlh_e2e_acceptance.py && mypy tests/test_vlh_e2e_acceptance.py --ignore-missing-imports --follow-imports=silent && python3 "$D3NEXUS_KIT/skills/dev-implementation/resources/scripts/check_bdd_traceability.py" plan --scenarios .devtool/epic/verification_and_ledger_hardening/bdd_scenarios.md --tasks .devtool/epic/verification_and_ledger_hardening/task_*.md && bash scripts/verify.sh --static-only --quiet` | exit 0 | — |
+| V3 | REGRESSION | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_pcb_e2e_acceptance.py tests/test_vint_e2e_acceptance.py tests/test_gfhs_fast_path_and_runner.py` | exit 0; contains "passed" | — |
+| V4 | TIER-B | `ruff check skills/quality_check/resources/scripts/verify_polyglot_registry.py tests/test_vlh_e2e_acceptance.py && ruff format --check tests/test_vlh_e2e_acceptance.py && mypy skills/quality_check/resources/scripts/verify_polyglot_registry.py tests/test_vlh_e2e_acceptance.py --ignore-missing-imports --follow-imports=silent && mypy skills/quality_check/resources/scripts/verify_polyglot_registry.py && python3 "$D3NEXUS_KIT/skills/dev-implementation/resources/scripts/check_bdd_traceability.py" plan --scenarios .devtool/epic/verification_and_ledger_hardening/bdd_scenarios.md --tasks .devtool/epic/verification_and_ledger_hardening/task_*.md && bash scripts/verify.sh --static-only --quiet` | exit 0 | — |
 | V5 | TIER-C | `python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/verification-and-ledger-hardening.xml tests/test_vlh_proof_keep_globs_integration.py tests/test_vlh_review_dirty_check_integration.py tests/test_vlh_rust_report_docs_integration.py tests/test_vlh_gate_ledger_utc_integration.py tests/test_vlh_host_gate_and_contract_warn_integration.py tests/test_vlh_rebind_critic_metadata_integration.py tests/test_vlh_e2e_acceptance.py` | exit 0; results build/test-results/verification-and-ledger-hardening.xml | — |
 
 ## Stop and Report If
@@ -134,6 +135,7 @@ And "verify_polyglot_registry.py --rebind-if-code-unchanged --base-ref develop" 
   6. `tests/test_vlh_rebind_critic_metadata_integration.py`
   7. `tests/test_vlh_e2e_acceptance.py`
 - **Permission cleanup in `VLH-ST-04`**: restore `0o755` / `0o644` permissions inside a `finally:` block after running the read-only assertions so `tmp_path` cleans up reliably.
+- **New contract — `verify_polyglot_registry._is_clean_check_exempt(rel_path: str)` (`SE-06`)**: normalize `clean = _normalize_repo_rel_path(rel_path.replace("\\", "/")).rstrip("/")`; return `True` when `clean in ("build/quality", "build/reviews", ".devtool/logs")` or `clean.startswith(("build/quality/", "build/reviews/", ".devtool/logs/"))` before falling through to `_bookkeeping_paths.is_bookkeeping_path`, so `--mark-gate4-complete` and `--rebind-if-code-unchanged` accept untracked `build/quality/`, `build/reviews/`, and `.devtool/logs/` artifacts in repositories without `.gitignore` while continuing to reject any non-exempt untracked file under `build/` (such as `build/dist/bundle.js` or `build/rogue.txt`).
 
 ## Definition of Done
 
@@ -150,4 +152,4 @@ And "verify_polyglot_registry.py --rebind-if-code-unchanged --base-ref develop" 
 ## References & Rollback
 
 - Reference HLD: [verification_and_ledger_hardening.md](../epic/verification_and_ledger_hardening/verification_and_ledger_hardening.md)
-- Rollback: Revert `scripts/verify.sh`; delete `tests/test_vlh_e2e_acceptance.py`.
+- Rollback: Revert `scripts/verify.sh` and `skills/quality_check/resources/scripts/verify_polyglot_registry.py`; delete `tests/test_vlh_e2e_acceptance.py`.
