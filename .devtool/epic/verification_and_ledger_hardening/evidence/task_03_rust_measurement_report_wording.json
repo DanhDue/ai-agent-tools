@@ -1,0 +1,163 @@
+{
+  "schema": 1,
+  "task": "task_03_rust_measurement_report_wording",
+  "runs": {
+    "red": {
+      "head": "13b147ba4603dfca2657f2f6bbcdbb437bc5cd1e",
+      "tree": "d1076a6f8dd328fb1b091bf6367d45bec664dd33",
+      "patch_id": "dc5793e6c8d017472b79a1ef74284c4c002ca097",
+      "started": "2026-12-15T21:30:45Z",
+      "finished": "2026-12-15T21:31:50Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_vlh_rust_report_docs_integration.py::test_vlh_hp_03_rust_proof_measurement_reports_state_exact_facts_and_anonymize_workspace",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T21:30:45Z",
+          "finished": "2026-12-15T21:31:50Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_ test_vlh_hp_03_rust_proof_measurement_reports_state_exact_facts_and_anonymize_workspace _",
+            "tests/test_vlh_rust_report_docs_integration.py:127: in test_vlh_hp_03_rust_proof_measurement_reports_state_exact_facts_and_anonymize_workspace",
+            "    assert ANONYMIZED_REPO_LINE in report_lines",
+            "E   AssertionError: assert '- **Measured repository**: a private Rust workspace' in ['# Verification Integrity: Cost of the Negative Proof on a Real Rust Workspace', '', '- **Date**: 2026-12-13', '- **E...er `enforce` is acceptable on Rust repositories', '- **Measured repository**: D3Nexus (a private Rust workspace)', ...]",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_vlh_rust_report_docs_integration.py::test_vlh_hp_03_rust_proof_measurement_reports_state_exact_facts_and_anonymize_workspace",
+            "1 failed in 0.03s"
+          ],
+          "output_sha256": "2c749345d1ff05eb9aadfc40c37ecb1b8598cb33626fae952bbf93e686088b84",
+          "test_state_wait_seconds": 65.009,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "13b147ba4603dfca2657f2f6bbcdbb437bc5cd1e",
+      "tree": "9b80b614e88b608d938223cd9af0fe7725d7143a",
+      "patch_id": "0d0320fd09946bc949b6315f20ea94abb832d2d6",
+      "started": "2026-12-15T21:32:19Z",
+      "finished": "2026-12-15T21:33:43Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_vlh_rust_report_docs_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T21:32:19Z",
+          "finished": "2026-12-15T21:32:20Z",
+          "output_tail": [
+            "...                                                                      [100%]",
+            "3 passed in 0.11s"
+          ],
+          "output_sha256": "a0ba7f2fb96adfb2c2564a1053a85160f60c5f008ba0c8c06a58a8cb23d1fc2b",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_reports_and_briefs_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T21:32:20Z",
+          "finished": "2026-12-15T21:33:42Z",
+          "output_tail": [
+            "..........................................................               [100%]",
+            "58 passed in 82.13s (0:01:22)"
+          ],
+          "output_sha256": "a4b4615b7dcb43e75dbdf059a0dcb6faa1fcdbe4b89cdf404d72c6801f74f9b1",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check tests/test_vlh_rust_report_docs_integration.py && ruff format --check tests/test_vlh_rust_report_docs_integration.py && mypy tests/test_vlh_rust_report_docs_integration.py --ignore-missing-imports --follow-imports=silent && python3 \"$D3NEXUS_KIT/skills/doc_quality_check/resources/scripts/check_document.py\" docs/reports/2026-12-13-verification-integrity-rust-proof-measurement.md .devtool/epic/verification_integrity/rust_proof_measurement.md",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T21:33:42Z",
+          "finished": "2026-12-15T21:33:42Z",
+          "output_tail": [
+            "All checks passed!",
+            "1 file already formatted",
+            "Success: no issues found in 1 source file",
+            "  checked 2 documents, 0 findings"
+          ],
+          "output_sha256": "9912e3d734d2aae6370aeebadd94a347ff6a52a6052a5a272acf953bb8559df3",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/vlh-task-03.xml tests/test_vlh_rust_report_docs_integration.py",
+          "expect": "exit 0; results build/test-results/vlh-task-03.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T21:33:42Z",
+          "finished": "2026-12-15T21:33:42Z",
+          "output_tail": [
+            "...                                                                      [100%]",
+            "3 passed in 0.11s"
+          ],
+          "output_sha256": "a0ba7f2fb96adfb2c2564a1053a85160f60c5f008ba0c8c06a58a8cb23d1fc2b",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/vlh-task-03.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 2,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_vlh_hp_03_rust_proof_measurement_reports_state_exact_facts_and_anonymize_workspace",
+                  "classname": "tests.test_vlh_rust_report_docs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vlh_ar_02_rust_proof_evidence_json_untouched_and_reports_pass_check_document",
+                  "classname": "tests.test_vlh_rust_report_docs_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "docs/reports/2026-12-13-verification-integrity-rust-proof-measurement.md",
+            "tests/test_vlh_rust_report_docs_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}
