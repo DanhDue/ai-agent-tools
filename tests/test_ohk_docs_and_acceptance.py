@@ -379,9 +379,15 @@ def _assert_verify_sh_passes(proc: subprocess.CompletedProcess[str] | None) -> N
 
     assert proc is not None
     tail_out = "\n".join(proc.stdout.splitlines()[-40:])
+    fail_lines = [ln for ln in proc.stdout.splitlines() if re.match(r"^\s*FAIL\b", ln)]
+    fail_prefix = (
+        "FAILING SUITES/SECTIONS:\n" + "\n".join(fail_lines) + "\n---\n"
+        if fail_lines
+        else ""
+    )
     assert proc.returncode == 0, (
         f"bash scripts/verify.sh --full exited {proc.returncode}:\n"
-        f"{tail_out}\nSTDERR:\n{proc.stderr[-1000:]}"
+        f"{fail_prefix}{tail_out}\nSTDERR:\n{proc.stderr[-1000:]}"
     )
     assert "PASS — safe to publish" in proc.stdout, (
         f"Missing 'PASS — safe to publish' in verify.sh output:\n{tail_out}"

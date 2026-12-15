@@ -82,8 +82,9 @@ already running.
 | `D3NEXUS_HOST_LOAD_WAIT` | `600` | Seconds one runner process may wait in total, across all its capabilities |
 | `VERIFY_SH_WORKERS` | CPU count | Suite workers of the kit's own `scripts/verify.sh` |
 
-The gate is off wherever host heavy slots are off, and under `VERIFY_SH_ACTIVE=1` or pytest
-unless `D3NEXUS_HOST_LOAD_MAX` or `D3NEXUS_HOST_MEMORY_GATE` is set explicitly.
+The gate is off wherever host heavy slots are off. Under `VERIFY_SH_ACTIVE=1` or pytest,
+`D3NEXUS_HOST_LOAD_MAX` and `D3NEXUS_HOST_MEMORY_GATE` each default to off (`0`) independently
+and remain off unless that specific variable is set explicitly.
 
 A process that runs inside a held heavy slot never applies the gate, so nested runs do not wait
 on the load of the run that started them. Set these variables on the command that runs the gate,

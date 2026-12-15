@@ -1,13 +1,13 @@
 ---
 id: "task_06_host_memory_gate_env_isolation_in_verify_sh"
-status: "todo"
+status: "done"
 priority: "medium"
 assignee: null
 epic: "verification_and_ledger_hardening"
 dueDate: null
 created: "2026-12-16T03:30:00+07:00"
-modified: "2026-12-16T03:30:00+07:00"
-completedAt: null
+modified: "2026-12-15T21:38:03Z"
+completedAt: "2026-12-15T21:38:03Z"
 labels: ["quality_gate", "testing", "tooling", "concurrency"]
 order: "a06"
 review_tier: "full"
@@ -137,12 +137,12 @@ And when a heavy-slot peer wait raises an exception mid-flight, the cleanup help
 
 ## Definition of Done
 
-- [ ] `resolve_host_load_gate` evaluates `VERIFY_SH_ACTIVE=1` and `PYTEST_CURRENT_TEST` exemptions independently per signal while keeping `test_ghc_load_gate.py` 100% green (V2, V3)
-- [ ] `test_gfhs_fast_path_and_runner.py` slot-queuing flows pass under ambient `D3NEXUS_HOST_LOAD_MAX=0.01` / `D3NEXUS_HOST_MEMORY_GATE=2` and reap child processes in `finally:` blocks (V2, V3)
-- [ ] `_assert_verify_sh_passes` prepends `FAIL` suite/section lines ahead of the 40-line stdout tail on failure (V2, V4)
-- [ ] `check_task_contract.py --design` and `check_epic_readiness.py` (`R1 WARN`) warn on direct and indirect full `scripts/verify.sh` rows in `RED`/`GREEN`/`REGRESSION` and emit zero warnings for `--static-only`, `env VERIFY_SH_ACTIVE=1`, `TIER-B`, or read-only text tests (V2, V3)
-- [ ] Lint, format, type, and `gate4-speed-guide.md` document checks pass across all Allowed files (V5)
-- [ ] Assigned scenarios pass with a fresh JUnit XML report at `build/test-results/vlh-task-06.xml` (V6)
+- [x] `resolve_host_load_gate` evaluates `VERIFY_SH_ACTIVE=1` and `PYTEST_CURRENT_TEST` exemptions independently per signal while keeping `test_ghc_load_gate.py` 100% green (V2, V3) — exit 0, 8 passed (V2) & 187 passed (V3)
+- [x] `test_gfhs_fast_path_and_runner.py` slot-queuing flows pass under ambient `D3NEXUS_HOST_LOAD_MAX=0.01` / `D3NEXUS_HOST_MEMORY_GATE=2` and reap child processes in `finally:` blocks (V2, V3) — exit 0, 8 passed (V2) & 187 passed (V3)
+- [x] `_assert_verify_sh_passes` prepends `FAIL` suite/section lines ahead of the 40-line stdout tail on failure (V2, V4) — exit 0, 8 passed (V2) & 6 passed (V4)
+- [x] `check_task_contract.py --design` and `check_epic_readiness.py` (`R1 WARN`) warn on direct and indirect full `scripts/verify.sh` rows in `RED`/`GREEN`/`REGRESSION` and emit zero warnings for `--static-only`, `env VERIFY_SH_ACTIVE=1`, `TIER-B`, or read-only text tests (V2, V3) — exit 0, 8 passed (V2) & 187 passed (V3)
+- [x] Lint, format, type, and `gate4-speed-guide.md` document checks pass across all Allowed files (V5) — exit 0, ruff + mypy + check_document clean
+- [x] Assigned scenarios pass with a fresh JUnit XML report at `build/test-results/vlh-task-06.xml` (V6) — exit 0, 8 passed, 5/5 BDD covered
 
 ## Dependencies & Blockers
 
