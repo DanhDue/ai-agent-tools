@@ -1,0 +1,183 @@
+{
+  "schema": 1,
+  "task": "task_05_utc_timestamp_sorting_in_ledger_readers",
+  "runs": {
+    "red": {
+      "head": "da5b85efe9f93c03a6e1b74f767c77389f6dfd2e",
+      "tree": "3d861284904f1cbca0591cfaf237912ee7a6d211",
+      "patch_id": "b8b6da055252ca3be39fc9db0607082130243e10",
+      "started": "2026-12-15T21:14:21Z",
+      "finished": "2026-12-15T21:14:22Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_vlh_gate_ledger_utc_integration.py::test_vlh_hp_04_all_three_gate_ledger_readers_agree_on_utc_ordering",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T21:14:21Z",
+          "finished": "2026-12-15T21:14:22Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "______ test_vlh_hp_04_all_three_gate_ledger_readers_agree_on_utc_ordering ______",
+            "tests/test_vlh_gate_ledger_utc_integration.py:199: in test_vlh_hp_04_all_three_gate_ledger_readers_agree_on_utc_ordering",
+            "    assert back_pressure.awaiting_epics(repo, exclude=\"demo\") == [\"beta\"]",
+            "E   AssertionError: assert ['alpha'] == ['beta']",
+            "E     ",
+            "E     At index 0 diff: 'alpha' != 'beta'",
+            "E     Use -v to get more diff",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_vlh_gate_ledger_utc_integration.py::test_vlh_hp_04_all_three_gate_ledger_readers_agree_on_utc_ordering",
+            "1 failed in 0.28s"
+          ],
+          "output_sha256": "a1d47bbaa13afbb308ed54c76cd8d7aa8fb659edc12ec143134340a9061b25de",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "da5b85efe9f93c03a6e1b74f767c77389f6dfd2e",
+      "tree": "3102ab7e4273396d9d546199e104601a57c1f433",
+      "patch_id": "ce3ed9271ec8007a28861b0ad1e8b28ef862ecac",
+      "started": "2026-12-15T21:14:29Z",
+      "finished": "2026-12-15T21:15:16Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_vlh_gate_ledger_utc_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T21:14:29Z",
+          "finished": "2026-12-15T21:14:32Z",
+          "output_tail": [
+            ".......                                                                  [100%]",
+            "7 passed in 2.76s"
+          ],
+          "output_sha256": "dd4ee813728ba2e36a3d2fa99644a00450d1844d79f247170fdf0294c61c64e3",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 scripts/test_resume_context.py tests/test_gate_approval_ledger.py tests/test_pcb_back_pressure_integration.py tests/test_pcb_runner_integration.py tests/test_check_tasks_fsm.py tests/test_rsdh_harvester_and_pic.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T21:14:32Z",
+          "finished": "2026-12-15T21:15:13Z",
+          "output_tail": [
+            "........................................................................ [ 73%]",
+            "..........................                                               [100%]",
+            "98 passed in 41.15s"
+          ],
+          "output_sha256": "2bf4d69e11e8c6b0bd88b4defa3afb0693ed60d500ff2f57abab19d1361f5e12",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check scripts/resume_context.py scripts/back_pressure.py skills/check-tasks/resources/scripts/check_tasks.py tests/test_vlh_gate_ledger_utc_integration.py && ruff format --check tests/test_vlh_gate_ledger_utc_integration.py && mypy scripts/resume_context.py scripts/back_pressure.py skills/check-tasks/resources/scripts/check_tasks.py tests/test_vlh_gate_ledger_utc_integration.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T21:15:13Z",
+          "finished": "2026-12-15T21:15:14Z",
+          "output_tail": [
+            "All checks passed!",
+            "1 file already formatted",
+            "Success: no issues found in 4 source files"
+          ],
+          "output_sha256": "5dc0709872f7ea8a0a4f9e2d5ccd82a540a2d687865c94659c1b5c1043f2d892",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/vlh-task-05.xml tests/test_vlh_gate_ledger_utc_integration.py",
+          "expect": "exit 0; results build/test-results/vlh-task-05.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T21:15:14Z",
+          "finished": "2026-12-15T21:15:16Z",
+          "output_tail": [
+            ".......                                                                  [100%]",
+            "7 passed in 2.01s"
+          ],
+          "output_sha256": "21a423b679bfb4e74cfc477e3b4b774cba3060a119732dbe290355e06576ada8",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/vlh-task-05.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 5,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_vlh_hp_04_all_three_gate_ledger_readers_agree_on_utc_ordering",
+                  "classname": "tests.test_vlh_gate_ledger_utc_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vlh_ec_03_parse_gate_timestamp_utc_and_sort_key_ordering",
+                  "classname": "tests.test_vlh_gate_ledger_utc_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vlh_st_01_scan_gate_ledger_merges_in_memory_and_record_hydrates",
+                  "classname": "tests.test_vlh_gate_ledger_utc_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vlh_ar_03_readonly_devtool_tree_exits_zero_without_permission_error",
+                  "classname": "tests.test_vlh_gate_ledger_utc_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vlh_fr_02_back_pressure_fails_closed_on_unparsable_timestamps",
+                  "classname": "tests.test_vlh_gate_ledger_utc_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "scripts/back_pressure.py",
+            "scripts/resume_context.py",
+            "skills/check-tasks/resources/scripts/check_tasks.py",
+            "tests/test_vlh_gate_ledger_utc_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}
