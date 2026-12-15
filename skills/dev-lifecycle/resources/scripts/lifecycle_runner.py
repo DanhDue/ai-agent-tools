@@ -1981,17 +1981,11 @@ class LifecycleRunner:
         try:
             primary_root = _load_full_auto_module().resolve_primary_repo_root(self.root)
             devtool_dir = primary_root / ".devtool"
-            state_dir = devtool_dir / "state"
-            state_dir.mkdir(parents=True, exist_ok=True)
-            jsonl_path = state_dir / "gate_ledger.jsonl"
-            with jsonl_path.open("a", encoding="utf-8") as handle:
-                fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
-                try:
-                    _resume_context().hydrate_gate_ledger_jsonl_if_needed(devtool_dir)
-                    handle.write(json.dumps(entry) + "\n")
-                    handle.flush()
-                finally:
-                    fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+            rc_mod = _resume_context()
+            with rc_mod.gate_ledger_lock(devtool_dir) as handle:
+                rc_mod.hydrate_gate_ledger_jsonl_if_needed(devtool_dir)
+                raw_jsonl = rc_mod._read_locked_jsonl_text(handle)
+                rc_mod._append_jsonl_entries_locked(handle, raw_jsonl, [entry])
             return True
         except OSError:
             return False

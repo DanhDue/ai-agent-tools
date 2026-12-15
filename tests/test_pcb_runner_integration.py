@@ -15,9 +15,11 @@ Covers BDD scenarios:
 
 from __future__ import annotations
 
+import fcntl
 import importlib
 import json
 import sys
+import threading
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -658,10 +660,8 @@ def test_sync_gate_ledger_fallback_merges_markdown_entries_when_jsonl_has_more_r
             "by": "developer",
         },
     ]
-    jsonl_path.write_text(
-        "".join(json.dumps(row) + "\n" for row in jsonl_rows),
-        encoding="utf-8",
-    )
+    initial_jsonl = "".join(json.dumps(row) + "\n" for row in jsonl_rows)
+    jsonl_path.write_text(initial_jsonl, encoding="utf-8")
 
     assert back_pressure.awaiting_epics(repo, ds.EPIC) == ["alpha", "beta", "gamma"]
 
@@ -669,21 +669,182 @@ def test_sync_gate_ledger_fallback_merges_markdown_entries_when_jsonl_has_more_r
     assert runner.sync_gate_ledger(4, "Gate 4 passed") is True
     assert vint_support.git(repo, "status", "--porcelain") == ""
 
+    raw_synced_jsonl = jsonl_path.read_text(encoding="utf-8")
+    assert raw_synced_jsonl.startswith(initial_jsonl)
     synced_entries = [
-        json.loads(line)
-        for line in jsonl_path.read_text(encoding="utf-8").splitlines()
-        if line.strip()
+        json.loads(line) for line in raw_synced_jsonl.splitlines() if line.strip()
     ]
     assert [entry["epic"] for entry in synced_entries] == [
-        "alpha",
         "beta",
         "gamma",
+        "alpha",
         ds.EPIC,
     ]
 
     resume_context.render_gate_ledger_markdown(repo / ".devtool")
     rendered_md_entries = resume_context.parse_gate_ledger_markdown(
         repo / ".devtool" / "GATE_LEDGER.md"
+    )
+    assert [entry["epic"] for entry in rendered_md_entries] == [
+        "alpha",
+        "beta",
+        "gamma",
+        ds.EPIC,
+    ]
+    assert back_pressure.awaiting_epics(repo, ds.EPIC) == ["alpha", "beta", "gamma"]
+
+
+def test_concurrent_hydration_and_fallback_gate4_append_serialize_without_losing_rows(
+    tmp_path: Path,
+) -> None:
+    """[Tier C - Integration] Concurrent hydration and fallback gate ledger appends serialize without losing rows."""
+    back_pressure = _load_kit_script("back_pressure")
+    resume_context = _load_kit_script("resume_context")
+
+    ledger_md = (
+        "# Gate Approval Ledger (Permanent)\n\n"
+        "| Timestamp | Epic | Gate | Commit | Approved Scope | Deviations | By |\n"
+        "|---|---|---|---|---|---|---|\n"
+        "| 2026-12-14T10:00:00Z | alpha | 4 | abc1234 | Gate 4 passed |  | developer |\n"
+    )
+    base_files: dict[str, str] = {
+        ".gitignore": ds.RUNNER_IGNORE,
+        ".devtool/GATE_LEDGER.md": ledger_md,
+    }
+    for slug in ("alpha", "beta", "gamma"):
+        base_files[f".devtool/epic/{slug}/{slug}.md"] = (
+            f"# {slug} High-Level Design\n\n## Meta Data\n\n"
+            f"- **Epic name**: `{slug}`\n- **Status**: Packaged\n"
+        )
+
+    repo = ds.make_design_repo(tmp_path, base_files=base_files)
+    assert not (repo / "scripts" / "resume_context.py").exists()
+
+    devtool_dir = repo / ".devtool"
+    state_dir = devtool_dir / "state"
+    state_dir.mkdir(parents=True, exist_ok=True)
+    jsonl_path = state_dir / "gate_ledger.jsonl"
+    beta_row = {
+        "timestamp": "2026-12-15T10:00:01Z",
+        "epic": "beta",
+        "gate": 4,
+        "commit": "def5678",
+        "approved": "Gate 4 passed",
+        "deviations": "",
+        "by": "developer",
+    }
+    beta_jsonl = json.dumps(beta_row) + "\n"
+    jsonl_path.write_text(beta_jsonl, encoding="utf-8")
+
+    module, demo_runner = _make_runner(repo)
+    gamma_runner = module.LifecycleRunner(
+        root=repo,
+        epic_slug="gamma",
+        config=module.RunnerConfig(base_branch="main"),
+    )
+
+    # Sub-check A: Shared lock mutual exclusion + OS fcntl.flock proof
+    started_evt = threading.Event()
+    done_evt = threading.Event()
+    gamma_results: list[bool] = []
+    gamma_errors: list[BaseException] = []
+
+    def _run_gamma_sync() -> None:
+        started_evt.set()
+        try:
+            gamma_results.append(gamma_runner.sync_gate_ledger(4, "Gate 4 passed"))
+        except BaseException as exc:  # pragma: no cover - defensive capture
+            gamma_errors.append(exc)
+        finally:
+            done_evt.set()
+
+    t_gamma = threading.Thread(target=_run_gamma_sync)
+    with resume_context.gate_ledger_lock(devtool_dir):
+        with (
+            jsonl_path.open("r+", encoding="utf-8") as probe_f,
+            pytest.raises(BlockingIOError),
+        ):
+            fcntl.flock(probe_f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        t_gamma.start()
+        assert started_evt.wait(timeout=5.0)
+        assert not done_evt.wait(timeout=0.05)
+
+    t_gamma.join(timeout=5.0)
+    assert not t_gamma.is_alive()
+    assert gamma_errors == []
+    assert gamma_results == [True]
+
+    # Sub-check B: Mid-hydration interleaving race proof
+    jsonl_path.write_text(beta_jsonl, encoding="utf-8")
+    orig_parse_md = resume_context.parse_gate_ledger_markdown
+    md_read_evt = threading.Event()
+    resume_hydrate_evt = threading.Event()
+    hydrate_parse_calls = 0
+    hydrate_errors: list[BaseException] = []
+    t_hydrate: threading.Thread | None = None
+
+    def _wrapped_parse_md(md_path: Path) -> list[dict[str, object]]:
+        nonlocal hydrate_parse_calls
+        rows: list[dict[str, object]] = orig_parse_md(md_path)
+        if t_hydrate is not None and threading.current_thread() is t_hydrate:
+            hydrate_parse_calls += 1
+            if hydrate_parse_calls == 1:
+                md_read_evt.set()
+                if not resume_hydrate_evt.wait(timeout=5.0):
+                    raise TimeoutError("Timed out waiting to resume hydration thread")
+        return rows
+
+    def _run_hydration() -> None:
+        try:
+            resume_context.hydrate_gate_ledger_jsonl_if_needed(devtool_dir)
+        except BaseException as exc:  # pragma: no cover - defensive capture
+            hydrate_errors.append(exc)
+
+    t_hydrate = threading.Thread(target=_run_hydration)
+    with mock.patch.object(
+        resume_context,
+        "parse_gate_ledger_markdown",
+        side_effect=_wrapped_parse_md,
+    ):
+        try:
+            t_hydrate.start()
+            assert md_read_evt.wait(timeout=5.0)
+            assert gamma_runner.sync_gate_ledger(4, "Gate 4 passed") is True
+            assert back_pressure.awaiting_epics(repo, ds.EPIC) == [
+                "alpha",
+                "beta",
+                "gamma",
+            ]
+            resume_hydrate_evt.set()
+            assert demo_runner.sync_gate_ledger(4, "Gate 4 passed") is True
+        finally:
+            resume_hydrate_evt.set()
+            t_hydrate.join(timeout=5.0)
+
+    assert not t_hydrate.is_alive()
+    assert hydrate_errors == []
+
+    # Sub-check C: Invariants across JSONL, Markdown, git tree, and back-pressure queue
+    assert [p.name for p in state_dir.iterdir()] == ["gate_ledger.jsonl"]
+    assert not (devtool_dir / ".memory.lock").exists()
+    assert vint_support.git(repo, "status", "--porcelain") == ""
+
+    final_jsonl = [
+        json.loads(line)
+        for line in jsonl_path.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+    assert len(final_jsonl) == 4
+    assert {entry["epic"] for entry in final_jsonl} == {
+        "alpha",
+        "beta",
+        "gamma",
+        ds.EPIC,
+    }
+
+    resume_context.render_gate_ledger_markdown(devtool_dir)
+    rendered_md_entries = resume_context.parse_gate_ledger_markdown(
+        devtool_dir / "GATE_LEDGER.md"
     )
     assert [entry["epic"] for entry in rendered_md_entries] == [
         "alpha",

@@ -26,7 +26,9 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
-from collections.abc import Iterator, Sequence
+import threading
+from collections.abc import Iterator, Mapping, Sequence
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from types import ModuleType
@@ -473,113 +475,202 @@ def parse_gate_ledger_markdown(md_path: Path) -> list[dict[str, object]]:
     return entries
 
 
-def hydrate_gate_ledger_jsonl_if_needed(devtool_dir: Path) -> None:
+@dataclass
+class _GateLedgerLockSlot:
+    rlock: threading.RLock = field(default_factory=threading.RLock)
+    depth: int = 0
+    handle: Any = None
+
+
+_GATE_LEDGER_LOCK_GUARD = threading.Lock()
+_GATE_LEDGER_LOCK_SLOTS: dict[Path, _GateLedgerLockSlot] = {}
+
+
+@contextlib.contextmanager
+def gate_ledger_lock(devtool_dir: Path) -> Iterator[Any]:
+    """Acquire a reentrant thread+process exclusive lock on `devtool_dir/state/gate_ledger.jsonl`."""
     state_dir = devtool_dir / "state"
     jsonl_path = state_dir / "gate_ledger.jsonl"
-    md_path = devtool_dir / "GATE_LEDGER.md"
-    if not md_path.exists():
-        return
-    existing_md_entries = parse_gate_ledger_markdown(md_path)
-    if not existing_md_entries:
-        return
-
-    jsonl_entries: list[dict[str, object]] = []
-    had_unparsed_line = False
-    needs_newline = False
-    if jsonl_path.exists():
-        raw_jsonl = jsonl_path.read_text(encoding="utf-8")
-        needs_newline = bool(raw_jsonl) and not raw_jsonl.endswith("\n")
-        for line in raw_jsonl.splitlines():
-            line_str = line.strip()
-            if not line_str:
-                continue
+    lock_key = jsonl_path.resolve()
+    with _GATE_LEDGER_LOCK_GUARD:
+        slot = _GATE_LEDGER_LOCK_SLOTS.setdefault(lock_key, _GateLedgerLockSlot())
+    slot.rlock.acquire()
+    try:
+        if slot.depth == 0:
+            state_dir.mkdir(parents=True, exist_ok=True)
+            handle = jsonl_path.open("a+", encoding="utf-8")
             try:
-                data = json.loads(line_str)
-            except Exception:
-                had_unparsed_line = True
-                continue
-            if isinstance(data, dict):
-                jsonl_entries.append(data)
+                fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+            except BaseException:
+                with contextlib.suppress(OSError):
+                    handle.close()
+                raise
+            slot.handle = handle
+            slot.depth = 1
+        else:
+            slot.depth += 1
+        try:
+            yield slot.handle
+        finally:
+            if slot.depth > 1:
+                slot.depth -= 1
             else:
-                had_unparsed_line = True
+                cur_handle = slot.handle
+                slot.handle = None
+                slot.depth = 0
+                if cur_handle is not None:
+                    with contextlib.suppress(OSError):
+                        cur_handle.flush()
+                    with contextlib.suppress(OSError):
+                        fcntl.flock(cur_handle.fileno(), fcntl.LOCK_UN)
+                    with contextlib.suppress(OSError):
+                        cur_handle.close()
+    finally:
+        slot.rlock.release()
 
-    seen = {
-        (
-            str(e.get("timestamp")),
-            str(e.get("epic")),
-            str(e.get("gate")),
-            str(e.get("commit")),
-        )
-        for e in jsonl_entries
-    }
-    missing: list[dict[str, object]] = []
-    for entry in existing_md_entries:
-        key = (
-            str(entry.get("timestamp")),
-            str(entry.get("epic")),
-            str(entry.get("gate")),
-            str(entry.get("commit")),
-        )
+
+def _gate_entry_key(entry: Mapping[str, object]) -> tuple[str, str, str, str]:
+    return (
+        str(entry.get("timestamp")),
+        str(entry.get("epic")),
+        str(entry.get("gate")),
+        str(entry.get("commit")),
+    )
+
+
+def _gate_entry_sort_key(entry: Mapping[str, object]) -> tuple[int, datetime, str]:
+    raw_ts = str(entry.get("timestamp", ""))
+    parsed = _state_envelope._parse_iso_datetime(raw_ts)
+    if parsed is not None:
+        return (0, parsed, "")
+    return (1, datetime.min.replace(tzinfo=timezone.utc), raw_ts)
+
+
+def _parse_gate_ledger_jsonl_text(raw_jsonl: str) -> list[dict[str, object]]:
+    entries: list[dict[str, object]] = []
+    for line in raw_jsonl.splitlines():
+        line_str = line.strip()
+        if not line_str:
+            continue
+        try:
+            data = json.loads(line_str)
+        except Exception:
+            continue
+        if isinstance(data, dict):
+            entries.append(data)
+    return entries
+
+
+def _dedup_and_sort_gate_entries(
+    entries: Sequence[dict[str, object]],
+) -> list[dict[str, object]]:
+    seen: set[tuple[str, str, str, str]] = set()
+    unique: list[dict[str, object]] = []
+    for entry in entries:
+        key = _gate_entry_key(entry)
         if key in seen:
             continue
         seen.add(key)
-        missing.append(entry)
+        unique.append(entry)
+    return sorted(unique, key=_gate_entry_sort_key)
 
-    if not missing and jsonl_path.exists():
+
+def _read_locked_jsonl_text(handle: Any) -> str:
+    handle.flush()
+    handle.seek(0)
+    return str(handle.read())
+
+
+def _append_jsonl_entries_locked(
+    handle: Any,
+    raw_existing: str,
+    entries: Sequence[Mapping[str, object]],
+) -> None:
+    if not entries:
         return
-
-    state_dir.mkdir(parents=True, exist_ok=True)
-    if jsonl_entries and missing and not had_unparsed_line:
-        merged = sorted(
-            [*missing, *jsonl_entries],
-            key=lambda e: str(e.get("timestamp", "")),
-        )
-        with jsonl_path.open("w", encoding="utf-8") as f:
-            f.write("".join(json.dumps(entry) + "\n" for entry in merged))
-    else:
-        with jsonl_path.open("a", encoding="utf-8") as f:
-            if needs_newline:
-                f.write("\n")
-            for entry in missing:
-                f.write(json.dumps(entry) + "\n")
+    handle.seek(0, os.SEEK_END)
+    prefix = "\n" if (raw_existing and not raw_existing.endswith("\n")) else ""
+    handle.write(prefix + "".join(json.dumps(dict(e)) + "\n" for e in entries))
+    handle.flush()
 
 
-def render_gate_ledger_markdown(devtool_dir: Path) -> Path:
-    hydrate_gate_ledger_jsonl_if_needed(devtool_dir)
+def hydrate_gate_ledger_jsonl_if_needed(
+    devtool_dir: Path,
+    *,
+    already_locked: bool = False,
+) -> None:
     state_dir = devtool_dir / "state"
     jsonl_path = state_dir / "gate_ledger.jsonl"
     md_path = devtool_dir / "GATE_LEDGER.md"
+    if not md_path.exists() or not parse_gate_ledger_markdown(md_path):
+        return
 
-    entries: list[dict[str, object]] = []
-    if jsonl_path.exists():
-        for line in jsonl_path.read_text(encoding="utf-8").splitlines():
-            line_str = line.strip()
-            if not line_str:
+    lock_ctx: contextlib.AbstractContextManager[Any] = (
+        contextlib.nullcontext(None)
+        if already_locked
+        else gate_ledger_lock(devtool_dir)
+    )
+    with lock_ctx as locked_handle:
+        existing_md_entries = parse_gate_ledger_markdown(md_path)
+        if not existing_md_entries:
+            return
+        if locked_handle is not None:
+            raw_jsonl = _read_locked_jsonl_text(locked_handle)
+        elif jsonl_path.exists():
+            raw_jsonl = jsonl_path.read_text(encoding="utf-8")
+        else:
+            raw_jsonl = ""
+
+        seen = {_gate_entry_key(e) for e in _parse_gate_ledger_jsonl_text(raw_jsonl)}
+        missing: list[dict[str, object]] = []
+        for entry in existing_md_entries:
+            key = _gate_entry_key(entry)
+            if key in seen:
                 continue
-            try:
-                data = json.loads(line_str)
-                if isinstance(data, dict):
-                    entries.append(data)
-            except Exception:
-                continue
+            seen.add(key)
+            missing.append(entry)
 
-    lines = [
-        "# Gate Approval Ledger (Permanent)",
-        "",
-        "| Timestamp | Epic | Gate | Commit | Approved Scope | Deviations | By |",
-        "|---|---|---|---|---|---|---|",
-    ]
-    for e in entries:
-        ts = str(e.get("timestamp", "")).replace("|", r"\|")
-        ep = str(e.get("epic", "")).replace("|", r"\|")
-        gt = str(e.get("gate", "")).replace("|", r"\|")
-        cm = str(e.get("commit", "")).replace("|", r"\|")
-        ap = str(e.get("approved", "")).replace("|", r"\|")
-        dev = str(e.get("deviations", "")).replace("|", r"\|")
-        by_user = str(e.get("by", "")).replace("|", r"\|")
-        lines.append(f"| {ts} | {ep} | {gt} | {cm} | {ap} | {dev} | {by_user} |")
+        if not missing:
+            return
 
-    md_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        if locked_handle is not None:
+            _append_jsonl_entries_locked(locked_handle, raw_jsonl, missing)
+        else:
+            state_dir.mkdir(parents=True, exist_ok=True)
+            prefix = "\n" if (raw_jsonl and not raw_jsonl.endswith("\n")) else ""
+            with jsonl_path.open("a", encoding="utf-8") as f:
+                f.write(
+                    prefix
+                    + "".join(json.dumps(dict(entry)) + "\n" for entry in missing)
+                )
+                f.flush()
+
+
+def render_gate_ledger_markdown(devtool_dir: Path) -> Path:
+    md_path = devtool_dir / "GATE_LEDGER.md"
+    with gate_ledger_lock(devtool_dir) as locked_handle:
+        hydrate_gate_ledger_jsonl_if_needed(devtool_dir)
+        entries = _dedup_and_sort_gate_entries(
+            _parse_gate_ledger_jsonl_text(_read_locked_jsonl_text(locked_handle))
+        )
+
+        lines = [
+            "# Gate Approval Ledger (Permanent)",
+            "",
+            "| Timestamp | Epic | Gate | Commit | Approved Scope | Deviations | By |",
+            "|---|---|---|---|---|---|---|",
+        ]
+        for e in entries:
+            ts = str(e.get("timestamp", "")).replace("|", r"\|")
+            ep = str(e.get("epic", "")).replace("|", r"\|")
+            gt = str(e.get("gate", "")).replace("|", r"\|")
+            cm = str(e.get("commit", "")).replace("|", r"\|")
+            ap = str(e.get("approved", "")).replace("|", r"\|")
+            dev = str(e.get("deviations", "")).replace("|", r"\|")
+            by_user = str(e.get("by", "")).replace("|", r"\|")
+            lines.append(f"| {ts} | {ep} | {gt} | {cm} | {ap} | {dev} | {by_user} |")
+
+        _atomic_write_text(md_path, "\n".join(lines) + "\n")
     return md_path
 
 
@@ -1593,36 +1684,17 @@ def complete_feature_and_rotate(
 
 def _append_gate_entry_jsonl_only(devtool_dir: Path, entry: dict[str, object]) -> None:
     """Append `entry` into `devtool_dir/state/gate_ledger.jsonl` without touching tracked `GATE_LEDGER.md`."""
-    with file_lock(devtool_dir):
+    with file_lock(devtool_dir), gate_ledger_lock(devtool_dir) as locked_handle:
         hydrate_gate_ledger_jsonl_if_needed(devtool_dir)
-        state_dir = devtool_dir / "state"
-        state_dir.mkdir(parents=True, exist_ok=True)
-        jsonl_path = state_dir / "gate_ledger.jsonl"
-        key = (
-            str(entry.get("timestamp")),
-            str(entry.get("epic")),
-            str(entry.get("gate")),
-            str(entry.get("commit")),
-        )
-        if jsonl_path.is_file():
-            for raw in jsonl_path.read_text(encoding="utf-8").splitlines():
-                if not raw.strip():
-                    continue
-                with contextlib.suppress(Exception):
-                    parsed = json.loads(raw)
-                    if (
-                        isinstance(parsed, dict)
-                        and (
-                            str(parsed.get("timestamp")),
-                            str(parsed.get("epic")),
-                            str(parsed.get("gate")),
-                            str(parsed.get("commit")),
-                        )
-                        == key
-                    ):
-                        return
-        with jsonl_path.open("a", encoding="utf-8") as f:
-            f.write(json.dumps(entry) + "\n")
+        raw_jsonl = _read_locked_jsonl_text(locked_handle)
+        key = _gate_entry_key(entry)
+        existing_keys = {
+            _gate_entry_key(parsed)
+            for parsed in _parse_gate_ledger_jsonl_text(raw_jsonl)
+        }
+        if key in existing_keys:
+            return
+        _append_jsonl_entries_locked(locked_handle, raw_jsonl, [entry])
 
 
 def record_gate_approval(
@@ -1670,41 +1742,23 @@ def record_gate_approval(
         if matching_wts:
             sha_cwd = matching_wts[0]
 
-    with file_lock(devtool_dir):
+    prior_entries = scan_gate_ledger(primary_devtool) if active_wt is not None else []
+
+    with file_lock(devtool_dir), gate_ledger_lock(devtool_dir) as locked_handle:
         hydrate_gate_ledger_jsonl_if_needed(devtool_dir)
-        state_dir = devtool_dir / "state"
-        state_dir.mkdir(parents=True, exist_ok=True)
-        jsonl_path = state_dir / "gate_ledger.jsonl"
-        if active_wt is not None:
-            prior_entries = scan_gate_ledger(primary_devtool)
-            if prior_entries:
-                existing_keys: set[tuple[str, str, str, str]] = set()
-                if jsonl_path.is_file():
-                    for raw_ln in jsonl_path.read_text(encoding="utf-8").splitlines():
-                        if not raw_ln.strip():
-                            continue
-                        with contextlib.suppress(Exception):
-                            d = json.loads(raw_ln)
-                            if isinstance(d, dict):
-                                existing_keys.add(
-                                    (
-                                        str(d.get("timestamp")),
-                                        str(d.get("epic")),
-                                        str(d.get("gate")),
-                                        str(d.get("commit")),
-                                    )
-                                )
-                with jsonl_path.open("a", encoding="utf-8") as f_seed:
-                    for p_entry in prior_entries:
-                        p_key = (
-                            str(p_entry.get("timestamp")),
-                            str(p_entry.get("epic")),
-                            str(p_entry.get("gate")),
-                            str(p_entry.get("commit")),
-                        )
-                        if p_key not in existing_keys:
-                            f_seed.write(json.dumps(p_entry) + "\n")
-                            existing_keys.add(p_key)
+        if prior_entries:
+            raw_jsonl = _read_locked_jsonl_text(locked_handle)
+            existing_keys = {
+                _gate_entry_key(d) for d in _parse_gate_ledger_jsonl_text(raw_jsonl)
+            }
+            seed_entries: list[dict[str, object]] = []
+            for p_entry in prior_entries:
+                p_key = _gate_entry_key(p_entry)
+                if p_key not in existing_keys:
+                    seed_entries.append(p_entry)
+                    existing_keys.add(p_key)
+            if seed_entries:
+                _append_jsonl_entries_locked(locked_handle, raw_jsonl, seed_entries)
 
         res = subprocess.run(
             ["git", "rev-parse", "--short", "HEAD"],
@@ -1728,8 +1782,8 @@ def record_gate_approval(
             "deviations": deviations,
             "by": effective_by,
         }
-        with jsonl_path.open("a", encoding="utf-8") as f:
-            f.write(json.dumps(entry) + "\n")
+        raw_jsonl = _read_locked_jsonl_text(locked_handle)
+        _append_jsonl_entries_locked(locked_handle, raw_jsonl, [entry])
         render_gate_ledger_markdown(devtool_dir)
 
     if active_wt is not None and primary_devtool.resolve() != devtool_dir.resolve():
@@ -1771,18 +1825,12 @@ def scan_gate_ledger(
     entries: list[dict[str, object]] = []
 
     if jsonl_path.exists():
-        for line in jsonl_path.read_text(encoding="utf-8").splitlines():
-            line_str = line.strip()
-            if not line_str:
-                continue
-            try:
-                data = json.loads(line_str)
-                if isinstance(data, dict):
-                    entries.append(data)
-            except Exception:
-                continue
+        with gate_ledger_lock(devtool_dir) as locked_handle:
+            entries = _dedup_and_sort_gate_entries(
+                _parse_gate_ledger_jsonl_text(_read_locked_jsonl_text(locked_handle))
+            )
     elif md_path.exists():
-        entries = parse_gate_ledger_markdown(md_path)
+        entries = _dedup_and_sort_gate_entries(parse_gate_ledger_markdown(md_path))
 
     if epic_slug:
         norm_filter = epic_slug.replace("_", "-")
@@ -2252,11 +2300,8 @@ def revoke_gate_approval(
     devtool_dir = (active_wt / ".devtool") if active_wt is not None else primary_devtool
     sha_cwd = active_wt if active_wt is not None else root
 
-    with file_lock(devtool_dir):
+    with file_lock(devtool_dir), gate_ledger_lock(devtool_dir) as locked_handle:
         hydrate_gate_ledger_jsonl_if_needed(devtool_dir)
-        state_dir = devtool_dir / "state"
-        state_dir.mkdir(parents=True, exist_ok=True)
-        jsonl_path = state_dir / "gate_ledger.jsonl"
         res = subprocess.run(
             ["git", "rev-parse", "--short", "HEAD"],
             cwd=sha_cwd,
@@ -2280,8 +2325,8 @@ def revoke_gate_approval(
             "deviations": clean_reason,
             "by": by,
         }
-        with jsonl_path.open("a", encoding="utf-8") as f:
-            f.write(json.dumps(entry) + "\n")
+        raw_jsonl = _read_locked_jsonl_text(locked_handle)
+        _append_jsonl_entries_locked(locked_handle, raw_jsonl, [entry])
         render_gate_ledger_markdown(devtool_dir)
 
     if active_wt is not None and primary_devtool.resolve() != devtool_dir.resolve():
