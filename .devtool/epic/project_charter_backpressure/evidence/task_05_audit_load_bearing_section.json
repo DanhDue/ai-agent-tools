@@ -1,0 +1,245 @@
+{
+  "schema": 1,
+  "task": "task_05_audit_load_bearing_section",
+  "runs": {
+    "red": {
+      "head": "e4dc1be5a14fb8dd3baa0c64f712ba743dc6e526",
+      "tree": "b9880dbfe15c16ec92d86c2693a15dd1b5475e34",
+      "patch_id": "63640cefd2612d3d4a183890b9f42da7ab854f69",
+      "started": "2026-12-15T11:11:08Z",
+      "finished": "2026-12-15T11:11:10Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_pcb_audit_load_bearing_integration.py::test_pcb_hp_04_the_audit_lists_a_changed_load_bearing_path_and_raises_the_reason_code",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T11:11:08Z",
+          "finished": "2026-12-15T11:11:09Z",
+          "output_tail": [
+            "E     - demo.md: Protected paths or Integration results changed since base",
+            "E       --- demo.md at base",
+            "E       +++ demo.md at HEAD",
+            "E       @@ -0,0 +1,2 @@",
+            "E       +Protected paths: .agents/quality/**",
+            "E       +Integration results: python3 -m pytest -q --tb=short --junitxml=build/test-results/demo.xml tests -> build/test-results/demo.xml",
+            "E       changed by f30eb83 [DEMO] Add the epic documents",
+            "E     ",
+            "E     ### Commits outside tasks",
+            "E     None",
+            "E     ",
+            "E     ### Gate 5 items",
+            "E     None",
+            "E     ",
+            "E     ### Critic",
+            "E     - not due (pre-review)",
+            "E     ",
+            "E     Result: PASS",
+            "E     HUMAN_READ_REQUIRED: no reasons=none",
+            "E     EPIC_AUDIT: result=PASS human_read=no",
+            "E     ",
+            "E   assert '### Load-bearing paths\\n' in '### Evidence\\n- task_01_demo: PASS\\n\\n### Legacy tasks\\nNone\\n\\n### Protected paths\\nNone\\n\\n### Anti-stub check\\nNon...n- not due (pre-review)\\n\\nResult: PASS\\nHUMAN_READ_REQUIRED: no reasons=none\\nEPIC_AUDIT: result=PASS human_read=no\\n'",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_pcb_audit_load_bearing_integration.py::test_pcb_hp_04_the_audit_lists_a_changed_load_bearing_path_and_raises_the_reason_code",
+            "1 failed in 0.77s"
+          ],
+          "output_sha256": "e97df4961ea8d2cc20711612049131b0a6d912897c05458a412424c92e0833e4",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "e4dc1be5a14fb8dd3baa0c64f712ba743dc6e526",
+      "tree": "2ccbb2366df6b2e5fb3559ded5a8e7889aa2e118",
+      "patch_id": "cf27a8c42d03dd5ad9b34b8c5c3863ec4ead0daa",
+      "started": "2026-12-15T11:11:17Z",
+      "finished": "2026-12-15T11:16:08Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_pcb_audit_load_bearing_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T11:11:17Z",
+          "finished": "2026-12-15T11:11:31Z",
+          "output_tail": [
+            "...........                                                              [100%]",
+            "11 passed in 14.60s"
+          ],
+          "output_sha256": "5a7326b43fe41c9e3eabdb35dfeb7acb4bd3e072cea37d461a84d16dacb33328",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 skills/dev-implementation/resources/scripts/test_audit_epic.py tests/test_vint_audit_and_flag_integration.py tests/test_vint_e2e_acceptance.py tests/test_vint_runner_fixtures.py tests/test_vint_reports_and_briefs_integration.py tests/test_g4t_pre_review_gate.py tests/test_task_contract_ergonomics_e2e.py tests/test_gfhs_end_to_end_acceptance.py tests/test_fpg_english_only_and_ownership.py tests/test_phase2a_validator_parity.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T11:11:31Z",
+          "finished": "2026-12-15T11:15:14Z",
+          "output_tail": [
+            ".............................................................. [ 26%]",
+            "........................................................................ [ 56%]",
+            "........................................................................ [ 87%]",
+            "..............................                                           [100%]",
+            "236 passed, 10 subtests passed in 222.80s (0:03:42)"
+          ],
+          "output_sha256": "5173a5071a8adb64a6d7ee8157a9d54d1d0838663a8c14606c905de66b22ebaa",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dtrp_audit_critic_integration.py tests/test_dtrp_e2e_acceptance.py tests/test_dtrp_runner_critic_and_reports_integration.py tests/test_tto_external_review.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T11:15:14Z",
+          "finished": "2026-12-15T11:15:55Z",
+          "output_tail": [
+            "............................................                             [100%]",
+            "44 passed in 40.68s"
+          ],
+          "output_sha256": "3c1358daad838b1f0aab1a2d20ef6809b2b80709476e46f5b4bd9bc8a3e63143",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-B",
+          "command": "ruff check skills/dev-implementation/resources/scripts/audit_epic.py tests/test_pcb_audit_load_bearing_integration.py && ruff format --check tests/test_pcb_audit_load_bearing_integration.py && mypy skills/dev-implementation/resources/scripts/audit_epic.py tests/test_pcb_audit_load_bearing_integration.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T11:15:55Z",
+          "finished": "2026-12-15T11:15:55Z",
+          "output_tail": [
+            "All checks passed!",
+            "1 file already formatted",
+            "Success: no issues found in 2 source files"
+          ],
+          "output_sha256": "ac6d536e1dab7c2a33fc9a0a1c69c3192d2f37ddb459b78e53334861c3dccf91",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V6",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/pcb-task-05.xml tests/test_pcb_audit_load_bearing_integration.py",
+          "expect": "exit 0; results build/test-results/pcb-task-05.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T11:15:55Z",
+          "finished": "2026-12-15T11:16:08Z",
+          "output_tail": [
+            "...........                                                              [100%]",
+            "11 passed in 12.05s"
+          ],
+          "output_sha256": "f801af56f3809fb477320c978961d57f2ffcb99619d0b28b866960ead980d6ed",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/pcb-task-05.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 11,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_pcb_hp_04_the_audit_lists_a_changed_load_bearing_path_and_raises_the_reason_code",
+                  "classname": "tests.test_pcb_audit_load_bearing_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ec_06_removing_a_glob_inside_the_epic_does_not_hide_the_change",
+                  "classname": "tests.test_pcb_audit_load_bearing_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ec_07_without_a_charter_the_audit_says_so_and_adds_no_code",
+                  "classname": "tests.test_pcb_audit_load_bearing_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ec_12_a_load_bearing_change_made_in_a_merge_resolution_is_still_listed",
+                  "classname": "tests.test_pcb_audit_load_bearing_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_st_08_an_epic_may_repair_a_broken_charter[repair]",
+                  "classname": "tests.test_pcb_audit_load_bearing_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_st_08_an_epic_may_repair_a_broken_charter[delete]",
+                  "classname": "tests.test_pcb_audit_load_bearing_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ar_02_the_load_bearing_section_changes_neither_result_nor_exit_code_and_needs_no_critic[enforce]",
+                  "classname": "tests.test_pcb_audit_load_bearing_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ar_02_the_load_bearing_section_changes_neither_result_nor_exit_code_and_needs_no_critic[report]",
+                  "classname": "tests.test_pcb_audit_load_bearing_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ar_03_the_new_code_follows_the_integrity_codes_and_precedes_the_critic_code",
+                  "classname": "tests.test_pcb_audit_load_bearing_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ar_04_the_negative_proof_keeps_treating_a_declared_document_as_documentation",
+                  "classname": "tests.test_pcb_audit_load_bearing_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_fr_02_an_invalid_charter_at_head_stops_the_audit",
+                  "classname": "tests.test_pcb_audit_load_bearing_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/dev-implementation/resources/scripts/audit_epic.py",
+            "tests/test_pcb_audit_load_bearing_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}
