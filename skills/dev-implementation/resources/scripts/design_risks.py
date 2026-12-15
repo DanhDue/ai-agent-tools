@@ -9,7 +9,6 @@ turns that text and the task mirrors into R9 findings and the block that
 
 from __future__ import annotations
 
-import fnmatch
 import importlib.util
 import re
 import subprocess
@@ -42,7 +41,6 @@ CODE_IMPACT_PATH = (
 
 CHANGE_KINDS = ("feature", "migration", "refactor")
 ORACLE_KINDS = ("migration", "refactor")
-DOC_SUFFIXES = (".md", ".mdx", ".rst", ".txt", ".adoc")
 LEGACY_NOTE = "legacy HLD — design-risk sections not required"
 LEGACY_BLOCK = "DESIGN_RISKS: legacy"
 ORACLE_FIELDS = (
@@ -298,7 +296,8 @@ def _resolve(entry: str, tracked: Sequence[str]) -> list[str]:
     """The tracked paths an `Allowed files` entry names, literally, as a directory or as a glob."""
     path = entry.removeprefix("./")
     if any(char in path for char in "*?["):
-        return [name for name in tracked if fnmatch.fnmatchcase(name, path)]
+        matcher = project_charter_module().path_matches
+        return [name for name in tracked if matcher(path, name)]
     prefix = path.rstrip("/") + "/"
     return [name for name in tracked if name == path or name.startswith(prefix)]
 
@@ -306,7 +305,9 @@ def _resolve(entry: str, tracked: Sequence[str]) -> list[str]:
 def _production_files(
     root: Path, mirrors: Mapping[str, str], tracked: Sequence[str]
 ) -> dict[str, list[str]]:
-    """Per task, the tracked non-test, non-document files outside `.devtool/` it may edit."""
+    """Per task, the tracked files classified as production by the charter that it may edit."""
+    project_charter = project_charter_module()
+    charter = project_charter.load_charter(root)
     test_globs = slr.test_path_globs(root)
     files: dict[str, list[str]] = {}
     for stem, text in mirrors.items():
@@ -314,9 +315,9 @@ def _production_files(
             name
             for entry in _allowed_existing(text)
             for name in _resolve(entry, tracked)
-            if not name.startswith(".devtool/")
-            and not name.lower().endswith(DOC_SUFFIXES)
-            and not slr.is_test_path(name, test_globs)
+            if project_charter.is_production_path(
+                name, charter, lambda path: slr.is_test_path(path, test_globs)
+            )
         }
         files[stem] = sorted(found)
     return files
@@ -525,6 +526,11 @@ def project_charter_module() -> ModuleType:
     return _load_module(PROJECT_CHARTER_PATH, "_pcb_project_charter")
 
 
+DOC_SUFFIXES: tuple[str, ...] = cast(
+    "tuple[str, ...]", project_charter_module().DOC_SUFFIXES
+)
+
+
 def load_find_paired_test() -> Callable[[Path, Path], Path | None]:
     """`find_paired_test` of `check_code_impact.py`, loaded by path."""
     module = _load_module(CODE_IMPACT_PATH, "_dtrp_check_code_impact")
@@ -586,12 +592,23 @@ def evaluate(
     oracle, unpinned = "n/a", "n/a"
     if kind in ORACLE_KINDS:
         tracked = _tracked_files(root)
-        production = _production_files(root, mirrors, tracked)
-        oracle_findings, oracle = _oracle_findings(
-            kind, hld_text, mirrors, production, tracked
-        )
-        unpinned_findings, unpinned = _unpinned(root, production)
-        findings += oracle_findings + unpinned_findings
+        project_charter = project_charter_module()
+        try:
+            production = _production_files(root, mirrors, tracked)
+        except project_charter.CharterError as error:
+            findings.append(("FAIL", f"charter: {error}"))
+        else:
+            oracle_findings, oracle = _oracle_findings(
+                kind, hld_text, mirrors, production, tracked
+            )
+            code_production = {
+                stem: [
+                    name for name in names if not name.lower().endswith(DOC_SUFFIXES)
+                ]
+                for stem, names in production.items()
+            }
+            unpinned_findings, unpinned = _unpinned(root, code_production)
+            findings += oracle_findings + unpinned_findings
     if kind is None or any(severity == "FAIL" for severity, _ in findings):
         return findings, []
     return findings, _block(kind, identifiers, parse_lcds(hld_text), oracle, unpinned)

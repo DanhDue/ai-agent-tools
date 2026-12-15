@@ -1,13 +1,13 @@
 ---
 id: "task_04_shared_production_classifier"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "project_charter_backpressure"
 dueDate: null
 created: "2026-12-14T16:30:00+07:00"
-modified: "2026-12-14T16:30:00+07:00"
-completedAt: null
+modified: "2026-12-15T11:16:44Z"
+completedAt: "2026-12-15T11:16:44Z"
 labels: ["architecture", "charter"]
 order: "a04"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 04: One Production-Path Classifier for Critic Eligibility and Oracle Ordering
 
-Epic: [project_charter_backpressure](../epic/project_charter_backpressure/project_charter_backpressure.md)
+Epic: [project_charter_backpressure](../../epic/project_charter_backpressure/project_charter_backpressure.md)
 
 ## Requirement Analysis
 
@@ -126,13 +126,13 @@ Then stdout contains "R9 FAIL charter: charter is not valid JSON"
 
 ## Definition of Done
 
-- [ ] A change in a declared document makes `production_paths_changed` return it and the audit print `missing — required: 1 production paths changed` (V2)
-- [ ] With no charter and with an empty key the function returns only the code path (V2)
-- [ ] A refactor task that edits a declared document and is not blocked by the oracle task fails `R9`, and no `unpinned` warning names the document; without a charter it does not fail; an entry `skills/*` does not reach a nested file (V2)
-- [ ] An invalid charter raises `RuntimeError` beginning `charter: ` in the critic and prints `R9 FAIL charter: ...` in readiness (V2)
-- [ ] Every critic, design-risk, audit and readiness suite of the previous epic passes unchanged (V3, V4)
-- [ ] Lint, format and type checks pass on the three files (V5)
-- [ ] The assigned scenarios pass with a fresh JUnit report (V6)
+- [x] A change in a declared document makes `production_paths_changed` return it and the audit print `missing — required: 1 production paths changed` (V2) — exit 0, 9 passed
+- [x] With no charter and with an empty key the function returns only the code path (V2) — exit 0, 9 passed
+- [x] A refactor task that edits a declared document and is not blocked by the oracle task fails `R9`, and no `unpinned` warning names the document; without a charter it does not fail; an entry `skills/*` does not reach a nested file (V2) — exit 0, 9 passed
+- [x] An invalid charter raises `RuntimeError` beginning `charter: ` in the critic and prints `R9 FAIL charter: ...` in readiness (V2) — exit 0, 9 passed
+- [x] Every critic, design-risk, audit and readiness suite of the previous epic passes unchanged (V3, V4) — V3 exit 0 (228 passed), V4 exit 0 (127 passed, 14 subtests passed)
+- [x] Lint, format and type checks pass on the three files (V5) — exit 0, ruff check/format and mypy clean
+- [x] The assigned scenarios pass with a fresh JUnit report (V6) — exit 0, 9 passed, build/test-results/pcb-task-04.xml fresh
 
 ## Dependencies & Blockers
 
@@ -140,5 +140,5 @@ Then stdout contains "R9 FAIL charter: charter is not valid JSON"
 
 ## References & Rollback
 
-- Reference HLD: [project_charter_backpressure.md](../epic/project_charter_backpressure/project_charter_backpressure.md)
+- Reference HLD: [project_charter_backpressure.md](../../epic/project_charter_backpressure/project_charter_backpressure.md)
 - Rollback: Revert `skills/dev-implementation/resources/scripts/critic_review.py` and `skills/dev-implementation/resources/scripts/design_risks.py`; delete `tests/test_pcb_classifier_integration.py`.
