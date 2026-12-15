@@ -23,3 +23,27 @@ Raw output:
 ```text
 Verdict: CHANGES REQUIRED
 ```
+
+## Round 2
+
+- **Date**: 2026-12-15T17:18:13Z
+- **SHA**: 9c49e2643d7b9eeff04c73f60399e37f7b91fafb
+- **Base**: main
+- **CLI**: codex
+- **Profile**: default
+- **Model**: gpt-6.1-sol
+- **Thinking**: high
+- **Status**: completed
+- **Verdict**: CHANGES REQUIRED
+- **Scope**: delta from round 1 (d9b5c28)
+- **Raw log**: `build/reviews/project_charter_backpressure_code_round2_9c49e26.raw.log`
+
+| # | Severity | Location | Problem | Decision |
+|---|----------|----------|---------|----------|
+| 1 | Important | scripts/resume_context.py:537 | [NEW_REGRESSION] The new snapshot rewrite can erase a concurrent Gate 4 append: hydration lacks a shared lock with all writers (`.memory.lock` versus the fallback’s JSONL lock). An in-memory production probe reproduced a successful `gamma` append disappearing, reducing the awaiting queue from three to two and violating the HLD’s gate-recording contract. Proposed: synchronize the entire read/merge/rewrite and all appends using one ledger lock, preserving the fallback’s existing lock ownership; add an interleaving regression test. |  |
+
+Raw output:
+
+```text
+Verdict: CHANGES REQUIRED
+```
