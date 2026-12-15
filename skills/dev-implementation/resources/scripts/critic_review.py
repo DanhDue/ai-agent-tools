@@ -109,18 +109,23 @@ def design_families(root: Path, hld_text: str) -> tuple[list[str], list[str], st
 
 
 def production_paths_changed(root: Path, merge_base: str) -> list[str]:
-    """Changed, added and deleted paths, a rename counting as both, outside `.devtool/` that are neither test paths nor documentation."""
+    """Changed, added and deleted paths, a rename counting as both, classified as production by the charter."""
     listing = _git(
         root, "diff", "--name-only", "--no-renames", "-z", merge_base, "HEAD"
     )
+    project_charter = design_risks.project_charter_module()
+    try:
+        charter = project_charter.load_charter(root, "HEAD")
+    except project_charter.CharterError as error:
+        raise RuntimeError(f"charter: {error}") from error
     test_globs = slr.test_path_globs(root)
     return sorted(
         name
         for name in listing.decode("utf-8", "replace").split("\0")
         if name
-        and not name.startswith(".devtool/")
-        and not name.lower().endswith(design_risks.DOC_SUFFIXES)
-        and not slr.is_test_path(name, test_globs)
+        and project_charter.is_production_path(
+            name, charter, lambda path: slr.is_test_path(path, test_globs)
+        )
     )
 
 

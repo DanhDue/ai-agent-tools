@@ -1,0 +1,219 @@
+{
+  "schema": 1,
+  "task": "task_04_shared_production_classifier",
+  "runs": {
+    "red": {
+      "head": "eac28de27d46ed83ba7fdf60b85715ae35e0ad35",
+      "tree": "99f303f2346331c84fe50e31099907e6a5fa7b64",
+      "patch_id": "acbe7003fd7d51d1dba525e36ade6b8f1977b9de",
+      "started": "2026-12-15T10:52:48Z",
+      "finished": "2026-12-15T10:52:49Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_pcb_classifier_integration.py::test_pcb_hp_05_a_declared_behaviour_document_makes_the_critic_required",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T10:52:48Z",
+          "finished": "2026-12-15T10:52:49Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "____ test_pcb_hp_05_a_declared_behaviour_document_makes_the_critic_required ____",
+            "tests/test_pcb_classifier_integration.py:57: in test_pcb_hp_05_a_declared_behaviour_document_makes_the_critic_required",
+            "    assert changed == [\"skills/demo/SKILL.md\"]",
+            "E   AssertionError: assert [] == ['skills/demo/SKILL.md']",
+            "E     ",
+            "E     Right contains one more item: 'skills/demo/SKILL.md'",
+            "E     Use -v to get more diff",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_pcb_classifier_integration.py::test_pcb_hp_05_a_declared_behaviour_document_makes_the_critic_required",
+            "1 failed in 0.50s"
+          ],
+          "output_sha256": "18a2e9d74146662a79c16ca7423b7652c9d1829c147e974d6b101c66d7776ef2",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "eac28de27d46ed83ba7fdf60b85715ae35e0ad35",
+      "tree": "998112d5fb8a6d11fc650461125c6e24eaa555fc",
+      "patch_id": "e2b1d4a2582fa64caebdb0f6bf1b5ebb9369de16",
+      "started": "2026-12-15T10:56:10Z",
+      "finished": "2026-12-15T11:01:13Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_pcb_classifier_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T10:56:10Z",
+          "finished": "2026-12-15T10:59:12Z",
+          "output_tail": [
+            ".........                                                                [100%]",
+            "9 passed in 6.95s"
+          ],
+          "output_sha256": "0789d7f00d9878b9040bbef4698bf31abbc24b2f353aa6a6acc2946ca91235ff",
+          "test_state_wait_seconds": 175.702,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dtrp_critic_core_unit.py tests/test_dtrp_critic_record_integration.py tests/test_dtrp_audit_critic_integration.py tests/test_dtrp_critic_run_integration.py tests/test_dtrp_critic_design_pass_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T10:59:12Z",
+          "finished": "2026-12-15T10:59:59Z",
+          "output_tail": [
+            "........................................................................ [ 31%]",
+            "........................................................................ [ 63%]",
+            "........................................................................ [ 94%]",
+            "............                                                             [100%]",
+            "228 passed in 46.23s"
+          ],
+          "output_sha256": "2971a675422b22afa1b5ba4ace1ccd0fe1a76652d6c61aa4fb454ed9b0f9ecc8",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dtrp_design_risks_unit.py tests/test_dtrp_readiness_r9_integration.py tests/test_dtrp_design_risk_consumers_integration.py tests/test_dtrp_e2e_acceptance.py skills/dev-implementation/resources/scripts/test_audit_epic.py skills/dev-implementation/resources/scripts/test_check_epic_readiness.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T10:59:59Z",
+          "finished": "2026-12-15T11:00:52Z",
+          "output_tail": [
+            "........................................................................ [ 56%]",
+            ".......................................................    [100%]",
+            "127 passed, 14 subtests passed in 53.51s"
+          ],
+          "output_sha256": "a8ed387e8757717ac421128be5e849b3afbb001ecd889a8adf284945ac36887b",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-B",
+          "command": "ruff check skills/dev-implementation/resources/scripts/critic_review.py skills/dev-implementation/resources/scripts/design_risks.py tests/test_pcb_classifier_integration.py && ruff format --check skills/dev-implementation/resources/scripts/critic_review.py skills/dev-implementation/resources/scripts/design_risks.py tests/test_pcb_classifier_integration.py && mypy skills/dev-implementation/resources/scripts/critic_review.py skills/dev-implementation/resources/scripts/design_risks.py tests/test_pcb_classifier_integration.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T11:00:52Z",
+          "finished": "2026-12-15T11:00:53Z",
+          "output_tail": [
+            "All checks passed!",
+            "3 files already formatted",
+            "Success: no issues found in 3 source files"
+          ],
+          "output_sha256": "c5c6c08982e5f414e59975e25c54efb6a40f89b31dc568fac65ec8b686aedfd3",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V6",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/pcb-task-04.xml tests/test_pcb_classifier_integration.py",
+          "expect": "exit 0; results build/test-results/pcb-task-04.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T11:00:53Z",
+          "finished": "2026-12-15T11:01:12Z",
+          "output_tail": [
+            ".........                                                                [100%]",
+            "9 passed in 7.30s"
+          ],
+          "output_sha256": "3b0024932225880ad418298aade69dea020a3a0cdaac491594c658ffe84d7f68",
+          "test_state_wait_seconds": 12.166,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/pcb-task-04.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 8,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_pcb_hp_05_a_declared_behaviour_document_makes_the_critic_required",
+                  "classname": "tests.test_pcb_classifier_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ar_01_without_the_behaviour_key_the_classification_is_the_one_of_1_45_0[no-charter-None]",
+                  "classname": "tests.test_pcb_classifier_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ar_01_without_the_behaviour_key_the_classification_is_the_one_of_1_45_0[empty-behaviour-key-main_charter1]",
+                  "classname": "tests.test_pcb_classifier_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ar_06_oracle_ordering_sees_a_declared_document_as_production[oss-exact-doc-charter0-gamma_allowed0-True-1]",
+                  "classname": "tests.test_pcb_classifier_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ar_06_oracle_ordering_sees_a_declared_document_as_production[no-charter-None-gamma_allowed1-False-0]",
+                  "classname": "tests.test_pcb_classifier_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ar_06_oracle_ordering_sees_a_declared_document_as_production[empty-behaviour-key-charter2-gamma_allowed2-False-0]",
+                  "classname": "tests.test_pcb_classifier_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ar_06_oracle_ordering_sees_a_declared_document_as_production[oss-single-star-glob-charter3-gamma_allowed3-False-None]",
+                  "classname": "tests.test_pcb_classifier_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_fr_06_an_invalid_charter_reaches_the_critic_and_r9_as_an_error_never_as_defaults",
+                  "classname": "tests.test_pcb_classifier_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/dev-implementation/resources/scripts/critic_review.py",
+            "skills/dev-implementation/resources/scripts/design_risks.py",
+            "tests/test_pcb_classifier_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}
