@@ -325,4 +325,10 @@ Recorded on 2026-12-15 after Cross-Model Review converged in Round 3 (`PASS`, 0 
 
 ## Gate 5 Dispositions
 
-Awaiting Role 1.0 disposition (`accept`, `fix`, or `follow-up`) at Gate 5 for Code Pass items `C-1` and `C-2` (plus final confirmation of Design Pass Attempt 4–5 dispositions already applied in the design).
+Recorded on 2026-12-16 upon Role 1.0 Gate 5 sign-off and approval to merge `epic/project_charter_backpressure` locally into `main`:
+
+| # | Pass / Item | Role 2.1 Verdict | Role 1.0 Disposition | Action / Tracking |
+|---|---|---|---|---|
+| C-1 | Code Pass strongest objection: `scripts/back_pressure.py:224` lexical timestamp sort vs `scripts/resume_context.py:541` UTC chronological sort | `true` (bounded exposure: all 3 live writers emit UTC `+00:00`) | `follow-up` | Align `scripts/back_pressure.py:224` and `skills/check-tasks/resources/scripts/check_tasks.py:3009` via a shared read-only UTC-normalizing ledger helper in the post-Gate-5 follow-up pass |
+| C-2 | Code Pass Assumption 2: primary checkout working-tree HLD `Status` as landed signal (LCD-1 / SE-04) | `debatable` | `accept` | Kept as designed (consistent with Role 1.0's Design Pass `#4`/`#15`/`#23` decision and Principal Review Round 1 `#1` hardening) |
+| D-11..28 | Design Pass Attempts 4–5 points applied during design revision | `12` true fixed, `3` debatable accepted/follow-up | `confirmed` | Already reflected in shipped Tasks 01–10 and BDD suite (`57/57` PASS); workflow decision (Option A: drop separate `--kind critic --target design`, keep Code Pass Critic before Gate 4, fold overall Position + Strongest Objection into Principal Review Round 1) scheduled for the post-Gate-5 kit follow-up and ADR |
