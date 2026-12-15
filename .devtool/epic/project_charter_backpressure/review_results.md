@@ -40,7 +40,7 @@ Verdict: CHANGES REQUIRED
 
 | # | Severity | Location | Problem | Decision |
 |---|----------|----------|---------|----------|
-| 1 | Important | scripts/resume_context.py:537 | [NEW_REGRESSION] The new snapshot rewrite can erase a concurrent Gate 4 append: hydration lacks a shared lock with all writers (`.memory.lock` versus the fallback’s JSONL lock). An in-memory production probe reproduced a successful `gamma` append disappearing, reducing the awaiting queue from three to two and violating the HLD’s gate-recording contract. Proposed: synchronize the entire read/merge/rewrite and all appends using one ledger lock, preserving the fallback’s existing lock ownership; add an interleaving regression test. |  |
+| 1 | Important | scripts/resume_context.py:537 | [NEW_REGRESSION] The new snapshot rewrite can erase a concurrent Gate 4 append: hydration lacks a shared lock with all writers (`.memory.lock` versus the fallback’s JSONL lock). An in-memory production probe reproduced a successful `gamma` append disappearing, reducing the awaiting queue from three to two and violating the HLD’s gate-recording contract. Proposed: synchronize the entire read/merge/rewrite and all appends using one ledger lock, preserving the fallback’s existing lock ownership; add an interleaving regression test. | fixed in 3e07c45c |
 
 Raw output:
 
