@@ -186,6 +186,12 @@ def check_preflight(ctx: Context) -> list[Finding]:
     if res3.returncode != 0:
         last_line = get_last_non_empty_line(res3.stdout, res3.stderr)
         findings.append(Finding("R1", "FAIL", f"check_task_contract.py --design: {last_line}"))
+    for raw_line in res3.stderr.splitlines():
+        line = raw_line.strip()
+        if line.startswith("warning: ") and "scripts/verify.sh" in line:
+            findings.append(
+                Finding("R1", "WARN", f"check_task_contract.py --design: {line}")
+            )
 
     # 4. check_document.py (English SSOT documents only; never *.vi.md)
     doc_candidates: list[Path] = []
