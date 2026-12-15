@@ -1,13 +1,13 @@
 ---
 id: "task_03_rust_measurement_report_wording"
-status: "todo"
+status: "done"
 priority: "low"
 assignee: null
 epic: "verification_and_ledger_hardening"
 dueDate: null
 created: "2026-12-16T03:30:00+07:00"
-modified: "2026-12-16T03:30:00+07:00"
-completedAt: null
+modified: "2026-12-15T21:39:39Z"
+completedAt: "2026-12-15T21:39:39Z"
 labels: ["documentation", "quality_gate"]
 order: "a03"
 review_tier: "full"

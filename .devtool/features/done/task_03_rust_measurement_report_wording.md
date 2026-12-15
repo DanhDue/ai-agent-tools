@@ -1,13 +1,13 @@
 ---
 id: "task_03_rust_measurement_report_wording"
-status: "todo"
+status: "done"
 priority: "low"
 assignee: null
 epic: "verification_and_ledger_hardening"
 dueDate: null
 created: "2026-12-16T03:30:00+07:00"
-modified: "2026-12-16T03:30:00+07:00"
-completedAt: null
+modified: "2026-12-15T21:39:39Z"
+completedAt: "2026-12-15T21:39:39Z"
 labels: ["documentation", "quality_gate"]
 order: "a03"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 03: Correct and Anonymize Rust Negative-Proof Measurement Reports
 
-Epic: [verification_and_ledger_hardening](../epic/verification_and_ledger_hardening/verification_and_ledger_hardening.md)
+Epic: [verification_and_ledger_hardening](../../epic/verification_and_ledger_hardening/verification_and_ledger_hardening.md)
 
 ## Requirement Analysis
 
@@ -116,5 +116,5 @@ And the evidence JSON still parses with "status" equal to "PROVEN" and "revert_s
 
 ## References & Rollback
 
-- Reference HLD: [verification_and_ledger_hardening.md](../epic/verification_and_ledger_hardening/verification_and_ledger_hardening.md)
+- Reference HLD: [verification_and_ledger_hardening.md](../../epic/verification_and_ledger_hardening/verification_and_ledger_hardening.md)
 - Rollback: Revert `docs/reports/2026-12-13-verification-integrity-rust-proof-measurement.md` and `.devtool/epic/verification_integrity/rust_proof_measurement.md`; delete `tests/test_vlh_rust_report_docs_integration.py`.
