@@ -280,6 +280,8 @@ Scenario: [PCB-ST-08] [Tier C - Integration] An epic may repair a broken charter
 Given the audit fixture epic whose charter on "main" is the text "not json" and whose task replaced it with the oss charter
 When "audit_epic.py --epic-dir demo --base main --critic-not-due" runs
 Then it exits with code 0, the "Load-bearing paths" section holds an item ending with " .agents/config/charter.json" and the "HUMAN_READ_REQUIRED:" line names "load-bearing-path"
+When a task instead deletes that broken charter on the epic branch
+Then it exits with code 0, the "Load-bearing paths" section holds an item ending with " .agents/config/charter.json", "build/quality/epic_audit.json" has "load_bearing" equal to [".agents/config/charter.json"], and the "HUMAN_READ_REQUIRED:" line names "load-bearing-path"
 
 Scenario: [PCB-ST-09] [Tier C - Integration] A release recorded after a halt lets the re-armed run pass
 Given the queue fixture with the oss charter and Full Auto Mode not armed

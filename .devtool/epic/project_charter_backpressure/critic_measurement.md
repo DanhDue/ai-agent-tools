@@ -213,23 +213,71 @@ the round 3 finding be fixed and the epic packaged without a fourth round.
   introduced (round 1 finding 2), and repeated passes of either review mostly inspect the author's
   latest fixes. A second or third critic pass on a design costs about as much as a review round.
 
-### A/B Run Still Owed
+### Blind Codex A/B Run on the Pre-Critic Design (`ac1323f6`)
 
-To settle the question, run the Principal Review once on the design as it was before any critic
-fix: commit `ac1323f6`, in a separate worktree so that this epic's `principal_review.md` is not
-touched, with `codex` as the reviewer (`--cli codex`), scope full. Then compare its findings with
-the 28 points above and record:
+Run on 2026-12-15 with Role 1.0's approval to compare one Principal Review round directly against
+the first design critic pass on the exact same pre-critic artefacts (`ac1323f6` is byte-for-byte
+identical to `835106f3` minus `critic_measurement.md`, and no code outside `.devtool/` changed
+between `ac1323f6` and packaging).
 
-- how many of the 19 true points the round reports, and at what severity;
-- what it reports that no critic pass did;
-- its duration against the 511 s of the first critic pass.
+#### Hermetic Blind Isolation and Audit
 
-Role 1.0 decides from those numbers. If the round finds most of what the first critic pass found,
-the proposal to bring to Role 1.0 is to drop the separate design pass and carry its one distinct
-instruction, a stated position with the strongest objection, into round 1 of the Principal
-Review. If it does not, the design pass stays, limited to one pass (Role 1.0's rule of
-2026-12-14). Ask Role 1.0 before running it; it was not run on 2026-12-14 because the Codex 5H
-quota was empty.
+To prevent git-object or primary-checkout leakage that a linked `git worktree` would expose, the
+run executed inside a standalone repository `/tmp/pcb-ab-blind-codex` created via
+`git init -b main` and `git fetch --no-tags <repo> ac1323f6` with `FETCH_HEAD` removed.
+
+- **Pre-flight audit**: `HEAD == ac1323f663a2b2eb14ae67bffcbd40a184abf99c`, no remotes, no tags,
+  only branch `main`, `git cat-file -t 835106f3` failed (no post-`ac1323f6` objects present), no
+  `critic_measurement.md`, `critic_design.json`, `principal_review.md`, `handoff.md`,
+  `.devtool/state/`, or `build/reviews/`; `check_epic_readiness.py` exited 0 (`0 FAIL, 0 WARN`).
+- **Post-run forensic audit**: raw log archived under git-ignored
+  `build/reviews/ab_blind_codex_ac1323f6/`. Codex searched `~/.codex/memories/MEMORY.md` for
+  `project_charter|backpressure`, which returned zero matches for this epic (only October–November
+  2026 entries for other epics); every remaining command ran strictly inside
+  `/private/tmp/pcb-ab-blind-codex` with zero reads of the live repository or any critic/review
+  record. Temporary directory `/tmp/pcb-ab-blind-codex` was removed after archiving.
+
+#### Run Metadata and 1-Pass vs 1-Pass Summary
+
+| Field / Metric | Design Critic Pass 1 (`835106f3` = `ac1323f6` + measurement) | Blind Principal Review Round 1 (`ac1323f6`) |
+|---|---|---|
+| Command | `run_external_review.py run --kind critic --target design --epic-dir project_charter_backpressure --base main` | `run_external_review.py run --kind principal --epic-dir project_charter_backpressure --base main --cli codex --full` |
+| Provider, model, family | `agy` (`khangatuaon248`), `gemini-4-neon-xhigh`, `google` | `codex` (`default`), `gpt-6.1-sol` (effort `high`), `openai` |
+| Wall-clock duration | `511 s` (3 passes total: `1833 s`) | `414 s` (19% faster than Pass 1) |
+| Quota consumed | not measurable (post-run probe printed no figures) | Codex 5H: `100.0% -> 72.0%` (`-28.0%`); 7D: `29.0% -> 24.0%` (`-5.0%`) |
+| Verdict / Position | `oppose` (10 points, `#1`–`#10`) | `CHANGES REQUIRED` (7 `Important` findings, `C1`–`C7`) |
+| Verified true defects | `7 / 10` (`#1`, `#2`[later true], `#3`, `#4`[later Critical], `#5`, `#6`, `#7`; 3 `debatable`/accepted) | `6 / 7` technical bugs (`C1`–`C6`) + `1 / 7` HLD traceability omission (`C7`); 0 false positives |
+| Bucket 1 overlap (Pass 1's 7 true defects on `ac1323f6`) | `7 / 7` | `5 / 7` (`71%`: `#1`, `#3` core, `#4`, `#5`; missed `#2/#21`, `#6`, `#7`) |
+| Bucket 2 overlap (7 pre-existing `ac1323f6` defects missed by Pass 1, found in Pass 2/3) | `0 / 7` | `1 / 7` (`C5` = `#12`; missed `#14` error-line part, `#16`, `#18`, `#22`, `#24`, `#25`) |
+| Bucket 3 net-new (missed by all 3 critic passes) | `0` | `1` live technical bug (`C6`, patched in Task 05 before Stage 3) + `1` HLD G8 omission (`C7`) |
+
+*(Post-Pass-1/Pass-2 fix regressions `#11`, `#13`, `#17`, `#19`, `#20/#27`, and `#26` did not exist
+at `ac1323f6` and are excluded from the denominator.)*
+
+#### Blind Codex Findings Against Source and the Three Critic Passes
+
+| # | Severity | Location | Finding | Source Verdict | Overlap With Critic |
+|---|---|---|---|---|---|
+| C1 | Important | HLD L291 / LCD-1 | Primary-checkout `Done` does not prove landing (`entry-point-and-resume.md:30` recognizes `Done` while a PR is open); missing primary HLD excludes branch-only epics. | `true` | Yes: Pass 1 `#4` (`#15`, `#23`), plus deeper open-PR `Done` evidence |
+| C2 | Important | Task 01 L141 | `first_load_bearing` uses `fnmatch` (`design_risks.py:296`) while permissions use `task_contract.path_matches` (L1027): `**/*.sql` matches `x.sql` in permissions but not in R10/Gate 2. | `true` | Yes: Pass 1 `#5` |
+| C3 | Important | Task 06 L171 | `scan_gate_ledger` is not read-only (`resume_context.py:1734` hydrates and writes JSONL at L507–510); `PCB-AR-09` fixture misses it. | `true` | Yes (core): Pass 1 `#3` (did not mention raw-slug revocation mismatch) |
+| C4 | Important | Task 08 L115 | `_halt_with_decision` disarms Full Auto (`lifecycle_runner.py:1453–1455`), turning `oss` into `warn` so `--release` refuses with `nothing to release` and a stage reset bypasses admission without a release. | `true` | Yes: Pass 1 `#1` (Strongest Objection) + predicted the `warn`-after-disarm bypass later flagged in live PR Round 1 `#2` (missed by Critic Pass 3) |
+| C5 | Important | Task 08 L116 | `_back_pressure_gate()` ran before `_check_full_auto_ttl_or_halt()`: expired Full Auto reads unarmed (`full_auto_mode.py:556–572`), `oss` saves `back_pressure_checked=True` before TTL halt, and re-arm skips the check. | `true` | Yes: Pass 2 `#12` (missed by Critic Pass 1) |
+| C6 | Important | Task 05 L136 | `audit_load_bearing` collapses an invalid base charter (`CharterError`) into `None`; if `HEAD` deletes that broken charter, both are `None` and it returns `charter absent` instead of reporting deletion of `.agents/config/charter.json`. | `true` (still present at packaged `HEAD` `2b6bfd28`; patched in Task 05 before Stage 3) | No — **net-new** (missed by all 3 critic passes and all 3 live Principal Review rounds) |
+| C7 | Important | HLD L496 / Spec L383–400, L583 | Spec G8 and AC13 require `critic_measurement.md`, both passes, quota/duration evidence, and Gate 5 dispositions, but the HLD omits G8 from its deliverables and Kanban breakdown. | `true` (HLD traceability gap) / `debatable` as a code task blocker (Spec L109 declares measurement hand-kept) | No — **net-new** (missed by all 3 critic passes) |
+
+#### Decision of Role 1.0 (2026-12-15)
+
+- **Workflow decision (Option A)**: drop the separate `--kind critic --target design` step at Gate 2
+  and fold its one distinct instruction (an explicit overall `Position` + `Strongest Objection`
+  targeting core assumptions and recovery flows) into Principal Review Round 1, combined with
+  cross-family reviewer diversity rather than a separate design-critic stage.
+- **Timing**: keep the **Code Pass Critic** before Gate 4 of `project_charter_backpressure` so that
+  Goal G8 / AC13 has complete design + code measurement data; apply the kit change and record the
+  ADR in the follow-up pass after Gate 5.
+- **Bonus fix applied**: `C6` was patched in `task_05_audit_load_bearing_section.md` (separating
+  `base_exists` from parsed `base` in `audit_load_bearing`), HLD, and `PCB-ST-08`, and `handoff.md`
+  was re-anchored via `package_epic.py --revise` prior to Stage 3.
 
 ## Code Pass
 

@@ -245,11 +245,16 @@ def audit_load_bearing(root: Path, merge_base: str, commits: list[Commit]) -> tu
     """Items of the `Load-bearing paths` section and the changed load-bearing paths, sorted and unique."""
 ```
 
-- Charters are loaded at `merge_base` and at `HEAD`. A path is listed when it is load-bearing under
-  either one. Invalid at `HEAD` raises `ContractError(f"charter: {message}")`, which `main` turns
-  into exit `2`. Invalid at the merge base and valid at `HEAD` uses `HEAD` alone.
+- Charters are loaded at `merge_base` and at `HEAD`, keeping whether `.agents/config/charter.json`
+  exists at `merge_base` (`base_exists`) separate from whether it parses (`base`). A path is listed
+  when it is load-bearing under either parsed charter, or equals `.agents/config/charter.json`.
+  Invalid at `HEAD` raises `ContractError(f"charter: {message}")`, which `main` turns into exit `2`.
+  Invalid at `merge_base` keeps `base = None` with `base_exists = True`, so replacing it with a valid
+  charter uses `HEAD` alone and deleting it at `HEAD` still lists `.agents/config/charter.json`
+  rather than collapsing to `charter absent`.
 - Items are `<short sha> <path>`, one per commit and path, in commit order.
-- No charter on either side: the items are `["charter absent"]` and the path list is empty.
+- No charter file on either side (`head is None` and `not base_exists`): the items are
+  `["charter absent"]` and the path list is empty.
 - `main` calls it after `build_audit` and before `audit_critic`, inside the block that turns
   `ContractError` into exit `2`, with the commits of `load_commits(root, base)`. The printed
   sections become the nine of `build_audit`, then `Load-bearing paths`, then `Critic`.
