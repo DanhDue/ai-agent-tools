@@ -56,6 +56,9 @@ REBIND_ALLOWED_METADATA_PATTERNS: tuple[str, ...] = (
     ".devtool/epic/<slug>/review_results.md",
     ".devtool/epic/<slug>/principal_review.md",
     ".devtool/epic/<slug>/fix_plan_round*.md",
+    ".devtool/epic/<slug>/critic_measurement.md",
+    ".devtool/epic/<slug>/critic_review.json",
+    ".devtool/epic/<slug>/critic_design.json",
     ".devtool/GATE_LEDGER.md",
     ".devtool/PROJECT_LEDGER.md",
     ".devtool/state/**",
@@ -886,7 +889,13 @@ def _is_rebind_allowed_metadata_path(rel_path: str) -> bool:
         return not (norm == "docs/superpowers" or norm.startswith("docs/superpowers/"))
     if len(parts) == 4 and parts[0] == ".devtool" and parts[1] == "epic" and parts[2]:
         fname = parts[3]
-        if fname in ("review_results.md", "principal_review.md"):
+        if fname in (
+            "review_results.md",
+            "principal_review.md",
+            "critic_measurement.md",
+            "critic_review.json",
+            "critic_design.json",
+        ):
             return True
         if fname.startswith("fix_plan_round") and fname.endswith(".md"):
             return True
