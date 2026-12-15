@@ -105,7 +105,7 @@ A path is load-bearing when a charter is present and either the path is `.agents
 
 One shared classifier, `project_charter.is_production_path(path, charter, is_test)`, serves both `critic_review.production_paths_changed` (reading the charter at `HEAD`) and `design_risks._production_files` (reading the working-tree charter).
 
-- A path is **not** production when it is under `.devtool/`, ends in `.vi.md`, or satisfies `is_test(path)`.
+- A path is **never** production when it is under `.devtool/`, ends in `.vi.md`, or satisfies `is_test(path)`.
 - Otherwise it is production when its lower-cased suffix is not one of `.md`, `.mdx`, `.rst`, `.txt`, `.adoc`, **or** when it matches a glob of `behaviour_doc_paths`.
 - With `behaviour_doc_paths` declared, an epic that edits only declared documents requires a critic pass (otherwise `critic-missing` at Gate 4), and in a `migration` or `refactor` epic any task editing an existing declared document must be blocked by the oracle task (`R9`).
 - The `unpinned` warning leaves out every path with a documentation suffix, declared or not, because `find_paired_test` only pairs files with matching suffixes.
