@@ -2,7 +2,7 @@
 
 - **Date**: 2026-12-13
 - **Epic**: `verification_integrity` (Task 13)
-- **Measured repository**: D3Nexus (a private Rust workspace)
+- **Measured repository**: a private Rust workspace
 - **Source**: every value below is read from `.devtool/epic/verification_integrity/evidence/rust_proof_measure.json`, written by the run of record. The one derived item, the split of compiled crates into workspace crates and other crates, is explained under "Compiled crates".
 - **Method and history of runs A, B and C**: [the report](../../../docs/reports/2026-12-13-verification-integrity-rust-proof-measurement.md)
 

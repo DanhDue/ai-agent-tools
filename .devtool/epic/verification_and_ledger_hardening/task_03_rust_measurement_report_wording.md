@@ -1,13 +1,13 @@
 ---
 id: "task_03_rust_measurement_report_wording"
-status: "todo"
+status: "done"
 priority: "low"
 assignee: null
 epic: "verification_and_ledger_hardening"
 dueDate: null
 created: "2026-12-16T03:30:00+07:00"
-modified: "2026-12-16T03:30:00+07:00"
-completedAt: null
+modified: "2026-12-15T21:39:39Z"
+completedAt: "2026-12-15T21:39:39Z"
 labels: ["documentation", "quality_gate"]
 order: "a03"
 review_tier: "full"
@@ -103,12 +103,12 @@ And the evidence JSON still parses with "status" equal to "PROVEN" and "revert_s
 
 ## Definition of Done
 
-- [ ] Both Rust measurement Markdown documents anonymize `- **Measured repository**: a private Rust workspace` and contain zero occurrences of `D3Nexus (a private Rust workspace)` (V2)
-- [ ] `docs/reports/2026-12-13-verification-integrity-rust-proof-measurement.md` accurately states withheld `VINT_RUST_REPO`, `[]` on `revert_compiling` when no revert run occurs, and `null` on `control_exit` / `revert_exit` timeouts (V2)
-- [ ] `.devtool/epic/verification_integrity/evidence/rust_proof_measure.json` remains clean and unaltered (V2)
-- [ ] `test_vint_reports_and_briefs_integration.py` passes unchanged (V3)
-- [ ] `ruff`, `mypy`, and `check_document.py` pass on all Allowed files (V4)
-- [ ] Assigned scenarios pass with a fresh JUnit XML report at `build/test-results/vlh-task-03.xml` (V5)
+- [x] Both Rust measurement Markdown documents anonymize `- **Measured repository**: a private Rust workspace` and contain zero occurrences of `D3Nexus (a private Rust workspace)` (V2) — exit 0, 3 passed
+- [x] `docs/reports/2026-12-13-verification-integrity-rust-proof-measurement.md` accurately states withheld `VINT_RUST_REPO`, `[]` on `revert_compiling` when no revert run occurs, and `null` on `control_exit` / `revert_exit` timeouts (V2) — exit 0, 3 passed
+- [x] `.devtool/epic/verification_integrity/evidence/rust_proof_measure.json` remains clean and unaltered (V2) — exit 0, 3 passed
+- [x] `test_vint_reports_and_briefs_integration.py` passes unchanged (V3) — exit 0, 58 passed
+- [x] `ruff`, `mypy`, and `check_document.py` pass on all Allowed files (V4) — exit 0, ruff/mypy clean, checked 2 documents, 0 findings
+- [x] Assigned scenarios pass with a fresh JUnit XML report at `build/test-results/vlh-task-03.xml` (V5) — exit 0, 3 passed, 2/2 BDD covered
 
 ## Dependencies & Blockers
 
