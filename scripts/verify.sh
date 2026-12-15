@@ -676,6 +676,19 @@ SUITES = [
     ("47", "pytest", "tests/test_dtrp_runner_critic_and_reports_integration.py", 20, False),
     ("47", "pytest", "tests/test_dtrp_docs_contract_integration.py", 20, False),
     ("47", "pytest", "tests/test_dtrp_e2e_acceptance.py", 20, False),
+
+    # 48. Project Charter and Back-Pressure suites
+    ("48", "pytest", "tests/test_pcb_charter_unit.py", 20, False),
+    ("48", "pytest", "tests/test_pcb_charter_git_integration.py", 20, False),
+    ("48", "pytest", "tests/test_pcb_kit_charter_integration.py", 20, False),
+    ("48", "pytest", "tests/test_pcb_readiness_r10_integration.py", 20, False),
+    ("48", "pytest", "tests/test_pcb_classifier_integration.py", 20, False),
+    ("48", "pytest", "tests/test_pcb_audit_load_bearing_integration.py", 20, False),
+    ("48", "pytest", "tests/test_pcb_back_pressure_integration.py", 20, False),
+    ("48", "pytest", "tests/test_pcb_full_auto_stamp_integration.py", 20, False),
+    ("48", "pytest", "tests/test_pcb_runner_integration.py", 20, False),
+    ("48", "pytest", "tests/test_pcb_docs_contract_integration.py", 20, False),
+    ("48", "pytest", "tests/test_pcb_e2e_acceptance.py", 20, False),
 ]
 
 active_suites = [

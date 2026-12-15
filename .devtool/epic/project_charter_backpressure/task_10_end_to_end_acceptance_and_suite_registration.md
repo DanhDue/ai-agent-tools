@@ -1,13 +1,13 @@
 ---
 id: "task_10_end_to_end_acceptance_and_suite_registration"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "project_charter_backpressure"
 dueDate: null
 created: "2026-12-14T16:30:00+07:00"
-modified: "2026-12-14T16:30:00+07:00"
-completedAt: null
+modified: "2026-12-15T13:41:09Z"
+completedAt: "2026-12-15T13:41:09Z"
 labels: ["acceptance", "quality_gate"]
 order: "a10"
 review_tier: "full"
@@ -103,13 +103,13 @@ Then it exits with code 0 and stdout is exactly the line "BACK_PRESSURE: status=
 
 ## Definition of Done
 
-- [ ] A task below the full tier fails readiness, and the same change is reported by the audit and printed by the runner's report (V2)
-- [ ] `bin/d3nexus back-pressure` prints the line of the queue check (V2)
-- [ ] All eleven suites are registered in section 48 of `scripts/verify.sh` (V2)
-- [ ] The end-to-end suites of the two previous epics pass unchanged (V3)
-- [ ] Lint, format and type checks pass on the test file, the traceability plan passes and the static part of `scripts/verify.sh` passes (V4)
-- [ ] All eleven suites pass with the epic's JUnit report (V5)
-- [ ] `bash scripts/verify.sh --quiet` prints `PASS — safe to publish` (V6)
+- [x] A task below the full tier fails readiness, and the same change is reported by the audit and printed by the runner's report (V2) — exit 0, 3 passed (`test_pcb_hp_12_load_bearing_change_carried_from_readiness_to_gate5_report`)
+- [x] `bin/d3nexus back-pressure` prints the line of the queue check (V2) — exit 0, 3 passed (`test_pcb_hp_13_wrapper_exposes_back_pressure_command`)
+- [x] All eleven suites are registered in section 48 of `scripts/verify.sh` (V2) — exit 0, 3 passed (`test_pcb_suites_are_registered_in_verify_script`)
+- [x] The end-to-end suites of the two previous epics pass unchanged (V3) — exit 0, 8 passed
+- [x] Lint, format and type checks pass on the test file, the traceability plan passes and the static part of `scripts/verify.sh` passes (V4) — exit 0, 57/57 BDD plan covered, static verify PASS
+- [x] All eleven suites pass with the epic's JUnit report (V5) — exit 0, 160 passed, fresh `build/test-results/project-charter-backpressure.xml`
+- [x] `bash scripts/verify.sh --quiet` prints `PASS — safe to publish` (V6) — exit 0, 238 test suites passed, `PASS — safe to publish`
 
 ## Dependencies & Blockers
 
