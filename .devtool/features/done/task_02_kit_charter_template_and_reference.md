@@ -1,13 +1,13 @@
 ---
 id: "task_02_kit_charter_template_and_reference"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "project_charter_backpressure"
 dueDate: null
 created: "2026-12-14T16:30:00+07:00"
-modified: "2026-12-14T16:30:00+07:00"
-completedAt: null
+modified: "2026-12-15T09:33:13Z"
+completedAt: "2026-12-15T09:33:13Z"
 labels: ["charter", "docs", "architecture"]
 order: "a02"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 02: The Kit's Own Charter, the Charter Template and the Reference Page
 
-Epic: [project_charter_backpressure](../epic/project_charter_backpressure/project_charter_backpressure.md)
+Epic: [project_charter_backpressure](../../epic/project_charter_backpressure/project_charter_backpressure.md)
 
 ## Requirement Analysis
 
@@ -95,12 +95,12 @@ And the template has tier "greenfield" and two empty lists
 
 ## Definition of Done
 
-- [ ] The kit's charter parses, has tier `oss`, limit 3 and the two lists of the decision above (V2)
-- [ ] Every glob of the kit's charter matches at least one tracked file (V2)
-- [ ] The template parses, has tier `greenfield` and two empty lists (V2)
-- [ ] The documentation suites still pass (V3)
-- [ ] The reference page passes the document check and the static part of `scripts/verify.sh` passes (V4)
-- [ ] The assigned scenario passes with a fresh JUnit report (V5)
+- [x] The kit's charter parses, has tier `oss`, limit 3 and the two lists of the decision above (V2) — exit 0, 1 passed
+- [x] Every glob of the kit's charter matches at least one tracked file (V2) — exit 0, 1 passed
+- [x] The template parses, has tier `greenfield` and two empty lists (V2) — exit 0, 1 passed
+- [x] The documentation suites still pass (V3) — exit 0, regression suites passed
+- [x] The reference page passes the document check and the static part of `scripts/verify.sh` passes (V4) — exit 0, ruff/mypy/check_document/verify.sh static-only passed
+- [x] The assigned scenario passes with a fresh JUnit report (V5) — exit 0, `build/test-results/pcb-task-02.xml` written
 
 ## Dependencies & Blockers
 
@@ -108,5 +108,5 @@ And the template has tier "greenfield" and two empty lists
 
 ## References & Rollback
 
-- Reference HLD: [project_charter_backpressure.md](../epic/project_charter_backpressure/project_charter_backpressure.md)
+- Reference HLD: [project_charter_backpressure.md](../../epic/project_charter_backpressure/project_charter_backpressure.md)
 - Rollback: Delete `.agents/config/charter.json`, `templates/charter.json`, `skills/dev-lifecycle/references/project-charter.md` and `tests/test_pcb_kit_charter_integration.py`.
