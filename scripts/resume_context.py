@@ -37,6 +37,7 @@ if str(_KIT_SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(_KIT_SCRIPTS_DIR))
 
 import _state_envelope
+import project_charter
 
 validate_state_dir_markdown = _state_envelope.validate_state_dir_markdown
 
@@ -135,6 +136,19 @@ def _load_critic_review() -> Any:
         / "resources"
         / "scripts"
         / "critic_review.py",
+    )
+
+
+def _load_task_contract() -> Any:
+    """Load skills/dev-implementation/resources/scripts/task_contract.py by explicit path."""
+    return _load_module_by_path(
+        "task_contract",
+        _KIT_SCRIPTS_DIR.parent
+        / "skills"
+        / "dev-implementation"
+        / "resources"
+        / "scripts"
+        / "task_contract.py",
     )
 
 
@@ -2042,6 +2056,69 @@ def _design_pass_refusal(root: Path, epic_slug: str, worktree_root: Path | None)
     )
 
 
+def _load_bearing_stamp_refusal(
+    root: Path, epic_slug: str, worktree_root: Path | None
+) -> str:
+    """Why a Gate 2 stamp `--by full-auto` is refused by the project charter; empty when allowed."""
+    fam = _load_full_auto_mode()
+    primary_root = fam.resolve_primary_repo_root(root)
+    roots = [*([worktree_root] if worktree_root else []), root, primary_root]
+    epic_root, epic_dir = _find_epic_dir(roots, epic_slug) or (root, epic_slug)
+    try:
+        charter = project_charter.load_charter(epic_root)
+    except project_charter.CharterError as error:
+        return f"Gate 2 --by full-auto refused: charter: {error}"
+    if charter is None or charter.tier != project_charter.STRICT_TIER:
+        return ""
+
+    epic_path = epic_root / ".devtool" / "epic" / epic_dir
+    if not epic_path.is_dir():
+        return ""
+    task_paths = [
+        path
+        for path in sorted(epic_path.glob("task_*.md"))
+        if path.is_file() and not path.name.lower().endswith(".vi.md")
+    ]
+    if not task_paths:
+        return ""
+
+    task_contract = _load_task_contract()
+    env = {
+        key: value
+        for key, value in os.environ.items()
+        if key not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")
+    }
+    listed = subprocess.run(
+        ["git", "-C", str(epic_root), "ls-files"],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    tracked = (
+        [line for line in listed.stdout.splitlines() if line]
+        if listed.returncode == 0
+        else []
+    )
+
+    stems: list[str] = []
+    for task_path in task_paths:
+        entries = [
+            (entry.pattern, entry.new)
+            for entry in task_contract.parse_allowed_files(
+                task_path.read_text(encoding="utf-8")
+            )
+        ]
+        if project_charter.first_load_bearing(entries, tracked, charter) is not None:
+            stems.append(task_path.stem)
+    if not stems:
+        return ""
+    return (
+        "Gate 2 --by full-auto refused: tier client-production and load-bearing "
+        f"paths in {', '.join(stems)}; Role 1.0 stamps Gate 2 for this epic"
+    )
+
+
 def validate_full_auto_gate_approval(
     root: Path,
     epic_slug: str,
@@ -2106,6 +2183,11 @@ def validate_full_auto_gate_approval(
         and check_gate_approval(root, epic_slug, 2, worktree_root=worktree_root) is None
     ):
         refusal = _design_pass_refusal(root, epic_slug, worktree_root)
+        if refusal:
+            return False, refusal
+
+    if gate == 2:
+        refusal = _load_bearing_stamp_refusal(root, epic_slug, worktree_root)
         if refusal:
             return False, refusal
 

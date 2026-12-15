@@ -1,0 +1,11 @@
+{
+  "slot": 2,
+  "task_id": "task_07_full_auto_gate2_stamp_refusal",
+  "pass1_tree_sha": "874b03a7e481183dc1e79935ea703a305f75cbc8",
+  "pass1_head_sha": "7dbc1e8b9b6b2abc48025c05e4a5b6c4df61a595",
+  "pass1_blockers": [],
+  "review_passes_used": 1,
+  "fix_passes_used": 0,
+  "triage_fix": null,
+  "updated_at": "2026-12-15T12:46:37+00:00"
+}

@@ -1,13 +1,13 @@
 ---
 id: "task_07_full_auto_gate2_stamp_refusal"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "project_charter_backpressure"
 dueDate: null
 created: "2026-12-14T16:30:00+07:00"
-modified: "2026-12-14T16:30:00+07:00"
-completedAt: null
+modified: "2026-12-15T12:51:18Z"
+completedAt: "2026-12-15T12:51:18Z"
 labels: ["architecture", "contract", "charter"]
 order: "a07"
 review_tier: "full"
@@ -103,12 +103,12 @@ Then it exits with a non-zero code and prints "Gate 2 --by full-auto refused: ch
 
 ## Definition of Done
 
-- [ ] On `client-production` a Full Auto stamp of Gate 2 is refused with the message that names the tasks, and no Gate 2 entry is written (V2)
-- [ ] The same stamp by the developer is accepted, and a Full Auto stamp on tier `oss` is accepted (V2)
-- [ ] An invalid charter refuses the Full Auto stamp with `charter: charter is not valid JSON` (V2)
-- [ ] The Full Auto and gate-ledger suites pass unchanged (V3, V4)
-- [ ] Lint, format and type checks pass on both files (V5)
-- [ ] The assigned scenarios pass with a fresh JUnit report (V6)
+- [x] On `client-production` a Full Auto stamp of Gate 2 is refused with the message that names the tasks, and no Gate 2 entry is written (V2) — exit 0, 8 passed
+- [x] The same stamp by the developer is accepted, and a Full Auto stamp on tier `oss` is accepted (V2) — exit 0, 8 passed
+- [x] An invalid charter refuses the Full Auto stamp with `charter: charter is not valid JSON` (V2) — exit 0, 8 passed
+- [x] The Full Auto and gate-ledger suites pass unchanged (V3, V4) — exit 0, 120 passed (V3) and 58 passed (V4)
+- [x] Lint, format and type checks pass on both files (V5) — exit 0, ruff check, ruff format --check, mypy clean
+- [x] The assigned scenarios pass with a fresh JUnit report (V6) — exit 0, 8 passed, build/test-results/pcb-task-07.xml fresh
 
 ## Dependencies & Blockers
 

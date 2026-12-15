@@ -1,0 +1,213 @@
+{
+  "schema": 1,
+  "task": "task_07_full_auto_gate2_stamp_refusal",
+  "runs": {
+    "red": {
+      "head": "7dbc1e8b9b6b2abc48025c05e4a5b6c4df61a595",
+      "tree": "9a80a11b5eba59156536875d5f351fafc8ef8dc2",
+      "patch_id": "00385dcff23bb7546f79a8ec2deaec15e87ebd10",
+      "started": "2026-12-15T11:23:54Z",
+      "finished": "2026-12-15T11:23:56Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_pcb_full_auto_stamp_integration.py::test_pcb_ar_05_full_auto_cannot_stamp_gate_2_of_a_load_bearing_epic_on_the_strict_tier",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T11:23:54Z",
+          "finished": "2026-12-15T11:23:55Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_ test_pcb_ar_05_full_auto_cannot_stamp_gate_2_of_a_load_bearing_epic_on_the_strict_tier _",
+            "tests/test_pcb_full_auto_stamp_integration.py:153: in test_pcb_ar_05_full_auto_cannot_stamp_gate_2_of_a_load_bearing_epic_on_the_strict_tier",
+            "    assert refused.returncode != 0",
+            "E   assert 0 != 0",
+            "E    +  where 0 = CompletedProcess(args=['/opt/homebrew/opt/python@3.15/bin/python3.15', '/Users/danhdueexoictif/AllProjects/ai-agent-to...proved', '--by', 'full-auto'], returncode=0, stdout=\"Recorded Gate 2 approval for epic 'demo' at 84505e5\\n\", stderr='').returncode",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_pcb_full_auto_stamp_integration.py::test_pcb_ar_05_full_auto_cannot_stamp_gate_2_of_a_load_bearing_epic_on_the_strict_tier",
+            "1 failed in 0.80s"
+          ],
+          "output_sha256": "7b629ec7abd4ebfe4dab1943819ca31273b2ee5d15c79837d261d23fc3ab86b2",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "7dbc1e8b9b6b2abc48025c05e4a5b6c4df61a595",
+      "tree": "ed214ec1a0f51a255ec1f1ac4e2f9d25d7dd003a",
+      "patch_id": "319030d71ccf902cbd63ec6c3a2903856426274e",
+      "started": "2026-12-15T11:26:04Z",
+      "finished": "2026-12-15T11:29:05Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_pcb_full_auto_stamp_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T11:26:04Z",
+          "finished": "2026-12-15T11:26:12Z",
+          "output_tail": [
+            "........                                                                 [100%]",
+            "8 passed in 7.43s"
+          ],
+          "output_sha256": "a38470815c33bf0049a1abff18a715c831d6b2436d715c221b2ebe29bb519825",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_fam_state_and_ledger.py tests/test_fam_runner_arbiter.py tests/test_fam_lifecycle_hooks.py tests/test_fam_end_to_end_acceptance.py tests/test_fam_skill_contracts.py scripts/test_resume_context.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T11:26:12Z",
+          "finished": "2026-12-15T11:27:39Z",
+          "output_tail": [
+            "........................................................................ [ 60%]",
+            "................................................                         [100%]",
+            "120 passed in 87.30s (0:01:27)"
+          ],
+          "output_sha256": "ecc19e6a0da35583fe0bcef1e4ecce03086c1ffcd7ff78ab4a559d12049019cc",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dtrp_full_auto_design_pass_integration.py tests/test_dtrp_critic_design_pass_integration.py tests/test_dtrp_e2e_acceptance.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T11:27:39Z",
+          "finished": "2026-12-15T11:28:11Z",
+          "output_tail": [
+            "..........................................................               [100%]",
+            "58 passed in 31.50s"
+          ],
+          "output_sha256": "6db926d95ef575e72317d7f9d43ebcc2854ad485a8d11e327230bf87caec60a5",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-B",
+          "command": "ruff check scripts/resume_context.py tests/test_pcb_full_auto_stamp_integration.py && ruff format --check scripts/resume_context.py tests/test_pcb_full_auto_stamp_integration.py && mypy scripts/resume_context.py tests/test_pcb_full_auto_stamp_integration.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T11:28:11Z",
+          "finished": "2026-12-15T11:28:11Z",
+          "output_tail": [
+            "All checks passed!",
+            "2 files already formatted",
+            "Success: no issues found in 2 source files"
+          ],
+          "output_sha256": "dc8af0b9426166fbdc06f8727dff7769b654f18c56ef61f528bccedcd72ea1bc",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V6",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/pcb-task-07.xml tests/test_pcb_full_auto_stamp_integration.py",
+          "expect": "exit 0; results build/test-results/pcb-task-07.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T11:28:11Z",
+          "finished": "2026-12-15T11:29:04Z",
+          "output_tail": [
+            "........                                                                 [100%]",
+            "8 passed in 7.44s"
+          ],
+          "output_sha256": "48f6f38d9049dde3777bf07fa6284a9acfe2420b4b3de1129af67b6e060fe41d",
+          "test_state_wait_seconds": 45.091,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/pcb-task-07.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 8,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_pcb_ar_05_full_auto_cannot_stamp_gate_2_of_a_load_bearing_epic_on_the_strict_tier",
+                  "classname": "tests.test_pcb_full_auto_stamp_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_fr_05_an_invalid_charter_refuses_the_full_auto_stamp",
+                  "classname": "tests.test_pcb_full_auto_stamp_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ar_05_restamp_is_also_refused_and_multiple_stems_exclude_vi_mirrors",
+                  "classname": "tests.test_pcb_full_auto_stamp_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ar_05_non_strict_tiers_absent_charter_and_non_load_bearing_epics_pass[absent-charter]",
+                  "classname": "tests.test_pcb_full_auto_stamp_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ar_05_non_strict_tiers_absent_charter_and_non_load_bearing_epics_pass[revival-tier]",
+                  "classname": "tests.test_pcb_full_auto_stamp_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ar_05_non_strict_tiers_absent_charter_and_non_load_bearing_epics_pass[greenfield-tier]",
+                  "classname": "tests.test_pcb_full_auto_stamp_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ar_05_non_strict_tiers_absent_charter_and_non_load_bearing_epics_pass[strict-without-load-bearing]",
+                  "classname": "tests.test_pcb_full_auto_stamp_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_pcb_ar_05_linked_worktree_charter_and_tasks_are_checked",
+                  "classname": "tests.test_pcb_full_auto_stamp_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "scripts/resume_context.py",
+            "tests/test_pcb_full_auto_stamp_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}
