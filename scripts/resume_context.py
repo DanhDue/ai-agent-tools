@@ -47,6 +47,20 @@ WORKSPACE_ROOT = Path.home() / "Projects"
 REPOS = ["ai-agent-tools", "D3Nexus", "lyrics-sync", "nexus"]
 MAX_STATE_LINES = 20
 COMPACT_MAX_BYTES = 4096
+_AMBIENT_GIT_VARS: tuple[str, ...] = (
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_INDEX_FILE",
+    "GIT_COMMON_DIR",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GIT_NAMESPACE",
+    "GIT_PREFIX",
+)
+_SNAPSHOT_TRUNCATION_RE = re.compile(r"^\.\.\. \(truncated (\d+) lines; see (.+)\)$")
+_WRAPPED_CONTINUATION_RE = (
+    r"(?:\r?\n[ \t]+(?![ \t]|[-*+]\s|\d+\.\s|>\s|#{1,6}\s|\*\*[^*]+\*\*:)\S[^\n\r]*)*"
+)
 DEFAULT_PROGRAMMER_MODEL = "gemini-4-hydrogen-xhigh"
 DEFAULT_PROGRAMMER_EFFORT = "xhigh"
 LEGACY_PROGRAMMER_MODELS = frozenset({"gemini-3.8-flash", "gemini-3.8-flash-high"})
@@ -917,12 +931,26 @@ def _is_tracked_vscode_settings_in_secondary_worktree(root: Path) -> bool:
         return False
 
 
+def _is_title_sync_disabled() -> bool:
+    return os.environ.get("D3NEXUS_NO_SYNC_TITLE", "").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+    }
+
+
+def _should_sync_title(*, cli_no_sync: bool = False) -> bool:
+    return not (cli_no_sync or _is_title_sync_disabled())
+
+
 def sync_window_title(
     root: Path,
     epic_slug: str | None = None,
     stage_override: str | None = None,
     profile_override: str | None = None,
 ) -> None:
+    if _is_title_sync_disabled():
+        return
     if _is_pool_slot_worktree(
         root
     ) or _is_tracked_vscode_settings_in_secondary_worktree(root):
@@ -1205,8 +1233,11 @@ def _is_paused_status(status: str) -> bool:
         "human action",
         "circuit breaker",
         "awaiting",
+        "quota",
     )
     if any(marker in lowered for marker in paused_markers):
+        return True
+    if re.search(r"\bstop(?:ped)?\b", lowered):
         return True
     return bool(re.search(r"\bgate\s*[125]\b.*(?:approval|review|sign)", lowered))
 
@@ -1267,6 +1298,29 @@ def _read_existing_epic_state_fields(
     return (role, decisions, status, next_step, prompt)
 
 
+def _inspect_pending_decision_state(
+    devtool_dirs: Sequence[Path], slug_keys: set[str]
+) -> tuple[bool, bool]:
+    """Return `(has_active, has_matching)` for `slug_keys` across `pending_decision.json` mirrors."""
+    has_matching = False
+    for dt in devtool_dirs:
+        empty_pdec: dict[str, Any] = {}
+        data = _state_envelope.read_json_safe(
+            dt / "state" / "pending_decision.json", default=empty_pdec
+        )
+        decisions_map = data.get("decisions")
+        if isinstance(decisions_map, dict):
+            for key in slug_keys:
+                entry = decisions_map.get(key)
+                if isinstance(entry, dict):
+                    has_matching = True
+                    if entry.get("active", True) is not False:
+                        return True, True
+        if data.get("active") is True and data.get("epic") in slug_keys:
+            return True, True
+    return False, has_matching
+
+
 def write_epic_state(
     root: Path,
     epic_slug: str,
@@ -1282,7 +1336,8 @@ def write_epic_state(
     sync_title: bool = True,
     mirror_roots: Sequence[Path] | None = None,
     active_wave: int | None = None,
-) -> None:
+) -> bool:
+    cleared_pending = False
     norm_role = normalize_role(role)
     devtool_dir = resolve_target_devtool_dir(root, repo)
     primary_root = (
@@ -1382,11 +1437,37 @@ def write_epic_state(
             and effective_status.strip()
             and not _is_paused_status(effective_status)
         ):
-            _state_envelope.clear_pending_decision(
-                primary_root,
+            slug_keys = {
                 effective_slug,
-                extra_devtool_dirs=target_devtool_dirs,
+                *_state_envelope.epic_slug_variants(effective_slug),
+            }
+            pending_dirs = list(
+                dict.fromkeys(
+                    [
+                        (primary_root / ".devtool").resolve(),
+                        *(d.resolve() for d in target_devtool_dirs),
+                        *(
+                            d.resolve()
+                            for d in _state_envelope._collect_target_devtool_dirs(
+                                primary_root,
+                                "pending_decision.json",
+                                target_devtool_dirs,
+                            )
+                        ),
+                    ]
+                )
             )
+            has_active_pending, has_matching_entry = _inspect_pending_decision_state(
+                pending_dirs, slug_keys
+            )
+            if has_matching_entry:
+                _state_envelope.clear_pending_decision(
+                    primary_root,
+                    effective_slug,
+                    extra_devtool_dirs=target_devtool_dirs,
+                )
+            if has_active_pending:
+                cleared_pending = True
 
     if sync_title:
         sync_window_title(root, epic_slug=epic_slug, stage_override=effective_status)
@@ -1396,6 +1477,7 @@ def write_epic_state(
             sync_window_title(
                 wt_cand, epic_slug=epic_slug, stage_override=effective_status
             )
+    return cleared_pending
 
 
 def append_activity_log(
@@ -1512,13 +1594,18 @@ def _stamp_status_done_in_doc(text: str, today: str) -> str:
     status_patterns = (
         (
             re.compile(
-                r"^((?:>\s*)?(?:-\s*)?\*\*Status(?:\*\*:\s*|:\*\*\s*))[^\n\r]*$",
+                r"^((?:>\s*)?(?:-\s*)?\*\*Status(?:\*\*:\s*|:\*\*\s*))[^\n\r]*"
+                + _WRAPPED_CONTINUATION_RE
+                + r"(?=\r?$)",
                 re.MULTILINE | re.IGNORECASE,
             ),
             rf"\g<1>{done_label}",
         ),
         (
-            re.compile(r"^(Status:\s*)[^\n\r]*$", re.MULTILINE | re.IGNORECASE),
+            re.compile(
+                r"^(Status:\s*)[^\n\r]*" + _WRAPPED_CONTINUATION_RE + r"(?=\r?$)",
+                re.MULTILINE | re.IGNORECASE,
+            ),
             rf"\g<1>{done_label}",
         ),
     )
@@ -1572,6 +1659,86 @@ def _stamp_standalone_superpowers_docs(
     return stamped
 
 
+def _untrack_if_ignored(repo_root: Path, file_path: Path) -> bool:
+    """Untrack a force-added gitignored `.devtool/state/` or `.devtool/logs/` file without deleting it."""
+    if not (repo_root / ".git").exists() or not file_path.exists():
+        return False
+    try:
+        resolved_repo = repo_root.resolve()
+        resolved_file = file_path.resolve()
+    except OSError:
+        return False
+    allowed_roots = (
+        (resolved_repo / ".devtool" / "state").resolve(),
+        (resolved_repo / ".devtool" / "logs").resolve(),
+    )
+    in_allowed = False
+    for allowed in allowed_roots:
+        if resolved_file == allowed:
+            continue
+        try:
+            resolved_file.relative_to(allowed)
+            in_allowed = True
+            break
+        except ValueError:
+            continue
+    if not in_allowed:
+        return False
+    try:
+        rel = resolved_file.relative_to(resolved_repo).as_posix()
+    except ValueError:
+        return False
+    clean_env = {k: v for k, v in os.environ.items() if k not in _AMBIENT_GIT_VARS}
+    try:
+        ls_res = subprocess.run(
+            ["git", "-C", str(resolved_repo), "ls-files", "--error-unmatch", "--", rel],
+            capture_output=True,
+            text=True,
+            check=False,
+            env=clean_env,
+        )
+        if ls_res.returncode != 0:
+            return False
+        ign_res = subprocess.run(
+            [
+                "git",
+                "-C",
+                str(resolved_repo),
+                "check-ignore",
+                "--no-index",
+                "-q",
+                "--",
+                rel,
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+            env=clean_env,
+        )
+        if ign_res.returncode != 0:
+            return False
+        rm_res = subprocess.run(
+            [
+                "git",
+                "-C",
+                str(resolved_repo),
+                "rm",
+                "-f",
+                "--cached",
+                "--quiet",
+                "--",
+                rel,
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+            env=clean_env,
+        )
+        return rm_res.returncode == 0
+    except OSError:
+        return False
+
+
 def complete_feature_and_rotate(
     root: Path,
     epic_slug: str,
@@ -1580,6 +1747,7 @@ def complete_feature_and_rotate(
     checkpoint: bool = False,
     *,
     worktree_root: Path | None = None,
+    sync_title: bool = True,
 ) -> None:
     if checkpoint:
         write_epic_state(
@@ -1589,6 +1757,7 @@ def complete_feature_and_rotate(
             next_step="Resume development",
             prompt=summary,
             repo=repo,
+            sync_title=sync_title,
         )
         append_activity_log(
             root,
@@ -1691,30 +1860,30 @@ def complete_feature_and_rotate(
             with file_lock(devtool_dir):
                 archive_dir = devtool_dir / "archive"
                 for variant in slug_variants:
-                    _safe_archive_move(
-                        devtool_dir / "state" / f"{variant}.md",
-                        archive_dir,
-                        f"state_{variant}_{timestamp}",
-                        ".md",
-                    )
-                    _safe_archive_move(
-                        devtool_dir / "state" / f"{variant}.heartbeat.json",
-                        archive_dir,
-                        f"heartbeat_{variant}_{timestamp}",
-                        ".json",
-                    )
-                    _safe_archive_move(
-                        devtool_dir / "logs" / f"activity_{variant}.log",
-                        archive_dir,
-                        f"activity_{variant}_{timestamp}",
-                        ".log",
-                    )
-                    _safe_archive_move(
-                        devtool_dir / "logs" / f"events_{variant}.jsonl",
-                        archive_dir,
-                        f"events_{variant}_{timestamp}",
-                        ".jsonl",
-                    )
+                    for target_file, stem, suffix in (
+                        (
+                            devtool_dir / "state" / f"{variant}.md",
+                            f"state_{variant}_{timestamp}",
+                            ".md",
+                        ),
+                        (
+                            devtool_dir / "state" / f"{variant}.heartbeat.json",
+                            f"heartbeat_{variant}_{timestamp}",
+                            ".json",
+                        ),
+                        (
+                            devtool_dir / "logs" / f"activity_{variant}.log",
+                            f"activity_{variant}_{timestamp}",
+                            ".log",
+                        ),
+                        (
+                            devtool_dir / "logs" / f"events_{variant}.jsonl",
+                            f"events_{variant}_{timestamp}",
+                            ".jsonl",
+                        ),
+                    ):
+                        _untrack_if_ignored(devtool_dir.parent, target_file)
+                        _safe_archive_move(target_file, archive_dir, stem, suffix)
                 render_assistant_state_rollup(devtool_dir)
                 refresh_activity_stream_rollup(devtool_dir)
 
@@ -1723,11 +1892,14 @@ def complete_feature_and_rotate(
             epic_slug,
             extra_devtool_dirs=deduped_dirs,
         )
-    sync_window_title(primary_root, epic_slug=epic_slug, stage_override="Completed")
-    if ledger_root.resolve() != primary_root.resolve():
-        sync_window_title(ledger_root, epic_slug=epic_slug, stage_override="Completed")
-    elif root.resolve() != primary_root.resolve():
-        sync_window_title(root, epic_slug=epic_slug, stage_override="Completed")
+    if sync_title:
+        sync_window_title(primary_root, epic_slug=epic_slug, stage_override="Completed")
+        if ledger_root.resolve() != primary_root.resolve():
+            sync_window_title(
+                ledger_root, epic_slug=epic_slug, stage_override="Completed"
+            )
+        elif root.resolve() != primary_root.resolve():
+            sync_window_title(root, epic_slug=epic_slug, stage_override="Completed")
 
 
 def _append_gate_entry_jsonl_only(devtool_dir: Path, entry: dict[str, object]) -> None:
@@ -1764,7 +1936,6 @@ def record_gate_approval(
         if (
             worktree_root is not None
             and repo is None
-            and gate >= 3
             and _is_linked_non_slot_worktree(worktree_root, primary_devtool.parent)
         )
         else None
@@ -2279,7 +2450,6 @@ def revoke_gate_approval(
         if (
             worktree_root is not None
             and repo is None
-            and gate >= 3
             and _is_linked_non_slot_worktree(worktree_root, primary_devtool.parent)
         )
         else None
@@ -2879,6 +3049,86 @@ def _compact_candidate_roots(
     return candidates
 
 
+def _prioritize_state_snapshot_lines(
+    sf: Path, root: Path, max_lines: int = 8
+) -> list[str]:
+    """Parse canonical state markdown and order Next Immediate Step and Repo/Task Status first."""
+    if max_lines <= 0:
+        return []
+    raw_lines = [
+        ln.strip()
+        for ln in sf.read_text(encoding="utf-8", errors="replace").splitlines()
+        if ln.strip()
+    ]
+    if not raw_lines:
+        return []
+
+    header: list[str] = []
+    sections: dict[str, list[str]] = {
+        "next_step": [],
+        "status": [],
+        "decisions": [],
+        "prompt": [],
+        "other": [],
+    }
+    current_section = ""
+    saw_section = False
+    for stripped in raw_lines:
+        if stripped.startswith("## Next Immediate Step"):
+            current_section = "next_step"
+            saw_section = True
+            continue
+        if stripped.startswith("## Repo/Task Status"):
+            current_section = "status"
+            saw_section = True
+            continue
+        if stripped.startswith("## Recent Decisions Locked"):
+            current_section = "decisions"
+            saw_section = True
+            continue
+        if stripped.startswith("## Custom Prompt / Notes"):
+            current_section = "prompt"
+            saw_section = True
+            continue
+        if stripped.startswith("## "):
+            current_section = "other"
+            saw_section = True
+            continue
+        if not saw_section:
+            header.append(stripped)
+        elif current_section:
+            sections[current_section].append(stripped)
+
+    if saw_section:
+        ordered = [
+            *header[:2],
+            *sections["next_step"],
+            *sections["status"],
+            *sections["decisions"],
+            *sections["prompt"],
+            *header[2:],
+            *sections["other"],
+        ]
+    else:
+        ordered = list(raw_lines)
+    ordered = [ln[:160] for ln in ordered]
+
+    if len(ordered) <= max_lines:
+        return ordered
+
+    try:
+        rel_sf = sf.relative_to(root).as_posix()
+    except ValueError:
+        try:
+            rel_sf = sf.resolve().relative_to(root.resolve()).as_posix()
+        except ValueError:
+            rel_sf = f".devtool/state/{sf.name}"
+
+    keep = max(0, max_lines - 1)
+    omitted = len(ordered) - keep
+    return [*ordered[:keep], f"... (truncated {omitted} lines; see {rel_sf})"]
+
+
 def _collect_compact_snapshot(
     roots: list[Path],
     primary_root: Path,
@@ -2900,13 +3150,9 @@ def _collect_compact_snapshot(
                 continue
             if norm_epic and _normalize_epic(sf.stem) != norm_epic:
                 continue
-            raw_lines = [
-                ln.strip()
-                for ln in sf.read_text(encoding="utf-8", errors="replace").splitlines()
-                if ln.strip()
-            ]
-            if raw_lines:
-                lines.extend(ln[:160] for ln in raw_lines[:8])
+            prioritized = _prioritize_state_snapshot_lines(sf, r)
+            if prioritized:
+                lines.extend(prioritized)
                 state_found = True
                 break
         if state_found:
@@ -3225,7 +3471,33 @@ def _render_compact_sections(
     max_snap: int | None = None,
     max_git: int | None = None,
 ) -> str:
-    snap_slice = snapshot_lines[:max_snap] if max_snap is not None else snapshot_lines
+    if max_snap is not None and len(snapshot_lines) > max_snap:
+        existing_marker_idx: int | None = None
+        existing_omitted = 0
+        existing_path = ""
+        for idx, ln in enumerate(snapshot_lines):
+            m = _SNAPSHOT_TRUNCATION_RE.match(ln)
+            if m:
+                existing_marker_idx = idx
+                existing_omitted = int(m.group(1))
+                existing_path = m.group(2)
+                break
+        kept = snapshot_lines[:max_snap]
+        if existing_marker_idx is not None:
+            if existing_marker_idx < max_snap:
+                snap_slice = kept
+            else:
+                extra_omitted = existing_marker_idx - max_snap
+                total_omitted = existing_omitted + extra_omitted
+                snap_slice = [
+                    *kept,
+                    f"... (truncated {total_omitted} lines; see {existing_path})",
+                ]
+        else:
+            dropped = len(snapshot_lines) - max_snap
+            snap_slice = [*kept, f"... (truncated {dropped} lines)"]
+    else:
+        snap_slice = snapshot_lines
     git_slice = git_lines[:max_git] if max_git is not None else git_lines
     rfc_slice = rfc_lines[:max_rfcs] if max_rfcs is not None else rfc_lines
     if max_tasks is not None and len(task_lines) > max_tasks:
@@ -3272,7 +3544,7 @@ def build_compact_context(
         (None, None, None, None),
         (8, 4, 6, 6),
         (4, 2, 4, 3),
-        (2, 1, 3, 2),
+        (2, 1, 4, 2),
     ]
     for max_t, max_r, max_s, max_g in budgets:
         rendered = _render_compact_sections(
@@ -4030,6 +4302,7 @@ def record_checkpoint_event(
     repo: str | None = None,
     wave: int | None = None,
     real_home: str | None = None,
+    sync_title: bool = True,
 ) -> dict[str, Any]:
     """Build and persist a structured checkpoint block and refresh Next Immediate Step."""
     devtool_dir = resolve_target_devtool_dir(target_root, repo)
@@ -4095,6 +4368,7 @@ def record_checkpoint_event(
         repo=repo,
         refresh_heartbeat=False,
         clear_pending=False,
+        sync_title=sync_title,
         active_wave=wave_val,
     )
     return stored
@@ -4151,6 +4425,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--prompt", type=str, default="", help="Custom prompt or notes for --state"
+    )
+    parser.add_argument(
+        "--keep-pending",
+        action="store_true",
+        help="Retain active pending decisions when recording --state",
     )
 
     parser.add_argument(
@@ -4248,6 +4527,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--sync-title",
         action="store_true",
         help="Synchronize window.title and bar colors in .vscode/settings.json",
+    )
+    parser.add_argument(
+        "--no-sync-title",
+        action="store_true",
+        help="Suppress .vscode/settings.json window.title synchronization (overrides --sync-title and implicit syncs)",
     )
     parser.add_argument(
         "--stage",
@@ -4486,7 +4770,14 @@ def main() -> None:
         print(f"Shell environment synchronized: {res}")
         return
 
+    effective_sync_title = _should_sync_title(cli_no_sync=bool(args.no_sync_title))
+
     if args.sync_title:
+        if not effective_sync_title:
+            print(
+                "Window title synchronization skipped (--no-sync-title or D3NEXUS_NO_SYNC_TITLE active)"
+            )
+            return
         if getattr(args, "all_repos", False):
             base_dir = (
                 target_root.parent
@@ -4533,7 +4824,9 @@ def main() -> None:
                 if args.workspace_root is not None
                 else current_worktree
             )
-            if _is_linked_non_slot_worktree(cand_wt, resolve_primary_repo_root(cand_wt)):
+            if _is_linked_non_slot_worktree(
+                cand_wt, resolve_primary_repo_root(cand_wt)
+            ):
                 wt_for_complete = cand_wt
         if args.close_obs and not is_checkpoint:
             obs_mod = _load_observation_log_tools()
@@ -4556,6 +4849,7 @@ def main() -> None:
                 repo=args.repo,
                 checkpoint=False,
                 worktree_root=wt_for_complete,
+                sync_title=effective_sync_title,
             )
             for arch_path in archived_obs:
                 print(f"✅ Archived observation: {arch_path.name}")
@@ -4567,6 +4861,7 @@ def main() -> None:
             repo=args.repo,
             checkpoint=is_checkpoint,
             worktree_root=wt_for_complete,
+            sync_title=effective_sync_title,
         )
         return
 
@@ -4606,6 +4901,7 @@ def main() -> None:
             repo=args.repo,
             wave=args.wave,
             real_home=args.real_home,
+            sync_title=effective_sync_title,
         )
         print(f"Recorded checkpoint '{args.checkpoint}' for epic '{active_epic}'")
         return
@@ -4654,7 +4950,7 @@ def main() -> None:
         return
 
     if args.state:
-        write_epic_state(
+        cleared = write_epic_state(
             target_root,
             active_epic,
             decisions=args.decisions,
@@ -4663,9 +4959,16 @@ def main() -> None:
             prompt=args.prompt,
             role=normalize_role(args.role) if args.role else "programmer",
             repo=args.repo,
+            clear_pending=not args.keep_pending,
+            sync_title=effective_sync_title,
             active_wave=args.wave,
         )
-        print(f"Recorded state for epic '{active_epic}'")
+        if cleared:
+            print(
+                f"Recorded state for epic '{active_epic}' (cleared pending decision; pass --keep-pending to retain)"
+            )
+        else:
+            print(f"Recorded state for epic '{active_epic}'")
         return
 
     if args.wave is not None:
@@ -4790,12 +5093,13 @@ def main() -> None:
         if not args.json:
             # Same side effects, in the same order, as the previous default harvest.
             migrate_harvest_storage(target_root)
-            sync_window_title(
-                title_target,
-                epic_slug=active_epic,
-                stage_override=args.stage or None,
-                profile_override=args.profile or None,
-            )
+            if effective_sync_title:
+                sync_window_title(
+                    title_target,
+                    epic_slug=active_epic,
+                    stage_override=args.stage or None,
+                    profile_override=args.profile or None,
+                )
         wt_for_compact: Path | None = None
         if (args.workspace_root is None and args.repo is None) or (
             resolve_primary_repo_root(current_worktree).resolve() == repo_root.resolve()
@@ -4813,15 +5117,16 @@ def main() -> None:
                 )
             )
         else:
-            print(
-                build_compact_context(
-                    repo_root,
-                    workspace_base=workspace,
-                    worktree_root=wt_for_compact,
-                    epic_slug=scoped_epic,
-                    tail_lines=args.tail,
-                )
+            compact_out = build_compact_context(
+                repo_root,
+                workspace_base=workspace,
+                worktree_root=wt_for_compact,
+                epic_slug=scoped_epic,
+                tail_lines=args.tail,
             )
+            if len(compact_out.encode("utf-8")) >= COMPACT_MAX_BYTES:
+                compact_out = _truncate_utf8(compact_out, COMPACT_MAX_BYTES - 1)
+            print(compact_out)
         return
 
     scan_root = target_root
@@ -4846,12 +5151,13 @@ def main() -> None:
     scan_git_status(scan_root)
     scan_open_rfcs(scan_root)
     scan_active_tasks(scan_root, epic_filter=args.epic)
-    sync_window_title(
-        title_target,
-        epic_slug=active_epic,
-        stage_override=args.stage or None,
-        profile_override=args.profile or None,
-    )
+    if effective_sync_title:
+        sync_window_title(
+            title_target,
+            epic_slug=active_epic,
+            stage_override=args.stage or None,
+            profile_override=args.profile or None,
+        )
 
 
 if __name__ == "__main__":

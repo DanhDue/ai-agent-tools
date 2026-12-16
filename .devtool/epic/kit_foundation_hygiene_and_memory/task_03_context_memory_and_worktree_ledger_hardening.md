@@ -1,13 +1,13 @@
 ---
 id: "task_03_context_memory_and_worktree_ledger_hardening"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "kit_foundation_hygiene_and_memory"
 dueDate: null
 created: "2026-12-17T04:35:00+07:00"
-modified: "2026-12-17T04:35:00+07:00"
-completedAt: null
+modified: "2026-12-16T23:18:54Z"
+completedAt: "2026-12-16T23:18:54Z"
 labels: ["architecture", "concurrency", "contract"]
 order: "a03"
 review_tier: "full"
@@ -155,13 +155,13 @@ Then the command exits with code 0, stdout decodes cleanly as valid UTF-8 with b
 
 ## Definition of Done
 
-- [ ] Compact context prioritizes `Next Immediate Step` and `Repo/Task Status` ahead of decisions with a file-path truncation marker while staying `<= 4096` UTF-8 bytes even on multi-byte UTF-8 input (V2)
-- [ ] `_is_paused_status()` matches word-bounded `stop`/`stopped` and `quota`, `--keep-pending` retains active decisions, and actual clearance prints a single-line inline notice (V2, V3)
-- [ ] `--no-sync-title` and `D3NEXUS_NO_SYNC_TITLE` enforce suppression-wins precedence over `--sync-title` and all implicit syncs (V2)
-- [ ] `_stamp_status_done_in_doc()` rewrites wrapped multi-line `Status:` items cleanly, `_untrack_if_ignored()` untracks force-added gitignored state/log files via `git check-ignore --no-index -q` + `git rm -f --cached --quiet`, and Gates `1..2` inside linked worktrees leave the parent checkout clean (V2)
-- [ ] Existing `resume_context`, lean-output, gate-ledger, state-envelope, and window-title regression suites pass cleanly (V3)
-- [ ] `ruff format`, `ruff check`, `ruff format --check`, and `mypy` pass across all Allowed files (including formatting `scripts/resume_context.py`) (V4)
-- [ ] Assigned BDD scenarios pass with a fresh JUnit XML report at `build/test-results/kfhm-task-03.xml` (V5)
+- [x] Compact context prioritizes `Next Immediate Step` and `Repo/Task Status` ahead of decisions with a file-path truncation marker while staying `<= 4096` UTF-8 bytes even on multi-byte UTF-8 input (V2) — exit 0, 8 passed
+- [x] `_is_paused_status()` matches word-bounded `stop`/`stopped` and `quota`, `--keep-pending` retains active decisions, and actual clearance prints a single-line inline notice (V2, V3) — exit 0, 8 passed (V2), 98 passed (V3)
+- [x] `--no-sync-title` and `D3NEXUS_NO_SYNC_TITLE` enforce suppression-wins precedence over `--sync-title` and all implicit syncs (V2) — exit 0, 8 passed
+- [x] `_stamp_status_done_in_doc()` rewrites wrapped multi-line `Status:` items cleanly, `_untrack_if_ignored()` untracks force-added gitignored state/log files via `git check-ignore --no-index -q` + `git rm -f --cached --quiet`, and Gates `1..2` inside linked worktrees leave the parent checkout clean (V2) — exit 0, 8 passed
+- [x] Existing `resume_context`, lean-output, gate-ledger, state-envelope, and window-title regression suites pass cleanly (V3) — exit 0, 98 passed
+- [x] `ruff format`, `ruff check`, `ruff format --check`, and `mypy` pass across all Allowed files (including formatting `scripts/resume_context.py`) (V4) — exit 0, 0 errors across 2 files
+- [x] Assigned BDD scenarios pass with a fresh JUnit XML report at `build/test-results/kfhm-task-03.xml` (V5) — exit 0, 8 passed, 8/8 BDD covered, JUnit XML written
 
 ## Dependencies & Blockers
 

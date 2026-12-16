@@ -1,0 +1,209 @@
+{
+  "schema": 1,
+  "task": "task_03_context_memory_and_worktree_ledger_hardening",
+  "runs": {
+    "red": {
+      "head": "de551a431b9fe7c6733de71c385953faf2abfbef",
+      "tree": "9a01c8fa083a5f653c99505d925c7cf5f03c0e29",
+      "patch_id": "49d109d9dc4b75ea6cbfdb6c56f704a8cb7f131f",
+      "started": "2026-12-16T23:14:20Z",
+      "finished": "2026-12-16T23:14:22Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_kfhm_resume_context_memory_integration.py::test_kfhm_hp_04_compact_preserves_next_step_with_truncation_pointer",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T23:14:20Z",
+          "finished": "2026-12-16T23:14:21Z",
+          "output_tail": [
+            "E                              [--obs-resolution OBS_RESOLUTION]",
+            "E                              [--checkpoint {gate2_tasks_locked,subagent_returned,wave_merged,model_unavailable,turn_budget,low_quota_stop,quota_low,low_disk_space}]",
+            "E                              [--emit-prompt {principal-review,implement,cross-review,finish,assistant,brief}]",
+            "E                              [--brief-role {task-implementer,task-reviewer,fix-planner,review-fixer,gate4-verifier,stage4-integrator}]",
+            "E                              [--review-pass {1,2}]",
+            "E                              [--pass1-tree-sha PASS1_TREE_SHA]",
+            "E                              [--blockers-file BLOCKERS_FILE] [--epic-dir EPIC_DIR]",
+            "E                              [--sync-zshrc] [--sync-title] [--stage STAGE]",
+            "E                              [--profile PROFILE] [--all-repos]",
+            "E                              [--gate {1,2,3,4,5}] [--approved APPROVED]",
+            "E                              [--deviations DEVIATIONS] [--by BY]",
+            "E                              [--check-gate {1,2,3,4,5}]",
+            "E                              [--revoke-gate {1,2,3,4,5}] [--reason REASON]",
+            "E                              [--confirm-text CONFIRM_TEXT] [--detect-profile]",
+            "E                              [--pending-decision PENDING_DECISION]",
+            "E                              [--decision-kind DECISION_KIND]",
+            "E                              [--decision-id DECISION_ID] [--clear-decision]",
+            "E                              [--wave WAVE]",
+            "E     resume_context.py: error: unrecognized arguments: --no-sync-title",
+            "E     ",
+            "E   assert 2 == 0",
+            "E    +  where 2 = CompletedProcess(args=['/opt/homebrew/opt/python@3.15/bin/python3.15', '/Users/danhdueexoictif/AllProjects/ai-agent-to...ecision]\\n                         [--wave WAVE]\\nresume_context.py: error: unrecognized arguments: --no-sync-title\\n').returncode",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_kfhm_resume_context_memory_integration.py::test_kfhm_hp_04_compact_preserves_next_step_with_truncation_pointer",
+            "1 failed in 0.47s"
+          ],
+          "output_sha256": "555dece4a67dfebfd8262ab0a459795877edcd9574892dfd953b19ecd3075ba0",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "de551a431b9fe7c6733de71c385953faf2abfbef",
+      "tree": "8d087c6cd83c860b0b5652ef2dcf31a9edcf7526",
+      "patch_id": "43cb4487ea25539fc2ecbae634a1f52f8c79af80",
+      "started": "2026-12-16T23:14:28Z",
+      "finished": "2026-12-16T23:16:19Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_kfhm_resume_context_memory_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T23:14:28Z",
+          "finished": "2026-12-16T23:14:35Z",
+          "output_tail": [
+            "........                                                                 [100%]",
+            "8 passed in 7.23s"
+          ],
+          "output_sha256": "eab54cccbc48979794f21d7bf3672cc38c3c58191dcf36935af11bfa71bbafff",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 scripts/test_resume_context.py tests/test_lte_lean_output.py tests/test_gate_approval_ledger.py tests/test_vlh_gate_ledger_utc_integration.py tests/test_rsdh_orchestration.py tests/test_fpg_checkpoint_and_briefs.py tests/test_gfhs_vscode_settings_guard.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T23:14:35Z",
+          "finished": "2026-12-16T23:16:11Z",
+          "output_tail": [
+            "........................................................................ [ 73%]",
+            "..........................                                               [100%]",
+            "98 passed in 95.67s (0:01:35)"
+          ],
+          "output_sha256": "72228579fd2a95721a6e9c3fd1897faa9e0951859f9581bec3ab16e7ab122074",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check scripts/resume_context.py tests/test_kfhm_resume_context_memory_integration.py && ruff format --check scripts/resume_context.py tests/test_kfhm_resume_context_memory_integration.py && mypy scripts/resume_context.py tests/test_kfhm_resume_context_memory_integration.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T23:16:11Z",
+          "finished": "2026-12-16T23:16:11Z",
+          "output_tail": [
+            "All checks passed!",
+            "2 files already formatted",
+            "Success: no issues found in 2 source files"
+          ],
+          "output_sha256": "dc8af0b9426166fbdc06f8727dff7769b654f18c56ef61f528bccedcd72ea1bc",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/kfhm-task-03.xml tests/test_kfhm_resume_context_memory_integration.py",
+          "expect": "exit 0; results build/test-results/kfhm-task-03.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T23:16:11Z",
+          "finished": "2026-12-16T23:16:18Z",
+          "output_tail": [
+            "........                                                                 [100%]",
+            "8 passed in 7.05s"
+          ],
+          "output_sha256": "fc45be213bba64cda18fc196b699957e6f373c2cae9a953f30abd373d7e00c0e",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/kfhm-task-03.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 8,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_kfhm_hp_04_compact_preserves_next_step_with_truncation_pointer",
+                  "classname": "tests.test_kfhm_resume_context_memory_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_kfhm_hp_05_wrapped_multiline_status_stamping_preserves_sub_bullets",
+                  "classname": "tests.test_kfhm_resume_context_memory_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_kfhm_ec_04_title_sync_suppression_wins_precedence",
+                  "classname": "tests.test_kfhm_resume_context_memory_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_kfhm_ec_05_paused_status_keep_pending_and_clearance_notice",
+                  "classname": "tests.test_kfhm_resume_context_memory_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_kfhm_st_02_complete_untracks_force_added_committed_and_staged_dirty_ignored_files",
+                  "classname": "tests.test_kfhm_resume_context_memory_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_kfhm_st_03_linked_worktree_gate1_and_gate2_keep_parent_clean",
+                  "classname": "tests.test_kfhm_resume_context_memory_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_kfhm_ar_02_untrack_if_ignored_negative_guards",
+                  "classname": "tests.test_kfhm_resume_context_memory_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_kfhm_fr_02_multibyte_utf8_truncation_preserves_next_step",
+                  "classname": "tests.test_kfhm_resume_context_memory_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "scripts/resume_context.py",
+            "tests/test_kfhm_resume_context_memory_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}
