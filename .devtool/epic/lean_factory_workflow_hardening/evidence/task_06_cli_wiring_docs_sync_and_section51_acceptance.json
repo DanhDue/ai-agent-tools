@@ -1,0 +1,316 @@
+{
+  "schema": 1,
+  "task": "task_06_cli_wiring_docs_sync_and_section51_acceptance",
+  "runs": {
+    "red": {
+      "head": "c3f79a9b88d3c7b50d10c5208bd3a1355f7ee851",
+      "tree": "91b0e62e74d154c9da4761fd46622f58e9c31fcd",
+      "patch_id": "e80475dca12e0452fdc8b72a6755a38e9bd9811e",
+      "started": "2026-12-16T15:39:22Z",
+      "finished": "2026-12-16T15:39:24Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_lfwh_e2e_acceptance.py::test_lfwh_hp_06_d3nexus_cli_dispatches_charter_doctor_tune_and_registers_section_51",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T15:39:22Z",
+          "finished": "2026-12-16T15:39:22Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_ test_lfwh_hp_06_d3nexus_cli_dispatches_charter_doctor_tune_and_registers_section_51 _",
+            "tests/test_lfwh_e2e_acceptance.py:180: in test_lfwh_hp_06_d3nexus_cli_dispatches_charter_doctor_tune_and_registers_section_51",
+            "    assert subcommands.get(name) == rel_script, f\"Missing or wrong mapping for {name}\"",
+            "E   AssertionError: Missing or wrong mapping for charter",
+            "E   assert None == 'scripts/project_charter.py'",
+            "E    +  where None = <built-in method get of dict object at 0x109632900>('charter')",
+            "E    +    where <built-in method get of dict object at 0x109632900> = {'audit-account-block': 'skills/audit-account-block/resources/scripts/audit_account_block.py', 'audit-epic': 'skills/d... 'scripts/back_pressure.py', 'check-bdd': 'skills/dev-implementation/resources/scripts/check_bdd_traceability.py', ...}.get",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_lfwh_e2e_acceptance.py::test_lfwh_hp_06_d3nexus_cli_dispatches_charter_doctor_tune_and_registers_section_51",
+            "1 failed in 0.22s"
+          ],
+          "output_sha256": "f83d80966e066cad1287f5bc9e5374054db62f3068000878cb1bb951672fed98",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "c3f79a9b88d3c7b50d10c5208bd3a1355f7ee851",
+      "tree": "b3f3e76fec385ad0569aec5a246653547d712180",
+      "patch_id": "8b2a4fbc8e6c6dc0853701d1709b0ef4fd35cfe7",
+      "started": "2026-12-16T15:45:24Z",
+      "finished": "2026-12-16T15:46:19Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_lfwh_e2e_acceptance.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T15:45:24Z",
+          "finished": "2026-12-16T15:45:28Z",
+          "output_tail": [
+            "......                                                                   [100%]",
+            "6 passed in 4.12s"
+          ],
+          "output_sha256": "b41bdc164c4c20a5ddb6297d0225deda2bd9ea2eede815d0a30234b1e77dabae",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "env VERIFY_SH_ACTIVE=1 python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_prove_reuse_and_faults_integration.py tests/test_tto_docs_and_slimming.py scripts/test_lifecycle_document_contract.py tests/test_pcb_docs_contract_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T15:45:28Z",
+          "finished": "2026-12-16T15:45:53Z",
+          "output_tail": [
+            "........................................................................ [ 86%]",
+            "...........                                                              [100%]",
+            "83 passed in 24.04s"
+          ],
+          "output_sha256": "90889e572982b78de3227cf3c973fc0c1661c5d3b5e0a3bde078696f1cf97362",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check tests/test_lfwh_e2e_acceptance.py && ruff format --check tests/test_lfwh_e2e_acceptance.py && mypy tests/test_lfwh_e2e_acceptance.py --ignore-missing-imports --follow-imports=silent && python3 skills/doc_quality_check/resources/scripts/check_document.py skills/dev-designer/SKILL.md skills/dev-lifecycle/references/orchestration-roles.md skills/dev-lifecycle/references/project-charter.md skills/dev-config/SKILL.md skills/check-tasks/SKILL.md README.md CHANGELOG.md && python3 skills/dev-implementation/resources/scripts/check_bdd_traceability.py plan --scenarios .devtool/epic/lean_factory_workflow_hardening/bdd_scenarios.md --tasks .devtool/epic/lean_factory_workflow_hardening/task_*.md && env VERIFY_SH_ACTIVE=1 bash scripts/verify.sh --static-only --quiet",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T15:45:53Z",
+          "finished": "2026-12-16T15:45:56Z",
+          "output_tail": [
+            "LFWH-ST-02    task_02_runner_worktree_isolation_and_local_release_sync.md",
+            "LFWH-ST-03    task_04_pre_flight_doctor_command.md",
+            "LFWH-ST-04    task_05_post_merge_tune_advisor.md",
+            "LFWH-AR-01    task_01_unified_task_review_policy_and_contract_validation.md",
+            "LFWH-AR-02    task_02_runner_worktree_isolation_and_local_release_sync.md",
+            "LFWH-AR-03    task_05_post_merge_tune_advisor.md",
+            "LFWH-AR-04    task_06_cli_wiring_docs_sync_and_section51_acceptance.md",
+            "LFWH-FR-01    task_01_unified_task_review_policy_and_contract_validation.md",
+            "LFWH-FR-02    task_03_quota_resets_charter_init_and_check_tasks_badge.md",
+            "LFWH-FR-03    task_04_pre_flight_doctor_command.md",
+            "LFWH-FR-04    task_06_cli_wiring_docs_sync_and_section51_acceptance.md",
+            "Result: 24/24 covered — PASS",
+            "  ok   == 1. JSON manifests parse & 1b. Runtime versions and Codex marketplace agree ==",
+            "  ok   == 2. Skill frontmatter is exactly name + description ==",
+            "  ok   == 3. Relative links resolve ==",
+            "  ok   == 4. ToC anchors match headings ==",
+            "  ok   == 5. No stale cross-namespace references ==",
+            "  ok   == 5b. Rule files start with frontmatter ==",
+            "  ok   == 6. Session-start hook emits valid JSON for both runtimes ==",
+            "  ok   == 7. Methodology skills stay faithful to their sources ==",
+            "  ok   == 8. Every supporting skill file is referenced by something ==",
+            "  ok   == 9. The dev-* rename is complete ==",
+            "  ok   == 10. Orchestrators route to a variant, never the router ==",
+            "  ok   == 10b. Observation log filenames and frontmatter conform to schema ==",
+            "PASS — safe to publish"
+          ],
+          "output_sha256": "451ee59effb9789a4efa8f83c7b8fec354d2b4709a8933f269d39b1007464fab",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/lean-factory-workflow-hardening.xml tests/test_lfwh_task_review_policy_integration.py tests/test_lfwh_runner_worktree_and_release_integration.py tests/test_lfwh_charter_init_and_quota_integration.py tests/test_lfwh_doctor_integration.py tests/test_lfwh_tune_integration.py tests/test_lfwh_e2e_acceptance.py",
+          "expect": "exit 0; results build/test-results/lean-factory-workflow-hardening.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T15:45:56Z",
+          "finished": "2026-12-16T15:46:19Z",
+          "output_tail": [
+            "..........................................                               [100%]",
+            "42 passed in 22.62s"
+          ],
+          "output_sha256": "5a95bb997387974bea4cf8d7ef696e6f16b78d2decfc58ccbb10bd94b81b29f8",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/lean-factory-workflow-hardening.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 26,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_lfwh_hp_01_unified_task_review_policy_labels_and_doc_exclusion",
+                  "classname": "tests.test_lfwh_task_review_policy_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lfwh_ec_01_review_tier_skip_deviations_coercion_and_contract_acceptance",
+                  "classname": "tests.test_lfwh_task_review_policy_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lfwh_ar_01_isolated_tmp_path_sentinel_and_behaviour_doc_counting",
+                  "classname": "tests.test_lfwh_task_review_policy_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lfwh_fr_01_check_task_contract_rejects_invalid_and_empty_review_tier",
+                  "classname": "tests.test_lfwh_task_review_policy_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lfwh_hp_02_runner_clamps_external_review_idle_timeout_and_bootstraps_sys_path",
+                  "classname": "tests.test_lfwh_runner_worktree_and_release_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lfwh_ar_02_worktree_kit_path_isolation_agy_and_model_dispatcher",
+                  "classname": "tests.test_lfwh_runner_worktree_and_release_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lfwh_st_01_resume_context_complete_workspace_root_writes_inside_linked_worktree",
+                  "classname": "tests.test_lfwh_runner_worktree_and_release_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lfwh_st_02_gate_and_checkpoint_record_cached_quota_snapshot_without_subprocess",
+                  "classname": "tests.test_lfwh_runner_worktree_and_release_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lfwh_ec_02_release_sh_local_only_stages_only_manifests_skips_push_and_syncs_clones",
+                  "classname": "tests.test_lfwh_runner_worktree_and_release_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lfwh_hp_03_stack_aware_charter_init_and_check_tasks_badge",
+                  "classname": "tests.test_lfwh_charter_init_and_quota_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lfwh_ec_03_quota_check_preserves_quota_line_and_surfaces_resets",
+                  "classname": "tests.test_lfwh_charter_init_and_quota_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lfwh_fr_02_charter_init_refuses_overwrite_and_invalid_tier",
+                  "classname": "tests.test_lfwh_charter_init_and_quota_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lfwh_hp_04_doctor_passes_under_two_seconds_on_healthy_repo",
+                  "classname": "tests.test_lfwh_doctor_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lfwh_ec_04_doctor_warns_on_absent_charter_orphan_worktree_and_done_state_ghost",
+                  "classname": "tests.test_lfwh_doctor_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lfwh_st_03_doctor_base_branch_transitions_between_warn_fail_and_ok",
+                  "classname": "tests.test_lfwh_doctor_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lfwh_fr_03_doctor_fails_on_placeholder_or_malformed_quality_manifest_and_zero_cross_family",
+                  "classname": "tests.test_lfwh_doctor_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lfwh_hp_05_tune_identifies_comprehension_drift_and_adr0002_telemetry",
+                  "classname": "tests.test_lfwh_tune_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lfwh_ec_05_tune_handles_empty_and_pre_adr0002_repos_and_skips_vi_md",
+                  "classname": "tests.test_lfwh_tune_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lfwh_st_04_tune_transitions_hold_to_tighten_on_oppose_rate_and_round2_regressions",
+                  "classname": "tests.test_lfwh_tune_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lfwh_ar_03_tune_operates_strictly_read_only_without_permission_error",
+                  "classname": "tests.test_lfwh_tune_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lfwh_hp_06_d3nexus_cli_dispatches_charter_doctor_tune_and_registers_section_51",
+                  "classname": "tests.test_lfwh_e2e_acceptance",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lfwh_ec_06_synchronized_docs_stay_within_budgets_and_pass_check_document",
+                  "classname": "tests.test_lfwh_e2e_acceptance",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lfwh_ar_04_cli_modules_stdlib_only_and_static_verify_passes",
+                  "classname": "tests.test_lfwh_e2e_acceptance",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lfwh_fr_04_invalid_cli_flags_exit_2_without_tracebacks[doctor-empty-base]",
+                  "classname": "tests.test_lfwh_e2e_acceptance",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lfwh_fr_04_invalid_cli_flags_exit_2_without_tracebacks[charter-init-zero-max-awaiting]",
+                  "classname": "tests.test_lfwh_e2e_acceptance",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lfwh_fr_04_invalid_cli_flags_exit_2_without_tracebacks[tune-zero-epics]",
+                  "classname": "tests.test_lfwh_e2e_acceptance",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "CHANGELOG.md",
+            "README.md",
+            "bin/d3nexus",
+            "scripts/verify.sh",
+            "skills/check-tasks/SKILL.md",
+            "skills/dev-config/SKILL.md",
+            "skills/dev-designer/SKILL.md",
+            "skills/dev-lifecycle/references/orchestration-roles.md",
+            "skills/dev-lifecycle/references/project-charter.md",
+            "tests/test_lfwh_e2e_acceptance.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

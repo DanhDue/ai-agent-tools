@@ -86,6 +86,8 @@ _EPIC_DOCS_REL = (
 )
 _PERSONA_CONFIG_REL = ("scripts", "persona_config.py")
 _AGY_POOL_REL = ("scripts", "agy_profile_pool.py")
+_PROJECT_CHARTER_REL = ("scripts", "project_charter.py")
+_BACK_PRESSURE_REL = ("scripts", "back_pressure.py")
 
 
 def _load_kit_module(name: str, *rel_parts: str) -> Any:
@@ -390,6 +392,11 @@ class RepoMetadata:
     notices: list[str] = field(default_factory=list)
     active_epic_timing: dict[str, Any] | None = None
     execution_states: dict[str, dict[str, str]] = field(default_factory=dict)
+    charter_tier: str = "none"
+    back_pressure: dict[str, Any] = field(
+        default_factory=lambda: {"status": "ok", "awaiting": 0, "limit": 3}
+    )
+    back_pressure_summary: str = "ok (0/3)"
 
 
 @dataclass
@@ -6474,6 +6481,9 @@ def _scan_repo_impl(
         closed_slugs=completed_slugs | abandoned_slugs | set(public_exec_states.keys()),
     )
     action_blockers.extend(signals.blockers)
+    charter_tier, back_pressure_info, back_pressure_summary = (
+        _collect_charter_and_back_pressure(repo_path)
+    )
 
     return RepoMetadata(
         name=repo_path.name,
@@ -6507,7 +6517,64 @@ def _scan_repo_impl(
         notices=signals.notices,
         active_epic_timing=active_epic_timing,
         execution_states=public_exec_states,
+        charter_tier=charter_tier,
+        back_pressure=back_pressure_info,
+        back_pressure_summary=back_pressure_summary,
     )
+
+
+def _collect_charter_and_back_pressure(
+    repo_path: Path,
+) -> tuple[str, dict[str, Any], str]:
+    """Collect repository charter tier and back-pressure status without failing scans."""
+    default_bp: dict[str, Any] = {"status": "ok", "awaiting": 0, "limit": 3}
+    try:
+        pc_mod = _load_kit_module("project_charter", *_PROJECT_CHARTER_REL)
+        bp_mod = _load_kit_module("back_pressure", *_BACK_PRESSURE_REL)
+    except Exception:
+        return "none", default_bp, "ok (0/3)"
+
+    charter_tier = "none"
+    charter_invalid = False
+    try:
+        charter = pc_mod.load_charter(repo_path)
+    except Exception as exc:
+        charter_err_cls = getattr(pc_mod, "CharterError", None)
+        if isinstance(charter_err_cls, type) and isinstance(exc, charter_err_cls):
+            charter_tier = "invalid"
+            charter_invalid = True
+        else:
+            return "none", default_bp, "ok (0/3)"
+    else:
+        if charter is not None:
+            charter_tier = str(charter.tier)
+
+    try:
+        ev = bp_mod.evaluate(repo_path, "")
+    except Exception:
+        if charter_invalid:
+            return (
+                "invalid",
+                {"status": "stop", "awaiting": 0, "limit": 0},
+                "stop (0/0)",
+            )
+        return charter_tier, default_bp, "ok (0/3)"
+
+    ev_error = str(getattr(ev, "error", "") or "")
+    if charter_invalid or ev_error:
+        charter_tier = "invalid"
+    bp_status = (
+        "stop" if (ev_error or charter_invalid) else str(getattr(ev, "status", "ok"))
+    )
+    bp_awaiting = len(getattr(ev, "awaiting", ()) or ())
+    bp_limit = int(getattr(ev, "limit", 3))
+    bp_dict: dict[str, Any] = {
+        "status": bp_status,
+        "awaiting": bp_awaiting,
+        "limit": bp_limit,
+    }
+    bp_summary = f"{bp_status} ({bp_awaiting}/{bp_limit})"
+    return charter_tier, bp_dict, bp_summary
 
 
 DEFAULT_TRACKED_ORDER: tuple[str, ...] = (
@@ -6991,6 +7058,13 @@ def render_single_repo(repo: RepoMetadata, use_color: bool = True) -> str:
     if repo.active_epic:
         lines.append(f"Active Epic: {repo.active_epic}")
     lines.append(f"Stage: {repo.active_stage or 'Idle'}")
+    bp = repo.back_pressure if isinstance(repo.back_pressure, Mapping) else {}
+    bp_status = str(bp.get("status", "ok"))
+    bp_awaiting = int(bp.get("awaiting", 0))
+    bp_limit = int(bp.get("limit", 3))
+    lines.append(
+        f"Charter: tier={repo.charter_tier} | Back-Pressure: {bp_status} ({bp_awaiting}/{bp_limit})"
+    )
 
     if repo.prompt:
         lines.append(

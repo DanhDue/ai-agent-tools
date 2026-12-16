@@ -41,6 +41,8 @@ The `check-tasks` executable CLI is available globally via `bin/check-tasks`:
 | `check-tasks --status` | Check running state, PID, URL, and port of Web Dashboard server |
 | `check-tasks -h` | Display help and usage options |
 
+Single-repo CLI cards (`check-tasks` / `check-tasks <repo>`) also display `Charter: tier=<tier> | Back-Pressure: <status> (<awaiting>/<limit>)` alongside the active epic summary.
+
 ## Architecture & Core Modules
 
 The `check-tasks` system consists of five modular, deterministic components:

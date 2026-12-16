@@ -1,0 +1,184 @@
+{
+  "schema": 1,
+  "task": "task_02_runner_worktree_isolation_and_local_release_sync",
+  "runs": {
+    "red": {
+      "head": "2a5e63f19977a23d1e79d84a9dfdab4bafa2ba94",
+      "tree": "241a2014ab6a2eca72d7408e920b2c3b4fbe14f8",
+      "patch_id": "59e30c30548d8ac984b85759f6837958a1dd2351",
+      "started": "2026-12-16T14:36:37Z",
+      "finished": "2026-12-16T14:36:39Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_lfwh_runner_worktree_and_release_integration.py::test_lfwh_hp_02_runner_clamps_external_review_idle_timeout_and_bootstraps_sys_path",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T14:36:37Z",
+          "finished": "2026-12-16T14:36:38Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_ test_lfwh_hp_02_runner_clamps_external_review_idle_timeout_and_bootstraps_sys_path _",
+            "tests/test_lfwh_runner_worktree_and_release_integration.py:194: in test_lfwh_hp_02_runner_clamps_external_review_idle_timeout_and_bootstraps_sys_path",
+            "    assert hasattr(lr, \"REVIEW_MIN_IDLE_TIMEOUT_SECONDS\")",
+            "E   AssertionError: assert False",
+            "E    +  where False = hasattr(<module 'lifecycle_runner' from '/Users/danhdueexoictif/AllProjects/ai-agent-tools/.worktrees/lean_factory_workflow_hardening-slot-2/skills/dev-lifecycle/resources/scripts/lifecycle_runner.py'>, 'REVIEW_MIN_IDLE_TIMEOUT_SECONDS')",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_lfwh_runner_worktree_and_release_integration.py::test_lfwh_hp_02_runner_clamps_external_review_idle_timeout_and_bootstraps_sys_path",
+            "1 failed in 0.53s"
+          ],
+          "output_sha256": "d83f66ed4c66dffa1a629a556ee373cdff2623c05c2dd433bd153b5c2af44ec9",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "2a5e63f19977a23d1e79d84a9dfdab4bafa2ba94",
+      "tree": "cfe3fb4e837078b6f15b9dfe16280abb9419317d",
+      "patch_id": "77062a7c14e4116f50525102ef35af3cfc96a162",
+      "started": "2026-12-16T14:37:17Z",
+      "finished": "2026-12-16T14:40:00Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_lfwh_runner_worktree_and_release_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T14:37:17Z",
+          "finished": "2026-12-16T14:37:21Z",
+          "output_tail": [
+            "......                                                                   [100%]",
+            "6 passed in 4.58s"
+          ],
+          "output_sha256": "c78fb73f0af8493fa6f2e16d27012920e136556b5b15b775942b1f29296a75d7",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_fpg_agy_dispatch.py tests/test_fpg_runner_personas.py tests/test_lifecycle_runner.py tests/test_rsdh_state_envelope.py scripts/test_resume_context.py tests/test_trc_reviewer_briefs_and_governance.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T14:37:21Z",
+          "finished": "2026-12-16T14:39:54Z",
+          "output_tail": [
+            "........................................................................ [ 46%]",
+            "........................................................................ [ 92%]",
+            "...........                                                              [100%]",
+            "155 passed in 152.05s (0:02:32)"
+          ],
+          "output_sha256": "936abd8ab3b5895c607d072d5a8d0007d60a3ae71fc025323510217cf867f334",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check scripts/agy_dispatch.py skills/dev-lifecycle/resources/scripts/lifecycle_runner.py scripts/_state_envelope.py scripts/resume_context.py tests/test_lfwh_runner_worktree_and_release_integration.py && ruff format --check tests/test_lfwh_runner_worktree_and_release_integration.py && mypy scripts/agy_dispatch.py skills/dev-lifecycle/resources/scripts/lifecycle_runner.py scripts/_state_envelope.py scripts/resume_context.py tests/test_lfwh_runner_worktree_and_release_integration.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T14:39:54Z",
+          "finished": "2026-12-16T14:39:54Z",
+          "output_tail": [
+            "All checks passed!",
+            "1 file already formatted",
+            "Success: no issues found in 5 source files"
+          ],
+          "output_sha256": "812dd8caa462e52536ef8891cb00bb7a43270ca2ad5826561925f90f1663764f",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/lfwh-task-02.xml tests/test_lfwh_runner_worktree_and_release_integration.py",
+          "expect": "exit 0; results build/test-results/lfwh-task-02.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T14:39:54Z",
+          "finished": "2026-12-16T14:39:59Z",
+          "output_tail": [
+            "......                                                                   [100%]",
+            "6 passed in 4.49s"
+          ],
+          "output_sha256": "a1575f550e7a49551fa0b770153a8ee3b464a1ed5bd76feceba7928b23b8d2ad",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/lfwh-task-02.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 5,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_lfwh_hp_02_runner_clamps_external_review_idle_timeout_and_bootstraps_sys_path",
+                  "classname": "tests.test_lfwh_runner_worktree_and_release_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lfwh_ar_02_worktree_kit_path_isolation_agy_and_model_dispatcher",
+                  "classname": "tests.test_lfwh_runner_worktree_and_release_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lfwh_st_01_resume_context_complete_workspace_root_writes_inside_linked_worktree",
+                  "classname": "tests.test_lfwh_runner_worktree_and_release_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lfwh_st_02_gate_and_checkpoint_record_cached_quota_snapshot_without_subprocess",
+                  "classname": "tests.test_lfwh_runner_worktree_and_release_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lfwh_ec_02_release_sh_local_only_stages_only_manifests_skips_push_and_syncs_clones",
+                  "classname": "tests.test_lfwh_runner_worktree_and_release_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "scripts/_state_envelope.py",
+            "scripts/agy_dispatch.py",
+            "scripts/release.sh",
+            "scripts/resume_context.py",
+            "skills/dev-lifecycle/resources/scripts/lifecycle_runner.py",
+            "tests/test_lfwh_runner_worktree_and_release_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

@@ -158,3 +158,19 @@ On an error stop (invalid charter, unreadable or malformed ledger or release fil
 3. Keep `load_bearing_paths` short. List only paths whose mistakes cause real harm and deserve `review_tier: "full"` and a line-by-line Gate 5 diff read; a broad list makes every task `full` and removes the signal of `load-bearing-path`.
 4. Add `behaviour_doc_paths` only for documents that carry executable behaviour or agent instructions (such as skill prompts or rules), leaving ordinary documentation out.
 5. Run `d3nexus check-readiness <epic>` to confirm `R10 PASS` with no stale-glob warnings. The epic that introduces `.agents/config/charter.json` changes a load-bearing path and will carry `load-bearing-path` in its own Gate 5 report.
+
+### Charter CLI (`d3nexus charter`)
+
+Inspect, validate, or scaffold `.agents/config/charter.json` via `d3nexus charter` (`scripts/project_charter.py`):
+
+- `d3nexus charter show [--repo <path>] [--json]`: prints the single-line charter summary or structured JSON payload (exits `1` on an invalid charter).
+- `d3nexus charter validate [--repo <path>]`: validates `.agents/config/charter.json` fail-closed (exits `1` on `CharterError`).
+- `d3nexus charter init [--repo <path>] [--tier <tier>] [--max-awaiting <int>] [--force] [--dry-run]`: scaffolds a stack-aware charter retaining only `load_bearing_paths` and `behaviour_doc_paths` globs matching at least one discovered file (auto-detecting `oss` for plugin checkouts and `client-production` otherwise; refuses to overwrite an existing charter without `--force`, exiting `2`).
+
+### Pre-Flight Health Check (`d3nexus doctor`)
+
+Run `d3nexus doctor [--repo <path>] [--base <ref>] [--live-quota] [--json]` (`scripts/doctor.py`) before opening a new epic or Stage 3 wave. It executes five local read-only checks in under 2 seconds (`charter`, `quality_manifests`, `workspace_hygiene`, `base_branch`, `review_and_quota` using cached SQLite quota unless `--live-quota` is passed) and ends with `DOCTOR: status=<ok|warn|fail> passed=<n> warned=<n> failed=<n> tier=<tier|none> base=<ref>` (exits `0` on `ok`/`warn`, `1` on `fail`, `2` on invalid flags).
+
+### Post-Merge Drift and Threshold Advisor (`d3nexus tune`)
+
+Run `d3nexus tune [--repo <path>] [--epics <n>] [--drift-threshold <m>] [--json]` (`scripts/tune_lifecycle.py`) after landing epics to inspect Comprehension Drift hotspots (production files modified in `>= m` recent epics without `docs/**` or `README.md` updates), `ADR 0002` review telemetry (`avg_code_rounds`, `unbacked_oppose_rate`, `round2_new_regressions`), and `task-reviewer` observation density. It is strictly read-only, never opens or counts `*.vi.md` files, emits `TIGHTEN | HOLD` recommendations, and ends with `TUNE: status=<ok|attention> epics_analyzed=<n> drift_hotspots=<k> recommendations=<r>` (exits `0`, or `2` on invalid flags).

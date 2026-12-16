@@ -707,6 +707,14 @@ SUITES = [
     ("50", "pytest", "tests/test_mrtr_full_auto_oppose_and_stamp_integration.py", 20, False),
     ("50", "pytest", "tests/test_mrtr_docs_and_stage1_pointer_integration.py", 20, False),
     ("50", "pytest", "tests/test_mrtr_e2e_acceptance.py", 20, False),
+
+    # 51. Lean Factory Workflow Hardening suites
+    ("51", "pytest", "tests/test_lfwh_task_review_policy_integration.py", 20, False),
+    ("51", "pytest", "tests/test_lfwh_runner_worktree_and_release_integration.py", 25, False),
+    ("51", "pytest", "tests/test_lfwh_charter_init_and_quota_integration.py", 25, False),
+    ("51", "pytest", "tests/test_lfwh_doctor_integration.py", 20, False),
+    ("51", "pytest", "tests/test_lfwh_tune_integration.py", 20, False),
+    ("51", "pytest", "tests/test_lfwh_e2e_acceptance.py", 20, True),
 ]
 
 active_suites = [
@@ -717,6 +725,18 @@ active_suites = [
 
 # Schedule heaviest suites first (Longest-Job-First)
 scheduled_suites = sorted(active_suites, key=lambda item: -item[1][3])
+TIMING_SENSITIVE_SUITES = frozenset(
+    {
+        "tests/test_gfhs_fast_path_and_runner.py",
+        "tests/test_phase3_watchdog_se12_and_c7.py",
+    }
+)
+parallel_suites = [
+    item for item in scheduled_suites if item[1][2] not in TIMING_SENSITIVE_SUITES
+]
+serial_suites = [
+    item for item in scheduled_suites if item[1][2] in TIMING_SENSITIVE_SUITES
+]
 
 def run_suite(indexed_item):
     orig_idx, (sec, mode, path, _prio, _doc) = indexed_item
@@ -739,10 +759,15 @@ except ValueError:
 suite_worker_cap = requested_workers if requested_workers >= 1 else (os.cpu_count() or 4)
 max_workers = max(1, min(len(scheduled_suites), suite_worker_cap))
 raw_results = []
-with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as pool:
-    futures = [pool.submit(run_suite, item) for item in scheduled_suites]
-    for fut in concurrent.futures.as_completed(futures):
-        raw_results.append(fut.result())
+if parallel_suites:
+    with concurrent.futures.ThreadPoolExecutor(
+        max_workers=max(1, min(len(parallel_suites), max_workers))
+    ) as pool:
+        futures = [pool.submit(run_suite, item) for item in parallel_suites]
+        for fut in concurrent.futures.as_completed(futures):
+            raw_results.append(fut.result())
+for item in serial_suites:
+    raw_results.append(run_suite(item))
 
 # Sort back to canonical Section 11 -> 16 order for deterministic output
 results = sorted(raw_results, key=lambda r: r[0])

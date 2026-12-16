@@ -172,7 +172,7 @@ should merge the updated **Rules** section from [templates/AGENTS.md](templates/
 
 **This git repository.** Everything else is a derived copy you must never edit:
 
-```
+```text
 DanhDue/ai-agent-tools (GitHub)                              ← THE source
  └─ ~/AllProjects/ai-agent-tools/                            ← your working clone: EDIT HERE
      ├─ ~/.claude/plugins/marketplaces/danhdue-agent-tools/  ← git clone, pulled by `marketplace update`
@@ -254,8 +254,11 @@ kiro-cli powers install https://github.com/DanhDue/ai-agent-tools.git
 | Command | Purpose |
 |---|---|
 | `scripts/verify.sh` | Manifests, matching versions, release notes, frontmatter, links, anchors, stale namespaces |
-| `scripts/release.sh [version]` | Check notes → verify → bump → verify → commit → push → refresh guidance |
+| `scripts/release.sh [version] [--local-only]` | Check notes → verify → bump → verify → commit → push (or `--local-only` to stage only release manifests/notes, skip `git push`, and sync local plugin clones) |
 | `scripts/init-project.sh <path> <name>` | Scaffold a consuming project |
+| `d3nexus charter show\|validate\|init` | Inspect, validate, or scaffold a stack-aware `.agents/config/charter.json` |
+| `d3nexus doctor [--base <ref>] [--json]` | Run `< 2 s` local pre-flight checks (charter, quality manifests, workspace hygiene, base branch/back-pressure, cross-family review & cached quota) |
+| `d3nexus tune [--epics <n>] [--json]` | Read-only post-merge Comprehension Drift, `ADR 0002` telemetry, and threshold advisor |
 | `codex plugin list` | List Codex plugins |
 | `codex plugin marketplace list` | List Codex marketplace sources |
 | `codex plugin remove d3nexus@danhdue-agent-tools` | Uninstall from Codex |
@@ -273,7 +276,7 @@ kiro-cli powers install https://github.com/DanhDue/ai-agent-tools.git
 
 ### 3.1. Repository layout
 
-```
+```text
 skills/<name>/SKILL.md           # single source of truth for all runtimes
 rules/                           # always-on behavioural constraints
 templates/                       # per-project scaffolding
