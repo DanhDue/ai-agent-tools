@@ -1,0 +1,178 @@
+{
+  "schema": 1,
+  "task": "task_02_observation_log_precedence_and_id_allocator",
+  "runs": {
+    "red": {
+      "head": "d43ea6f56f836c708bdb9de99ace98175043e8c1",
+      "tree": "e0e91fe8ecb01945ec0eebf2b02ee80d15f72046",
+      "patch_id": "fbfd2ccf8882f55688ca87bf8d6033f85a88a40c",
+      "started": "2026-12-16T22:41:04Z",
+      "finished": "2026-12-16T22:41:04Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_kfhm_observation_log_tooling_integration.py::test_kfhm_hp_03_obs_dir_precedence_and_next_id",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T22:41:04Z",
+          "finished": "2026-12-16T22:41:04Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "________________ test_kfhm_hp_03_obs_dir_precedence_and_next_id ________________",
+            "tests/test_kfhm_observation_log_tooling_integration.py:186: in test_kfhm_hp_03_obs_dir_precedence_and_next_id",
+            "    assert \"#0042 [open]\" in search_proc.stdout",
+            "E   AssertionError: assert '#0042 [open]' in '#0010 [open] [dev-implementation, dev-lifecycle] Local stale shared entry — /private/tmp/ag_peter/pytest-of-danhdueexoictif/pytest-14/test_kfhm_hp_03_obs_dir_preced0/repo/skill-observations/observation-log/0010-local-stale.md\\n'",
+            "E    +  where '#0010 [open] [dev-implementation, dev-lifecycle] Local stale shared entry — /private/tmp/ag_peter/pytest-of-danhdueexoictif/pytest-14/test_kfhm_hp_03_obs_dir_preced0/repo/skill-observations/observation-log/0010-local-stale.md\\n' = CompletedProcess(args=['/opt/homebrew/opt/python@3.15/bin/python3.15', '/Users/danhdueexoictif/AllProjects/ai-agent-to...if/pytest-14/test_kfhm_hp_03_obs_dir_preced0/repo/skill-observations/observation-log/0010-local-stale.md\\n', stderr='').stdout",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_kfhm_observation_log_tooling_integration.py::test_kfhm_hp_03_obs_dir_precedence_and_next_id",
+            "1 failed in 0.17s"
+          ],
+          "output_sha256": "896cbb5d883e576b93513cae1c91d0150098f05a29487f58009a3e57942eac76",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "d43ea6f56f836c708bdb9de99ace98175043e8c1",
+      "tree": "ab4ab60550982be0816c0be5533dc36139cab3ea",
+      "patch_id": "715a50cbc3c2be48e901feb395b9a8f543cecc5a",
+      "started": "2026-12-16T22:44:15Z",
+      "finished": "2026-12-16T22:44:23Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_kfhm_observation_log_tooling_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T22:44:15Z",
+          "finished": "2026-12-16T22:44:16Z",
+          "output_tail": [
+            ".........                                                                [100%]",
+            "9 passed in 1.18s"
+          ],
+          "output_sha256": "f67b03b4d762a8b94d1ee188c92f2cff78d091a4af9de4968644973373ac5834",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_observation_log_hygiene.py tests/test_task_observer_id_allocator.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T22:44:16Z",
+          "finished": "2026-12-16T22:44:21Z",
+          "output_tail": [
+            ".............................                                            [100%]",
+            "29 passed in 4.78s"
+          ],
+          "output_sha256": "960c5845180b10f17eb274eca2694c6be100878e2c2c83b8450de1b0177958fd",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check scripts/observation_log_tools.py tests/test_kfhm_observation_log_tooling_integration.py && ruff format --check scripts/observation_log_tools.py tests/test_kfhm_observation_log_tooling_integration.py && mypy --strict scripts/observation_log_tools.py tests/test_kfhm_observation_log_tooling_integration.py",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T22:44:21Z",
+          "finished": "2026-12-16T22:44:22Z",
+          "output_tail": [
+            "All checks passed!",
+            "2 files already formatted",
+            "Success: no issues found in 2 source files"
+          ],
+          "output_sha256": "dc8af0b9426166fbdc06f8727dff7769b654f18c56ef61f528bccedcd72ea1bc",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/kfhm-task-02.xml tests/test_kfhm_observation_log_tooling_integration.py",
+          "expect": "exit 0; results build/test-results/kfhm-task-02.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T22:44:22Z",
+          "finished": "2026-12-16T22:44:23Z",
+          "output_tail": [
+            ".........                                                                [100%]",
+            "9 passed in 1.14s"
+          ],
+          "output_sha256": "d47dbf99ec5be5e51649587f33348b04e1867ce4ccbc09b11077ce75061b3a2d",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/kfhm-task-02.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 5,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_kfhm_hp_03_obs_dir_precedence_and_next_id",
+                  "classname": "tests.test_kfhm_observation_log_tooling_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_kfhm_ec_02_duplicate_active_ids_rejected_archive_ignored",
+                  "classname": "tests.test_kfhm_observation_log_tooling_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_kfhm_ec_03_check_ignores_broken_obs_dir_and_fails_explicit_missing",
+                  "classname": "tests.test_kfhm_observation_log_tooling_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_kfhm_st_01_concurrent_flock_next_id_and_close_serialization",
+                  "classname": "tests.test_kfhm_observation_log_tooling_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_kfhm_fr_01_missing_obs_dir_fails_exit_2_without_phantoms",
+                  "classname": "tests.test_kfhm_observation_log_tooling_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "scripts/observation_log_tools.py",
+            "tests/test_kfhm_observation_log_tooling_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

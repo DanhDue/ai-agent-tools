@@ -4,10 +4,11 @@
 from __future__ import annotations
 
 import argparse
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 import contextlib
 from dataclasses import dataclass
 from datetime import date
+import fcntl
 import json
 import os
 from pathlib import Path
@@ -107,6 +108,35 @@ def _default_pinned_log_dir() -> Path:
     )
 
 
+def _resolve_log_dir_with_source(
+    explicit: str | Path | None = None,
+    *,
+    cwd: Path | None = None,
+    allow_pinned_fallback: bool = True,
+) -> tuple[Path | None, str]:
+    """Resolve observation-log directory path and tag the winning precedence source."""
+    if explicit is not None and str(explicit).strip():
+        return Path(explicit).expanduser(), "explicit"
+    env_val = os.environ.get("D3NEXUS_OBS_LOG", "").strip()
+    if env_val:
+        return Path(env_val).expanduser(), "env_obs_log"
+    if allow_pinned_fallback:
+        obs_dir_env = os.environ.get("D3NEXUS_OBS_DIR", "").strip()
+        if obs_dir_env:
+            return (
+                Path(obs_dir_env).expanduser() / "observation-log",
+                "env_obs_dir",
+            )
+    common_parent = _git_common_dir_parent(cwd)
+    if common_parent is not None:
+        candidate = common_parent / "skill-observations" / "observation-log"
+        if not allow_pinned_fallback or candidate.is_dir():
+            return candidate, "repo_local"
+    if allow_pinned_fallback:
+        return _default_pinned_log_dir(), "pinned_default"
+    return None, "none"
+
+
 def resolve_log_dir(
     explicit: str | Path | None = None,
     *,
@@ -114,21 +144,54 @@ def resolve_log_dir(
     allow_pinned_fallback: bool = True,
 ) -> Path | None:
     """Resolve observation-log directory path according to mode precedence."""
-    if explicit is not None and str(explicit).strip():
-        return Path(explicit).expanduser()
-    env_val = os.environ.get("D3NEXUS_OBS_LOG", "").strip()
-    if env_val:
-        return Path(env_val).expanduser()
-    common_parent = _git_common_dir_parent(cwd)
-    if common_parent is not None:
-        candidate = common_parent / "skill-observations" / "observation-log"
-        if not allow_pinned_fallback:
-            return candidate
-        if candidate.is_dir():
-            return candidate
-    if allow_pinned_fallback:
-        return _default_pinned_log_dir()
-    return None
+    resolved, _source = _resolve_log_dir_with_source(
+        explicit,
+        cwd=cwd,
+        allow_pinned_fallback=allow_pinned_fallback,
+    )
+    return resolved
+
+
+def validate_resolved_log_dir(
+    log_dir: Path | None,
+    *,
+    source: str | None = None,
+) -> Path:
+    """Validate that `log_dir` exists as a directory with source-specific diagnostics."""
+    if log_dir is None:
+        raise FileNotFoundError("Observation log directory could not be resolved")
+    if log_dir.is_dir():
+        return log_dir
+
+    effective_source = source
+    if effective_source is None:
+        obs_log_env = os.environ.get("D3NEXUS_OBS_LOG", "").strip()
+        obs_dir_env = os.environ.get("D3NEXUS_OBS_DIR", "").strip()
+        if (
+            not obs_log_env
+            and obs_dir_env
+            and (Path(obs_dir_env).expanduser() / "observation-log") == log_dir
+        ):
+            effective_source = "env_obs_dir"
+
+    if effective_source == "env_obs_dir":
+        if not log_dir.parent.is_dir():
+            raise FileNotFoundError(
+                f"invalid D3NEXUS_OBS_DIR (root directory not found): "
+                f"{log_dir.parent} (expected {log_dir})"
+            )
+        raise FileNotFoundError(
+            f"invalid D3NEXUS_OBS_DIR (missing 'observation-log/' subdirectory): {log_dir}"
+        )
+    if effective_source == "explicit":
+        raise FileNotFoundError(
+            f"Observation log directory not found (--log-dir): {log_dir}"
+        )
+    if effective_source == "env_obs_log":
+        raise FileNotFoundError(
+            f"Observation log directory not found (D3NEXUS_OBS_LOG): {log_dir}"
+        )
+    raise FileNotFoundError(f"Observation log directory not found: {log_dir}")
 
 
 def strip_yaml_comment(value: str) -> str:
@@ -384,10 +447,10 @@ def search_observations(
     status_filter: str | None = None,
     skill_filter: str | None = None,
     include_archive: bool = False,
+    source: str | None = None,
 ) -> tuple[list[tuple[int, ObservationRecord]], int]:
     """Search observation files with an independent existence check and ranked scoring."""
-    if not log_dir.is_dir():
-        raise FileNotFoundError(f"Observation log directory not found: {log_dir}")
+    log_dir = validate_resolved_log_dir(log_dir, source=source)
 
     scan_dirs: list[Path] = [log_dir]
     if include_archive and (log_dir / "archive").is_dir():
@@ -572,20 +635,58 @@ def update_frontmatter_for_close(
     return "---\n" + "\n".join(out_lines) + rest
 
 
+@contextlib.contextmanager
+def _obs_id_lock(log_dir: Path) -> Iterator[None]:
+    """Serialize observation ID allocation and `.id-floor` updates across processes."""
+    lock_path = log_dir / ".obs.lock"
+    with lock_path.open("a+", encoding="utf-8") as lock_fh:
+        fcntl.flock(lock_fh.fileno(), fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(lock_fh.fileno(), fcntl.LOCK_UN)
+
+
+def allocate_next_id(log_dir: Path, *, source: str | None = None) -> int:
+    """Allocate the next sequential observation ID atomically under `.obs.lock`."""
+    validated_dir = validate_resolved_log_dir(log_dir, source=source)
+    archive_dir = validated_dir / "archive"
+    archive_dir.mkdir(exist_ok=True)
+    floor_path = archive_dir / ".id-floor"
+
+    with _obs_id_lock(validated_dir):
+        found_ids: list[int] = []
+        for scan_dir in (validated_dir, archive_dir):
+            for entry in scan_dir.iterdir():
+                if (
+                    entry.is_file()
+                    and not entry.name.lower().endswith(".vi.md")
+                    and FILENAME_RE.match(entry.name)
+                ):
+                    found_ids.append(int(entry.name.split("-", 1)[0]))
+        if floor_path.is_file():
+            floor_text = floor_path.read_text(encoding="utf-8").strip()
+            if floor_text.isdigit():
+                found_ids.append(int(floor_text))
+        next_id = max(found_ids, default=0) + 1
+        _atomic_write_text(floor_path, f"{next_id}\n")
+        return next_id
+
+
 def close_observations(
     ids_raw: Sequence[str],
     *,
     resolution: str,
     log_dir: Path,
     resolved_date: str | None = None,
+    source: str | None = None,
 ) -> list[Path]:
     """Mark observations `actioned`, archive them, and ensure `archive/.id-floor` >= max closed ID."""
+    log_dir = validate_resolved_log_dir(log_dir, source=source)
     obs_ids = parse_observation_ids(ids_raw)
     clean_resolution = resolution.strip()
     if not clean_resolution:
         raise ValueError("Resolution text must not be empty")
-    if not log_dir.is_dir():
-        raise FileNotFoundError(f"Observation log directory not found: {log_dir}")
 
     effective_date = resolved_date or date.today().isoformat()
     if not DATE_ISO_RE.match(effective_date):
@@ -595,7 +696,7 @@ def close_observations(
     date.fromisoformat(effective_date)
 
     archive_dir = log_dir / "archive"
-    archive_dir.mkdir(parents=True, exist_ok=True)
+    archive_dir.mkdir(exist_ok=True)
 
     # Pre-validate the entire batch before mutating any file
     plan: list[tuple[int, Path, bool]] = []
@@ -646,14 +747,15 @@ def close_observations(
         archived_paths.append(dest_path)
 
     floor_path = archive_dir / ".id-floor"
-    current_floor = 0
-    if floor_path.is_file():
-        raw_floor = floor_path.read_text(encoding="utf-8").strip()
-        if raw_floor.isdigit():
-            current_floor = int(raw_floor)
-    max_closed = max(obs_ids)
-    if max_closed > current_floor or not floor_path.is_file():
-        _atomic_write_text(floor_path, f"{max(current_floor, max_closed)}\n")
+    with _obs_id_lock(log_dir):
+        current_floor = 0
+        if floor_path.is_file():
+            raw_floor = floor_path.read_text(encoding="utf-8").strip()
+            if raw_floor.isdigit():
+                current_floor = int(raw_floor)
+        max_closed = max(obs_ids)
+        if max_closed > current_floor or not floor_path.is_file():
+            _atomic_write_text(floor_path, f"{max(current_floor, max_closed)}\n")
 
     return archived_paths
 
@@ -765,6 +867,25 @@ def validate_observation_file(path: Path, *, active_root: bool = True) -> list[s
     return errors
 
 
+def _extract_active_observation_id(path: Path) -> int | None:
+    """Extract an active observation's integer ID from frontmatter or filename prefix."""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        text = ""
+    if text:
+        fields, _body = parse_frontmatter_fields(text)
+        if fields is not None:
+            id_field = fields.get("id")
+            if id_field is not None and re.fullmatch(r"\d+", id_field.inline_clean):
+                parsed_id = int(id_field.inline_clean)
+                if parsed_id > 0:
+                    return parsed_id
+    if FILENAME_RE.match(path.name):
+        return int(path.name.split("-", 1)[0])
+    return None
+
+
 def check_observation_log(log_dir: Path | None) -> tuple[int, list[str]]:
     """Validate all `.md` files in `log_dir` (excluding `archive/`)."""
     if log_dir is None or not log_dir.is_dir():
@@ -777,8 +898,19 @@ def check_observation_log(log_dir: Path | None) -> tuple[int, list[str]]:
         if p.is_file() and p.suffix == ".md" and not p.name.lower().endswith(".vi.md")
     )
     all_errors: list[str] = []
+    ids_to_files: dict[int, list[str]] = {}
     for md_file in active_files:
         all_errors.extend(validate_observation_file(md_file, active_root=True))
+        obs_id = _extract_active_observation_id(md_file)
+        if obs_id is not None:
+            ids_to_files.setdefault(obs_id, []).append(md_file.name)
+
+    for obs_id in sorted(ids_to_files):
+        files = ids_to_files[obs_id]
+        if len(files) > 1:
+            all_errors.append(
+                f"duplicate observation id {obs_id:04d}: {', '.join(sorted(files))}"
+            )
 
     if all_errors:
         for err in all_errors:
@@ -851,6 +983,15 @@ def build_parser() -> argparse.ArgumentParser:
         "--log-dir", type=str, default=None, help="Explicit observation-log directory"
     )
 
+    next_id_p = sub.add_parser(
+        "next-id",
+        aliases=["obs-next-id"],
+        help="Allocate the next observation ID atomically under an exclusive file lock",
+    )
+    next_id_p.add_argument(
+        "--log-dir", type=str, default=None, help="Explicit observation-log directory"
+    )
+
     return parser
 
 
@@ -859,19 +1000,18 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(list(sys.argv[1:] if argv is None else argv))
 
     if args.command in ("search", "obs-search"):
-        log_dir = resolve_log_dir(args.log_dir, allow_pinned_fallback=True)
-        if log_dir is None:
-            sys.stderr.write(
-                "obs-search: could not resolve observation-log directory\n"
-            )
-            return 2
+        log_dir, source = _resolve_log_dir_with_source(
+            args.log_dir, allow_pinned_fallback=True
+        )
         try:
+            validated_dir = validate_resolved_log_dir(log_dir, source=source)
             matches, total_scanned = search_observations(
                 args.keywords,
-                log_dir=log_dir,
+                log_dir=validated_dir,
                 status_filter=args.status,
                 skill_filter=args.skill,
                 include_archive=bool(args.include_archive),
+                source=source,
             )
         except (FileNotFoundError, RuntimeError, ValueError) as exc:
             sys.stderr.write(f"obs-search: {exc}\n")
@@ -879,7 +1019,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
         if not matches:
             print(
-                f"No matching observations (scanned {total_scanned} files in {log_dir})."
+                f"No matching observations (scanned {total_scanned} files in {validated_dir})."
             )
             return 0
         for _score, rec in matches:
@@ -887,16 +1027,17 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
 
     if args.command in ("close", "obs-close"):
-        log_dir = resolve_log_dir(args.log_dir, allow_pinned_fallback=True)
-        if log_dir is None:
-            sys.stderr.write("obs-close: could not resolve observation-log directory\n")
-            return 2
+        log_dir, source = _resolve_log_dir_with_source(
+            args.log_dir, allow_pinned_fallback=True
+        )
         try:
+            validated_dir = validate_resolved_log_dir(log_dir, source=source)
             archived = close_observations(
                 args.ids,
                 resolution=args.resolution,
-                log_dir=log_dir,
+                log_dir=validated_dir,
                 resolved_date=args.date,
+                source=source,
             )
         except (FileNotFoundError, RuntimeError, ValueError) as exc:
             sys.stderr.write(f"obs-close: {exc}\n")
@@ -905,8 +1046,31 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"Archived {arch_path.name} -> {arch_path}")
         return 0
 
+    if args.command in ("next-id", "obs-next-id"):
+        log_dir, source = _resolve_log_dir_with_source(
+            args.log_dir, allow_pinned_fallback=True
+        )
+        try:
+            validated_dir = validate_resolved_log_dir(log_dir, source=source)
+            next_id = allocate_next_id(validated_dir, source=source)
+        except (FileNotFoundError, RuntimeError, ValueError, OSError) as exc:
+            sys.stderr.write(f"obs-next-id: {exc}\n")
+            return 2
+        print(f"{next_id:04d}")
+        return 0
+
     if args.command == "check":
-        log_dir = resolve_log_dir(args.log_dir, allow_pinned_fallback=False)
+        log_dir, source = _resolve_log_dir_with_source(
+            args.log_dir, allow_pinned_fallback=False
+        )
+        if source in {"explicit", "env_obs_log"} and (
+            log_dir is None or not log_dir.is_dir()
+        ):
+            try:
+                validate_resolved_log_dir(log_dir, source=source)
+            except FileNotFoundError as exc:
+                sys.stderr.write(f"check: {exc}\n")
+                return 2
         rc, _errors = check_observation_log(log_dir)
         return rc
 

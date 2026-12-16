@@ -1,13 +1,13 @@
 ---
 id: "task_02_observation_log_precedence_and_id_allocator"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "kit_foundation_hygiene_and_memory"
 dueDate: null
 created: "2026-12-17T04:35:00+07:00"
-modified: "2026-12-17T04:35:00+07:00"
-completedAt: null
+modified: "2026-12-16T22:49:48Z"
+completedAt: "2026-12-16T22:49:48Z"
 labels: ["concurrency", "architecture", "cli"]
 order: "a02"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 02: Add Source-Aware Observation Log Precedence, Active Duplicate-ID Check, and Locked next-id Allocator
 
-Epic: [kit_foundation_hygiene_and_memory](../epic/kit_foundation_hygiene_and_memory/kit_foundation_hygiene_and_memory.md)
+Epic: [kit_foundation_hygiene_and_memory](../../epic/kit_foundation_hygiene_and_memory/kit_foundation_hygiene_and_memory.md)
 
 ## Requirement Analysis
 
@@ -134,12 +134,12 @@ And stderr for path A contains "invalid D3NEXUS_OBS_DIR (root directory not foun
 
 ## Definition of Done
 
-- [ ] `resolve_log_dir()` prioritizes `D3NEXUS_OBS_DIR` ahead of repo-local directories without silent fallback, and `validate_resolved_log_dir()` exits `2` with distinct diagnostics on missing root, missing `observation-log/`, or missing explicit `--log-dir` / `D3NEXUS_OBS_LOG` (V2)
-- [ ] `check_observation_log()` rejects duplicate active observation IDs with exit `1` while ignoring historical `archive/` duplicates (V2)
-- [ ] `allocate_next_id()` (`next-id` / `obs-next-id`) and `close_observations()` serialize `.id-floor` updates under shared `fcntl.flock` on `.obs.lock`, skip `YYYY-MM-DD-*` files, never create phantom parent directories, and advance `archive/.id-floor` atomically (V2)
-- [ ] Existing observation log hygiene and ID allocator regression suites pass cleanly (V3)
-- [ ] `ruff check`, `ruff format --check`, and `mypy --strict` pass across all Allowed files (V4)
-- [ ] Assigned BDD scenarios pass with a fresh JUnit XML report at `build/test-results/kfhm-task-02.xml` (V5)
+- [x] `resolve_log_dir()` prioritizes `D3NEXUS_OBS_DIR` ahead of repo-local directories without silent fallback, and `validate_resolved_log_dir()` exits `2` with distinct diagnostics on missing root, missing `observation-log/`, or missing explicit `--log-dir` / `D3NEXUS_OBS_LOG` (V2) — exit 0, 9 passed
+- [x] `check_observation_log()` rejects duplicate active observation IDs with exit `1` while ignoring historical `archive/` duplicates (V2) — exit 0, 9 passed
+- [x] `allocate_next_id()` (`next-id` / `obs-next-id`) and `close_observations()` serialize `.id-floor` updates under shared `fcntl.flock` on `.obs.lock`, skip `YYYY-MM-DD-*` files, never create phantom parent directories, and advance `archive/.id-floor` atomically (V2) — exit 0, 9 passed
+- [x] Existing observation log hygiene and ID allocator regression suites pass cleanly (V3) — exit 0, 29 passed
+- [x] `ruff check`, `ruff format --check`, and `mypy --strict` pass across all Allowed files (V4) — exit 0, 0 errors across 2 files
+- [x] Assigned BDD scenarios pass with a fresh JUnit XML report at `build/test-results/kfhm-task-02.xml` (V5) — exit 0, 9 passed, 5/5 BDD covered, JUnit XML written
 
 ## Dependencies & Blockers
 
@@ -147,5 +147,5 @@ And stderr for path A contains "invalid D3NEXUS_OBS_DIR (root directory not foun
 
 ## References & Rollback
 
-- Reference HLD: [kit_foundation_hygiene_and_memory.md](../epic/kit_foundation_hygiene_and_memory/kit_foundation_hygiene_and_memory.md)
+- Reference HLD: [kit_foundation_hygiene_and_memory.md](../../epic/kit_foundation_hygiene_and_memory/kit_foundation_hygiene_and_memory.md)
 - Rollback: Revert `scripts/observation_log_tools.py` and delete `tests/test_kfhm_observation_log_tooling_integration.py`.
