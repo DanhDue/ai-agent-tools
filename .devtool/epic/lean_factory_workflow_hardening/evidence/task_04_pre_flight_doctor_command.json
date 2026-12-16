@@ -1,0 +1,172 @@
+{
+  "schema": 1,
+  "task": "task_04_pre_flight_doctor_command",
+  "runs": {
+    "red": {
+      "head": "97c68271839cc086ffad46ee50406206e24f1ed6",
+      "tree": "0c5e8476c471723ee59627bc18d6a95149d7b9af",
+      "patch_id": "8b8de8b1ae82f66987c6d361f7b249384e925efc",
+      "started": "2026-12-16T14:59:19Z",
+      "finished": "2026-12-16T14:59:20Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_lfwh_doctor_integration.py::test_lfwh_hp_04_doctor_passes_under_two_seconds_on_healthy_repo",
+          "expect": "exit 1; contains \"ModuleNotFoundError\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T14:59:19Z",
+          "finished": "2026-12-16T14:59:19Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_______ test_lfwh_hp_04_doctor_passes_under_two_seconds_on_healthy_repo ________",
+            "tests/test_lfwh_doctor_integration.py:172: in test_lfwh_hp_04_doctor_passes_under_two_seconds_on_healthy_repo",
+            "    import doctor",
+            "E   ModuleNotFoundError: No module named 'doctor'",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_lfwh_doctor_integration.py::test_lfwh_hp_04_doctor_passes_under_two_seconds_on_healthy_repo",
+            "1 failed in 0.13s"
+          ],
+          "output_sha256": "258026a0d4e65b1d9a6d081c9c43293a8ba69f3c3fdd69ae6b37a64de7ac8182",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "97c68271839cc086ffad46ee50406206e24f1ed6",
+      "tree": "86d436e74c8e699adcd2ff750cce7abf8b8c84d6",
+      "patch_id": "b3320f2c202439858db4a50a9a53c71c680ab085",
+      "started": "2026-12-16T15:30:47Z",
+      "finished": "2026-12-16T15:31:06Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_lfwh_doctor_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T15:30:47Z",
+          "finished": "2026-12-16T15:30:51Z",
+          "output_tail": [
+            ".........                                                                [100%]",
+            "9 passed in 3.95s"
+          ],
+          "output_sha256": "a2193334049c07814a0f85c6433963d67a1dee70f76633d95b41ea8e681c8372",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_pcb_back_pressure_integration.py tests/test_pcb_charter_git_integration.py tests/test_fpg_persona_config.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T15:30:51Z",
+          "finished": "2026-12-16T15:31:01Z",
+          "output_tail": [
+            "................................................................         [100%]",
+            "64 passed in 9.78s"
+          ],
+          "output_sha256": "f05bd627ad6d7e5794ab2aabf7d0941e667b952922f76d0cc24c21a010c5b48c",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check scripts/doctor.py tests/test_lfwh_doctor_integration.py && ruff format --check scripts/doctor.py tests/test_lfwh_doctor_integration.py && mypy scripts/doctor.py tests/test_lfwh_doctor_integration.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T15:31:01Z",
+          "finished": "2026-12-16T15:31:01Z",
+          "output_tail": [
+            "All checks passed!",
+            "2 files already formatted",
+            "Success: no issues found in 2 source files"
+          ],
+          "output_sha256": "dc8af0b9426166fbdc06f8727dff7769b654f18c56ef61f528bccedcd72ea1bc",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/lfwh-task-04.xml tests/test_lfwh_doctor_integration.py",
+          "expect": "exit 0; results build/test-results/lfwh-task-04.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T15:31:01Z",
+          "finished": "2026-12-16T15:31:05Z",
+          "output_tail": [
+            ".........                                                                [100%]",
+            "9 passed in 3.88s"
+          ],
+          "output_sha256": "29225a4ec163e02a36fac1241dc00c4dbab95a320990a81e2517c134f176915a",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/lfwh-task-04.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 4,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_lfwh_hp_04_doctor_passes_under_two_seconds_on_healthy_repo",
+                  "classname": "tests.test_lfwh_doctor_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lfwh_ec_04_doctor_warns_on_absent_charter_orphan_worktree_and_done_state_ghost",
+                  "classname": "tests.test_lfwh_doctor_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lfwh_st_03_doctor_base_branch_transitions_between_warn_fail_and_ok",
+                  "classname": "tests.test_lfwh_doctor_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lfwh_fr_03_doctor_fails_on_placeholder_or_malformed_quality_manifest_and_zero_cross_family",
+                  "classname": "tests.test_lfwh_doctor_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "scripts/doctor.py",
+            "tests/test_lfwh_doctor_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

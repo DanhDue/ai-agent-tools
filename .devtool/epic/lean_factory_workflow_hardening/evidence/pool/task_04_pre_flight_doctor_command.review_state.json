@@ -1,0 +1,42 @@
+{
+  "slot": 1,
+  "task_id": "task_04_pre_flight_doctor_command",
+  "pass1_tree_sha": "e58df758d524bd7e56c2b4d5589a5c4de42547f4",
+  "pass1_head_sha": "97c68271839cc086ffad46ee50406206e24f1ed6",
+  "pass1_blockers": [
+    {
+      "id": "BLK-1",
+      "category": "CONTRACT_SCHEMA_VIOLATION",
+      "file": "scripts/doctor.py",
+      "line": 249,
+      "summary": "_validate_manifest_file false-fails kit-scaffolded .agents/quality/standards_catalog.json and .agents/quality/coverage_floors.json because they do not define 'capabilities' or 'profiles'; validate standards_catalog.json ('standards' list) and coverage_floors.json (JSON object) as valid auxiliary quality files while warning if zero registry/provider manifests exist.",
+      "fix": "Handle 'standards_catalog.json' (require 'standards' list) and 'coverage_floors.json' (dict root) in _validate_manifest_file, warn in _check_quality_manifests when only auxiliary files exist without check_quality.json or provider manifests, and add test coverage in tests/test_lfwh_doctor_integration.py."
+    },
+    {
+      "id": "BLK-2",
+      "category": "RUNTIME_SAFETY",
+      "file": "scripts/doctor.py",
+      "line": 344,
+      "summary": "_check_workspace_hygiene follows .worktrees/<hub> shared-contract bridge symlinks via child.is_dir() and misreports protected hub bridges as orphan worktree directories, and _registered_worktrees returns empty set() on git failure causing false orphan warnings.",
+      "fix": "Skip symlinks (if child.is_symlink(): continue) before child.is_dir(), return None from _registered_worktrees when git worktree list returns non-zero, and test symlinked hub bridges under .worktrees/ in tests/test_lfwh_doctor_integration.py."
+    }
+  ],
+  "review_passes_used": 2,
+  "fix_passes_used": 1,
+  "triage_fix": {
+    "tier1_status": "HIGH_RISK",
+    "triggers": [
+      "NON_TEST_DIFF_OVER_30_LINES"
+    ],
+    "non_test_changed_lines": 95,
+    "test_changed_lines": 98,
+    "changed_files": [
+      ".devtool/epic/lean_factory_workflow_hardening/task_04_pre_flight_doctor_command.md",
+      ".devtool/features/task_04_pre_flight_doctor_command.md",
+      "scripts/doctor.py",
+      "tests/test_lfwh_doctor_integration.py"
+    ],
+    "curr_tree_sha": "a24eca3e2d46d3041d43dbaa380ee6e85733e22f"
+  },
+  "updated_at": "2026-12-16T15:32:59+00:00"
+}

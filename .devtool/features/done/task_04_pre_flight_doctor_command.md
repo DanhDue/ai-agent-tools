@@ -1,13 +1,13 @@
 ---
 id: "task_04_pre_flight_doctor_command"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "lean_factory_workflow_hardening"
 dueDate: null
 created: "2026-12-16T17:52:00+07:00"
-modified: "2026-12-16T17:52:00+07:00"
-completedAt: null
+modified: "2026-12-16T15:36:28Z"
+completedAt: "2026-12-16T15:36:28Z"
 labels: ["architecture", "contract", "cli"]
 order: "a04"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 04: Implement Sub-2-Second Pre-Flight Health Command (scripts/doctor.py)
 
-Epic: [lean_factory_workflow_hardening](../epic/lean_factory_workflow_hardening/lean_factory_workflow_hardening.md)
+Epic: [lean_factory_workflow_hardening](../../epic/lean_factory_workflow_hardening/lean_factory_workflow_hardening.md)
 
 ## Requirement Analysis
 
@@ -109,12 +109,12 @@ Then the command exits with code 1, marks both "quality_manifests" and "review_a
 
 ## Definition of Done
 
-- [ ] `scripts/doctor.py` completes all 5 checks in `< 2.0 s` on a healthy repo and emits `DOCTOR: status=ok passed=5 warned=0 failed=0 ...` with exit `0` (V2)
-- [ ] `doctor.py` emits `warn` (exit `0`) on absent charter, orphan `.worktrees/*` directories, and stale `Done` `.devtool/state/*.md` ghosts (V2)
-- [ ] `doctor.py` emits `fail` (exit `1`) on `client-production` back-pressure stop, invalid/placeholder-tainted quality manifests, invalid charter, or `0` cross-family providers on load-bearing repos (V2)
-- [ ] Downstream `back_pressure`, `charter`, and `persona_config` regression suites pass cleanly (V3)
-- [ ] Lint, format, and type checks pass across all Allowed files (V4)
-- [ ] Assigned BDD scenarios pass with a fresh JUnit XML report at `build/test-results/lfwh-task-04.xml` (V5)
+- [x] `scripts/doctor.py` completes all 5 checks in `< 2.0 s` on a healthy repo and emits `DOCTOR: status=ok passed=5 warned=0 failed=0 ...` with exit `0` (V2) — PASS (9 passed in 3.95s)
+- [x] `doctor.py` emits `warn` (exit `0`) on absent charter, orphan `.worktrees/*` directories, and stale `Done` `.devtool/state/*.md` ghosts (V2) — PASS (9 passed in 3.95s)
+- [x] `doctor.py` emits `fail` (exit `1`) on `client-production` back-pressure stop, invalid/placeholder-tainted quality manifests, invalid charter, or `0` cross-family providers on load-bearing repos (V2) — PASS (9 passed in 3.95s)
+- [x] Downstream `back_pressure`, `charter`, and `persona_config` regression suites pass cleanly (V3) — PASS (64 passed in 9.78s)
+- [x] Lint, format, and type checks pass across all Allowed files (V4) — PASS (ruff check, ruff format --check, mypy: 0 issues)
+- [x] Assigned BDD scenarios pass with a fresh JUnit XML report at `build/test-results/lfwh-task-04.xml` (V5) — PASS (9 passed; fresh JUnit XML written)
 
 ## Dependencies & Blockers
 
@@ -122,5 +122,5 @@ Then the command exits with code 1, marks both "quality_manifests" and "review_a
 
 ## References & Rollback
 
-- Reference HLD: [lean_factory_workflow_hardening.md](../epic/lean_factory_workflow_hardening/lean_factory_workflow_hardening.md)
+- Reference HLD: [lean_factory_workflow_hardening.md](../../epic/lean_factory_workflow_hardening/lean_factory_workflow_hardening.md)
 - Rollback: Delete `scripts/doctor.py` and `tests/test_lfwh_doctor_integration.py`.
