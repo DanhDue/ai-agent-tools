@@ -1,0 +1,172 @@
+{
+  "schema": 1,
+  "task": "task_05_post_merge_tune_advisor",
+  "runs": {
+    "red": {
+      "head": "c8f3cc231d0e863d4dc458513a08200b43d06ab3",
+      "tree": "4f44ca8ad59aaae687bfe6ad16c5a7e2a19369b8",
+      "patch_id": "09c122d7ebb8f282886e1b513158d3968dad6321",
+      "started": "2026-12-16T14:48:33Z",
+      "finished": "2026-12-16T14:48:34Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_lfwh_tune_integration.py::test_lfwh_hp_05_tune_identifies_comprehension_drift_and_adr0002_telemetry",
+          "expect": "exit 1; contains \"ModuleNotFoundError\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T14:48:33Z",
+          "finished": "2026-12-16T14:48:33Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "__ test_lfwh_hp_05_tune_identifies_comprehension_drift_and_adr0002_telemetry ___",
+            "tests/test_lfwh_tune_integration.py:201: in test_lfwh_hp_05_tune_identifies_comprehension_drift_and_adr0002_telemetry",
+            "    import tune_lifecycle",
+            "E   ModuleNotFoundError: No module named 'tune_lifecycle'",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_lfwh_tune_integration.py::test_lfwh_hp_05_tune_identifies_comprehension_drift_and_adr0002_telemetry",
+            "1 failed in 0.05s"
+          ],
+          "output_sha256": "c31559efc33ed68b3f22a4d593f9f39689af27dcf3d9f63c7628ae1aa34bae92",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "c8f3cc231d0e863d4dc458513a08200b43d06ab3",
+      "tree": "afc6a33f54c803a815976b25ff9db2829636573d",
+      "patch_id": "2d71ddfa638a6935cc5fe9a8ae984fe974fb624a",
+      "started": "2026-12-16T14:48:43Z",
+      "finished": "2026-12-16T14:49:17Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_lfwh_tune_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T14:48:43Z",
+          "finished": "2026-12-16T14:48:50Z",
+          "output_tail": [
+            ".........                                                                [100%]",
+            "9 passed in 6.24s"
+          ],
+          "output_sha256": "8f33cfca7e440f9ead83560edf282fe9fcf77f4501f1faa3e96a64f0ce21d7c4",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_mrtr_audit_and_fallback_integration.py tests/test_pcb_classifier_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T14:48:50Z",
+          "finished": "2026-12-16T14:49:11Z",
+          "output_tail": [
+            "...................                                                      [100%]",
+            "19 passed in 20.99s"
+          ],
+          "output_sha256": "a739271bb0f01ac9f66e71d7d46367a61b66411a9180a5358b0708dbce850aed",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check scripts/tune_lifecycle.py tests/test_lfwh_tune_integration.py && ruff format --check scripts/tune_lifecycle.py tests/test_lfwh_tune_integration.py && mypy scripts/tune_lifecycle.py tests/test_lfwh_tune_integration.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T14:49:11Z",
+          "finished": "2026-12-16T14:49:11Z",
+          "output_tail": [
+            "All checks passed!",
+            "2 files already formatted",
+            "Success: no issues found in 2 source files"
+          ],
+          "output_sha256": "dc8af0b9426166fbdc06f8727dff7769b654f18c56ef61f528bccedcd72ea1bc",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/lfwh-task-05.xml tests/test_lfwh_tune_integration.py",
+          "expect": "exit 0; results build/test-results/lfwh-task-05.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T14:49:11Z",
+          "finished": "2026-12-16T14:49:16Z",
+          "output_tail": [
+            ".........                                                                [100%]",
+            "9 passed in 4.70s"
+          ],
+          "output_sha256": "4ffdf57b3dbd57fe5b6dbf6b12de9d5e42532bc951358035395604223c429f34",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/lfwh-task-05.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 4,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_lfwh_hp_05_tune_identifies_comprehension_drift_and_adr0002_telemetry",
+                  "classname": "tests.test_lfwh_tune_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lfwh_ec_05_tune_handles_empty_and_pre_adr0002_repos_and_skips_vi_md",
+                  "classname": "tests.test_lfwh_tune_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lfwh_st_04_tune_transitions_hold_to_tighten_on_oppose_rate_and_round2_regressions",
+                  "classname": "tests.test_lfwh_tune_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lfwh_ar_03_tune_operates_strictly_read_only_without_permission_error",
+                  "classname": "tests.test_lfwh_tune_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "scripts/tune_lifecycle.py",
+            "tests/test_lfwh_tune_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

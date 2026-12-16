@@ -1,0 +1,38 @@
+{
+  "slot": 1,
+  "task_id": "task_05_post_merge_tune_advisor",
+  "pass1_tree_sha": "2c0becd82f36b33df46c21dd34aef66a0e5b2f7f",
+  "pass1_head_sha": "10097b1e8550d82cf8ccbba1d28c930881184b0d",
+  "pass1_blockers": [
+    {
+      "id": "BLK-1",
+      "category": "CONTRACT_SCHEMA_VIOLATION",
+      "location": ".devtool/epic/lean_factory_workflow_hardening/task_05_post_merge_tune_advisor.md:111-119",
+      "summary": "run_task_checks.py status fails (done gate: FAIL) because evidence/task_05_post_merge_tune_advisor.json was never recorded via run_task_checks.py red/verify, Definition of Done checkboxes remain unticked in the epic task mirror (.devtool/epic/lean_factory_workflow_hardening/task_05_post_merge_tune_advisor.md) diverging from .devtool/features/task_05_post_merge_tune_advisor.md, and changes were prematurely committed in slot-1 despite review_tier: full (making verify patch_id None). Reset HEAD~1 to c8f3cc231d0e863d4dc458513a08200b43d06ab3, record genuine run_task_checks.py red then run_task_checks.py verify on the epic task mirror, synchronize ticked [x] DoD items across both mirrors, confirm run_task_checks.py status prints done gate: PASS, and leave the slot uncommitted for finalize-slot."
+    },
+    {
+      "id": "BLK-2",
+      "category": "CONTRACT_SCHEMA_VIOLATION",
+      "location": "scripts/tune_lifecycle.py:388-425",
+      "summary": "_count_non_blocking_audit_notes counts at most 1 per JSONL line matching substring 'non_blocking_observation', returning 0 on plain-string 'observations' arrays and undercounting multi-observation task records produced by manage_worker_pool.py in review_audit_notes.jsonl (HLD Module Contracts 5.3). When record is a dict with a list 'observations' field, sum len(record['observations']), falling back to _is_non_blocking_observation(record) for flat records."
+    }
+  ],
+  "review_passes_used": 2,
+  "fix_passes_used": 1,
+  "triage_fix": {
+    "tier1_status": "HIGH_RISK",
+    "triggers": [
+      "NON_TEST_DIFF_OVER_30_LINES"
+    ],
+    "non_test_changed_lines": 47,
+    "test_changed_lines": 96,
+    "changed_files": [
+      ".devtool/epic/lean_factory_workflow_hardening/task_05_post_merge_tune_advisor.md",
+      ".devtool/features/task_05_post_merge_tune_advisor.md",
+      "scripts/tune_lifecycle.py",
+      "tests/test_lfwh_tune_integration.py"
+    ],
+    "curr_tree_sha": "8e287c708ec63e15627e3083498a45b5d79f6cf2"
+  },
+  "updated_at": "2026-12-16T14:51:08+00:00"
+}

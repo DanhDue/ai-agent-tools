@@ -1,13 +1,13 @@
 ---
 id: "task_05_post_merge_tune_advisor"
-status: "todo"
+status: "done"
 priority: "medium"
 assignee: null
 epic: "lean_factory_workflow_hardening"
 dueDate: null
 created: "2026-12-16T17:52:00+07:00"
-modified: "2026-12-16T17:52:00+07:00"
-completedAt: null
+modified: "2026-12-16T14:54:24Z"
+completedAt: "2026-12-16T14:54:24Z"
 labels: ["architecture", "analytics", "cli"]
 order: "a05"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 05: Implement Read-Only Post-Merge Drift and Threshold Advisor (scripts/tune_lifecycle.py)
 
-Epic: [lean_factory_workflow_hardening](../epic/lean_factory_workflow_hardening/lean_factory_workflow_hardening.md)
+Epic: [lean_factory_workflow_hardening](../../epic/lean_factory_workflow_hardening/lean_factory_workflow_hardening.md)
 
 ## Requirement Analysis
 
@@ -110,12 +110,12 @@ Then the command succeeds with exit code 0 and produces its complete "TUNE:" rep
 
 ## Definition of Done
 
-- [ ] `scripts/tune_lifecycle.py` detects Comprehension Drift hotspots (`>= drift_threshold` epic edits without `docs/**` or `README.md` updates) and computes `ADR 0002` two-round telemetry without mutating any repository file (V2)
-- [ ] `tune_lifecycle.py` handles empty/legacy repositories cleanly (`epics_analyzed=0`, `status=ok`), skips `*.vi.md` unconditionally, and runs without error on read-only directories (V2)
-- [ ] `tune_lifecycle.py` transitions from `status=ok` (`0` `TIGHTEN`) to `status=attention` (`TIGHTEN`) when `unbacked_oppose_rate > 0.20` or `round2_new_regressions > 0` (V2)
-- [ ] Existing `ADR 0002` audit and production-classifier regression suites pass cleanly (V3)
-- [ ] Lint, format, and type checks pass across all Allowed files (V4)
-- [ ] Assigned BDD scenarios pass with a fresh JUnit XML report at `build/test-results/lfwh-task-05.xml` (V5)
+- [x] `scripts/tune_lifecycle.py` detects Comprehension Drift hotspots (`>= drift_threshold` epic edits without `docs/**` or `README.md` updates) and computes `ADR 0002` two-round telemetry without mutating any repository file (V2) — exit 0, 9 passed
+- [x] `tune_lifecycle.py` handles empty/legacy repositories cleanly (`epics_analyzed=0`, `status=ok`), skips `*.vi.md` unconditionally, and runs without error on read-only directories (V2) — exit 0, 9 passed
+- [x] `tune_lifecycle.py` transitions from `status=ok` (`0` `TIGHTEN`) to `status=attention` (`TIGHTEN`) when `unbacked_oppose_rate > 0.20` or `round2_new_regressions > 0` (V2) — exit 0, 9 passed
+- [x] Existing `ADR 0002` audit and production-classifier regression suites pass cleanly (V3) — exit 0, 19 passed
+- [x] Lint, format, and type checks pass across all Allowed files (V4) — exit 0, ruff check/format + mypy clean
+- [x] Assigned BDD scenarios pass with a fresh JUnit XML report at `build/test-results/lfwh-task-05.xml` (V5) — exit 0, 9 passed, XML written
 
 ## Dependencies & Blockers
 
@@ -123,5 +123,5 @@ Then the command succeeds with exit code 0 and produces its complete "TUNE:" rep
 
 ## References & Rollback
 
-- Reference HLD: [lean_factory_workflow_hardening.md](../epic/lean_factory_workflow_hardening/lean_factory_workflow_hardening.md)
+- Reference HLD: [lean_factory_workflow_hardening.md](../../epic/lean_factory_workflow_hardening/lean_factory_workflow_hardening.md)
 - Rollback: Delete `scripts/tune_lifecycle.py` and `tests/test_lfwh_tune_integration.py`.
