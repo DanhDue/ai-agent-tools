@@ -14,6 +14,7 @@ import re
 import subprocess
 import sys
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from string import Template
@@ -43,6 +44,9 @@ REPLY_FIELDS = (
     "would_a_stranger_understand",
     "stranger_missing",
 )
+MERGED_POSITIONS = ("approve", "concerns", "oppose")
+CODE_REVIEW_LOG = "review_results.md"
+PRINCIPAL_REVIEW_LOG = "principal_review.md"
 REASON_SENTENCES = {
     "critic-concerns": (
         "A critic from another model family argues against this change; "
@@ -52,12 +56,46 @@ REASON_SENTENCES = {
         "No critic covers this code tree; read the diff as the critic would."
     ),
 }
+REVIEW_REASON_SENTENCES = {
+    "review-concerns": (
+        "The cross-family Red-Team reviewer recorded concerns or opposition on this change; "
+        "read its objection and Top-3 risks before the diff."
+    ),
+    "same-family-review": (
+        "The latest completed review round ran on a same-family model; "
+        "verify architectural assumptions independently before landing."
+    ),
+    "review-missing": (
+        "No current Red-Team review record covers this code tree; "
+        "read the diff as an adversarial reviewer would."
+    ),
+    **REASON_SENTENCES,
+}
 DIFF_EXCLUDES = (":(exclude).devtool/**", ":(exclude)*.vi.md")
 NOT_FOUND = "(not found)"
 
 _JSON_BLOCK = re.compile(
     r"^[ \t]*```json[ \t]*\r?\n(.*?)^[ \t]*```[ \t]*\r?$", re.MULTILINE | re.DOTALL
 )
+_FENCE_OPEN_RE = re.compile(r"^[ ]{0,3}(`{3,}|~{3,})(.*)$")
+_ROUND_HEADING_RE = re.compile(r"^##\s+Round\s+(\d+)\b")
+_META_LINE_RE = re.compile(r"^-\s+\*\*([^*]+)\*\*\s*:\s*(.*)$")
+_TOP_RISKS_HEADING_RE = re.compile(r"^###\s+Red-Team Top-3 Risks\b", re.IGNORECASE)
+_NUMBERED_ITEM_RE = re.compile(r"^\d+\.\s+(.+)$")
+_RAW_OUTPUT_RE = re.compile(
+    r"^(?:(?:#{1,6}\s+)|(?:\*\*)|(?:<details>\s*)?(?:<summary>\s*))?"
+    r"raw\s+output(?:\*\*)?\s*(?::|\(|</summary>|$)",
+    re.IGNORECASE,
+)
+_SEP_CELL_RE = re.compile(r"^:?-{1,}:?$")
+
+
+@dataclass
+class _ReviewRound:
+    number: int
+    meta: dict[str, str]
+    top_risks: list[str]
+    blocking_findings: int = 0
 
 
 def _git(root: Path, *args: str) -> bytes:
@@ -106,6 +144,37 @@ def design_families(root: Path, hld_text: str) -> tuple[list[str], list[str], st
         if family is not None and family not in families:
             families.append(family)
     return identifiers, families, source
+
+
+def excluded_review_families(
+    root: Path, hld_text: str, *, include_programmer: bool = True
+) -> list[str]:
+    """Design families plus programmer family when a distinct non-ollama review provider exists."""
+    design_fams = design_families(root, hld_text)[1]
+    if not include_programmer:
+        return list(design_fams)
+    persona_config = design_risks.persona_config_module()
+    try:
+        models = persona_config.load_persona_config(root)["models"]
+        prog_binding = persona_config.resolve_persona("programmer", root)
+        review_cfg = persona_config.resolve_review_config(root)
+        prog_fam = persona_config.model_family_for(prog_binding.model_id, models)
+        if prog_fam is None:
+            return list(design_fams)
+        combined = set(design_fams) | {prog_fam}
+        for prov in review_cfg.provider_priority:
+            if prov == "ollama":
+                continue
+            prov_cfg = review_cfg.providers.get(prov)
+            if prov_cfg is None:
+                continue
+            cand_fam = persona_config.model_family_for(prov_cfg.model_id, models)
+            if cand_fam is not None and cand_fam not in combined:
+                return sorted(combined)
+    except Exception:
+        # unreadable persona/review configuration falls back cleanly to design families
+        return list(design_fams)
+    return list(design_fams)
 
 
 def production_paths_changed(root: Path, merge_base: str) -> list[str]:
@@ -419,6 +488,242 @@ def read_design_record(root: Path, epic_dir: str) -> dict[str, Any] | None:
     return _read_record(path, "design")[0] if path.is_file() else None
 
 
+def _read_review_log(root: Path, epic_dir: str, filename: str) -> str:
+    path = _epic_path(root, epic_dir) / filename
+    if path.is_file():
+        return path.read_text(encoding="utf-8", errors="replace")
+    try:
+        return _git(root, "show", f"HEAD:.devtool/epic/{epic_dir}/{filename}").decode(
+            "utf-8", "replace"
+        )
+    except RuntimeError:
+        return ""
+
+
+def _update_fence(
+    raw_line: str, fence: tuple[str, int] | None
+) -> tuple[tuple[str, int] | None, bool]:
+    if fence is not None:
+        ch, length = fence
+        if re.match(rf"^[ ]{{0,3}}{re.escape(ch)}{{{length},}}[ \t]*$", raw_line):
+            return None, True
+        return fence, True
+    match = _FENCE_OPEN_RE.match(raw_line)
+    if match:
+        marker, rest = match.group(1), match.group(2)
+        if marker[0] != "`" or "`" not in rest:
+            return (marker[0], len(marker)), True
+    return None, False
+
+
+def _parse_table_row(
+    stripped: str, severity_col: int | None
+) -> tuple[int | None, bool]:
+    cells = [cell.strip() for cell in stripped.strip("|").split("|")]
+    if any(cells) and all(_SEP_CELL_RE.fullmatch(cell) for cell in cells if cell):
+        return severity_col, False
+    if severity_col is None:
+        for idx, cell in enumerate(cells):
+            if re.sub(r"[`*_]", "", cell).strip().lower() == "severity":
+                return idx, False
+        return None, False
+    if severity_col < len(cells):
+        sev = re.sub(r"[`*_\[\]]", "", cells[severity_col]).strip().lower()
+        return severity_col, sev in ("critical", "important")
+    return severity_col, False
+
+
+def _parse_review_rounds(text: str) -> list[_ReviewRound]:
+    rounds: list[_ReviewRound] = []
+    current: _ReviewRound | None = None
+    fence: tuple[str, int] | None = None
+    in_raw = False
+    sub_section: str | None = None
+    severity_col: int | None = None
+    for raw_line in text.splitlines():
+        fence, skip = _update_fence(raw_line, fence)
+        if skip:
+            continue
+        stripped = raw_line.strip()
+        if stripped.startswith("## "):
+            in_raw = False
+            sub_section = None
+            severity_col = None
+            round_match = _ROUND_HEADING_RE.match(stripped)
+            if round_match:
+                current = _ReviewRound(
+                    number=int(round_match.group(1)), meta={}, top_risks=[]
+                )
+                rounds.append(current)
+            else:
+                current = None
+            continue
+        if current is None or in_raw:
+            continue
+        if _RAW_OUTPUT_RE.match(stripped):
+            in_raw = True
+            severity_col = None
+            continue
+        if stripped.startswith("|"):
+            sub_section = "table"
+            severity_col, blocking = _parse_table_row(stripped, severity_col)
+            if blocking:
+                current.blocking_findings += 1
+            continue
+        severity_col = None
+        if stripped.startswith("### "):
+            sub_section = (
+                "top_risks" if _TOP_RISKS_HEADING_RE.match(stripped) else "other"
+            )
+            continue
+        if sub_section == "top_risks":
+            item_match = _NUMBERED_ITEM_RE.match(stripped)
+            if item_match:
+                current.top_risks.append(item_match.group(1).strip())
+            continue
+        if sub_section is None:
+            meta_match = _META_LINE_RE.match(stripped)
+            if meta_match:
+                current.meta[meta_match.group(1).strip().lower()] = (
+                    meta_match.group(2).strip()
+                )
+    return rounds
+
+
+def _completed_rounds(root: Path, epic_dir: str, filename: str) -> list[_ReviewRound]:
+    return [
+        entry
+        for entry in _parse_review_rounds(_read_review_log(root, epic_dir, filename))
+        if entry.meta.get("status", "").strip().lower() == "completed"
+    ]
+
+
+def _resolve_commit(root: Path, ref: str) -> str | None:
+    clean = ref.strip().strip("`").strip()
+    if not clean or clean.startswith("-"):
+        return None
+    done = subprocess.run(
+        [
+            "git",
+            "-C",
+            str(root),
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            f"{clean}^{{commit}}",
+        ],
+        capture_output=True,
+        check=False,
+    )
+    if done.returncode != 0:
+        return None
+    resolved = done.stdout.decode("utf-8", "replace").strip()
+    return resolved or None
+
+
+def _normalize_position(raw: str) -> str:
+    pos = raw.strip().strip("`").strip().lower()
+    return "approve" if pos in ("no-objection", "no objection") else pos
+
+
+def _derive_family(root: Path, meta: Mapping[str, str]) -> str:
+    family_raw = meta.get("family", "").strip().strip("`").strip()
+    if family_raw:
+        return family_raw
+    model_name = meta.get("model", "").strip().strip("`").strip()
+    if not model_name:
+        return "unknown"
+    persona_config = design_risks.persona_config_module()
+    try:
+        models = persona_config.load_persona_config(root)["models"]
+        family = persona_config.model_family_for(model_name, models)
+        if family is None and " " in model_name:
+            family = persona_config.model_family_for(model_name.split(" ", 1)[0], models)
+    except Exception:
+        family = None
+    return str(family) if family else "unknown"
+
+
+def _evaluate_consolidated_round(
+    root: Path, epic_dir: str, latest: _ReviewRound
+) -> tuple[str, list[str], list[str], _ReviewRound | None]:
+    meta = latest.meta
+    pos = _normalize_position(meta["position"])
+    if pos not in MERGED_POSITIONS:
+        return f"invalid — position '{pos}' is not valid", ["review-missing"], [], None
+    round_sha = meta.get("sha", "").strip().strip("`").strip()
+    resolved_sha = _resolve_commit(root, round_sha)
+    if resolved_sha is None:
+        return (
+            f"invalid — round SHA '{round_sha}' not found",
+            ["review-missing"],
+            [],
+            None,
+        )
+    head_fp = critic_tree_fingerprint(root, "HEAD")
+    is_current = critic_tree_fingerprint(root, resolved_sha) == head_fp
+    if not is_current and latest.blocking_findings == 0:
+        post_sweep_sha = meta.get("post-sweep-sha", "").strip().strip("`").strip()
+        resolved_sweep = _resolve_commit(root, post_sweep_sha)
+        if (
+            resolved_sweep is not None
+            and critic_tree_fingerprint(root, resolved_sweep) == head_fp
+        ):
+            is_current = True
+    if not is_current:
+        return f"stale — recorded for SHA {round_sha[:12]}", ["review-missing"], [], None
+    family_raw = _derive_family(root, meta)
+    base_fam = family_raw.split(" ", 1)[0].strip().lower()
+    excluded_fams = excluded_review_families(
+        root, _hld_text(root, epic_dir), include_programmer=True
+    )
+    is_same = (
+        ("same-family" in family_raw.lower())
+        or (base_fam in ("", "unknown"))
+        or (not excluded_fams)
+        or (base_fam in excluded_fams)
+    )
+    provider = meta.get("cli", "").strip().strip("`").strip() or "unknown"
+    objection = meta.get("strongest-objection", "").strip() or "none"
+    codes: list[str] = []
+    details: list[str] = []
+    if pos in ("concerns", "oppose"):
+        codes.append("review-concerns")
+        details.append(f"strongest objection: {objection}")
+    if is_same:
+        codes.append("same-family-review")
+    line = f"position={pos} provider={provider} family={family_raw} (current)"
+    return line, codes, details, latest
+
+
+def _review_outcome(
+    root: Path, epic_dir: str, merge_base: str
+) -> tuple[str, list[str], list[str], _ReviewRound | None, dict[str, Any] | None]:
+    changed = production_paths_changed(root, merge_base)
+    if not changed:
+        line = f"not required — no production change in {merge_base[:12]}..HEAD"
+        return line, [], [], None, None
+    completed = _completed_rounds(root, epic_dir, CODE_REVIEW_LOG)
+    if completed and "position" in completed[-1].meta:
+        line, codes, details, valid_round = _evaluate_consolidated_round(
+            root, epic_dir, completed[-1]
+        )
+        return line, codes, details, valid_round, None
+    if completed or (_epic_path(root, epic_dir) / CODE_RECORD).is_file():
+        line, code, details, record = _code_outcome(root, epic_dir, merge_base)
+        return line, ([code] if code else []), details, None, record
+    line = f"missing — required: {len(changed)} production paths changed"
+    return line, ["review-missing"], [], None, None
+
+
+def evaluate_review_record(
+    root: Path, epic_dir: str, merge_base: str
+) -> tuple[str, list[str], list[str]]:
+    """`(line, reason_codes, detail_lines)` of the consolidated review record with legacy fallback."""
+    line, codes, details, _, _ = _review_outcome(root, epic_dir, merge_base)
+    return line, codes, details
+
+
 def _assumption_text(assumptions: Sequence[Mapping[str, str]]) -> str:
     return (
         "; ".join(
@@ -429,15 +734,30 @@ def _assumption_text(assumptions: Sequence[Mapping[str, str]]) -> str:
     )
 
 
-def _code_pass_lines(line: str, record: Mapping[str, Any] | None) -> list[str]:
-    lines = [f"- Code pass: {line}"]
-    if record is not None and record["position"] != "no-objection":
+def _code_review_lines(
+    line: str,
+    consolidated: _ReviewRound | None,
+    legacy_record: Mapping[str, Any] | None,
+) -> list[str]:
+    lines = [f"- Code review: {line}"]
+    if consolidated is not None:
+        pos = _normalize_position(consolidated.meta["position"])
+        if pos != "approve":
+            objection = (
+                consolidated.meta.get("strongest-objection", "").strip() or "none"
+            )
+            risks = "; ".join(consolidated.top_risks[:3]) or "none"
+            lines += [
+                f"  - Strongest objection: {objection}",
+                f"  - Top-3 risks: {risks}",
+            ]
+    elif legacy_record is not None and legacy_record["position"] != "no-objection":
         lines += [
-            f"  - Strongest objection: {record['strongest_objection']}",
-            f"  - Assumptions: {_assumption_text(record['assumptions_introduced'])}",
-            f"  - Simpler alternative: {record['simpler_alternative']}",
-            f"  - Stranger test: {record['would_a_stranger_understand']} — "
-            f"{record['stranger_missing']}",
+            f"  - Strongest objection: {legacy_record['strongest_objection']}",
+            f"  - Assumptions: {_assumption_text(legacy_record['assumptions_introduced'])}",
+            f"  - Simpler alternative: {legacy_record['simpler_alternative']}",
+            f"  - Stranger test: {legacy_record['would_a_stranger_understand']} — "
+            f"{legacy_record['stranger_missing']}",
         ]
     return lines
 
@@ -460,16 +780,47 @@ def _design_pass_line(record: Mapping[str, Any]) -> str:
     return line
 
 
-def render_gate5_block(root: Path, epic_dir: str, base: str) -> list[str]:
-    """The Gate 5 lines: the critic passes, one sentence per reason code and the LCD titles."""
-    merge_base = _git(root, "merge-base", base, "HEAD").decode().strip()
-    line, reason_code, _, record = _code_outcome(root, epic_dir, merge_base)
-    lines = ["**Critic**", *_code_pass_lines(line, record)]
+def _principal_review_lines(root: Path, epic_dir: str) -> list[str]:
+    completed = _completed_rounds(root, epic_dir, PRINCIPAL_REVIEW_LOG)
+    if completed and "position" in completed[-1].meta:
+        latest = completed[-1]
+        pos = _normalize_position(latest.meta["position"])
+        if pos in MERGED_POSITIONS:
+            cli = latest.meta.get("cli", "").strip().strip("`").strip() or "unknown"
+            family = _derive_family(root, latest.meta)
+            sha = latest.meta.get("sha", "").strip().strip("`").strip()
+            sha12 = sha[:12] if sha else "unknown"
+            lines = [
+                f"- Principal review: position={pos} provider={cli} "
+                f"family={family} at {sha12}"
+            ]
+            if pos != "approve":
+                objection = latest.meta.get("strongest-objection", "").strip() or "none"
+                lines.append(f"  - Strongest objection: {objection}")
+                if latest.top_risks:
+                    lines.append(
+                        f"  - Top-3 risks: {'; '.join(latest.top_risks[:3])}"
+                    )
+            return lines
     design = read_design_record(root, epic_dir)
-    if design is not None:
-        lines.append(_design_pass_line(design))
-    if reason_code is not None:
-        lines.append(f"- {REASON_SENTENCES[reason_code]}")
+    return [_design_pass_line(design)] if design is not None else []
+
+
+def render_gate5_block(root: Path, epic_dir: str, base: str) -> list[str]:
+    """The Gate 5 lines: Red-Team code/principal reviews, reason sentences, and LCD titles."""
+    merge_base = _git(root, "merge-base", base, "HEAD").decode().strip()
+    line, codes, _, consolidated, legacy_record = _review_outcome(
+        root, epic_dir, merge_base
+    )
+    lines = [
+        "**Red-Team Review**",
+        *_code_review_lines(line, consolidated, legacy_record),
+        *_principal_review_lines(root, epic_dir),
+    ]
+    for code in codes:
+        sentence = REVIEW_REASON_SENTENCES.get(code)
+        if sentence is not None:
+            lines.append(f"- {sentence}")
     lcds = design_risks.parse_lcds(_hld_text(root, epic_dir))
     lines += ["", "**Least-Confident Decisions**"]
     lines += [f"- LCD-{lcd.number}: {lcd.title}" for lcd in lcds] or [

@@ -1,13 +1,13 @@
 ---
 id: "task_02_single_record_audit_flags_and_legacy_fallback"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "merged_red_team_review_consolidation"
 dueDate: null
 created: "2026-12-16T10:35:00+07:00"
-modified: "2026-12-16T10:35:00+07:00"
-completedAt: null
+modified: "2026-12-16T04:55:54Z"
+completedAt: "2026-12-16T04:55:54Z"
 labels: ["architecture", "quality_gate", "review"]
 order: "a02"
 review_tier: "full"
@@ -129,12 +129,12 @@ Then it returns reason code "review-missing" and an item starting with "missing 
 
 ## Definition of Done
 
-- [ ] `audit_epic.py` derives `review-concerns`, `same-family-review`, and `review-missing` under `### Red-Team Review` directly from `review_results.md` without `critic_review.json` (V2)
-- [ ] Documentation-only branches and `--critic-not-due` / `--review-not-due` emit zero review-stance reason codes while stale `review_results.md` and corrupt `charter.json` fail closed to `review-missing` (V2)
-- [ ] Read-only fallback evaluates historical `critic_review.json` / `critic_design.json` records and `render_gate5_block` renders `**Red-Team Review**` + `**Least-Confident Decisions**` (V2)
-- [ ] Amended DTRP/PCB audit suites and untouched `test_audit_epic.py`, `test_dtrp_critic_core_unit.py`, `test_vint_*`, and `test_pcb_e2e_acceptance.py` suites pass cleanly (V2, V3)
-- [ ] Lint, format, and type checks pass across all Allowed files (V4)
-- [ ] Assigned scenarios pass with a fresh JUnit XML report at `build/test-results/mrtr-task-02.xml` (V5)
+- [x] `audit_epic.py` derives `review-concerns`, `same-family-review`, and `review-missing` under `### Red-Team Review` directly from `review_results.md` without `critic_review.json` (V2) — exit 0, passed
+- [x] Documentation-only branches and `--critic-not-due` / `--review-not-due` emit zero review-stance reason codes while stale `review_results.md` and corrupt `charter.json` fail closed to `review-missing` (V2) — exit 0, passed
+- [x] Read-only fallback evaluates historical `critic_review.json` / `critic_design.json` records and `render_gate5_block` renders `**Red-Team Review**` + `**Least-Confident Decisions**` (V2) — exit 0, passed
+- [x] Amended DTRP/PCB audit suites and untouched `test_audit_epic.py`, `test_dtrp_critic_core_unit.py`, `test_vint_*`, and `test_pcb_e2e_acceptance.py` suites pass cleanly (V2, V3) — exit 0, passed
+- [x] Lint, format, and type checks pass across all Allowed files (V4) — exit 0, ruff + ruff format + mypy clean
+- [x] Assigned scenarios pass with a fresh JUnit XML report at `build/test-results/mrtr-task-02.xml` (V5) — exit 0, 10 passed, XML generated
 
 ## Dependencies & Blockers
 

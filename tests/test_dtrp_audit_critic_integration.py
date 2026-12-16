@@ -30,6 +30,7 @@ REPORT_REGISTRY = {"verification_integrity": "report"}
 NOT_DUE = "not due (pre-review)"
 CLEAN_FLAG = "HUMAN_READ_REQUIRED: no reasons=none"
 MISSING_FLAG = "HUMAN_READ_REQUIRED: yes reasons=critic-missing"
+REVIEW_MISSING_FLAG = "HUMAN_READ_REQUIRED: yes reasons=review-missing"
 CONCERNS_FLAG = "HUMAN_READ_REQUIRED: yes reasons=critic-concerns"
 
 
@@ -99,7 +100,9 @@ def test_dtrp_hp_08_a_current_no_objection_record_adds_no_reason_code(
     done = audit(epic)
 
     assert done.returncode == 0, done.stdout
-    assert section_items(done.stdout, "Critic") == [current_line("no-objection")]
+    assert section_items(done.stdout, "Red-Team Review") == [
+        current_line("no-objection")
+    ]
     assert printed_line(done.stdout, "HUMAN_READ_REQUIRED:") == CLEAN_FLAG
 
 
@@ -116,7 +119,7 @@ def test_dtrp_hp_09_a_current_concerns_record_raises_critic_concerns_with_the_ob
     done = audit(epic)
 
     assert done.returncode == 0, done.stdout
-    assert section_items(done.stdout, "Critic") == [
+    assert section_items(done.stdout, "Red-Team Review") == [
         current_line(position),
         f"strongest objection: {OBJECTION}",
     ]
@@ -139,7 +142,7 @@ def test_dtrp_ec_13_a_documentation_only_epic_needs_no_critic(
     done = audit(epic)
 
     assert done.returncode == 0, done.stdout
-    items = section_items(done.stdout, "Critic")
+    items = section_items(done.stdout, "Red-Team Review")
     assert len(items) == 1, items
     assert items[0].startswith("not required — no production change in")
     assert printed_line(done.stdout, "HUMAN_READ_REQUIRED:") == CLEAN_FLAG
@@ -159,7 +162,7 @@ def test_dtrp_ec_13_before_review_the_critic_is_not_due(
     done = audit(epic, "--critic-not-due")
 
     assert done.returncode == 0, done.stdout
-    assert section_items(done.stdout, "Critic") == [NOT_DUE]
+    assert section_items(done.stdout, "Red-Team Review") == [NOT_DUE]
     assert printed_line(done.stdout, "HUMAN_READ_REQUIRED:") == CLEAN_FLAG
     assert audit_receipt(epic)["reasons"] == []
 
@@ -188,14 +191,15 @@ def test_dtrp_ar_06_no_critic_state_changes_the_audit_result(
         state: printed_line(done.stdout, "HUMAN_READ_REQUIRED:")
         for state, done in runs.items()
     } == {
-        "no record": MISSING_FLAG,
+        "no record": REVIEW_MISSING_FLAG,
         "no-objection": CLEAN_FLAG,
         "oppose": CONCERNS_FLAG,
         "stale": MISSING_FLAG,
         "not due": CLEAN_FLAG,
     }
     first_lines = {
-        state: section_items(done.stdout, "Critic")[0] for state, done in runs.items()
+        state: section_items(done.stdout, "Red-Team Review")[0]
+        for state, done in runs.items()
     }
     assert first_lines["no record"].startswith("missing — ")
     assert first_lines["oppose"] == current_line("oppose")
@@ -210,9 +214,12 @@ def test_dtrp_ar_06_a_critic_code_follows_integrity_report_mode(tmp_path: Path) 
 
     assert done.returncode == 0, done.stdout
     assert printed_line(done.stdout, "HUMAN_READ_REQUIRED:") == (
-        "HUMAN_READ_REQUIRED: yes reasons=integrity-report-mode,critic-missing"
+        "HUMAN_READ_REQUIRED: yes reasons=integrity-report-mode,review-missing"
     )
-    assert audit_receipt(epic)["reasons"] == ["integrity-report-mode", "critic-missing"]
+    assert audit_receipt(epic)["reasons"] == [
+        "integrity-report-mode",
+        "review-missing",
+    ]
 
 
 def test_a_critic_that_cannot_be_read_counts_as_missing(
@@ -231,9 +238,9 @@ def test_a_critic_that_cannot_be_read_counts_as_missing(
         epic.worktree, epic.epic_dir, epic.base
     )
 
-    assert code == "critic-missing"
+    assert code == "review-missing"
     assert items == [
-        "missing — the critic state could not be read: git diff --name-only failed: boom"
+        "missing — the review state could not be read: git diff --name-only failed: boom"
     ]
 
 
@@ -251,7 +258,7 @@ def test_dtrp_fr_05_an_invalid_record_counts_as_missing(tmp_path: Path) -> None:
 
     for done, named in ((design_family, "anthropic"), (not_json, "")):
         assert done.returncode == 0, done.stdout
-        items = section_items(done.stdout, "Critic")
+        items = section_items(done.stdout, "Red-Team Review")
         assert len(items) == 1, items
         assert items[0].startswith("invalid — ")
         assert items[0].removeprefix("invalid — ").strip(), items

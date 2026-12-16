@@ -37,6 +37,10 @@ CONCERNS_SENTENCE = (
     "read its objection before the diff."
 )
 MISSING_SENTENCE = "No critic covers this code tree; read the diff as the critic would."
+REVIEW_MISSING_SENTENCE = (
+    "No current Red-Team review record covers this code tree; "
+    "read the diff as an adversarial reviewer would."
+)
 LCD_LINES = [f"- LCD-{n}: {title}" for n, title in enumerate(ds.LCD_TITLES, start=1)]
 DIFF_BLOCK = re.compile(r"^(`{3,})diff\n(.*?)\n\1$", re.MULTILINE | re.DOTALL)
 LEGACY_HLD = "# Demo High-Level Design\n\n## Meta Data\n\n- **Epic name**: demo\n"
@@ -567,8 +571,8 @@ def test_dtrp_st_02_k_the_gate5_block_prints_both_passes_the_sentence_and_the_lc
     )
 
     assert gate5(repo) == [
-        "**Critic**",
-        "- Code pass: position=concerns provider=codex family=openai (current)",
+        "**Red-Team Review**",
+        "- Code review: position=concerns provider=codex family=openai (current)",
         "  - Strongest objection: calc hides rounding",
         "  - Assumptions: Callers pass ints — breaks if wrong: add truncates; "
         "One thread — breaks if wrong: totals drift",
@@ -598,19 +602,19 @@ def test_dtrp_st_02_l_the_gate5_block_for_each_other_outcome(tmp_path: Path) -> 
     with_design = gate5(repo)
 
     assert not_required[:2] == [
-        "**Critic**",
-        f"- Code pass: not required — no production change in {base12}..HEAD",
+        "**Red-Team Review**",
+        f"- Code review: not required — no production change in {base12}..HEAD",
     ]
     assert not_required[2:] == ["", "**Least-Confident Decisions**", *LCD_LINES]
     assert missing[:3] == [
-        "**Critic**",
-        "- Code pass: missing — required: 1 production paths changed",
-        f"- {MISSING_SENTENCE}",
+        "**Red-Team Review**",
+        "- Code review: missing — required: 1 production paths changed",
+        f"- {REVIEW_MISSING_SENTENCE}",
     ]
     assert "  - Assumptions: none" in empty_assumptions
     assert current[:3] == [
-        "**Critic**",
-        "- Code pass: position=no-objection provider=codex family=openai (current)",
+        "**Red-Team Review**",
+        "- Code review: position=no-objection provider=codex family=openai (current)",
         "",
     ]
     assert re.fullmatch(
@@ -632,7 +636,7 @@ def test_dtrp_st_02_m_a_stale_record_and_a_legacy_hld_are_shown_as_such(
     block = gate5(repo)
 
     assert re.fullmatch(
-        r"- Code pass: stale — recorded for code tree [0-9a-f]{12}", block[1]
+        r"- Code review: stale — recorded for code tree [0-9a-f]{12}", block[1]
     )
     assert block[2:] == [
         f"- {MISSING_SENTENCE}",
@@ -656,7 +660,7 @@ def test_dtrp_st_02_n_a_malformed_record_never_reaches_the_renderer(
 
     assert line.startswith("invalid — field 'assumptions_introduced'")
     assert (reason, details) == ("critic-missing", [])
-    assert block[1] == f"- Code pass: {line}"
+    assert block[1] == f"- Code review: {line}"
     assert block[2] == f"- {MISSING_SENTENCE}"
     assert not any(entry.startswith("- Design pass") for entry in block)
     assert cr.read_design_record(repo, ds.EPIC) is None
