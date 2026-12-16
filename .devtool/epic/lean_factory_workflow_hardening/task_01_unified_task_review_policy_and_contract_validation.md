@@ -1,13 +1,13 @@
 ---
 id: "task_01_unified_task_review_policy_and_contract_validation"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "lean_factory_workflow_hardening"
 dueDate: null
 created: "2026-12-16T17:50:00+07:00"
-modified: "2026-12-16T17:50:00+07:00"
-completedAt: null
+modified: "2026-12-16T14:05:22Z"
+completedAt: "2026-12-16T14:05:22Z"
 labels: ["architecture", "contract", "review"]
 order: "a01"
 review_tier: "full"
@@ -115,12 +115,12 @@ Then the command exits with code 1 and stdout reports "<task_stem>:frontmatter: 
 
 ## Definition of Done
 
-- [ ] `scripts/_task_review_policy.py` defines `ALLOWED_REVIEW_TIERS`, `HIGH_RISK_LABELS`, `validate_review_tier`, `coerce_review_tier`, `count_non_test_production_modules`, and `needs_task_review` using `project_charter.is_production_path` (V2)
-- [ ] `check_task_contract.py` rejects invalid or empty explicit `review_tier` frontmatter values, warns when `"skip"` pairs with `HIGH_RISK_LABELS`, and accepts omitted, `"full"`, `"standard"`, and `"skip"` tiers (V2)
-- [ ] Live-store `tmp_path` isolation sentinel verifies all paths stay inside `tmp_path` and `*.vi.md` / `.devtool/**` are never counted (V2)
-- [ ] Existing `check_task_contract`, `R10`, and production-classifier regression suites pass cleanly (V3)
-- [ ] Lint, format, and type checks pass across all Allowed files (V4)
-- [ ] Assigned BDD scenarios pass with a fresh JUnit XML report at `build/test-results/lfwh-task-01.xml` (V5)
+- [x] `scripts/_task_review_policy.py` defines `ALLOWED_REVIEW_TIERS`, `HIGH_RISK_LABELS`, `validate_review_tier`, `coerce_review_tier`, `count_non_test_production_modules`, and `needs_task_review` using `project_charter.is_production_path` (V2) — 5 passed
+- [x] `check_task_contract.py` rejects invalid or empty explicit `review_tier` frontmatter values, warns when `"skip"` pairs with `HIGH_RISK_LABELS`, and accepts omitted, `"full"`, `"standard"`, and `"skip"` tiers (V2) — 5 passed
+- [x] Live-store `tmp_path` isolation sentinel verifies all paths stay inside `tmp_path` and `*.vi.md` / `.devtool/**` are never counted (V2) — 5 passed
+- [x] Existing `check_task_contract`, `R10`, and production-classifier regression suites pass cleanly (V3) — 84 passed
+- [x] Lint, format, and type checks pass across all Allowed files (V4) — ruff check, ruff format --check, and mypy passed (0 issues)
+- [x] Assigned BDD scenarios pass with a fresh JUnit XML report at `build/test-results/lfwh-task-01.xml` (V5) — 5 passed, fresh XML verified
 
 ## Dependencies & Blockers
 

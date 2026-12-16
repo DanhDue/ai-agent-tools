@@ -35,8 +35,15 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+_SCRIPT_DIR = Path(__file__).resolve().parent
+KIT_ROOT = _SCRIPT_DIR.parents[3]
+_SCRIPTS_DIR = KIT_ROOT / "scripts"
+for _path_entry in (str(_SCRIPTS_DIR), str(_SCRIPT_DIR)):
+    if _path_entry in sys.path:
+        sys.path.remove(_path_entry)
+    sys.path.insert(0, _path_entry)
 import _stack_lifecycle_registry as registry
+import _task_review_policy as task_review_policy
 import resolve_task_quality_plan as rtqp
 from _epic_docs import iter_task_files, resolve_epic_doc
 from _stack_lifecycle_registry import TierBContractAdapter, TierCTaxonomy
@@ -68,6 +75,8 @@ SECTIONS = (
 )
 ROW_PREFIX = re.compile(r"^Verification row [^:]+: ")
 STATUS = re.compile(r'^status:\s*"?([A-Za-z_-]+)"?\s*$', re.MULTILINE)
+REVIEW_TIER_LINE = re.compile(r"^review_tier:\s*(.*)$")
+LABELS_LINE = re.compile(r"^labels:\s*(.*)$")
 GLOB_CHARS = re.compile(r"[*?\[]")
 WEAK_ASSERTION_RE = re.compile(
     r"\b(should be truthy|is valid|should work|returns non-empty)\b", re.IGNORECASE
@@ -288,6 +297,104 @@ def _task_status(text: str) -> str:
         return ""
     match = STATUS.search(text.split("\n---", 1)[0])
     return match.group(1).strip() if match else ""
+
+
+def _strip_yaml_inline_comment(raw: str) -> str:
+    in_quote: str | None = None
+    for idx, ch in enumerate(raw):
+        if in_quote is not None:
+            if ch == in_quote:
+                in_quote = None
+        elif ch in ('"', "'"):
+            in_quote = ch
+        elif ch == "#" and (idx == 0 or raw[idx - 1].isspace()):
+            return raw[:idx].strip()
+    return raw.strip()
+
+
+def _unquote_yaml_scalar(raw: str) -> str:
+    val = _strip_yaml_inline_comment(raw)
+    if len(val) >= 2 and val[0] == val[-1] and val[0] in ('"', "'"):
+        return val[1:-1].strip()
+    return val
+
+
+def _split_yaml_flow_items(inner: str) -> list[str]:
+    items: list[str] = []
+    start = 0
+    in_quote: str | None = None
+    for idx, ch in enumerate(inner):
+        if in_quote is not None:
+            if ch == in_quote:
+                in_quote = None
+        elif ch in ('"', "'"):
+            in_quote = ch
+        elif ch == ",":
+            items.append(inner[start:idx])
+            start = idx + 1
+    items.append(inner[start:])
+    return items
+
+
+def _extract_frontmatter_labels(fm_lines: Sequence[str]) -> list[str]:
+    for idx, line in enumerate(fm_lines):
+        match = LABELS_LINE.match(line)
+        if not match:
+            continue
+        rest = _strip_yaml_inline_comment(match.group(1))
+        if rest.startswith("[") and rest.endswith("]"):
+            inner = rest[1:-1].strip()
+            if not inner:
+                return []
+            return [
+                cleaned
+                for item in _split_yaml_flow_items(inner)
+                if (cleaned := _unquote_yaml_scalar(item))
+            ]
+        if not rest:
+            labels: list[str] = []
+            for sub in fm_lines[idx + 1 :]:
+                if not sub.strip() or sub.lstrip().startswith("#"):
+                    continue
+                item_match = re.match(r"^\s*-\s+(.*)$", sub)
+                if not item_match:
+                    break
+                cleaned = _unquote_yaml_scalar(item_match.group(1))
+                if cleaned:
+                    labels.append(cleaned)
+            return labels
+        cleaned = _unquote_yaml_scalar(rest)
+        return [cleaned] if cleaned else []
+    return []
+
+
+def check_frontmatter_review_tier(check: Checker, stem: str, text: str) -> None:
+    """Validate optional frontmatter `review_tier` and warn when `skip` suppresses high-risk labels."""
+    if not text.startswith("---\n") or "\n---" not in text:
+        return
+    fm_lines = text.split("\n---", 1)[0].splitlines()[1:]
+    warned_skip = False
+    for line in fm_lines:
+        match = REVIEW_TIER_LINE.match(line)
+        if not match:
+            continue
+        raw_val = _strip_yaml_inline_comment(match.group(1))
+        try:
+            tier = task_review_policy.validate_review_tier(raw_val)
+        except ValueError as exc:
+            check.problem(f"{stem}:frontmatter", str(exc))
+            continue
+        if tier == "skip" and not warned_skip:
+            labels = _extract_frontmatter_labels(fm_lines)
+            matched = {
+                lbl.strip().lower() for lbl in labels if lbl.strip()
+            } & task_review_policy.HIGH_RISK_LABELS
+            if matched:
+                check.warnings.append(
+                    f"{stem}:frontmatter: review_tier 'skip' suppresses routine label review "
+                    f"on high-risk labels {sorted(matched)}"
+                )
+                warned_skip = True
 
 
 def _holds_inline_tests(check: Checker, path: str) -> bool:
@@ -3443,6 +3550,7 @@ def check_task(
     is_intermediate_task: bool = False,
 ) -> None:
     stem = path.stem
+    check_frontmatter_review_tier(check, stem, text)
     rows = table_rows(check, stem, text)
     task_status = _task_status(text)
     allow_hist = task_status == "done" or (

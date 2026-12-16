@@ -1,0 +1,174 @@
+{
+  "schema": 1,
+  "task": "task_01_unified_task_review_policy_and_contract_validation",
+  "runs": {
+    "red": {
+      "head": "f88be0cec6351458ecec0c6d1dc4fc6adc4a183d",
+      "tree": "0472c681945b5370f7aff75730d0387798af4c76",
+      "patch_id": "365faab9a5a819f7f181a773cf90beb753caee16",
+      "started": "2026-12-16T14:01:49Z",
+      "finished": "2026-12-16T14:01:50Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_lfwh_task_review_policy_integration.py::test_lfwh_hp_01_unified_task_review_policy_labels_and_doc_exclusion",
+          "expect": "exit 1; contains \"ModuleNotFoundError\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T14:01:49Z",
+          "finished": "2026-12-16T14:01:50Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_____ test_lfwh_hp_01_unified_task_review_policy_labels_and_doc_exclusion ______",
+            "tests/test_lfwh_task_review_policy_integration.py:184: in test_lfwh_hp_01_unified_task_review_policy_labels_and_doc_exclusion",
+            "    import _task_review_policy as policy",
+            "E   ModuleNotFoundError: No module named '_task_review_policy'",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_lfwh_task_review_policy_integration.py::test_lfwh_hp_01_unified_task_review_policy_labels_and_doc_exclusion",
+            "1 failed in 0.10s"
+          ],
+          "output_sha256": "bfb6d73e44a3bc36197122e9de8911da8b420f4cef4c406ac3b6010817cf2f10",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "f88be0cec6351458ecec0c6d1dc4fc6adc4a183d",
+      "tree": "a95138c013d027ce46d4540b74da6a151b3f3287",
+      "patch_id": "2aa94c449ef000e2f088d977a4b4cee1aef9d3f1",
+      "started": "2026-12-16T14:01:55Z",
+      "finished": "2026-12-16T14:02:45Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_lfwh_task_review_policy_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T14:01:55Z",
+          "finished": "2026-12-16T14:02:01Z",
+          "output_tail": [
+            ".....                                                                    [100%]",
+            "5 passed in 5.48s"
+          ],
+          "output_sha256": "23638876b728c16ec6753889a7abebaba8db69d7a74b70ca2a6ac6ea83413fc6",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 skills/dev-implementation/resources/scripts/test_check_task_contract.py tests/test_pcb_readiness_r10_integration.py tests/test_pcb_classifier_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T14:02:01Z",
+          "finished": "2026-12-16T14:02:38Z",
+          "output_tail": [
+            "........................................................................ [ 85%]",
+            "............                                                             [100%]",
+            "84 passed in 37.44s"
+          ],
+          "output_sha256": "8506cddd734dae2d061a6886c76a06560bd427396897d1514ea7e6a6b1266b53",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check scripts/_task_review_policy.py skills/dev-implementation/resources/scripts/check_task_contract.py tests/test_lfwh_task_review_policy_integration.py && ruff format --check scripts/_task_review_policy.py tests/test_lfwh_task_review_policy_integration.py && mypy scripts/_task_review_policy.py skills/dev-implementation/resources/scripts/check_task_contract.py tests/test_lfwh_task_review_policy_integration.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T14:02:38Z",
+          "finished": "2026-12-16T14:02:39Z",
+          "output_tail": [
+            "All checks passed!",
+            "2 files already formatted",
+            "Success: no issues found in 3 source files"
+          ],
+          "output_sha256": "46b28232d40ead0747be9bc87608202d977e32c249a05e41093c0883d905c38a",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/lfwh-task-01.xml tests/test_lfwh_task_review_policy_integration.py",
+          "expect": "exit 0; results build/test-results/lfwh-task-01.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T14:02:39Z",
+          "finished": "2026-12-16T14:02:44Z",
+          "output_tail": [
+            ".....                                                                    [100%]",
+            "5 passed in 5.10s"
+          ],
+          "output_sha256": "ca32c73a9d35b2077fe1aa68f0440553a37ae57988852f2ae7f980eb95844319",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/lfwh-task-01.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 4,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_lfwh_hp_01_unified_task_review_policy_labels_and_doc_exclusion",
+                  "classname": "tests.test_lfwh_task_review_policy_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lfwh_ec_01_review_tier_skip_deviations_coercion_and_contract_acceptance",
+                  "classname": "tests.test_lfwh_task_review_policy_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lfwh_ar_01_isolated_tmp_path_sentinel_and_behaviour_doc_counting",
+                  "classname": "tests.test_lfwh_task_review_policy_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_lfwh_fr_01_check_task_contract_rejects_invalid_and_empty_review_tier",
+                  "classname": "tests.test_lfwh_task_review_policy_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "scripts/_task_review_policy.py",
+            "skills/dev-implementation/resources/scripts/check_task_contract.py",
+            "tests/test_lfwh_task_review_policy_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}
