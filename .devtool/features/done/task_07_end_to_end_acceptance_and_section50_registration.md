@@ -1,13 +1,13 @@
 ---
 id: "task_07_end_to_end_acceptance_and_section50_registration"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "merged_red_team_review_consolidation"
 dueDate: null
 created: "2026-12-16T10:35:00+07:00"
-modified: "2026-12-16T10:35:00+07:00"
-completedAt: null
+modified: "2026-12-16T07:33:48Z"
+completedAt: "2026-12-16T07:33:48Z"
 labels: ["acceptance", "quality_gate"]
 order: "a07"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 07: End-to-End Acceptance Suite, Retire task_04 Backlog Card, and Register Section 50 in scripts/verify.sh
 
-Epic: [merged_red_team_review_consolidation](../epic/merged_red_team_review_consolidation/merged_red_team_review_consolidation.md)
+Epic: [merged_red_team_review_consolidation](../../epic/merged_red_team_review_consolidation/merged_red_team_review_consolidation.md)
 
 ## Requirement Analysis
 
@@ -125,17 +125,17 @@ Then step (1) exits with code 3 without calling "agy", step (2) exits with code 
 
 ## Definition of Done
 
-- [ ] All seven `tests/test_mrtr_*.py` suites are registered once under Section `"50"` in `scripts/verify.sh` and `bash scripts/verify.sh --static-only --quiet` passes (V2, V4)
-- [ ] End-to-end consolidated two-round Merged Red-Team pipeline, Gate 4 SHA preservation, Gate 5 `review-report` / `critic-report` summaries, `task_04` retirement, and combined load-bearing / Full Auto fault guards pass (V2)
-- [ ] Amended `test_dtrp_e2e_acceptance.py` and `test_vlh_e2e_acceptance.py` and untouched `test_pcb_e2e_acceptance.py`, `test_vint_e2e_acceptance.py`, and `test_vlh_rebind_critic_metadata_integration.py` pass cleanly (V2, V3)
-- [ ] Lint, format, type checks, BDD traceability plan (`28/28`), and static `verify.sh` checks pass (V4)
-- [ ] All 28 epic scenarios across the seven `tests/test_mrtr_*.py` suites pass and emit `build/test-results/merged-red-team-review-consolidation.xml` (V5)
+- [x] All seven `tests/test_mrtr_*.py` suites are registered once under Section `"50"` in `scripts/verify.sh` and `bash scripts/verify.sh --static-only --quiet` passes (V2, V4) — PASS (Section 50 verified; `verify.sh --static-only --quiet` exit 0)
+- [x] End-to-end consolidated two-round Merged Red-Team pipeline, Gate 4 SHA preservation, Gate 5 `review-report` / `critic-report` summaries, `task_04` retirement, and combined load-bearing / Full Auto fault guards pass (V2) — PASS (all 6 tests in `test_mrtr_e2e_acceptance.py` green)
+- [x] Amended `test_dtrp_e2e_acceptance.py` and `test_vlh_e2e_acceptance.py` and untouched `test_pcb_e2e_acceptance.py`, `test_vint_e2e_acceptance.py`, and `test_vlh_rebind_critic_metadata_integration.py` pass cleanly (V2, V3) — PASS (V2 and V3 exit 0)
+- [x] Lint, format, type checks, BDD traceability plan (`28/28`), and static `verify.sh` checks pass (V4) — PASS (`ruff`, `mypy`, `check_bdd_traceability.py plan`, `verify.sh --static-only --quiet` exit 0)
+- [x] All 28 epic scenarios across the seven `tests/test_mrtr_*.py` suites pass and emit `build/test-results/merged-red-team-review-consolidation.xml` (V5) — PASS (`60 passed`, 0 failures, JUnit XML written)
 
 ## Dependencies & Blockers
 
-- Blocked by [Task 01](../epic/merged_red_team_review_consolidation/task_01_review_limits_and_critic_priority_deprecation.md), [Task 02](../epic/merged_red_team_review_consolidation/task_02_single_record_audit_flags_and_legacy_fallback.md), [Task 03](../epic/merged_red_team_review_consolidation/task_03_cross_family_routing_and_load_bearing_guard.md), [Task 04](../epic/merged_red_team_review_consolidation/task_04_two_phase_prompts_and_round2_symmetry.md), [Task 05](../epic/merged_red_team_review_consolidation/task_05_full_auto_anti_false_oppose_and_gate2_stamp.md), and [Task 06](../epic/merged_red_team_review_consolidation/task_06_rules_skills_sync_and_stage1_pointer.md).
+- Blocked by [Task 01](../../epic/merged_red_team_review_consolidation/task_01_review_limits_and_critic_priority_deprecation.md), [Task 02](../../epic/merged_red_team_review_consolidation/task_02_single_record_audit_flags_and_legacy_fallback.md), [Task 03](../../epic/merged_red_team_review_consolidation/task_03_cross_family_routing_and_load_bearing_guard.md), [Task 04](../../epic/merged_red_team_review_consolidation/task_04_two_phase_prompts_and_round2_symmetry.md), [Task 05](../../epic/merged_red_team_review_consolidation/task_05_full_auto_anti_false_oppose_and_gate2_stamp.md), and [Task 06](../../epic/merged_red_team_review_consolidation/task_06_rules_skills_sync_and_stage1_pointer.md).
 
 ## References & Rollback
 
-- Reference HLD: [merged_red_team_review_consolidation.md](../epic/merged_red_team_review_consolidation/merged_red_team_review_consolidation.md)
+- Reference HLD: [merged_red_team_review_consolidation.md](../../epic/merged_red_team_review_consolidation/merged_red_team_review_consolidation.md)
 - Rollback: Revert `scripts/verify.sh`, restore `.devtool/features/task_04_drop_design_critic_fold_into_principal_review.md`, revert `tests/test_dtrp_e2e_acceptance.py` and `tests/test_vlh_e2e_acceptance.py`; delete `tests/test_mrtr_e2e_acceptance.py`.

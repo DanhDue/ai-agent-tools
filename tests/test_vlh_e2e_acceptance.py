@@ -67,6 +67,16 @@ TASK_04_BACKLOG = (
     / "features"
     / "task_04_drop_design_critic_fold_into_principal_review.md"
 )
+ADR_0002_PATH = (
+    REPO_ROOT / "docs" / "adr" / "0002-fold-critic-into-cross-family-reviews.md"
+)
+EPIC_B_HLD_PATH = (
+    REPO_ROOT
+    / ".devtool"
+    / "epic"
+    / "merged_red_team_review_consolidation"
+    / "merged_red_team_review_consolidation.md"
+)
 
 _AMBIENT_GIT_VARS: tuple[str, ...] = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")
 
@@ -511,11 +521,22 @@ def test_changelog_unreleased_documents_vlh_behaviour_changes() -> None:
 
 
 def test_vlh_ar_05_epic_b_backlog_card_task_04_preserved() -> None:
-    """[VLH-AR-05] [Tier C - Integration] Epic B backlog card task_04_drop_design_critic_fold_into_principal_review.md remains preserved in .devtool/features/."""
-    assert TASK_04_BACKLOG.is_file()
-    frontmatter = _parse_frontmatter(TASK_04_BACKLOG.read_text(encoding="utf-8"))
-    assert frontmatter.get("status") == "backlog"
-    assert frontmatter.get("epic") == "project_charter_backpressure_followups"
+    """[VLH-AR-05] [Tier C - Integration] Epic B backlog card task_04_drop_design_critic_fold_into_principal_review.md remains preserved in .devtool/features/ until retired by ADR 0002 and merged_red_team_review_consolidation."""
+    if TASK_04_BACKLOG.is_file():
+        frontmatter = _parse_frontmatter(TASK_04_BACKLOG.read_text(encoding="utf-8"))
+        assert frontmatter.get("status") == "backlog"
+        assert frontmatter.get("epic") == "project_charter_backpressure_followups"
+        return
+    assert ADR_0002_PATH.is_file(), (
+        "task_04 backlog card removed without ADR 0002 superseding it"
+    )
+    assert EPIC_B_HLD_PATH.is_file(), (
+        "task_04 backlog card removed without merged_red_team_review_consolidation HLD"
+    )
+    assert "task_04" in ADR_0002_PATH.read_text(encoding="utf-8")
+    assert "task_04_drop_design_critic_fold_into_principal_review.md" in (
+        EPIC_B_HLD_PATH.read_text(encoding="utf-8")
+    )
 
 
 def test_vlh_fr_05_combined_fault_guard_rejects_corrupt_ts_rogue_build_and_contract_rebind(

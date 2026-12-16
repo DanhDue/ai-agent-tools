@@ -698,6 +698,15 @@ SUITES = [
     ("49", "pytest", "tests/test_vlh_host_gate_and_contract_warn_integration.py", 20, False),
     ("49", "pytest", "tests/test_vlh_rebind_critic_metadata_integration.py", 20, False),
     ("49", "pytest", "tests/test_vlh_e2e_acceptance.py", 20, False),
+
+    # 50. Merged Red-Team Review Consolidation suites
+    ("50", "pytest", "tests/test_mrtr_config_and_limits_integration.py", 20, False),
+    ("50", "pytest", "tests/test_mrtr_audit_and_fallback_integration.py", 20, False),
+    ("50", "pytest", "tests/test_mrtr_cross_family_routing_integration.py", 20, False),
+    ("50", "pytest", "tests/test_mrtr_prompts_and_symmetry_integration.py", 20, False),
+    ("50", "pytest", "tests/test_mrtr_full_auto_oppose_and_stamp_integration.py", 20, False),
+    ("50", "pytest", "tests/test_mrtr_docs_and_stage1_pointer_integration.py", 20, False),
+    ("50", "pytest", "tests/test_mrtr_e2e_acceptance.py", 20, False),
 ]
 
 active_suites = [

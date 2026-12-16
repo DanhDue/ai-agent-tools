@@ -1,0 +1,412 @@
+{
+  "schema": 1,
+  "task": "task_07_end_to_end_acceptance_and_section50_registration",
+  "runs": {
+    "red": {
+      "head": "abe4b75990dfa581dd80bc54963eb26078dcb123",
+      "tree": "cf3d817d37d23e8f74ff1ac9fae246b71fbba2ea",
+      "patch_id": "d123f0ec879e9269191bb8ffd11bd7017f96e1a4",
+      "started": "2026-12-16T07:24:01Z",
+      "finished": "2026-12-16T07:24:02Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_mrtr_e2e_acceptance.py::test_mrtr_hp_07_all_seven_mrtr_suites_registered_in_verify_sh_section_50",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T07:24:01Z",
+          "finished": "2026-12-16T07:24:01Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "___ test_mrtr_hp_07_all_seven_mrtr_suites_registered_in_verify_sh_section_50 ___",
+            "tests/test_mrtr_e2e_acceptance.py:385: in test_mrtr_hp_07_all_seven_mrtr_suites_registered_in_verify_sh_section_50",
+            "    assert registered, 'no (\"50\", \"pytest\", ..., 20, False) entry found in verify.sh'",
+            "E   AssertionError: no (\"50\", \"pytest\", ..., 20, False) entry found in verify.sh",
+            "E   assert []",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_mrtr_e2e_acceptance.py::test_mrtr_hp_07_all_seven_mrtr_suites_registered_in_verify_sh_section_50",
+            "1 failed in 0.08s"
+          ],
+          "output_sha256": "1440bbd8946dbdd4d104258add3b0d5e1d0ba7a9e980805216096f6f21ad983e",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "abe4b75990dfa581dd80bc54963eb26078dcb123",
+      "tree": "ba8f9e5c25301e71f874e2f23d71adcea24fcd58",
+      "patch_id": "2d2477c6795dc61cb65d606e22b62a0d108d621d",
+      "started": "2026-12-16T07:27:25Z",
+      "finished": "2026-12-16T07:29:06Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_mrtr_e2e_acceptance.py tests/test_dtrp_e2e_acceptance.py tests/test_vlh_e2e_acceptance.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T07:27:25Z",
+          "finished": "2026-12-16T07:27:48Z",
+          "output_tail": [
+            ".............................                                            [100%]",
+            "29 passed in 22.40s"
+          ],
+          "output_sha256": "e7b5923502bfcd9f622752595d102728124185355ef0600f03d38006b6887f92",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_pcb_e2e_acceptance.py tests/test_vint_e2e_acceptance.py tests/test_vlh_rebind_critic_metadata_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T07:27:48Z",
+          "finished": "2026-12-16T07:28:00Z",
+          "output_tail": [
+            "..................................................                       [100%]",
+            "50 passed in 11.94s"
+          ],
+          "output_sha256": "1cc4543663e6bb0f18391a73400ceccf446d5d76e1b7e6f0ed80dfd1d7fa48c1",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check tests/test_dtrp_e2e_acceptance.py tests/test_vlh_e2e_acceptance.py tests/test_mrtr_e2e_acceptance.py && ruff format --check tests/test_dtrp_e2e_acceptance.py tests/test_vlh_e2e_acceptance.py tests/test_mrtr_e2e_acceptance.py && mypy tests/test_dtrp_e2e_acceptance.py tests/test_vlh_e2e_acceptance.py tests/test_mrtr_e2e_acceptance.py --ignore-missing-imports --follow-imports=silent && python3 \"$D3NEXUS_KIT/skills/dev-implementation/resources/scripts/check_bdd_traceability.py\" plan --scenarios .devtool/epic/merged_red_team_review_consolidation/bdd_scenarios.md --tasks .devtool/epic/merged_red_team_review_consolidation/task_*.md && bash scripts/verify.sh --static-only --quiet",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T07:28:00Z",
+          "finished": "2026-12-16T07:28:03Z",
+          "output_tail": [
+            "MRTR-ST-04    task_05_full_auto_anti_false_oppose_and_gate2_stamp.md",
+            "MRTR-ST-05    task_06_rules_skills_sync_and_stage1_pointer.md",
+            "MRTR-AR-01    task_01_review_limits_and_critic_priority_deprecation.md",
+            "MRTR-AR-02    task_03_cross_family_routing_and_load_bearing_guard.md",
+            "MRTR-AR-03    task_05_full_auto_anti_false_oppose_and_gate2_stamp.md",
+            "MRTR-AR-04    task_06_rules_skills_sync_and_stage1_pointer.md",
+            "MRTR-AR-05    task_07_end_to_end_acceptance_and_section50_registration.md",
+            "MRTR-FR-01    task_01_review_limits_and_critic_priority_deprecation.md",
+            "MRTR-FR-02    task_02_single_record_audit_flags_and_legacy_fallback.md",
+            "MRTR-FR-03    task_03_cross_family_routing_and_load_bearing_guard.md",
+            "MRTR-FR-04    task_07_end_to_end_acceptance_and_section50_registration.md",
+            "Result: 28/28 covered — PASS",
+            "  ok   == 1. JSON manifests parse & 1b. Runtime versions and Codex marketplace agree ==",
+            "  ok   == 2. Skill frontmatter is exactly name + description ==",
+            "  ok   == 3. Relative links resolve ==",
+            "  ok   == 4. ToC anchors match headings ==",
+            "  ok   == 5. No stale cross-namespace references ==",
+            "  ok   == 5b. Rule files start with frontmatter ==",
+            "  ok   == 6. Session-start hook emits valid JSON for both runtimes ==",
+            "  ok   == 7. Methodology skills stay faithful to their sources ==",
+            "  ok   == 8. Every supporting skill file is referenced by something ==",
+            "  ok   == 9. The dev-* rename is complete ==",
+            "  ok   == 10. Orchestrators route to a variant, never the router ==",
+            "  ok   == 10b. Observation log filenames and frontmatter conform to schema ==",
+            "PASS — safe to publish"
+          ],
+          "output_sha256": "9cde6fe6f4a39d3ba987f1fa44383889c4b7c915b0ae9a3d721b0e5e152f93cb",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/merged-red-team-review-consolidation.xml tests/test_mrtr_config_and_limits_integration.py tests/test_mrtr_audit_and_fallback_integration.py tests/test_mrtr_cross_family_routing_integration.py tests/test_mrtr_prompts_and_symmetry_integration.py tests/test_mrtr_full_auto_oppose_and_stamp_integration.py tests/test_mrtr_docs_and_stage1_pointer_integration.py tests/test_mrtr_e2e_acceptance.py",
+          "expect": "exit 0; results build/test-results/merged-red-team-review-consolidation.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T07:28:03Z",
+          "finished": "2026-12-16T07:29:05Z",
+          "output_tail": [
+            "............................................................             [100%]",
+            "60 passed in 62.16s (0:01:02)"
+          ],
+          "output_sha256": "a3556722768f0da1000f0cc669ee322cb5f7fab847320eefa263d73de2e202cf",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/merged-red-team-review-consolidation.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 47,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_mrtr_hp_01_kit_defaults_two_round_caps_and_cross_family_status_line",
+                  "classname": "tests.test_mrtr_config_and_limits_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_ec_01_legacy_critic_priority_non_fatal_warning_and_reset_cleanup",
+                  "classname": "tests.test_mrtr_config_and_limits_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_ar_01_isolated_tmp_path_sentinel_and_single_family_warning",
+                  "classname": "tests.test_mrtr_config_and_limits_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_fr_01_critic_priority_refuses_set_with_exit_2_without_writing",
+                  "classname": "tests.test_mrtr_config_and_limits_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_hp_01_cross_family_candidates_forward_order_and_profile_pinning",
+                  "classname": "tests.test_mrtr_config_and_limits_integration.TestMrtrConfigAndLimitsIntegration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_ec_01_malformed_legacy_critic_priority_tolerated_and_pruned_on_reset",
+                  "classname": "tests.test_mrtr_config_and_limits_integration.TestMrtrConfigAndLimitsIntegration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_ar_01_unknown_model_and_unknown_author_family_classifications",
+                  "classname": "tests.test_mrtr_config_and_limits_integration.TestMrtrConfigAndLimitsIntegration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_fr_01_refusals_preserve_existing_files_byte_identical",
+                  "classname": "tests.test_mrtr_config_and_limits_integration.TestMrtrConfigAndLimitsIntegration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_hp_05_audit_derives_review_concerns_and_same_family_from_review_results",
+                  "classname": "tests.test_mrtr_audit_and_fallback_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_ec_05_doc_only_not_due_stale_and_post_sweep_sha_handling",
+                  "classname": "tests.test_mrtr_audit_and_fallback_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_st_03_historical_archived_epic_fallback_and_gate5_block",
+                  "classname": "tests.test_mrtr_audit_and_fallback_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_fr_02_corrupt_charter_fails_closed_to_review_missing[invalid-json-{not valid json]",
+                  "classname": "tests.test_mrtr_audit_and_fallback_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_fr_02_corrupt_charter_fails_closed_to_review_missing[unknown-key-{\"tier\": \"oss\", \"unexpected_key\": true}]",
+                  "classname": "tests.test_mrtr_audit_and_fallback_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_hp_02_auto_quota_prioritizes_cross_family_across_stage2_and_stage3",
+                  "classname": "tests.test_mrtr_cross_family_routing_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_ec_02_non_load_bearing_falls_back_to_same_family_with_stderr_and_metadata",
+                  "classname": "tests.test_mrtr_cross_family_routing_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_ar_02_load_bearing_fails_closed_exit_3_and_rejects_unknown_family_models",
+                  "classname": "tests.test_mrtr_cross_family_routing_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_fr_03_retired_critic_cli_commands_exit_2_without_calling_providers",
+                  "classname": "tests.test_mrtr_cross_family_routing_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_hp_03_two_phase_prompts_persist_position_objection_and_top3_risks",
+                  "classname": "tests.test_mrtr_prompts_and_symmetry_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_ec_03_parse_merged_verdict_defaults_tolerances_and_invalid_rejection",
+                  "classname": "tests.test_mrtr_prompts_and_symmetry_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_st_01_round2_symmetry_rule_blocker_halt_and_round3_block",
+                  "classname": "tests.test_mrtr_prompts_and_symmetry_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_st_02_round2_zero_blockers_converges_and_upserts_post_sweep_sha",
+                  "classname": "tests.test_mrtr_prompts_and_symmetry_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_hp_03_integration",
+                  "classname": "tests.test_mrtr_prompts_and_symmetry_integration.TestMrtrPromptsAndSymmetryIntegration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_ec_03_integration",
+                  "classname": "tests.test_mrtr_prompts_and_symmetry_integration.TestMrtrPromptsAndSymmetryIntegration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_st_01_integration",
+                  "classname": "tests.test_mrtr_prompts_and_symmetry_integration.TestMrtrPromptsAndSymmetryIntegration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_st_02_integration",
+                  "classname": "tests.test_mrtr_prompts_and_symmetry_integration.TestMrtrPromptsAndSymmetryIntegration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_hp_04_full_auto_stamps_gate2_without_critic_json_and_skips_runner_critic",
+                  "classname": "tests.test_mrtr_full_auto_oppose_and_stamp_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_ec_04_armed_full_auto_logs_rule_entry_and_continues_on_non_critical_oppose",
+                  "classname": "tests.test_mrtr_full_auto_oppose_and_stamp_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_st_04_armed_full_auto_hard_halts_on_oppose_with_critical_and_renders_historical_ledger",
+                  "classname": "tests.test_mrtr_full_auto_oppose_and_stamp_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_ar_03_armed_full_auto_extra_arbiter_round_at_2_round_cap_halts_after_round_3",
+                  "classname": "tests.test_mrtr_full_auto_oppose_and_stamp_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_hp_04_client_production_still_refuses_load_bearing_gate2_stamp",
+                  "classname": "tests.test_mrtr_full_auto_oppose_and_stamp_integration.TestMrtrFullAutoOpposeAndStampIntegration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_ec_04_apply_review_position_outcome_all_branches",
+                  "classname": "tests.test_mrtr_full_auto_oppose_and_stamp_integration.TestMrtrFullAutoOpposeAndStampIntegration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_st_04_principal_oppose_critical_and_live_human_read_line",
+                  "classname": "tests.test_mrtr_full_auto_oppose_and_stamp_integration.TestMrtrFullAutoOpposeAndStampIntegration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_ar_03_circuit_breakers_map_blockers_without_false_zero_critical_match",
+                  "classname": "tests.test_mrtr_full_auto_oppose_and_stamp_integration.TestMrtrFullAutoOpposeAndStampIntegration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_hp_06_stage1_opt_in_pointer_and_updated_docs_pass_lint",
+                  "classname": "tests.test_mrtr_docs_and_stage1_pointer_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_ec_06_core_rule_and_skill_caps_halt_codes_and_cli_subparsers",
+                  "classname": "tests.test_mrtr_docs_and_stage1_pointer_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_ar_04_reference_docs_charter_links_reason_order_and_legacy_fallback",
+                  "classname": "tests.test_mrtr_docs_and_stage1_pointer_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_st_05_changelog_records_adr0002_consolidation_and_migration",
+                  "classname": "tests.test_mrtr_docs_and_stage1_pointer_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_hp_06_integration",
+                  "classname": "tests.test_mrtr_docs_and_stage1_pointer_integration.TestMrtrDocsAndStage1PointerIntegration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_ec_06_integration",
+                  "classname": "tests.test_mrtr_docs_and_stage1_pointer_integration.TestMrtrDocsAndStage1PointerIntegration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_ar_04_integration",
+                  "classname": "tests.test_mrtr_docs_and_stage1_pointer_integration.TestMrtrDocsAndStage1PointerIntegration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_st_05_integration",
+                  "classname": "tests.test_mrtr_docs_and_stage1_pointer_integration.TestMrtrDocsAndStage1PointerIntegration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_hp_07_all_seven_mrtr_suites_registered_in_verify_sh_section_50",
+                  "classname": "tests.test_mrtr_e2e_acceptance",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_ec_07_two_round_merged_red_team_pipeline_preserves_gate4_sha_and_renders_gate5_block",
+                  "classname": "tests.test_mrtr_e2e_acceptance",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_ar_05_superseded_task_04_retired_by_epic_b_and_adr_0002",
+                  "classname": "tests.test_mrtr_e2e_acceptance",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_fr_04_combined_fault_guard_load_bearing_exit3_retired_critic_exit2_and_full_auto_oppose_halt",
+                  "classname": "tests.test_mrtr_e2e_acceptance",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_ec_07_doc_only_review_report_and_critic_report_parity",
+                  "classname": "tests.test_mrtr_e2e_acceptance.TestMrtrEndToEndAcceptanceIntegration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_fr_04_retired_critic_subcommands_fail_closed_without_provider_calls",
+                  "classname": "tests.test_mrtr_e2e_acceptance.TestMrtrEndToEndAcceptanceIntegration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "scripts/verify.sh",
+            "tests/test_dtrp_e2e_acceptance.py",
+            "tests/test_mrtr_e2e_acceptance.py",
+            "tests/test_vlh_e2e_acceptance.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}
