@@ -36,10 +36,10 @@ When "resume_context.py --compact --no-sync-title --epic demo_epic" runs against
 Then the command exits with code 0 and encoded UTF-8 stdout length is <= 4096 bytes
 And stdout includes "- Run task_04 verification" and "- Implementing wave 2" ahead of truncated decision bullets and includes a "... (truncated " marker referencing ".devtool/state/demo_epic.md"
 
-Scenario: [KFHM-HP-05] [Tier C - Integration] Completing an epic stamps multi-line wrapped Status list items to Done without leaving dangling continuation lines
-Given a repository with an epic HLD ".devtool/epic/wrap_epic/wrap_epic.md" containing a wrapped multi-line bullet "- **Status**: Packaged (queued behind\n  upstream_epic until contract ack lands)" followed by "- **PIC**: trananh"
-When "resume_context.py --complete wrap_epic 'Completed wrapped status test' --no-sync-title" runs
-Then the command exits with code 0, rewrites the status bullet in ".devtool/epic/wrap_epic/wrap_epic.md" to "- **Status**: Done", removes the indented continuation line "upstream_epic until contract ack lands", and preserves "- **PIC**: trananh" on the next line
+Scenario: [KFHM-HP-05] [Tier C - Integration] Completing a standalone plan or spec stamps multi-line wrapped Status list items to Done without leaving dangling continuation lines
+Given a repository with a standalone spec "docs/superpowers/specs/2026-12-17-wrap-epic-design.md" containing a wrapped multi-line bullet "- **Status**: Draft (waiting on\n  upstream contract review before commit)" followed by "- **PIC**: trananh"
+When "resume_context.py --complete-standalone wrap_epic 'Completed wrapped status test' --no-sync-title" runs
+Then the command exits with code 0, rewrites the status bullet in "docs/superpowers/specs/2026-12-17-wrap-epic-design.md" to start with "- **Status**: Done (", removes the indented continuation line "upstream contract review before commit)", and preserves "- **PIC**: trananh" on the immediately following line
 
 Scenario: [KFHM-HP-06] [Tier C - Integration] Pytest session conftest strips ambient GIT_* variables without disabling direct sync_window_title unit tests
 Given an isolated temporary repository without ".vscode/settings.json" and ambient environment variables "GIT_DIR" and "GIT_WORK_TREE" exported before launching pytest
