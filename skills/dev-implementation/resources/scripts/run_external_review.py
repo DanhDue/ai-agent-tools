@@ -109,7 +109,7 @@ LEGACY_PROGRAMMER_MODELS = frozenset({"gemini-3.8-flash", "gemini-3.8-flash-high
 DEFAULT_PROGRAMMER_MODEL = "gemini-4-hydrogen-xhigh"
 DEFAULT_PROGRAMMER_THINKING = "xhigh"
 PROVIDER_PRIORITY: tuple[str, ...] = ("claude", "codex", "kiro", "agy")
-MAX_REVIEW_ROUNDS = 3
+MAX_REVIEW_ROUNDS = 2
 DEFERRED_EPIC_DOC_DECISION = "deferred: out-of-scope epic doc (§4.4)"
 IMMUTABLE_EPIC_DOC_EXCLUDES = frozenset({"review_results.md", "principal_review.md"})
 QUOTA_THRESHOLDS: dict[str, float] = {
@@ -3025,6 +3025,222 @@ def _resolve_model_alias(
     return model_id
 
 
+def _family_for_model(
+    resolved_model: str,
+    raw_model: str,
+    models: Mapping[str, Any],
+    pc: Any,
+) -> str | None:
+    fam = pc.model_family_for(resolved_model, models)
+    if fam is None and resolved_model != raw_model:
+        fam = pc.model_family_for(raw_model, models)
+    return str(fam) if fam is not None else None
+
+
+def _resolve_provider_model_and_thinking(
+    root: Path,
+    real_home: Path,
+    prov: str,
+    config: Mapping[str, Any],
+    thinking_arg: str | None = None,
+) -> tuple[str, str, str]:
+    p_cfg = config.get("providers", {}).get(prov, {})
+    def_model = str(
+        DEFAULT_REVIEW_CONFIG["providers"].get(prov, {}).get("model", "default")
+    )
+    raw_model = str(p_cfg.get("model") or def_model)
+    def_think = str(
+        DEFAULT_REVIEW_CONFIG["providers"].get(prov, {}).get("thinking_level", "high")
+    )
+    t_lvl = str(
+        thinking_arg
+        or p_cfg.get("thinking_level")
+        or p_cfg.get("effort")
+        or def_think
+    )
+    if t_lvl not in THINKING_LEVELS:
+        t_lvl = def_think if def_think in THINKING_LEVELS else "high"
+    resolved_model, t_lvl = _resolve_catalogue_entry(
+        root, real_home, prov, raw_model, t_lvl
+    )
+    return raw_model, resolved_model, t_lvl
+
+
+def _excluded_author_families(
+    root: Path,
+    epic_dir: str | None,
+    kind: str,
+    order: Sequence[str],
+    config: Mapping[str, Any],
+    real_home: Path,
+) -> tuple[list[str], list[str]]:
+    """Return `(design_fams, effective_excluded_fams)` for cross-family candidate routing."""
+    pc = _load_persona_config_module()
+    try:
+        models = pc.load_persona_config(root, real_home=real_home)["models"]
+    except Exception:
+        models = {}
+
+    design_fams: list[str] = []
+    hld_doc = (
+        resolve_epic_doc(root / ".devtool" / "epic" / epic_dir, epic_dir)
+        if epic_dir
+        else None
+    )
+    if hld_doc is not None:
+        hld_text = hld_doc.read_text(encoding="utf-8", errors="replace")
+        design_fams = list(critic_review.design_families(root, hld_text)[1])
+    else:
+        with contextlib.suppress(Exception):
+            arch_binding = pc.resolve_persona(
+                "ai_architect_reviewer", root, real_home=real_home
+            )
+            arch_fam = pc.model_family_for(arch_binding.model_id, models)
+            if arch_fam is not None:
+                design_fams = [str(arch_fam)]
+
+    if kind not in ("code", "epic"):
+        return design_fams, list(design_fams)
+
+    prog_fam: str | None = None
+    with contextlib.suppress(Exception):
+        prog_binding = pc.resolve_persona("programmer", root, real_home=real_home)
+        raw_prog_fam = pc.model_family_for(prog_binding.model_id, models)
+        prog_fam = str(raw_prog_fam) if raw_prog_fam is not None else None
+
+    union_fams = sorted(set(design_fams) | ({prog_fam} if prog_fam else set()))
+    has_outside_union = False
+    for prov in order:
+        if prov == "ollama":
+            continue
+        raw_model, resolved_model, _ = _resolve_provider_model_and_thinking(
+            root, real_home, prov, config
+        )
+        cand_fam = _family_for_model(resolved_model, raw_model, models, pc)
+        if cand_fam is not None and cand_fam not in union_fams:
+            has_outside_union = True
+            break
+
+    excluded = union_fams if has_outside_union else list(design_fams)
+    return design_fams, excluded
+
+
+def is_load_bearing_epic(
+    root: Path,
+    epic_dir: str | None,
+    base: str,
+    doc_path: str | None = None,
+) -> bool:
+    """Return True if the epic or doc touches `.agents/config/charter.json` `load_bearing_paths`."""
+    import audit_epic
+    import design_risks
+    import task_contract
+
+    charter_mod = design_risks.project_charter_module()
+    try:
+        head_charter = charter_mod.load_charter(root, "HEAD")
+    except charter_mod.CharterError as err:
+        raise ContractError(f"charter: {err}") from err
+
+    merge_base: str | None = None
+    base_sha = ""
+    base_charter: Any = None
+    base_exists = False
+    if base and not base.startswith("-"):
+        with contextlib.suppress(ContractError):
+            resolved_base = (
+                git_run(root, "rev-parse", "--verify", "--quiet", f"{base}^{{commit}}")
+                .decode("utf-8", "replace")
+                .strip()
+            )
+            if resolved_base:
+                mb_val = (
+                    git_run(root, "merge-base", resolved_base, "HEAD")
+                    .decode("utf-8", "replace")
+                    .strip()
+                )
+                if mb_val:
+                    base_sha = resolved_base
+                    merge_base = mb_val
+
+    if merge_base is not None:
+        _lb_items, lb_paths = audit_epic.audit_load_bearing(
+            root, merge_base, audit_epic.load_commits(root, base_sha)
+        )
+        if lb_paths:
+            return True
+        try:
+            base_charter = charter_mod.load_charter(root, merge_base)
+            base_exists = base_charter is not None
+        except charter_mod.CharterError:
+            base_charter = None
+            try:
+                git_run(
+                    root, "cat-file", "-e", f"{merge_base}:{charter_mod.CHARTER_PATH}"
+                )
+                base_exists = True
+            except ContractError:
+                base_exists = False
+
+    if head_charter is None and not base_exists:
+        return False
+
+    if doc_path:
+        norm_doc = doc_path
+        p_doc = Path(doc_path)
+        if p_doc.is_absolute():
+            with contextlib.suppress(ValueError):
+                norm_doc = p_doc.resolve().relative_to(root.resolve()).as_posix()
+        while norm_doc.startswith("./"):
+            norm_doc = norm_doc[2:]
+        if (
+            charter_mod.is_load_bearing(norm_doc, head_charter)
+            or charter_mod.is_load_bearing(norm_doc, base_charter)
+            or norm_doc == charter_mod.CHARTER_PATH
+        ):
+            return True
+
+    if epic_dir:
+        epic_folder = root / ".devtool" / "epic" / epic_dir
+        if epic_folder.is_dir():
+            task_files = sorted(
+                p
+                for p in epic_folder.glob("task_*.md")
+                if not p.name.endswith(".vi.md")
+            )
+            if task_files:
+                tracked = [
+                    ln
+                    for ln in git_run(root, "ls-files")
+                    .decode("utf-8", "replace")
+                    .splitlines()
+                    if ln
+                ]
+                for task_file in task_files:
+                    text = task_file.read_text(encoding="utf-8", errors="replace")
+                    entries = [
+                        (entry.pattern, entry.new)
+                        for entry in task_contract.parse_allowed_files(text)
+                    ]
+                    if not entries:
+                        continue
+                    if (
+                        charter_mod.first_load_bearing(entries, tracked, head_charter)
+                        is not None
+                        or charter_mod.first_load_bearing(
+                            entries, tracked, base_charter
+                        )
+                        is not None
+                        or any(
+                            pat.lstrip("./") == charter_mod.CHARTER_PATH
+                            or pat == charter_mod.CHARTER_PATH
+                            for pat, _ in entries
+                        )
+                    ):
+                        return True
+    return False
+
+
 def _resolve_candidate_providers(
     root: Path,
     args: argparse.Namespace,
@@ -3037,6 +3253,12 @@ def _resolve_candidate_providers(
 
     config = load_review_config(root, real_home=real_home)
     thresholds = dict(config.get("quota_thresholds") or QUOTA_THRESHOLDS)
+    pc = _load_persona_config_module()
+    try:
+        models = pc.load_persona_config(root, real_home=real_home)["models"]
+    except Exception:
+        models = {}
+
     prev_cli: str | None = None
     prev_model: str | None = None
     prev_thinking: str | None = None
@@ -3075,29 +3297,49 @@ def _resolve_candidate_providers(
             or config.get("provider_priority")
             or list(PROVIDER_PRIORITY)
         )
-        candidates: list[tuple[str, str, str]] = []
-        for prov in order:
+        design_fams, excluded_fams = _excluded_author_families(
+            root, epic_dir, kind, order, config, real_home
+        )
+        cross_entries: list[tuple[str, str, str, str]] = []
+        same_entries: list[tuple[str, str, str, str]] = []
+        unknown_skips: list[str] = []
+        deferred_notes: list[tuple[int, str]] = []
+        for idx, prov in enumerate(order):
             if prov == "ollama":
                 continue
-            p_cfg = config.get("providers", {}).get(prov, {})
-            def_model = (
-                DEFAULT_REVIEW_CONFIG["providers"].get(prov, {}).get("model", "default")
+            raw_m, resolved_model, t_lvl = _resolve_provider_model_and_thinking(
+                root, real_home, prov, config, thinking_arg
             )
-            m_id = str(p_cfg.get("model") or def_model)
-            def_think = (
-                DEFAULT_REVIEW_CONFIG["providers"]
-                .get(prov, {})
-                .get("thinking_level", "high")
-            )
-            t_lvl = str(
-                thinking_arg
-                or p_cfg.get("thinking_level")
-                or p_cfg.get("effort")
-                or def_think
-            )
-            if t_lvl not in THINKING_LEVELS:
-                t_lvl = def_think if def_think in THINKING_LEVELS else "high"
-            candidates.append((prov, m_id, t_lvl))
+            fam = _family_for_model(resolved_model, raw_m, models, pc)
+            if fam is None:
+                unknown_skips.append(
+                    f"{prov}/default: SKIPPED (model '{resolved_model}' has unknown model family)"
+                )
+            elif not excluded_fams:
+                same_entries.append((prov, resolved_model, t_lvl, fam))
+                deferred_notes.append(
+                    (idx, f"{prov}: deferred (author design family is unknown)")
+                )
+            elif fam in excluded_fams:
+                same_entries.append((prov, resolved_model, t_lvl, fam))
+                deferred_notes.append(
+                    (idx, f"{prov}: deferred (shares excluded family '{fam}')")
+                )
+            else:
+                cross_entries.append((prov, resolved_model, t_lvl, fam))
+        args._candidate_partition = {
+            "cross_entries": cross_entries,
+            "same_entries": same_entries,
+            "unknown_skips": unknown_skips,
+            "deferred_notes": deferred_notes,
+            "design_fams": design_fams,
+            "excluded_fams": excluded_fams,
+            "order": list(order),
+            "explicit_cli": False,
+        }
+        candidates = [
+            (prov, m_id, t_lvl) for prov, m_id, t_lvl, _fam in (*cross_entries, *same_entries)
+        ]
         return candidates, thresholds
 
     single_cli = str(
@@ -3132,6 +3374,21 @@ def _resolve_candidate_providers(
     resolved_model, t_lvl = _resolve_catalogue_entry(
         root, real_home, single_cli, base_model, t_lvl
     )
+    cfg_order = list(config.get("provider_priority") or PROVIDER_PRIORITY)
+    design_fams, excluded_fams = _excluded_author_families(
+        root, epic_dir, kind, cfg_order, config, real_home
+    )
+    single_fam = _family_for_model(resolved_model, base_model, models, pc) or "unknown"
+    args._candidate_partition = {
+        "cross_entries": [(single_cli, resolved_model, t_lvl, single_fam)],
+        "same_entries": [],
+        "unknown_skips": [],
+        "deferred_notes": [],
+        "design_fams": design_fams,
+        "excluded_fams": excluded_fams,
+        "order": [single_cli],
+        "explicit_cli": True,
+    }
     return [(single_cli, resolved_model, t_lvl)], thresholds
 
 
@@ -3308,7 +3565,32 @@ def _run_with_candidate_exhaustion(
     max_rounds = getattr(args, "max_rounds", None) or resolve_effective_max_rounds(
         root, kind, None
     )
-    ledger: list[str] = []
+    partition = getattr(args, "_candidate_partition", None)
+    if isinstance(partition, Mapping):
+        cross_entries: list[tuple[str, str, str, str]] = list(
+            partition.get("cross_entries") or []
+        )
+        same_entries: list[tuple[str, str, str, str]] = list(
+            partition.get("same_entries") or []
+        )
+        unknown_skips: list[str] = list(partition.get("unknown_skips") or [])
+        deferred_notes: list[tuple[int, str]] = list(
+            partition.get("deferred_notes") or []
+        )
+        excluded_fams: list[str] = list(partition.get("excluded_fams") or [])
+        orig_order: list[str] = list(partition.get("order") or [])
+        explicit_cli = bool(partition.get("explicit_cli", not auto_quota))
+    else:
+        cross_entries = [(p, m, t, "unknown") for p, m, t in providers]
+        same_entries = []
+        unknown_skips = []
+        deferred_notes = []
+        excluded_fams = []
+        orig_order = [p for p, _, _ in providers]
+        explicit_cli = not auto_quota
+
+    ledger: list[str] = list(unknown_skips)
+    verdict_routing_meta: dict[str, str] = {}
     attempt_num = 0
 
     def _finish_verdict(
@@ -3337,7 +3619,11 @@ def _run_with_candidate_exhaustion(
                 verdict=cls.verdict or "PASS",
                 findings=cls.findings,
             )
-        merged_extra = {"Profile": profile, **(extra_round_meta or {})}
+        merged_extra = {
+            "Profile": profile,
+            **verdict_routing_meta,
+            **(extra_round_meta or {}),
+        }
         return record_round(
             root,
             args,
@@ -3349,6 +3635,35 @@ def _run_with_candidate_exhaustion(
 
     classify_attempt = classify or classify_review_attempt
     finish_attempt = finish or _finish_verdict
+
+    def _populate_verdict_meta(
+        provider: str, family: str, *, is_same_family_fallback: bool
+    ) -> None:
+        verdict_routing_meta.clear()
+        if explicit_cli:
+            fam_val = (
+                f"{family} (same-family)"
+                if (family in excluded_fams or family == "unknown")
+                else family
+            )
+            skipped_items = list(ledger)
+        elif is_same_family_fallback:
+            fam_val = f"{family} (same-family fallback)"
+            skipped_items = list(ledger)
+        else:
+            fam_val = family
+            winner_idx = (
+                orig_order.index(provider)
+                if provider in orig_order
+                else len(orig_order)
+            )
+            earlier_deferred = [
+                note for idx, note in deferred_notes if idx < winner_idx
+            ]
+            skipped_items = [*earlier_deferred, *ledger]
+        verdict_routing_meta["Family"] = fam_val
+        if skipped_items:
+            verdict_routing_meta["Skipped"] = "; ".join(skipped_items)
 
     def _stop_or_continue(
         cls: AttemptClassification,
@@ -3394,23 +3709,38 @@ def _run_with_candidate_exhaustion(
             timeout=args.timeout,
         )
 
-    for provider, model_id, thinking_level in providers:
+    def _try_candidate_entry(
+        provider: str,
+        model_id: str,
+        thinking_level: str,
+        family: str,
+        *,
+        is_same_family_fallback: bool,
+    ) -> int | None:
+        nonlocal attempt_num
         if not binary_resolver(provider):
             ledger.append(f"{provider}/default: SKIPPED (binary not found on PATH)")
-            continue
+            return None
 
         if provider != "agy":
             try:
                 q_data = _call_quota_fetcher(quota_fetcher, provider)
             except Exception as exc:
                 ledger.append(f"{provider}/default: SKIPPED (quota check error: {exc})")
-                continue
+                return None
             ok, detail = evaluate_provider_quota(
                 provider, q_data, thresholds=thresholds, model_id=model_id
             )
             if not ok:
                 ledger.append(f"{provider}/default: SKIPPED ({detail})")
-                continue
+                return None
+
+            if is_same_family_fallback:
+                print(
+                    f"warning: all cross-family review candidates exhausted; "
+                    f"falling back to same-family {provider}/default ({family})",
+                    file=sys.stderr,
+                )
 
             attempt_num += 1
             args.cli = provider
@@ -3454,6 +3784,9 @@ def _run_with_candidate_exhaustion(
             )
             cls = classify_attempt(code, out, err, changed)
             if cls.kind == "verdict":
+                _populate_verdict_meta(
+                    provider, family, is_same_family_fallback=is_same_family_fallback
+                )
                 return finish_attempt(
                     provider,
                     "default",
@@ -3481,7 +3814,7 @@ def _run_with_candidate_exhaustion(
                     f"profile_unusable ({cls.category}: {cls.reason})",
                 )
                 ledger.append(_format_runtime_ledger_line(provider, "default", cls))
-                continue
+                return None
             if cls.kind == "timeout" and auto_quota:
                 _write_attempt_raw_log(
                     root,
@@ -3500,7 +3833,7 @@ def _run_with_candidate_exhaustion(
                 ledger.append(
                     f"{provider}/default: FAILED at runtime (timeout: timed out after {args.timeout}s)"
                 )
-                continue
+                return None
             return _stop_or_continue(
                 cls,
                 provider=provider,
@@ -3600,6 +3933,12 @@ def _run_with_candidate_exhaustion(
                     preferred_tried = True
 
                 prof = str(acq.profile)
+                if is_same_family_fallback:
+                    print(
+                        f"warning: all cross-family review candidates exhausted; "
+                        f"falling back to same-family agy/{prof} ({family})",
+                        file=sys.stderr,
+                    )
                 args.cli = "agy"
                 args.model = model_id
                 args.thinking_level = thinking_level
@@ -3648,6 +3987,9 @@ def _run_with_candidate_exhaustion(
                 )
                 cls = classify_attempt(code, out, err, changed)
                 if cls.kind == "verdict":
+                    _populate_verdict_meta(
+                        "agy", family, is_same_family_fallback=is_same_family_fallback
+                    )
                     return finish_attempt(
                         "agy",
                         prof,
@@ -3729,122 +4071,173 @@ def _run_with_candidate_exhaustion(
                     err=err,
                     code=code,
                 )
-        else:
-            explicit_prof = cli_pinned_profile or cfg_agy_profile
-            prof = explicit_prof or host_prof or "default"
-            use_ag_run = bool(explicit_prof and prof not in (host_prof, "default"))
-            try:
-                q_data = _call_quota_fetcher(quota_fetcher, "agy", prof)
-            except Exception as exc:
-                ledger.append(f"agy/{prof}: SKIPPED (quota check error: {exc})")
-                continue
-            ok, detail = evaluate_provider_quota(
-                "agy", q_data, thresholds=thresholds, model_id=model_id
-            )
-            if not ok:
-                ledger.append(f"agy/{prof}: SKIPPED ({detail})")
-                continue
+            return None
 
-            attempt_num += 1
-            args.cli = "agy"
-            args.model = model_id
-            args.thinking_level = thinking_level
-            if active_epic:
-                _emit_review_heartbeat(
-                    root,
-                    active_epic,
-                    kind=kind,
-                    phase="reviewing",
-                    round_num=_completed_rounds_count(root, active_epic, kind) + 1,
-                    max_rounds=max_rounds,
-                    cli="agy",
-                    model=effective_model("agy", model_id),
-                )
-            prompt = build_prompt("agy", model_id)
-            before = status_lines(root, active_epic)
-            before_vscode = snapshot_vscode_settings(root)
-            code, out, err, preflight_skip = _execute_candidate(
-                provider="agy",
-                profile=prof,
-                model_id=model_id,
-                thinking_level=thinking_level,
-                via_ag_run=use_ag_run,
-                owner_id=None,
-                pool_mod=pool_mod,
-                pool_cfg=pool_cfg,
-                real_home=real_home,
-                root=root,
-                timeout=args.timeout,
-                prompt=prompt,
-                idle_timeout=getattr(args, "idle_timeout", None),
+        explicit_prof = cli_pinned_profile or cfg_agy_profile
+        prof = explicit_prof or host_prof or "default"
+        use_ag_run = bool(explicit_prof and prof not in (host_prof, "default"))
+        try:
+            q_data = _call_quota_fetcher(quota_fetcher, "agy", prof)
+        except Exception as exc:
+            ledger.append(f"agy/{prof}: SKIPPED (quota check error: {exc})")
+            return None
+        ok, detail = evaluate_provider_quota(
+            "agy", q_data, thresholds=thresholds, model_id=model_id
+        )
+        if not ok:
+            ledger.append(f"agy/{prof}: SKIPPED ({detail})")
+            return None
+
+        if is_same_family_fallback:
+            print(
+                f"warning: all cross-family review candidates exhausted; "
+                f"falling back to same-family agy/{prof} ({family})",
+                file=sys.stderr,
             )
-            if preflight_skip is not None:
-                ledger.append(f"agy/{prof}: SKIPPED ({preflight_skip})")
-                continue
-            changed = tree_changes(
+
+        attempt_num += 1
+        args.cli = "agy"
+        args.model = model_id
+        args.thinking_level = thinking_level
+        if active_epic:
+            _emit_review_heartbeat(
                 root,
-                before,
-                sha,
-                before_vscode_settings=before_vscode,
-                active_epic=active_epic,
+                active_epic,
+                kind=kind,
+                phase="reviewing",
+                round_num=_completed_rounds_count(root, active_epic, kind) + 1,
+                max_rounds=max_rounds,
+                cli="agy",
+                model=effective_model("agy", model_id),
             )
-            cls = classify_attempt(code, out, err, changed)
-            if cls.kind == "verdict":
-                return finish_attempt(
-                    "agy",
-                    prof,
-                    model_id,
-                    thinking_level,
-                    code,
-                    out,
-                    err,
-                    prompt,
-                    cls,
-                )
-            if cls.kind == "profile_unusable":
-                _write_attempt_raw_log(
-                    root,
-                    target_slug,
-                    kind,
-                    attempt_num,
-                    "agy",
-                    prof,
-                    sha,
-                    out,
-                    err,
-                    code,
-                    args.timeout,
-                    f"profile_unusable ({cls.category}: {cls.reason})",
-                )
-                ledger.append(_format_runtime_ledger_line("agy", prof, cls))
-                continue
-            if cls.kind == "timeout" and auto_quota:
-                _write_attempt_raw_log(
-                    root,
-                    target_slug,
-                    kind,
-                    attempt_num,
-                    "agy",
-                    prof,
-                    sha,
-                    out,
-                    err,
-                    code,
-                    args.timeout,
-                    f"timeout: timed out after {args.timeout}s",
-                )
-                ledger.append(
-                    f"agy/{prof}: FAILED at runtime (timeout: timed out after {args.timeout}s)"
-                )
-                continue
-            return _stop_or_continue(
+        prompt = build_prompt("agy", model_id)
+        before = status_lines(root, active_epic)
+        before_vscode = snapshot_vscode_settings(root)
+        code, out, err, preflight_skip = _execute_candidate(
+            provider="agy",
+            profile=prof,
+            model_id=model_id,
+            thinking_level=thinking_level,
+            via_ag_run=use_ag_run,
+            owner_id=None,
+            pool_mod=pool_mod,
+            pool_cfg=pool_cfg,
+            real_home=real_home,
+            root=root,
+            timeout=args.timeout,
+            prompt=prompt,
+            idle_timeout=getattr(args, "idle_timeout", None),
+        )
+        if preflight_skip is not None:
+            ledger.append(f"agy/{prof}: SKIPPED ({preflight_skip})")
+            return None
+        changed = tree_changes(
+            root,
+            before,
+            sha,
+            before_vscode_settings=before_vscode,
+            active_epic=active_epic,
+        )
+        cls = classify_attempt(code, out, err, changed)
+        if cls.kind == "verdict":
+            _populate_verdict_meta(
+                "agy", family, is_same_family_fallback=is_same_family_fallback
+            )
+            return finish_attempt(
+                "agy",
+                prof,
+                model_id,
+                thinking_level,
+                code,
+                out,
+                err,
+                prompt,
                 cls,
-                provider="agy",
-                profile=prof,
-                out=out,
-                err=err,
-                code=code,
             )
+        if cls.kind == "profile_unusable":
+            _write_attempt_raw_log(
+                root,
+                target_slug,
+                kind,
+                attempt_num,
+                "agy",
+                prof,
+                sha,
+                out,
+                err,
+                code,
+                args.timeout,
+                f"profile_unusable ({cls.category}: {cls.reason})",
+            )
+            ledger.append(_format_runtime_ledger_line("agy", prof, cls))
+            return None
+        if cls.kind == "timeout" and auto_quota:
+            _write_attempt_raw_log(
+                root,
+                target_slug,
+                kind,
+                attempt_num,
+                "agy",
+                prof,
+                sha,
+                out,
+                err,
+                code,
+                args.timeout,
+                f"timeout: timed out after {args.timeout}s",
+            )
+            ledger.append(
+                f"agy/{prof}: FAILED at runtime (timeout: timed out after {args.timeout}s)"
+            )
+            return None
+        return _stop_or_continue(
+            cls,
+            provider="agy",
+            profile=prof,
+            out=out,
+            err=err,
+            code=code,
+        )
+
+    for provider, model_id, thinking_level, family in cross_entries:
+        rc = _try_candidate_entry(
+            provider,
+            model_id,
+            thinking_level,
+            family,
+            is_same_family_fallback=False,
+        )
+        if rc is not None:
+            return rc
+
+    if auto_quota and not explicit_cli:
+        if is_load_bearing_epic(
+            root,
+            active_epic,
+            str(getattr(args, "base", "") or ""),
+            getattr(args, "doc", None),
+        ):
+            for prov, _m_id, _t_lvl, fam in same_entries:
+                ledger.append(
+                    f"{prov}/default: SKIPPED (same-family '{fam}' fallback forbidden on load-bearing epic)"
+                )
+            print(
+                "error: all cross-family review provider/profile candidates exhausted on load-bearing epic (same-family fallback forbidden):",
+                file=sys.stderr,
+            )
+            for item in ledger:
+                print(f"  - {item}", file=sys.stderr)
+            return EXIT_CANDIDATES_EXHAUSTED
+        for provider, model_id, thinking_level, family in same_entries:
+            rc = _try_candidate_entry(
+                provider,
+                model_id,
+                thinking_level,
+                family,
+                is_same_family_fallback=True,
+            )
+            if rc is not None:
+                return rc
 
     print(
         "notice: this critic candidate produced no record:"
@@ -4751,27 +5144,28 @@ def _missing_epic_dir(root: Path, epic_dir: str) -> str | None:
     return None if epic_path.is_dir() else f"epic directory not found: {epic_path}"
 
 
-@_fail_closed
+_RETIRED_CRITIC_ERROR = (
+    "error: standalone --kind critic (and critic-eligibility / critic-decision) "
+    "is retired under ADR 0002; Red-Team critique and cross-family routing now "
+    "run inside --kind principal and --kind code (use 'review-report' for the "
+    "Gate 5 summary)."
+)
+
+
+def _retired_critic_cmd(_args: argparse.Namespace) -> int:
+    """Reject retired standalone critic CLI subcommands with exit 2 and ADR 0002 guidance."""
+    print(_RETIRED_CRITIC_ERROR, file=sys.stderr)
+    return 2
+
+
 def critic_eligibility(args: argparse.Namespace) -> int:
-    """Print the `CRITIC_ELIGIBLE:` line of an epic; the notices go to stderr."""
-    root = Path(git_run(Path.cwd(), "rev-parse", "--show-toplevel").decode().strip())
-    missing = _missing_epic_dir(root, args.epic_dir)
-    if missing:
-        print(f"error: {missing}", file=sys.stderr)
-        return 2
-    eligibility = _critic_eligibility(root, args)
-    for notice in eligibility.notices:
-        print(notice, file=sys.stderr)
-    entries = ",".join(_critic_entry(c) for c in eligibility.candidates) or "none"
-    families = ",".join(eligibility.design_family) or "none"
-    order = "explicit" if eligibility.explicit else "derived"
-    print(f"CRITIC_ELIGIBLE: {entries} design_family={families} order={order}")
-    return 0
+    """Retired under ADR 0002; delegates to `_retired_critic_cmd`."""
+    return _retired_critic_cmd(args)
 
 
 @_fail_closed
-def critic_report(args: argparse.Namespace) -> int:
-    """Print the Gate 5 block of the critic passes."""
+def review_report(args: argparse.Namespace) -> int:
+    """Print the Gate 5 Red-Team Review & Least-Confident Decisions block."""
     root = Path(git_run(Path.cwd(), "rev-parse", "--show-toplevel").decode().strip())
     missing = _missing_epic_dir(root, args.epic_dir)
     if missing:
@@ -4779,6 +5173,9 @@ def critic_report(args: argparse.Namespace) -> int:
         return 2
     print("\n".join(critic_review.render_gate5_block(root, args.epic_dir, args.base)))
     return 0
+
+
+critic_report = review_report
 
 
 def _critic_usage_error(args: argparse.Namespace, root: Path) -> str | None:
@@ -4997,70 +5394,14 @@ def _run_design_critic(root: Path, args: argparse.Namespace) -> int:
     return _apply_design_outcome(root, args.epic_dir, design_sha, code)
 
 
-@_fail_closed
 def run_critic(args: argparse.Namespace) -> int:
-    """`run --kind critic`: one critic pass on the code or the design, recorded in `critic_review.json` or `critic_design.json`."""
-    root = Path(git_run(Path.cwd(), "rev-parse", "--show-toplevel").decode().strip())
-    epic_path = root / ".devtool" / "epic" / args.epic_dir
-    usage_error = _critic_usage_error(args, root)
-    if usage_error:
-        print(f"error: {usage_error}", file=sys.stderr)
-        return 2
-    if blocking_changes(root, args.epic_dir):
-        print("commit or stash your changes before a review", file=sys.stderr)
-        return 2
-    if args.target == "design":
-        return _run_design_critic(root, args)
-    merge_base = git_run(root, "merge-base", args.base, "HEAD").decode().strip()
-    if not critic_review.production_paths_changed(root, merge_base):
-        print("CRITIC_REVIEW: not required")
-        return 0
-    _, reason_code, _ = critic_review.evaluate_code_record(
-        root, args.epic_dir, merge_base
-    )
-    if reason_code != "critic-missing" and not args.force:
-        record_path = epic_path / critic_review.CODE_RECORD
-        print(_critic_review_line(json.loads(record_path.read_text(encoding="utf-8"))))
-        return 0
-    return _critic_walk(root, args, "code")
+    """Retired under ADR 0002; delegates to `_retired_critic_cmd`."""
+    return _retired_critic_cmd(args)
 
 
-@_fail_closed
 def critic_decision(args: argparse.Namespace) -> int:
-    """Record Role 1.0's overrule of a design `oppose`; any other record, or blank words, writes nothing."""
-    root = Path(git_run(Path.cwd(), "rev-parse", "--show-toplevel").decode().strip())
-    record = critic_review.read_design_record(root, args.epic_dir)
-    if not args.decision.strip():
-        print("error: --decision is empty", file=sys.stderr)
-        return 2
-    if record is None:
-        print(
-            f"error: no design critic record for epic '{args.epic_dir}'",
-            file=sys.stderr,
-        )
-        return 2
-    if record["position"] != "oppose":
-        print(
-            f"error: the design record is '{record['position']}'; only an 'oppose' is overruled",
-            file=sys.stderr,
-        )
-        return 2
-    current = critic_review.design_fingerprint(root, args.epic_dir)
-    if record["design_sha"] != current:
-        print(
-            f"notice: the design record is for design {record['design_sha'][:12]}, "
-            f"not the current design {current[:12]}; this overrule covers only that "
-            "earlier design, so run the design pass again",
-            file=sys.stderr,
-        )
-    record["overrule"] = {
-        "words": args.decision,
-        "design_sha": record["design_sha"],
-        "recorded_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-    }
-    path = root / ".devtool" / "epic" / args.epic_dir / critic_review.DESIGN_RECORD
-    path.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
-    return 0
+    """Retired under ADR 0002; delegates to `_retired_critic_cmd`."""
+    return _retired_critic_cmd(args)
 
 
 def live_log_dir(root: Path, epic_dir: str) -> Path:
@@ -6708,7 +7049,9 @@ def main(argv: list[str] | None = None) -> int:
     overrule_parser.add_argument("--epic-dir", required=True)
     overrule_parser.add_argument("--decision", required=True)
     report_parser = modes.add_parser(
-        "critic-report", help="print the Gate 5 block of the critic passes"
+        "review-report",
+        aliases=["critic-report"],
+        help="print the Gate 5 Red-Team Review and Least-Confident Decisions block",
     )
     report_parser.add_argument("--epic-dir", required=True)
     report_parser.add_argument("--base", required=True)
@@ -6748,17 +7091,17 @@ def main(argv: list[str] | None = None) -> int:
             )
             return 2
         elif not args.epic_dir and args.kind == CRITIC_KIND:
-            print("error: --epic-dir is required for --kind critic", file=sys.stderr)
-            return 2
+            return _retired_critic_cmd(args)
 
     try:
         if args.mode == "run" and args.kind == CRITIC_KIND:
-            return run_critic(args)
+            return _retired_critic_cmd(args)
         return {
             "run": run,
-            "critic-eligibility": critic_eligibility,
-            "critic-decision": critic_decision,
-            "critic-report": critic_report,
+            "critic-eligibility": _retired_critic_cmd,
+            "critic-decision": _retired_critic_cmd,
+            "review-report": review_report,
+            "critic-report": review_report,
             "check": check,
             "triage": triage,
             "record-decision": record_decision_cmd,

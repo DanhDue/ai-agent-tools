@@ -1,13 +1,13 @@
 ---
 id: "task_03_cross_family_routing_and_load_bearing_guard"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "merged_red_team_review_consolidation"
 dueDate: null
 created: "2026-12-16T10:35:00+07:00"
-modified: "2026-12-16T10:35:00+07:00"
-completedAt: null
+modified: "2026-12-16T05:30:54Z"
+completedAt: "2026-12-16T05:30:54Z"
 labels: ["architecture", "security", "review"]
 order: "a03"
 review_tier: "full"
@@ -134,13 +134,13 @@ Then every invocation exits with code 2, invokes zero provider binaries, writes 
 
 ## Definition of Done
 
-- [ ] `--auto-quota` prioritizes cross-family providers ahead of same-family authors at Stage 2 and Stage 3/4 and records `- **Family**:` and `- **Skipped**:` round metadata (V2)
-- [ ] Non-load-bearing epics fall back to same-family only after cross-family exhaustion with explicit `stderr` warning and `- **Family**: <fam> (same-family fallback)` disclosure (V2)
-- [ ] Load-bearing epics (Stage 2 `R10` task `Allowed files` or Stage 3/4 git diff) fail closed with `exit 3` on cross-family exhaustion without invoking same-family providers, and exclude unknown-family models from cross-family priority (V2)
-- [ ] `run --kind critic`, `critic-eligibility`, and `critic-decision` exit `2` with the `ADR 0002` migration notice while `review-report` and `critic-report` exit `0` (V2)
-- [ ] Downstream streaming, dirty-check, `R10`, and load-bearing audit regression suites pass cleanly (V3)
-- [ ] Lint, format, and type checks pass across all Allowed files (V4)
-- [ ] Assigned scenarios pass with a fresh JUnit XML report at `build/test-results/mrtr-task-03.xml` (V5)
+- [x] `--auto-quota` prioritizes cross-family providers ahead of same-family authors at Stage 2 and Stage 3/4 and records `- **Family**:` and `- **Skipped**:` round metadata (V2) — PASS (`68 passed in 32.52s`, exit 0)
+- [x] Non-load-bearing epics fall back to same-family only after cross-family exhaustion with explicit `stderr` warning and `- **Family**: <fam> (same-family fallback)` disclosure (V2) — PASS (`68 passed in 32.52s`, exit 0)
+- [x] Load-bearing epics (Stage 2 `R10` task `Allowed files` or Stage 3/4 git diff) fail closed with `exit 3` on cross-family exhaustion without invoking same-family providers, and exclude unknown-family models from cross-family priority (V2) — PASS (`68 passed in 32.52s`, exit 0)
+- [x] `run --kind critic`, `critic-eligibility`, and `critic-decision` exit `2` with the `ADR 0002` migration notice while `review-report` and `critic-report` exit `0` (V2) — PASS (`68 passed in 32.52s`, exit 0)
+- [x] Downstream streaming, dirty-check, `R10`, and load-bearing audit regression suites pass cleanly (V3) — PASS (`77 passed in 48.03s`, exit 0)
+- [x] Lint, format, and type checks pass across all Allowed files (V4) — PASS (`ruff check` clean, `4 files already formatted`, `mypy` 0 issues across 5 files, exit 0)
+- [x] Assigned scenarios pass with a fresh JUnit XML report at `build/test-results/mrtr-task-03.xml` (V5) — PASS (`10 passed in 14.71s`, fresh XML with 4/4 BDD scenarios covered, exit 0)
 
 ## Dependencies & Blockers
 

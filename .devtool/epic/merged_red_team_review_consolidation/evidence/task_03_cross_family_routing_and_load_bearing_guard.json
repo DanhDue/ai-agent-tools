@@ -1,0 +1,179 @@
+{
+  "schema": 1,
+  "task": "task_03_cross_family_routing_and_load_bearing_guard",
+  "runs": {
+    "red": {
+      "head": "7c533c29b3bdb1c07b652b206b2d5dba4cde3b01",
+      "tree": "3c3b3ad6c8e586891ce6358fe1a2047979fe2c96",
+      "patch_id": "b82d912845ab0df64d9f78cf60492c9bcb54ef97",
+      "started": "2026-12-16T05:22:26Z",
+      "finished": "2026-12-16T05:22:29Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_mrtr_cross_family_routing_integration.py::test_mrtr_hp_02_auto_quota_prioritizes_cross_family_across_stage2_and_stage3",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T05:22:26Z",
+          "finished": "2026-12-16T05:22:28Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_ test_mrtr_hp_02_auto_quota_prioritizes_cross_family_across_stage2_and_stage3 _",
+            "tests/test_mrtr_cross_family_routing_integration.py:435: in test_mrtr_hp_02_auto_quota_prioritizes_cross_family_across_stage2_and_stage3",
+            "    assert calls == [(\"codex\", \"default\")]",
+            "E   AssertionError: assert [('claude', 'default')] == [('codex', 'default')]",
+            "E     ",
+            "E     At index 0 diff: ('claude', 'default') != ('codex', 'default')",
+            "E     Use -v to get more diff",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_mrtr_cross_family_routing_integration.py::test_mrtr_hp_02_auto_quota_prioritizes_cross_family_across_stage2_and_stage3",
+            "1 failed in 1.32s"
+          ],
+          "output_sha256": "8c4c201aa7775143c1359b9de0c41361f488c3ff224d5bd090a8c8b8f8209075",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "7c533c29b3bdb1c07b652b206b2d5dba4cde3b01",
+      "tree": "d3669f70123167a5765997550e7952324c8b4d81",
+      "patch_id": "527fc3cf51a0d00d40fb9af4830fe2a240ffd8ba",
+      "started": "2026-12-16T05:23:07Z",
+      "finished": "2026-12-16T05:24:44Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_mrtr_cross_family_routing_integration.py tests/test_dtrp_critic_run_integration.py tests/test_dtrp_critic_design_pass_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T05:23:07Z",
+          "finished": "2026-12-16T05:23:39Z",
+          "output_tail": [
+            "....................................................................     [100%]",
+            "68 passed in 32.52s"
+          ],
+          "output_sha256": "8ba35f666fd3bb659967e17ce5f1162696a5f16765b57c5744e026d2c9dec94b",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_phase1a_review_and_streaming.py tests/test_v142_review_contracts_and_title.py tests/test_vlh_review_dirty_check_integration.py tests/test_pcb_readiness_r10_integration.py tests/test_pcb_audit_load_bearing_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T05:23:39Z",
+          "finished": "2026-12-16T05:24:28Z",
+          "output_tail": [
+            "........................................................................ [ 93%]",
+            ".....                                                                    [100%]",
+            "77 passed in 48.03s"
+          ],
+          "output_sha256": "4b8815a81c48507871ec2df87477b1f45cdd0dad9e41044cff7efcc97e2efee5",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check skills/dev-implementation/resources/scripts/run_external_review.py tests/test_dtrp_critic_run_integration.py tests/test_dtrp_critic_design_pass_integration.py tests/test_phase1a_review_and_streaming.py tests/test_mrtr_cross_family_routing_integration.py && ruff format --check tests/test_dtrp_critic_run_integration.py tests/test_dtrp_critic_design_pass_integration.py tests/test_phase1a_review_and_streaming.py tests/test_mrtr_cross_family_routing_integration.py && mypy skills/dev-implementation/resources/scripts/run_external_review.py tests/test_dtrp_critic_run_integration.py tests/test_dtrp_critic_design_pass_integration.py tests/test_phase1a_review_and_streaming.py tests/test_mrtr_cross_family_routing_integration.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T05:24:28Z",
+          "finished": "2026-12-16T05:24:28Z",
+          "output_tail": [
+            "All checks passed!",
+            "4 files already formatted",
+            "Success: no issues found in 5 source files"
+          ],
+          "output_sha256": "cc81367ef17452c72de0e6f6e08b2028587f76043521337bb887ce4c928d1e32",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/mrtr-task-03.xml tests/test_mrtr_cross_family_routing_integration.py",
+          "expect": "exit 0; results build/test-results/mrtr-task-03.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T05:24:28Z",
+          "finished": "2026-12-16T05:24:43Z",
+          "output_tail": [
+            "..........                                                               [100%]",
+            "10 passed in 14.71s"
+          ],
+          "output_sha256": "430d9f8172bee3233672cfcf3b8014e2f5a510c3a5f97cd67e51d1cd4aaa50e4",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/mrtr-task-03.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 4,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_mrtr_hp_02_auto_quota_prioritizes_cross_family_across_stage2_and_stage3",
+                  "classname": "tests.test_mrtr_cross_family_routing_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_ec_02_non_load_bearing_falls_back_to_same_family_with_stderr_and_metadata",
+                  "classname": "tests.test_mrtr_cross_family_routing_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_ar_02_load_bearing_fails_closed_exit_3_and_rejects_unknown_family_models",
+                  "classname": "tests.test_mrtr_cross_family_routing_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_fr_03_retired_critic_cli_commands_exit_2_without_calling_providers",
+                  "classname": "tests.test_mrtr_cross_family_routing_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/dev-implementation/resources/scripts/run_external_review.py",
+            "tests/test_dtrp_critic_design_pass_integration.py",
+            "tests/test_dtrp_critic_run_integration.py",
+            "tests/test_mrtr_cross_family_routing_integration.py",
+            "tests/test_phase1a_review_and_streaming.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

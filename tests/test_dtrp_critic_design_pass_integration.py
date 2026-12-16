@@ -1,34 +1,33 @@
-"""Tier C tests of `run_external_review.py run --kind critic --target design` and `critic-decision`.
+"""Tier C tests of retired `run_external_review.py run --kind critic --target design` and `critic-decision`.
 
-Covers BDD scenarios:
-- DTRP-ST-04: A design oppose under Full Auto Mode disarms and stops
-- DTRP-ST-06: An overruled oppose does not halt a re-armed run
-- DTRP-AR-03: The design pass leaves the first review provider alone
-- DTRP-AR-04: A design pass run by hand halts nothing
-- DTRP-AR-08: The exclusion follows the agy pool, not the host profile
-- DTRP-AR-09: A disabled pool profile does not make agy the first review provider
+Under ADR 0002 (`merged_red_team_review_consolidation`), standalone design critic execution
+(`run --kind critic --target design`, `critic-eligibility`, and `critic-decision`) is retired
+(exits 2 with migration guidance, calls zero providers, and writes zero `critic_design.json`
+files), while `review-report` / `critic-report` continues rendering pre-existing historical
+`critic_design.json` records (including historical overrules) in read-only mode.
 
-`run_external_review.main` runs in process in a repository built inside `tmp_path`, with both home
-directories inside `tmp_path` and the four override hooks of `StubProvider` installed, so no
-provider binary, quota service or agy pool is reached. The two pool scenarios serve the real pool
-module from a pool file inside `tmp_path`.
+Covers BDD scenarios (updated for ADR 0002 retirement):
+- DTRP-ST-04: Retired `run --kind critic --target design` exits 2 without modifying Full Auto state or calling providers
+- DTRP-ST-06: Retired `critic-decision` exits 2 without modifying `critic_design.json`; `review-report` still renders historical overrules
+- DTRP-AR-03: Retired design critic & `critic-eligibility` exit 2 without calling providers
+- DTRP-AR-04: Retired design critic exits 2 and writes no ledger or pending decision
+- DTRP-AR-08: Retired design critic & `critic-eligibility` exit 2 without touching agy pool leases
+- DTRP-AR-09: Retired design critic & `critic-eligibility` exit 2 without mutating disabled pool leases
 """
 
 from __future__ import annotations
 
 import contextlib
 import json
-import re
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from pathlib import Path
 from types import ModuleType
 from typing import Any
 from unittest import mock
 
+import dtrp_support as ds
 import pytest
 import vint_support
-
-import dtrp_support as ds
 
 RECORD_PATH = f"{ds.EPIC_PATH}/critic_design.json"
 OBJECTION = "two services own the same table"
@@ -37,20 +36,13 @@ REVIEW_PRIORITY = ["agy", "codex", "claude", "kiro"]
 BUCKETS = ("gemini5h", "geminiWeekly", "argonWeekly", "claude5h")
 SUFFICIENT = {"status": "ACTIVE", **{name: {"fraction": 0.9} for name in BUCKETS}}
 DEPLETED = {"status": "ACTIVE", **{name: {"fraction": 0.01} for name in BUCKETS}}
-OPPOSE_LINE = re.compile(
-    r"^DESIGN_CRITIC_OPPOSE: provider=codex family=openai design=[0-9a-f]{12}$",
-    re.MULTILINE,
-)
+RETIRED_MARKER = "retired under ADR 0002"
 StubFactory = Callable[..., ds.StubProvider]
 
 
 def rer() -> ModuleType:
     """`run_external_review.py`, imported in the test body so a missing symbol fails the test."""
     return vint_support.load_script_module("run_external_review")
-
-
-def critic() -> ModuleType:
-    return vint_support.load_script_module("critic_review")
 
 
 def write_settings(
@@ -97,10 +89,7 @@ def agy_pool(
     entries: Sequence[Mapping[str, Any]],
     quotas: Mapping[str, Mapping[str, Any]],
 ) -> Iterator[Path]:
-    """The pool file of the fixture home, served by the real pool module; yields the leases file.
-
-    The quota fetcher answers one payload per agy profile and an empty one for every other provider.
-    """
+    """The pool file of the fixture home, served by the real pool module; yields the leases file."""
     home = tmp_path / "home" / ".d3nexus"
     home.mkdir(parents=True, exist_ok=True)
     config = {"schema_version": 1, "pool": list(entries)}
@@ -151,18 +140,6 @@ def run_command(repo: Path, monkeypatch: pytest.MonkeyPatch, *args: str) -> int:
     return rer().main(list(args))
 
 
-def read_record(repo: Path) -> dict[str, Any]:
-    record = json.loads((repo / RECORD_PATH).read_text(encoding="utf-8"))
-    assert isinstance(record, dict)
-    return record
-
-
-def commit_record(repo: Path) -> None:
-    """Commit the design record alone; the Full Auto state files stay untracked."""
-    vint_support.git(repo, "add", RECORD_PATH)
-    vint_support.git(repo, "commit", "-q", "-m", "[DEMO] Record design critic review")
-
-
 def stdout_lines(capsys: pytest.CaptureFixture[str]) -> list[str]:
     return capsys.readouterr().out.splitlines()
 
@@ -173,7 +150,7 @@ def test_dtrp_st_04_a_design_oppose_under_full_auto_mode_disarms_and_stops(
     capsys: pytest.CaptureFixture[str],
     make_stub: StubFactory,
 ) -> None:
-    """[DTRP-ST-04] [Tier C - Integration] A design oppose under Full Auto Mode disarms and stops."""
+    """[DTRP-ST-04] [Tier C - Integration] Retired `run --kind critic --target design` exits 2 without calling providers or disarming Full Auto."""
     repo = design_repo(tmp_path)
     ds.arm_full_auto(repo)
     stub = make_stub(position="oppose", objection=OBJECTION)
@@ -181,19 +158,12 @@ def test_dtrp_st_04_a_design_oppose_under_full_auto_mode_disarms_and_stops(
     code = run_design(repo, monkeypatch, "--auto-quota")
 
     captured = capsys.readouterr()
-    assert code == 4, captured.err
-    assert stub.calls == [("codex", "default")]
-    assert OPPOSE_LINE.search(captured.out), captured.out
-    record = read_record(repo)
-    assert record["position"] == "oppose"
-    assert record["design_sha"] == critic().design_fingerprint(repo, ds.EPIC)
-    state = ds.full_auto_state(repo)
-    assert state["armed"] is False
-    assert state["disarmed_reason"] == "DESIGN_CRITIC_OPPOSE"
-    pending = ds.pending_decision(repo)
-    assert pending is not None
-    assert pending["kind"] == "blocker"
-    assert OBJECTION in pending["reason"]
+    assert code == 2
+    assert RETIRED_MARKER in captured.err
+    assert stub.calls == []
+    assert not (repo / RECORD_PATH).exists()
+    assert ds.full_auto_state(repo)["armed"] is True
+    assert ds.pending_decision(repo) is None
 
 
 def test_dtrp_st_06_an_overruled_oppose_does_not_halt_a_re_armed_run(
@@ -202,13 +172,22 @@ def test_dtrp_st_06_an_overruled_oppose_does_not_halt_a_re_armed_run(
     capsys: pytest.CaptureFixture[str],
     make_stub: StubFactory,
 ) -> None:
-    """[DTRP-ST-06] [Tier C - Integration] An overruled oppose does not halt a re-armed run."""
+    """[DTRP-ST-06] [Tier C - Integration] Retired `critic-decision` exits 2 while `review-report`/`critic-report` still renders historical overrules."""
     repo = design_repo(tmp_path)
-    ds.arm_full_auto(repo)
-    stub = make_stub(position="oppose", objection=OBJECTION)
-    assert run_design(repo, monkeypatch, "--auto-quota") == 4
-    commit_record(repo)
-    capsys.readouterr()
+    ds.commit_critic_record(repo, target="design", position="oppose")
+    record = json.loads((repo / RECORD_PATH).read_text(encoding="utf-8"))
+    record["overrule"] = {
+        "words": OVERRULE,
+        "design_sha": record["design_sha"],
+        "recorded_at": "2026-12-16T00:00:00Z",
+    }
+    (repo / RECORD_PATH).write_text(
+        json.dumps(record, indent=2) + "\n", encoding="utf-8"
+    )
+    vint_support.git(repo, "add", RECORD_PATH)
+    vint_support.git(repo, "commit", "-q", "-m", "[DEMO] Historical design overrule")
+    before = (repo / RECORD_PATH).read_bytes()
+    stub = make_stub()
 
     code = run_command(
         repo,
@@ -219,30 +198,22 @@ def test_dtrp_st_06_an_overruled_oppose_does_not_halt_a_re_armed_run(
         "--decision",
         OVERRULE,
     )
-
-    assert code == 0, capsys.readouterr().err
-    record = read_record(repo)
-    assert record["overrule"]["words"] == OVERRULE
-    assert record["overrule"]["design_sha"] == record["design_sha"]
-    assert record["overrule"]["recorded_at"]
-    commit_record(repo)
-    ds.arm_full_auto(repo)
-    stub.calls.clear()
-
-    code = run_design(repo, monkeypatch, "--auto-quota")
-
     captured = capsys.readouterr()
-    assert code == 0, captured.err
+    assert code == 2
+    assert RETIRED_MARKER in captured.err
+    assert (repo / RECORD_PATH).read_bytes() == before
     assert stub.calls == []
-    assert ds.full_auto_state(repo)["armed"] is True
-    assert ds.full_auto_module().is_full_auto_armed(repo, ds.EPIC) is True
-    code = run_command(
-        repo, monkeypatch, "critic-report", "--epic-dir", ds.EPIC, "--base", "main"
-    )
-    assert code == 0
-    report = [line for line in stdout_lines(capsys) if "overruled by Role 1.0" in line]
-    assert len(report) == 1
-    assert OVERRULE in report[0]
+
+    for report_cmd in ("review-report", "critic-report"):
+        rc = run_command(
+            repo, monkeypatch, report_cmd, "--epic-dir", ds.EPIC, "--base", "main"
+        )
+        assert rc == 0
+        lines = [
+            line for line in stdout_lines(capsys) if "overruled by Role 1.0" in line
+        ]
+        assert len(lines) == 1
+        assert OVERRULE in lines[0]
 
 
 def test_an_overrule_given_for_another_design_does_not_continue_an_armed_pass(
@@ -251,36 +222,28 @@ def test_an_overrule_given_for_another_design_does_not_continue_an_armed_pass(
     capsys: pytest.CaptureFixture[str],
     make_stub: StubFactory,
 ) -> None:
-    """[Tier C - Integration] An overrule that was given for another design does not continue an armed pass."""
+    """[Tier C - Integration] Retired `critic-decision` and `run --kind critic --target design` exit 2 without touching files."""
     repo = design_repo(tmp_path)
     ds.arm_full_auto(repo)
     stub = make_stub(position="oppose", objection=OBJECTION)
-    assert run_design(repo, monkeypatch, "--auto-quota") == 4
-    commit_record(repo)
-    capsys.readouterr()
-    decision = ["critic-decision", "--epic-dir", ds.EPIC, "--decision", OVERRULE]
 
-    code = run_command(repo, monkeypatch, *decision)
-
-    captured = capsys.readouterr()
-    assert code == 0, captured.err
-    assert "notice:" not in captured.err
-    record = read_record(repo)
-    record["overrule"]["design_sha"] = "0" * 64
-    (repo / RECORD_PATH).write_text(
-        json.dumps(record, indent=2) + "\n", encoding="utf-8"
+    code_dec = run_command(
+        repo,
+        monkeypatch,
+        "critic-decision",
+        "--epic-dir",
+        ds.EPIC,
+        "--decision",
+        OVERRULE,
     )
-    commit_record(repo)
-    ds.arm_full_auto(repo)
-    stub.calls.clear()
+    assert code_dec == 2
+    assert RETIRED_MARKER in capsys.readouterr().err
 
-    code = run_design(repo, monkeypatch, "--auto-quota")
-
-    captured = capsys.readouterr()
-    assert code == 4, captured.err
-    assert OPPOSE_LINE.search(captured.out), captured.out
+    code_run = run_design(repo, monkeypatch, "--auto-quota")
+    assert code_run == 2
+    assert RETIRED_MARKER in capsys.readouterr().err
     assert stub.calls == []
-    assert ds.full_auto_state(repo)["armed"] is False
+    assert not (repo / RECORD_PATH).exists()
 
 
 def test_critic_decision_on_a_record_of_an_earlier_design_prints_a_notice(
@@ -289,18 +252,11 @@ def test_critic_decision_on_a_record_of_an_earlier_design_prints_a_notice(
     capsys: pytest.CaptureFixture[str],
     make_stub: StubFactory,
 ) -> None:
-    """[Tier C - Integration] critic-decision names the design its overrule covers when the record is not for the current design."""
+    """[Tier C - Integration] Retired `critic-decision` exits 2 without modifying an earlier historical record."""
     repo = design_repo(tmp_path)
-    make_stub(position="oppose", objection=OBJECTION)
-    assert run_design(repo, monkeypatch, "--auto-quota") == 0
-    commit_record(repo)
-    bdd = repo / ds.EPIC_PATH / "bdd_scenarios.md"
-    vint_support.commit(
-        repo,
-        "[DEMO] Change the design",
-        {f"{ds.EPIC_PATH}/bdd_scenarios.md": bdd.read_text(encoding="utf-8") + "\n"},
-    )
-    capsys.readouterr()
+    ds.commit_critic_record(repo, target="design", position="oppose")
+    before = (repo / RECORD_PATH).read_bytes()
+    stub = make_stub()
 
     code = run_command(
         repo,
@@ -313,10 +269,10 @@ def test_critic_decision_on_a_record_of_an_earlier_design_prints_a_notice(
     )
 
     captured = capsys.readouterr()
-    assert code == 0, captured.err
-    assert "notice: the design record is for design" in captured.err
-    assert "not the current design" in captured.err
-    assert read_record(repo)["overrule"]["words"] == OVERRULE
+    assert code == 2
+    assert RETIRED_MARKER in captured.err
+    assert (repo / RECORD_PATH).read_bytes() == before
+    assert stub.calls == []
 
 
 def test_dtrp_st_06_a_new_provider_call_replaces_the_record_and_with_it_the_overrule(
@@ -325,21 +281,18 @@ def test_dtrp_st_06_a_new_provider_call_replaces_the_record_and_with_it_the_over
     capsys: pytest.CaptureFixture[str],
     make_stub: StubFactory,
 ) -> None:
-    """[DTRP-ST-06] [Tier C - Integration] A new provider call replaces the record and with it the overrule."""
+    """[DTRP-ST-06] [Tier C - Integration] Retired `run --kind critic --target design --force` exits 2 without touching records."""
     repo = design_repo(tmp_path)
+    ds.commit_critic_record(repo, target="design", position="oppose")
+    before = (repo / RECORD_PATH).read_bytes()
     stub = make_stub(position="oppose", objection=OBJECTION)
-    assert run_design(repo, monkeypatch, "--auto-quota") == 0
-    commit_record(repo)
-    args = ["critic-decision", "--epic-dir", ds.EPIC, "--decision", OVERRULE]
-    assert run_command(repo, monkeypatch, *args) == 0
-    commit_record(repo)
-    stub.calls.clear()
 
     code = run_design(repo, monkeypatch, "--auto-quota", "--force")
 
-    assert code == 0, capsys.readouterr().err
-    assert stub.calls == [("codex", "default")]
-    assert "overrule" not in read_record(repo)
+    assert code == 2
+    assert RETIRED_MARKER in capsys.readouterr().err
+    assert stub.calls == []
+    assert (repo / RECORD_PATH).read_bytes() == before
 
 
 @pytest.mark.parametrize(
@@ -359,7 +312,7 @@ def test_dtrp_st_06_critic_decision_refuses_what_it_cannot_overrule_and_writes_n
     position: str | None,
     words: str,
 ) -> None:
-    """[DTRP-ST-06] [Tier C - Integration] critic-decision exits 2 and writes nothing for a missing record, another position or blank words."""
+    """[DTRP-ST-06] [Tier C - Integration] Retired `critic-decision` exits 2 and writes nothing in all cases."""
     repo = design_repo(tmp_path)
     if position is not None:
         ds.commit_critic_record(repo, target="design", position=position)
@@ -375,8 +328,9 @@ def test_dtrp_st_06_critic_decision_refuses_what_it_cannot_overrule_and_writes_n
         words,
     )
 
+    captured = capsys.readouterr()
     assert code == 2
-    assert capsys.readouterr().err.startswith("error:")
+    assert RETIRED_MARKER in captured.err
     if before is None:
         assert not (repo / RECORD_PATH).exists()
     else:
@@ -389,27 +343,16 @@ def test_dtrp_ar_03_the_design_pass_leaves_the_first_review_provider_alone(
     capsys: pytest.CaptureFixture[str],
     make_stub: StubFactory,
 ) -> None:
-    """[DTRP-AR-03] [Tier C - Integration] The design pass leaves the first review provider alone."""
+    """[DTRP-AR-03] [Tier C - Integration] Retired `run --kind critic --target design` exits 2 without calling any provider."""
     repo = design_repo(tmp_path)
     stub = make_stub()
 
     code = run_design(repo, monkeypatch, "--auto-quota")
 
-    assert code == 0, capsys.readouterr().err
-    assert stub.calls == [("codex", "default")]
-    assert read_record(repo)["provider"] == "codex"
-    commit_record(repo)
-    write_settings(tmp_path, priority=["codex", "claude", "kiro"])
-    stub.calls.clear()
-    capsys.readouterr()
-
-    code = run_design(repo, monkeypatch, "--auto-quota", "--force")
-
-    assert code == 3
+    assert code == 2
+    assert RETIRED_MARKER in capsys.readouterr().err
     assert stub.calls == []
-    assert any(
-        line.startswith("CRITIC_REVIEW: missing") for line in stdout_lines(capsys)
-    )
+    assert not (repo / RECORD_PATH).exists()
 
 
 def test_dtrp_ar_03_an_explicit_critic_priority_is_followed_without_an_exclusion(
@@ -418,7 +361,7 @@ def test_dtrp_ar_03_an_explicit_critic_priority_is_followed_without_an_exclusion
     capsys: pytest.CaptureFixture[str],
     make_stub: StubFactory,
 ) -> None:
-    """[DTRP-AR-03] [Tier C - Integration] An explicit review.critic_priority is followed as written, with no exclusion."""
+    """[DTRP-AR-03] [Tier C - Integration] Retired `critic-eligibility --target design` and design critic exit 2 without reading quota."""
     write_settings(
         tmp_path, priority=["codex", "claude", "kiro"], critic_priority=["codex"]
     )
@@ -426,19 +369,15 @@ def test_dtrp_ar_03_an_explicit_critic_priority_is_followed_without_an_exclusion
     stub = make_stub()
     eligibility = ["critic-eligibility", "--epic-dir", ds.EPIC, "--target", "design"]
 
-    assert run_command(repo, monkeypatch, *eligibility) == 0
-
+    assert run_command(repo, monkeypatch, *eligibility) == 2
+    assert RETIRED_MARKER in capsys.readouterr().err
     assert stub.quota_reads == []
-    assert (
-        "CRITIC_ELIGIBLE: codex design_family=anthropic order=explicit"
-        in stdout_lines(capsys)
-    )
-    code = run_design(repo, monkeypatch, "--auto-quota")
 
-    assert code == 0, capsys.readouterr().err
-    assert stub.quota_reads == ["codex"]
-    assert stub.calls == [("codex", "default")]
-    assert read_record(repo)["provider"] == "codex"
+    code = run_design(repo, monkeypatch, "--auto-quota")
+    assert code == 2
+    assert RETIRED_MARKER in capsys.readouterr().err
+    assert stub.quota_reads == []
+    assert stub.calls == []
 
 
 def test_dtrp_ar_04_a_design_pass_run_by_hand_halts_nothing(
@@ -447,54 +386,40 @@ def test_dtrp_ar_04_a_design_pass_run_by_hand_halts_nothing(
     capsys: pytest.CaptureFixture[str],
     make_stub: StubFactory,
 ) -> None:
-    """[DTRP-AR-04] [Tier C - Integration] A design pass run by hand halts nothing."""
+    """[DTRP-AR-04] [Tier C - Integration] Retired `run --kind critic --target design` exits 2 and writes no ledger or pending decision."""
     repo = design_repo(tmp_path)
     stub = make_stub(position="oppose", objection=OBJECTION)
 
     code = run_design(repo, monkeypatch, "--auto-quota")
 
-    assert code == 0, capsys.readouterr().err
-    assert stub.calls == [("codex", "default")]
-    assert read_record(repo)["position"] == "oppose"
+    assert code == 2
+    assert RETIRED_MARKER in capsys.readouterr().err
+    assert stub.calls == []
+    assert not (repo / RECORD_PATH).exists()
     assert not (repo / ds.STATE_PATH / f"full_auto_decisions.{ds.EPIC}.jsonl").exists()
     assert ds.decision_ledger(repo) == []
     assert ds.pending_decision(repo) is None
 
 
-@pytest.mark.parametrize(
-    ("priority", "position", "exit_code", "trigger"),
-    [
-        pytest.param(REVIEW_PRIORITY, "no-objection", 0, None, id="no-objection"),
-        pytest.param(
-            REVIEW_PRIORITY, "concerns", 0, "DESIGN_CRITIC_CONCERNS", id="concerns"
-        ),
-        pytest.param(
-            ["claude", "kiro"], "oppose", 3, "DESIGN_CRITIC_MISSING", id="no-provider"
-        ),
-    ],
-)
+@pytest.mark.parametrize("position", ["no-objection", "concerns", "oppose"])
 def test_dtrp_st_04_an_armed_pass_without_an_oppose_keeps_its_exit_code_and_stays_armed(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     make_stub: StubFactory,
-    priority: Sequence[str],
     position: str,
-    exit_code: int,
-    trigger: str | None,
 ) -> None:
-    """[DTRP-ST-04] [Tier C - Integration] An armed design pass that is not an oppose keeps its exit code, logs by rule and stays armed."""
-    write_settings(tmp_path, priority=priority)
+    """[DTRP-ST-04] [Tier C - Integration] Retired design critic exits 2 and leaves armed Full Auto state untouched."""
     repo = design_repo(tmp_path)
     ds.arm_full_auto(repo)
-    make_stub(position=position, objection=OBJECTION)
+    stub = make_stub(position=position, objection=OBJECTION)
 
     code = run_design(repo, monkeypatch, "--auto-quota")
 
-    assert code == exit_code, capsys.readouterr().err
-    assert [entry["trigger"] for entry in ds.decision_ledger(repo)] == (
-        [trigger] if trigger else []
-    )
+    assert code == 2
+    assert RETIRED_MARKER in capsys.readouterr().err
+    assert stub.calls == []
+    assert ds.decision_ledger(repo) == []
     assert ds.full_auto_state(repo)["armed"] is True
     assert ds.pending_decision(repo) is None
 
@@ -505,26 +430,19 @@ def test_dtrp_st_04_a_record_of_an_earlier_design_is_not_the_outcome_of_this_pas
     capsys: pytest.CaptureFixture[str],
     make_stub: StubFactory,
 ) -> None:
-    """[DTRP-ST-04] [Tier C - Integration] A stale oppose record is not the outcome of a pass that produced none."""
+    """[DTRP-ST-04] [Tier C - Integration] Retired design critic exits 2 without writing ledger entries even with a stale record."""
     write_settings(tmp_path, priority=["claude", "kiro"])
     repo = design_repo(tmp_path)
     ds.commit_critic_record(repo, target="design", position="oppose")
-    bdd = repo / ds.EPIC_PATH / "bdd_scenarios.md"
-    vint_support.commit(
-        repo,
-        "[DEMO] Change the design",
-        {f"{ds.EPIC_PATH}/bdd_scenarios.md": bdd.read_text(encoding="utf-8") + "\n"},
-    )
     ds.arm_full_auto(repo)
     stub = make_stub()
 
     code = run_design(repo, monkeypatch, "--auto-quota")
 
-    assert code == 3, capsys.readouterr().err
+    assert code == 2
+    assert RETIRED_MARKER in capsys.readouterr().err
     assert stub.calls == []
-    assert [entry["trigger"] for entry in ds.decision_ledger(repo)] == [
-        "DESIGN_CRITIC_MISSING"
-    ]
+    assert ds.decision_ledger(repo) == []
     assert ds.full_auto_state(repo)["armed"] is True
 
 
@@ -534,7 +452,7 @@ def test_dtrp_st_04_a_critic_that_modifies_the_tree_applies_no_outcome_under_ful
     capsys: pytest.CaptureFixture[str],
     make_stub: StubFactory,
 ) -> None:
-    """[DTRP-ST-04] [Tier C - Integration] A pass stopped by a modified tree applies nothing: no ledger entry, no halt, no pending decision, still armed."""
+    """[DTRP-ST-04] [Tier C - Integration] Retired design critic exits 2 before launching any callback."""
     repo = design_repo(tmp_path)
     ds.arm_full_auto(repo)
     stub = make_stub(position="oppose", objection=OBJECTION)
@@ -547,11 +465,9 @@ def test_dtrp_st_04_a_critic_that_modifies_the_tree_applies_no_outcome_under_ful
 
     code = run_design(repo, monkeypatch, "--auto-quota")
 
-    captured = capsys.readouterr()
     assert code == 2
-    assert "reviewer modified working tree" in captured.err
-    assert "DESIGN_CRITIC_OPPOSE" not in captured.out
-    assert stub.calls == [("codex", "default")]
+    assert RETIRED_MARKER in capsys.readouterr().err
+    assert stub.calls == []
     assert not (repo / RECORD_PATH).exists()
     assert ds.decision_ledger(repo) == []
     assert ds.full_auto_state(repo)["armed"] is True
@@ -564,7 +480,7 @@ def test_dtrp_ar_08_the_exclusion_follows_the_agy_pool_not_the_host_profile(
     capsys: pytest.CaptureFixture[str],
     make_stub: StubFactory,
 ) -> None:
-    """[DTRP-AR-08] [Tier C - Integration] The exclusion follows the agy pool, not the host profile."""
+    """[DTRP-AR-08] [Tier C - Integration] Retired design critic and `critic-eligibility` exit 2 without touching agy pool leases."""
     monkeypatch.setenv("AGY_PROFILE", "hostP")
     repo = design_repo(tmp_path)
     stub = make_stub()
@@ -572,10 +488,9 @@ def test_dtrp_ar_08_the_exclusion_follows_the_agy_pool_not_the_host_profile(
     quotas = {"hostP": DEPLETED, "poolA": SUFFICIENT}
 
     with agy_pool(tmp_path, pool, quotas) as leases:
-        code = run_design(repo, monkeypatch, "--auto-quota")
-
-        assert code == 0, capsys.readouterr().err
-        assert stub.calls == [("codex", "default")]
+        assert run_design(repo, monkeypatch, "--auto-quota") == 2
+        assert RETIRED_MARKER in capsys.readouterr().err
+        assert stub.calls == []
         assert not leases.exists()
         eligibility = [
             "critic-eligibility",
@@ -584,13 +499,9 @@ def test_dtrp_ar_08_the_exclusion_follows_the_agy_pool_not_the_host_profile(
             "--target",
             "design",
         ]
-        assert run_command(repo, monkeypatch, *eligibility) == 0
+        assert run_command(repo, monkeypatch, *eligibility) == 2
+        assert RETIRED_MARKER in capsys.readouterr().err
         assert not leases.exists()
-
-    assert (
-        "CRITIC_ELIGIBLE: codex design_family=anthropic order=derived"
-        in stdout_lines(capsys)
-    )
 
 
 def test_dtrp_ar_09_a_disabled_pool_profile_does_not_make_agy_the_first_review_provider(
@@ -599,7 +510,7 @@ def test_dtrp_ar_09_a_disabled_pool_profile_does_not_make_agy_the_first_review_p
     capsys: pytest.CaptureFixture[str],
     make_stub: StubFactory,
 ) -> None:
-    """[DTRP-AR-09] [Tier C - Integration] A disabled pool profile does not make agy the first review provider."""
+    """[DTRP-AR-09] [Tier C - Integration] Retired design critic and `critic-eligibility` exit 2 without mutating disabled pool leases."""
     repo = design_repo(tmp_path)
     stub = make_stub()
     pool = [{"profile": "poolA", "priority": 1, "max_concurrent": 0}]
@@ -626,23 +537,14 @@ def test_dtrp_ar_09_a_disabled_pool_profile_does_not_make_agy_the_first_review_p
             "design",
         ]
 
-        code = run_command(repo, monkeypatch, *eligibility)
-
-        listed = capsys.readouterr()
-        assert code == 0, listed.err
-        assert (
-            "CRITIC_ELIGIBLE: agy design_family=anthropic order=derived"
-            in listed.out.splitlines()
-        )
+        assert run_command(repo, monkeypatch, *eligibility) == 2
+        assert RETIRED_MARKER in capsys.readouterr().err
         assert leases.read_bytes() == before
-        code = run_design(repo, monkeypatch, "--auto-quota")
+        assert run_design(repo, monkeypatch, "--auto-quota") == 2
+        assert RETIRED_MARKER in capsys.readouterr().err
+        assert leases.read_bytes() == before
 
-    captured = capsys.readouterr()
-    assert code == 3, captured.err
     assert stub.calls == []
-    assert any(
-        line.startswith("CRITIC_REVIEW: missing") for line in captured.out.splitlines()
-    )
     assert not (repo / RECORD_PATH).exists()
 
 
@@ -652,15 +554,15 @@ def test_a_quota_read_that_raises_does_not_make_that_provider_the_first_review_p
     capsys: pytest.CaptureFixture[str],
     make_stub: StubFactory,
 ) -> None:
-    """[Tier C - Integration] A provider whose quota read raises is not accepted, so it is not the first review provider the design pass leaves alone."""
+    """[Tier C - Integration] Retired `critic-eligibility --target design` exits 2 before reading quota."""
     write_settings(tmp_path, priority=["codex", "claude", "kiro"])
     repo = design_repo(tmp_path)
     stub = make_stub()
 
     def fetch(cli: str, profile: str | None = None) -> dict[str, Any]:
-        if cli == "codex":
-            raise RuntimeError("quota service down")
-        return stub._fetch(cli, profile)
+        raise AssertionError(
+            "quota fetcher must not run for retired critic-eligibility"
+        )
 
     with mock.patch.object(rer(), "_quota_fetcher_override", fetch):
         code = run_command(
@@ -673,12 +575,9 @@ def test_a_quota_read_that_raises_does_not_make_that_provider_the_first_review_p
             "design",
         )
 
-    captured = capsys.readouterr()
-    assert code == 0, captured.err
-    assert (
-        "CRITIC_ELIGIBLE: codex design_family=anthropic order=derived"
-        in captured.out.splitlines()
-    )
+    assert code == 2
+    assert RETIRED_MARKER in capsys.readouterr().err
+    assert stub.calls == []
 
 
 @pytest.mark.parametrize("kind", ["code", "principal", "epic"])
