@@ -51,11 +51,11 @@ And all three CLI subcommands exit with code 0 and valid JSON payloads, and Sect
 ## 2. Edge Case and Boundary Scenarios (EC)
 
 ```gherkin
-Scenario: [LFWH-EC-01] [Tier C - Integration] Explicit review_tier skip suppresses routine count/label review unless deviations_from_task is non-empty
+Scenario: [LFWH-EC-01] [Tier C - Integration] Explicit review_tier skip suppresses routine count/label review unless deviations_from_task is non-empty while runtime coercion handles empty or legacy values without raising
 Given a task with "review_tier" equal to "skip", labels ["architecture"], and 4 changed Python modules
-When "needs_task_review" runs with empty "deviations_from_task" versus with "deviations_from_task" equal to ["changed CLI flag fallback"]
-Then "needs_task_review" returns False when "deviations_from_task" is empty and True when "deviations_from_task" is non-empty
-And "check_task_contract.py" accepts tasks with omitted "review_tier" (defaulting to "standard") as well as "full", "standard", and "skip"
+When "needs_task_review" runs with empty "deviations_from_task" versus with "deviations_from_task" equal to ["changed CLI flag fallback"], and with "review_tier" equal to "" or "#not-comment" and labels ["#keep"]
+Then "needs_task_review" returns False when "deviations_from_task" is empty, True when "deviations_from_task" is non-empty, and False without raising ValueError on "" or "#not-comment"
+And "check_task_contract.py" accepts tasks with omitted "review_tier" (defaulting to "standard") as well as "full", "standard", and "skip" (emitting a non-blocking warning when "skip" is paired with a high-risk label)
 
 Scenario: [LFWH-EC-02] [Tier C - Integration] release.sh --local-only stages only release artefacts, preserves dirty .vscode/settings.json and quota_dashboard.html, skips git push, and syncs local plugin clones
 Given a hermetic temporary kit repository on branch "main" with a dated "## 1.46.0 — 2026-12-16" section in "CHANGELOG.md", a passing stub "scripts/verify.sh", modified uncommitted ".vscode/settings.json" and "skills/check-quota/resources/dashboard/quota_dashboard.html", a bare remote "origin" instrumented to fail if "git push" runs, and a local plugin clone under "REAL_HOME/antigravity_homes/trananh/.gemini/config/plugins/d3nexus"
@@ -95,9 +95,9 @@ Then "<worktree_path>/.devtool/PROJECT_LEDGER.md" contains the appended "demo_fe
 And "git -C <primary_repo> status --porcelain" reports zero modified or untracked tracked-ledger files on "main"
 
 Scenario: [LFWH-ST-02] [Tier C - Integration] Gate and checkpoint state transitions record non-blocking cached quota snapshots into epic heartbeats
-Given an isolated "REAL_HOME" containing a populated "agy_quota" SQLite "session_store" record and an active epic repository
+Given an isolated "REAL_HOME" containing a populated "REAL_HOME/.devtool/state/.session_store.db" SQLite "session_store" record and an active epic repository
 When "resume_context.py --gate 2 --epic demo_epic --approved 'Tasks locked'" and "resume_context.py --checkpoint wave_merged --epic demo_epic" run
-Then ".devtool/state/demo_epic.heartbeat.json" records a "quota_snapshot" dictionary with cached fraction and reset fields without spawning any network or CLI subprocess
+Then ".devtool/state/demo_epic.heartbeat.json" records a "quota_snapshot" dictionary with cached fraction and reset fields read via "dev_config.extract_cached_quota_snapshot" without spawning any network or CLI subprocess
 
 Scenario: [LFWH-ST-03] [Tier C - Integration] d3nexus doctor transitions base_branch check from warn to fail when back-pressure stops on client-production
 Given a git repository on tier "client-production" with "max_epics_awaiting_finish" equal to 1 and one unfinished Gate-4-approved epic in ".devtool/GATE_LEDGER.md"
@@ -118,10 +118,10 @@ Given a pytest "tmp_path" environment overriding "HOME" and "REAL_HOME" and two 
 When "count_non_test_production_modules" evaluates ["scripts/x.py", "skills/a/SKILL.md", "rules/r.md", "skills/a/SKILL.vi.md", ".devtool/epic/e/e.md"] in Repo A and Repo B
 Then all resolved paths remain strictly inside "tmp_path", Repo A returns ["scripts/x.py"], and Repo B returns ["scripts/x.py", "skills/a/SKILL.md", "rules/r.md"] (never counting "*.vi.md" or ".devtool/**")
 
-Scenario: [LFWH-AR-02] [Tier C - Integration] agy_dispatch worktree kit isolation prepends <cwd>/bin to PATH only for kit worktrees and leaves consumer repos untouched
+Scenario: [LFWH-AR-02] [Tier C - Integration] Worktree kit isolation prepends <cwd>/bin to PATH across both agy_dispatch and ModelDispatcher non-pool execution only for kit worktrees
 Given a simulated kit worktree containing "<wt>/bin/d3nexus" and "<wt>/scripts/resume_context.py" and a simulated consumer repository containing "<consumer>/bin/d3nexus" without "scripts/resume_context.py"
-When "agy_dispatch.inject_worktree_kit_env" builds the child environment for "<wt>" versus "<consumer>"
-Then for "<wt>" the child environment has "<wt>/bin" as the first "PATH" entry and "D3NEXUS_KIT" equal to "<wt>", whereas for "<consumer>" both "PATH" and "D3NEXUS_KIT" remain unchanged
+When "agy_dispatch._isolate_launch_env" and "lifecycle_runner.ModelDispatcher.dispatch" build child environments for "<wt>" versus "<consumer>"
+Then for "<wt>" both child environments have "<wt>/bin" as the first "PATH" entry and "D3NEXUS_KIT" equal to "<wt>", whereas for "<consumer>" neither "<consumer>/bin" nor "D3NEXUS_KIT" is injected
 
 Scenario: [LFWH-AR-03] [Tier C - Integration] d3nexus tune operates strictly read-only on repositories and never writes files or acquires exclusive state locks
 Given a git repository whose files and ".devtool/" directory permissions disallow writes (read-only directory mode)
@@ -131,7 +131,7 @@ Then the command succeeds with exit code 0 and produces its complete "TUNE:" rep
 Scenario: [LFWH-AR-04] [Tier C - Integration] All new CLI modules use Python standard library only and pass static architecture and reachability gates
 Given "scripts/_task_review_policy.py", "scripts/project_charter.py", "scripts/doctor.py", "scripts/tune_lifecycle.py", and "bin/d3nexus"
 When AST import inspection and "bash scripts/verify.sh --static-only --quiet" (with "VERIFY_SH_ACTIVE=1") execute
-Then none of the modules imports third-party packages outside Python's standard library andkit siblings, and static verification exits with code 0
+Then none of the modules imports third-party packages outside Python's standard library and kit siblings, and static verification exits with code 0
 ```
 
 ## 5. Fault Resilience and Error-Handling Scenarios (FR)

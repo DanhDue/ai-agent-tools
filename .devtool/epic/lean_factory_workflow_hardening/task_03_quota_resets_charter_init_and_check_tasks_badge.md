@@ -19,7 +19,7 @@ Epic: [lean_factory_workflow_hardening](lean_factory_workflow_hardening.md)
 
 ## Requirement Analysis
 
-To roll `.agents/config/charter.json` out cleanly across `D3Nexus` (Rust/Web), `lyrics-sync` (Python/Alembic), and `nexus` (Flutter/Mobile) and give Role 1.0 stage-fit budget visibility (`Obs 2418`), three capabilities are needed: `dev_config.py quota-check` must expose `5h` and `7d` reset timestamps without breaking existing `quota_line` consumers (`SE-02`), `scripts/project_charter.py` needs a CLI (`show`, `validate`, and stack-aware `init` emitting only matched globs), and `skills/check-tasks/resources/scripts/check_tasks.py` needs to surface repository `Charter: tier=... | Back-Pressure: ...` metadata. Also verify cached `quota_snapshot` recording on gate/checkpoint heartbeats (`LFWH-ST-02`).
+To roll `.agents/config/charter.json` out cleanly across `D3Nexus` (Rust/Web), `lyrics-sync` (Python/Alembic), and `nexus` (Flutter/Mobile) and give Role 1.0 stage-fit budget visibility (`Obs 2418`), three capabilities are needed: `dev_config.py quota-check` must expose `5h` and `7d` reset timestamps without breaking existing `quota_line` consumers (`SE-02`) and export one canonical read-only SQLite snapshot helper `extract_cached_quota_snapshot` over `agy_quota.SESSION_STORE_DB`, `scripts/project_charter.py` needs a CLI (`show`, `validate`, and stack-aware `init` emitting only matched globs), and `skills/check-tasks/resources/scripts/check_tasks.py` needs to surface repository `Charter: tier=... | Back-Pressure: ...` metadata via `back_pressure.evaluate`.
 
 ## Files
 
@@ -56,7 +56,7 @@ Read-only context:
 
 ### BDD SCENARIOS
 
-Covers: LFWH-HP-03, LFWH-EC-03, LFWH-ST-02, LFWH-FR-02
+Covers: LFWH-HP-03, LFWH-EC-03, LFWH-FR-02
 
 ```gherkin
 Scenario: [LFWH-HP-03] [Tier C - Integration] Stack-aware charter init generates matched globs across Rust, Python, and Flutter layouts and check-tasks renders charter tier and back-pressure
@@ -70,11 +70,6 @@ Given a temporary project and isolated "REAL_HOME" where the quota fetcher retur
 When "dev_config.py quota-check --json" and "dev_config.py quota-check" run
 Then the JSON persona entry preserves "quota_line" equal to "5H=85.0% 7D=78.0%" and includes "resets" with keys "5h" and "7d" populated
 And plain-text stdout includes "resets:" alongside the persona status while a payload without reset fields emits "resets" equal to {} and no "resets:" text suffix
-
-Scenario: [LFWH-ST-02] [Tier C - Integration] Gate and checkpoint state transitions record non-blocking cached quota snapshots into epic heartbeats
-Given an isolated "REAL_HOME" containing a populated "agy_quota" SQLite "session_store" record and an active epic repository
-When "resume_context.py --gate 2 --epic demo_epic --approved 'Tasks locked'" and "resume_context.py --checkpoint wave_merged --epic demo_epic" run
-Then ".devtool/state/demo_epic.heartbeat.json" records a "quota_snapshot" dictionary with cached fraction and reset fields without spawning any network or CLI subprocess
 
 Scenario: [LFWH-FR-02] [Tier C - Integration] d3nexus charter init refuses to overwrite an existing charter without --force and rejects invalid --tier values with exit code 2
 Given a repository that already contains ".agents/config/charter.json"
@@ -103,7 +98,12 @@ Then both commands exit with non-zero error codes (exit 2 on existing file witho
 ## Decisions Already Made
 
 - **Source (`scripts/dev_config.py`, `L1605-L1765`, `SE-02`)**: Keep `entry["quota_line"]` unchanged! Add `_extract_quota_resets(binding: PersonaBinding, quota_data: Mapping[str, Any]) -> dict[str, str]` checking both 5h buckets (`gemini5h`, `claude5h`, `five_hour`, `five_h`, top-level `reset_5h`) and 7d buckets (`argonWeekly`, `geminiWeekly`, `claudeWeekly`, `weekly`, `primary_window`, top-level `reset_weekly`) for `resets_at`, `resetTime`, `reset_time`, or `reset_after_seconds` (formatting integer unix timestamps > `1_000_000_000` as UTC ISO `YYYY-MM-DDTHH:MM:SSZ` and relative seconds as `<NhNm>` or ISO). Return `{"5h": ..., "7d": ...}` containing only present non-empty keys (`{}` when none). In `_check_agy_pool_quota`, return `(ok, detail, warn, resets)` (or populate `resets` from `chosen`); in `cmd_quota_check`, set `entry["resets"] = resets` and when `resets` is non-empty append `; resets: " + ", ".join(f"{k.upper()}={v}" for k, v in resets.items())` inside the bracketed text summary line.
-- **Note on `LFWH-ST-02` heartbeat `quota_snapshot`**: Read SQLite `session_store` (`agy_quota.get_db_path()` / `REAL_HOME`) directly or test `dev_config` + `agy_quota` SQLite schema compatibility; if `task_03` runs in parallel with `task_02` in Wave 1, `LFWH-ST-02` in `test_lfwh_charter_init_and_quota_integration.py` tests the `quota_snapshot` extractor/heartbeat helper via `dev_config.extract_cached_quota_snapshot(real_home)` (exported by `scripts/dev_config.py` and called by `resume_context.py` when present, plus writing/verifying the heartbeat envelope in `test_lfwh_charter_init_and_quota_integration.py`) so `task_03` has zero runtime dependency on `task_02` during Wave 1!
+- **New contract — `dev_config.extract_cached_quota_snapshot(real_home: Path | None = None) -> dict[str, Any] | None` (`Obs 2418`)**:
+  - Canonical single reader consumed by `resume_context.py` (`task_02`) and `doctor.py` (`task_04`).
+  - Resolves `eff_home = Path(real_home).resolve() if real_home is not None else persona_config.get_real_home()` and `db_path = eff_home / ".devtool" / "state" / ".session_store.db"` (`agy_quota.SESSION_STORE_DB`, `agy_quota.py:663`).
+  - If `not db_path.is_file()`, returns `None` immediately (never calling `agy_quota.init_session_store_db` or creating files/directories).
+  - Opens `sqlite3.connect(f"{db_path.resolve().as_uri()}?mode=ro", uri=True, timeout=0.05)` and queries `SELECT profile_hash, reset_5h, reset_weekly, fraction_5h, last_checked, is_active FROM session_store ORDER BY is_active DESC, last_checked DESC;` (closing in `finally:`; returning `None` if `rows` is empty or on any `sqlite3.Error`/`OSError`).
+  - Returns `{"records": len(rows), "active_records": sum(1 for r in rows if r[5]), "max_fraction_5h": round(max(float(r[3]) for r in rows), 4), "min_fraction_5h": round(min(float(r[3]) for r in rows), 4), "reset_5h": int(rows[0][1]), "reset_weekly": int(rows[0][2]), "last_checked": int(rows[0][4]), "resets": ...}` (formatting positive unix timestamps in `"resets"` as UTC ISO `YYYY-MM-DDTHH:MM:SSZ` under keys `"5h"` / `"7d"`).
 - **New contract — `scripts/project_charter.py` CLI & `scaffold_charter`**:
   - `CANDIDATE_LOAD_BEARING_GLOBS: tuple[str, ...] = ("rules/**", ".agents/quality/**", "hooks/**", "hooks.json", "plugin.json", ".claude-plugin/**", ".codex-plugin/**", "scripts/verify.sh", "shared-contracts/**", "migrations/**", "alembic/**", "alembic.ini", "infra/**", "Cargo.toml", "crates/*/Cargo.toml", "apps/*/package.json", "pyproject.toml", "docker-compose*.yml", "pubspec.yaml", "packages/native_security/**", "android/app/build.gradle*", "ios/Runner/Info.plist")`.
   - `CANDIDATE_BEHAVIOUR_DOC_GLOBS: tuple[str, ...] = ("skills/**/*.md", "rules/**/*.md", "AGENTS.md")`.
@@ -111,7 +111,7 @@ Then both commands exit with non-zero error codes (exit 2 on existing file witho
   - `scaffold_charter(root: Path, *, tier: str | None = None, max_awaiting: int = DEFAULT_MAX_AWAITING) -> dict[str, Any]`: resolves `effective_tier = tier or ("oss" if (root / "plugin.json").is_file() or (root / ".claude-plugin" / "plugin.json").is_file() else "client-production")`, keeps only candidate globs matching `>= 1` discovered file via `path_matches`, builds `{"schema_version": 1, "tier": effective_tier, "load_bearing_paths": [...], "behaviour_doc_paths": [...], "max_epics_awaiting_finish": max_awaiting}`, and validates via `parse_charter(json.dumps(doc))`.
   - `main(argv: Sequence[str] | None = None) -> int`: subcommands `show [--repo <path>] [--json]`, `validate [--repo <path>]`, and `init [--repo <path>] [--tier <tier>] [--max-awaiting <int>] [--force] [--dry-run]`. Invalid `--tier` or `--max-awaiting < 1` or existing charter without `--force` writes an `error:` message to `sys.stderr` and returns `2`; invalid existing charter on `show`/`validate` returns `1`.
 - **New contract — `check_tasks.py` Charter & Back-Pressure display**:
-  - Populate `charter_tier` (`charter.tier` when valid, `"none"` when absent, `"invalid"` on `CharterError`) and `back_pressure` (`{"status": ..., "awaiting": ..., "limit": ...}` via `scripts/back_pressure.py` when importable, defaulting cleanly on error) during repo harvesting; include both in JSON API serialization and append `Charter: tier={repo.charter_tier} | Back-Pressure: {bp_status} ({bp_awaiting}/{bp_limit})` in `render_single_repo`.
+  - Call `project_charter.load_charter(repo_path)` and `ev = back_pressure.evaluate(repo_path, "")` (`scripts/back_pressure.py:53-60, 304`, returning `Evaluation(status, awaiting, limit, tier, released, error)`). Populate `charter_tier` (`charter.tier` when valid, `"none"` when absent, `"invalid"` on `CharterError` or non-empty `ev.error`) and `back_pressure` (`{"status": "stop" if ev.error else ev.status, "awaiting": len(ev.awaiting), "limit": ev.limit}`) during repo harvesting; include both in JSON API serialization and append `Charter: tier={repo.charter_tier} | Back-Pressure: {bp_status} ({bp_awaiting}/{bp_limit})` in `render_single_repo`.
 
 ## Definition of Done
 
