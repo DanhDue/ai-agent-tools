@@ -70,10 +70,11 @@ Read-only context:
 Covers: MRTR-HP-04, MRTR-EC-04, MRTR-ST-04, MRTR-AR-03
 
 ```gherkin
-Scenario: [MRTR-HP-04] [Tier C - Integration] Armed Full Auto stamps Gate 2 without critic_design.json and runs Gate 4 with zero post-convergence critic commits
+Scenario: [MRTR-HP-04] [Tier C - Integration] Armed Full Auto stamps Gate 2 without critic_design.json, records Post-Sweep-SHA on minor sweeps, and runs Gate 4 with zero post-convergence critic commits
 Given a git repository on charter tier "oss" with armed Full Auto Mode for epic "demo", an approved Gate 1 spec, a valid Stage 2 HLD + BDD + task mirrors, and no "critic_design.json" file
-When "resume_context.py --gate 2 --epic demo --by full-auto --approved '[FULL-AUTO] Gate 2 ready'" runs and "LifecycleRunner._complete_post_review_gate4" executes on a converged branch with a current Gate 4 receipt
+When "resume_context.py --gate 2 --epic demo --by full-auto --approved '[FULL-AUTO] Gate 2 ready'" runs, a minor-only "review_results.md" round sweeps via "LifecycleRunner._apply_code_fixes" and "LifecycleRunner._record_review_decisions", and "LifecycleRunner._complete_post_review_gate4" executes with a current Gate 4 receipt
 Then "resume_context.py --gate 2" exits with code 0 and records Gate 2 in ".devtool/GATE_LEDGER.md"
+And "review_results.md" records "- **Post-Sweep-SHA**:" matching the minor-fix commit so "critic_review.evaluate_review_record" returns "(current)" with zero "review-missing" codes
 And "LifecycleRunner._complete_post_review_gate4" invokes zero "--kind critic" subprocesses, creates zero "critic_review.json" commits, and leaves "HEAD" unchanged
 
 Scenario: [MRTR-EC-04] [Tier C - Integration] Armed Full Auto logs rule entries and continues without halting when Position is oppose or concerns with zero Critical findings
@@ -138,7 +139,7 @@ Then Round 3 runs with "--force", zero Round 4 attempt is made, and the runner h
 
 ## Definition of Done
 
-- [ ] `resume_context.py --gate 2 --by full-auto` succeeds without `critic_design.json` while keeping `client-production` load-bearing refusal intact, and `lifecycle_runner.py` invokes zero post-convergence `--kind critic` commits (V2, V3)
+- [ ] `resume_context.py --gate 2 --by full-auto` succeeds without `critic_design.json` while keeping `client-production` load-bearing refusal intact, `LifecycleRunner._record_review_decisions` upserts `- **Post-Sweep-SHA**:` on minor-sweep fixes so `evaluate_review_record` evaluates `(current)`, and `lifecycle_runner.py` invokes zero post-convergence `--kind critic` commits (V2, V3)
 - [ ] Under armed Full Auto Mode, `Position: oppose` hard-halts with `REVIEW_OPPOSE_CRITICAL` if and only if `>= 1` `Critical` finding is present, logging `REVIEW_OPPOSE_NON_CRITICAL` / `REVIEW_CONCERNS_RECORDED` rule entries and continuing when `Critical == 0` (V2)
 - [ ] Armed Full Auto `+1` Arbiter Convergence Pass operates cleanly at the 2-round default cap and halts after Round 3 if blockers persist (V2)
 - [ ] Amended and untouched runner, Full Auto, and Gate 4 suites pass cleanly (V2, V3)

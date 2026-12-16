@@ -40,10 +40,11 @@ When "run_external_review.py run --kind principal --epic-dir demo --base main --
 Then both rendered prompts place "## Phase A — Red-Team / Adversarial Critique" ahead of "## Phase B — Contract, Dynamic Probing & Traceability Audit"
 And both "principal_review.md" and "review_results.md" record "- **Position**: concerns", "- **Strongest-Objection**: Retry lock has no bounded backoff under contention.", and a "### Red-Team Top-3 Risks" section containing the two numbered risks above the findings table
 
-Scenario: [MRTR-HP-04] [Tier C - Integration] Armed Full Auto stamps Gate 2 without critic_design.json and runs Gate 4 with zero post-convergence critic commits
+Scenario: [MRTR-HP-04] [Tier C - Integration] Armed Full Auto stamps Gate 2 without critic_design.json, records Post-Sweep-SHA on minor sweeps, and runs Gate 4 with zero post-convergence critic commits
 Given a git repository on charter tier "oss" with armed Full Auto Mode for epic "demo", an approved Gate 1 spec, a valid Stage 2 HLD + BDD + task mirrors, and no "critic_design.json" file
-When "resume_context.py --gate 2 --epic demo --by full-auto --approved '[FULL-AUTO] Gate 2 ready'" runs and "LifecycleRunner._complete_post_review_gate4" executes on a converged branch with a current Gate 4 receipt
+When "resume_context.py --gate 2 --epic demo --by full-auto --approved '[FULL-AUTO] Gate 2 ready'" runs, a minor-only "review_results.md" round sweeps via "LifecycleRunner._apply_code_fixes" and "LifecycleRunner._record_review_decisions", and "LifecycleRunner._complete_post_review_gate4" executes with a current Gate 4 receipt
 Then "resume_context.py --gate 2" exits with code 0 and records Gate 2 in ".devtool/GATE_LEDGER.md"
+And "review_results.md" records "- **Post-Sweep-SHA**:" matching the minor-fix commit so "critic_review.evaluate_review_record" returns "(current)" with zero "review-missing" codes
 And "LifecycleRunner._complete_post_review_gate4" invokes zero "--kind critic" subprocesses, creates zero "critic_review.json" commits, and leaves "HEAD" unchanged
 
 Scenario: [MRTR-HP-05] [Tier C - Integration] audit_epic.py derives review-concerns and same-family-review directly from review_results.md without critic_review.json
@@ -83,10 +84,10 @@ Then stderr contains "warning: all cross-family review candidates exhausted; fal
 And "review_results.md" records "- **Family**: anthropic (same-family fallback)" and "- **Skipped**:" listing both "codex/default: SKIPPED" and "agy/" quota failure details
 
 Scenario: [MRTR-EC-03] [Tier A - Unit] parse_merged_verdict defaults omitted Position conservatively, tolerates echoed templates and punctuation, and rejects invalid Position tokens
-Given four candidate reviewer outputs: (1) legacy "Verdict: PASS" with 0 findings, (2) legacy "Verdict: CHANGES REQUIRED" with 1 Important finding and no "Position:" line, (3) echoed template "Position: approve | concerns | oppose" followed by "Position: Concerns." (and a "Position: no objection" variant) with "Verdict: PASS", and (4) malformed "Position: maybe\nVerdict: PASS"
+Given four candidate reviewer outputs: (1) legacy "Verdict: PASS" with 0 findings, (2) legacy "Verdict: CHANGES REQUIRED" with 1 Important finding and no "Position:" line, (3) echoed template "Position: approve | concerns | oppose" followed by "Position: Concerns." (plus "Position: no objection" and "Position: approve (minor caveats)." variants) with "Verdict: PASS", and (4) malformed "Position: maybe\nVerdict: PASS"
 When "run_external_review.parse_merged_verdict" and "run_external_review.classify_review_attempt" evaluate all four outputs
 Then output (1) resolves to position "approve", strongest_objection "none", and top_risks ["none"]
-And output (2) resolves to position "concerns" with non-empty strongest_objection derived from the Important finding, while output (3) skips the echoed pipe template and resolves "Concerns." to "concerns" (and "no objection" to "approve")
+And output (2) resolves to position "concerns" with non-empty strongest_objection derived from the Important finding, while output (3) skips the echoed pipe template and resolves "Concerns." to "concerns" and both "no objection" and "approve (minor caveats)." to "approve"
 And output (4) is rejected by "classify_review_attempt" with kind "unparseable_verdict" and reason containing "invalid Position"
 
 Scenario: [MRTR-EC-04] [Tier C - Integration] Armed Full Auto logs rule entries and continues without halting when Position is oppose or concerns with zero Critical findings
@@ -128,11 +129,12 @@ Then the Round 2 prompt contains "4. **Shared-State & Sibling-Reader/Writer Symm
 And Round 2 "triage" emits "- **Action**: CIRCUIT_BREAKER_HALT (MAX_ROUNDS_BLOCKERS_REMAINING)" and "- **Round**: 2 / 2"
 And the unforced Round 3 "run" attempt exits with code 2 and stderr containing "Max review rounds (2) reached"
 
-Scenario: [MRTR-ST-02] [Tier C - Integration] Round 2 with zero Critical and zero Important findings converges without Round 3 even when Position is concerns or unbacked oppose
+Scenario: [MRTR-ST-02] [Tier C - Integration] Round 2 with zero Critical and zero Important findings converges without Round 3 and record-decision upserts Post-Sweep-SHA
 Given an epic repository where Round 1 had 1 Important finding marked "fixed in 2222222"
 And Round 2 completes with "- **Position**: oppose", "- **Strongest-Objection**: Architecture uses polling instead of kqueue.", 0 Critical findings, 0 Important findings, 1 actionable Minor finding, and "- **Verdict**: PASS"
-When "run_external_review.py triage --epic-dir demo" runs
-Then stdout contains "- **Action**: AUTO_PASS_FINAL_MINOR_SWEEP", "- **Round**: 2 / 2", "- **Position**: oppose", and "- **Oppose-Hard-Halt**: no"
+When "run_external_review.py triage --epic-dir demo" runs, a minor fix commit is created, and "run_external_review.py record-decision --epic-dir demo --round 2 --finding 1 --decision 'fixed in HEAD' --require-epic-head" runs
+Then triage stdout contains "- **Action**: AUTO_PASS_FINAL_MINOR_SWEEP", "- **Round**: 2 / 2", "- **Position**: oppose", and "- **Oppose-Hard-Halt**: no"
+And "record-decision" exits with code 0 and upserts "- **Post-Sweep-SHA**:" matching the minor-fix commit SHA in Round 2 of "review_results.md"
 
 Scenario: [MRTR-ST-03] [Tier C - Integration] Historical archived epics with legacy critic_review.json and pre-Position review_results.md evaluate and render cleanly via read-only fallback
 Given an archived-shape epic branch modifying "src/legacy.py" whose "review_results.md" has a completed Round 1 without "- **Position**:" and whose ".devtool/epic/demo/critic_review.json" is a current cross-family record with position "concerns" and strongest_objection "Legacy lock order risk."

@@ -72,10 +72,10 @@ Then both rendered prompts place "## Phase A — Red-Team / Adversarial Critique
 And both "principal_review.md" and "review_results.md" record "- **Position**: concerns", "- **Strongest-Objection**: Retry lock has no bounded backoff under contention.", and a "### Red-Team Top-3 Risks" section containing the two numbered risks above the findings table
 
 Scenario: [MRTR-EC-03] [Tier A - Unit] parse_merged_verdict defaults omitted Position conservatively, tolerates echoed templates and punctuation, and rejects invalid Position tokens
-Given four candidate reviewer outputs: (1) legacy "Verdict: PASS" with 0 findings, (2) legacy "Verdict: CHANGES REQUIRED" with 1 Important finding and no "Position:" line, (3) echoed template "Position: approve | concerns | oppose" followed by "Position: Concerns." (and a "Position: no objection" variant) with "Verdict: PASS", and (4) malformed "Position: maybe\nVerdict: PASS"
+Given four candidate reviewer outputs: (1) legacy "Verdict: PASS" with 0 findings, (2) legacy "Verdict: CHANGES REQUIRED" with 1 Important finding and no "Position:" line, (3) echoed template "Position: approve | concerns | oppose" followed by "Position: Concerns." (plus "Position: no objection" and "Position: approve (minor caveats)." variants) with "Verdict: PASS", and (4) malformed "Position: maybe\nVerdict: PASS"
 When "run_external_review.parse_merged_verdict" and "run_external_review.classify_review_attempt" evaluate all four outputs
 Then output (1) resolves to position "approve", strongest_objection "none", and top_risks ["none"]
-And output (2) resolves to position "concerns" with non-empty strongest_objection derived from the Important finding, while output (3) skips the echoed pipe template and resolves "Concerns." to "concerns" (and "no objection" to "approve")
+And output (2) resolves to position "concerns" with non-empty strongest_objection derived from the Important finding, while output (3) skips the echoed pipe template and resolves "Concerns." to "concerns" and both "no objection" and "approve (minor caveats)." to "approve"
 And output (4) is rejected by "classify_review_attempt" with kind "unparseable_verdict" and reason containing "invalid Position"
 
 Scenario: [MRTR-ST-01] [Tier C - Integration] Round 2 injects Rule 4 Shared-State Symmetry, halts open Important blockers with MAX_ROUNDS_BLOCKERS_REMAINING, and blocks unforced Round 3
@@ -85,11 +85,12 @@ Then the Round 2 prompt contains "4. **Shared-State & Sibling-Reader/Writer Symm
 And Round 2 "triage" emits "- **Action**: CIRCUIT_BREAKER_HALT (MAX_ROUNDS_BLOCKERS_REMAINING)" and "- **Round**: 2 / 2"
 And the unforced Round 3 "run" attempt exits with code 2 and stderr containing "Max review rounds (2) reached"
 
-Scenario: [MRTR-ST-02] [Tier C - Integration] Round 2 with zero Critical and zero Important findings converges without Round 3 even when Position is concerns or unbacked oppose
+Scenario: [MRTR-ST-02] [Tier C - Integration] Round 2 with zero Critical and zero Important findings converges without Round 3 and record-decision upserts Post-Sweep-SHA
 Given an epic repository where Round 1 had 1 Important finding marked "fixed in 2222222"
 And Round 2 completes with "- **Position**: oppose", "- **Strongest-Objection**: Architecture uses polling instead of kqueue.", 0 Critical findings, 0 Important findings, 1 actionable Minor finding, and "- **Verdict**: PASS"
-When "run_external_review.py triage --epic-dir demo" runs
-Then stdout contains "- **Action**: AUTO_PASS_FINAL_MINOR_SWEEP", "- **Round**: 2 / 2", "- **Position**: oppose", and "- **Oppose-Hard-Halt**: no"
+When "run_external_review.py triage --epic-dir demo" runs, a minor fix commit is created, and "run_external_review.py record-decision --epic-dir demo --round 2 --finding 1 --decision 'fixed in HEAD' --require-epic-head" runs
+Then triage stdout contains "- **Action**: AUTO_PASS_FINAL_MINOR_SWEEP", "- **Round**: 2 / 2", "- **Position**: oppose", and "- **Oppose-Hard-Halt**: no"
+And "record-decision" exits with code 0 and upserts "- **Post-Sweep-SHA**:" matching the minor-fix commit SHA in Round 2 of "review_results.md"
 ```
 
 ## Verification
@@ -127,7 +128,7 @@ Then stdout contains "- **Action**: AUTO_PASS_FINAL_MINOR_SWEEP", "- **Round**: 
     ```
 - **New contract — `parse_merged_verdict` (`LCD-1`, `SE-06`) & `record_decision_cmd` (`Post-Sweep-SHA`)**:
   - Scan lines outside fenced code blocks for `Position:`, `Strongest-Objection:`, and `Top-3-Risks:`.
-  - Match explicit `Position:` lines via `^\s*(?:#+\s*|[-*+]\s*)?\*{0,2}`?Position(?:(?:\*{0,2}:)|(?::\*{0,2}))\s*(.+?)\s*$` (case-insensitive), **skipping** echoed prompt-template lines whose captured RHS contains `"|"` (e.g., `approve | concerns | oppose`). Inspect the **last** explicit non-template `Position:` line (matching `VERDICT`'s anchored last-match discipline): strip surrounding bold/backticks/quotes, trailing parenthetical qualifiers (`\s*\([^()]*\)\s*$`), and trailing punctuation (`[.,;!]+$`), collapse whitespace, and validate against `{"approve", "concerns", "oppose", "no-objection", "no objection"}` (normalizing `"no-objection"` and `"no objection"` -> `"approve"`). Only when that last explicit non-template `Position:` line fails validation return `(None, f"invalid Position '{raw_token}'; expected approve, concerns, or oppose")`, which `classify_review_attempt` classifies as `AttemptClassification("unparseable_verdict", None, verdict, [], reason)`.
+  - Match explicit `Position:` lines via `^\s*(?:#+\s*|[-*+]\s*)?\*{0,2}`?Position(?:(?:\*{0,2}:)|(?::\*{0,2}))\s*(.+?)\s*$` (case-insensitive), **skipping** echoed prompt-template lines whose captured RHS contains `"|"` (e.g., `approve | concerns | oppose`). Inspect the **last** explicit non-template `Position:` line (matching `VERDICT`'s anchored last-match discipline): strip surrounding bold/backticks/quotes, and repeatedly strip trailing punctuation (`[.,;!]+$`) and trailing parenthetical qualifiers (`\s*\([^()]*\)\s*$`) in a loop until unchanged (so `Position: approve (minor caveats).` strips `.` -> `(minor caveats)` -> `"approve"`), collapse whitespace, and validate against `{"approve", "concerns", "oppose", "no-objection", "no objection"}` (normalizing `"no-objection"` and `"no objection"` -> `"approve"`). Only when that last explicit non-template `Position:` line fails validation return `(None, f"invalid Position '{raw_token}'; expected approve, concerns, or oppose")`, which `classify_review_attempt` classifies as `AttemptClassification("unparseable_verdict", None, verdict, [], reason)`.
   - When no non-template `Position:` line is present (`verdict is not None`, `SE-06`), default `position = "concerns"` if `findings` is non-empty else `"approve"`. If `position == "approve"` while any finding has severity in `BLOCKING`, upgrade `position = "concerns"`.
   - Default `strongest_objection` to `"none"` when `position == "approve"`, else `<loc> — <prob>` of the highest-severity finding when omitted. Default `top_risks` (up to 3 strings) to `["none"]` when `position == "approve"` and omitted, else up to 3 `<sev>: <loc> — <prob>` summaries.
   - In `record_round` & `render_round`: store `meta["Position"] = parsed["position"]` and `meta["Strongest-Objection"] = single_line_objection`, and render `### Red-Team Top-3 Risks\n\n` + numbered `1..k` lines directly above the Markdown findings table. Keep `Position:` and `Strongest-Objection:` lines in `_condense_round_output`.
@@ -145,7 +146,7 @@ Then stdout contains "- **Action**: AUTO_PASS_FINAL_MINOR_SWEEP", "- **Round**: 
 
 - [ ] `principal-review-prompt.md` and `external-review-prompt.md` render Phase A Red-Team Critique ahead of Phase B Contract Audit and persist `Position`, `Strongest-Objection`, and `### Red-Team Top-3 Risks` in recorded rounds (V2, V4)
 - [ ] `parse_merged_verdict` conservatively defaults omitted `Position:` on legacy/`--doc` `Verdict:` replies and rejects invalid explicit `Position:` tokens as `unparseable_verdict` (V2)
-- [ ] Round 2 `delta_round_context` injects Rule 4 Shared-State Symmetry, unforced Round 3 is blocked at default cap `2`, open Round 2 `Important` findings trigger `CIRCUIT_BREAKER_HALT (MAX_ROUNDS_BLOCKERS_REMAINING)`, and `0`-blocker Round 2 rounds converge cleanly even with `concerns` / unbacked `oppose` (V2)
+- [ ] Round 2 `delta_round_context` injects Rule 4 Shared-State Symmetry, unforced Round 3 is blocked at default cap `2`, open Round 2 `Important` findings trigger `CIRCUIT_BREAKER_HALT (MAX_ROUNDS_BLOCKERS_REMAINING)`, `0`-blocker Round 2 rounds converge cleanly even with `concerns` / unbacked `oppose`, and `record-decision` upserts `- **Post-Sweep-SHA**:` on minor-sweep rounds (V2)
 - [ ] Amended and downstream review suites pass cleanly (V2, V3)
 - [ ] Lint, format, type checks, and `check_document.py` pass across all Allowed files (V4)
 - [ ] Assigned scenarios pass with a fresh JUnit XML report at `build/test-results/mrtr-task-04.xml` (V5)
