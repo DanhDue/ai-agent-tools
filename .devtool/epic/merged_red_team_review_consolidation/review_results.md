@@ -60,6 +60,7 @@ Verdict: CHANGES REQUIRED
 - **Position**: concerns
 - **Strongest-Objection**: The Round 1 Position-clause fix strips separator clauses before parentheticals, so Position lines with a parenthetical containing ";", "—", "–" or " - " are now rejected as unparseable_verdict, though d39299d accepted them.
 - **Raw log**: `build/reviews/merged_red_team_review_consolidation_code_round2_e90d3de.raw.log`
+- **Post-Sweep-SHA**: fba5843db1ad91614b013b5aa9e43d81de1738ff
 
 ### Red-Team Top-3 Risks
 
@@ -69,7 +70,7 @@ Verdict: CHANGES REQUIRED
 
 | # | Severity | Location | Problem | Decision |
 |---|----------|----------|---------|----------|
-| 1 | Minor | skills/dev-implementation/resources/scripts/run_external_review.py:_normalize_position_token | [NEW_REGRESSION] _TRAILING_POSITION_CLAUSE_RE runs before _TRAILING_PAREN_RE and cuts parentheticals that contain ";", "—", "–" or " - " ("concerns (minor - nits)", "concerns (non-blocking; see below)", "concerns (see A–B)"), so they normalize to None and become unparseable_verdict, though d39299d accepted them. Proposed: apply _TRAILING_PAREN_RE before the clause regex in each loop pass (or skip clause separators inside parentheses), and add these three inputs to the EC-03 clause-tolerance cases. |  |
+| 1 | Minor | skills/dev-implementation/resources/scripts/run_external_review.py:_normalize_position_token | [NEW_REGRESSION] _TRAILING_POSITION_CLAUSE_RE runs before _TRAILING_PAREN_RE and cuts parentheticals that contain ";", "—", "–" or " - " ("concerns (minor - nits)", "concerns (non-blocking; see below)", "concerns (see A–B)"), so they normalize to None and become unparseable_verdict, though d39299d accepted them. Proposed: apply _TRAILING_PAREN_RE before the clause regex in each loop pass (or skip clause separators inside parentheses), and add these three inputs to the EC-03 clause-tolerance cases. | fixed in fba5843 |
 
 Raw output:
 
