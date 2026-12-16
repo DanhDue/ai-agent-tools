@@ -166,3 +166,5 @@
 | 2026-12-16T13:04:23.303175+00:00 | lean_factory_workflow_hardening | 2 | ebe28e27 | Gate 2 Unified Confirmation approved: default provider priority + AUTO MODE (Triển khai tự động) |  | developer |
 | 2026-12-16T13:41:31.640083+00:00 | lean_factory_workflow_hardening | 2 | e38f3b28 | Principal Review PASS and packaged for Stage 3 |  | developer |
 | 2026-12-16T13:43:00.432914+00:00 | lean_factory_workflow_hardening | 3 | 748f237b | 3-wave DAG auto-resolved: Wave 1 [task_01, task_03, task_05] -> Wave 2 [task_02, task_04] -> Wave 3 [task_06] |  | developer |
+| 2026-12-16T13:43:24.237104+00:00 | lean_factory_workflow_hardening | 3 | f88be0ce | Topological execution order computed and confirmed: task_01_unified_task_review_policy_and_contract_validation -> task_03_quota_resets_charter_init_and_check_tasks_badge -> task_05_post_merge_tune_advisor -> task_02_runner_worktree_isolation_and_local_release_sync -> task_04_pre_flight_doctor_command -> task_06_cli_wiring_docs_sync_and_section51_acceptance |  | lifecycle_runner |
+| 2026-12-16T17:41:31.786384+00:00 | lean_factory_workflow_hardening | 4 | 43fa985f | Gate 4 PASS (43fa985f) |  | developer |
