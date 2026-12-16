@@ -41,7 +41,12 @@ _LEADING_PLACEHOLDER_RE: re.Pattern[str] = re.compile(
 _DEFAULT_CACHED_QUOTA_THRESHOLD: float = 0.10
 _STATUS_TAGS: dict[str, str] = {"ok": "OK", "warn": "WARN", "fail": "FAIL"}
 _AUXILIARY_QUALITY_FILES: frozenset[str] = frozenset(
-    {"standards_catalog.json", "coverage_floors.json"}
+    {
+        "standards_catalog.json",
+        "coverage_floors.json",
+        "semver-baseline.json",
+        "relocation_shims.json",
+    }
 )
 
 
@@ -275,10 +280,18 @@ def _validate_manifest_file(manifest_path: Path) -> list[str]:
             errors.append(f"{fname}: missing or invalid 'providers' list")
         return errors
     if fname == "standards_catalog.json":
-        if not isinstance(data.get("standards"), list):
-            errors.append(f"{fname}: missing or invalid 'standards' list")
+        has_standards = isinstance(data.get("standards"), list)
+        has_rules = isinstance(data.get("rules"), (list, dict))
+        if (
+            ("standards" in data and not has_standards)
+            or ("rules" in data and not has_rules)
+            or (not has_standards and not has_rules)
+        ):
+            errors.append(
+                f"{fname}: missing or invalid 'standards' list or 'rules' collection"
+            )
         return errors
-    if fname == "coverage_floors.json":
+    if fname in _AUXILIARY_QUALITY_FILES:
         return errors
 
     caps = data.get("capabilities")

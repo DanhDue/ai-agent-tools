@@ -762,6 +762,14 @@ def test_doctor_auxiliary_quality_files_argv_placeholders_and_worktree_symlinks(
         {"schema_version": 1, "floors": {"scripts": 90.0}},
     )
     _write_json(
+        repo / ".agents" / "quality" / "semver-baseline.json",
+        {"version": "1.0.0"},
+    )
+    _write_json(
+        repo / ".agents" / "quality" / "relocation_shims.json",
+        {"shims": {}},
+    )
+    _write_json(
         repo / ".agents" / "quality" / "python-quality.json",
         {
             "schema_version": 1,
