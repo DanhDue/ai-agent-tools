@@ -101,6 +101,23 @@ def _load_persona_config() -> Any:
     )
 
 
+def _load_dev_config() -> Any:
+    """Load scripts/dev_config.py by explicit path."""
+    return _load_module_by_path("dev_config", _KIT_SCRIPTS_DIR / "dev_config.py")
+
+
+def _cached_quota_snapshot(
+    real_home: str | Path | None = None,
+) -> dict[str, Any] | None:
+    """Best-effort read of cached quota telemetry without network or CLI subprocesses."""
+    try:
+        dc = _load_dev_config()
+        snap = dc.extract_cached_quota_snapshot(Path(_real_home(real_home)))
+    except Exception:
+        return None
+    return snap if isinstance(snap, dict) and snap else None
+
+
 def _load_observation_log_tools() -> Any:
     """Load scripts/observation_log_tools.py by explicit path."""
     return _load_module_by_path(
@@ -273,19 +290,47 @@ def _atomic_write_text(path: Path, content: str) -> None:
                 tmp_path.unlink()
 
 
+_MEMORY_LOCK_REGISTRY_GUARD = threading.Lock()
+_INPROC_MEMORY_LOCKS: dict[Path, threading.RLock] = {}
+_ACTIVE_MEMORY_FLOCKS: dict[Path, tuple[int, Any]] = {}
+
+
 @contextlib.contextmanager
 def file_lock(devtool_dir: Path) -> Iterator[None]:
+    """Acquire a reentrant thread+process exclusive flock on `<devtool_dir>/.memory.lock`."""
     devtool_dir.mkdir(parents=True, exist_ok=True)
-    lock_file = devtool_dir / ".memory.lock"
-    with lock_file.open("a+", encoding="utf-8") as f:
-        fcntl.flock(f.fileno(), fcntl.LOCK_EX)
+    lock_file = (devtool_dir / ".memory.lock").resolve()
+    with _MEMORY_LOCK_REGISTRY_GUARD:
+        rlock = _INPROC_MEMORY_LOCKS.setdefault(lock_file, threading.RLock())
+    rlock.acquire()
+    try:
+        active = _ACTIVE_MEMORY_FLOCKS.get(lock_file)
+        if active is None:
+            handle = lock_file.open("a+", encoding="utf-8")
+            try:
+                fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+            except BaseException:
+                with contextlib.suppress(OSError):
+                    handle.close()
+                raise
+            _ACTIVE_MEMORY_FLOCKS[lock_file] = (1, handle)
+        else:
+            depth, handle = active
+            _ACTIVE_MEMORY_FLOCKS[lock_file] = (depth + 1, handle)
         try:
             yield
         finally:
-            try:
-                fcntl.flock(f.fileno(), fcntl.LOCK_UN)
-            except OSError:
-                pass
+            cur_depth, cur_handle = _ACTIVE_MEMORY_FLOCKS[lock_file]
+            if cur_depth > 1:
+                _ACTIVE_MEMORY_FLOCKS[lock_file] = (cur_depth - 1, cur_handle)
+            else:
+                _ACTIVE_MEMORY_FLOCKS.pop(lock_file, None)
+                with contextlib.suppress(OSError):
+                    fcntl.flock(cur_handle.fileno(), fcntl.LOCK_UN)
+                with contextlib.suppress(OSError):
+                    cur_handle.close()
+    finally:
+        rlock.release()
 
 
 def migrate_legacy_storage(devtool_dir: Path) -> None:
@@ -1278,7 +1323,7 @@ def write_epic_state(
                 _add_devtool_dir(wt / ".devtool")
 
     canonical_lock_dt = (primary_root / ".devtool").resolve()
-    with _state_envelope._state_lock(canonical_lock_dt):
+    with file_lock(canonical_lock_dt), _state_envelope._state_lock(canonical_lock_dt):
         canonical_slug = _state_envelope.resolve_epic_envelope_slug(
             primary_root, epic_slug, extra_devtool_dirs=target_devtool_dirs
         )
@@ -1574,7 +1619,8 @@ def complete_feature_and_rotate(
         )
         else primary_root
     )
-    with _state_envelope._state_lock((primary_root / ".devtool").resolve()):
+    canonical_lock_dt = (primary_root / ".devtool").resolve()
+    with file_lock(canonical_lock_dt), _state_envelope._state_lock(canonical_lock_dt):
         if ledger_root.resolve() != primary_root.resolve():
             wt_ledger = ledger_root / ".devtool" / "PROJECT_LEDGER.md"
             prim_ledger = primary_root / ".devtool" / "PROJECT_LEDGER.md"
@@ -1710,6 +1756,7 @@ def record_gate_approval(
     repo: str | None = None,
     worktree_root: Path | None = None,
     _full_auto_validated: bool = False,
+    real_home: str | Path | None = None,
 ) -> dict[str, object]:
     primary_devtool = resolve_target_devtool_dir(root, repo)
     active_wt = (
@@ -1775,6 +1822,7 @@ def record_gate_approval(
             else "unknown"
         )
         now_utc = datetime.now(timezone.utc).isoformat()
+        quota_snap = _cached_quota_snapshot(real_home)
         entry: dict[str, object] = {
             "timestamp": now_utc,
             "epic": epic_slug,
@@ -1784,6 +1832,8 @@ def record_gate_approval(
             "deviations": deviations,
             "by": effective_by,
         }
+        if quota_snap:
+            entry["quota_snapshot"] = quota_snap
         raw_jsonl = _read_locked_jsonl_text(locked_handle)
         _append_jsonl_entries_locked(locked_handle, raw_jsonl, [entry])
         render_gate_ledger_markdown(devtool_dir)
@@ -1812,6 +1862,7 @@ def record_gate_approval(
             sub_step=f"gate_{gate}",
             sub_step_detail=f"Gate {gate} Approved ({commit_sha})",
             last_event=f"Gate {gate} approved: {approved}",
+            quota_snapshot=quota_snap,
             extra_devtool_dirs=shared_dt,
         )
     return entry
@@ -3305,7 +3356,7 @@ _BRIEF_ROLE_CONTRACTS: dict[str, tuple[str, str]] = {
         "occurs, list it in `deviations_from_task` and leave `finalized: false` for Role 2.1 review.",
         '{"task_id": "...", "slot": 1, "status": "DONE|BLOCKED|NEEDS_CONTEXT", '
         '"head_sha": "...", "verify": "PASS|FAIL", "changed_files": [...], '
-        '"non_test_modules_changed": 0, "review_tier": "standard|full", '
+        '"non_test_modules_changed": 0, "review_tier": "standard|full|skip", '
         '"labels": [...], "deviations_from_task": [...], "finalized": false}',
     ),
     "task-reviewer": (
@@ -3338,7 +3389,8 @@ _BRIEF_ROLE_CONTRACTS: dict[str, tuple[str, str]] = {
         '"decision_sha": "...", "changed_files": [...], "tier1": "PASS|FAIL"}',
     ),
     "gate4-verifier": (
-        "Execute full Gate 4 verification (`generate_smoke_checklist.py`, `d3nexus prove-tests`, "
+        "Execute full Gate 4 verification (`generate_smoke_checklist.py`, `./bin/d3nexus prove-tests` "
+        "(falling back to `d3nexus prove-tests` on `PATH`), "
         "`audit_epic.py --require-proof`, HLD integration results, `check_bdd_traceability.py`, "
         "`@quality_check --profile epic`) without editing code, and quote the `NEGATIVE_PROOF:` "
         "and `EPIC_AUDIT:` lines verbatim in your result. "
@@ -3810,9 +3862,10 @@ def sync_profile_symlinks(prof: Path, main_hist: Path, ws_root: Path) -> None:
             p_link.symlink_to(ws_root)
 
 
-def _real_home() -> Path:
+def _real_home(real_home: str | Path | None = None) -> Path:
     """Host user's real HOME, derived (never hard-coded); strips /antigravity_homes/<profile> when inside a profile."""
-    home = os.environ.get("REAL_HOME") or str(Path.home())
+    explicit = str(real_home).strip() if real_home is not None else ""
+    home = explicit or os.environ.get("REAL_HOME") or str(Path.home())
     return (
         Path(home.split("/antigravity_homes")[0])
         if "/antigravity_homes" in home
@@ -4018,6 +4071,9 @@ def record_checkpoint_event(
     }
     if legacy_warnings:
         checkpoint_payload["warning"] = "; ".join(legacy_warnings)
+    quota_snap = _cached_quota_snapshot(real_home)
+    if quota_snap:
+        checkpoint_payload["quota_snapshot"] = quota_snap
 
     stored = _state_envelope.update_epic_checkpoint(
         hb_root, active_epic, checkpoint_payload
@@ -4470,11 +4526,15 @@ def main() -> None:
             else "Completed feature and verified contracts."
         )
         is_checkpoint = bool(args.complete_checkpoint or args.checkpoint)
-        wt_for_complete = (
-            current_worktree
-            if (args.workspace_root is None and args.repo is None)
-            else None
-        )
+        wt_for_complete: Path | None = None
+        if args.repo is None:
+            cand_wt = (
+                Path(args.workspace_root).resolve()
+                if args.workspace_root is not None
+                else current_worktree
+            )
+            if _is_linked_non_slot_worktree(cand_wt, resolve_primary_repo_root(cand_wt)):
+                wt_for_complete = cand_wt
         if args.close_obs and not is_checkpoint:
             obs_mod = _load_observation_log_tools()
             obs_log_dir = obs_mod.resolve_log_dir(
@@ -4695,6 +4755,7 @@ def main() -> None:
             repo=args.repo,
             worktree_root=wt_for_gate,
             _full_auto_validated=full_auto_validated,
+            real_home=args.real_home,
         )
         print(
             f"Recorded Gate {args.gate} approval for epic '{active_epic}' at {rec.get('commit')}"

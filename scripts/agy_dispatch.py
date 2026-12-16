@@ -105,14 +105,46 @@ def _apply_headless_cli_env_defaults(env: Mapping[str, str]) -> dict[str, str]:
     return out
 
 
+def inject_worktree_kit_env(env: Mapping[str, str], cwd: Path) -> dict[str, str]:
+    """Prepend `<cwd>/bin` to PATH and set `D3NEXUS_KIT=<cwd>` only for kit worktrees."""
+    out = dict(env)
+    cwd_path = Path(cwd)
+    if not (
+        (cwd_path / "bin" / "d3nexus").is_file()
+        and (cwd_path / "scripts" / "resume_context.py").is_file()
+    ):
+        return out
+    kit_root = cwd_path.resolve()
+    bin_path = (cwd_path / "bin").resolve()
+    bin_str = str(bin_path)
+    existing_path = out.get("PATH", "")
+    deduped: list[str] = []
+    for entry in existing_path.split(os.pathsep):
+        if not entry or entry == bin_str:
+            continue
+        try:
+            if Path(entry).resolve() == bin_path:
+                continue
+        except OSError:
+            pass
+        deduped.append(entry)
+    out["PATH"] = os.pathsep.join([bin_str, *deduped])
+    out["D3NEXUS_KIT"] = str(kit_root)
+    return out
+
+
 def _isolate_launch_env(cwd_path: Path, env: dict[str, str]) -> dict[str, str]:
     ws = _load_worktree_storage()
     if ws is None:
-        return _apply_headless_cli_env_defaults(env)
+        return inject_worktree_kit_env(
+            _apply_headless_cli_env_defaults(env), cwd_path
+        )
     isolated: dict[str, str] = ws.build_command_python_env(cwd_path, env)[0]
     limited: dict[str, str] = ws.build_toolchain_env(isolated)
     tokened: dict[str, str] = ws.apply_worktree_tokens(limited, cwd_path)
-    return _apply_headless_cli_env_defaults(tokened)
+    return inject_worktree_kit_env(
+        _apply_headless_cli_env_defaults(tokened), cwd_path
+    )
 
 
 _AUTO_HOST = object()

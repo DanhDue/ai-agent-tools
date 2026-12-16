@@ -36,6 +36,18 @@ from typing import Any
 
 
 KIT_ROOT = Path(__file__).resolve().parents[4]
+for _kit_script_dir in (
+    str(KIT_ROOT / "skills" / "dev-implementation" / "resources" / "scripts"),
+    str(KIT_ROOT / "scripts"),
+):
+    if _kit_script_dir not in sys.path:
+        sys.path.insert(0, _kit_script_dir)
+
+import project_charter  # noqa: E402
+from _task_review_policy import HIGH_RISK_LABELS, needs_task_review  # noqa: E402
+from agy_dispatch import inject_worktree_kit_env  # noqa: E402
+
+REVIEW_MIN_IDLE_TIMEOUT_SECONDS: float = 1800.0
 DEFAULT_PROGRAMMER_MODEL = "gemini-4-hydrogen-xhigh"
 DEFAULT_PROGRAMMER_EFFORT = "xhigh"
 LEGACY_PROGRAMMER_MODELS = frozenset({"gemini-3.8-flash", "gemini-3.8-flash-high"})
@@ -60,9 +72,26 @@ HARD_HALT_SAFETY_FLOOR_CODES: frozenset[str] = frozenset(
         "REVIEW_OPPOSE_CRITICAL",
     }
 )
-_HIGH_RISK_LABELS: frozenset[str] = frozenset(
-    {"security", "architecture", "concurrency", "contract"}
-)
+_HIGH_RISK_LABELS: frozenset[str] = HIGH_RISK_LABELS
+
+
+def _effective_review_idle_timeout(idle_timeout: float | None) -> float | None:
+    """Return None when disabled (None/<=0), else clamp to at least 1800 seconds."""
+    if idle_timeout is None or idle_timeout <= 0:
+        return None
+    return max(float(idle_timeout), REVIEW_MIN_IDLE_TIMEOUT_SECONDS)
+
+
+def _kit_subprocess_env() -> dict[str, str] | None:
+    """When PYTHONPATH is set, prepend KIT_ROOT/scripts so child scripts match this checkout."""
+    existing_pp = os.environ.get("PYTHONPATH")
+    if not existing_pp:
+        return None
+    kit_scripts = str(KIT_ROOT / "scripts")
+    parts = [p for p in existing_pp.split(os.pathsep) if p and p != kit_scripts]
+    env = dict(os.environ)
+    env["PYTHONPATH"] = os.pathsep.join([kit_scripts, *parts])
+    return env
 BACK_PRESSURE_RECOVERY = (
     "To continue: finish an epic of the queue, or run "
     '"d3nexus back-pressure --epic <slug> --release --confirm-text <words>"; '
@@ -1025,6 +1054,8 @@ class ModelDispatcher:
 
         cmd = [cli] + args
         launch_env = pc.build_dispatch_env(cmd, os.environ)
+        if self.worktree_dir:
+            launch_env = inject_worktree_kit_env(launch_env, Path(self.worktree_dir))
         try:
             proc = subprocess.Popen(
                 cmd,
@@ -2571,16 +2602,22 @@ class LifecycleRunner:
         summary: Mapping[str, Any] | None,
     ) -> bool:
         """Recompute selective review gating from task frontmatter, deviations, and git diff."""
-        if _extract_deviations_from_summary(summary):
-            return True
         review_tier, labels = _parse_task_frontmatter(task_file)
-        if review_tier == "full" or bool(labels & _HIGH_RISK_LABELS):
-            return True
         changed = self._changed_files_for_gating(
             exec_root, pre_task_sha, impl_head_sha, summary
         )
-        non_test = [p for p in changed if _is_non_test_module(p)]
-        return len(non_test) > 2
+        try:
+            charter = project_charter.load_charter(exec_root)
+        except project_charter.CharterError:
+            charter = None
+        return needs_task_review(
+            review_tier=review_tier,
+            labels=labels,
+            changed_paths=changed,
+            deviations_from_task=_extract_deviations_from_summary(summary),
+            charter=charter,
+            is_test=lambda p: not _is_non_test_module(p),
+        )
 
     def _build_task_reviewer_prompt(
         self,
@@ -2808,12 +2845,18 @@ class LifecycleRunner:
     ) -> bool:
         """Mark task done via sync_task_status.py and commit changes inside exec_root."""
         if sync_script.is_file():
+            sync_kwargs: dict[str, Any] = {
+                "cwd": exec_root,
+                "capture_output": True,
+                "text": True,
+                "check": False,
+            }
+            sync_env = _kit_subprocess_env()
+            if sync_env is not None:
+                sync_kwargs["env"] = sync_env
             sync_res = subprocess.run(
                 [sys.executable, "-B", str(sync_script), "task", task_slug, "done"],
-                cwd=exec_root,
-                capture_output=True,
-                text=True,
-                check=False,
+                **sync_kwargs,
             )
             if sync_res.returncode != 0:
                 raw_err = sync_res.stderr or sync_res.stdout or ""
@@ -3658,13 +3701,22 @@ class LifecycleRunner:
             ]
             if in_arbiter_extra_round:
                 cmd.append("--force")
-            if self.config.idle_timeout_seconds is not None:
-                cmd.extend(["--idle-timeout", str(self.config.idle_timeout_seconds)])
+            review_idle = _effective_review_idle_timeout(
+                self.config.idle_timeout_seconds
+            )
+            if review_idle is not None:
+                cmd.extend(["--idle-timeout", str(review_idle)])
             if priority:
                 cmd.extend(["--provider-priority", ",".join(priority)])
             rounds_before = self._recorded_review_rounds("principal")
+            review_env = inject_worktree_kit_env(os.environ, self.root)
             review_res = subprocess.run(
-                cmd, cwd=self.root, capture_output=True, text=True, check=False
+                cmd,
+                cwd=self.root,
+                env=review_env,
+                capture_output=True,
+                text=True,
+                check=False,
             )
             if self._handle_review_run_failure("principal", review_res, rounds_before):
                 return False
@@ -4082,7 +4134,11 @@ class LifecycleRunner:
         for task_slug in batch:
             task_file = self._find_task_file(task_slug)
             review_tier, labels = _parse_task_frontmatter(task_file)
-            if review_tier == "full" or bool(labels & _HIGH_RISK_LABELS):
+            if needs_task_review(
+                review_tier=review_tier,
+                labels=labels,
+                changed_paths=(),
+            ):
                 return ("orchestrator", "programmer", "ai_architect_reviewer")
         return ("orchestrator", "programmer")
 
@@ -6434,13 +6490,22 @@ class LifecycleRunner:
             ]
             if in_arbiter_extra_round:
                 cmd.append("--force")
-            if self.config.idle_timeout_seconds is not None:
-                cmd.extend(["--idle-timeout", str(self.config.idle_timeout_seconds)])
+            review_idle = _effective_review_idle_timeout(
+                self.config.idle_timeout_seconds
+            )
+            if review_idle is not None:
+                cmd.extend(["--idle-timeout", str(review_idle)])
             if priority:
                 cmd.extend(["--provider-priority", ",".join(priority)])
             rounds_before = self._recorded_review_rounds("code")
+            review_env = inject_worktree_kit_env(os.environ, self.root)
             review_res = subprocess.run(
-                cmd, cwd=self.root, capture_output=True, text=True, check=False
+                cmd,
+                cwd=self.root,
+                env=review_env,
+                capture_output=True,
+                text=True,
+                check=False,
             )
             if self._handle_review_run_failure("code", review_res, rounds_before):
                 return False
