@@ -4,10 +4,10 @@
 - **Epic**: `merged_red_team_review_consolidation`
 - **Repository**: `ai-agent-tools` (`d3nexus`)
 - **PIC**: trananh
-- **Status**: Draft (Pending Gate 1 Approval)
+- **Status**: Approved (Gate 1)
 - **Depends on epic**: `verification_and_ledger_hardening` (Done, merged at `255dedd4`)
-- **Decision Record**: [ADR 0002](../../adr/0002-fold-critic-into-cross-family-reviews.md)
-- **Empirical Evidence**: [Critic Consolidation and Merged Red-Team Review Spike and A/B Report](../../reports/2026-12-16-critic-consolidation-and-merged-review-ab-report.md)
+- **Decision Record**: [ADR 0002](../../../docs/adr/0002-fold-critic-into-cross-family-reviews.md)
+- **Empirical Evidence**: [Critic Consolidation and Merged Red-Team Review Spike and A/B Report](../../../docs/reports/2026-12-16-critic-consolidation-and-merged-review-ab-report.md)
 
 ## Table of Contents
 
@@ -28,14 +28,14 @@
 
 ## 1. Problem Statement and Goals
 
-Across three consecutive shipped epics (`design_time_risk_prompts`, `lesson_player_decouple`, and `project_charter_backpressure`) and the hermetic three-case A/B benchmark in [`2026-12-16-critic-consolidation-and-merged-review-ab-report.md`](../../reports/2026-12-16-critic-consolidation-and-merged-review-ab-report.md), running `--kind critic` as a standalone external review pass exposed four structural defects:
+Across three consecutive shipped epics (`design_time_risk_prompts`, `lesson_player_decouple`, and `project_charter_backpressure`) and the hermetic three-case A/B benchmark in [`2026-12-16-critic-consolidation-and-merged-review-ab-report.md`](../../../docs/reports/2026-12-16-critic-consolidation-and-merged-review-ab-report.md), running `--kind critic` as a standalone external review pass exposed four structural defects:
 
 1. **Redundant cost with zero exclusive `Critical` recall**: Six standalone Critic passes found `0` exclusive `Critical` defects while multiplying external review calls and latency (`1833 s` across three Stage 2 `oppose` passes on `project_charter_backpressure` vs. `414 s` for one blind cross-family Principal Review round).
 2. **Post-convergence Gate 4 SHA contention**: Writing and committing `critic_review.json` after Cross-Model Review convergence moved `HEAD` outside `review_results.md`, invalidating `gate4_receipt.json` on `lesson_player_decouple` and triggering redundant Gate 4 execution.
 3. **Missing cross-family enforcement on primary reviews (`Obs 2415`)**: `_resolve_candidate_providers` in `run_external_review.py` walked `review.provider_priority` without partitioning by `design_families`, allowing same-family reviewers to confirm their own family's design or code silently when earlier providers ran low on quota.
 4. **Unguided `oppose` loops and post-fix delta blindness**: Standalone Critic lacked `Shared Context Ledger` / `Verify-Then-Close` memory across passes, while Round 2/3 `Diff-Hunk Isolation` in Cross-Model Review hid sibling readers of shared state (`C-1` in `scripts/back_pressure.py`).
 
-**Goal**: Implement [ADR 0002](../../adr/0002-fold-critic-into-cross-family-reviews.md) across the `d3nexus` kit — retiring standalone `--kind critic`, embedding cross-family routing (with fail-closed protection on `load_bearing_paths`), Phase A Red-Team critique (`Position`, `Strongest-Objection`, `Top-3-Risks`), the Round 2 Shared-State Symmetry Rule, the hard 2-round convergence cap, and the Full Auto Anti-False-Oppose Guard directly into Principal Review and Cross-Model Review.
+**Goal**: Implement [ADR 0002](../../../docs/adr/0002-fold-critic-into-cross-family-reviews.md) across the `d3nexus` kit — retiring standalone `--kind critic`, embedding cross-family routing (with fail-closed protection on `load_bearing_paths`), Phase A Red-Team critique (`Position`, `Strongest-Objection`, `Top-3-Risks`), the Round 2 Shared-State Symmetry Rule, the hard 2-round convergence cap, and the Full Auto Anti-False-Oppose Guard directly into Principal Review and Cross-Model Review.
 
 ## 2. Architecture and Component Contracts
 
