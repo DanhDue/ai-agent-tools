@@ -25,6 +25,21 @@ The readiness report is already proven: all facts above have passed their mechan
 
 $round_context
 
+## Phase A — Red-Team / Adversarial Critique
+
+Before walking the contract checklist, challenge the design adversarially:
+
+- Attack the core architectural assumptions, concurrency and lock protocols, failure/recovery paths, and cross-module shared-state symmetry first — starting with `LCD-1`–`LCD-3` in the HLD's `## Least-Confident Decisions` section and the `DESIGN_RISKS` block above.
+- Calibrate your closing `Position` strictly:
+  - `approve`: `Verdict: PASS`, zero material unverified assumptions, and `Strongest-Objection: none`.
+  - `concerns`: non-blocking trade-offs, unverified assumptions, or `Important`/`Minor` findings that should be fixed or surfaced to the Human Architect.
+  - `oppose`: reserved strictly for fundamental architectural flaws or `[Critical]` defects that break the design goal or safety invariants.
+- State a single-sentence `Strongest-Objection` (or `none` when `Position` is `approve`) and up to three concrete `Top-3-Risks` (or `none` when no material risks remain).
+
+## Phase B — Contract, Dynamic Probing & Traceability Audit
+
+After completing Phase A above, execute the dynamic probing rule, review rules, and `P1`–`P9` contract checklist below.
+
 ## Mandatory Dynamic Probing Rule
 
 Do not rely solely on static diff inspection. For any language processing logic, regex expressions, exception handlers (`try/except`), or ORM persistence code, you MUST execute active read-only terminal probes (e.g. `python3 -c "..."` or interactive read-only REPL commands) to verify:
@@ -54,15 +69,22 @@ $rules
 
 Do NOT use the bracketed tags `[Critical]`, `[Important]`, or `[Minor]` anywhere in your prose or analysis above the final verdict block.
 
-End your answer with these exact lines and nothing after them (no markdown bolding `**`, no backticks, no bullet before `Verdict:`):
+End your answer with these exact lines and nothing after them (no markdown bolding `**`, no backticks, no bullet before `Position:` or `Verdict:`):
 
-Verdict: PASS
-(or `Verdict: CHANGES REQUIRED`)
+```text
+Position: approve | concerns | oppose
+Strongest-Objection: <one concise sentence, or "none" when Position is approve>
+Top-3-Risks:
+1. <highest-risk assumption, edge case, or defect — or "none">
+2. <second risk — optional when none>
+3. <third risk — optional when none>
+Verdict: PASS | CHANGES REQUIRED
 [Critical|Important|Minor] <artefact>:<location> — <problem>. Proposed: <edit>
+```
 
 Rules for Severity & Verdict:
 - Use `Critical` for a defect that breaks the design goal, `Important` for one that must be fixed before implementation, and `Minor` for anything else.
 - **Exhaustive Per-File Pass (Anti-Drip-Feed Rule)**: In Round 1 (full-scope review), report ALL `Critical` and `Important` defects within each inspected artefact in the same round; never hold back or drip-feed findings on untouched sections of the same file across later delta rounds.
 - Output `Verdict: CHANGES REQUIRED` if and only if there is at least one `Critical` or `Important` finding.
 - If there are no findings (or only `Minor` findings), you MUST output `Verdict: PASS`.
-- A review with no finding still ends with its `Verdict: PASS` line.
+- A review with no finding still ends with `Position: approve`, `Strongest-Objection: none`, `Top-3-Risks:` (`1. none`), and `Verdict: PASS`.

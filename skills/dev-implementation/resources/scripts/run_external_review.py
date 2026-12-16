@@ -801,6 +801,28 @@ VERDICT = re.compile(
     r"^\s*(?:#+\s*|[-*+]\s*)?\*{0,2}`?Verdict(?:(?:\*{0,2}:)|(?::\*{0,2}))\s*\*{0,2}`?(PASS|CHANGES REQUIRED|FAIL)`?\*{0,2}\s*$",
     re.IGNORECASE,
 )
+POSITION_RE = re.compile(
+    r"^\s*(?:#+\s*|[-*+]\s*)?\*{0,2}`?Position(?:(?:\*{0,2}:)|(?::\*{0,2}))\s*(.+?)\s*$",
+    re.IGNORECASE,
+)
+STRONGEST_OBJECTION_RE = re.compile(
+    r"^\s*(?:#+\s*|[-*+]\s*)?\*{0,2}`?Strongest[- ]Objection(?:(?:\*{0,2}:)|(?::\*{0,2}))\s*(.*?)\s*$",
+    re.IGNORECASE,
+)
+TOP_RISKS_RE = re.compile(
+    r"^\s*(?:#+\s*|[-*+]\s*)?\*{0,2}`?Top[- ]3[- ]Risks(?:(?:\*{0,2}:)|(?::\*{0,2}))\s*(.*?)\s*$",
+    re.IGNORECASE,
+)
+_TOP_RISK_ITEM_RE = re.compile(r"^\s*(?:(?:\d+[.)])|[-*+])\s+(.+?)\s*$")
+_TRAILING_PUNCT_RE = re.compile(r"[.,;!]+$")
+_TRAILING_PAREN_RE = re.compile(r"\s*\([^()]*\)\s*$")
+_MERGED_POSITION_MAP: dict[str, str] = {
+    "approve": "approve",
+    "concerns": "concerns",
+    "oppose": "oppose",
+    "no-objection": "approve",
+    "no objection": "approve",
+}
 
 
 def _normalize_verdict_token(raw: str) -> str:
@@ -2367,8 +2389,202 @@ def parse_findings(out: str, verdict: str | None = None) -> list[tuple[str, str,
     return _deduplicate_findings(findings)
 
 
+def _iter_unmasked_lines(text: str) -> list[str]:
+    """Return lines outside fenced backtick code blocks."""
+    result: list[str] = []
+    fence = ""
+    for line in text.splitlines():
+        stripped_left = line.lstrip()
+        f_match = FENCE.match(stripped_left)
+        if fence:
+            if (
+                f_match
+                and len(f_match.group(1)) >= len(fence)
+                and stripped_left.strip() == f_match.group(1)
+            ):
+                fence = ""
+            continue
+        if f_match:
+            fence = f_match.group(1)
+            continue
+        result.append(line)
+    return result
+
+
+def _is_template_placeholder(value: str) -> bool:
+    low = value.strip().lower()
+    return (
+        (low.startswith("<") and low.endswith(">"))
+        or "<one concise sentence" in low
+        or "<highest-risk" in low
+        or "<second risk" in low
+        or "<third risk" in low
+    )
+
+
+def _normalize_position_token(raw_rhs: str) -> str | None:
+    """Strip markdown wrappers, trailing punctuation, and parentheticals; map to approve/concerns/oppose."""
+    token = raw_rhs.strip()
+    while True:
+        prev = token
+        token = token.strip().strip("*`'\"").strip()
+        token = _TRAILING_PUNCT_RE.sub("", token).strip()
+        token = _TRAILING_PAREN_RE.sub("", token).strip()
+        if token == prev:
+            break
+    collapsed = re.sub(r"\s+", " ", token).strip().lower()
+    return _MERGED_POSITION_MAP.get(collapsed)
+
+
+def _extract_top_risks(lines: Sequence[str]) -> list[str]:
+    """Extract the last non-template Top-3-Risks list (up to 3 items) from unmasked lines."""
+    last_risks: list[str] = []
+    idx = 0
+    total = len(lines)
+    while idx < total:
+        top_m = TOP_RISKS_RE.match(lines[idx])
+        if not top_m:
+            idx += 1
+            continue
+        block_items: list[str] = []
+        inline = top_m.group(1).strip()
+        if inline and not _is_template_placeholder(inline):
+            cleaned_inline = re.sub(r"\s+", " ", inline.strip("*`'\"")).strip()
+            if cleaned_inline:
+                block_items.append(
+                    "none" if cleaned_inline.lower() == "none" else cleaned_inline
+                )
+        j = idx + 1
+        while j < total and len(block_items) < 3:
+            ln = lines[j]
+            if not ln.strip():
+                if block_items:
+                    break
+                j += 1
+                continue
+            if (
+                VERDICT.match(ln)
+                or POSITION_RE.match(ln)
+                or STRONGEST_OBJECTION_RE.match(ln)
+                or TOP_RISKS_RE.match(ln)
+                or FINDING.match(ln)
+                or UNPARSED_BLOCKING.match(ln)
+                or ln.lstrip().startswith(("#", "|"))
+            ):
+                break
+            item_m = _TOP_RISK_ITEM_RE.match(ln)
+            if not item_m:
+                break
+            item_text = re.sub(r"\s+", " ", item_m.group(1).strip())
+            if item_text and not _is_template_placeholder(item_text):
+                block_items.append(
+                    "none" if item_text.lower() == "none" else item_text
+                )
+            j += 1
+        if block_items:
+            last_risks = block_items[:3]
+        idx = j
+    return last_risks
+
+
+def parse_merged_verdict(
+    out: str,
+    verdict: str | None,
+    findings: Sequence[tuple[str, str, str]],
+) -> tuple[dict[str, Any] | None, str]:
+    """Parse Position, Strongest-Objection, and Top-3-Risks outside fenced blocks."""
+    unmasked = _iter_unmasked_lines(out)
+    explicit_positions: list[str] = []
+    explicit_objections: list[str] = []
+    for line in unmasked:
+        if pos_m := POSITION_RE.match(line):
+            raw_pos = pos_m.group(1).strip()
+            if "|" not in raw_pos:
+                explicit_positions.append(raw_pos)
+        elif obj_m := STRONGEST_OBJECTION_RE.match(line):
+            raw_obj = obj_m.group(1).strip()
+            if raw_obj and not _is_template_placeholder(raw_obj):
+                explicit_objections.append(raw_obj)
+
+    if explicit_positions:
+        raw_token = explicit_positions[-1]
+        norm_pos = _normalize_position_token(raw_token)
+        if norm_pos is None:
+            return (
+                None,
+                f"invalid Position '{raw_token}'; expected approve, concerns, or oppose",
+            )
+        position = norm_pos
+    elif verdict is None:
+        return None, "missing Verdict"
+    else:
+        position = "concerns" if (findings or verdict != "PASS") else "approve"
+
+    if position == "approve" and any(sev in BLOCKING for sev, _, _ in findings):
+        position = "concerns"
+
+    sev_order = {"Critical": 0, "Important": 1, "Minor": 2}
+    ordered_findings = sorted(findings, key=lambda item: sev_order.get(item[0], 3))
+
+    if explicit_objections:
+        raw_last_obj = re.sub(r"\s+", " ", explicit_objections[-1]).strip()
+        cleaned_obj = raw_last_obj.strip("*`").strip()
+        if position == "approve" and cleaned_obj.lower() in (
+            "",
+            "none",
+            "n/a",
+            "-",
+            "—",
+        ):
+            strongest_objection = "none"
+        else:
+            strongest_objection = cleaned_obj or "none"
+    elif position == "approve":
+        strongest_objection = "none"
+    elif ordered_findings:
+        _sev, loc, prob = ordered_findings[0]
+        strongest_objection = re.sub(r"\s+", " ", f"{loc} — {prob}").strip()
+    else:
+        strongest_objection = "none"
+
+    extracted_risks = _extract_top_risks(unmasked)
+    if extracted_risks:
+        top_risks = extracted_risks[:3]
+    elif position == "approve":
+        top_risks = ["none"]
+    elif ordered_findings:
+        top_risks = [
+            re.sub(r"\s+", " ", f"{sev}: {loc} — {prob}").strip()
+            for sev, loc, prob in ordered_findings[:3]
+        ]
+    elif strongest_objection != "none":
+        top_risks = [strongest_objection]
+    else:
+        top_risks = ["none"]
+
+    return (
+        {
+            "position": position,
+            "strongest_objection": strongest_objection,
+            "top_risks": top_risks,
+        },
+        "",
+    )
+
+
+def _is_condensed_summary_line(line: str) -> bool:
+    if VERDICT.match(line):
+        return True
+    if pos_m := POSITION_RE.match(line):
+        return "|" not in pos_m.group(1)
+    if obj_m := STRONGEST_OBJECTION_RE.match(line):
+        raw_obj = obj_m.group(1).strip()
+        return bool(raw_obj) and not _is_template_placeholder(raw_obj)
+    return False
+
+
 def _condense_round_output(output: str) -> str:
-    """Keep pass headers, verdicts, first --- error --- lines, timeout notices, and brief non-verdict excerpts."""
+    """Keep pass headers, positions, strongest objections, verdicts, first --- error --- lines, timeout notices, and brief non-verdict excerpts."""
     blocks: list[tuple[str | None, list[str]]] = []
     for line in output.splitlines():
         if PASS_HEADER.match(line):
@@ -2390,7 +2606,10 @@ def _condense_round_output(output: str) -> str:
                 ln for ln in block_lines if not ln.startswith("--- timed out after ")
             ]
 
-        verdict_lines = [ln for ln in stdout_lines if VERDICT.match(ln)]
+        unmasked_stdout = _iter_unmasked_lines("\n".join(stdout_lines))
+        verdict_lines = [
+            ln for ln in unmasked_stdout if _is_condensed_summary_line(ln)
+        ]
         error_lines: list[str] = []
         if "--- error ---" in stdout_lines:
             idx = stdout_lines.index("--- error ---")
@@ -2422,6 +2641,7 @@ def render_round(
     epic_dir: str | None = None,
     kind: str = "code",
     sha: str | None = None,
+    top_risks: Sequence[str] | None = None,
 ) -> str:
     render_meta = dict(meta)
     if root is not None or epic_dir is not None:
@@ -2436,13 +2656,24 @@ def render_round(
 
     condensed = _condense_round_output(output)
     head = "".join(f"- **{key}**: {value}\n" for key, value in render_meta.items())
+    cleaned_risks = [
+        re.sub(r"\s+", " ", str(risk).strip())
+        for risk in (top_risks or ())
+        if str(risk).strip()
+    ][:3]
+    risks_block = ""
+    if cleaned_risks:
+        risk_lines = "\n".join(
+            f"{idx}. {risk}" for idx, risk in enumerate(cleaned_risks, 1)
+        )
+        risks_block = f"### Red-Team Top-3 Risks\n\n{risk_lines}\n\n"
     table = "| # | Severity | Location | Problem | Decision |\n|---|----------|----------|---------|----------|\n"
     table += "".join(
         f"| {i} | {sev} | {cell(loc)} | {cell(problem)} |  |\n"
         for i, (sev, loc, problem) in enumerate(findings, 1)
     )
     fence = fence_for(condensed)
-    return f"## Round {number}\n\n{head}\n{table}\nRaw output:\n\n{fence}text\n{condensed.rstrip()}\n{fence}\n"
+    return f"## Round {number}\n\n{head}\n{risks_block}{table}\nRaw output:\n\n{fence}text\n{condensed.rstrip()}\n{fence}\n"
 
 
 @dataclass(frozen=True)
@@ -2621,6 +2852,15 @@ def classify_review_attempt(
         and verdict is not None
         and not (verdict == "CHANGES REQUIRED" and not findings)
     ):
+        parsed_merged, merged_err = parse_merged_verdict(out, verdict, findings)
+        if parsed_merged is None:
+            return AttemptClassification(
+                "unparseable_verdict",
+                None,
+                verdict,
+                [],
+                merged_err,
+            )
         return AttemptClassification("verdict", None, verdict, findings, "completed")
 
     if verdict == "CHANGES REQUIRED" and not findings:
@@ -4524,11 +4764,16 @@ def delta_round_context(
         "do NOT report pre-existing issues on untouched functions or lines outside the `prev_sha..sha` diff hunks. You may only "
         "report a finding on a previously fixed file if (a) `[INCOMPLETE_FIX]` the original defect remains unresolved, or "
         "(b) `[NEW_REGRESSION]` the modified lines in `prev_sha..sha` directly introduce a new Critical/Important bug.\n"
-        "4. Do not re-raise a finding marked `dismissed:` or `deferred:` unless the source contradicts its rationale.\n"
-        "5. The revision diff below is the primary scope: review the new and edited text/code, and every artefact "
+        "4. **Shared-State & Sibling-Reader/Writer Symmetry Rule**: Whenever a Round 1 fix modifies a shared file format, "
+        "ledger, lock protocol, environment variable, schema, or interface port, inspect sibling readers, writers, and "
+        "callers of that shared resource across the repository (lifting Diff-Hunk Isolation strictly for symmetry "
+        "verification of the Round 1 fix) to verify no cross-module drift, read-only sandbox failure, or concurrency "
+        "regression was introduced.\n"
+        "5. Do not re-raise a finding marked `dismissed:` or `deferred:` unless the source contradicts its rationale.\n"
+        "6. The revision diff below is the primary scope: review the new and edited text/code, and every artefact "
         "or source symbol that text/code references or must stay consistent with (P1, P2, P5, P7). Read an "
         "unchanged file only to verify such a reference.\n"
-        "6. Everything else was reviewed in round "
+        "7. Everything else was reviewed in round "
         f"{number}. Skip it, and DO NOT report new Minor findings on untouched code.\n\n"
         + earlier_section
         + f"### Round {number} findings and decisions ({prev_cli} / {prev_model})\n\n"
@@ -5722,6 +5967,7 @@ def record_round(
     local = args.cli == "ollama"
     verdicts: list[str | None] = []
     findings: list[tuple[str, str, str]] = []
+    parsed_merged_items: list[dict[str, Any]] = []
     complete = True
     for item in passes:
         lines = item.out.splitlines()
@@ -5743,10 +5989,16 @@ def record_round(
             found = parse_findings(item.out, verdict)
         verdicts.append(verdict)
         findings.extend(found)
+        parsed_item: dict[str, Any] | None = None
+        if verdict is not None:
+            parsed_item, _merged_err = parse_merged_verdict(item.out, verdict, found)
+            if parsed_item is not None:
+                parsed_merged_items.append(parsed_item)
         complete = (
             complete
             and item.code == 0
             and verdict is not None
+            and parsed_item is not None
             and not (verdict == "CHANGES REQUIRED" and not found)
             and (not local or item.done_reason == "stop")
         )
@@ -5759,6 +6011,47 @@ def record_round(
         verdict_text = "CHANGES REQUIRED"
     else:
         verdict_text = "PASS" if verdicts and None not in verdicts else "none"
+    merged_top_risks: list[str] | None = None
+    merged_position: str | None = None
+    merged_objection: str | None = None
+    if status == "completed" and parsed_merged_items:
+        if len(passes) == 1:
+            single_parsed, _ = parse_merged_verdict(
+                passes[0].out, verdict_text, findings
+            )
+            if single_parsed is not None:
+                merged_position = str(single_parsed["position"])
+                merged_objection = re.sub(
+                    r"\s+", " ", str(single_parsed["strongest_objection"]).strip()
+                ) or "none"
+                merged_top_risks = list(single_parsed["top_risks"])
+        else:
+            pos_rank = {"approve": 0, "concerns": 1, "oppose": 2}
+            merged_position = max(
+                (str(p["position"]) for p in parsed_merged_items),
+                key=lambda p: pos_rank.get(p, 0),
+            )
+            if merged_position == "approve" and any(
+                sev in BLOCKING for sev, _, _ in findings
+            ):
+                merged_position = "concerns"
+            non_empty_objs = [
+                re.sub(r"\s+", " ", str(p["strongest_objection"]).strip())
+                for p in parsed_merged_items
+                if str(p["strongest_objection"]).strip().lower() not in ("", "none")
+            ]
+            merged_objection = non_empty_objs[0] if non_empty_objs else "none"
+            combined_risks: list[str] = []
+            for p in parsed_merged_items:
+                for risk in p["top_risks"]:
+                    clean_r = re.sub(r"\s+", " ", str(risk).strip())
+                    if (
+                        clean_r
+                        and clean_r.lower() != "none"
+                        and clean_r not in combined_risks
+                    ):
+                        combined_risks.append(clean_r)
+            merged_top_risks = combined_risks[:3] if combined_risks else ["none"]
     name, title = review_file(getattr(args, "kind", "code"))
     path = root / ".devtool" / "epic" / args.epic_dir / name
     existing = (
@@ -5788,6 +6081,9 @@ def record_round(
             **extra_copy,
         }
     )
+    if merged_position is not None:
+        meta["Position"] = merged_position
+        meta["Strongest-Objection"] = merged_objection or "none"
     if omitted := "; ".join(
         f"{item.label}: {', '.join(item.omitted)}" for item in passes if item.omitted
     ):
@@ -5804,6 +6100,7 @@ def record_round(
         epic_dir=args.epic_dir,
         kind=getattr(args, "kind", "code"),
         sha=sha,
+        top_risks=merged_top_risks,
     )
     text = existing.rstrip("\n") + "\n\n" + rendered
     path.write_text(text, encoding="utf-8")
@@ -5922,6 +6219,62 @@ def _verify_epic_head_for_decision(
             if resolved_tok != head_sha:
                 return f"decision SHA '{sha_tok}' does not match HEAD ({head_sha[:7]})"
     return None
+
+
+def _upsert_round_meta_line(
+    lines: list[str],
+    target_round: int,
+    key: str,
+    value: str,
+) -> list[str]:
+    """Insert or replace `- **<key>**: <value>` inside Round <target_round>'s metadata header."""
+    fence = ""
+    current_round: int | None = None
+    in_header = False
+    round_heading_idx: int | None = None
+    last_meta_idx: int | None = None
+    existing_key_idx: int | None = None
+    prefix = f"- **{key}**:"
+
+    for idx, line in enumerate(lines):
+        f_match = FENCE.match(line)
+        if fence:
+            if line.rstrip() == fence:
+                fence = ""
+            continue
+        if f_match:
+            fence = f_match.group(1)
+            continue
+        if heading := re.fullmatch(r"## Round (\d+)", line):
+            current_round = int(heading.group(1))
+            in_header = current_round == target_round
+            if in_header:
+                round_heading_idx = idx
+            continue
+        if not in_header:
+            continue
+        if (
+            line == "Raw output:"
+            or line.startswith("### ")
+            or line.lstrip().startswith("|")
+        ):
+            in_header = False
+            continue
+        if META_LINE.match(line):
+            last_meta_idx = idx
+            if line.startswith(prefix):
+                existing_key_idx = idx
+
+    new_line = f"- **{key}**: {value}"
+    result = list(lines)
+    if existing_key_idx is not None:
+        result[existing_key_idx] = new_line
+    elif last_meta_idx is not None:
+        result.insert(last_meta_idx + 1, new_line)
+    elif round_heading_idx is not None:
+        result.insert(round_heading_idx + 1, "")
+        result.insert(round_heading_idx + 2, new_line)
+    return result
 
 
 def record_decision_cmd(args: argparse.Namespace) -> int:
@@ -6056,6 +6409,42 @@ def record_decision_cmd(args: argparse.Namespace) -> int:
     if target_round not in parsed_rounds:
         print("error: structural round check failed after rewrite", file=sys.stderr)
         return 2
+    target_findings = table_findings(parsed_rounds[target_round])
+    if (
+        kind in ("code", "epic")
+        and final_decision.lower().startswith("fixed in ")
+        and not any(
+            cells[1] in BLOCKING
+            for _, cells in target_findings
+            if len(cells) == 5
+        )
+    ):
+        if raw_decision == "fixed in HEAD":
+            resolved_fix_sha = head_of(root)
+        else:
+            sha_tok = final_decision[len("fixed in ") :].split()[0].strip()
+            try:
+                resolved_fix_sha = (
+                    git_run(root, "rev-parse", "--verify", f"{sha_tok}^{{commit}}")
+                    .decode()
+                    .strip()
+                )
+            except ContractError:
+                resolved_fix_sha = sha_tok
+        if resolved_fix_sha:
+            updated_lines = _upsert_round_meta_line(
+                updated_lines, target_round, "Post-Sweep-SHA", resolved_fix_sha
+            )
+            new_text = "\n".join(updated_lines) + (
+                "\n" if original_text.endswith("\n") else ""
+            )
+            parsed_rounds = dict(rounds_in(new_text))
+            if target_round not in parsed_rounds:
+                print(
+                    "error: structural round check failed after Post-Sweep-SHA upsert",
+                    file=sys.stderr,
+                )
+                return 2
     for check_line, check_cells in table_findings(parsed_rounds[target_round]):
         if len(check_cells) != 5:
             print(
@@ -6524,6 +6913,16 @@ def auto_triage_section(
                 if p not in fix_loop_paths:
                     fix_loop_paths.append(p)
 
+    eff_pos_raw = inferred_meta.get("Position", "").strip().lower()
+    eff_pos = _MERGED_POSITION_MAP.get(eff_pos_raw, eff_pos_raw)
+    eff_obj = inferred_meta.get("Strongest-Objection", "").strip()
+    oppose_hard_halt = eff_pos == "oppose" and len(critical_rows) >= 1
+    full_auto_armed = False
+    if root is not None and epic_dir:
+        with contextlib.suppress(Exception):
+            fam_mod = _load_full_auto_module()
+            full_auto_armed = bool(fam_mod.is_full_auto_armed(root, epic_dir))
+
     if not blocking_rows:
         if actionable_minors:
             action = "AUTO_PASS_FINAL_MINOR_SWEEP"
@@ -6561,6 +6960,14 @@ def auto_triage_section(
             f"Fix Loop detected across consecutive rounds on {', '.join(fix_loop_paths)}. "
             "STOP IMMEDIATELY — halt auto-pilot and escalate Top 3 Highest-Risk Findings to Human Architect."
         )
+    elif full_auto_armed and oppose_hard_halt:
+        ids = ", ".join(f"#{r[0]}" for r in critical_rows)
+        action = "CIRCUIT_BREAKER_HALT (REVIEW_OPPOSE_CRITICAL)"
+        reason = (
+            f"External reviewer recorded Position: oppose with {len(critical_rows)} Critical finding(s) ({ids}) "
+            f"under armed Full Auto Mode (Strongest-Objection: {eff_obj or 'none'}). "
+            "STOP IMMEDIATELY — disarm Full Auto Mode and escalate Top 3 Highest-Risk Findings to Human Architect."
+        )
     elif number >= max_rounds and critical_rows:
         ids = ", ".join(f"#{r[0]}" for r in critical_rows)
         action = "CIRCUIT_BREAKER_HALT (MAX_ROUNDS_CRITICAL_REMAINING)"
@@ -6569,10 +6976,12 @@ def auto_triage_section(
             "STOP IMMEDIATELY — do NOT continue autonomous execution; report Top 3 Highest-Risk Findings to Human Architect."
         )
     elif number >= max_rounds:
-        action = "AUTO_PASS_FINAL_SWEEP"
+        ids = ", ".join(f"#{r[0]}" for r in important_rows)
+        action = "CIRCUIT_BREAKER_HALT (MAX_ROUNDS_BLOCKERS_REMAINING)"
         reason = (
-            f"Round {number}/{max_rounds} reached max_rounds with 0 Critical findings ({len(important_rows)} Important, {len(minor_rows)} Minor, no Fix Loop or contract conflict). "
-            "Apply one final fix sweep anchored to approved design, run local quality gate green, and finish stage without invoking a 4th review round."
+            f"After {number}/{max_rounds} review rounds, {len(important_rows)} Important blocker(s) ({ids}) still remain unresolved. "
+            "STOP IMMEDIATELY — do NOT auto-pass open Important blockers or open an unforced Round 3; "
+            "report Top 3 Highest-Risk Findings to Human Architect."
         )
     else:
         action = "AUTO_FIX_ELIGIBLE"
@@ -6594,6 +7003,12 @@ def auto_triage_section(
     if action == "CIRCUIT_BREAKER_HALT (FIX_LOOP)":
         counted = ", ".join(f"#{n} ({p})" for n, p in fix_loop_rows)
         lines.append(f"- **Fix-loop findings**: {counted}")
+    if eff_pos:
+        lines.append(f"- **Position**: {eff_pos}")
+        lines.append(f"- **Strongest-Objection**: {eff_obj or 'none'}")
+        lines.append(
+            f"- **Oppose-Hard-Halt**: {'yes' if oppose_hard_halt else 'no'}"
+        )
     return lines
 
 

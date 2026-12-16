@@ -350,6 +350,8 @@ def test_tto_hp_01_diff_only_round1_and_round2(
                 "--cli",
                 "codex",
                 "--full",
+                "--max-rounds",
+                "3",
             ]
         )
     assert code3 == 0

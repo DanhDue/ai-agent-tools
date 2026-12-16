@@ -1256,9 +1256,9 @@ class TestReviewConfigAndHeader(ReviewCase):
         self.assertFalse(config_path.exists())
         self.assertEqual(cfg["last_used_provider"], "claude")
         self.assertEqual(cfg["provider_priority"], ["claude", "codex", "kiro", "agy"])
-        self.assertEqual(cfg["max_rounds"], 3)
-        self.assertEqual(cfg["max_principal_review_passes"], 3)
-        self.assertEqual(cfg["max_cross_model_review_passes"], 3)
+        self.assertEqual(cfg["max_rounds"], 2)
+        self.assertEqual(cfg["max_principal_review_passes"], 2)
+        self.assertEqual(cfg["max_cross_model_review_passes"], 2)
         self.assertEqual(
             list(cfg["providers"].keys())[:4], ["claude", "codex", "kiro", "agy"]
         )
@@ -1318,7 +1318,7 @@ class TestReviewConfigAndHeader(ReviewCase):
         self.commit("Round 2")
         self.install("kiro-cli")
         code_kiro, out_kiro, _ = self.run_review(
-            "--thinking-level", "high", cli="kiro", mode="pass"
+            "--thinking-level", "high", "--max-rounds", "3", cli="kiro", mode="pass"
         )
         self.assertEqual(code_kiro, 0)
         kiro_args = self.args.read_text().split()
@@ -1505,8 +1505,14 @@ class TestReviewConfigAndHeader(ReviewCase):
         self.write("src/fix2.py", "def fixed_step2() -> int:\n    return 2\n")
         self.commit("Fix round 2 and record decisions")
 
-        # Round 3: Convergence Mode
-        code3, _, _ = self.run_review(cli="claude", mode="pass")
+        # Default 2-round cap blocks unforced Round 3 when --max-rounds is omitted
+        code3_blocked, _out3b, err3b = self.run_review(cli="claude", mode="pass")
+        self.assertEqual(code3_blocked, 2)
+        self.assertIn("[PRECONDITION BLOCKED]", err3b)
+        self.assertIn("Max review rounds (2) reached", err3b)
+
+        # Round 3: opt-in Convergence Mode with --max-rounds 3
+        code3, _, _ = self.run_review("--max-rounds", "3", cli="claude", mode="pass")
         self.assertEqual(code3, 0)
         prompt3 = self.stdin.read_text(encoding="utf-8")
         self.assertIn("You are in Round 3+ Convergence Mode.", prompt3)
@@ -1518,8 +1524,10 @@ class TestReviewConfigAndHeader(ReviewCase):
         self.assertIn("- **Scope**: convergence from round 2", text3)
         self.commit("Record round 3")
 
-        # Round 4 attempt: blocked by max 3 rounds limit (0 credits used)
-        code4, _out4, err4 = self.run_review(cli="claude", mode="pass")
+        # Round 4 attempt: blocked by explicit max 3 rounds limit (0 credits used)
+        code4, _out4, err4 = self.run_review(
+            "--max-rounds", "3", cli="claude", mode="pass"
+        )
         self.assertEqual(code4, 2)
         self.assertIn("[PRECONDITION BLOCKED]", err4)
         self.assertIn("Max review rounds (3) reached", err4)
@@ -1631,7 +1639,7 @@ class TestReviewConfigAndHeader(ReviewCase):
         )
         self.assertIn("STOP IMMEDIATELY", out5.getvalue())
 
-        # 6. Round 3 with 0 Critical (only Important/Minor, no fix loop) -> AUTO_PASS_FINAL_SWEEP
+        # 6. Round at max_rounds with 0 Critical and open Important (no fix loop) -> CIRCUIT_BREAKER_HALT (MAX_ROUNDS_BLOCKERS_REMAINING)
         self.results.write_text(
             "# Cross-Model Review: demo\n\n"
             "## Round 1\n\n- **SHA**: 1111111\n- **CLI**: claude\n- **Model**: claude-opus-4-6\n"
@@ -1657,7 +1665,9 @@ class TestReviewConfigAndHeader(ReviewCase):
         out6 = io.StringIO()
         with contextlib.redirect_stdout(out6):
             main(["triage", "--epic-dir", "demo"])
-        self.assertIn("AUTO_PASS_FINAL_SWEEP", out6.getvalue())
+        self.assertIn(
+            "CIRCUIT_BREAKER_HALT (MAX_ROUNDS_BLOCKERS_REMAINING)", out6.getvalue()
+        )
 
         # 7. Principal Review Round 1 blocking finding -> AUTO_FIX_ELIGIBLE (Role 2.1 directive, no false-positive conflict markers)
         pr_path = self.root / ".devtool" / "epic" / "demo" / "principal_review.md"
@@ -1860,10 +1870,13 @@ class TestReviewConfigAndHeader(ReviewCase):
         self.assertIn("- **Current Reviewer**: `codex`", prompt_r2)
         self.assertIn("Approved-Design Anchoring", prompt_r2)
 
-        # Round 3: verify Earlier Rounds Shared Context Ledger (Round 1 + Round 2 both present)
+        # Round 3: default 2-round cap blocks unforced Round 3; opt-in --max-rounds 3 exercises cumulative ledger
         self.write("src/fix2.py", "def fix2() -> int:\n    return 2\n")
         self.commit("Fix round 2")
-        code3, _o3, _e3 = self.run_review(cli="codex", mode="pass")
+        code3_blocked, _o3b, e3b = self.run_review(cli="codex", mode="pass")
+        self.assertEqual(code3_blocked, 2)
+        self.assertIn("Max review rounds (2) reached", e3b)
+        code3, _o3, _e3 = self.run_review("--max-rounds", "3", cli="codex", mode="pass")
         self.assertEqual(code3, 0)
         prompt_r3 = self.stdin.read_text(encoding="utf-8")
         self.assertIn(

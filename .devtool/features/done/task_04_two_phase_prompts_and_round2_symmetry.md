@@ -1,13 +1,13 @@
 ---
 id: "task_04_two_phase_prompts_and_round2_symmetry"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "merged_red_team_review_consolidation"
 dueDate: null
 created: "2026-12-16T10:35:00+07:00"
-modified: "2026-12-16T10:35:00+07:00"
-completedAt: null
+modified: "2026-12-16T05:54:26Z"
+completedAt: "2026-12-16T05:54:26Z"
 labels: ["architecture", "review", "prompt"]
 order: "a04"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 04: Add Two-Phase Merged Red-Team Prompts, Position/Risks Parser, Round 2 Symmetry, and 2-Round Blocker Halt
 
-Epic: [merged_red_team_review_consolidation](../epic/merged_red_team_review_consolidation/merged_red_team_review_consolidation.md)
+Epic: [merged_red_team_review_consolidation](../../epic/merged_red_team_review_consolidation/merged_red_team_review_consolidation.md)
 
 ## Requirement Analysis
 
@@ -144,12 +144,12 @@ And "record-decision" exits with code 0 and upserts "- **Post-Sweep-SHA**:" matc
 
 ## Definition of Done
 
-- [ ] `principal-review-prompt.md` and `external-review-prompt.md` render Phase A Red-Team Critique ahead of Phase B Contract Audit and persist `Position`, `Strongest-Objection`, and `### Red-Team Top-3 Risks` in recorded rounds (V2, V4)
-- [ ] `parse_merged_verdict` conservatively defaults omitted `Position:` on legacy/`--doc` `Verdict:` replies and rejects invalid explicit `Position:` tokens as `unparseable_verdict` (V2)
-- [ ] Round 2 `delta_round_context` injects Rule 4 Shared-State Symmetry, unforced Round 3 is blocked at default cap `2`, open Round 2 `Important` findings trigger `CIRCUIT_BREAKER_HALT (MAX_ROUNDS_BLOCKERS_REMAINING)`, `0`-blocker Round 2 rounds converge cleanly even with `concerns` / unbacked `oppose`, and `record-decision` upserts `- **Post-Sweep-SHA**:` on minor-sweep rounds (V2)
-- [ ] Amended and downstream review suites pass cleanly (V2, V3)
-- [ ] Lint, format, type checks, and `check_document.py` pass across all Allowed files (V4)
-- [ ] Assigned scenarios pass with a fresh JUnit XML report at `build/test-results/mrtr-task-04.xml` (V5)
+- [x] `principal-review-prompt.md` and `external-review-prompt.md` render Phase A Red-Team Critique ahead of Phase B Contract Audit and persist `Position`, `Strongest-Objection`, and `### Red-Team Top-3 Risks` in recorded rounds (V2, V4) — verified PASS (`MRTR-HP-03`, `check_document.py` 0 findings)
+- [x] `parse_merged_verdict` conservatively defaults omitted `Position:` on legacy/`--doc` `Verdict:` replies and rejects invalid explicit `Position:` tokens as `unparseable_verdict` (V2) — verified PASS (`MRTR-EC-03`)
+- [x] Round 2 `delta_round_context` injects Rule 4 Shared-State Symmetry, unforced Round 3 is blocked at default cap `2`, open Round 2 `Important` findings trigger `CIRCUIT_BREAKER_HALT (MAX_ROUNDS_BLOCKERS_REMAINING)`, `0`-blocker Round 2 rounds converge cleanly even with `concerns` / unbacked `oppose`, and `record-decision` upserts `- **Post-Sweep-SHA**:` on minor-sweep rounds (V2) — verified PASS (`MRTR-ST-01`, `MRTR-ST-02`)
+- [x] Amended and downstream review suites pass cleanly (V2, V3) — verified PASS (V2 GREEN exit 0, V3 REGRESSION exit 0)
+- [x] Lint, format, type checks, and `check_document.py` pass across all Allowed files (V4) — verified PASS (`ruff check`, `ruff format --check`, `mypy`, `check_document.py` exit 0)
+- [x] Assigned scenarios pass with a fresh JUnit XML report at `build/test-results/mrtr-task-04.xml` (V5) — verified PASS (V5 TIER-C exit 0, 4/4 BDD scenarios covered)
 
 ## Dependencies & Blockers
 
