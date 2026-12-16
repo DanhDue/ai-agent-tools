@@ -107,25 +107,25 @@ When no finding is `FAIL`, readiness prints the `DESIGN_RISKS` block (a `DESIGN_
 ## Gate 2 Quoting Rules
 
 1. Quote the `DESIGN_RISKS` block of the readiness output verbatim in the Gate 2 prompt, above the provider priority. Never paraphrase it and never recompute a number or a title.
-2. Below it quote the `CRITIC_ELIGIBLE:` line as printed by `run_external_review.py critic-eligibility --epic-dir <epic_dir>`, or one warning sentence when it names no eligible provider. When a design critic record exists, current or not, its `CRITIC_REVIEW:` line, its `candidate_sha` and its strongest objection follow.
+2. Below it quote the `Cross-family review eligible:` line as printed by `python3 scripts/dev_config.py review`, or one warning sentence when it names no eligible provider outside the design family (load-bearing epics fail closed with exit `3` when all cross-family candidates are exhausted). When an archived epic still holds a historical `critic_design.json` record, note its recorded position and strongest objection for context.
 3. Run `d3nexus back-pressure --epic <epic_slug>` and quote its `BACK_PRESSURE:` line verbatim above the execution-mode menu. When it reports `status=stop`, state that Stage 3 cannot open until Role 1.0 finishes an awaiting epic or releases the stop ([project-charter.md](../../dev-lifecycle/references/project-charter.md#the-queue-check)).
 
 ## Code Spans Stay Code Spans
 
-Write the `Tasks` and `Oracle tasks` values as code spans. These lines sit outside `## Kanban Tasks Breakdown`, so they are part of the design fingerprint, the hash of the HLD text without that section and of the BDD suite. When Step 2 upgrades the Kanban code spans to links, leave these lines as code spans: turning them into links after the task files exist changes the fingerprint and voids the design pass.
+Write the `Tasks` and `Oracle tasks` values as code spans. These lines sit outside `## Kanban Tasks Breakdown`, so they remain part of the design fingerprint (the hash of the HLD text without that section and of the BDD suite). When Step 2 upgrades the Kanban code spans to links, leave these lines as code spans so historical design fingerprints and diff checks stay stable.
 
 ## Design Pass Under Full Auto Mode
 
-Trigger: Full Auto Mode is armed for the epic, the HLD and `bdd_scenarios.md` pass `check_document.py`, and no task file exists yet. In interactive mode the pass never runs by itself.
+Under `ADR 0002`, standalone pre-Gate-2 `--kind critic` (`critic_design.json`) is retired and `--gate 2 --by full-auto` no longer requires a pre-Gate-2 design critic file (only `client-production` load-bearing refusal and invalid-charter checks apply). Instead, adversarial design critique runs as Phase A of post-Gate-2 cross-family Principal Review Round 1:
 
-1. Commit the spec, the HLD and the BDD suite of the checkpoint, staging only `.devtool/epic/<epic_dir>/`, because the pass refuses a dirty tree.
-2. Run the critic's design pass: `run_external_review.py run --kind critic --target design --epic-dir <epic_dir> --base <base_ref> --auto-quota`.
-3. Commit `critic_design.json` when the pass wrote it.
-4. Repeat the pass when the HLD outside its `## Kanban Tasks Breakdown` section or the BDD suite changes before the first Gate 2 stamp, which is otherwise refused.
+1. Commit the spec, the HLD, the BDD suite, and the generated task files once `check_epic_readiness.py <epic_dir>` passes, staging only `.devtool/epic/<epic_dir>/` and generated `.devtool/features/task_*.md`, because external review refuses a dirty tree.
+2. Stamp Gate 2 (`--gate 2 --by full-auto`) and run post-Gate-2 cross-family Principal Review Round 1: `run_external_review.py run --kind principal --epic-dir <epic_dir> --base <base_ref> --auto-quota`.
+3. Commit `principal_review.md` (`Position`, `Strongest-Objection`, `Top-3-Risks`, and `Verdict`) and evaluate `run_external_review.py triage --kind principal --epic-dir <epic_dir>`.
+4. If Round 1 reports valid blocking findings (and zero `REVIEW_OPPOSE_CRITICAL` hard-halt), revise once and run Round 2 (`Verify-Then-Close` + Shared-State Symmetry) before packaging `handoff.md`.
 
 | Position | Under Full Auto Mode |
 |----------|----------------------|
-| `no-objection` | Continue |
-| `concerns` | One ledger entry `DESIGN_CRITIC_CONCERNS`; continue; repeated in the Gate 5 report |
-| `oppose` | Hard halt `DESIGN_CRITIC_OPPOSE`: stop for Role 1.0, who revises the design or overrules |
-| No record (no eligible provider, quota, unparsable reply) | One ledger entry `DESIGN_CRITIC_MISSING`; continue |
+| `approve` | Continue |
+| `concerns` | Log rule entry `REVIEW_CONCERNS_RECORDED`; continue; repeated in the Gate 5 report |
+| `oppose` with `0` `Critical` findings | Log rule entry `REVIEW_OPPOSE_NON_CRITICAL`; continue; repeated in the Gate 5 report |
+| `oppose` with `>= 1` `Critical` finding | Hard halt `REVIEW_OPPOSE_CRITICAL`: disarm Full Auto Mode immediately and stop for Role 1.0 |

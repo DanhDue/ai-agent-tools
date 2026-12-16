@@ -1,13 +1,13 @@
 ---
 id: "task_06_rules_skills_sync_and_stage1_pointer"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "merged_red_team_review_consolidation"
 dueDate: null
 created: "2026-12-16T10:35:00+07:00"
-modified: "2026-12-16T10:35:00+07:00"
-completedAt: null
+modified: "2026-12-16T07:17:37Z"
+completedAt: "2026-12-16T07:17:37Z"
 labels: ["architecture", "contract", "documentation"]
 order: "a06"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 06: Synchronize Rules, Lifecycle/Review Skills, Stage 1 Opt-In Pointer (Obs 2417), and CHANGELOG
 
-Epic: [merged_red_team_review_consolidation](../epic/merged_red_team_review_consolidation/merged_red_team_review_consolidation.md)
+Epic: [merged_red_team_review_consolidation](../../epic/merged_red_team_review_consolidation/merged_red_team_review_consolidation.md)
 
 ## Requirement Analysis
 
@@ -157,18 +157,18 @@ And "CHANGELOG.md" documents "ADR 0002", "merged_red_team_review_consolidation",
 
 ## Definition of Done
 
-- [ ] `skills/dev-brainstorming/SKILL.md` documents Role 1.0 as default Gate 1 reviewer and the opt-in `--kind principal --doc <spec_path> --base <base_branch> --auto-quota` command (`Obs 2417`), and all 20 edited Markdown files pass `check_document.py` (V2, V4)
-- [ ] `rules/CRITICAL_RULES.md` (`<= 8192`B, `<= 1000`w), `dev-designer/SKILL.md` (`<= 22528`B), `dev-lifecycle/SKILL.md` (`<= 2500`w), `dev-implementation/SKILL.md` (`<= 4500`w), and `full-auto-on/SKILL.md` (`<= 450`w) pass all byte, word, link, and CLI subparser checks (V2, V3)
-- [ ] Reference pages preserve all `project-charter.md` links, list `load-bearing-path` ahead of `review-concerns` / `same-family-review` / `review-missing`, and `CHANGELOG.md` records the `ADR 0002` consolidation entry (V2)
-- [ ] Amended doc-contract suites and all 10 downstream governance/cap regression suites pass cleanly (V2, V3)
-- [ ] Lint, format, type checks, and `check_document.py` pass across all Allowed files (V4)
-- [ ] Assigned scenarios pass with a fresh JUnit XML report at `build/test-results/mrtr-task-06.xml` (V5)
+- [x] `skills/dev-brainstorming/SKILL.md` documents Role 1.0 as default Gate 1 reviewer and the opt-in `--kind principal --doc <spec_path> --base <base_branch> --auto-quota` command (`Obs 2417`), and all 20 edited Markdown files pass `check_document.py` (V2, V4) — PASS: V2 71 passed, V4 19+1 docs 0 findings
+- [x] `rules/CRITICAL_RULES.md` (`<= 8192`B, `<= 1000`w), `dev-designer/SKILL.md` (`<= 22528`B), `dev-lifecycle/SKILL.md` (`<= 2500`w), `dev-implementation/SKILL.md` (`<= 4500`w), and `full-auto-on/SKILL.md` (`<= 450`w) pass all byte, word, link, and CLI subparser checks (V2, V3) — PASS: CRITICAL_RULES 8190B/975w, dev-designer 20907B, dev-lifecycle 2489w, dev-implementation 4483w, full-auto-on 444w
+- [x] Reference pages preserve all `project-charter.md` links, list `load-bearing-path` ahead of `review-concerns` / `same-family-review` / `review-missing`, and `CHANGELOG.md` records the `ADR 0002` consolidation entry (V2) — PASS: MRTR-AR-04 & MRTR-ST-05 passed in V2 (71 passed)
+- [x] Amended doc-contract suites and all 10 downstream governance/cap regression suites pass cleanly (V2, V3) — PASS: V2 71 passed, V3 121 passed
+- [x] Lint, format, type checks, and `check_document.py` pass across all Allowed files (V4) — PASS: ruff/format/mypy clean on 4 test files; check_document.py 0 findings across 20 docs
+- [x] Assigned scenarios pass with a fresh JUnit XML report at `build/test-results/mrtr-task-06.xml` (V5) — PASS: 8 passed, fresh JUnit XML verified; BDD traceability 4/4 covered
 
 ## Dependencies & Blockers
 
-- Blocked by [Task 03](../epic/merged_red_team_review_consolidation/task_03_cross_family_routing_and_load_bearing_guard.md) and [Task 04](../epic/merged_red_team_review_consolidation/task_04_two_phase_prompts_and_round2_symmetry.md).
+- Blocked by [Task 03](../../epic/merged_red_team_review_consolidation/task_03_cross_family_routing_and_load_bearing_guard.md) and [Task 04](../../epic/merged_red_team_review_consolidation/task_04_two_phase_prompts_and_round2_symmetry.md).
 
 ## References & Rollback
 
-- Reference HLD: [merged_red_team_review_consolidation.md](../epic/merged_red_team_review_consolidation/merged_red_team_review_consolidation.md)
+- Reference HLD: [merged_red_team_review_consolidation.md](../../epic/merged_red_team_review_consolidation/merged_red_team_review_consolidation.md)
 - Rollback: Revert the 20 Markdown files and three amended doc-contract test files; delete `tests/test_mrtr_docs_and_stage1_pointer_integration.py`.

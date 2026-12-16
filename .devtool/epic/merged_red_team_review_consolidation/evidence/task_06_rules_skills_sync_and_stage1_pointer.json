@@ -1,0 +1,217 @@
+{
+  "schema": 1,
+  "task": "task_06_rules_skills_sync_and_stage1_pointer",
+  "runs": {
+    "red": {
+      "head": "d897af3bc5fb87afcf579f25379ae3a86639f001",
+      "tree": "ca010b2a24c57883c579f4dbc87c302760401735",
+      "patch_id": "a98fd0bd3b0d3016ce49d0886371a6d5e8fa2f1e",
+      "started": "2026-12-16T06:46:24Z",
+      "finished": "2026-12-16T06:46:24Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_mrtr_docs_and_stage1_pointer_integration.py::test_mrtr_hp_06_stage1_opt_in_pointer_and_updated_docs_pass_lint",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T06:46:24Z",
+          "finished": "2026-12-16T06:46:24Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_______ test_mrtr_hp_06_stage1_opt_in_pointer_and_updated_docs_pass_lint _______",
+            "tests/test_mrtr_docs_and_stage1_pointer_integration.py:220: in test_mrtr_hp_06_stage1_opt_in_pointer_and_updated_docs_pass_lint",
+            "    assert \"Role 1.0\" in gate_block",
+            "E   assert 'Role 1.0' in \"\\nBefore halting for Gate 1 review, record the Choice A pending decision so the dashboard highlights human action (`p...response. If they request changes, make them and re-run the spec review loop. Only proceed once the user approves.\\n\\n\"",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_mrtr_docs_and_stage1_pointer_integration.py::test_mrtr_hp_06_stage1_opt_in_pointer_and_updated_docs_pass_lint",
+            "1 failed in 0.11s"
+          ],
+          "output_sha256": "9e54810c527afb1081b8326bde4d4891acdd482efd5e934c62c036a7eee705b0",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "d897af3bc5fb87afcf579f25379ae3a86639f001",
+      "tree": "71eb27e768bafa03305466ddedfd9b15b89fd5b5",
+      "patch_id": "204566725a9950d36f928556ba40298f50512ce9",
+      "started": "2026-12-16T06:46:36Z",
+      "finished": "2026-12-16T06:47:58Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_mrtr_docs_and_stage1_pointer_integration.py tests/test_dtrp_docs_contract_integration.py tests/test_dtrp_design_risk_consumers_integration.py tests/test_pcb_docs_contract_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T06:46:36Z",
+          "finished": "2026-12-16T06:46:38Z",
+          "output_tail": [
+            ".......................................................................  [100%]",
+            "71 passed in 1.37s"
+          ],
+          "output_sha256": "c87f936e4d5a2b0a912444ffadaec4442914a5909dd7adb4806f96f91610b58c",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "env VERIFY_SH_ACTIVE=1 python3 -m pytest -q --tb=short --maxfail=3 tests/test_fam_skill_contracts.py tests/test_tto_docs_and_slimming.py tests/test_rpe_lifecycle_and_docs.py tests/test_fpg_governance_text.py tests/test_trc_reviewer_briefs_and_governance.py tests/test_token_throttling_acceptance.py tests/test_runtime_sync_and_dashboard_hardening.py tests/test_gfhs_end_to_end_acceptance.py tests/test_urc_end_to_end_acceptance.py scripts/test_lifecycle_document_contract.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T06:46:38Z",
+          "finished": "2026-12-16T06:47:56Z",
+          "output_tail": [
+            "........................................................................ [ 59%]",
+            ".................................................                        [100%]",
+            "121 passed in 78.55s (0:01:18)"
+          ],
+          "output_sha256": "218cf6b3a4ad3009a874f4e189801d9821e7d97b8fc9e92215dfa81f310e68de",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check tests/test_dtrp_docs_contract_integration.py tests/test_dtrp_design_risk_consumers_integration.py tests/test_pcb_docs_contract_integration.py tests/test_mrtr_docs_and_stage1_pointer_integration.py && ruff format --check tests/test_dtrp_docs_contract_integration.py tests/test_dtrp_design_risk_consumers_integration.py tests/test_pcb_docs_contract_integration.py tests/test_mrtr_docs_and_stage1_pointer_integration.py && mypy tests/test_dtrp_docs_contract_integration.py tests/test_dtrp_design_risk_consumers_integration.py tests/test_pcb_docs_contract_integration.py tests/test_mrtr_docs_and_stage1_pointer_integration.py --ignore-missing-imports --follow-imports=silent && python3 \"$D3NEXUS_KIT/skills/doc_quality_check/resources/scripts/check_document.py\" rules/CRITICAL_RULES.md skills/dev-brainstorming/SKILL.md skills/dev-designer/SKILL.md skills/dev-designer/references/design-risk-sections.md skills/dev-lifecycle/SKILL.md skills/dev-lifecycle/references/autonomous-mode.md skills/dev-lifecycle/references/principal-review.md skills/dev-lifecycle/references/orchestration-roles.md skills/principal-review/SKILL.md skills/principal-review/references/document-triage.md skills/cross-model-review/SKILL.md skills/cross-model-review/references/review-triage.md skills/dev-implementation/SKILL.md skills/dev-implementation/references/gate4-semantic-integrity.md skills/dev-config/SKILL.md skills/dev-config/references/critic-settings.md skills/full-auto-on/SKILL.md skills/full-auto-on/arbiter-and-queue-protocol.md CHANGELOG.md && python3 \"$D3NEXUS_KIT/skills/doc_quality_check/resources/scripts/check_document.py\" --require-toc skills/dev-implementation/references/critic-review.md",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T06:47:56Z",
+          "finished": "2026-12-16T06:47:57Z",
+          "output_tail": [
+            "All checks passed!",
+            "4 files already formatted",
+            "Success: no issues found in 4 source files",
+            "  checked 19 documents, 0 findings",
+            "  checked 1 documents, 0 findings"
+          ],
+          "output_sha256": "3b4d469e2a3b8706e6c97ffb84d2b7a8c7b144c31a14729a76e10d5e4b28c818",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/mrtr-task-06.xml tests/test_mrtr_docs_and_stage1_pointer_integration.py",
+          "expect": "exit 0; results build/test-results/mrtr-task-06.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T06:47:57Z",
+          "finished": "2026-12-16T06:47:57Z",
+          "output_tail": [
+            "........                                                                 [100%]",
+            "8 passed in 0.44s"
+          ],
+          "output_sha256": "8c5860a4fde55bb3f8bc96315697c810c727d8a7c4ee80276de4d19c682ae372",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/mrtr-task-06.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 8,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_mrtr_hp_06_stage1_opt_in_pointer_and_updated_docs_pass_lint",
+                  "classname": "tests.test_mrtr_docs_and_stage1_pointer_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_ec_06_core_rule_and_skill_caps_halt_codes_and_cli_subparsers",
+                  "classname": "tests.test_mrtr_docs_and_stage1_pointer_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_ar_04_reference_docs_charter_links_reason_order_and_legacy_fallback",
+                  "classname": "tests.test_mrtr_docs_and_stage1_pointer_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_st_05_changelog_records_adr0002_consolidation_and_migration",
+                  "classname": "tests.test_mrtr_docs_and_stage1_pointer_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_hp_06_integration",
+                  "classname": "tests.test_mrtr_docs_and_stage1_pointer_integration.TestMrtrDocsAndStage1PointerIntegration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_ec_06_integration",
+                  "classname": "tests.test_mrtr_docs_and_stage1_pointer_integration.TestMrtrDocsAndStage1PointerIntegration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_ar_04_integration",
+                  "classname": "tests.test_mrtr_docs_and_stage1_pointer_integration.TestMrtrDocsAndStage1PointerIntegration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_st_05_integration",
+                  "classname": "tests.test_mrtr_docs_and_stage1_pointer_integration.TestMrtrDocsAndStage1PointerIntegration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "CHANGELOG.md",
+            "rules/CRITICAL_RULES.md",
+            "skills/cross-model-review/SKILL.md",
+            "skills/cross-model-review/references/review-triage.md",
+            "skills/dev-brainstorming/SKILL.md",
+            "skills/dev-config/SKILL.md",
+            "skills/dev-config/references/critic-settings.md",
+            "skills/dev-designer/SKILL.md",
+            "skills/dev-designer/references/design-risk-sections.md",
+            "skills/dev-implementation/SKILL.md",
+            "skills/dev-implementation/references/critic-review.md",
+            "skills/dev-implementation/references/gate4-semantic-integrity.md",
+            "skills/dev-lifecycle/SKILL.md",
+            "skills/dev-lifecycle/references/autonomous-mode.md",
+            "skills/dev-lifecycle/references/orchestration-roles.md",
+            "skills/dev-lifecycle/references/principal-review.md",
+            "skills/full-auto-on/SKILL.md",
+            "skills/full-auto-on/arbiter-and-queue-protocol.md",
+            "skills/principal-review/SKILL.md",
+            "skills/principal-review/references/document-triage.md",
+            "tests/test_dtrp_design_risk_consumers_integration.py",
+            "tests/test_dtrp_docs_contract_integration.py",
+            "tests/test_mrtr_docs_and_stage1_pointer_integration.py",
+            "tests/test_pcb_docs_contract_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

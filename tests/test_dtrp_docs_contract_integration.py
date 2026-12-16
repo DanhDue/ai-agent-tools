@@ -2,15 +2,11 @@
 
 from __future__ import annotations
 
-import os
 import re
-import subprocess
-from pathlib import Path
 
 import pytest
 
 import dtrp_support as ds
-import vint_support
 
 DEV_IMPLEMENTATION = "skills/dev-implementation/SKILL.md"
 CRITIC_REVIEW = "skills/dev-implementation/references/critic-review.md"
@@ -19,17 +15,13 @@ DESIGN_RISK_SECTIONS = "skills/dev-designer/references/design-risk-sections.md"
 FULL_AUTO_ON = "skills/full-auto-on/SKILL.md"
 CRITICAL_RULES = "rules/CRITICAL_RULES.md"
 
-ELIGIBILITY_COMMAND = "run_external_review.py critic-eligibility --epic-dir <epic_dir>"
+ELIGIBILITY_COMMAND = "python3 scripts/dev_config.py review"
 DESIGN_PASS_COMMAND = (
-    "run_external_review.py run --kind critic --target design "
-    "--epic-dir <epic_dir> --base <base_ref> --auto-quota"
-)
-CODE_PASS_COMMAND = (
-    "run_external_review.py run --kind critic "
+    "run_external_review.py run --kind principal "
     "--epic-dir <epic_dir> --base <base_ref> --auto-quota"
 )
 REPORT_COMMAND = (
-    "run_external_review.py critic-report --epic-dir <epic_dir> --base <base_ref>"
+    "run_external_review.py review-report --epic-dir <epic_dir> --base <base_ref>"
 )
 
 
@@ -65,24 +57,19 @@ def test_dtrp_ar_07_a_each_skill_stays_within_its_word_cap(
     assert 0 < words <= cap, f"{relative} holds {words} words, cap {cap}"
 
 
-def test_dtrp_ar_07_b_the_critical_rules_are_identical_to_main(tmp_path: Path) -> None:
-    """[DTRP-AR-07] [Tier C - Integration] `git diff --quiet main -- rules/CRITICAL_RULES.md` exits with code 0."""
-    ambient = set(vint_support.AMBIENT_GIT)
-    env = {k: v for k, v in os.environ.items() if k not in ambient}
-    env.update(
-        HOME=str(tmp_path), REAL_HOME=str(tmp_path), GIT_CONFIG_GLOBAL="/dev/null"
-    )
+def test_dtrp_ar_07_b_the_critical_rules_stay_within_caps_and_match_adr_0002() -> None:
+    """[DTRP-AR-07] [Tier C - Integration] `rules/CRITICAL_RULES.md` obeys byte/word caps and documents the ADR 0002 2-Round contract."""
+    raw = (ds.KIT_ROOT / CRITICAL_RULES).read_bytes()
+    text = raw.decode("utf-8")
+    rule_6 = _section(text, "## 6. ")
 
-    done = subprocess.run(
-        ["git", "diff", "--quiet", "main", "--", CRITICAL_RULES],
-        cwd=ds.KIT_ROOT,
-        env=env,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-
-    assert done.returncode == 0, done.stdout + done.stderr
+    assert len(raw) <= 8192, f"{CRITICAL_RULES} is {len(raw)} bytes (> 8192)"
+    assert len(text.split()) <= 1000
+    assert "2-Round Funnel" in rule_6
+    assert "(default 2)" in rule_6
+    assert "MAX_ROUNDS_BLOCKERS_REMAINING" in rule_6
+    assert "REVIEW_OPPOSE_CRITICAL" in rule_6
+    assert "APPROVED" not in rule_6
 
 
 @pytest.mark.parametrize(
@@ -114,28 +101,39 @@ def test_dtrp_ar_07_c_each_new_reference_is_linked_from_the_skill_of_its_skill(
 @pytest.mark.parametrize(
     ("relative", "token"),
     [
-        pytest.param(FULL_AUTO_ON, "DESIGN_CRITIC_OPPOSE", id="full-auto-on-oppose"),
+        pytest.param(FULL_AUTO_ON, "REVIEW_OPPOSE_CRITICAL", id="full-auto-on-oppose"),
         pytest.param(
-            DEV_IMPLEMENTATION, "critic-report", id="dev-implementation-report"
+            DEV_IMPLEMENTATION, "review-report", id="dev-implementation-report"
         ),
-        pytest.param(DEV_IMPLEMENTATION, "--kind critic", id="dev-implementation-kind"),
         pytest.param(
-            DEV_IMPLEMENTATION, "--critic-not-due", id="dev-implementation-not-due"
+            DEV_IMPLEMENTATION, "critic-report", id="dev-implementation-report-alias"
         ),
-        pytest.param(GATE4_INTEGRITY, "critic-concerns", id="gate4-concerns"),
-        pytest.param(GATE4_INTEGRITY, "critic-missing", id="gate4-missing"),
         pytest.param(
-            "skills/dev-lifecycle/SKILL.md", "--kind critic", id="lifecycle-kind"
+            DEV_IMPLEMENTATION, "--review-not-due", id="dev-implementation-not-due"
+        ),
+        pytest.param(
+            DEV_IMPLEMENTATION,
+            "--critic-not-due",
+            id="dev-implementation-not-due-alias",
+        ),
+        pytest.param(GATE4_INTEGRITY, "review-concerns", id="gate4-concerns"),
+        pytest.param(GATE4_INTEGRITY, "same-family-review", id="gate4-same-family"),
+        pytest.param(GATE4_INTEGRITY, "review-missing", id="gate4-missing"),
+        pytest.param(
+            "skills/dev-lifecycle/SKILL.md", "max 2 rounds", id="lifecycle-2rounds"
+        ),
+        pytest.param(
+            "skills/dev-lifecycle/SKILL.md", "review-report", id="lifecycle-report"
         ),
         pytest.param(
             "skills/dev-lifecycle/references/orchestration-roles.md",
-            "--kind critic",
-            id="roles-kind",
+            "review-report",
+            id="roles-report",
         ),
         pytest.param(
             "skills/dev-lifecycle/references/orchestration-roles.md",
-            "Record critic review",
-            id="roles-commit",
+            "review-concerns",
+            id="roles-concerns",
         ),
         pytest.param(
             "skills/dev-lifecycle/references/principal-review.md",
@@ -144,28 +142,30 @@ def test_dtrp_ar_07_c_each_new_reference_is_linked_from_the_skill_of_its_skill(
         ),
         pytest.param(
             "skills/dev-lifecycle/references/principal-review.md",
-            "`CRITIC_ELIGIBLE:` line",
+            "`Cross-family review eligible:` line",
             id="principal-review-line",
         ),
         pytest.param(
-            "skills/cross-model-review/SKILL.md", "--kind critic", id="cmr-kind"
+            "skills/cross-model-review/SKILL.md", "review-concerns", id="cmr-concerns"
         ),
         pytest.param(
-            "skills/cross-model-review/SKILL.md", "no fix loop", id="cmr-no-fix-loop"
+            "skills/cross-model-review/SKILL.md",
+            "same-family-review",
+            id="cmr-same-family",
         ),
     ],
 )
 def test_dtrp_ar_07_d_each_file_names_its_part_of_the_critic_contract(
     relative: str, token: str
 ) -> None:
-    """[DTRP-AR-07] [Tier C - Integration] Each edited file carries the token of its part of the contract."""
+    """[DTRP-AR-07] [Tier C - Integration] Each edited file carries the token of its part of the ADR 0002 Red-Team contract."""
     assert token in _read(relative)
 
 
 def test_dtrp_ar_07_e_dev_implementation_places_the_critic_commands_in_the_sequence() -> (
     None
 ):
-    """[DTRP-AR-07] [Tier C - Integration] The critic runs after convergence; Phase 4.1 prints the report under the flag line."""
+    """[DTRP-AR-07] [Tier C - Integration] Red-Team review runs inside Cross-Model Review (no post-convergence critic pass); Phase 4.1 prints review-report under the flag line."""
     text = _read(DEV_IMPLEMENTATION)
     pre_review = _section(
         text, "### Phase 4 — End of Epic Verification (Fresh `gate4-verifier` Subagent)"
@@ -179,11 +179,14 @@ def test_dtrp_ar_07_e_dev_implementation_places_the_critic_commands_in_the_seque
         "### Phase 4.1 — Unified Gate 5 Sign-Off & Stage 4 Finish Choice (🛑 SINGLE FINAL STOP & WAIT)",
     )
 
+    assert "--review-not-due" in pre_review
     assert "--critic-not-due" in pre_review
     assert "references/critic-review.md" in text
-    assert CODE_PASS_COMMAND in transition
-    assert transition.index("triage --epic-dir") < transition.index(CODE_PASS_COMMAND)
-    assert "Record critic review" in transition
+    assert "run_external_review.py run --kind critic" not in transition
+    assert "no post-convergence critic pass" in transition
+    assert transition.index("triage --epic-dir") < transition.index(
+        "no post-convergence critic pass"
+    )
     assert REPORT_COMMAND in phase_41
     assert phase_41.index("HUMAN_READ_REQUIRED:") < phase_41.index(REPORT_COMMAND)
 
@@ -206,43 +209,44 @@ def test_dtrp_ar_07_f_critic_review_has_a_linked_table_of_contents() -> None:
 @pytest.mark.parametrize(
     "token",
     [
+        "ADR 0002",
         "critic_review.json",
         "critic_design.json",
         "critic-eligibility",
         "critic-decision",
+        "review-report",
         "critic-report",
-        "review.critic_priority",
-        "[<EPIC_NAME>] Record critic review",
+        "--review-not-due",
         "--critic-not-due",
-        "DESIGN_CRITIC_OPPOSE",
-        "DESIGN_CRITIC_CONCERNS",
-        "DESIGN_CRITIC_MISSING",
-        "no fix loop",
+        "REVIEW_OPPOSE_CRITICAL",
+        "REVIEW_OPPOSE_NON_CRITICAL",
+        "REVIEW_CONCERNS_RECORDED",
+        "review-concerns",
+        "same-family-review",
+        "review-missing",
         "never fails Gate 4",
-        "design_family=none",
     ],
 )
 def test_dtrp_ar_07_g_critic_review_states_its_contract(token: str) -> None:
-    """[DTRP-AR-07] [Tier C - Integration] The critic reference names the records, commands, codes and rules it owns."""
+    """[DTRP-AR-07] [Tier C - Integration] The consolidated review reference names the records, commands, codes and legacy fallback rules it owns."""
     assert token in _read(CRITIC_REVIEW)
 
 
 def test_dtrp_ar_07_h_critic_review_states_the_four_exit_codes_and_the_runner_rule() -> (
     None
 ):
-    """[DTRP-AR-07] [Tier C - Integration] Exit codes 0, 2, 3 and 4 and the runner's stop and continue rule are stated."""
+    """[DTRP-AR-07] [Tier C - Integration] Exit codes 0, 1, 2 and 3 and the single-record plus legacy fallback rules are stated."""
     text = _read(CRITIC_REVIEW)
     exits = _section(text, "## Commands and Exit Codes")
-    runner = _section(text, "## Who Runs It and Who Commits")
+    records = _section(text, "## Single SHA-Bound Record and Historical Fallback")
 
-    for code in ("0", "2", "3", "4"):
+    for code in ("0", "1", "2", "3"):
         assert re.search(rf"^- `{code}`", exits, re.MULTILINE), f"exit code {code}"
-    assert "exit code `2`" in runner and "exit codes `0` and `3`" in runner
-    assert "after any fix commit" in runner
+    assert "Post-Sweep-SHA" in records and "critic_review.json" in records
 
 
 def test_dtrp_ar_07_i_design_risk_sections_holds_both_commands_in_sequence() -> None:
-    """[DTRP-AR-07] [Tier C - Integration] Rule 2 names the eligibility command; the design pass command follows the checkpoint commit."""
+    """[DTRP-AR-07] [Tier C - Integration] Rule 2 names `dev_config.py review`; post-Gate-2 Principal Review Round 1 follows the checkpoint commit."""
     text = _read(DESIGN_RISK_SECTIONS)
     rules = _section(text, "## Gate 2 Quoting Rules")
     pass_section = _section(text, "## Design Pass Under Full Auto Mode")
@@ -250,8 +254,9 @@ def test_dtrp_ar_07_i_design_risk_sections_holds_both_commands_in_sequence() -> 
     rule_two = re.split(r"^\d+\. ", rules, flags=re.MULTILINE)[2]
 
     assert ELIGIBILITY_COMMAND in rule_two
+    assert "Cross-family review eligible:" in rule_two
     assert len(steps) == 4
-    assert "Commit the spec, the HLD and the BDD suite" in steps[0]
+    assert "Commit the spec, the HLD, the BDD suite" in steps[0]
     assert DESIGN_PASS_COMMAND in steps[1]
     assert DESIGN_PASS_COMMAND not in steps[0]
     assert pass_section.index("Commit the spec") < pass_section.index(
@@ -262,7 +267,7 @@ def test_dtrp_ar_07_i_design_risk_sections_holds_both_commands_in_sequence() -> 
 def test_dtrp_ar_07_j_gate4_integrity_ties_the_flag_to_the_receipt_in_one_paragraph() -> (
     None
 ):
-    """[DTRP-AR-07] [Tier C - Integration] One paragraph names `--critic-not-due` and `epic_audit.json` and states both rules."""
+    """[DTRP-AR-07] [Tier C - Integration] One paragraph names `--review-not-due` / `--critic-not-due` and `epic_audit.json` and states both rules."""
     paragraphs = [
         paragraph
         for paragraph in _read(GATE4_INTEGRITY).split("\n\n")
@@ -271,10 +276,11 @@ def test_dtrp_ar_07_j_gate4_integrity_ties_the_flag_to_the_receipt_in_one_paragr
 
     assert len(paragraphs) == 1
     paragraph = paragraphs[0]
+    assert "--review-not-due" in paragraph
     assert "never quotes" in paragraph
     assert "`HUMAN_READ_REQUIRED:`" in paragraph
     assert "record at `HEAD`" in paragraph
-    assert "critic-concerns" in paragraph or "critic code" in paragraph
+    assert "review-concerns" in paragraph and "same-family-review" in paragraph
 
 
 def test_dtrp_ar_07_k_the_changelog_entry_states_the_behaviour_change() -> None:
