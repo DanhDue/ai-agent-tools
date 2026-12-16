@@ -1,0 +1,380 @@
+{
+  "schema": 1,
+  "task": "task_07_rebind_allow_critic_measurement_metadata",
+  "runs": {
+    "red": {
+      "head": "0b938416a746913944952bc6710a446413a4191a",
+      "tree": "dd48ec5c863a3cb27227ac7d367cd80f5aa28032",
+      "patch_id": "535f97e8f1576343eb7fe37cbeae61ea596146ec",
+      "started": "2026-12-15T21:42:29Z",
+      "finished": "2026-12-15T21:42:30Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_vlh_rebind_critic_metadata_integration.py::test_vlh_hp_06_fast_path_rebind_succeeds_on_critic_metadata_commits",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T21:42:29Z",
+          "finished": "2026-12-15T21:42:30Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_____ test_vlh_hp_06_fast_path_rebind_succeeds_on_critic_metadata_commits ______",
+            "tests/test_vlh_rebind_critic_metadata_integration.py:249: in test_vlh_hp_06_fast_path_rebind_succeeds_on_critic_metadata_commits",
+            "    assert rebind_proc.returncode == 0, rebind_proc.stdout + rebind_proc.stderr",
+            "E   AssertionError: {",
+            "E       \"status\": \"REBIND_INELIGIBLE\",",
+            "E       \"rebound\": false,",
+            "E       \"reason\": \"non_metadata_paths_changed: .devtool/epic/demo/critic_design.json, .devtool/epic/demo/critic_measurement.md, .devtool/epic/demo/critic_review.json\"",
+            "E     }",
+            "E     ",
+            "E   assert 1 == 0",
+            "E    +  where 1 = CompletedProcess(args=['/opt/homebrew/opt/python@3.15/bin/python3.15', '/Users/danhdueexoictif/AllProjects/ai-agent-to.../critic_design.json, .devtool/epic/demo/critic_measurement.md, .devtool/epic/demo/critic_review.json\"\\n}\\n', stderr='').returncode",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_vlh_rebind_critic_metadata_integration.py::test_vlh_hp_06_fast_path_rebind_succeeds_on_critic_metadata_commits",
+            "1 failed in 1.33s"
+          ],
+          "output_sha256": "be5bfacddb4455a585d85f45505cbc0f1c1fcf9129ce7dfe5db5eccb7d115eef",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "0b938416a746913944952bc6710a446413a4191a",
+      "tree": "1ce3bc6011819e00766fd729a585f0975e27e2bb",
+      "patch_id": "488d8cad143da34bea8630531bbabac18f6e0a6a",
+      "started": "2026-12-15T21:44:15Z",
+      "finished": "2026-12-15T21:45:32Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_vlh_rebind_critic_metadata_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T21:44:15Z",
+          "finished": "2026-12-15T21:44:18Z",
+          "output_tail": [
+            "............................................                             [100%]",
+            "44 passed in 3.16s"
+          ],
+          "output_sha256": "7d6be9097b677fa02f0f174b06148383d25cb2f071e25bafda07d43dbe520997",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_gfhs_fast_path_and_runner.py tests/test_rwc_flutter_cache_env.py tests/test_polyglot_gate4.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T21:44:18Z",
+          "finished": "2026-12-15T21:45:27Z",
+          "output_tail": [
+            "................................                                         [100%]",
+            "32 passed in 68.27s (0:01:08)"
+          ],
+          "output_sha256": "0b34c5a23568fbb74db168ef48d992ac7382247f72bd6ad85ac1075dca48e6b1",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check skills/quality_check/resources/scripts/verify_polyglot_registry.py tests/test_vlh_rebind_critic_metadata_integration.py && ruff format --check tests/test_vlh_rebind_critic_metadata_integration.py && mypy skills/quality_check/resources/scripts/verify_polyglot_registry.py tests/test_vlh_rebind_critic_metadata_integration.py --ignore-missing-imports --follow-imports=silent && mypy skills/quality_check/resources/scripts/verify_polyglot_registry.py",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T21:45:27Z",
+          "finished": "2026-12-15T21:45:28Z",
+          "output_tail": [
+            "All checks passed!",
+            "1 file already formatted",
+            "Success: no issues found in 2 source files",
+            "Success: no issues found in 1 source file"
+          ],
+          "output_sha256": "db56974559175b666b717463d0c12d9356dc9d540463a21b6ab222ecded3a030",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/vlh-task-07.xml tests/test_vlh_rebind_critic_metadata_integration.py",
+          "expect": "exit 0; results build/test-results/vlh-task-07.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T21:45:28Z",
+          "finished": "2026-12-15T21:45:31Z",
+          "output_tail": [
+            "............................................                             [100%]",
+            "44 passed in 3.54s"
+          ],
+          "output_sha256": "08eaf9b4db6ece13420988a3c5861aee9e4f515fb1663fe7dd06fd59edc7d794",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/vlh-task-07.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 44,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_vlh_hp_06_fast_path_rebind_succeeds_on_critic_metadata_commits",
+                  "classname": "tests.test_vlh_rebind_critic_metadata_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vlh_hp_06_single_critic_metadata_artifact_rebinds_cleanly[.devtool/epic/demo/critic_measurement.md-# Critic Measurement\\n\\nOK\\n]",
+                  "classname": "tests.test_vlh_rebind_critic_metadata_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vlh_hp_06_single_critic_metadata_artifact_rebinds_cleanly[.devtool/epic/demo/critic_review.json-{\"round\": 1, \"verdict\": \"PASS\"}\\n]",
+                  "classname": "tests.test_vlh_rebind_critic_metadata_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vlh_hp_06_single_critic_metadata_artifact_rebinds_cleanly[.devtool/epic/demo/critic_design.json-{\"round\": 1, \"verdict\": \"PASS\"}\\n]",
+                  "classname": "tests.test_vlh_rebind_critic_metadata_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vlh_ec_06_rebind_allowed_metadata_patterns_declares_critic_files",
+                  "classname": "tests.test_vlh_rebind_critic_metadata_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vlh_ec_06_rebind_metadata_classifier_allows_depth4_critic_and_rejects_invalid_paths[.devtool/epic/demo/critic_measurement.md-True]",
+                  "classname": "tests.test_vlh_rebind_critic_metadata_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vlh_ec_06_rebind_metadata_classifier_allows_depth4_critic_and_rejects_invalid_paths[.devtool/epic/demo/critic_review.json-True]",
+                  "classname": "tests.test_vlh_rebind_critic_metadata_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vlh_ec_06_rebind_metadata_classifier_allows_depth4_critic_and_rejects_invalid_paths[.devtool/epic/demo/critic_design.json-True]",
+                  "classname": "tests.test_vlh_rebind_critic_metadata_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vlh_ec_06_rebind_metadata_classifier_allows_depth4_critic_and_rejects_invalid_paths[./.devtool/epic/demo/critic_measurement.md-True]",
+                  "classname": "tests.test_vlh_rebind_critic_metadata_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vlh_ec_06_rebind_metadata_classifier_allows_depth4_critic_and_rejects_invalid_paths[.devtool\\\\epic\\\\other-slug\\\\critic_review.json-True]",
+                  "classname": "tests.test_vlh_rebind_critic_metadata_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vlh_ec_06_rebind_metadata_classifier_allows_depth4_critic_and_rejects_invalid_paths[.devtool/epic/verification_and_ledger_hardening/critic_design.json-True]",
+                  "classname": "tests.test_vlh_rebind_critic_metadata_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vlh_ec_06_rebind_metadata_classifier_allows_depth4_critic_and_rejects_invalid_paths[.devtool/epic/demo/review_results.md-True]",
+                  "classname": "tests.test_vlh_rebind_critic_metadata_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vlh_ec_06_rebind_metadata_classifier_allows_depth4_critic_and_rejects_invalid_paths[.devtool/epic/demo/principal_review.md-True]",
+                  "classname": "tests.test_vlh_rebind_critic_metadata_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vlh_ec_06_rebind_metadata_classifier_allows_depth4_critic_and_rejects_invalid_paths[.devtool/epic/demo/fix_plan_round1.md-True]",
+                  "classname": "tests.test_vlh_rebind_critic_metadata_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vlh_ec_06_rebind_metadata_classifier_allows_depth4_critic_and_rejects_invalid_paths[.devtool/GATE_LEDGER.md-True]",
+                  "classname": "tests.test_vlh_rebind_critic_metadata_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vlh_ec_06_rebind_metadata_classifier_allows_depth4_critic_and_rejects_invalid_paths[.devtool/PROJECT_LEDGER.md-True]",
+                  "classname": "tests.test_vlh_rebind_critic_metadata_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vlh_ec_06_rebind_metadata_classifier_allows_depth4_critic_and_rejects_invalid_paths[.devtool/state/quality_active.json-True]",
+                  "classname": "tests.test_vlh_rebind_critic_metadata_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vlh_ec_06_rebind_metadata_classifier_allows_depth4_critic_and_rejects_invalid_paths[.devtool/logs/runner.log-True]",
+                  "classname": "tests.test_vlh_rebind_critic_metadata_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vlh_ec_06_rebind_metadata_classifier_allows_depth4_critic_and_rejects_invalid_paths[docs/guides/notes.md-True]",
+                  "classname": "tests.test_vlh_rebind_critic_metadata_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vlh_ec_06_rebind_metadata_classifier_allows_depth4_critic_and_rejects_invalid_paths[.devtool/epic/demo/sub/critic_measurement.md-False]",
+                  "classname": "tests.test_vlh_rebind_critic_metadata_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vlh_ec_06_rebind_metadata_classifier_allows_depth4_critic_and_rejects_invalid_paths[.devtool/epic/../demo/critic_review.json-False]",
+                  "classname": "tests.test_vlh_rebind_critic_metadata_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vlh_ec_06_rebind_metadata_classifier_allows_depth4_critic_and_rejects_invalid_paths[/.devtool/epic/demo/critic_design.json-False]",
+                  "classname": "tests.test_vlh_rebind_critic_metadata_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vlh_ec_06_rebind_metadata_classifier_allows_depth4_critic_and_rejects_invalid_paths[.devtool/epic/demo/critic_notes.md-False]",
+                  "classname": "tests.test_vlh_rebind_critic_metadata_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vlh_ec_06_rebind_metadata_classifier_allows_depth4_critic_and_rejects_invalid_paths[.devtool/epic/demo/handoff.md-False]",
+                  "classname": "tests.test_vlh_rebind_critic_metadata_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vlh_ec_06_rebind_metadata_classifier_allows_depth4_critic_and_rejects_invalid_paths[.devtool/epic/demo/2026-12-16-demo-design.md-False]",
+                  "classname": "tests.test_vlh_rebind_critic_metadata_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vlh_ec_06_rebind_metadata_classifier_allows_depth4_critic_and_rejects_invalid_paths[-False]",
+                  "classname": "tests.test_vlh_rebind_critic_metadata_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vlh_ec_06_rebind_metadata_classifier_allows_depth4_critic_and_rejects_invalid_paths[./-False]",
+                  "classname": "tests.test_vlh_rebind_critic_metadata_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vlh_ec_06_rebind_metadata_classifier_allows_depth4_critic_and_rejects_invalid_paths[\\\\.devtool/epic/demo/critic_design.json-False]",
+                  "classname": "tests.test_vlh_rebind_critic_metadata_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vlh_ec_06_rebind_metadata_classifier_allows_depth4_critic_and_rejects_invalid_paths[docs/superpowers-False]",
+                  "classname": "tests.test_vlh_rebind_critic_metadata_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vlh_ec_06_rebind_metadata_classifier_allows_depth4_critic_and_rejects_invalid_paths[docs/superpowers/plans/plan.md-False]",
+                  "classname": "tests.test_vlh_rebind_critic_metadata_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vlh_ec_06_rebind_metadata_classifier_allows_depth4_critic_and_rejects_invalid_paths[.devtool/epic/critic_measurement.md-False]",
+                  "classname": "tests.test_vlh_rebind_critic_metadata_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vlh_ec_06_rebind_metadata_classifier_allows_depth4_critic_and_rejects_invalid_paths[.devtool/epic/demo/critic_measurement.json-False]",
+                  "classname": "tests.test_vlh_rebind_critic_metadata_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vlh_ec_06_rebind_metadata_classifier_allows_depth4_critic_and_rejects_invalid_paths[.devtool/epic/demo/critic_review.md-False]",
+                  "classname": "tests.test_vlh_rebind_critic_metadata_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vlh_ec_06_rebind_metadata_classifier_allows_depth4_critic_and_rejects_invalid_paths[.devtool/epic/demo/critic_design.md-False]",
+                  "classname": "tests.test_vlh_rebind_critic_metadata_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vlh_ec_06_rebind_metadata_classifier_allows_depth4_critic_and_rejects_invalid_paths[.devtool/epic/demo/critic_measurement.md.bak-False]",
+                  "classname": "tests.test_vlh_rebind_critic_metadata_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vlh_ec_06_rebind_metadata_classifier_allows_depth4_critic_and_rejects_invalid_paths[.devtool/epic/demo/task_01_demo.md-False]",
+                  "classname": "tests.test_vlh_rebind_critic_metadata_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vlh_ec_06_rebind_metadata_classifier_allows_depth4_critic_and_rejects_invalid_paths[.devtool/epic/demo/bdd_scenarios.md-False]",
+                  "classname": "tests.test_vlh_rebind_critic_metadata_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vlh_ec_06_rebind_metadata_classifier_allows_depth4_critic_and_rejects_invalid_paths[.devtool/epic/demo/demo.md-False]",
+                  "classname": "tests.test_vlh_rebind_critic_metadata_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vlh_ec_06_rebind_metadata_classifier_allows_depth4_critic_and_rejects_invalid_paths[.devtool/features/task_01_demo.md-False]",
+                  "classname": "tests.test_vlh_rebind_critic_metadata_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vlh_ec_06_rebind_metadata_classifier_allows_depth4_critic_and_rejects_invalid_paths[src/app.py-False]",
+                  "classname": "tests.test_vlh_rebind_critic_metadata_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vlh_st_03_consecutive_critic_then_gate_ledger_commits_preserve_verified_code_sha",
+                  "classname": "tests.test_vlh_rebind_critic_metadata_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vlh_fr_04_rebind_rejects_critic_metadata_paired_with_modified_task_contract",
+                  "classname": "tests.test_vlh_rebind_critic_metadata_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vlh_fr_04_rebind_rejects_critic_json_paired_with_bdd_or_design_contract[.devtool/epic/demo/critic_review.json-.devtool/epic/demo/bdd_scenarios.md-# Scenarios\\n\\n```gherkin\\nScenario: [DEMO-HP-01] Amended\\n  Given changed\\n```\\n]",
+                  "classname": "tests.test_vlh_rebind_critic_metadata_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vlh_fr_04_rebind_rejects_critic_json_paired_with_bdd_or_design_contract[.devtool/epic/demo/critic_design.json-.devtool/epic/demo/2026-12-16-demo-design.md-# Design Spec\\n\\nSubstantive architecture requirement change.\\n]",
+                  "classname": "tests.test_vlh_rebind_critic_metadata_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/quality_check/resources/scripts/verify_polyglot_registry.py",
+            "tests/test_vlh_rebind_critic_metadata_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

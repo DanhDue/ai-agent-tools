@@ -1,13 +1,13 @@
 ---
 id: "task_02_review_dirty_check_untracked_build_dir"
-status: "todo"
+status: "done"
 priority: "medium"
 assignee: null
 epic: "verification_and_ledger_hardening"
 dueDate: null
 created: "2026-12-16T03:30:00+07:00"
-modified: "2026-12-16T03:30:00+07:00"
-completedAt: null
+modified: "2026-12-15T21:27:33Z"
+completedAt: "2026-12-15T21:27:33Z"
 labels: ["review", "tooling"]
 order: "a02"
 review_tier: "full"
@@ -111,12 +111,12 @@ And "blocking_changes" returns ["?? build/rogue.txt"]
 
 ## Definition of Done
 
-- [ ] `status_lines` and `blocking_changes` return `[]` on an un-ignored `build/` directory holding only `build/quality/` and `build/reviews/` artifacts (V2)
-- [ ] `status_lines` preserves filenames with spaces and quotes without C-escaped wrapping and flags staged renames when either origin or destination is non-exempt (V2)
-- [ ] Non-exempt untracked files inside `build/` (such as `build/rogue.txt`) fail closed in `status_lines` and `blocking_changes` (V2)
-- [ ] Existing external-review, bookkeeping,receipt-state, and amended `.vscode/settings.json` guard suites pass cleanly (V2, V3)
-- [ ] Lint, format, and type checks pass across Allowed files (V4)
-- [ ] Assigned scenarios pass with a fresh JUnit XML report at `build/test-results/vlh-task-02.xml` (V5)
+- [x] `status_lines` and `blocking_changes` return `[]` on an un-ignored `build/` directory holding only `build/quality/` and `build/reviews/` artifacts (V2) — exit 0, 38 passed
+- [x] `status_lines` preserves filenames with spaces and quotes without C-escaped wrapping and flags staged renames when either origin or destination is non-exempt (V2) — exit 0, 38 passed
+- [x] Non-exempt untracked files inside `build/` (such as `build/rogue.txt`) fail closed in `status_lines` and `blocking_changes` (V2) — exit 0, 38 passed
+- [x] Existing external-review, bookkeeping,receipt-state, and amended `.vscode/settings.json` guard suites pass cleanly (V2, V3) — exit 0, 38 passed (V2), 143 passed / 3 subtests passed (V3)
+- [x] Lint, format, and type checks pass across Allowed files (V4) — exit 0, ruff check/format and mypy clean (3 files)
+- [x] Assigned scenarios pass with a fresh JUnit XML report at `build/test-results/vlh-task-02.xml` (V5) — exit 0, 27 passed, 3/3 BDD covered
 
 ## Dependencies & Blockers
 

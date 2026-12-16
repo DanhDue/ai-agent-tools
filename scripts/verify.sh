@@ -689,6 +689,15 @@ SUITES = [
     ("48", "pytest", "tests/test_pcb_runner_integration.py", 20, False),
     ("48", "pytest", "tests/test_pcb_docs_contract_integration.py", 20, False),
     ("48", "pytest", "tests/test_pcb_e2e_acceptance.py", 20, False),
+
+    # 49. Verification and Gate Ledger Hardening suites
+    ("49", "pytest", "tests/test_vlh_proof_keep_globs_integration.py", 20, False),
+    ("49", "pytest", "tests/test_vlh_review_dirty_check_integration.py", 20, False),
+    ("49", "pytest", "tests/test_vlh_rust_report_docs_integration.py", 20, False),
+    ("49", "pytest", "tests/test_vlh_gate_ledger_utc_integration.py", 20, False),
+    ("49", "pytest", "tests/test_vlh_host_gate_and_contract_warn_integration.py", 20, False),
+    ("49", "pytest", "tests/test_vlh_rebind_critic_metadata_integration.py", 20, False),
+    ("49", "pytest", "tests/test_vlh_e2e_acceptance.py", 20, False),
 ]
 
 active_suites = [

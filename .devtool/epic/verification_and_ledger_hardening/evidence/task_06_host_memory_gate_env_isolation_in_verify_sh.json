@@ -1,0 +1,210 @@
+{
+  "schema": 1,
+  "task": "task_06_host_memory_gate_env_isolation_in_verify_sh",
+  "runs": {
+    "red": {
+      "head": "e1c2bdd97055d2e7aecf887a15fc8b1461266e66",
+      "tree": "b7662d0ee4aa739b0bb43d4af3c0b5a0b668a7ec",
+      "patch_id": "007613e076ec252a3d10e8103dbe98645456ab72",
+      "started": "2026-12-15T21:29:51Z",
+      "finished": "2026-12-15T21:29:52Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_vlh_host_gate_and_contract_warn_integration.py::test_vlh_hp_05_resolve_host_load_gate_evaluates_per_signal_hermetic_exemption",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T21:29:51Z",
+          "finished": "2026-12-15T21:29:51Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_ test_vlh_hp_05_resolve_host_load_gate_evaluates_per_signal_hermetic_exemption _",
+            "tests/test_vlh_host_gate_and_contract_warn_integration.py:139: in test_vlh_hp_05_resolve_host_load_gate_evaluates_per_signal_hermetic_exemption",
+            "    assert mem_gate.max_load_ratio == 0.0",
+            "E   assert 1.0 == 0.0",
+            "E    +  where 1.0 = HostLoadGate(max_load_ratio=1.0, memory_level=4, wait_seconds=600.0, poll_seconds=5.0).max_load_ratio",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_vlh_host_gate_and_contract_warn_integration.py::test_vlh_hp_05_resolve_host_load_gate_evaluates_per_signal_hermetic_exemption",
+            "1 failed in 0.03s"
+          ],
+          "output_sha256": "9d02175fdb89ded437d03496aa50a21cec430c69635ecb2c4a5ae101a1fb976f",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "e1c2bdd97055d2e7aecf887a15fc8b1461266e66",
+      "tree": "a7813462428b2d75888e52cc51f2eef69f57bb03",
+      "patch_id": "99c80b3291133592611a430a02e654ed05adb0f3",
+      "started": "2026-12-15T21:29:56Z",
+      "finished": "2026-12-15T21:31:57Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_vlh_host_gate_and_contract_warn_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T21:29:56Z",
+          "finished": "2026-12-15T21:30:02Z",
+          "output_tail": [
+            "........                                                                 [100%]",
+            "8 passed in 5.87s"
+          ],
+          "output_sha256": "f1cac74251543edddfd047157ee4a72ddc4419ef2a5843e9c467b133767391f2",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_ghc_load_gate.py tests/test_tsl_test_state_lock.py tests/test_hwt_wait_telemetry.py tests/test_gfhs_fast_path_and_runner.py skills/dev-implementation/resources/scripts/test_check_task_contract.py skills/dev-implementation/resources/scripts/test_check_epic_readiness.py tests/test_pcb_readiness_r10_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T21:30:02Z",
+          "finished": "2026-12-15T21:31:49Z",
+          "output_tail": [
+            "........................................................................ [ 38%]",
+            "........................................................................ [ 77%]",
+            "...........................................                          [100%]",
+            "187 passed, 4 subtests passed in 107.04s (0:01:47)"
+          ],
+          "output_sha256": "4f1bb5eb279a52783655b1b68086e5db2314edd1ebd1f153dca1da6acabc8a7f",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "REGRESSION",
+          "command": "env VERIFY_SH_ACTIVE=1 python3 -m pytest -q --tb=short --maxfail=3 tests/test_ohk_docs_and_acceptance.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T21:31:49Z",
+          "finished": "2026-12-15T21:31:50Z",
+          "output_tail": [
+            "......                                                                   [100%]",
+            "6 passed in 0.32s"
+          ],
+          "output_sha256": "4b4745ab015b850ce8a676a147e4f8195e772f647bded79bba21d982a287ba42",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-B",
+          "command": "ruff check skills/quality_check/resources/scripts/_host_heavy_semaphore.py skills/dev-implementation/resources/scripts/check_task_contract.py skills/dev-implementation/resources/scripts/check_epic_readiness.py tests/test_gfhs_fast_path_and_runner.py tests/test_ohk_docs_and_acceptance.py tests/test_vlh_host_gate_and_contract_warn_integration.py && ruff format --check tests/test_gfhs_fast_path_and_runner.py tests/test_ohk_docs_and_acceptance.py tests/test_vlh_host_gate_and_contract_warn_integration.py && mypy skills/quality_check/resources/scripts/_host_heavy_semaphore.py skills/dev-implementation/resources/scripts/check_task_contract.py skills/dev-implementation/resources/scripts/check_epic_readiness.py tests/test_gfhs_fast_path_and_runner.py tests/test_ohk_docs_and_acceptance.py tests/test_vlh_host_gate_and_contract_warn_integration.py --ignore-missing-imports --follow-imports=silent && python3 \"$D3NEXUS_KIT/skills/doc_quality_check/resources/scripts/check_document.py\" skills/quality_check/references/gate4-speed-guide.md",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T21:31:50Z",
+          "finished": "2026-12-15T21:31:50Z",
+          "output_tail": [
+            "All checks passed!",
+            "3 files already formatted",
+            "Success: no issues found in 6 source files",
+            "  checked 1 documents, 0 findings"
+          ],
+          "output_sha256": "866d552ebd3c673e461b83c0457f559c1cbbc943fbf95007f5530d46f28a1441",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V6",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/vlh-task-06.xml tests/test_vlh_host_gate_and_contract_warn_integration.py",
+          "expect": "exit 0; results build/test-results/vlh-task-06.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T21:31:50Z",
+          "finished": "2026-12-15T21:31:56Z",
+          "output_tail": [
+            "........                                                                 [100%]",
+            "8 passed in 6.26s"
+          ],
+          "output_sha256": "f40bddd4206cade5fbdc176c746d136c7fad050ead623cfff76a1d8c44ed488e",
+          "test_state_wait_seconds": 0.26,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/vlh-task-06.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 6,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_vlh_hp_05_resolve_host_load_gate_evaluates_per_signal_hermetic_exemption",
+                  "classname": "tests.test_vlh_host_gate_and_contract_warn_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vlh_ec_04_design_contract_and_readiness_warn_on_full_verify_sh_rows",
+                  "classname": "tests.test_vlh_host_gate_and_contract_warn_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vlh_ec_04_readiness_propagates_verify_sh_warnings_even_when_contract_fails",
+                  "classname": "tests.test_vlh_host_gate_and_contract_warn_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vlh_ec_05_design_contract_emits_zero_verify_sh_warnings_on_safe_rows",
+                  "classname": "tests.test_vlh_host_gate_and_contract_warn_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vlh_st_02_heavy_slot_queuing_passes_under_ambient_host_gate_pressure",
+                  "classname": "tests.test_vlh_host_gate_and_contract_warn_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vlh_fr_03_assert_verify_sh_surfaces_fail_lines_and_reaps_children_on_error",
+                  "classname": "tests.test_vlh_host_gate_and_contract_warn_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/dev-implementation/resources/scripts/check_epic_readiness.py",
+            "skills/dev-implementation/resources/scripts/check_task_contract.py",
+            "skills/quality_check/references/gate4-speed-guide.md",
+            "skills/quality_check/resources/scripts/_host_heavy_semaphore.py",
+            "tests/test_gfhs_fast_path_and_runner.py",
+            "tests/test_ohk_docs_and_acceptance.py",
+            "tests/test_vlh_host_gate_and_contract_warn_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

@@ -151,3 +151,6 @@
 | 2026-12-15T18:41:02.664179+00:00 | project_charter_backpressure | 5 | 979f2a7b | Gate 5 approved; merge back to main locally (C-1 follow-up, C-2 accept) |  | developer |
 | 2026-12-15T20:15:54.664762+00:00 | verification_and_ledger_hardening | 1 | b0f6f185 | [FULL-AUTO] Spec verified |  | full-auto |
 | 2026-12-15T20:36:19.436841+00:00 | verification_and_ledger_hardening | 2 | 5c1f5ae6 | [FULL-AUTO] Readiness R1-R10 verified (0 FAIL, 0 WARN) |  | full-auto |
+| 2026-12-15T21:07:02.049497+00:00 | verification_and_ledger_hardening | 3 | da5b85ef | Topological execution order computed and confirmed: task_01_keep_globs_match_nested_build_files -> task_05_utc_timestamp_sorting_in_ledger_readers -> task_02_review_dirty_check_untracked_build_dir -> task_06_host_memory_gate_env_isolation_in_verify_sh -> task_03_rust_measurement_report_wording -> task_07_rebind_allow_critic_measurement_metadata -> task_08_end_to_end_acceptance_and_suite_registration |  | lifecycle_runner |
+| 2026-12-15T23:37:07.056267+00:00 | verification_and_ledger_hardening | 4 | 00b3b982 | Gate 4 PASS (00b3b982) |  | developer |
+| 2026-12-16T02:17:41.378206+00:00 | verification_and_ledger_hardening | 5 | a7c2845b | Gate 5 approved; merge back to main locally (Option 1) |  | developer |

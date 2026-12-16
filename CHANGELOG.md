@@ -30,6 +30,22 @@ Every repository now gets the `BACK_PRESSURE:` check before Stage 3 with limit `
 - **Full Auto Gate 2 stamp refusal (`scripts/resume_context.py`)**:
   - Refuses `--gate 2 --by full-auto` on tier `client-production` whenever any task of the epic may edit a load-bearing path, and refuses the stamp on every tier when the charter is invalid; Role 1.0 stamps Gate 2 for such epics.
 
+### Changed
+
+- **Nested built-in `proof_keep_globs` (`_stack_lifecycle_registry.py`)**:
+  - Updated built-in Rust, Android, and iOS slash-containing keep globs to `**/.cargo/config.toml`, `**/gradle/**`, and `**/*.xcodeproj/**` so negative-proof revert planning keeps both root and nested workspace/mobile build files while preserving root-anchored semantics for custom manifest slash globs without `**/`.
+- **Read-only gate-ledger scan and UTC timestamp sorting (`scripts/resume_context.py`, `scripts/back_pressure.py`, `skills/check-tasks/resources/scripts/check_tasks.py`)**:
+  - `resume_context.scan_gate_ledger` is now purely read-only (merging `.devtool/state/gate_ledger.jsonl` and `.devtool/GATE_LEDGER.md` in memory with `open("r")` and best-effort `LOCK_SH`, plus read-only `OSError` guards around `ensure_ledger` and legacy storage migration) so read-only harvests no longer raise `PermissionError` inside sandboxed or read-only checkouts.
+  - Unified chronological UTC timestamp sorting across `resume_context.py`, `back_pressure.py`, and `check_tasks.py`; `back_pressure.py` now fails closed (exits `2` with `status=stop`) whenever `gate_ledger.jsonl` or `GATE_LEDGER.md` holds an unparsable ISO-8601 timestamp.
+- **Per-signal hermetic host-gate defaults and design-time `scripts/verify.sh` row warning (`_host_heavy_semaphore.py`, `gate4-speed-guide.md`, `check_task_contract.py`, `check_epic_readiness.py`)**:
+  - Under `VERIFY_SH_ACTIVE=1` or pytest, `D3NEXUS_HOST_LOAD_MAX` and `D3NEXUS_HOST_MEMORY_GATE` each default to off (`0`) independently and remain off unless that specific variable is set explicitly.
+  - `check_task_contract.py --design` and `check_epic_readiness.py` (`R1 WARN`) now warn when `RED`, `GREEN`, or `REGRESSION` task rows directly or indirectly invoke full `scripts/verify.sh` (including through `bash -c` / `env -S` wrappers) without `VERIFY_SH_ACTIVE=1` or `--static-only`.
+- **NUL-delimited review dirty check (`run_external_review.py`)**:
+  - `status_lines()` now runs `git status --porcelain -z --untracked-files=all` and exempts `build/reviews/`, `build/quality/`, and `.devtool/logs/` per file path, so wholly untracked, un-ignored `build/` directories holding only quality or review receipts no longer collapse to `?? build/` and block review admission.
+- **Fast-path Gate 4 critic metadata rebinding and clean-tree symmetry (`verify_polyglot_registry.py`)**:
+  - `_is_rebind_allowed_metadata_path` now allows `.devtool/epic/<slug>/critic_measurement.md`, `critic_review.json`, and `critic_design.json` during `--rebind-if-code-unchanged`.
+  - `_is_clean_check_exempt` now exempts `build/quality`, `build/reviews`, and `.devtool/logs` (and paths beneath them) from the Gate 4 clean-working-tree check, aligning `--mark-gate4-complete` and `--rebind-if-code-unchanged` with `run_external_review.py` and `prove_epic_tests.py` in repositories without `.gitignore` while still rejecting other untracked files under `build/`.
+
 ---
 
 ## 1.45.0 — 2026-12-14

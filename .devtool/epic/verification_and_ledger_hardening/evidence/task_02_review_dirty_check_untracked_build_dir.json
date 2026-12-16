@@ -1,0 +1,173 @@
+{
+  "schema": 1,
+  "task": "task_02_review_dirty_check_untracked_build_dir",
+  "runs": {
+    "red": {
+      "head": "c456cd515d4c2864361e97144210352c468dd42d",
+      "tree": "9be2388220ef9b3fb58b03a030bfa653c2c4ae2e",
+      "patch_id": "240cea9176f7a5f01888e9503c70aae32fb41826",
+      "started": "2026-12-15T21:18:17Z",
+      "finished": "2026-12-15T21:18:17Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_vlh_review_dirty_check_integration.py::test_vlh_hp_02_wholly_untracked_build_quality_and_reviews_do_not_block",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T21:18:17Z",
+          "finished": "2026-12-15T21:18:17Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "____ test_vlh_hp_02_wholly_untracked_build_quality_and_reviews_do_not_block ____",
+            "tests/test_vlh_review_dirty_check_integration.py:145: in test_vlh_hp_02_wholly_untracked_build_quality_and_reviews_do_not_block",
+            "    assert rer.status_lines(fixture.repo) == []",
+            "E   AssertionError: assert ['?? .devtool/', '?? build/'] == []",
+            "E     ",
+            "E     Left contains 2 more items, first extra item: '?? .devtool/'",
+            "E     Use -v to get more diff",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_vlh_review_dirty_check_integration.py::test_vlh_hp_02_wholly_untracked_build_quality_and_reviews_do_not_block",
+            "1 failed in 0.23s"
+          ],
+          "output_sha256": "d4a1c5fda02c5cfdd2915411e54e934fd373367bf50511915c2d9039e3a3009c",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "c456cd515d4c2864361e97144210352c468dd42d",
+      "tree": "45886b7c53a46559b67c9d44067dcc9b1c3cac8f",
+      "patch_id": "4ab2c7fc15a2b457778a7a3bbcc2d5619194a9fc",
+      "started": "2026-12-15T21:19:02Z",
+      "finished": "2026-12-15T21:21:52Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_vlh_review_dirty_check_integration.py tests/test_gfhs_vscode_settings_guard.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T21:19:02Z",
+          "finished": "2026-12-15T21:19:16Z",
+          "output_tail": [
+            "......................................                                   [100%]",
+            "38 passed in 13.78s"
+          ],
+          "output_sha256": "e71fa575349e649ae39f2ee689a37950216d48fd33f91d972e67705ab98e5656",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 skills/dev-implementation/resources/scripts/test_run_external_review.py tests/test_bookkeeping_paths.py tests/test_vint_reports_and_briefs_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T21:19:16Z",
+          "finished": "2026-12-15T21:21:49Z",
+          "output_tail": [
+            "..................................................................... [ 48%]",
+            "........................................................................ [ 98%]",
+            "..                                                                       [100%]",
+            "143 passed, 3 subtests passed in 152.76s (0:02:32)"
+          ],
+          "output_sha256": "b6c78f207d9aa1904978d539e9b72875ece9bc3b5c2ddaf354461f0a5ef0ae39",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check skills/dev-implementation/resources/scripts/run_external_review.py tests/test_gfhs_vscode_settings_guard.py tests/test_vlh_review_dirty_check_integration.py && ruff format --check tests/test_gfhs_vscode_settings_guard.py tests/test_vlh_review_dirty_check_integration.py && mypy skills/dev-implementation/resources/scripts/run_external_review.py tests/test_gfhs_vscode_settings_guard.py tests/test_vlh_review_dirty_check_integration.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T21:21:49Z",
+          "finished": "2026-12-15T21:21:50Z",
+          "output_tail": [
+            "All checks passed!",
+            "2 files already formatted",
+            "Success: no issues found in 3 source files"
+          ],
+          "output_sha256": "46b28232d40ead0747be9bc87608202d977e32c249a05e41093c0883d905c38a",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/vlh-task-02.xml tests/test_vlh_review_dirty_check_integration.py",
+          "expect": "exit 0; results build/test-results/vlh-task-02.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T21:21:50Z",
+          "finished": "2026-12-15T21:21:51Z",
+          "output_tail": [
+            "...........................                                              [100%]",
+            "27 passed in 1.16s"
+          ],
+          "output_sha256": "2f3c6110f93ae5e9736dfef768b5117275a6e5c82456745f789b1705ceea8e19",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/vlh-task-02.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 3,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_vlh_hp_02_wholly_untracked_build_quality_and_reviews_do_not_block",
+                  "classname": "tests.test_vlh_review_dirty_check_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vlh_ec_02_nul_delimited_status_lines_preserves_quotes_and_checks_rename_sides",
+                  "classname": "tests.test_vlh_review_dirty_check_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vlh_fr_01_non_exempt_untracked_files_in_unignored_build_dir_fail_closed",
+                  "classname": "tests.test_vlh_review_dirty_check_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/dev-implementation/resources/scripts/run_external_review.py",
+            "tests/test_gfhs_vscode_settings_guard.py",
+            "tests/test_vlh_review_dirty_check_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

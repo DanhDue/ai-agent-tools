@@ -87,6 +87,16 @@ def _git_porcelain_uall(root: Path) -> str:
     ).stdout.strip()
 
 
+def _reap_popen(*procs: subprocess.Popen[Any]) -> None:
+    """Terminate and reap any still-running Popen handles without leaking orphans."""
+    for proc in procs:
+        if proc.poll() is None:
+            with contextlib.suppress(OSError):
+                proc.kill()
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                proc.wait(timeout=2.0)
+
+
 def _init_gfhs_repo(
     repo: Path,
     *,
@@ -866,6 +876,8 @@ def _run_gfhs_st_04_queued_polyglot_provider_refreshes_waiting_heartbeat(
             {
                 "D3NEXUS_LOCK_DIR": str(lock_dir),
                 "D3NEXUS_HEAVY_QUALITY_SLOTS": "1",
+                "D3NEXUS_HOST_LOAD_MAX": "0",
+                "D3NEXUS_HOST_MEMORY_GATE": "0",
             }
         )
         env.pop("PYTEST_CURRENT_TEST", None)
@@ -920,9 +932,7 @@ def _run_gfhs_st_04_queued_polyglot_provider_refreshes_waiting_heartbeat(
 
             stdout, stderr = proc.communicate(timeout=10.0)
         finally:
-            if proc.poll() is None:
-                proc.kill()
-                proc.wait(timeout=2.0)
+            _reap_popen(proc)
 
         assert proc.returncode == 0, stdout + stderr
         payload = json.loads(stdout)
@@ -936,7 +946,7 @@ def _run_gfhs_st_04_queued_polyglot_provider_refreshes_waiting_heartbeat(
             for r in final_runs.values()
         )
     finally:
-        holder.wait(timeout=5.0)
+        _reap_popen(holder)
 
     # Also verify HeavySlotAbortedError in _run_capability_subprocess returns clean FAIL
     vpr = _load_module("verify_polyglot_registry", VERIFY_SCRIPT)
@@ -1033,6 +1043,8 @@ def _run_gfhs_ar_02_web_peer_serialization_and_nested_reentrancy_no_deadlock(
         {
             "D3NEXUS_LOCK_DIR": str(shared_lock_dir),
             "D3NEXUS_HEAVY_QUALITY_SLOTS": "1",
+            "D3NEXUS_HOST_LOAD_MAX": "0",
+            "D3NEXUS_HOST_MEMORY_GATE": "0",
         }
     )
     peer_env.pop("PYTEST_CURRENT_TEST", None)
@@ -1055,18 +1067,22 @@ def _run_gfhs_ar_02_web_peer_serialization_and_nested_reentrancy_no_deadlock(
         text=True,
         env=peer_env,
     )
-    p_web = subprocess.Popen(
-        [sys.executable, str(web_runner_script)],
-        cwd=str(peer_b_root),
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-        env=peer_env,
-    )
-    out_poly, err_poly = p_poly.communicate(timeout=10.0)
-    out_web, err_web = p_web.communicate(timeout=10.0)
+    p_web: subprocess.Popen[str] | None = None
+    try:
+        p_web = subprocess.Popen(
+            [sys.executable, str(web_runner_script)],
+            cwd=str(peer_b_root),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            env=peer_env,
+        )
+        out_poly, err_poly = p_poly.communicate(timeout=10.0)
+        out_web, err_web = p_web.communicate(timeout=10.0)
+    finally:
+        _reap_popen(*(p for p in (p_poly, p_web) if p is not None))
     assert p_poly.returncode == 0, out_poly + err_poly
-    assert p_web.returncode == 0, out_web + err_web
+    assert p_web is not None and p_web.returncode == 0, out_web + err_web
 
     events = [
         json.loads(line)
@@ -1141,6 +1157,8 @@ def _run_gfhs_ar_02_web_peer_serialization_and_nested_reentrancy_no_deadlock(
         extra_env={
             "D3NEXUS_LOCK_DIR": str(shared_lock_dir),
             "D3NEXUS_HEAVY_QUALITY_SLOTS": "1",
+            "D3NEXUS_HOST_LOAD_MAX": "0",
+            "D3NEXUS_HOST_MEMORY_GATE": "0",
         },
     )
     elapsed = time.monotonic() - t_start

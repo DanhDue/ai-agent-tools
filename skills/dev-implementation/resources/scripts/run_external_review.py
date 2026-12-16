@@ -930,20 +930,55 @@ def _bookkeeping() -> Any:
     return mod
 
 
-def status_lines(root: Path, active_epic: str | None = None) -> list[str]:
-    """`git status --porcelain` minus bookkeeping paths (state, telemetry logs, dashboard, sibling epics, raw review logs, quality receipts)."""
-    bookkeeping = _bookkeeping()
-    result: list[str] = []
-    for line in (
-        git_run(root, "status", "--porcelain").decode("utf-8", "replace").splitlines()
+_EXEMPT_BUILD_AND_LOG_PREFIXES: tuple[str, ...] = (
+    "build/reviews",
+    "build/quality",
+    ".devtool/logs",
+)
+
+
+def _is_exempt_review_status_path(
+    rel_path: str, active_epic: str | None, bookkeeping: Any
+) -> bool:
+    """True when a porcelain status path is an exempt build, log, or bookkeeping path."""
+    clean = rel_path.strip().rstrip("/")
+    if clean in _EXEMPT_BUILD_AND_LOG_PREFIXES or clean.startswith(
+        ("build/reviews/", "build/quality/", ".devtool/logs/")
     ):
-        rel = line[3:].strip().strip('"').rstrip("/")
-        if rel in ("build/reviews", "build/quality", ".devtool/logs") or rel.startswith(
-            ("build/reviews/", "build/quality/", ".devtool/logs/")
+        return True
+    return bool(bookkeeping.is_bookkeeping_path(rel_path, active_epic))
+
+
+def status_lines(root: Path, active_epic: str | None = None) -> list[str]:
+    """`git status --porcelain -z --untracked-files=all` minus bookkeeping, log, and exempt build paths."""
+    bookkeeping = _bookkeeping()
+    raw = git_run(root, "status", "--porcelain", "-z", "--untracked-files=all").decode(
+        "utf-8", "replace"
+    )
+    tokens = raw.split("\0")
+    result: list[str] = []
+    idx = 0
+    while idx < len(tokens):
+        record = tokens[idx]
+        idx += 1
+        if not record:
+            continue
+        status = record[:2]
+        path = record[3:]
+        paths: tuple[str, ...]
+        if ("R" in status or "C" in status) and idx < len(tokens) and tokens[idx]:
+            orig_path = tokens[idx]
+            idx += 1
+            paths = (path, orig_path)
+            display = f"{status} {orig_path} -> {path}"
+        else:
+            paths = (path,)
+            display = f"{status} {path}"
+        if all(
+            _is_exempt_review_status_path(p, active_epic, bookkeeping) for p in paths
         ):
             continue
-        if not bookkeeping.is_bookkeeping_path(line[3:], active_epic):
-            result.append(line)
+        result.append(display)
     return result
 
 

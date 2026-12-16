@@ -308,18 +308,22 @@ def migrate_legacy_storage(devtool_dir: Path) -> None:
     legacy_log = devtool_dir / "activity_stream.log"
 
     if legacy_state.exists() and not state_dir.exists():
-        state_dir.mkdir(parents=True, exist_ok=True)
-        gen_state = state_dir / "general.md"
-        if not gen_state.exists():
-            gen_state.write_text(
-                legacy_state.read_text(encoding="utf-8"), encoding="utf-8"
-            )
+        with contextlib.suppress(OSError):
+            state_dir.mkdir(parents=True, exist_ok=True)
+            gen_state = state_dir / "general.md"
+            if not gen_state.exists():
+                gen_state.write_text(
+                    legacy_state.read_text(encoding="utf-8"), encoding="utf-8"
+                )
 
     if legacy_log.exists() and not logs_dir.exists():
-        logs_dir.mkdir(parents=True, exist_ok=True)
-        gen_log = logs_dir / "activity_general.log"
-        if not gen_log.exists():
-            gen_log.write_text(legacy_log.read_text(encoding="utf-8"), encoding="utf-8")
+        with contextlib.suppress(OSError):
+            logs_dir.mkdir(parents=True, exist_ok=True)
+            gen_log = logs_dir / "activity_general.log"
+            if not gen_log.exists():
+                gen_log.write_text(
+                    legacy_log.read_text(encoding="utf-8"), encoding="utf-8"
+                )
 
 
 def migrate_harvest_storage(root: Path) -> None:
@@ -538,12 +542,23 @@ def _gate_entry_key(entry: Mapping[str, object]) -> tuple[str, str, str, str]:
     )
 
 
-def _gate_entry_sort_key(entry: Mapping[str, object]) -> tuple[int, datetime, str]:
+def parse_gate_timestamp_utc(raw: object) -> datetime | None:
+    """Parse an ISO-8601 gate-ledger timestamp into a UTC-aware datetime, or None if invalid."""
+    if not isinstance(raw, str) or not raw.strip():
+        return None
+    return _state_envelope._parse_iso_datetime(raw)
+
+
+def gate_entry_utc_sort_key(entry: Mapping[str, object]) -> tuple[int, datetime, str]:
+    """Chronological UTC sort key placing valid timestamps first and unparsable strings in a deterministic tail bucket."""
     raw_ts = str(entry.get("timestamp", ""))
-    parsed = _state_envelope._parse_iso_datetime(raw_ts)
+    parsed = parse_gate_timestamp_utc(entry.get("timestamp"))
     if parsed is not None:
         return (0, parsed, "")
     return (1, datetime.min.replace(tzinfo=timezone.utc), raw_ts)
+
+
+_gate_entry_sort_key = gate_entry_utc_sort_key
 
 
 def _parse_gate_ledger_jsonl_text(raw_jsonl: str) -> list[dict[str, object]]:
@@ -1819,18 +1834,22 @@ def scan_gate_ledger(
     root: Path, epic_slug: str | None = None
 ) -> list[dict[str, object]]:
     devtool_dir = root if root.name == ".devtool" else root / ".devtool"
-    hydrate_gate_ledger_jsonl_if_needed(devtool_dir)
     jsonl_path = devtool_dir / "state" / "gate_ledger.jsonl"
     md_path = devtool_dir / "GATE_LEDGER.md"
-    entries: list[dict[str, object]] = []
 
-    if jsonl_path.exists():
-        with gate_ledger_lock(devtool_dir) as locked_handle:
-            entries = _dedup_and_sort_gate_entries(
-                _parse_gate_ledger_jsonl_text(_read_locked_jsonl_text(locked_handle))
-            )
-    elif md_path.exists():
-        entries = _dedup_and_sort_gate_entries(parse_gate_ledger_markdown(md_path))
+    jsonl_entries: list[dict[str, object]] = []
+    if jsonl_path.is_file():
+        with jsonl_path.open("r", encoding="utf-8") as fh:
+            with contextlib.suppress(OSError):
+                fcntl.flock(fh.fileno(), fcntl.LOCK_SH)
+            try:
+                jsonl_entries = _parse_gate_ledger_jsonl_text(fh.read())
+            finally:
+                with contextlib.suppress(OSError):
+                    fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+
+    md_entries = parse_gate_ledger_markdown(md_path) if md_path.is_file() else []
+    entries = _dedup_and_sort_gate_entries([*jsonl_entries, *md_entries])
 
     if epic_slug:
         norm_filter = epic_slug.replace("_", "-")
@@ -2377,8 +2396,14 @@ def check_gate_approval(
 
 def scan_project_ledger(root: Path) -> None:
     print_section("0. PROJECT ARCHITECTURAL LEDGER (.devtool/PROJECT_LEDGER.md)")
-    ledger_path = ensure_ledger(root)
-    print(ledger_path.read_text(encoding="utf-8").strip())
+    try:
+        ledger_path = ensure_ledger(root)
+    except OSError:
+        ledger_path = root / ".devtool" / "PROJECT_LEDGER.md"
+    if ledger_path.exists():
+        print(ledger_path.read_text(encoding="utf-8").strip())
+    else:
+        print(DEFAULT_LEDGER_TEMPLATE.strip())
 
 
 def scan_assistant_state(root: Path) -> None:
@@ -2660,7 +2685,10 @@ def scan_active_tasks(root: Path, epic_filter: str | None = None) -> None:
 def collect_harvest_data(
     root: Path, tail_lines: int = 15, epic_filter: str | None = None
 ) -> dict[str, object]:
-    ledger_path = ensure_ledger(root)
+    try:
+        ledger_path = ensure_ledger(root)
+    except OSError:
+        ledger_path = root / ".devtool" / "PROJECT_LEDGER.md"
     ledger_text = (
         ledger_path.read_text(encoding="utf-8").strip() if ledger_path.exists() else ""
     )

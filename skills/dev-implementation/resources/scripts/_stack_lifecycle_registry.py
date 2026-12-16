@@ -434,7 +434,7 @@ BUILTIN_STACKS: dict[str, StackDescriptor] = {
             "Cargo.toml",
             "Cargo.lock",
             "rust-toolchain*",
-            ".cargo/config.toml",
+            "**/.cargo/config.toml",
         ),
     ),
     "web": StackDescriptor(
@@ -552,7 +552,12 @@ BUILTIN_STACKS: dict[str, StackDescriptor] = {
             tier_c2_command_patterns=(re.compile(r"\bconnected\w*AndroidTest\b"),),
             default_needs_hint="ANDROID_DEVICE",
         ),
-        proof_keep_globs=("*.gradle", "*.gradle.kts", "gradle.properties", "gradle/**"),
+        proof_keep_globs=(
+            "*.gradle",
+            "*.gradle.kts",
+            "gradle.properties",
+            "**/gradle/**",
+        ),
     ),
     "ios": StackDescriptor(
         stack_id="ios",
@@ -598,7 +603,7 @@ BUILTIN_STACKS: dict[str, StackDescriptor] = {
             "Package.resolved",
             "Podfile",
             "Podfile.lock",
-            "*.xcodeproj/**",
+            "**/*.xcodeproj/**",
         ),
     ),
 }

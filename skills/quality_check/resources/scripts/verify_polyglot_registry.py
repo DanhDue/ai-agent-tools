@@ -56,6 +56,9 @@ REBIND_ALLOWED_METADATA_PATTERNS: tuple[str, ...] = (
     ".devtool/epic/<slug>/review_results.md",
     ".devtool/epic/<slug>/principal_review.md",
     ".devtool/epic/<slug>/fix_plan_round*.md",
+    ".devtool/epic/<slug>/critic_measurement.md",
+    ".devtool/epic/<slug>/critic_review.json",
+    ".devtool/epic/<slug>/critic_design.json",
     ".devtool/GATE_LEDGER.md",
     ".devtool/PROJECT_LEDGER.md",
     ".devtool/state/**",
@@ -886,7 +889,13 @@ def _is_rebind_allowed_metadata_path(rel_path: str) -> bool:
         return not (norm == "docs/superpowers" or norm.startswith("docs/superpowers/"))
     if len(parts) == 4 and parts[0] == ".devtool" and parts[1] == "epic" and parts[2]:
         fname = parts[3]
-        if fname in ("review_results.md", "principal_review.md"):
+        if fname in (
+            "review_results.md",
+            "principal_review.md",
+            "critic_measurement.md",
+            "critic_review.json",
+            "critic_design.json",
+        ):
             return True
         if fname.startswith("fix_plan_round") and fname.endswith(".md"):
             return True
@@ -1164,9 +1173,22 @@ def _is_benign_ide_title_settings_change(repo_root: Path) -> bool:
     return True
 
 
+_CLEAN_CHECK_EXEMPT_PREFIXES: tuple[str, ...] = (
+    "build/quality",
+    "build/reviews",
+    ".devtool/logs",
+)
+
+
 def _is_clean_check_exempt(repo_root: Path, rel_path: str) -> bool:
     """Bookkeeping paths shared with run_external_review.py (obs #2047, #2040, #2320)."""
     norm = _normalize_repo_rel_path(rel_path)
+    clean = _normalize_repo_rel_path(rel_path.replace("\\", "/")).rstrip("/")
+    if ".." not in PurePosixPath(clean).parts and (
+        clean in _CLEAN_CHECK_EXEMPT_PREFIXES
+        or clean.startswith(("build/quality/", "build/reviews/", ".devtool/logs/"))
+    ):
+        return True
     bookkeeping = _load_bookkeeping_paths()
     if bookkeeping is None:
         if _is_devtool_state_path(rel_path):

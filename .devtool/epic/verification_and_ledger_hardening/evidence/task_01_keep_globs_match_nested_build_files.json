@@ -1,0 +1,176 @@
+{
+  "schema": 1,
+  "task": "task_01_keep_globs_match_nested_build_files",
+  "runs": {
+    "red": {
+      "head": "da5b85efe9f93c03a6e1b74f767c77389f6dfd2e",
+      "tree": "f81d27c7b9c3581649b5ba60af3ecbd1250be769",
+      "patch_id": "1ee87a4c8e149082a7c077cfc6a9dc90280098dc",
+      "started": "2026-12-15T21:10:27Z",
+      "finished": "2026-12-15T21:10:27Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_vlh_proof_keep_globs_integration.py::test_vlh_hp_01_nested_and_root_build_files_stay_in_kept_paths_under_builtin_proof_keep_globs",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T21:10:27Z",
+          "finished": "2026-12-15T21:10:27Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_ test_vlh_hp_01_nested_and_root_build_files_stay_in_kept_paths_under_builtin_proof_keep_globs _",
+            "tests/test_vlh_proof_keep_globs_integration.py:146: in test_vlh_hp_01_nested_and_root_build_files_stay_in_kept_paths_under_builtin_proof_keep_globs",
+            "    assert plan.revert_paths == (\"src/app.py\",)",
+            "E   AssertionError: assert ('android/gra... 'src/app.py') == ('src/app.py',)",
+            "E     ",
+            "E     At index 0 diff: 'android/gradle/libs.versions.toml' != 'src/app.py'",
+            "E     Left contains 3 more items, first extra item: 'crate/.cargo/config.toml'",
+            "E     Use -v to get more diff",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_vlh_proof_keep_globs_integration.py::test_vlh_hp_01_nested_and_root_build_files_stay_in_kept_paths_under_builtin_proof_keep_globs",
+            "1 failed in 0.26s"
+          ],
+          "output_sha256": "7d28fbbc4fcc6714b27be10ad1a73a31e1b8dc175458db4b2a629ed088846d18",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "da5b85efe9f93c03a6e1b74f767c77389f6dfd2e",
+      "tree": "5223ef798778316f8fd9af274b491f1d3dc77990",
+      "patch_id": "bdf471e471e275472ba0d19f501f459a65d030ef",
+      "started": "2026-12-15T21:11:03Z",
+      "finished": "2026-12-15T21:11:15Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_vlh_proof_keep_globs_integration.py tests/test_vint_registry_signals.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T21:11:03Z",
+          "finished": "2026-12-15T21:11:04Z",
+          "output_tail": [
+            "........................................................................ [ 57%]",
+            ".....................................................                    [100%]",
+            "125 passed in 1.12s"
+          ],
+          "output_sha256": "bfb202bf329c1bcb52a5c5a2a17f91138e11640fb64284d8f2c5b1c89981bbd6",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_stack_lifecycle_registry.py tests/test_vint_proof_revert_integration.py tests/test_slqr_registry_and_schemas.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T21:11:04Z",
+          "finished": "2026-12-15T21:11:14Z",
+          "output_tail": [
+            "........................................................................ [ 73%]",
+            "..........................                                               [100%]",
+            "98 passed in 9.38s"
+          ],
+          "output_sha256": "82482ca99613bc5fb0ad80b7b83a564a789c5cf5575e6646e7969783498729f9",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check skills/dev-implementation/resources/scripts/_stack_lifecycle_registry.py tests/test_vint_registry_signals.py tests/test_vlh_proof_keep_globs_integration.py && ruff format --check tests/test_vint_registry_signals.py tests/test_vlh_proof_keep_globs_integration.py && mypy skills/dev-implementation/resources/scripts/_stack_lifecycle_registry.py tests/test_vint_registry_signals.py tests/test_vlh_proof_keep_globs_integration.py --ignore-missing-imports --follow-imports=silent && python3 \"$D3NEXUS_KIT/skills/doc_quality_check/resources/scripts/check_document.py\" CHANGELOG.md",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T21:11:14Z",
+          "finished": "2026-12-15T21:11:14Z",
+          "output_tail": [
+            "All checks passed!",
+            "2 files already formatted",
+            "Success: no issues found in 3 source files",
+            "  checked 1 documents, 0 findings"
+          ],
+          "output_sha256": "afa6f5c8a76c95c776a0015779adf917f187ca9dfae03f653a0c1a3a7c4155da",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/vlh-task-01.xml tests/test_vlh_proof_keep_globs_integration.py",
+          "expect": "exit 0; results build/test-results/vlh-task-01.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-15T21:11:14Z",
+          "finished": "2026-12-15T21:11:15Z",
+          "output_tail": [
+            ".................                                                        [100%]",
+            "17 passed in 0.71s"
+          ],
+          "output_sha256": "14197384a5a3ac788034ff939ad0455e094519bd380c0c597f28ed62ed704b94",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/vlh-task-01.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 3,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_vlh_hp_01_nested_and_root_build_files_stay_in_kept_paths_under_builtin_proof_keep_globs",
+                  "classname": "tests.test_vlh_proof_keep_globs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vlh_ec_01_custom_manifest_slash_globs_without_double_star_remain_root_anchored",
+                  "classname": "tests.test_vlh_proof_keep_globs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_vlh_ar_01_fixtures_stay_inside_tmp_path",
+                  "classname": "tests.test_vlh_proof_keep_globs_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "CHANGELOG.md",
+            "skills/dev-implementation/resources/scripts/_stack_lifecycle_registry.py",
+            "tests/test_vint_registry_signals.py",
+            "tests/test_vlh_proof_keep_globs_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

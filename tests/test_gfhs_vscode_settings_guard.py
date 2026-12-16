@@ -354,7 +354,7 @@ class TestGfhsVscodeSettings_Integration:
         )
         assert not (repo / ".vscode" / "settings.json").exists()
         assert (repo / ".vscode" / "other.json").is_file()
-        assert changed == ["?? .vscode/"]
+        assert changed == ["?? .vscode/other.json"]
 
         # Pre-existing .vscode directory without settings.json must remain intact after unlinking settings.json.
         repo_with_dir = tmp_path / "existing-vscode-dir-repo"

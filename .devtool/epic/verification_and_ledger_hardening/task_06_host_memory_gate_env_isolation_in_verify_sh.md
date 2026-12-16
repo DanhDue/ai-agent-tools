@@ -1,13 +1,13 @@
 ---
 id: "task_06_host_memory_gate_env_isolation_in_verify_sh"
-status: "todo"
+status: "done"
 priority: "medium"
 assignee: null
 epic: "verification_and_ledger_hardening"
 dueDate: null
 created: "2026-12-16T03:30:00+07:00"
-modified: "2026-12-16T03:30:00+07:00"
-completedAt: null
+modified: "2026-12-15T21:38:03Z"
+completedAt: "2026-12-15T21:38:03Z"
 labels: ["quality_gate", "testing", "tooling", "concurrency"]
 order: "a06"
 review_tier: "full"
@@ -128,21 +128,21 @@ And when a heavy-slot peer wait raises an exception mid-flight, the cleanup help
   - Extract `fail_lines = [ln for ln in proc.stdout.splitlines() if re.match(r"^\s*FAIL\b", ln)]`; format `fail_prefix = ("FAILING SUITES/SECTIONS:\n" + "\n".join(fail_lines) + "\n---\n") if fail_lines else ""` and include `{fail_prefix}{tail_out}` in the `proc.returncode == 0` assertion message.
 - **New contract — `check_full_verify_sh_rows(check: Checker, stem: str, rows: Sequence[Any]) -> None` in `check_task_contract.py`**:
   - Called in `check_task` when `design and not allow_hist`. Do not reformat `check_task_contract.py` or `check_epic_readiness.py` with `ruff format`.
-  - Inspect rows where `row.phase in ("RED", "GREEN", "REGRESSION")`. Split `row.command` with `slr._split_sequential_subcommands(row.command)`.
+  - Inspect rows where `row.phase in ("RED", "GREEN", "REGRESSION")`. Split `row.command` with `registry._split_sequential_subcommands(row.command)`.
   - For each subcommand `sub`: strip leading `env` flags and `KEY=VALUE` assignments while recording whether `"VERIFY_SH_ACTIVE=1"` was set. If `"VERIFY_SH_ACTIVE=1"` was set, `continue`.
-  - Direct check: if any token `tok` stripped of leading `./` equals `"scripts/verify.sh"` or ends with `"/scripts/verify.sh"` and `"--static-only"` is not in `sub`, append `f"warning: {stem}:{row.id}: {row.phase} row invokes full scripts/verify.sh without VERIFY_SH_ACTIVE=1; scope task checks to Allowed files or pass --static-only"` to `check.warnings` (at most once per row).
-  - Indirect AST check: otherwise, for each token `tok` in `sub`, take `cand = tok.split("::", 1)[0].lstrip("./")`; if `cand.endswith(".py")`, resolve `py_file = check.root / cand`; if `py_file.is_file()` and `_test_file_spawns_full_verify_sh(py_file)` is `True` (AST `subprocess.(run|Popen|call|check_call|check_output)` call containing a string constant with `"scripts/verify.sh"`, no string constant `"--static-only"`, and `cwd` keyword omitted or an `ast.Name` with `id in {"REPO_ROOT", "KIT_ROOT"}`), append `f"warning: {stem}:{row.id}: {row.phase} row runs {cand} which spawns full scripts/verify.sh without VERIFY_SH_ACTIVE=1"` to `check.warnings` (at most once per row).
+  - Direct check: normalize each token `tok` by stripping literal `"./"` prefixes with a `while clean_tok.startswith("./"): clean_tok = clean_tok.removeprefix("./")` loop; if `clean_tok == "scripts/verify.sh"` or `clean_tok.endswith("/scripts/verify.sh")` and `"--static-only"` is not in `sub`, append `f"warning: {stem}:{row.id}: {row.phase} row invokes full scripts/verify.sh without VERIFY_SH_ACTIVE=1; scope task checks to Allowed files or pass --static-only"` to `check.warnings` (at most once per row).
+  - Indirect AST check: otherwise, for each token `tok` in `sub`, take `cand = tok.split("::", 1)[0]` and strip only literal `"./"` prefixes via `while cand.startswith("./"): cand = cand.removeprefix("./")` (never `.lstrip("./")`, so dot-prefixed directory names like `.hidden/test_x.py` remain intact); if `cand.endswith(".py")`, resolve `py_file = check.root / cand`; if `py_file.is_file()` and `_test_file_spawns_full_verify_sh(py_file)` is `True` (AST `subprocess.(run|Popen|call|check_call|check_output)` call containing a string constant with `"scripts/verify.sh"`, no string constant `"--static-only"`, and `cwd` keyword omitted or an `ast.Name` with `id in {"REPO_ROOT", "KIT_ROOT"}`), append `f"warning: {stem}:{row.id}: {row.phase} row runs {cand} which spawns full scripts/verify.sh without VERIFY_SH_ACTIVE=1"` to `check.warnings` (at most once per row).
 - **New contract — `check_epic_readiness.py:check_preflight` (`L185-L189`)**:
   - Regardless of whether `res3.returncode` is `0` or non-zero, iterate `res3.stderr.splitlines()`: for each line stripped that starts with `"warning: "` and contains `"scripts/verify.sh"`, append `Finding("R1", "WARN", f"check_task_contract.py --design: {line.strip()}")`.
 
 ## Definition of Done
 
-- [ ] `resolve_host_load_gate` evaluates `VERIFY_SH_ACTIVE=1` and `PYTEST_CURRENT_TEST` exemptions independently per signal while keeping `test_ghc_load_gate.py` 100% green (V2, V3)
-- [ ] `test_gfhs_fast_path_and_runner.py` slot-queuing flows pass under ambient `D3NEXUS_HOST_LOAD_MAX=0.01` / `D3NEXUS_HOST_MEMORY_GATE=2` and reap child processes in `finally:` blocks (V2, V3)
-- [ ] `_assert_verify_sh_passes` prepends `FAIL` suite/section lines ahead of the 40-line stdout tail on failure (V2, V4)
-- [ ] `check_task_contract.py --design` and `check_epic_readiness.py` (`R1 WARN`) warn on direct and indirect full `scripts/verify.sh` rows in `RED`/`GREEN`/`REGRESSION` and emit zero warnings for `--static-only`, `env VERIFY_SH_ACTIVE=1`, `TIER-B`, or read-only text tests (V2, V3)
-- [ ] Lint, format, type, and `gate4-speed-guide.md` document checks pass across all Allowed files (V5)
-- [ ] Assigned scenarios pass with a fresh JUnit XML report at `build/test-results/vlh-task-06.xml` (V6)
+- [x] `resolve_host_load_gate` evaluates `VERIFY_SH_ACTIVE=1` and `PYTEST_CURRENT_TEST` exemptions independently per signal while keeping `test_ghc_load_gate.py` 100% green (V2, V3) — exit 0, 8 passed (V2) & 187 passed (V3)
+- [x] `test_gfhs_fast_path_and_runner.py` slot-queuing flows pass under ambient `D3NEXUS_HOST_LOAD_MAX=0.01` / `D3NEXUS_HOST_MEMORY_GATE=2` and reap child processes in `finally:` blocks (V2, V3) — exit 0, 8 passed (V2) & 187 passed (V3)
+- [x] `_assert_verify_sh_passes` prepends `FAIL` suite/section lines ahead of the 40-line stdout tail on failure (V2, V4) — exit 0, 8 passed (V2) & 6 passed (V4)
+- [x] `check_task_contract.py --design` and `check_epic_readiness.py` (`R1 WARN`) warn on direct and indirect full `scripts/verify.sh` rows in `RED`/`GREEN`/`REGRESSION` and emit zero warnings for `--static-only`, `env VERIFY_SH_ACTIVE=1`, `TIER-B`, or read-only text tests (V2, V3) — exit 0, 8 passed (V2) & 187 passed (V3)
+- [x] Lint, format, type, and `gate4-speed-guide.md` document checks pass across all Allowed files (V5) — exit 0, ruff + mypy + check_document clean
+- [x] Assigned scenarios pass with a fresh JUnit XML report at `build/test-results/vlh-task-06.xml` (V6) — exit 0, 8 passed, 5/5 BDD covered
 
 ## Dependencies & Blockers
 

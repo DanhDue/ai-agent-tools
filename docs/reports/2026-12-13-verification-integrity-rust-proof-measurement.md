@@ -3,15 +3,17 @@
 - **Date**: 2026-12-13
 - **Epic**: `verification_integrity` ([HLD](../../.devtool/epic/verification_integrity/verification_integrity.md))
 - **Reader**: Role 1.0, who decides at Gate 5 whether `enforce` is acceptable on Rust repositories
-- **Measured repository**: D3Nexus (a private Rust workspace)
+- **Measured repository**: a private Rust workspace
 
 This report states how the cost of the negative proof is measured and what the earlier runs showed. It was written before the run of record and is not changed afterwards. The numbers of the run of record are in a separate record, named at the end. Neither document sets a threshold; the decision on `enforce` is Role 1.0's.
+
+*Erratum (2026-12-16): Anonymized the measured repository header and corrected the prose descriptions of input-value disclosure and `[]` / timeout-`null` field semantics below; all measured numbers and the run-of-record evidence JSON remain unchanged.*
 
 ## What is measured and how
 
 The negative proof checks that a test command passes at `HEAD` (the control run) and fails once the production files of a change range are put back to the merge base (the revert run). Its cost is the time of those two runs plus the disk the proof worktree uses while they run.
 
-The proof is run once, in ad hoc mode, with the command of Verification row V1 of Task 13. Three inputs, set by Role 1.0, select what is measured; the report names them and never gives their values:
+The proof is run once, in ad hoc mode, with the command of Verification row V1 of Task 13. Three inputs, set by Role 1.0, select what is measured; the report withholds the repository path (`VINT_RUST_REPO`) while stating the test command (`VINT_RUST_TEST_CMD`) and the merge base resolved from `VINT_RUST_BASE`:
 
 - `VINT_RUST_REPO`: the Rust repository, which must have a warm `target/`.
 - `VINT_RUST_BASE`: a commit or ref such that the range from it to `HEAD` contains a production change that the command exercises.
@@ -21,7 +23,7 @@ The run creates one detached worktree under `.worktrees/` of the measured reposi
 
 ## Fields of the evidence file
 
-The run writes one JSON object (`--measure-out`). Its keys are the following; a field that belongs to a run that did not happen is `null`.
+The run writes one JSON object (`--measure-out`). Its keys are the following; when no revert run happened, scalar fields of the revert run (`revert_exit`, `revert_seconds`) are `null` while `revert_compiling` is an empty list `[]`, and `control_exit` or `revert_exit` is also `null` when its run timed out.
 
 | Key | Meaning |
 |---|---|
@@ -31,15 +33,15 @@ The run writes one JSON object (`--measure-out`). Its keys are the following; a 
 | `command` | The test command that was proven. |
 | `status` | `PROVEN` when the control run passes and the revert run fails; otherwise `NOT_PROVEN`, `UNPROVABLE` or `BLOCKED`. |
 | `detail` | The reason that goes with a status other than `PROVEN`; empty for `PROVEN`. |
-| `control_exit` | Exit code of the control run. |
-| `revert_exit` | Exit code of the revert run; `null` when no revert run was made. |
+| `control_exit` | Exit code of the control run; `null` when the control run timed out. |
+| `revert_exit` | Exit code of the revert run; `null` when no revert run was made or when the revert run timed out. |
 | `control_seconds` | Wall-clock seconds of the control run, two decimals. |
 | `revert_seconds` | Wall-clock seconds of the revert run, two decimals. |
 | `cache_seed` | `seeded` when cache directories were mounted into the proof worktree from the measured repository; `cold` when none could be. |
 | `cache_mounts` | The paths, relative to the proof worktree, of the cache directories that were mounted into it. |
 | `revert_set_size` | Number of paths put back to the merge-base state. |
 | `control_compiling` | Crate names of the `Compiling <name> v<version>` lines of the control run, once each. |
-| `revert_compiling` | The same for the revert run. |
+| `revert_compiling` | The same for the revert run; `[]` when no revert run was made. |
 | `proof_worktree_apparent_bytes` | Sum of `st_blocks * 512` over the regular files below the proof worktree after both runs, symlinks not followed. |
 | `free_bytes_before` | Free bytes of the measured repository's filesystem before the proof worktree is created. |
 | `free_bytes_after_runs` | Free bytes after both runs, with the proof worktree still present. |

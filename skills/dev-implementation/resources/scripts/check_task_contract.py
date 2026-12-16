@@ -3165,6 +3165,252 @@ def check_standalone_plan(
     return program_provenance
 
 
+_SUBPROCESS_SPAWN_FUNCS = frozenset(
+    {"run", "Popen", "call", "check_call", "check_output"}
+)
+_VERIFY_SH_ROOT_NAMES = frozenset({"REPO_ROOT", "KIT_ROOT"})
+_SHELL_WRAPPER_NAMES = frozenset({"sh", "bash", "zsh", "dash", "ksh"})
+_MAX_WRAPPER_DEPTH = 4
+_MAX_ENV_SPLIT_EXPANSIONS = 8
+
+
+def _strip_literal_dot_slash(value: str) -> str:
+    clean = value
+    while clean.startswith("./"):
+        clean = clean.removeprefix("./")
+    return clean
+
+
+def _split_shell_words(text: str) -> list[str]:
+    try:
+        return shlex.split(text)
+    except ValueError:
+        return text.split()
+
+
+def _extract_shell_c_script(tokens: Sequence[str]) -> str | None:
+    """Return the command string passed to a POSIX shell `-c` flag, or None."""
+    if not tokens or Path(tokens[0]).name not in _SHELL_WRAPPER_NAMES:
+        return None
+    idx = 1
+    while idx < len(tokens):
+        tok = tokens[idx]
+        if tok == "--":
+            return None
+        if tok in ("-o", "+o"):
+            idx += 2
+            continue
+        if tok == "-c":
+            return tokens[idx + 1] if idx + 1 < len(tokens) else None
+        if tok.startswith("-") and not tok.startswith("--") and len(tok) > 1:
+            flags = tok[1:]
+            if flags.isalpha():
+                if "c" in flags and "o" not in flags:
+                    return tokens[idx + 1] if idx + 1 < len(tokens) else None
+                if "c" in flags and "o" in flags:
+                    return tokens[idx + 2] if idx + 2 < len(tokens) else None
+                if flags.endswith("o"):
+                    idx += 2
+                    continue
+            idx += 1
+            continue
+        if tok.startswith(("--", "+")):
+            idx += 1
+            continue
+        break
+    return None
+
+
+def _strip_leading_env_and_detect_verify_sh(
+    sub: Sequence[str],
+) -> tuple[list[str], bool]:
+    """Strip leading KEY=VALUE assignments and env prefixes, noting VERIFY_SH_ACTIVE=1."""
+    toks = list(sub)
+    verify_sh_active = False
+    split_expansions = 0
+    while toks:
+        head = toks[0]
+        if registry._ENV_ASSIGN_RE.match(head):
+            if head.startswith("VERIFY_SH_ACTIVE="):
+                verify_sh_active = head == "VERIFY_SH_ACTIVE=1"
+            toks = toks[1:]
+            continue
+        if Path(head).name == "env":
+            idx = 1
+            while idx < len(toks):
+                tok = toks[idx]
+                if tok in ("-S", "--split-string") and idx + 1 < len(toks):
+                    if split_expansions < _MAX_ENV_SPLIT_EXPANSIONS:
+                        split_expansions += 1
+                        toks[idx : idx + 2] = _split_shell_words(toks[idx + 1])
+                        continue
+                    idx += 2
+                elif (
+                    tok.startswith("--split-string=")
+                    and split_expansions < _MAX_ENV_SPLIT_EXPANSIONS
+                ):
+                    split_expansions += 1
+                    toks[idx : idx + 1] = _split_shell_words(tok.split("=", 1)[1])
+                    continue
+                elif (
+                    tok.startswith("-S")
+                    and len(tok) > 2
+                    and split_expansions < _MAX_ENV_SPLIT_EXPANSIONS
+                ):
+                    split_expansions += 1
+                    toks[idx : idx + 1] = _split_shell_words(tok[2:])
+                    continue
+                elif tok in (
+                    "-u",
+                    "--unset",
+                    "-C",
+                    "--chdir",
+                ) and idx + 1 < len(toks):
+                    if tok in ("-u", "--unset") and toks[idx + 1] == "VERIFY_SH_ACTIVE":
+                        verify_sh_active = False
+                    idx += 2
+                elif tok == "--":
+                    idx += 1
+                    break
+                elif tok.startswith("-"):
+                    if tok in (
+                        "-i",
+                        "--ignore-environment",
+                        "-uVERIFY_SH_ACTIVE",
+                        "--unset=VERIFY_SH_ACTIVE",
+                    ):
+                        verify_sh_active = False
+                    idx += 1
+                elif registry._ENV_ASSIGN_RE.match(tok):
+                    if tok.startswith("VERIFY_SH_ACTIVE="):
+                        verify_sh_active = tok == "VERIFY_SH_ACTIVE=1"
+                    idx += 1
+                else:
+                    break
+            toks = toks[idx:]
+            continue
+        break
+    return toks, verify_sh_active
+
+
+@cache
+def _ast_spawns_full_verify_sh_cached(
+    resolved_path: str, mtime_ns: int, size: int
+) -> bool:
+    del mtime_ns, size
+    try:
+        source = Path(resolved_path).read_text(encoding="utf-8")
+        tree = ast.parse(source, filename=resolved_path)
+    except (OSError, SyntaxError, UnicodeDecodeError):
+        return False
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        func = node.func
+        if not (
+            isinstance(func, ast.Attribute)
+            and func.attr in _SUBPROCESS_SPAWN_FUNCS
+            and isinstance(func.value, ast.Name)
+            and func.value.id == "subprocess"
+        ):
+            continue
+        cwd_kw = next((kw for kw in node.keywords if kw.arg == "cwd"), None)
+        if cwd_kw is not None and not (
+            isinstance(cwd_kw.value, ast.Name)
+            and cwd_kw.value.id in _VERIFY_SH_ROOT_NAMES
+        ):
+            continue
+        str_constants = [
+            sub.value
+            for expr in (*node.args, *(kw.value for kw in node.keywords))
+            for sub in ast.walk(expr)
+            if isinstance(sub, ast.Constant) and isinstance(sub.value, str)
+        ]
+        if any("scripts/verify.sh" in s for s in str_constants) and not any(
+            "--static-only" in s for s in str_constants
+        ):
+            return True
+    return False
+
+
+def _test_file_spawns_full_verify_sh(py_file: Path) -> bool:
+    """Return True when py_file spawns full scripts/verify.sh against repo root."""
+    try:
+        st = py_file.stat()
+        resolved = str(py_file.resolve())
+    except OSError:
+        return False
+    return _ast_spawns_full_verify_sh_cached(resolved, st.st_mtime_ns, st.st_size)
+
+
+def _find_full_verify_sh_warning(
+    check: Checker,
+    stem: str,
+    row: Any,
+    subcommands: Sequence[Sequence[str]],
+    *,
+    depth: int = 0,
+) -> str | None:
+    """Return the first full scripts/verify.sh warning for a sequence of subcommands, or None."""
+    for sub in subcommands:
+        remaining, verify_sh_active = _strip_leading_env_and_detect_verify_sh(sub)
+        if verify_sh_active:
+            continue
+        shell_script = (
+            _extract_shell_c_script(remaining) if depth < _MAX_WRAPPER_DEPTH else None
+        )
+        if shell_script is not None:
+            nested_warning = _find_full_verify_sh_warning(
+                check,
+                stem,
+                row,
+                registry._split_sequential_subcommands(shell_script),
+                depth=depth + 1,
+            )
+            if nested_warning is not None:
+                return nested_warning
+            continue
+        if "--static-only" not in remaining and any(
+            (clean := _strip_literal_dot_slash(tok)) == "scripts/verify.sh"
+            or clean.endswith("/scripts/verify.sh")
+            for tok in remaining
+        ):
+            return (
+                f"warning: {stem}:{row.id}: {row.phase} row invokes full scripts/verify.sh "
+                "without VERIFY_SH_ACTIVE=1; scope task checks to Allowed files or pass --static-only"
+            )
+        for tok in remaining:
+            cand = _strip_literal_dot_slash(tok.split("::", 1)[0])
+            if not cand.endswith(".py"):
+                continue
+            py_file = check.root / cand
+            if py_file.is_file() and _test_file_spawns_full_verify_sh(py_file):
+                return (
+                    f"warning: {stem}:{row.id}: {row.phase} row runs {cand} "
+                    "which spawns full scripts/verify.sh without VERIFY_SH_ACTIVE=1"
+                )
+    return None
+
+
+def check_full_verify_sh_rows(
+    check: Checker,
+    stem: str,
+    rows: Sequence[Any],
+) -> None:
+    """Warn when RED, GREEN, or REGRESSION rows directly or indirectly invoke full scripts/verify.sh."""
+    for row in rows:
+        if row.phase not in ("RED", "GREEN", "REGRESSION"):
+            continue
+        warning = _find_full_verify_sh_warning(
+            check,
+            stem,
+            row,
+            registry._split_sequential_subcommands(row.command),
+        )
+        if warning is not None:
+            check.warnings.append(warning)
+
+
 def check_red_row_without_production_file(
     check: Checker,
     stem: str,
@@ -3290,6 +3536,7 @@ def check_task(
                 rows,
                 is_intermediate_task=is_intermediate_task,
             )
+            check_full_verify_sh_rows(check, stem, rows)
         check_allowed(
             check,
             stem,

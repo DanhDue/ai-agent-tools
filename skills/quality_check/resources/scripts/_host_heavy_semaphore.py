@@ -200,20 +200,15 @@ def resolve_host_load_gate(env: Mapping[str, str] | None = None) -> HostLoadGate
     # the gate; its own nested runs must never wait on that run's load.
     if (active_env.get("D3NEXUS_HEAVY_SLOT_HELD_DIR") or "").strip():
         return None
-    explicit = any(
-        (active_env.get(key) or "").strip()
-        for key in ("D3NEXUS_HOST_LOAD_MAX", "D3NEXUS_HOST_MEMORY_GATE")
-    )
     hermetic = active_env.get("VERIFY_SH_ACTIVE") == "1" or bool(
         active_env.get("PYTEST_CURRENT_TEST")
     )
-    if hermetic and not explicit:
-        return None
 
+    default_load_max = 0.0 if hermetic else DEFAULT_HOST_LOAD_MAX
     max_ratio = _env_non_negative_float(
-        active_env, "D3NEXUS_HOST_LOAD_MAX", DEFAULT_HOST_LOAD_MAX
+        active_env, "D3NEXUS_HOST_LOAD_MAX", default_load_max
     )
-    memory_level = DEFAULT_HOST_MEMORY_LEVEL
+    memory_level = 0 if hermetic else DEFAULT_HOST_MEMORY_LEVEL
     raw_level = (active_env.get("D3NEXUS_HOST_MEMORY_GATE") or "").strip()
     if raw_level:
         try:
