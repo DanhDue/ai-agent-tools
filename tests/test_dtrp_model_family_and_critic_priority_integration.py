@@ -13,7 +13,6 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
-import re
 import subprocess
 import sys
 from typing import Any, NamedTuple
@@ -29,16 +28,19 @@ if str(SCRIPTS_DIR) not in sys.path:
 
 import persona_config  # noqa: E402
 
-DERIVED_LINE = (
-    "Critic eligible: codex, agy "
-    "(design family: anthropic; derived: reverse of review priority)"
-)
-EXPLICIT_LINE = (
-    "Critic eligible: agy:poolA, codex (design family: anthropic; explicit, global)"
+CROSS_FAMILY_LINE = (
+    "Cross-family review eligible: agy, codex "
+    "(design family: anthropic; priority: agy, codex, claude, kiro)"
 )
 NO_CANDIDATE_LINE = (
-    "Critic eligible: none (design family: anthropic) "
+    "Cross-family review eligible: none "
+    "(design family: anthropic; priority: claude, kiro) "
     "— no provider outside the design family"
+)
+DEPRECATION_WARNING = (
+    "Legacy 'review.critic_priority' is deprecated under ADR 0002 and ignored; "
+    "cross-family routing uses 'review.provider_priority'. "
+    "Run 'dev-config review critic-priority --reset' to remove it."
 )
 REVIEW_PRIORITY = ["agy", "codex", "claude", "kiro"]
 PERSONA_KEYS = {"ai_architect_reviewer", "orchestrator", "programmer"}
@@ -141,7 +143,7 @@ def test_live_store_sentinel_resolves_real_home_inside_tmp_path(
 def test_dtrp_hp_05_dev_config_shows_families_and_the_derived_critic_line(
     sandbox: Sandbox,
 ) -> None:
-    """[DTRP-HP-05] [Tier C - Integration] dev-config shows model families and the derived critic line."""
+    """[DTRP-HP-05] [Tier C - Integration] dev-config shows model families and the forward-order cross-family review line."""
     _arrange_review_settings(sandbox)
 
     models = json.loads(_ok(sandbox.run("models", "--json")).stdout)["models"]
@@ -151,10 +153,11 @@ def test_dtrp_hp_05_dev_config_shows_families_and_the_derived_critic_line(
     assert families["argon"] == "google"
 
     review = _ok(sandbox.run("review"))
-    assert DERIVED_LINE in review.stdout.splitlines()
+    assert CROSS_FAMILY_LINE in review.stdout.splitlines()
 
     status = json.loads(_ok(sandbox.run("status", "--json")).stdout)
-    assert status["critic"]["eligible"] == ["codex", "agy"]
+    assert status["cross_family_review"]["eligible"] == ["agy", "codex"]
+    assert status["critic"]["eligible"] == ["agy", "codex"]
     assert set(status["personas"]) == PERSONA_KEYS
     assert len(status["personas"]) == len(PERSONA_KEYS)
 
@@ -169,64 +172,75 @@ def test_dtrp_hp_05_dev_config_shows_families_and_the_derived_critic_line(
 def test_dtrp_hp_05_critic_line_follows_the_review_summary_in_text_and_json(
     sandbox: Sandbox, text_args: tuple[str, ...], json_args: tuple[str, ...]
 ) -> None:
-    """[DTRP-HP-05] [Tier C - Integration] review and status print the critic line and the critic object."""
+    """[DTRP-HP-05] [Tier C - Integration] review and status print the cross-family review line and JSON objects."""
     _arrange_review_settings(sandbox)
 
     lines = _ok(sandbox.run(*text_args)).stdout.splitlines()
     summary = next(i for i, ln in enumerate(lines) if ln.startswith("External review"))
-    assert lines.index(DERIVED_LINE) > summary
+    assert lines.index(CROSS_FAMILY_LINE) > summary
 
     payload = json.loads(_ok(sandbox.run(*json_args)).stdout)
-    assert payload["critic"] == {
+    expected_cross = {
         "design_family": "anthropic",
-        "eligible": ["codex", "agy"],
-        "order_source": "derived",
-        "source": "derived",
+        "eligible": ["agy", "codex"],
+        "provider_priority": REVIEW_PRIORITY,
+        "source": "global",
     }
-    assert not [w for w in payload["warnings"] if w.startswith("Critic")]
+    assert payload["cross_family_review"] == expected_cross
+    assert payload["critic"] == {
+        **expected_cross,
+        "order_source": "provider_priority",
+    }
+    assert not [w for w in payload["warnings"] if w.startswith("Cross-family review")]
 
 
 def test_dtrp_hp_05_kit_default_binding_derives_the_critic_line_for_google(
     sandbox: Sandbox,
 ) -> None:
-    """[DTRP-HP-05] [Tier C - Integration] The kit default design persona is a google model, so claude and kiro stay eligible."""
+    """[DTRP-HP-05] [Tier C - Integration] The kit default design persona is a google model, so claude, codex, kiro stay eligible in forward order."""
     status = json.loads(_ok(sandbox.run("status", "--json")).stdout)
-    assert status["critic"]["design_family"] == "google"
-    assert status["critic"]["eligible"] == ["kiro", "codex", "claude"]
+    assert status["cross_family_review"]["design_family"] == "google"
+    assert status["cross_family_review"]["eligible"] == ["claude", "codex", "kiro"]
+    assert status["critic"]["eligible"] == ["claude", "codex", "kiro"]
     text = _ok(sandbox.run("review")).stdout
     assert (
-        "Critic eligible: kiro, codex, claude "
-        "(design family: google; derived: reverse of review priority)"
+        "Cross-family review eligible: claude, codex, kiro "
+        "(design family: google; priority: claude, codex, kiro, agy)"
     ) in text.splitlines()
 
 
 def test_dtrp_hp_05_no_eligible_provider_prints_the_none_line_and_warns(
     sandbox: Sandbox,
 ) -> None:
-    """[DTRP-HP-05] [Tier C - Integration] With only same-family providers the line says none and a warning is added."""
+    """[DTRP-HP-05] [Tier C - Integration] With only same-family providers the line says none and warns about load-bearing exit 3."""
     _ok(sandbox.run("review", "priority", "claude,kiro"))
     _ok(sandbox.run("set", "ai_architect_reviewer", "claude-opus", "high"))
 
     assert NO_CANDIDATE_LINE in _ok(sandbox.run("review")).stdout.splitlines()
     payload = json.loads(_ok(sandbox.run("review", "status", "--json")).stdout)
+    assert payload["cross_family_review"]["eligible"] == []
     assert payload["critic"]["eligible"] == []
-    assert any("no provider is eligible" in w for w in payload["warnings"])
+    assert any(
+        "no provider in review.provider_priority is outside the 'anthropic' "
+        "design model family; load-bearing epics will fail closed with exit 3" in w
+        for w in payload["warnings"]
+    )
 
 
 def test_dtrp_hp_05_first_critic_entry_matching_the_first_review_provider_warns(
     sandbox: Sandbox,
 ) -> None:
-    """[DTRP-HP-05] [Tier C - Integration] A critic that starts on the first review provider is flagged."""
+    """[DTRP-HP-05] [Tier C - Integration] Forward-order cross-family routing starts on the first eligible review provider without warning, and critic-priority set exits 2."""
     _ok(sandbox.run("review", "priority", "codex,agy"))
     _ok(sandbox.run("set", "ai_architect_reviewer", "claude-opus", "high"))
 
     payload = json.loads(_ok(sandbox.run("status", "--json")).stdout)
-    assert payload["critic"]["eligible"] == ["agy", "codex"]
-    assert not any("first review provider" in w for w in payload["warnings"])
+    assert payload["cross_family_review"]["eligible"] == ["codex", "agy"]
+    assert not any(w.startswith("Cross-family review") for w in payload["warnings"])
 
-    _ok(sandbox.run("review", "critic-priority", "codex"))
-    payload = json.loads(_ok(sandbox.run("status", "--json")).stdout)
-    assert any("first review provider" in w for w in payload["warnings"])
+    res_set = sandbox.run("review", "critic-priority", "codex")
+    assert res_set.returncode == 2
+    assert "ADR 0002" in res_set.stderr
 
 
 def test_dtrp_hp_05_models_show_a_family_column_and_flag_unknown_families(
@@ -279,116 +293,126 @@ def test_dtrp_ec_09_models_add_rejects_an_unknown_family_and_stores_nothing(
 def test_dtrp_hp_06_an_explicit_critic_priority_is_stored_shown_and_reset(
     sandbox: Sandbox,
 ) -> None:
-    """[DTRP-HP-06] [Tier C - Integration] An explicit critic priority is stored, shown and reset."""
+    """[DTRP-HP-06] [Tier C - Integration] Legacy critic_priority loads non-fatally with deprecation warning, is ignored for routing, and clears on --reset."""
     _arrange_review_settings(sandbox)
-    sandbox.write_pool("poolA")
-
-    stored = _ok(
-        sandbox.run("review", "critic-priority", "agy:poolA,codex", "--scope", "global")
+    sandbox.write_layer(
+        "global",
+        {
+            "overrides": {
+                "ai_architect_reviewer": {"model": "claude-opus", "effort": "high"}
+            },
+            "review": {
+                "provider_priority": REVIEW_PRIORITY,
+                "critic_priority": ["agy:poolA", "codex"],
+            },
+        },
     )
-    assert "Warning" not in stored.stderr
-    assert sandbox.read_layer("global")["review"]["critic_priority"] == [
-        "agy:poolA",
-        "codex",
-    ]
-    assert EXPLICIT_LINE in _ok(sandbox.run("review")).stdout.splitlines()
+
+    assert CROSS_FAMILY_LINE in _ok(sandbox.run("review")).stdout.splitlines()
     payload = json.loads(_ok(sandbox.run("status", "--json")).stdout)
-    assert payload["critic"] == {
+    assert payload["cross_family_review"] == {
         "design_family": "anthropic",
-        "eligible": ["agy:poolA", "codex"],
-        "order_source": "explicit",
+        "eligible": ["agy", "codex"],
+        "provider_priority": REVIEW_PRIORITY,
         "source": "global",
     }
+    assert DEPRECATION_WARNING in payload["warnings"]
 
     _ok(sandbox.run("review", "critic-priority", "--reset", "--scope", "global"))
     assert "critic_priority" not in sandbox.read_layer("global").get("review", {})
-    assert DERIVED_LINE in _ok(sandbox.run("review")).stdout.splitlines()
+    payload_after = json.loads(_ok(sandbox.run("status", "--json")).stdout)
+    assert not any("critic_priority" in w for w in payload_after["warnings"])
 
 
 def test_dtrp_hp_06_the_project_scope_replaces_the_global_list(
     sandbox: Sandbox,
 ) -> None:
-    """[DTRP-HP-06] [Tier C - Integration] Both scopes store the list and the project list replaces the global one."""
+    """[DTRP-HP-06] [Tier C - Integration] Both scopes can hold legacy critic_priority (deduplicated warning) and --reset clears each scope independently."""
     _arrange_review_settings(sandbox)
-    _ok(sandbox.run("review", "critic-priority", "codex,agy"))
-    _ok(sandbox.run("review", "critic-priority", "agy", "--scope", "project"))
+    sandbox.write_layer(
+        "global",
+        {
+            "overrides": {
+                "ai_architect_reviewer": {"model": "claude-opus", "effort": "high"}
+            },
+            "review": {
+                "provider_priority": REVIEW_PRIORITY,
+                "critic_priority": ["codex", "agy"],
+            },
+        },
+    )
+    sandbox.write_layer("project", {"review": {"critic_priority": ["agy"]}})
 
-    assert sandbox.read_layer("project")["review"]["critic_priority"] == ["agy"]
-    payload = json.loads(_ok(sandbox.run("status", "--json")).stdout)
-    assert payload["critic"]["eligible"] == ["agy"]
-    assert payload["critic"]["source"] == "project"
-    review_cfg, _ = sandbox.resolve()
-    assert review_cfg.critic_priority == ("agy",)
-    assert review_cfg.sources["critic_priority"] == "project"
+    payload = json.loads(_ok(sandbox.run("review", "--json")).stdout)
+    assert payload["warnings"].count(DEPRECATION_WARNING) == 1
+    assert payload["cross_family_review"]["eligible"] == ["agy", "codex"]
 
     _ok(sandbox.run("review", "critic-priority", "--reset", "--scope", "project"))
-    assert "critic_priority" not in sandbox.layer_path("project").read_text()
-    review_cfg, _ = sandbox.resolve()
-    assert review_cfg.critic_priority == ("codex", "agy")
-    assert review_cfg.sources["critic_priority"] == "global"
+    assert "review" not in sandbox.read_layer("project")
+    payload_mid = json.loads(_ok(sandbox.run("review", "--json")).stdout)
+    assert payload_mid["warnings"].count(DEPRECATION_WARNING) == 1
+
+    _ok(sandbox.run("review", "critic-priority", "--reset", "--scope", "global"))
+    assert "critic_priority" not in sandbox.read_layer("global").get("review", {})
+    payload_clean = json.loads(_ok(sandbox.run("review", "--json")).stdout)
+    assert not any("critic_priority" in w for w in payload_clean["warnings"])
 
 
 def test_dtrp_hp_06_a_global_write_masked_by_the_project_list_warns(
     sandbox: Sandbox,
 ) -> None:
-    """[DTRP-HP-06] [Tier C - Integration] A global critic priority masked by the project list warns on stderr."""
+    """[DTRP-HP-06] [Tier C - Integration] Setting review critic-priority in either scope is refused with exit 2 under ADR 0002."""
     _arrange_review_settings(sandbox)
-    _ok(sandbox.run("review", "critic-priority", "agy", "--scope", "project"))
+    before_global = sandbox.read_layer("global")
 
-    result = _ok(sandbox.run("review", "critic-priority", "codex", "--scope", "global"))
+    res_proj = sandbox.run("review", "critic-priority", "agy", "--scope", "project")
+    assert res_proj.returncode == 2
+    assert "ADR 0002" in res_proj.stderr
+    assert not sandbox.layer_path("project").exists()
 
-    assert "masks global review.critic_priority with ['agy']" in result.stderr
-    assert sandbox.read_layer("global")["review"]["critic_priority"] == ["codex"]
+    res_glob = sandbox.run("review", "critic-priority", "codex", "--scope", "global")
+    assert res_glob.returncode == 2
+    assert "dev-config review priority" in res_glob.stderr
+    assert sandbox.read_layer("global") == before_global
 
 
 def test_dtrp_hp_06_an_entry_outside_the_pool_or_in_the_design_family_warns(
     sandbox: Sandbox,
 ) -> None:
-    """[DTRP-HP-06] [Tier C - Integration] The list is stored and a warning names each doubtful entry."""
+    """[DTRP-HP-06] [Tier C - Integration] Setting review critic-priority is refused with exit 2 and writes nothing."""
     _arrange_review_settings(sandbox)
     sandbox.write_pool("poolA")
+    before_global = sandbox.read_layer("global")
 
-    result = _ok(sandbox.run("review", "critic-priority", "agy:ghost,claude,codex"))
-    warnings = [ln for ln in result.stderr.splitlines() if ln.startswith("Warning:")]
-    assert any("ghost" in w and "pool" in w for w in warnings)
-    assert any("claude" in w and "anthropic" in w for w in warnings)
-    assert not any("codex" in w for w in warnings)
-    assert sandbox.read_layer("global")["review"]["critic_priority"] == [
-        "agy:ghost",
-        "claude",
-        "codex",
-    ]
+    result = sandbox.run("review", "critic-priority", "agy:ghost,claude,codex")
+    assert result.returncode == 2
+    assert "ADR 0002" in result.stderr
+    assert "dev-config review critic-priority --reset" in result.stderr
+    assert sandbox.read_layer("global") == before_global
 
 
 @pytest.mark.parametrize(
-    ("entries", "scope", "fragment"),
+    ("entries", "scope"),
     [
-        pytest.param("gemini,codex", "global", "gemini", id="unknown-provider"),
-        pytest.param(
-            "codex:work",
-            "global",
-            "a profile suffix is accepted for agy only",
-            id="suffix-on-codex",
-        ),
-        pytest.param(
-            "codex,codex", "project", "Duplicate entry 'codex'", id="duplicate"
-        ),
-        pytest.param("agy:a b", "global", "Invalid profile 'a b'", id="bad-profile"),
-        pytest.param("agy:", "project", "Invalid profile ''", id="empty-profile"),
-        pytest.param(",", "global", "non-empty list", id="empty-list"),
+        pytest.param("gemini,codex", "global", id="unknown-provider"),
+        pytest.param("codex:work", "global", id="suffix-on-codex"),
+        pytest.param("codex,codex", "project", id="duplicate"),
+        pytest.param("agy:a b", "global", id="bad-profile"),
+        pytest.param("agy:", "project", id="empty-profile"),
+        pytest.param(",", "global", id="empty-list"),
     ],
 )
 def test_dtrp_ec_10_malformed_critic_priorities_are_rejected_and_store_nothing(
-    sandbox: Sandbox, entries: str, scope: str, fragment: str
+    sandbox: Sandbox, entries: str, scope: str
 ) -> None:
-    """[DTRP-EC-10] [Tier C - Integration] Each malformed list exits 1, names the problem and stores nothing."""
+    """[DTRP-EC-10] [Tier C - Integration] Every set attempt exits 2 under ADR 0002 and stores nothing."""
     _arrange_review_settings(sandbox)
     before = sandbox.read_layer("global")
 
     result = sandbox.run("review", "critic-priority", entries, "--scope", scope)
 
-    assert result.returncode == 1
-    assert fragment in result.stderr
+    assert result.returncode == 2
+    assert "ADR 0002" in result.stderr
     assert sandbox.read_layer("global") == before
     assert not sandbox.layer_path("project").exists()
 
@@ -396,42 +420,44 @@ def test_dtrp_ec_10_malformed_critic_priorities_are_rejected_and_store_nothing(
 @pytest.mark.parametrize(
     ("args", "fragment"),
     [
-        pytest.param((), "at least one entry", id="nothing-to-store"),
+        pytest.param((), "ADR 0002", id="nothing-to-store"),
         pytest.param(("codex", "--reset"), "--reset", id="entries-with-reset"),
     ],
 )
 def test_dtrp_ec_10_critic_priority_usage_errors_exit_one(
     sandbox: Sandbox, args: tuple[str, ...], fragment: str
 ) -> None:
-    """[DTRP-EC-10] [Tier C - Integration] A call with nothing to store, or with entries and --reset, exits 1."""
+    """[DTRP-EC-10] [Tier C - Integration] Calling critic-priority without --reset, or with entries and --reset, exits 2."""
     result = sandbox.run("review", "critic-priority", *args)
-    assert result.returncode == 1
+    assert result.returncode == 2
     assert fragment in result.stderr
     assert not sandbox.layer_path("global").exists()
 
 
 @pytest.mark.parametrize(
-    ("stored", "fragment"),
+    "stored",
     [
-        pytest.param([], "non-empty list", id="empty-list"),
-        pytest.param("codex", "non-empty list", id="not-a-list"),
-        pytest.param(["gemini"], "gemini", id="unknown-provider"),
-        pytest.param([7], "Invalid provider '7'", id="not-a-string"),
-        pytest.param(["codex", "codex"], "Duplicate entry 'codex'", id="duplicate"),
-        pytest.param(
-            ["agy:a", "agy:a"], "Duplicate entry 'agy:a'", id="duplicate-profile"
-        ),
-        pytest.param(["codex:work"], "agy only", id="suffix-on-codex"),
-        pytest.param(["agy:a b"], "Invalid profile 'a b'", id="bad-profile"),
+        pytest.param([], id="empty-list"),
+        pytest.param("codex", id="not-a-list"),
+        pytest.param(["gemini"], id="unknown-provider"),
+        pytest.param([7], id="not-a-string"),
+        pytest.param(["codex", "codex"], id="duplicate"),
+        pytest.param(["agy:a", "agy:a"], id="duplicate-profile"),
+        pytest.param(["codex:work"], id="suffix-on-codex"),
+        pytest.param(["agy:a b"], id="bad-profile"),
     ],
 )
 def test_dtrp_ec_10_a_stored_malformed_list_is_rejected_when_the_layer_loads(
-    sandbox: Sandbox, stored: Any, fragment: str
+    sandbox: Sandbox, stored: Any
 ) -> None:
-    """[DTRP-EC-10] [Tier A - Unit] The layer reader applies the same rules as the command."""
+    """[DTRP-EC-10] [Tier A - Unit] Deprecated stored review.critic_priority values are tolerated non-fatally with a deprecation warning."""
     sandbox.write_layer("global", {"review": {"critic_priority": stored}})
-    with pytest.raises(persona_config.PersonaConfigError, match=re.escape(fragment)):
-        persona_config.resolve_review_config(sandbox.repo, real_home=sandbox.home)
+    cfg = persona_config.resolve_review_config(sandbox.repo, real_home=sandbox.home)
+    assert cfg.provider_priority == ("claude", "codex", "kiro", "agy")
+    warnings = persona_config.detect_legacy_warnings(
+        sandbox.repo, env={}, real_home=sandbox.home
+    )
+    assert DEPRECATION_WARNING in warnings
 
 
 @pytest.mark.parametrize(
@@ -534,7 +560,7 @@ def test_dtrp_ec_09_a_catalogue_family_outside_the_four_values_is_rejected(
 def test_dtrp_ec_11_critic_candidates_follow_the_family_rule_and_the_reverse_order(
     sandbox: Sandbox,
 ) -> None:
-    """[DTRP-EC-11] [Tier A - Unit] Critic candidates follow the family rule and the reverse order."""
+    """[DTRP-EC-11] [Tier A - Unit] Cross-family candidates follow the family rule in forward review.provider_priority order."""
     sandbox.write_layer("global", {"review": {"provider_priority": REVIEW_PRIORITY}})
     review_cfg, models = sandbox.resolve()
     assert review_cfg.critic_priority == ()
@@ -546,34 +572,34 @@ def test_dtrp_ec_11_critic_candidates_follow_the_family_rule_and_the_reverse_ord
         )
         return [c.provider for c in found]
 
-    assert providers(["anthropic"]) == ["codex", "agy"]
-    assert providers(["google"]) == ["kiro", "claude", "codex"]
+    assert providers(["anthropic"]) == ["agy", "codex"]
+    assert providers(["google"]) == ["codex", "claude", "kiro"]
     assert providers([]) == []
     assert providers(["anthropic"], exclude_provider="codex") == ["agy"]
 
     _, notices = persona_config.critic_candidates(review_cfg, models, ["anthropic"])
-    shared = [n for n in notices if "design family" in n]
+    shared = [n for n in notices if "excluded family" in n]
     assert len(shared) == 2
-    assert "kiro" in shared[0] and "claude" in shared[1]
+    assert "claude" in shared[0] and "kiro" in shared[1]
 
 
 def test_dtrp_ec_11_candidates_carry_the_binding_model_and_family(
     sandbox: Sandbox,
 ) -> None:
-    """[DTRP-EC-11] [Tier A - Unit] Each candidate states the resolved model id and family of its binding."""
+    """[DTRP-EC-11] [Tier A - Unit] Each candidate states the resolved model id and family of its binding in forward order."""
     sandbox.write_layer("global", {"review": {"provider_priority": REVIEW_PRIORITY}})
     review_cfg, models = sandbox.resolve()
     found, _ = persona_config.critic_candidates(review_cfg, models, ["anthropic"])
     assert found == [
-        persona_config.CriticCandidate("codex", None, "gpt-6.1-sol", "openai"),
         persona_config.CriticCandidate("agy", None, "gemini-4-argon-high", "google"),
+        persona_config.CriticCandidate("codex", None, "gpt-6.1-sol", "openai"),
     ]
 
 
 def test_dtrp_ec_11_an_explicit_list_is_walked_in_order_and_ignores_the_exclusion(
     sandbox: Sandbox,
 ) -> None:
-    """[DTRP-EC-11] [Tier A - Unit] The explicit order wins, pins agy profiles and drops same-family entries."""
+    """[DTRP-EC-11] [Tier A - Unit] Legacy critic_priority is ignored; forward provider_priority order and exclude_provider apply."""
     sandbox.write_layer(
         "global",
         {
@@ -590,12 +616,10 @@ def test_dtrp_ec_11_an_explicit_list_is_walked_in_order_and_ignores_the_exclusio
     found, notices = persona_config.critic_candidates(
         review_cfg, models, ["anthropic"], exclude_provider="codex"
     )
-    assert [(c.provider, c.profile) for c in found] == [
-        ("agy", "poolA"),
-        ("codex", None),
-    ]
-    assert len(notices) == 1
-    assert "claude" in notices[0] and "design family" in notices[0]
+    assert [(c.provider, c.profile) for c in found] == [("agy", None)]
+    assert len(notices) == 2
+    assert "claude" in notices[0] and "excluded family" in notices[0]
+    assert "kiro" in notices[1] and "excluded family" in notices[1]
 
 
 def test_dtrp_ec_11_a_provider_whose_model_has_no_family_is_dropped_with_a_notice(
@@ -615,7 +639,7 @@ def test_dtrp_ec_11_a_provider_whose_model_has_no_family_is_dropped_with_a_notic
     found, notices = persona_config.critic_candidates(review_cfg, models, ["anthropic"])
     assert [c.provider for c in found] == ["agy"]
     assert any(
-        "codex" in n and "zeta-9" in n and "no known family" in n for n in notices
+        "codex" in n and "zeta-9" in n and "unknown model family" in n for n in notices
     )
 
 

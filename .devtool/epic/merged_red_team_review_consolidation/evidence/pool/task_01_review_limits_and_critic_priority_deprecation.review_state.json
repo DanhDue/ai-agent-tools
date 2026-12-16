@@ -1,0 +1,11 @@
+{
+  "slot": 1,
+  "task_id": "task_01_review_limits_and_critic_priority_deprecation",
+  "pass1_tree_sha": "4062318dd35d45e488f29fd8a4dc5837b71f5fd3",
+  "pass1_head_sha": "f1b0ac2c98c01a9e88ac3d24b292de4df86e9f6b",
+  "pass1_blockers": [],
+  "review_passes_used": 1,
+  "fix_passes_used": 0,
+  "triage_fix": null,
+  "updated_at": "2026-12-16T04:49:33+00:00"
+}

@@ -51,8 +51,8 @@ def _assert_kit_defaults_resolve_limits_and_review_config(tmp_path: Path) -> Non
     real_home.mkdir()
     project.mkdir()
 
-    assert getattr(persona_config, "DEFAULT_MAX_PRINCIPAL_REVIEW_PASSES", None) == 3
-    assert getattr(persona_config, "DEFAULT_MAX_CROSS_MODEL_REVIEW_PASSES", None) == 3
+    assert getattr(persona_config, "DEFAULT_MAX_PRINCIPAL_REVIEW_PASSES", None) == 2
+    assert getattr(persona_config, "DEFAULT_MAX_CROSS_MODEL_REVIEW_PASSES", None) == 2
     assert getattr(persona_config, "REVIEW_PRIORITY_PROVIDERS", None) == (
         "claude",
         "codex",
@@ -86,8 +86,8 @@ def _assert_kit_defaults_resolve_limits_and_review_config(tmp_path: Path) -> Non
     kit_data = json.loads(KIT_DEFAULTS_FILE.read_text(encoding="utf-8"))
     assert kit_data["max_task_review_passes"] == 2
     assert kit_data["max_fix_passes"] == 1
-    assert kit_data["max_principal_review_passes"] == 3
-    assert kit_data["max_cross_model_review_passes"] == 3
+    assert kit_data["max_principal_review_passes"] == 2
+    assert kit_data["max_cross_model_review_passes"] == 2
     assert kit_data["review"]["provider_priority"] == [
         "claude",
         "codex",
@@ -98,8 +98,8 @@ def _assert_kit_defaults_resolve_limits_and_review_config(tmp_path: Path) -> Non
     limits = resolve_limits(project, real_home=real_home)
     assert limits.max_task_review_passes == 2
     assert limits.max_fix_passes == 1
-    assert limits.max_principal_review_passes == 3
-    assert limits.max_cross_model_review_passes == 3
+    assert limits.max_principal_review_passes == 2
+    assert limits.max_cross_model_review_passes == 2
     assert limits.sources == {
         "max_task_review_passes": "kit",
         "max_fix_passes": "kit",
@@ -115,9 +115,9 @@ def _assert_kit_defaults_resolve_limits_and_review_config(tmp_path: Path) -> Non
     assert cfg.provider_priority == ("claude", "codex", "kiro", "agy")
     assert cfg.sources["provider_priority"] == "kit"
     assert cfg.limits == limits
-    assert cfg.max_rounds_for_kind("principal") == 3
-    assert cfg.max_rounds_for_kind("code") == 3
-    assert cfg.max_rounds_for_kind("epic") == 3
+    assert cfg.max_rounds_for_kind("principal") == 2
+    assert cfg.max_rounds_for_kind("code") == 2
+    assert cfg.max_rounds_for_kind("epic") == 2
 
     assert cfg.providers["claude"].model == "claude-opus"
     assert cfg.providers["claude"].model_id == "opus"
@@ -353,7 +353,7 @@ class Test_Integration:
         cfg_corrupt = resolve_config(project, real_home=real_home)
         assert cfg_corrupt.provider_priority == ("claude", "codex", "kiro", "agy")
         assert cfg_corrupt.sources["provider_priority"] == "kit"
-        assert cfg_corrupt.limits.max_principal_review_passes == 3
+        assert cfg_corrupt.limits.max_principal_review_passes == 2
         assert cfg_corrupt.limits.sources["max_principal_review_passes"] == "kit"
 
         legacy_path.write_text("[]", encoding="utf-8")
@@ -380,7 +380,7 @@ class Test_Integration:
         cfg_bad_legacy = resolve_config(project, real_home=real_home)
         assert cfg_bad_legacy.provider_priority == ("claude", "codex", "kiro", "agy")
         assert cfg_bad_legacy.sources["provider_priority"] == "kit"
-        assert cfg_bad_legacy.limits.max_principal_review_passes == 3
+        assert cfg_bad_legacy.limits.max_principal_review_passes == 2
         assert cfg_bad_legacy.limits.sources["max_principal_review_passes"] == "kit"
         assert cfg_bad_legacy.quota_thresholds["5h_min_fraction"] == 0.15
         assert cfg_bad_legacy.sources["quota_thresholds.5h_min_fraction"] == "kit"

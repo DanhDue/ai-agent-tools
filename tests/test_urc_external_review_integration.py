@@ -534,16 +534,16 @@ def test_urc_fr_03_corrupted_legacy_and_runtime_json_fallback_cleanly(
 
     resolved_pc = persona_config.resolve_review_config(repo, real_home=fake_home)
     assert resolved_pc.provider_priority == ("claude", "codex", "kiro", "agy")
-    assert resolved_pc.limits.max_principal_review_passes == 3
-    assert resolved_pc.limits.max_cross_model_review_passes == 3
+    assert resolved_pc.limits.max_principal_review_passes == 2
+    assert resolved_pc.limits.max_cross_model_review_passes == 2
 
     assert load_runtime(repo) == {}
     loaded = rer.load_review_config(repo, real_home=fake_home)
     assert loaded["last_used_provider"] == "claude"
     assert loaded["provider_priority"] == ["claude", "codex", "kiro", "agy"]
-    assert loaded["max_rounds"] == 3
-    assert loaded["max_principal_review_passes"] == 3
-    assert loaded["max_cross_model_review_passes"] == 3
+    assert loaded["max_rounds"] == 2
+    assert loaded["max_principal_review_passes"] == 2
+    assert loaded["max_cross_model_review_passes"] == 2
 
     # Non-UTF-8 bytes and non-dict JSON also fall back cleanly to global layer when present
     _write_json(
@@ -562,4 +562,4 @@ def test_urc_fr_03_corrupted_legacy_and_runtime_json_fallback_cleanly(
     assert loaded_global["last_used_provider"] == "claude"
     assert loaded_global["provider_priority"] == ["codex", "kiro"]
     assert loaded_global["max_principal_review_passes"] == 2
-    assert loaded_global["max_cross_model_review_passes"] == 3
+    assert loaded_global["max_cross_model_review_passes"] == 2

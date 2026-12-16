@@ -184,8 +184,8 @@
   "low_quota": {},
   "max_task_review_passes": 2,
   "max_fix_passes": 1,
-  "max_principal_review_passes": 3,
-  "max_cross_model_review_passes": 3,
+  "max_principal_review_passes": 2,
+  "max_cross_model_review_passes": 2,
   "review": {
     "provider_priority": ["claude", "codex", "kiro", "agy"],
     "quota_thresholds": {

@@ -27,8 +27,8 @@ DEFAULT_TURN_BUDGET: int = 8
 DEFAULT_LOW_QUOTA_HOURS: float = 5.0
 DEFAULT_MAX_TASK_REVIEW_PASSES: int = 2
 DEFAULT_MAX_FIX_PASSES: int = 1
-DEFAULT_MAX_PRINCIPAL_REVIEW_PASSES: int = 3
-DEFAULT_MAX_CROSS_MODEL_REVIEW_PASSES: int = 3
+DEFAULT_MAX_PRINCIPAL_REVIEW_PASSES: int = 2
+DEFAULT_MAX_CROSS_MODEL_REVIEW_PASSES: int = 2
 REVIEW_PRIORITY_PROVIDERS: tuple[str, ...] = ("claude", "codex", "kiro", "agy")
 REVIEW_PROVIDERS: tuple[str, ...] = ("claude", "codex", "kiro", "agy", "ollama")
 MODEL_FAMILIES: tuple[str, ...] = ("anthropic", "openai", "google", "local")
@@ -390,39 +390,6 @@ def _validate_review_priority(priority: Any) -> tuple[str, ...]:
     return tuple(validated)
 
 
-def _validate_critic_priority(priority: Any) -> tuple[str, ...]:
-    if not isinstance(priority, list) or not priority:
-        raise PersonaConfigError(
-            "Invalid review.critic_priority; must be a non-empty list of "
-            "'<provider>' or 'agy:<profile>' entries"
-        )
-    seen: set[str] = set()
-    validated: list[str] = []
-    for item in priority:
-        provider, colon, profile = (
-            item.partition(":") if isinstance(item, str) else (item, "", "")
-        )
-        if not isinstance(provider, str) or provider not in _REVIEW_PRIORITY_SET:
-            raise PersonaConfigError(
-                f"Invalid provider '{provider}' in review.critic_priority; "
-                f"allowed: {', '.join(REVIEW_PRIORITY_PROVIDERS)}"
-            )
-        if colon:
-            if provider != "agy":
-                raise PersonaConfigError(
-                    f"Invalid entry '{item}' in review.critic_priority; "
-                    "a profile suffix is accepted for agy only"
-                )
-            _validate_profile_name(profile, "review.critic_priority")
-        if item in seen:
-            raise PersonaConfigError(
-                f"Duplicate entry '{item}' in review.critic_priority"
-            )
-        seen.add(item)
-        validated.append(item)
-    return tuple(validated)
-
-
 def _validate_review_quota_thresholds(thresholds: Any) -> dict[str, float]:
     if not isinstance(thresholds, Mapping):
         raise PersonaConfigError(
@@ -503,8 +470,6 @@ def _validate_review_section(
         raise PersonaConfigError(f"Unknown key '{bad}' in configuration 'review'")
     if "provider_priority" in review:
         _validate_review_priority(review["provider_priority"])
-    if "critic_priority" in review:
-        _validate_critic_priority(review["critic_priority"])
     if "quota_thresholds" in review:
         _validate_review_quota_thresholds(review["quota_thresholds"])
     if "providers" in review:
@@ -1346,7 +1311,11 @@ def resolve_review_config(
         ("kit", kit_review),
     ):
         if isinstance(layer_review, Mapping) and "critic_priority" in layer_review:
-            critic_priority = tuple(layer_review["critic_priority"])
+            raw_critic = layer_review["critic_priority"]
+            if isinstance(raw_critic, list):
+                critic_priority = tuple(
+                    item for item in raw_critic if isinstance(item, str)
+                )
             sources["critic_priority"] = layer_name
             break
 
@@ -1483,22 +1452,49 @@ def resolve_review_config(
     )
 
 
-def _critic_entry_candidate(
-    entry: str,
+def cross_family_review_candidates(
     review_cfg: ResolvedReviewConfig,
     models: Mapping[str, Any],
-    design_families: Collection[str],
-) -> tuple[CriticCandidate | None, str | None]:
-    provider, _, profile = entry.partition(":")
-    model_id = review_cfg.providers[provider].model_id
-    family = model_family_for(model_id, models)
-    if family is None:
-        return None, f"{entry} skipped: model '{model_id}' has no known family"
-    if family in design_families:
-        return None, (
-            f"{entry} skipped: model '{model_id}' shares the design family '{family}'"
-        )
-    return CriticCandidate(provider, profile or None, model_id, family), None
+    excluded_families: Collection[str],
+) -> tuple[list[CriticCandidate], list[CriticCandidate], list[str]]:
+    """Partition forward review.provider_priority into (cross_family, same_family, notices)."""
+    excluded = {
+        fam.strip().lower()
+        for fam in excluded_families
+        if isinstance(fam, str) and fam.strip()
+    }
+    cross_family: list[CriticCandidate] = []
+    same_family: list[CriticCandidate] = []
+    notices: list[str] = []
+    for provider in review_cfg.provider_priority:
+        if provider == "ollama":
+            continue
+        binding = review_cfg.providers.get(provider)
+        if binding is None:
+            continue
+        model_id = binding.model_id
+        family = model_family_for(model_id, models)
+        if family is None:
+            notices.append(
+                f"{provider} skipped: model '{model_id}' has unknown model family"
+            )
+        elif not excluded:
+            same_family.append(
+                CriticCandidate(provider, binding.profile, model_id, family)
+            )
+            notices.append(f"{provider} deferred: author design family is unknown")
+        elif family in excluded:
+            same_family.append(
+                CriticCandidate(provider, binding.profile, model_id, family)
+            )
+            notices.append(
+                f"{provider} deferred: model '{model_id}' shares excluded family '{family}'"
+            )
+        else:
+            cross_family.append(
+                CriticCandidate(provider, binding.profile, model_id, family)
+            )
+    return cross_family, same_family, notices
 
 
 def critic_candidates(
@@ -1508,33 +1504,17 @@ def critic_candidates(
     *,
     exclude_provider: str | None = None,
 ) -> tuple[list[CriticCandidate], list[str]]:
-    """Return the ordered critic candidates outside `design_families` and the notices.
+    """Return forward-ordered cross-family candidates outside `design_families` and notices.
 
-    An explicit `review.critic_priority` is walked in order and ignores
-    `exclude_provider`; otherwise `review.provider_priority` is walked reversed with
-    `exclude_provider` removed. Neither the agy pool nor any quota is read.
+    Under ADR 0002, legacy `review.critic_priority` is ignored and candidates follow
+    `review.provider_priority` in forward order (with `exclude_provider` filtered when given).
     """
-    if not design_families:
-        return [], ["No design family is known; no critic candidate is eligible"]
-    if review_cfg.critic_priority:
-        entries: Sequence[str] = review_cfg.critic_priority
-    else:
-        entries = [
-            provider
-            for provider in reversed(review_cfg.provider_priority)
-            if provider != exclude_provider
-        ]
-    candidates: list[CriticCandidate] = []
-    notices: list[str] = []
-    for entry in entries:
-        candidate, notice = _critic_entry_candidate(
-            entry, review_cfg, models, design_families
-        )
-        if candidate is not None:
-            candidates.append(candidate)
-        if notice is not None:
-            notices.append(notice)
-    return candidates, notices
+    cross_family, _same_family, notices = cross_family_review_candidates(
+        review_cfg, models, design_families
+    )
+    if exclude_provider is not None:
+        cross_family = [c for c in cross_family if c.provider != exclude_provider]
+    return cross_family, notices
 
 
 def quota_pool_for(binding: PersonaBinding) -> str:
@@ -1668,6 +1648,7 @@ def detect_legacy_warnings(
 ) -> list[str]:
     """Report legacy personas.json profile keys, review_config.json settings, and AGY_* env vars."""
     warnings: list[str] = []
+    has_legacy_critic_priority = False
     for layer_label, cfg_path in (
         ("global", global_config_path(real_home)),
         ("project", project_config_path(project_root)),
@@ -1680,17 +1661,25 @@ def detect_legacy_warnings(
             continue
         if not isinstance(layer_doc, Mapping):
             continue
+        review_map = layer_doc.get("review")
+        if isinstance(review_map, Mapping) and "critic_priority" in review_map:
+            has_legacy_critic_priority = True
         ov_map = layer_doc.get("overrides")
-        if not isinstance(ov_map, Mapping):
-            continue
-        for persona_key in PERSONAS:
-            ov_entry = ov_map.get(persona_key)
-            if isinstance(ov_entry, Mapping) and "profile" in ov_entry:
-                warnings.append(
-                    f"Legacy setting '{layer_label} personas.json overrides.{persona_key}.profile' "
-                    "is ignored; configure pool priority and concurrency on Task Dashboard "
-                    "or via 'dev-config profiles set'."
-                )
+        if isinstance(ov_map, Mapping):
+            for persona_key in PERSONAS:
+                ov_entry = ov_map.get(persona_key)
+                if isinstance(ov_entry, Mapping) and "profile" in ov_entry:
+                    warnings.append(
+                        f"Legacy setting '{layer_label} personas.json overrides.{persona_key}.profile' "
+                        "is ignored; configure pool priority and concurrency on Task Dashboard "
+                        "or via 'dev-config profiles set'."
+                    )
+    if has_legacy_critic_priority:
+        warnings.append(
+            "Legacy 'review.critic_priority' is deprecated under ADR 0002 and ignored; "
+            "cross-family routing uses 'review.provider_priority'. "
+            "Run 'dev-config review critic-priority --reset' to remove it."
+        )
     review_cfg = Path(project_root) / ".devtool" / "review_config.json"
     if review_cfg.is_file():
         try:

@@ -1,13 +1,13 @@
 ---
 id: "task_01_review_limits_and_critic_priority_deprecation"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "merged_red_team_review_consolidation"
 dueDate: null
 created: "2026-12-16T10:35:00+07:00"
-modified: "2026-12-16T10:35:00+07:00"
-completedAt: null
+modified: "2026-12-16T04:55:52Z"
+completedAt: "2026-12-16T04:55:52Z"
 labels: ["architecture", "config", "review"]
 order: "a01"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 01: Lower Default Review Pass Caps to 2 and Deprecate review.critic_priority
 
-Epic: [merged_red_team_review_consolidation](../epic/merged_red_team_review_consolidation/merged_red_team_review_consolidation.md)
+Epic: [merged_red_team_review_consolidation](../../epic/merged_red_team_review_consolidation/merged_red_team_review_consolidation.md)
 
 ## Requirement Analysis
 
@@ -122,12 +122,12 @@ Then both commands exit with code 2, stderr references "ADR 0002" and "dev-confi
 
 ## Definition of Done
 
-- [ ] Kit defaults resolve `max_principal_review_passes == 2` and `max_cross_model_review_passes == 2` and `dev_config.py status` / `review` print forward-order `Cross-family review eligible:` (V2)
-- [ ] Legacy `review.critic_priority` in global or project `personas.json` loads without error, emits the `ADR 0002` deprecation warning, and is removed cleanly by `dev_config.py review critic-priority --reset` while setting new entries exits `2` (V2)
-- [ ] Live-store sentinel confirms all config/lock paths stay strictly under `tmp_path` and single-family `provider_priority` warns about load-bearing `exit 3` (V2)
-- [ ] Amended config/review suites and downstream `dev_config` / `persona_config` regression suites pass cleanly (V2, V3)
-- [ ] Lint, format, and type checks pass across all Allowed files (V4)
-- [ ] Assigned scenarios pass with a fresh JUnit XML report at `build/test-results/mrtr-task-01.xml` (V5)
+- [x] Kit defaults resolve `max_principal_review_passes == 2` and `max_cross_model_review_passes == 2` and `dev_config.py status` / `review` print forward-order `Cross-family review eligible:` (V2) — exit 0, 116 passed
+- [x] Legacy `review.critic_priority` in global or project `personas.json` loads without error, emits the `ADR 0002` deprecation warning, and is removed cleanly by `dev_config.py review critic-priority --reset` while setting new entries exits `2` (V2) — exit 0, 116 passed
+- [x] Live-store sentinel confirms all config/lock paths stay strictly under `tmp_path` and single-family `provider_priority` warns about load-bearing `exit 3` (V2) — exit 0, 116 passed
+- [x] Amended config/review suites and downstream `dev_config` / `persona_config` regression suites pass cleanly (V2, V3) — exit 0, passed
+- [x] Lint, format, and type checks pass across all Allowed files (V4) — exit 0 (ruff check, ruff format --check, mypy clean)
+- [x] Assigned scenarios pass with a fresh JUnit XML report at `build/test-results/mrtr-task-01.xml` (V5) — exit 0, 8 passed, JUnit XML written
 
 ## Dependencies & Blockers
 
@@ -135,5 +135,5 @@ Then both commands exit with code 2, stderr references "ADR 0002" and "dev-confi
 
 ## References & Rollback
 
-- Reference HLD: [merged_red_team_review_consolidation.md](../epic/merged_red_team_review_consolidation/merged_red_team_review_consolidation.md)
+- Reference HLD: [merged_red_team_review_consolidation.md](../../epic/merged_red_team_review_consolidation/merged_red_team_review_consolidation.md)
 - Rollback: Revert `scripts/personas.default.json`, `scripts/persona_config.py`, `scripts/dev_config.py`, and the three amended test files; delete `tests/test_mrtr_config_and_limits_integration.py`.
