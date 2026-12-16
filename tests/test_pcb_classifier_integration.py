@@ -65,7 +65,7 @@ def test_pcb_hp_05_a_declared_behaviour_document_makes_the_critic_required(
     result = pcb_support.run_audit(hp05_epic)
     assert result.returncode == 0, result.stdout + result.stderr
 
-    critic_lines = _section_lines(result.stdout, "Critic")
+    critic_lines = _section_lines(result.stdout, "Red-Team Review")
     assert any(
         "missing — required: 1 production paths changed" in line
         for line in critic_lines
@@ -76,7 +76,7 @@ def test_pcb_hp_05_a_declared_behaviour_document_makes_the_critic_required(
         if line.startswith("HUMAN_READ_REQUIRED:")
     ]
     assert len(human_lines) == 1
-    assert "critic-missing" in human_lines[0]
+    assert "review-missing" in human_lines[0]
 
 
 @pytest.mark.parametrize(
@@ -190,9 +190,9 @@ def test_pcb_fr_06_an_invalid_charter_reaches_the_critic_and_r9_as_an_error_neve
     critic_items, critic_code = audit_epic.audit_critic(
         epic.worktree, epic.epic_dir, epic.base
     )
-    assert critic_code == "critic-missing"
+    assert critic_code == "review-missing"
     assert any(
-        line.startswith("missing — the critic state could not be read: charter: ")
+        line.startswith("missing — the review state could not be read: charter: ")
         for line in critic_items
     ), critic_items
 

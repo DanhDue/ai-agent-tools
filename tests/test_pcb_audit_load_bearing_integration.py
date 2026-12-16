@@ -264,13 +264,13 @@ def test_pcb_ar_03_the_new_code_follows_the_integrity_codes_and_precedes_the_cri
 
     assert done.returncode == 0, (done.stdout, done.stderr)
     assert (
-        "HUMAN_READ_REQUIRED: yes reasons=protected-paths-changed,load-bearing-path,critic-missing"
+        "HUMAN_READ_REQUIRED: yes reasons=protected-paths-changed,load-bearing-path,review-missing"
         in done.stdout.splitlines()
     )
     assert _headings(done.stdout)[-3:] == [
         "Gate 5 items",
         "Load-bearing paths",
-        "Critic",
+        "Red-Team Review",
     ]
 
 

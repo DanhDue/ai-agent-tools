@@ -1,0 +1,201 @@
+{
+  "schema": 1,
+  "task": "task_02_single_record_audit_flags_and_legacy_fallback",
+  "runs": {
+    "red": {
+      "head": "f1b0ac2c98c01a9e88ac3d24b292de4df86e9f6b",
+      "tree": "c558204e74450cccfb8597db4235a639f23b9b67",
+      "patch_id": "571f3afaf0ec3fa300657d669ea1f0d4fc13ebf4",
+      "started": "2026-12-16T04:36:59Z",
+      "finished": "2026-12-16T04:37:01Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_mrtr_audit_and_fallback_integration.py::test_mrtr_hp_05_audit_derives_review_concerns_and_same_family_from_review_results",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T04:36:59Z",
+          "finished": "2026-12-16T04:37:01Z",
+          "output_tail": [
+            "E       +Protected paths: .agents/quality/**",
+            "E       +Integration results: python3 -m pytest -q --tb=short --junitxml=build/test-results/demo.xml tests -> build/test-results/demo.xml",
+            "E       changed by cceb283 [DEMO] Set design model in HLD",
+            "E       changed by b3c2d55 [DEMO] Add the epic documents",
+            "E     ",
+            "E     ### Commits outside tasks",
+            "E     None",
+            "E     ",
+            "E     ### Gate 5 items",
+            "E     None",
+            "E     ",
+            "E     ### Load-bearing paths",
+            "E     - charter absent",
+            "E     ",
+            "E     ### Critic",
+            "E     - missing — required: 1 production paths changed",
+            "E     ",
+            "E     Result: PASS",
+            "E     HUMAN_READ_REQUIRED: yes reasons=critic-missing",
+            "E     EPIC_AUDIT: result=PASS human_read=yes",
+            "E     ",
+            "E   assert '### Red-Team Review\\n' in '### Evidence\\n- task_01_demo: PASS\\n\\n### Legacy tasks\\nNone\\n\\n### Protected paths\\nNone\\n\\n### Anti-stub check\\nNon...ths changed\\n\\nResult: PASS\\nHUMAN_READ_REQUIRED: yes reasons=critic-missing\\nEPIC_AUDIT: result=PASS human_read=yes\\n'",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_mrtr_audit_and_fallback_integration.py::test_mrtr_hp_05_audit_derives_review_concerns_and_same_family_from_review_results",
+            "1 failed in 1.38s"
+          ],
+          "output_sha256": "9358db022e7a4293f5bf2df58abf859dbd2241828ad86307de254be7d6388ebe",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "f1b0ac2c98c01a9e88ac3d24b292de4df86e9f6b",
+      "tree": "08a3be453e75ec74529c563684b39befd4674433",
+      "patch_id": "0249d82a4fa92cda8e3f8688b5e4d83d8c87cf37",
+      "started": "2026-12-16T04:46:02Z",
+      "finished": "2026-12-16T04:48:26Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_mrtr_audit_and_fallback_integration.py tests/test_dtrp_audit_critic_integration.py tests/test_dtrp_critic_record_integration.py tests/test_pcb_audit_load_bearing_integration.py tests/test_pcb_classifier_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T04:46:02Z",
+          "finished": "2026-12-16T04:47:04Z",
+          "output_tail": [
+            "........................................................................ [ 79%]",
+            "...................                                                      [100%]",
+            "91 passed in 61.94s (0:01:01)"
+          ],
+          "output_sha256": "18bfa23937c83b1fdae81b68b8cbb46e54aff0b3386cdfeb3fe8583ce8b77205",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 skills/dev-implementation/resources/scripts/test_audit_epic.py tests/test_dtrp_critic_core_unit.py tests/test_vint_audit_and_flag_integration.py tests/test_vint_e2e_acceptance.py tests/test_pcb_e2e_acceptance.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T04:47:04Z",
+          "finished": "2026-12-16T04:48:13Z",
+          "output_tail": [
+            ".............................................................. [ 34%]",
+            "........................................................................ [ 74%]",
+            "...............................................                          [100%]",
+            "181 passed, 10 subtests passed in 68.94s (0:01:08)"
+          ],
+          "output_sha256": "11f65643796a26ae1d88317b22ee025d8160047d0eb4d5636d4ea4d089fa6cc3",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check skills/dev-implementation/resources/scripts/critic_review.py skills/dev-implementation/resources/scripts/audit_epic.py tests/test_dtrp_audit_critic_integration.py tests/test_dtrp_critic_record_integration.py tests/test_pcb_audit_load_bearing_integration.py tests/test_pcb_classifier_integration.py tests/test_mrtr_audit_and_fallback_integration.py && ruff format --check tests/test_dtrp_audit_critic_integration.py tests/test_dtrp_critic_record_integration.py tests/test_pcb_audit_load_bearing_integration.py tests/test_pcb_classifier_integration.py tests/test_mrtr_audit_and_fallback_integration.py && mypy skills/dev-implementation/resources/scripts/critic_review.py skills/dev-implementation/resources/scripts/audit_epic.py tests/test_dtrp_audit_critic_integration.py tests/test_dtrp_critic_record_integration.py tests/test_pcb_audit_load_bearing_integration.py tests/test_pcb_classifier_integration.py tests/test_mrtr_audit_and_fallback_integration.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T04:48:13Z",
+          "finished": "2026-12-16T04:48:13Z",
+          "output_tail": [
+            "All checks passed!",
+            "5 files already formatted",
+            "Success: no issues found in 7 source files"
+          ],
+          "output_sha256": "db8591957d7b8b110fba892e3263c57b0a8aa08283b2b08b750798da3af9adda",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/mrtr-task-02.xml tests/test_mrtr_audit_and_fallback_integration.py",
+          "expect": "exit 0; results build/test-results/mrtr-task-02.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T04:48:13Z",
+          "finished": "2026-12-16T04:48:25Z",
+          "output_tail": [
+            "..........                                                               [100%]",
+            "10 passed in 11.44s"
+          ],
+          "output_sha256": "38f510fa33d11de2e320681c1293051bb62f78117449a859ddfdc33b8a4a88cb",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/mrtr-task-02.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 5,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_mrtr_hp_05_audit_derives_review_concerns_and_same_family_from_review_results",
+                  "classname": "tests.test_mrtr_audit_and_fallback_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_ec_05_doc_only_not_due_stale_and_post_sweep_sha_handling",
+                  "classname": "tests.test_mrtr_audit_and_fallback_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_st_03_historical_archived_epic_fallback_and_gate5_block",
+                  "classname": "tests.test_mrtr_audit_and_fallback_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_fr_02_corrupt_charter_fails_closed_to_review_missing[invalid-json-{not valid json]",
+                  "classname": "tests.test_mrtr_audit_and_fallback_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_fr_02_corrupt_charter_fails_closed_to_review_missing[unknown-key-{\"tier\": \"oss\", \"unexpected_key\": true}]",
+                  "classname": "tests.test_mrtr_audit_and_fallback_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/dev-implementation/resources/scripts/audit_epic.py",
+            "skills/dev-implementation/resources/scripts/critic_review.py",
+            "tests/test_dtrp_audit_critic_integration.py",
+            "tests/test_dtrp_critic_record_integration.py",
+            "tests/test_mrtr_audit_and_fallback_integration.py",
+            "tests/test_pcb_audit_load_bearing_integration.py",
+            "tests/test_pcb_classifier_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

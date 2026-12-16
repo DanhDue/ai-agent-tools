@@ -1,0 +1,11 @@
+{
+  "slot": 2,
+  "task_id": "task_02_single_record_audit_flags_and_legacy_fallback",
+  "pass1_tree_sha": "a4a8940b24d40f0c49828b57d846dcca5c501d54",
+  "pass1_head_sha": "f1b0ac2c98c01a9e88ac3d24b292de4df86e9f6b",
+  "pass1_blockers": [],
+  "review_passes_used": 1,
+  "fix_passes_used": 0,
+  "triage_fix": null,
+  "updated_at": "2026-12-16T04:49:33+00:00"
+}
