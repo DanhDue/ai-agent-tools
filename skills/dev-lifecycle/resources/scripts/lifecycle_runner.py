@@ -75,10 +75,12 @@ HARD_HALT_SAFETY_FLOOR_CODES: frozenset[str] = frozenset(
 _HIGH_RISK_LABELS: frozenset[str] = HIGH_RISK_LABELS
 
 
-def _effective_review_idle_timeout(idle_timeout: float | None) -> float | None:
-    """Return None when disabled (None/<=0), else clamp to at least 1800 seconds."""
-    if idle_timeout is None or idle_timeout <= 0:
-        return None
+def _effective_review_idle_timeout(idle_timeout: float | None) -> float:
+    """Return 1800s when omitted (None), 0 when disabled (<=0), else max(value, 1800s)."""
+    if idle_timeout is None:
+        return REVIEW_MIN_IDLE_TIMEOUT_SECONDS
+    if idle_timeout <= 0:
+        return 0
     return max(float(idle_timeout), REVIEW_MIN_IDLE_TIMEOUT_SECONDS)
 
 
@@ -3734,8 +3736,9 @@ class LifecycleRunner:
             review_idle = _effective_review_idle_timeout(
                 self.config.idle_timeout_seconds
             )
-            if review_idle is not None:
-                cmd.extend(["--idle-timeout", str(review_idle)])
+            cmd.extend(
+                ["--idle-timeout", "0" if review_idle <= 0 else str(review_idle)]
+            )
             if priority:
                 cmd.extend(["--provider-priority", ",".join(priority)])
             rounds_before = self._recorded_review_rounds("principal")
@@ -6523,8 +6526,9 @@ class LifecycleRunner:
             review_idle = _effective_review_idle_timeout(
                 self.config.idle_timeout_seconds
             )
-            if review_idle is not None:
-                cmd.extend(["--idle-timeout", str(review_idle)])
+            cmd.extend(
+                ["--idle-timeout", "0" if review_idle <= 0 else str(review_idle)]
+            )
             if priority:
                 cmd.extend(["--provider-priority", ",".join(priority)])
             rounds_before = self._recorded_review_rounds("code")

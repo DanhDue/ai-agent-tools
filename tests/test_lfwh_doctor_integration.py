@@ -839,3 +839,75 @@ def test_doctor_auxiliary_quality_files_argv_placeholders_and_worktree_symlinks(
     hygiene = doctor._check_workspace_hygiene(non_git)
     assert hygiene.status == "ok"
     assert hygiene.data["orphan_worktrees"] == []
+
+
+def test_doctor_leading_placeholder_boundary_and_dirty_checkout_wording(
+    tmp_path: Path,
+) -> None:
+    """doctor.py accepts hyphenated commands like todo-cli check while rejecting placeholders, and labels dirty checkout accurately."""
+    import doctor
+
+    env, real_home = _isolated_env(tmp_path)
+    repo = _create_healthy_repo(tmp_path, env, tier="oss")
+
+    # Hyphenated command starting with 'todo-cli' must NOT false-fail quality_manifests
+    _write_json(
+        repo / ".agents" / "quality" / "python-quality.json",
+        {
+            "schema_version": 1,
+            "capabilities": {
+                "todo_str": "todo-cli check",
+                "todo_argv": ["todo-cli", "check"],
+            },
+            "profiles": {"pr": ["todo_str", "todo_argv"]},
+        },
+    )
+    _commit_all(repo, env, "add todo-cli capability")
+
+    code, report = doctor.run_doctor(repo, base_ref="main", real_home=real_home)
+    assert code == 0
+    assert report["checks"]["quality_manifests"]["status"] == "ok"
+
+    # Real placeholders still fail
+    _write_json(
+        repo / ".agents" / "quality" / "python-quality.json",
+        {
+            "capabilities": {
+                "a": "TODO",
+                "b": "TODO: configure",
+                "c": "TBD",
+                "d": "CHANGEME",
+            },
+            "profiles": {"pr": ["a", "b", "c", "d"]},
+        },
+    )
+    code_bad, report_bad = doctor.run_doctor(repo, base_ref="main", real_home=real_home)
+    assert code_bad == 1
+    qm_errors = report_bad["checks"]["quality_manifests"]["errors"]
+    assert len(qm_errors) == 4
+    assert any("capabilities.a" in e for e in qm_errors)
+    assert any("capabilities.b" in e for e in qm_errors)
+    assert any("capabilities.c" in e for e in qm_errors)
+    assert any("capabilities.d" in e for e in qm_errors)
+
+    # Restore valid manifest and verify truthful dirty-checkout wording on base vs feature branch
+    _git(repo, env, "checkout", "--", ".agents/quality/python-quality.json")
+    (repo / "src" / "app.py").write_text("VALUE = 99\n", encoding="utf-8")
+    _, base_dirty_report = doctor.run_doctor(repo, base_ref="main", real_home=real_home)
+    assert base_dirty_report["checks"]["base_branch"]["status"] == "warn"
+    assert (
+        "dirty tracked files on base checkout: src/app.py"
+        in base_dirty_report["checks"]["base_branch"]["detail"]
+    )
+
+    _git(repo, env, "checkout", "--", "src/app.py")
+    _git(repo, env, "checkout", "-b", "epic/feature_branch")
+    (repo / "src" / "feature.py").write_text("FEAT = 1\n", encoding="utf-8")
+    _commit_all(repo, env, "commit on feature branch")
+    (repo / "src" / "app.py").write_text("VALUE = 100\n", encoding="utf-8")
+    _, feat_dirty_report = doctor.run_doctor(repo, base_ref="main", real_home=real_home)
+    assert feat_dirty_report["checks"]["base_branch"]["status"] == "warn"
+    assert (
+        "dirty tracked files in current checkout: src/app.py"
+        in feat_dirty_report["checks"]["base_branch"]["detail"]
+    )

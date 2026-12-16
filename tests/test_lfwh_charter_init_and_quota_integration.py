@@ -784,3 +784,92 @@ def test_check_tasks_charter_and_back_pressure_states(
     meta_err = ct.scan_repo(corrupt_bp_repo)
     assert meta_err.charter_tier == "invalid"
     assert meta_err.back_pressure["status"] == "stop"
+
+
+def test_charter_init_ignores_gitignored_files_and_exits_one_on_charter_error(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """charter init excludes gitignored/untracked files in git repos so doctor reports 0 warnings, and exits 1 on CharterError."""
+    pc = _load_module("project_charter", PROJECT_CHARTER_SCRIPT)
+    doc_mod = _load_module("doctor", SCRIPTS_DIR / "doctor.py")
+
+    isolated_home = tmp_path / "isolated_home"
+    isolated_home.mkdir()
+    repo = _init_git_repo(
+        tmp_path / "gitignored_infra_repo",
+        {
+            ".gitignore": "infra/\n.venv/\n",
+            "pyproject.toml": '[project]\nname = "demo"\nversion = "0.1.0"\n',
+            ".agents/quality/python-quality.json": json.dumps(
+                {"capabilities": {"lint": "ruff check ."}, "profiles": {"pr": ["lint"]}}
+            )
+            + "\n",
+        },
+    )
+    # Create gitignored infra/main.tf, gitignored .venv/pyproject.toml, and untracked migrations/001.sql
+    (repo / "infra").mkdir(parents=True, exist_ok=True)
+    (repo / "infra" / "main.tf").write_text("terraform {}\n", encoding="utf-8")
+    (repo / ".venv").mkdir(parents=True, exist_ok=True)
+    (repo / ".venv" / "pyproject.toml").write_text("[project]\n", encoding="utf-8")
+    (repo / "migrations").mkdir(parents=True, exist_ok=True)
+    (repo / "migrations" / "001.sql").write_text("SELECT 1;\n", encoding="utf-8")
+
+    assert pc.main(["init", "--repo", str(repo)]) == 0
+    capsys.readouterr()
+    charter = pc.load_charter(repo)
+    assert charter is not None
+    assert "pyproject.toml" in charter.load_bearing_paths
+    assert ".agents/quality/**" in charter.load_bearing_paths
+    assert "infra/**" not in charter.load_bearing_paths
+    assert "migrations/**" not in charter.load_bearing_paths
+
+    # doctor.py reports 0 warnings right after charter init
+    code, report = doc_mod.run_doctor(repo, base_ref="main", real_home=isolated_home)
+    assert code == 0
+    assert report["warned"] == 0
+    assert report["checks"]["charter"]["status"] == "ok"
+    assert report["checks"]["charter"]["warnings"] == []
+
+    # Brand-new git init repo with zero commits falls back to --cached --others --exclude-standard
+    empty_git = tmp_path / "brand_new_git"
+    empty_git.mkdir()
+    _git(empty_git, "init", "-q", "-b", "main")
+    (empty_git / ".gitignore").write_text("infra/\n", encoding="utf-8")
+    (empty_git / "pyproject.toml").write_text(
+        '[project]\nname = "new"\n', encoding="utf-8"
+    )
+    (empty_git / "infra").mkdir(parents=True, exist_ok=True)
+    (empty_git / "infra" / "main.tf").write_text("terraform {}\n", encoding="utf-8")
+    new_doc = pc.scaffold_charter(empty_git)
+    assert "pyproject.toml" in new_doc["load_bearing_paths"]
+    assert "infra/**" not in new_doc["load_bearing_paths"]
+
+    # Non-git walk prunes .venv, venv, .dart_tool, Pods, .mypy_cache, .ruff_cache, .pytest_cache
+    non_git = tmp_path / "non_git_pruned"
+    for rel in (
+        ".venv/infra/a.tf",
+        "venv/migrations/001.sql",
+        ".dart_tool/pubspec.yaml",
+        "Pods/Cargo.toml",
+        ".mypy_cache/alembic.ini",
+        ".ruff_cache/hooks.json",
+        ".pytest_cache/plugin.json",
+        "pyproject.toml",
+    ):
+        target = non_git / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("stub\n", encoding="utf-8")
+    pruned_doc = pc.scaffold_charter(non_git)
+    assert pruned_doc["load_bearing_paths"] == ["pyproject.toml"]
+
+    # CharterError raised by scaffold_charter returns exit code 1 (distinct from CLI validation exit 2)
+    def _boom(*_args: Any, **_kwargs: Any) -> dict[str, Any]:
+        raise pc.CharterError("synthetic charter validation failure")
+
+    monkeypatch.setattr(pc, "scaffold_charter", _boom)
+    rc_err = pc.main(["init", "--repo", str(repo), "--force"])
+    err_out = capsys.readouterr().err
+    assert rc_err == 1
+    assert "synthetic charter validation failure" in err_out

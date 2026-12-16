@@ -36,7 +36,7 @@ import project_charter  # noqa: E402
 _AMBIENT_GIT_VARS: tuple[str, ...] = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")
 _ANGLE_PLACEHOLDER_RE: re.Pattern[str] = re.compile(r"<[A-Z][A-Z0-9_-]*>")
 _LEADING_PLACEHOLDER_RE: re.Pattern[str] = re.compile(
-    r"^\s*(?:TODO|TBD|CHANGEME)(?:\b|:|$)", re.IGNORECASE
+    r"^\s*(?:TODO|TBD|CHANGEME)(?=\s|:|$)", re.IGNORECASE
 )
 _DEFAULT_CACHED_QUOTA_THRESHOLD: float = 0.10
 _STATUS_TAGS: dict[str, str] = {"ok": "OK", "warn": "WARN", "fail": "FAIL"}
@@ -458,6 +458,9 @@ def _check_base_branch(root: Path, base_ref: str) -> CheckResult:
 
     rev = _git(root, "rev-parse", "--verify", "--quiet", f"{base_ref}^{{commit}}")
     base_resolved = rev.returncode == 0
+    base_sha = (
+        rev.stdout.decode("utf-8", errors="replace").strip() if base_resolved else ""
+    )
     if not base_resolved:
         errors.append(f"base ref '{base_ref}' does not resolve to a commit")
 
@@ -477,9 +480,18 @@ def _check_base_branch(root: Path, base_ref: str) -> CheckResult:
             f"({len(ev.awaiting)}/{ev.limit} awaiting: {epics})"
         )
 
+    head_rev = _git(root, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
+    head_sha = (
+        head_rev.stdout.decode("utf-8", errors="replace").strip()
+        if head_rev.returncode == 0
+        else ""
+    )
+    on_base_checkout = bool(base_sha and head_sha and head_sha == base_sha)
+
     dirty_files = _dirty_tracked_files(root)
     if dirty_files:
-        warnings.append(f"dirty tracked file(s): {', '.join(dirty_files)}")
+        dirty_scope = "on base checkout" if on_base_checkout else "in current checkout"
+        warnings.append(f"dirty tracked files {dirty_scope}: {', '.join(dirty_files)}")
 
     data: dict[str, Any] = {
         "base_ref": base_ref,

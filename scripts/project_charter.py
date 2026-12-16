@@ -73,6 +73,13 @@ _DISCOVER_SKIP_DIRS: frozenset[str] = frozenset(
         "target",
         "build",
         "__pycache__",
+        ".venv",
+        "venv",
+        ".dart_tool",
+        "Pods",
+        ".mypy_cache",
+        ".ruff_cache",
+        ".pytest_cache",
     }
 )
 
@@ -298,16 +305,47 @@ def _strip_leading_dot_slash(path: str) -> str:
     return rel
 
 
-def _discover_repo_files(root: Path) -> list[str]:
-    """Return sorted repo-relative POSIX file paths from git ls-files unioned with a pruned walk."""
-    discovered: set[str] = set()
-    res = _git(root, "ls-files", "-z")
-    if res.returncode == 0 and res.stdout:
-        for raw in res.stdout.decode("utf-8", errors="replace").split("\0"):
-            rel = _strip_leading_dot_slash(raw)
-            if rel and not _should_skip_relpath(rel):
-                discovered.add(rel)
+def _is_excluded_git_relpath(rel_posix: str) -> bool:
+    if not rel_posix or rel_posix.lower().endswith(".vi.md"):
+        return True
+    parts = Path(rel_posix).parts
+    return ".devtool" in parts or ".worktrees" in parts
 
+
+def _discover_repo_files(root: Path) -> list[str]:
+    """Return sorted repo-relative POSIX file paths using git tracking when inside a git work tree."""
+    in_git = _git(root, "rev-parse", "--is-inside-work-tree")
+    if in_git.returncode == 0 and in_git.stdout.strip().lower() == b"true":
+        tracked = _git(root, "ls-files", "-z")
+        if tracked.returncode == 0 and tracked.stdout:
+            return sorted(
+                {
+                    rel
+                    for raw in tracked.stdout.decode("utf-8", errors="replace").split(
+                        "\0"
+                    )
+                    if (rel := _strip_leading_dot_slash(raw))
+                    and not _is_excluded_git_relpath(rel)
+                }
+            )
+        if tracked.returncode == 0:
+            fallback = _git(
+                root, "ls-files", "-z", "--cached", "--others", "--exclude-standard"
+            )
+            if fallback.returncode == 0 and fallback.stdout:
+                return sorted(
+                    {
+                        rel
+                        for raw in fallback.stdout.decode(
+                            "utf-8", errors="replace"
+                        ).split("\0")
+                        if (rel := _strip_leading_dot_slash(raw))
+                        and not _should_skip_relpath(rel)
+                    }
+                )
+            return []
+
+    discovered: set[str] = set()
     try:
         for dirpath, dirnames, filenames in os.walk(root):
             dirnames[:] = [d for d in dirnames if d not in _DISCOVER_SKIP_DIRS]
@@ -490,18 +528,18 @@ def main(argv: Sequence[str] | None = None) -> int:
                 tier=args.tier,
                 max_awaiting=args.max_awaiting,
             )
+            rendered = json.dumps(doc, indent=2) + "\n"
+            charter = parse_charter(rendered)
         except CharterError as exc:
             sys.stderr.write(f"error: {exc}\n")
-            return 2
+            return 1
 
-        rendered = json.dumps(doc, indent=2) + "\n"
         if args.dry_run:
             sys.stdout.write(rendered)
             return 0
 
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(rendered, encoding="utf-8")
-        charter = parse_charter(rendered)
         print(f"Wrote {target} ({summary(charter)})")
         return 0
 

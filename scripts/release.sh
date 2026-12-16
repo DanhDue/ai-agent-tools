@@ -5,6 +5,7 @@
 #   scripts/release.sh 1.1.0           # set an explicit version and push
 #   scripts/release.sh --local-only    # bump patch, commit/tag locally, skip push, sync clones
 #   scripts/release.sh 1.1.0 --local-only
+#   scripts/release.sh 1.1.0 --local-only --allow-dirty  # verify candidate tree in temp worktree despite extra dirty files
 #
 # Add a dated CHANGELOG.md entry for the target version before running this script.
 # All runtime manifests share the version used by installed plugin caches.
@@ -13,11 +14,15 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 LOCAL_ONLY=0
+ALLOW_DIRTY=0
 EXPLICIT_VERSION=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --local-only)
       LOCAL_ONLY=1
+      ;;
+    --allow-dirty)
+      ALLOW_DIRTY=1
       ;;
     -*)
       echo "error: unknown flag: $1" >&2
@@ -59,8 +64,124 @@ if [ "$(git branch --show-current)" != main ]; then
   exit 1
 fi
 
+NEED_CLEAN_WORKTREE=$(python3 - "$ALLOW_DIRTY" <<'PY'
+import subprocess, sys
+
+allow_dirty = sys.argv[1] == "1"
+release_paths = {
+    "plugin.json",
+    ".claude-plugin/plugin.json",
+    ".claude-plugin/marketplace.json",
+    ".codex-plugin/plugin.json",
+    "CHANGELOG.md",
+    "RELEASE_NOTES.md",
+}
+exempt_exact = {
+    ".vscode/settings.json",
+    "skills/check-quota/resources/dashboard/quota_dashboard.html",
+}
+exempt_prefixes = (".devtool/", "skill-observations/")
+
+
+def is_exempt_bookkeeping(path: str) -> bool:
+    if path in exempt_exact:
+        return True
+    return path in (".devtool", "skill-observations") or path.startswith(exempt_prefixes)
+
+
+res = subprocess.run(
+    ["git", "status", "--porcelain", "-z", "-uall"],
+    capture_output=True,
+    check=True,
+)
+tokens = res.stdout.decode("utf-8", errors="replace").split("\0")
+unexempted: list[str] = []
+outside_release: list[str] = []
+idx = 0
+while idx < len(tokens):
+    entry = tokens[idx]
+    idx += 1
+    if len(entry) < 4:
+        continue
+    xy = entry[:2]
+    rel = entry[3:].replace("\\", "/").removeprefix("./").rstrip("/")
+    paths_in_entry = [rel]
+    if "R" in xy or "C" in xy:
+        if idx < len(tokens) and tokens[idx]:
+            orig = tokens[idx].replace("\\", "/").removeprefix("./").rstrip("/")
+            paths_in_entry.append(orig)
+        idx += 1
+    for path in paths_in_entry:
+        if not path or path in release_paths:
+            continue
+        if path not in outside_release:
+            outside_release.append(path)
+        if not is_exempt_bookkeeping(path) and path not in unexempted:
+            unexempted.append(path)
+
+if unexempted and not allow_dirty:
+    sys.stderr.write(
+        "error: working tree has unexempted dirty/staged/untracked path(s) outside "
+        f"release artefacts: {', '.join(unexempted)}\n"
+        "hint: commit, stash, or clean these paths before releasing, or pass "
+        "--allow-dirty to verify the candidate release tree in a clean temporary worktree\n"
+    )
+    sys.exit(1)
+
+print("1" if outside_release else "0")
+PY
+)
+
+VERIFY_TMP_BASE=""
+VERIFY_WORKTREE=""
+cleanup_verify_worktree() {
+  if [ -n "${VERIFY_WORKTREE:-}" ] && [ -d "$VERIFY_WORKTREE" ]; then
+    git worktree remove --force "$VERIFY_WORKTREE" >/dev/null 2>&1 || true
+  fi
+  if [ -n "${VERIFY_TMP_BASE:-}" ] && [ -d "$VERIFY_TMP_BASE" ]; then
+    rm -rf "$VERIFY_TMP_BASE" >/dev/null 2>&1 || true
+  fi
+  VERIFY_WORKTREE=""
+  VERIFY_TMP_BASE=""
+}
+trap cleanup_verify_worktree EXIT
+
+run_verify() {
+  if [ "$NEED_CLEAN_WORKTREE" -eq 0 ]; then
+    bash scripts/verify.sh
+    return
+  fi
+  if [ -z "$VERIFY_WORKTREE" ]; then
+    VERIFY_TMP_BASE=$(python3 -c 'import tempfile; print(tempfile.mkdtemp(prefix="d3nexus-release-verify-"))')
+    VERIFY_WORKTREE="$VERIFY_TMP_BASE/wt"
+    git worktree add -q --detach "$VERIFY_WORKTREE" HEAD
+  fi
+  python3 - "$PWD" "$VERIFY_WORKTREE" <<'PY'
+import pathlib, shutil, sys
+
+src_root = pathlib.Path(sys.argv[1])
+dst_root = pathlib.Path(sys.argv[2])
+for rel in (
+    "plugin.json",
+    ".claude-plugin/plugin.json",
+    ".claude-plugin/marketplace.json",
+    ".codex-plugin/plugin.json",
+    "CHANGELOG.md",
+    "RELEASE_NOTES.md",
+):
+    src = src_root / rel
+    dst = dst_root / rel
+    if src.is_file():
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src, dst)
+    elif dst.exists():
+        dst.unlink()
+PY
+  (cd "$VERIFY_WORKTREE" && bash scripts/verify.sh)
+}
+
 echo "== 1. Verify =="
-bash scripts/verify.sh
+run_verify
 
 echo
 echo "== 2. Bump $CURRENT -> $NEW =="
@@ -77,7 +198,8 @@ for plugin in d["plugins"]:
 p.write_text(json.dumps(d, indent=2) + "\n")
 print(f"  all plugin manifests and Claude marketplace -> {new}")
 PY
-bash scripts/verify.sh
+run_verify
+cleanup_verify_worktree
 
 echo
 if [ "$LOCAL_ONLY" -eq 1 ]; then

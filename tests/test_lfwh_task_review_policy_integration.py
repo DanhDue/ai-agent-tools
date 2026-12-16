@@ -583,3 +583,54 @@ def test_lfwh_policy_fallback_is_test_and_custom_predicate(
     assert len(checker.problems) == 1
     assert "task_bad:frontmatter: review_tier 'urgent'" in checker.problems[0]
     assert len(checker.warnings) == 3
+
+
+def test_check_frontmatter_review_tier_normalizes_crlf_line_endings(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """check_frontmatter_review_tier validates review_tier and warns on high-risk skip under CRLF line endings."""
+    spec = importlib.util.spec_from_file_location(
+        "lfwh_check_task_contract_crlf", CHECK_TASK_CONTRACT
+    )
+    assert spec is not None and spec.loader is not None
+    check_task_contract = importlib.util.module_from_spec(spec)
+    monkeypatch.setitem(
+        sys.modules, "lfwh_check_task_contract_crlf", check_task_contract
+    )
+    spec.loader.exec_module(check_task_contract)
+
+    repo = _init_git_repo(tmp_path / "crlf_frontmatter_repo")
+    checker = check_task_contract.Checker(repo)
+
+    check_task_contract.check_frontmatter_review_tier(
+        checker,
+        "task_crlf_bad",
+        '---\r\nid: "task_crlf_bad"\r\nreview_tier: "urgent"\r\n---\r\n# Body\r\n',
+    )
+    check_task_contract.check_frontmatter_review_tier(
+        checker,
+        "task_crlf_skip",
+        '---\r\nid: "task_crlf_skip"\r\nlabels: ["security"]\r\nreview_tier: "skip"\r\n---\r\n# Body\r\n',
+    )
+    assert len(checker.problems) == 1
+    assert "task_crlf_bad:frontmatter: review_tier 'urgent'" in checker.problems[0]
+    assert "full, standard, skip" in checker.problems[0]
+    assert len(checker.warnings) == 1
+    assert "task_crlf_skip:frontmatter: review_tier 'skip'" in checker.warnings[0]
+
+    # End-to-end CLI rejection on a CRLF-encoded task file on disk
+    cli_repo = _init_git_repo(
+        tmp_path / "crlf_cli_repo",
+        files={".devtool/epic/demo/demo.md": _MINIMAL_HLD},
+    )
+    crlf_task = cli_repo / ".devtool" / "epic" / "demo" / "task_01_crlf.md"
+    crlf_content = _render_task_md(
+        task_id="task_01_crlf",
+        review_tier_line='review_tier: "urgent"',
+    ).replace("\n", "\r\n")
+    crlf_task.write_bytes(crlf_content.encode("utf-8"))
+    hld = cli_repo / ".devtool" / "epic" / "demo" / "demo.md"
+    proc = _run_check_task_contract(cli_repo, hld, crlf_task)
+    assert proc.returncode == 1
+    assert "task_01_crlf:frontmatter: review_tier 'urgent'" in proc.stdout

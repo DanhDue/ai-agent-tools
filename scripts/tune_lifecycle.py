@@ -556,7 +556,10 @@ def _collect_telemetry(
 
 
 def _build_recommendations(
-    hotspots: Sequence[DriftHotspot], telemetry: ReviewTelemetry
+    hotspots: Sequence[DriftHotspot],
+    telemetry: ReviewTelemetry,
+    *,
+    epics_analyzed: int = 0,
 ) -> list[Recommendation]:
     recommendations: list[Recommendation] = []
     for hotspot in hotspots:
@@ -593,6 +596,30 @@ def _build_recommendations(
                 ),
             )
         )
+    if (
+        epics_analyzed >= 3
+        and not hotspots
+        and not recommendations
+        and telemetry.epics_sampled >= 2
+        and telemetry.avg_code_rounds <= 2.0
+        and telemetry.round2_new_regressions == 0
+        and telemetry.unbacked_oppose_count == 0
+        and telemetry.total_tasks >= 4
+        and (telemetry.full_review_tasks / telemetry.total_tasks) >= 0.75
+    ):
+        ratio = telemetry.full_review_tasks / telemetry.total_tasks
+        recommendations.append(
+            Recommendation(
+                action="LOOSEN",
+                area="task_review_tier",
+                detail=(
+                    f"{telemetry.full_review_tasks}/{telemetry.total_tasks} tasks ({ratio:.0%}) "
+                    f"used full review across {telemetry.epics_sampled} clean sampled epics "
+                    f"(avg_code_rounds={telemetry.avg_code_rounds:.2f}, 0 regressions, "
+                    "0 unbacked opposes); consider standard tier for low-risk tasks"
+                ),
+            )
+        )
     return recommendations
 
 
@@ -620,10 +647,14 @@ def run_tune(
 
     hotspots = _compute_drift_hotspots(resolved_root, epic_commits, drift_threshold)
     telemetry = _collect_telemetry(resolved_root, analyzed_slugs, max_epics)
-    recommendations = _build_recommendations(hotspots, telemetry)
+    recommendations = _build_recommendations(
+        hotspots, telemetry, epics_analyzed=epics_analyzed
+    )
 
     has_tighten = any(rec.action == "TIGHTEN" for rec in recommendations)
+    has_loosen = any(rec.action == "LOOSEN" for rec in recommendations)
     status = "attention" if (hotspots or has_tighten) else "ok"
+    stance = "TIGHTEN" if has_tighten else ("LOOSEN" if has_loosen else "HOLD")
     summary = (
         f"TUNE: status={status} epics_analyzed={epics_analyzed} "
         f"drift_hotspots={len(hotspots)} recommendations={len(recommendations)}"
@@ -671,7 +702,7 @@ def run_tune(
             }
             for rec in recommendations
         ],
-        "stance": "TIGHTEN" if has_tighten else "HOLD",
+        "stance": stance,
         "summary": summary,
     }
     return 0, report

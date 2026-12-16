@@ -193,9 +193,9 @@ def test_lfwh_hp_02_runner_clamps_external_review_idle_timeout_and_bootstraps_sy
 
     assert hasattr(lr, "REVIEW_MIN_IDLE_TIMEOUT_SECONDS")
     assert lr.REVIEW_MIN_IDLE_TIMEOUT_SECONDS == 1800.0
-    assert lr._effective_review_idle_timeout(None) is None
-    assert lr._effective_review_idle_timeout(0.0) is None
-    assert lr._effective_review_idle_timeout(-5.0) is None
+    assert lr._effective_review_idle_timeout(None) == 1800.0
+    assert lr._effective_review_idle_timeout(0.0) == 0
+    assert lr._effective_review_idle_timeout(-5.0) == 0
     assert lr._effective_review_idle_timeout(600.0) == 1800.0
     assert lr._effective_review_idle_timeout(2400.0) == 2400.0
 
@@ -209,7 +209,8 @@ def test_lfwh_hp_02_runner_clamps_external_review_idle_timeout_and_bootstraps_sy
     for configured_idle, expected_arg in (
         (600.0, "1800.0"),
         (2400.0, "2400.0"),
-        (None, None),
+        (None, "1800.0"),
+        (0.0, "0"),
     ):
         repo = tmp_path / f"kit_wt_{configured_idle}"
         _make_fake_kit_worktree(repo)
@@ -251,12 +252,9 @@ def test_lfwh_hp_02_runner_clamps_external_review_idle_timeout_and_bootstraps_sy
         for argv, kwargs in captured:
             kind_idx = argv.index("--kind")
             kinds.append(argv[kind_idx + 1])
-            if expected_arg is None:
-                assert "--idle-timeout" not in argv
-            else:
-                assert "--idle-timeout" in argv
-                idx = argv.index("--idle-timeout")
-                assert argv[idx + 1] == expected_arg
+            assert "--idle-timeout" in argv
+            idx = argv.index("--idle-timeout")
+            assert argv[idx + 1] == expected_arg
             child_env = kwargs.get("env")
             assert isinstance(child_env, dict)
             first_path = child_env["PATH"].split(os.pathsep)[0]
@@ -869,7 +867,7 @@ def test_lfwh_ec_02_release_sh_local_only_stages_only_manifests_skips_push_and_s
         check=True,
     )
 
-    # Dirty uncommitted edits + modified RELEASE_NOTES.md + pre-staged unrelated file
+    # Dirty uncommitted bookkeeping edits + modified RELEASE_NOTES.md
     dirty_settings_content = '{"window.title": "dirty-user-edit"}\n'
     dirty_dashboard_content = "<html>dirty-dashboard-edit</html>\n"
     vscode_settings.write_text(dirty_settings_content, encoding="utf-8")
@@ -877,8 +875,6 @@ def test_lfwh_ec_02_release_sh_local_only_stages_only_manifests_skips_push_and_s
     (kit_repo / "RELEASE_NOTES.md").write_text(
         "Release 1.46.0 notes\n", encoding="utf-8"
     )
-    unrelated_staged.write_text("staged-not-for-release\n", encoding="utf-8")
-    _git(kit_repo, "add", "unrelated_staged.txt")
 
     run_env = _clean_git_env(
         extra={"PATH": str(safe_bin)},
@@ -897,7 +893,7 @@ def test_lfwh_ec_02_release_sh_local_only_stages_only_manifests_skips_push_and_s
     )
     assert bad_flag.returncode == 2
 
-    # Run release.sh 1.46.0 --local-only
+    # Run release.sh 1.46.0 --local-only (succeeds without --allow-dirty for exempt bookkeeping paths)
     res = subprocess.run(
         ["bash", "scripts/release.sh", "1.46.0", "--local-only"],
         cwd=kit_repo,
@@ -948,13 +944,12 @@ def test_lfwh_ec_02_release_sh_local_only_stages_only_manifests_skips_push_and_s
     tags = set(_git(kit_repo, "tag", "--points-at", "HEAD").splitlines())
     assert {"v1.46.0", "d3nexus--v1.46.0"}.issubset(tags)
 
-    # Verify dirty files preserved verbatim and unrelated staged file still staged
+    # Verify dirty bookkeeping files preserved verbatim
     assert vscode_settings.read_text(encoding="utf-8") == dirty_settings_content
     assert dashboard_html.read_text(encoding="utf-8") == dirty_dashboard_content
     porcelain = _git(kit_repo, "status", "--porcelain")
     assert " M .vscode/settings.json" in porcelain
     assert " M skills/check-quota/resources/dashboard/quota_dashboard.html" in porcelain
-    assert "M  unrelated_staged.txt" in porcelain
 
     # Verify local plugin clone and codex marketplace clone synced to 1.46.0
     cloned_plugin = json.loads(
@@ -964,14 +959,16 @@ def test_lfwh_ec_02_release_sh_local_only_stages_only_manifests_skips_push_and_s
     cloned_codex = json.loads((codex_clone / "plugin.json").read_text(encoding="utf-8"))
     assert cloned_codex["version"] == "1.46.0"
 
-    # Verify flag-first order without version (`scripts/release.sh --local-only` auto patch bump -> 1.46.1)
+    # Stage an unrelated file and verify --allow-dirty + flag-first order keeps it staged via --only
+    unrelated_staged.write_text("staged-not-for-release\n", encoding="utf-8")
+    _git(kit_repo, "add", "unrelated_staged.txt")
     (kit_repo / "CHANGELOG.md").write_text(
         "# Changelog\n\n## 1.46.1 — 2026-12-16\n\n- Patch sync.\n\n"
         "## 1.46.0 — 2026-12-16\n\n- Hardened runner and release sync.\n",
         encoding="utf-8",
     )
     res_patch = subprocess.run(
-        ["bash", "scripts/release.sh", "--local-only"],
+        ["bash", "scripts/release.sh", "--local-only", "--allow-dirty"],
         cwd=kit_repo,
         env=run_env,
         capture_output=True,
@@ -981,6 +978,11 @@ def test_lfwh_ec_02_release_sh_local_only_stages_only_manifests_skips_push_and_s
     assert res_patch.returncode == 0, (
         f"stderr={res_patch.stderr}\nstdout={res_patch.stdout}"
     )
+    patch_committed = set(
+        _git(kit_repo, "show", "--name-only", "--format=", "HEAD").splitlines()
+    )
+    assert "unrelated_staged.txt" not in patch_committed
+    assert "M  unrelated_staged.txt" in _git(kit_repo, "status", "--porcelain")
     assert (
         json.loads((kit_repo / "plugin.json").read_text(encoding="utf-8"))["version"]
         == "1.46.1"
@@ -992,3 +994,200 @@ def test_lfwh_ec_02_release_sh_local_only_stages_only_manifests_skips_push_and_s
         == "1.46.1"
     )
     assert not push_sentinel.exists()
+
+
+def test_release_sh_aborts_on_unexempted_dirty_tree_without_allow_dirty(
+    tmp_path: Path,
+) -> None:
+    """release.sh aborts before verify.sh on unexempted dirty/untracked files and verifies clean candidate tree under --allow-dirty."""
+    tmp_home = tmp_path / "home"
+    tmp_real_home = tmp_path / "real_home"
+    tmp_home.mkdir()
+    tmp_real_home.mkdir()
+    safe_bin = _make_sanitized_bin_dir(tmp_path)
+
+    kit_repo = tmp_path / "dirty_kit_repo"
+    _init_git_repo(kit_repo, branch="main")
+
+    (kit_repo / "plugin.json").write_text(
+        json.dumps({"name": "d3nexus", "version": "1.45.0"}, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    (kit_repo / ".claude-plugin").mkdir(parents=True, exist_ok=True)
+    (kit_repo / ".claude-plugin" / "plugin.json").write_text(
+        json.dumps({"name": "d3nexus", "version": "1.45.0"}, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    (kit_repo / ".claude-plugin" / "marketplace.json").write_text(
+        json.dumps(
+            {
+                "name": "danhdue-agent-tools",
+                "plugins": [{"name": "d3nexus", "version": "1.45.0"}],
+            },
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    (kit_repo / ".codex-plugin").mkdir(parents=True, exist_ok=True)
+    (kit_repo / ".codex-plugin" / "plugin.json").write_text(
+        json.dumps({"name": "d3nexus", "version": "1.45.0"}, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    (kit_repo / "CHANGELOG.md").write_text(
+        "# Changelog\n\n## 1.46.0 — 2026-12-16\n\n- Release guard test.\n",
+        encoding="utf-8",
+    )
+    (kit_repo / "tracked_code.txt").write_text("committed-base\n", encoding="utf-8")
+    (kit_repo / "scripts").mkdir(parents=True, exist_ok=True)
+    verify_log = tmp_path / "verify_observed.log"
+    verify_stub = kit_repo / "scripts" / "verify.sh"
+    verify_stub.write_text(
+        "#!/usr/bin/env bash\n"
+        "set -euo pipefail\n"
+        f"cat tracked_code.txt >> {str(verify_log)!r}\n"
+        "if [ -e stray_untracked.txt ]; then\n"
+        "  echo 'stray file leaked into verified tree' >&2\n"
+        "  exit 1\n"
+        "fi\n"
+        "exit 0\n",
+        encoding="utf-8",
+    )
+    verify_stub.chmod(0o755)
+    shutil.copy2(RELEASE_SCRIPT_PATH, kit_repo / "scripts" / "release.sh")
+    _git(kit_repo, "add", "-A")
+    _git(kit_repo, "commit", "-m", "Initial baseline 1.45.0")
+
+    run_env = _clean_git_env(
+        extra={"PATH": str(safe_bin)},
+        home=tmp_home,
+        real_home=tmp_real_home,
+    )
+
+    # 1. Unexempted dirty tracked file aborts BEFORE verify.sh without --allow-dirty
+    (kit_repo / "tracked_code.txt").write_text("dirty-uncommitted\n", encoding="utf-8")
+    blocked_tracked = subprocess.run(
+        ["bash", "scripts/release.sh", "1.46.0", "--local-only"],
+        cwd=kit_repo,
+        env=run_env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert blocked_tracked.returncode == 1
+    assert "tracked_code.txt" in blocked_tracked.stderr
+    assert not verify_log.exists(), "verify.sh must not run when dirty guard rejects"
+    assert (
+        json.loads((kit_repo / "plugin.json").read_text(encoding="utf-8"))["version"]
+        == "1.45.0"
+    )
+
+    # 2. Unexempted untracked file also aborts BEFORE verify.sh without --allow-dirty
+    (kit_repo / "tracked_code.txt").write_text("committed-base\n", encoding="utf-8")
+    (kit_repo / "stray_untracked.txt").write_text("stray\n", encoding="utf-8")
+    blocked_untracked = subprocess.run(
+        ["bash", "scripts/release.sh", "1.46.0", "--local-only"],
+        cwd=kit_repo,
+        env=run_env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert blocked_untracked.returncode == 1
+    assert "stray_untracked.txt" in blocked_untracked.stderr
+    assert not verify_log.exists()
+
+    # 3. With --allow-dirty (plus exempt .devtool/ & skill-observations/), verify.sh checks the clean candidate tree
+    (kit_repo / "tracked_code.txt").write_text("dirty-uncommitted\n", encoding="utf-8")
+    (kit_repo / ".devtool" / "state").mkdir(parents=True, exist_ok=True)
+    (kit_repo / ".devtool" / "state" / "note.json").write_text("{}\n", encoding="utf-8")
+    (kit_repo / "skill-observations").mkdir(parents=True, exist_ok=True)
+    (kit_repo / "skill-observations" / "obs.md").write_text("obs\n", encoding="utf-8")
+
+    allowed_res = subprocess.run(
+        ["bash", "scripts/release.sh", "1.46.0", "--local-only", "--allow-dirty"],
+        cwd=kit_repo,
+        env=run_env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert allowed_res.returncode == 0, (
+        f"stderr={allowed_res.stderr}\nstdout={allowed_res.stdout}"
+    )
+    assert verify_log.is_file()
+    observed = verify_log.read_text(encoding="utf-8").splitlines()
+    assert observed == ["committed-base", "committed-base"]
+    assert (kit_repo / "tracked_code.txt").read_text(
+        encoding="utf-8"
+    ) == "dirty-uncommitted\n"
+    committed_files = set(
+        _git(kit_repo, "show", "--name-only", "--format=", "HEAD").splitlines()
+    )
+    assert "tracked_code.txt" not in committed_files
+    assert "stray_untracked.txt" not in committed_files
+    # Temporary detached worktree must be removed cleanly
+    wt_list = _git(kit_repo, "worktree", "list", "--porcelain")
+    assert wt_list.count("worktree ") == 1
+
+
+def test_agy_dispatch_startup_idle_floor_and_post_activity_stall(
+    tmp_path: Path,
+) -> None:
+    """agy_dispatch._execute_launch allows cold-boot silence past idle_timeout before first output, then kills post-activity stalls."""
+    ad = _load_module("agy_dispatch", AGY_DISPATCH_PATH)
+    cwd = tmp_path / "launch_cwd"
+    cwd.mkdir()
+    holder: list[subprocess.Popen[str] | None] = [None]
+    clean_env = {
+        k: v
+        for k, v in os.environ.items()
+        if k != "D3NEXUS_IDLE_TIMEOUT_SECONDS" and k not in _AMBIENT_GIT_VARS
+    }
+
+    # Case 1: sleeps 0.45s (> 0.25s idle_timeout) before first stdout line -> cold-boot floor allows completion
+    rc_ok, out_ok, err_ok = ad._execute_launch(
+        [
+            sys.executable,
+            "-c",
+            "import sys, time; time.sleep(0.45); sys.stdout.write('cold-boot-ok\\n'); sys.stdout.flush()",
+        ],
+        cwd=cwd,
+        env=clean_env,
+        stdin_text="",
+        profile=None,
+        via_ag_run=False,
+        launcher=None,
+        active_proc_holder=holder,
+        timeout_seconds=5.0,
+        idle_timeout_seconds=0.25,
+    )
+    assert rc_ok == 0, f"stderr={err_ok}"
+    assert "cold-boot-ok" in out_ok
+    assert holder[0] is None
+
+    # Case 2: prints first stdout line immediately then stalls past idle_timeout -> triggers idle_stall_timeout (exit 124)
+    rc_stall, out_stall, err_stall = ad._execute_launch(
+        [
+            sys.executable,
+            "-c",
+            (
+                "import sys, time; sys.stdout.write('first-line\\n'); sys.stdout.flush(); "
+                "time.sleep(0.6); sys.stdout.write('too-late\\n'); sys.stdout.flush()"
+            ),
+        ],
+        cwd=cwd,
+        env=clean_env,
+        stdin_text="",
+        profile=None,
+        via_ag_run=False,
+        launcher=None,
+        active_proc_holder=holder,
+        timeout_seconds=5.0,
+        idle_timeout_seconds=0.25,
+    )
+    assert rc_stall == 124
+    assert "first-line" in out_stall
+    assert "too-late" not in out_stall
+    assert "idle_stall_timeout" in err_stall
+    assert holder[0] is None

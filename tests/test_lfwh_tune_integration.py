@@ -963,3 +963,84 @@ def test_audit_observations_schema_and_hyphenated_slug_dir_fallback(
     assert report["task_reviewer"]["full_review_tasks"] == 1
     # 3 (multi-item mixed list) + 1 (plain-string list) + 0 (empty list) + 1 (legacy fallback) + 0 = 5
     assert report["task_reviewer"]["non_blocking_observations"] == 5
+
+
+def test_tune_emits_loosen_recommendation_when_clean_epics_overuse_full_review_tier(
+    tmp_path: Path,
+) -> None:
+    """tune_lifecycle emits LOOSEN for task_review_tier while keeping status=ok when >=75% of >=4 tasks use full across clean 2-round epics."""
+    import tune_lifecycle
+
+    repo = _init_repo(tmp_path / "loosen_repo")
+    two_round_clean = (
+        _render_round(number=1, position="concerns")
+        + "\n"
+        + _render_round(number=2, position="approve")
+    )
+    ledger = ["# Project Ledger", ""]
+    epics = ("clean_one", "clean_two", "clean_three")
+    extra_files: dict[str, str] = {}
+    for idx, slug in enumerate(epics, start=1):
+        ledger.append(f"- **[2026-12-1{idx}] `{slug}`**: Shipped {slug}")
+        _commit_files(
+            repo,
+            f"[{slug.upper()}] Add isolated module {idx}",
+            {f"scripts/isolated_{idx}.py": f"VAL = {idx}\n"},
+        )
+        extra_files[f".devtool/epic/{slug}/review_results.md"] = two_round_clean
+
+    # 3 full + 1 standard = 75% across 4 tasks (>= 4 and >= 0.75)
+    extra_files[".devtool/epic/clean_one/task_01.md"] = (
+        '---\nid: "task_01"\nreview_tier: "full"\n---\n'
+    )
+    extra_files[".devtool/epic/clean_one/task_02.md"] = (
+        '---\nid: "task_02"\nreview_tier: "full"\n---\n'
+    )
+    extra_files[".devtool/epic/clean_two/task_01.md"] = (
+        '---\nid: "task_01"\nreview_tier: "full"\n---\n'
+    )
+    extra_files[".devtool/epic/clean_three/task_01.md"] = (
+        '---\nid: "task_01"\nreview_tier: "standard"\n---\n'
+    )
+    extra_files[".devtool/PROJECT_LEDGER.md"] = "\n".join(ledger) + "\n"
+    _commit_files(repo, "[LEDGER] Record clean 2-round epics", extra_files)
+
+    rc, report = tune_lifecycle.run_tune(repo, max_epics=5)
+    assert rc == 0
+    assert report["status"] == "ok"
+    assert report["stance"] == "LOOSEN"
+    assert report["epics_analyzed"] == 3
+    assert report["drift_hotspots"] == []
+    assert report["review_telemetry"]["epics_sampled"] == 3
+    assert report["review_telemetry"]["avg_code_rounds"] == 2.0
+    assert report["task_reviewer"]["total_tasks"] == 4
+    assert report["task_reviewer"]["full_review_tasks"] == 3
+    assert len(report["recommendations"]) == 1
+    rec = report["recommendations"][0]
+    assert rec["action"] == "LOOSEN"
+    assert rec["area"] == "task_review_tier"
+    assert "standard" in rec["detail"]
+
+    text_proc = _run_cli("--repo", str(repo), "--epics", "5")
+    assert text_proc.returncode == 0, text_proc.stderr
+    assert "[LOOSEN] task_review_tier:" in text_proc.stdout
+    assert (
+        text_proc.stdout.strip().splitlines()[-1]
+        == "TUNE: status=ok epics_analyzed=3 drift_hotspots=0 recommendations=1"
+    )
+
+    # Dropping full ratio below 75% (2/4 = 50%) returns to HOLD with 0 recommendations
+    _commit_files(
+        repo,
+        "[CHORE] Lower full review ratio below threshold",
+        {
+            ".devtool/epic/clean_two/task_01.md": (
+                '---\nid: "task_01"\nreview_tier: "standard"\n---\n'
+            )
+        },
+    )
+    rc_hold, hold_report = tune_lifecycle.run_tune(repo, max_epics=5)
+    assert rc_hold == 0
+    assert hold_report["status"] == "ok"
+    assert hold_report["stance"] == "HOLD"
+    assert hold_report["recommendations"] == []

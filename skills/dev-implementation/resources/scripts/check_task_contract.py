@@ -402,9 +402,10 @@ def _extract_frontmatter_labels(fm_lines: Sequence[str]) -> list[str]:
 
 def check_frontmatter_review_tier(check: Checker, stem: str, text: str) -> None:
     """Validate optional frontmatter `review_tier` and warn when `skip` suppresses high-risk labels."""
-    if not text.startswith("---\n") or "\n---" not in text:
+    norm_text = text.replace("\r\n", "\n").replace("\r", "\n")
+    if not norm_text.startswith("---\n") or "\n---" not in norm_text:
         return
-    fm_lines = text.split("\n---", 1)[0].splitlines()[1:]
+    fm_lines = norm_text.split("\n---", 1)[0].splitlines()[1:]
     warned_skip = False
     for line in fm_lines:
         match = REVIEW_TIER_LINE.match(line)
