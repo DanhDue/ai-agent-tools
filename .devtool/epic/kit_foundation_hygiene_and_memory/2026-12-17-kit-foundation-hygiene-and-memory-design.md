@@ -1,6 +1,6 @@
 # Kit Foundation Hygiene, Charter Mobile Globs, and Context Memory Hardening
 
-- **Status**: Draft (Gate 1 pending)
+- **Status**: Approved (Gate 1 passed at `515f8e43`)
 - **Date**: 2026-12-17
 - **PIC**: trananh
 - **Change kind**: feature
