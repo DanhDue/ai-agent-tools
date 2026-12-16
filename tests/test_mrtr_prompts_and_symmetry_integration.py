@@ -564,6 +564,31 @@ def test_mrtr_ec_03_parse_merged_verdict_defaults_tolerances_and_invalid_rejecti
             "CHANGES REQUIRED",
             "oppose",
         ),
+        (
+            "Position: concerns (minor - nits)\nVerdict: PASS\n",
+            "PASS",
+            "concerns",
+        ),
+        (
+            "Position: concerns (non-blocking; see below).\nVerdict: PASS\n",
+            "PASS",
+            "concerns",
+        ),
+        (
+            "Position: concerns (see A–B)\nVerdict: PASS\n",
+            "PASS",
+            "concerns",
+        ),
+        (
+            "Position: concerns (minor - nits) — extra note\nVerdict: PASS\n",
+            "PASS",
+            "concerns",
+        ),
+        (
+            "Position: concerns — see (a; b) and more\nVerdict: PASS\n",
+            "PASS",
+            "concerns",
+        ),
     ):
         parsed_clause, err_clause = rer.parse_merged_verdict(
             raw_output, verdict_val, []

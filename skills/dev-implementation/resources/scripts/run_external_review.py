@@ -818,7 +818,9 @@ TOP_RISKS_RE = re.compile(
 _TOP_RISK_ITEM_RE = re.compile(r"^\s*(?:(?:\d+[.)])|[-*+])\s+(.+?)\s*$")
 _TRAILING_PUNCT_RE = re.compile(r"[.,;!]+$")
 _TRAILING_PAREN_RE = re.compile(r"\s*\([^()]*\)\s*$")
-_TRAILING_POSITION_CLAUSE_RE = re.compile(r"(?:\s*(?:;|[—–])\s*|\s+-\s+).*$")
+_TRAILING_POSITION_CLAUSE_RE = re.compile(
+    r"(?:\s*(?:;|[—–])|\s+-\s+)(?:[^()]|\([^()]*\))*$"
+)
 _MERGED_POSITION_MAP: dict[str, str] = {
     "approve": "approve",
     "concerns": "concerns",
@@ -2426,14 +2428,15 @@ def _is_template_placeholder(value: str) -> bool:
 
 
 def _normalize_position_token(raw_rhs: str) -> str | None:
-    """Strip markdown wrappers, trailing clauses/punctuation, and parentheticals; map to approve/concerns/oppose."""
+    """Strip markdown wrappers, trailing punctuation/parentheticals, and trailing clauses; map to approve/concerns/oppose."""
     token = raw_rhs.strip()
     while True:
         prev = token
         token = token.strip().strip("*`'\"").strip()
-        token = _TRAILING_POSITION_CLAUSE_RE.sub("", token).strip()
         token = _TRAILING_PUNCT_RE.sub("", token).strip()
         token = _TRAILING_PAREN_RE.sub("", token).strip()
+        if token == prev:
+            token = _TRAILING_POSITION_CLAUSE_RE.sub("", token).strip()
         if token == prev:
             break
     collapsed = re.sub(r"\s+", " ", token).strip().lower()
