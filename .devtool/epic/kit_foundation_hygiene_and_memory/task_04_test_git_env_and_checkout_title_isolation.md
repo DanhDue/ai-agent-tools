@@ -116,7 +116,7 @@ Then test 1 observes "os.environ['GIT_DIR'] == '<custom_git_dir>'", test 2 obser
 ## Definition of Done
 
 - [ ] `tests/conftest.py` strips all 8 ambient `GIT_*` repo-pointer variables at pytest session scope without disabling direct `sync_window_title()` unit tests and restores them on teardown (V2)
-- [ ] `tests/test_lifecycle_runner.py` `_git()` strips ambient `GIT_*` variables and sets `GIT_CONFIG_GLOBAL=/dev/null`, protecting sentinel `.git/config` files under direct `unittest` runs (V2)
+- [ ] `tests/test_lifecycle_runner.py` `_git()` strips ambient `GIT_*` variables and sets `GIT_CONFIG_GLOBAL=/dev/null`, protecting sentinel `.git/config` files under direct Python helper invocations (V2)
 - [ ] `tests/test_token_throttling_acceptance.py` passes `--no-sync-title` and `D3NEXUS_NO_SYNC_TITLE=1` and asserts `.vscode/settings.json` SHA-256 invariance (V2, V3)
 - [ ] Existing acceptance and window-title guard regression suites pass cleanly (V3)
 - [ ] `ruff check`, `ruff format --check`, and `mypy` pass across all Allowed files (V4)
