@@ -1,13 +1,13 @@
 ---
 id: "task_05_full_auto_anti_false_oppose_and_gate2_stamp"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "merged_red_team_review_consolidation"
 dueDate: null
 created: "2026-12-16T10:35:00+07:00"
-modified: "2026-12-16T10:35:00+07:00"
-completedAt: null
+modified: "2026-12-16T07:17:34Z"
+completedAt: "2026-12-16T07:17:34Z"
 labels: ["architecture", "concurrency", "full_auto"]
 order: "a05"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 05: Enforce Full Auto Anti-False-Oppose Guard, Drop Runner Critic Commits, and Simplify Gate 2 Stamp
 
-Epic: [merged_red_team_review_consolidation](../epic/merged_red_team_review_consolidation/merged_red_team_review_consolidation.md)
+Epic: [merged_red_team_review_consolidation](../../epic/merged_red_team_review_consolidation/merged_red_team_review_consolidation.md)
 
 ## Requirement Analysis
 
@@ -144,18 +144,18 @@ Then Round 3 runs with "--force", zero Round 4 attempt is made, and the runner h
 
 ## Definition of Done
 
-- [ ] `resume_context.py --gate 2 --by full-auto` succeeds without `critic_design.json` while keeping `client-production` load-bearing refusal intact, `LifecycleRunner._record_review_decisions` upserts `- **Post-Sweep-SHA**:` on minor-sweep fixes so `evaluate_review_record` evaluates `(current)`, and `lifecycle_runner.py` invokes zero post-convergence `--kind critic` commits (V2, V3)
-- [ ] Under armed Full Auto Mode, `Position: oppose` hard-halts with `REVIEW_OPPOSE_CRITICAL` if and only if `>= 1` `Critical` finding is present, logging `REVIEW_OPPOSE_NON_CRITICAL` / `REVIEW_CONCERNS_RECORDED` rule entries and continuing when `Critical == 0` (V2)
-- [ ] Armed Full Auto `+1` Arbiter Convergence Pass operates cleanly at the 2-round default cap and halts after Round 3 if blockers persist (V2)
-- [ ] Amended and untouched runner, Full Auto, and Gate 4 suites pass cleanly (V2, V3)
-- [ ] Lint, format, and type checks pass across all Allowed files (V4)
-- [ ] Assigned scenarios pass with a fresh JUnit XML report at `build/test-results/mrtr-task-05.xml` (V5)
+- [x] `resume_context.py --gate 2 --by full-auto` succeeds without `critic_design.json` while keeping `client-production` load-bearing refusal intact, `LifecycleRunner._record_review_decisions` upserts `- **Post-Sweep-SHA**:` on minor-sweep fixes so `evaluate_review_record` evaluates `(current)`, and `lifecycle_runner.py` invokes zero post-convergence `--kind critic` commits (V2, V3) — PASS (exit 0)
+- [x] Under armed Full Auto Mode, `Position: oppose` hard-halts with `REVIEW_OPPOSE_CRITICAL` if and only if `>= 1` `Critical` finding is present, logging `REVIEW_OPPOSE_NON_CRITICAL` / `REVIEW_CONCERNS_RECORDED` rule entries and continuing when `Critical == 0` (V2) — PASS (exit 0)
+- [x] Armed Full Auto `+1` Arbiter Convergence Pass operates cleanly at the 2-round default cap and halts after Round 3 if blockers persist (V2) — PASS (exit 0)
+- [x] Amended and untouched runner, Full Auto, and Gate 4 suites pass cleanly (V2, V3) — PASS (exit 0)
+- [x] Lint, format, and type checks pass across all Allowed files (V4) — PASS (ruff check/format + mypy exit 0)
+- [x] Assigned scenarios pass with a fresh JUnit XML report at `build/test-results/mrtr-task-05.xml` (V5) — PASS (8 passed, XML verified)
 
 ## Dependencies & Blockers
 
-- Blocked by [Task 02](../epic/merged_red_team_review_consolidation/task_02_single_record_audit_flags_and_legacy_fallback.md) and [Task 04](../epic/merged_red_team_review_consolidation/task_04_two_phase_prompts_and_round2_symmetry.md).
+- Blocked by [Task 02](../../epic/merged_red_team_review_consolidation/task_02_single_record_audit_flags_and_legacy_fallback.md) and [Task 04](../../epic/merged_red_team_review_consolidation/task_04_two_phase_prompts_and_round2_symmetry.md).
 
 ## References & Rollback
 
-- Reference HLD: [merged_red_team_review_consolidation.md](../epic/merged_red_team_review_consolidation/merged_red_team_review_consolidation.md)
+- Reference HLD: [merged_red_team_review_consolidation.md](../../epic/merged_red_team_review_consolidation/merged_red_team_review_consolidation.md)
 - Rollback: Revert `scripts/full_auto_mode.py`, `scripts/resume_context.py`, `skills/dev-lifecycle/resources/scripts/lifecycle_runner.py`, and the five amended test files; delete `tests/test_mrtr_full_auto_oppose_and_stamp_integration.py`.

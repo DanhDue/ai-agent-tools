@@ -225,6 +225,26 @@ def _read_ledger_lines(root: Path, epic_slug: str) -> list[dict[str, Any]]:
     ]
 
 
+def _seed_three_round_cap(repo: Path) -> None:
+    """Explicitly configure 3-round review caps for 4-round (3 + 1) trajectory tests."""
+    cfg_path = repo / ".agents" / "config" / "personas.json"
+    cfg_path.parent.mkdir(parents=True, exist_ok=True)
+    cfg_path.write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "max_principal_review_passes": 3,
+                "max_cross_model_review_passes": 3,
+            },
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    _git(repo, "add", ".agents/config/personas.json")
+    _git(repo, "commit", "-q", "-m", "[TEST] Seed explicit 3-round review caps")
+
+
 def _seed_epic_repo(
     repo: Path,
     epic: str,
@@ -487,6 +507,7 @@ class TestFamRunnerArbiter_Integration:
             )
         )
         _seed_epic_repo(repo, epic, review_md=review_md)
+        _seed_three_round_cap(repo)
         full_auto_mode.arm_full_auto(
             repo, epics=[epic], base_branch="main", ttl_hours=12.0
         )
@@ -1440,6 +1461,7 @@ class TestFamRunnerArbiter_Integration:
             )
         )
         _seed_epic_repo(repo, epic, review_md=review_md)
+        _seed_three_round_cap(repo)
         full_auto_mode.arm_full_auto(
             repo, epics=[epic], base_branch="main", ttl_hours=12.0
         )
@@ -1601,6 +1623,7 @@ class TestFamRunnerArbiter_Integration:
             )
         )
         _seed_epic_repo(repo, epic, review_md=review_md)
+        _seed_three_round_cap(repo)
         full_auto_mode.arm_full_auto(
             repo, epics=[epic], base_branch="main", ttl_hours=12.0
         )
@@ -1764,6 +1787,7 @@ class TestFamRunnerArbiter_Integration:
             )
         )
         _seed_epic_repo(repo_b, epic, review_md=review_b)
+        _seed_three_round_cap(repo_b)
         full_auto_mode.arm_full_auto(
             repo_b, epics=[epic], base_branch="main", ttl_hours=12.0
         )
@@ -1868,6 +1892,7 @@ class TestFamRunnerArbiter_Integration:
         _git(
             repo_c, "commit", "-q", "-m", "[PLAYLIST-CORE] Seed principal review rounds"
         )
+        _seed_three_round_cap(repo_c)
         full_auto_mode.arm_full_auto(
             repo_c, epics=[epic], base_branch="main", ttl_hours=12.0
         )
@@ -2686,6 +2711,7 @@ class TestFamRunnerArbiter_Integration:
             )
         )
         _seed_epic_repo(repo_cm, epic, review_md=cm_seed_md)
+        _seed_three_round_cap(repo_cm)
         full_auto_mode.arm_full_auto(
             repo_cm, epics=[epic], base_branch="main", ttl_hours=12.0
         )
@@ -2889,6 +2915,7 @@ class TestFamRunnerArbiter_Integration:
         )
         _git(repo_pr, "add", "-A")
         _git(repo_pr, "commit", "-q", "-m", "[PLAYLIST-CORE] Seed principal review")
+        _seed_three_round_cap(repo_pr)
         full_auto_mode.arm_full_auto(
             repo_pr, epics=[epic], base_branch="main", ttl_hours=12.0
         )
@@ -3189,38 +3216,41 @@ class TestFamRunnerArbiter_Integration:
         self,
         tmp_path: Path,
     ) -> None:
-        """Armed Round 3 AUTO_PASS_CLEAN and AUTO_PASS_FINAL_SWEEP with real triage output never false-trigger circuit breakers or consume the extra convergence round."""
+        """Armed max-round AUTO_PASS_CLEAN and AUTO_PASS_FINAL_MINOR_SWEEP converge without consuming the extra round, while open Important halts as MAX_ROUNDS_BLOCKERS_REMAINING."""
         real_run = subprocess.run
         epic = "playlist-core"
 
         cases = (
-            ("code_clean", "code", "PASS", ()),
+            ("code_clean", "code", "PASS", (), "AUTO_PASS_CLEAN"),
             (
-                "code_final_sweep",
+                "code_minor_sweep",
                 "code",
-                "CHANGES REQUIRED",
-                ((1, "Important", "src/queue.py:2", "Guard empty input", ""),),
+                "PASS",
+                ((1, "Minor", "src/queue.py:2", "Minor docstring nit", ""),),
+                "AUTO_PASS_FINAL_MINOR_SWEEP",
             ),
-            ("principal_clean", "principal", "PASS", ()),
+            ("principal_clean", "principal", "PASS", (), "AUTO_PASS_CLEAN"),
             (
-                "principal_final_sweep",
+                "principal_minor_sweep",
                 "principal",
-                "CHANGES REQUIRED",
+                "PASS",
                 (
                     (
                         1,
-                        "Important",
+                        "Minor",
                         f".devtool/epic/{epic}/{epic}.md:4",
-                        "Clarify retry bound",
+                        "Minor wording nit",
                         "",
                     ),
                 ),
+                "AUTO_PASS_FINAL_MINOR_SWEEP",
             ),
         )
 
-        for label, kind, verdict, r3_rows in cases:
+        for label, kind, verdict, r3_rows, expected_action in cases:
             repo = tmp_path / f"repo_r3_{label}"
             epic_dir = _seed_epic_repo(repo, epic)
+            _seed_three_round_cap(repo)
             review_filename = (
                 "principal_review.md" if kind == "principal" else "review_results.md"
             )
@@ -3302,6 +3332,7 @@ class TestFamRunnerArbiter_Integration:
                 _kind: str = kind,
                 _verdict: str = verdict,
                 _r3_rows: tuple[tuple[int, str, str, str, str], ...] = r3_rows,
+                _expected_action: str = expected_action,
                 _run_cmds: list[list[str]] = run_cmds,
                 **kwargs: Any,
             ) -> Any:
@@ -3329,12 +3360,7 @@ class TestFamRunnerArbiter_Integration:
                         )
                     if "triage" in cmd:
                         out = _run_real_triage(_repo, epic, kind=_kind, max_rounds=3)
-                        expected_action = (
-                            "AUTO_PASS_CLEAN"
-                            if _verdict == "PASS"
-                            else "AUTO_PASS_FINAL_SWEEP"
-                        )
-                        assert expected_action in out, f"{_label}: {out}"
+                        assert _expected_action in out, f"{_label}: {out}"
                         return MagicMock(returncode=0, stdout=out, stderr="")
                 return MagicMock(returncode=0, stdout="", stderr="")
 
@@ -3373,6 +3399,37 @@ class TestFamRunnerArbiter_Integration:
                     runner.state.active_stage
                     == lifecycle_runner.StageName.IMPLEMENTATION.value
                 ), label
+
+        # Open Important findings at max_rounds emit MAX_ROUNDS_BLOCKERS_REMAINING instead of auto-passing
+        for kind, target_loc in (
+            ("code", "src/queue.py:2"),
+            ("principal", f".devtool/epic/{epic}/{epic}.md:4"),
+        ):
+            repo_imp = tmp_path / f"repo_imp_blocker_{kind}"
+            epic_dir_imp = _seed_epic_repo(repo_imp, epic)
+            _seed_three_round_cap(repo_imp)
+            r_name = (
+                "principal_review.md" if kind == "principal" else "review_results.md"
+            )
+            (epic_dir_imp / r_name).write_text(
+                f"# Review: {epic}\n\n"
+                + _format_review_round(
+                    3,
+                    verdict="CHANGES REQUIRED",
+                    rows=((1, "Important", target_loc, "Guard empty input", ""),),
+                    sha="3333333",
+                ),
+                encoding="utf-8",
+            )
+            out_imp = _run_real_triage(repo_imp, epic, kind=kind, max_rounds=3)
+            assert "CIRCUIT_BREAKER_HALT (MAX_ROUNDS_BLOCKERS_REMAINING)" in out_imp
+            imp_runner = lifecycle_runner.LifecycleRunner(root=repo_imp, epic_slug=epic)
+            assert (
+                imp_runner._evaluate_armed_circuit_breaker(
+                    kind, 3, triage_stdout=out_imp
+                )
+                == "CIRCUIT_BREAKER_HALT (MAX_ROUNDS_BLOCKERS_REMAINING)"
+            )
 
     def test_stage_scoped_fix_plan_filenames_commit_titles_and_queue_armed_base_default(
         self,

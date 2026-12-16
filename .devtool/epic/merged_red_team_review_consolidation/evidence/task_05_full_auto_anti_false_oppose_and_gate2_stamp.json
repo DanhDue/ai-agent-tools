@@ -1,0 +1,207 @@
+{
+  "schema": 1,
+  "task": "task_05_full_auto_anti_false_oppose_and_gate2_stamp",
+  "runs": {
+    "red": {
+      "head": "d897af3bc5fb87afcf579f25379ae3a86639f001",
+      "tree": "4c45aea678467176d13c78a083526eba76fa66ce",
+      "patch_id": "13f26bc92655076c0301898bc15842bea26a70f8",
+      "started": "2026-12-16T06:52:07Z",
+      "finished": "2026-12-16T06:52:08Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_mrtr_full_auto_oppose_and_stamp_integration.py::test_mrtr_hp_04_full_auto_stamps_gate2_without_critic_json_and_skips_runner_critic",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T06:52:07Z",
+          "finished": "2026-12-16T06:52:08Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_ test_mrtr_hp_04_full_auto_stamps_gate2_without_critic_json_and_skips_runner_critic _",
+            "tests/test_mrtr_full_auto_oppose_and_stamp_integration.py:520: in test_mrtr_hp_04_full_auto_stamps_gate2_without_critic_json_and_skips_runner_critic",
+            "    assert gate2_res.returncode == 0, gate2_res.stderr",
+            "E   AssertionError: error: Gate 2 --by full-auto refused: no design pass outcome is on record for 'demo'; run `run_external_review.py run --kind critic --target design --epic-dir demo --base main`.",
+            "E     ",
+            "E   assert 2 == 0",
+            "E    +  where 2 = CompletedProcess(args=['/opt/homebrew/opt/python@3.15/bin/python3.15', '/Users/danhdueexoictif/AllProjects/ai-agent-to...s on record for 'demo'; run `run_external_review.py run --kind critic --target design --epic-dir demo --base main`.\\n\").returncode",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_mrtr_full_auto_oppose_and_stamp_integration.py::test_mrtr_hp_04_full_auto_stamps_gate2_without_critic_json_and_skips_runner_critic",
+            "1 failed in 0.69s"
+          ],
+          "output_sha256": "6e6ec1b2e78909d5d6dea9bc5d43e85ddb1a299f8352f9610fb5a697480cddaf",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "d897af3bc5fb87afcf579f25379ae3a86639f001",
+      "tree": "0b302aaf9887d2931085228ef897b6ff487a73ec",
+      "patch_id": "8912e6ee68375fec1105b344520c8a1cd28047e5",
+      "started": "2026-12-16T07:02:10Z",
+      "finished": "2026-12-16T07:07:08Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_mrtr_full_auto_oppose_and_stamp_integration.py tests/test_urc_lifecycle_runner_review_config.py tests/test_fam_runner_arbiter.py tests/test_dtrp_full_auto_design_pass_integration.py tests/test_dtrp_runner_critic_and_reports_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T07:02:10Z",
+          "finished": "2026-12-16T07:03:31Z",
+          "output_tail": [
+            "........................................................................ [ 76%]",
+            "......................                                                   [100%]",
+            "94 passed in 81.08s (0:01:21)"
+          ],
+          "output_sha256": "464b617918f6e89ad2bfeafce05c4ae0cc83630eea9590386719e2d9d85bf924",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 scripts/test_resume_context.py tests/test_fam_state_and_ledger.py tests/test_fam_lifecycle_hooks.py tests/test_fam_end_to_end_acceptance.py tests/test_pcb_full_auto_stamp_integration.py tests/test_pcb_runner_integration.py tests/test_gfhs_fast_path_and_runner.py tests/test_vint_reports_and_briefs_integration.py tests/test_lifecycle_runner.py tests/test_fpg_runner_personas.py tests/test_g4t_pre_review_gate.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T07:03:31Z",
+          "finished": "2026-12-16T07:06:57Z",
+          "output_tail": [
+            "........................................................................ [ 24%]",
+            "........................................................................ [ 49%]",
+            "........................................................................ [ 74%]",
+            "........................................................................ [ 99%]",
+            "..                                                                       [100%]",
+            "290 passed in 205.46s (0:03:25)"
+          ],
+          "output_sha256": "e865e384ea39302dc4975799f9114f16743a895484906239a3951abb225d3825",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check scripts/full_auto_mode.py scripts/resume_context.py skills/dev-lifecycle/resources/scripts/lifecycle_runner.py tests/test_urc_lifecycle_runner_review_config.py tests/test_fam_runner_arbiter.py tests/test_dtrp_full_auto_design_pass_integration.py tests/test_dtrp_runner_critic_and_reports_integration.py tests/test_pcb_runner_integration.py tests/test_mrtr_full_auto_oppose_and_stamp_integration.py && ruff format --check tests/test_urc_lifecycle_runner_review_config.py tests/test_fam_runner_arbiter.py tests/test_dtrp_full_auto_design_pass_integration.py tests/test_dtrp_runner_critic_and_reports_integration.py tests/test_pcb_runner_integration.py tests/test_mrtr_full_auto_oppose_and_stamp_integration.py && mypy scripts/full_auto_mode.py scripts/resume_context.py skills/dev-lifecycle/resources/scripts/lifecycle_runner.py tests/test_urc_lifecycle_runner_review_config.py tests/test_fam_runner_arbiter.py tests/test_dtrp_full_auto_design_pass_integration.py tests/test_dtrp_runner_critic_and_reports_integration.py tests/test_pcb_runner_integration.py tests/test_mrtr_full_auto_oppose_and_stamp_integration.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T07:06:57Z",
+          "finished": "2026-12-16T07:06:57Z",
+          "output_tail": [
+            "All checks passed!",
+            "6 files already formatted",
+            "Success: no issues found in 9 source files"
+          ],
+          "output_sha256": "3747b329a43909008176de0ab6b5e4a7960e3f0dadd640ad0061c1c28ad320bb",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/mrtr-task-05.xml tests/test_mrtr_full_auto_oppose_and_stamp_integration.py",
+          "expect": "exit 0; results build/test-results/mrtr-task-05.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T07:06:57Z",
+          "finished": "2026-12-16T07:07:07Z",
+          "output_tail": [
+            "........                                                                 [100%]",
+            "8 passed in 9.87s"
+          ],
+          "output_sha256": "4976d6e0dbae593050daa407eeed9d2d4c2b1a49731d43e0425ef75a0179bab8",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/mrtr-task-05.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 8,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_mrtr_hp_04_full_auto_stamps_gate2_without_critic_json_and_skips_runner_critic",
+                  "classname": "tests.test_mrtr_full_auto_oppose_and_stamp_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_ec_04_armed_full_auto_logs_rule_entry_and_continues_on_non_critical_oppose",
+                  "classname": "tests.test_mrtr_full_auto_oppose_and_stamp_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_st_04_armed_full_auto_hard_halts_on_oppose_with_critical_and_renders_historical_ledger",
+                  "classname": "tests.test_mrtr_full_auto_oppose_and_stamp_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_ar_03_armed_full_auto_extra_arbiter_round_at_2_round_cap_halts_after_round_3",
+                  "classname": "tests.test_mrtr_full_auto_oppose_and_stamp_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_hp_04_client_production_still_refuses_load_bearing_gate2_stamp",
+                  "classname": "tests.test_mrtr_full_auto_oppose_and_stamp_integration.TestMrtrFullAutoOpposeAndStampIntegration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_ec_04_apply_review_position_outcome_all_branches",
+                  "classname": "tests.test_mrtr_full_auto_oppose_and_stamp_integration.TestMrtrFullAutoOpposeAndStampIntegration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_st_04_principal_oppose_critical_and_live_human_read_line",
+                  "classname": "tests.test_mrtr_full_auto_oppose_and_stamp_integration.TestMrtrFullAutoOpposeAndStampIntegration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_ar_03_circuit_breakers_map_blockers_without_false_zero_critical_match",
+                  "classname": "tests.test_mrtr_full_auto_oppose_and_stamp_integration.TestMrtrFullAutoOpposeAndStampIntegration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "scripts/full_auto_mode.py",
+            "scripts/resume_context.py",
+            "skills/dev-lifecycle/resources/scripts/lifecycle_runner.py",
+            "tests/test_dtrp_full_auto_design_pass_integration.py",
+            "tests/test_dtrp_runner_critic_and_reports_integration.py",
+            "tests/test_fam_runner_arbiter.py",
+            "tests/test_mrtr_full_auto_oppose_and_stamp_integration.py",
+            "tests/test_pcb_runner_integration.py",
+            "tests/test_urc_lifecycle_runner_review_config.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

@@ -46,6 +46,8 @@ HALT_CRITERIA: tuple[str, ...] = (
     "SHARED_CONTRACT_CONFLICT",
     "FIX_LOOP",
     "MAX_ROUNDS_CRITICAL_REMAINING",
+    "MAX_ROUNDS_BLOCKERS_REMAINING",
+    "REVIEW_OPPOSE_CRITICAL",
 )
 HARD_HALT_SAFETY_FLOOR_CODES: frozenset[str] = frozenset(
     {
@@ -55,6 +57,7 @@ HARD_HALT_SAFETY_FLOOR_CODES: frozenset[str] = frozenset(
         "INFRA_QUOTA_OR_MODEL_STOP",
         "CYCLIC_OR_BROKEN_DAG",
         "DESIGN_CRITIC_OPPOSE",
+        "REVIEW_OPPOSE_CRITICAL",
     }
 )
 _HIGH_RISK_LABELS: frozenset[str] = frozenset(
@@ -193,15 +196,15 @@ def _critic_review() -> Any:
 
 
 def _critic_gate5_block(root: Path, epic_dir: str, base: str) -> list[str]:
-    """The Gate 5 critic block; when git cannot answer, the lines of a missing critic."""
+    """The Gate 5 Red-Team Review block; when git cannot answer, the lines of a missing review."""
     critic = _critic_review()
     try:
         return list(critic.render_gate5_block(root, epic_dir, base))
     except (OSError, RuntimeError) as exc:
         return [
-            "**Critic**",
-            f"- Code pass: unavailable — {' '.join(str(exc).split())}",
-            f"- {critic.REASON_SENTENCES['critic-missing']}",
+            "**Red-Team Review**",
+            f"- Code review: unavailable — {' '.join(str(exc).split())}",
+            f"- {critic.REVIEW_REASON_SENTENCES['review-missing']}",
         ]
 
 
@@ -1412,7 +1415,11 @@ class LifecycleRunner:
         cand = halt_code.strip().upper()
         if cand in HARD_HALT_SAFETY_FLOOR_CODES:
             safe_code = cand
-        elif "FIX_LOOP" in cand or "MAX_ROUNDS_CRITICAL_REMAINING" in cand:
+        elif (
+            "FIX_LOOP" in cand
+            or "MAX_ROUNDS_CRITICAL_REMAINING" in cand
+            or "MAX_ROUNDS_BLOCKERS_REMAINING" in cand
+        ):
             safe_code = "PIVOT_EXHAUSTED_FIX_LOOP"
         elif "INCOMPARABLE_PREREQ_CONFLICT" in cand or "CYCLIC" in cand:
             safe_code = "CYCLIC_OR_BROKEN_DAG"
@@ -3342,10 +3349,41 @@ class LifecycleRunner:
             return "CIRCUIT_BREAKER_HALT (SHARED_CONTRACT_CONFLICT)"
         if "CIRCUIT_BREAKER_HALT (FIX_LOOP)" in content:
             return "CIRCUIT_BREAKER_HALT (FIX_LOOP)"
+        if "CIRCUIT_BREAKER_HALT (REVIEW_OPPOSE_CRITICAL)" in content:
+            return "CIRCUIT_BREAKER_HALT (REVIEW_OPPOSE_CRITICAL)"
         if "CIRCUIT_BREAKER_HALT (MAX_ROUNDS_CRITICAL_REMAINING)" in content:
             return "CIRCUIT_BREAKER_HALT (MAX_ROUNDS_CRITICAL_REMAINING)"
-        if round_num >= max_rounds and "Critical" in content:
-            return "CIRCUIT_BREAKER_HALT (MAX_ROUNDS_CRITICAL_REMAINING)"
+        if "CIRCUIT_BREAKER_HALT (MAX_ROUNDS_BLOCKERS_REMAINING)" in content:
+            return "CIRCUIT_BREAKER_HALT (MAX_ROUNDS_BLOCKERS_REMAINING)"
+
+        action_match = re.search(
+            r"^-\s+\*\*Action\*\*:\s*([^\n]+)", content, re.MULTILINE
+        )
+        action = action_match.group(1).strip() if action_match else ""
+        if action.startswith("CIRCUIT_BREAKER_HALT"):
+            return action
+        if round_num >= max_rounds and action not in (
+            "AUTO_PASS_CLEAN",
+            "AUTO_PASS_FINAL_MINOR_SWEEP",
+        ):
+            findings = self._extract_review_findings(
+                stage, round_num, content, armed_mode=False
+            )
+            if any(
+                item.get("severity", "").strip().lower() == "critical"
+                for item in findings
+            ):
+                return "CIRCUIT_BREAKER_HALT (MAX_ROUNDS_CRITICAL_REMAINING)"
+            if any(
+                item.get("severity", "").strip().lower() == "important"
+                for item in findings
+            ):
+                return "CIRCUIT_BREAKER_HALT (MAX_ROUNDS_BLOCKERS_REMAINING)"
+            if not findings:
+                if re.search(r"\b[1-9]\d*\s+Critical\b", content):
+                    return "CIRCUIT_BREAKER_HALT (MAX_ROUNDS_CRITICAL_REMAINING)"
+                if re.search(r"\b[1-9]\d*\s+Important\b", content):
+                    return "CIRCUIT_BREAKER_HALT (MAX_ROUNDS_BLOCKERS_REMAINING)"
         return None
 
     def _evaluate_armed_circuit_breaker(
@@ -3354,7 +3392,7 @@ class LifecycleRunner:
         round_num: int,
         triage_stdout: str = "",
     ) -> str | None:
-        """Evaluate armed circuit breakers from parsed triage Action and open Critical findings."""
+        """Evaluate armed circuit breakers from parsed triage Action and open blocking findings."""
         max_rounds = self._resolve_external_review_bounds(stage)
         content = triage_stdout
         if not content:
@@ -3388,7 +3426,10 @@ class LifecycleRunner:
         action = action_match.group(1).strip() if action_match else ""
         if action.startswith("CIRCUIT_BREAKER_HALT"):
             return action
-        if round_num >= max_rounds:
+        if round_num >= max_rounds and action not in (
+            "AUTO_PASS_CLEAN",
+            "AUTO_PASS_FINAL_MINOR_SWEEP",
+        ):
             findings = self._extract_review_findings(
                 stage, round_num, content, armed_mode=True
             )
@@ -3397,7 +3438,161 @@ class LifecycleRunner:
                 for item in findings
             ):
                 return "CIRCUIT_BREAKER_HALT (MAX_ROUNDS_CRITICAL_REMAINING)"
+            if any(
+                item.get("severity", "").strip().lower() == "important"
+                for item in findings
+            ):
+                return "CIRCUIT_BREAKER_HALT (MAX_ROUNDS_BLOCKERS_REMAINING)"
+            if not findings:
+                if re.search(r"\b[1-9]\d*\s+Critical\b", content):
+                    return "CIRCUIT_BREAKER_HALT (MAX_ROUNDS_CRITICAL_REMAINING)"
+                if re.search(r"\b[1-9]\d*\s+Important\b", content):
+                    return "CIRCUIT_BREAKER_HALT (MAX_ROUNDS_BLOCKERS_REMAINING)"
         return None
+
+    def _read_round_metadata(self, kind: str, round_num: int) -> dict[str, str]:
+        """Read `- **Key**: value` metadata for `## Round <round_num>` from the review markdown log."""
+        filename = "principal_review.md" if kind == "principal" else "review_results.md"
+        review_file = self.root / ".devtool" / "epic" / self.epic_slug / filename
+        if not review_file.is_file():
+            return {}
+        try:
+            text = review_file.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            return {}
+        meta: dict[str, str] = {}
+        in_target_header = False
+        in_fence = False
+        for raw_line in text.splitlines():
+            stripped = raw_line.strip()
+            if stripped.startswith(("```", "~~~")):
+                in_fence = not in_fence
+                continue
+            if in_fence:
+                continue
+            if stripped.startswith("## "):
+                heading = re.match(r"^##\s+Round\s+(\d+)\b", stripped)
+                in_target_header = bool(heading and int(heading.group(1)) == round_num)
+                continue
+            if not in_target_header:
+                continue
+            if stripped.startswith(("Raw output:", "### ", "|")):
+                in_target_header = False
+                continue
+            meta_match = re.match(r"^-\s+\*\*([^*]+)\*\*\s*:\s*(.*)$", stripped)
+            if meta_match:
+                meta[meta_match.group(1).strip().lower()] = meta_match.group(2).strip()
+        return meta
+
+    def _extract_review_round_position(
+        self,
+        kind: str,
+        round_num: int,
+        triage_stdout: str,
+    ) -> dict[str, Any]:
+        """Extract merged Red-Team Position, Strongest-Objection, CLI, SHA, and Critical count."""
+        meta = self._read_round_metadata(kind, round_num)
+
+        def _triage_field(pattern: str) -> str:
+            match = re.search(pattern, triage_stdout, re.MULTILINE)
+            return match.group(1).strip() if match else ""
+
+        raw_pos = meta.get("position") or _triage_field(
+            r"^-\s+\*\*Position\*\*:\s*([^\n]+)"
+        )
+        pos = raw_pos.strip().strip("`").strip().lower()
+        if pos in ("no-objection", "no objection"):
+            pos = "approve"
+
+        objection = (
+            meta.get("strongest-objection")
+            or _triage_field(r"^-\s+\*\*Strongest-Objection\*\*:\s*([^\n]+)")
+        ).strip()
+        provider = (
+            meta.get("cli")
+            or _triage_field(r"^-\s+\*\*CLI\*\*:\s*([^\n]+)")
+            or _triage_field(r"^[•-]\s*Reviewer:\s*([A-Za-z0-9_.-]+)")
+        ).strip().strip("`").strip().lower() or "unknown"
+        sha = (
+            meta.get("sha")
+            or _triage_field(r"^-\s+\*\*SHA\*\*:\s*([^\n]+)")
+            or _triage_field(r"^[•-]\s*Candidate SHA:\s*([0-9a-fA-F]+)")
+            or self._git_head_sha(self.root)
+            or "unknown"
+        ).strip().strip("`").strip()
+
+        findings = self._extract_review_findings(
+            kind, round_num, triage_stdout, armed_mode=True
+        )
+        critical_count = sum(
+            1
+            for item in findings
+            if item.get("severity", "").strip().lower() == "critical"
+        )
+        if critical_count == 0 and (
+            re.search(
+                r"^-\s+\*\*Oppose-Hard-Halt\*\*:\s*yes\b",
+                triage_stdout,
+                re.MULTILINE | re.IGNORECASE,
+            )
+            or (
+                not findings
+                and re.search(r"\b[1-9]\d*\s+Critical\b", triage_stdout)
+            )
+        ):
+            critical_count = 1
+
+        return {
+            "position": pos,
+            "strongest_objection": objection,
+            "provider": provider,
+            "sha": sha,
+            "critical_count": critical_count,
+        }
+
+    def _handle_armed_review_position(
+        self,
+        kind: str,
+        round_num: int,
+        cb: str | None,
+        triage_stdout: str,
+    ) -> bool:
+        """Apply Anti-False-Oppose Guard under armed Full Auto; return True if hard-halted."""
+        pos_info = self._extract_review_round_position(kind, round_num, triage_stdout)
+        pos = str(pos_info["position"])
+        critical_count = int(pos_info["critical_count"])
+        if cb == "CIRCUIT_BREAKER_HALT (REVIEW_OPPOSE_CRITICAL)" or (
+            pos == "oppose" and critical_count >= 1
+        ):
+            stage_label = (
+                "Principal Review" if kind == "principal" else "Cross-Model Review"
+            )
+            crit_n = max(1, critical_count)
+            obj = str(pos_info["strongest_objection"] or "none")
+            detail = (
+                f"External Red-Team reviewer ({pos_info['provider']}) recorded "
+                f"Position: oppose with {crit_n} Critical finding(s) in {stage_label} "
+                f"round {round_num}. Strongest objection: {obj}."
+            )
+            self._hard_halt_full_auto(
+                "REVIEW_OPPOSE_CRITICAL",
+                detail,
+                checkpoint_event="full_auto_review_oppose_critical",
+            )
+            return True
+        if pos in ("oppose", "concerns") and critical_count == 0:
+            _load_full_auto_module().apply_review_position_outcome(
+                self.root,
+                self.epic_slug,
+                kind=kind,
+                round_num=round_num,
+                sha=str(pos_info["sha"]),
+                position=pos,
+                critical_count=0,
+                provider=str(pos_info["provider"]),
+                strongest_objection=str(pos_info["strongest_objection"]),
+            )
+        return False
 
     def prompt_human_principal_fixes(self, triage_summary: str) -> bool:
         """Prompt Human Architect for confirmation when critical/contract conflicts occur."""
@@ -3505,6 +3700,10 @@ class LifecycleRunner:
                     "principal", round_num, triage_stdout=triage_stdout
                 )
             )
+            if is_armed and self._handle_armed_review_position(
+                "principal", round_num, cb, triage_stdout
+            ):
+                return False
             if cb:
                 if not is_armed:
                     if was_armed or in_arbiter_extra_round:
@@ -4494,98 +4693,20 @@ class LifecycleRunner:
             )
         return str(done.stdout.strip())
 
-    def _critic_reason_code(self) -> str | None:
-        """The reason code of the code critic record at `HEAD`; an evaluation that fails counts as `critic-missing`."""
+    def _review_reason_codes(self) -> list[str]:
+        """The live Red-Team review reason codes at `HEAD`; a failed evaluation counts as `review-missing`."""
         try:
-            return _critic_review().evaluate_code_record(
-                self.root, self.epic_slug, self._critic_merge_base()
-            )[1]
+            return list(
+                _critic_review().evaluate_review_record(
+                    self.root, self.epic_slug, self._critic_merge_base()
+                )[1]
+            )
         except (OSError, RuntimeError):
-            return "critic-missing"
-
-    def _commit_critic_record(self) -> bool:
-        """Commit the record a critic run wrote, alone; halt and return False when git refuses."""
-        record = f".devtool/epic/{self.epic_slug}/critic_review.json"
-
-        def run_git(cmd: list[str]) -> subprocess.CompletedProcess[str] | None:
-            """The finished command, or None once its failure has halted the runner."""
-            done = subprocess.run(
-                cmd, cwd=self.root, capture_output=True, text=True, check=False
-            )
-            if done.returncode == 0:
-                return done
-            self._halt_with_decision(
-                halt_reason="critic record not committed",
-                checkpoint_event="runner_halted",
-                decision_kind="blocker",
-                decision_reason=_tail_lines(f"{done.stdout}\n{done.stderr}", 1)
-                or f"{' '.join(cmd[:2])} exited {done.returncode}",
-            )
-            return None
-
-        status = run_git(["git", "status", "--porcelain", "--", record])
-        if status is None:
-            return False
-        if not status.stdout.strip():
-            return True
-        subject = f"[{self.epic_slug.upper()}] Record critic review"
-        for cmd in (
-            ["git", "add", "--", record],
-            ["git", "commit", "-m", subject, "--", record],
-        ):
-            if run_git(cmd) is None:
-                return False
-        return True
+            return ["review-missing"]
 
     def _run_critic_step(self) -> bool:
-        """Keep the code critic record current before a Gate 4 attempt; False once the runner has halted."""
-        resolved_root = self.root.resolve()
-        if not os.environ.get("GIT_DIR") and not any(
-            (p / ".git").exists() for p in (resolved_root, *resolved_root.parents)
-        ):
-            return True
-        if self._critic_reason_code() != "critic-missing":
-            return True
-        try:
-            tree: str | None = _critic_review().critic_tree_fingerprint(self.root)
-        except (OSError, RuntimeError):
-            tree = None
-        if tree is not None and tree == self._critic_unanswered_tree:
-            return True
-        script = self._resolve_kit_script(
-            "skills/dev-implementation/resources/scripts/run_external_review.py"
-        )
-        done = subprocess.run(
-            [
-                sys.executable,
-                str(script),
-                "run",
-                "--kind",
-                "critic",
-                "--epic-dir",
-                self.epic_slug,
-                "--base",
-                self.config.base_branch,
-                "--auto-quota",
-            ],
-            cwd=self.root,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        if done.returncode == 0:
-            return self._commit_critic_record()
-        if done.returncode == 3:
-            self._critic_unanswered_tree = tree
-            return True
-        last_line = _tail_lines(f"{done.stdout}\n{done.stderr}", 1)
-        self._halt_with_decision(
-            halt_reason=f"critic run refused (exit {done.returncode})",
-            checkpoint_event="runner_halted",
-            decision_kind="blocker",
-            decision_reason=f"The critic run stopped before Gate 4: {last_line or 'no output'}",
-        )
-        return False
+        """Retired under ADR 0002; Red-Team critique runs inside Principal and Cross-Model Reviews."""
+        return True
 
     def _build_gate4_verifier_prompt(
         self, attempt_num: int, profile: str = "epic"
@@ -4723,8 +4844,6 @@ class LifecycleRunner:
         last_detail = "Gate 4 verification failed"
 
         for attempt_idx in range(max_attempts):
-            if profile == "epic" and not self._run_critic_step():
-                return False, self.state.halt_reason or last_detail
             prompt = self._build_gate4_verifier_prompt(attempt_idx + 1, profile)
             exit_code, stdout, stderr, disp_ok = self._dispatch_persona(
                 "programmer",
@@ -5591,8 +5710,60 @@ class LifecycleRunner:
                     return False
         return True
 
+    @staticmethod
+    def _upsert_post_sweep_sha(
+        lines: list[str], target_round: int, full_head_sha: str
+    ) -> list[str]:
+        """Insert or update `- **Post-Sweep-SHA**: <sha>` right after `- **SHA**:` in `## Round <target_round>`."""
+        in_fence = False
+        in_header = False
+        sha_idx: int | None = None
+        existing_idx: int | None = None
+        last_meta_idx: int | None = None
+        heading_idx: int | None = None
+
+        for idx, line in enumerate(lines):
+            stripped = line.strip()
+            if stripped.startswith(("```", "~~~")):
+                in_fence = not in_fence
+                continue
+            if in_fence:
+                continue
+            if stripped.startswith("## "):
+                heading = re.match(r"^##\s+Round\s+(\d+)\b", stripped)
+                in_header = bool(heading and int(heading.group(1)) == target_round)
+                if in_header:
+                    heading_idx = idx
+                continue
+            if not in_header:
+                continue
+            if stripped.startswith(("Raw output:", "### ", "|")):
+                in_header = False
+                continue
+            meta_match = re.match(r"^-\s+\*\*([^*]+)\*\*\s*:", stripped)
+            if meta_match:
+                last_meta_idx = idx
+                key = meta_match.group(1).strip().lower()
+                if key == "sha":
+                    sha_idx = idx
+                elif key == "post-sweep-sha":
+                    existing_idx = idx
+
+        new_line = f"- **Post-Sweep-SHA**: {full_head_sha}"
+        updated = list(lines)
+        if existing_idx is not None:
+            updated[existing_idx] = new_line
+        elif sha_idx is not None:
+            updated.insert(sha_idx + 1, new_line)
+        elif last_meta_idx is not None:
+            updated.insert(last_meta_idx + 1, new_line)
+        elif heading_idx is not None:
+            updated.insert(heading_idx + 1, "")
+            updated.insert(heading_idx + 2, new_line)
+        return updated
+
     def _record_review_decisions(self, round_num: int) -> bool:
-        """Record review decision cells and commit decisions."""
+        """Record review decision cells, upsert Post-Sweep-SHA on minor sweeps, and commit decisions."""
         file = self.root / ".devtool" / "epic" / self.epic_slug / "review_results.md"
         if file.is_file():
             content = file.read_text(encoding="utf-8")
@@ -5603,26 +5774,27 @@ class LifecycleRunner:
                 text=True,
                 check=False,
             )
-            sha_short = (
-                rev_res.stdout.strip()[:7] if rev_res.returncode == 0 else "unknown"
-            )
+            full_head_sha = rev_res.stdout.strip() if rev_res.returncode == 0 else ""
+            sha_short = full_head_sha[:7] if full_head_sha else "unknown"
             lines = content.splitlines()
             in_target_round = False
             in_raw_output = False
             in_fence = False
-            new_lines = []
+            wrote_fix = False
+            has_blocking = False
+            new_lines: list[str] = []
             for line in lines:
                 stripped = line.strip()
-                if stripped.startswith("```"):
+                if stripped.startswith(("```", "~~~")):
                     in_fence = not in_fence
-                if line.startswith(f"## Round {round_num}"):
-                    in_target_round = True
-                    in_raw_output = False
-                elif line.startswith("## Round "):
-                    in_target_round = False
+                if not in_fence and stripped.startswith("## "):
+                    heading = re.match(r"^##\s+Round\s+(\d+)\b", stripped)
+                    in_target_round = bool(
+                        heading and int(heading.group(1)) == round_num
+                    )
                     in_raw_output = False
                 if in_target_round:
-                    if stripped.startswith("Raw output:"):
+                    if not in_fence and stripped.startswith("Raw output:"):
                         in_raw_output = True
                     if (
                         not in_raw_output
@@ -5631,11 +5803,19 @@ class LifecycleRunner:
                     ):
                         parts = line.split("|")
                         if len(parts) >= 6:
+                            sev = re.sub(r"[`*_\[\]]", "", parts[2]).strip().lower()
+                            if sev in ("critical", "important"):
+                                has_blocking = True
                             current_dec = parts[-2].strip()
                             if not current_dec.startswith(("fixed in ", "dismissed: ")):
                                 parts[-2] = f" fixed in {sha_short} "
                                 line = "|".join(parts)
+                                wrote_fix = True
                 new_lines.append(line)
+            if wrote_fix and not has_blocking and full_head_sha:
+                new_lines = self._upsert_post_sweep_sha(
+                    new_lines, round_num, full_head_sha
+                )
             file.write_text("\n".join(new_lines) + "\n", encoding="utf-8")
 
         if self._is_git_repo(self.root):
@@ -6091,8 +6271,6 @@ class LifecycleRunner:
         """Complete post-review Gate 4 via fast-path receipt rebind when eligible, else full run_gate4."""
         if self._check_full_auto_ttl_or_halt():
             return False
-        if not self._run_critic_step():
-            return False
         fast_ok, detail = self._try_fast_path_gate4_rebind()
         if fast_ok:
             if self._check_full_auto_ttl_or_halt():
@@ -6298,6 +6476,10 @@ class LifecycleRunner:
                     "code", round_num, triage_stdout=triage_stdout
                 )
             )
+            if is_armed and self._handle_armed_review_position(
+                "code", round_num, cb, triage_stdout
+            ):
+                return False
             review_artifact = (
                 self.root / ".devtool" / "epic" / self.epic_slug / "review_results.md"
             )
@@ -6418,13 +6600,14 @@ class LifecycleRunner:
                 in_arbiter_extra_round
                 and round_num > max_rounds
                 and any(
-                    item.get("severity", "").strip().lower() == "critical"
+                    item.get("severity", "").strip().lower()
+                    in {"critical", "important"}
                     for item in findings
                 )
             ):
                 self._hard_halt_full_auto(
                     "PIVOT_EXHAUSTED_FIX_LOOP",
-                    f"Critical finding(s) persisted in post-Round-{max_rounds} Arbiter Convergence Pass (Round {round_num}).",
+                    f"Blocking finding(s) persisted in post-Round-{max_rounds} Arbiter Convergence Pass (Round {round_num}).",
                 )
                 return False
 
@@ -6722,9 +6905,9 @@ class LifecycleRunner:
     def _human_read_line(self) -> str:
         """The `HUMAN_READ_REQUIRED:` line of a current `epic_audit.json`, else the missing-receipt form.
 
-        The critic code is the one the record at `HEAD` gives, never the receipt's: a receipt written
-        with `--critic-not-due` holds none, and a `docs/**` commit can leave it current while the
-        record goes stale.
+        The review codes are the ones the record at `HEAD` gives, never the receipt's: a receipt written
+        with `--critic-not-due` / `--review-not-due` holds none, and a `docs/**` commit can leave it
+        current while the record goes stale.
         """
         _, audit = self._read_quality_receipt("epic_audit.json")
         human, reasons = audit.get("human_read"), audit.get("reasons")
@@ -6734,14 +6917,17 @@ class LifecycleRunner:
             and all(isinstance(code, str) for code in reasons)
         ):
             return "HUMAN_READ_REQUIRED: yes reasons=audit-receipt-missing"
-        codes = [
-            code
-            for code in reasons
-            if code not in ("critic-concerns", "critic-missing")
-        ]
-        critic_code = self._critic_reason_code()
-        if critic_code is not None:
-            codes.append(critic_code)
+        stale_review_codes = {
+            "review-concerns",
+            "same-family-review",
+            "review-missing",
+            "critic-concerns",
+            "critic-missing",
+        }
+        codes = [code for code in reasons if code not in stale_review_codes]
+        for review_code in self._review_reason_codes():
+            if review_code not in codes:
+                codes.append(review_code)
         return f"HUMAN_READ_REQUIRED: {'yes' if human or codes else 'no'} reasons={','.join(codes) or 'none'}"
 
     def render_final_executive_report(self) -> str:
@@ -7196,7 +7382,7 @@ def render_unified_gate5_report(
             "| All Epics | All Rounds | Reviewed Epic Artifacts | 0 Open High-Risk Findings | Gate 4 Verified |"
         )
 
-    lines.extend(["", "## Critic Positions and Least-Confident Decisions"])
+    lines.extend(["", "## Red-Team Review Positions and Least-Confident Decisions"])
     for item in summaries:
         epic_root = Path(str(item.get("worktree") or primary_root))
         lines.extend(["", f"**{item['norm_slug']}**", ""])

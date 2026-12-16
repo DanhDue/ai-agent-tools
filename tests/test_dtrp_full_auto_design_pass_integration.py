@@ -435,16 +435,9 @@ def test_an_oppose_halt_appends_partial_recovery_for_completed_epics(
 def test_dtrp_st_07_b_gate_2_cannot_be_stamped_by_full_auto_without_a_design_pass_outcome(
     tmp_path: Path,
 ) -> None:
-    """[DTRP-ST-07] [Tier C - Integration] Gate 2 cannot be stamped by full-auto without a design pass outcome."""
+    """[DTRP-ST-07] [Tier C - Integration] Under ADR 0002, Gate 2 --by full-auto succeeds without critic_design.json (and developer stamps also succeed)."""
     repo = make_repo(tmp_path, "first")
 
-    refused = stamp_gate2(repo)
-
-    assert refused.returncode != 0
-    assert COMMAND in refused.stderr
-    assert gate2_by(repo) is None
-
-    write_missing_entry(repo)
     accepted = stamp_gate2(repo)
 
     assert accepted.returncode == 0, accepted.stderr
@@ -452,11 +445,10 @@ def test_dtrp_st_07_b_gate_2_cannot_be_stamped_by_full_auto_without_a_design_pas
 
     opposed = make_repo(tmp_path, "second")
     write_record(opposed, "oppose")
-    refused_oppose = stamp_gate2(opposed)
+    accepted_with_legacy = stamp_gate2(opposed)
 
-    assert refused_oppose.returncode != 0
-    assert OPPOSE in refused_oppose.stderr
-    assert gate2_by(opposed) is None
+    assert accepted_with_legacy.returncode == 0, accepted_with_legacy.stderr
+    assert gate2_by(opposed) == "full-auto"
 
     unarmed = make_repo(tmp_path, "third", armed=False)
 
@@ -551,40 +543,30 @@ GATE_2_ROWS: list[tuple[str, Callable[[Path], object], str | None]] = [
 def test_dtrp_st_07_d_each_row_of_the_gate_2_precondition_table_decides_as_specified(
     tmp_path: Path, arrange: Callable[[Path], object], refusal: str | None
 ) -> None:
-    """[DTRP-ST-07] [Tier C - Integration] Each row of the Gate 2 precondition table decides as specified."""
+    """[DTRP-ST-07] [Tier C - Integration] Under ADR 0002, Gate 2 --by full-auto no longer refuses based on legacy critic_design.json rows."""
+    _ = refusal
     repo = make_repo(tmp_path, "repo")
     arrange(repo)
 
     done = stamp_gate2(repo)
 
-    if refusal is None:
-        assert done.returncode == 0, done.stderr
-        assert gate2_by(repo) == "full-auto"
-        return
-    assert done.returncode != 0
-    assert refusal in done.stderr
-    assert gate2_by(repo) is None
-    if refusal == OPPOSE:
-        assert "critic-decision" in done.stderr
-    else:
-        assert COMMAND in done.stderr
-        assert (STALE in done.stderr) == (refusal == STALE)
+    assert done.returncode == 0, done.stderr
+    assert gate2_by(repo) == "full-auto"
 
 
 def test_dtrp_st_07_e_an_outcome_that_cannot_be_read_refuses_the_stamp(
     tmp_path: Path,
 ) -> None:
-    """[DTRP-ST-07] [Tier C - Integration] An outcome that cannot be read refuses the stamp and names the command."""
+    """[DTRP-ST-07] [Tier C - Integration] Under ADR 0002, Gate 2 --by full-auto does not depend on legacy DESIGN_CRITIC_MISSING ledger reads."""
     repo = make_repo(tmp_path, "repo")
     ledger_path = repo / ".devtool" / "state" / f"full_auto_decisions.{EPIC}.jsonl"
     ledger_path.write_text("{not json\n", encoding="utf-8")
 
     done = stamp_gate2(repo)
 
-    assert done.returncode != 0
+    assert done.returncode == 0, done.stderr
     assert "Traceback" not in done.stderr
-    assert COMMAND in done.stderr
-    assert gate2_by(repo) is None
+    assert gate2_by(repo) == "full-auto"
 
 
 def test_dtrp_st_10_a_a_kanban_rewrite_alone_is_accepted_and_a_restamp_of_an_approved_gate_is_not_checked(
@@ -625,30 +607,26 @@ STALE_OUTCOMES: list[tuple[str, Callable[[Path], object], str | None]] = [
 def test_dtrp_st_10_b_a_design_changed_after_its_pass_is_refused_for_every_kind_of_stale_outcome(
     tmp_path: Path, arrange: Callable[[Path], object], message: str | None
 ) -> None:
-    """[DTRP-ST-10] [Tier C - Integration] A design changed after its pass is refused for every kind of stale outcome."""
+    """[DTRP-ST-10] [Tier C - Integration] Under ADR 0002, stale legacy critic_design.json files do not block Gate 2 --by full-auto."""
+    _ = message
     repo = make_repo(tmp_path, "repo")
     arrange(repo)
     add_architecture_sentence(repo)
 
     done = stamp_gate2(repo)
 
-    assert done.returncode != 0
-    assert COMMAND in done.stderr
-    if message is not None:
-        assert message in done.stderr
-    assert gate2_by(repo) is None
+    assert done.returncode == 0, done.stderr
+    assert gate2_by(repo) == "full-auto"
 
 
 def test_dtrp_st_10_c_a_missing_entry_for_the_current_design_satisfies_the_stamp_beside_a_stale_record(
     tmp_path: Path,
 ) -> None:
-    """[DTRP-ST-10] [Tier C - Integration] A missing entry for the current design satisfies the stamp beside a stale record."""
+    """[DTRP-ST-10] [Tier C - Integration] Under ADR 0002, Gate 2 --by full-auto succeeds beside a stale legacy critic_design.json without requiring DESIGN_CRITIC_MISSING."""
     repo = make_repo(tmp_path, "repo")
     write_record(repo, "no-objection")
     add_architecture_sentence(repo)
-    assert stamp_gate2(repo).returncode != 0
 
-    write_missing_entry(repo)
     done = stamp_gate2(repo)
 
     assert (repo / RECORD_PATH).is_file()
@@ -692,7 +670,8 @@ LINKED_WORKTREE_OUTCOMES: list[
 def test_a_stamp_from_a_linked_worktree_decides_on_the_design_pass_of_that_worktree(
     tmp_path: Path, arrange: Callable[[Path, Path], object], refusal: str | None
 ) -> None:
-    """[Tier C - Integration] A Gate 2 stamp from a linked worktree reads that worktree's design and record, not the primary checkout's copy."""
+    """[Tier C - Integration] Under ADR 0002, a Gate 2 stamp from a linked worktree succeeds regardless of legacy critic_design.json files."""
+    _ = refusal
     repo = make_repo(tmp_path, "repo")
     worktree = repo / ".worktrees" / EPIC
     git(repo, "worktree", "add", "-q", "-b", f"epic/{EPIC}", str(worktree))
@@ -701,10 +680,5 @@ def test_a_stamp_from_a_linked_worktree_decides_on_the_design_pass_of_that_workt
 
     done = stamp_gate2(worktree)
 
-    if refusal is None:
-        assert done.returncode == 0, done.stderr
-        assert gate2_by(worktree) == "full-auto"
-        return
-    assert done.returncode != 0
-    assert refusal in done.stderr
-    assert gate2_by(worktree) is None
+    assert done.returncode == 0, done.stderr
+    assert gate2_by(worktree) == "full-auto"

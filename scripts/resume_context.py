@@ -2277,14 +2277,6 @@ def validate_full_auto_gate_approval(
                 f"for '{epic_slug}' under .devtool/epic/ or docs/superpowers/specs/.",
             )
 
-    if (
-        gate == 2
-        and check_gate_approval(root, epic_slug, 2, worktree_root=worktree_root) is None
-    ):
-        refusal = _design_pass_refusal(root, epic_slug, worktree_root)
-        if refusal:
-            return False, refusal
-
     if gate == 2:
         refusal = _load_bearing_stamp_refusal(root, epic_slug, worktree_root)
         if refusal:

@@ -1110,6 +1110,7 @@ def log_rule_entry(
     rationale: str,
     reported_location: str,
     stage: str = "design_critic",
+    round_num: int = 1,
     now_utc: datetime | None = None,
 ) -> dict[str, Any]:
     """Append a continuation decided by a rule as `FAD-<NN>`, or return the entry already logged for it."""
@@ -1132,7 +1133,7 @@ def log_rule_entry(
             "timestamp": _format_utc_iso(_utc_now(now_utc)),
             "epic_slug": norm_slug,
             "stage": stage,
-            "round": 1,
+            "round": round_num,
             "trigger": trigger,
             "reported_location": reported_location,
             "pivot_key": compute_pivot_key(reported_location),
@@ -1248,6 +1249,99 @@ def apply_design_critic_outcome(
         stage="full_auto_design_critic_oppose",
     )
     return {"action": "halt", "decision_id": None}
+
+
+def apply_review_position_outcome(
+    root: Path,
+    epic_slug: str,
+    *,
+    kind: str,
+    round_num: int,
+    sha: str,
+    position: str | None,
+    critical_count: int,
+    provider: str | None,
+    strongest_objection: str = "",
+    now_utc: datetime | None = None,
+) -> dict[str, Any]:
+    """Enforce the ADR 0002 Anti-False-Oppose Guard on a merged Red-Team review round."""
+    norm_slug = _require_epic_slug(epic_slug)
+    sha_clean = (sha or "").strip()
+    location = f"{kind}-round{round_num}@{sha_clean[:12]}"
+    norm_pos = (position or "").strip().lower()
+
+    if norm_pos in ("", "approve", "no-objection", "no objection"):
+        return {"action": "continue", "decision_id": None}
+
+    if norm_pos == "oppose" and critical_count >= 1:
+        primary_root = resolve_primary_repo_root(root)
+        disarmed = disarm_full_auto(
+            root, reason="REVIEW_OPPOSE_CRITICAL", now_utc=now_utc
+        )
+        obj_text = strongest_objection.strip() or "none"
+        message = (
+            f"Full Auto Mode stopped: external Red-Team reviewer ({provider or 'unknown'}) "
+            f"opposes {kind} round {round_num} ({location}) of epic '{norm_slug}' with "
+            f"{critical_count} Critical finding(s). Strongest objection: {obj_text}. "
+            "Resolve the Critical finding(s) and re-arm with `/full-auto-on`."
+        )
+        if any(
+            normalize_epic_slug(str(c)) for c in (disarmed.get("completed_epics") or [])
+        ):
+            report = render_decisions_report(
+                primary_root, include_partial_recovery=True
+            )
+            message = f"{message}\n\n{report}"
+        envelope = _load_state_envelope()
+        envelope.update_epic_checkpoint(
+            primary_root,
+            norm_slug,
+            {
+                "event": "full_auto_review_oppose_critical",
+                "persona": "orchestrator",
+                "next_step": "REVIEW_OPPOSE_CRITICAL",
+            },
+        )
+        envelope.record_pending_decision(
+            primary_root,
+            norm_slug,
+            message,
+            kind="blocker",
+            stage="full_auto_review_oppose_critical",
+        )
+        return {
+            "action": "halt",
+            "halt_code": "REVIEW_OPPOSE_CRITICAL",
+            "decision_id": None,
+        }
+
+    if norm_pos in ("oppose", "concerns"):
+        trigger = (
+            "REVIEW_OPPOSE_NON_CRITICAL"
+            if norm_pos == "oppose"
+            else "REVIEW_CONCERNS_RECORDED"
+        )
+        stage_name = (
+            "principal_review" if kind == "principal" else "cross_model_review"
+        )
+        obj_text = strongest_objection.strip() or "none"
+        stance = "opposed with 0 Critical findings" if norm_pos == "oppose" else "recorded concerns"
+        entry = log_rule_entry(
+            root,
+            norm_slug,
+            trigger=trigger,
+            rationale=(
+                f"External Red-Team reviewer ({provider or 'unknown'}) {stance} on "
+                f"{kind} round {round_num} ({location}): {obj_text} Continued by rule."
+            ),
+            reported_location=location,
+            stage=stage_name,
+            round_num=round_num,
+            now_utc=now_utc,
+        )
+        return {"action": "continue", "decision_id": entry["decision_id"]}
+
+    raise ValueError(f"Unknown review position: {position!r}")
 
 
 def bind_decision_sha(

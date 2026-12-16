@@ -33,7 +33,7 @@ LOAD_BEARING_HEADER = (
     "This epic changed load-bearing paths; read these diffs line by line:"
 )
 UNKNOWN_RECEIPT_LINE = "Load-bearing paths: unknown (no current audit receipt)"
-UNIFIED_HEADING = "## Critic Positions and Least-Confident Decisions"
+UNIFIED_HEADING = "## Red-Team Review Positions and Least-Confident Decisions"
 
 
 @pytest.fixture(autouse=True)

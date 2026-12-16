@@ -93,12 +93,12 @@ class Test_Integration:
         """[URC-HP-05] step_principal_review and step_cross_model_review pass resolved per-kind caps and provider priority."""
         repo, fake_home = _setup_workspace(tmp_path)
 
-        # Clean workspace falls back to kit defaults (3, 3, ["claude", "codex", "kiro", "agy"])
+        # Clean workspace falls back to kit defaults (2, 2, ["claude", "codex", "kiro", "agy"])
         clean_runner = LifecycleRunner(
             root=repo, epic_slug="demo", config=RunnerConfig(real_home=fake_home)
         )
-        assert clean_runner._resolve_external_review_bounds("principal") == 3
-        assert clean_runner._resolve_external_review_bounds("code") == 3
+        assert clean_runner._resolve_external_review_bounds("principal") == 2
+        assert clean_runner._resolve_external_review_bounds("code") == 2
         assert clean_runner._resolve_review_provider_priority() == [
             "claude",
             "codex",
