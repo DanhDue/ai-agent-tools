@@ -17,6 +17,7 @@ from pathlib import Path
 import shlex
 import signal
 import socket
+import sqlite3
 import subprocess
 import sys
 import threading
@@ -1610,7 +1611,7 @@ def _check_agy_pool_quota(
     fetcher: Callable[[str], dict[str, Any]] | None,
     resident_probe: Callable[[str], bool] | None,
     real_home: Path | None,
-) -> tuple[bool, str, str | None]:
+) -> tuple[bool, str, str | None, dict[str, str]]:
     pool_fetcher = fetcher if fetcher is not None else _pool.default_fetcher
     fetched_by_profile: dict[str, dict[str, Any]] = {}
 
@@ -1647,17 +1648,220 @@ def _check_agy_pool_quota(
                     break
         if chosen is not None:
             _, q_line, warn = _evaluate_binding_quota(binding, chosen, thresholds)
+            resets = _extract_quota_resets(binding, chosen)
             detail = (
                 f"profile={acq.profile} ({q_line})"
                 if q_line
                 else f"profile={acq.profile}"
             )
-            return True, detail, warn
-        return True, f"profile={acq.profile}", None
+            return True, detail, warn, resets
+        return True, f"profile={acq.profile}", None, {}
 
     skip_desc = ", ".join(f"{k}:{v}" for k, v in acq.skipped.items())
     detail = f"{acq.reason} ({skip_desc})" if skip_desc else str(acq.reason)
-    return False, detail, None
+    return False, detail, None, {}
+
+
+_RESET_FIELD_KEYS: tuple[str, ...] = (
+    "resets_at",
+    "resetTime",
+    "reset_time",
+    "reset_after_seconds",
+)
+
+
+def _format_unix_utc_iso(ts: int) -> str | None:
+    if ts <= 0:
+        return None
+    try:
+        return datetime.fromtimestamp(ts, tz=timezone.utc).strftime(
+            "%Y-%m-%dT%H:%M:%SZ"
+        )
+    except (OSError, OverflowError, ValueError):
+        return None
+
+
+def _format_relative_seconds(seconds: float) -> str | None:
+    whole = int(seconds)
+    if whole <= 0:
+        return None
+    hours, rem = divmod(whole, 3600)
+    mins = rem // 60
+    if hours > 0:
+        return f"{hours}h{mins}m"
+    if mins > 0:
+        return f"{mins}m"
+    return f"{whole}s"
+
+
+def _format_reset_value(
+    raw: Any, *, is_relative_seconds: bool = False
+) -> str | None:
+    if raw is None or isinstance(raw, bool):
+        return None
+    if isinstance(raw, str):
+        text = raw.strip()
+        if not text:
+            return None
+        if not text.isdigit():
+            return text
+        num = float(int(text))
+    elif isinstance(raw, (int, float)):
+        num = float(raw)
+    else:
+        return None
+    if num <= 0:
+        return None
+    if not is_relative_seconds and num > 1_000_000_000:
+        return _format_unix_utc_iso(int(num))
+    return _format_relative_seconds(num)
+
+
+def _extract_bucket_reset(bucket: Mapping[str, Any]) -> str | None:
+    for key in _RESET_FIELD_KEYS:
+        formatted = _format_reset_value(
+            bucket.get(key),
+            is_relative_seconds=(key == "reset_after_seconds"),
+        )
+        if formatted is not None:
+            return formatted
+    return None
+
+
+def _extract_quota_resets(
+    binding: PersonaBinding, quota_data: Mapping[str, Any]
+) -> dict[str, str]:
+    """Extract compact 5h and 7d reset timestamps or countdowns from a quota payload."""
+    if not isinstance(quota_data, Mapping) or not quota_data:
+        return {}
+    pool = _pc.quota_pool_for(binding)
+    if binding.cli == "claude":
+        five_h_buckets: tuple[str, ...] = (
+            "claude5h",
+            "gemini5h",
+            "five_hour",
+            "five_h",
+        )
+        seven_d_buckets: tuple[str, ...] = (
+            "claudeWeekly",
+            "geminiWeekly",
+            "weekly",
+            "primary_window",
+            "argonWeekly",
+        )
+    elif pool == "gemini5h":
+        five_h_buckets = ("gemini5h", "claude5h", "five_hour", "five_h")
+        seven_d_buckets = (
+            "geminiWeekly",
+            "argonWeekly",
+            "claudeWeekly",
+            "weekly",
+            "primary_window",
+        )
+    else:
+        five_h_buckets = ("gemini5h", "claude5h", "five_hour", "five_h")
+        seven_d_buckets = (
+            "argonWeekly",
+            "geminiWeekly",
+            "claudeWeekly",
+            "weekly",
+            "primary_window",
+        )
+
+    resets: dict[str, str] = {}
+    val_5h: str | None = None
+    for bucket_key in five_h_buckets:
+        bucket = quota_data.get(bucket_key)
+        if isinstance(bucket, Mapping):
+            val_5h = _extract_bucket_reset(bucket)
+            if val_5h is not None:
+                break
+    if val_5h is None:
+        val_5h = _format_reset_value(quota_data.get("reset_5h"))
+    if val_5h is not None:
+        resets["5h"] = val_5h
+
+    val_7d: str | None = None
+    for bucket_key in seven_d_buckets:
+        bucket = quota_data.get(bucket_key)
+        if isinstance(bucket, Mapping):
+            val_7d = _extract_bucket_reset(bucket)
+            if val_7d is not None:
+                break
+    if val_7d is None:
+        val_7d = _format_reset_value(quota_data.get("reset_weekly"))
+    if val_7d is not None:
+        resets["7d"] = val_7d
+
+    return resets
+
+
+def extract_cached_quota_snapshot(
+    real_home: Path | None = None,
+) -> dict[str, Any] | None:
+    """Read cached quota telemetry read-only from `<real_home>/.devtool/state/.session_store.db`."""
+    if real_home is not None:
+        eff_home = Path(real_home)
+    else:
+        env_rh = os.environ.get("REAL_HOME", "").strip()
+        if env_rh:
+            eff_home = Path(
+                env_rh.split("/antigravity_homes")[0]
+                if "/antigravity_homes" in env_rh
+                else env_rh
+            )
+        else:
+            eff_home = _pc.get_real_home()
+
+    db_path = eff_home / ".devtool" / "state" / ".session_store.db"
+    if not db_path.is_file():
+        return None
+
+    con: sqlite3.Connection | None = None
+    try:
+        uri = f"{db_path.resolve().as_uri()}?mode=ro"
+        con = sqlite3.connect(uri, uri=True, timeout=0.05)
+        cur = con.execute(
+            "SELECT profile_hash, reset_5h, reset_weekly, fraction_5h, last_checked, is_active "
+            "FROM session_store ORDER BY is_active DESC, last_checked DESC;"
+        )
+        rows = cur.fetchall()
+    except (sqlite3.Error, OSError, ValueError):
+        return None
+    finally:
+        if con is not None:
+            with contextlib.suppress(sqlite3.Error):
+                con.close()
+
+    if not rows:
+        return None
+
+    try:
+        fractions = [float(r[3]) for r in rows]
+        reset_5h = int(rows[0][1])
+        reset_weekly = int(rows[0][2])
+        last_checked = int(rows[0][4])
+    except (TypeError, ValueError):
+        return None
+
+    resets: dict[str, str] = {}
+    iso_5h = _format_unix_utc_iso(reset_5h)
+    if iso_5h is not None:
+        resets["5h"] = iso_5h
+    iso_7d = _format_unix_utc_iso(reset_weekly)
+    if iso_7d is not None:
+        resets["7d"] = iso_7d
+
+    return {
+        "records": len(rows),
+        "active_records": sum(1 for r in rows if r[5]),
+        "max_fraction_5h": round(max(fractions), 4),
+        "min_fraction_5h": round(min(fractions), 4),
+        "reset_5h": reset_5h,
+        "reset_weekly": reset_weekly,
+        "last_checked": last_checked,
+        "resets": resets,
+    }
 
 
 def cmd_quota_check(
@@ -1699,7 +1903,7 @@ def cmd_quota_check(
         binding = _pc.resolve_persona(persona, project_root, real_home=real_home)
         account: str | None = None
         if binding.cli == "agy" and has_pool:
-            ok, quota_line, warning = _check_agy_pool_quota(
+            ok, quota_line, warning, resets = _check_agy_pool_quota(
                 project_root,
                 binding,
                 thresholds,
@@ -1722,12 +1926,14 @@ def cmd_quota_check(
                 cached,
                 thresholds,
             )
+            resets = _extract_quota_resets(binding, cached)
         entry: dict[str, Any] = {
             "persona": persona,
             "cli": binding.cli,
             "alias": binding.alias,
             "sufficient": ok,
             "quota_line": quota_line,
+            "resets": resets,
             "warning": warning,
         }
         if account is not None:
@@ -1755,6 +1961,16 @@ def cmd_quota_check(
         for item in results:
             state = "OK" if item["sufficient"] else "INSUFFICIENT"
             detail = item["quota_line"] or item["warning"] or ""
+            resets_map = item.get("resets")
+            if isinstance(resets_map, Mapping) and resets_map:
+                reset_parts = ", ".join(
+                    f"{k.upper()}={v}" for k, v in resets_map.items()
+                )
+                detail = (
+                    f"{detail}; resets: {reset_parts}"
+                    if detail
+                    else f"resets: {reset_parts}"
+                )
             print(
                 f"{item['persona']} ({item['cli']}/{item['alias']}): {state} [{detail}]"
             )

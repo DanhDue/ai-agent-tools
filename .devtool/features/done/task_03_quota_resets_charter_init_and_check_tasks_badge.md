@@ -1,13 +1,13 @@
 ---
 id: "task_03_quota_resets_charter_init_and_check_tasks_badge"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "lean_factory_workflow_hardening"
 dueDate: null
 created: "2026-12-16T17:50:00+07:00"
-modified: "2026-12-16T17:50:00+07:00"
-completedAt: null
+modified: "2026-12-16T14:11:08Z"
+completedAt: "2026-12-16T14:11:08Z"
 labels: ["architecture", "config", "contract"]
 order: "a03"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 03: Add Quota Reset Telemetry, Stack-Aware Charter Scaffolder, and Check-Tasks Charter Badge
 
-Epic: [lean_factory_workflow_hardening](../epic/lean_factory_workflow_hardening/lean_factory_workflow_hardening.md)
+Epic: [lean_factory_workflow_hardening](../../epic/lean_factory_workflow_hardening/lean_factory_workflow_hardening.md)
 
 ## Requirement Analysis
 
@@ -116,12 +116,12 @@ Then both commands exit with non-zero error codes (exit 2 on existing file witho
 
 ## Definition of Done
 
-- [ ] `dev_config.py quota-check` preserves `quota_line` verbatim while adding `resets` (`5h`, `7d`) in `--json` and text output, and exports `extract_cached_quota_snapshot` (V2)
-- [ ] `scripts/project_charter.py` implements `show`, `validate`, and stack-aware `init` generating 100% matched globs across Rust, Python, and Flutter repositories and refusing overwrite without `--force` (V2)
-- [ ] `check_tasks.py` surfaces `Charter: tier=... | Back-Pressure: ...` in single-repo CLI output and JSON serialization (V2)
-- [ ] Existing `dev_config`, `project_charter`, and `check_tasks` regression suites pass cleanly (V3)
-- [ ] Lint, format, and type checks pass across all Allowed files (V4)
-- [ ] Assigned BDD scenarios pass with a fresh JUnit XML report at `build/test-results/lfwh-task-03.xml` (V5)
+- [x] `dev_config.py quota-check` preserves `quota_line` verbatim while adding `resets` (`5h`, `7d`) in `--json` and text output, and exports `extract_cached_quota_snapshot` (V2) — exit 0, 7 passed
+- [x] `scripts/project_charter.py` implements `show`, `validate`, and stack-aware `init` generating 100% matched globs across Rust, Python, and Flutter repositories and refusing overwrite without `--force` (V2) — exit 0, 7 passed
+- [x] `check_tasks.py` surfaces `Charter: tier=... | Back-Pressure: ...` in single-repo CLI output and JSON serialization (V2) — exit 0, 7 passed
+- [x] Existing `dev_config`, `project_charter`, and `check_tasks` regression suites pass cleanly (V3) — exit 0, 140 passed
+- [x] Lint, format, and type checks pass across all Allowed files (V4) — exit 0, ruff + format + mypy clean
+- [x] Assigned BDD scenarios pass with a fresh JUnit XML report at `build/test-results/lfwh-task-03.xml` (V5) — exit 0, 7 passed, JUnit XML written
 
 ## Dependencies & Blockers
 
@@ -129,5 +129,5 @@ Then both commands exit with non-zero error codes (exit 2 on existing file witho
 
 ## References & Rollback
 
-- Reference HLD: [lean_factory_workflow_hardening.md](../epic/lean_factory_workflow_hardening/lean_factory_workflow_hardening.md)
+- Reference HLD: [lean_factory_workflow_hardening.md](../../epic/lean_factory_workflow_hardening/lean_factory_workflow_hardening.md)
 - Rollback: Revert `scripts/dev_config.py`, `scripts/project_charter.py`, and `skills/check-tasks/resources/scripts/check_tasks.py`; delete `tests/test_lfwh_charter_init_and_quota_integration.py`.

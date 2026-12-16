@@ -7,13 +7,16 @@ parsing the charter file on its own.
 
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import re
 import subprocess
+import sys
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 CHARTER_PATH = ".agents/config/charter.json"
 TIERS = ("revival", "greenfield", "oss", "client-production")
@@ -32,6 +35,46 @@ _ALLOWED_KEYS = frozenset(
     )
 )
 _AMBIENT_GIT_VARS = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")
+CANDIDATE_LOAD_BEARING_GLOBS: tuple[str, ...] = (
+    "rules/**",
+    ".agents/quality/**",
+    "hooks/**",
+    "hooks.json",
+    "plugin.json",
+    ".claude-plugin/**",
+    ".codex-plugin/**",
+    "scripts/verify.sh",
+    "shared-contracts/**",
+    "migrations/**",
+    "alembic/**",
+    "alembic.ini",
+    "infra/**",
+    "Cargo.toml",
+    "crates/*/Cargo.toml",
+    "apps/*/package.json",
+    "pyproject.toml",
+    "docker-compose*.yml",
+    "pubspec.yaml",
+    "packages/native_security/**",
+    "android/app/build.gradle*",
+    "ios/Runner/Info.plist",
+)
+CANDIDATE_BEHAVIOUR_DOC_GLOBS: tuple[str, ...] = (
+    "skills/**/*.md",
+    "rules/**/*.md",
+    "AGENTS.md",
+)
+_DISCOVER_SKIP_DIRS: frozenset[str] = frozenset(
+    {
+        ".git",
+        ".worktrees",
+        ".devtool",
+        "node_modules",
+        "target",
+        "build",
+        "__pycache__",
+    }
+)
 
 
 class CharterError(Exception):
@@ -239,3 +282,232 @@ def summary(charter: Charter | None) -> str:
         f"behaviour_doc_paths={len(charter.behaviour_doc_paths)} "
         f"max_epics_awaiting_finish={charter.max_epics_awaiting_finish}"
     )
+
+
+def _should_skip_relpath(rel_posix: str) -> bool:
+    if not rel_posix or rel_posix.lower().endswith(".vi.md"):
+        return True
+    parts = Path(rel_posix).parts
+    return any(part in _DISCOVER_SKIP_DIRS for part in parts)
+
+
+def _strip_leading_dot_slash(path: str) -> str:
+    rel = path.strip()
+    while rel.startswith("./"):
+        rel = rel[2:]
+    return rel
+
+
+def _discover_repo_files(root: Path) -> list[str]:
+    """Return sorted repo-relative POSIX file paths from git ls-files unioned with a pruned walk."""
+    discovered: set[str] = set()
+    res = _git(root, "ls-files", "-z")
+    if res.returncode == 0 and res.stdout:
+        for raw in res.stdout.decode("utf-8", errors="replace").split("\0"):
+            rel = _strip_leading_dot_slash(raw)
+            if rel and not _should_skip_relpath(rel):
+                discovered.add(rel)
+
+    try:
+        for dirpath, dirnames, filenames in os.walk(root):
+            dirnames[:] = [d for d in dirnames if d not in _DISCOVER_SKIP_DIRS]
+            base = Path(dirpath)
+            for filename in filenames:
+                rel = (base / filename).relative_to(root).as_posix()
+                if not _should_skip_relpath(rel):
+                    discovered.add(rel)
+    except OSError:
+        pass
+    return sorted(discovered)
+
+
+def scaffold_charter(
+    root: Path,
+    *,
+    tier: str | None = None,
+    max_awaiting: int = DEFAULT_MAX_AWAITING,
+) -> dict[str, Any]:
+    """Build and validate a stack-aware charter document whose globs all match existing files."""
+    repo_root = Path(root)
+    if tier is None:
+        effective_tier = (
+            "oss"
+            if (repo_root / "plugin.json").is_file()
+            or (repo_root / ".claude-plugin" / "plugin.json").is_file()
+            else "client-production"
+        )
+    else:
+        effective_tier = tier
+
+    discovered = _discover_repo_files(repo_root)
+    load_bearing = [
+        glob
+        for glob in CANDIDATE_LOAD_BEARING_GLOBS
+        if any(path_matches(glob, rel) for rel in discovered)
+    ]
+    behaviour_docs = [
+        glob
+        for glob in CANDIDATE_BEHAVIOUR_DOC_GLOBS
+        if any(path_matches(glob, rel) for rel in discovered)
+    ]
+    doc: dict[str, Any] = {
+        "schema_version": 1,
+        "tier": effective_tier,
+        "load_bearing_paths": load_bearing,
+        "behaviour_doc_paths": behaviour_docs,
+        "max_epics_awaiting_finish": max_awaiting,
+    }
+    parse_charter(json.dumps(doc))
+    return doc
+
+
+def _build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        description="Inspect, validate, or scaffold `.agents/config/charter.json`."
+    )
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p_show = sub.add_parser("show", help="Display the repository charter.")
+    p_show.add_argument(
+        "--repo",
+        default=".",
+        help="Path to the repository root (default: current directory).",
+    )
+    p_show.add_argument(
+        "--json",
+        action="store_true",
+        help="Emit charter metadata as JSON.",
+    )
+
+    p_val = sub.add_parser("validate", help="Validate the repository charter.")
+    p_val.add_argument(
+        "--repo",
+        default=".",
+        help="Path to the repository root (default: current directory).",
+    )
+
+    p_init = sub.add_parser(
+        "init", help="Scaffold a stack-aware `.agents/config/charter.json`."
+    )
+    p_init.add_argument(
+        "--repo",
+        default=".",
+        help="Path to the repository root (default: current directory).",
+    )
+    p_init.add_argument(
+        "--tier",
+        default=None,
+        help=f"Charter tier ({', '.join(TIERS)}). Auto-detected when omitted.",
+    )
+    p_init.add_argument(
+        "--max-awaiting",
+        type=int,
+        default=DEFAULT_MAX_AWAITING,
+        help=f"Maximum epics awaiting finish (default: {DEFAULT_MAX_AWAITING}).",
+    )
+    p_init.add_argument(
+        "--force",
+        action="store_true",
+        help="Overwrite an existing charter file.",
+    )
+    p_init.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Print the generated charter JSON without writing to disk.",
+    )
+    return parser
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """CLI entrypoint for `d3nexus charter <show|validate|init>`."""
+    args = _build_parser().parse_args(argv)
+    repo = Path(args.repo).resolve()
+    if not repo.is_dir():
+        sys.stderr.write(f"error: repository path does not exist: {repo}\n")
+        return 2
+
+    if args.command == "show":
+        try:
+            charter = load_charter(repo)
+        except CharterError as exc:
+            sys.stderr.write(f"error: {exc}\n")
+            return 1
+        if args.json:
+            payload: dict[str, Any]
+            if charter is None:
+                payload = {
+                    "present": False,
+                    "path": str(repo / CHARTER_PATH),
+                    "tier": "none",
+                    "load_bearing_paths": [],
+                    "behaviour_doc_paths": [],
+                    "max_epics_awaiting_finish": DEFAULT_MAX_AWAITING,
+                }
+            else:
+                payload = {
+                    "present": True,
+                    "path": str(repo / CHARTER_PATH),
+                    "schema_version": 1,
+                    "tier": charter.tier,
+                    "load_bearing_paths": list(charter.load_bearing_paths),
+                    "behaviour_doc_paths": list(charter.behaviour_doc_paths),
+                    "max_epics_awaiting_finish": charter.max_epics_awaiting_finish,
+                }
+            print(json.dumps(payload, indent=2))
+        else:
+            print(summary(charter))
+        return 0
+
+    if args.command == "validate":
+        try:
+            charter = load_charter(repo)
+        except CharterError as exc:
+            sys.stderr.write(f"error: {exc}\n")
+            return 1
+        print(summary(charter))
+        return 0
+
+    if args.command == "init":
+        if args.tier is not None and args.tier not in TIERS:
+            sys.stderr.write(
+                f"error: tier '{args.tier}' is not one of {', '.join(TIERS)}\n"
+            )
+            return 2
+        if args.max_awaiting < 1:
+            sys.stderr.write("error: --max-awaiting must be at least 1\n")
+            return 2
+
+        target = repo / CHARTER_PATH
+        if target.exists() and not args.force and not args.dry_run:
+            sys.stderr.write(
+                f"error: {target} already exists (pass --force to overwrite)\n"
+            )
+            return 2
+
+        try:
+            doc = scaffold_charter(
+                repo,
+                tier=args.tier,
+                max_awaiting=args.max_awaiting,
+            )
+        except CharterError as exc:
+            sys.stderr.write(f"error: {exc}\n")
+            return 2
+
+        rendered = json.dumps(doc, indent=2) + "\n"
+        if args.dry_run:
+            sys.stdout.write(rendered)
+            return 0
+
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(rendered, encoding="utf-8")
+        charter = parse_charter(rendered)
+        print(f"Wrote {target} ({summary(charter)})")
+        return 0
+
+    sys.stderr.write(f"error: unknown command '{args.command}'\n")
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())
