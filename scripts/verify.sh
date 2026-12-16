@@ -707,6 +707,14 @@ SUITES = [
     ("50", "pytest", "tests/test_mrtr_full_auto_oppose_and_stamp_integration.py", 20, False),
     ("50", "pytest", "tests/test_mrtr_docs_and_stage1_pointer_integration.py", 20, False),
     ("50", "pytest", "tests/test_mrtr_e2e_acceptance.py", 20, False),
+
+    # 51. Lean Factory Workflow Hardening suites
+    ("51", "pytest", "tests/test_lfwh_task_review_policy_integration.py", 20, False),
+    ("51", "pytest", "tests/test_lfwh_runner_worktree_and_release_integration.py", 25, False),
+    ("51", "pytest", "tests/test_lfwh_charter_init_and_quota_integration.py", 25, False),
+    ("51", "pytest", "tests/test_lfwh_doctor_integration.py", 20, False),
+    ("51", "pytest", "tests/test_lfwh_tune_integration.py", 20, False),
+    ("51", "pytest", "tests/test_lfwh_e2e_acceptance.py", 20, True),
 ]
 
 active_suites = [

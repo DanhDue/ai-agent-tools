@@ -14,6 +14,7 @@ SUBCOMMANDS: dict[str, str] = {
     "audit-account-block": "skills/audit-account-block/resources/scripts/audit_account_block.py",
     "audit-epic": "skills/dev-implementation/resources/scripts/audit_epic.py",
     "back-pressure": "scripts/back_pressure.py",
+    "charter": "scripts/project_charter.py",
     "check-bdd": "skills/dev-implementation/resources/scripts/check_bdd_traceability.py",
     "check-contract": "skills/dev-implementation/resources/scripts/check_task_contract.py",
     "check-doc": "skills/doc_quality_check/resources/scripts/check_document.py",
@@ -23,6 +24,7 @@ SUBCOMMANDS: dict[str, str] = {
     "check-spec-path": "skills/doc_quality_check/resources/scripts/check_document.py",
     "clean-cache": "scripts/clean_antigravity_cache.py",
     "dev-config": "scripts/dev_config.py",
+    "doctor": "scripts/doctor.py",
     "external-review": "skills/dev-implementation/resources/scripts/run_external_review.py",
     "full-auto": "scripts/full_auto_mode.py",
     "integrate": "skills/finishing-a-development-branch/resources/scripts/integrate_branch.py",
@@ -38,6 +40,7 @@ SUBCOMMANDS: dict[str, str] = {
     "run-external-review": "skills/dev-implementation/resources/scripts/run_external_review.py",
     "sync-status": "skills/dev-implementation/resources/scripts/sync_task_status.py",
     "token-report": "scripts/token_report.py",
+    "tune": "scripts/tune_lifecycle.py",
     "worktree-gc": "scripts/worktree_gc.py",
 }
 

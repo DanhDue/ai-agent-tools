@@ -1,13 +1,13 @@
 ---
 id: "task_06_cli_wiring_docs_sync_and_section51_acceptance"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "lean_factory_workflow_hardening"
 dueDate: null
 created: "2026-12-16T17:52:00+07:00"
-modified: "2026-12-16T17:52:00+07:00"
-completedAt: null
+modified: "2026-12-16T15:54:39Z"
+completedAt: "2026-12-16T15:54:39Z"
 labels: ["architecture", "contract", "cli"]
 order: "a06"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 06: Wire bin/d3nexus Subcommands, Synchronize Documentation Within Budgets, and Register Section 51 Suites
 
-Epic: [lean_factory_workflow_hardening](../epic/lean_factory_workflow_hardening/lean_factory_workflow_hardening.md)
+Epic: [lean_factory_workflow_hardening](../../epic/lean_factory_workflow_hardening/lean_factory_workflow_hardening.md)
 
 ## Requirement Analysis
 
@@ -136,12 +136,12 @@ Then each command exits with code 2 and prints a concise error message to stderr
 
 ## Definition of Done
 
-- [ ] `bin/d3nexus` dispatches `charter`, `doctor`, and `tune` with strictly sorted `SUBCOMMANDS` keys (V2)
-- [ ] All updated skill, reference, README, and CHANGELOG files pass `check_document.py` and stay strictly within UTF-8 byte and word caps (V2, V4)
-- [ ] All new Python CLI modules use standard library + kit siblings only, exit `2` cleanly on invalid CLI flags without tracebacks, and pass `verify.sh --static-only` (V2, V4)
-- [ ] Section `"51"` of `scripts/verify.sh` registers all six `tests/test_lfwh_*.py` suites and downstream doc/CLI regression suites pass (V2, V3)
-- [ ] Lint, format, type, traceability, and static verification gates pass across all Allowed files (V4)
-- [ ] All 24 epic BDD scenarios pass with a fresh JUnit XML report at `build/test-results/lean-factory-workflow-hardening.xml` (V5)
+- [x] `bin/d3nexus` dispatches `charter`, `doctor`, and `tune` with strictly sorted `SUBCOMMANDS` keys (V2) — exit 0, 6 passed
+- [x] All updated skill, reference, README, and CHANGELOG files pass `check_document.py` and stay strictly within UTF-8 byte and word caps (V2, V4) — exit 0, 6 passed, check_document.py 0 findings
+- [x] All new Python CLI modules use standard library + kit siblings only, exit `2` cleanly on invalid CLI flags without tracebacks, and pass `verify.sh --static-only` (V2, V4) — exit 0, 6 passed, verify.sh --static-only PASS
+- [x] Section `"51"` of `scripts/verify.sh` registers all six `tests/test_lfwh_*.py` suites and downstream doc/CLI regression suites pass (V2, V3) — exit 0, 6 + 83 passed
+- [x] Lint, format, type, traceability, and static verification gates pass across all Allowed files (V4) — exit 0, ruff/mypy/check_document/BDD 24/24/verify.sh --static-only PASS
+- [x] All 24 epic BDD scenarios pass with a fresh JUnit XML report at `build/test-results/lean-factory-workflow-hardening.xml` (V5) — exit 0, 42 passed, XML written
 
 ## Dependencies & Blockers
 
@@ -149,5 +149,5 @@ Then each command exits with code 2 and prints a concise error message to stderr
 
 ## References & Rollback
 
-- Reference HLD: [lean_factory_workflow_hardening.md](../epic/lean_factory_workflow_hardening/lean_factory_workflow_hardening.md)
+- Reference HLD: [lean_factory_workflow_hardening.md](../../epic/lean_factory_workflow_hardening/lean_factory_workflow_hardening.md)
 - Rollback: Revert `bin/d3nexus`, updated documentation files, `CHANGELOG.md`, and `scripts/verify.sh`; delete `tests/test_lfwh_e2e_acceptance.py`.
