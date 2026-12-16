@@ -2,24 +2,26 @@
 """Review of a finished epic through the Claude CLI, the Codex CLI, the Antigravity CLI (agy), the Kiro CLI (kiro-cli/kiro), or a model served by a local Ollama.
 
 Usage:
-  run_external_review.py run --epic-dir <epic_dir> --base <base_ref> --cli claude|codex|agy|kiro [--model <name>] [--timeout 1800] [--facts-timeout 300] [--diff-limit 1500]
+  run_external_review.py run --epic-dir <epic_dir> --base <base_ref> [--kind principal|code|epic] [--auto-quota] [--cli claude|codex|agy|kiro [--model <name>]] [--timeout 1800] [--facts-timeout 300] [--diff-limit 1500]
   run_external_review.py run --epic-dir <epic_dir> --base <base_ref> --cli ollama --model <name> [--host <url>] [--num-ctx <tokens>] [--timeout 1800]
   run_external_review.py check --epic-dir <epic_dir>
-  run_external_review.py triage --epic-dir <epic_dir>
-  run_external_review.py run --kind critic --epic-dir <epic_dir> --base <base_ref> [--target code|design] [--auto-quota] [--cli claude|codex|agy|kiro [--profile <name>]] [--force]
-  run_external_review.py critic-eligibility --epic-dir <epic_dir> [--target code|design]
-  run_external_review.py critic-decision --epic-dir <epic_dir> --decision "<words>"
-  run_external_review.py critic-report --epic-dir <epic_dir> --base <base_ref>
+  run_external_review.py triage --epic-dir <epic_dir> [--kind principal|code|epic]
+  run_external_review.py record-decision --epic-dir <epic_dir> --round <N> --finding <N> --decision "<words>" [--require-epic-head]
+  run_external_review.py review-report --epic-dir <epic_dir> --base <base_ref>  (alias: critic-report)
 
 `run` exit codes: 0 a completed round without a Critical or Important finding; 1 a completed round with
 one; 2 every other outcome, including CHANGES REQUIRED with no finding line (the round is recorded whenever
-the reviewer ran). `check` exit codes: 0 nothing undecided; 1 a Critical or Important finding of the latest
-completed round has no decision, or a findings row cannot be read. `triage` prints the latest round as a
-skeleton to fill before acting on it, with a comparison of every round; exit 0, or 2 with no round.
-`run --kind critic` records no round: exit 0 when a record is written or reused, or none is required, 2 for a usage
-error, a dirty or modified tree, 3 with no record, 4 for a design `oppose` under armed Full Auto Mode. `critic-decision`
-exits 0 with the overrule written and 2 with nothing written. `critic-eligibility` and `critic-report` exit 0, or 2 for
-a missing epic directory or a git or configuration failure.
+the reviewer ran); 3 (`EXIT_CANDIDATES_EXHAUSTED`) when `--auto-quota` exhausts all eligible `(provider, profile)`
+candidates (including fail-closed cross-family exhaustion on `load_bearing_paths` epics). `check` exit codes:
+0 nothing undecided; 1 a Critical or Important finding of the latest completed round has no decision, or a
+findings row cannot be read. `triage` prints the latest round as a skeleton to fill before acting on it, with
+a comparison of every round; exit 0, or 2 with no round. `record-decision` writes a finding decision and
+upserts `Post-Sweep-SHA` on minor sweeps; exit 0, or 2 on validation failure. `review-report` (`critic-report`
+alias) renders the merged Red-Team review summary; exit 0, or 2 for a missing epic directory or a git or
+configuration failure.
+
+Retired under ADR 0002: `run --kind critic`, `critic-eligibility`, and `critic-decision` are retained only as
+fail-fast stubs that exit 2 with migration guidance without calling any external provider.
 """
 
 from __future__ import annotations
@@ -816,6 +818,7 @@ TOP_RISKS_RE = re.compile(
 _TOP_RISK_ITEM_RE = re.compile(r"^\s*(?:(?:\d+[.)])|[-*+])\s+(.+?)\s*$")
 _TRAILING_PUNCT_RE = re.compile(r"[.,;!]+$")
 _TRAILING_PAREN_RE = re.compile(r"\s*\([^()]*\)\s*$")
+_TRAILING_POSITION_CLAUSE_RE = re.compile(r"(?:\s*(?:;|[—–])\s*|\s+-\s+).*$")
 _MERGED_POSITION_MAP: dict[str, str] = {
     "approve": "approve",
     "concerns": "concerns",
@@ -2423,11 +2426,12 @@ def _is_template_placeholder(value: str) -> bool:
 
 
 def _normalize_position_token(raw_rhs: str) -> str | None:
-    """Strip markdown wrappers, trailing punctuation, and parentheticals; map to approve/concerns/oppose."""
+    """Strip markdown wrappers, trailing clauses/punctuation, and parentheticals; map to approve/concerns/oppose."""
     token = raw_rhs.strip()
     while True:
         prev = token
         token = token.strip().strip("*`'\"").strip()
+        token = _TRAILING_POSITION_CLAUSE_RE.sub("", token).strip()
         token = _TRAILING_PUNCT_RE.sub("", token).strip()
         token = _TRAILING_PAREN_RE.sub("", token).strip()
         if token == prev:
@@ -2520,8 +2524,10 @@ def parse_merged_verdict(
     else:
         position = "concerns" if (findings or verdict != "PASS") else "approve"
 
+    upgraded_from_approve = False
     if position == "approve" and any(sev in BLOCKING for sev, _, _ in findings):
         position = "concerns"
+        upgraded_from_approve = True
 
     sev_order = {"Critical": 0, "Important": 1, "Minor": 2}
     ordered_findings = sorted(findings, key=lambda item: sev_order.get(item[0], 3))
@@ -2529,7 +2535,14 @@ def parse_merged_verdict(
     if explicit_objections:
         raw_last_obj = re.sub(r"\s+", " ", explicit_objections[-1]).strip()
         cleaned_obj = raw_last_obj.strip("*`").strip()
-        if position == "approve" and cleaned_obj.lower() in (
+        if (
+            upgraded_from_approve
+            and cleaned_obj.lower() in ("", "none", "n/a", "-", "—")
+            and ordered_findings
+        ):
+            _sev, loc, prob = ordered_findings[0]
+            strongest_objection = re.sub(r"\s+", " ", f"{loc} — {prob}").strip()
+        elif position == "approve" and cleaned_obj.lower() in (
             "",
             "none",
             "n/a",

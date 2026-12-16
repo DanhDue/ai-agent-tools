@@ -1157,7 +1157,6 @@ class LifecycleRunner:
         self._pending_quota_warning: str | None = None
         self._round_decision_ids: dict[int, list[str]] = {}
         self._last_fix_commit_sha: str = ""
-        self._critic_unanswered_tree: str | None = None
         self.state = self.load_or_init_state()
 
     @property

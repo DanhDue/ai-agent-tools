@@ -520,6 +520,58 @@ def test_mrtr_ec_03_parse_merged_verdict_defaults_tolerances_and_invalid_rejecti
     assert parsed3e is not None
     assert parsed3e["position"] == "concerns"
 
+    # Explicit "approve" with "Strongest-Objection: none" upgraded to "concerns" falls back to highest-severity finding
+    out3f = "Position: approve\nStrongest-Objection: none\nVerdict: CHANGES REQUIRED\n"
+    parsed3f, err3f = rer.parse_merged_verdict(
+        out3f,
+        "CHANGES REQUIRED",
+        [
+            ("Important", "src/lock.py:9", "unbounded wait"),
+            ("Critical", "src/lock.py:4", "deadlock under nested calls"),
+        ],
+    )
+    assert err3f == ""
+    assert parsed3f is not None
+    assert parsed3f["position"] == "concerns"
+    assert (
+        parsed3f["strongest_objection"] == "src/lock.py:4 — deadlock under nested calls"
+    )
+
+    # Trailing dash/semicolon explanation clauses on explicit Position lines
+    for raw_output, verdict_val, expected_pos in (
+        (
+            "Position: concerns — see findings below\nVerdict: CHANGES REQUIRED\n",
+            "CHANGES REQUIRED",
+            "concerns",
+        ),
+        (
+            "Position: concerns – en-dash detail\nVerdict: PASS\n",
+            "PASS",
+            "concerns",
+        ),
+        (
+            "Position: concerns - spaced hyphen detail\nVerdict: PASS\n",
+            "PASS",
+            "concerns",
+        ),
+        (
+            "Position: no-objection; editorial nits\nVerdict: PASS\n",
+            "PASS",
+            "approve",
+        ),
+        (
+            "Position: `oppose` — critical flaw\nVerdict: CHANGES REQUIRED\n",
+            "CHANGES REQUIRED",
+            "oppose",
+        ),
+    ):
+        parsed_clause, err_clause = rer.parse_merged_verdict(
+            raw_output, verdict_val, []
+        )
+        assert err_clause == "", f"Failed on {raw_output!r}: {err_clause}"
+        assert parsed_clause is not None
+        assert parsed_clause["position"] == expected_pos
+
     # (4) Malformed explicit Position token rejected as unparseable_verdict
     out4 = "Position: maybe\nVerdict: PASS\n"
     parsed4, err4 = rer.parse_merged_verdict(out4, "PASS", [])
@@ -528,6 +580,20 @@ def test_mrtr_ec_03_parse_merged_verdict_defaults_tolerances_and_invalid_rejecti
     cls4 = rer.classify_review_attempt(0, out4, "", [])
     assert cls4.kind == "unparseable_verdict"
     assert "invalid Position" in cls4.reason
+
+    out4_clause = "Position: maybe — unsure\nVerdict: PASS\n"
+    parsed4_clause, err4_clause = rer.parse_merged_verdict(out4_clause, "PASS", [])
+    assert parsed4_clause is None
+    assert "invalid Position" in err4_clause
+    cls4_clause = rer.classify_review_attempt(0, out4_clause, "", [])
+    assert cls4_clause.kind == "unparseable_verdict"
+
+    # Module docstring reflects active review-report and ADR 0002 retirement contract
+    assert (
+        rer.__doc__ is not None
+        and "review-report" in rer.__doc__
+        and "ADR 0002" in rer.__doc__
+    )
 
     # Extra branch coverage: missing verdict with no Position, template echoes in objection/risks, >3 risks cap
     parsed_missing, err_missing = rer.parse_merged_verdict("No verdict here", None, [])

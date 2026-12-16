@@ -3698,7 +3698,7 @@ def _parse_review_rounds_summary(
     summary: dict[str, Any] = {
         "active": False,
         "round": 0,
-        "max_rounds": 3,
+        "max_rounds": 2,
         "cli": "",
         "model": "",
         "phase": "pending",
@@ -3882,7 +3882,7 @@ def _parse_review_rounds_summary(
         hb_round = _safe_int_val(
             rs.get("round"), _safe_int_val(summary["round"], 1) or 1
         )
-        summary["max_rounds"] = _safe_int_val(rs.get("max_rounds"), 3) or 3
+        summary["max_rounds"] = _safe_int_val(rs.get("max_rounds"), 2) or 2
         if rs.get("cli"):
             summary["cli"] = str(rs["cli"])
         if rs.get("model"):

@@ -40,6 +40,7 @@ UPDATED_NON_TOC_DOCS: tuple[str, ...] = (
     "skills/dev-designer/references/design-risk-sections.md",
     "skills/dev-lifecycle/SKILL.md",
     "skills/dev-lifecycle/references/autonomous-mode.md",
+    "skills/dev-lifecycle/references/governance-checklists.md",
     "skills/dev-lifecycle/references/principal-review.md",
     "skills/dev-lifecycle/references/orchestration-roles.md",
     "skills/principal-review/SKILL.md",
@@ -52,6 +53,7 @@ UPDATED_NON_TOC_DOCS: tuple[str, ...] = (
     "skills/dev-config/references/critic-settings.md",
     "skills/full-auto-on/SKILL.md",
     "skills/full-auto-on/arbiter-and-queue-protocol.md",
+    "docs/lifecycles.en.md",
     "CHANGELOG.md",
 )
 
@@ -278,6 +280,32 @@ def test_mrtr_ec_06_core_rule_and_skill_caps_halt_codes_and_cli_subparsers() -> 
     assert "MAX_ROUNDS_BLOCKERS_REMAINING" in full_auto_on
     assert "REVIEW_OPPOSE_CRITICAL" in full_auto_on
     assert "DESIGN_CRITIC_OPPOSE" not in full_auto_on
+
+    governance_checklists = _read(
+        "skills/dev-lifecycle/references/governance-checklists.md"
+    )
+    for token in (
+        "max_rounds = 2",
+        "Shared-State",
+        "MAX_ROUNDS_CRITICAL_REMAINING",
+        "MAX_ROUNDS_BLOCKERS_REMAINING",
+        "REVIEW_OPPOSE_CRITICAL",
+        "PIVOT_EXHAUSTED_FIX_LOOP",
+    ):
+        assert token in governance_checklists, (
+            f"governance-checklists.md missing {token!r}"
+        )
+    assert "max_rounds = 3" not in governance_checklists
+    assert "AUTO_PASS_FINAL_SWEEP" not in governance_checklists
+
+    lifecycles_doc = _read("docs/lifecycles.en.md")
+    for token in (
+        "Shared-State",
+        "MAX_ROUNDS_BLOCKERS_REMAINING",
+        "REVIEW_OPPOSE_CRITICAL",
+    ):
+        assert token in lifecycles_doc, f"docs/lifecycles.en.md missing {token!r}"
+    assert "AUTO_PASS_FINAL_SWEEP" not in lifecycles_doc
 
     parser = _load_external_review_parser()
     scan_paths = [
