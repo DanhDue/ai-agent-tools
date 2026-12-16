@@ -44,3 +44,43 @@ Position: concerns
 Strongest-Objection: Task_03 specifies a wrapped-Status regex whose lookahead is defeated by backtracking, so stamping a spec or plan Done silently deletes indented sub-bullets and metadata under the Status line.
 Verdict: CHANGES REQUIRED
 ```
+
+## Round 2
+
+- **Date**: 2026-12-16T22:26:43Z
+- **SHA**: 3fb3a7eeb42db762ebeac73af1fef3f54d89eb4f
+- **Base**: main
+- **CLI**: claude
+- **Profile**: default
+- **Model**: opus
+- **Thinking**: high
+- **Status**: completed
+- **Verdict**: PASS
+- **Family**: anthropic
+- **Skipped**: codex/default: SKIPPED (quota: 5H=0.0%, 7D=84.0%, status=EXHAUSTED — status=EXHAUSTED)
+- **Kind**: principal
+- **Scope**: delta from round 1 (f649aeb)
+- **Position**: concerns
+- **Strongest-Objection**: The revised KFHM-ST-01 fixture closes an ID below the floor, so it can't detect a missing `close_observations` lock — the concurrency fix from Round 1 #5 has no test that would fail without it.
+- **Raw log**: `build/reviews/kit_foundation_hygiene_and_memory_principal_round2_3fb3a7e.raw.log`
+
+### Red-Team Top-3 Risks
+
+1. task_05 V4 fails at baseline on observation-log.md:12 (MD040), outside the task's stated edit range, which may trigger a Stop-and-Report.
+2. Nothing would catch an implementation that skips `_obs_id_lock` around the `close_observations` floor write, which can lower the floor and cause duplicate IDs.
+3. The KFHM-AR-03 direct helper call fails if `<tmp>/child` isn't created first.
+
+| # | Severity | Location | Problem | Decision |
+|---|----------|----------|---------|----------|
+| 1 | Minor | .devtool/epic/kit_foundation_hygiene_and_memory/task_05_cli_wiring_docs_and_section52_acceptance.md:Verification V4 | the new `check_document.py ... observation-log.md` step already exits 1 at 3fb3a7e (MD040, fenced block without a language tag at observation-log.md:12, outside the stated `L177-L204` range). Proposed: add a Decisions Already Made line telling the implementer to tag the `## Layout` fence at observation-log.md:12 as ```` ```text ````, and list `L10-L20` under Target Files & Symbols. |  |
+| 2 | Minor | .devtool/epic/kit_foundation_hygiene_and_memory/bdd_scenarios.md:KFHM-ST-01 (and task_02 copy) | closing `0050` against a floor of `100` never writes `.id-floor` (observation_log_tools.py:655), so the scenario passes without `_obs_id_lock`. Proposed: replace the closable fixture with one above the floor (e.g. `0150-closable.md`, expected tokens `0151`–`0162`, floor `162`), and add a deterministic check: the test holds `fcntl.flock(LOCK_EX)` on `<log_dir>/.obs.lock`, starts `close 150`, asserts `.id-floor` is unchanged until the lock is released, then asserts it never drops below the highest next-id output. |  |
+| 3 | Minor | .devtool/epic/kit_foundation_hygiene_and_memory/bdd_scenarios.md:KFHM-AR-03 (and task_04 Decisions "Direct helper invocation") | `_init_git_repo` runs git with `cwd=<tmp>/child` (tests/test_lifecycle_runner.py:925-928), so the subprocess fails if the directory doesn't exist, which contradicts "exit with code 0". Proposed: add to the Given "and an empty directory `<tmp>/child`", or prefix the `-c` body with `Path('<tmp>/child').mkdir(parents=True, exist_ok=True);`. |  |
+| 4 | Minor | .devtool/epic/kit_foundation_hygiene_and_memory/task_05_cli_wiring_docs_and_section52_acceptance.md:Decisions Already Made (task-observer references) | making `d3nexus obs-next-id` primary contradicts observation-log.md:198-201 ("lead with the portable form, never offer it as a footnote"). Proposed: tell the implementer to reword that paragraph so it names the locked CLI as preferred inside the kit and keeps the portability rule for the standalone fallback. |  |
+
+Raw output:
+
+```text
+Position: concerns
+Strongest-Objection: The revised KFHM-ST-01 fixture closes an ID below the floor, so it can't detect a missing `close_observations` lock — the concurrency fix from Round 1 #5 has no test that would fail without it.
+Verdict: PASS
+```
