@@ -44,7 +44,7 @@ You MUST create a task for each of these items and complete them in order:
 1. **Explore context** — existing docs, related files, what already covers this ground
 2. **Check the claim is evidenced** — if this document argues for a product decision that nothing
    supports, stop here and route to `lean-product-lifecycle` (see Upstream Escape below)
-3. **Ask clarifying questions** — one at a time, understand purpose, scope and what "done" means
+3. **Ask clarifying questions** — one topic at a time, understand purpose, scope and what "done" means
 4. **Propose 2-3 approaches** — with trade-offs and your recommendation
 5. **Present design** — in sections scaled to their complexity, get user approval after each
 6. **Write content specs** — save the English and Vietnamese pair to
@@ -156,7 +156,8 @@ Stage 0 and Gate 1 only.
 - If the request covers several independent documents — a handbook *and* a runbook *and* a set of
   reference pages — flag that immediately and help group them before refining any one of them. Each
   document gets its own spec → brief → draft cycle.
-- Ask questions one at a time. Multiple choice where possible.
+- **Supplied-brief fast path:** When the user pastes a comprehensive brief upfront, verify its claims against the repository (opening the spec with `## Premises Checked Against the Repository`), inventory any named prior runs or source artefacts before estimating effort, honour read-only/doc-only scope instructions (skipping git commit/ledger writes and reporting skipped steps), and ask only unresolved blocking deltas.
+- Explore **one topic at a time** (one question per plain-prose message, or batch genuinely independent questions on that single topic via a structured card tool *after* rendering any prerequisite context in a visible turn; see [`antigravity-tools.md`](../using-superpowers/references/antigravity-tools.md)). Multiple choice where possible.
 - Shape clarifying questions around what the document must carry:
   - **Why:** What goes wrong today because this does not exist?
   - **What:** What claim or content must it carry? What must it deliberately *not* cover?
@@ -231,12 +232,11 @@ After the self-review passes, ask the user to review the written spec before pro
 > "Content spec written and committed to `<english-path>` and `<vietnamese-path>`. Please review
 > the pair and let me know if you want to make any changes before we start on the brief and outline."
 
-Wait for the user's response. If they request changes, make them and re-run the self-review. Only
-proceed once the user approves.
+Wait for the user's response. If they request changes, make them and re-run the self-review. For ambiguous short replies (e.g. `"okay, continue"`), ask one explicit confirmation question and wait — never state a reading and proceed in the same turn. Only proceed once the user explicitly approves.
 
 ## Key Principles
 
-- **One question at a time** — don't overwhelm with multiple questions
+- **One topic at a time** — don't overwhelm with unrelated or mutually dependent questions
 - **Multiple choice preferred** — easier to answer than open-ended when possible
 - **YAGNI ruthlessly** — a section nobody will read is a section that will go stale and mislead
 - **Explore alternatives** — always propose 2-3 framings before settling

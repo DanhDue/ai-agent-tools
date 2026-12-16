@@ -16,7 +16,7 @@ Load plan, review critically, execute all tasks, report when complete.
 ## The Process
 
 ### Step 1: Load and Review Plan
-1. Ensure an isolated workspace: use d3nexus:using-git-worktrees to create one or verify the existing one
+1. Ensure an isolated workspace: use d3nexus:using-git-worktrees to create one or verify the existing one (bootstrap with `bootstrap_worktree.sh` and confirm baseline analyzer parity on codegen-heavy repos before Task 1)
 2. Read plan file
 3. Review critically - identify any questions or concerns about the plan
 4. If concerns: Raise them with your human partner before starting
@@ -27,7 +27,7 @@ Load plan, review critically, execute all tasks, report when complete.
 For each task:
 1. Mark as in_progress
 2. Follow each step exactly (plan has bite-sized steps)
-3. Run verifications as specified
+3. Run verifications as specified (on a clean/immutable tree, inspecting full log output rather than `| tail`, following `d3nexus:verification-before-completion`)
 4. Mark as completed
 
 ### Step 3: Complete Development

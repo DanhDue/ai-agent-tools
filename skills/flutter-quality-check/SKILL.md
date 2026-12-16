@@ -31,7 +31,7 @@ Load the project capability manifest `.agents/quality/flutter-quality.json` from
 python3 skills/flutter-quality-check/resources/scripts/validate_flutter_quality.py .agents/quality/flutter-quality.json --profile "<profile>"
 ```
 
-- Emits a compact 1-line `PASS:` summary by default (`--verbose` / `--json` opt-in). Supports all 4 profiles (`pr`, `epic`, `scheduled`, `release`; `pr`/`epic` required for legacy v1), unified capabilities (`anti_stub`, `security`, `security_deps`, `pr_diff_audit`, `workspace_audit`, `pr_impact`, `workspace_impact`, `license`), an optional `codegen` capability (the project's code-generation command, run in the main checkout by `_worktree_storage.py warm-base --stack dart`), dual-floor `coverage` (`min_package_coverage`, `exclude_package_floor`, `min_diff_coverage`, `diff_base` via `{skills_dir}/quality_check/resources/scripts/check_diff_coverage.py`), `standards_catalog` (`.agents/quality/standards_catalog.json`), `extensions`, `task_tier_b`, and `triage_surfaces` (plus `pool_mounts` in `check_quality.json`).
+- Emits a compact 1-line `PASS:` summary by default (`--verbose` / `--json` opt-in). Supports all 4 profiles (`pr`, `epic`, `scheduled`, `release`; `pr`/`epic` required for legacy v1), unified capabilities (`anti_stub`, `security`, `security_deps`, `pr_diff_audit`, `workspace_audit`, `pr_impact`, `workspace_impact`, `license`), an optional `codegen` capability (the project's code-generation command, run in the main checkout by `_worktree_storage.py warm-base --stack dart`), dual-floor `coverage` (`min_package_coverage`, `exclude_package_floor`, `min_diff_coverage`, `diff_base` via `{skills_dir}/quality_check/resources/scripts/check_diff_coverage.py`), `standards_catalog` (`.agents/quality/standards_catalog.json`), `extensions`, `task_tier_b`, and `triage_surfaces`. Shared registry/manifest keys (`pool_mounts`, `test_state_isolation`, `verification_integrity`, `heavy_capabilities`, `capability_cache`, `proof_keep_globs`, plus `host_busy`, `skipped_after_failure`, and `fail-fast` semantics) are governed by [Provider Registry Contract](../quality_check/references/provider-registry-contract.md).
 - If `.agents/quality/flutter-quality.json` is missing or invalid: emit status `BLOCKED`.
 - If the requested profile is not configured: emit status `BLOCKED`.
 - For profile `epic`: if `boundaries`, `test`, or `coverage` capabilities are missing: emit status `BLOCKED`.
@@ -54,7 +54,7 @@ Standard capabilities modeled after `bloc_digital_wallet`:
 - **Analyze**: `fvm flutter analyze` with strict `analysis_options.yaml`
 - **Boundaries**: `./scripts/check_module_boundaries.sh` (with `scripts/module_boundary_whitelist.txt`)
 - **License**: `./scripts/check_license_header.sh` (`addlicense` with `header_template.txt`)
-- **Unit & Feature Tests**: `melos run test`
+- **Unit & Feature Tests**: `melos run test` (keep fixture reads CWD-invariant across repo-root vs package-root invocations by resolving paths from package root / `Platform.script` or running scoped package directories)
 - **Coverage**: `./scripts/testWithCoverage.sh` (parses `coverage_report/lcov.info`)
 
 ### Step 3: Semantic Audits

@@ -41,7 +41,9 @@ this is the bottom of the pyramid.
 [templates/problem-space-spec.template.md](templates/problem-space-spec.template.md).
 
 Work through the four phases in order and confirm each before moving on. Do not present all four
-at once.
+at once. When using a structured question card (`ask_question`), output the relevant segment/score
+context and rationale as visible text in the same turn *before* calling the tool, and bundle only
+independent choices cleanly.
 
 ---
 
@@ -105,7 +107,7 @@ Ask **"Why is that important to you?"** repeatedly until it stops producing new 
 this is the Five Whys applied to benefits: as you climb, detailed benefits roll up into a small
 number of high-level ones.
 
-```
+```text
 "It checks my return for errors"        <- detailed benefit, where founders start
         |  why is that important?
 "I won't get something wrong"

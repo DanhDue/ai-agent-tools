@@ -180,6 +180,12 @@ val result = apiService.executeTransfer(authHeader, transferRequest)
 Also check: release builds are non-debuggable, symbols are stripped/obfuscated, and no
 privileged action is reachable purely by flipping local state.
 
+**Optional-Auth Downgrade & Viewer-Scoped Entitlement Cache Checklist (🔴 Blocker):**
+1. **No silent downgrade on invalid credentials**: On endpoints supporting optional authentication, supplying a malformed, expired, or revoked token MUST fail closed (`401`) rather than silently downgrading the request to an anonymous/guest viewer.
+2. **Viewer-scoped cache keys**: Every entitlement, permission, feature-flag, or personalized response cache MUST include the authenticated viewer/subject identifier (and `anonymous` sentinel) in its cache key — never serve an unscoped cached entry across users or across authenticated/anonymous boundaries.
+3. **Atomic auth-transition invalidation**: Login, logout, account switch, and refresh-token revocation MUST clear or invalidate all in-memory and persisted viewer-scoped caches atomically before serving subsequent reads.
+4. **Secret-safe shell/config inspection**: When auditing shell profiles or local rc files (`~/.zshrc`), extract only allow-listed lines/symbols — never dump whole rc files relying on deny-list redaction.
+
 ---
 
 ## 💙 Flutter Fintech Security Rules

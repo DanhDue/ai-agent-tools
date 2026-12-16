@@ -118,11 +118,11 @@ When `check_code_impact.py` produces output, the agent MUST follow these decisio
 
 ### 2. Handling Downstream Callers (Layer 2)
 - **Symptom**: Report identifies 1 or more consumer files referencing the target symbol.
-- **Action**: Review caller files. Ensure that public signatures, nullability contracts, and default parameters do not break downstream compilation. Add regression tests covering callers.
+- **Action**: Review caller files. Ensure that public signatures, nullability contracts, and default parameters do not break downstream compilation. Add regression tests covering callers. In Flutter UI refactors, also audit virtualized-list widget tests (`ListView.builder` / `SliverList`): switching between eager and lazy builders changes which children are mounted off-screen and can break existing `find.byType`/`find.text` assertions.
 
 ### 3. Handling `⚠️ NATIVE BRIDGE DETECTED` (Layer 3)
 - **Symptom**: Target file invokes `MethodChannel("channel_name")` with matching native Android Kotlin or iOS Swift implementations.
-- **Action**: Open the native files. If altering method names or argument payload structures, update both Android and iOS platform implementations simultaneously in the same task.
+- **Action**: Open the native files. If altering method names or argument payload structures, update both Android and iOS platform implementations simultaneously in the same task, and inspect paired native build/config wiring (`build.gradle.kts`, `AndroidManifest.xml`, `Project.swift`, `Info.plist`, entitlements, and plugin registration) so native resources stay wired.
 
 ### 4. Handling `⚠️ UNPROTECTED CODE (0% Coverage)` (Layer 4)
 - **Symptom**: Target file has no paired unit test or has 0% line coverage in `lcov.info` / JaCoCo / `xccov`.

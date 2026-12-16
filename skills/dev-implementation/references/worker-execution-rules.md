@@ -10,7 +10,7 @@ Read when: you are a Role 2.3 `task-implementer`, or you dispatch one, and need 
   3. `REGRESSION`: Full test suite of the touched module and all *Downstream Callers* from `## Impact Analysis & Blast Radius` pass (never run only the newly created unit test file).
   4. `TIER-B`: Lint/format (`ruff check`, `ruff format --check` or stack equivalent) and strict type-check (`mypy --strict` or stack equivalent) across **all** `Allowed files` (both production and new/modified test files), plus `lint-imports` / contract checks when touching cross-module imports or contracts.
   5. `TIER-C`: Integration / BDD scenario tests writing fresh report artifacts (`results <path>`).
-  6. **Definition of Done Lock**: After `run_task_checks.py verify` passes, tick every `- [ ]` checkbox in `## Definition of Done` to `- [x]` and append a brief mechanical result note after the `(Vn)` reference (e.g. `- [x] Criterion (V2, V3) — exit 0, 42 passed`). Updating frontmatter to `status: "done"` (or setting `completedAt`) is strictly forbidden while any `- [ ]` remains.
+  6. **Definition of Done Lock**: After `run_task_checks.py verify` passes, tick every non-`(Gate 5)` `- [ ]` checkbox in `## Definition of Done` to `- [x]` and append a brief mechanical result note after the `(Vn)` reference (e.g. `- [x] Criterion (V2, V3) — exit 0, 42 passed`). `(Gate 5)` items remain unchecked through Stage 3 and surface at Phase 4.1 via `audit_epic.py`. Updating frontmatter to `status: "done"` (or setting `completedAt`) is strictly forbidden while any non-`(Gate 5)` `- [ ]` remains.
   7. **Verdict line**: The last stdout line of `run_task_checks.py red`, `measure` and `verify` is `TASK_CHECKS: mode=<mode> result=<PASS|FAIL> passed=<n> failed=<n> blocked=<n> failing=<ids|none>`, directly under the unchanged `Result:` and `Evidence:` lines. Quote it verbatim in your summary; never restate it from memory.
 - **Selective LLM / Cross-Model Review**: LLM review (`task-reviewer` Role 2.1) is skipped on small, purely mechanical tasks to avoid bottlenecks, and runs only at semantic/architectural boundaries or on high-risk tasks (`review_tier: "full"`, `security`/`architecture`/`concurrency`/`contract` labels, or `> 2` non-test modules changed), followed by epic-wide `/cross-model-review` after local Gate 4 passes.
 
@@ -20,13 +20,14 @@ A test that exists at the merge base is locked ([definition](gate4-semantic-inte
 - **Never** edit the test, weaken an assertion, delete it or add a skip marker to get a pass. The SCOPE row of `run_task_checks.py verify` reports `existing test modified without (amend): <path>`, and the Gate 4 audit fails on an unauthorised change even when no SCOPE row ran.
 - **Only Role 2.1** adds the `(amend)` bullet, through the fix-planner or epic-update path.
 - Adding a new test file, or appending new lines to an existing one, is not a modification.
+- **Protected-path hygiene (`audit_protected` / `V3`)**: Never edit protected paths (`.agents/quality/**`, `bdd_scenarios.md`, or tracked scripts invoked by `V1`–`V5` verification rows) when adding bugfix or regression tests — place new regression tests in a dedicated non-protected test file or report `BLOCKED` for Role 2.1 authorization.
 
 ## Test Assertion Health, Anti-Bloat & Tiered Execution
 
 Never assert only inside `if path.exists()`; always assert `found > 0`. Enforce:
 - **Mandatory Parametrization**: Never copy-paste `def test_*` functions across input variations; consolidate into `@pytest.mark.parametrize` (or table tests).
 - **No Trivial Boilerplate Tests**: Ban tests asserting only Python language features, Pydantic defaults, or trivial getters/setters; verify distinct Spec/HLD contracts.
-- **Fixture Scope Discipline**: Read-only fixtures (JSON snapshots, AST trees, mock servers, headless browsers) MUST use `scope="module"` or `scope="session"`, never `scope="function"`.
+- **Fixture Scope & Timing Discipline**: Read-only fixtures (JSON snapshots, AST trees, mock servers, headless browsers) MUST use `scope="module"` or `scope="session"`, never `scope="function"`. Warm up JIT, lazy-import, or first-compile paths before timing/latency assertions (especially under coverage instrumentation). When testing module-loader or entry-point seams, remember that import hooks and CLI runners can raise `BaseException` subclasses (e.g. `SystemExit`, `KeyboardInterrupt`) rather than only `Exception`.
 - **Tier 1 (Task & Fix Rounds)**: Static checks (`TIER-B`) + stack-mapped scoped tests from the 6-stack table below; never run `Tier C2` E2E or repo-wide suites in a fix round. **Tier 2 (Pre-Gate)**: Scoped non-E2E regression suite (e.g., Python `uv run pytest --ignore=tests/e2e -m "not slow and not acceptance and not live_llm" -n auto --dist loadscope --timeout=30 -q --tb=short`, or the project's non-E2E workspace unit + Tier C1 suite). **Tier 3 (Final Gate Convergence Only)**: Tier 2 + `Needs:`-gated Tier C2 suites (`tests/e2e`, device/simulator harnesses) + `audit_epic.py` / `@quality_check` (including portable dual-floor diff-coverage via `{skills_dir}/quality_check/resources/scripts/check_diff_coverage.py`).
 
 ## 6-Stack Platform-Mapped Commands & Tier C1 vs. Tier C2 Discipline
@@ -36,14 +37,14 @@ All 6 stacks resolve their static gates, slot mounts, suffix-scoped triage surfa
 | Stack | Tier 1 Scoped Task / Review-Fixer Tests | Tier B Static Gate (All `Allowed files`) | Tier C1 Mandatory Host/VM Integration (`< 5s`) | Tier C2 Heavy E2E (`# tier: C2`, `Needs:`-Gated) |
 | :--- | :--- | :--- | :--- | :--- |
 | **Python** | `uv run pytest <changed_test_files> -n auto --timeout=30 -q --tb=short` | `ruff check`, `ruff format --check`, `mypy --strict` (+ `lint-imports` on boundary edits) | `python3 -m pytest -q --tb=short --maxfail=3 tests/integration/ --junitxml=<path>` | `python3 -m pytest -q --tb=short --maxfail=3 tests/e2e/ --junitxml=<path> # tier: C2` (`Needs: DOCKER_LIVE`) |
-| **Flutter** | `fvm flutter test <changed_test_files>` | `fvm dart format --output=none --set-exit-if-changed <allowed_dart_files> && fvm dart analyze` (+ boundary check on `domain/` or `pubspec.yaml`) | `fvm flutter test test/integration/<feature>_integration_test.dart --file-reporter json:<path>` | `fvm flutter test integration_test/<flow>_test.dart --file-reporter json:<path> # tier: C2` (`Needs: FLUTTER_DEVICE`) |
+| **Flutter** | `fvm flutter test <changed_test_files>` | `fvm dart format --output=none --set-exit-if-changed <allowed_dart_files> && fvm dart analyze --fatal-infos <allowed_dart_files>` (+ boundary check on `domain/` or `pubspec.yaml`) | `fvm flutter test test/integration/<feature>_integration_test.dart --file-reporter json:<path>` | `fvm flutter test integration_test/<flow>_test.dart --file-reporter json:<path> # tier: C2` (`Needs: FLUTTER_DEVICE`) |
 | **Rust** | `cargo test -p <crate> <filter>` | `cargo fmt --check && cargo clippy --all-targets -- -D warnings` (+ `xtask check-architecture` on `Cargo.toml` / domain edits) | `cargo nextest run -p <crate> --test '*' --profile ci` | `cargo nextest run --test e2e --profile ci # tier: C2` (`Needs: RUST_LIVE_ENV`) |
 | **Web** | `npx --no-install vitest run <changed_test_files>` | `npx --no-install eslint <allowed_files> && npx --no-install tsc --noEmit` | `npx --no-install vitest run tests/integration/<feature>.test.ts --reporter=junit --outputFile=<path>` | `env PLAYWRIGHT_JUNIT_OUTPUT_FILE=<path> npx --no-install playwright test tests/e2e/<spec>.spec.ts --reporter=junit # tier: C2` (`Needs: PLAYWRIGHT_BROWSER`) |
 | **Android** | `./gradlew :<module>:testDebugUnitTest --tests '*<TestClass>'` | `./gradlew spotlessCheck detekt` (+ `:konsist-test:test apiCheck` on domain/Gradle edits) | `./gradlew :app:testDebugUnitTest --tests '*FlowTest'` (JVM / Robolectric) | `./gradlew :app:connectedDebugAndroidTest # tier: C2` (`Needs: ANDROID_EMULATOR`) |
 | **iOS** | `swift test --package-path <Pkg> --filter <TestSuite>` | `swiftformat --lint <allowed_files> && swiftlint lint --strict <allowed_files>` (+ `ArchTests` on `Package.swift` / domain edits) | `swift test --package-path <Pkg> --filter <Feature>FlowTests --xunit-output <path>` | `xcodebuild test -scheme <Scheme> -destination <Dest> # tier: C2` (`Needs: IOS_SIMULATOR`) |
 
 - **Tier C1 (Mandatory per task)**: Runs deterministically in `< 5s` on the host/VM with real DI, wire fixtures, and in-memory persistence; never requires a device, simulator, or live browser.
-- **Tier C2 (`# tier: C2` + `Needs:`)**: Any `TIER-C` command that launches a simulator, emulator, physical device, or Playwright browser MUST end with `# tier: C2` and declare its `Needs:` variable in the table and HLD `## Verification Environment` (enforced by `TierCTaxonomy`).
+- **Tier C2 (`# tier: C2` + `Needs:`)**: Any `TIER-C` command that launches a simulator, emulator, physical device, or Playwright browser MUST end with `# tier: C2` and declare its `Needs:` variable in the table and HLD `## Verification Environment` (enforced by `TierCTaxonomy`). Before launching a live-backend or device Tier C2 suite, preflight reachability of the configured backend/server URL (fail fast with an explicit setup error instead of timing out); never rely on unbounded `pumpAndSettle` or infinite settle waits on animated screens, and bound every device/E2E invocation with an explicit per-run timeout.
 - **Compact CLI Output**: `check_task_contract.py`, `check_diff_coverage.py`, and stack quality validators emit a single-line `PASS` summary by default (`--verbose` / `--json` opt-in for full diagnostics).
 
 ## Waiting on Background Commands
@@ -52,6 +53,13 @@ For any long command a worker runs in the background:
 - **Wait for the event**: wait for the process to exit (the harness's background-task completion, `wait <pid>`, or a loop on `kill -0 <pid>`), read the exit code, then read the log. When the process was started in another shell, have its command write the exit code to a file and read that file.
 - **No text-only waits**: never wait on a pattern over the log text alone; a tool's final line changes with its flags (`pytest -q` prints no `=====` border).
 - **Unavoidable pattern wait**: pair it with a liveness check of the process and a deadline.
+- **Interim status reporting**: Any progress count, pass count, or metric reported while a batch, worker, or test suite is still executing MUST be labelled `unconfirmed (in-flight)` until final process exit and receipt verification.
+
+## State-Changing Shell Sequences
+
+For any multi-step state-changing shell sequence (git add/commit chains, pool transitions, worktree mutations, or multi-file refactors):
+- Prefer a short `#!/usr/bin/env bash` script with `set -euo pipefail` (or explicit `if ...; then` guards) rather than relying on interactive `zsh` behavior (`SH_WORD_SPLIT` is off in zsh, and `set -e` does not abort failing branches inside `&&`/`||` lists, which can let a subsequent `git commit` run on partial state).
+- Never chain `cmd1 && cmd2 || cmd3 && git commit ...`; separate state verification from commit commands, and wrap intentionally non-fatal cleanup commands explicitly in `(cmd || true)`.
 
 ## Headless PTY Pager Guard
 
@@ -76,7 +84,7 @@ Operate across the 3-Tier Testing Standard:
 
 Reject rationalizations that cut testing corners:
 - **"Node test is sufficient for web UI"**: REJECTED. Node tests prove only pure data logic. Web defects occur in DOM queries and CSS rendering. Tier C requires headless Playwright with Zero-Console-Error watchdog.
-- **"Mock data in stub is enough"**: REJECTED. Method stubs bypass JSON deserialization and network interceptors. Wire fixtures from `shared-contracts/` are mandatory.
+- **"Mock data in stub is enough"**: REJECTED. Method stubs bypass JSON deserialization and network interceptors. Wire fixtures from `shared-contracts/` are mandatory, adapter-bound tests must parse raw DTO payloads through the real mapper/deserializer, and fail-open fallbacks must be verified against a real producer/failure path rather than a hand-crafted stub.
 - **"Red console errors are harmless warnings"**: REJECTED. Zero-Console-Error rule fails Gate 4 on any browser console error.
 - **"Cannot launch simulator, unit test instead"**: REJECTED. Mobile Tier C requires Subcutaneous testing with real DI and in-memory persistence.
 - **"HTML ported from mockup, selectors match"**: REJECTED. Tier C2 UI tests MUST assert `getComputedStyle` and `getBoundingClientRect` properties against the Visual Companion design.

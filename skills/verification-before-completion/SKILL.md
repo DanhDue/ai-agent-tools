@@ -13,7 +13,7 @@ description: Use when about to claim work is complete, fixed, or passing, before
 
 ## The Iron Law
 
-```
+```text
 NO COMPLETION CLAIMS WITHOUT FRESH VERIFICATION EVIDENCE
 ```
 
@@ -21,7 +21,7 @@ If you haven't run the verification command in this message, you cannot claim it
 
 ## The Gate Function
 
-```
+```text
 BEFORE claiming any status or expressing satisfaction:
 
 1. IDENTIFY: What command proves this claim?
@@ -39,11 +39,16 @@ Skip any step = lying, not verifying
 
 | Claim | Requires | Not Sufficient |
 |-------|----------|----------------|
-| Tests pass | Test command output: 0 failures | Previous run, "should pass" |
+| Tests pass | Test command output on immutable/clean tree: 0 failures; inspect full log file (not `\| tail`); assertion-level baseline parity | Previous run, "should pass", or matching total count only |
+| New browser E2E stable | Repeated run (`--repeat-each 3`) passing on real assembled server/middleware | Single green run or isolated route handler |
 | Linter clean | Linter output: 0 errors | Partial check, extrapolation |
 | Build succeeds | Build command: exit 0 | Linter passing, logs look good |
-| Bug fixed | Test original symptom: passes | Code changed, assumed fixed |
-| Regression test works | Red-green cycle verified | Test passes once |
+| Bug fixed | Test original symptom (and real model/canary output for ML/LLM): passes | Code changed, assumed fixed, synthetic toy score |
+| Regression test works | Red-green cycle verified (re-run RED after any test edit) | Test passes once |
+| Absence / "none found" | Exhaustive grep/find/query command output showing 0 matches | Memory, sampling one directory, "looks clean" |
+| Diagnostic metrics / counts | Recomputed totals and verified file/data provenance from the current run; label active runs `unconfirmed (in-flight)` | Stale artifacts, unverified arithmetic, in-flight totals |
+| Service restarted & healthy | Preserved required env vars/flags + fresh health/canary probe | Bare restart dropping env vars |
+| Commit message claims | Every bullet cross-checked against `git diff --cached --stat` / `git diff --cached` | Writing bullets from memory of earlier edits |
 | Agent completed | VCS diff shows changes | Agent reports "success" |
 | Requirements met | Line-by-line checklist | Tests passing |
 
@@ -74,33 +79,39 @@ Skip any step = lying, not verifying
 ## Key Patterns
 
 **Tests:**
-```
+```text
 ✅ [Run test command] [See: 34/34 pass] "All tests pass"
 ❌ "Should pass now" / "Looks correct"
 ```
 
 **Regression tests (TDD Red-Green):**
-```
+```text
 ✅ Write → Run (pass) → Revert fix → Run (MUST FAIL) → Restore → Run (pass)
 ❌ "I've written a regression test" (without red-green verification)
 ```
 
 **Build:**
-```
+```text
 ✅ [Run build] [See: exit 0] "Build passes"
 ❌ "Linter passed" (linter doesn't check compilation)
 ```
 
 **Requirements:**
-```
+```text
 ✅ Re-read plan → Create checklist → Verify each → Report gaps or completion
 ❌ "Tests pass, phase complete"
 ```
 
 **Agent delegation:**
-```
+```text
 ✅ Agent reports success → Check VCS diff → Verify changes → Report actual state
 ❌ Trust agent report
+```
+
+**Claims of absence, provenance & commit bullets:**
+```text
+✅ Run exhaustive grep/query → Verify file timestamps/provenance → Cross-check `git diff --cached`
+❌ "No other callers exist" from memory / citing stale run metrics / claiming edits not in staged diff
 ```
 
 ## When To Apply

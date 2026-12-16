@@ -81,18 +81,19 @@ Supported modes:
 - `cross-review`: Emits **Role 2.2 Orchestrator** prompt for Cross-Model Review (Gate 4 PASS; dispatches Role 2.1 `fix-planner` and Role 2.3 fixers/verifier).
 - `finish`: Emits **Role 2.2 Orchestrator** prompt for `/finish` (Stage 4; dispatches Role 2.3 for rebase/`verify-tier` if needed).
 - `assistant`: Emits **Role 2.1 AI Architect & Reviewer** prompt for general architectural discussions.
-- `brief` (`--brief-role <task-implementer|task-reviewer|fix-planner|review-fixer|gate4-verifier>`): Emits the subagent brief with its persona (Role 2.1 for `task-reviewer` and `fix-planner`, Role 2.3 otherwise) and summary JSON contract.
+- `brief` (`--brief-role <task-implementer|task-reviewer|fix-planner|review-fixer|gate4-verifier|stage4-integrator>`): Emits the subagent brief with its persona (Role 2.1 for `task-reviewer` and `fix-planner`, Role 2.3 otherwise) and summary JSON contract.
 
 ### 5. Feature Completion & Compaction (`--complete`)
 
 Executed in `/finish` (Stage 4 Pre-Finish Hook) when an entire epic is complete:
 
 ```bash
-python3 scripts/resume_context.py --complete <epic_slug> "<milestone summary>"
+python3 scripts/resume_context.py --complete <epic_slug> "<milestone summary>" [--workspace-root <worktree_path>] [--close-obs <id1,id2,...>]
 ```
 
-- Appends a permanent milestone to `.devtool/PROJECT_LEDGER.md`:
+- Appends a permanent milestone to `.devtool/PROJECT_LEDGER.md` (inside `--workspace-root` when completing from a linked worktree so the primary checkout stays clean):
   `- **[YYYY-MM-DD] \`<epic_slug>\`**: <milestone summary>`
+- When `--close-obs <id1,id2,...>` is passed, marks and archives the cited `task-observer` entries resolved by this epic.
 - Moves `.devtool/state/<epic_slug>.md` and `.devtool/logs/activity_<epic_slug>.log` into `.devtool/archive/`.
 - Re-renders `.devtool/assistant_state.md` and `.devtool/activity_stream.log` from remaining active epics.
 - Synchronizes the IDE window title to reflect feature completion: `<ICON> [<REPO>] [@<account_id>] <Vietnamese Epic Name> - Completed & Archived`.

@@ -42,7 +42,7 @@ Load the project capability manifest `.agents/quality/web-quality.json` from the
 python3 skills/web-quality-check/resources/scripts/validate_web_quality.py .agents/quality/web-quality.json --profile "<profile>"
 ```
 
-- Emits a compact 1-line `PASS:` summary by default (`--verbose` / `--json` opt-in). Supports all 4 profiles (`pr`, `epic`, `scheduled`, `release`; `pr`/`epic` required for legacy v1), unified capabilities (`anti_stub`, `security`, `security_deps`, `pr_diff_audit`, `workspace_audit`, `pr_impact`, `workspace_impact`, `license`), dual-floor `coverage` (`min_package_coverage`, `exclude_package_floor`, `min_diff_coverage`, `diff_base` via `{skills_dir}/quality_check/resources/scripts/check_diff_coverage.py`), `standards_catalog` (`.agents/quality/standards_catalog.json`), `extensions`, `task_tier_b`, and `triage_surfaces` (plus `pool_mounts` in `check_quality.json`).
+- Emits a compact 1-line `PASS:` summary by default (`--verbose` / `--json` opt-in). Supports all 4 profiles (`pr`, `epic`, `scheduled`, `release`; `pr`/`epic` required for legacy v1), unified capabilities (`anti_stub`, `security`, `security_deps`, `pr_diff_audit`, `workspace_audit`, `pr_impact`, `workspace_impact`, `license`), dual-floor `coverage` (`min_package_coverage`, `exclude_package_floor`, `min_diff_coverage`, `diff_base` via `{skills_dir}/quality_check/resources/scripts/check_diff_coverage.py`), `standards_catalog` (`.agents/quality/standards_catalog.json`), `extensions`, `task_tier_b`, and `triage_surfaces`. Shared registry/manifest keys (`pool_mounts`, `test_state_isolation`, `verification_integrity`, `heavy_capabilities`, `capability_cache`, `proof_keep_globs`, plus `host_busy`, `skipped_after_failure`, and `fail-fast` semantics) are governed by [Provider Registry Contract](../quality_check/references/provider-registry-contract.md).
 - If `.agents/quality/web-quality.json` is missing or invalid: emit status `BLOCKED`.
 - If the requested profile is not configured: emit status `BLOCKED`.
 - For profile `pr`: if `type_check`, `lint`, or `test_unit` is missing: emit status `BLOCKED`.
@@ -66,7 +66,12 @@ Independent commands (e.g. `type_check`, `lint`, `test_unit`) may run concurrent
 ### Step 3: UI Review and Watchdog Verification
 
 For `epic`, `release`, and `scheduled` profiles:
-1. **Headless Playwright Execution**: Mandates headless Playwright test execution with the Zero-Console-And-Layout-Defect watchdog fixture. The provider verifies that `build/test-results/playwright.xml` exists and records zero console errors and zero layout leaks.
+1. **Headless Playwright Execution**: Mandates headless Playwright test execution with the Zero-Console-And-Layout-Defect watchdog fixture (preflight any configured backend URL before launching live-backend specs). The provider verifies that `build/test-results/playwright.xml` exists and records zero console errors and zero layout leaks. E2E suites covering interactive pages should verify:
+   - **Overflow & scroll geometry**: `scrollHeight <= clientHeight + 1` on `overflow: hidden` panes and real `mouse.wheel` scrolling across axes.
+   - **Overlay occlusion**: `elementFromPoint` / real-click hit-tests across desktop, tablet, and mobile viewports with screenshots.
+   - **Transient flicker**: `requestAnimationFrame` stability under 100–200 ms mocked latency during navigation/transitions.
+   - **Async & transport fidelity**: settled async state before negative assertions, `keepalive`/`sendBeacon` unload transport, explicit media playback and player-instance reuse, and transparent/reflection surface visibility.
+   - **Assertion-level baseline parity**: compare individual test assertions (not just total passed counts) when diagnosing regressions, and run new browser specs with `--repeat-each` to catch flakes.
 2. **UI State and Styles Audit (`ui_review`)**: Executes `audit_ui_state_and_styles.py --base-ref {base_ref}` to enforce 4 concrete UI/UX invariants (automatically short-circuiting with `status: "NOT_APPLICABLE"` and `code: "scope_unmodified"` when git diff against `{base_ref}` modifies zero UI/frontend files):
    - **Cache-Bust Verification**: If git diff against `{base_ref}` modifies any static `.js` or `.css` file served by HTML templates, verifies that the cache-bust query parameter (`?v=...`) in referencing templates is updated.
    - **Orphaned Class & Computed Style Check**: Verifies that all CSS classes referenced in modified HTML templates or JS DOM builders exist in loaded stylesheets, and no card/drawer/badge renders with unstyled default geometry.

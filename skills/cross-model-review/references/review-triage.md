@@ -36,6 +36,7 @@ Every cross-model review round (Claude CLI, Codex CLI, Kiro CLI, Antigravity CLI
 
 - **Scoped Tests Only in Intermediate Rounds**: Run fast static checks (`ruff`, `mypy`, `lint-imports`) and targeted unit test files (`uv run pytest -q --tb=short --maxfail=3 <file.py>`). Repo-wide `pytest`, `tests/e2e/`, and `| tail` are forbidden until the **Final Convergence Gate**.
 - **Anti-Evasion**: Never remove required packages from `pyproject.toml` instead of `uv lock`, never delete stale reports without regenerating them, never synthesize fake test fixtures, and run `uv run playwright install chromium` after Playwright upgrades. See [governance-checklists.md](../../dev-lifecycle/references/governance-checklists.md).
+- **Redesign on Repeat & Guard-Relaxation Discipline**: When the same underlying defect is reported a second time (or tagged `[INCOMPLETE_FIX]`), redesign the root mechanism instead of stacking another patch on top of the first fix. Before relaxing or removing any wait, lock, or security guard, enumerate every writer and caller of the guarded state and independently verify concurrency/security invariants.
 
 ## Two-Phase Prompts & Anti-Fix-Loop Strategies (`run_external_review.py`)
 

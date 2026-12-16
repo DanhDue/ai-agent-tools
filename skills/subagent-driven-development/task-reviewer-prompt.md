@@ -97,7 +97,7 @@ Subagent (general-purpose):
     - the evidence file is missing;
     - any Verification row that is not `PASS`, or a `done gate:` line that
       is not `PASS`;
-    - any unchecked `- [ ]` item remaining in `## Definition of Done` (every item must
+    - any non-`(Gate 5)` unchecked `- [ ]` item remaining in `## Definition of Done` (every non-`(Gate 5)` item must
       be ticked `- [x]` with a brief mechanical result note after `verify` passes);
     - a `tree` mismatch: the evidence was recorded on a different tree than
       the one under review.
@@ -141,6 +141,7 @@ Subagent (general-purpose):
     - Proper error handling?
     - DRY without premature abstraction?
     - Edge cases handled?
+    - For caching, memoization, or receipt-reuse changes: is there any path that can serve a stale `PASS` or SHA-stamped artifact when a transitive input changed?
 
     **Tests:**
     - Do the new and changed tests verify real behavior, not mocks?
@@ -171,7 +172,8 @@ Subagent (general-purpose):
     - **`BLOCKER`** (required to trigger `CHANGES_REQUESTED`, or **Critical**
       when evidence/done_gate fails): direct violation of an approved BDD
       scenario, HLD contract, or API schema (`BDD_VIOLATION`,
-      `CONTRACT_SCHEMA_VIOLATION`), runtime crash/unhandled error/failing test
+      `CONTRACT_SCHEMA_VIOLATION`), runtime crash/unhandled error/failing test,
+      hot-path per-event/per-frame I/O, dropped shared-widget mounted stress test,
       or `done_gate: FAIL` (`RUNTIME_SAFETY`), or `Allowed files`/layer
       boundary breach (`OWNERSHIP_ARCHITECTURE_VIOLATION`).
     - **`NON_BLOCKING_OBSERVATION`** (MUST return `APPROVED`): minor edge-case

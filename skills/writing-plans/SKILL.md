@@ -13,7 +13,7 @@ Assume they are a skilled developer, but know almost nothing about our toolset o
 
 **Announce at start:** "I'm using the writing-plans skill to create the implementation plan."
 
-**Context:** If working in an isolated worktree, it should have been created via the `d3nexus:using-git-worktrees` skill at execution time.
+**Context:** If working in an isolated worktree, it should have been created via the `d3nexus:using-git-worktrees` skill at execution time, bootstrapped with `bootstrap_worktree.sh` (seeding gitignored codegen and `secureFiles/`), and confirmed to have baseline analyzer parity before Task 1 begins.
 
 **Save plans as one English-only file:**
 
@@ -58,6 +58,7 @@ Unit tests in isolation are necessary but insufficient to guarantee that a featu
 5. **Quality-Manifest Verification Commands & No Bare `npx`**:
    - Run `d3nexus resolve-quality --files <planned_files>` (when `.agents/quality/*-quality.json` exists) before locking task files and test steps to derive canonical/forbidden test roots, dual Web V8 LCOV unit + Playwright E2E rules, `coverage_floors.json` ratchets, referencing `?v=` templates, and `$D3NEXUS_KIT/skills`-interpolated scoped `type_check`/`lint` commands (never emit unexpanded `{skills_dir}` or `{base_ref}` literals).
    - Never write bare `npx <bin>` in plan steps or verification commands (bare `npx` can hang on interactive install prompts in headless subagents) — always pass `npx --no-install <bin>` (or explicit `npx --yes --package <pkg> <bin>` when a non-interactive install is intentionally required).
+   - Whenever a task adds a write-keyed save hook, migration, or post-write invariant on a persisted record, grep every writer and constructor of that record across the repository and include all of them in the plan so no alternate write path bypasses the hook.
 
 ## Reviewing a Written Plan
 
@@ -185,6 +186,7 @@ Launch the preview/dev server and run the primary hermetic Playwright E2E gate:
 2. Assert interactive DOM states, layout geometry, and zero console exceptions
 3. Capture and save screenshot artifacts for the verified views
 4. Optional interactive supplement: pre-flight check `DevToolsActivePort` in the active Chrome user data directory; if present, dispatch `browser_subagent` for an interactive `.webp` visual pass; if absent (`ENOENT` in isolated `HOME`), record the fallback to hermetic Playwright E2E + screenshots and proceed without stalling
+5. When manual or live-cache smoke validation is required, include a 4-point manual smoke preamble (preconditions, exact launch command, observable pass signal, and cleanup/rollback step). Run final verification suites on a clean/immutable tree and inspect full log files rather than piping unfiltered runs through `| tail`.
 
 - [ ] **Step 7: Commit**
 

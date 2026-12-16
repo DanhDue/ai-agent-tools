@@ -13,6 +13,7 @@ them should invoke `_worktree_storage.py exec --worktree <path> -- <cmd>`,
 since `UV_NO_SYNC=1 PYTHONPATH="$WORKTREE_ROOT/src"` alone loads no
 isolation shim and cannot block parent-only modules.
 
+- **Pre-Task-1 Analyzer Parity Baseline**: After worktree bootstrap on codegen-heavy stacks (Flutter/Melos, Android, iOS, TypeScript), verify that the static analyzer/type-checker starts clean (matching the base checkout) before dispatching Task 1 — missing gitignored codegen (`*.g.dart`, `*.freezed.dart`) or `secureFiles/` must be seeded at bootstrap, not discovered mid-task.
 - **Isolated Multi-Profile Browser Verification Fallback:** when a plan
   step requests interactive Chrome DevTools (`browser_subagent`) in an
   isolated multi-profile `HOME` environment, pre-flight check

@@ -34,7 +34,7 @@ Automatically invoked at the end of Stage 2 (`dev-lifecycle` / `dev-designer`) a
 - **Execution**:
   ```bash
   python3 skills/dev-implementation/resources/scripts/run_external_review.py run \
-    --kind principal --epic-dir <epic_dir> --base <base_branch> [--auto-quota [--provider-priority <order>] | --cli <claude|codex|kiro|agy> [--model <model>]]
+    --kind principal --epic-dir <epic_dir> --base <base_branch> [--auto-quota [--provider-priority <order>] | --cli <claude|codex|kiro|agy> [--profile <agy_profile>] [--model <model>]]
   ```
 - **Persistence**: Completed verdict rounds only are recorded in `.devtool/epic/<epic_dir>/principal_review.md` (with `- **CLI**:`, `- **Profile**:`, `- **Family**:`, `- **Position**:`, `- **Strongest-Objection**:`, and `### Red-Team Top-3 Risks`); non-verdict attempts log only to git-ignored `build/reviews/`.
 
@@ -50,7 +50,7 @@ Invoked on-demand to review standalone design documents, architecture proposals,
 - **Execution**:
   ```bash
   python3 skills/dev-implementation/resources/scripts/run_external_review.py run \
-    --kind principal --doc <path> --base <base_branch> [--auto-quota | --cli <claude|codex|kiro|agy> [--model <model>]]
+    --kind principal --doc <path> --base <base_branch> [--auto-quota | --cli <claude|codex|kiro|agy> [--profile <agy_profile>] [--model <model>]]
   ```
 - **Streaming & Visibility**:
   - The review output and triage table stream directly to stdout.
@@ -75,7 +75,7 @@ Invoked on-demand to review standalone design documents, architecture proposals,
    - **`principal-reviser` (Role 2.1)**: Document revisions are Role 2.1 work (CRITICAL_RULES §8), so whenever findings exist (`AUTO_FIX_ELIGIBLE` or `AUTO_PASS_FINAL_MINOR_SWEEP`) the revision runs inline in the Stage 2 session or as a same-model subagent on the `ai_architect_reviewer` binding (`python3 scripts/dev_config.py resolve ai_architect_reviewer --format argv --mode write`; the in-runtime tool must pin that model). The reviser is read-only on `src/`/`tests/` and edits only `.devtool/epic/<epic_dir>/` docs and task prose:
      1. Verify every finding against actual source code and the approved Spec/HLD per [document-triage.md](references/document-triage.md).
      2. **Escalate instead of editing** when any finding is `Debatable`, `Not shown`, a `CRITICAL_CONFLICT`, or touches `shared-contracts/`: return `status: ESCALATE` with the reasons. *(Armed exception: when `d3nexus:full-auto-on` is armed, Role 2.1 arbitrates non-fatal `Debatable`, `Not shown`, and resolvable contract/design trade-offs by comparing 2–3 options, logging the ruling via `d3nexus full-auto log-decision`, and revising consistently instead of `ESCALATE`, halting before Gate 5 only on the Hard-Halt Safety Floor — including `REVIEW_OPPOSE_CRITICAL` when `Position: oppose` accompanies `>= 1` `Critical` finding, whereas non-critical `oppose`/`concerns` logs `REVIEW_OPPOSE_NON_CRITICAL`/`REVIEW_CONCERNS_RECORDED` and continues.)*
-     3. **Otherwise revise**: edit the epic docs per each finding's `PROPOSED ACTION`, commit `[<EPIC_NAME>] Revise epic after Principal Review round <n>`, record `fixed in <sha>` in `principal_review.md`, commit `[<EPIC_NAME>] Record Principal Review decisions for round <n>`, and return the `principal-reviser` JSON summary.
+     3. **Otherwise revise**: edit the epic docs per each finding's `PROPOSED ACTION` (if the same defect is reported a second time or marked `[INCOMPLETE_FIX]`, redesign the underlying mechanism rather than layering another patch on the first revision), commit `[<EPIC_NAME>] Revise epic after Principal Review round <n>`, record `fixed in <sha>` in `principal_review.md`, commit `[<EPIC_NAME>] Record Principal Review decisions for round <n>`, and return the `principal-reviser` JSON summary.
    - **Independent check (Role 2.1)**: run `check_epic_readiness.py <epic_dir>` itself (must exit 0) and `git diff --name-only <pre_sha>..HEAD` (any path outside `.devtool/epic/<epic_dir>/` or the epic's task files halts with `CRITICAL_CONFLICT`).
    - **Halt Triggers (`CIRCUIT_BREAKER_HALT` / Escalation)**: Stop immediately and record `python3 scripts/resume_context.py --pending-decision "Resolve Principal Review blocker (<reason>)" --decision-kind blocker --epic <epic_slug>` ONLY on reviser `ESCALATE`, `CRITICAL_CONFLICT`, `Debatable` trade-offs, `SHARED_CONTRACT_CONFLICT`, `FIX_LOOP`, `MAX_ROUNDS_CRITICAL_REMAINING`, `MAX_ROUNDS_BLOCKERS_REMAINING`, or armed Full Auto `REVIEW_OPPOSE_CRITICAL` (when `d3nexus:full-auto-on` is armed, halt before Gate 5 only on the Hard-Halt Safety Floor):
      ```markdown

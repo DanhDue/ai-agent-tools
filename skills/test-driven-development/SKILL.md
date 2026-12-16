@@ -30,7 +30,7 @@ Thinking "skip TDD just this once"? Stop. That's rationalization.
 
 ## The Iron Law
 
-```
+```text
 NO PRODUCTION CODE WITHOUT A FAILING TEST FIRST
 ```
 
@@ -127,6 +127,8 @@ Confirm:
 
 **Test errors?** Fix error, re-run until it fails correctly.
 
+**Edited the test after watching RED?** Re-run RED against the unpatched code — an edited test that was never re-observed failing can silently pass for the wrong reason.
+
 ### GREEN - Minimal Code
 
 Write simplest code to pass the test.
@@ -214,7 +216,7 @@ When writing or changing any test, read [writing-good-tests.md](writing-good-tes
 ### 1. Anti-Test-Bloat Rules
 - **Mandatory Parametrization:** Never write multiple copy-pasted `def test_*` functions that test the same logic branch with different inputs. Always consolidate variations into a single `@pytest.mark.parametrize` (or table-driven) test.
 - **No Trivial Boilerplate Tests:** Do NOT write tests that merely assert Python language features, Pydantic default field values, or trivial getters/setters without business logic. Every test must verify a distinct behavioral contract or edge case from the Spec/HLD.
-- **Fixture Scope Discipline:** Any read-only fixture (loading JSON snapshots, parsing ASTs, spinning up mock servers or headless browsers) MUST use `scope="module"` or `scope="session"` — never `scope="function"`.
+- **Fixture Scope & Timing Discipline:** Any read-only fixture (loading JSON snapshots, parsing ASTs, spinning up mock servers or headless browsers) MUST use `scope="module"` or `scope="session"` — never `scope="function"`. Warm up JIT, lazy-import, or first-compile paths before timing assertions, especially under coverage instrumentation.
 
 ### 2. Tiered Test Execution Protocol
 - **Tier 1 — Task Implementation & Intermediate Fix Rounds:**
@@ -244,14 +246,14 @@ When writing or changing any test, read [writing-good-tests.md](writing-good-tes
 | "This component is simple; hardcoding mock data in a stub is enough." | Method-level stubs bypass JSON deserialization and network interceptors. Wire-level fixtures from `shared-contracts/` are mandatory. |
 | "The red errors in the browser console are just harmless warnings." | The Zero-Console-Error rule fails Gate 4 on any browser console error or uncaught exception. |
 | "I cannot launch a mobile simulator, so I will write a unit test instead." | Mobile Tier C requires Subcutaneous Testing with real DI and in-memory persistence. Pure unit tests cannot be tagged as Tier C. |
-| "I ported the HTML structure and JS logic from the Visual Companion mockup, and the DOM selectors match in Playwright." | Porting HTML/JS without verifying computed CSS styles results in broken, unstyled layouts. Tier C2 tests for UI components MUST assert `getComputedStyle` and `getBoundingClientRect` properties (non-zero dimensions, layout display mode, and mutually exclusive state visibility, while respecting standard clipped `.sr-only` accessibility patterns) against the Visual Companion design. |
+| "I ported the HTML structure and JS logic from the Visual Companion mockup, and the DOM selectors match in Playwright." | Porting HTML/JS without verifying computed CSS styles results in broken, unstyled layouts. Tier C2 tests for UI components MUST assert `getComputedStyle` and `getBoundingClientRect` properties (non-zero dimensions, layout display mode, `scrollHeight <= clientHeight + 1` overflow clipping, overlay occlusion hit-tests across viewports, `mouse.wheel` scrollability, and mutually exclusive state visibility, while respecting standard clipped `.sr-only` accessibility patterns) against the Visual Companion design. |
 
 ### Doubt-Driven Verification Protocol
 
 When verifying claims or reviewing implementation evidence:
 1. **CLAIM**: Identify the assertion made by the code, test, or author (e.g. "feature X is tested end-to-end").
 2. **EXTRACT**: Inspect concrete evidence files (JUnit XML classnames, Playwright traces, network mocks).
-3. **DOUBT**: Scrutinize whether mocks bypass the real bug or fake integration runner provenance.
+3. **DOUBT**: Scrutinize whether mocks bypass the real bug or fake integration runner provenance (e.g. stand-in widgets replacing platform views, route handlers tested without assembled server middleware, or LLM prompt examples leaking from the eval/holdout set).
 4. **RECONCILE**: Verify against real production code paths, failing immediately on pure unit test fakery.
 
 ## Red Flags - STOP and Start Over
@@ -343,7 +345,7 @@ Never fix bugs without a test.
 
 ## Final Rule
 
-```
+```text
 Production code → test exists and failed first
 Otherwise → not TDD
 ```

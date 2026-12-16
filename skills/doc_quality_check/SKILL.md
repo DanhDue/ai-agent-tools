@@ -113,7 +113,7 @@ Review English as canonical, then verify that Vietnamese preserves the same fact
 examples, links, and section ordering rather than merely having the same heading shape.
 
 It checks what a script cannot see: internal contradictions, ambiguity that would send a reader the
-wrong way, **unsupported claims** — invented numbers, rules attributed to a source that does not
+wrong way (including 3+ unlabeled positional/`respectively` figure tuples that invite misreading), **unsupported claims** — invented numbers, rules attributed to a source that does not
 contain them — and whether the stated audience could actually perform the `Acceptance` criterion
 after reading.
 

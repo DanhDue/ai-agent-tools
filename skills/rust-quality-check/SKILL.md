@@ -34,7 +34,7 @@ Load the project capability manifest `.agents/quality/rust-quality.json` from th
 python3 skills/rust-quality-check/resources/scripts/validate_rust_quality.py .agents/quality/rust-quality.json --profile "<profile>"
 ```
 
-- Emits a compact 1-line `PASS:` summary by default (`--verbose` / `--json` opt-in). Supports all 4 profiles (`pr`, `epic`, `scheduled`, `release`; `pr`/`epic` required for legacy v1), unified capabilities (`anti_stub`, `security`, `security_deps`, `pr_diff_audit`, `workspace_audit`, `pr_impact`, `workspace_impact`, `license`), dual-floor `coverage` (`min_package_coverage`, `exclude_package_floor`, `min_diff_coverage`, `diff_base` via `{skills_dir}/quality_check/resources/scripts/check_diff_coverage.py`), `standards_catalog` (`.agents/quality/standards_catalog.json`), `extensions`, `task_tier_b`, and `triage_surfaces` (plus `pool_mounts` in `check_quality.json`).
+- Emits a compact 1-line `PASS:` summary by default (`--verbose` / `--json` opt-in). Supports all 4 profiles (`pr`, `epic`, `scheduled`, `release`; `pr`/`epic` required for legacy v1), unified capabilities (`anti_stub`, `security`, `security_deps`, `pr_diff_audit`, `workspace_audit`, `pr_impact`, `workspace_impact`, `license`), dual-floor `coverage` (`min_package_coverage`, `exclude_package_floor`, `min_diff_coverage`, `diff_base` via `{skills_dir}/quality_check/resources/scripts/check_diff_coverage.py`), `standards_catalog` (`.agents/quality/standards_catalog.json`), `extensions`, `task_tier_b`, and `triage_surfaces`. Shared registry/manifest keys (`pool_mounts`, `test_state_isolation`, `verification_integrity`, `heavy_capabilities`, `capability_cache`, `proof_keep_globs`, plus `host_busy`, `skipped_after_failure`, and `fail-fast` semantics) are governed by [Provider Registry Contract](../quality_check/references/provider-registry-contract.md).
 - If `.agents/quality/rust-quality.json` is missing or invalid: emit status `BLOCKED`.
 - If the requested profile is not configured: emit status `BLOCKED`.
 - For profile `epic`: if the `architecture` capability is missing: emit status `BLOCKED`.
@@ -57,7 +57,8 @@ Independent commands (e.g. `format`, `check`, `clippy`, `test`) may run concurre
 ### Step 3: Semantic Audits
 
 Execute specialist audits as configured:
-- **Architecture Gate**: Authoritative `cargo run -p xtask -- check-architecture` evaluates crate boundaries, Clean Architecture layer inversion, and MVI state immutability.
+- **Architecture Gate**: Authoritative `cargo run -p xtask -- check-architecture` evaluates crate boundaries, Clean Architecture layer inversion, and MVI state immutability. Before adding additive keys to `.agents/quality/*.json` or workspace schemas, grep repo-local `xtask` / validator strict-key whitelists so `check-architecture` does not reject the new keys.
+- **Shared `CARGO_TARGET_DIR` Hygiene**: When a worktree shares a `CARGO_TARGET_DIR` with another checkout or removed scratch worktree, run `cargo clean -p <crate>` if stale compiled artifacts or feature flags linger across builds.
 - **Coverage Gate**: Evaluates `cargo-llvm-cov` or project coverage wrapper against configured threshold.
 - **Security & Dependency Policy**: Evaluates `cargo-deny` and `cargo-audit` for scheduled and release profiles.
 

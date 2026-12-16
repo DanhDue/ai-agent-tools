@@ -8,7 +8,7 @@ adding cleanup/helper methods for tests.
 A test exists to catch a specific break. Two principles govern everything
 here:
 
-```
+```text
 1. Every test names the break it catches
 2. Every test exercises the real thing
 ```
@@ -64,7 +64,7 @@ otherwise assert the first consumer-visible result that depends on them.
 
 ### Gate Function
 
-```
+```text
 BEFORE writing the test body:
   Name the production change that would make this test fail.
 
@@ -129,12 +129,16 @@ class own this resource's lifecycle? Wrong answers → test utility.
 **Prefer real components over complex mocks.** When mock setup outgrows
 the test logic, mocks miss methods the real components have, or tests
 break when the mock changes, switch to an integration test with real
-components. **your human partner's question:** "Do we need to be using a
-mock here?"
+components — especially for native platform views (stand-in widgets hide
+gesture-arena conflicts), stateful SDK controllers, and assembled HTTP/RPC
+servers (testing an isolated route handler skips auth, CORS, and body-size
+middleware). When mocking an external CLI or API, calibrate fixtures against
+at least 5 real sampled records and real exit codes. **your human partner's
+question:** "Do we need to be using a mock here?"
 
 ### Gate Function
 
-```
+```text
 BEFORE adding a mock or test helper:
   List the real method's side effects; keep the ones the test
   depends on real — mock the slow/external level below them.
@@ -146,6 +150,21 @@ BEFORE adding a mock or test helper:
   About to assert on the mock itself?
     Unmock it or delete the assertion.
 ```
+
+## Browser & Async UI Tests
+
+When writing Playwright or browser-driven UI tests, guard against false-green DOM passes:
+- **Scroll & clipping geometry**: On `overflow: hidden` or flex/grid containers, assert `scrollHeight <= clientHeight + 1` (and `scrollWidth <= clientWidth + 1`) and exercise real `mouse.wheel` scrolling across both axes so clipped or pointer-trapped panes fail immediately.
+- **Overlay occlusion & visual proof**: Hit-test interactive targets (`document.elementFromPoint` / real clicks) RED-first across desktop, tablet, and mobile viewports and capture screenshots so sticky headers, modals, or drawers cannot silently occlude controls.
+- **Transient flicker under latency**: Probe `requestAnimationFrame` / DOM stability under 100–200 ms delayed route mocks during navigation or state transitions to catch single-frame flash regressions.
+- **Async settling, unload transport & media**: Wait for async effects/network calls to settle before making negative assertions ("element not present"); test page-unload telemetry through `keepalive` / `navigator.sendBeacon` rather than assuming plain `fetch` completes; trigger explicit user-gesture media playback and assert existing player-instance reuse rather than silent recreation.
+- **Repeatability**: Run newly authored browser E2E scenarios multiple times (`--repeat-each 3`) before treating them as flake-free.
+
+## ML & LLM Pipeline Tests
+
+- **Calibrate gates on real model outputs**: Derive confidence thresholds and rejection rules from real model output distributions rather than synthetic toy scores.
+- **Keep prompt examples disjoint from eval/holdout sets**: Few-shot examples embedded in prompts must never overlap with evaluation or holdout fixtures.
+- **Self-contained retries & live canaries**: Retry/repair prompts must carry explicit record IDs and schema context; validate end-to-end structured parsing and canary outputs rather than isolated string fragments.
 
 ## Tests Ship With the Implementation
 

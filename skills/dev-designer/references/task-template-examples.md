@@ -48,7 +48,7 @@ Set `review_tier: "full"` for any task whose `Allowed files` may edit a load-bea
    - Android: `android-ui-audit`, `android-api-integration`, `moshi_dto_generator`
    - iOS: `ios-ui-audit`, `tuist generate`, `ArchTests`
 6. **Impact Analysis & Blast Radius**: Target Files & Symbols (with `(L<start>-L<end>)` for files `> 200` lines), Downstream Callers (`- **Downstream Callers**: \`<caller_module>\`, \`<downstream_test_file>\``), Cross-Platform Bridges (`MethodChannel`), Target Coverage Threshold (`100%` Security, `>= 85%` Domain, `>= 80%` UI).
-7. **BDD Scenarios (`### BDD SCENARIOS`)**: `Covers: <ID>, <ID>` directly under heading (omit only on zero-scenario tooling tasks), followed by verbatim `Given / When / Then` blocks copied from `bdd_scenarios.md`.
+7. **BDD Scenarios (`### BDD SCENARIOS`)**: `Covers: <ID>, <ID>` directly under heading (omit only on zero-scenario tooling tasks), followed by verbatim `Given / When / Then` blocks copied from `bdd_scenarios.md`. In Kotlin/JUnit test implementations, carry scenario IDs via bare identifiers or `@DisplayName`/`@Tag` rather than `[...]` brackets inside function names.
 8. **Verification (`## Verification`)**: See [`verification-rows.md`](verification-rows.md) and [`verification-row-grammar.md`](verification-row-grammar.md).
    - Every task MUST include at least one `REGRESSION` row (or expanded `GREEN`/`TIER-C` command) running the full test suite of the touched module and all *Downstream Callers* listed in `## Impact Analysis & Blast Radius` — never only a newly created unit test file. Any task editing source files of a crate/package that has in-source unit tests (`#[cfg(test)]` / `#[test]`) MUST include that crate/package's whole unit-test target (e.g. `cargo test -p <crate> --lib`) in `REGRESSION` rather than naming only `--test <integration_bin>` binaries.
    - `TIER-B` lint/format (`ruff check`, `ruff format --check` or stack equivalent) and type-check (`mypy --strict` or stack equivalent) MUST target **all** `Allowed files` (both production files and new/modified test files), plus `lint-imports` (or contract boundary check) whenever cross-module imports or contracts are touched.
@@ -72,7 +72,7 @@ Set `review_tier: "full"` for any task whose `Allowed files` may edit a load-bea
      Covers line.
    - A variable named in the Needs column is unset.
    ```
-   Then `## Decisions Already Made`, `## Definition of Done` (checkboxes `- [ ] <criterion> (V2, V3, V5)` or `(Gate 5)` on every bullet — must all be ticked `- [x]` with a brief mechanical result note such as `exit 0, 42 passed` before `status: "done"` or `completedAt` is set), `## Dependencies & Blockers` (`Blocked by [Task N](...)`), and `## References & Rollback`:
+   Then `## Decisions Already Made`, `## Definition of Done` (checkboxes `- [ ] <criterion> (V2, V3, V5)` or `(Gate 5)` on every bullet — every non-`(Gate 5)` item must be ticked `- [x]` with a brief mechanical result note such as `exit 0, 42 passed` before `status: "done"` or `completedAt` is set; `(Gate 5)` items remain unchecked through Stage 3 for Phase 4.1 sign-off), `## Dependencies & Blockers` (`Blocked by [Task N](...)`), and `## References & Rollback`:
    ```markdown
    ## Definition of Done
 
@@ -197,10 +197,10 @@ Required sections for `.devtool/epic/<epic_name>/<epic_name>.md` (English-only; 
    - **Least-Confident Decisions**: `## Least-Confident Decisions` holds exactly three entries `### LCD-<n>: <title>`, each with `- **Assumption**:`, `- **If wrong**:` and `- **Tasks**:` ([grammar](design-risk-sections.md)).
    - **Behaviour Oracle**: for a `migration` or `refactor`, `## Behaviour Oracle` with `- **Oracle**:`, `- **Oracle tasks**:` and `- **Pinned by**:` ([grammar](design-risk-sections.md)).
 6. **Shared Contract Impact**: `None — self-contained feature` or schema/field/protocol rules + compatibility plan.
-7. **BDD Suite Reference**: Links `.devtool/epic/<epic_name>/bdd_scenarios.md` (do not inline raw Gherkin in the HLD).
-8. **Rollout Strategy & Mitigation**: Phased rollout and rollback plan.
+7. **BDD Suite Reference**: Links `.devtool/epic/<epic_name>/bdd_scenarios.md` (do not inline raw Gherkin in the HLD). Never fabricate counts, line numbers, or benchmark statistics for files not yet authored — use explicit `TBD (measured after Task N)` placeholders until the artefact exists.
+8. **Rollout Strategy & Mitigation**: Phased rollout and rollback plan. Assign every gated rollout or validation step to a concrete task or `(Gate 5)` DoD item, and include a 4-point manual smoke preamble (preconditions, exact launch command, observable pass signal, cleanup/rollback) whenever manual or live-cache validation is required.
 9. **Kanban Tasks Breakdown**: Format planned filenames as inline code spans (`` `task_01_<name>.md` ``) in Step 1 before Gate 2 creates task files so `check_document.py` passes, then upgrade them to relative Markdown links (`[Task 01](task_01_<name>.md)`) in Step 2 right after writing task files.
-10. **Spec Errata**: `[SE-NN]` entries, each with its section reference and the decision taken.
+10. **Spec Errata**: `[SE-NN]` entries, each with its section reference and the decision taken. Record mid-epic errata *after* implementation verification confirms the amended behavior (not speculatively ahead of verification).
 
 ### Diagram & Markdown Lint Rules
 - **Mermaid**: Always `flowchart` (never `graph`), quote labels containing `()[]{}::/&`, clean alphanumeric/underscore IDs, no trailing semicolons, close every `subgraph ... end`.

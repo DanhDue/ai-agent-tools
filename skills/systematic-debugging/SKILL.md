@@ -13,7 +13,7 @@ description: Use when encountering any bug, test failure, or unexpected behavior
 
 ## The Iron Law
 
-```
+```text
 NO FIXES WITHOUT ROOT CAUSE INVESTIGATION FIRST
 ```
 
@@ -49,17 +49,17 @@ You MUST complete each phase before proceeding to the next.
 
 **BEFORE attempting ANY fix:**
 
-1. **Read Error Messages Carefully**
-   - Don't skip past errors or warnings
-   - They often contain the exact solution
-   - Read stack traces completely
-   - Note line numbers, file paths, error codes
+1. **Read Error Messages & Live Process Logs Carefully**
+   - Don't skip past errors or warnings; separate the **root failure** from secondary recovery/cleanup exceptions that fire afterward.
+   - Read stack traces completely; note line numbers, file paths, error codes.
+   - When debugging a running daemon, server, or worker, locate and read the live process's actual log file (`ps`, `lsof`, or configured log path) before theorizing.
+   - Classify **every** divergence bucket in a failing diff or report — never stop investigating after explaining only the first mismatch.
 
 2. **Reproduce Consistently**
-   - Can you trigger it reliably?
-   - What are the exact steps?
-   - Does it happen every time?
-   - If not reproducible → gather more data, don't guess
+   - Can you trigger it reliably? What are the exact steps?
+   - For async or UI race bugs, reproduce deterministically with a held-response / deferred-promise seam rather than hoping a sleep triggers the race.
+   - For stateful SDKs, resource leaks, or Flutter/mobile disposal bugs, inspect live controller/registration state or run runtime leak probes (`LeakTesting`) rather than guessing from static reads.
+   - If not reproducible → gather more data, don't guess. Never run diagnostic probes that install packages into global/external environments or drop required service env vars when restarting a process.
 
 3. **Check Recent Changes**
    - What changed that could cause this?
@@ -72,7 +72,7 @@ You MUST complete each phase before proceeding to the next.
    **WHEN system has multiple components (CI → build → signing, API → service → database):**
 
    **BEFORE proposing fixes, add diagnostic instrumentation:**
-   ```
+   ```text
    For EACH component boundary:
      - Log what data enters component
      - Log what data exits component
@@ -173,7 +173,7 @@ You MUST complete each phase before proceeding to the next.
    - Simplest possible reproduction
    - Automated test if possible
    - One-off test script if no framework
-   - MUST have before fixing
+   - MUST have before fixing (if you edit the reproduction test, re-run RED against unpatched code to confirm it still reproduces the failure)
    - Use the `d3nexus:test-driven-development` skill for writing proper failing tests
 
 2. **Implement Single Fix**

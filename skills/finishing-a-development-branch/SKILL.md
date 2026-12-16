@@ -47,9 +47,11 @@ flowchart TD
 ## Step 1: Verify Readiness / Tests
 
 - **In-Lifecycle Epic Mode (entering from `dev-lifecycle` / `dev-implementation` after Gate 4 `🟢 LGTM` & unified Gate 5 + Finish choice)**:
-  - Do **not** redundantly run the full repository test suite (`Test All`) here before archiving tasks and rebasing onto `<base-branch>`. Verify that Gate 4 (`audit_epic.py` + Blast-Radius `Integration results:` + `@quality_check` with `profile: "epic"`) already passed on `HEAD` (or verify `python3 scripts/resume_context.py --check-gate 4 --epic <epic_slug>`), then proceed directly to Step 2. If the user already selected Option 1, 2, or 3 in `dev-implementation` Phase 4.1's unified Gate 5 + Finish prompt, skip Step 4 (never re-present the menu) and execute their choice in Step 5. Step 5 (`Update onto Base`, Step 4 `verify-tier`) selects verification by tier: `verify-tier == noop` reuses a valid `build/quality/gate4_receipt.json` in `0s` when the working tree is clean and the receipt ran (or was rebound via `--rebind-if-code-unchanged`) on `HEAD` or its parent immediately preceding the Stage 4 archival commit, whereas `clean` and `conflicts` run Step 5 verification on the post-archival, post-rebase tree right before `integrate_branch.py land`.
+  - Do **not** redundantly run the full repository test suite (`Test All`) here before archiving tasks and rebasing onto `<base-branch>`. Verify that Gate 4 (`audit_epic.py` + Blast-Radius `Integration results:` + `@quality_check` with `profile: "epic"`) already passed on `HEAD` (or verify `python3 scripts/resume_context.py --check-gate 4 --epic <epic_slug>`), then proceed directly to Step 2. In interactive Stage 3/4 sessions, Role 2.2 Orchestrator may delegate `archive-done`, rebase/`verify-tier`, and `integrate_branch.py land` to a Role 2.3 `stage4-integrator` subagent (`resume_context.py --emit-prompt brief --brief-role stage4-integrator --epic <epic_slug>`). Archiving sets HLD `- **Status**: Done`, releasing the epic's `d3nexus back-pressure` queue slot once landed. If the user already selected Option 1, 2, or 3 in `dev-implementation` Phase 4.1's unified Gate 5 + Finish prompt, skip Step 4 (never re-present the menu) and execute their choice in Step 5. Step 5 (`Update onto Base`, Step 4 `verify-tier`) selects verification by tier: `verify-tier == noop` reuses a valid `build/quality/gate4_receipt.json` in `0s` when the working tree is clean and the receipt ran (or was rebound via `--rebind-if-code-unchanged`) on `HEAD` or its parent immediately preceding the Stage 4 archival commit, whereas `clean` and `conflicts` run Step 5 verification on the post-archival, post-rebase tree right before `integrate_branch.py land`.
 - **Standalone / Non-Epic Branch Mode**:
   - Run the project's test suite (`npm test` / `cargo test` / `pytest` / `go test ./...`).
+  - When `shared-contracts/` exists in the repository, run `python3 "$SKILL_DIR/../sync-shared-contracts/resources/scripts/sync_contracts.py" check` and `diff-check --base-ref <base-branch>` (and verify any touched behavioral triggers in `architecture_and_flow.md` against call sites) before presenting the Finish menu.
+  - Before committing any archival or final commit, cross-check every commit-message bullet against `git diff --cached --stat` / `git diff --cached` so no dropped or unedited file is claimed.
   - **If tests fail**, report the failures and stop — the menu comes after a green suite:
 
 ```text
@@ -207,11 +209,11 @@ force-push. Step 4 still runs and gives the candidate sha.
 
 ### Option 1: Merge Locally
 
-From the branch's worktree, land the verified commit:
+Run `land` inside a subshell rooted at `$WORKTREE_PATH` (so the outer shell never remains parked inside a directory Step 6 is about to remove):
 
 ```bash
-python3 "$INTEGRATE" land --base <base-branch> --verified <candidate-sha> \
-  --title "[<SCOPE>] Merge <feature-branch>"
+(cd "$WORKTREE_PATH" && python3 "$INTEGRATE" land --base <base-branch> --verified <candidate-sha> \
+  --title "[<SCOPE>] Merge <feature-branch>")
 ```
 
 | Exit | Meaning | Next |
@@ -225,15 +227,15 @@ python3 "$INTEGRATE" land --base <base-branch> --verified <candidate-sha> \
 The title follows the [Commit Message Format](../../rules/CRITICAL_RULES.md#commit-message-format);
 the script writes the body and never adds a trailer.
 
-Once landed: move out of the worktree, clean it up (Step 6), then delete the branch and its backup:
+Once landed: move out of the worktree, run cleanup with explicit `git -C "$MAIN_ROOT"` (never assuming the shell `cwd` survived worktree removal), delete the branch and its backup, and optionally run `d3nexus tune` on the main checkout to surface post-merge lifecycle/charter tuning advice:
 
 ```bash
-MAIN_ROOT=$(git -C "$(git rev-parse --git-common-dir)/.." rev-parse --show-toplevel)
+MAIN_ROOT=$(git -C "$(git -C "$WORKTREE_PATH" rev-parse --git-common-dir)/.." rev-parse --show-toplevel)
 cd "$MAIN_ROOT"
 # Run Step 6 (worktree cleanup) here: a branch still checked out in a worktree cannot be deleted.
-# Normal repo only: git checkout <base-branch>
-git branch -d <feature-branch>
-git branch -D backup/<feature-branch> 2>/dev/null || true
+# Normal repo only: git -C "$MAIN_ROOT" checkout <base-branch>
+git -C "$MAIN_ROOT" branch -d <feature-branch>
+git -C "$MAIN_ROOT" branch -D backup/<feature-branch> 2>/dev/null || true
 ```
 
 ### Option 2: Push and Create PR
@@ -274,15 +276,15 @@ Type 'discard' to confirm.
 Wait for that exact confirmation. When it arrives:
 
 ```bash
-MAIN_ROOT=$(git -C "$(git rev-parse --git-common-dir)/.." rev-parse --show-toplevel)
+MAIN_ROOT=$(git -C "$(git -C "$WORKTREE_PATH" rev-parse --git-common-dir)/.." rev-parse --show-toplevel)
 cd "$MAIN_ROOT"
 ```
 
 Then clean up the worktree (Step 6) and force-delete the branch and any backup:
 
 ```bash
-git branch -D <feature-branch>
-git branch -D backup/<feature-branch> 2>/dev/null || true
+git -C "$MAIN_ROOT" branch -D <feature-branch>
+git -C "$MAIN_ROOT" branch -D backup/<feature-branch> 2>/dev/null || true
 ```
 
 ## Step 6: Cleanup Workspace
@@ -299,10 +301,10 @@ Step 2, from before that directory change.
 created this worktree — we own cleanup:
 
 ```bash
-git worktree remove "$WORKTREE_PATH"
-git worktree prune  # Self-healing: clean up any stale registrations
+git -C "$MAIN_ROOT" worktree remove "$WORKTREE_PATH"
+git -C "$MAIN_ROOT" worktree prune  # Self-healing: clean up any stale registrations
 # Preservation-safe worker slot cleanup (preserves dirty/unmerged slots by default; integrate_branch land also cleans merged orphans):
-python3 skills/dev-implementation/resources/scripts/manage_worker_pool.py cleanup --epic-dir <epic_dir> --epic-slug <epic_slug> --stale-only
+python3 "$MAIN_ROOT"/skills/dev-implementation/resources/scripts/manage_worker_pool.py cleanup --epic-dir <epic_dir> --epic-slug <epic_slug> --stale-only
 ```
 
 **If removal is refused** (`contains modified or untracked files`): the

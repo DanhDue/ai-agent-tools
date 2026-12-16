@@ -35,7 +35,12 @@ refers to it, means that directory.
    creating or writing anything: if the resolved workspace folder sits
    under an ephemeral path (e.g. `.claude/worktrees/`, a temporary clone),
    warn the user and re-anchor on the stable project path first — state
-   written to an ephemeral checkout is lost at teardown.
+   written to an ephemeral checkout is lost at teardown. When a session-start
+   hook or shell environment exports `D3NEXUS_OBS_DIR`, honor that pinned
+   path ahead of any cwd heuristic; if a candidate directory contains a
+   `CONSOLIDATED_SOURCES.md` redirect or multiple `skill-observations/`
+   directories exist across sibling roots, treat only the pinned canonical
+   log as authoritative and never write back into a retired/consolidated copy.
 2. **Scan.** Read only the frontmatter of each file in `observation-log/`
    — the header block between the first two `---` lines, never the bodies
    — and build awareness from `status`, `skill`, `proposes_skill` and

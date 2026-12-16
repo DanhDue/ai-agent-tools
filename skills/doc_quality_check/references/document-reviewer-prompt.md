@@ -12,7 +12,7 @@ see; this catches what only a reader can.
 > This file was previously `skills/brainstorming/spec-document-reviewer-prompt.md`, where nothing
 > referenced it for its entire life. It now lives beside the skill that dispatches it.
 
-```
+```text
 Task tool (general-purpose):
   description: "Review document"
   prompt: |
@@ -30,7 +30,7 @@ Task tool (general-purpose):
     |----------|------------------|
     | Completeness | Incomplete sections, promises the document never keeps |
     | Consistency | Internal contradictions, sections that disagree with each other |
-    | Clarity | Wording ambiguous enough that a reader would do the wrong thing |
+    | Clarity | Wording ambiguous enough that a reader would do the wrong thing, or 3+ unlabeled positional/'respectively' numeric tuples that invite misattribution |
     | Type conformance | Material belonging to a different Diátaxis type. A tutorial carrying explanation, a how-to guide teaching, reference giving instructions, explanation describing machinery — each is a finding |
     | Unsupported claims | Statements of fact with nothing behind them: invented numbers, attributed rules the source does not contain, capabilities asserted without evidence |
     | Translation parity | Facts, omissions, examples, links, and section ordering that differ between English and Vietnamese |

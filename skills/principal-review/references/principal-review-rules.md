@@ -20,3 +20,6 @@ Evaluate design documents and epic artefacts against these standalone principles
    - **ORM Flush Semantics**: Enforce Insert -> Update -> Delete ordering before mutating entities sharing unique constraints.
    - **Interactive Contract Boundary**: UI interactive token/span coverage must match `architecture_and_flow.md`.
    - **Fixture Schema Sanity**: RED test fixtures must satisfy DB check constraints before reaching domain assertions.
+   - **Check-Then-Act & Shared-State Suspension Points**: List every `await`/suspension/lock-release point between a check and its protected use (including retry sends), excluded callers, and single-flight/concurrency bounds.
+   - **Consumer & Offline-First Grounding**: Flag uncited plugin/DI wiring claims, unenumerated interface-growth consumers (including earlier-task test doubles and un-gated test dirs), or offline optimistic overlays comparing client wall-clock time against `server_timestamp`.
+   - **Serialized-Copy Removal Completeness**: Any strip/prune/redaction gate must enumerate every serialized copy of the removed entity in the output schema/writer.

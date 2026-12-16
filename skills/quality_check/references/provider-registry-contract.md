@@ -38,6 +38,19 @@ Every participating project defines `.agents/quality/check_quality.json` at the 
 
 - `schema_version` (integer, required): Must be integer `1`. Unknown or unsupported schema versions fail closed.
 - `providers` (array of objects, required): Non-empty array of registered quality providers.
+- `pool_mounts` (array of objects, optional): Declarative worker-pool mount overrides (`{"path": "<rel>", "mode": "symlink|cow_copy"}`, path-traversal guarded) consumed by `PoolWorkspaceStrategy`.
+- `host_heavy_concurrency` (integer `>= 0`, optional, default `2`): Cross-repo heavy capability slot cap (overridable via `D3NEXUS_HEAVY_QUALITY_SLOTS`).
+- `test_state_isolation` (string, optional, default `"shared"`): `"slot"` opts out of per-repository `run_task_checks.py` slot test-state serialization when fixtures isolate state by `D3NEXUS_WORKTREE_ID` / `D3NEXUS_SLOT`; `"shared"` or omitted serializes slot test rows.
+- `verification_integrity` (string, optional, default `"enforce"`): `"enforce"` requires passing negative-test proof (`d3nexus prove-tests`) and existing-test lock compliance; `"report"` discloses without blocking during migration.
+
+### Shared Provider Manifest Keys and Execution Semantics
+
+All six stack provider manifests (`.agents/quality/<stack>-quality.json`) share these additive v1 keys and runner semantics:
+- `heavy_capabilities` (array of strings, optional): Replaces the default heavy-slot capability list for host-load gating and fail-fast skipping.
+- `capability_cache` (object, optional): Maps capability name to `{"closure": [...], "artifacts": [...], "key_commands": [[...]]}` (mechanically derived tracked paths, no globs, never caching SHA-stamped artifacts; bypassed in `scheduled`/`release`).
+- `proof_keep_globs` (array of non-empty strings, optional): Replaces the stack's built-in manifest/lockfile globs kept at `HEAD` during `d3nexus prove-tests`.
+- `fail-fast` / `skipped_after_failure`: In `pr` and `epic` profiles (unless `--no-fail-fast`), once a capability fails, subsequent heavy capabilities record `BLOCKED` with blocker code `skipped_after_failure` while the provider verdict stays `FAIL`.
+- `host_busy`: When host CPU/memory load exceeds the load gate budget before a heavy capability starts, the capability records `BLOCKED` with blocker code `host_busy` (never a code failure; retry when host is idle).
 
 ### Provider Object Fields
 

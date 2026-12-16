@@ -248,6 +248,11 @@ Functions should either perform a command (side-effect) or return a value (query
 ### ARCH-06: Dependency Inversion & Data Layer Mapping
 The Data layer depends on Domain interfaces, never the reverse. Remote DTOs must be mapped to Domain Models.
 
+**Cross-Platform Resilience & State Boundaries (Android / Flutter / iOS):**
+- **Viewer-scoped caches & auth transitions**: Caches storing user-specific data or entitlements must be keyed by viewer identity and invalidated atomically on login, logout, or account switch.
+- **Offline-first clock domain & single-flight rotation**: Never compare raw client wall-clock time (`DateTime.now()` / `System.currentTimeMillis()`) directly against server-issued timestamps/expiries without monotonic or clock-skew handling; guard credential/token rotation behind a single-flight lock/completer so concurrent `401` responses cannot race and revoke each other.
+- **Composition-root DI registration order**: Verify that every dependency resolved eagerly during startup or feature bootstrap is registered in the composition root before its consumers initialize.
+
 ---
 
 ## 💙 Flutter Architecture Rules

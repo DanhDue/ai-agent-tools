@@ -106,6 +106,12 @@ await new Promise(r => setTimeout(r, 200));   // Then: wait for timed behavior
 2. Based on known timing (not guessing)
 3. Comment explaining WHY
 
+## Negative Assertions, Unload Events & Held-Response Races
+
+- **Negative assertions ("must not appear / must not be called")**: Never assert absence synchronously right after triggering an async action — wait for the triggering fetch, microtask, or settled UI marker first so the assertion cannot pass merely because the async work has not run yet.
+- **Testing out-of-order / race bugs**: Hold an in-flight response with an explicit deferred/barrier promise (then release response 2 before response 1) instead of relying on timing sleeps to trigger the race.
+- **Page-unload / teardown network calls**: Assert `keepalive: true` or `navigator.sendBeacon` payloads rather than waiting on plain `fetch` during unload.
+
 ## Real-World Impact
 
 From debugging session (2025-10-03):

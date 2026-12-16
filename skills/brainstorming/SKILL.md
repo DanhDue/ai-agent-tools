@@ -11,7 +11,8 @@ questions, and produces no design — those belong to the variant it routes to.
 ## Ask first
 
 Ask this before reading files, exploring the codebase, or anything else. Ask it in the user's own
-language:
+language (and if using a blocking question-card tool like `ask_question`, render any required context
+first in a visible message; see [`antigravity-tools.md`](../using-superpowers/references/antigravity-tools.md)):
 
 > Bạn muốn brainstorming để phát triển ý tưởng, làm tài liệu, hay thực hiện phát triển tính năng
 > (coding) luôn?

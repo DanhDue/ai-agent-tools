@@ -79,13 +79,13 @@ When task contracts or BDD scenarios embed code blocks, task mirrors or HLD sect
 ## Rule 7: Mandatory REGRESSION Coverage and Full Allowed-Files TIER-B Scope
 
 - **Supported phases**: `RED`, `MEASURE`, `GREEN`, `REGRESSION`, `TIER-B`, `TIER-C`.
-- **Mandatory regression coverage**: A task's `Verification` table must never run only a newly created unit test file when existing production modules are touched. Include at least one `REGRESSION` row (or expand `GREEN`/`TIER-C`) running the full test suite of the touched module and every test listed under *Downstream Callers* in `## Impact Analysis & Blast Radius`.
+- **Mandatory regression coverage**: A task's `Verification` table must never run only a newly created unit test file when existing production modules are touched. Include at least one `REGRESSION` row (or expand `GREEN`/`TIER-C`) running the full test suite of the touched module and every test listed under *Downstream Callers* in `## Impact Analysis & Blast Radius`. When a task alters harness, environment, or dispatch plumbing, include a `REGRESSION` row exercising that harness/environment under isolated env vars.
 - **Full `Allowed files` `TIER-B` coverage**: Static lint/format (`ruff check`, `ruff format --check` or stack equivalent via `TierBContractAdapter` in `_stack_lifecycle_registry.py`) and type-check (`mypy --strict` or stack equivalent) must cover **all** source and test files in `Allowed files` for every active touched stack (`python`, `flutter`, `rust`, `web`, `android`, `ios`), not just a single source file. Add `lint-imports` or the stack's boundary/architecture check when cross-module imports, domain layers, or manifests are touched.
 
 ## Rule 8: Definition of Done Checkbox Lock with status: "done"
 
-- **Authoring syntax**: Write `## Definition of Done` items as checkboxes `- [ ] <criterion> (V2, V3)`.
-- **Completion lock**: Setting frontmatter `status: "done"` (or a non-null `completedAt`) while any `- [ ]` checkbox remains in `## Definition of Done` is rejected by `check_task_contract.py`, `evaluate_done_gate()` (`run_task_checks.py status`), `sync_task_status.py task <id> done`, and `audit_epic.py`. After `run_task_checks.py verify` passes, the implementer must tick every checkbox to `- [x]` and append a brief mechanical result summary after the row reference (e.g. `- [x] Criterion (V2, V3) — exit 0, 42 passed`).
+- **Authoring syntax**: Write `## Definition of Done` items as checkboxes `- [ ] <criterion> (V2, V3)` (or `(Gate 5)` for human-only review items).
+- **Completion lock**: Setting frontmatter `status: "done"` (or a non-null `completedAt`) while any non-`(Gate 5)` `- [ ]` checkbox remains in `## Definition of Done` is rejected by `check_task_contract.py`, `evaluate_done_gate()` (`run_task_checks.py status`), `sync_task_status.py task <id> done`, and `audit_epic.py`. `(Gate 5)` checkboxes stay unchecked through Stage 3 and are surfaced at Phase 4.1 Gate 5 via `audit_epic.py`. After `run_task_checks.py verify` passes, the implementer must tick every non-`(Gate 5)` checkbox to `- [x]` and append a brief mechanical result summary after the row reference (e.g. `- [x] Criterion (V2, V3) — exit 0, 42 passed`).
 
 ## Rule 9: The `(amend)` Marker for Pre-Existing Tests
 

@@ -79,6 +79,7 @@ For each section, in order:
    - Language tags on all code fences, single H1, no heading skips, clean formatting hygiene.
    - Any Mermaid diagram MUST use `flowchart` (never legacy `graph`), quote labels with special characters `()`/`[]`/`{}`/`:`, and avoid trailing semicolons.
    - Any Graphviz (DOT) diagram MUST use semantic shapes, terminate statements with semicolons, and quote multi-word labels.
+   - Never pack 3+ unlabeled numeric figures into positional/`respectively` prose tuples (e.g. `12, 34, and 56 ms respectively`); label every figure inline or render a compact Markdown table.
    Material belonging to another Diátaxis mode is **relocated and linked**, never inlined and never
    deleted. The section's commit includes both language files.
 3. **Re-read the section against its own purpose line in the outline.** This replaces the failing

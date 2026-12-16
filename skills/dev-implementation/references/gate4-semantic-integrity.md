@@ -15,6 +15,7 @@ Read when: you run Gate 4, dispatch the `gate4-verifier`, judge whether a test f
 Gate 4 enforces strict semantic test integrity to prevent false-confidence passes. Registered providers and auditors reject test fakery with **`FAIL`**:
 1. **No Reconstructed Logic**: Tests MUST import and invoke production code directly from Allowed files. Tests MUST NOT reconstruct production logic (such as retry loops, progress tracking, mapping transformations, or configuration defaults) locally within test helpers or mock harnesses. If a test reconstructs production logic instead of invoking production symbols, the review reports FAIL.
 2. **Immutable Real Artifacts**: Tests MUST execute against genuine, immutable repository artifacts, schemas, and fixtures. Tests MUST NOT substitute synthetic artifacts or mock data that alter scenario anchors or weaken contractual invariants. If a test substitutes synthetic artifacts that alter scenario anchors, the review reports FAIL.
+3. **Tier C Threshold & Fallback Fidelity**: A Tier C numeric threshold or quality gate MUST evaluate the real production component under test (never a fake/stubbed component standing in for the scored pipeline). Fail-open fallbacks must be verified against a real producer/error trigger, and every gated step listed in the HLD `## Rollout Strategy` must be explicitly owned by a concrete task or Gate 5 item.
 
 *(Note: These are Gate 4 semantic integrity requirements evaluated by specialist providers and audits; no universal cross-language mechanical coverage claim is made.)*
 

@@ -47,7 +47,7 @@ skill first.
 
 ### The activation block
 
-```
+```text
 Before the first tool call of any session — and before writing or
 proposing a plan, not merely before executing one — invoke the
 task-observer skill AND execute its Session Start Protocol (storage
@@ -96,7 +96,8 @@ both.
    projects): one absolute path, the same for every project, tool and agent
    profile. Pin it where it does not travel with a repository — a
    user-level config, or a shell environment variable that a session-start
-   hook injects (this kit's hook reads `D3NEXUS_OBS_DIR`). Where agent
+   hook injects (this kit's hook reads `D3NEXUS_OBS_DIR`, which MUST take
+   precedence over cwd/repo-root discovery whenever set). Where agent
    profiles run with different `HOME` values, write the real home path,
    never `~`.
 2. *Project-only skills, log committed with the repository*: a
@@ -116,8 +117,11 @@ agent's equivalent — for an existing `skill-observations/` workspace. If
 one exists, adopt it, or consolidate deliberately with the user. A fresh
 empty log beside a populated one is a silent fork: both grow
 independently, ids collide, and each session sees only half the history.
-When consolidating, leave a pointer file at the abandoned location so
-sessions anchored there get redirected instead of re-creating the fork.
+When consolidating, leave a pointer file (or `CONSOLIDATED_SOURCES.md`
+record) at the abandoned location so sessions anchored there get redirected
+instead of re-creating the fork, and during multi-log audits inspect
+`CONSOLIDATED_SOURCES.md` so already-merged directories are never re-opened
+as live logs.
 
 **Config detection (once per session):** with filesystem access, check the
 workspace root's CLAUDE.md (or equivalent) for a task-observer activation

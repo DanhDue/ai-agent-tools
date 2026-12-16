@@ -70,7 +70,7 @@ Both rounds use the two-phase Merged Red-Team prompt (**Phase A — Red-Team / A
 When findings are verified as `Valid` with zero halt triggers (or after the developer resolves an escalation halt):
 
 1. **Apply Document Revisions First**:
-   - Edit the relevant design documents (HLD, BDD, tasks, RFCs).
+   - Edit the relevant design documents (HLD, BDD, tasks, RFCs). When the same underlying defect is reported a second time (or flagged `[INCOMPLETE_FIX]`), redesign the faulty mechanism instead of bolting another narrow patch onto the previous edit.
    - Commit the document edits:
      ```bash
      git commit -m "[<EPIC_NAME>] Revise epic after Principal Review round <n>"

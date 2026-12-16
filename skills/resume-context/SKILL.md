@@ -41,7 +41,7 @@ resume
 python3 scripts/resume_context.py [--role architect|orchestrator|programmer] [--epic <slug>]
 ```
 
-By default the CLI prints the compact summary: epic-scoped and at most 4096 bytes. `--compact` is an alias of that default. `--full` prints the complete harvest and cannot be combined with `--compact`. State-writing modes (`--state`, `--gate`, `--checkpoint`, `--pending-decision`, `--clear-decision`) print one confirmation line, and the role banner goes to stderr.
+By default the CLI prints the compact summary: epic-scoped and at most 4096 bytes. `--compact` is an alias of that default. `--full` prints the complete harvest and cannot be combined with `--compact`. State-writing modes (`--state`, `--gate`, `--checkpoint`, `--pending-decision`, `--clear-decision`) acquire `.devtool/.memory.lock` via `fcntl.flock` and print one confirmation line, while read-only inspection (`scan_gate_ledger`) reads without mutating tracked files; the role banner goes to stderr.
 
 `--full` outputs 6 canonical sections:
 0. `PROJECT ARCHITECTURAL LEDGER` (`.devtool/PROJECT_LEDGER.md`) — Permanent system invariants and completed milestones.
@@ -67,7 +67,7 @@ Every agent session operates under one of four personas (matrix: [orchestration-
 - **Hard Restriction:** Never reads or edits `src/` or `tests/`, edits HLD, BDD, Verification tables, DoD or `Allowed files`, or runs tests, linters, type checkers, `run_task_checks.py` or `verify-tier`. It owns the worker pool, dispatches Role 2.1 and Role 2.3 subagents, verifies their claims independently, writes checkpoints, and marks tasks `done`.
 
 ### 2.4 Role 2.3 Programmer (`--role programmer`)
-- Dispatched as isolated subagents on the `programmer` binding (`dev_config.py dispatch`, briefs via `--emit-prompt brief --brief-role <task-implementer|task-reviewer|fix-planner|review-fixer|gate4-verifier>`) for `task-implementer`, `review-fixer` and `gate4-verifier`.
+- Dispatched as isolated subagents on the `programmer` binding (`dev_config.py dispatch`, briefs via `--emit-prompt brief --brief-role <task-implementer|task-reviewer|fix-planner|review-fixer|gate4-verifier|stage4-integrator>`) for `task-implementer`, `review-fixer`, `gate4-verifier`, and `stage4-integrator`.
 - Operates inside isolated git worktrees (`d3nexus:using-git-worktrees`), writing code and tests with strict TDD (Red-Green-Refactor) and Clean Code standards.
 - **Hard Restriction:** Bound strictly to approved specifications, `Decisions Already Made`, and `Allowed files`. Never alters frozen architecture or `shared-contracts/` symlinks, and never calls `manage_worker_pool.py`.
 
@@ -84,7 +84,7 @@ After harvesting context, present a concise 5–10 bullet summary to the develop
 ## Step 4: Window Title & Workspace Bar Synchronization
 
 Executing `resume_context.py` automatically synchronizes the IDE window title and workspace bar colors:
-- Synthesizes `"<ICON> [<REPO_NAME>] [@<account_id>] <Vietnamese Epic Name> - <Stage / Task>"` into `.vscode/settings.json`.
+- Synthesizes `"<ICON> [<REPO_NAME>] [@<account_id>] <Vietnamese Epic Name> - <Stage / Task>"` into `.vscode/settings.json` (skipping tracked `.vscode/settings.json` inside secondary linked worktrees so worktrees stay clean).
 - Enforces persistent top/bottom bar color parity (`inactiveBackground = activeBackground`), eliminating IDE dimming when windows lose focus.
 - You can also invoke `--sync-title` standalone with `--stage "<custom_stage>"` to re-sync title states without harvesting.
 

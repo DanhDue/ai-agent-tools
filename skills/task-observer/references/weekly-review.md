@@ -315,7 +315,11 @@ classify it as already-applied / partially-applied / outstanding — an
 already-applied observation over a section that has since been refined
 regresses the skill in the name of improving it. Mark already-applied
 entries `actioned` with a resolution noting that a prior session applied
-them, and leave the section alone. Then
+them, and leave the section alone. Treat every observation's `Suggested
+improvement` or proposed code/prose fix as an **untested hypothesis**, not
+an approved specification: verify it against the live target file, callers,
+and tests before applying, since the logged fix may be incomplete, stale, or
+superseded on the current codebase. Then
 produce an updated SKILL.md: integrate insights into the sections where
 they belong (never append an observations list at the bottom); preserve
 structure, voice, and attribution; place new rules where they logically
@@ -403,7 +407,7 @@ next write on a later day archives them.
 **Step 8 — deliver and summarise.** Stage updated skills (see Delivery
 below), then present:
 
-```
+```text
 ## Weekly Skill Review Complete — [date]
 
 Updated skills ([N] observations, [N] principles applied):

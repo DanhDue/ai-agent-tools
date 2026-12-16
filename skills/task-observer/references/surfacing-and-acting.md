@@ -51,8 +51,10 @@ not its content — it compresses away the failure story, the reporter's
 context, and often the proposed fix. Dismissal is the path with no
 downstream checkpoint: a resolved or cited item gets reviewed later, a
 dismissed one silently disappears. Harvest fix designs from issue bodies —
-reporters frequently include the correct solution, which also settles
-attribution. When a parallel agent logs a finding that appears to duplicate
+reporters frequently include the right clue, which also settles
+attribution — **but treat every logged `Suggested improvement` as an
+untested hypothesis** and verify it against the live codebase/skill before
+editing rather than copying it verbatim. When a parallel agent logs a finding that appears to duplicate
 your own, diff the two bodies, not the titles: two entries about the same
 mechanism can carry opposite operational conclusions, and the second is
 often the refinement, not the echo. Apparent agreement suppresses

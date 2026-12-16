@@ -177,7 +177,7 @@ class WalletContent extends StatelessWidget {
 ### UI-FLUTTER-03: Controller & Resource Disposal
 
 > [!CAUTION]
-> Undisposed controllers (`TextEditingController`, `AnimationController`, `ScrollController`, `FocusNode`) leak listeners and retain the entire widget element tree in memory indefinitely.
+> Undisposed controllers (`TextEditingController`, `AnimationController`, `ScrollController`, `FocusNode`) leak listeners and retain the entire widget element tree in memory indefinitely. When auditing stateful screens or disposal fixes, verify with a runtime `LeakTesting` probe (e.g. `leak_tracker_flutter_testing`) in addition to static `dispose()` inspection so retained listeners or closures cannot slip past code review.
 
 ```dart
 // ❌ CRITICAL - Leaking controller when widget is removed from tree
@@ -245,7 +245,7 @@ Container(
 
 ### UI-FLUTTER-05: Layout Hygiene & Overflow Protection
 
-Layouts must guard against screen size variations, orientation shifts, and soft keyboard appearance.
+Layouts must guard against screen size variations, orientation shifts, and soft keyboard appearance. For scrollable virtualized slivers (`ListView.builder`, `CustomScrollView`), inspect visible onstage items via `SliverMultiBoxAdaptorElement.debugVisitOnstageChildren` rather than assuming off-screen children are mounted. When auditing gestures over native platform views (`AndroidView`, `UiKitView`, `PlatformViewLink`), verify gesture-arena routing against the real platform view rather than a stand-in mock widget.
 
 ```dart
 // ❌ BAD - Direct Column causes RenderFlex overflow on small screens or when keyboard opens

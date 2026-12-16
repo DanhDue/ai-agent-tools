@@ -73,14 +73,14 @@ Enter `d3nexus:dev-lifecycle` using the brief as grounding context:
 - **Stage 1 (`dev-brainstorming`)**: Draft the English spec without re-opening settled wire contracts.
 - **Stage 2 (`dev-designer`)**:
   - **Hub Mode**: Enforce `task_01` as the contract update task. At the end of `task_01`, run `sync_contracts.py brief` to record the refreshed `snapshot_id`. The final Hub task binds `ack --snapshot <refreshed_id>` to that refreshed snapshot.
-  - **Satellite Mode**: Enforce `task_01` as consumer DTO/client update. The tracked symlink `shared-contracts` remains strictly read-only (never added to `Allowed files`).
+  - **Satellite Mode**: Enforce `task_01` as consumer DTO/client update. The tracked symlink `shared-contracts` remains strictly read-only (never added to `Allowed files`). When the Hub producing epic is already `Done`, verify the live producer handler/DTO code against `api_contract.md` and `architecture_and_flow.md` (recording `Code-Verified Contract Facts` in the HLD/task) before freezing consumer fixtures.
   - **Both Modes**: Intermediate tasks between Wave 0 contract freeze and final-wave `ack` verify earlier scoped RFCs via `sync_contracts.py check --strict --rfc <ID> --ignore-unacked-out-of-scope`. Assert only this epic's own RFC/GAP delta (never hardcoding unrelated global backlog counts), verify per-item code/test evidence before marking any `GAP`/`RFC` `IMPLEMENTED` or running `ack`, and in the final task include `.agents/contract_sync.json` in `Allowed files` to run `sync_contracts.py ack --snapshot <id> [--rfc <ID> ... | --all-rfcs]` followed by `sync_contracts.py check --strict` (or `--rfc <ID>`).
 
 ### Step 4: Implementation (Stage 3)
 Execute tasks inside an isolated worktree (`.worktrees/<epic_dir>`) through `d3nexus:dev-implementation`:
 - Run TDD verification for each task.
 - The final task executes `sync_contracts.py ack` and confirms strict check passes.
-- Run Gate 4 (`quality_check` + traceability checks + audit) and present Review Choice.
+- Run the Pre-Review Gate (`audit_epic.py` + traceability + `@quality_check --profile pr`), transition automatically into `/cross-model-review` (no intermediate Review Choice prompt), run Gate 4 (`@quality_check --profile epic`) on convergence, and present the unified Gate 5 + Stage 4 Finish prompt.
 
 ### Step 5: Branch Finishing (Stage 4)
 Invoke `d3nexus:finishing-a-development-branch` to merge the branch and archive epic artifacts.
@@ -129,7 +129,7 @@ The `diff-check` subcommand enforces contract governance during pull requests an
    - Waivers must be newly introduced in the branch diff; historical waivers present at `merge-base` cannot mask new file changes.
    - Each waiver must set `gap: null` or reference a documented `GAP-XX` in `gaps_and_rfcs.md` with active/pending status (`ACTIONABLE_PENDING`).
 7. **Gate 4 Quality Check Wiring**:
-   - Configured in `.agents/quality/*-quality.json` across all five quality providers (always omitting `--allow-dirty` so Gate 4 enforces a clean working tree):
+   - Configured in `.agents/quality/*-quality.json` across all six quality providers (always omitting `--allow-dirty` so Gate 4 enforces a clean working tree):
      `["python3", "{skills_dir}/sync-shared-contracts/resources/scripts/sync_contracts.py", "diff-check", "--base-ref", "{base_ref}"]`
    - Quality providers map exit code `2` to check status `BLOCKED` for `contract_diff`, while exit code `0` maps to `PASS` and `1` maps to `FAIL`.
 

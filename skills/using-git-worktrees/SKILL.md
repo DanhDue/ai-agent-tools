@@ -32,8 +32,8 @@ git rev-parse --show-superproject-working-tree 2>/dev/null
 
 **If `GIT_DIR != GIT_COMMON` (and not a submodule):** You are already in a linked worktree. Skip to Step 2 (Project Setup). Do NOT create another worktree.
 
-Report with branch state:
-- On a branch: "Already in isolated workspace at `<path>` on branch `<name>`."
+Report with 3-layer branch state (separately naming base branch, current feature/epic branch, and worktree path/cleanliness):
+- On a branch: "Already in isolated workspace at `<path>` on branch `<name>` (base: `<base>`)."
 - Detached HEAD: "Already in isolated workspace at `<path>` (detached HEAD, externally managed). Branch creation needed at finish time."
 
 **If `GIT_DIR == GIT_COMMON` (or in a submodule):** You are in a normal repo checkout.
@@ -101,7 +101,7 @@ cd "$path"
 
 ## Step 2: Project Setup & IDE Window Synchronization
 
-Run the kit's worktree bootstrapper first when available — it handles Python (`uv sync`, `poetry`, `pip`, or `.agents/quality/python-quality.json` `"bootstrap"`), Rust (`cargo check --workspace`), Web (`pnpm`/`npm`), Mobile (`secureFiles/` + `melos bootstrap`), copies gitignored `.env` files, and automatically configures `.vscode/settings.json` with the repository's color signature and epic window title:
+Run the kit's worktree bootstrapper first when available — it handles Python (`uv sync`, `poetry`, `pip`, or `.agents/quality/python-quality.json` `"bootstrap"`), Rust (`cargo check --workspace`), Web (`pnpm`/`npm`), Mobile (`secureFiles/` + `melos bootstrap` + seeding gitignored generated outputs such as `.g.dart`/`.freezed.dart` when present), copies gitignored `.env` files, and automatically configures `.vscode/settings.json` with the repository's color signature and epic window title:
 
 ```bash
 bash "${CLAUDE_PLUGIN_ROOT:-$(dirname "$(command -v d3nexus 2>/dev/null)")/..}/skills/dev-implementation/resources/scripts/bootstrap_worktree.sh" "$path"
@@ -127,7 +127,7 @@ REPO_ROOT="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
 for f in .env .env.local; do [ -f "$REPO_ROOT/$f" ] && [ ! -f "$f" ] && cp "$REPO_ROOT/$f" "$f"; done
 ```
 
-**Shared `.venv` Symlink Isolation (Python):** Kit runners inject isolation automatically through `build_isolated_python_env()` whenever a linked worktree shares a `.venv`. For commands run by hand outside kit runners, launch them through `_worktree_storage.py exec --worktree <path> -- <cmd>`, because exporting `UV_NO_SYNC=1 PYTHONPATH="$WORKTREE_ROOT/src"` alone loads no isolation shim and cannot block parent-only modules (even though it keeps `uv run` from pruning shared extras). Run `d3nexus worktree-gc` (`--dry-run` default, `--prune-caches`, `--apply`) to inspect and reclaim ghost, merged, and cache space; `.worktrees/*` symlinks are reported as `BRIDGE_SYMLINK_PROTECTED` and never touched. Because APFS CoW-cloned caches retain shared disk blocks until deleted across all clones, pass repeatable `--prune-cache-dir <name>` (e.g., `d3nexus worktree-gc --prune-caches --prune-cache-dir target`) to prune a regenerable cache directory across the primary checkout plus idle and inactive worktrees while preserving active `working`/`review` slots and locked caches. On macOS, `d3nexus worktree-gc` reports orphaned `.worktrees/*` Xcode `DerivedData` directories in `--dry-run` and reaps them automatically under `--apply --prune-caches` after removing merged or ghost worktrees (leaving active checkouts, sibling repos, and `ModuleCache.noindex` intact).
+**Shared `.venv` Symlink Isolation (Python) & Compiled Build-Cache Hygiene (Rust/Mobile):** Kit runners inject isolation automatically through `build_isolated_python_env()` whenever a linked worktree shares a `.venv`. For commands run by hand outside kit runners, launch them through `_worktree_storage.py exec --worktree <path> -- <cmd>`, because exporting `UV_NO_SYNC=1 PYTHONPATH="$WORKTREE_ROOT/src"` alone loads no isolation shim and cannot block parent-only modules (even though it keeps `uv run` from pruning shared extras). For Rust worktrees that share a `CARGO_TARGET_DIR`, run `cargo clean -p <crate>` after removing a scratch worktree or switching feature flags so stale compiled artifacts cannot shadow current sources. After bootstrapping codegen-heavy repositories (Flutter/Dart, Android, iOS), confirm baseline analyzer parity matches the base checkout before Task 1 begins. Run `d3nexus worktree-gc` (`--dry-run` default, `--prune-caches`, `--apply`) to inspect and reclaim ghost, merged, and cache space; `.worktrees/*` symlinks are reported as `BRIDGE_SYMLINK_PROTECTED` and never touched. Because APFS CoW-cloned caches retain shared disk blocks until deleted across all clones, pass repeatable `--prune-cache-dir <name>` (e.g., `d3nexus worktree-gc --prune-caches --prune-cache-dir target`) to prune a regenerable cache directory across the primary checkout plus idle and inactive worktrees while preserving active `working`/`review` slots and locked caches. On macOS, `d3nexus worktree-gc` reports orphaned `.worktrees/*` Xcode `DerivedData` directories in `--dry-run` and reaps them automatically under `--apply --prune-caches` after removing merged or ghost worktrees (leaving active checkouts, sibling repos, and `ModuleCache.noindex` intact).
 
 ## Step 3: Verify Clean Baseline
 

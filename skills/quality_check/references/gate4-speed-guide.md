@@ -44,11 +44,20 @@ the 2026-12-01 telemetry of the `gate4_throughput` epic.
   and `release` never read them.
   - `closure`: repo-relative paths whose content decides the result. Entries are tracked
     directories or files; no glob or pathspec syntax (`*`, `?`, `[`, a leading `:`). A path that is
-    not tracked at `HEAD` leaves the capability uncached and it runs live.
-  - `artifacts`: repo-relative files the capability writes; they are restored on a hit.
+    not tracked at `HEAD` leaves the capability uncached and it runs live. **Derive `closure`
+    mechanically** — trace every `import`/`export`/`part` directive, config/manifest file read,
+    fixture/data read, and codegen/build configuration touched by the capability rather than
+    eyeballing top-level directories (omitting a workspace manifest, sibling feature dir, or
+    shared script produces false stale `PASS` cache hits).
+  - `artifacts`: repo-relative files the capability writes; they are restored on a hit. **Never
+    cache a capability whose restored artifacts stamp a commit SHA, timestamp, or run-specific
+    metadata** that downstream validators compare against `HEAD`.
   - `key_commands`: argv lists whose output joins the key, for toolchain versions the runner cannot see.
-- Repository-local manifest key whitelists must accept `capability_cache` before a manifest
-  declares it.
+  - **3-run verification protocol**: before adopting any new `capability_cache` entry, prove it in
+    3 runs — (1) cold run populates cache and passes, (2) clean warm repeat hits cache (`cache_hit`)
+    with valid restored artifacts, and (3) mutating one closure input misses cache and re-executes.
+- Repository-local manifest key whitelists must accept `capability_cache` (and any other additive
+  schema field) before a manifest declares it.
 - After per-capability web events, re-measure the web provider before changing its profile.
 
 ```json
@@ -184,8 +193,10 @@ measured for one does not carry over to another.
 - **Measured**: `flutter-core` ran 42 times, median 34 s, p90 102 s, 21% failed; `test` is 76% of
   its time.
 - **Bottleneck**: `test`.
-- **Recommendation**: declare `capability_cache` for `test` with `closure` `lib`, `packages`, `test`
-  and `pubspec.lock`. The data justifies no other change.
+- **Recommendation**: declare `capability_cache` for `test` with a mechanically derived `closure`
+  covering all tracked inputs (`melos.yaml`, `pubspec.yaml`, `pubspec.lock`, `analysis_options.yaml`,
+  `lib`, `features`, `packages`, `test`, and any test runner scripts under `scripts`). The data
+  justifies no other change.
 
 ## android_digital_wallet
 

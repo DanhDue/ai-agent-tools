@@ -9,10 +9,10 @@ Help turn ideas for code work into fully formed designs and specs through natura
 dialogue. The sibling skill for document deliverables is `doc-brainstorming`; the router that picks
 between them is `brainstorming`.
 
-Start by understanding the current project context, then ask questions one at a time to refine the idea. Once you understand what you're building, present the design and get user approval.
+Start by understanding the current project context, then explore one topic at a time to refine the idea. Once you understand what you're building, present the design and get user approval.
 
 <HARD-GATE>
-Do NOT invoke any implementation skill, write any code, scaffold any project, create `implementation_plan.md`, or take any implementation action until you have presented a design and the user has approved it. This applies to EVERY project regardless of perceived simplicity.
+Do NOT invoke any implementation skill, write any code, scaffold any project, create `implementation_plan.md`, or take any implementation action until you have presented a design and the user has approved it. This applies to EVERY project regardless of perceived simplicity. Proposal-agreement replies (*"go with the proposal"*, *"làm theo đề xuất"*, *"chốt theo đề xuất"*) lock the design choice into the spec only and never authorize skipping Gate 1 or editing code.
 
 Writing `implementation_plan.md` IS bypassing this gate — d3nexus replaces the native planning mode.
 </HARD-GATE>
@@ -29,7 +29,7 @@ You MUST create a task for each of these items and complete them in order:
 2. **Check the problem space is settled** — if nobody has validated who the customer is or which
    need is underserved, stop here and route to `lean-product-lifecycle` (see Upstream Escape below)
 3. **Offer visual companion** (if topic will involve visual questions) — this is its own message, not combined with a clarifying question. See the Visual Companion section below.
-4. **Ask clarifying questions** — one at a time, understand purpose/constraints/success criteria
+4. **Ask clarifying questions** — one topic at a time, understand purpose/constraints/success criteria
 5. **Propose 2-3 approaches** — with trade-offs and your recommendation
 6. **Present design** — in sections scaled to their complexity, get user approval after each section
 7. **Write design docs** — save the English-only spec to
@@ -133,15 +133,16 @@ To ensure this is a true creative collaboration and not just a rigid interrogati
 **Understanding the idea:**
 
 - Check out the current project state first (files, docs, recent commits)
-- **Empirical & Platform Grounding Probes:**
+- **Empirical & Platform Grounding Probes:** Read [`references/grounding-and-self-review.md`](references/grounding-and-self-review.md) whenever handling a supplied brief, probing external CLIs/APIs/parsers, inspecting cross-repo consumers/producers, checking runtime DI/surface wiring, or running Step 8 Spec Self-Review:
   - Before proposing numeric thresholds, weights, or signal cutoffs, run a read-only probe over real curves/artifacts in the repo to verify the premise is non-degenerate and falsifiable.
-  - Verify upgrade/dependency premises on the target runtime/OS, confirm live mounted routes/consumers (not dead modules), and inspect any named external reference source directly before adopting its contract.
-  - When Hub/Satellite repos or a shared database exist, inspect live Hub handler code and existing DB migrations/constraints (`UNIQUE`, check constraints, enums) alongside `shared-contracts/` so spec assumptions match physical schema reality.
-  - **Supplied-brief fast path:** When the user pastes a comprehensive architectural brief upfront, verify its claims against the codebase, ask only unresolved blocking deltas (instead of re-asking settled 5W1H items), and draft the spec for Gate 1 review.
+  - Verify upgrade/dependency premises on the target runtime/OS, confirm live mounted routes/consumers with active navigation + real data sources (not dead modules), and inspect any named external reference source directly before adopting its contract.
+  - When Hub/Satellite repos or a shared database exist, inspect both live producer handler/DB schema and consuming repository surfaces (`file:line`) alongside `shared-contracts/` so spec assumptions match physical reality (absence from `shared-contracts/` does not prove consumer absence).
+  - **Supplied-brief fast path:** When the user pastes a comprehensive architectural brief upfront, follow [Section 1 of `references/grounding-and-self-review.md`](references/grounding-and-self-review.md#1-supplied-brief-fast-path): verify claims against the codebase (opening the spec with `## Premises Checked Against the Repository`), honour read-only/doc-only scope instructions, diff against producer `Non-Goals`/`Spec Errata`, inventory named artefacts, and ask only unresolved blocking deltas.
 - **Contract check and warn only protocol:** If `shared-contracts/` exists (physical directory = Hub, symlink = Satellite), run the read-only `sync_contracts.py check --domain <domain>` and `brief` from `d3nexus:sync-shared-contracts`. Apply a strict check and warn only rule:
   - NEVER edit contract files, NEVER run `ack`, and NEVER modify application source code during brainstorming.
   - Always verify Layer 1 baseline-diff `Added Endpoints` directly against actual client transport files, even when Layer 3 heuristic scanning reports `FOUND_IN_CODE`.
-  - Present contract warnings (active drift, `MISSING_IN_CODE` items, or user ideas touching routes, DTOs, payloads, schemas, or pipeline states) in a dedicated message to the user before presenting the design.
+  - Before presenting `include` / `split` / `ignore` options for a contract warning or scope item, grep `.devtool/epic/` (excluding `*.vi.md`) for the RFC/GAP ID, field names, `"split into"`, and `"follow-up"`, and display any standing prior decisions alongside the options.
+  - Present contract warnings (active drift, `MISSING_IN_CODE` items, or user ideas touching routes, DTOs, payloads, schemas, or pipeline states) in a dedicated visible message to the user before presenting the design or invoking any blocking question-card tool (see [`antigravity-tools.md`](../using-superpowers/references/antigravity-tools.md)).
   - Pause for an explicit human decision on **each** contract warning:
     1. `include in this epic` — planned into this epic's scope;
     2. `split into a named follow-up epic` — deferred to a distinct follow-up epic;
@@ -150,9 +151,8 @@ To ensure this is a true creative collaboration and not just a rigid interrogati
   - Persist all decisions (or a one-line clean `snapshot_id` / absent-`shared-contracts/` confirmation note) under `## Shared Contract Warnings` in the spec so `dev-designer` consumes them during task decomposition.
 - Before asking detailed questions, assess scope: if the request describes multiple independent subsystems (e.g., "build a platform with chat, file storage, billing, and analytics"), flag this immediately. Don't spend questions refining details of a project that needs to be decomposed first.
 - If the project is too large for a single spec, help the user **group features into Core Epics/Themes** (e.g., Identity, Payment Gateway, Core Wallet) instead of randomly splitting them. Ask: what are the independent pieces, how do they relate, and what order should they be built? Then brainstorm the first sub-project through the normal design flow. Each sub-project gets its own spec → plan → implementation cycle.
-- For appropriately-scoped projects, ask questions one at a time to refine the idea
-- Prefer multiple choice questions when possible, but open-ended is fine too
-- Only one question per message - if a topic needs more exploration, break it into multiple questions
+- For appropriately-scoped projects, explore **one topic at a time** to refine the idea: ask one question per plain-prose message, or — when the harness provides a structured multi-question card tool (`ask_question`) — batch genuinely independent questions on that single topic (never questions whose phrasing depends on another answer in the batch, and always render prerequisite summaries or contract warnings in a visible turn before calling the card tool; see [`antigravity-tools.md`](../using-superpowers/references/antigravity-tools.md)).
+- Prefer multiple choice questions when possible, but open-ended is fine too. When a request says `"like X"` or `"same mechanism as X"` about an existing flow, explicitly clarify whether it is a step inside `X` or a new parallel flow beside `X`.
 - Apply the **5W1H** framework to shape clarifying questions. Focus on understanding (purpose, constraints, success criteria):
   - **Who:** Who is the end user? Who will use or be affected by this?
   - **Why:** Why is this feature needed? What core pain point does it solve?
@@ -162,13 +162,13 @@ To ensure this is a true creative collaboration and not just a rigid interrogati
 
 **Exploring approaches:**
 
-- Propose 2-3 different approaches with trade-offs
-- Present options conversationally with your recommendation and reasoning
-- Lead with your recommended option and explain why
+- Propose 2-3 different approaches with trade-offs; when options differ in mechanism, open with one concrete defect scenario, explain each option by what happens in that scenario before naming the mechanism, and include a side-by-side consequence comparison table before asking for a choice.
+- Verify current user-visible baseline behaviour before framing an option's change as a cost or drawback (or mark it `[unverified]`), and run a minimal throwaway probe (or mark `[unrun]`) before presenting options resting on runtime behaviour.
+- Present options conversationally with your recommendation and reasoning, leading with your recommended option. Agreement on an approach locks it into the design spec only — never skip Gate 1 or begin editing code.
 
 **Presenting the design:**
 
-- Once you believe you understand what you're building, present the design
+- Once you believe you understand what you're building, open the design presentation with a plain-words structural inventory of any newly added job types, queues, services, and entry points, then present the design in sections.
 - Scale each section to its complexity: a few sentences if straightforward, up to 200-300 words if nuanced
 - Ask after each section whether it looks right so far
 - Cover: architecture, components, data flow, error handling, testing
@@ -184,7 +184,7 @@ To ensure this is a true creative collaboration and not just a rigid interrogati
 
 **Working in existing codebases:**
 
-- Explore the current structure before proposing changes. Follow existing patterns.
+- Explore the current structure before proposing changes. Follow existing patterns. For multi-surface brownfield optimization or audit work, first map all connected features and handoffs with numbered bottlenecks, then resolve one numbered bottleneck per turn.
 - Where existing code has problems that affect the work (e.g., a file that's grown too large, unclear boundaries, tangled responsibilities), include targeted improvements as part of the design - the way a good developer improves code they're working in.
 - Don't propose unrelated refactoring. Stay focused on what serves the current goal.
 
@@ -230,6 +230,7 @@ After writing the spec document, look at it with fresh eyes:
 4. **Ambiguity check:** Could any requirement be interpreted two different ways? If so, pick one and make it explicit.
 5. **Take a Step Back (Helicopter View):** Review the entire system holistically. Are the component boundaries logical? Do any features belong in a different epic or module? Shuffle them now before implementation begins.
 6. **Markdown & Diagram lint check:** Does the document strictly pass markdown lint rules (language-tagged code fences, clean headings, no trailing whitespace)? Do all Mermaid diagrams use modern `flowchart` syntax (no legacy `graph`), with all special-character labels quoted? Do DOT diagrams follow semantic shapes and statement semicolons?
+7. **Hardened grounding & safety checks:** Run the four mandatory checks in [Section 4 of `references/grounding-and-self-review.md`](references/grounding-and-self-review.md#4-hardened-spec-self-review-checklist) (concurrency check-then-act/suspension points, pinned existing-test grep, worst-case numeric bound arithmetic, and `file:line` function-body verification for every `"already"`/`"existing"` code claim).
 
 Fix any issues inline. No need to re-review — just fix and move on.
 
@@ -245,7 +246,7 @@ Before halting for Gate 1 review, record the Choice A pending decision so the da
 > "Spec written and committed to `<spec-path>`. Please review it and let me know if you want to
 > make any changes before we start writing out the implementation plan."
 
-Wait for the user's response. If they request changes, make them and re-run the spec review loop. Only proceed once the user approves.
+Wait for the user's response. If they request changes, make them and re-run the spec review loop. For ambiguous short replies (e.g. `"okay, continue"`), ask one explicit confirmation question and wait — never state a reading and proceed in the same turn. Only proceed once the user explicitly approves.
 
 **Implementation:**
 
@@ -255,7 +256,7 @@ Wait for the user's response. If they request changes, make them and re-run the 
 
 ## Key Principles
 
-- **One question at a time** - Don't overwhelm with multiple questions
+- **One topic at a time** — don't overwhelm with unrelated or mutually dependent questions
 - **Multiple choice preferred** - Easier to answer than open-ended when possible
 - **YAGNI ruthlessly** - Remove unnecessary features from all designs
 - **Explore alternatives** - Always propose 2-3 approaches before settling

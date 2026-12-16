@@ -81,7 +81,9 @@ not nowhere.
 
 A list of sections, each with **one line stating that section's purpose**. That line is not
 decoration: `doc-implementation` checks every drafted section against it, and it is the only
-pre-written expectation a section is measured by.
+pre-written expectation a section is measured by. Write explicit placeholders for any counts,
+distributions, or summaries about sections not yet written, and populate them only by measuring
+after those artefacts exist.
 
 **This outline becomes the deliverable's table of contents.** Every overview and finished document
 carries one, even when the outline is short, with a link to every `##` section. It is the same list
@@ -148,11 +150,12 @@ because it can be observed and it can fail.
 
 ## Concurrent-Epic Backlog Rule
 
-The Kanban board is shared with `dev-lifecycle`. Before writing any task file, check
+The Kanban board is shared with `dev-lifecycle`. Before writing any task file — and again
+immediately *after* writing task files to catch mid-write collisions — check
 `.devtool/features/*.md` (excluding `done/` and `archived/`) for a task whose `epic:` names a
 *different* epic with status `todo`, `in-progress` or `review`. If one exists:
 
-- Create every task in this run with `status: "backlog"` instead of `"todo"`.
+- Create every task in this run with `status: "backlog"` instead of `"todo"` (or surface mid-write collisions to the user immediately).
 - Note in the overview's **Status** field which epic it is queued behind, by name.
 
 Flipping `backlog` to `todo` later is a human call, not this skill's.

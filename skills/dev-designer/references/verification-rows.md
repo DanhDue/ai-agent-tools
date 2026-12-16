@@ -88,7 +88,7 @@ produces the test report a `TIER-C` row names after `results`. The table grammar
 | V1 | RED | `uv run pytest -q --tb=short --maxfail=3 tests/integration/test_taxonomy_flow.py::test_full_pipeline` | exit 1; contains "FAILED" | — |
 | V2 | GREEN | `uv run pytest -q --tb=short --maxfail=3 tests/integration/test_taxonomy_flow.py` | exit 0; contains "passed" | — |
 | V3 | REGRESSION | `uv run pytest -q --tb=short --maxfail=3 tests/unit/test_taxonomy.py tests/unit/test_downstream_caller.py` | exit 0; contains "passed" | — |
-| V4 | TIER-B | `uv run ruff check src/pkg/taxonomy.py tests/integration/test_taxonomy_flow.py && uv run ruff format --check src/pkg/taxonomy.py tests/integration/test_taxonomy_flow.py && uv run mypy --strict src/pkg/taxonomy.py tests/integration/test_taxonomy_flow.py && uv run lint-imports && python3 "$D3NEXUS_KIT/skills/dev-implementation/resources/scripts/check_bdd_traceability.py" plan` | exit 0 | — |
+| V4 | TIER-B | `uv run ruff check src/pkg/taxonomy.py tests/integration/test_taxonomy_flow.py && uv run ruff format --check src/pkg/taxonomy.py tests/integration/test_taxonomy_flow.py && uv run mypy --strict src/pkg/taxonomy.py tests/integration/test_taxonomy_flow.py && uv run lint-imports && python3 "$D3NEXUS_KIT/skills/dev-implementation/resources/scripts/check_bdd_traceability.py" plan --scenarios .devtool/epic/<epic_dir>/bdd_scenarios.md --tasks .devtool/epic/<epic_dir>/task_*.md` | exit 0 | — |
 | V5 | TIER-C | `uv run pytest -q --tb=short --maxfail=3 tests/integration/test_taxonomy_flow.py --junitxml=build/test-results/task_n.xml` | exit 0; results build/test-results/task_n.xml | — |
 | V6 | TIER-C | `uv run pytest -q --tb=short --maxfail=3 tests/e2e/test_taxonomy_live.py --junitxml=build/test-results/task_n_e2e.xml # tier: C2` | exit 0; results build/test-results/task_n_e2e.xml | DOCKER_LIVE |
 
@@ -108,8 +108,10 @@ Report: `pytest --junitxml=<path>`.
 | V6 | TIER-C | `./gradlew :app:connectedDebugAndroidTest # tier: C2` | exit 0; results app/build/outputs/androidTest-results/connected | ANDROID_EMULATOR |
 
 Report: Gradle writes JUnit XML under `build/test-results/<task>/`. Name that directory after
-`results`; every `.xml` file inside it is read. `V5` is **Tier C1** (JVM/Robolectric `*FlowTest`);
-`V6` is opt-in **Tier C2** (`# tier: C2` + `Needs: ANDROID_EMULATOR`).
+`results`; every `.xml` file inside it is read. In Kotlin/JUnit test names, use bare identifiers or
+`@DisplayName`/`@Tag` for BDD scenario IDs (never put `[...]` brackets in Kotlin function names).
+`V5` is **Tier C1** (JVM/Robolectric `*FlowTest`); `V6` is opt-in **Tier C2** (`# tier: C2` +
+`Needs: ANDROID_EMULATOR`).
 
 ## Web
 
@@ -185,7 +187,7 @@ the whole file as test content.
 | V1 | RED | `fvm flutter test test/cart/cart_discount_guard_test.dart` | exit 1; contains "Some tests failed" | — |
 | V2 | GREEN | `fvm flutter test test/cart/cart_discount_guard_test.dart` | exit 0; contains "All tests passed" | — |
 | V3 | REGRESSION | `fvm flutter test test/cart/cart_bloc_test.dart test/checkout/checkout_cubit_test.dart` | exit 0; contains "All tests passed" | — |
-| V4 | TIER-B | `fvm dart format --output=none --set-exit-if-changed lib/cart/cart_bloc.dart test/cart/cart_discount_guard_test.dart test/cart/cart_bloc_test.dart && fvm dart analyze lib/cart/cart_bloc.dart test/cart/cart_discount_guard_test.dart test/cart/cart_bloc_test.dart` | exit 0; contains "No issues found" | — |
+| V4 | TIER-B | `fvm dart format --output=none --set-exit-if-changed lib/cart/cart_bloc.dart test/cart/cart_discount_guard_test.dart test/cart/cart_bloc_test.dart && fvm dart analyze --fatal-infos lib/cart/cart_bloc.dart test/cart/cart_discount_guard_test.dart test/cart/cart_bloc_test.dart` | exit 0; contains "No issues found" | — |
 | V5 | TIER-C | `fvm flutter test test/integration/cart_integration_test.dart --file-reporter json:build/test-results/cart-c1.json` | exit 0; results build/test-results/cart-c1.json | — |
 | V6 | TIER-C | `fvm flutter test integration_test/cart_flow_test.dart --file-reporter json:build/test-results/cart.json # tier: C2` | exit 0; results build/test-results/cart.json | FLUTTER_DEVICE |
 
@@ -194,5 +196,7 @@ Report: `flutter test --file-reporter json:<path>`, which writes the Dart JSON t
 (`test/integration/*_integration_test.dart`); `V6` is opt-in **Tier C2** device/emulator E2E
 (`integration_test/` with `# tier: C2` + `Needs: FLUTTER_DEVICE`). In Flutter monorepos,
 `REGRESSION` rows run from the repository root should list explicit test subdirectories (e.g.
-`fvm flutter test packages/cart/test/bloc`) when sibling tests open package-CWD-relative
-`File('test/fixtures/...')` paths.
+`fvm flutter test packages/cart/test/bloc`) or resolve paths relative to `Platform.script`/package root
+so tests remain CWD-invariant when sibling tests open `File('test/fixtures/...')`. For non-CI
+real-cache/device smoke rows, pair `# tier: C2` + `Needs:` with a 4-point manual smoke preamble
+(preconditions, exact launch command, observable pass signal, and cleanup/rollback step).

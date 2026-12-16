@@ -4,7 +4,7 @@ Use this template when dispatching a code reviewer subagent.
 
 **Purpose:** Review completed work against requirements and code quality standards before it cascades into more work.
 
-```
+````text
 Subagent (general-purpose):
   description: "Review code changes"
   prompt: |
@@ -49,6 +49,7 @@ Subagent (general-purpose):
     - Does the implementation match the plan / requirements?
     - Are deviations justified improvements, or problematic departures?
     - Is all planned functionality present?
+    - When `shared-contracts/<domain>/architecture_and_flow.md` declares behavioral trigger rules or invariants, do production call sites actually uphold them?
 
     **Code quality:**
     - Clean separation of concerns?
@@ -132,7 +133,7 @@ Subagent (general-purpose):
     - Give feedback on code you didn't actually read
     - Be vague ("improve error handling")
     - Avoid giving a clear verdict
-```
+````
 
 **Placeholders:**
 - `[DESCRIPTION]` — brief summary of what was built
@@ -144,7 +145,7 @@ Subagent (general-purpose):
 
 ## Example Output
 
-```
+```text
 ### Strengths
 - Clean database schema with proper migrations (db.ts:15-42)
 - Comprehensive test coverage (18 tests, all edge cases)

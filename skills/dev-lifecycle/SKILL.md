@@ -54,7 +54,7 @@ Every gate except Gate 4 requires **human approval**; never self-approve. Record
 
 ### Resuming an Epic
 
-An epic with `task_*.md` in `.devtool/epic/<epic_dir>/` is past Gate 2 (`Packaged` or interrupted in Stage 3). Announce "Gates 1 and 2 already passed; resuming at Stage 3", invoke `dev-implementation`, and let Entry-Point Detection choose where to start. Never redo Stage 1 or 2; route new requirements to dev-designer's Updating an Existing Epic.
+An epic with `task_*.md` in `.devtool/epic/<epic_dir>/` is past Gate 2 (`Packaged` or interrupted in Stage 3). Announce "Gates 1 and 2 already passed; resuming at Stage 3", invoke `dev-implementation`, and let Entry-Point Detection choose where to start (report base, epic branch, and worktree state separately). Never redo Stage 1 or 2; route changes to `dev-designer` Updating an Existing Epic (or `package_epic.py --reground` if unstarted).
 
 ### Autonomous Mode (`/dev-lifecycle --autonomous`)
 
@@ -68,7 +68,7 @@ An epic with `task_*.md` in `.devtool/epic/<epic_dir>/` is past Gate 2 (`Package
 ### Stage 1 — Inception & Spec → `dev-brainstorming`
 
 **Invoke `d3nexus:dev-brainstorming`.** Gate 1 is its user-approval step.
-- **Entry:** raw idea/requirement. **Exit (Gate 1):** approved spec passing self-review.
+- **Entry:** raw idea or supplied brief (read-only premise check in `dev-brainstorming`). **Exit (Gate 1):** approved spec passing self-review.
 - **Routing:** **Epic-scale code** → move spec to `.devtool/epic/<epic_dir>/`, update links, enter `dev-designer` (Stage 2). **Everything else** → `writing-plans`. Route decomposed sub-project specs independently; never merge multiple specs into one epic.
 
 ### Stage 2 — Architecture & Tasks → `dev-designer`
@@ -166,9 +166,8 @@ Never advance on a partial pass or re-run isolated checks.
 - Changing Verification tables, Allowed files, or protected paths without stopping to ask.
 - Prompting developer for intermediate Review Choice or Gate 3 confirmation pauses, or advancing to Stage 4 (Finish) without Cross-Model Review convergence and Gate 5 sign-off.
 - Launching `agy`, `ag_run` or `<profile>-cli` from an agent shell instead of `dev_config.py dispatch`.
-- Prohibited: picking the review CLI for the developer instead of prompting for Claude CLI, Codex CLI, or Antigravity CLI, or picking the Ollama model instead of running `ollama list` and asking.
-- Acting on review findings before presenting the triage from `run_external_review.py triage` (verify against source & Spec/HLD; visibility log only, never a pause on `Valid` `/principal-review` findings).
-- Acting on a Principal Review finding before verifying against source/Spec and running triage (once verified as `Valid` with zero halt triggers, auto-fix and advance without pausing).
+- Picking the review CLI or Ollama model without asking (run `ollama list` first).
+- Acting on review or Principal Review findings before verifying against source/Spec and running `run_external_review.py triage` (visibility log only; auto-fix `Valid` `/principal-review` findings without pausing when zero halt triggers apply).
 - Writing `dismissed` decisions in `review_results.md` without explicit developer words.
 - Starting a task while integration with `develop` is failing.
 - Invoking `finishing-a-development-branch` or archiving `.devtool/features/done/` tasks before Gate 5 sign-off, or leaving completed tasks/draft specs unarchived after integration.
