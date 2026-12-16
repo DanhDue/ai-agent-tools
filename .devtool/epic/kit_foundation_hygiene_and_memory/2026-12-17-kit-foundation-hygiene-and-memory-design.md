@@ -113,7 +113,7 @@ flowchart TD
      3. `allow_pinned_fallback` is `True` and `D3NEXUS_OBS_DIR` non-empty -> `(Path(obs_dir_env).expanduser() / "observation-log", "env_obs_dir")` **before** checking `_git_common_dir_parent(cwd)`, with **zero silent fallback** to repo-local or default kit directories when that path is missing.
      4. `_git_common_dir_parent(cwd) / "skill-observations" / "observation-log"` -> returned with source `"repo_local"` unconditionally if `not allow_pinned_fallback`, or if `.is_dir()` when `allow_pinned_fallback=True`.
      5. `_default_pinned_log_dir()` with source `"pinned_default"` when `allow_pinned_fallback=True`; else `(None, "none")`.
-   - Add `validate_resolved_log_dir(log_dir: Path | None, *, source: str) -> Path` raising `FileNotFoundError` with distinct messages so environment misconfiguration is never conflated with missing files or empty results:
+   - Add `validate_resolved_log_dir(log_dir: Path | None, *, source: str | None = None) -> Path` raising `FileNotFoundError` with distinct messages so environment misconfiguration is never conflated with missing files or empty results:
      - When `source == "env_obs_dir"` and `not log_dir.parent.is_dir()`: `invalid D3NEXUS_OBS_DIR (root directory not found): <log_dir.parent> (expected <log_dir>)`.
      - When `source == "env_obs_dir"` and `log_dir.parent.is_dir()` but `not log_dir.is_dir()`: `invalid D3NEXUS_OBS_DIR (missing 'observation-log/' subdirectory): <log_dir>`.
      - When `source in {"explicit", "env_obs_log"}` and `not log_dir.is_dir()`: `Observation log directory not found (<--log-dir|D3NEXUS_OBS_LOG>): <log_dir>`.
@@ -135,17 +135,17 @@ flowchart TD
    - Scope stays strictly on active `log_dir/*.md` so pre-existing historical collisions in `archive/` (`2122`, `2304`) do not break `verify.sh`.
 3. **Atomic locked ID allocator `allocate_next_id(log_dir: Path) -> int` + `next-id` CLI (`bin/d3nexus` `obs-next-id`)**:
    - Validate `log_dir` exists via `validate_resolved_log_dir()` first (raising `FileNotFoundError` -> exit `2` if `log_dir` or `D3NEXUS_OBS_DIR` is missing; **never** call `log_dir.mkdir(parents=True)`). Create only `archive_dir = log_dir / "archive"` via `archive_dir.mkdir(exist_ok=True)` inside the verified `log_dir`.
-   - Acquire exclusive `fcntl.flock(LOCK_EX)` on `log_dir / ".obs.lock"` (opened in `a+` mode, released in `finally`).
+   - Acquire exclusive `fcntl.flock(LOCK_EX)` on `log_dir / ".obs.lock"` (opened in `a+` mode, released in `finally`) via a shared lock helper `_obs_id_lock(log_dir)` used by **both** `allocate_next_id()` and `close_observations()`'s `archive/.id-floor` read-compare-write (`L648-L657`), so a concurrent `obs-close` can never clobber a floor value just advanced by `obs-next-id`.
    - Scan `log_dir/*.md` and `archive_dir/*.md` matching `FILENAME_RE` (strictly skipping `YYYY-MM-DD-*` date-prefixed names and `*.vi.md`), plus integer value in `archive_dir / ".id-floor"` if present; compute `next_id = max(found_ids, default=0) + 1`.
    - Atomically write `f"{next_id}\n"` to `archive_dir / ".id-floor"` via `_atomic_write_text()`.
    - Print `f"{next_id:04d}"` to stdout and exit `0`.
-   - Register `"obs-next-id": "scripts/observation_log_tools.py"` and `SUBCOMMAND_PREFIX_ARGS["obs-next-id"] = ["next-id"]` in `bin/d3nexus`.
+   - Register `"obs-next-id": "scripts/observation_log_tools.py"` and `SUBCOMMAND_PREFIX_ARGS["obs-next-id"] = ["next-id"]` in `bin/d3nexus`, and update `skills/task-observer/references/how-to-log.md` and `skills/task-observer/references/observation-log.md` to name `d3nexus obs-next-id` as the primary locked allocator while retaining the single POSIX bash fallback block pinned by `tests/test_task_observer_id_allocator.py`.
 
 ### 3. Context Memory and Ledger Hardening (`scripts/resume_context.py`)
 
 1. **Priority-ordered compact snapshot truncation (`#2269`, `_collect_compact_snapshot:2882-2914`, `build_compact_context:3253-3296`)**:
-   - Parse `.devtool/state/<slug>.md` into structured blocks: header lines (`# State:...`, `- Role:...`), `next_step` (`## Next Immediate Step`), `status` (`## Repo/Task Status`), `decisions` (`## Recent Decisions Locked`), and `prompt` (`## Custom Prompt / Notes`).
-   - Build compact snapshot lines in strict priority order: header -> `Next Immediate Step` -> `Repo/Task Status` -> `Recent Decisions Locked` -> `Custom Prompt / Notes`.
+   - Parse `.devtool/state/<slug>.md` (written in canonical `enforce_state_line_limit` format: `# Active Epic: <slug>`, `- Role: ...`, `## Recent Decisions Locked:`, `## Repo/Task Status:`, `## Next Immediate Step:`, `## Custom Prompt / Notes:`) using `startswith` matching (`## Next Immediate Step`, `## Repo/Task Status`, `## Recent Decisions Locked`, `## Custom Prompt / Notes`, matching `_read_existing_epic_state_fields:1244-1256`), omitting section heading lines from emitted bullets.
+   - Build compact snapshot lines in strict priority order: header (`# Active Epic:...`, `- Role:...`) -> `Next Immediate Step` body -> `Repo/Task Status` body -> `Recent Decisions Locked` body -> `Custom Prompt / Notes` body, and raise `build_compact_context()`'s tightest `max_snap` budget tuple from `(2, 1, 3, 2)` to `(2, 1, 4, 2)` so both `Next Immediate Step` and `Repo/Task Status` survive even at the smallest budget.
    - Reserve room for header, `Next Immediate Step`, and `Repo/Task Status` before adding decision/prompt bullets. Whenever one or more lines from the state file are omitted under either the 8-line snapshot budget or the `max_bytes` (`4096`-byte) render loop, append a concise truncation marker citing the relative state file path: `... (truncated <N> lines; see .devtool/state/<slug>.md)` (keeping total encoded UTF-8 length strictly `<= max_bytes`).
 2. **Pending-decision safety and explicit clearance notice (`#2263`, `_is_paused_status:1194-1211`, `write_epic_state:1270-1399`, `build_parser`, `main:4656-4669`)**:
    - Extend `_is_paused_status(status)` to match `"quota"` and word-boundary regex `r"\bstop(?:ped)?\b"` (so `"nonstop"` does not false-match).
@@ -166,10 +166,10 @@ flowchart TD
      - At the entry of `sync_window_title()`, return immediately if `_is_title_sync_disabled()` is `True` (defense-in-depth for direct Python callers; no `force` override parameter).
      - In `main()`, compute `effective_sync_title = _should_sync_title(cli_no_sync=bool(args.no_sync_title))` once after `parse_args()`.
      - In `if args.sync_title:` (`L4489-4518`): when `not effective_sync_title`, do **not** call `sync_window_title()`, do **not** create `.vscode/` or touch `.vscode/settings.json`, print `Window title synchronization skipped (--no-sync-title or D3NEXUS_NO_SYNC_TITLE active)` to stdout, and return (`exit 0`) instead of printing `"Window title and workspace bar colors synchronized..."`.
-     - Thread `sync_title=effective_sync_title` through `write_epic_state()`, `record_checkpoint_event()`, `complete_feature_and_rotate()`, and the `--compact` / `--full` harvest paths.
-   - Update `tests/test_token_throttling_acceptance.py:1091-1110` to pass `--no-sync-title` (and `D3NEXUS_NO_SYNC_TITLE=1` in subprocess env) and assert `.vscode/settings.json` SHA-256 digest is identical before and after the `--compact` call.
+     - Thread keyword-only `sync_title: bool = True` through `write_epic_state()`, `record_checkpoint_event()`, `complete_feature_and_rotate()` (guarding both its `checkpoint=True` `write_epic_state` call at `L1585` and its three `sync_window_title` calls at `L1726-1730`), and the `--compact` / `--full` harvest paths.
+   - Update `tests/test_token_throttling_acceptance.py::test_tto_fr_04_quantitative_byte_caps_and_fail_loud` (`L1091-1110`) to pass `--no-sync-title` (and `D3NEXUS_NO_SYNC_TITLE=1` in subprocess env) and assert `.vscode/settings.json` SHA-256 digest is identical before and after the `--compact` call.
 4. **Multi-line wrapped `Status:` stamping (`#2388`, `_stamp_status_done_in_doc:1494-1535`)**:
-   - Extend the Markdown body status patterns so that after matching the opening Status line (`- **Status**: ...`, `> - **Status**: ...`, `**Status**: ...`, or `Status: ...`), the match also consumes any immediately following indented continuation lines (`(?:\r?\n[ \t]+(?![-*+]\s|\d+\.\s|>\s|#{1,6}\s|\*\*[^*]+\*\*:)[ \t]*\S[^\n\r]*)*`).
+   - Extend the Markdown body status patterns so that after matching the opening Status line (`- **Status**: ...`, `> - **Status**: ...`, `**Status**: ...`, or `Status: ...`), the match also consumes any immediately following indented continuation lines using backtrack-proof lookahead (`(?:\r?\n[ \t]+(?![ \t]|[-*+]\s|\d+\.\s|>\s|#{1,6}\s|\*\*[^*]+\*\*:)\S[^\n\r]*)*`) so nested sub-bullets (`  - sub note`) and indented bold metadata (`  **Owner**: ...`) are never deleted.
    - Replace the entire wrapped list item with `\g<1>{done_label}` so no dangling continuation phrase survives.
 5. **Untrack archived gitignored state/log files on `--complete` (`#2064`, `complete_feature_and_rotate:1690-1720`)**:
    - Add helper `_untrack_if_ignored(repo_root: Path, file_path: Path) -> bool` using clean Git env (`_AMBIENT_GIT_VARS` stripped):
@@ -197,7 +197,7 @@ flowchart TD
 
 ### Concurrency and Check-Then-Act Boundaries
 
-- **`observation_log_tools.py` `allocate_next_id()`**: All reads (`log_dir/*.md`, `archive/*.md`, `archive/.id-floor`) and the atomic write (`_atomic_write_text` + `os.replace`) execute inside a single exclusive `fcntl.flock(LOCK_EX)` section on `log_dir / ".obs.lock"`. Zero lock release occurs between scanning the max ID and advancing `.id-floor`. Concurrent processes serialize cleanly and never receive identical IDs.
+- **`observation_log_tools.py` `allocate_next_id()` and `close_observations()`**: All reads (`log_dir/*.md`, `archive/*.md`, `archive/.id-floor`) and atomic `.id-floor` writes (`_atomic_write_text` + `os.replace`) in both `allocate_next_id()` and `close_observations()` execute inside an exclusive `fcntl.flock(LOCK_EX)` section on `log_dir / ".obs.lock"`. Zero lock release occurs between scanning the max ID and advancing `.id-floor`, so concurrent `obs-next-id` and `obs-close` callers serialize cleanly without floor regression or duplicate IDs.
 - **`resume_context.py` `write_epic_state()` pending-decision inspection**: Checking whether `effective_slug` holds an active pending decision and calling `_state_envelope.clear_pending_decision()` both happen inside `with file_lock(canonical_lock_dt), _state_envelope._state_lock(canonical_lock_dt):` (`L1326`), eliminating check-then-act races between parallel state writers.
 - **`complete_feature_and_rotate()` `git rm --cached`**: Executes inside `with file_lock(canonical_lock_dt), _state_envelope._state_lock(canonical_lock_dt):` and per-directory `with file_lock(devtool_dir):`, scoped strictly to the four archived `.devtool/state/` and `.devtool/logs/` paths.
 
@@ -205,8 +205,8 @@ flowchart TD
 
 - `COMPACT_MAX_BYTES = 4096`.
 - Worst-case state file: 4-byte UTF-8 emojis/CJK characters across 20 lines of 200+ characters (~16,000 bytes).
-- `_collect_compact_snapshot()` truncates each emitted line to `<= 160` characters and emits at most 8 snapshot lines (header + `Next Immediate Step` + `Repo/Task Status` + remaining decision lines + 1 truncation marker line).
-- `build_compact_context()` iterates shrinking `(max_t, max_r, max_s, max_g)` budgets and ends with `_truncate_utf8(rendered, max_bytes)`, guaranteeing `len(rendered.encode("utf-8")) <= max_bytes` unconditionally while ensuring `Next Immediate Step` and `Repo/Task Status` sit at indices `2..3` (never dropped even at the tightest `max_s=3` / `max_s=4` budget).
+- `_collect_compact_snapshot()` truncates each emitted line to `<= 160` characters and emits at most 8 snapshot lines (header `# Active Epic:` + `- Role:` + `Next Immediate Step` + `Repo/Task Status` + remaining decision lines + 1 truncation marker line).
+- `build_compact_context()` iterates shrinking `(max_t, max_r, max_s, max_g)` budgets (minimum `max_s = 4` in `(2, 1, 4, 2)`) and ends with `_truncate_utf8(rendered, max_bytes)`, guaranteeing `len(rendered.encode("utf-8")) <= max_bytes` unconditionally while ensuring `Next Immediate Step` and `Repo/Task Status` sit at indices `2..3` (never dropped even at the tightest `max_s=4` budget).
 
 ### Pinned Existing-Test Audit
 

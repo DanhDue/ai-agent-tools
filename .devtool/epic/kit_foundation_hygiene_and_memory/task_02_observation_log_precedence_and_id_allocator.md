@@ -44,7 +44,7 @@ Read-only context:
 ## Impact Analysis & Blast Radius
 
 - **Target Files & Symbols**:
-  - `scripts/observation_log_tools.py` (`917` lines): `_default_pinned_log_dir` (`L91-L108`), `resolve_log_dir` (`L110-L131`), `search_observations` (`L380-L402`), `_atomic_write_text` (`L503-L525`), `close_observations` (`L575-L599`), `check_observation_log` (`L768-L790`), `build_parser` (`L792-L855`), and `main` (`L857-L914`).
+  - `scripts/observation_log_tools.py` (`917` lines): `_default_pinned_log_dir` (`L91-L108`), `resolve_log_dir` (`L110-L131`), `search_observations` (`L380-L402`), `_atomic_write_text` (`L503-L525`), `close_observations` (`L575-L659`), `check_observation_log` (`L768-L790`), `build_parser` (`L792-L855`), and `main` (`L857-L914`).
 - **Downstream Callers**: `scripts/resume_context.py` (`L4540`, `L4580`), `tests/test_observation_log_hygiene.py`, `tests/test_task_observer_id_allocator.py`.
 - **Cross-Platform Bridges**: none.
 - **Target Coverage Threshold**: >= 90% branch coverage across `_resolve_log_dir_with_source`, `validate_resolved_log_dir`, duplicate active ID checks, and `allocate_next_id`.
@@ -72,10 +72,10 @@ When "observation_log_tools.py check" runs in default repo mode versus with "--l
 Then default repo mode exits with code 0 and prints "ok   observation-log not present (skipped)"
 And both explicit override invocations exit with code 2 and write "not found" naming "--log-dir" or "D3NEXUS_OBS_LOG" to stderr
 
-Scenario: [KFHM-ST-01] [Tier C - Integration] Concurrent allocate_next_id processes serialize via fcntl.flock and mint unique sequential IDs
-Given a temporary "observation-log/" directory containing "0100-seed.md" and "archive/.id-floor" set to "100"
-When 12 parallel subprocesses invoke "observation_log_tools.py next-id --log-dir <log_dir>" concurrently
-Then all 12 subprocesses exit with code 0, the sorted list of 12 stdout tokens equals ["0101", "0102", "0103", "0104", "0105", "0106", "0107", "0108", "0109", "0110", "0111", "0112"], and "archive/.id-floor" equals "112"
+Scenario: [KFHM-ST-01] [Tier C - Integration] Concurrent allocate_next_id and close_observations processes serialize via fcntl.flock without floor regression or duplicate IDs
+Given a temporary "observation-log/" directory containing "0050-closable.md", "0100-seed.md", and "archive/.id-floor" set to "100"
+When 12 parallel subprocesses invoke "observation_log_tools.py next-id --log-dir <log_dir>" concurrently alongside a parallel "observation_log_tools.py close 50 --resolution 'Closed concurrently' --log-dir <log_dir>" subprocess
+Then all 13 subprocesses exit with code 0, the sorted list of 12 next-id stdout tokens equals ["0101", "0102", "0103", "0104", "0105", "0106", "0107", "0108", "0109", "0110", "0111", "0112"], and "archive/.id-floor" equals "112"
 
 Scenario: [KFHM-FR-01] [Tier C - Integration] obs-search, obs-close, and obs-next-id fail exit 2 with distinct diagnostics and zero phantom directories when D3NEXUS_OBS_DIR root or observation-log/ is missing
 Given a temporary git repository containing a valid repo-local "skill-observations/observation-log/0001-local.md", path A "<tmp>/missing_root" that does not exist, and path B "<tmp>/root_without_child" that exists as an empty directory without "observation-log/"
@@ -125,18 +125,18 @@ And stderr for path A contains "invalid D3NEXUS_OBS_DIR (root directory not foun
   - In `main()` for `args.command == "check"`: resolve `log_dir, source = _resolve_log_dir_with_source(args.log_dir, allow_pinned_fallback=False)`. When `source in {"explicit", "env_obs_log"}` and `(log_dir is None or not log_dir.is_dir())`, write `f"check: {exc}\n"` via `validate_resolved_log_dir` to `sys.stderr` and return `2`; otherwise delegate to `check_observation_log(log_dir)` (returning `0` skip when repo-local dir is absent).
 - **New contract — Duplicate active ID check in `check_observation_log()` (`L768-L790`)**:
   - Track `ids_to_files: dict[int, list[str]] = {}` across `active_files`: extract integer ID from frontmatter `id` (when valid positive integer) or `int(md_file.name.split("-", 1)[0])` when `FILENAME_RE.match(md_file.name)` holds. For each `obs_id` in `sorted(ids_to_files)` where `len(files) > 1`, append `f"duplicate observation id {obs_id:04d}: {', '.join(sorted(files))}"` to `all_errors`. Never scan `archive/` for duplicate IDs.
-- **New contract — `allocate_next_id(log_dir: Path, *, source: str | None = None) -> int` and `next-id` (`obs-next-id` alias) CLI**:
-  - Call `validate_resolved_log_dir(log_dir, source=source)` first (never call `log_dir.mkdir(parents=True)`).
-  - Create `archive_dir = log_dir / "archive"` via `archive_dir.mkdir(exist_ok=True)`.
-  - Open `lock_path = log_dir / ".obs.lock"` in `"a+"` mode and acquire `fcntl.flock(lock_fh.fileno(), fcntl.LOCK_EX)` (releasing with `LOCK_UN` in `finally:`).
-  - Inside the lock: scan `log_dir.iterdir()` and `archive_dir.iterdir()` for files (`is_file()`, not ending with `.vi.md`, matching `FILENAME_RE`), collecting `int(p.name.split("-", 1)[0])`; also read `archive_dir / ".id-floor"` if `.is_file()` and stripped text `.isdigit()`, including `int(floor_text)`. Compute `next_id = max(found_ids, default=0) + 1`, write `f"{next_id}\n"` to `archive_dir / ".id-floor"` via `_atomic_write_text()`, and return `next_id`.
+- **New contract — `_obs_id_lock`, `allocate_next_id(log_dir: Path, *, source: str | None = None) -> int`, `close_observations` lock, and `next-id` (`obs-next-id` alias) CLI**:
+  - Define `@contextlib.contextmanager def _obs_id_lock(log_dir: Path) -> Iterator[None]:` opening `log_dir / ".obs.lock"` in `"a+"` mode, acquiring `fcntl.flock(lock_fh.fileno(), fcntl.LOCK_EX)`, yielding, and releasing with `fcntl.flock(lock_fh.fileno(), fcntl.LOCK_UN)` in `finally:`.
+  - In `close_observations()` (`L648-L657`), wrap the `archive_dir / ".id-floor"` read-compare-write block inside `with _obs_id_lock(log_dir):` so a concurrent `close_observations()` run can never overwrite a higher floor value written by `allocate_next_id()`.
+  - In `allocate_next_id()`: call `validate_resolved_log_dir(log_dir, source=source)` first (never call `log_dir.mkdir(parents=True)`), create `archive_dir = log_dir / "archive"` via `archive_dir.mkdir(exist_ok=True)`, and enter `with _obs_id_lock(log_dir):`.
+  - Inside `_obs_id_lock(log_dir)`: scan `log_dir.iterdir()` and `archive_dir.iterdir()` for files (`is_file()`, not ending with `.vi.md`, matching `FILENAME_RE`), collecting `int(p.name.split("-", 1)[0])`; also read `archive_dir / ".id-floor"` if `.is_file()` and stripped text `.isdigit()`, including `int(floor_text)`. Compute `next_id = max(found_ids, default=0) + 1`, write `f"{next_id}\n"` to `archive_dir / ".id-floor"` via `_atomic_write_text()`, and return `next_id`.
   - Add `next-id` subparser (`aliases=["obs-next-id"]`, `--log-dir`) in `build_parser()`; in `main()`, catch `(FileNotFoundError, RuntimeError, ValueError, OSError)` printing `f"obs-next-id: {exc}\n"` to `sys.stderr` and returning `2`, otherwise print `f"{next_id:04d}"` and return `0`.
 
 ## Definition of Done
 
 - [ ] `resolve_log_dir()` prioritizes `D3NEXUS_OBS_DIR` ahead of repo-local directories without silent fallback, and `validate_resolved_log_dir()` exits `2` with distinct diagnostics on missing root, missing `observation-log/`, or missing explicit `--log-dir` / `D3NEXUS_OBS_LOG` (V2)
 - [ ] `check_observation_log()` rejects duplicate active observation IDs with exit `1` while ignoring historical `archive/` duplicates (V2)
-- [ ] `allocate_next_id()` (`next-id` / `obs-next-id`) serializes concurrent callers under `fcntl.flock`, skips `YYYY-MM-DD-*` files, never creates phantom parent directories, and advances `archive/.id-floor` atomically (V2)
+- [ ] `allocate_next_id()` (`next-id` / `obs-next-id`) and `close_observations()` serialize `.id-floor` updates under shared `fcntl.flock` on `.obs.lock`, skip `YYYY-MM-DD-*` files, never create phantom parent directories, and advance `archive/.id-floor` atomically (V2)
 - [ ] Existing observation log hygiene and ID allocator regression suites pass cleanly (V3)
 - [ ] `ruff check`, `ruff format --check`, and `mypy --strict` pass across all Allowed files (V4)
 - [ ] Assigned BDD scenarios pass with a fresh JUnit XML report at `build/test-results/kfhm-task-02.xml` (V5)

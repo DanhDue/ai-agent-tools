@@ -31,15 +31,15 @@ Then "search" exits with code 0, prints "#0042 [open]", and omits "#0010"
 And "next-id" exits with code 0, prints "0043" to stdout, and updates "<pinned>/observation-log/archive/.id-floor" to "43"
 
 Scenario: [KFHM-HP-04] [Tier C - Integration] Compact context preserves Next Immediate Step and Repo/Task Status ahead of long decisions with an explicit truncation pointer
-Given a repository whose ".devtool/state/demo_epic.md" contains 14 decision bullets under "## Recent Decisions Locked", "- Implementing wave 2" under "## Repo/Task Status", and "- Run task_04 verification" under "## Next Immediate Step"
+Given a repository whose ".devtool/state/demo_epic.md" follows canonical "# Active Epic: demo_epic" format containing 14 decision bullets under "## Recent Decisions Locked:", "- Implementing wave 2" under "## Repo/Task Status:", and "- Run task_04 verification" under "## Next Immediate Step:"
 When "resume_context.py --compact --no-sync-title --epic demo_epic" runs against the repository
 Then the command exits with code 0 and encoded UTF-8 stdout length is <= 4096 bytes
-And stdout includes "- Run task_04 verification" and "- Implementing wave 2" ahead of truncated decision bullets and includes a "... (truncated " marker referencing ".devtool/state/demo_epic.md"
+And stdout includes "- Run task_04 verification" and "- Implementing wave 2" ahead of truncated decision bullets, omits raw "## " section-heading lines from the snapshot bullets, and includes a "... (truncated " marker referencing ".devtool/state/demo_epic.md"
 
-Scenario: [KFHM-HP-05] [Tier C - Integration] Completing a standalone plan or spec stamps multi-line wrapped Status list items to Done without leaving dangling continuation lines
-Given a repository with a standalone spec "docs/superpowers/specs/2026-12-17-wrap-epic-design.md" containing a wrapped multi-line bullet "- **Status**: Draft (waiting on\n  upstream contract review before commit)" followed by "- **PIC**: trananh"
+Scenario: [KFHM-HP-05] [Tier C - Integration] Completing a standalone plan or spec stamps multi-line wrapped Status list items to Done without leaving dangling continuation lines or deleting nested sub-bullets
+Given a repository with a standalone spec "docs/superpowers/specs/2026-12-17-wrap-epic-design.md" containing a wrapped multi-line bullet "- **Status**: Draft (waiting on\n  upstream contract review before commit)\n  - sub note preserved" followed by "- **PIC**: trananh"
 When "resume_context.py --complete-standalone wrap_epic 'Completed wrapped status test' --no-sync-title" runs
-Then the command exits with code 0, rewrites the status bullet in "docs/superpowers/specs/2026-12-17-wrap-epic-design.md" to start with "- **Status**: Done (", removes the indented continuation line "upstream contract review before commit)", and preserves "- **PIC**: trananh" on the immediately following line
+Then the command exits with code 0, rewrites the status bullet in "docs/superpowers/specs/2026-12-17-wrap-epic-design.md" to start with "- **Status**: Done (", removes the indented continuation line "upstream contract review before commit)", and preserves both "  - sub note preserved" and "- **PIC**: trananh" on the immediately following lines
 
 Scenario: [KFHM-HP-06] [Tier C - Integration] Pytest session conftest strips ambient GIT_* variables without disabling direct sync_window_title unit tests
 Given an isolated temporary repository without ".vscode/settings.json" and ambient environment variables "GIT_DIR" and "GIT_WORK_TREE" exported before launching pytest
@@ -86,18 +86,18 @@ Then the first two calls preserve the pending decision in "pending_decision.json
 And the third call clears "pending_decision.json" and prints exactly 1 stdout line "Recorded state for epic 'quota_epic' (cleared pending decision; pass --keep-pending to retain)", while the fourth call (with no pending decision left) prints "Recorded state for epic 'quota_epic'"
 
 Scenario: [KFHM-EC-06] [Tier C - Integration] Token-throttling compact acceptance check passes --no-sync-title and preserves .vscode/settings.json SHA-256 invariance
-Given the repository's "tests/test_token_throttling_acceptance.py" acceptance test exercising "scripts/resume_context.py --compact"
-When pytest executes "tests/test_token_throttling_acceptance.py -k compact" while ".vscode/settings.json" exists in the checkout
+Given the repository's "tests/test_token_throttling_acceptance.py::test_tto_fr_04_quantitative_byte_caps_and_fail_loud" acceptance test exercising "scripts/resume_context.py --compact"
+When pytest executes "tests/test_token_throttling_acceptance.py::test_tto_fr_04_quantitative_byte_caps_and_fail_loud" while ".vscode/settings.json" exists in the checkout
 Then the test passes with exit code 0 and the SHA-256 digest of ".vscode/settings.json" after the test equals its SHA-256 digest before the test
 ```
 
 ## 3. State Transition Scenarios (ST)
 
 ```gherkin
-Scenario: [KFHM-ST-01] [Tier C - Integration] Concurrent allocate_next_id processes serialize via fcntl.flock and mint unique sequential IDs
-Given a temporary "observation-log/" directory containing "0100-seed.md" and "archive/.id-floor" set to "100"
-When 12 parallel subprocesses invoke "observation_log_tools.py next-id --log-dir <log_dir>" concurrently
-Then all 12 subprocesses exit with code 0, the sorted list of 12 stdout tokens equals ["0101", "0102", "0103", "0104", "0105", "0106", "0107", "0108", "0109", "0110", "0111", "0112"], and "archive/.id-floor" equals "112"
+Scenario: [KFHM-ST-01] [Tier C - Integration] Concurrent allocate_next_id and close_observations processes serialize via fcntl.flock without floor regression or duplicate IDs
+Given a temporary "observation-log/" directory containing "0050-closable.md", "0100-seed.md", and "archive/.id-floor" set to "100"
+When 12 parallel subprocesses invoke "observation_log_tools.py next-id --log-dir <log_dir>" concurrently alongside a parallel "observation_log_tools.py close 50 --resolution 'Closed concurrently' --log-dir <log_dir>" subprocess
+Then all 13 subprocesses exit with code 0, the sorted list of 12 next-id stdout tokens equals ["0101", "0102", "0103", "0104", "0105", "0106", "0107", "0108", "0109", "0110", "0111", "0112"], and "archive/.id-floor" equals "112"
 
 Scenario: [KFHM-ST-02] [Tier C - Integration] --complete untracks both committed and staged-dirty force-added gitignored state and log files via git check-ignore --no-index and git rm -f --cached
 Given a temporary git repository whose ".gitignore" ignores ".devtool/state/" and ".devtool/logs/", where ".devtool/state/idx_epic.md" and ".devtool/logs/events_idx_epic.jsonl" were force-added ("git add -f") and committed, and ".devtool/state/idx_epic.md" was subsequently force-staged with content "v2" and modified on disk to "v3" alongside tracked "README.md"
@@ -105,7 +105,7 @@ When "resume_context.py --complete idx_epic 'Untrack ignored index ghosts' --no-
 Then the command exits with code 0, archives the "v3" working-tree content of "idx_epic.md" and "events_idx_epic.jsonl" into ".devtool/archive/", removes both paths from the Git index ("git ls-files -- .devtool/state/ .devtool/logs/" outputs empty string), and leaves "README.md" tracked in the Git index
 
 Scenario: [KFHM-ST-03] [Tier C - Integration] Recording and revoking Gate 1 and Gate 2 inside a linked non-slot worktree leaves the parent checkout clean
-Given a clean primary git repository on branch "main" with a linked worktree at "<tmp>/wt_epic" on branch "epic/wt_test"
+Given a clean primary git repository on branch "main" with a committed ".gitignore" ignoring ".devtool/state/", ".devtool/logs/", and ".devtool/.memory.lock", and a linked worktree at "<tmp>/wt_epic" on branch "epic/wt_test"
 When "resume_context.py --gate 1 --epic wt_test --approved 'Spec approved for wt_test' --confirm-text 'Approve Gate 1 spec'" and "--gate 2 --epic wt_test --approved 'Tasks confirmed'" and "--revoke-gate 2 --epic wt_test" run with cwd set to "<tmp>/wt_epic"
 Then every command exits with code 0, "git status --porcelain -uall" in the primary repository remains completely empty, "<tmp>/wt_epic/.devtool/GATE_LEDGER.md" records Gate 1 and omits revoked Gate 2, and "--check-gate 1 --epic wt_test" exits with code 0 from both the worktree and primary repository
 
@@ -130,7 +130,7 @@ Then all three calls return False and "git ls-files" still contains both "README
 
 Scenario: [KFHM-AR-03] [Tier C - Integration] Subprocess pytest and test_lifecycle_runner._init_git_repo under hostile GIT_DIR and GIT_WORK_TREE never mutate sentinel .git/config
 Given a sentinel git repository at "<tmp>/sentinel_repo" configured with "user.name" equal to "Sentinel Owner" and raw ".git/config" bytes B0
-When a child pytest process and a direct "python3 -m unittest" call executing "tests.test_lifecycle_runner._init_git_repo" run with "GIT_DIR=<tmp>/sentinel_repo/.git" and "GIT_WORK_TREE=<tmp>/sentinel_repo" in their inherited environment
+When a child pytest process and a direct "python3 -c 'from pathlib import Path; import tests.test_lifecycle_runner as m; m._init_git_repo(Path(\"<tmp>/child\"))'" subprocess run from the repo root with "GIT_DIR=<tmp>/sentinel_repo/.git" and "GIT_WORK_TREE=<tmp>/sentinel_repo" in their inherited environment
 Then both child processes exit with code 0 and "<tmp>/sentinel_repo/.git/config" bytes equal B0 verbatim with "user.name" still equal to "Sentinel Owner"
 
 Scenario: [KFHM-AR-04] [Tier C - Integration] hooks/session-start degrades non-fatally and d3nexus doctor preserves its 5-check contract when D3NEXUS_OBS_DIR is missing
@@ -150,7 +150,7 @@ Then all six invocations exit with code 2 without falling back to the repo-local
 And stderr for path A contains "invalid D3NEXUS_OBS_DIR (root directory not found)", stderr for path B contains "invalid D3NEXUS_OBS_DIR (missing 'observation-log/' subdirectory)", "<path A>" still does not exist on disk, and "<path B>/observation-log" still does not exist on disk
 
 Scenario: [KFHM-FR-02] [Tier C - Integration] Multi-byte UTF-8 emoji and CJK state files (~16 KB) truncate cleanly at <= 4096 UTF-8 bytes without split codepoints while preserving Next Immediate Step
-Given a repository whose ".devtool/state/utf8_epic.md" contains 18 KB of 4-byte emoji and 3-byte CJK decision lines plus "- Kiểm tra bước kế tiếp 🚀" under "## Next Immediate Step"
+Given a repository whose ".devtool/state/utf8_epic.md" follows canonical "# Active Epic: utf8_epic" format containing 18 KB of 4-byte emoji and 3-byte CJK decision lines under "## Recent Decisions Locked:" plus "- Kiểm tra bước kế tiếp 🚀" under "## Next Immediate Step:"
 When "resume_context.py --compact --no-sync-title --epic utf8_epic" runs
 Then the command exits with code 0, stdout decodes cleanly as valid UTF-8 with byte length <= 4096, and stdout contains "- Kiểm tra bước kế tiếp 🚀"
 

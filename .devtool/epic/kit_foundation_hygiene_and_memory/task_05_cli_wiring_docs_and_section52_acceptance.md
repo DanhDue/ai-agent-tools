@@ -26,6 +26,8 @@ With native Android/iOS charter globs (`task_01`), source-aware observation log 
 Allowed files:
 - `bin/d3nexus`
 - `skills/dev-lifecycle/references/project-charter.md`
+- `skills/task-observer/references/how-to-log.md`
+- `skills/task-observer/references/observation-log.md`
 - `scripts/verify.sh`
 - `tests/test_kfhm_e2e_acceptance_integration.py` (new)
 
@@ -37,6 +39,7 @@ Read-only context:
 - `scripts/resume_context.py`
 - `hooks/session-start`
 - `scripts/doctor.py`
+- `tests/test_task_observer_id_allocator.py`
 - `tests/test_vint_prove_reuse_and_faults_integration.py`
 - `tests/test_tto_docs_and_slimming.py`
 - `tests/test_lfwh_doctor_integration.py`
@@ -52,8 +55,10 @@ Read-only context:
 - **Target Files & Symbols**:
   - `bin/d3nexus` (`87` lines): `SUBCOMMANDS` (`L13-L45`) and `SUBCOMMAND_PREFIX_ARGS` (`L47-L51`).
   - `skills/dev-lifecycle/references/project-charter.md` (`176` lines): `### Charter CLI (d3nexus charter)` (`L162-L169`).
+  - `skills/task-observer/references/how-to-log.md` (`190` lines): `**Id and filename.**` (`L58-L82`).
+  - `skills/task-observer/references/observation-log.md` (`349` lines): `## Assigning an id` (`L177-L204`).
   - `scripts/verify.sh` (`814` lines): `SUITES` list (`L711-L719`), adding `# 52. Kit Foundation Hygiene and Memory suites`.
-- **Downstream Callers**: `tests/test_vint_prove_reuse_and_faults_integration.py`, `tests/test_tto_docs_and_slimming.py`, `tests/test_pcb_docs_contract_integration.py`, `tests/test_lfwh_doctor_integration.py`.
+- **Downstream Callers**: `tests/test_task_observer_id_allocator.py`, `tests/test_vint_prove_reuse_and_faults_integration.py`, `tests/test_tto_docs_and_slimming.py`, `tests/test_pcb_docs_contract_integration.py`, `tests/test_lfwh_doctor_integration.py`.
 - **Cross-Platform Bridges**: none.
 - **Target Coverage Threshold**: 100% of Section `"52"` suites registered and passing; `0` findings in `check_document.py` and `verify.sh --static-only`.
 
@@ -90,8 +95,8 @@ Then the command exits with code 2, stderr contains "invalid D3NEXUS_OBS_DIR (ro
 |----|-------|---------|--------|-------|
 | V1 | RED | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_kfhm_e2e_acceptance_integration.py::test_kfhm_hp_07_d3nexus_obs_next_id_cli_docs_and_section52` | exit 1; contains "FAILED" | — |
 | V2 | GREEN | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_kfhm_e2e_acceptance_integration.py` | exit 0; contains "passed" | — |
-| V3 | REGRESSION | `env VERIFY_SH_ACTIVE=1 python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_prove_reuse_and_faults_integration.py tests/test_tto_docs_and_slimming.py tests/test_pcb_docs_contract_integration.py tests/test_lfwh_doctor_integration.py` | exit 0; contains "passed" | — |
-| V4 | TIER-B | `ruff check skills/web-quality-check tests skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py bin/d3nexus tests/test_kfhm_e2e_acceptance_integration.py && ruff format --check bin/d3nexus tests/test_kfhm_e2e_acceptance_integration.py && mypy skills/web-quality-check/resources/scripts/validate_web_quality.py skills/web-quality-check/resources/scripts/run_playwright_harness.py skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/web-quality-check/resources/scripts/check_vanilla_js.py skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py && mypy --strict bin/d3nexus tests/test_kfhm_e2e_acceptance_integration.py && python3 skills/doc_quality_check/resources/scripts/check_document.py skills/dev-lifecycle/references/project-charter.md && python3 skills/dev-implementation/resources/scripts/check_bdd_traceability.py plan --scenarios .devtool/epic/kit_foundation_hygiene_and_memory/bdd_scenarios.md --tasks .devtool/epic/kit_foundation_hygiene_and_memory/task_*.md && env VERIFY_SH_ACTIVE=1 bash scripts/verify.sh --static-only --quiet` | exit 0 | — |
+| V3 | REGRESSION | `env VERIFY_SH_ACTIVE=1 python3 -m pytest -q --tb=short --maxfail=3 tests/test_task_observer_id_allocator.py tests/test_vint_prove_reuse_and_faults_integration.py tests/test_tto_docs_and_slimming.py tests/test_pcb_docs_contract_integration.py tests/test_lfwh_doctor_integration.py` | exit 0; contains "passed" | — |
+| V4 | TIER-B | `ruff check skills/web-quality-check tests skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py bin/d3nexus tests/test_kfhm_e2e_acceptance_integration.py && ruff format --check bin/d3nexus tests/test_kfhm_e2e_acceptance_integration.py && mypy skills/web-quality-check/resources/scripts/validate_web_quality.py skills/web-quality-check/resources/scripts/run_playwright_harness.py skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/web-quality-check/resources/scripts/check_vanilla_js.py skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py && mypy --strict bin/d3nexus tests/test_kfhm_e2e_acceptance_integration.py && python3 skills/doc_quality_check/resources/scripts/check_document.py skills/dev-lifecycle/references/project-charter.md skills/task-observer/references/how-to-log.md skills/task-observer/references/observation-log.md && python3 skills/dev-implementation/resources/scripts/check_bdd_traceability.py plan --scenarios .devtool/epic/kit_foundation_hygiene_and_memory/bdd_scenarios.md --tasks .devtool/epic/kit_foundation_hygiene_and_memory/task_*.md && env VERIFY_SH_ACTIVE=1 bash scripts/verify.sh --static-only --quiet` | exit 0 | — |
 | V5 | TIER-C | `python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/kit-foundation-hygiene-and-memory.xml tests/test_kfhm_charter_mobile_globs_integration.py tests/test_kfhm_observation_log_tooling_integration.py tests/test_kfhm_resume_context_memory_integration.py tests/test_kfhm_git_env_isolation_integration.py tests/test_kfhm_e2e_acceptance_integration.py` | exit 0; results build/test-results/kit-foundation-hygiene-and-memory.xml | — |
 
 ## Stop and Report If
@@ -109,6 +114,8 @@ Then the command exits with code 2, stderr contains "invalid D3NEXUS_OBS_DIR (ro
   - Insert `"obs-next-id": ["next-id"],` immediately after `"obs-close": ["close"],` in `SUBCOMMAND_PREFIX_ARGS`.
 - **Source (`skills/dev-lifecycle/references/project-charter.md`, `L162-L169`)**:
   - Extend the `d3nexus charter init` bullet to mention standalone Android Native (Gradle Kotlin DSL, `buildSrc`, `konsist-test`, Binary Compatibility Validator `api/` dumps) and standalone iOS Native (Tuist, SwiftPM, `ArchTests`, `.entitlements`) candidate glob detection alongside `PROJECT_RULES.md` and `.agents/rules/**`. Keep existing `##` headings unchanged so ToC anchors remain 100% valid.
+- **Source (`skills/task-observer/references/how-to-log.md`, `L58-L82`, and `skills/task-observer/references/observation-log.md`, `L177-L204`)**:
+  - Add a one-sentence lead-in above the bash block stating that when the `d3nexus` kit CLI is installed, callers should run `d3nexus obs-next-id` (`scripts/observation_log_tools.py next-id`), which acquires an exclusive `fcntl.flock` on `.obs.lock`, using the POSIX shell snippet below only as a standalone non-kit fallback. Keep the single `next_id=$(( hi + 1 ))` `bash` block in each document intact so `tests/test_task_observer_id_allocator.py:23-29` (`assert len(matches) == 1`) continues to pass verbatim.
 - **Source (`scripts/verify.sh`, `L711-L719`)**:
   - Append under `# 52. Kit Foundation Hygiene and Memory suites` in `SUITES`:
     - `("52", "pytest", "tests/test_kfhm_charter_mobile_globs_integration.py", 20, False),`
@@ -120,7 +127,7 @@ Then the command exits with code 2, stderr contains "invalid D3NEXUS_OBS_DIR (ro
 ## Definition of Done
 
 - [ ] `bin/d3nexus` dispatches `obs-next-id` with strictly sorted `SUBCOMMANDS` keys and end-to-end `obs-next-id` -> `resume-context --close-obs` lifecycle passes (V2)
-- [ ] `skills/dev-lifecycle/references/project-charter.md` documents standalone Android Native and iOS Native charter detection and passes `check_document.py` (V2, V4)
+- [ ] `skills/dev-lifecycle/references/project-charter.md` and `skills/task-observer/references/{how-to-log,observation-log}.md` document standalone Android/iOS charter detection and `d3nexus obs-next-id` primary allocation while preserving the pinned bash fallback block and passing `check_document.py` (V2, V3, V4)
 - [ ] `hooks/session-start` and `d3nexus doctor` preserve non-blocking / 5-check behavior under missing `D3NEXUS_OBS_DIR`, while `resume-context --complete --close-obs` aborts exit `2` before rotating state (V2)
 - [ ] Section `"52"` of `scripts/verify.sh` registers all five `tests/test_kfhm_*_integration.py` suites and downstream CLI/doc/doctor regression suites pass (V2, V3)
 - [ ] `ruff check`, `ruff format --check`, `mypy --strict`, `check_document.py`, `check_bdd_traceability.py plan`, and `verify.sh --static-only` pass across all Allowed files (V4)
@@ -133,4 +140,4 @@ Then the command exits with code 2, stderr contains "invalid D3NEXUS_OBS_DIR (ro
 ## References & Rollback
 
 - Reference HLD: [kit_foundation_hygiene_and_memory.md](kit_foundation_hygiene_and_memory.md)
-- Rollback: Revert `bin/d3nexus`, `skills/dev-lifecycle/references/project-charter.md`, and `scripts/verify.sh`; delete `tests/test_kfhm_e2e_acceptance_integration.py`.
+- Rollback: Revert `bin/d3nexus`, `skills/dev-lifecycle/references/project-charter.md`, `skills/task-observer/references/how-to-log.md`, `skills/task-observer/references/observation-log.md`, and `scripts/verify.sh`; delete `tests/test_kfhm_e2e_acceptance_integration.py`.

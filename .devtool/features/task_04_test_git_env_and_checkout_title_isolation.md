@@ -50,7 +50,7 @@ Read-only context:
 - **Target Files & Symbols**:
   - `tests/conftest.py` (`new`): `_AMBIENT_GIT_VARS` and `@pytest.fixture(scope="session", autouse=True) def _strip_ambient_git_env()`.
   - `tests/test_lifecycle_runner.py` (`1947` lines): `_git` (`L923-L937`) and `_init_git_repo` (`L939-L944`).
-  - `tests/test_token_throttling_acceptance.py` (`1228` lines): `test_tto_e2e_acceptance` section `# 4. resume_context.py --compact` (`L1091-L1110`).
+  - `tests/test_token_throttling_acceptance.py` (`1228` lines): `test_tto_fr_04_quantitative_byte_caps_and_fail_loud` section `# 4. resume_context.py --compact` (`L1036`, `L1091-L1110`).
 - **Downstream Callers**: `tests/test_fpg_checkpoint_and_briefs.py`, `tests/test_phase3_watchdog_se12_and_c7.py`, `tests/test_runtime_sync_and_dashboard_hardening.py`, `tests/test_gfhs_vscode_settings_guard.py`.
 - **Cross-Platform Bridges**: none.
 - **Target Coverage Threshold**: >= 95% coverage across `tests/conftest.py`, `_clean_git_env` in `tests/test_lifecycle_runner.py`, and the amended compact block in `tests/test_token_throttling_acceptance.py`.
@@ -67,13 +67,13 @@ Then none of the 8 ambient Git repository-pointer variables ("GIT_DIR", "GIT_WOR
 And "D3NEXUS_NO_SYNC_TITLE" is not set by "tests/conftest.py", allowing "sync_window_title" to write "window.title" inside "<temp_repo>/.vscode/settings.json"
 
 Scenario: [KFHM-EC-06] [Tier C - Integration] Token-throttling compact acceptance check passes --no-sync-title and preserves .vscode/settings.json SHA-256 invariance
-Given the repository's "tests/test_token_throttling_acceptance.py" acceptance test exercising "scripts/resume_context.py --compact"
-When pytest executes "tests/test_token_throttling_acceptance.py -k compact" while ".vscode/settings.json" exists in the checkout
+Given the repository's "tests/test_token_throttling_acceptance.py::test_tto_fr_04_quantitative_byte_caps_and_fail_loud" acceptance test exercising "scripts/resume_context.py --compact"
+When pytest executes "tests/test_token_throttling_acceptance.py::test_tto_fr_04_quantitative_byte_caps_and_fail_loud" while ".vscode/settings.json" exists in the checkout
 Then the test passes with exit code 0 and the SHA-256 digest of ".vscode/settings.json" after the test equals its SHA-256 digest before the test
 
 Scenario: [KFHM-AR-03] [Tier C - Integration] Subprocess pytest and test_lifecycle_runner._init_git_repo under hostile GIT_DIR and GIT_WORK_TREE never mutate sentinel .git/config
 Given a sentinel git repository at "<tmp>/sentinel_repo" configured with "user.name" equal to "Sentinel Owner" and raw ".git/config" bytes B0
-When a child pytest process and a direct "python3 -m unittest" call executing "tests.test_lifecycle_runner._init_git_repo" run with "GIT_DIR=<tmp>/sentinel_repo/.git" and "GIT_WORK_TREE=<tmp>/sentinel_repo" in their inherited environment
+When a child pytest process and a direct "python3 -c 'from pathlib import Path; import tests.test_lifecycle_runner as m; m._init_git_repo(Path(\"<tmp>/child\"))'" subprocess run from the repo root with "GIT_DIR=<tmp>/sentinel_repo/.git" and "GIT_WORK_TREE=<tmp>/sentinel_repo" in their inherited environment
 Then both child processes exit with code 0 and "<tmp>/sentinel_repo/.git/config" bytes equal B0 verbatim with "user.name" still equal to "Sentinel Owner"
 
 Scenario: [KFHM-FR-03] [Tier C - Integration] Session-scoped conftest Git-env cleanup allows explicit in-test monkeypatch.setenv(GIT_DIR) overrides and restores original environment on teardown
@@ -106,11 +106,12 @@ Then test 1 observes "os.environ['GIT_DIR'] == '<custom_git_dir>'", test 2 obser
   - Define `@pytest.fixture(scope="session", autouse=True) def _strip_ambient_git_env() -> Iterator[None]:` saving `{k: os.environ[k] for k in _AMBIENT_GIT_VARS if k in os.environ}`, popping each key from `os.environ`, yielding, and restoring the saved keys (removing any remaining keys in `_AMBIENT_GIT_VARS` that were not originally set) in `finally:`. Do **not** set `D3NEXUS_NO_SYNC_TITLE` in `tests/conftest.py`.
 - **Source (`tests/test_lifecycle_runner.py`, `L923-L944`) — `_clean_git_env()` in `_git()`**:
   - Add `_AMBIENT_GIT_VARS` (same 8 keys) and `_clean_git_env() -> dict[str, str]` returning `{k: v for k, v in os.environ.items() if k not in _AMBIENT_GIT_VARS} | {"GIT_CONFIG_GLOBAL": "/dev/null"}`, passing `env=_clean_git_env()` to `subprocess.run` in `_git()` (`L925`).
-- **Source (`tests/test_token_throttling_acceptance.py`, `L1091-L1110`, `Obs 2198`)**:
+- **Source (`tests/test_token_throttling_acceptance.py`, `test_tto_fr_04_quantitative_byte_caps_and_fail_loud`, `L1036`, `L1091-L1110`, `Obs 2198`)**:
   - Record `settings_path = REPO_ROOT / ".vscode" / "settings.json"` and `before_digest = hashlib.sha256(settings_path.read_bytes()).hexdigest() if settings_path.is_file() else None` before running `RESUME_SCRIPT`.
   - Pass `"--no-sync-title"` in `compact_proc` argv and `env={**os.environ, "D3NEXUS_NO_SYNC_TITLE": "1"}` to `subprocess.run`.
   - Assert `(hashlib.sha256(settings_path.read_bytes()).hexdigest() if settings_path.is_file() else None) == before_digest` after `compact_proc` completes.
-  - Note: check the exact function name at `tests/test_token_throttling_acceptance.py:1091` (`test_tto_e2e_acceptance_full_verification` or similar) so `test_kfhm_ec_06_token_throttling_compact_preserves_vscode_settings_sha256` invokes that test (or runs `pytest tests/test_token_throttling_acceptance.py`) directly, verifying both the `"--no-sync-title"` amendment and `.vscode/settings.json` SHA-256 invariance.
+  - In `test_kfhm_ec_06_token_throttling_compact_preserves_vscode_settings_sha256`, assert `"--no-sync-title"` appears in `tests/test_token_throttling_acceptance.py` and run `pytest -q tests/test_token_throttling_acceptance.py::test_tto_fr_04_quantitative_byte_caps_and_fail_loud`, asserting exit `0` and identical `.vscode/settings.json` SHA-256 digest before and after.
+- **Direct helper invocation (`KFHM-AR-03`)**: Invoke `python3 -c "from pathlib import Path; import tests.test_lifecycle_runner as m; m._init_git_repo(Path('<tmp>/child'))"` from `REPO_ROOT` with `GIT_DIR=<sentinel>/.git` and `GIT_WORK_TREE=<sentinel>` in `env` to prove `_init_git_repo` is safe even outside pytest's `conftest.py`.
 
 ## Definition of Done
 
