@@ -542,10 +542,12 @@ def _execute_launch(
     eff_idle = _resolve_idle_timeout(idle_timeout_seconds, env)
     activity_lock = threading.Lock()
     last_activity = [time.monotonic()]
+    first_activity_seen = [False]
 
     def _touch_activity() -> None:
         with activity_lock:
             last_activity[0] = time.monotonic()
+            first_activity_seen[0] = True
 
     stdin_thread = (
         _start_stdin_writer(proc.stdin, stdin_text) if use_stdin_pipe else None
@@ -556,6 +558,9 @@ def _execute_launch(
     err_thread = _start_pipe_reader(
         proc.stderr, "stderr", err_chunks, log_stream, _touch_activity
     )
+    with activity_lock:
+        if not first_activity_seen[0]:
+            last_activity[0] = time.monotonic()
     try:
         if eff_idle is None:
             proc.wait(timeout=timeout_seconds)
@@ -566,6 +571,11 @@ def _execute_launch(
             return int(proc.returncode or 0), "".join(out_chunks), "".join(err_chunks)
 
         start_ts = time.monotonic()
+        startup_idle = (
+            max(eff_idle, min(2.0, timeout_seconds * 0.5))
+            if timeout_seconds is not None and timeout_seconds > 0
+            else max(eff_idle, 2.0)
+        )
         poll_step = min(0.25, max(0.02, eff_idle / 6.0))
         while proc.poll() is None:
             now = time.monotonic()
@@ -583,7 +593,8 @@ def _execute_launch(
                 return (124, "".join(out_chunks), timeout_msg)
             with activity_lock:
                 idle_elapsed = now - last_activity[0]
-            if idle_elapsed >= eff_idle:
+                idle_limit = eff_idle if first_activity_seen[0] else startup_idle
+            if idle_elapsed >= idle_limit:
                 _terminate_process_group(proc)
                 if stdin_thread is not None:
                     stdin_thread.join(timeout=0.5)

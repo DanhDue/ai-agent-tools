@@ -21,6 +21,7 @@ import argparse
 import ast
 import fnmatch
 import importlib
+import importlib.util
 import json
 import os
 import posixpath
@@ -38,12 +39,14 @@ from typing import Any
 _SCRIPT_DIR = Path(__file__).resolve().parent
 KIT_ROOT = _SCRIPT_DIR.parents[3]
 _SCRIPTS_DIR = KIT_ROOT / "scripts"
-for _path_entry in (str(_SCRIPTS_DIR), str(_SCRIPT_DIR)):
-    if _path_entry in sys.path:
-        sys.path.remove(_path_entry)
-    sys.path.insert(0, _path_entry)
+_SCRIPT_DIR_STR = str(_SCRIPT_DIR)
+if _SCRIPT_DIR_STR in sys.path:
+    if sys.path[0] != _SCRIPT_DIR_STR:
+        sys.path.remove(_SCRIPT_DIR_STR)
+        sys.path.insert(0, _SCRIPT_DIR_STR)
+else:
+    sys.path.insert(0, _SCRIPT_DIR_STR)
 import _stack_lifecycle_registry as registry
-import _task_review_policy as task_review_policy
 import resolve_task_quality_plan as rtqp
 from _epic_docs import iter_task_files, resolve_epic_doc
 from _stack_lifecycle_registry import TierBContractAdapter, TierCTaxonomy
@@ -57,6 +60,35 @@ from task_contract import (
     extract_covers_ids,
     find_malformed_integration_results_lines,
 )
+
+
+def _load_task_review_policy() -> Any:
+    policy_path = (_SCRIPTS_DIR / "_task_review_policy.py").resolve()
+    existing = sys.modules.get("_task_review_policy")
+    if existing is not None and getattr(existing, "__file__", None):
+        if Path(str(existing.__file__)).resolve() == policy_path:
+            return existing
+    if policy_path.is_file():
+        spec = importlib.util.spec_from_file_location(
+            "_task_review_policy", str(policy_path)
+        )
+        if spec is None or spec.loader is None:
+            raise ImportError(f"Cannot load _task_review_policy from {policy_path}")
+        module = importlib.util.module_from_spec(spec)
+        sys.modules["_task_review_policy"] = module
+        try:
+            spec.loader.exec_module(module)
+        except Exception:
+            if existing is not None:
+                sys.modules["_task_review_policy"] = existing
+            else:
+                sys.modules.pop("_task_review_policy", None)
+            raise
+        return module
+    return importlib.import_module("_task_review_policy")
+
+
+task_review_policy: Any = _load_task_review_policy()
 
 tc: Any = importlib.import_module("task_contract")
 cb: Any = importlib.import_module("check_bdd_traceability")

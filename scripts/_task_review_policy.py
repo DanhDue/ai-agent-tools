@@ -12,6 +12,7 @@ import importlib.util
 import sys
 from collections.abc import Callable, Iterable
 from pathlib import Path, PurePosixPath
+from typing import TYPE_CHECKING, Any
 
 _SCRIPTS_DIR = Path(__file__).resolve().parent
 _KIT_ROOT = _SCRIPTS_DIR.parent
@@ -19,14 +20,35 @@ _IMPL_SCRIPTS_DIR = (
     _KIT_ROOT / "skills" / "dev-implementation" / "resources" / "scripts"
 )
 
-if str(_SCRIPTS_DIR) not in sys.path:
-    sys.path.insert(0, str(_SCRIPTS_DIR))
-elif sys.path[0] != str(_SCRIPTS_DIR):
-    sys.path.remove(str(_SCRIPTS_DIR))
-    sys.path.insert(0, str(_SCRIPTS_DIR))
 
-import project_charter
-from project_charter import Charter
+def _load_project_charter() -> Any:
+    charter_path = (_SCRIPTS_DIR / "project_charter.py").resolve()
+    existing = sys.modules.get("project_charter")
+    if existing is not None and getattr(existing, "__file__", None):
+        if Path(str(existing.__file__)).resolve() == charter_path:
+            return existing
+    spec = importlib.util.spec_from_file_location("project_charter", str(charter_path))
+    if spec is None or spec.loader is None:
+        raise ImportError(f"Cannot load project_charter from {charter_path}")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["project_charter"] = module
+    try:
+        spec.loader.exec_module(module)
+    except Exception:
+        if existing is not None:
+            sys.modules["project_charter"] = existing
+        else:
+            sys.modules.pop("project_charter", None)
+        raise
+    return module
+
+
+if TYPE_CHECKING:
+    import project_charter
+    from project_charter import Charter
+else:
+    project_charter = _load_project_charter()
+    Charter = project_charter.Charter
 
 ALLOWED_REVIEW_TIERS: tuple[str, ...] = ("full", "standard", "skip")
 HIGH_RISK_LABELS: frozenset[str] = frozenset(

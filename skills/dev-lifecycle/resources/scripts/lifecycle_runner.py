@@ -82,15 +82,45 @@ def _effective_review_idle_timeout(idle_timeout: float | None) -> float | None:
     return max(float(idle_timeout), REVIEW_MIN_IDLE_TIMEOUT_SECONDS)
 
 
-def _kit_subprocess_env() -> dict[str, str] | None:
-    """When PYTHONPATH is set, prepend KIT_ROOT/scripts so child scripts match this checkout."""
+def _kit_subprocess_env(sync_script: Path | None = None) -> dict[str, str] | None:
+    """Scope PYTHONPATH for child kit scripts without leaking kit scripts into non-kit repos."""
     existing_pp = os.environ.get("PYTHONPATH")
     if not existing_pp:
         return None
-    kit_scripts = str(KIT_ROOT / "scripts")
-    parts = [p for p in existing_pp.split(os.pathsep) if p and p != kit_scripts]
+    local_scripts: Path | None
+    if sync_script is not None:
+        resolved_sync = sync_script.resolve()
+        local_scripts = (
+            resolved_sync.parents[4] / "scripts"
+            if len(resolved_sync.parents) > 4
+            else None
+        )
+    else:
+        local_scripts = KIT_ROOT / "scripts"
+
+    if local_scripts is not None and (local_scripts / "resume_context.py").is_file():
+        target = str(local_scripts)
+        parts = [p for p in existing_pp.split(os.pathsep) if p and p != target]
+        env = dict(os.environ)
+        env["PYTHONPATH"] = os.pathsep.join([target, *parts])
+        return env
+
+    raw_parts = [p for p in existing_pp.split(os.pathsep) if p]
+    kept_parts = [
+        part
+        for part in raw_parts
+        if not (
+            (Path(part) / "resume_context.py").is_file()
+            or (Path(part) / "_state_envelope.py").is_file()
+        )
+    ]
+    if len(kept_parts) == len(raw_parts):
+        return None
     env = dict(os.environ)
-    env["PYTHONPATH"] = os.pathsep.join([kit_scripts, *parts])
+    if kept_parts:
+        env["PYTHONPATH"] = os.pathsep.join(kept_parts)
+    else:
+        env.pop("PYTHONPATH", None)
     return env
 BACK_PRESSURE_RECOVERY = (
     "To continue: finish an epic of the queue, or run "
@@ -2851,7 +2881,7 @@ class LifecycleRunner:
                 "text": True,
                 "check": False,
             }
-            sync_env = _kit_subprocess_env()
+            sync_env = _kit_subprocess_env(sync_script)
             if sync_env is not None:
                 sync_kwargs["env"] = sync_env
             sync_res = subprocess.run(
