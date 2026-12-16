@@ -726,7 +726,10 @@ active_suites = [
 # Schedule heaviest suites first (Longest-Job-First)
 scheduled_suites = sorted(active_suites, key=lambda item: -item[1][3])
 TIMING_SENSITIVE_SUITES = frozenset(
-    {"tests/test_phase3_watchdog_se12_and_c7.py"}
+    {
+        "tests/test_gfhs_fast_path_and_runner.py",
+        "tests/test_phase3_watchdog_se12_and_c7.py",
+    }
 )
 parallel_suites = [
     item for item in scheduled_suites if item[1][2] not in TIMING_SENSITIVE_SUITES
