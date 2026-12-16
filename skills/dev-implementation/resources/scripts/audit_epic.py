@@ -2,12 +2,12 @@
 """Gate 4 audit of an epic branch: check every done task's evidence and disclose every change to a grader.
 
 Usage:
-  audit_epic.py --epic-dir <epic_dir> --base <base_ref> [--require-proof] [--critic-not-due]
+  audit_epic.py --epic-dir <epic_dir> --base <base_ref> [--require-proof] [--critic-not-due | --review-not-due]
 
 The report is printed; the verdict is also written to build/quality/epic_audit.json. The last two lines are
-HUMAN_READ_REQUIRED: and EPIC_AUDIT:. The Critic section and its reason codes inform Gate 5 and never change the
-result or the exit code; --critic-not-due is for the Pre-Review Gate and the fact gathering of review rounds,
-before the code stops changing.
+HUMAN_READ_REQUIRED: and EPIC_AUDIT:. The Red-Team Review section and its reason codes inform Gate 5 and never
+change the result or the exit code; --critic-not-due / --review-not-due is for the Pre-Review Gate and the fact
+gathering of review rounds, before the code stops changing.
 Exit codes: 0 nothing fails; 1 missing evidence, a row that is not PASS, an unauthorised protected change outside
 .devtool/, an unauthorised change to a pre-existing test or, in enforce mode, a failed negative proof
 (--require-proof); 2 usage error (unknown base, no epic).
@@ -507,18 +507,28 @@ def audit_load_bearing(root: Path, merge_base: str, commits: list[Commit]) -> tu
     return items, sorted(seen)
 
 
-def audit_critic(root: Path, epic_dir: str, base: str, *, due: bool = True) -> tuple[list[str], str | None]:
-    """The items of the Critic section and its reason code; the critic informs Gate 5 and never fails the audit."""
+def audit_red_team_review(
+    root: Path, epic_dir: str, base: str, *, due: bool = True
+) -> tuple[list[str], list[str]]:
+    """The items of the Red-Team Review section and its reason codes; never fails the audit."""
     if not due:
-        return ["not due (pre-review)"], None
+        return ["not due (pre-review)"], []
     critic: Any = importlib.import_module("critic_review")
     merge_base = git_run(root, "merge-base", base, "HEAD").decode().strip()
     try:
-        line, code, details = critic.evaluate_code_record(root, epic_dir, merge_base)
-    except RuntimeError as error:  # a failing git read leaves the critic state unknown, which counts as missing
-        unread = f"missing — the critic state could not be read: {error}"
-        return [unread], "critic-missing"
-    return [line, *details], code
+        line, codes, details = critic.evaluate_review_record(root, epic_dir, merge_base)
+    except RuntimeError as error:  # a failing git or charter read leaves review state unknown, counting as missing
+        unread = f"missing — the review state could not be read: {error}"
+        return [unread], ["review-missing"]
+    return [line, *details], list(codes)
+
+
+def audit_critic(
+    root: Path, epic_dir: str, base: str, *, due: bool = True
+) -> tuple[list[str], str | None]:
+    """Compatibility wrapper returning the Red-Team Review items and first reason code."""
+    items, codes = audit_red_team_review(root, epic_dir, base, due=due)
+    return items, (codes[0] if codes else None)
 
 
 def write_audit_receipt(root: Path, epic_dir: str, failed: bool, reasons: list[str], require_proof: bool,
@@ -540,7 +550,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--epic-dir", required=True)
     parser.add_argument("--base", required=True)
     parser.add_argument("--require-proof", action="store_true")
-    parser.add_argument("--critic-not-due", action="store_true")
+    parser.add_argument(
+        "--critic-not-due",
+        "--review-not-due",
+        dest="critic_not_due",
+        action="store_true",
+    )
     args = parser.parse_args(argv)
     try:
         top = subprocess.run(["git", "rev-parse", "--show-toplevel"], check=False, capture_output=True, text=True)
@@ -556,15 +571,17 @@ def main(argv: list[str] | None = None) -> int:
                                                 require_proof=args.require_proof)
         merge_base = git_run(root, "merge-base", base_sha, "HEAD").decode().strip()
         lb_items, lb_paths = audit_load_bearing(root, merge_base, load_commits(root, base_sha))
-        critic_items, critic_code = audit_critic(root, args.epic_dir, base_sha, due=not args.critic_not_due)
+        review_items, review_codes = audit_red_team_review(
+            root, args.epic_dir, base_sha, due=not args.critic_not_due
+        )
     except ContractError as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
-    sections = [*sections, ("Load-bearing paths", lb_items), ("Critic", critic_items)]
+    sections = [*sections, ("Load-bearing paths", lb_items), ("Red-Team Review", review_items)]
     if lb_paths:
         reasons = [*reasons, "load-bearing-path"]
-    if critic_code is not None:
-        reasons = [*reasons, critic_code]
+    if review_codes:
+        reasons = [*reasons, *review_codes]
     for name, items in sections:
         print(f"### {name}")
         print("\n".join(f"- {item}" for item in items) if items else "None")

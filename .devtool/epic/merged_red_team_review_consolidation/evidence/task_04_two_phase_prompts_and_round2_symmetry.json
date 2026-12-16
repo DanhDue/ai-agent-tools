@@ -1,0 +1,199 @@
+{
+  "schema": 1,
+  "task": "task_04_two_phase_prompts_and_round2_symmetry",
+  "runs": {
+    "red": {
+      "head": "de6b099c17f8d97c03a064e86dc6409dc7c85dd2",
+      "tree": "cc644c108c9fc2417672304d96f63863d69c3bd1",
+      "patch_id": "d215d66fa7d08e462c4fdf60d829791f809a8590",
+      "started": "2026-12-16T05:38:57Z",
+      "finished": "2026-12-16T05:39:01Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_mrtr_prompts_and_symmetry_integration.py::test_mrtr_hp_03_two_phase_prompts_persist_position_objection_and_top3_risks",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T05:38:57Z",
+          "finished": "2026-12-16T05:39:00Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_ test_mrtr_hp_03_two_phase_prompts_persist_position_objection_and_top3_risks __",
+            "tests/test_mrtr_prompts_and_symmetry_integration.py:395: in test_mrtr_hp_03_two_phase_prompts_persist_position_objection_and_top3_risks",
+            "    assert phase_a in prompt_text",
+            "E   AssertionError: assert '## Phase A — Red-Team / Adversarial Critique' in '# Principal Review Prompt\\n\\nCRITICAL: Perform this review directly in this single non-interactive session. NEVER inv...r` findings), you MUST output `Verdict: PASS`.\\n- A review with no finding still ends with its `Verdict: PASS` line.\\n'",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_mrtr_prompts_and_symmetry_integration.py::test_mrtr_hp_03_two_phase_prompts_persist_position_objection_and_top3_risks",
+            "1 failed in 2.85s"
+          ],
+          "output_sha256": "1fc9f674583953467c10b19f8d02d520bca41847dad3f94458dbfbb077df3095",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "de6b099c17f8d97c03a064e86dc6409dc7c85dd2",
+      "tree": "e0c00bdecce995020d4255cce168c2de7edeac96",
+      "patch_id": "0e83854dc95e7b6b49fe91d43ef3ae533c4d5392",
+      "started": "2026-12-16T05:43:35Z",
+      "finished": "2026-12-16T05:46:11Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_mrtr_prompts_and_symmetry_integration.py skills/dev-implementation/resources/scripts/test_run_external_review.py tests/test_tto_external_review.py tests/test_ohk_cmr_and_contracts.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T05:43:35Z",
+          "finished": "2026-12-16T05:45:27Z",
+          "output_tail": [
+            "..................................................................... [ 69%]",
+            "..............................                                           [100%]",
+            "99 passed, 3 subtests passed in 111.54s (0:01:51)"
+          ],
+          "output_sha256": "6bf5f0f3ab2d8177b136002f4bb06bc6df74fd107e146953a45b3d0ded6c6f05",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_g4t_fix_loop_granularity.py tests/test_trc_reviewer_briefs_and_governance.py tests/test_phase1a_review_and_streaming.py tests/test_urc_external_review_integration.py tests/test_mrtr_cross_family_routing_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T05:45:27Z",
+          "finished": "2026-12-16T05:45:55Z",
+          "output_tail": [
+            "...............................................                          [100%]",
+            "47 passed in 27.41s"
+          ],
+          "output_sha256": "82ee0f50e48633f1c2fbde00e785bd2f7d9eac0af983e9e785d1560e60b11ad2",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check skills/dev-implementation/resources/scripts/run_external_review.py skills/dev-implementation/resources/scripts/test_run_external_review.py tests/test_tto_external_review.py tests/test_ohk_cmr_and_contracts.py tests/test_mrtr_prompts_and_symmetry_integration.py && ruff format --check skills/dev-implementation/resources/scripts/test_run_external_review.py tests/test_tto_external_review.py tests/test_ohk_cmr_and_contracts.py tests/test_mrtr_prompts_and_symmetry_integration.py && mypy skills/dev-implementation/resources/scripts/run_external_review.py skills/dev-implementation/resources/scripts/test_run_external_review.py tests/test_tto_external_review.py tests/test_ohk_cmr_and_contracts.py tests/test_mrtr_prompts_and_symmetry_integration.py --ignore-missing-imports --follow-imports=silent && python3 \"$D3NEXUS_KIT/skills/doc_quality_check/resources/scripts/check_document.py\" skills/principal-review/references/principal-review-prompt.md skills/dev-implementation/references/external-review-prompt.md",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T05:45:55Z",
+          "finished": "2026-12-16T05:45:55Z",
+          "output_tail": [
+            "All checks passed!",
+            "4 files already formatted",
+            "Success: no issues found in 5 source files",
+            "  checked 2 documents, 0 findings"
+          ],
+          "output_sha256": "18cb2f21b6621fea9b76cc6eb7db59b4d5d94e0cb4cb83ade0b39d54c87605ae",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/mrtr-task-04.xml tests/test_mrtr_prompts_and_symmetry_integration.py",
+          "expect": "exit 0; results build/test-results/mrtr-task-04.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T05:45:55Z",
+          "finished": "2026-12-16T05:46:10Z",
+          "output_tail": [
+            "..........                                                               [100%]",
+            "10 passed in 14.55s"
+          ],
+          "output_sha256": "c4cb80149be2a6b4b15344a8cefc6c3b99cec19525b871f66dedc7ed82d510a3",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/mrtr-task-04.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 8,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_mrtr_hp_03_two_phase_prompts_persist_position_objection_and_top3_risks",
+                  "classname": "tests.test_mrtr_prompts_and_symmetry_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_ec_03_parse_merged_verdict_defaults_tolerances_and_invalid_rejection",
+                  "classname": "tests.test_mrtr_prompts_and_symmetry_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_st_01_round2_symmetry_rule_blocker_halt_and_round3_block",
+                  "classname": "tests.test_mrtr_prompts_and_symmetry_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_st_02_round2_zero_blockers_converges_and_upserts_post_sweep_sha",
+                  "classname": "tests.test_mrtr_prompts_and_symmetry_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_hp_03_integration",
+                  "classname": "tests.test_mrtr_prompts_and_symmetry_integration.TestMrtrPromptsAndSymmetryIntegration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_ec_03_integration",
+                  "classname": "tests.test_mrtr_prompts_and_symmetry_integration.TestMrtrPromptsAndSymmetryIntegration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_st_01_integration",
+                  "classname": "tests.test_mrtr_prompts_and_symmetry_integration.TestMrtrPromptsAndSymmetryIntegration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_st_02_integration",
+                  "classname": "tests.test_mrtr_prompts_and_symmetry_integration.TestMrtrPromptsAndSymmetryIntegration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/dev-implementation/references/external-review-prompt.md",
+            "skills/dev-implementation/resources/scripts/run_external_review.py",
+            "skills/dev-implementation/resources/scripts/test_run_external_review.py",
+            "skills/principal-review/references/principal-review-prompt.md",
+            "tests/test_mrtr_prompts_and_symmetry_integration.py",
+            "tests/test_ohk_cmr_and_contracts.py",
+            "tests/test_tto_external_review.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

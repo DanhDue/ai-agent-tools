@@ -177,7 +177,23 @@ def test_agy_eligibility_patterns_classified_profile_unusable_and_rotate(
     assert pool.is_ineligible_account_error(err_msg) is True
 
     repo, base, fake_home = _init_epic_repo(tmp_path)
+    (repo / EPIC / "demo.md").write_text(
+        HLD + "\n- **Design model**: claude-opus-5-5\n", encoding="utf-8"
+    )
+    _git(repo, "add", f"{EPIC}/demo.md")
+    _git(repo, "commit", "-q", "-m", "Declare non-google design model")
     _seed_pool(fake_home, [("p1_ineligible", 1), ("p2_good", 1)])
+    (fake_home / ".d3nexus" / "personas.json").write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "overrides": {
+                    "programmer": {"model": "claude-opus", "effort": "high"},
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
 
     rer._quota_fetcher_override = lambda _cli, _prof=None: {
         "status": "ACTIVE",
@@ -576,7 +592,23 @@ def test_restrict_binary_missing_to_exit_127_and_warn_empty_base_diff(
 
 def test_auto_quota_rotates_on_single_candidate_timeout(tmp_path: Path) -> None:
     repo, base, fake_home = _init_epic_repo(tmp_path)
+    (repo / EPIC / "demo.md").write_text(
+        HLD + "\n- **Design model**: claude-opus-5-5\n", encoding="utf-8"
+    )
+    _git(repo, "add", f"{EPIC}/demo.md")
+    _git(repo, "commit", "-q", "-m", "Declare non-google design model")
     _seed_pool(fake_home, [("hau", 1)])
+    (fake_home / ".d3nexus" / "personas.json").write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "overrides": {
+                    "programmer": {"model": "claude-opus", "effort": "high"},
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
 
     rer._binary_resolver_override = lambda cli: f"/fake/bin/{cli}"
     rer._preflight_override = lambda: True

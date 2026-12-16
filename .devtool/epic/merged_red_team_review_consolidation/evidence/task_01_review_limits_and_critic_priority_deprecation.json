@@ -1,0 +1,199 @@
+{
+  "schema": 1,
+  "task": "task_01_review_limits_and_critic_priority_deprecation",
+  "runs": {
+    "red": {
+      "head": "f1b0ac2c98c01a9e88ac3d24b292de4df86e9f6b",
+      "tree": "9ae8054c091bef3f8a7f15008fc4602145edf69f",
+      "patch_id": "29daf639b7b6e0d8ea3e8ecce28edc57f80165d2",
+      "started": "2026-12-16T04:35:43Z",
+      "finished": "2026-12-16T04:35:44Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_mrtr_config_and_limits_integration.py::test_mrtr_hp_01_kit_defaults_two_round_caps_and_cross_family_status_line",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T04:35:43Z",
+          "finished": "2026-12-16T04:35:44Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "___ test_mrtr_hp_01_kit_defaults_two_round_caps_and_cross_family_status_line ___",
+            "tests/test_mrtr_config_and_limits_integration.py:142: in test_mrtr_hp_01_kit_defaults_two_round_caps_and_cross_family_status_line",
+            "    assert kit_data[\"max_principal_review_passes\"] == 2",
+            "E   assert 3 == 2",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_mrtr_config_and_limits_integration.py::test_mrtr_hp_01_kit_defaults_two_round_caps_and_cross_family_status_line",
+            "1 failed in 0.25s"
+          ],
+          "output_sha256": "484f5c4b2166a69d283ac3cfdb1a4236a58fe5804cb119a32c187985edea43a9",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "f1b0ac2c98c01a9e88ac3d24b292de4df86e9f6b",
+      "tree": "42b656df863f9fdb5eeca936ae6eb86aaf5bb38b",
+      "patch_id": "854e321a61b33e0e48b060153d9c93c67263d857",
+      "started": "2026-12-16T04:39:46Z",
+      "finished": "2026-12-16T04:41:46Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_mrtr_config_and_limits_integration.py tests/test_urc_persona_review_config.py tests/test_urc_external_review_integration.py tests/test_dtrp_model_family_and_critic_priority_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T04:39:46Z",
+          "finished": "2026-12-16T04:41:21Z",
+          "output_tail": [
+            "........................................................................ [ 62%]",
+            "............................................                             [100%]",
+            "116 passed in 8.40s"
+          ],
+          "output_sha256": "6015fb57a834af88d2845389874eb287b0b17358ea927799859718c6fc91b551",
+          "test_state_wait_seconds": 86.277,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_fpg_persona_config.py tests/test_urc_dev_config_cli.py tests/test_urc_end_to_end_acceptance.py tests/test_phase1a_review_and_streaming.py tests/test_check_tasks_server.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T04:41:21Z",
+          "finished": "2026-12-16T04:41:43Z",
+          "output_tail": [
+            "........................................................................ [ 84%]",
+            ".............                                                            [100%]",
+            "85 passed in 21.33s"
+          ],
+          "output_sha256": "f8731696e9f3058966e91ab96b5d92795ef5b4cda113d6e10ada30d42c7f85c7",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check scripts/persona_config.py scripts/dev_config.py tests/test_urc_persona_review_config.py tests/test_urc_external_review_integration.py tests/test_dtrp_model_family_and_critic_priority_integration.py tests/test_mrtr_config_and_limits_integration.py && ruff format --check tests/test_urc_persona_review_config.py tests/test_urc_external_review_integration.py tests/test_dtrp_model_family_and_critic_priority_integration.py tests/test_mrtr_config_and_limits_integration.py && mypy scripts/persona_config.py scripts/dev_config.py tests/test_urc_persona_review_config.py tests/test_urc_external_review_integration.py tests/test_dtrp_model_family_and_critic_priority_integration.py tests/test_mrtr_config_and_limits_integration.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T04:41:43Z",
+          "finished": "2026-12-16T04:41:43Z",
+          "output_tail": [
+            "All checks passed!",
+            "4 files already formatted",
+            "Success: no issues found in 6 source files"
+          ],
+          "output_sha256": "8ad2c4d3ea52926a70a3d54932e28cf08202d32c125d81cc19535c7412c99034",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/mrtr-task-01.xml tests/test_mrtr_config_and_limits_integration.py",
+          "expect": "exit 0; results build/test-results/mrtr-task-01.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T04:41:43Z",
+          "finished": "2026-12-16T04:41:45Z",
+          "output_tail": [
+            "........                                                                 [100%]",
+            "8 passed in 2.65s"
+          ],
+          "output_sha256": "d8ac3e9b3d14405ad287c8252089b66805565c5d3788a83e151516d7926b053e",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/mrtr-task-01.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 8,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_mrtr_hp_01_kit_defaults_two_round_caps_and_cross_family_status_line",
+                  "classname": "tests.test_mrtr_config_and_limits_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_ec_01_legacy_critic_priority_non_fatal_warning_and_reset_cleanup",
+                  "classname": "tests.test_mrtr_config_and_limits_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_ar_01_isolated_tmp_path_sentinel_and_single_family_warning",
+                  "classname": "tests.test_mrtr_config_and_limits_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_fr_01_critic_priority_refuses_set_with_exit_2_without_writing",
+                  "classname": "tests.test_mrtr_config_and_limits_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_hp_01_cross_family_candidates_forward_order_and_profile_pinning",
+                  "classname": "tests.test_mrtr_config_and_limits_integration.TestMrtrConfigAndLimitsIntegration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_ec_01_malformed_legacy_critic_priority_tolerated_and_pruned_on_reset",
+                  "classname": "tests.test_mrtr_config_and_limits_integration.TestMrtrConfigAndLimitsIntegration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_ar_01_unknown_model_and_unknown_author_family_classifications",
+                  "classname": "tests.test_mrtr_config_and_limits_integration.TestMrtrConfigAndLimitsIntegration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mrtr_fr_01_refusals_preserve_existing_files_byte_identical",
+                  "classname": "tests.test_mrtr_config_and_limits_integration.TestMrtrConfigAndLimitsIntegration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "scripts/dev_config.py",
+            "scripts/persona_config.py",
+            "scripts/personas.default.json",
+            "tests/test_dtrp_model_family_and_critic_priority_integration.py",
+            "tests/test_mrtr_config_and_limits_integration.py",
+            "tests/test_urc_external_review_integration.py",
+            "tests/test_urc_persona_review_config.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

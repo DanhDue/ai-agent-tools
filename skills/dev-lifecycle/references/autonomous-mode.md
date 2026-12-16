@@ -51,10 +51,10 @@ stateDiagram-v2
 The Pre-Review Gate runs `@quality_check` profile `pr` before `CROSS_MODEL_REVIEW`; Gate 4 (profile `epic`) runs once after convergence.
 
 1. **`INITIALIZED`**: Model capabilities probed via headless CLI before state initialization.
-2. **`PRINCIPAL_REVIEW`**: Stage 2 Principal Review automation with multi-round scope narrowing (max 3 rounds) and nested `(provider, profile)` candidate exhaustion before running `triage`.
+2. **`PRINCIPAL_REVIEW`**: Stage 2 Principal Review automation with two-round cross-family Merged Red-Team review (max 2 rounds: Phase A Red-Team Critique + Phase B Contract Audit, Round 2 Shared-State Symmetry) and nested `(provider, profile)` candidate exhaustion (fail-closed exit `3` on load-bearing cross-family exhaustion) before running `triage`.
 3. **`AWAITING_PRINCIPAL_CONFIRMATION`**: Human checkpoint halted strictly when critical risks, business requirement conflicts, or shared contract conflicts occur.
 4. **`IMPLEMENTATION`**: Stage 3 topological task execution with process group isolation and per-task commits.
-5. **`CROSS_MODEL_REVIEW`**: Stage 3 external multi-model review convergence loop with nested `(provider, profile)` candidate exhaustion; high-risk findings go to a Role 2.1 `fix-planner`.
+5. **`CROSS_MODEL_REVIEW`**: Stage 3 two-round cross-family Merged Red-Team code review convergence loop (max 2 rounds, Round 2 Shared-State Symmetry, nested `(provider, profile)` candidate exhaustion, fail-closed exit `3` on load-bearing cross-family exhaustion, zero post-convergence critic commit); high-risk findings go to a Role 2.1 `fix-planner`.
 6. **`AWAITING_FINISH`**: Candidate certified; final executive report displayed; developer prompted for `/finishing-a-development-branch`.
 7. **`HALTED`**: Execution stopped due to circuit breaker trip, `FIX_PLAN_ESCALATE`, persona `MODEL_UNAVAILABLE` (a `model_unavailable` checkpoint precedes the halt), `REVIEW_PROVIDERS_EXHAUSTED` (exit `3` after all external review `(provider, profile)` candidates are spent, writing `quota_low` or `model_unavailable`), `REVIEW_EXECUTION_FAILED` (exit `2` before a completed round is recorded), a quota stop, process error, or rejected fix proposal.
 
@@ -65,10 +65,11 @@ The Pre-Review Gate runs `@quality_check` profile `pr` before `CROSS_MODEL_REVIE
 | `AUTO_PASS_CLEAN` | 0 findings in review round | Packages epic (Stage 2) or advances immediately to next stage without pause. |
 | `AUTO_PASS_FINAL_MINOR_SWEEP` | 0 Critical, 0 Important, only Minor findings | Applies Minor sweep, commits, packages epic (Stage 2), and advances to next stage without extra review round. |
 | `AUTO_FIX_ELIGIBLE` | Critical/Important findings, no contract conflict | Low risk: a Role 2.3 `review-fixer` runs `fast-track`. High risk: a Role 2.1 `fix-planner` returns `plan_markdown` (runner writes `fix_plan_round<N>.md`); `PLANNED` is applied by a `review-fixer` in `apply-plan` mode, `ESCALATE` halts. Commits code/docs and decisions, and enters next round (no mid-loop Stage 2 packaging). |
-| `AUTO_PASS_FINAL_SWEEP` | Round 3 ends with 0 Critical | Final fix pass anchored to approved design, packages epic (Stage 2), completes stage without 4th round. |
 | `CIRCUIT_BREAKER_HALT (SHARED_CONTRACT_CONFLICT)` | Finding conflicts with `shared-contracts/` | Halts immediately. Strictly prohibited from auto-fixing contract conflicts. |
 | `CIRCUIT_BREAKER_HALT (FIX_LOOP)` | Previously fixed file re-reported with `[INCOMPLETE_FIX]` or `[NEW_REGRESSION]` in the Problem cell (an untagged finding there is a new finding) | Halts immediately. Prevents cyclic code edits. |
-| `CIRCUIT_BREAKER_HALT (MAX_ROUNDS_CRITICAL_REMAINING)` | Round 3 completes with unresolved Critical | Halts immediately and outputs Top 3 Highest-Risk Findings. |
+| `CIRCUIT_BREAKER_HALT (REVIEW_OPPOSE_CRITICAL)` | Armed Full Auto Mode and external reviewer records `Position: oppose` with `>= 1` `Critical` finding | Hard-halts immediately without Role 2.1 overrule, disarms Full Auto Mode, and escalates to Human Architect (non-critical `oppose`/`concerns` logs a rule entry and continues). |
+| `CIRCUIT_BREAKER_HALT (MAX_ROUNDS_CRITICAL_REMAINING)` | Round 2 completes with unresolved Critical | Halts immediately (or consumes the single `+1` post-Round-2 Arbiter pass under armed Full Auto) and outputs Top 3 Highest-Risk Findings. |
+| `CIRCUIT_BREAKER_HALT (MAX_ROUNDS_BLOCKERS_REMAINING)` | Round 2 completes with unresolved Important blockers (0 Critical) | Halts immediately (no silent auto-pass or unforced Round 3; eligible for the single `+1` post-Round-2 Arbiter pass under armed Full Auto) and outputs Top 3 Highest-Risk Findings. |
 
 ## 5. Multi-Round Executive Report Synthesis
 

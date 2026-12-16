@@ -24,24 +24,27 @@ Every cross-model review round (Claude CLI, Codex CLI, Kiro CLI, Antigravity CLI
    • Thinking Level: <Light | Low | Medium | High | Extra High | None>
    • Verdict: <VERDICT> (<count> <Severity> findings)
    ```
-   - **`AUTO_PASS_CLEAN` (`0 findings`)** / **`AUTO_PASS_FINAL_MINOR_SWEEP` (`0 Critical`, `0 Important`)**: Sweep valid `Minor` items once; if only allowed review/ledger/docs metadata changed since `verified_code_sha` on a certified `gate4_complete=true` receipt with a clean tree, verify `run_external_review.py check` + `audit_epic.py` and re-bind via `verify_polyglot_registry.py --rebind-if-code-unchanged` (`< 2s`), otherwise pass full Gate 4 (`--mark-gate4-complete`), and finish the stage without another CLI round.
-   - **`AUTO_FIX_ELIGIBLE` (Rounds 1–2 with `Critical`/`Important`, no contract conflict/Fix Loop)**: In AUTO MODE (Gate 2 `Triển khai (tự động)` or `lifecycle_runner.py`), route by risk without pausing for confirmation (low risk -> `review-fixer` `fast-track`; high risk -> `fix-planner` -> `PLANNED` -> `apply-plan`), record `fixed in <sha>`, run **scoped tests only**, and advance to Round `N+1` (max 3 rounds); halt ONLY on `ESCALATE` or a Circuit Breaker. Only in standalone/ad-hoc interactive mode (outside AUTO MODE) wait for developer decision.
+   - **`AUTO_PASS_CLEAN` (`0 findings`)** / **`AUTO_PASS_FINAL_MINOR_SWEEP` (`0 Critical`, `0 Important`)**: Sweep valid `Minor` items once (recording `fixed in <sha>` via `record-decision` upserts `- **Post-Sweep-SHA**:` in `review_results.md` so `audit_epic.py` keeps the review current); if only allowed review/ledger/docs metadata changed since `verified_code_sha` on a certified `gate4_complete=true` receipt with a clean tree, verify `run_external_review.py check` + `audit_epic.py` and re-bind via `verify_polyglot_registry.py --rebind-if-code-unchanged` (`< 2s`), otherwise pass full Gate 4 (`--mark-gate4-complete`), and finish the stage without another CLI round.
+   - **`AUTO_FIX_ELIGIBLE` (Round 1 with `Critical`/`Important`, no contract conflict/Fix Loop)**: In AUTO MODE (Gate 2 `Triển khai (tự động)` or `lifecycle_runner.py`), route by risk without pausing for confirmation (low risk -> `review-fixer` `fast-track`; high risk -> `fix-planner` -> `PLANNED` -> `apply-plan`), record `fixed in <sha>`, run **scoped tests only**, and advance to Round `2` (max 2 rounds); halt ONLY on `ESCALATE` or a Circuit Breaker. Only in standalone/ad-hoc interactive mode (outside AUTO MODE) wait for developer decision.
    - **`CIRCUIT_BREAKER_HALT (SHARED_CONTRACT_CONFLICT)`**: Immediate stop if any `Critical`/`Important` finding conflicts with `shared-contracts/` (never auto-fix or revert approved HLD).
    - **`CIRCUIT_BREAKER_HALT (FIX_LOOP)`**: Immediate stop if a file marked `fixed in <sha>` in Round $N-1$ receives a `Critical`/`Important` finding in Round $N$ **with** `[INCOMPLETE_FIX]` or `[NEW_REGRESSION]` in its Problem cell (an untagged finding in a previously fixed file is a new finding, not a Fix Loop).
-   - **`CIRCUIT_BREAKER_HALT (MAX_ROUNDS_CRITICAL_REMAINING)`**: Immediate stop if any `Critical` finding survives Round 3; report `Top 3 Highest-Risk Findings`.
-   - **`AUTO_PASS_FINAL_SWEEP` (Round 3 with `0 Critical`, no conflict/Fix Loop)**: Fix valid `Important`/`Minor` items once, pass full Gate 4, and complete without Round 4.
+   - **`CIRCUIT_BREAKER_HALT (REVIEW_OPPOSE_CRITICAL)`**: Under armed Full Auto Mode, immediate hard-halt and disarm when `Position: oppose` accompanies `>= 1` `Critical` finding (`- **Oppose-Hard-Halt**: yes`). When `Position` is `oppose` or `concerns` with `0` `Critical` findings, log `REVIEW_OPPOSE_NON_CRITICAL` or `REVIEW_CONCERNS_RECORDED` and continue (surfaced at Gate 5 via `review-concerns`).
+   - **`CIRCUIT_BREAKER_HALT (MAX_ROUNDS_CRITICAL_REMAINING)`**: Immediate stop if any `Critical` finding survives Round 2; report `Top 3 Highest-Risk Findings`.
+   - **`CIRCUIT_BREAKER_HALT (MAX_ROUNDS_BLOCKERS_REMAINING)`**: Immediate stop if any `Important` blocker survives Round 2 (`0 Critical`, no silent auto-pass or unforced Round 3); report `Top 3 Highest-Risk Findings`.
 
 ## Remediation Loop Protocol
 
 - **Scoped Tests Only in Intermediate Rounds**: Run fast static checks (`ruff`, `mypy`, `lint-imports`) and targeted unit test files (`uv run pytest -q --tb=short --maxfail=3 <file.py>`). Repo-wide `pytest`, `tests/e2e/`, and `| tail` are forbidden until the **Final Convergence Gate**.
 - **Anti-Evasion**: Never remove required packages from `pyproject.toml` instead of `uv lock`, never delete stale reports without regenerating them, never synthesize fake test fixtures, and run `uv run playwright install chromium` after Playwright upgrades. See [governance-checklists.md](../../dev-lifecycle/references/governance-checklists.md).
 
-## 4 Anti-Fix-Loop Prompt Strategies (`run_external_review.py`)
+## Two-Phase Prompts & Anti-Fix-Loop Strategies (`run_external_review.py`)
+
+Both rounds run the two-phase Merged Red-Team prompt (**Phase A — Red-Team / Adversarial Critique** emitting `Position`, `Strongest-Objection`, and `Top-3-Risks`, followed by **Phase B — Contract, Dynamic Probing & Traceability Audit**). `delta_round_context()` enforces:
 
 1. **Exhaustive Per-File Round 1 Pass**: Report all `Critical`/`Important` defects per inspected file in Round 1 (anti-drip-feed).
 2. **Universal Anti-Ping-Pong Guardrail (Round >= 2)**: Injects `### Cross-Provider Handoff & Anti-Ping-Pong Guardrail`; reviewers honor prior `fixed in <sha>`, `dismissed:`, and `deferred:` rulings unless an objective runtime bug or HLD violation exists.
 3. **Previously Fixed Locations Registry (`Verify-Then-Close`)**: Closes verified prior `fixed in <sha>` locations silently (`PASS`) without proposing alternative refactors.
-4. **Diff-Hunk Isolation on Fixed Files**: Restricts re-reports on previously fixed files strictly to `[INCOMPLETE_FIX]` or `[NEW_REGRESSION]` within `prev_sha..sha` diff hunks.
+4. **Diff-Hunk Isolation & Rule 4 Shared-State Symmetry**: Restricts re-reports on previously fixed files to `[INCOMPLETE_FIX]` or `[NEW_REGRESSION]` within `prev_sha..sha` diff hunks, **except** under **Rule 4 (Shared-State & Sibling-Reader/Writer Symmetry Rule)**: whenever a Round 1 fix modifies a shared file format, ledger, lock protocol, environment variable, schema, or interface port, Round 2 inspects sibling readers, writers, and callers across the repository to catch cross-module drift or regressions.
 
 ## After the developer decides
 

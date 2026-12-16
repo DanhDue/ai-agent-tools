@@ -28,13 +28,16 @@ import vint_support
 import dtrp_support as ds
 
 RESUME_SCRIPT = vint_support.KIT_ROOT / "scripts" / "resume_context.py"
-UNIFIED_HEADING = "## Critic Positions and Least-Confident Decisions"
+UNIFIED_HEADING = "## Red-Team Review Positions and Least-Confident Decisions"
 POSITION_LINE = "position=concerns provider=codex family=openai"
 OBJECTION_LINE = f"Strongest objection: {ds.CRITIC_OBJECTION}"
 LCD_LINES = [f"- LCD-{n}: {title}" for n, title in enumerate(ds.LCD_TITLES, start=1)]
-MISSING_SENTENCE = "No critic covers this code tree; read the diff as the critic would."
+MISSING_SENTENCE = (
+    "No current Red-Team review record covers this code tree; "
+    "read the diff as an adversarial reviewer would."
+)
 CONCERNS_FLAG = "HUMAN_READ_REQUIRED: yes reasons=critic-concerns"
-MISSING_FLAG = "HUMAN_READ_REQUIRED: yes reasons=critic-missing"
+MISSING_FLAG = "HUMAN_READ_REQUIRED: yes reasons=review-missing"
 CLEAN_FLAG = "HUMAN_READ_REQUIRED: no reasons=none"
 GATE4_COMMANDS = (ds.FAST_PATH_REBIND, ds.VERIFIER_DISPATCH)
 
@@ -93,14 +96,14 @@ def test_dtrp_hp_10_both_gate_5_reports_show_the_critic_block_and_the_lcd_titles
 
     lines = final.splitlines()
     flag = lines.index(CONCERNS_FLAG)
-    assert lines[flag + 1 : flag + 3] == ["", "**Critic**"]
+    assert lines[flag + 1 : flag + 3] == ["", "**Red-Team Review**"]
     for report in (final, unified):
         assert POSITION_LINE in report
         assert OBJECTION_LINE in report
         for lcd in LCD_LINES:
             assert lcd in report.splitlines()
     section = unified.split(UNIFIED_HEADING)[1]
-    assert section.index("**demo**") < section.index("**Critic**")
+    assert section.index("**demo**") < section.index("**Red-Team Review**")
 
 
 @pytest.mark.parametrize(
@@ -130,40 +133,31 @@ def test_dtrp_hp_10_unified_report_reads_each_epic_from_its_own_worktree(
 def test_dtrp_st_08_the_runner_runs_the_critic_before_gate_4_only_when_the_record_is_not_current(
     tmp_path: Path,
 ) -> None:
-    """[DTRP-ST-08] [Tier C - Integration] The runner runs the critic before Gate 4 only when the record is not current."""
+    """[DTRP-ST-08] [Tier C - Integration] Under ADR 0002, the runner invokes zero --kind critic subprocesses and commits no critic_review.json before Gate 4."""
     fx = ds.make_critic_runner(tmp_path)
     fx.verdicts = ["PASS", "PASS"]
+    before = head(fx.repo)
 
     with fx:
         assert fx.runner._complete_post_review_gate4() is True
-        critic_runs = fx.critic_commands
-        recorded = head(fx.repo)
         assert fx.runner._complete_post_review_gate4() is True
 
-    assert len(critic_runs) == 1
-    gate4 = gate4_commands(fx.commands)
-    assert gate4
-    assert critic_runs[0] < min(gate4)
-    assert vint_support.git(fx.repo, "log", "-1", "--format=%s", recorded) == (
-        ds.CRITIC_SUBJECT
-    )
-    changed = vint_support.git(fx.repo, "show", "--name-only", "--format=", recorded)
-    assert changed.splitlines() == [ds.CRITIC_RECORD_PATH]
-    assert fx.critic_commands == critic_runs
-    assert head(fx.repo) == recorded
+    assert fx.critic_commands == []
+    assert gate4_commands(fx.commands)
+    assert head(fx.repo) == before
+    assert not (fx.repo / ds.CRITIC_RECORD_PATH).exists()
 
 
 def test_dtrp_st_09_a_production_fix_inside_the_gate_4_retry_loop_refreshes_the_critic_before_the_next_attempt(
     tmp_path: Path,
 ) -> None:
-    """[DTRP-ST-09] [Tier C - Integration] A production fix inside the Gate 4 retry loop refreshes the critic before the next attempt."""
+    """[DTRP-ST-09] [Tier C - Integration] Under ADR 0002, Gate 4 retry loops invoke zero --kind critic subprocesses across epic and pr profiles."""
     fx = ds.make_critic_runner(tmp_path)
     ds.commit_critic_record(fx.repo)
     fx.verdicts = ["FAIL", "PASS"]
 
     with fx:
         passed, detail = fx.runner.run_gate4(profile="epic")
-        epic_critic_runs = fx.critic_commands
         ds.production_change(fx.repo, line="# a later change")
         fx.verdicts = ["PASS"]
         pre_review_passed, _ = fx.runner.run_gate4(profile="pr")
@@ -174,10 +168,9 @@ def test_dtrp_st_09_a_production_fix_inside_the_gate_4_retry_loop_refreshes_the_
     ]
     first, second = dispatches[:2]
     fix = fx.commands.index(ds.FIXER_COMMIT)
-    assert len(epic_critic_runs) == 1
-    assert first < fix < epic_critic_runs[0] < second
+    assert first < fix < second
     assert pre_review_passed is True
-    assert fx.critic_commands == epic_critic_runs
+    assert fx.critic_commands == []
 
 
 @pytest.mark.parametrize(
@@ -231,9 +224,8 @@ def test_dtrp_st_09_the_gate4_verifier_brief_names_the_flag_for_the_pre_review_g
 def test_dtrp_fr_09_the_runner_reaches_gate_4_when_the_critic_produces_no_record(
     tmp_path: Path,
 ) -> None:
-    """[DTRP-FR-09] [Tier C - Integration] The runner reaches Gate 4 when the critic produces no record."""
+    """[DTRP-FR-09] [Tier C - Integration] Under ADR 0002, the runner reaches Gate 4 with zero --kind critic calls and reports review-missing when no review record exists."""
     fx = ds.make_critic_runner(tmp_path)
-    fx.critic_exit = 3
     fx.verdicts = ["PASS", "PASS"]
     before = head(fx.repo)
 
@@ -242,11 +234,11 @@ def test_dtrp_fr_09_the_runner_reaches_gate_4_when_the_critic_produces_no_record
         assert fx.runner._complete_post_review_gate4() is True
 
     gate4 = gate4_commands(fx.commands)
-    assert len(fx.critic_commands) == 1
-    assert gate4 and fx.critic_commands[0] < min(gate4)
+    assert fx.critic_commands == []
+    assert gate4
     assert head(fx.repo) == before
     assert not (fx.repo / ds.CRITIC_RECORD_PATH).exists()
-    ds.write_audit_receipt(fx.repo, human_read=True, reasons=["critic-missing"])
+    ds.write_audit_receipt(fx.repo, human_read=True, reasons=["review-missing"])
     report = fx.runner.render_final_executive_report()
     assert line_after_title(report) == MISSING_FLAG
     assert MISSING_SENTENCE in report
@@ -255,31 +247,28 @@ def test_dtrp_fr_09_the_runner_reaches_gate_4_when_the_critic_produces_no_record
 def test_dtrp_fr_10_the_runner_stops_when_the_critic_run_reports_a_dirty_or_modified_tree(
     tmp_path: Path,
 ) -> None:
-    """[DTRP-FR-10] [Tier C - Integration] The runner stops when the critic run reports a dirty or modified tree."""
+    """[DTRP-FR-10] [Tier C - Integration] Under ADR 0002, post-convergence Gate 4 no longer spawns --kind critic and proceeds straight to Gate 4 verification."""
     fx = ds.make_critic_runner(tmp_path)
     fx.critic_exit = 2
     fx.message = "error: reviewer modified working tree"
+    fx.verdicts = ["PASS"]
 
     with fx:
-        assert fx.runner._complete_post_review_gate4() is False
+        assert fx.runner._complete_post_review_gate4() is True
 
-    assert gate4_commands(fx.commands) == []
-    assert "critic" in fx.runner.state.halt_reason
-    assert fx.runner.state.halt_reason.startswith("critic run refused")
-    decision = ds.pending_decision(fx.repo)
-    assert decision is not None
-    assert decision["kind"] == "blocker"
-    assert "reviewer modified working tree" in decision["reason"]
+    assert fx.critic_commands == []
+    assert gate4_commands(fx.commands)
 
 
 def test_dtrp_fr_10_design_critic_oppose_is_a_hard_halt_code(tmp_path: Path) -> None:
-    """[DTRP-FR-10] [Tier C - Integration] `DESIGN_CRITIC_OPPOSE` halts the runner under its own code."""
+    """[DTRP-FR-10] [Tier C - Integration] Both `DESIGN_CRITIC_OPPOSE` and `REVIEW_OPPOSE_CRITICAL` halt the runner under their own safety-floor codes."""
     fx = ds.make_critic_runner(tmp_path)
 
     fx.runner._hard_halt_full_auto("DESIGN_CRITIC_OPPOSE", "the design critic opposes")
 
     assert fx.runner.state.halt_reason == "DESIGN_CRITIC_OPPOSE"
     assert "DESIGN_CRITIC_OPPOSE" in fx.module.HARD_HALT_SAFETY_FLOOR_CODES
+    assert "REVIEW_OPPOSE_CRITICAL" in fx.module.HARD_HALT_SAFETY_FLOOR_CODES
 
 
 @pytest.mark.parametrize(
@@ -331,7 +320,7 @@ def test_dtrp_fr_09_a_not_due_audit_receipt_never_hides_a_due_critic(
 def test_dtrp_fr_09_b_the_critic_step_does_nothing_only_where_git_finds_no_repository(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, case: str
 ) -> None:
-    """[DTRP-FR-09] [Tier C - Integration] The critic step does nothing only where git finds no repository."""
+    """[DTRP-FR-09] [Tier C - Integration] Under ADR 0002, _run_critic_step is a no-op returning True while reports outside git still show **Red-Team Review** and review-missing."""
     if case == "no-repository":
         plain = tmp_path / "plain"
         (plain / ".devtool" / "epic" / ds.EPIC).mkdir(parents=True)
@@ -351,24 +340,23 @@ def test_dtrp_fr_09_b_the_critic_step_does_nothing_only_where_git_finds_no_repos
             assert runner._run_critic_step() is True
             assert commands == []
             report = runner.render_final_executive_report()
-        assert "**Critic**" in report.splitlines()
+        assert "**Red-Team Review**" in report.splitlines()
         assert MISSING_SENTENCE in report
     else:
         fx = ds.make_critic_runner(tmp_path)
-        fx.critic_exit = 3
         git_dir = tmp_path / "elsewhere.git"
         (fx.repo / ".git").rename(git_dir)
         monkeypatch.setenv("GIT_DIR", str(git_dir))
         monkeypatch.setenv("GIT_WORK_TREE", str(fx.repo))
         with fx:
             assert fx.runner._run_critic_step() is True
-        assert len(fx.critic_commands) == 1
+        assert fx.critic_commands == []
 
 
 def test_a_critic_record_that_git_cannot_commit_halts_the_runner(
     tmp_path: Path,
 ) -> None:
-    """[Tier C - Integration] A critic record that git refuses to commit halts the runner with a blocker."""
+    """[Tier C - Integration] Under ADR 0002, _run_critic_step is a no-op and creates no critic_review.json commits."""
     fx = ds.make_critic_runner(tmp_path)
     hook = fx.repo / ".git" / "hooks" / "pre-commit"
     hook.parent.mkdir(exist_ok=True)
@@ -376,18 +364,16 @@ def test_a_critic_record_that_git_cannot_commit_halts_the_runner(
     hook.chmod(0o755)
 
     with fx:
-        assert fx.runner._run_critic_step() is False
+        assert fx.runner._run_critic_step() is True
 
-    assert fx.runner.state.halt_reason == "critic record not committed"
-    decision = ds.pending_decision(fx.repo)
-    assert decision is not None
-    assert decision["kind"] == "blocker"
+    assert fx.critic_commands == []
+    assert not (fx.repo / ds.CRITIC_RECORD_PATH).exists()
 
 
 def test_a_git_status_failure_halts_instead_of_skipping_the_commit(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """[Tier C - Integration] A failing git status halts the runner; only a clean status means there is nothing to commit."""
+    """[Tier C - Integration] Under ADR 0002, _run_critic_step performs zero git status or critic subprocess calls."""
     fx = ds.make_critic_runner(tmp_path)
 
     with fx:
@@ -404,21 +390,16 @@ def test_a_git_status_failure_halts_instead_of_skipping_the_commit(
             return original(cmd, *args, **kwargs)
 
         monkeypatch.setattr(recorder, "run", status_fails)
-        assert fx.runner._run_critic_step() is False
+        assert fx.runner._run_critic_step() is True
 
-    assert fx.runner.state.halt_reason == "critic record not committed"
-    decision = ds.pending_decision(fx.repo)
-    assert decision is not None
-    assert decision["kind"] == "blocker"
-    assert "index file corrupt" in decision["reason"]
+    assert fx.critic_commands == []
 
 
 def test_a_fingerprint_that_raises_os_error_still_runs_the_critic(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """[Tier C - Integration] A code tree fingerprint that cannot be computed does not stop the critic step."""
+    """[Tier C - Integration] Under ADR 0002, _run_critic_step is a no-op regardless of code-tree fingerprint errors."""
     fx = ds.make_critic_runner(tmp_path)
-    fx.critic_exit = 3
 
     def no_git(root: Path) -> str:
         raise FileNotFoundError("git")
@@ -428,14 +409,14 @@ def test_a_fingerprint_that_raises_os_error_still_runs_the_critic(
     with fx:
         assert fx.runner._run_critic_step() is True
 
-    assert len(fx.critic_commands) == 1
+    assert fx.critic_commands == []
 
 
 @pytest.mark.parametrize("case", ["linked-worktree", "parent-repository"])
 def test_the_critic_step_runs_wherever_git_finds_a_repository(
     tmp_path: Path, case: str
 ) -> None:
-    """[Tier C - Integration] The critic step runs in a linked worktree, whose `.git` is a file, and below the repository root."""
+    """[Tier C - Integration] Under ADR 0002, _run_critic_step is a no-op in linked worktrees and subdirectories."""
     fx = ds.make_critic_runner(tmp_path)
     if case == "linked-worktree":
         linked = tmp_path / "linked"
@@ -446,12 +427,11 @@ def test_the_critic_step_runs_wherever_git_finds_a_repository(
     else:
         (fx.repo / "sub").mkdir()
         runner = ds.CriticRunner(fx.repo / "sub")
-    runner.critic_exit = 3
 
     with runner:
         assert runner.runner._run_critic_step() is True
 
-    assert len(runner.critic_commands) == 1
+    assert runner.critic_commands == []
 
 
 def test_an_empty_git_dir_does_not_count_as_a_repository(

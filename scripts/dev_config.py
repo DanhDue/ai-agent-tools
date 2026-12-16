@@ -227,58 +227,51 @@ def _print_review_summary(project_root: Path, review_cfg: Any) -> None:
         )
 
 
-def _critic_state(
+def _cross_family_review_state(
     review_cfg: Any, models: Mapping[str, Any], design_alias: str
 ) -> dict[str, Any]:
     family = _pc.model_family_for(design_alias, models)
-    candidates, _ = _pc.critic_candidates(
+    cross_candidates, _, _ = _pc.cross_family_review_candidates(
         review_cfg, models, [family] if family else []
     )
     return {
         "design_family": family or "unknown",
         "eligible": [
             c.provider if c.profile is None else f"{c.provider}:{c.profile}"
-            for c in candidates
+            for c in cross_candidates
         ],
-        "order_source": "explicit" if review_cfg.critic_priority else "derived",
-        "source": review_cfg.sources["critic_priority"],
+        "provider_priority": list(review_cfg.provider_priority),
+        "source": review_cfg.sources["provider_priority"],
     }
 
 
-def _critic_warnings(review_cfg: Any, critic: Mapping[str, Any]) -> list[str]:
-    eligible = critic["eligible"]
-    if not eligible:
+def _cross_family_review_warnings(
+    cross_family_review: Mapping[str, Any],
+) -> list[str]:
+    if not cross_family_review["eligible"]:
+        family = cross_family_review["design_family"]
         return [
-            f"Critic: no provider is eligible for a design by the "
-            f"'{critic['design_family']}' model family; add a review provider of "
-            "another family or rebind ai_architect_reviewer."
-        ]
-    first = review_cfg.provider_priority[0]
-    if eligible[0].partition(":")[0] == first:
-        return [
-            f"Critic: the first critic entry '{eligible[0]}' is also the first review "
-            f"provider '{first}' of review.provider_priority, so the critic and the "
-            "first review would spend the same account."
+            "Cross-family review: no provider in review.provider_priority is outside "
+            f"the '{family}' design model family; load-bearing epics will fail closed "
+            "with exit 3 until a cross-family provider is configured."
         ]
     return []
 
 
-def _print_critic_line(critic: Mapping[str, Any]) -> None:
-    family = critic["design_family"]
-    if not critic["eligible"]:
+def _print_cross_family_review_line(cross_family_review: Mapping[str, Any]) -> None:
+    family = cross_family_review["design_family"]
+    prio = ", ".join(cross_family_review["provider_priority"])
+    if not cross_family_review["eligible"]:
         print(
-            f"Critic eligible: none (design family: {family}) "
+            f"Cross-family review eligible: none "
+            f"(design family: {family}; priority: {prio}) "
             "— no provider outside the design family"
         )
         return
-    order = (
-        "derived: reverse of review priority"
-        if critic["order_source"] == "derived"
-        else f"explicit, {critic['source']}"
-    )
+    eligible = ", ".join(cross_family_review["eligible"])
     print(
-        f"Critic eligible: {', '.join(critic['eligible'])} "
-        f"(design family: {family}; {order})"
+        f"Cross-family review eligible: {eligible} "
+        f"(design family: {family}; priority: {prio})"
     )
 
 
@@ -300,7 +293,6 @@ def _warn_project_masks_global_review(
     project_root: Path,
     *,
     priority: bool = False,
-    critic_priority: bool = False,
     provider: str | None = None,
     threshold_keys: Sequence[str] = (),
 ) -> None:
@@ -312,12 +304,6 @@ def _warn_project_masks_global_review(
         print(
             "Warning: project override in .agents/config/personas.json masks "
             f"global review.provider_priority with {proj_review['provider_priority']}.",
-            file=sys.stderr,
-        )
-    if critic_priority and "critic_priority" in proj_review:
-        print(
-            "Warning: project override in .agents/config/personas.json masks "
-            f"global review.critic_priority with {proj_review['critic_priority']}.",
             file=sys.stderr,
         )
     if provider is not None:
@@ -504,10 +490,10 @@ def cmd_status(
         entry["cli_on_path"] = on_path
         personas_payload[persona] = entry
 
-    critic = _critic_state(
+    cross_family_review = _cross_family_review_state(
         review_cfg, cfg["models"], bindings["ai_architect_reviewer"].alias
     )
-    warnings.extend(_critic_warnings(review_cfg, critic))
+    warnings.extend(_cross_family_review_warnings(cross_family_review))
 
     payload: dict[str, Any] = {
         "schema_version": cfg["schema_version"],
@@ -521,7 +507,8 @@ def cmd_status(
         },
         "review_limits": asdict(limits),
         "review": review_payload,
-        "critic": critic,
+        "cross_family_review": cross_family_review,
+        "critic": {**cross_family_review, "order_source": "provider_priority"},
         "low_quota": lq_state,
         "personas": personas_payload,
         "warnings": warnings,
@@ -564,7 +551,7 @@ def cmd_status(
         )
     print()
     _print_review_summary(project_root, review_cfg)
-    _print_critic_line(critic)
+    _print_cross_family_review_line(cross_family_review)
     if warnings:
         print("\nWarnings:")
         for w in warnings:
@@ -1266,16 +1253,17 @@ def cmd_review_status(
         "ai_architect_reviewer", project_root, real_home=real_home
     )
     models = _pc.load_persona_config(project_root, real_home=real_home)["models"]
-    critic = _critic_state(review_cfg, models, design.alias)
-    warnings.extend(_critic_warnings(review_cfg, critic))
-    payload["critic"] = critic
+    cross_family_review = _cross_family_review_state(review_cfg, models, design.alias)
+    warnings.extend(_cross_family_review_warnings(cross_family_review))
+    payload["cross_family_review"] = cross_family_review
+    payload["critic"] = {**cross_family_review, "order_source": "provider_priority"}
     payload["warnings"] = warnings
     if json_output:
         print(json.dumps(payload, indent=2))
         return 0
 
     _print_review_summary(project_root, review_cfg)
-    _print_critic_line(critic)
+    _print_cross_family_review_line(cross_family_review)
     print("\nQuota thresholds:")
     for key, val in review_cfg.quota_thresholds.items():
         src = review_cfg.sources.get(f"quota_thresholds.{key}", "kit")
@@ -1314,40 +1302,6 @@ def cmd_review_priority(
     return 0
 
 
-def _critic_entry_warnings(
-    project_root: Path,
-    entries: Sequence[str],
-    *,
-    real_home: Path | None,
-) -> list[str]:
-    review_cfg = _pc.resolve_review_config(project_root, real_home=real_home)
-    models = _pc.load_persona_config(project_root, real_home=real_home)["models"]
-    design = _pc.resolve_persona(
-        "ai_architect_reviewer", project_root, real_home=real_home
-    )
-    design_family = _pc.model_family_for(design.alias, models)
-    pool = {
-        item["profile"] for item in _pool.load_pool_config(real_home=real_home)["pool"]
-    }
-    warnings: list[str] = []
-    for entry in entries:
-        provider, _, profile = entry.partition(":")
-        if profile and profile not in pool:
-            warnings.append(
-                f"agy profile '{profile}' of critic entry '{entry}' is not in the agy "
-                f"pool; it is stored and skipped until it is added "
-                f"(profiles add {profile})."
-            )
-        family = _pc.model_family_for(review_cfg.providers[provider].model_id, models)
-        if design_family is not None and family == design_family:
-            warnings.append(
-                f"critic entry '{entry}' uses the '{family}' model family, which is "
-                "also the family of the current ai_architect_reviewer binding; the "
-                "critic skips it for designs written by that family."
-            )
-    return warnings
-
-
 def cmd_review_critic_priority(
     project_root: Path,
     *,
@@ -1356,11 +1310,15 @@ def cmd_review_critic_priority(
     scope: str = "global",
     real_home: Path | None = None,
 ) -> int:
-    """Set or clear review.critic_priority, the ordered accounts the critic may spend."""
+    """Clear deprecated review.critic_priority (--reset) or fail closed with exit 2 (ADR 0002)."""
     _validate_scope(scope)
     if reset:
         if entries:
-            raise PersonaConfigError("Cannot combine critic entries with --reset")
+            print(
+                "error: cannot combine critic-priority entries with --reset",
+                file=sys.stderr,
+            )
+            return 2
         target_path = _pc.config_path_for_scope(
             project_root, scope, real_home=real_home
         )
@@ -1375,25 +1333,14 @@ def cmd_review_critic_priority(
             _pc.locked_update_layer(project_root, scope, _clear, real_home=real_home)
         print(f"Reset review.critic_priority in {scope} scope.")
         return 0
-    if not entries:
-        raise PersonaConfigError("Specify at least one entry or --reset")
-    items = [item.strip() for raw in entries for item in raw.split(",") if item.strip()]
-    validated = _pc._validate_critic_priority(items)
-    warnings = _critic_entry_warnings(project_root, validated, real_home=real_home)
-
-    def _mutate(layer: dict[str, Any]) -> None:
-        review = layer.setdefault("review", {})
-        if not isinstance(review, dict):
-            raise PersonaConfigError("Invalid 'review' section; expected JSON object")
-        review["critic_priority"] = list(validated)
-
-    _pc.locked_update_layer(project_root, scope, _mutate, real_home=real_home)
-    if scope == "global":
-        _warn_project_masks_global_review(project_root, critic_priority=True)
-    print(f"Set review.critic_priority={list(validated)} in {scope} scope.")
-    for warning in warnings:
-        print(f"Warning: {warning}", file=sys.stderr)
-    return 0
+    print(
+        "error: 'review.critic_priority' is retired under ADR 0002; cross-family routing "
+        "partitions 'review.provider_priority' automatically. Configure priority with "
+        "'dev-config review priority <providers>' or remove stale keys with "
+        "'dev-config review critic-priority --reset'.",
+        file=sys.stderr,
+    )
+    return 2
 
 
 def _resolve_review_set_effort(
@@ -2765,6 +2712,7 @@ def _build_parser() -> _DevConfigParser:
     p_review = sub.add_parser(
         "review", help="Inspect or configure external review settings."
     )
+    p_review.add_argument("--json", action="store_true")
     review_sub = p_review.add_subparsers(
         dest="review_action", parser_class=_DevConfigParser
     )
@@ -2772,7 +2720,7 @@ def _build_parser() -> _DevConfigParser:
     p_rstatus = review_sub.add_parser(
         "status", help="Show resolved external review settings."
     )
-    p_rstatus.add_argument("--json", action="store_true")
+    p_rstatus.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
 
     p_rprio = review_sub.add_parser(
         "priority", help="Set shared external review provider priority."
@@ -2782,7 +2730,7 @@ def _build_parser() -> _DevConfigParser:
 
     p_rcrit = review_sub.add_parser(
         "critic-priority",
-        help="Set or clear the ordered accounts the critic may spend.",
+        help="Retired under ADR 0002; only --reset is supported to clear legacy review.critic_priority.",
     )
     p_rcrit.add_argument("critic_entries", nargs="*")
     p_rcrit.add_argument("--reset", dest="critic_reset", action="store_true")

@@ -6,11 +6,11 @@ On-demand protocol companion for [d3nexus:full-auto-on](SKILL.md). Load before r
 
 - [1. Stage 1 Persona Alignment and Wildcard Slug Containment](#1-stage-1-persona-alignment-and-wildcard-slug-containment)
 - [2. Role 2.1 Circuit-Breaker Arbiter Contract and Ledger Persistence](#2-role-21-circuit-breaker-arbiter-contract-and-ledger-persistence)
-- [3. Structural pivot_key, +1 Pivot Cap and Post-Round-3 Convergence](#3-structural-pivot_key-1-pivot-cap-and-post-round-3-convergence)
+- [3. Structural pivot_key, +1 Pivot Cap and Post-Round-2 Convergence](#3-structural-pivot_key-1-pivot-cap-and-post-round-2-convergence)
 - [4. Stacked Multi-Epic Worktree Recipe and Multi-Parent Base Resolution](#4-stacked-multi-epic-worktree-recipe-and-multi-parent-base-resolution)
 - [5. Partial Queue Recovery on Mid-Queue Hard-Halt](#5-partial-queue-recovery-on-mid-queue-hard-halt)
 - [6. dev-lifecycle-core Skill Family Reconciliation](#6-dev-lifecycle-core-skill-family-reconciliation)
-- [7. Design Critic Outcome and the Gate 2 Stamp](#7-design-critic-outcome-and-the-gate-2-stamp)
+- [7. Merged Red-Team Stance and the Gate 2 Stamp](#7-merged-red-team-stance-and-the-gate-2-stamp)
 
 ## 1. Stage 1 Persona Alignment and Wildcard Slug Containment
 
@@ -32,7 +32,7 @@ On-demand protocol companion for [d3nexus:full-auto-on](SKILL.md). Load before r
 
 ## 2. Role 2.1 Circuit-Breaker Arbiter Contract and Ledger Persistence
 
-When `d3nexus:full-auto-on` is armed, non-fatal Circuit Breakers (`Debatable`, `Not shown`, compliant `SHARED_CONTRACT_CONFLICT` workarounds + `GAP/RFC` notes, first-occurrence `FIX_LOOP`, and Round-3 `MAX_ROUNDS_CRITICAL_REMAINING`) route strictly to **Role 2.1 (`ai_architect_reviewer`)**:
+When `d3nexus:full-auto-on` is armed, non-fatal Circuit Breakers (`Debatable`, `Not shown`, compliant `SHARED_CONTRACT_CONFLICT` workarounds + `GAP/RFC` notes, first-occurrence `FIX_LOOP`, and Round-2 `MAX_ROUNDS_CRITICAL_REMAINING` / `MAX_ROUNDS_BLOCKERS_REMAINING`) route strictly to **Role 2.1 (`ai_architect_reviewer`)**:
 
 - **Stage 2 (`/principal-review`)**: `principal-reviser` (Role 2.1) compares 2–3 concrete options against source code and Tier-1 Spec/HLD, logs via `d3nexus full-auto log-decision`, updates HLD/BDD/tasks consistently, runs `check_epic_readiness.py`, and continues convergence unless a Hard-Halt Safety Floor trigger applies.
 - **Stage 3 (`/cross-model-review`)**: Role 2.2 Orchestrator dispatches read-only Role 2.1 `fix-planner` (`--mode read-only`). Role 2.1 returns `status: "PLANNED"` (or `"HARD_HALT"` on a Safety Floor conflict) with `autonomous_decisions` (`2 <= len(options) <= 3`, non-empty verbatim `rationale`, `symbol` and/or `category` for structural `pivot_key` normalization) and `plan_markdown`:
@@ -82,7 +82,7 @@ When `d3nexus:full-auto-on` is armed, non-fatal Circuit Breakers (`Debatable`, `
   - `log-decision` fails closed if `decided_by_persona != "ai_architect_reviewer"`, `len(options)` is not `2` or `3`, `rationale` is empty, or a `FIX_LOOP` record omits both `symbol` and `category`.
 - **Back-pressure stop (not Role 2.1's to decide)**: a `BACK_PRESSURE: status=stop` is Role 1.0's to release; Role 2.1 never runs `--release`. To recover from a runner halt `BACK_PRESSURE_STOP`: Role 1.0 finishes an epic of the queue or records the release (`d3nexus back-pressure --epic <epic_slug> --release --confirm-text "<words>"`), re-arms Full Auto Mode, and starts the runner again; the halt has disarmed Full Auto Mode, and no `--reset-stage` is needed because the gate leaves the stage at `implementation` ([project-charter.md](../dev-lifecycle/references/project-charter.md#the-queue-check)).
 
-## 3. Structural pivot_key, +1 Pivot Cap and Post-Round-3 Convergence
+## 3. Structural pivot_key, +1 Pivot Cap and Post-Round-2 Convergence
 
 1. **Line-Shift-Resilient `pivot_key` (Zero Role 2.2 Source Reads)**:
    - `compute_pivot_key(reported_location, *, symbol=None, category=None)` strips `:line`, `:start-end`, and `#L...` spans purely from strings without touching `src/` or `tests/`.
@@ -90,9 +90,9 @@ When `d3nexus:full-auto-on` is armed, non-fatal Circuit Breakers (`Debatable`, `
 2. **`+1` Root-Cause Pivot Cap (`pivot_counts`)**:
    - First `FIX_LOOP` on a `pivot_key` records `pivot_counts[pivot_key] = 1` and instructs Role 2.1 to pivot to a distinct root-cause fix.
    - Any subsequent `FIX_LOOP` on the same `pivot_key` (regardless of line shifts) immediately overrides to `HARD_HALT` (`PIVOT_EXHAUSTED_FIX_LOOP`).
-3. **`+1` Post-Round-3 Convergence Pass (`arbiter_extra_round_used`)**:
-   - When Round 3 ends with unresolved `Critical` findings (`MAX_ROUNDS_CRITICAL_REMAINING`) and `arbiter_extra_round_used[epic_slug]` is false, consume one extra pass: Role 2.1 Arbiter plan -> Role 2.3 `apply-plan` -> single `--force` Round 4 delta verification -> fresh `gate4-verifier` (`--profile epic`).
-   - If any `Critical` finding survives Round 4, immediately trigger `HARD_HALT` (`PIVOT_EXHAUSTED_FIX_LOOP`) with zero Round 5 attempts.
+3. **`+1` Post-Round-2 Convergence Pass (`arbiter_extra_round_used`)**:
+   - When Round 2 ends with unresolved `Critical` or `Important` blockers (`MAX_ROUNDS_CRITICAL_REMAINING` or `MAX_ROUNDS_BLOCKERS_REMAINING`) and `arbiter_extra_round_used[epic_slug]` is false, consume one extra pass: Role 2.1 Arbiter plan -> Role 2.3 `apply-plan` -> single `--force` Round 3 delta verification -> fresh `gate4-verifier` (`--profile epic`).
+   - If any `Critical` or `Important` blocker survives Round 3, immediately trigger `HARD_HALT` (`PIVOT_EXHAUSTED_FIX_LOOP`) with zero Round 4 attempts.
 
 ## 4. Stacked Multi-Epic Worktree Recipe and Multi-Parent Base Resolution
 
@@ -119,7 +119,7 @@ For ordered multi-epic queues (`d3nexus full-auto on --epics <slug1>,<slug2>,...
 
 ## 5. Partial Queue Recovery on Mid-Queue Hard-Halt
 
-If one or more parent epics passed Gate 4 (`completed_epics` non-empty) and a subsequent stacked child epic triggers any Hard-Halt (`TIER1_CRITICAL_CONFLICT`, `PIVOT_EXHAUSTED_FIX_LOOP`, `TTL_EXPIRED`, `INFRA_QUOTA_OR_MODEL_STOP`, `CYCLIC_OR_BROKEN_DAG`, or `DESIGN_CRITIC_OPPOSE`), disarm via shared cleanup and run:
+If one or more parent epics passed Gate 4 (`completed_epics` non-empty) and a subsequent stacked child epic triggers any Hard-Halt (`TIER1_CRITICAL_CONFLICT`, `PIVOT_EXHAUSTED_FIX_LOOP`, `TTL_EXPIRED`, `INFRA_QUOTA_OR_MODEL_STOP`, `CYCLIC_OR_BROKEN_DAG`, or `REVIEW_OPPOSE_CRITICAL`), disarm via shared cleanup and run:
 
 ```bash
 d3nexus full-auto render-report --include-partial-recovery
@@ -137,23 +137,21 @@ The halt report MUST include the section below so Role 1.0 can approve Gate 5 an
 
 `d3nexus:full-auto-on` and `d3nexus:full-auto-off` act as opt-in execution-policy companions to the `dev-lifecycle-core` skill family:
 
-- **Inherited from `dev-lifecycle-core`**: Five-gate `GATE_LEDGER.md` recording, Four-Persona boundaries (`orchestration-roles.md`), English SSOT and never reading/listing `*.vi.md` mirrors, 3-round review convergence funnel, mandatory mechanical quality gates (`check_document.py`, `check_epic_readiness.py`, `audit_epic.py`, `check_bdd_traceability.py`, `@quality_check --profile epic`), and human-gated Stage 4 branch landing.
+- **Inherited from `dev-lifecycle-core`**: Five-gate `GATE_LEDGER.md` recording, Four-Persona boundaries (`orchestration-roles.md`), English SSOT and never reading/listing `*.vi.md` mirrors, 2-round Merged Red-Team review convergence funnel, mandatory mechanical quality gates (`check_document.py`, `check_epic_readiness.py`, `audit_epic.py`, `check_bdd_traceability.py`, `@quality_check --profile epic`), and human-gated Stage 4 branch landing.
 - **Added by `full-auto-on` / `full-auto-off`**: Lock-safe `<primary_root>/.devtool/state/full_auto_mode.json` state with TTL + auto-disarm, Role 2.1 (`ai_architect_reviewer`) Circuit-Breaker Arbiter with 2–3 option evaluation and `+1` pivot/convergence caps, append-only `.devtool/state/full_auto_decisions.<epic_slug>.jsonl` Decision Ledger, `--gate 1|2 --by full-auto` stamping, and `--allow-gate4-worktree` stacked multi-epic branching.
 - **Deliberately preserved / omitted**: Stage 4 (`d3nexus:finishing-a-development-branch`) remains strictly human-approved at Gate 5; Full Auto Mode never auto-merges into `<base_branch>` or executes `git push`, and never changes default behavior when disarmed.
 
-## 7. Design Critic Outcome and the Gate 2 Stamp
+## 7. Merged Red-Team Stance and the Gate 2 Stamp
 
-`lifecycle_runner.py` starts at the Principal Review and never runs Stage 2, so no runner step can start the design pass. The first `--gate 2 --by full-auto` stamp is the enforcement point: it is refused unless an outcome is on record for the design being stamped, that is a `critic_design.json` bound to the current design (the HLD without its Kanban section, plus the BDD suite) or a `DESIGN_CRITIC_MISSING` entry for it. A design edited after its pass needs the pass again; a rewrite of the Kanban section alone does not. A re-stamp of an approved Gate 2 and any `--by developer` stamp are not checked.
+Under `ADR 0002`, standalone pre-Gate-2 `--kind critic` (`critic_design.json`) is retired and `--gate 2 --by full-auto` no longer requires a pre-Gate-2 `critic_design.json` file (historical `DESIGN_CRITIC_*` ledger entries remain supported in `render-report`). Instead, Red-Team critique executes inside cross-family Principal Review (`principal_review.md`) and Cross-Model Review (`review_results.md`) under the **Anti-False-Oppose Guard**:
 
-| Outcome | Effect |
+| Stance / Findings | Effect under Armed Full Auto Mode |
 | :--- | :--- |
-| `no-objection` | Continue, no entry. |
-| `concerns` | Rule entry `DESIGN_CRITIC_CONCERNS`, continue. |
-| No outcome (no eligible provider) | Rule entry `DESIGN_CRITIC_MISSING`, continue. |
-| `oppose` with an overrule | Continue, no entry. |
-| `oppose` without an overrule | Hard-Halt `DESIGN_CRITIC_OPPOSE`: disarm, checkpoint, `blocker` pending decision; the stamp is refused. |
+| `approve` (or legacy `no-objection`) | Continue, no entry. |
+| `concerns` | Rule entry `REVIEW_CONCERNS_RECORDED`, continue; surfaced at Gate 5 (`review-concerns`). |
+| `oppose` with `0` `Critical` findings | Rule entry `REVIEW_OPPOSE_NON_CRITICAL`, continue; surfaced at Gate 5 (`review-concerns`). |
+| `oppose` with `>= 1` `Critical` finding | Hard-Halt `REVIEW_OPPOSE_CRITICAL`: disarm immediately without Role 2.1 overrule, checkpoint `full_auto_review_oppose_critical`, record `blocker` pending decision, and stop for Role 1.0. |
 
-- **Rule entries** (`full_auto_mode.log_rule_entry`) carry `decided_by_persona: "rule"` and `reported_location` `design@<first 12 characters of the design fingerprint>`; the same trigger and location is logged once.
-- **Overrule**: Role 1.0 records it with `run_external_review.py critic-decision --epic-dir <epic_dir> --decision "<words>"`, commits the record and re-arms with `/full-auto-on`.
+- **Rule entries** (`full_auto_mode.apply_review_position_outcome` / `log_rule_entry`) carry `decided_by_persona: "rule"` and `reported_location` `<kind>-round<n>@<sha12>`; the same trigger and location is logged once.
 
 On tier `client-production`, a `--by full-auto` stamp of Gate 2 is refused when a task of the epic may edit a load-bearing path of `.agents/config/charter.json`, and an invalid charter refuses the stamp on every tier; Role 1.0 stamps Gate 2 for such an epic ([project-charter.md](../dev-lifecycle/references/project-charter.md#tiers)).

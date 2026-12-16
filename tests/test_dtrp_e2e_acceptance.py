@@ -141,35 +141,93 @@ def test_dtrp_hp_11_end_to_end_from_a_failing_hld_to_the_gate_5_block(
     ds.production_change(repo)
     monkeypatch.chdir(repo)
     capsys.readouterr()
-    with ds.StubProvider(rer(), position="oppose", objection=OBJECTION) as stub:
-        critic_exit = rer().main(
-            [
-                "run",
-                "--kind",
-                "critic",
-                "--epic-dir",
-                ds.EPIC,
-                "--base",
-                "main",
-                "--auto-quota",
-            ]
-        )
+    mod = rer()
+    calls: list[tuple[str, str]] = []
 
-    critic_out = capsys.readouterr()
-    assert critic_exit == 0, critic_out.err
-    assert stub.calls == [("codex", "default")]
-    record = json.loads((repo / ds.CRITIC_RECORD_PATH).read_text(encoding="utf-8"))
-    assert (record["position"], record["strongest_objection"]) == ("oppose", OBJECTION)
+    def _passing_quota(provider: str) -> dict[str, object]:
+        if provider == "kiro":
+            return {
+                "status": "ACTIVE",
+                "creditsPool": {
+                    "fraction": 0.9,
+                    "remaining": 900.0,
+                    "limit": 1000.0,
+                },
+            }
+        if provider == "agy":
+            return {
+                "status": "ACTIVE",
+                "success": True,
+                "gemini5h": {"fraction": 0.9},
+                "argonWeekly": {"fraction": 0.9},
+                "claude5h": {"fraction": 0.9},
+            }
+        return {
+            "status": "ACTIVE",
+            "gemini5h": {"fraction": 0.9},
+            "geminiWeekly": {"fraction": 0.9},
+        }
+
+    def _stub_launcher(
+        cmd: list[str],
+        *,
+        profile: str = "default",
+        **_kwargs: object,
+    ) -> tuple[int, str, str]:
+        calls.append((Path(cmd[0]).name, profile))
+        reply = (
+            "Position: concerns\n"
+            f"Strongest-Objection: {OBJECTION}\n"
+            "Top-3-Risks:\n"
+            "1. Stale cache entries survive after write commits.\n"
+            "2. Unbounded cache memory growth.\n"
+            "Verdict: PASS\n"
+        )
+        return 0, reply, ""
+
+    monkeypatch.setattr(mod, "_binary_resolver_override", lambda _prov: True)
+    monkeypatch.setattr(mod, "_quota_fetcher_override", _passing_quota)
+    monkeypatch.setattr(mod, "_launcher_override", _stub_launcher)
+    monkeypatch.setattr(
+        mod,
+        "collect_facts",
+        lambda root, _epic_dir, _base, _hld, _timeout: (
+            run_audit(root, "--critic-not-due").stdout,
+            "integration ok",
+        ),
+    )
+    review_exit = mod.main(
+        [
+            "run",
+            "--kind",
+            "code",
+            "--epic-dir",
+            ds.EPIC,
+            "--base",
+            "main",
+            "--auto-quota",
+            "--no-receipt-check",
+        ]
+    )
+
+    review_out = capsys.readouterr()
+    assert review_exit == 0, review_out.err
+    assert calls == [("codex", "default")]
+    review_md = (repo / ds.EPIC_PATH / "review_results.md").read_text(encoding="utf-8")
+    assert "- **Position**: concerns" in review_md
+    assert f"- **Strongest-Objection**: {OBJECTION}" in review_md
 
     vint_support.git(repo, "add", "-A")
-    vint_support.git(repo, "commit", "-q", "-m", ds.CRITIC_SUBJECT)
+    vint_support.git(
+        repo, "commit", "-q", "-m", "[DEMO] Record cross-family code review"
+    )
     audited = run_audit(repo)
     not_due = run_audit(repo, "--critic-not-due")
 
     flag = line_starting(audited.stdout, "HUMAN_READ_REQUIRED:")
     assert flag.startswith("HUMAN_READ_REQUIRED: yes reasons=")
-    assert "critic-concerns" in flag.split("reasons=", 1)[1].split(",")
-    assert "critic-concerns" not in line_starting(
+    assert "review-concerns" in flag.split("reasons=", 1)[1].split(",")
+    assert "review-concerns" not in line_starting(
         not_due.stdout, "HUMAN_READ_REQUIRED:"
     )
     assert audited.returncode == not_due.returncode, audited.stdout + not_due.stdout
@@ -177,7 +235,16 @@ def test_dtrp_hp_11_end_to_end_from_a_failing_hld_to_the_gate_5_block(
         not_due.stdout, "Result:"
     )
 
-    report = vint_support.run_script(
+    review_report = vint_support.run_script(
+        "run_external_review.py",
+        "review-report",
+        "--epic-dir",
+        ds.EPIC,
+        "--base",
+        "main",
+        cwd=repo,
+    )
+    critic_report = vint_support.run_script(
         "run_external_review.py",
         "critic-report",
         "--epic-dir",
@@ -187,9 +254,13 @@ def test_dtrp_hp_11_end_to_end_from_a_failing_hld_to_the_gate_5_block(
         cwd=repo,
     )
 
-    assert report.returncode == 0, report.stderr
-    lines = report.stdout.splitlines()
-    assert any("position=oppose" in line for line in lines), report.stdout
+    assert review_report.returncode == 0, review_report.stderr
+    assert critic_report.returncode == 0, critic_report.stderr
+    assert review_report.stdout == critic_report.stdout
+    lines = review_report.stdout.splitlines()
+    assert "**Red-Team Review**" in lines
+    assert "**Least-Confident Decisions**" in lines
+    assert any("position=concerns" in line for line in lines), review_report.stdout
     assert f"  - Strongest objection: {OBJECTION}" in lines
     assert "- LCD-1: Cache key shape" in lines
     assert not provider_starts.exists()

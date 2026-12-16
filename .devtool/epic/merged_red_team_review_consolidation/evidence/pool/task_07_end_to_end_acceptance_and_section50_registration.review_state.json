@@ -1,0 +1,11 @@
+{
+  "slot": 1,
+  "task_id": "task_07_end_to_end_acceptance_and_section50_registration",
+  "pass1_tree_sha": "17b5524896fceb28a14abc36f37599f4ad7a53c5",
+  "pass1_head_sha": "abe4b75990dfa581dd80bc54963eb26078dcb123",
+  "pass1_blockers": [],
+  "review_passes_used": 1,
+  "fix_passes_used": 0,
+  "triage_fix": null,
+  "updated_at": "2026-12-16T07:30:19+00:00"
+}

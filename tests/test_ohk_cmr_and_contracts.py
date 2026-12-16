@@ -339,7 +339,7 @@ def test_ohk_st_03_delta_context_honors_deferred_and_blocks_source_or_important(
     block, scope_meta = rer.delta_round_context(repo, ns, sha2, kind="code")
     assert block, "Expected non-empty Round 2 delta context"
     assert scope_meta.get("Scope", "").startswith("delta from round 1")
-    assert "4. Do not re-raise a finding marked `dismissed:` or `deferred:`" in block
+    assert "5. Do not re-raise a finding marked `dismissed:` or `deferred:`" in block
     assert "`deferred:" in block.split("### Cross-Provider Handoff")[1].split("\n\n")[1]
 
     # Case 2 ([SE-05]): Minor finding on ordinary source file with arbitrary `deferred:` MUST remain AUTO_PASS_FINAL_MINOR_SWEEP

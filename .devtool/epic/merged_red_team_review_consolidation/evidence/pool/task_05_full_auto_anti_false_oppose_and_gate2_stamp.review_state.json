@@ -1,0 +1,11 @@
+{
+  "slot": 1,
+  "task_id": "task_05_full_auto_anti_false_oppose_and_gate2_stamp",
+  "pass1_tree_sha": "047c39cd5ce1b8ba3899b7bd4bb5bcfff6b83c9b",
+  "pass1_head_sha": "d897af3bc5fb87afcf579f25379ae3a86639f001",
+  "pass1_blockers": [],
+  "review_passes_used": 1,
+  "fix_passes_used": 0,
+  "triage_fix": null,
+  "updated_at": "2026-12-16T07:08:46+00:00"
+}

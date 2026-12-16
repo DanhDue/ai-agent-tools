@@ -2,24 +2,26 @@
 """Review of a finished epic through the Claude CLI, the Codex CLI, the Antigravity CLI (agy), the Kiro CLI (kiro-cli/kiro), or a model served by a local Ollama.
 
 Usage:
-  run_external_review.py run --epic-dir <epic_dir> --base <base_ref> --cli claude|codex|agy|kiro [--model <name>] [--timeout 1800] [--facts-timeout 300] [--diff-limit 1500]
+  run_external_review.py run --epic-dir <epic_dir> --base <base_ref> [--kind principal|code|epic] [--auto-quota] [--cli claude|codex|agy|kiro [--model <name>]] [--timeout 1800] [--facts-timeout 300] [--diff-limit 1500]
   run_external_review.py run --epic-dir <epic_dir> --base <base_ref> --cli ollama --model <name> [--host <url>] [--num-ctx <tokens>] [--timeout 1800]
   run_external_review.py check --epic-dir <epic_dir>
-  run_external_review.py triage --epic-dir <epic_dir>
-  run_external_review.py run --kind critic --epic-dir <epic_dir> --base <base_ref> [--target code|design] [--auto-quota] [--cli claude|codex|agy|kiro [--profile <name>]] [--force]
-  run_external_review.py critic-eligibility --epic-dir <epic_dir> [--target code|design]
-  run_external_review.py critic-decision --epic-dir <epic_dir> --decision "<words>"
-  run_external_review.py critic-report --epic-dir <epic_dir> --base <base_ref>
+  run_external_review.py triage --epic-dir <epic_dir> [--kind principal|code|epic]
+  run_external_review.py record-decision --epic-dir <epic_dir> --round <N> --finding <N> --decision "<words>" [--require-epic-head]
+  run_external_review.py review-report --epic-dir <epic_dir> --base <base_ref>  (alias: critic-report)
 
 `run` exit codes: 0 a completed round without a Critical or Important finding; 1 a completed round with
 one; 2 every other outcome, including CHANGES REQUIRED with no finding line (the round is recorded whenever
-the reviewer ran). `check` exit codes: 0 nothing undecided; 1 a Critical or Important finding of the latest
-completed round has no decision, or a findings row cannot be read. `triage` prints the latest round as a
-skeleton to fill before acting on it, with a comparison of every round; exit 0, or 2 with no round.
-`run --kind critic` records no round: exit 0 when a record is written or reused, or none is required, 2 for a usage
-error, a dirty or modified tree, 3 with no record, 4 for a design `oppose` under armed Full Auto Mode. `critic-decision`
-exits 0 with the overrule written and 2 with nothing written. `critic-eligibility` and `critic-report` exit 0, or 2 for
-a missing epic directory or a git or configuration failure.
+the reviewer ran); 3 (`EXIT_CANDIDATES_EXHAUSTED`) when `--auto-quota` exhausts all eligible `(provider, profile)`
+candidates (including fail-closed cross-family exhaustion on `load_bearing_paths` epics). `check` exit codes:
+0 nothing undecided; 1 a Critical or Important finding of the latest completed round has no decision, or a
+findings row cannot be read. `triage` prints the latest round as a skeleton to fill before acting on it, with
+a comparison of every round; exit 0, or 2 with no round. `record-decision` writes a finding decision and
+upserts `Post-Sweep-SHA` on minor sweeps; exit 0, or 2 on validation failure. `review-report` (`critic-report`
+alias) renders the merged Red-Team review summary; exit 0, or 2 for a missing epic directory or a git or
+configuration failure.
+
+Retired under ADR 0002: `run --kind critic`, `critic-eligibility`, and `critic-decision` are retained only as
+fail-fast stubs that exit 2 with migration guidance without calling any external provider.
 """
 
 from __future__ import annotations
@@ -109,7 +111,7 @@ LEGACY_PROGRAMMER_MODELS = frozenset({"gemini-3.8-flash", "gemini-3.8-flash-high
 DEFAULT_PROGRAMMER_MODEL = "gemini-4-hydrogen-xhigh"
 DEFAULT_PROGRAMMER_THINKING = "xhigh"
 PROVIDER_PRIORITY: tuple[str, ...] = ("claude", "codex", "kiro", "agy")
-MAX_REVIEW_ROUNDS = 3
+MAX_REVIEW_ROUNDS = 2
 DEFERRED_EPIC_DOC_DECISION = "deferred: out-of-scope epic doc (§4.4)"
 IMMUTABLE_EPIC_DOC_EXCLUDES = frozenset({"review_results.md", "principal_review.md"})
 QUOTA_THRESHOLDS: dict[str, float] = {
@@ -801,6 +803,31 @@ VERDICT = re.compile(
     r"^\s*(?:#+\s*|[-*+]\s*)?\*{0,2}`?Verdict(?:(?:\*{0,2}:)|(?::\*{0,2}))\s*\*{0,2}`?(PASS|CHANGES REQUIRED|FAIL)`?\*{0,2}\s*$",
     re.IGNORECASE,
 )
+POSITION_RE = re.compile(
+    r"^\s*(?:#+\s*|[-*+]\s*)?\*{0,2}`?Position(?:(?:\*{0,2}:)|(?::\*{0,2}))\s*(.+?)\s*$",
+    re.IGNORECASE,
+)
+STRONGEST_OBJECTION_RE = re.compile(
+    r"^\s*(?:#+\s*|[-*+]\s*)?\*{0,2}`?Strongest[- ]Objection(?:(?:\*{0,2}:)|(?::\*{0,2}))\s*(.*?)\s*$",
+    re.IGNORECASE,
+)
+TOP_RISKS_RE = re.compile(
+    r"^\s*(?:#+\s*|[-*+]\s*)?\*{0,2}`?Top[- ]3[- ]Risks(?:(?:\*{0,2}:)|(?::\*{0,2}))\s*(.*?)\s*$",
+    re.IGNORECASE,
+)
+_TOP_RISK_ITEM_RE = re.compile(r"^\s*(?:(?:\d+[.)])|[-*+])\s+(.+?)\s*$")
+_TRAILING_PUNCT_RE = re.compile(r"[.,;!]+$")
+_TRAILING_PAREN_RE = re.compile(r"\s*\([^()]*\)\s*$")
+_TRAILING_POSITION_CLAUSE_RE = re.compile(
+    r"(?:\s*(?:;|[—–])|\s+-\s+)(?:[^()]|\([^()]*\))*$"
+)
+_MERGED_POSITION_MAP: dict[str, str] = {
+    "approve": "approve",
+    "concerns": "concerns",
+    "oppose": "oppose",
+    "no-objection": "approve",
+    "no objection": "approve",
+}
 
 
 def _normalize_verdict_token(raw: str) -> str:
@@ -2367,8 +2394,213 @@ def parse_findings(out: str, verdict: str | None = None) -> list[tuple[str, str,
     return _deduplicate_findings(findings)
 
 
+def _iter_unmasked_lines(text: str) -> list[str]:
+    """Return lines outside fenced backtick code blocks."""
+    result: list[str] = []
+    fence = ""
+    for line in text.splitlines():
+        stripped_left = line.lstrip()
+        f_match = FENCE.match(stripped_left)
+        if fence:
+            if (
+                f_match
+                and len(f_match.group(1)) >= len(fence)
+                and stripped_left.strip() == f_match.group(1)
+            ):
+                fence = ""
+            continue
+        if f_match:
+            fence = f_match.group(1)
+            continue
+        result.append(line)
+    return result
+
+
+def _is_template_placeholder(value: str) -> bool:
+    low = value.strip().lower()
+    return (
+        (low.startswith("<") and low.endswith(">"))
+        or "<one concise sentence" in low
+        or "<highest-risk" in low
+        or "<second risk" in low
+        or "<third risk" in low
+    )
+
+
+def _normalize_position_token(raw_rhs: str) -> str | None:
+    """Strip markdown wrappers, trailing punctuation/parentheticals, and trailing clauses; map to approve/concerns/oppose."""
+    token = raw_rhs.strip()
+    while True:
+        prev = token
+        token = token.strip().strip("*`'\"").strip()
+        token = _TRAILING_PUNCT_RE.sub("", token).strip()
+        token = _TRAILING_PAREN_RE.sub("", token).strip()
+        if token == prev:
+            token = _TRAILING_POSITION_CLAUSE_RE.sub("", token).strip()
+        if token == prev:
+            break
+    collapsed = re.sub(r"\s+", " ", token).strip().lower()
+    return _MERGED_POSITION_MAP.get(collapsed)
+
+
+def _extract_top_risks(lines: Sequence[str]) -> list[str]:
+    """Extract the last non-template Top-3-Risks list (up to 3 items) from unmasked lines."""
+    last_risks: list[str] = []
+    idx = 0
+    total = len(lines)
+    while idx < total:
+        top_m = TOP_RISKS_RE.match(lines[idx])
+        if not top_m:
+            idx += 1
+            continue
+        block_items: list[str] = []
+        inline = top_m.group(1).strip()
+        if inline and not _is_template_placeholder(inline):
+            cleaned_inline = re.sub(r"\s+", " ", inline.strip("*`'\"")).strip()
+            if cleaned_inline:
+                block_items.append(
+                    "none" if cleaned_inline.lower() == "none" else cleaned_inline
+                )
+        j = idx + 1
+        while j < total and len(block_items) < 3:
+            ln = lines[j]
+            if not ln.strip():
+                if block_items:
+                    break
+                j += 1
+                continue
+            if (
+                VERDICT.match(ln)
+                or POSITION_RE.match(ln)
+                or STRONGEST_OBJECTION_RE.match(ln)
+                or TOP_RISKS_RE.match(ln)
+                or FINDING.match(ln)
+                or UNPARSED_BLOCKING.match(ln)
+                or ln.lstrip().startswith(("#", "|"))
+            ):
+                break
+            item_m = _TOP_RISK_ITEM_RE.match(ln)
+            if not item_m:
+                break
+            item_text = re.sub(r"\s+", " ", item_m.group(1).strip())
+            if item_text and not _is_template_placeholder(item_text):
+                block_items.append(
+                    "none" if item_text.lower() == "none" else item_text
+                )
+            j += 1
+        if block_items:
+            last_risks = block_items[:3]
+        idx = j
+    return last_risks
+
+
+def parse_merged_verdict(
+    out: str,
+    verdict: str | None,
+    findings: Sequence[tuple[str, str, str]],
+) -> tuple[dict[str, Any] | None, str]:
+    """Parse Position, Strongest-Objection, and Top-3-Risks outside fenced blocks."""
+    unmasked = _iter_unmasked_lines(out)
+    explicit_positions: list[str] = []
+    explicit_objections: list[str] = []
+    for line in unmasked:
+        if pos_m := POSITION_RE.match(line):
+            raw_pos = pos_m.group(1).strip()
+            if "|" not in raw_pos:
+                explicit_positions.append(raw_pos)
+        elif obj_m := STRONGEST_OBJECTION_RE.match(line):
+            raw_obj = obj_m.group(1).strip()
+            if raw_obj and not _is_template_placeholder(raw_obj):
+                explicit_objections.append(raw_obj)
+
+    if explicit_positions:
+        raw_token = explicit_positions[-1]
+        norm_pos = _normalize_position_token(raw_token)
+        if norm_pos is None:
+            return (
+                None,
+                f"invalid Position '{raw_token}'; expected approve, concerns, or oppose",
+            )
+        position = norm_pos
+    elif verdict is None:
+        return None, "missing Verdict"
+    else:
+        position = "concerns" if (findings or verdict != "PASS") else "approve"
+
+    upgraded_from_approve = False
+    if position == "approve" and any(sev in BLOCKING for sev, _, _ in findings):
+        position = "concerns"
+        upgraded_from_approve = True
+
+    sev_order = {"Critical": 0, "Important": 1, "Minor": 2}
+    ordered_findings = sorted(findings, key=lambda item: sev_order.get(item[0], 3))
+
+    if explicit_objections:
+        raw_last_obj = re.sub(r"\s+", " ", explicit_objections[-1]).strip()
+        cleaned_obj = raw_last_obj.strip("*`").strip()
+        if (
+            upgraded_from_approve
+            and cleaned_obj.lower() in ("", "none", "n/a", "-", "—")
+            and ordered_findings
+        ):
+            _sev, loc, prob = ordered_findings[0]
+            strongest_objection = re.sub(r"\s+", " ", f"{loc} — {prob}").strip()
+        elif position == "approve" and cleaned_obj.lower() in (
+            "",
+            "none",
+            "n/a",
+            "-",
+            "—",
+        ):
+            strongest_objection = "none"
+        else:
+            strongest_objection = cleaned_obj or "none"
+    elif position == "approve":
+        strongest_objection = "none"
+    elif ordered_findings:
+        _sev, loc, prob = ordered_findings[0]
+        strongest_objection = re.sub(r"\s+", " ", f"{loc} — {prob}").strip()
+    else:
+        strongest_objection = "none"
+
+    extracted_risks = _extract_top_risks(unmasked)
+    if extracted_risks:
+        top_risks = extracted_risks[:3]
+    elif position == "approve":
+        top_risks = ["none"]
+    elif ordered_findings:
+        top_risks = [
+            re.sub(r"\s+", " ", f"{sev}: {loc} — {prob}").strip()
+            for sev, loc, prob in ordered_findings[:3]
+        ]
+    elif strongest_objection != "none":
+        top_risks = [strongest_objection]
+    else:
+        top_risks = ["none"]
+
+    return (
+        {
+            "position": position,
+            "strongest_objection": strongest_objection,
+            "top_risks": top_risks,
+        },
+        "",
+    )
+
+
+def _is_condensed_summary_line(line: str) -> bool:
+    if VERDICT.match(line):
+        return True
+    if pos_m := POSITION_RE.match(line):
+        return "|" not in pos_m.group(1)
+    if obj_m := STRONGEST_OBJECTION_RE.match(line):
+        raw_obj = obj_m.group(1).strip()
+        return bool(raw_obj) and not _is_template_placeholder(raw_obj)
+    return False
+
+
 def _condense_round_output(output: str) -> str:
-    """Keep pass headers, verdicts, first --- error --- lines, timeout notices, and brief non-verdict excerpts."""
+    """Keep pass headers, positions, strongest objections, verdicts, first --- error --- lines, timeout notices, and brief non-verdict excerpts."""
     blocks: list[tuple[str | None, list[str]]] = []
     for line in output.splitlines():
         if PASS_HEADER.match(line):
@@ -2390,7 +2622,10 @@ def _condense_round_output(output: str) -> str:
                 ln for ln in block_lines if not ln.startswith("--- timed out after ")
             ]
 
-        verdict_lines = [ln for ln in stdout_lines if VERDICT.match(ln)]
+        unmasked_stdout = _iter_unmasked_lines("\n".join(stdout_lines))
+        verdict_lines = [
+            ln for ln in unmasked_stdout if _is_condensed_summary_line(ln)
+        ]
         error_lines: list[str] = []
         if "--- error ---" in stdout_lines:
             idx = stdout_lines.index("--- error ---")
@@ -2422,6 +2657,7 @@ def render_round(
     epic_dir: str | None = None,
     kind: str = "code",
     sha: str | None = None,
+    top_risks: Sequence[str] | None = None,
 ) -> str:
     render_meta = dict(meta)
     if root is not None or epic_dir is not None:
@@ -2436,13 +2672,24 @@ def render_round(
 
     condensed = _condense_round_output(output)
     head = "".join(f"- **{key}**: {value}\n" for key, value in render_meta.items())
+    cleaned_risks = [
+        re.sub(r"\s+", " ", str(risk).strip())
+        for risk in (top_risks or ())
+        if str(risk).strip()
+    ][:3]
+    risks_block = ""
+    if cleaned_risks:
+        risk_lines = "\n".join(
+            f"{idx}. {risk}" for idx, risk in enumerate(cleaned_risks, 1)
+        )
+        risks_block = f"### Red-Team Top-3 Risks\n\n{risk_lines}\n\n"
     table = "| # | Severity | Location | Problem | Decision |\n|---|----------|----------|---------|----------|\n"
     table += "".join(
         f"| {i} | {sev} | {cell(loc)} | {cell(problem)} |  |\n"
         for i, (sev, loc, problem) in enumerate(findings, 1)
     )
     fence = fence_for(condensed)
-    return f"## Round {number}\n\n{head}\n{table}\nRaw output:\n\n{fence}text\n{condensed.rstrip()}\n{fence}\n"
+    return f"## Round {number}\n\n{head}\n{risks_block}{table}\nRaw output:\n\n{fence}text\n{condensed.rstrip()}\n{fence}\n"
 
 
 @dataclass(frozen=True)
@@ -2621,6 +2868,15 @@ def classify_review_attempt(
         and verdict is not None
         and not (verdict == "CHANGES REQUIRED" and not findings)
     ):
+        parsed_merged, merged_err = parse_merged_verdict(out, verdict, findings)
+        if parsed_merged is None:
+            return AttemptClassification(
+                "unparseable_verdict",
+                None,
+                verdict,
+                [],
+                merged_err,
+            )
         return AttemptClassification("verdict", None, verdict, findings, "completed")
 
     if verdict == "CHANGES REQUIRED" and not findings:
@@ -3025,6 +3281,222 @@ def _resolve_model_alias(
     return model_id
 
 
+def _family_for_model(
+    resolved_model: str,
+    raw_model: str,
+    models: Mapping[str, Any],
+    pc: Any,
+) -> str | None:
+    fam = pc.model_family_for(resolved_model, models)
+    if fam is None and resolved_model != raw_model:
+        fam = pc.model_family_for(raw_model, models)
+    return str(fam) if fam is not None else None
+
+
+def _resolve_provider_model_and_thinking(
+    root: Path,
+    real_home: Path,
+    prov: str,
+    config: Mapping[str, Any],
+    thinking_arg: str | None = None,
+) -> tuple[str, str, str]:
+    p_cfg = config.get("providers", {}).get(prov, {})
+    def_model = str(
+        DEFAULT_REVIEW_CONFIG["providers"].get(prov, {}).get("model", "default")
+    )
+    raw_model = str(p_cfg.get("model") or def_model)
+    def_think = str(
+        DEFAULT_REVIEW_CONFIG["providers"].get(prov, {}).get("thinking_level", "high")
+    )
+    t_lvl = str(
+        thinking_arg
+        or p_cfg.get("thinking_level")
+        or p_cfg.get("effort")
+        or def_think
+    )
+    if t_lvl not in THINKING_LEVELS:
+        t_lvl = def_think if def_think in THINKING_LEVELS else "high"
+    resolved_model, t_lvl = _resolve_catalogue_entry(
+        root, real_home, prov, raw_model, t_lvl
+    )
+    return raw_model, resolved_model, t_lvl
+
+
+def _excluded_author_families(
+    root: Path,
+    epic_dir: str | None,
+    kind: str,
+    order: Sequence[str],
+    config: Mapping[str, Any],
+    real_home: Path,
+) -> tuple[list[str], list[str]]:
+    """Return `(design_fams, effective_excluded_fams)` for cross-family candidate routing."""
+    pc = _load_persona_config_module()
+    try:
+        models = pc.load_persona_config(root, real_home=real_home)["models"]
+    except Exception:
+        models = {}
+
+    design_fams: list[str] = []
+    hld_doc = (
+        resolve_epic_doc(root / ".devtool" / "epic" / epic_dir, epic_dir)
+        if epic_dir
+        else None
+    )
+    if hld_doc is not None:
+        hld_text = hld_doc.read_text(encoding="utf-8", errors="replace")
+        design_fams = list(critic_review.design_families(root, hld_text)[1])
+    else:
+        with contextlib.suppress(Exception):
+            arch_binding = pc.resolve_persona(
+                "ai_architect_reviewer", root, real_home=real_home
+            )
+            arch_fam = pc.model_family_for(arch_binding.model_id, models)
+            if arch_fam is not None:
+                design_fams = [str(arch_fam)]
+
+    if kind not in ("code", "epic"):
+        return design_fams, list(design_fams)
+
+    prog_fam: str | None = None
+    with contextlib.suppress(Exception):
+        prog_binding = pc.resolve_persona("programmer", root, real_home=real_home)
+        raw_prog_fam = pc.model_family_for(prog_binding.model_id, models)
+        prog_fam = str(raw_prog_fam) if raw_prog_fam is not None else None
+
+    union_fams = sorted(set(design_fams) | ({prog_fam} if prog_fam else set()))
+    has_outside_union = False
+    for prov in order:
+        if prov == "ollama":
+            continue
+        raw_model, resolved_model, _ = _resolve_provider_model_and_thinking(
+            root, real_home, prov, config
+        )
+        cand_fam = _family_for_model(resolved_model, raw_model, models, pc)
+        if cand_fam is not None and cand_fam not in union_fams:
+            has_outside_union = True
+            break
+
+    excluded = union_fams if has_outside_union else list(design_fams)
+    return design_fams, excluded
+
+
+def is_load_bearing_epic(
+    root: Path,
+    epic_dir: str | None,
+    base: str,
+    doc_path: str | None = None,
+) -> bool:
+    """Return True if the epic or doc touches `.agents/config/charter.json` `load_bearing_paths`."""
+    import audit_epic
+    import design_risks
+    import task_contract
+
+    charter_mod = design_risks.project_charter_module()
+    try:
+        head_charter = charter_mod.load_charter(root, "HEAD")
+    except charter_mod.CharterError as err:
+        raise ContractError(f"charter: {err}") from err
+
+    merge_base: str | None = None
+    base_sha = ""
+    base_charter: Any = None
+    base_exists = False
+    if base and not base.startswith("-"):
+        with contextlib.suppress(ContractError):
+            resolved_base = (
+                git_run(root, "rev-parse", "--verify", "--quiet", f"{base}^{{commit}}")
+                .decode("utf-8", "replace")
+                .strip()
+            )
+            if resolved_base:
+                mb_val = (
+                    git_run(root, "merge-base", resolved_base, "HEAD")
+                    .decode("utf-8", "replace")
+                    .strip()
+                )
+                if mb_val:
+                    base_sha = resolved_base
+                    merge_base = mb_val
+
+    if merge_base is not None:
+        _lb_items, lb_paths = audit_epic.audit_load_bearing(
+            root, merge_base, audit_epic.load_commits(root, base_sha)
+        )
+        if lb_paths:
+            return True
+        try:
+            base_charter = charter_mod.load_charter(root, merge_base)
+            base_exists = base_charter is not None
+        except charter_mod.CharterError:
+            base_charter = None
+            try:
+                git_run(
+                    root, "cat-file", "-e", f"{merge_base}:{charter_mod.CHARTER_PATH}"
+                )
+                base_exists = True
+            except ContractError:
+                base_exists = False
+
+    if head_charter is None and not base_exists:
+        return False
+
+    if doc_path:
+        norm_doc = doc_path
+        p_doc = Path(doc_path)
+        if p_doc.is_absolute():
+            with contextlib.suppress(ValueError):
+                norm_doc = p_doc.resolve().relative_to(root.resolve()).as_posix()
+        while norm_doc.startswith("./"):
+            norm_doc = norm_doc[2:]
+        if (
+            charter_mod.is_load_bearing(norm_doc, head_charter)
+            or charter_mod.is_load_bearing(norm_doc, base_charter)
+            or norm_doc == charter_mod.CHARTER_PATH
+        ):
+            return True
+
+    if epic_dir:
+        epic_folder = root / ".devtool" / "epic" / epic_dir
+        if epic_folder.is_dir():
+            task_files = sorted(
+                p
+                for p in epic_folder.glob("task_*.md")
+                if not p.name.endswith(".vi.md")
+            )
+            if task_files:
+                tracked = [
+                    ln
+                    for ln in git_run(root, "ls-files")
+                    .decode("utf-8", "replace")
+                    .splitlines()
+                    if ln
+                ]
+                for task_file in task_files:
+                    text = task_file.read_text(encoding="utf-8", errors="replace")
+                    entries = [
+                        (entry.pattern, entry.new)
+                        for entry in task_contract.parse_allowed_files(text)
+                    ]
+                    if not entries:
+                        continue
+                    if (
+                        charter_mod.first_load_bearing(entries, tracked, head_charter)
+                        is not None
+                        or charter_mod.first_load_bearing(
+                            entries, tracked, base_charter
+                        )
+                        is not None
+                        or any(
+                            pat.lstrip("./") == charter_mod.CHARTER_PATH
+                            or pat == charter_mod.CHARTER_PATH
+                            for pat, _ in entries
+                        )
+                    ):
+                        return True
+    return False
+
+
 def _resolve_candidate_providers(
     root: Path,
     args: argparse.Namespace,
@@ -3037,6 +3509,12 @@ def _resolve_candidate_providers(
 
     config = load_review_config(root, real_home=real_home)
     thresholds = dict(config.get("quota_thresholds") or QUOTA_THRESHOLDS)
+    pc = _load_persona_config_module()
+    try:
+        models = pc.load_persona_config(root, real_home=real_home)["models"]
+    except Exception:
+        models = {}
+
     prev_cli: str | None = None
     prev_model: str | None = None
     prev_thinking: str | None = None
@@ -3075,29 +3553,49 @@ def _resolve_candidate_providers(
             or config.get("provider_priority")
             or list(PROVIDER_PRIORITY)
         )
-        candidates: list[tuple[str, str, str]] = []
-        for prov in order:
+        design_fams, excluded_fams = _excluded_author_families(
+            root, epic_dir, kind, order, config, real_home
+        )
+        cross_entries: list[tuple[str, str, str, str]] = []
+        same_entries: list[tuple[str, str, str, str]] = []
+        unknown_skips: list[str] = []
+        deferred_notes: list[tuple[int, str]] = []
+        for idx, prov in enumerate(order):
             if prov == "ollama":
                 continue
-            p_cfg = config.get("providers", {}).get(prov, {})
-            def_model = (
-                DEFAULT_REVIEW_CONFIG["providers"].get(prov, {}).get("model", "default")
+            raw_m, resolved_model, t_lvl = _resolve_provider_model_and_thinking(
+                root, real_home, prov, config, thinking_arg
             )
-            m_id = str(p_cfg.get("model") or def_model)
-            def_think = (
-                DEFAULT_REVIEW_CONFIG["providers"]
-                .get(prov, {})
-                .get("thinking_level", "high")
-            )
-            t_lvl = str(
-                thinking_arg
-                or p_cfg.get("thinking_level")
-                or p_cfg.get("effort")
-                or def_think
-            )
-            if t_lvl not in THINKING_LEVELS:
-                t_lvl = def_think if def_think in THINKING_LEVELS else "high"
-            candidates.append((prov, m_id, t_lvl))
+            fam = _family_for_model(resolved_model, raw_m, models, pc)
+            if fam is None:
+                unknown_skips.append(
+                    f"{prov}/default: SKIPPED (model '{resolved_model}' has unknown model family)"
+                )
+            elif not excluded_fams:
+                same_entries.append((prov, resolved_model, t_lvl, fam))
+                deferred_notes.append(
+                    (idx, f"{prov}: deferred (author design family is unknown)")
+                )
+            elif fam in excluded_fams:
+                same_entries.append((prov, resolved_model, t_lvl, fam))
+                deferred_notes.append(
+                    (idx, f"{prov}: deferred (shares excluded family '{fam}')")
+                )
+            else:
+                cross_entries.append((prov, resolved_model, t_lvl, fam))
+        args._candidate_partition = {
+            "cross_entries": cross_entries,
+            "same_entries": same_entries,
+            "unknown_skips": unknown_skips,
+            "deferred_notes": deferred_notes,
+            "design_fams": design_fams,
+            "excluded_fams": excluded_fams,
+            "order": list(order),
+            "explicit_cli": False,
+        }
+        candidates = [
+            (prov, m_id, t_lvl) for prov, m_id, t_lvl, _fam in (*cross_entries, *same_entries)
+        ]
         return candidates, thresholds
 
     single_cli = str(
@@ -3132,6 +3630,21 @@ def _resolve_candidate_providers(
     resolved_model, t_lvl = _resolve_catalogue_entry(
         root, real_home, single_cli, base_model, t_lvl
     )
+    cfg_order = list(config.get("provider_priority") or PROVIDER_PRIORITY)
+    design_fams, excluded_fams = _excluded_author_families(
+        root, epic_dir, kind, cfg_order, config, real_home
+    )
+    single_fam = _family_for_model(resolved_model, base_model, models, pc) or "unknown"
+    args._candidate_partition = {
+        "cross_entries": [(single_cli, resolved_model, t_lvl, single_fam)],
+        "same_entries": [],
+        "unknown_skips": [],
+        "deferred_notes": [],
+        "design_fams": design_fams,
+        "excluded_fams": excluded_fams,
+        "order": [single_cli],
+        "explicit_cli": True,
+    }
     return [(single_cli, resolved_model, t_lvl)], thresholds
 
 
@@ -3308,7 +3821,32 @@ def _run_with_candidate_exhaustion(
     max_rounds = getattr(args, "max_rounds", None) or resolve_effective_max_rounds(
         root, kind, None
     )
-    ledger: list[str] = []
+    partition = getattr(args, "_candidate_partition", None)
+    if isinstance(partition, Mapping):
+        cross_entries: list[tuple[str, str, str, str]] = list(
+            partition.get("cross_entries") or []
+        )
+        same_entries: list[tuple[str, str, str, str]] = list(
+            partition.get("same_entries") or []
+        )
+        unknown_skips: list[str] = list(partition.get("unknown_skips") or [])
+        deferred_notes: list[tuple[int, str]] = list(
+            partition.get("deferred_notes") or []
+        )
+        excluded_fams: list[str] = list(partition.get("excluded_fams") or [])
+        orig_order: list[str] = list(partition.get("order") or [])
+        explicit_cli = bool(partition.get("explicit_cli", not auto_quota))
+    else:
+        cross_entries = [(p, m, t, "unknown") for p, m, t in providers]
+        same_entries = []
+        unknown_skips = []
+        deferred_notes = []
+        excluded_fams = []
+        orig_order = [p for p, _, _ in providers]
+        explicit_cli = not auto_quota
+
+    ledger: list[str] = list(unknown_skips)
+    verdict_routing_meta: dict[str, str] = {}
     attempt_num = 0
 
     def _finish_verdict(
@@ -3337,7 +3875,11 @@ def _run_with_candidate_exhaustion(
                 verdict=cls.verdict or "PASS",
                 findings=cls.findings,
             )
-        merged_extra = {"Profile": profile, **(extra_round_meta or {})}
+        merged_extra = {
+            "Profile": profile,
+            **verdict_routing_meta,
+            **(extra_round_meta or {}),
+        }
         return record_round(
             root,
             args,
@@ -3349,6 +3891,35 @@ def _run_with_candidate_exhaustion(
 
     classify_attempt = classify or classify_review_attempt
     finish_attempt = finish or _finish_verdict
+
+    def _populate_verdict_meta(
+        provider: str, family: str, *, is_same_family_fallback: bool
+    ) -> None:
+        verdict_routing_meta.clear()
+        if explicit_cli:
+            fam_val = (
+                f"{family} (same-family)"
+                if (family in excluded_fams or family == "unknown")
+                else family
+            )
+            skipped_items = list(ledger)
+        elif is_same_family_fallback:
+            fam_val = f"{family} (same-family fallback)"
+            skipped_items = list(ledger)
+        else:
+            fam_val = family
+            winner_idx = (
+                orig_order.index(provider)
+                if provider in orig_order
+                else len(orig_order)
+            )
+            earlier_deferred = [
+                note for idx, note in deferred_notes if idx < winner_idx
+            ]
+            skipped_items = [*earlier_deferred, *ledger]
+        verdict_routing_meta["Family"] = fam_val
+        if skipped_items:
+            verdict_routing_meta["Skipped"] = "; ".join(skipped_items)
 
     def _stop_or_continue(
         cls: AttemptClassification,
@@ -3394,23 +3965,38 @@ def _run_with_candidate_exhaustion(
             timeout=args.timeout,
         )
 
-    for provider, model_id, thinking_level in providers:
+    def _try_candidate_entry(
+        provider: str,
+        model_id: str,
+        thinking_level: str,
+        family: str,
+        *,
+        is_same_family_fallback: bool,
+    ) -> int | None:
+        nonlocal attempt_num
         if not binary_resolver(provider):
             ledger.append(f"{provider}/default: SKIPPED (binary not found on PATH)")
-            continue
+            return None
 
         if provider != "agy":
             try:
                 q_data = _call_quota_fetcher(quota_fetcher, provider)
             except Exception as exc:
                 ledger.append(f"{provider}/default: SKIPPED (quota check error: {exc})")
-                continue
+                return None
             ok, detail = evaluate_provider_quota(
                 provider, q_data, thresholds=thresholds, model_id=model_id
             )
             if not ok:
                 ledger.append(f"{provider}/default: SKIPPED ({detail})")
-                continue
+                return None
+
+            if is_same_family_fallback:
+                print(
+                    f"warning: all cross-family review candidates exhausted; "
+                    f"falling back to same-family {provider}/default ({family})",
+                    file=sys.stderr,
+                )
 
             attempt_num += 1
             args.cli = provider
@@ -3454,6 +4040,9 @@ def _run_with_candidate_exhaustion(
             )
             cls = classify_attempt(code, out, err, changed)
             if cls.kind == "verdict":
+                _populate_verdict_meta(
+                    provider, family, is_same_family_fallback=is_same_family_fallback
+                )
                 return finish_attempt(
                     provider,
                     "default",
@@ -3481,7 +4070,7 @@ def _run_with_candidate_exhaustion(
                     f"profile_unusable ({cls.category}: {cls.reason})",
                 )
                 ledger.append(_format_runtime_ledger_line(provider, "default", cls))
-                continue
+                return None
             if cls.kind == "timeout" and auto_quota:
                 _write_attempt_raw_log(
                     root,
@@ -3500,7 +4089,7 @@ def _run_with_candidate_exhaustion(
                 ledger.append(
                     f"{provider}/default: FAILED at runtime (timeout: timed out after {args.timeout}s)"
                 )
-                continue
+                return None
             return _stop_or_continue(
                 cls,
                 provider=provider,
@@ -3600,6 +4189,12 @@ def _run_with_candidate_exhaustion(
                     preferred_tried = True
 
                 prof = str(acq.profile)
+                if is_same_family_fallback:
+                    print(
+                        f"warning: all cross-family review candidates exhausted; "
+                        f"falling back to same-family agy/{prof} ({family})",
+                        file=sys.stderr,
+                    )
                 args.cli = "agy"
                 args.model = model_id
                 args.thinking_level = thinking_level
@@ -3648,6 +4243,9 @@ def _run_with_candidate_exhaustion(
                 )
                 cls = classify_attempt(code, out, err, changed)
                 if cls.kind == "verdict":
+                    _populate_verdict_meta(
+                        "agy", family, is_same_family_fallback=is_same_family_fallback
+                    )
                     return finish_attempt(
                         "agy",
                         prof,
@@ -3729,122 +4327,173 @@ def _run_with_candidate_exhaustion(
                     err=err,
                     code=code,
                 )
-        else:
-            explicit_prof = cli_pinned_profile or cfg_agy_profile
-            prof = explicit_prof or host_prof or "default"
-            use_ag_run = bool(explicit_prof and prof not in (host_prof, "default"))
-            try:
-                q_data = _call_quota_fetcher(quota_fetcher, "agy", prof)
-            except Exception as exc:
-                ledger.append(f"agy/{prof}: SKIPPED (quota check error: {exc})")
-                continue
-            ok, detail = evaluate_provider_quota(
-                "agy", q_data, thresholds=thresholds, model_id=model_id
-            )
-            if not ok:
-                ledger.append(f"agy/{prof}: SKIPPED ({detail})")
-                continue
+            return None
 
-            attempt_num += 1
-            args.cli = "agy"
-            args.model = model_id
-            args.thinking_level = thinking_level
-            if active_epic:
-                _emit_review_heartbeat(
-                    root,
-                    active_epic,
-                    kind=kind,
-                    phase="reviewing",
-                    round_num=_completed_rounds_count(root, active_epic, kind) + 1,
-                    max_rounds=max_rounds,
-                    cli="agy",
-                    model=effective_model("agy", model_id),
-                )
-            prompt = build_prompt("agy", model_id)
-            before = status_lines(root, active_epic)
-            before_vscode = snapshot_vscode_settings(root)
-            code, out, err, preflight_skip = _execute_candidate(
-                provider="agy",
-                profile=prof,
-                model_id=model_id,
-                thinking_level=thinking_level,
-                via_ag_run=use_ag_run,
-                owner_id=None,
-                pool_mod=pool_mod,
-                pool_cfg=pool_cfg,
-                real_home=real_home,
-                root=root,
-                timeout=args.timeout,
-                prompt=prompt,
-                idle_timeout=getattr(args, "idle_timeout", None),
+        explicit_prof = cli_pinned_profile or cfg_agy_profile
+        prof = explicit_prof or host_prof or "default"
+        use_ag_run = bool(explicit_prof and prof not in (host_prof, "default"))
+        try:
+            q_data = _call_quota_fetcher(quota_fetcher, "agy", prof)
+        except Exception as exc:
+            ledger.append(f"agy/{prof}: SKIPPED (quota check error: {exc})")
+            return None
+        ok, detail = evaluate_provider_quota(
+            "agy", q_data, thresholds=thresholds, model_id=model_id
+        )
+        if not ok:
+            ledger.append(f"agy/{prof}: SKIPPED ({detail})")
+            return None
+
+        if is_same_family_fallback:
+            print(
+                f"warning: all cross-family review candidates exhausted; "
+                f"falling back to same-family agy/{prof} ({family})",
+                file=sys.stderr,
             )
-            if preflight_skip is not None:
-                ledger.append(f"agy/{prof}: SKIPPED ({preflight_skip})")
-                continue
-            changed = tree_changes(
+
+        attempt_num += 1
+        args.cli = "agy"
+        args.model = model_id
+        args.thinking_level = thinking_level
+        if active_epic:
+            _emit_review_heartbeat(
                 root,
-                before,
-                sha,
-                before_vscode_settings=before_vscode,
-                active_epic=active_epic,
+                active_epic,
+                kind=kind,
+                phase="reviewing",
+                round_num=_completed_rounds_count(root, active_epic, kind) + 1,
+                max_rounds=max_rounds,
+                cli="agy",
+                model=effective_model("agy", model_id),
             )
-            cls = classify_attempt(code, out, err, changed)
-            if cls.kind == "verdict":
-                return finish_attempt(
-                    "agy",
-                    prof,
-                    model_id,
-                    thinking_level,
-                    code,
-                    out,
-                    err,
-                    prompt,
-                    cls,
-                )
-            if cls.kind == "profile_unusable":
-                _write_attempt_raw_log(
-                    root,
-                    target_slug,
-                    kind,
-                    attempt_num,
-                    "agy",
-                    prof,
-                    sha,
-                    out,
-                    err,
-                    code,
-                    args.timeout,
-                    f"profile_unusable ({cls.category}: {cls.reason})",
-                )
-                ledger.append(_format_runtime_ledger_line("agy", prof, cls))
-                continue
-            if cls.kind == "timeout" and auto_quota:
-                _write_attempt_raw_log(
-                    root,
-                    target_slug,
-                    kind,
-                    attempt_num,
-                    "agy",
-                    prof,
-                    sha,
-                    out,
-                    err,
-                    code,
-                    args.timeout,
-                    f"timeout: timed out after {args.timeout}s",
-                )
-                ledger.append(
-                    f"agy/{prof}: FAILED at runtime (timeout: timed out after {args.timeout}s)"
-                )
-                continue
-            return _stop_or_continue(
+        prompt = build_prompt("agy", model_id)
+        before = status_lines(root, active_epic)
+        before_vscode = snapshot_vscode_settings(root)
+        code, out, err, preflight_skip = _execute_candidate(
+            provider="agy",
+            profile=prof,
+            model_id=model_id,
+            thinking_level=thinking_level,
+            via_ag_run=use_ag_run,
+            owner_id=None,
+            pool_mod=pool_mod,
+            pool_cfg=pool_cfg,
+            real_home=real_home,
+            root=root,
+            timeout=args.timeout,
+            prompt=prompt,
+            idle_timeout=getattr(args, "idle_timeout", None),
+        )
+        if preflight_skip is not None:
+            ledger.append(f"agy/{prof}: SKIPPED ({preflight_skip})")
+            return None
+        changed = tree_changes(
+            root,
+            before,
+            sha,
+            before_vscode_settings=before_vscode,
+            active_epic=active_epic,
+        )
+        cls = classify_attempt(code, out, err, changed)
+        if cls.kind == "verdict":
+            _populate_verdict_meta(
+                "agy", family, is_same_family_fallback=is_same_family_fallback
+            )
+            return finish_attempt(
+                "agy",
+                prof,
+                model_id,
+                thinking_level,
+                code,
+                out,
+                err,
+                prompt,
                 cls,
-                provider="agy",
-                profile=prof,
-                out=out,
-                err=err,
-                code=code,
             )
+        if cls.kind == "profile_unusable":
+            _write_attempt_raw_log(
+                root,
+                target_slug,
+                kind,
+                attempt_num,
+                "agy",
+                prof,
+                sha,
+                out,
+                err,
+                code,
+                args.timeout,
+                f"profile_unusable ({cls.category}: {cls.reason})",
+            )
+            ledger.append(_format_runtime_ledger_line("agy", prof, cls))
+            return None
+        if cls.kind == "timeout" and auto_quota:
+            _write_attempt_raw_log(
+                root,
+                target_slug,
+                kind,
+                attempt_num,
+                "agy",
+                prof,
+                sha,
+                out,
+                err,
+                code,
+                args.timeout,
+                f"timeout: timed out after {args.timeout}s",
+            )
+            ledger.append(
+                f"agy/{prof}: FAILED at runtime (timeout: timed out after {args.timeout}s)"
+            )
+            return None
+        return _stop_or_continue(
+            cls,
+            provider="agy",
+            profile=prof,
+            out=out,
+            err=err,
+            code=code,
+        )
+
+    for provider, model_id, thinking_level, family in cross_entries:
+        rc = _try_candidate_entry(
+            provider,
+            model_id,
+            thinking_level,
+            family,
+            is_same_family_fallback=False,
+        )
+        if rc is not None:
+            return rc
+
+    if auto_quota and not explicit_cli:
+        if is_load_bearing_epic(
+            root,
+            active_epic,
+            str(getattr(args, "base", "") or ""),
+            getattr(args, "doc", None),
+        ):
+            for prov, _m_id, _t_lvl, fam in same_entries:
+                ledger.append(
+                    f"{prov}/default: SKIPPED (same-family '{fam}' fallback forbidden on load-bearing epic)"
+                )
+            print(
+                "error: all cross-family review provider/profile candidates exhausted on load-bearing epic (same-family fallback forbidden):",
+                file=sys.stderr,
+            )
+            for item in ledger:
+                print(f"  - {item}", file=sys.stderr)
+            return EXIT_CANDIDATES_EXHAUSTED
+        for provider, model_id, thinking_level, family in same_entries:
+            rc = _try_candidate_entry(
+                provider,
+                model_id,
+                thinking_level,
+                family,
+                is_same_family_fallback=True,
+            )
+            if rc is not None:
+                return rc
 
     print(
         "notice: this critic candidate produced no record:"
@@ -4131,11 +4780,16 @@ def delta_round_context(
         "do NOT report pre-existing issues on untouched functions or lines outside the `prev_sha..sha` diff hunks. You may only "
         "report a finding on a previously fixed file if (a) `[INCOMPLETE_FIX]` the original defect remains unresolved, or "
         "(b) `[NEW_REGRESSION]` the modified lines in `prev_sha..sha` directly introduce a new Critical/Important bug.\n"
-        "4. Do not re-raise a finding marked `dismissed:` or `deferred:` unless the source contradicts its rationale.\n"
-        "5. The revision diff below is the primary scope: review the new and edited text/code, and every artefact "
+        "4. **Shared-State & Sibling-Reader/Writer Symmetry Rule**: Whenever a Round 1 fix modifies a shared file format, "
+        "ledger, lock protocol, environment variable, schema, or interface port, inspect sibling readers, writers, and "
+        "callers of that shared resource across the repository (lifting Diff-Hunk Isolation strictly for symmetry "
+        "verification of the Round 1 fix) to verify no cross-module drift, read-only sandbox failure, or concurrency "
+        "regression was introduced.\n"
+        "5. Do not re-raise a finding marked `dismissed:` or `deferred:` unless the source contradicts its rationale.\n"
+        "6. The revision diff below is the primary scope: review the new and edited text/code, and every artefact "
         "or source symbol that text/code references or must stay consistent with (P1, P2, P5, P7). Read an "
         "unchanged file only to verify such a reference.\n"
-        "6. Everything else was reviewed in round "
+        "7. Everything else was reviewed in round "
         f"{number}. Skip it, and DO NOT report new Minor findings on untouched code.\n\n"
         + earlier_section
         + f"### Round {number} findings and decisions ({prev_cli} / {prev_model})\n\n"
@@ -4751,27 +5405,28 @@ def _missing_epic_dir(root: Path, epic_dir: str) -> str | None:
     return None if epic_path.is_dir() else f"epic directory not found: {epic_path}"
 
 
-@_fail_closed
+_RETIRED_CRITIC_ERROR = (
+    "error: standalone --kind critic (and critic-eligibility / critic-decision) "
+    "is retired under ADR 0002; Red-Team critique and cross-family routing now "
+    "run inside --kind principal and --kind code (use 'review-report' for the "
+    "Gate 5 summary)."
+)
+
+
+def _retired_critic_cmd(_args: argparse.Namespace) -> int:
+    """Reject retired standalone critic CLI subcommands with exit 2 and ADR 0002 guidance."""
+    print(_RETIRED_CRITIC_ERROR, file=sys.stderr)
+    return 2
+
+
 def critic_eligibility(args: argparse.Namespace) -> int:
-    """Print the `CRITIC_ELIGIBLE:` line of an epic; the notices go to stderr."""
-    root = Path(git_run(Path.cwd(), "rev-parse", "--show-toplevel").decode().strip())
-    missing = _missing_epic_dir(root, args.epic_dir)
-    if missing:
-        print(f"error: {missing}", file=sys.stderr)
-        return 2
-    eligibility = _critic_eligibility(root, args)
-    for notice in eligibility.notices:
-        print(notice, file=sys.stderr)
-    entries = ",".join(_critic_entry(c) for c in eligibility.candidates) or "none"
-    families = ",".join(eligibility.design_family) or "none"
-    order = "explicit" if eligibility.explicit else "derived"
-    print(f"CRITIC_ELIGIBLE: {entries} design_family={families} order={order}")
-    return 0
+    """Retired under ADR 0002; delegates to `_retired_critic_cmd`."""
+    return _retired_critic_cmd(args)
 
 
 @_fail_closed
-def critic_report(args: argparse.Namespace) -> int:
-    """Print the Gate 5 block of the critic passes."""
+def review_report(args: argparse.Namespace) -> int:
+    """Print the Gate 5 Red-Team Review & Least-Confident Decisions block."""
     root = Path(git_run(Path.cwd(), "rev-parse", "--show-toplevel").decode().strip())
     missing = _missing_epic_dir(root, args.epic_dir)
     if missing:
@@ -4779,6 +5434,9 @@ def critic_report(args: argparse.Namespace) -> int:
         return 2
     print("\n".join(critic_review.render_gate5_block(root, args.epic_dir, args.base)))
     return 0
+
+
+critic_report = review_report
 
 
 def _critic_usage_error(args: argparse.Namespace, root: Path) -> str | None:
@@ -4997,70 +5655,14 @@ def _run_design_critic(root: Path, args: argparse.Namespace) -> int:
     return _apply_design_outcome(root, args.epic_dir, design_sha, code)
 
 
-@_fail_closed
 def run_critic(args: argparse.Namespace) -> int:
-    """`run --kind critic`: one critic pass on the code or the design, recorded in `critic_review.json` or `critic_design.json`."""
-    root = Path(git_run(Path.cwd(), "rev-parse", "--show-toplevel").decode().strip())
-    epic_path = root / ".devtool" / "epic" / args.epic_dir
-    usage_error = _critic_usage_error(args, root)
-    if usage_error:
-        print(f"error: {usage_error}", file=sys.stderr)
-        return 2
-    if blocking_changes(root, args.epic_dir):
-        print("commit or stash your changes before a review", file=sys.stderr)
-        return 2
-    if args.target == "design":
-        return _run_design_critic(root, args)
-    merge_base = git_run(root, "merge-base", args.base, "HEAD").decode().strip()
-    if not critic_review.production_paths_changed(root, merge_base):
-        print("CRITIC_REVIEW: not required")
-        return 0
-    _, reason_code, _ = critic_review.evaluate_code_record(
-        root, args.epic_dir, merge_base
-    )
-    if reason_code != "critic-missing" and not args.force:
-        record_path = epic_path / critic_review.CODE_RECORD
-        print(_critic_review_line(json.loads(record_path.read_text(encoding="utf-8"))))
-        return 0
-    return _critic_walk(root, args, "code")
+    """Retired under ADR 0002; delegates to `_retired_critic_cmd`."""
+    return _retired_critic_cmd(args)
 
 
-@_fail_closed
 def critic_decision(args: argparse.Namespace) -> int:
-    """Record Role 1.0's overrule of a design `oppose`; any other record, or blank words, writes nothing."""
-    root = Path(git_run(Path.cwd(), "rev-parse", "--show-toplevel").decode().strip())
-    record = critic_review.read_design_record(root, args.epic_dir)
-    if not args.decision.strip():
-        print("error: --decision is empty", file=sys.stderr)
-        return 2
-    if record is None:
-        print(
-            f"error: no design critic record for epic '{args.epic_dir}'",
-            file=sys.stderr,
-        )
-        return 2
-    if record["position"] != "oppose":
-        print(
-            f"error: the design record is '{record['position']}'; only an 'oppose' is overruled",
-            file=sys.stderr,
-        )
-        return 2
-    current = critic_review.design_fingerprint(root, args.epic_dir)
-    if record["design_sha"] != current:
-        print(
-            f"notice: the design record is for design {record['design_sha'][:12]}, "
-            f"not the current design {current[:12]}; this overrule covers only that "
-            "earlier design, so run the design pass again",
-            file=sys.stderr,
-        )
-    record["overrule"] = {
-        "words": args.decision,
-        "design_sha": record["design_sha"],
-        "recorded_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-    }
-    path = root / ".devtool" / "epic" / args.epic_dir / critic_review.DESIGN_RECORD
-    path.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
-    return 0
+    """Retired under ADR 0002; delegates to `_retired_critic_cmd`."""
+    return _retired_critic_cmd(args)
 
 
 def live_log_dir(root: Path, epic_dir: str) -> Path:
@@ -5381,6 +5983,7 @@ def record_round(
     local = args.cli == "ollama"
     verdicts: list[str | None] = []
     findings: list[tuple[str, str, str]] = []
+    parsed_merged_items: list[dict[str, Any]] = []
     complete = True
     for item in passes:
         lines = item.out.splitlines()
@@ -5402,10 +6005,16 @@ def record_round(
             found = parse_findings(item.out, verdict)
         verdicts.append(verdict)
         findings.extend(found)
+        parsed_item: dict[str, Any] | None = None
+        if verdict is not None:
+            parsed_item, _merged_err = parse_merged_verdict(item.out, verdict, found)
+            if parsed_item is not None:
+                parsed_merged_items.append(parsed_item)
         complete = (
             complete
             and item.code == 0
             and verdict is not None
+            and parsed_item is not None
             and not (verdict == "CHANGES REQUIRED" and not found)
             and (not local or item.done_reason == "stop")
         )
@@ -5418,6 +6027,47 @@ def record_round(
         verdict_text = "CHANGES REQUIRED"
     else:
         verdict_text = "PASS" if verdicts and None not in verdicts else "none"
+    merged_top_risks: list[str] | None = None
+    merged_position: str | None = None
+    merged_objection: str | None = None
+    if status == "completed" and parsed_merged_items:
+        if len(passes) == 1:
+            single_parsed, _ = parse_merged_verdict(
+                passes[0].out, verdict_text, findings
+            )
+            if single_parsed is not None:
+                merged_position = str(single_parsed["position"])
+                merged_objection = re.sub(
+                    r"\s+", " ", str(single_parsed["strongest_objection"]).strip()
+                ) or "none"
+                merged_top_risks = list(single_parsed["top_risks"])
+        else:
+            pos_rank = {"approve": 0, "concerns": 1, "oppose": 2}
+            merged_position = max(
+                (str(p["position"]) for p in parsed_merged_items),
+                key=lambda p: pos_rank.get(p, 0),
+            )
+            if merged_position == "approve" and any(
+                sev in BLOCKING for sev, _, _ in findings
+            ):
+                merged_position = "concerns"
+            non_empty_objs = [
+                re.sub(r"\s+", " ", str(p["strongest_objection"]).strip())
+                for p in parsed_merged_items
+                if str(p["strongest_objection"]).strip().lower() not in ("", "none")
+            ]
+            merged_objection = non_empty_objs[0] if non_empty_objs else "none"
+            combined_risks: list[str] = []
+            for p in parsed_merged_items:
+                for risk in p["top_risks"]:
+                    clean_r = re.sub(r"\s+", " ", str(risk).strip())
+                    if (
+                        clean_r
+                        and clean_r.lower() != "none"
+                        and clean_r not in combined_risks
+                    ):
+                        combined_risks.append(clean_r)
+            merged_top_risks = combined_risks[:3] if combined_risks else ["none"]
     name, title = review_file(getattr(args, "kind", "code"))
     path = root / ".devtool" / "epic" / args.epic_dir / name
     existing = (
@@ -5447,6 +6097,9 @@ def record_round(
             **extra_copy,
         }
     )
+    if merged_position is not None:
+        meta["Position"] = merged_position
+        meta["Strongest-Objection"] = merged_objection or "none"
     if omitted := "; ".join(
         f"{item.label}: {', '.join(item.omitted)}" for item in passes if item.omitted
     ):
@@ -5463,6 +6116,7 @@ def record_round(
         epic_dir=args.epic_dir,
         kind=getattr(args, "kind", "code"),
         sha=sha,
+        top_risks=merged_top_risks,
     )
     text = existing.rstrip("\n") + "\n\n" + rendered
     path.write_text(text, encoding="utf-8")
@@ -5581,6 +6235,62 @@ def _verify_epic_head_for_decision(
             if resolved_tok != head_sha:
                 return f"decision SHA '{sha_tok}' does not match HEAD ({head_sha[:7]})"
     return None
+
+
+def _upsert_round_meta_line(
+    lines: list[str],
+    target_round: int,
+    key: str,
+    value: str,
+) -> list[str]:
+    """Insert or replace `- **<key>**: <value>` inside Round <target_round>'s metadata header."""
+    fence = ""
+    current_round: int | None = None
+    in_header = False
+    round_heading_idx: int | None = None
+    last_meta_idx: int | None = None
+    existing_key_idx: int | None = None
+    prefix = f"- **{key}**:"
+
+    for idx, line in enumerate(lines):
+        f_match = FENCE.match(line)
+        if fence:
+            if line.rstrip() == fence:
+                fence = ""
+            continue
+        if f_match:
+            fence = f_match.group(1)
+            continue
+        if heading := re.fullmatch(r"## Round (\d+)", line):
+            current_round = int(heading.group(1))
+            in_header = current_round == target_round
+            if in_header:
+                round_heading_idx = idx
+            continue
+        if not in_header:
+            continue
+        if (
+            line == "Raw output:"
+            or line.startswith("### ")
+            or line.lstrip().startswith("|")
+        ):
+            in_header = False
+            continue
+        if META_LINE.match(line):
+            last_meta_idx = idx
+            if line.startswith(prefix):
+                existing_key_idx = idx
+
+    new_line = f"- **{key}**: {value}"
+    result = list(lines)
+    if existing_key_idx is not None:
+        result[existing_key_idx] = new_line
+    elif last_meta_idx is not None:
+        result.insert(last_meta_idx + 1, new_line)
+    elif round_heading_idx is not None:
+        result.insert(round_heading_idx + 1, "")
+        result.insert(round_heading_idx + 2, new_line)
+    return result
 
 
 def record_decision_cmd(args: argparse.Namespace) -> int:
@@ -5715,6 +6425,42 @@ def record_decision_cmd(args: argparse.Namespace) -> int:
     if target_round not in parsed_rounds:
         print("error: structural round check failed after rewrite", file=sys.stderr)
         return 2
+    target_findings = table_findings(parsed_rounds[target_round])
+    if (
+        kind in ("code", "epic")
+        and final_decision.lower().startswith("fixed in ")
+        and not any(
+            cells[1] in BLOCKING
+            for _, cells in target_findings
+            if len(cells) == 5
+        )
+    ):
+        if raw_decision == "fixed in HEAD":
+            resolved_fix_sha = head_of(root)
+        else:
+            sha_tok = final_decision[len("fixed in ") :].split()[0].strip()
+            try:
+                resolved_fix_sha = (
+                    git_run(root, "rev-parse", "--verify", f"{sha_tok}^{{commit}}")
+                    .decode()
+                    .strip()
+                )
+            except ContractError:
+                resolved_fix_sha = sha_tok
+        if resolved_fix_sha:
+            updated_lines = _upsert_round_meta_line(
+                updated_lines, target_round, "Post-Sweep-SHA", resolved_fix_sha
+            )
+            new_text = "\n".join(updated_lines) + (
+                "\n" if original_text.endswith("\n") else ""
+            )
+            parsed_rounds = dict(rounds_in(new_text))
+            if target_round not in parsed_rounds:
+                print(
+                    "error: structural round check failed after Post-Sweep-SHA upsert",
+                    file=sys.stderr,
+                )
+                return 2
     for check_line, check_cells in table_findings(parsed_rounds[target_round]):
         if len(check_cells) != 5:
             print(
@@ -6183,6 +6929,16 @@ def auto_triage_section(
                 if p not in fix_loop_paths:
                     fix_loop_paths.append(p)
 
+    eff_pos_raw = inferred_meta.get("Position", "").strip().lower()
+    eff_pos = _MERGED_POSITION_MAP.get(eff_pos_raw, eff_pos_raw)
+    eff_obj = inferred_meta.get("Strongest-Objection", "").strip()
+    oppose_hard_halt = eff_pos == "oppose" and len(critical_rows) >= 1
+    full_auto_armed = False
+    if root is not None and epic_dir:
+        with contextlib.suppress(Exception):
+            fam_mod = _load_full_auto_module()
+            full_auto_armed = bool(fam_mod.is_full_auto_armed(root, epic_dir))
+
     if not blocking_rows:
         if actionable_minors:
             action = "AUTO_PASS_FINAL_MINOR_SWEEP"
@@ -6220,6 +6976,14 @@ def auto_triage_section(
             f"Fix Loop detected across consecutive rounds on {', '.join(fix_loop_paths)}. "
             "STOP IMMEDIATELY — halt auto-pilot and escalate Top 3 Highest-Risk Findings to Human Architect."
         )
+    elif full_auto_armed and oppose_hard_halt:
+        ids = ", ".join(f"#{r[0]}" for r in critical_rows)
+        action = "CIRCUIT_BREAKER_HALT (REVIEW_OPPOSE_CRITICAL)"
+        reason = (
+            f"External reviewer recorded Position: oppose with {len(critical_rows)} Critical finding(s) ({ids}) "
+            f"under armed Full Auto Mode (Strongest-Objection: {eff_obj or 'none'}). "
+            "STOP IMMEDIATELY — disarm Full Auto Mode and escalate Top 3 Highest-Risk Findings to Human Architect."
+        )
     elif number >= max_rounds and critical_rows:
         ids = ", ".join(f"#{r[0]}" for r in critical_rows)
         action = "CIRCUIT_BREAKER_HALT (MAX_ROUNDS_CRITICAL_REMAINING)"
@@ -6228,10 +6992,12 @@ def auto_triage_section(
             "STOP IMMEDIATELY — do NOT continue autonomous execution; report Top 3 Highest-Risk Findings to Human Architect."
         )
     elif number >= max_rounds:
-        action = "AUTO_PASS_FINAL_SWEEP"
+        ids = ", ".join(f"#{r[0]}" for r in important_rows)
+        action = "CIRCUIT_BREAKER_HALT (MAX_ROUNDS_BLOCKERS_REMAINING)"
         reason = (
-            f"Round {number}/{max_rounds} reached max_rounds with 0 Critical findings ({len(important_rows)} Important, {len(minor_rows)} Minor, no Fix Loop or contract conflict). "
-            "Apply one final fix sweep anchored to approved design, run local quality gate green, and finish stage without invoking a 4th review round."
+            f"After {number}/{max_rounds} review rounds, {len(important_rows)} Important blocker(s) ({ids}) still remain unresolved. "
+            "STOP IMMEDIATELY — do NOT auto-pass open Important blockers or open an unforced Round 3; "
+            "report Top 3 Highest-Risk Findings to Human Architect."
         )
     else:
         action = "AUTO_FIX_ELIGIBLE"
@@ -6253,6 +7019,12 @@ def auto_triage_section(
     if action == "CIRCUIT_BREAKER_HALT (FIX_LOOP)":
         counted = ", ".join(f"#{n} ({p})" for n, p in fix_loop_rows)
         lines.append(f"- **Fix-loop findings**: {counted}")
+    if eff_pos:
+        lines.append(f"- **Position**: {eff_pos}")
+        lines.append(f"- **Strongest-Objection**: {eff_obj or 'none'}")
+        lines.append(
+            f"- **Oppose-Hard-Halt**: {'yes' if oppose_hard_halt else 'no'}"
+        )
     return lines
 
 
@@ -6708,7 +7480,9 @@ def main(argv: list[str] | None = None) -> int:
     overrule_parser.add_argument("--epic-dir", required=True)
     overrule_parser.add_argument("--decision", required=True)
     report_parser = modes.add_parser(
-        "critic-report", help="print the Gate 5 block of the critic passes"
+        "review-report",
+        aliases=["critic-report"],
+        help="print the Gate 5 Red-Team Review and Least-Confident Decisions block",
     )
     report_parser.add_argument("--epic-dir", required=True)
     report_parser.add_argument("--base", required=True)
@@ -6748,17 +7522,17 @@ def main(argv: list[str] | None = None) -> int:
             )
             return 2
         elif not args.epic_dir and args.kind == CRITIC_KIND:
-            print("error: --epic-dir is required for --kind critic", file=sys.stderr)
-            return 2
+            return _retired_critic_cmd(args)
 
     try:
         if args.mode == "run" and args.kind == CRITIC_KIND:
-            return run_critic(args)
+            return _retired_critic_cmd(args)
         return {
             "run": run,
-            "critic-eligibility": critic_eligibility,
-            "critic-decision": critic_decision,
-            "critic-report": critic_report,
+            "critic-eligibility": _retired_critic_cmd,
+            "critic-decision": _retired_critic_cmd,
+            "review-report": review_report,
+            "critic-report": review_report,
             "check": check,
             "triage": triage,
             "record-decision": record_decision_cmd,

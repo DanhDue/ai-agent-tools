@@ -132,7 +132,7 @@ def test_pcb_ar_07_the_lifecycle_prose_points_every_role_at_the_charter_page() -
         ),
         pytest.param(
             ARBITER_PROTOCOL,
-            "## 7. Design Critic Outcome and the Gate 2 Stamp",
+            "## 7. Merged Red-Team Stance and the Gate 2 Stamp",
             (
                 "client-production",
                 "--by full-auto",
@@ -152,12 +152,12 @@ def test_pcb_ar_07_each_reference_page_carries_its_charter_instructions(
 
 
 def test_pcb_ar_07_gate4_reason_code_precedes_critic_codes() -> None:
-    """[PCB-AR-07] [Tier C - Integration] `load-bearing-path` is listed before `critic-concerns` in the reason-code table."""
+    """[PCB-AR-07] [Tier C - Integration] `load-bearing-path` is listed before `review-concerns` in the reason-code table."""
     section_text = _section(_read(GATE4_INTEGRITY), "## Audit and the Human-Read Flag")
     lb_idx = section_text.index("| `load-bearing-path` |")
-    critic_idx = section_text.index("| `critic-concerns` |")
+    review_idx = section_text.index("| `review-concerns` |")
     integrity_idx = section_text.index("| `integrity-report-mode` |")
-    assert integrity_idx < lb_idx < critic_idx
+    assert integrity_idx < lb_idx < review_idx
 
 
 def test_pcb_ar_07_full_auto_protocol_states_back_pressure_stop_recovery() -> None:

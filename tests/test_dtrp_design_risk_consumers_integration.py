@@ -100,9 +100,9 @@ def test_dtrp_hp_04_a_the_principal_review_prompt_carries_the_block_the_lcd_para
                 "## Least-Confident Decisions",
                 "(exactly three entries)",
                 "## Behaviour Oracle",
-                "runs the critic's design pass",
+                "runs cross-family Principal Review Round 1",
                 "`DESIGN_RISKS`",
-                "`CRITIC_ELIGIBLE:`",
+                "`Cross-family review eligible:`",
                 "Gate 2 quoting rules",
             ],
             id="dev-designer",
@@ -125,7 +125,7 @@ def test_dtrp_hp_04_a_the_principal_review_prompt_carries_the_block_the_lcd_para
                 'Meta Data line "- **Change kind**:" is missing',
                 "Least-Confident Decisions must hold exactly LCD-1, LCD-2, LCD-3",
                 "## Gate 2 Quoting Rules",
-                "current or not, its `CRITIC_REVIEW:` line, its `candidate_sha`",
+                "`Cross-family review eligible:`",
                 "## Code Spans Stay Code Spans",
                 "design fingerprint",
             ],
@@ -165,7 +165,7 @@ def test_dtrp_hp_04_c_dev_designer_links_the_reference_and_the_design_pass_commi
 
     assert len(steps) == 4
     commit, _, record, repeat = steps
-    assert "Commit the spec, the HLD and the BDD suite" in commit
+    assert "Commit the spec, the HLD, the BDD suite" in commit
     assert "staging only `.devtool/epic/<epic_dir>/`" in commit
-    assert "critic_design.json" in record
-    assert "Kanban Tasks Breakdown" in repeat and "first Gate 2 stamp" in repeat
+    assert "principal_review.md" in record
+    assert "Round 2" in repeat and "handoff.md" in repeat

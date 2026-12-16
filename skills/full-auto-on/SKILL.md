@@ -1,6 +1,6 @@
 ---
 name: full-auto-on
-description: Use when the user invokes /full-auto-on or requests uninterrupted end-to-end autonomous execution across lifecycle stages and review circuit breakers all the way to Gate 5.
+description: Use when the user invokes /full-auto-on or requests uninterrupted end-to-end autonomous execution across lifecycle stages and review circuit breakers through Gate 5.
 ---
 
 # Full Auto Mode (On)
@@ -25,18 +25,18 @@ Target named epic(s) or active `.devtool/state/` (ask once ONLY if multiple unfi
 ## Autonomous Execution Directive
 
 1. **Zero-Pause Progression (Stages 1–4)**: Never pause at Stage 1, Gate 1, Gate 2, `/principal-review`, Gate 3, or `/cross-model-review`. Run every mechanical check (`check_document.py`, `check_epic_readiness.py`, `check_task_contract.py`, `run_task_checks.py`, `audit_epic.py`, `check_bdd_traceability.py`, `@quality_check --profile epic`); stamp Gates 1–2 via `--gate <1|2> --by full-auto` only after mechanical PASS. Never auto-merge or `git push`.
-2. **Role 2.1 Arbitration**: Route non-fatal Circuit Breakers (`Debatable`, `Not shown`, compliant `SHARED_CONTRACT_CONFLICT` + `GAP/RFC`, first `FIX_LOOP`, `MAX_ROUNDS_CRITICAL_REMAINING`) to Role 2.1 (`ai_architect_reviewer`) to compare 2–3 options, choose the safest spec-preserving plan, and log via `log-decision` + `bind-sha`. Role 2.2 (`orchestrator`) never reads/edits `src/`/`tests/` or invents rulings.
+2. **Role 2.1 Arbitration**: Route non-fatal Circuit Breakers (`Debatable`, `Not shown`, compliant `SHARED_CONTRACT_CONFLICT` + `GAP/RFC`, first `FIX_LOOP`, `MAX_ROUNDS_CRITICAL_REMAINING`, `MAX_ROUNDS_BLOCKERS_REMAINING`) to Role 2.1 (`ai_architect_reviewer`) to compare 2–3 options, choose the safest spec-preserving plan, and log via `log-decision` + `bind-sha`. Role 2.2 (`orchestrator`) never reads/edits `src/`/`tests/` or invents rulings.
 
 ## Hard-Halt Safety Floor
 
 Disarm, checkpoint, record `--pending-decision`, append partial recovery for completed parent epics, and stop ONLY on:
 
 - `TIER1_CRITICAL_CONFLICT`: contradicts frozen Tier-1 requirement or requires editing read-only `shared-contracts/` without workaround.
-- `PIVOT_EXHAUSTED_FIX_LOOP`: repeat `FIX_LOOP` on the same `(file_path, symbol_or_category)` after 1 pivot, or `Critical` survives the post-Round-3 pass.
+- `PIVOT_EXHAUSTED_FIX_LOOP`: repeat `FIX_LOOP` on the same `(file_path, symbol_or_category)` after 1 pivot, or `Critical` survives the post-Round-2 pass.
 - `TTL_EXPIRED`: `expires_at` reached at a transition boundary (never drop silently to interactive mode).
 - `INFRA_QUOTA_OR_MODEL_STOP`: `quota-check` exit `2`, `model_unavailable`/`no_profile`, `REVIEW_PROVIDERS_EXHAUSTED`, or `3x host_busy`.
 - `CYCLIC_OR_BROKEN_DAG`: cyclic DAG, multi-parent merge conflict, dirty/diverged base, or disk floor breach.
-- `DESIGN_CRITIC_OPPOSE`: the design critic opposes the design; no overrule is recorded.
+- `REVIEW_OPPOSE_CRITICAL`: review reports `oppose` with a `Critical` finding.
 
 ## Red Flags
 
