@@ -862,6 +862,7 @@ def update_epic_heartbeat(
     updated_at: str | None = None,
     pic: str | None = None,
     tally: Mapping[str, int] | None = None,
+    quota_snapshot: Mapping[str, Any] | None = None,
     max_events: int = 20,
     extra_devtool_dirs: Sequence[Path] | None = None,
 ) -> dict[str, Any]:
@@ -918,6 +919,8 @@ def update_epic_heartbeat(
             state["pic"] = pic
         if tally is not None:
             state["tally"] = dict(tally)
+        if quota_snapshot:
+            state["quota_snapshot"] = copy.deepcopy(dict(quota_snapshot))
         if last_event is not None:
             state["last_event"] = last_event
         now_ts = updated_at or _utc_now_iso()
@@ -1086,6 +1089,9 @@ def _normalize_checkpoint_block(
                 block[opt_key] = opt_raw.strip()
         elif opt_raw is not None and opt_raw != "":
             block[opt_key] = str(opt_raw)
+    quota_snap_raw = checkpoint.get("quota_snapshot")
+    if isinstance(quota_snap_raw, Mapping) and quota_snap_raw:
+        block["quota_snapshot"] = copy.deepcopy(dict(quota_snap_raw))
     return block
 
 
@@ -1115,6 +1121,8 @@ def update_epic_checkpoint(
             checkpoint, fallback_wave=state.get("active_wave")
         )
         state["checkpoint"] = copy.deepcopy(block)
+        if "quota_snapshot" in block:
+            state["quota_snapshot"] = copy.deepcopy(block["quota_snapshot"])
         state["updated_at"] = _utc_now_iso()
         next_step = str(block.get("next_step") or "")
         event_name = str(block.get("event") or "")

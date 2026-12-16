@@ -1,0 +1,11 @@
+{
+  "slot": 2,
+  "task_id": "task_02_runner_worktree_isolation_and_local_release_sync",
+  "pass1_tree_sha": "4cf2a298bf17b98539ed8d472420c7aad47e5bdc",
+  "pass1_head_sha": "2a5e63f19977a23d1e79d84a9dfdab4bafa2ba94",
+  "pass1_blockers": [],
+  "review_passes_used": 1,
+  "fix_passes_used": 0,
+  "triage_fix": null,
+  "updated_at": "2026-12-16T14:44:38+00:00"
+}

@@ -1,13 +1,13 @@
 ---
 id: "task_02_runner_worktree_isolation_and_local_release_sync"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "lean_factory_workflow_hardening"
 dueDate: null
 created: "2026-12-16T17:50:00+07:00"
-modified: "2026-12-16T17:50:00+07:00"
-completedAt: null
+modified: "2026-12-16T14:54:27Z"
+completedAt: "2026-12-16T14:54:27Z"
 labels: ["architecture", "concurrency", "contract"]
 order: "a02"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 02: Harden Runner Review Watchdog, Worktree PATH Isolation, Linked-Worktree Completion, and Local Release Sync
 
-Epic: [lean_factory_workflow_hardening](../epic/lean_factory_workflow_hardening/lean_factory_workflow_hardening.md)
+Epic: [lean_factory_workflow_hardening](../../epic/lean_factory_workflow_hardening/lean_factory_workflow_hardening.md)
 
 ## Requirement Analysis
 
@@ -131,13 +131,13 @@ Then for "<wt>" both child environments have "<wt>/bin" as the first "PATH" entr
 
 ## Definition of Done
 
-- [ ] `lifecycle_runner.py` bootstraps `sys.path`, delegates `_task_requires_architect_review` and `_wave_personas` to `_task_review_policy.needs_task_review`, and clamps external review `--idle-timeout` to `>= 1800.0` (V2)
-- [ ] `agy_dispatch._isolate_launch_env` and `ModelDispatcher.dispatch` prepend `<cwd>/bin` to `PATH` and set `D3NEXUS_KIT=<cwd>` only for kit worktrees (V2)
-- [ ] `resume_context.py --complete --workspace-root <linked_wt>` updates `PROJECT_LEDGER.md` and `docs/superpowers/*` inside the linked worktree without dirtying the parent checkout, and `--gate`/`--checkpoint` persist cached `quota_snapshot` via `dev_config.extract_cached_quota_snapshot` (V2)
-- [ ] `scripts/release.sh --local-only` bumps manifests with `git commit --only`, preserves unrelated dirty/staged files, skips `git push` and remote marketplace CLIs, and refreshes local plugin clones from the local git checkout (V2)
-- [ ] Downstream `agy_dispatch`, `runner_personas`, `lifecycle_runner`, `state_envelope`, `resume_context`, and reviewer-brief regression suites pass cleanly (V3)
-- [ ] Shell syntax, lint, format, and type checks pass across all Allowed files (V4)
-- [ ] Assigned BDD scenarios pass with a fresh JUnit XML report at `build/test-results/lfwh-task-02.xml` (V5)
+- [x] `lifecycle_runner.py` bootstraps `sys.path`, delegates `_task_requires_architect_review` and `_wave_personas` to `_task_review_policy.needs_task_review`, and clamps external review `--idle-timeout` to `>= 1800.0` (V2) — exit 0, 6 passed
+- [x] `agy_dispatch._isolate_launch_env` and `ModelDispatcher.dispatch` prepend `<cwd>/bin` to `PATH` and set `D3NEXUS_KIT=<cwd>` only for kit worktrees (V2) — exit 0, 6 passed
+- [x] `resume_context.py --complete --workspace-root <linked_wt>` updates `PROJECT_LEDGER.md` and `docs/superpowers/*` inside the linked worktree without dirtying the parent checkout, and `--gate`/`--checkpoint` persist cached `quota_snapshot` via `dev_config.extract_cached_quota_snapshot` (V2) — exit 0, 6 passed
+- [x] `scripts/release.sh --local-only` bumps manifests with `git commit --only`, preserves unrelated dirty/staged files, skips `git push` and remote marketplace CLIs, and refreshes local plugin clones from the local git checkout (V2) — exit 0, 6 passed
+- [x] Downstream `agy_dispatch`, `runner_personas`, `lifecycle_runner`, `state_envelope`, `resume_context`, and reviewer-brief regression suites pass cleanly (V3) — exit 0, 155 passed
+- [x] Shell syntax, lint, format, and type checks pass across all Allowed files (V4) — exit 0, bash -n + ruff + format + mypy clean
+- [x] Assigned BDD scenarios pass with a fresh JUnit XML report at `build/test-results/lfwh-task-02.xml` (V5) — exit 0, 6 passed, 5/5 BDD covered, JUnit XML written
 
 ## Dependencies & Blockers
 
@@ -145,5 +145,5 @@ Then for "<wt>" both child environments have "<wt>/bin" as the first "PATH" entr
 
 ## References & Rollback
 
-- Reference HLD: [lean_factory_workflow_hardening.md](../epic/lean_factory_workflow_hardening/lean_factory_workflow_hardening.md)
+- Reference HLD: [lean_factory_workflow_hardening.md](../../epic/lean_factory_workflow_hardening/lean_factory_workflow_hardening.md)
 - Rollback: Revert `scripts/agy_dispatch.py`, `skills/dev-lifecycle/resources/scripts/lifecycle_runner.py`, `scripts/_state_envelope.py`, `scripts/resume_context.py`, and `scripts/release.sh`; delete `tests/test_lfwh_runner_worktree_and_release_integration.py`.

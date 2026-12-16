@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Publish edited skills so installed machines pick them up.
 #
-#   scripts/release.sh            # bump patch (1.0.1 -> 1.0.2)
-#   scripts/release.sh 1.1.0      # set an explicit version
+#   scripts/release.sh                 # bump patch (1.0.1 -> 1.0.2) and push
+#   scripts/release.sh 1.1.0           # set an explicit version and push
+#   scripts/release.sh --local-only    # bump patch, commit/tag locally, skip push, sync clones
+#   scripts/release.sh 1.1.0 --local-only
 #
 # Add a dated CHANGELOG.md entry for the target version before running this script.
 # All runtime manifests share the version used by installed plugin caches.
@@ -10,10 +12,32 @@ set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
+LOCAL_ONLY=0
+EXPLICIT_VERSION=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --local-only)
+      LOCAL_ONLY=1
+      ;;
+    -*)
+      echo "error: unknown flag: $1" >&2
+      exit 2
+      ;;
+    *)
+      if [ -n "$EXPLICIT_VERSION" ]; then
+        echo "error: unexpected argument: $1" >&2
+        exit 2
+      fi
+      EXPLICIT_VERSION="$1"
+      ;;
+  esac
+  shift
+done
+
 CURRENT=$(python3 -c "import json;print(json.load(open('.claude-plugin/plugin.json'))['version'])")
 
-if [ $# -ge 1 ]; then
-  NEW="$1"
+if [ -n "$EXPLICIT_VERSION" ]; then
+  NEW="$EXPLICIT_VERSION"
 else
   NEW=$(python3 -c 'import sys; major, minor, patch = sys.argv[1].split("."); print(f"{major}.{minor}.{int(patch)+1}")' "$CURRENT")
 fi
@@ -56,33 +80,71 @@ PY
 bash scripts/verify.sh
 
 echo
-echo "== 3. Commit and push =="
-git add -A
-if git diff --cached --quiet; then
+if [ "$LOCAL_ONLY" -eq 1 ]; then
+  echo "== 3. Commit and tag (local-only) =="
+else
+  echo "== 3. Commit and push =="
+fi
+RELEASE_PATHS=(
+  plugin.json
+  .claude-plugin/plugin.json
+  .claude-plugin/marketplace.json
+  .codex-plugin/plugin.json
+  CHANGELOG.md
+)
+if [ -n "$(git status --porcelain -- RELEASE_NOTES.md)" ]; then
+  RELEASE_PATHS+=(RELEASE_NOTES.md)
+fi
+git add -- "${RELEASE_PATHS[@]}"
+if git diff --cached --quiet -- "${RELEASE_PATHS[@]}"; then
   echo "  nothing to commit"
 else
   git commit -q -m "[RELEASE] Release $NEW" -m "- Publish the changes documented in CHANGELOG.md and RELEASE_NOTES.md
-- Synchronize plugin manifests at $NEW"
+- Synchronize plugin manifests at $NEW" --only -- "${RELEASE_PATHS[@]}"
   git tag -a -f "v$NEW" -m "[RELEASE] Release $NEW"
   git tag -a -f "d3nexus--v$NEW" -m "[RELEASE] Release $NEW"
   echo "  committed and tagged Release $NEW"
 fi
-git push -q origin main "v$NEW" "d3nexus--v$NEW"
-echo "  pushed main and tags"
+if [ "$LOCAL_ONLY" -eq 1 ]; then
+  echo "  skipped git push (--local-only)"
+else
+  git push -q origin main "v$NEW" "d3nexus--v$NEW"
+  echo "  pushed main and tags"
+fi
 
 echo
 echo "== 4. Refresh this machine =="
-if command -v claude >/dev/null 2>&1; then
+if [ "$LOCAL_ONLY" -eq 1 ]; then
+  echo "  skipped claude marketplace update (--local-only; run 'claude plugin marketplace update danhdue-agent-tools' after pushing)"
+elif command -v claude >/dev/null 2>&1; then
   claude plugin marketplace update danhdue-agent-tools 2>/dev/null || true
   claude plugin update d3nexus@danhdue-agent-tools 2>/dev/null || true
 fi
 
 REAL_HOME_DIR="${REAL_HOME:-${HOME%%/antigravity_homes/*}}"
 
-python3 - "$REAL_HOME_DIR" <<'PY'
+python3 - "$REAL_HOME_DIR" "$LOCAL_ONLY" "$PWD" <<'PY'
 import glob, os, subprocess, sys
 
 real_home = sys.argv[1]
+local_only = sys.argv[2] == "1"
+repo_dir = sys.argv[3]
+repo_real = os.path.realpath(repo_dir)
+
+
+def _sync_clone(real: str, label: str) -> None:
+    if not os.path.isdir(os.path.join(real, ".git")):
+        return
+    if real == repo_real:
+        return
+    print(f"  pulling updates into {label}: {real}")
+    if local_only:
+        subprocess.run(["git", "-C", real, "fetch", "-q", repo_dir, "main"], check=False)
+        subprocess.run(["git", "-C", real, "reset", "-q", "--hard", "FETCH_HEAD"], check=False)
+    else:
+        subprocess.run(["git", "-C", real, "fetch", "-q", "origin", "main"], check=False)
+        subprocess.run(["git", "-C", real, "reset", "-q", "--hard", "origin/main"], check=False)
+
 
 paths = [
     os.path.expanduser("~/.gemini/config/plugins/d3nexus"),
@@ -98,10 +160,7 @@ for p in paths:
     if real in seen:
         continue
     seen.add(real)
-    if os.path.isdir(os.path.join(real, ".git")):
-        print(f"  pulling updates into unique target: {real}")
-        subprocess.run(["git", "-C", real, "fetch", "-q", "origin", "main"], check=False)
-        subprocess.run(["git", "-C", real, "reset", "-q", "--hard", "origin/main"], check=False)
+    _sync_clone(real, "unique target")
 
 codex_paths = [
     os.path.expanduser("~/.codex/.tmp/marketplaces/danhdue-agent-tools"),
@@ -116,34 +175,36 @@ for p in codex_paths:
     if real in seen_codex:
         continue
     seen_codex.add(real)
-    if os.path.isdir(os.path.join(real, ".git")):
-        print(f"  pulling updates into codex marketplace: {real}")
-        subprocess.run(["git", "-C", real, "fetch", "-q", "origin", "main"], check=False)
-        subprocess.run(["git", "-C", real, "reset", "-q", "--hard", "origin/main"], check=False)
+    _sync_clone(real, "codex marketplace")
 PY
 
-if command -v codex >/dev/null 2>&1; then
-  echo "  updating codex plugin"
-  seen_homes=""
-  for h in "$REAL_HOME_DIR" "$HOME"; do
-    case " $seen_homes " in *" $h "*) continue ;; esac
-    seen_homes="$seen_homes $h"
-    if [ -d "$h/.codex" ]; then
-      HOME="$h" codex plugin add d3nexus@danhdue-agent-tools 2>/dev/null || true
-    fi
-  done
-fi
+if [ "$LOCAL_ONLY" -eq 1 ]; then
+  echo "  skipped codex plugin add (--local-only; run 'codex plugin add d3nexus@danhdue-agent-tools' after pushing)"
+  echo "  skipped kiro-cli power install (--local-only; run 'kiro-cli powers install .' manually if needed)"
+else
+  if command -v codex >/dev/null 2>&1; then
+    echo "  updating codex plugin"
+    seen_homes=""
+    for h in "$REAL_HOME_DIR" "$HOME"; do
+      case " $seen_homes " in *" $h "*) continue ;; esac
+      seen_homes="$seen_homes $h"
+      if [ -d "$h/.codex" ]; then
+        HOME="$h" codex plugin add d3nexus@danhdue-agent-tools 2>/dev/null || true
+      fi
+    done
+  fi
 
-if command -v kiro-cli >/dev/null 2>&1; then
-  echo "  updating kiro-cli power"
-  seen_homes=""
-  for h in "$REAL_HOME_DIR" "$HOME"; do
-    case " $seen_homes " in *" $h "*) continue ;; esac
-    seen_homes="$seen_homes $h"
-    if [ -d "$h/.kiro" ]; then
-      HOME="$h" kiro-cli powers install . 2>/dev/null || true
-    fi
-  done
+  if command -v kiro-cli >/dev/null 2>&1; then
+    echo "  updating kiro-cli power"
+    seen_homes=""
+    for h in "$REAL_HOME_DIR" "$HOME"; do
+      case " $seen_homes " in *" $h "*) continue ;; esac
+      seen_homes="$seen_homes $h"
+      if [ -d "$h/.kiro" ]; then
+        HOME="$h" kiro-cli powers install . 2>/dev/null || true
+      fi
+    done
+  fi
 fi
 
 echo
