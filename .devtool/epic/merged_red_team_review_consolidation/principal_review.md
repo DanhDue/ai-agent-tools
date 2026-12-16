@@ -31,3 +31,30 @@ Raw output:
 ```text
 Verdict: CHANGES REQUIRED
 ```
+
+## Round 2
+
+- **Date**: 2026-12-16T04:20:22Z
+- **SHA**: 9b09dcd0447bd537bc26f48c7caf1c8005d5b5ce
+- **Base**: main
+- **CLI**: agy
+- **Profile**: trananh
+- **Model**: claude-opus-5-5-high
+- **Thinking**: high
+- **Status**: completed
+- **Verdict**: CHANGES REQUIRED
+- **Kind**: principal
+- **Scope**: delta from round 1 (1abb13d)
+- **Raw log**: `build/reviews/merged_red_team_review_consolidation_principal_round2_9b09dcd.raw.log`
+
+| # | Severity | Location | Problem | Decision |
+|---|----------|----------|---------|----------|
+| 1 | Important | merged_red_team_review_consolidation.md:Module Contracts §2 evaluate_review_record (and task_02_single_record_audit_flags_and_legacy_fallback.md:Decisions Already Made › Check family) | `persona_config.resolve_review_config(root)[0].provider_priority` subscripts a frozen dataclass `ResolvedReviewConfig` (scripts/persona_config.py:201-205, L1476); this raises TypeError, which `_review_reason_codes` (OSError/RuntimeError only) does not catch, and trips task_02's "symbol does not match the repository" stop condition. Proposed: use `persona_config.resolve_review_config(root).provider_priority`, and name the helper that maps each provider to its model family (for example, the same resolution `run_external_review._excluded_author_families` uses), so the reader stays symmetric with Stage 3 routing. |  |
+| 2 | Important | task_05_full_auto_anti_false_oppose_and_gate2_stamp.md:Verification (and task_04_two_phase_prompts_and_round2_symmetry.md:Verification) | the new Post-Sweep-SHA writers in `_record_review_decisions` and `record_decision_cmd` have no BDD scenario or Verification row; MRTR-EC-05(d) only exercises the reader with a hand-written `Post-Sweep-SHA`, so a missing writer would leave the Round 1 #2 false `review-missing` in place undetected. Proposed: add a task_05 GREEN test that runs an AUTO_PASS_FINAL_MINOR_SWEEP through `_apply_code_fixes` and `_record_review_decisions` and asserts `- **Post-Sweep-SHA**: <fix HEAD>` plus `evaluate_review_record(...)` returning `(current)` with no `review-missing`, and a task_04 unit row for the `record_decision_cmd` upsert. |  |
+| 3 | Minor | task_04_two_phase_prompts_and_round2_symmetry.md:Decisions Already Made › parse_merged_verdict | stripping the trailing parenthetical before the trailing punctuation rejects `Position: approve (minor caveats).` as invalid (confirmed by probe), which aborts the run with exit 2. Proposed: strip trailing punctuation, then the parenthetical, then punctuation again (or repeat until nothing changes), and add that case to MRTR-EC-03 output (3). |  |
+
+Raw output:
+
+```text
+Verdict: CHANGES REQUIRED
+```
