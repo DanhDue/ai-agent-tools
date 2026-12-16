@@ -82,12 +82,12 @@ When "run_external_review.py run --kind code --epic-dir demo --base main --auto-
 Then stderr contains "warning: all cross-family review candidates exhausted; falling back to same-family claude/default (anthropic)"
 And "review_results.md" records "- **Family**: anthropic (same-family fallback)" and "- **Skipped**:" listing both "codex/default: SKIPPED" and "agy/" quota failure details
 
-Scenario: [MRTR-EC-03] [Tier A - Unit] parse_merged_verdict defaults omitted Position conservatively on legacy Verdict replies and rejects invalid Position tokens
-Given three candidate reviewer outputs: (1) legacy "Verdict: PASS" with 0 findings, (2) legacy "Verdict: CHANGES REQUIRED" with 1 Important finding and no "Position:" line, and (3) malformed "Position: maybe\nVerdict: PASS"
-When "run_external_review.parse_merged_verdict" and "run_external_review.classify_review_attempt" evaluate all three outputs
+Scenario: [MRTR-EC-03] [Tier A - Unit] parse_merged_verdict defaults omitted Position conservatively, tolerates echoed templates and punctuation, and rejects invalid Position tokens
+Given four candidate reviewer outputs: (1) legacy "Verdict: PASS" with 0 findings, (2) legacy "Verdict: CHANGES REQUIRED" with 1 Important finding and no "Position:" line, (3) echoed template "Position: approve | concerns | oppose" followed by "Position: Concerns." (and a "Position: no objection" variant) with "Verdict: PASS", and (4) malformed "Position: maybe\nVerdict: PASS"
+When "run_external_review.parse_merged_verdict" and "run_external_review.classify_review_attempt" evaluate all four outputs
 Then output (1) resolves to position "approve", strongest_objection "none", and top_risks ["none"]
-And output (2) resolves to position "concerns" with non-empty strongest_objection derived from the Important finding
-And output (3) is rejected by "classify_review_attempt" with kind "unparseable_verdict" and reason containing "invalid Position"
+And output (2) resolves to position "concerns" with non-empty strongest_objection derived from the Important finding, while output (3) skips the echoed pipe template and resolves "Concerns." to "concerns" (and "no objection" to "approve")
+And output (4) is rejected by "classify_review_attempt" with kind "unparseable_verdict" and reason containing "invalid Position"
 
 Scenario: [MRTR-EC-04] [Tier C - Integration] Armed Full Auto logs rule entries and continues without halting when Position is oppose or concerns with zero Critical findings
 Given a git repository with armed Full Auto Mode for epic "demo"
@@ -96,17 +96,17 @@ When "LifecycleRunner.step_principal_review" evaluates the round
 Then Full Auto Mode remains armed (zero hard-halt, zero "disarmed_reason")
 And ".devtool/state/full_auto_decisions.demo.jsonl" records exactly one "rule" entry with trigger "REVIEW_OPPOSE_NON_CRITICAL" containing the strongest objection, and Stage 2 advances cleanly to "implementation"
 
-Scenario: [MRTR-EC-05] [Tier C - Integration] Doc-only changes and --critic-not-due emit no review reason codes while stale or missing review_results.md emits review-missing
-Given three epic branches: (a) modifying only non-behaviour doc "docs/notes.md", (b) modifying "src/app.py" audited with "--critic-not-due" (and "--review-not-due"), and (c) modifying "src/app.py" after an earlier "review_results.md" round SHA so the code tree moved
-When "audit_epic.py" runs on branches (a), (b), and (c)
+Scenario: [MRTR-EC-05] [Tier C - Integration] Doc-only changes, --critic-not-due, and minor-sweep Post-Sweep-SHA rounds emit no review-missing while stale or missing review_results.md emits review-missing
+Given four epic branches: (a) modifying only non-behaviour doc "docs/notes.md", (b) modifying "src/app.py" audited with "--critic-not-due" (and "--review-not-due"), (c) modifying "src/app.py" with an unreviewed commit after an earlier "review_results.md" round SHA, and (d) an AUTO_PASS_FINAL_MINOR_SWEEP convergence where Round 1 (0 Critical, 0 Important, 1 Minor) is followed by a minor fix commit recorded in "- **Post-Sweep-SHA**:" of "review_results.md"
+When "audit_epic.py" runs on branches (a), (b), (c), and (d)
 Then branch (a) prints "not required — no production change" under "### Red-Team Review" and "HUMAN_READ_REQUIRED: no reasons=none"
 And branch (b) prints "not due (pre-review)" under both "--critic-not-due" and "--review-not-due" with "HUMAN_READ_REQUIRED: no reasons=none"
-And branch (c) prints "stale — recorded for SHA" and "HUMAN_READ_REQUIRED: yes reasons=review-missing"
+And branch (c) prints "stale — recorded for SHA" and "HUMAN_READ_REQUIRED: yes reasons=review-missing", while branch (d) prints "(current)" with zero "review-missing" reason code
 
-Scenario: [MRTR-EC-06] [Tier C - Integration] Core rule and skill files satisfy strict UTF-8 byte caps, word ceilings, and CLI subparser validation
+Scenario: [MRTR-EC-06] [Tier C - Integration] Core rule and skill files satisfy strict UTF-8 byte caps, word ceilings, halt-code lists, and CLI subparser validation
 Given "rules/CRITICAL_RULES.md", "skills/dev-designer/SKILL.md", "skills/dev-lifecycle/SKILL.md", "skills/dev-implementation/SKILL.md", and "skills/full-auto-on/SKILL.md"
-When their UTF-8 byte lengths, whitespace-delimited word counts, and quoted "run_external_review.py" CLI examples are checked
-Then "rules/CRITICAL_RULES.md" is at most 8192 bytes and at most 1000 words
+When their UTF-8 byte lengths, whitespace-delimited word counts, halt-code lists, and quoted "run_external_review.py" CLI examples are checked
+Then "rules/CRITICAL_RULES.md" is at most 8192 bytes and at most 1000 words, and both "rules/CRITICAL_RULES.md" (Rule 6) and "skills/full-auto-on/SKILL.md" list "MAX_ROUNDS_BLOCKERS_REMAINING" and "REVIEW_OPPOSE_CRITICAL"
 And "skills/dev-designer/SKILL.md" is at most 22528 bytes, "skills/dev-lifecycle/SKILL.md" is at most 2500 words, "skills/dev-implementation/SKILL.md" is at most 4500 words, and "skills/full-auto-on/SKILL.md" is at most 450 words
 And every quoted "run_external_review.py" command in active governance rules and skills parses cleanly against "run_external_review.py" subparsers
 

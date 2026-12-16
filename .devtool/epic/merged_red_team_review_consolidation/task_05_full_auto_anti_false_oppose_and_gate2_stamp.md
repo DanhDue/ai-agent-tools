@@ -127,8 +127,9 @@ Then Round 3 runs with "--force", zero Round 4 attempt is made, and the runner h
 - **Source (`scripts/resume_context.py`, `validate_full_auto_gate_approval`, `L2280-L2292`)**:
   - Remove the `if gate == 2 and check_gate_approval(...) is None: refusal = _design_pass_refusal(...)` block so `resume_context.py --gate 2 --by full-auto` requires no `critic_design.json` file; keep `if gate == 2: refusal = _load_bearing_stamp_refusal(...)` unchanged.
 - **Source (`lifecycle_runner.py`)**:
-  - Add `"REVIEW_OPPOSE_CRITICAL"` to `HARD_HALT_SAFETY_FLOOR_CODES` (`L50-L60`, keeping `"DESIGN_CRITIC_OPPOSE"` in the frozenset so historical halt checks remain safe).
+  - Add `"MAX_ROUNDS_BLOCKERS_REMAINING"` and `"REVIEW_OPPOSE_CRITICAL"` to `HALT_CRITERIA` (`L43-L49`), and add `"REVIEW_OPPOSE_CRITICAL"` to `HARD_HALT_SAFETY_FLOOR_CODES` (`L50-L60`, keeping `"DESIGN_CRITIC_OPPOSE"` in the frozenset so historical halt checks remain safe).
   - Remove `if profile == "epic" and not self._run_critic_step():` (`L4726`) and `if not self._run_critic_step():` (`L6094`), making `_run_critic_step` a no-op returning `True`.
+  - In `_record_review_decisions` (`L5594-L5659`), when writing `"fixed in <sha>"` decision cells into `review_results.md` on a sweep round (`0` `Critical` and `0` `Important` findings in that target round), upsert `- **Post-Sweep-SHA**: <full_head_sha>` in the target round's metadata block (immediately after `- **SHA**:`) so post-`AUTO_PASS_FINAL_MINOR_SWEEP` Gate 4 `audit_epic.py` evaluates the code tree as current rather than stale.
   - In `evaluate_circuit_breakers` and `_evaluate_armed_circuit_breaker` (`L3302-L3401`), recognize `"CIRCUIT_BREAKER_HALT (MAX_ROUNDS_BLOCKERS_REMAINING)"` and `"CIRCUIT_BREAKER_HALT (REVIEW_OPPOSE_CRITICAL)"` (and at `round_num >= max_rounds` check open `Critical` -> `MAX_ROUNDS_CRITICAL_REMAINING`, open `Important` -> `MAX_ROUNDS_BLOCKERS_REMAINING`).
   - In `step_principal_review` (`L3500-L3635`) and `step_cross_model_review` (`L6292-L6430`):
     - Extract round `Position`, `Strongest-Objection`, `CLI`, `SHA`, and `Critical` count from the latest round / `triage_stdout`.

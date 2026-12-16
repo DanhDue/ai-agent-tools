@@ -71,12 +71,12 @@ When "run_external_review.py run --kind principal --epic-dir demo --base main --
 Then both rendered prompts place "## Phase A — Red-Team / Adversarial Critique" ahead of "## Phase B — Contract, Dynamic Probing & Traceability Audit"
 And both "principal_review.md" and "review_results.md" record "- **Position**: concerns", "- **Strongest-Objection**: Retry lock has no bounded backoff under contention.", and a "### Red-Team Top-3 Risks" section containing the two numbered risks above the findings table
 
-Scenario: [MRTR-EC-03] [Tier A - Unit] parse_merged_verdict defaults omitted Position conservatively on legacy Verdict replies and rejects invalid Position tokens
-Given three candidate reviewer outputs: (1) legacy "Verdict: PASS" with 0 findings, (2) legacy "Verdict: CHANGES REQUIRED" with 1 Important finding and no "Position:" line, and (3) malformed "Position: maybe\nVerdict: PASS"
-When "run_external_review.parse_merged_verdict" and "run_external_review.classify_review_attempt" evaluate all three outputs
+Scenario: [MRTR-EC-03] [Tier A - Unit] parse_merged_verdict defaults omitted Position conservatively, tolerates echoed templates and punctuation, and rejects invalid Position tokens
+Given four candidate reviewer outputs: (1) legacy "Verdict: PASS" with 0 findings, (2) legacy "Verdict: CHANGES REQUIRED" with 1 Important finding and no "Position:" line, (3) echoed template "Position: approve | concerns | oppose" followed by "Position: Concerns." (and a "Position: no objection" variant) with "Verdict: PASS", and (4) malformed "Position: maybe\nVerdict: PASS"
+When "run_external_review.parse_merged_verdict" and "run_external_review.classify_review_attempt" evaluate all four outputs
 Then output (1) resolves to position "approve", strongest_objection "none", and top_risks ["none"]
-And output (2) resolves to position "concerns" with non-empty strongest_objection derived from the Important finding
-And output (3) is rejected by "classify_review_attempt" with kind "unparseable_verdict" and reason containing "invalid Position"
+And output (2) resolves to position "concerns" with non-empty strongest_objection derived from the Important finding, while output (3) skips the echoed pipe template and resolves "Concerns." to "concerns" (and "no objection" to "approve")
+And output (4) is rejected by "classify_review_attempt" with kind "unparseable_verdict" and reason containing "invalid Position"
 
 Scenario: [MRTR-ST-01] [Tier C - Integration] Round 2 injects Rule 4 Shared-State Symmetry, halts open Important blockers with MAX_ROUNDS_BLOCKERS_REMAINING, and blocks unforced Round 3
 Given an epic repository where Round 1 recorded 1 Important finding fixed in commit SHA_2
@@ -125,12 +125,13 @@ Then stdout contains "- **Action**: AUTO_PASS_FINAL_MINOR_SWEEP", "- **Round**: 
     Verdict: PASS | CHANGES REQUIRED
     [Critical|Important|Minor] <artefact>:<location> — <problem>. Proposed: <edit>
     ```
-- **New contract — `parse_merged_verdict` (`LCD-1`)**:
+- **New contract — `parse_merged_verdict` (`LCD-1`, `SE-06`) & `record_decision_cmd` (`Post-Sweep-SHA`)**:
   - Scan lines outside fenced code blocks for `Position:`, `Strongest-Objection:`, and `Top-3-Risks:`.
-  - If any line matches `^\s*(?:#+\s*|[-*+]\s*)?\*{0,2}`?Position(?:(?:\*{0,2}:)|(?::\*{0,2}))\s*(.+?)\s*$` (case-insensitive), strip backticks/bolding and validate the token is in `{"approve", "concerns", "oppose", "no-objection"}` (normalizing `"no-objection"` -> `"approve"`). Any other token returns `(None, f"invalid Position '{raw_token}'; expected approve, concerns, or oppose")`, which `classify_review_attempt` classifies as `AttemptClassification("unparseable_verdict", None, verdict, [], reason)`.
-  - When `Position:` is absent (`verdict is not None`), default `position = "concerns"` if `findings` is non-empty else `"approve"`. If `position == "approve"` while any finding has severity in `BLOCKING`, upgrade `position = "concerns"`.
+  - Match explicit `Position:` lines via `^\s*(?:#+\s*|[-*+]\s*)?\*{0,2}`?Position(?:(?:\*{0,2}:)|(?::\*{0,2}))\s*(.+?)\s*$` (case-insensitive), **skipping** echoed prompt-template lines whose captured RHS contains `"|"` (e.g., `approve | concerns | oppose`). Inspect the **last** explicit non-template `Position:` line (matching `VERDICT`'s anchored last-match discipline): strip surrounding bold/backticks/quotes, trailing parenthetical qualifiers (`\s*\([^()]*\)\s*$`), and trailing punctuation (`[.,;!]+$`), collapse whitespace, and validate against `{"approve", "concerns", "oppose", "no-objection", "no objection"}` (normalizing `"no-objection"` and `"no objection"` -> `"approve"`). Only when that last explicit non-template `Position:` line fails validation return `(None, f"invalid Position '{raw_token}'; expected approve, concerns, or oppose")`, which `classify_review_attempt` classifies as `AttemptClassification("unparseable_verdict", None, verdict, [], reason)`.
+  - When no non-template `Position:` line is present (`verdict is not None`, `SE-06`), default `position = "concerns"` if `findings` is non-empty else `"approve"`. If `position == "approve"` while any finding has severity in `BLOCKING`, upgrade `position = "concerns"`.
   - Default `strongest_objection` to `"none"` when `position == "approve"`, else `<loc> — <prob>` of the highest-severity finding when omitted. Default `top_risks` (up to 3 strings) to `["none"]` when `position == "approve"` and omitted, else up to 3 `<sev>: <loc> — <prob>` summaries.
   - In `record_round` & `render_round`: store `meta["Position"] = parsed["position"]` and `meta["Strongest-Objection"] = single_line_objection`, and render `### Red-Team Top-3 Risks\n\n` + numbered `1..k` lines directly above the Markdown findings table. Keep `Position:` and `Strongest-Objection:` lines in `_condense_round_output`.
+  - In `record_decision_cmd`: when recording a `"fixed in <sha>"` decision on a `kind in ("code", "epic")` round whose findings table contains zero blocking (`Critical`/`Important`) rows (`AUTO_PASS_FINAL_MINOR_SWEEP`), upsert `- **Post-Sweep-SHA**: <resolved_fix_sha>` in that round's metadata block so `critic_review.evaluate_review_record` accepts the post-sweep code tree as current.
 - **New contract — `delta_round_context` Rule 4 (`SE-01`) & `auto_triage_section` (`SE-03`)**:
   - In `delta_round_context`, insert `4. **Shared-State & Sibling-Reader/Writer Symmetry Rule**: ...` and renumber rules `4..6` to `5..7`.
   - In `auto_triage_section`:
