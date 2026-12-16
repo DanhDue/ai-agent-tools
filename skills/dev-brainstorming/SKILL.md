@@ -234,6 +234,12 @@ After writing the spec document, look at it with fresh eyes:
 Fix any issues inline. No need to re-review — just fix and move on.
 
 **User Review Gate:**
+Role 1.0 is the default second viewpoint at Gate 1 (no automatic external review runs before Gate 1). When Role 1.0 or the author requests an opt-in external cross-family adversarial read on the committed spec before Gate 1, run:
+
+```bash
+python3 skills/dev-implementation/resources/scripts/run_external_review.py run --kind principal --doc <spec_path> --base <base_branch> --auto-quota
+```
+
 Before halting for Gate 1 review, record the Choice A pending decision so the dashboard highlights human action (`python3 scripts/resume_context.py --pending-decision "Approve Gate 1 design spec" --decision-kind gate_1 --epic <topic_slug>`). After the spec review loop passes, ask the user to review the written spec before proceeding:
 
 > "Spec written and committed to `<spec-path>`. Please review it and let me know if you want to

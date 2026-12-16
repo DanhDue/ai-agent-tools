@@ -6,7 +6,7 @@ Principal Review is a cross-model review of an epic's architecture and task desi
 
 1. **End of Stage 2 — Gate 2 Unified Confirmation (Provider/Model Priority & Execution Mode, No Packaging Yet)**:
    Once Gate 2 passes (write `python3 scripts/resume_context.py --checkpoint gate2_tasks_locked --epic <epic_slug>` right after recording it) and readiness checks (`check_epic_readiness.py <epic_dir>`) succeed (design docs & tasks committed when `auto_commit: true`, Gate 2 recorded, and `resume_context.py --state --epic <epic_slug> --status "Stage 2: Ready for Principal Review"` saved), do **NOT** run `package_epic.py` or create `handoff.md` yet.
-   Read resolved review settings via `/d3nexus:dev-config review` and `/d3nexus:dev-config limits` (`CLI flags > .agents/config/personas.json > $REAL_HOME/.d3nexus/personas.json > .devtool/review_config.json` read-only legacy fallback `> scripts/personas.default.json`; defaults: `provider_priority: ["claude", "codex", "kiro", "agy"]` and `max_principal_review_passes: 3`; `.devtool/review_config.json` is never auto-seeded), display each provider's configured `model` and `effort` / `thinking_level` (`Claude CLI`, `Codex CLI`, `Kiro CLI`, `Antigravity CLI`), stop calling tools, and ask the developer ONCE for both the **provider/model priority order** and the **execution mode**:
+   Read resolved review settings via `/d3nexus:dev-config review` and `/d3nexus:dev-config limits` (`CLI flags > .agents/config/personas.json > $REAL_HOME/.d3nexus/personas.json > .devtool/review_config.json` read-only legacy fallback `> scripts/personas.default.json`; defaults: `provider_priority: ["claude", "codex", "kiro", "agy"]` and `max_principal_review_passes: 2`; `.devtool/review_config.json` is never auto-seeded), display each provider's configured `model` and `effort` / `thinking_level` (`Claude CLI`, `Codex CLI`, `Kiro CLI`, `Antigravity CLI`), stop calling tools, and ask the developer ONCE for both the **provider/model priority order** and the **execution mode**:
 
    > Gate 2 passed and Stage 2 design is saved (`/save-context`). Confirm the provider/model priority order for reviews (`/principal-review` and `/cross-model-review`) and execution mode:
    > - **Default priority**: `Claude -> Codex -> Kiro -> Argon` (showing configured models/efforts from `/d3nexus:dev-config review`, with `.devtool/review_config.json` fallback).
@@ -14,7 +14,7 @@ Principal Review is a cross-model review of an epic's architecture and task desi
    > - 1. **Triển khai (tự động)** (Recommended) — run `/principal-review` (zero-pause across rounds unless halted) -> package `handoff.md` -> automatically enter Stage 3 (`d3nexus:dev-implementation`, automated Gate 3 & TDD) -> `/cross-model-review` without pausing again.
    > - 2. **Dừng lại** — run `/principal-review` -> package `handoff.md` -> Dừng lại ở đây để tôi lấy prompt cho một AI Agents khác triển khai.
 
-   Quote verbatim, above the provider priority, the `DESIGN_RISKS` block of the readiness output and the `CRITIC_ELIGIBLE:` line printed by `run_external_review.py critic-eligibility --epic-dir <epic_dir>` (one warning sentence when it names no eligible provider); when a design critic record exists, add its `CRITIC_REVIEW:` line, `candidate_sha` and strongest objection ([rules](../../dev-designer/references/design-risk-sections.md#gate-2-quoting-rules)).
+   Quote verbatim, above the provider priority, the `DESIGN_RISKS` block of the readiness output and the `Cross-family review eligible:` line printed by `dev_config.py review` (one warning sentence when it names no eligible provider outside the design family); when an archived epic still holds a historical `critic_design.json` record, note its position and strongest objection ([rules](../../dev-designer/references/design-risk-sections.md#gate-2-quoting-rules)).
 
    State in the prompt that option 1 continues Stage 3 in this session, so Role 2.2 Orchestrator runs on this session's model, and name the configured `orchestrator` binding (`python3 scripts/dev_config.py status`). When the two differ, note that option 2 allows opening a new session on the `orchestrator` model with the printed prompt.
 
@@ -25,15 +25,15 @@ Principal Review is a cross-model review of an epic's architecture and task desi
 2. **Automatic `/principal-review` Invocation (Immediate Confirmation Clear)**:
    As soon as the developer confirms or provides the provider/model priority order, **immediately** clear the Gate 2 confirmation alert on the Tasks UI (`python3 scripts/resume_context.py --state --epic <epic_slug> --status "In progress: Principal Review"`), persist any custom priority/model override via `/d3nexus:dev-config review` (or pass `--provider-priority <list>` with `--auto-quota`, or single-provider `--cli <provider> --model <model>` — `--model` cannot be combined with `--auto-quota`), and **automatically invoke `d3nexus:principal-review`**.
 
-3. **Run Principal Review & Auto-Convergence Loop (Max 3 Rounds, No Mid-Loop Packaging)**:
-   Round 1 runs Full Scope; Round 2 runs Delta Verification; Round 3 runs Blocker-Only Convergence Mode:
+3. **Run Principal Review & Auto-Convergence Loop (Max 2 Rounds, No Mid-Loop Packaging)**:
+   Round 1 runs Full Scope (Phase A Red-Team Critique + Phase B Contract Audit); Round 2 runs Delta Verification (`Verify-Then-Close` + Shared-State Symmetry):
    ```bash
    python3 "$SKILL_DIR"/resources/scripts/run_external_review.py run --kind principal --epic-dir <epic_dir> --base <base_branch> [--auto-quota [--provider-priority <order>] | --cli <claude|codex|kiro|agy> [--model <model>]]
    ```
-   - `run_external_review.py` walks nested `(provider, profile)` candidates (including `max_headroom` `agy` pool leases with model-entitlement and `argonWeekly` / `gemini5h` / `claude5h` bucket checks); failed attempts write only to `build/reviews/` without modifying `principal_review.md`.
+   - `run_external_review.py` partitions `--auto-quota` candidates cross-family first and walks nested `(provider, profile)` pairs (including `max_headroom` `agy` pool leases with model-entitlement and `argonWeekly` / `gemini5h` / `claude5h` bucket checks); failed attempts write only to `build/reviews/` without modifying `principal_review.md`. On load-bearing epics (Stage 2 `R10` or charter diff), exhausting all cross-family candidates fails closed with exit `3` (`EXIT_CANDIDATES_EXHAUSTED`) without calling same-family providers; on non-load-bearing epics, same-family fallback emits a `stderr` warning and records `- **Family**: <family> (same-family fallback)` and `- **Skipped**:`.
    - A readiness FAIL prints the precondition banner (`handoff.md` is NOT required before packaging): the CLI is never invoked. Fix the named failures as an epic revision and re-run.
-   - If every `(provider, profile)` candidate is exhausted, `run_external_review.py` exits `3` (`EXIT_CANDIDATES_EXHAUSTED`; `lifecycle_runner.py` halts with `REVIEW_PROVIDERS_EXHAUSTED`) without writing a round: checkpoint `quota_low` or `model_unavailable`, record `--pending-decision` (`quota` or `blocker`) with the per-pair summary, and stop without invoking `triage`.
-   - On completion of each verdict round (`exit 0` or `exit 1`; only completed verdict rounds are written to `.devtool/epic/<epic_dir>/principal_review.md`, recording `- **CLI**:` and `- **Profile**:`), commit the recorded round:
+   - If every eligible `(provider, profile)` candidate is exhausted, `run_external_review.py` exits `3` (`EXIT_CANDIDATES_EXHAUSTED`; `lifecycle_runner.py` halts with `REVIEW_PROVIDERS_EXHAUSTED`) without writing a round: checkpoint `quota_low` or `model_unavailable`, record `--pending-decision` (`quota` or `blocker`) with the per-pair summary, and stop without invoking `triage`.
+   - On completion of each verdict round (`exit 0` or `exit 1`; only completed verdict rounds are written to `.devtool/epic/<epic_dir>/principal_review.md`, recording `- **CLI**:`, `- **Profile**:`, `- **Family**:`, `- **Position**:`, `- **Strongest-Objection**:`, and `### Red-Team Top-3 Risks`), commit the recorded round:
      ```bash
      git commit -m "[<EPIC_NAME>] Record Principal Review round <n>"
      ```
@@ -41,8 +41,8 @@ Principal Review is a cross-model review of an epic's architecture and task desi
      ```bash
      python3 "$SKILL_DIR"/resources/scripts/run_external_review.py triage --kind principal --epic-dir <epic_dir>
      ```
-     Verify every finding against source at the round's SHA and approved Spec/HLD per [document-triage.md](../../principal-review/references/document-triage.md). In **both** interactive and autonomous modes, once all findings verify as `Valid` (or objective `False positive`) with zero halt triggers, **do NOT pause or ask the developer to confirm applying the fixes or advancing to Round `N+1`** — immediately auto-apply verified `Valid` fixes as Role 2.1 (inline or a `principal-reviser` subagent on the `ai_architect_reviewer` binding) and advance cleanly to Round `N+1` without pausing. Stop calling tools and escalate to the Human Architect **only** on `CRITICAL_CONFLICT`, `Debatable` trade-offs, `CIRCUIT_BREAKER_HALT (SHARED_CONTRACT_CONFLICT)`, `CIRCUIT_BREAKER_HALT (FIX_LOOP)`, or `CIRCUIT_BREAKER_HALT (MAX_ROUNDS_CRITICAL_REMAINING)`.
-   - If the round produces revisions (`AUTO_FIX_ELIGIBLE`, `AUTO_PASS_FINAL_*` sweep, or escalated fixes confirmed by the developer):
+     Verify every finding against source at the round's SHA and approved Spec/HLD per [document-triage.md](../../principal-review/references/document-triage.md). In **both** interactive and autonomous modes, once all findings verify as `Valid` (or objective `False positive`) with zero halt triggers, **do NOT pause or ask the developer to confirm applying the fixes or advancing to Round `2`** — immediately auto-apply verified `Valid` fixes as Role 2.1 (inline or a `principal-reviser` subagent on the `ai_architect_reviewer` binding) and advance cleanly to Round `2` without pausing. Stop calling tools and escalate to the Human Architect **only** on `CRITICAL_CONFLICT`, `Debatable` trade-offs, `CIRCUIT_BREAKER_HALT (SHARED_CONTRACT_CONFLICT)`, `CIRCUIT_BREAKER_HALT (FIX_LOOP)`, `CIRCUIT_BREAKER_HALT (MAX_ROUNDS_CRITICAL_REMAINING)`, `CIRCUIT_BREAKER_HALT (MAX_ROUNDS_BLOCKERS_REMAINING)`, or armed Full Auto `CIRCUIT_BREAKER_HALT (REVIEW_OPPOSE_CRITICAL)`.
+   - If the round produces revisions (`AUTO_FIX_ELIGIBLE`, `AUTO_PASS_FINAL_MINOR_SWEEP` sweep, or escalated fixes confirmed by the developer):
      - Commit the document revisions first:
        ```bash
        git commit -m "[<EPIC_NAME>] Revise epic after Principal Review round <n>"
@@ -51,10 +51,10 @@ Principal Review is a cross-model review of an epic's architecture and task desi
        ```bash
        git commit -m "[<EPIC_NAME>] Record Principal Review decisions for round <n>"
        ```
-     - Run `python3 skills/dev-implementation/resources/scripts/check_epic_readiness.py <epic_dir>` and **automatically proceed to the next review round** (`Round n+1`). Do **NOT** run `package_epic.py` mid-loop.
+     - Run `python3 skills/dev-implementation/resources/scripts/check_epic_readiness.py <epic_dir>` and **automatically proceed to the next review round** (`Round 2`). Do **NOT** run `package_epic.py` mid-loop.
 
 4. **Post-Review Packaging, `/save-context` & Implementation Prompt**:
-   Once Principal Review converges (`AUTO_PASS_CLEAN`, `AUTO_PASS_FINAL_MINOR_SWEEP`, or `AUTO_PASS_FINAL_SWEEP` after any final sweep commits):
+   Once Principal Review converges (`AUTO_PASS_CLEAN` or `AUTO_PASS_FINAL_MINOR_SWEEP` after any minor sweep commits):
    - Run packaging (initial package creates `handoff.md`; pass `--revise --reason "Revise after Principal Review"` only if `handoff.md` already exists):
      ```bash
      python3 skills/dev-implementation/resources/scripts/package_epic.py <epic_dir> [--revise --reason "Revise after Principal Review"]

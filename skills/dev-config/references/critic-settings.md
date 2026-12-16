@@ -1,15 +1,15 @@
-# Critic Settings
+# Cross-Family Review Settings and Legacy `critic_priority` Deprecation
 
-Read when: you choose which accounts the critic may spend, add a model to the catalogue, or read the `Critic eligible:` line of `dev-config review` and `dev-config status`.
+Read when: you configure `review.provider_priority` for cross-family Merged Red-Team reviews, add a model family to the catalogue, read the `Cross-family review eligible:` line of `dev-config review` and `dev-config status`, or clean up deprecated `review.critic_priority` entries under `ADR 0002`.
 
-The critic is a kind of external review, not a persona. It has no model binding of its own, no on/off switch and no pass limit. `dev-config` only shows who may run it and in which order.
+Under `ADR 0002` (`docs/adr/0002-fold-critic-into-cross-family-reviews.md`), standalone `--kind critic` accounts are retired. Cross-family routing runs directly inside `/principal-review` and `/cross-model-review` by partitioning `review.provider_priority` automatically by model family.
 
 ## Table of Contents
 
 - [Model Families](#model-families)
-- [Eligibility and Order](#eligibility-and-order)
-- [Naming Accounts](#naming-accounts)
-- [The Critic Line](#the-critic-line)
+- [Cross-Family Eligibility and Forward Partitioning](#cross-family-eligibility-and-forward-partitioning)
+- [The Cross-Family Review Line](#the-cross-family-review-line)
+- [Deprecated `review.critic_priority` and Migration](#deprecated-reviewcritic_priority-and-migration)
 - [Warnings](#warnings)
 
 ## Model Families
@@ -23,7 +23,7 @@ A model identifier maps to one of four families by name. The first matching rule
 | `google` | contains `gemini` |
 | `local` | contains `qwen`, `gemma`, `llama` or a `:` (the Ollama `name:tag` form) |
 
-An identifier that matches no rule has no family and is shown as `unknown`. A model with no family is never eligible.
+An identifier that matches no rule has no family and is shown as `unknown`. A model with no family is never classified as cross-family.
 
 A catalogue entry can state its family when the name does not say it:
 
@@ -33,48 +33,47 @@ python3 scripts/dev_config.py models add review-local --cli claude --id zeta-9 -
 
 `family` is optional and accepts only the four values above. `dev-config models` prints it in a `Family` column (and as `family` in `--json`), with one warning line for each entry that has none.
 
-The design family is the family of the model bound to `ai_architect_reviewer`.
+The design family is the family of the model bound to `ai_architect_reviewer` (or the HLD's `- **Design model**:` line at review time).
 
-## Eligibility and Order
+## Cross-Family Eligibility and Forward Partitioning
 
-A review provider is eligible for the critic only when the family of its resolved review model (`review.providers.<provider>.model`) differs from the design family. A provider whose family is the design family, or unknown, is dropped, and the run prints a notice that names it.
+Under `--auto-quota`, `run_external_review.py` walks `review.provider_priority` in **forward priority order**, partitioning providers into two tiers:
 
-- **Derived order (default)**: the eligible providers in the reverse of `review.provider_priority`. The reviews draw on the first provider of the priority, so the critic starts from the account the reviews use least.
-- **Explicit order**: when `review.critic_priority` is set, the critic uses only the listed entries, in that order. A provider that is not listed is never called by the critic.
-- The family rule outranks the list: a listed entry in the design family is skipped.
+- **Cross-family tier (tried first)**: non-`ollama` providers whose resolved review model (`review.providers.<provider>.model`) maps to a known family outside `design_families` (and outside the `programmer` model family during Stage 3/4 code review whenever at least one provider maps to a known family outside both).
+- **Same-family tier (deferred)**: providers matching an excluded author family. On load-bearing epics (`.agents/config/charter.json` `load_bearing_paths`), exhausting the cross-family tier fails closed with `exit 3` (`EXIT_CANDIDATES_EXHAUSTED`) without invoking any same-family provider. On non-load-bearing epics, same-family fallback prints a `stderr` warning, records `- **Family**: <family> (same-family fallback)` and `- **Skipped**: <ledger>`, and raises `same-family-review` in `HUMAN_READ_REQUIRED`.
+- **Unknown-family models**: excluded from the cross-family tier and logged in the skip ledger.
+
+Configure provider priority with:
 
 ```bash
-python3 scripts/dev_config.py review critic-priority agy:hoangcongtam690,codex --scope global
-python3 scripts/dev_config.py review critic-priority --reset --scope global
+python3 scripts/dev_config.py review priority claude,codex,kiro,agy --scope global
 ```
 
-`--scope` is `global` or `project`, as for every other `review` setting, and the project list replaces the global one. A malformed list exits `1` and stores nothing.
+## The Cross-Family Review Line
 
-## Naming Accounts
-
-An entry is one of:
-
-- `claude`, `codex` or `kiro`: the provider, on its single account.
-- `agy`: the `agy` provider, on a pool profile chosen at run time.
-- `agy:<profile>`: the `agy` provider pinned to one pool profile. A suffix is accepted for `agy` only, and the profile must match `[a-zA-Z0-9_-]+`.
-
-Entries are comma-separated and must not repeat. Run `dev-config profiles list` to see the profile names of the pool. A profile that is not in the pool is stored anyway, with a warning, and the critic skips it until the profile is added.
-
-## The Critic Line
-
-`dev-config review` and `dev-config status` print one line after the review summary and add a `critic` object to their JSON payload with the keys `design_family`, `eligible`, `order_source` (`derived` or `explicit`) and `source` (`derived`, or the layer that holds the list):
+`dev-config review` and `dev-config status` print one line after the review summary and expose a `cross_family_review` object in `--json` (`design_family`, `eligible`, `provider_priority`, `source`), retaining `critic` as a read-only compatibility alias (`order_source: "provider_priority"`):
 
 ```text
-Critic eligible: codex, agy (design family: anthropic; derived: reverse of review priority)
-Critic eligible: agy:hoangcongtam690, codex (design family: anthropic; explicit, global)
-Critic eligible: none (design family: anthropic) — no provider outside the design family
+Cross-family review eligible: claude, codex, kiro (design family: google; priority: claude, codex, kiro, agy)
+Cross-family review eligible: none (design family: anthropic; priority: claude, kiro) — no provider outside the design family
 ```
 
-`eligible` lists the entries in the order the critic tries them, `agy:<profile>` for a pinned profile. When the `ai_architect_reviewer` model has no family, `design_family` is `unknown` and no provider is eligible.
+`eligible` lists cross-family providers in the forward order of `review.provider_priority`. When the `ai_architect_reviewer` model has no family, `design_family` is `unknown` and no provider is classified as cross-family.
+
+## Deprecated `review.critic_priority` and Migration
+
+Existing global (`$REAL_HOME/.d3nexus/personas.json`) or project (`.agents/config/personas.json`) config files that still hold `review.critic_priority` load non-fatally under `ADR 0002`, emit a deprecation warning, and ignore the key for routing.
+
+- Remove a stale key cleanly (`exit 0`):
+
+  ```bash
+  python3 scripts/dev_config.py review critic-priority --reset --scope global
+  python3 scripts/dev_config.py review critic-priority --reset --scope project
+  ```
+
+- Setting new `review.critic_priority` entries (or combining positional entries with `--reset`) is retired under `ADR 0002`: it exits `2` without modifying any file and directs users to `dev-config review priority`.
 
 ## Warnings
 
-- **No provider is eligible**: every provider is in the design family or has no family. Add a provider of another family, or change the binding of `ai_architect_reviewer`.
-- **First review provider**: the first eligible critic entry is also the first entry of `review.provider_priority`, so the critic and the first review would spend the same account.
-
-`review critic-priority` also warns on `stderr`, after it has stored the list, when an entry names a profile that is not in the pool, when an entry's model is in the family of the current `ai_architect_reviewer` binding, or, for a `--scope global` write, when `.agents/config/personas.json` holds its own `review.critic_priority`, which masks the global list.
+- **No cross-family provider configured**: when no provider in `review.provider_priority` is outside the design model family, `dev-config review` and `dev-config status` warn that load-bearing epics will fail closed with exit `3` until a cross-family provider is configured.
+- **Deprecated `review.critic_priority` present**: `dev-config` emits a single deduplicated warning advising `dev-config review critic-priority --reset` to remove the ignored key.
