@@ -1,0 +1,33 @@
+# Principal Review: merged_red_team_review_consolidation
+
+## Round 1
+
+- **Date**: 2026-12-16T04:06:12Z
+- **SHA**: 1abb13d2ade4b58b9ed68798bfff844444d03f1d
+- **Base**: main
+- **CLI**: agy
+- **Profile**: hoangcongtam690
+- **Model**: claude-opus-5-5-high
+- **Thinking**: high
+- **Status**: completed
+- **Verdict**: CHANGES REQUIRED
+- **Kind**: principal
+- **Raw log**: `build/reviews/merged_red_team_review_consolidation_principal_round1_1abb13d.raw.log`
+
+| # | Severity | Location | Problem | Decision |
+|---|----------|----------|---------|----------|
+| 1 | Important | task_04_two_phase_prompts_and_round2_symmetry.md:Decisions Already Made › parse_merged_verdict (LCD-1) | the any-line `(.+?)` Position matcher rejects echoed template lines (`approve \| concerns \| oppose`), trailing punctuation, parentheticals and `no objection`; this becomes `unparseable_verdict`, which aborts the run with exit 2 (run_external_review.py:3226-3236), unlike VERDICT's anchored last-match parsing (L801, L2611-2616), and no Verification row checks it. Proposed: anchor the value to `(approve\|concerns\|oppose\|no-objection)` with optional trailing punctuation, skip lines whose value contains `\|`, use the last matching line, reject only when that last explicit line is invalid, and add echoed-template and `Concerns.` cases to MRTR-EC-03 and V2. |  |
+| 2 | Important | merged_red_team_review_consolidation.md:Module Contracts §2 evaluate_review_record (and task_02 Decisions step 2) | Stage 3 AUTO_PASS_FINAL_MINOR_SWEEP commits code fixes after the final round SHA (lifecycle_runner.py:6431-6460), and critic_tree_fingerprint hashes every path outside .devtool (critic_review.py:132-142), so every sweep-converged epic gets a false `stale` result and `review-missing`. Proposed: record a post-sweep SHA in the latest round's metadata when review decisions are committed, compare HEAD's fingerprint against it when present, assign the writer side to task_05, and add a MRTR-EC-05 branch asserting that a minor-sweep convergence emits no review-missing. |  |
+| 3 | Important | merged_red_team_review_consolidation.md:Spec Errata | Spec §3 item 3 requires rejecting live epic replies that omit `Position:`, but the HLD (LCD-1) and task_04 default them to approve/concerns, and no SE entry records the change. Proposed: add an SE-06 entry that states and justifies the defaulting (fixture compatibility, `--doc` runs), or limit defaulting to `--doc` and historical replay and reject on live epic runs. |  |
+| 4 | Important | task_06_rules_skills_sync_and_stage1_pointer.md:Decisions Already Made › Budget & invariant guards (LCD-3) | the full-auto-on replacement line is 12 → 12 words under `.split()` (test_fam_skill_contracts.py:136), not 12 → 11, so there is no headroom at 449/450; and nothing adds `MAX_ROUNDS_BLOCKERS_REMAINING`/`REVIEW_OPPOSE_CRITICAL` to CRITICAL_RULES.md:52, full-auto-on/SKILL.md:28 or HALT_CRITERIA (lifecycle_runner.py:43-48), even though task_05 routes `MAX_ROUNDS_BLOCKERS_REMAINING` through the arbiter (Impact says only "add … or keep within"). Proposed: name the exact added tokens and the exact compensating trims (≥26 bytes in CRITICAL_RULES.md, ≥1 word in full-auto-on/SKILL.md), add HALT_CRITERIA to task_05 Decisions, and assert both lists in MRTR-EC-06. |  |
+| 5 | Minor | merged_red_team_review_consolidation.md:Module Contracts §5 full_auto_mode.py | HARD_HALT_SAFETY_FLOOR_CODES lives in lifecycle_runner.py:50, not full_auto_mode.py. Proposed: move that bullet under lifecycle_runner.py to match task_05. |  |
+| 6 | Minor | task_03_cross_family_routing_and_load_bearing_guard.md:Decisions Already Made › is_load_bearing_epic | merge_base is bound only when the base resolves but is then used unconditionally to load base_charter. Proposed: initialise `merge_base = None` and skip the diff and base-charter checks when it is None. |  |
+| 7 | Minor | merged_red_team_review_consolidation.md:Least-Confident Decisions › LCD-2 | the claim of "identical" classification to R10 does not hold: R10 uses the working-tree charter and skips done tasks (check_epic_readiness.py:942, :960). Proposed: describe is_load_bearing_epic as a conservative superset (HEAD/merge-base charters, all tasks). |  |
+| 8 | Minor | task_01_review_limits_and_critic_priority_deprecation.md:Files | lowering the kit default to 2 in Wave 1 leaves 3-round pins red until task_04/task_05 (test_run_external_review.py:1259-1261, test_urc_lifecycle_runner_review_config.py:100-101, test_tto_external_review.py, test_fam_runner_arbiter.py). Proposed: move the default-pin amendments into task_01's Allowed files, or record the expected interim red in Rollout Strategy. |  |
+| 9 | Minor | task_02_single_record_audit_flags_and_legacy_fallback.md:Decisions Already Made › same-family check | `same-family-review` compares only against design families, while Stage 3 routing also excludes the programmer family. Proposed: for kind code/epic, include the programmer family when routing excluded it. |  |
+
+Raw output:
+
+```text
+Verdict: CHANGES REQUIRED
+```
