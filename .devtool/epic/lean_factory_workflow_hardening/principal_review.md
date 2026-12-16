@@ -47,3 +47,42 @@ Position: concerns
 Strongest-Objection: Task_01 makes normalize_review_tier raise on "" while the runner's frontmatter parser returns "" for every task without review_tier, so wiring needs_task_review into lifecycle_runner as task_02 prescribes would crash Stage 3 task gating, and no task_02 Verification row would notice.
 Verdict: CHANGES REQUIRED
 ```
+
+## Round 2
+
+- **Date**: 2026-12-16T13:40:19Z
+- **SHA**: 58820a5beccdf73152989648c3b7698da4d39747
+- **Base**: main
+- **CLI**: agy
+- **Profile**: trananh
+- **Model**: claude-opus-5-5-high
+- **Thinking**: high
+- **Status**: completed
+- **Verdict**: PASS
+- **Family**: anthropic
+- **Skipped**: agy/duedd: SKIPPED (status:INELIGIBLE); agy/hau: SKIPPED (status:INELIGIBLE); agy/tess: SKIPPED (status:INELIGIBLE); agy/d3molt: SKIPPED (status:INELIGIBLE); agy/khe: SKIPPED (disabled); agy/mommy: SKIPPED (disabled); agy/thau03880: SKIPPED (disabled)
+- **Kind**: principal
+- **Scope**: delta from round 1 (b03dee9)
+- **Position**: concerns
+- **Strongest-Objection**: The new single quota reader falls back to persona_config.get_real_home(), which ignores REAL_HOME when HOME sits inside an antigravity_homes profile, so the documented "isolated REAL_HOME" fixture can silently read the host's live session store.
+- **Raw log**: `build/reviews/lean_factory_workflow_hardening_principal_round2_58820a5.raw.log`
+
+### Red-Team Top-3 Risks
+
+1. A test like LFWH-ST-02 that overrides only REAL_HOME resolves to the live host database (forbidden by Verification Environment), because record_gate_approval passes no real_home.
+2. Task_04 (Wave 2) depends on extract_cached_quota_snapshot, but task_03's V2 suite no longer runs any scenario that exercises it, so a contract slip there shows up first downstream.
+3. agy_dispatch._isolate_launch_env has an early return when _worktree_storage is unavailable (L110-111), so adding inject_worktree_kit_env only at the final return leaves that path without PATH/D3NEXUS_KIT injection.
+
+| # | Severity | Location | Problem | Decision |
+|---|----------|----------|---------|----------|
+| 1 | Minor | task_03_quota_resets_charter_init_and_check_tasks_badge.md:Decisions Already Made (extract_cached_quota_snapshot) | the default real_home resolution via persona_config.get_real_home() (persona_config.py:233-243) prefers the HOME-derived host root over REAL_HOME, unlike agy_quota._derive_real_home and resume_context._real_home (L3813), and record_gate_approval (resume_context.py:1702) has no real_home argument. Proposed: resolve REAL_HOME from the environment first (mirroring agy_quota), have resume_context pass _real_home() explicitly, and require the LFWH-ST-02 fixture to override both HOME and REAL_HOME. |  |
+| 2 | Minor | task_03_quota_resets_charter_init_and_check_tasks_badge.md:Definition of Done | "exports extract_cached_quota_snapshot (V2)" has no covering scenario now that LFWH-ST-02 has moved to task_02. Proposed: add a V2 test in test_lfwh_charter_init_and_quota_integration.py covering the populated read-only DB, a missing DB returning None without creating files, and a corrupt DB returning None. |  |
+| 3 | Minor | task_02_runner_worktree_isolation_and_local_release_sync.md:Decisions Already Made (agy_dispatch) | "call inject_worktree_kit_env as the last step of _isolate_launch_env" does not cover the ws-is-None early return at agy_dispatch.py:110-111. Proposed: state that injection wraps both return paths of _isolate_launch_env. |  |
+
+Raw output:
+
+```text
+Position: concerns
+Strongest-Objection: The new single quota reader falls back to persona_config.get_real_home(), which ignores REAL_HOME when HOME sits inside an antigravity_homes profile, so the documented "isolated REAL_HOME" fixture can silently read the host's live session store.
+Verdict: PASS
+```
