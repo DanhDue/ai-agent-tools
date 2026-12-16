@@ -4,10 +4,10 @@
 - **Epic**: `lean_factory_workflow_hardening`
 - **Repository**: `ai-agent-tools` (`d3nexus`)
 - **PIC**: trananh
-- **Status**: Draft (Awaiting Gate 1 Approval)
+- **Status**: Approved (Gate 1)
 - **Depends on epic**: `merged_red_team_review_consolidation` (Done, merged at `c3e1a1b8`)
 - **Related Observations**: `2391`, `2392`, `2402`, `2418`, `2422`, `2423`, `2424`
-- **Architecture Context**: [ADR 0002](../../adr/0002-fold-critic-into-cross-family-reviews.md) and [Critic Consolidation Spike Report](../../reports/2026-12-16-critic-consolidation-and-merged-review-ab-report.md)
+- **Architecture Context**: [ADR 0002](../../../docs/adr/0002-fold-critic-into-cross-family-reviews.md) and [Critic Consolidation Spike Report](../../../docs/reports/2026-12-16-critic-consolidation-and-merged-review-ab-report.md)
 
 ## Table of Contents
 
@@ -36,7 +36,7 @@ Following the completion of the three core Factory-adoption epics (`verification
 4. **Parent-checkout ledger dirtiness on `--complete --workspace-root` (`Obs 2424`)**: In [`resume_context.py`](../../../scripts/resume_context.py), passing `--workspace-root <linked_worktree>` alongside `--complete` sets `wt_for_complete = None`, writing tracked `.devtool/PROJECT_LEDGER.md` and `docs/superpowers/*` mutations to the primary parent checkout instead of the linked worktree.
 5. **Local release safety (`scripts/release.sh`)**: [`scripts/release.sh`](../../../scripts/release.sh) runs `git add -A` (risking unintended commits of local IDE bookkeeping edits) and unconditionally executes `git push origin main` before refreshing local plugin clones from `origin/main`, preventing safe local-only machine synchronization.
 6. **Missing quota-reset planning data (`Obs 2418`) and consumer charter onboarding**: [`dev_config.py`](../../../scripts/dev_config.py) `quota-check` omits 5-hour and weekly reset timestamps already parsed by `agy_quota.py`, [`project_charter.py`](../../../scripts/project_charter.py) has no stack-aware scaffolder (`d3nexus charter init`), and [`check_tasks.py`](../../../skills/check-tasks/resources/scripts/check_tasks.py) does not surface repository charter `tier` or `back-pressure` status.
-7. **Missing fast pre-flight (`d3nexus doctor`, `Obs 2402`) and post-merge feedback loop (`d3nexus tune`)**: Developers lack a sub-2-second pre-flight command to detect broken quality manifests, stale `.devtool/state/*.md` ghosts, or dirty/broken base branches before Stage 3, as well as a read-only post-merge analyzer for Comprehension Drift and [ADR 0002](../../adr/0002-fold-critic-into-cross-family-reviews.md) Round-2 / `oppose` telemetry.
+7. **Missing fast pre-flight (`d3nexus doctor`, `Obs 2402`) and post-merge feedback loop (`d3nexus tune`)**: Developers lack a sub-2-second pre-flight command to detect broken quality manifests, stale `.devtool/state/*.md` ghosts, or dirty/broken base branches before Stage 3, as well as a read-only post-merge analyzer for Comprehension Drift and [ADR 0002](../../../docs/adr/0002-fold-critic-into-cross-family-reviews.md) Round-2 / `oppose` telemetry.
 
 **Goal**: Deliver a zero-ceremony-overhead hardening and Factory P2 CLI suite for `d3nexus` `v1.46.0` — speeding up Stage 3 execution, eliminating runner/worktree friction, enabling `--local-only` plugin synchronization, and adding on-demand `d3nexus charter`, `d3nexus doctor`, and `d3nexus tune` commands so `D3Nexus`, `lyrics-sync`, and `nexus` can adopt validated project charters immediately.
 
@@ -133,7 +133,7 @@ flowchart TD
 - **Contract**:
   - `d3nexus tune [--repo <path>] [--epics <N>] [--drift-threshold <M>] [--json]` (defaults: `--epics 10`, `--drift-threshold 3`) performs a 100% read-only retrospective audit over recent landed work:
     1. **Comprehension Drift (Factory Monitor)**: inspects the last `N` merge/epic ranges (from `.devtool/PROJECT_LEDGER.md` / `git log --merges` fallback) and identifies non-test production files modified in `>= M` distinct epics where neither `docs/**` nor the touching epics' HLD Maintenance Maps / `README.md` were updated alongside the module.
-    2. **Merged Red-Team Telemetry ([ADR 0002](../../adr/0002-fold-critic-into-cross-family-reviews.md) Section 6 Refutation Monitor)**: parses `.devtool/epic/*/review_results.md` and `principal_review.md` across up to `N` completed epics with `- **Position**:` metadata, reporting:
+    2. **Merged Red-Team Telemetry ([ADR 0002](../../../docs/adr/0002-fold-critic-into-cross-family-reviews.md) Section 6 Refutation Monitor)**: parses `.devtool/epic/*/review_results.md` and `principal_review.md` across up to `N` completed epics with `- **Position**:` metadata, reporting:
        - `avg_rounds` (`<= 2.0` target),
        - `unbacked_oppose_rate` (`Position: oppose` with `0` `[Critical]` findings; warns if `> 20%`),
        - `round2_new_regressions` (count of `[NEW_REGRESSION]` findings in Round 2, flagging any `Critical`/`Important` escape on load-bearing epics).
