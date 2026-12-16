@@ -155,3 +155,4 @@
 | 2026-12-15T23:37:07.056267+00:00 | verification_and_ledger_hardening | 4 | 00b3b982 | Gate 4 PASS (00b3b982) |  | developer |
 | 2026-12-16T02:17:41.378206+00:00 | verification_and_ledger_hardening | 5 | a7c2845b | Gate 5 approved; merge back to main locally (Option 1) |  | developer |
 | 2026-12-16T03:24:56.773721+00:00 | merged_red_team_review_consolidation | 1 | e603e73e | Spec approved (ADR 0002 full critic consolidation) |  | developer |
+| 2026-12-16T03:56:11.113021+00:00 | merged_red_team_review_consolidation | 2 | 0dd2d689 | Gate 2 HLD, 28 MRTR BDD scenarios, and 7-task breakdown approved; AUTO MODE selected with default provider priority |  | developer |
