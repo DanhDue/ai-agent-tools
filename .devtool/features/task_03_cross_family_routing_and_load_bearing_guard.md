@@ -27,6 +27,7 @@ Allowed files:
 - `skills/dev-implementation/resources/scripts/run_external_review.py`
 - `tests/test_dtrp_critic_run_integration.py` (amend) — ADR 0002 retires active 'run --kind critic' and 'critic-eligibility' CLI execution (exit 2 with migration message) while retaining 'review-report' and its 'critic-report' alias
 - `tests/test_dtrp_critic_design_pass_integration.py` (amend) — ADR 0002 retires active 'run --kind critic --target design' and 'critic-decision' CLI execution (exit 2 with migration message)
+- `tests/test_phase1a_review_and_streaming.py` (amend) — ADR 0002 partitions --auto-quota cross-family first so agy,codex pool and timeout rotation fixtures declare a non-google author family to keep both agy and codex cross-family
 - `tests/test_mrtr_cross_family_routing_integration.py` (new)
 
 Read-only context:
@@ -38,7 +39,6 @@ Read-only context:
 - `skills/dev-implementation/resources/scripts/critic_review.py`
 - `skills/dev-implementation/resources/scripts/audit_epic.py`
 - `skills/dev-implementation/resources/scripts/check_epic_readiness.py`
-- `tests/test_phase1a_review_and_streaming.py`
 
 ## Design Rationale & Applicable Skills
 
@@ -52,7 +52,8 @@ Read-only context:
   - `skills/dev-implementation/resources/scripts/run_external_review.py` (6774 lines): `MAX_REVIEW_ROUNDS` (`L112`), `_resolve_candidate_providers` (`L3028-L3136`), `_run_with_candidate_exhaustion` (`L3263-L3858`), `first_review_provider` (`L4620-L4652`), `critic_eligibility` / `critic_report` / `run_critic` / `critic_decision` (`L4681-L5065`), `record_round` (`L5372-L5512`), `main` (`L6593-L6770`).
   - `tests/test_dtrp_critic_run_integration.py` (792 lines): update active `run --kind critic` and `critic-eligibility` expectations to exit `2` with `ADR 0002` migration message, while verifying `review-report` and `critic-report` (`L130-L792`).
   - `tests/test_dtrp_critic_design_pass_integration.py` (712 lines): update active `run --kind critic --target design` and `critic-decision` expectations to exit `2` with `ADR 0002` migration message (`L130-L712`).
-- **Downstream Callers**: `tests/test_phase1a_review_and_streaming.py`, `tests/test_v142_review_contracts_and_title.py`, `tests/test_pcb_readiness_r10_integration.py`, `tests/test_pcb_audit_load_bearing_integration.py`, `tests/test_vlh_review_dirty_check_integration.py`.
+  - `tests/test_phase1a_review_and_streaming.py` (958 lines): set non-`google` author family (`- **Design model**: claude-opus-5-5` and `programmer` -> `claude-opus`) in `test_agy_eligibility_patterns_classified_profile_unusable_and_rotate` (`L170-L222`) and `test_auto_quota_rotates_on_single_candidate_timeout` (`L577-L625`).
+- **Downstream Callers**: `tests/test_v142_review_contracts_and_title.py`, `tests/test_pcb_readiness_r10_integration.py`, `tests/test_pcb_audit_load_bearing_integration.py`, `tests/test_vlh_review_dirty_check_integration.py`.
 - **Cross-Platform Bridges**: none.
 - **Target Coverage Threshold**: >= 90% branch coverage on `_excluded_author_families`, `is_load_bearing_epic`, cross-family/same-family candidate partitioning, load-bearing `exit 3` termination, non-load-bearing fallback `stderr`/metadata disclosure, and retired critic CLI handlers.
 
@@ -94,7 +95,7 @@ Then every invocation exits with code 2, invokes zero provider binaries, writes 
 | V1 | RED | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_mrtr_cross_family_routing_integration.py::test_mrtr_hp_02_auto_quota_prioritizes_cross_family_across_stage2_and_stage3` | exit 1; contains "FAILED" | — |
 | V2 | GREEN | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_mrtr_cross_family_routing_integration.py tests/test_dtrp_critic_run_integration.py tests/test_dtrp_critic_design_pass_integration.py` | exit 0; contains "passed" | — |
 | V3 | REGRESSION | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_phase1a_review_and_streaming.py tests/test_v142_review_contracts_and_title.py tests/test_vlh_review_dirty_check_integration.py tests/test_pcb_readiness_r10_integration.py tests/test_pcb_audit_load_bearing_integration.py` | exit 0; contains "passed" | — |
-| V4 | TIER-B | `ruff check skills/dev-implementation/resources/scripts/run_external_review.py tests/test_dtrp_critic_run_integration.py tests/test_dtrp_critic_design_pass_integration.py tests/test_mrtr_cross_family_routing_integration.py && ruff format --check tests/test_dtrp_critic_run_integration.py tests/test_dtrp_critic_design_pass_integration.py tests/test_mrtr_cross_family_routing_integration.py && mypy skills/dev-implementation/resources/scripts/run_external_review.py tests/test_dtrp_critic_run_integration.py tests/test_dtrp_critic_design_pass_integration.py tests/test_mrtr_cross_family_routing_integration.py --ignore-missing-imports --follow-imports=silent` | exit 0 | — |
+| V4 | TIER-B | `ruff check skills/dev-implementation/resources/scripts/run_external_review.py tests/test_dtrp_critic_run_integration.py tests/test_dtrp_critic_design_pass_integration.py tests/test_phase1a_review_and_streaming.py tests/test_mrtr_cross_family_routing_integration.py && ruff format --check tests/test_dtrp_critic_run_integration.py tests/test_dtrp_critic_design_pass_integration.py tests/test_phase1a_review_and_streaming.py tests/test_mrtr_cross_family_routing_integration.py && mypy skills/dev-implementation/resources/scripts/run_external_review.py tests/test_dtrp_critic_run_integration.py tests/test_dtrp_critic_design_pass_integration.py tests/test_phase1a_review_and_streaming.py tests/test_mrtr_cross_family_routing_integration.py --ignore-missing-imports --follow-imports=silent` | exit 0 | — |
 | V5 | TIER-C | `python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/mrtr-task-03.xml tests/test_mrtr_cross_family_routing_integration.py` | exit 0; results build/test-results/mrtr-task-03.xml | — |
 
 ## Stop and Report If
@@ -129,6 +130,7 @@ Then every invocation exits with code 2, invokes zero provider binaries, writes 
 - **New contract — Retired critic CLI modes & `review-report`**:
   - Add `review-report` subparser (`--epic-dir`, `--base`) sharing handler `review_report` with `critic-report` (calling `critic_review.render_gate5_block`).
   - Route `run --kind critic` (any `--target`), `critic-eligibility`, and `critic-decision` to `_retired_critic_cmd(args)` which prints `"error: standalone --kind critic (and critic-eligibility / critic-decision) is retired under ADR 0002; Red-Team critique and cross-family routing now run inside --kind principal and --kind code (use 'review-report' for the Gate 5 summary)."` to `sys.stderr` and returns `2`.
+- **Amendment scope in `tests/test_phase1a_review_and_streaming.py` (`L170-L222`, `L577-L625`)**: Because `_init_epic_repo` omits `- **Design model**:` and `personas.json`, both `ai_architect_reviewer` and `programmer` default to `google`, causing `--auto-quota --provider-priority agy,codex` under `ADR 0002` cross-family partitioning to defer same-family `agy` (`google`) behind cross-family `codex` (`openai`). Update only those two `agy,codex` `--auto-quota` rotation fixtures (`test_agy_eligibility_patterns_classified_profile_unusable_and_rotate` and `test_auto_quota_rotates_on_single_candidate_timeout`) to set `- **Design model**: claude-opus-5-5` in their committed `demo.md` HLD fixture and write `personas.json` (`fake_home / ".d3nexus" / "personas.json"`) binding `programmer` to `claude-opus` (`anthropic`) so both `agy` (`google`) and `codex` (`openai`) remain cross-family and test `agy -> codex` rotation without weakening `ADR 0002`.
 
 ## Definition of Done
 
@@ -142,9 +144,9 @@ Then every invocation exits with code 2, invokes zero provider binaries, writes 
 
 ## Dependencies & Blockers
 
-- Blocked by [Task 01](task_01_review_limits_and_critic_priority_deprecation.md) and [Task 02](task_02_single_record_audit_flags_and_legacy_fallback.md).
+- Blocked by [Task 01](../epic/merged_red_team_review_consolidation/task_01_review_limits_and_critic_priority_deprecation.md) and [Task 02](../epic/merged_red_team_review_consolidation/task_02_single_record_audit_flags_and_legacy_fallback.md).
 
 ## References & Rollback
 
 - Reference HLD: [merged_red_team_review_consolidation.md](../epic/merged_red_team_review_consolidation/merged_red_team_review_consolidation.md)
-- Rollback: Revert `skills/dev-implementation/resources/scripts/run_external_review.py`, `tests/test_dtrp_critic_run_integration.py`, and `tests/test_dtrp_critic_design_pass_integration.py`; delete `tests/test_mrtr_cross_family_routing_integration.py`.
+- Rollback: Revert `skills/dev-implementation/resources/scripts/run_external_review.py`, `tests/test_dtrp_critic_run_integration.py`, `tests/test_dtrp_critic_design_pass_integration.py`, and `tests/test_phase1a_review_and_streaming.py`; delete `tests/test_mrtr_cross_family_routing_integration.py`.
