@@ -163,3 +163,4 @@
 | 2026-12-16T10:47:57.253642+00:00 | lean_factory_workflow_hardening | 1 | 561b6779 | Spec approved (Hardening + charter init + doctor + tune for v1.46.0) |  | developer |
 | 2026-12-16T11:10:45.983279+00:00 | lean_factory_workflow_hardening | 2 | 9a2f5a4f | Stage 2 HLD, 24 LFWH BDD scenarios, and 6-task breakdown passed readiness (0 FAIL, 0 WARN) |  | developer |
 | 2026-12-16T11:11:15.939633+00:00 | lean_factory_workflow_hardening | 2 | 39eaf500 | Stage 2 HLD, 24 LFWH BDD scenarios, and 6-task breakdown committed and passed readiness (0 FAIL, 0 WARN) |  | developer |
+| 2026-12-16T13:04:23.303175+00:00 | lean_factory_workflow_hardening | 2 | ebe28e27 | Gate 2 Unified Confirmation approved: default provider priority + AUTO MODE (Triển khai tự động) |  | developer |
