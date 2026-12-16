@@ -346,9 +346,8 @@ def test_lfwh_ec_06_synchronized_docs_stay_within_budgets_and_pass_check_documen
         assert token in readme_text, f"README.md missing {token}"
 
     changelog_text = (KIT_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-    unreleased_section = changelog_text.split("## Unreleased", 1)[1].split("\n---", 1)[
-        0
-    ]
+    heading = "## 1.46.0" if "## 1.46.0" in changelog_text else "## Unreleased"
+    unreleased_section = changelog_text.split(heading, 1)[1].split("\n---", 1)[0]
     assert "lean_factory_workflow_hardening" in unreleased_section
 
     doc_check = subprocess.run(

@@ -498,7 +498,8 @@ def test_vlh_ar_04_gate4_speed_guide_and_changelog_pass_lint_and_state_contracts
 def test_changelog_unreleased_documents_vlh_behaviour_changes() -> None:
     """CHANGELOG.md Unreleased section documents all user-visible VLH behaviour changes."""
     changelog_text = CHANGELOG_PATH.read_text(encoding="utf-8")
-    unreleased = changelog_text.split("## Unreleased", 1)[1].split("\n## ", 1)[0]
+    heading = "## 1.46.0" if "## 1.46.0" in changelog_text else "## Unreleased"
+    unreleased = changelog_text.split(heading, 1)[1].split("\n## ", 1)[0]
     changed_section = unreleased.split("### Changed", 1)[1]
     for token in (
         "**/.cargo/config.toml",

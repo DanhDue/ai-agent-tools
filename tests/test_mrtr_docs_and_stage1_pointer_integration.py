@@ -446,7 +446,8 @@ def test_mrtr_st_05_changelog_records_adr0002_consolidation_and_migration() -> N
     assert proc.returncode == 0, proc.stdout + proc.stderr
 
     changelog = _read("CHANGELOG.md")
-    top_entry = _section(changelog, "## Unreleased")
+    heading = "## 1.46.0" if "## 1.46.0" in changelog else "## Unreleased"
+    top_entry = _section(changelog, heading)
     for token in (
         "ADR 0002",
         "merged_red_team_review_consolidation",
