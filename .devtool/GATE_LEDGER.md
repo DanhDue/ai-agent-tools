@@ -165,3 +165,4 @@
 | 2026-12-16T11:11:15.939633+00:00 | lean_factory_workflow_hardening | 2 | 39eaf500 | Stage 2 HLD, 24 LFWH BDD scenarios, and 6-task breakdown committed and passed readiness (0 FAIL, 0 WARN) |  | developer |
 | 2026-12-16T13:04:23.303175+00:00 | lean_factory_workflow_hardening | 2 | ebe28e27 | Gate 2 Unified Confirmation approved: default provider priority + AUTO MODE (Triển khai tự động) |  | developer |
 | 2026-12-16T13:41:31.640083+00:00 | lean_factory_workflow_hardening | 2 | e38f3b28 | Principal Review PASS and packaged for Stage 3 |  | developer |
+| 2026-12-16T13:43:00.432914+00:00 | lean_factory_workflow_hardening | 3 | 748f237b | 3-wave DAG auto-resolved: Wave 1 [task_01, task_03, task_05] -> Wave 2 [task_02, task_04] -> Wave 3 [task_06] |  | developer |
