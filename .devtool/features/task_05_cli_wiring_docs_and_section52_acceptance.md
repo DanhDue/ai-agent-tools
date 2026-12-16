@@ -56,7 +56,7 @@ Read-only context:
   - `bin/d3nexus` (`87` lines): `SUBCOMMANDS` (`L13-L45`) and `SUBCOMMAND_PREFIX_ARGS` (`L47-L51`).
   - `skills/dev-lifecycle/references/project-charter.md` (`176` lines): `### Charter CLI (d3nexus charter)` (`L162-L169`).
   - `skills/task-observer/references/how-to-log.md` (`190` lines): `**Id and filename.**` (`L58-L82`).
-  - `skills/task-observer/references/observation-log.md` (`349` lines): `## Assigning an id` (`L177-L204`).
+  - `skills/task-observer/references/observation-log.md` (`349` lines): `## Layout` (`L10-L26`) and `## Assigning an id` (`L177-L204`).
   - `scripts/verify.sh` (`814` lines): `SUITES` list (`L711-L719`), adding `# 52. Kit Foundation Hygiene and Memory suites`.
 - **Downstream Callers**: `tests/test_task_observer_id_allocator.py`, `tests/test_vint_prove_reuse_and_faults_integration.py`, `tests/test_tto_docs_and_slimming.py`, `tests/test_pcb_docs_contract_integration.py`, `tests/test_lfwh_doctor_integration.py`.
 - **Cross-Platform Bridges**: none.
@@ -114,8 +114,9 @@ Then the command exits with code 2, stderr contains "invalid D3NEXUS_OBS_DIR (ro
   - Insert `"obs-next-id": ["next-id"],` immediately after `"obs-close": ["close"],` in `SUBCOMMAND_PREFIX_ARGS`.
 - **Source (`skills/dev-lifecycle/references/project-charter.md`, `L162-L169`)**:
   - Extend the `d3nexus charter init` bullet to mention standalone Android Native (Gradle Kotlin DSL, `buildSrc`, `konsist-test`, Binary Compatibility Validator `api/` dumps) and standalone iOS Native (Tuist, SwiftPM, `ArchTests`, `.entitlements`) candidate glob detection alongside `PROJECT_RULES.md` and `.agents/rules/**`. Keep existing `##` headings unchanged so ToC anchors remain 100% valid.
-- **Source (`skills/task-observer/references/how-to-log.md`, `L58-L82`, and `skills/task-observer/references/observation-log.md`, `L177-L204`)**:
-  - Add a one-sentence lead-in above the bash block stating that when the `d3nexus` kit CLI is installed, callers should run `d3nexus obs-next-id` (`scripts/observation_log_tools.py next-id`), which acquires an exclusive `fcntl.flock` on `.obs.lock`, using the POSIX shell snippet below only as a standalone non-kit fallback. Keep the single `next_id=$(( hi + 1 ))` `bash` block in each document intact so `tests/test_task_observer_id_allocator.py:23-29` (`assert len(matches) == 1`) continues to pass verbatim.
+- **Source (`skills/task-observer/references/how-to-log.md`, `L58-L82`, and `skills/task-observer/references/observation-log.md`, `L10-L26`, `L177-L204`)**:
+  - Tag the untagged `## Layout` fenced block at `skills/task-observer/references/observation-log.md:12` as ```` ```text ```` so `check_document.py` (`MD040`) passes cleanly.
+  - Add a one-sentence lead-in above the bash block in both files stating that when the `d3nexus` kit CLI is installed, callers should run `d3nexus obs-next-id` (`scripts/observation_log_tools.py next-id`), which acquires an exclusive `fcntl.flock` on `.obs.lock`, using the POSIX shell snippet below as the standalone non-kit fallback, and harmonize `observation-log.md:198-201` so `d3nexus obs-next-id` is named as preferred inside the kit while keeping the portability rule for the standalone POSIX fallback. Keep the single `next_id=$(( hi + 1 ))` `bash` block in each document intact so `tests/test_task_observer_id_allocator.py:23-29` (`assert len(matches) == 1`) continues to pass verbatim.
 - **Source (`scripts/verify.sh`, `L711-L719`)**:
   - Append under `# 52. Kit Foundation Hygiene and Memory suites` in `SUITES`:
     - `("52", "pytest", "tests/test_kfhm_charter_mobile_globs_integration.py", 20, False),`

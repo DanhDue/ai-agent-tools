@@ -73,9 +73,9 @@ Then default repo mode exits with code 0 and prints "ok   observation-log not pr
 And both explicit override invocations exit with code 2 and write "not found" naming "--log-dir" or "D3NEXUS_OBS_LOG" to stderr
 
 Scenario: [KFHM-ST-01] [Tier C - Integration] Concurrent allocate_next_id and close_observations processes serialize via fcntl.flock without floor regression or duplicate IDs
-Given a temporary "observation-log/" directory containing "0050-closable.md", "0100-seed.md", and "archive/.id-floor" set to "100"
-When 12 parallel subprocesses invoke "observation_log_tools.py next-id --log-dir <log_dir>" concurrently alongside a parallel "observation_log_tools.py close 50 --resolution 'Closed concurrently' --log-dir <log_dir>" subprocess
-Then all 13 subprocesses exit with code 0, the sorted list of 12 next-id stdout tokens equals ["0101", "0102", "0103", "0104", "0105", "0106", "0107", "0108", "0109", "0110", "0111", "0112"], and "archive/.id-floor" equals "112"
+Given a temporary "observation-log/" directory containing "0150-closable.md", "0100-seed.md", and "archive/.id-floor" set to "100"
+When an external process holds "fcntl.flock(LOCK_EX)" on "<log_dir>/.obs.lock" while "observation_log_tools.py close 150 --resolution 'Closed concurrently' --log-dir <log_dir>" starts, then releases the lock while 12 parallel subprocesses invoke "observation_log_tools.py next-id --log-dir <log_dir>" concurrently
+Then "archive/.id-floor" remains "100" until the external lock is released, all 13 subprocesses exit with code 0, the sorted list of 12 next-id stdout tokens contains 12 strictly unique 4-digit IDs >= "0151", and "archive/.id-floor" equals the maximum issued ID ("162") without dropping below any issued ID
 
 Scenario: [KFHM-FR-01] [Tier C - Integration] obs-search, obs-close, and obs-next-id fail exit 2 with distinct diagnostics and zero phantom directories when D3NEXUS_OBS_DIR root or observation-log/ is missing
 Given a temporary git repository containing a valid repo-local "skill-observations/observation-log/0001-local.md", path A "<tmp>/missing_root" that does not exist, and path B "<tmp>/root_without_child" that exists as an empty directory without "observation-log/"

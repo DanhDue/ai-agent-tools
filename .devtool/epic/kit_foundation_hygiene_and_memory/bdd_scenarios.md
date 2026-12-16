@@ -95,9 +95,9 @@ Then the test passes with exit code 0 and the SHA-256 digest of ".vscode/setting
 
 ```gherkin
 Scenario: [KFHM-ST-01] [Tier C - Integration] Concurrent allocate_next_id and close_observations processes serialize via fcntl.flock without floor regression or duplicate IDs
-Given a temporary "observation-log/" directory containing "0050-closable.md", "0100-seed.md", and "archive/.id-floor" set to "100"
-When 12 parallel subprocesses invoke "observation_log_tools.py next-id --log-dir <log_dir>" concurrently alongside a parallel "observation_log_tools.py close 50 --resolution 'Closed concurrently' --log-dir <log_dir>" subprocess
-Then all 13 subprocesses exit with code 0, the sorted list of 12 next-id stdout tokens equals ["0101", "0102", "0103", "0104", "0105", "0106", "0107", "0108", "0109", "0110", "0111", "0112"], and "archive/.id-floor" equals "112"
+Given a temporary "observation-log/" directory containing "0150-closable.md", "0100-seed.md", and "archive/.id-floor" set to "100"
+When an external process holds "fcntl.flock(LOCK_EX)" on "<log_dir>/.obs.lock" while "observation_log_tools.py close 150 --resolution 'Closed concurrently' --log-dir <log_dir>" starts, then releases the lock while 12 parallel subprocesses invoke "observation_log_tools.py next-id --log-dir <log_dir>" concurrently
+Then "archive/.id-floor" remains "100" until the external lock is released, all 13 subprocesses exit with code 0, the sorted list of 12 next-id stdout tokens contains 12 strictly unique 4-digit IDs >= "0151", and "archive/.id-floor" equals the maximum issued ID ("162") without dropping below any issued ID
 
 Scenario: [KFHM-ST-02] [Tier C - Integration] --complete untracks both committed and staged-dirty force-added gitignored state and log files via git check-ignore --no-index and git rm -f --cached
 Given a temporary git repository whose ".gitignore" ignores ".devtool/state/" and ".devtool/logs/", where ".devtool/state/idx_epic.md" and ".devtool/logs/events_idx_epic.jsonl" were force-added ("git add -f") and committed, and ".devtool/state/idx_epic.md" was subsequently force-staged with content "v2" and modified on disk to "v3" alongside tracked "README.md"
@@ -129,8 +129,8 @@ When "resume_context._untrack_if_ignored" is called on "README.md", ".devtool/PR
 Then all three calls return False and "git ls-files" still contains both "README.md" and ".devtool/PROJECT_LEDGER.md"
 
 Scenario: [KFHM-AR-03] [Tier C - Integration] Subprocess pytest and test_lifecycle_runner._init_git_repo under hostile GIT_DIR and GIT_WORK_TREE never mutate sentinel .git/config
-Given a sentinel git repository at "<tmp>/sentinel_repo" configured with "user.name" equal to "Sentinel Owner" and raw ".git/config" bytes B0
-When a child pytest process and a direct "python3 -c 'from pathlib import Path; import tests.test_lifecycle_runner as m; m._init_git_repo(Path(\"<tmp>/child\"))'" subprocess run from the repo root with "GIT_DIR=<tmp>/sentinel_repo/.git" and "GIT_WORK_TREE=<tmp>/sentinel_repo" in their inherited environment
+Given a sentinel git repository at "<tmp>/sentinel_repo" configured with "user.name" equal to "Sentinel Owner" and raw ".git/config" bytes B0, plus an empty directory "<tmp>/child"
+When a child pytest process and a direct "python3 -c 'from pathlib import Path; import tests.test_lifecycle_runner as m; d = Path(\"<tmp>/child\"); d.mkdir(parents=True, exist_ok=True); m._init_git_repo(d)'" subprocess run from the repo root with "GIT_DIR=<tmp>/sentinel_repo/.git" and "GIT_WORK_TREE=<tmp>/sentinel_repo" in their inherited environment
 Then both child processes exit with code 0 and "<tmp>/sentinel_repo/.git/config" bytes equal B0 verbatim with "user.name" still equal to "Sentinel Owner"
 
 Scenario: [KFHM-AR-04] [Tier C - Integration] hooks/session-start degrades non-fatally and d3nexus doctor preserves its 5-check contract when D3NEXUS_OBS_DIR is missing

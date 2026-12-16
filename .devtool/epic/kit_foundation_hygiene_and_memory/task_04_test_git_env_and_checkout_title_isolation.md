@@ -72,8 +72,8 @@ When pytest executes "tests/test_token_throttling_acceptance.py::test_tto_fr_04_
 Then the test passes with exit code 0 and the SHA-256 digest of ".vscode/settings.json" after the test equals its SHA-256 digest before the test
 
 Scenario: [KFHM-AR-03] [Tier C - Integration] Subprocess pytest and test_lifecycle_runner._init_git_repo under hostile GIT_DIR and GIT_WORK_TREE never mutate sentinel .git/config
-Given a sentinel git repository at "<tmp>/sentinel_repo" configured with "user.name" equal to "Sentinel Owner" and raw ".git/config" bytes B0
-When a child pytest process and a direct "python3 -c 'from pathlib import Path; import tests.test_lifecycle_runner as m; m._init_git_repo(Path(\"<tmp>/child\"))'" subprocess run from the repo root with "GIT_DIR=<tmp>/sentinel_repo/.git" and "GIT_WORK_TREE=<tmp>/sentinel_repo" in their inherited environment
+Given a sentinel git repository at "<tmp>/sentinel_repo" configured with "user.name" equal to "Sentinel Owner" and raw ".git/config" bytes B0, plus an empty directory "<tmp>/child"
+When a child pytest process and a direct "python3 -c 'from pathlib import Path; import tests.test_lifecycle_runner as m; d = Path(\"<tmp>/child\"); d.mkdir(parents=True, exist_ok=True); m._init_git_repo(d)'" subprocess run from the repo root with "GIT_DIR=<tmp>/sentinel_repo/.git" and "GIT_WORK_TREE=<tmp>/sentinel_repo" in their inherited environment
 Then both child processes exit with code 0 and "<tmp>/sentinel_repo/.git/config" bytes equal B0 verbatim with "user.name" still equal to "Sentinel Owner"
 
 Scenario: [KFHM-FR-03] [Tier C - Integration] Session-scoped conftest Git-env cleanup allows explicit in-test monkeypatch.setenv(GIT_DIR) overrides and restores original environment on teardown
@@ -111,7 +111,7 @@ Then test 1 observes "os.environ['GIT_DIR'] == '<custom_git_dir>'", test 2 obser
   - Pass `"--no-sync-title"` in `compact_proc` argv and `env={**os.environ, "D3NEXUS_NO_SYNC_TITLE": "1"}` to `subprocess.run`.
   - Assert `(hashlib.sha256(settings_path.read_bytes()).hexdigest() if settings_path.is_file() else None) == before_digest` after `compact_proc` completes.
   - In `test_kfhm_ec_06_token_throttling_compact_preserves_vscode_settings_sha256`, assert `"--no-sync-title"` appears in `tests/test_token_throttling_acceptance.py` and run `pytest -q tests/test_token_throttling_acceptance.py::test_tto_fr_04_quantitative_byte_caps_and_fail_loud`, asserting exit `0` and identical `.vscode/settings.json` SHA-256 digest before and after.
-- **Direct helper invocation (`KFHM-AR-03`)**: Invoke `python3 -c "from pathlib import Path; import tests.test_lifecycle_runner as m; m._init_git_repo(Path('<tmp>/child'))"` from `REPO_ROOT` with `GIT_DIR=<sentinel>/.git` and `GIT_WORK_TREE=<sentinel>` in `env` to prove `_init_git_repo` is safe even outside pytest's `conftest.py`.
+- **Direct helper invocation (`KFHM-AR-03`)**: Pre-create `<tmp>/child` (or invoke `python3 -c "from pathlib import Path; import tests.test_lifecycle_runner as m; d = Path('<tmp>/child'); d.mkdir(parents=True, exist_ok=True); m._init_git_repo(d)"`) from `REPO_ROOT` with `GIT_DIR=<sentinel>/.git` and `GIT_WORK_TREE=<sentinel>` in `env` to prove `_init_git_repo` is safe even outside pytest's `conftest.py`.
 
 ## Definition of Done
 
