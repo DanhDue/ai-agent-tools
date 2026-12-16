@@ -1,13 +1,13 @@
 ---
 id: "task_01_charter_native_mobile_globs"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "kit_foundation_hygiene_and_memory"
 dueDate: null
 created: "2026-12-17T04:35:00+07:00"
-modified: "2026-12-17T04:35:00+07:00"
-completedAt: null
+modified: "2026-12-16T22:52:23Z"
+completedAt: "2026-12-16T22:52:23Z"
 labels: ["architecture", "config", "contract"]
 order: "a01"
 review_tier: "full"
@@ -109,11 +109,11 @@ Then all three commands exit with code 0, write only inside "<tmp_repo>/.agents/
 
 ## Definition of Done
 
-- [ ] `CANDIDATE_LOAD_BEARING_GLOBS` and `CANDIDATE_BEHAVIOUR_DOC_GLOBS` include all standalone Android Native, iOS Native, and project-rule globs and emit 100% matched globs via `project_charter.py init` (V2)
-- [ ] Cross-stack Rust, Python, Flutter, and OSS fixtures emit zero unmatched native mobile globs and respect the `tmp_path` live-store sentinel (V2)
-- [ ] Existing `project_charter` unit and integration regression suites pass cleanly (V3)
-- [ ] `ruff check`, `ruff format --check`, and `mypy --strict` pass across all Allowed files (V4)
-- [ ] Assigned BDD scenarios pass with a fresh JUnit XML report at `build/test-results/kfhm-task-01.xml` (V5)
+- [x] `CANDIDATE_LOAD_BEARING_GLOBS` and `CANDIDATE_BEHAVIOUR_DOC_GLOBS` include all standalone Android Native, iOS Native, and project-rule globs and emit 100% matched globs via `project_charter.py init` (V2) — exit 0, 8 passed
+- [x] Cross-stack Rust, Python, Flutter, and OSS fixtures emit zero unmatched native mobile globs and respect the `tmp_path` live-store sentinel (V2) — exit 0, 8 passed
+- [x] Existing `project_charter` unit and integration regression suites pass cleanly (V3) — exit 0, 77 passed
+- [x] `ruff check`, `ruff format --check`, and `mypy --strict` pass across all Allowed files (V4) — exit 0, 0 issues across 2 files
+- [x] Assigned BDD scenarios pass with a fresh JUnit XML report at `build/test-results/kfhm-task-01.xml` (V5) — exit 0, 8 passed, JUnit XML written
 
 ## Dependencies & Blockers
 

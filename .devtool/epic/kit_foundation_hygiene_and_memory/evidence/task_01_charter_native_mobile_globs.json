@@ -1,0 +1,190 @@
+{
+  "schema": 1,
+  "task": "task_01_charter_native_mobile_globs",
+  "runs": {
+    "red": {
+      "head": "d43ea6f56f836c708bdb9de99ace98175043e8c1",
+      "tree": "ef435fc5545321b509124e3909f97cbeb548584c",
+      "patch_id": "b85a699ae22065e78e959a71b90044bdc200ab1e",
+      "started": "2026-12-16T22:40:21Z",
+      "finished": "2026-12-16T22:40:22Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_kfhm_charter_mobile_globs_integration.py::test_kfhm_hp_01_android_native_charter_init_globs",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T22:40:21Z",
+          "finished": "2026-12-16T22:40:21Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "______________ test_kfhm_hp_01_android_native_charter_init_globs _______________",
+            "tests/test_kfhm_charter_mobile_globs_integration.py:229: in test_kfhm_hp_01_android_native_charter_init_globs",
+            "    assert glob in charter.load_bearing_paths, (",
+            "E   AssertionError: missing Android load-bearing glob 'build.gradle*' in ()",
+            "E   assert 'build.gradle*' in ()",
+            "E    +  where () = Charter(tier='client-production', load_bearing_paths=(), behaviour_doc_paths=(), max_epics_awaiting_finish=3).load_bearing_paths",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_kfhm_charter_mobile_globs_integration.py::test_kfhm_hp_01_android_native_charter_init_globs",
+            "1 failed in 0.23s"
+          ],
+          "output_sha256": "dbcc5f9cc0f1a2e08740e6e531aa00a0dac9455ff503da4b861dab8d4c4b380c",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "d43ea6f56f836c708bdb9de99ace98175043e8c1",
+      "tree": "b8735c03698a763bbe2a43f606eac8ad764edfe8",
+      "patch_id": "812804917b35c432c1110828d3c0def203802b56",
+      "started": "2026-12-16T22:49:11Z",
+      "finished": "2026-12-16T22:49:18Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_kfhm_charter_mobile_globs_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T22:49:11Z",
+          "finished": "2026-12-16T22:49:13Z",
+          "output_tail": [
+            "........                                                                 [100%]",
+            "8 passed in 1.29s"
+          ],
+          "output_sha256": "e846ba47972b595c44d13f785c1fb4d6d121a7df9cc6da3014f0bff7053fa9f8",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_lfwh_charter_init_and_quota_integration.py tests/test_pcb_charter_unit.py tests/test_pcb_charter_git_integration.py tests/test_pcb_kit_charter_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T22:49:13Z",
+          "finished": "2026-12-16T22:49:16Z",
+          "output_tail": [
+            "........................................................................ [ 93%]",
+            ".....                                                                    [100%]",
+            "77 passed in 2.83s"
+          ],
+          "output_sha256": "9242cab5a7ca5cbbc23c9a482067b37da3c8710143f55e6bfe1fdd293ff67785",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check scripts/project_charter.py tests/test_kfhm_charter_mobile_globs_integration.py && ruff format --check scripts/project_charter.py tests/test_kfhm_charter_mobile_globs_integration.py && mypy --strict scripts/project_charter.py tests/test_kfhm_charter_mobile_globs_integration.py",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T22:49:16Z",
+          "finished": "2026-12-16T22:49:16Z",
+          "output_tail": [
+            "All checks passed!",
+            "2 files already formatted",
+            "Success: no issues found in 2 source files"
+          ],
+          "output_sha256": "dc8af0b9426166fbdc06f8727dff7769b654f18c56ef61f528bccedcd72ea1bc",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/kfhm-task-01.xml tests/test_kfhm_charter_mobile_globs_integration.py",
+          "expect": "exit 0; results build/test-results/kfhm-task-01.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-16T22:49:16Z",
+          "finished": "2026-12-16T22:49:17Z",
+          "output_tail": [
+            "........                                                                 [100%]",
+            "8 passed in 1.26s"
+          ],
+          "output_sha256": "68991cb760f5c6dc118a224faeef0ace5ba33af6d181035e6cc27d53671fe609",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/kfhm-task-01.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 7,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_kfhm_hp_01_android_native_charter_init_globs",
+                  "classname": "tests.test_kfhm_charter_mobile_globs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_kfhm_hp_02_ios_native_charter_init_globs",
+                  "classname": "tests.test_kfhm_charter_mobile_globs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_kfhm_ec_01_cross_stack_charter_emits_zero_unmatched_mobile_globs[rust-files0-client-production-required_load_bearing0-required_docs0]",
+                  "classname": "tests.test_kfhm_charter_mobile_globs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_kfhm_ec_01_cross_stack_charter_emits_zero_unmatched_mobile_globs[python-files1-client-production-required_load_bearing1-required_docs1]",
+                  "classname": "tests.test_kfhm_charter_mobile_globs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_kfhm_ec_01_cross_stack_charter_emits_zero_unmatched_mobile_globs[flutter-files2-client-production-required_load_bearing2-required_docs2]",
+                  "classname": "tests.test_kfhm_charter_mobile_globs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_kfhm_ec_01_cross_stack_charter_emits_zero_unmatched_mobile_globs[oss_plugin-files3-oss-required_load_bearing3-required_docs3]",
+                  "classname": "tests.test_kfhm_charter_mobile_globs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_kfhm_ar_01_tmp_path_live_store_sentinel",
+                  "classname": "tests.test_kfhm_charter_mobile_globs_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "scripts/project_charter.py",
+            "tests/test_kfhm_charter_mobile_globs_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

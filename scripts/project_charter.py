@@ -58,11 +58,31 @@ CANDIDATE_LOAD_BEARING_GLOBS: tuple[str, ...] = (
     "packages/native_security/**",
     "android/app/build.gradle*",
     "ios/Runner/Info.plist",
+    "build.gradle*",
+    "settings.gradle*",
+    "gradle/libs.versions.toml",
+    "buildSrc/**",
+    "app/build.gradle*",
+    "app/proguard-rules.pro",
+    "app/src/main/AndroidManifest.xml",
+    "konsist-test/**",
+    "packages/*/api/**",
+    "features/*/api/**",
+    "Project.swift",
+    "Workspace.swift",
+    "Tuist.swift",
+    "Tuist/**",
+    "Package.swift",
+    "ArchTests/**",
+    "App/Resources/Info.plist",
+    "**/*.entitlements",
 )
 CANDIDATE_BEHAVIOUR_DOC_GLOBS: tuple[str, ...] = (
     "skills/**/*.md",
     "rules/**/*.md",
     "AGENTS.md",
+    "PROJECT_RULES.md",
+    ".agents/rules/**",
 )
 _DISCOVER_SKIP_DIRS: frozenset[str] = frozenset(
     {
