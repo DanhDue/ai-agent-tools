@@ -160,3 +160,5 @@
 | 2026-12-16T04:29:03.796940+00:00 | merged_red_team_review_consolidation | 3 | a4c9c95b | 5-wave parallel DAG auto-resolved: [task_01, task_02] -> [task_03] -> [task_04] -> [task_05, task_06] -> [task_07] |  | developer |
 | 2026-12-16T08:32:43.321405+00:00 | merged_red_team_review_consolidation | 4 | 91266112 | Gate 4 PASS (91266112f90991b3fbd28c998f6bf7211b26e2a4; 7/7 tasks PROVEN, 28/28 BDD scenarios PASS, 2-round Cross-Model Review converged) |  | developer |
 | 2026-12-16T09:10:54.597310+00:00 | merged_red_team_review_consolidation | 5 | b125de6d | Gate 5 approved by Role 1.0; Option 1 local merge into main |  | developer |
+| 2026-12-16T10:47:57.253642+00:00 | lean_factory_workflow_hardening | 1 | 561b6779 | Spec approved (Hardening + charter init + doctor + tune for v1.46.0) |  | developer |
+| 2026-12-16T11:10:45.983279+00:00 | lean_factory_workflow_hardening | 2 | 9a2f5a4f | Stage 2 HLD, 24 LFWH BDD scenarios, and 6-task breakdown passed readiness (0 FAIL, 0 WARN) |  | developer |
