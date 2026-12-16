@@ -133,7 +133,7 @@ Then step (1) exits with code 3 without calling "agy", step (2) exits with code 
 
 ## Dependencies & Blockers
 
-- Blocked by [Task 01](task_01_review_limits_and_critic_priority_deprecation.md), [Task 02](task_02_single_record_audit_flags_and_legacy_fallback.md), [Task 03](task_03_cross_family_routing_and_load_bearing_guard.md), [Task 04](task_04_two_phase_prompts_and_round2_symmetry.md), [Task 05](task_05_full_auto_anti_false_oppose_and_gate2_stamp.md), and [Task 06](task_06_rules_skills_sync_and_stage1_pointer.md).
+- Blocked by [Task 01](../epic/merged_red_team_review_consolidation/task_01_review_limits_and_critic_priority_deprecation.md), [Task 02](../epic/merged_red_team_review_consolidation/task_02_single_record_audit_flags_and_legacy_fallback.md), [Task 03](../epic/merged_red_team_review_consolidation/task_03_cross_family_routing_and_load_bearing_guard.md), [Task 04](../epic/merged_red_team_review_consolidation/task_04_two_phase_prompts_and_round2_symmetry.md), [Task 05](../epic/merged_red_team_review_consolidation/task_05_full_auto_anti_false_oppose_and_gate2_stamp.md), and [Task 06](../epic/merged_red_team_review_consolidation/task_06_rules_skills_sync_and_stage1_pointer.md).
 
 ## References & Rollback
 

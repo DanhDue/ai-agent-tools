@@ -14,7 +14,7 @@
 ## Status
 
 - **Packaged**: 2026-12-16
-- **Design commit**: `30f307df`
+- **Design commit**: `2cadaab4`
 - **Base branch**: `main`
 - **PIC / Assigned Profile**: `trananh` (e.g. `danhdue`, `buivantrong8901`, `huynhminhtien0510`)
 - **Gates passed**: 1 (spec), 2 (HLD and task breakdown)
@@ -71,12 +71,13 @@ None
 
 - **2026-12-16 (`61e7b9b2`)**: Initial Stage 2 packaging
 - **2026-12-16 (`61e7b9b2` -> `30f307df`)**: Authorize (amend) on tests/test_phase1a_review_and_streaming.py in Task 03 for ADR 0002 cross-family agy,codex rotation fixtures
+- **2026-12-16 (`30f307df` -> `2cadaab4`)**: Authorize runner/report (amend) suites in Task 05 and prefix Task 06 V3 with env VERIFY_SH_ACTIVE=1
 
 ## Rules for the Receiving Agent
 
 - Do not re-run `dev-brainstorming` or `dev-designer`. Raise a wrong or missing document at Gate 3.
 - Gate 3 computes wave-parallel execution automatically via `compute_execution_order.py merged_red_team_review_consolidation --parallel`, estimates wave heartbeat via `estimate_heartbeat.py`, dispatches independent wave tasks across isolated slots (`manage_worker_pool.py init|sync|triage-fix|finalize-slot|merge|cleanup` / `workspace:"share"` subagents — pass `--task <task_id> [--wave <k>] --status working|review` on `sync` or use `sync_task_status.py task <task_id> in-progress|review` in single-worktree mode before dispatch/review, enforce the 2-pass task review cap and 1 fix pass, then finalize via `finalize-slot` or `done` + commit in slot before `merge`), and pauses via `resume_context.py --pending-decision` only on Choice A gates or `CRITICAL_CONFLICT`.
-- Unless the design commit is `uncommitted`: if `git log 30f307df..main -- .devtool/epic/merged_red_team_review_consolidation` lists any commit besides the `Package epic for handoff` commit, the documents changed after packaging. The documents win, and this file may be stale. Comparing against the base branch keeps the epic branch's own task commits out of the check.
+- Unless the design commit is `uncommitted`: if `git log 2cadaab4..main -- .devtool/epic/merged_red_team_review_consolidation` lists any commit besides the `Package epic for handoff` commit, the documents changed after packaging. The documents win, and this file may be stale. Comparing against the base branch keeps the epic branch's own task commits out of the check.
 - This file is updated only by `package_epic.py --revise`, which records each re-anchoring under `## Revisions` and clears any pending revision decision for this epic.
 - Never edit a task's Verification table, Definition of Done, Allowed files or a protected path; stop and report.
 - On a missing CLI, failed authentication or exhausted quota there is no automatic fallback and no retry: write `--checkpoint model_unavailable`, record a blocker with the fallback command, and stop. In low-quota mode finish the wave in flight, write `--checkpoint low_quota_stop`, print `--emit-prompt implement`, and stop.

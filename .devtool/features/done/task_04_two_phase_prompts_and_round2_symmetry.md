@@ -153,9 +153,9 @@ And "record-decision" exits with code 0 and upserts "- **Post-Sweep-SHA**:" matc
 
 ## Dependencies & Blockers
 
-- Blocked by [Task 03](task_03_cross_family_routing_and_load_bearing_guard.md).
+- Blocked by [Task 03](../../epic/merged_red_team_review_consolidation/task_03_cross_family_routing_and_load_bearing_guard.md).
 
 ## References & Rollback
 
-- Reference HLD: [merged_red_team_review_consolidation.md](../epic/merged_red_team_review_consolidation/merged_red_team_review_consolidation.md)
+- Reference HLD: [merged_red_team_review_consolidation.md](../../epic/merged_red_team_review_consolidation/merged_red_team_review_consolidation.md)
 - Rollback: Revert `principal-review-prompt.md`, `external-review-prompt.md`, `run_external_review.py`, and the three amended test files; delete `tests/test_mrtr_prompts_and_symmetry_integration.py`.
