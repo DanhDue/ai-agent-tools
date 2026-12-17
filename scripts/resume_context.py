@@ -61,6 +61,10 @@ _SNAPSHOT_TRUNCATION_RE = re.compile(r"^\.\.\. \(truncated (\d+) lines; see (.+)
 _WRAPPED_CONTINUATION_RE = (
     r"(?:\r?\n[ \t]+(?![ \t]|[-*+]\s|\d+\.\s|>\s|#{1,6}\s|\*\*[^*]+\*\*:)\S[^\n\r]*)*"
 )
+_BLOCKQUOTED_WRAPPED_CONTINUATION_RE = (
+    r"(?:\r?\n(?:>(?:[ \t]{2,}|\t)|[ \t]+)"
+    r"(?![ \t]|[-*+]\s|\d+\.\s|>\s|#{1,6}\s|\*\*[^*]+\*\*:)\S[^\n\r]*)*"
+)
 DEFAULT_PROGRAMMER_MODEL = "gemini-4-hydrogen-xhigh"
 DEFAULT_PROGRAMMER_EFFORT = "xhigh"
 LEGACY_PROGRAMMER_MODELS = frozenset({"gemini-3.8-flash", "gemini-3.8-flash-high"})
@@ -1233,11 +1237,13 @@ def _is_paused_status(status: str) -> bool:
         "human action",
         "circuit breaker",
         "awaiting",
-        "quota",
     )
     if any(marker in lowered for marker in paused_markers):
         return True
-    if re.search(r"\bstop(?:ped)?\b", lowered):
+    if re.search(
+        r"(?<![a-z0-9_-])(?:quota_low|low_quota(?:_stop)?|low-quota|quota|stop(?:ped)?)(?![a-z0-9_-])",
+        lowered,
+    ):
         return True
     return bool(re.search(r"\bgate\s*[125]\b.*(?:approval|review|sign)", lowered))
 
@@ -1573,6 +1579,26 @@ def _tick_markdown_checkboxes_outside_fences(text: str) -> str:
     return "".join(out_lines)
 
 
+_BOLD_STATUS_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(
+        r"^((?:-\s*)?\*\*Status(?:\*\*:\s*|:\*\*\s*))[^\n\r]*"
+        + _WRAPPED_CONTINUATION_RE
+        + r"(?=\r?$)",
+        re.MULTILINE | re.IGNORECASE,
+    ),
+    re.compile(
+        r"^(>\s*(?:-\s*)?\*\*Status(?:\*\*:\s*|:\*\*\s*))[^\n\r]*"
+        + _BLOCKQUOTED_WRAPPED_CONTINUATION_RE
+        + r"(?=\r?$)",
+        re.MULTILINE | re.IGNORECASE,
+    ),
+)
+_PLAIN_STATUS_RE = re.compile(
+    r"^(Status:\s*)[^\n\r]*" + _WRAPPED_CONTINUATION_RE + r"(?=\r?$)",
+    re.MULTILINE | re.IGNORECASE,
+)
+
+
 def _stamp_status_done_in_doc(text: str, today: str) -> str:
     """Stamp `Done` on frontmatter or Markdown Status metadata, or insert after H1."""
     done_label = f"Done ({today})"
@@ -1591,27 +1617,15 @@ def _stamp_status_done_in_doc(text: str, today: str) -> str:
                 text = "---\n" + fm_new + text[end_idx:]
                 return text
 
-    status_patterns = (
-        (
-            re.compile(
-                r"^((?:>\s*)?(?:-\s*)?\*\*Status(?:\*\*:\s*|:\*\*\s*))[^\n\r]*"
-                + _WRAPPED_CONTINUATION_RE
-                + r"(?=\r?$)",
-                re.MULTILINE | re.IGNORECASE,
-            ),
-            rf"\g<1>{done_label}",
-        ),
-        (
-            re.compile(
-                r"^(Status:\s*)[^\n\r]*" + _WRAPPED_CONTINUATION_RE + r"(?=\r?$)",
-                re.MULTILINE | re.IGNORECASE,
-            ),
-            rf"\g<1>{done_label}",
-        ),
-    )
-    for pat, repl in status_patterns:
-        if pat.search(text):
-            return pat.sub(repl, text, count=1)
+    for tier_patterns in (_BOLD_STATUS_PATTERNS, (_PLAIN_STATUS_RE,)):
+        matches = [m for pat in tier_patterns if (m := pat.search(text)) is not None]
+        if matches:
+            earliest = min(matches, key=lambda m: m.start())
+            return (
+                text[: earliest.start()]
+                + f"{earliest.group(1)}{done_label}"
+                + text[earliest.end() :]
+            )
 
     lines = text.splitlines(keepends=True)
     for idx, ln in enumerate(lines):
@@ -1856,7 +1870,14 @@ def complete_feature_and_rotate(
                 seen_dt.add(resolved)
                 deduped_dirs.append(resolved)
 
+        active_repo_root = (
+            worktree_root
+            if (worktree_root is not None and repo is None)
+            else resolve_target_devtool_dir(root, repo).parent
+        ).resolve()
+
         for devtool_dir in deduped_dirs:
+            can_untrack = devtool_dir.parent.resolve() == active_repo_root
             with file_lock(devtool_dir):
                 archive_dir = devtool_dir / "archive"
                 for variant in slug_variants:
@@ -1882,7 +1903,8 @@ def complete_feature_and_rotate(
                             ".jsonl",
                         ),
                     ):
-                        _untrack_if_ignored(devtool_dir.parent, target_file)
+                        if can_untrack:
+                            _untrack_if_ignored(devtool_dir.parent, target_file)
                         _safe_archive_move(target_file, archive_dir, stem, suffix)
                 render_assistant_state_rollup(devtool_dir)
                 refresh_activity_stream_rollup(devtool_dir)

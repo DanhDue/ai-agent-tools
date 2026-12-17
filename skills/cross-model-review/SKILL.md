@@ -26,10 +26,10 @@ Invoked automatically after all tasks of an epic are implemented and the Pre-Rev
 - **Trigger**: Automatic transition from `dev-implementation` upon Pre-Review Gate PASS (zero intermediate confirmation pauses). At round 1 the runner refuses a SHA without a passing `pr` or `epic` receipt in `build/quality/gate4_receipt.json`; pass `--no-receipt-check` for a standalone review.
 - **Scope**: Evaluates all task commits, diffs against base branch, audit disclosures, and integration test traceability in `.devtool/epic/<epic_dir>/` (English SSOT only — never open, grep, or review `*.vi.md` Vietnamese mirrors).
 - **Execution**:
-  - External CLI (`--auto-quota` or explicit `--cli` following shared priority `Claude -> Codex -> Kiro -> Argon` from `/d3nexus:dev-config review`, with `.devtool/review_config.json` read-only fallback):
+  - External CLI (`--auto-quota` or explicit `--cli` following shared priority `Claude -> Codex -> Kiro -> Argon` from `/d3nexus:dev-config review`, with `.devtool/review_config.json` read-only fallback; pass `--cli agy --profile <agy_profile>` to pin a specific Antigravity profile):
     ```bash
     python3 skills/dev-implementation/resources/scripts/run_external_review.py run \
-      --epic-dir <epic_dir> --base <base_branch> [--auto-quota | --cli <claude|codex|kiro|agy> [--profile <agy_profile>] [--model <model>]]
+      --epic-dir <epic_dir> --base <base_branch> [--auto-quota | --cli <claude|codex|kiro|agy> [--model <model>]]
     ```
   - Local Ollama:
     ```bash
@@ -44,10 +44,10 @@ Invoked on-demand to review a feature branch, pull request diff, or specific com
 
 - **Trigger**: Developer invokes `/cross-model-review --base <base> [--commits <range>] [--auto-quota | --cli <claude|codex|ollama|kiro|agy> [--model <model>]]`.
 - **Scope**: Evaluates the commit range and diff against `--base` (or `--commits <range>`).
-- **Execution**:
+- **Execution** (pass `--cli agy --profile <agy_profile>` to pin a specific Antigravity profile):
   ```bash
   python3 skills/dev-implementation/resources/scripts/run_external_review.py run \
-    --base <base_branch> [--commits <range>] [--auto-quota | --cli <claude|codex|kiro|agy> [--profile <agy_profile>] [--model <model>]]
+    --base <base_branch> [--commits <range>] [--auto-quota | --cli <claude|codex|kiro|agy> [--model <model>]]
   ```
 - **Streaming & Visibility**:
   - The review output and formatted triage table stream directly to stdout.

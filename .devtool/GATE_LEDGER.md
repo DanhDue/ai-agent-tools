@@ -173,3 +173,5 @@
 | 2026-12-16T21:40:13.795813+00:00 | kit_foundation_hygiene_and_memory | 2 | f28e6ea7 | 5 tasks across 3 layers confirmed; check_epic_readiness 0 FAIL, 0 WARN |  | developer |
 | 2026-12-16T22:35:16.819545+00:00 | kit_foundation_hygiene_and_memory | 2 | 2b541e7c | Passed Principal Review round 2 (PASS) and packaged |  | developer |
 | 2026-12-16T22:35:50.957653+00:00 | kit_foundation_hygiene_and_memory | 3 | d43ea6f5 | Topological execution order computed and confirmed: task_01_charter_native_mobile_globs -> task_02_observation_log_precedence_and_id_allocator -> task_03_context_memory_and_worktree_ledger_hardening -> task_04_test_git_env_and_checkout_title_isolation -> task_05_cli_wiring_docs_and_section52_acceptance |  | lifecycle_runner |
+| 2026-12-17T02:10:14.768266+00:00 | kit_foundation_hygiene_and_memory | 4 | 87ee951a | Gate 4 PASS (87ee951a3c4fe221b900219d2928d1680b8c3cb0) |  | developer |
+| 2026-12-17T02:52:18.553846+00:00 | kit_foundation_hygiene_and_memory | 5 | b6b54ad2 | Gate 5 Kanban review and Option 1 local merge to main |  | developer |

@@ -141,7 +141,7 @@ To ensure this is a true creative collaboration and not just a rigid interrogati
 - **Contract check and warn only protocol:** If `shared-contracts/` exists (physical directory = Hub, symlink = Satellite), run the read-only `sync_contracts.py check --domain <domain>` and `brief` from `d3nexus:sync-shared-contracts`. Apply a strict check and warn only rule:
   - NEVER edit contract files, NEVER run `ack`, and NEVER modify application source code during brainstorming.
   - Always verify Layer 1 baseline-diff `Added Endpoints` directly against actual client transport files, even when Layer 3 heuristic scanning reports `FOUND_IN_CODE`.
-  - Before presenting `include` / `split` / `ignore` options for a contract warning or scope item, grep `.devtool/epic/` (excluding `*.vi.md`) for the RFC/GAP ID, field names, `"split into"`, and `"follow-up"`, and display any standing prior decisions alongside the options.
+  - Before presenting `include` / `split` / `ignore` options for a contract warning or scope item, grep `.devtool/epic/` (English SSOT only — never Vietnamese mirrors per `CRITICAL_RULES.md` §11) for the RFC/GAP ID, field names, `"split into"`, and `"follow-up"`, and display any standing prior decisions alongside the options.
   - Present contract warnings (active drift, `MISSING_IN_CODE` items, or user ideas touching routes, DTOs, payloads, schemas, or pipeline states) in a dedicated visible message to the user before presenting the design or invoking any blocking question-card tool (see [`antigravity-tools.md`](../using-superpowers/references/antigravity-tools.md)).
   - Pause for an explicit human decision on **each** contract warning:
     1. `include in this epic` — planned into this epic's scope;

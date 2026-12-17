@@ -262,6 +262,10 @@ def test_kfhm_hp_07_d3nexus_obs_next_id_cli_docs_and_section52(
             f"{obs_doc_path.name} missing d3nexus obs-next-id"
         )
         assert ".obs.lock" in obs_doc_text, f"{obs_doc_path.name} missing .obs.lock"
+    assert ".gitignore" in OBS_LOG_DOC.read_text(encoding="utf-8")
+    assert "skill-observations/observation-log/.obs.lock" in OBS_LOG_DOC.read_text(
+        encoding="utf-8"
+    )
 
     verify_text = VERIFY_SCRIPT.read_text(encoding="utf-8")
     section52_suites = re.findall(

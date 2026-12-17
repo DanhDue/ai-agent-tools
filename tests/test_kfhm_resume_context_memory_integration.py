@@ -343,6 +343,36 @@ def test_kfhm_hp_05_wrapped_multiline_status_stamping_preserves_sub_bullets(
     assert "  * star child\r\n" in stamped_crlf
     assert "  + plus child\r\n" in stamped_crlf
 
+    blockquote_doc = (
+        "# Spec\n"
+        "> **Status**: Draft (\n"
+        ">   wrapped callout continuation)\n"
+        ">   - sub note\n"
+        "> **PIC**: trananh\n"
+        "> Next unindented callout line\n"
+    )
+    stamped_bq = resume_context._stamp_status_done_in_doc(blockquote_doc, "2026-12-17")
+    assert stamped_bq == (
+        "# Spec\n"
+        "> **Status**: Done (2026-12-17)\n"
+        ">   - sub note\n"
+        "> **PIC**: trananh\n"
+        "> Next unindented callout line\n"
+    )
+
+    blockquote_tab_doc = (
+        "# Spec\n"
+        "> - **Status**: In Progress\n"
+        ">\ttab-indented continuation\n"
+        "> Status: Draft\n"
+    )
+    stamped_bq_tab = resume_context._stamp_status_done_in_doc(
+        blockquote_tab_doc, "2026-12-17"
+    )
+    assert stamped_bq_tab == (
+        "# Spec\n> - **Status**: Done (2026-12-17)\n> Status: Draft\n"
+    )
+
 
 def test_kfhm_ec_04_title_sync_suppression_wins_precedence(
     tmp_path: Path,
@@ -421,9 +451,22 @@ def test_kfhm_ec_05_paused_status_keep_pending_and_clearance_notice(
         "Hard STOP reached",
         "Quota exhausted",
         "paused for review",
+        "quota_low",
+        "low_quota_stop",
+        "low-quota mode",
     ):
         assert resume_context._is_paused_status(paused_text) is True, paused_text
-    for active_text in ("Working nonstop", "unstoppable progress", "In progress", ""):
+    for active_text in (
+        "Working nonstop",
+        "unstoppable progress",
+        "In progress",
+        "",
+        "Implemented quota-check fix",
+        "Updated quota_check helper",
+        "Updated quotation parser",
+        "Fixed stop-loss calc",
+        "Working non-stop",
+    ):
         assert resume_context._is_paused_status(active_text) is False, active_text
 
     # Seed active pending decision for quota_epic
@@ -790,3 +833,260 @@ def test_kfhm_fr_02_multibyte_utf8_truncation_preserves_next_step(
     assert len(tight_bytes) <= 350
     assert tight_bytes.decode("utf-8", errors="strict") == tight
     assert "- Kiểm tra bước kế tiếp 🚀" in tight
+
+
+def test_complete_untracks_only_active_tree_skipping_sibling_repos_and_other_worktrees(
+    tmp_path: Path,
+) -> None:
+    """Completing an epic untracks ignored state files only in the active git tree, never in sibling REPOS checkouts, primary checkouts, or other linked worktrees."""
+    home = tmp_path / "home"
+    ws = tmp_path / "ws"
+    env = _isolated_env(home, ws)
+
+    # Case 1: Sibling REPOS isolation (ws/ai-agent-tools vs ws/D3Nexus and nested ai-agent-tools/nexus)
+    active_repo = ws / "ai-agent-tools"
+    sibling_repo = ws / "D3Nexus"
+    nested_repo = active_repo / "nexus"
+
+    _init_git_repo(
+        active_repo,
+        env,
+        gitignore=".devtool/state/\n.devtool/logs/\nnexus/\n",
+    )
+    _init_git_repo(
+        sibling_repo,
+        env,
+        gitignore=".devtool/state/\n.devtool/logs/\n",
+    )
+    _init_git_repo(
+        nested_repo,
+        env,
+        gitignore=".devtool/state/\n.devtool/logs/\n",
+    )
+
+    for repo_path in (active_repo, sibling_repo, nested_repo):
+        state_file = repo_path / ".devtool" / "state" / "sib_epic.md"
+        state_file.parent.mkdir(parents=True, exist_ok=True)
+        state_file.write_text(
+            "# Active Epic: sib_epic\n- Role: programmer\n\n## Repo/Task Status:\n- active\n",
+            encoding="utf-8",
+        )
+        _git(repo_path, env, "add", "-f", ".devtool/state/sib_epic.md")
+        _git(repo_path, env, "commit", "-q", "-m", "Force-add ignored state file")
+
+    p_ws = _run_resume(
+        active_repo,
+        env,
+        "--workspace-root",
+        str(ws),
+        "--repo",
+        "ai-agent-tools",
+        "--complete",
+        "sib_epic",
+        "Complete active repo only",
+        "--no-sync-title",
+    )
+    assert p_ws.returncode == 0, f"stdout={p_ws.stdout}\nstderr={p_ws.stderr}"
+
+    p_direct = _run_resume(
+        active_repo,
+        env,
+        "--complete",
+        "sib_epic",
+        "Complete active repo directly",
+        "--no-sync-title",
+    )
+    assert p_direct.returncode == 0, (
+        f"stdout={p_direct.stdout}\nstderr={p_direct.stderr}"
+    )
+
+    assert (
+        _git(active_repo, env, "ls-files", "--", ".devtool/state/").stdout.strip() == ""
+    )
+    for untouched_repo in (sibling_repo, nested_repo):
+        assert (
+            _git(untouched_repo, env, "diff", "--cached", "--name-only").stdout.strip()
+            == ""
+        )
+        assert (
+            _git(
+                untouched_repo,
+                env,
+                "ls-files",
+                "--",
+                ".devtool/state/sib_epic.md",
+            ).stdout.strip()
+            == ".devtool/state/sib_epic.md"
+        )
+
+    # Case 2: Primary checkout & other linked worktree isolation when completing inside an active linked worktree
+    primary = tmp_path / "primary_iso"
+    env_wt = _isolated_env(home, primary)
+    _init_git_repo(
+        primary,
+        env_wt,
+        gitignore=(
+            ".devtool/state/\n"
+            ".devtool/logs/\n"
+            ".devtool/archive/\n"
+            ".devtool/.memory.lock\n"
+            ".worktrees/\n"
+        ),
+    )
+    wt_active = primary / ".worktrees" / "wt_iso"
+    wt_other = primary / ".worktrees" / "wt_other"
+    _git(
+        primary,
+        env_wt,
+        "worktree",
+        "add",
+        "-q",
+        "-b",
+        "epic/wt_iso",
+        str(wt_active),
+        "main",
+    )
+    _git(
+        primary,
+        env_wt,
+        "worktree",
+        "add",
+        "-q",
+        "-b",
+        "epic/wt_other",
+        str(wt_other),
+        "main",
+    )
+
+    for wt_path in (primary, wt_active, wt_other):
+        wt_state = wt_path / ".devtool" / "state" / "wt_iso.md"
+        wt_state.parent.mkdir(parents=True, exist_ok=True)
+        wt_state.write_text(
+            "# Active Epic: wt_iso\n- Role: programmer\n\n## Repo/Task Status:\n- active\n",
+            encoding="utf-8",
+        )
+        _git(wt_path, env_wt, "add", "-f", ".devtool/state/wt_iso.md")
+        _git(wt_path, env_wt, "commit", "-q", "-m", "Force-add ignored wt_iso state")
+
+    p_wt = _run_resume(
+        wt_active,
+        env_wt,
+        "--complete",
+        "wt_iso",
+        "Complete inside wt_active",
+        "--no-sync-title",
+    )
+    assert p_wt.returncode == 0, f"stdout={p_wt.stdout}\nstderr={p_wt.stderr}"
+
+    assert (
+        _git(
+            wt_active, env_wt, "ls-files", "--", ".devtool/state/wt_iso.md"
+        ).stdout.strip()
+        == ""
+    )
+    for isolated_tree in (primary, wt_other):
+        assert (
+            _git(
+                isolated_tree, env_wt, "diff", "--cached", "--name-only"
+            ).stdout.strip()
+            == ""
+        )
+        assert (
+            _git(
+                isolated_tree, env_wt, "ls-files", "--", ".devtool/state/wt_iso.md"
+            ).stdout.strip()
+            == ".devtool/state/wt_iso.md"
+        )
+
+
+def test_stamp_status_done_earliest_bold_offset_and_quoted_plain_exclusion(
+    tmp_path: Path,
+) -> None:
+    """Earliest bold Status metadata wins by document offset across top-level and blockquoted headers, while unbolded quoted Status prose is never stamped."""
+    home = tmp_path / "home"
+    repo = tmp_path / "repo"
+    env = _isolated_env(home, repo)
+    _init_git_repo(repo, env)
+
+    # 1. End-to-end --complete-standalone: early top-level wrapped '- **Status**:' followed later by blockquoted '> **Status**:'
+    spec_path = (
+        repo / "docs" / "superpowers" / "specs" / "2026-12-17-offset-order-design.md"
+    )
+    spec_path.parent.mkdir(parents=True, exist_ok=True)
+    spec_path.write_text(
+        "# Offset Order Design\n\n"
+        "- **Status**: Draft (\n"
+        "  wrapped header)\n"
+        "  - header sub note\n\n"
+        "## Quoted Callout Example\n\n"
+        "> **Status**: Quoted example (\n"
+        ">   quoted continuation)\n",
+        encoding="utf-8",
+    )
+    proc = _run_resume(
+        repo,
+        env,
+        "--complete-standalone",
+        "offset_order",
+        "Verify earliest status offset precedence",
+        "--no-sync-title",
+    )
+    assert proc.returncode == 0, f"stdout={proc.stdout}\nstderr={proc.stderr}"
+    stamped_spec = spec_path.read_text(encoding="utf-8")
+    assert "- **Status**: Done (" in stamped_spec
+    assert "wrapped header)" not in stamped_spec
+    assert "  - header sub note\n" in stamped_spec
+    assert "> **Status**: Quoted example (\n>   quoted continuation)\n" in stamped_spec
+
+    # 2. Direct helper check for exact deterministic output on header-before-quote
+    header_then_quote = (
+        "# Spec\n\n"
+        "- **Status**: Draft (\n"
+        "  wrapped header)\n\n"
+        "> **Status**: Quoted example (\n"
+        ">   quoted continuation)\n"
+    )
+    assert resume_context._stamp_status_done_in_doc(
+        header_then_quote, "2026-12-17"
+    ) == (
+        "# Spec\n\n"
+        "- **Status**: Done (2026-12-17)\n\n"
+        "> **Status**: Quoted example (\n"
+        ">   quoted continuation)\n"
+    )
+
+    # 3. Symmetric inverse: early top-of-file '> **Status**:' callout header followed later by body '- **Status**:' example
+    quote_header_then_body = (
+        "# Spec\n\n"
+        "> **Status**: Draft (\n"
+        ">   wrapped callout header)\n\n"
+        "## Body Example\n\n"
+        "- **Status**: Body example (\n"
+        "  body continuation)\n"
+    )
+    assert resume_context._stamp_status_done_in_doc(
+        quote_header_then_body, "2026-12-17"
+    ) == (
+        "# Spec\n\n"
+        "> **Status**: Done (2026-12-17)\n\n"
+        "## Body Example\n\n"
+        "- **Status**: Body example (\n"
+        "  body continuation)\n"
+    )
+
+    # 4. Red-Team Risk #2: unbolded '> Status:' in quoted body prose is ignored (inserts '- **Status**: Done' after H1)
+    quoted_plain_only = (
+        "# Spec Without Header\n\n"
+        "Body paragraph quoting upstream output:\n\n"
+        "> Status: Pending upstream review\n"
+        ">   indented quoted detail\n"
+    )
+    assert resume_context._stamp_status_done_in_doc(
+        quoted_plain_only, "2026-12-17"
+    ) == (
+        "# Spec Without Header\n\n"
+        "- **Status**: Done (2026-12-17)\n\n"
+        "Body paragraph quoting upstream output:\n\n"
+        "> Status: Pending upstream review\n"
+        ">   indented quoted detail\n"
+    )
