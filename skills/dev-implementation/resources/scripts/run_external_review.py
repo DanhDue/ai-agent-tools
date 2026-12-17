@@ -1468,6 +1468,9 @@ def _terminate_process_group(
     if process.poll() is None or _pgid_is_alive(pgid):
         with contextlib.suppress(ProcessLookupError, PermissionError, OSError):
             os.killpg(pgid, signal.SIGKILL)
+        if process.poll() is None:
+            with contextlib.suppress(ProcessLookupError, PermissionError, OSError):
+                process.kill()
         kill_deadline = time.monotonic() + 1.0
         while time.monotonic() < kill_deadline and _pgid_is_alive(pgid):
             with contextlib.suppress(subprocess.SubprocessError):
@@ -1475,6 +1478,33 @@ def _terminate_process_group(
             time.sleep(0.02)
     with contextlib.suppress(subprocess.SubprocessError):
         process.wait(timeout=2.0)
+
+
+def _reap_child_process_group(process: subprocess.Popen[Any]) -> None:
+    """Terminate and reap a managed child and its process group if still alive."""
+    still_running = False
+    with contextlib.suppress(Exception):
+        still_running = process.poll() is None
+    pg_alive = False
+    pid = getattr(process, "pid", None)
+    if isinstance(pid, int) and pid > 1:
+        try:
+            pgid = os.getpgid(pid)
+        except (ProcessLookupError, OSError):
+            pgid = pid
+        if pgid > 1 and pgid != os.getpgrp():
+            pg_alive = _pgid_is_alive(pgid)
+    if still_running or pg_alive:
+        with contextlib.suppress(Exception):
+            _terminate_process_group(process)
+        with contextlib.suppress(Exception):
+            if process.poll() is None:
+                process.wait(timeout=1.0)
+        for stream_name in ("stdin", "stdout", "stderr"):
+            stream = getattr(process, stream_name, None)
+            if stream is not None and hasattr(stream, "close"):
+                with contextlib.suppress(OSError, ValueError):
+                    stream.close()
 
 
 @contextlib.contextmanager
@@ -1509,6 +1539,10 @@ def _review_signal_teardown_guard(
     try:
         yield
     finally:
+        proc_ref = active_proc_holder[0] if active_proc_holder else None
+        if proc_ref is not None:
+            _reap_child_process_group(proc_ref)
+            active_proc_holder[0] = None
         for sig, prev in previous.items():
             with contextlib.suppress(OSError, ValueError):
                 signal.signal(sig, prev)
@@ -2023,6 +2057,7 @@ def _execute_streaming(
                     last_activity[0] = after_init
             last_probe_time = after_init
     timed_out_reason: str | None = None
+    completed_normally = False
 
     try:
         while process.poll() is None:
@@ -2093,7 +2128,10 @@ def _execute_streaming(
         writer.join(timeout=1.0)
         out_reader.join(timeout=2.0)
         err_reader.join(timeout=2.0)
+        completed_normally = True
     finally:
+        if not completed_normally:
+            _reap_child_process_group(process)
         if log_handle is not None:
             with contextlib.suppress(OSError):
                 log_handle.close()
@@ -2171,6 +2209,7 @@ def execute(
                 code = None
         return code, out.decode("utf-8", "replace"), err.decode("utf-8", "replace")
     finally:
+        _reap_child_process_group(process)
         if active_proc_holder is not None and active_proc_holder[0] is process:
             active_proc_holder[0] = None
 
@@ -2366,20 +2405,131 @@ def _is_skipped_integration_test_file(
 
 
 def _resolve_report_path(
-    raw: str, snap_root: Path, source_root: Path | None
+    raw: str, snap_root: Path, source_root: Path | None = None
 ) -> str:
-    """Resolve a report path in `snap_root`, falling back read-only to gitignored `source_root` artifacts."""
-    cleaned = raw.strip("`")
+    """Return the sanitized snapshot-relative report path; never fall back to `source_root`."""
+    del snap_root, source_root
+    return raw.strip("`")
+
+
+def _expand_snapshot_report_files(root: Path, report_token: str) -> list[Path]:
+    """Expand a report path or glob pattern strictly relative to `root`."""
+    cleaned = report_token.strip("`")
     if not cleaned:
-        return cleaned
-    snap_target = snap_root / cleaned
-    if snap_target.exists() or glob.glob(str(snap_target), recursive=True):
-        return cleaned
-    if source_root is not None and source_root != snap_root:
-        src_target = source_root / cleaned
-        if src_target.exists() or glob.glob(str(src_target), recursive=True):
-            return str(src_target)
-    return cleaned
+        return []
+    target = Path(cleaned) if Path(cleaned).is_absolute() else (root / cleaned)
+    if target.is_file():
+        return [target]
+    return sorted(
+        Path(match)
+        for match in glob.glob(str(target), recursive=True)
+        if Path(match).is_file()
+    )
+
+
+def _is_git_tracked_file(root: Path, path: Path) -> bool:
+    """Return True if `path` is tracked in git inside `root`."""
+    try:
+        rel = path.relative_to(root).as_posix()
+    except ValueError:
+        return False
+    res = subprocess.run(
+        ["git", "ls-files", "--error-unmatch", "--", rel],
+        cwd=root,
+        capture_output=True,
+        check=False,
+    )
+    return res.returncode == 0
+
+
+def _is_strictly_inside_without_symlinks(path: Path, root: Path) -> bool:
+    """Return True if `path` lies inside `root` and no path component below `root` is a symlink."""
+    try:
+        rel_parts = path.relative_to(root).parts
+    except ValueError:
+        return False
+    cur = root
+    for part in rel_parts:
+        cur = cur / part
+        if cur.is_symlink():
+            return False
+    return True
+
+
+def _snapshot_untracked_report_files(
+    root: Path,
+    report_tokens: Sequence[str],
+    *,
+    detached: bool,
+) -> dict[Path, tuple[int, int, int, int]]:
+    """Prepare report targets before running an integration command to prevent stale untracked reuse.
+
+    Inside a detached snapshot, unlinks pre-existing untracked report files that are not under
+    symlinked cache mounts. For any remaining pre-existing untracked report files, records their
+    `(st_mtime_ns, st_ctime_ns, st_size, st_ino)` fingerprint so post-run validation can reject
+    unchanged stale artifacts. Tracked candidate-committed files are preserved read-only.
+    """
+    pre_untracked: dict[Path, tuple[int, int, int, int]] = {}
+    for token in report_tokens:
+        for file_path in _expand_snapshot_report_files(root, token):
+            if _is_git_tracked_file(root, file_path):
+                continue
+            if detached and _is_strictly_inside_without_symlinks(file_path, root):
+                with contextlib.suppress(OSError):
+                    file_path.unlink()
+                    continue
+            with contextlib.suppress(OSError):
+                st = file_path.stat()
+                pre_untracked[file_path] = (
+                    st.st_mtime_ns,
+                    st.st_ctime_ns,
+                    st.st_size,
+                    st.st_ino,
+                )
+    return pre_untracked
+
+
+def _verify_integration_report_freshness(
+    root: Path,
+    spec_command: str,
+    report_tokens: Sequence[str],
+    pre_untracked: Mapping[Path, tuple[int, int, int, int]],
+    *,
+    require_present: bool,
+) -> None:
+    """Ensure declared integration reports are either tracked in HEAD or freshly created/updated."""
+    for token in report_tokens:
+        cleaned = token.strip("`")
+        if not cleaned:
+            continue
+        post_files = _expand_snapshot_report_files(root, cleaned)
+        if not post_files:
+            if require_present:
+                raise PreconditionFailedError(
+                    f"Integration report: {cleaned}",
+                    f"command `{spec_command}` exited 0 without producing `{cleaned}` in snapshot root",
+                    "",
+                )
+            continue
+        has_fresh_or_tracked = False
+        for file_path in post_files:
+            if file_path not in pre_untracked:
+                has_fresh_or_tracked = True
+                break
+            try:
+                st = file_path.stat()
+                cur_sig = (st.st_mtime_ns, st.st_ctime_ns, st.st_size, st.st_ino)
+            except OSError:
+                continue
+            if cur_sig != pre_untracked[file_path]:
+                has_fresh_or_tracked = True
+                break
+        if not has_fresh_or_tracked:
+            raise PreconditionFailedError(
+                f"Integration report: {cleaned}",
+                f"stale pre-existing untracked report `{cleaned}` was not created or updated by `{spec_command}`",
+                "",
+            )
 
 
 _TIER_C2_RE = re.compile(r"#\s*tier:\s*C2\b", re.IGNORECASE)
@@ -2581,6 +2731,10 @@ def collect_facts(
                 "Task Verification Needs",
                 f"missing required task Needs env variable(s): {', '.join(missing_task_needs)}",
             )
+    roots_match = re.search(r"^Integration test roots:\s*(.+)$", hld_text, re.MULTILINE)
+    is_detached_snapshot = (
+        source_root is not None and source_root.resolve() != root.resolve()
+    )
     for spec in specs:
         spec_env = _build_effective_precheck_env(root, spec.command)
         if spec.needs:
@@ -2597,6 +2751,14 @@ def collect_facts(
                     f"missing required Needs env variable(s): {', '.join(missing)}",
                     "",
                 )
+        spec_report_tokens = spec.report.split() if spec.report else []
+        pre_untracked = (
+            _snapshot_untracked_report_files(
+                root, spec_report_tokens, detached=is_detached_snapshot
+            )
+            if spec_report_tokens
+            else {}
+        )
         cmd_code, cmd_out, cmd_err = _call_run_gate(
             f"Integration: {spec.command}",
             spec.command,
@@ -2606,11 +2768,19 @@ def collect_facts(
             active_proc_holder=active_proc_holder,
             env=spec_env,
         )
+        if spec_report_tokens:
+            _verify_integration_report_freshness(
+                root,
+                spec.command,
+                spec_report_tokens,
+                pre_untracked,
+                require_present=is_detached_snapshot and roots_match is None,
+            )
         results.append(fact(spec.command, cmd_code, cmd_out, cmd_err))
         if spec.report:
-            reports.extend(spec.report.split())
+            reports.extend(spec_report_tokens)
 
-    roots = re.search(r"^Integration test roots:\s*(.+)$", hld_text, re.MULTILINE)
+    roots = roots_match
     if roots:
         roots_list = [r.strip("`") for r in roots.group(1).strip().split()]
         scenarios_file = resolve_epic_doc(
@@ -4313,6 +4483,7 @@ def _spawn_managed_process(
                     code = None
             return code, out.decode("utf-8", "replace"), err.decode("utf-8", "replace")
         finally:
+            _reap_child_process_group(proc)
             if holder[0] is proc:
                 holder[0] = None
 
@@ -5148,6 +5319,7 @@ def _preflight_has_eligible_candidate(
     kind: str,
     real_home: Path,
     quota_cache: dict[tuple[str, str | None], dict[str, Any]],
+    base_sha: str | None = None,
 ) -> tuple[bool, list[str], bool]:
     """Read-only fast preflight before prechecks/worktree creation; short-circuits on first eligible candidate."""
     providers, thresholds = _resolve_candidate_providers(root, args, kind, real_home)
@@ -5343,7 +5515,7 @@ def _preflight_has_eligible_candidate(
         if is_load_bearing_epic(
             root,
             active_epic,
-            str(getattr(args, "base", "") or ""),
+            base_sha or str(getattr(args, "base", "") or ""),
             getattr(args, "doc", None),
         ):
             for prov, _m_id, _t_lvl, fam in same_entries:
@@ -5379,6 +5551,7 @@ def _run_with_candidate_exhaustion(
     cache_mounts: tuple[str, ...] = (),
     active_proc_holder: list[subprocess.Popen[Any] | None] | None = None,
     preflight_quota_cache: dict[tuple[str, str | None], dict[str, Any]] | None = None,
+    base_sha: str | None = None,
 ) -> int:
     real_home = Path(_load_persona_config_module().get_real_home())
     providers, thresholds = _resolve_candidate_providers(root, args, kind, real_home)
@@ -6202,9 +6375,9 @@ def _run_with_candidate_exhaustion(
 
         if auto_quota and not explicit_cli:
             if is_load_bearing_epic(
-                root,
+                exec_cwd,
                 active_epic,
-                str(getattr(args, "base", "") or ""),
+                base_sha or str(getattr(args, "base", "") or ""),
                 getattr(args, "doc", None),
             ):
                 for prov, _m_id, _t_lvl, fam in same_entries:
@@ -6240,8 +6413,101 @@ def _run_with_candidate_exhaustion(
     return EXIT_CANDIDATES_EXHAUSTED
 
 
-def _validate_standalone_doc(root: Path, doc_arg: str) -> tuple[Path, str] | None:
-    doc_path = root / doc_arg if not Path(doc_arg).is_absolute() else Path(doc_arg)
+def _resolve_commit_ref(
+    root: Path,
+    ref: str,
+    *,
+    default_head_sha: str | None = None,
+) -> str:
+    """Resolve a git ref/rev expression to an immutable 40-char commit SHA."""
+    token = ref.strip()
+    if default_head_sha and token.startswith("HEAD"):
+        if len(token) == 4 or token[4] in ("^", "~", "@"):
+            token = f"{default_head_sha}{token[4:]}"
+    try:
+        return (
+            git_run(root, "rev-parse", "--verify", f"{token}^{{commit}}")
+            .decode("utf-8", "replace")
+            .strip()
+        )
+    except ContractError:
+        return (
+            git_run(root, "rev-parse", "--verify", token)
+            .decode("utf-8", "replace")
+            .strip()
+        )
+
+
+def _resolve_immutable_commit_spec(
+    root: Path,
+    base_sha: str,
+    sha: str,
+    commits: str | None = None,
+) -> str:
+    """Resolve a `--base` / `--commits` range into immutable 40-char SHA endpoints."""
+    if not commits:
+        return f"{base_sha}...{sha}"
+    raw = commits.strip()
+    if "..." in raw:
+        left, right = raw.split("...", 1)
+        left_sha = _resolve_commit_ref(
+            root, left.strip() or "HEAD", default_head_sha=sha
+        )
+        right_sha = _resolve_commit_ref(
+            root, right.strip() or "HEAD", default_head_sha=sha
+        )
+        return f"{left_sha}...{right_sha}"
+    if ".." in raw:
+        left, right = raw.split("..", 1)
+        left_sha = _resolve_commit_ref(
+            root, left.strip() or "HEAD", default_head_sha=sha
+        )
+        right_sha = _resolve_commit_ref(
+            root, right.strip() or "HEAD", default_head_sha=sha
+        )
+        return f"{left_sha}..{right_sha}"
+    return _resolve_commit_ref(root, raw, default_head_sha=sha)
+
+
+def _resolve_standalone_doc_path(
+    snap_root: Path,
+    doc_arg: str,
+    *,
+    source_root: Path | None = None,
+) -> tuple[Path, bool, str]:
+    """Map `--doc` into `snap_root` when repo-local; otherwise return the external path.
+
+    Returns `(target_path, is_repo_local, display_label)`.
+    """
+    resolved_src = (source_root if source_root is not None else snap_root).resolve()
+    raw_path = Path(doc_arg)
+    candidate_in_src = (
+        raw_path.resolve()
+        if raw_path.is_absolute()
+        else (resolved_src / raw_path).resolve()
+    )
+    try:
+        rel_doc = candidate_in_src.relative_to(resolved_src)
+    except ValueError:
+        return candidate_in_src, False, doc_arg
+    return snap_root / rel_doc, True, rel_doc.as_posix()
+
+
+def _validate_standalone_doc(
+    root: Path,
+    doc_arg: str,
+    *,
+    source_root: Path | None = None,
+) -> tuple[Path, str] | None:
+    doc_path, is_repo_local, _label = _resolve_standalone_doc_path(
+        root, doc_arg, source_root=source_root
+    )
+    if is_repo_local and not root.is_dir():
+        print(
+            f"error: document snapshot root does not exist: {doc_arg}",
+            file=sys.stderr,
+        )
+        return None
     if not doc_path.is_file():
         print(f"error: document path not found: {doc_arg}", file=sys.stderr)
         return None
@@ -6264,47 +6530,82 @@ def run_principal_doc(
     cache_mounts: tuple[str, ...] = (),
     active_proc_holder: list[subprocess.Popen[Any] | None] | None = None,
     preflight_quota_cache: dict[tuple[str, str | None], dict[str, Any]] | None = None,
+    base_sha: str | None = None,
+    doc_snapshot: tuple[Path, str] | None = None,
 ) -> int:
     snap_root = snapshot_root if snapshot_root is not None else root
-    validated = _validate_standalone_doc(snap_root, args.doc)
-    if validated is None:
-        return 2
-    _doc_path, content = validated
+    _mapped_path, is_repo_local, display_label = _resolve_standalone_doc_path(
+        snap_root, args.doc, source_root=root
+    )
+    if is_repo_local:
+        validated = _validate_standalone_doc(snap_root, args.doc, source_root=root)
+        if validated is None:
+            return 2
+        _doc_path, content = validated
+    elif doc_snapshot is not None:
+        _doc_path, content = doc_snapshot
+    else:
+        validated = _validate_standalone_doc(snap_root, args.doc, source_root=root)
+        if validated is None:
+            return 2
+        _doc_path, content = validated
 
-    base_sha = git_run(snap_root, "rev-parse", "--verify", args.base).decode().strip()
-    artefacts = f"- `{args.doc}`\n\nDocument content:\n\n```markdown\n{content}\n```"
+    eff_base_sha = base_sha or _resolve_commit_ref(
+        snap_root, args.base, default_head_sha=sha
+    )
     readiness_output = "N/A (Ad-hoc review of standalone document)"
     template_text = principal_prompt_path().read_text(encoding="utf-8")
     rules_text = principal_rules_path().read_text(encoding="utf-8").strip()
-
     dev_note = getattr(args, "developer_note", None)
 
-    def _build_prompt(_provider: str, _model_id: str) -> str:
-        rendered = Template(template_text).safe_substitute(
-            rules=rules_text,
-            sha=sha,
-            base=args.base,
-            base_sha=base_sha,
-            epic_dir=args.doc,
-            artefacts=artefacts,
-            readiness_output=readiness_output,
-        )
-        return _append_developer_note(rendered, dev_note)
+    @contextlib.contextmanager
+    def _external_doc_snapshot_cm() -> Iterator[str]:
+        if is_repo_local:
+            yield f"- `{display_label}`\n\nDocument content:\n\n```markdown\n{content}\n```"
+            return
+        with tempfile.TemporaryDirectory(prefix="d3nexus-doc-snap-") as tmp_dir:
+            snap_file = Path(tmp_dir) / (_doc_path.name or "document.md")
+            snap_file.write_text(content, encoding="utf-8")
+            with contextlib.suppress(OSError):
+                os.chmod(snap_file, 0o444)
+            try:
+                yield (
+                    f"- `{snap_file}` (snapshot of `{args.doc}`)\n\n"
+                    f"Document content:\n\n```markdown\n{content}\n```"
+                )
+            finally:
+                with contextlib.suppress(OSError):
+                    os.chmod(snap_file, 0o600)
 
-    return _run_with_candidate_exhaustion(
-        root=root,
-        args=args,
-        sha=sha,
-        kind="principal",
-        target_slug=Path(args.doc).stem or "doc",
-        build_prompt=_build_prompt,
-        pass_label="principal",
-        adhoc_title_prefix=f"Principal Review Triage: {args.doc}",
-        exec_root=snap_root,
-        cache_mounts=cache_mounts,
-        active_proc_holder=active_proc_holder,
-        preflight_quota_cache=preflight_quota_cache,
-    )
+    with _external_doc_snapshot_cm() as artefacts:
+
+        def _build_prompt(_provider: str, _model_id: str) -> str:
+            rendered = Template(template_text).safe_substitute(
+                rules=rules_text,
+                sha=sha,
+                base=args.base,
+                base_sha=eff_base_sha,
+                epic_dir=display_label if is_repo_local else args.doc,
+                artefacts=artefacts,
+                readiness_output=readiness_output,
+            )
+            return _append_developer_note(rendered, dev_note)
+
+        return _run_with_candidate_exhaustion(
+            root=root,
+            args=args,
+            sha=sha,
+            kind="principal",
+            target_slug=Path(args.doc).stem or "doc",
+            build_prompt=_build_prompt,
+            pass_label="principal",
+            adhoc_title_prefix=f"Principal Review Triage: {args.doc}",
+            exec_root=snap_root,
+            cache_mounts=cache_mounts,
+            active_proc_holder=active_proc_holder,
+            preflight_quota_cache=preflight_quota_cache,
+            base_sha=eff_base_sha,
+        )
 
 
 _DELTA_UNSET: Any = object()
@@ -6636,17 +6937,23 @@ def _derive_epic_parent_base(
 
 
 def _warn_if_base_equals_head(
-    root: Path, base: str, sha: str, commits: str | None = None
+    root: Path,
+    base: str,
+    sha: str,
+    commits: str | None = None,
+    *,
+    base_label: str | None = None,
 ) -> str:
     if commits:
         return ""
     try:
-        base_sha = git_run(root, "rev-parse", "--verify", base).decode().strip()
+        base_sha = _resolve_commit_ref(root, base, default_head_sha=sha)
     except ContractError:
         return ""
     if base_sha == sha:
+        label = base_label or base
         print(
-            f"{YELLOW}warning:{RESET} --base ({base}) resolves to candidate HEAD ({sha[:7]}); "
+            f"{YELLOW}warning:{RESET} --base ({label}) resolves to candidate HEAD ({sha[:7]}); "
             "branch diff is empty — instructing reviewer to audit listed artefacts non-interactively.",
             file=sys.stderr,
         )
@@ -6667,6 +6974,8 @@ def run_principal(
     cache_mounts: tuple[str, ...] = (),
     active_proc_holder: list[subprocess.Popen[Any] | None] | None = None,
     preflight_quota_cache: dict[tuple[str, str | None], dict[str, Any]] | None = None,
+    base_sha: str | None = None,
+    doc_snapshot: tuple[Path, str] | None = None,
 ) -> int:
     if getattr(args, "doc", None):
         return run_principal_doc(
@@ -6677,6 +6986,8 @@ def run_principal(
             cache_mounts=cache_mounts,
             active_proc_holder=active_proc_holder,
             preflight_quota_cache=preflight_quota_cache,
+            base_sha=base_sha,
+            doc_snapshot=doc_snapshot,
         )
 
     snap_root = snapshot_root if snapshot_root is not None else root
@@ -6710,12 +7021,14 @@ def run_principal(
         )
         archive_superseded_rounds(source_pr_file)
 
-    base_sha = git_run(snap_root, "rev-parse", "--verify", args.base).decode().strip()
-    effective_base = base_sha
+    eff_base_sha = base_sha or _resolve_commit_ref(
+        snap_root, args.base, default_head_sha=sha
+    )
+    effective_base = eff_base_sha
     derived_base = False
-    if base_sha == sha:
+    if eff_base_sha == sha:
         effective_base, derived_base = _derive_epic_parent_base(
-            snap_root, args.epic_dir, base_sha
+            snap_root, args.epic_dir, eff_base_sha
         )
         if derived_base:
             print(
@@ -6725,7 +7038,11 @@ def run_principal(
                 file=sys.stderr,
             )
     empty_diff_note = (
-        "" if derived_base else _warn_if_base_equals_head(snap_root, args.base, sha)
+        ""
+        if derived_base
+        else _warn_if_base_equals_head(
+            snap_root, eff_base_sha, sha, base_label=args.base
+        )
     )
     readiness_output = out.rstrip()
     delta_inputs = _precompute_delta_inputs(
@@ -6848,6 +7165,7 @@ def run_principal(
         cache_mounts=cache_mounts,
         active_proc_holder=active_proc_holder,
         preflight_quota_cache=preflight_quota_cache,
+        base_sha=effective_base,
     )
 
 
@@ -6860,11 +7178,31 @@ def run_adhoc_code(
     cache_mounts: tuple[str, ...] = (),
     active_proc_holder: list[subprocess.Popen[Any] | None] | None = None,
     preflight_quota_cache: dict[tuple[str, str | None], dict[str, Any]] | None = None,
+    base_sha: str | None = None,
+    resolved_commits: str | None = None,
 ) -> int:
     snap_root = snapshot_root if snapshot_root is not None else root
-    commit_spec = getattr(args, "commits", None) or f"{args.base}...HEAD"
+    raw_commits = getattr(args, "commits", None)
+    eff_base_sha = base_sha
+    if not eff_base_sha:
+        if raw_commits:
+            with contextlib.suppress(ContractError):
+                eff_base_sha = _resolve_commit_ref(
+                    snap_root, args.base, default_head_sha=sha
+                )
+        else:
+            eff_base_sha = _resolve_commit_ref(
+                snap_root, args.base, default_head_sha=sha
+            )
+    commit_spec = resolved_commits or _resolve_immutable_commit_spec(
+        snap_root, eff_base_sha or args.base, sha, raw_commits
+    )
     empty_diff_note = _warn_if_base_equals_head(
-        snap_root, args.base, sha, getattr(args, "commits", None)
+        snap_root,
+        eff_base_sha or args.base,
+        sha,
+        raw_commits,
+        base_label=args.base,
     )
     log = (
         git_run(snap_root, "log", "--oneline", commit_spec)
@@ -6896,7 +7234,7 @@ def run_adhoc_code(
         rendered = Template(template_text).safe_substitute(
             rules=rules_text,
             sha=sha,
-            base=args.base,
+            base=eff_base_sha or args.base,
             epic_dir=f"Ad-hoc diff review ({commit_spec})",
             artefacts=f"- Commit range: `{commit_spec}`",
             audit_output=f"Commit log ({commit_spec}):\n{log or '(no commits)'}",
@@ -6921,6 +7259,7 @@ def run_adhoc_code(
         cache_mounts=cache_mounts,
         active_proc_holder=active_proc_holder,
         preflight_quota_cache=preflight_quota_cache,
+        base_sha=eff_base_sha,
     )
 
 
@@ -7028,9 +7367,29 @@ def run(args: argparse.Namespace) -> int:
         )
         return 2
 
+    external_doc_snapshot: tuple[Path, str] | None = None
     if kind == "principal" and getattr(args, "doc", None):
-        if _validate_standalone_doc(root, args.doc) is None:
+        _doc_target, _is_repo_local_doc, _doc_rel_label = _resolve_standalone_doc_path(
+            root, args.doc, source_root=root
+        )
+        validated_doc = _validate_standalone_doc(root, args.doc, source_root=root)
+        if validated_doc is None:
             return 2
+        if _is_repo_local_doc:
+            cat_res = subprocess.run(
+                ["git", "cat-file", "-e", f"HEAD:{_doc_rel_label}"],
+                cwd=root,
+                capture_output=True,
+                check=False,
+            )
+            if cat_res.returncode != 0:
+                print(
+                    f"error: document path not committed at HEAD (not in snapshot): {args.doc}",
+                    file=sys.stderr,
+                )
+                return 2
+        else:
+            external_doc_snapshot = validated_doc
 
     target_slug = (
         str(args.epic_dir)
@@ -7090,6 +7449,20 @@ def run(args: argparse.Namespace) -> int:
                     )
                     return 2
             sha = head_of(root)
+            raw_commits = getattr(args, "commits", None)
+            base_sha: str | None = None
+            if raw_commits:
+                with contextlib.suppress(ContractError):
+                    base_sha = _resolve_commit_ref(
+                        root, args.base, default_head_sha=sha
+                    )
+                resolved_commits: str | None = _resolve_immutable_commit_spec(
+                    root, base_sha or args.base, sha, raw_commits
+                )
+            else:
+                base_sha = _resolve_commit_ref(root, args.base, default_head_sha=sha)
+                resolved_commits = None
+            eff_base_sha = base_sha or args.base
 
             is_ollama_only = (
                 getattr(args, "cli", None) == "ollama" and not auto_quota
@@ -7103,6 +7476,7 @@ def run(args: argparse.Namespace) -> int:
                         kind=kind,
                         real_home=real_home,
                         quota_cache=preflight_quota_cache,
+                        base_sha=base_sha,
                     )
                 )
                 if not has_eligible:
@@ -7163,6 +7537,8 @@ def run(args: argparse.Namespace) -> int:
                             cache_mounts=review_wt.cache_mounts,
                             active_proc_holder=active_proc_holder,
                             preflight_quota_cache=preflight_quota_cache,
+                            base_sha=base_sha,
+                            doc_snapshot=external_doc_snapshot,
                         )
 
                     if not args.epic_dir:
@@ -7183,6 +7559,8 @@ def run(args: argparse.Namespace) -> int:
                                 "",
                                 model_ctx,
                                 snapshot_root=snap_root,
+                                base_sha=base_sha,
+                                resolved_commits=resolved_commits,
                             )
                         return run_adhoc_code(
                             root,
@@ -7192,6 +7570,8 @@ def run(args: argparse.Namespace) -> int:
                             cache_mounts=review_wt.cache_mounts,
                             active_proc_holder=active_proc_holder,
                             preflight_quota_cache=preflight_quota_cache,
+                            base_sha=base_sha,
+                            resolved_commits=resolved_commits,
                         )
 
                     model_ctx = None
@@ -7220,7 +7600,7 @@ def run(args: argparse.Namespace) -> int:
                         audit_output, results_output = _call_collect_facts(
                             snap_root,
                             args.epic_dir,
-                            args.base,
+                            eff_base_sha,
                             hld_text,
                             facts_timeout,
                             active_proc_holder=active_proc_holder,
@@ -7238,11 +7618,12 @@ def run(args: argparse.Namespace) -> int:
                             results_output,
                             model_ctx,
                             snapshot_root=snap_root,
+                            base_sha=eff_base_sha,
                         )
 
                     diff_limit = getattr(args, "diff_limit", MAX_DIFF_LINES)
                     empty_diff_note = _warn_if_base_equals_head(
-                        snap_root, args.base, sha
+                        snap_root, eff_base_sha, sha, base_label=args.base
                     )
                     delta_inputs = _precompute_delta_inputs(
                         snap_root, args, sha, kind="code", history_root=root
@@ -7265,13 +7646,14 @@ def run(args: argparse.Namespace) -> int:
                     is_delta_code = bool(
                         round_context_initial and not getattr(args, "full", False)
                     )
+                    immutable_diff_range = f"{eff_base_sha}...{sha}"
                     if is_delta_code:
                         stat_short = (
                             git_run(
                                 snap_root,
                                 "diff",
                                 "--shortstat",
-                                f"{args.base}...{sha}",
+                                immutable_diff_range,
                                 "--",
                                 ".",
                                 ":(exclude).devtool/**",
@@ -7281,7 +7663,7 @@ def run(args: argparse.Namespace) -> int:
                             .strip()
                         )
                         delta_diff_section = (
-                            f"Cumulative branch diff (`git diff --stat {args.base}...{sha}`): "
+                            f"Cumulative branch diff (`git diff --stat {immutable_diff_range}`): "
                             f"{stat_short or '0 files changed'} "
                             "(full base diff omitted in delta round; review `prev_sha..sha` above or pass `--full`)."
                         )
@@ -7292,7 +7674,7 @@ def run(args: argparse.Namespace) -> int:
                                 snap_root,
                                 "diff",
                                 "--stat",
-                                f"{args.base}...{sha}",
+                                immutable_diff_range,
                                 "--",
                                 ".",
                                 ":(exclude).devtool/**",
@@ -7306,7 +7688,7 @@ def run(args: argparse.Namespace) -> int:
                                 snap_root,
                                 "diff",
                                 "-U5",
-                                f"{args.base}...{sha}",
+                                immutable_diff_range,
                                 "--",
                                 ".",
                                 *EXCLUDES,
@@ -7339,7 +7721,7 @@ def run(args: argparse.Namespace) -> int:
                             else _render_diff_payload(
                                 code_stat,
                                 code_diff,
-                                f"{args.base}...{sha}",
+                                immutable_diff_range,
                                 "(no changes outside .devtool/)",
                                 max_lines=diff_limit,
                                 provider=provider,
@@ -7348,7 +7730,7 @@ def run(args: argparse.Namespace) -> int:
                         rendered = Template(template_text).safe_substitute(
                             rules=rules_text,
                             sha=sha,
-                            base=args.base,
+                            base=eff_base_sha,
                             epic_dir=f".devtool/epic/{args.epic_dir}",
                             artefacts=artefacts_text,
                             audit_output=audit_clean,
@@ -7373,6 +7755,7 @@ def run(args: argparse.Namespace) -> int:
                         cache_mounts=review_wt.cache_mounts,
                         active_proc_holder=active_proc_holder,
                         preflight_quota_cache=preflight_quota_cache,
+                        base_sha=eff_base_sha,
                     )
             except proof_workspace.ProofBlocked as exc:
                 print(
@@ -7870,6 +8253,8 @@ def run_local(
     model_ctx: int | None,
     *,
     snapshot_root: Path | None = None,
+    base_sha: str | None = None,
+    resolved_commits: str | None = None,
 ) -> int:
     """Fit every slice before the first call, then review them one at a time; the first failed pass ends the run."""
     snap_root = snapshot_root if snapshot_root is not None else root
@@ -7877,21 +8262,39 @@ def run_local(
     dev_note = getattr(args, "developer_note", None)
     note_suffix = _append_developer_note("", dev_note)
     note_tokens = local_review.estimate_tokens(note_suffix) if note_suffix else 0
+    raw_commits = getattr(args, "commits", None)
+    eff_base_sha = base_sha
+    if not eff_base_sha:
+        if raw_commits:
+            with contextlib.suppress(ContractError):
+                eff_base_sha = _resolve_commit_ref(
+                    snap_root, args.base, default_head_sha=sha
+                )
+        else:
+            eff_base_sha = _resolve_commit_ref(
+                snap_root, args.base, default_head_sha=sha
+            )
 
     if not getattr(args, "epic_dir", None):
-        commit_spec = getattr(args, "commits", None) or f"{args.base}...HEAD"
+        commit_spec = resolved_commits or _resolve_immutable_commit_spec(
+            snap_root, eff_base_sha or args.base, sha, raw_commits
+        )
         empty_diff_note = _warn_if_base_equals_head(
-            snap_root, args.base, sha, getattr(args, "commits", None)
+            snap_root,
+            eff_base_sha or args.base,
+            sha,
+            raw_commits,
+            base_label=args.base,
         )
         log, diff_section = diff_range(
-            snap_root, args.base, getattr(args, "commits", None)
+            snap_root, eff_base_sha or args.base, commit_spec
         )
         template_text = PROMPT.read_text(encoding="utf-8")
         rules_text = RULES.read_text(encoding="utf-8").strip()
         user_prompt = Template(template_text).safe_substitute(
             rules=rules_text,
             sha=sha,
-            base=args.base,
+            base=eff_base_sha or args.base,
             epic_dir=f"Ad-hoc diff review ({commit_spec})",
             artefacts=f"- Commit range: `{commit_spec}`",
             audit_output=f"Commit log ({commit_spec}):\n{log or '(no commits)'}",
@@ -7954,14 +8357,9 @@ def run_local(
                 reply.error or f"done_reason {reply.done_reason}",
             )
             return 2
-        out_lines = reply.content.splitlines()
-        marks = [
-            (index, _normalize_verdict_token(m.group(1)))
-            for index, line in enumerate(out_lines)
-            if (m := VERDICT.match(line))
-        ]
-        verdict = marks[-1][1] if marks else None
-        if verdict is None:
+        cls = classify_review_attempt(0, reply.content, "", [])
+        if cls.kind != "verdict" or cls.verdict is None:
+            reason = f"{cls.kind}: {cls.reason}" if cls.reason else cls.kind
             _write_attempt_raw_log(
                 root,
                 "adhoc",
@@ -7974,30 +8372,47 @@ def run_local(
                 "",
                 0,
                 args.timeout,
-                "unparseable_verdict: missing Verdict",
+                reason,
+            )
+            print(
+                f"error: local ad-hoc review rejected ({reason})",
+                file=sys.stderr,
             )
             return 2
-        block = "\n".join(out_lines[marks[-1][0] :])
-        findings = _deduplicate_findings(parse_findings(block, verdict))
-        parsed_merged, _ = parse_merged_verdict(reply.content, verdict, findings)
-        pos_val = (
-            str(parsed_merged["position"])
-            if parsed_merged is not None
-            else ("concerns" if (findings or verdict != "PASS") else "approve")
+        verdict = cls.verdict
+        findings = _deduplicate_findings(cls.findings)
+        parsed_merged, merged_err = parse_merged_verdict(
+            reply.content, verdict, findings
         )
+        if parsed_merged is None:
+            reason = f"unparseable_verdict: {merged_err or 'invalid merged verdict'}"
+            _write_attempt_raw_log(
+                root,
+                "adhoc",
+                getattr(args, "kind", "code"),
+                1,
+                "ollama",
+                "default",
+                sha,
+                reply.content,
+                "",
+                0,
+                args.timeout,
+                reason,
+            )
+            print(
+                f"error: local ad-hoc review rejected ({reason})",
+                file=sys.stderr,
+            )
+            return 2
+        pos_val = str(parsed_merged["position"])
         obj_val = (
             re.sub(
                 r"\s+", " ", str(parsed_merged["strongest_objection"]).strip()
             )
             or "none"
-            if parsed_merged is not None
-            else "none"
         )
-        risks_val = (
-            list(parsed_merged["top_risks"])
-            if parsed_merged is not None
-            else ["none"]
-        )
+        risks_val = list(parsed_merged["top_risks"])
         return _stream_adhoc_verdict(
             root=root,
             sha=sha,
@@ -8023,7 +8438,7 @@ def run_local(
         for slice_ in local_review.build_slices(
             snap_root,
             args.epic_dir,
-            args.base,
+            eff_base_sha or args.base,
             sha,
             audit_output,
             results_output,

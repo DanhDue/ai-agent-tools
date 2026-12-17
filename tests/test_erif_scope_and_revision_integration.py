@@ -914,20 +914,69 @@ def test_erif_st_03_new_revision_archives_monotonically_with_lock_serialization_
     assert ct_pr["active"] is True
     assert ct_pr["round"] == 1
 
-    # Concurrent lock serialization across ALL 3 lifecycle_runner writers:
-    # (a) _apply_minor_fixes on demo_epic:principal
-    # (b) _apply_aligned_fixes on demo_epic:principal
-    # (c) _record_review_decisions on demo_epic:code
+    # Concurrent lock serialization + revision-identity validation across ALL 3 lifecycle_runner writers:
+    # (a) valid same-revision concurrent lock serialization
+    # (b) stale pre-archival fixer rejection after concurrent --new-revision archival
+    # (c) same-revision SHA mismatch rejection
     _git(repo, env, "add", "-A")
     _git(repo, env, "commit", "-q", "-m", "Commit Revision 3 Round 1")
 
-    def _assert_writer_serializes_with_target_lock(
+    def _seed_active_round(
+        target_file: Path,
+        *,
+        round_sha: str,
+        finding_loc: str,
+        archive_existing: bool = False,
+    ) -> None:
+        if archive_existing and target_file.exists():
+            rer.archive_superseded_rounds(target_file)
+            cur = target_file.read_text(encoding="utf-8").rstrip("\n")
+        elif target_file.exists():
+            # Keep existing ## Superseded Rounds prefix while replacing unfenced active round body
+            raw_lines = target_file.read_text(encoding="utf-8").splitlines()
+            kept_lines: list[str] = []
+            fence: tuple[str, int] | None = None
+            for ln in raw_lines:
+                fence, inside_fence = lifecycle_runner._advance_markdown_fence(
+                    ln, fence
+                )
+                if not inside_fence and lifecycle_runner._ACTIVE_ROUND_HEADING_RE.match(
+                    ln.strip()
+                ):
+                    break
+                kept_lines.append(ln)
+            cur = "\n".join(kept_lines).rstrip("\n")
+        else:
+            cur = "# Review: demo_epic"
+        target_file.write_text(
+            cur + "\n\n## Round 1\n\n"
+            f"- **SHA**: {round_sha}\n"
+            "- **Status**: completed\n"
+            "- **Verdict**: CHANGES REQUIRED\n\n"
+            "## Findings\n\n"
+            "| # | Severity | Location | Problem | Decision |\n"
+            "|---|---|---|---|---|\n"
+            f"| 1 | Minor | `{finding_loc}` | Lock test finding | open |\n",
+            encoding="utf-8",
+        )
+
+    def _assert_same_revision_writer_serializes(
         target_key: str,
         target_file: Path,
-        writer_fn: Any,
+        writer_factory: Any,
         *,
         finding_loc: str,
     ) -> None:
+        round_sha = _git(repo, env, "rev-parse", "HEAD")
+        _seed_active_round(target_file, round_sha=round_sha, finding_loc=finding_loc)
+        _git(repo, env, "add", str(target_file))
+        _git(repo, env, "commit", "-q", "-m", f"Seed active round for {finding_loc}")
+        expected_sha = _git(repo, env, "rev-parse", "HEAD")[:7]
+        exp_rev, exp_sha = lifecycle_runner._capture_active_round_identity(
+            target_file, 1
+        )
+        assert exp_sha == round_sha.lower()
+
         lock_acquired = threading.Event()
         release_lock = threading.Event()
         writer_started = threading.Event()
@@ -935,7 +984,6 @@ def test_erif_st_03_new_revision_archives_monotonically_with_lock_serialization_
         writer_errors: list[BaseException] = []
         holder_errors: list[BaseException] = []
         writer_result: list[bool] = []
-        expected_sha = _git(repo, env, "rev-parse", "HEAD")[:7]
 
         def _holder() -> None:
             try:
@@ -943,23 +991,13 @@ def test_erif_st_03_new_revision_archives_monotonically_with_lock_serialization_
                     lock_acquired.set()
                     assert writer_started.wait(timeout=5.0)
                     time.sleep(0.15)
-                    # Writer must still be blocked on flock before we archive + write fresh Round 1
+                    # Writer must still be blocked on flock while holder updates same revision
                     assert not writer_finished.is_set()
-                    rer.archive_superseded_rounds(target_file)
-                    cur = (
-                        target_file.read_text(encoding="utf-8").rstrip("\n")
-                        if target_file.exists()
-                        else "# Review: demo_epic\n"
-                    )
-                    target_file.write_text(
-                        cur + "\n\n## Round 1\n\n"
-                        "- **Status**: completed\n"
-                        "- **Verdict**: CHANGES REQUIRED\n\n"
-                        "## Findings\n\n"
-                        "| # | Severity | Location | Problem | Decision |\n"
-                        "|---|---|---|---|---|\n"
-                        f"| 1 | Minor | `{finding_loc}` | Lock test finding | open |\n",
-                        encoding="utf-8",
+                    _seed_active_round(
+                        target_file,
+                        round_sha=round_sha,
+                        finding_loc=finding_loc,
+                        archive_existing=False,
                     )
                     release_lock.set()
             except BaseException as exc:  # noqa: BLE001
@@ -970,7 +1008,7 @@ def test_erif_st_03_new_revision_archives_monotonically_with_lock_serialization_
         def _writer() -> None:
             try:
                 writer_started.set()
-                writer_result.append(bool(writer_fn()))
+                writer_result.append(bool(writer_factory(exp_rev, exp_sha)))
             except BaseException as exc:  # noqa: BLE001
                 writer_errors.append(exc)
             finally:
@@ -990,41 +1028,169 @@ def test_erif_st_03_new_revision_archives_monotonically_with_lock_serialization_
         assert not writer_errors, f"Writer raised: {writer_errors}"
         assert writer_result == [True]
         final_text = target_file.read_text(encoding="utf-8")
-        assert "## Superseded Rounds" in final_text
         assert (
             f"| 1 | Minor | `{finding_loc}` | Lock test finding | fixed in {expected_sha} |"
             in final_text
         )
 
+    def _assert_stale_pre_archival_writer_rejected(
+        target_key: str,
+        target_file: Path,
+        writer_factory: Any,
+        *,
+        finding_loc: str,
+    ) -> None:
+        old_sha = "1" * 40
+        new_sha = "2" * 40
+        _seed_active_round(target_file, round_sha=old_sha, finding_loc="old.py:1")
+        _git(repo, env, "add", str(target_file))
+        _git(
+            repo,
+            env,
+            "commit",
+            "-q",
+            "-m",
+            f"Seed pre-archival round for {finding_loc}",
+        )
+        stale_rev, stale_sha = lifecycle_runner._capture_active_round_identity(
+            target_file, 1
+        )
+        assert stale_sha == old_sha
+
+        lock_acquired = threading.Event()
+        release_lock = threading.Event()
+        writer_started = threading.Event()
+        writer_finished = threading.Event()
+        writer_errors: list[BaseException] = []
+        holder_errors: list[BaseException] = []
+        writer_result: list[bool] = []
+
+        def _holder() -> None:
+            try:
+                with rer.review_target_lock(repo, target_key, blocking=False):
+                    lock_acquired.set()
+                    assert writer_started.wait(timeout=5.0)
+                    time.sleep(0.15)
+                    # Writer must still be blocked on flock while holder archives + writes fresh Round 1
+                    assert not writer_finished.is_set()
+                    _seed_active_round(
+                        target_file,
+                        round_sha=new_sha,
+                        finding_loc=finding_loc,
+                        archive_existing=True,
+                    )
+                    release_lock.set()
+            except BaseException as exc:  # noqa: BLE001
+                holder_errors.append(exc)
+                lock_acquired.set()
+                release_lock.set()
+
+        def _writer() -> None:
+            try:
+                writer_started.set()
+                writer_result.append(bool(writer_factory(stale_rev, stale_sha)))
+            except BaseException as exc:  # noqa: BLE001
+                writer_errors.append(exc)
+            finally:
+                writer_finished.set()
+
+        t_hold = threading.Thread(target=_holder)
+        t_hold.start()
+        assert lock_acquired.wait(timeout=5.0)
+
+        t_write = threading.Thread(target=_writer)
+        t_write.start()
+        assert release_lock.wait(timeout=5.0)
+        t_hold.join(timeout=5.0)
+        t_write.join(timeout=10.0)
+
+        assert not holder_errors, f"Holder raised: {holder_errors}"
+        assert not writer_errors, f"Writer raised: {writer_errors}"
+        assert writer_result == [False]
+        final_text = target_file.read_text(encoding="utf-8")
+        assert "## Superseded Rounds" in final_text
+        # New replacement Round 1 finding MUST stay open and MUST NOT be stamped fixed
+        assert (
+            f"| 1 | Minor | `{finding_loc}` | Lock test finding | open |" in final_text
+        )
+        assert f"`{finding_loc}` | Lock test finding | fixed in " not in final_text
+
     with mock.patch.object(
         runner, "_dispatch_persona", return_value=(0, "ok", "", True)
     ):
-        _assert_writer_serializes_with_target_lock(
+        # (a) Valid same-revision lock serialization across principal writers
+        _assert_same_revision_writer_serializes(
             "demo_epic:principal",
             pr_path,
-            lambda: runner._apply_minor_fixes(1),
+            lambda rev, rsha: runner._apply_minor_fixes(
+                1, expected_revision=rev, expected_round_sha=rsha
+            ),
             finding_loc="demo_epic.md:minor_lock",
         )
-        _assert_writer_serializes_with_target_lock(
+        _assert_same_revision_writer_serializes(
             "demo_epic:principal",
             pr_path,
-            lambda: runner._apply_aligned_fixes(1, plan_text="Align lock"),
+            lambda rev, rsha: runner._apply_aligned_fixes(
+                1,
+                plan_text="Align lock",
+                expected_revision=rev,
+                expected_round_sha=rsha,
+            ),
             finding_loc="demo_epic.md:aligned_lock",
+        )
+        # (b) Stale pre-archival fixer rejection across principal writers
+        _assert_stale_pre_archival_writer_rejected(
+            "demo_epic:principal",
+            pr_path,
+            lambda rev, rsha: runner._apply_minor_fixes(
+                1, expected_revision=rev, expected_round_sha=rsha
+            ),
+            finding_loc="demo_epic.md:minor_new_rev",
+        )
+        _assert_stale_pre_archival_writer_rejected(
+            "demo_epic:principal",
+            pr_path,
+            lambda rev, rsha: runner._apply_aligned_fixes(
+                1,
+                plan_text="Align stale",
+                expected_revision=rev,
+                expected_round_sha=rsha,
+            ),
+            finding_loc="demo_epic.md:aligned_new_rev",
         )
 
     code_rev_path = epic_dir / "review_results.md"
-    code_rev_path.write_text(
-        "# Cross-Model Review: demo_epic\n\n"
-        "## Round 1\n\n"
-        "- **Status**: completed\n"
-        "- **Verdict**: PASS\n",
-        encoding="utf-8",
-    )
-    _assert_writer_serializes_with_target_lock(
+    # (a) Valid same-revision lock serialization on code review writer
+    _assert_same_revision_writer_serializes(
         "demo_epic:code",
         code_rev_path,
-        lambda: runner._record_review_decisions(1),
+        lambda rev, rsha: runner._record_review_decisions(
+            1, expected_revision=rev, expected_round_sha=rsha
+        ),
         finding_loc="src/lock.py:code_lock",
+    )
+    # (b) Stale pre-archival fixer rejection on code review writer
+    _assert_stale_pre_archival_writer_rejected(
+        "demo_epic:code",
+        code_rev_path,
+        lambda rev, rsha: runner._record_review_decisions(
+            1, expected_revision=rev, expected_round_sha=rsha
+        ),
+        finding_loc="src/lock.py:code_new_rev",
+    )
+    # (c) Same-revision SHA mismatch rejection without archival
+    curr_rev, curr_sha = lifecycle_runner._capture_active_round_identity(
+        code_rev_path, 1
+    )
+    assert curr_sha is not None
+    assert (
+        runner._record_review_decisions(
+            1, expected_revision=curr_rev, expected_round_sha="f" * 40
+        )
+        is False
+    )
+    assert "| 1 | Minor | `src/lock.py:code_new_rev` | Lock test finding | open |" in (
+        code_rev_path.read_text(encoding="utf-8")
     )
 
 

@@ -19,6 +19,7 @@ Covers BDD scenarios:
 
 from __future__ import annotations
 
+import argparse
 from collections.abc import Iterator, Mapping
 import concurrent.futures
 import contextlib
@@ -1662,3 +1663,356 @@ def test_erif_fr_03_dirty_file_list_and_zero_candidate_preflight_with_reset_hint
         f"expected claude NEED_LOGIN skip line in:\n{err_preflight}"
     )
     assert "quota" not in claude_lines[0].lower()
+
+
+# ---------------------------------------------------------------------------
+# Round 1 Regressions: Immutable base/commits, --doc snapshot mapping, KeyboardInterrupt reaping
+# ---------------------------------------------------------------------------
+
+
+def test_immutable_base_and_commit_range_survive_concurrent_branch_advancement(
+    tmp_path: Path,
+) -> None:
+    """Mutable --base / --commits refs are resolved to immutable SHAs at candidate capture."""
+    write_xml_cmd = (
+        'python3 -c "import pathlib; '
+        "p = pathlib.Path('build/demo.xml'); p.parent.mkdir(parents=True, exist_ok=True); "
+        'p.write_text(\'<testsuite><testcase name=\\"test_demo_hp_01\\" '
+        'classname=\\"tests.test_demo_integration\\"/></testsuite>\')"'
+    )
+    repo, home_dir, base_sha, _initial_sha, env = _init_ready_epic_repo(
+        tmp_path,
+        repo_name="immut_base_repo",
+        integration_cmd=write_xml_cmd,
+    )
+    # Create a feature branch with a real src/lock.py diff while resetting main back to base_sha
+    _git(repo, env, "checkout", "-q", "-b", "feat/erif")
+    _git(repo, env, "branch", "-f", "main", base_sha)
+    (repo / "src" / "lock.py").write_text(
+        "def acquire_lock(retries: int = 2) -> bool:\n    return retries > 0\n",
+        encoding="utf-8",
+    )
+    _git(repo, env, "add", "src/lock.py")
+    _git(repo, env, "commit", "-q", "-m", "Update acquire_lock default retries")
+    candidate_sha = _git(repo, env, "rev-parse", "HEAD")
+
+    assert (
+        rer._resolve_immutable_commit_spec(repo, base_sha, candidate_sha, "main...HEAD")
+        == f"{base_sha}...{candidate_sha}"
+    )
+    assert (
+        rer._resolve_immutable_commit_spec(repo, base_sha, candidate_sha, "main..HEAD")
+        == f"{base_sha}..{candidate_sha}"
+    )
+
+    bin_dir = tmp_path / "immut_bin"
+    prompt_file = tmp_path / "immut_prompt.txt"
+    _install_bin(
+        bin_dir,
+        "codex",
+        f"""#!/usr/bin/env python3
+import pathlib, sys
+pathlib.Path({str(prompt_file)!r}).write_text(sys.stdin.read(), encoding="utf-8")
+sys.stdout.write(
+    "Position: approve\\n"
+    "Strongest-Objection: none\\n"
+    "Top-3-Risks:\\n"
+    "1. none\\n"
+    "Verdict: PASS\\n"
+)
+""",
+    )
+    rer._quota_fetcher_override = lambda _cli, _prof=None: {
+        "status": "ACTIVE",
+        "gemini5h": {"fraction": 0.90},
+        "geminiWeekly": {"fraction": 0.90},
+    }
+
+    # Advance mutable `main` to candidate_sha DURING collect_facts (after candidate capture)
+    real_collect_facts = rer.collect_facts
+
+    def _advancing_collect_facts(*cf_args: Any, **cf_kwargs: Any) -> tuple[str, str]:
+        _git(repo, env, "update-ref", "refs/heads/main", candidate_sha)
+        return real_collect_facts(*cf_args, **cf_kwargs)
+
+    with mock.patch.object(rer, "collect_facts", side_effect=_advancing_collect_facts):
+        rc, _out, err = _run_rer_in_process(
+            repo,
+            home_dir,
+            [
+                "run",
+                "--epic-dir",
+                "demo_epic",
+                "--base",
+                "main",
+                "--cli",
+                "codex",
+                "--no-receipt-check",
+            ],
+            bin_dir=bin_dir,
+        )
+
+    assert rc == 0, err
+    prompt_text = prompt_file.read_text(encoding="utf-8")
+    assert f"Base the epic branched from: `{base_sha}`" in prompt_text
+    assert "diff --git a/src/lock.py b/src/lock.py" in prompt_text
+    assert "Non-Interactive Empty-Diff Notice" not in prompt_text
+
+    # Recorded round header preserves the user-supplied --base ref label
+    recorded = (
+        repo / ".devtool" / "epic" / "demo_epic" / "review_results.md"
+    ).read_text(encoding="utf-8")
+    assert "- **Base**: main" in recorded
+
+    # Also verify ad-hoc --commits main...HEAD survives concurrent main advancement
+    _git(repo, env, "add", ".devtool/epic/demo_epic/review_results.md")
+    _git(repo, env, "commit", "-q", "-m", "Record review")
+    adhoc_head = _git(repo, env, "rev-parse", "HEAD")
+    _git(repo, env, "branch", "-f", "main", base_sha)
+
+    adhoc_prompt = tmp_path / "adhoc_immut_prompt.txt"
+    _install_bin(
+        bin_dir,
+        "codex",
+        f"""#!/usr/bin/env python3
+import pathlib, sys
+pathlib.Path({str(adhoc_prompt)!r}).write_text(sys.stdin.read(), encoding="utf-8")
+sys.stdout.write(
+    "Position: approve\\n"
+    "Strongest-Objection: none\\n"
+    "Top-3-Risks:\\n"
+    "1. none\\n"
+    "Verdict: PASS\\n"
+)
+""",
+    )
+    real_adhoc = rer.run_adhoc_code
+
+    def _advancing_adhoc(*a_args: Any, **a_kwargs: Any) -> int:
+        _git(repo, env, "update-ref", "refs/heads/main", adhoc_head)
+        return int(real_adhoc(*a_args, **a_kwargs))
+
+    with mock.patch.object(rer, "run_adhoc_code", side_effect=_advancing_adhoc):
+        rc_adhoc, _o_adhoc, e_adhoc = _run_rer_in_process(
+            repo,
+            home_dir,
+            [
+                "run",
+                "--base",
+                "main",
+                "--commits",
+                "main...HEAD",
+                "--cli",
+                "codex",
+            ],
+            bin_dir=bin_dir,
+        )
+
+    assert rc_adhoc == 0, e_adhoc
+    adhoc_text = adhoc_prompt.read_text(encoding="utf-8")
+    assert f"{base_sha}...{adhoc_head}" in adhoc_text
+    assert "diff --git a/src/lock.py b/src/lock.py" in adhoc_text
+
+
+def test_principal_doc_maps_repo_local_absolute_path_and_snapshots_external_doc(
+    tmp_path: Path,
+) -> None:
+    """Absolute repo-local --doc maps onto snapshot_root (fail-closed if absent); external --doc is snapshotted once."""
+    repo, home_dir, base_sha, _candidate_sha, env = _init_ready_epic_repo(
+        tmp_path, repo_name="doc_snap_repo"
+    )
+    docs_dir = repo / "docs"
+    docs_dir.mkdir(parents=True, exist_ok=True)
+    spec_file = docs_dir / "spec.md"
+    spec_file.write_text("# Committed Spec v1\n\nSafe content.\n", encoding="utf-8")
+    _git(repo, env, "add", "docs/spec.md")
+    _git(repo, env, "commit", "-q", "-m", "Commit docs/spec.md")
+    committed_sha = _git(repo, env, "rev-parse", "HEAD")
+
+    # (a) Direct run_principal_doc with absolute repo-local path and missing snapshot fails closed exit 2
+    args_missing = argparse.Namespace(
+        doc=str(spec_file),
+        base=base_sha,
+        cli="codex",
+        model=None,
+        thinking_level=None,
+        auto_quota=False,
+        profile=None,
+        timeout=30,
+        kind="principal",
+    )
+    missing_snap = tmp_path / "nonexistent_snapshot_dir"
+    err_buf = io.StringIO()
+    with contextlib.redirect_stderr(err_buf):
+        rc_missing = rer.run_principal_doc(
+            repo,
+            args_missing,
+            committed_sha,
+            snapshot_root=missing_snap,
+            base_sha=base_sha,
+        )
+    assert rc_missing == 2
+    assert "does not exist" in err_buf.getvalue()
+
+    # (b) Repo-local absolute path reads committed snapshot bytes, NOT uncommitted source_root edits
+    snap_dir = tmp_path / "manual_snapshot"
+    shutil.copytree(repo, snap_dir)
+    spec_file.write_text(
+        "# UNCOMMITTED SOURCE EDIT\n\nMust never leak.\n", encoding="utf-8"
+    )
+
+    bin_dir = tmp_path / "doc_bin"
+    doc_prompt_file = tmp_path / "doc_local_prompt.txt"
+    _install_bin(
+        bin_dir,
+        "codex",
+        f"""#!/usr/bin/env python3
+import pathlib, sys
+pathlib.Path({str(doc_prompt_file)!r}).write_text(sys.stdin.read(), encoding="utf-8")
+sys.stdout.write(
+    "Position: approve\\n"
+    "Strongest-Objection: none\\n"
+    "Top-3-Risks:\\n"
+    "1. none\\n"
+    "Verdict: PASS\\n"
+)
+""",
+    )
+    rer._quota_fetcher_override = lambda _cli, _prof=None: {
+        "status": "ACTIVE",
+        "gemini5h": {"fraction": 0.90},
+        "geminiWeekly": {"fraction": 0.90},
+    }
+    env_doc = _hermetic_env(home_dir, bin_dir=bin_dir)
+    with mock.patch.dict(os.environ, env_doc, clear=True):
+        rc_local = rer.run_principal_doc(
+            repo,
+            args_missing,
+            committed_sha,
+            snapshot_root=snap_dir,
+            base_sha=base_sha,
+        )
+    assert rc_local == 0
+    local_prompt = doc_prompt_file.read_text(encoding="utf-8")
+    assert "# Committed Spec v1" in local_prompt
+    assert "UNCOMMITTED SOURCE EDIT" not in local_prompt
+    assert "- `docs/spec.md`" in local_prompt
+
+    # Restore clean repo tree before external doc test
+    _git(repo, env, "checkout", "--", "docs/spec.md")
+
+    # (c) External --doc outside repo is snapshotted once before candidate execution
+    ext_doc = tmp_path / "external_rfc.md"
+    ext_doc.write_text(
+        "# External RFC Snapshot v1\n\nOriginal body.\n", encoding="utf-8"
+    )
+    ext_prompt_2 = tmp_path / "ext_prompt_2.txt"
+
+    _install_bin(
+        bin_dir,
+        "claude",
+        f"""#!/usr/bin/env python3
+import pathlib, sys
+# Mutate external source doc mid-review and fail with quota error so failover runs codex
+pathlib.Path({str(ext_doc)!r}).write_text(
+    "# MUTATED EXTERNAL v2\\n\\nTampered mid-review.\\n", encoding="utf-8"
+)
+sys.stderr.write("Error: rate limit exceeded (429)\\n")
+sys.exit(1)
+""",
+    )
+    _install_bin(
+        bin_dir,
+        "codex",
+        f"""#!/usr/bin/env python3
+import pathlib, sys
+pathlib.Path({str(ext_prompt_2)!r}).write_text(sys.stdin.read(), encoding="utf-8")
+sys.stdout.write(
+    "Position: approve\\n"
+    "Strongest-Objection: none\\n"
+    "Top-3-Risks:\\n"
+    "1. none\\n"
+    "Verdict: PASS\\n"
+)
+""",
+    )
+    rc_ext, _o_ext, e_ext = _run_rer_in_process(
+        repo,
+        home_dir,
+        [
+            "run",
+            "--kind",
+            "principal",
+            "--doc",
+            str(ext_doc),
+            "--base",
+            base_sha,
+            "--auto-quota",
+            "--provider-priority",
+            "claude,codex",
+        ],
+        bin_dir=bin_dir,
+    )
+    assert rc_ext == 0, e_ext
+    ext_text = ext_prompt_2.read_text(encoding="utf-8")
+    assert "# External RFC Snapshot v1" in ext_text
+    assert "MUTATED EXTERNAL v2" not in ext_text
+
+
+def test_keyboard_interrupt_reaps_child_process_group_in_execute_and_spawn_managed(
+    tmp_path: Path,
+) -> None:
+    """KeyboardInterrupt unwinding terminates and reaps child + grandchild before clearing holder."""
+
+    def _run_interrupt_case(use_spawn_managed: bool, tag: str) -> None:
+        pids_file = tmp_path / f"pids_{tag}.json"
+        child_script = (
+            "import json, os, pathlib, subprocess, sys, time\n"
+            "gc = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'])\n"
+            f"pathlib.Path({str(pids_file)!r}).write_text("
+            "json.dumps({'child': os.getpid(), 'gc': gc.pid}), encoding='utf-8')\n"
+            "time.sleep(30)\n"
+        )
+        holder: list[subprocess.Popen[Any] | None] = [None]
+        seen_pids: dict[str, int] = {}
+
+        def _interrupt_probe(_proc: subprocess.Popen[bytes]) -> int:
+            if pids_file.is_file():
+                seen_pids.update(json.loads(pids_file.read_text(encoding="utf-8")))
+                raise KeyboardInterrupt("simulated Ctrl-C")
+            return 0
+
+        cmd = [sys.executable, "-c", child_script]
+        with pytest.raises(KeyboardInterrupt):
+            if use_spawn_managed:
+                rer._spawn_managed_process(
+                    cmd,
+                    root=tmp_path,
+                    env=dict(os.environ),
+                    timeout=30,
+                    prompt="",
+                    startup_idle_timeout=10.0,
+                    liveness_probe=_interrupt_probe,
+                    active_proc_holder=holder,
+                )
+            else:
+                rer.execute(
+                    cmd,
+                    tmp_path,
+                    30,
+                    prompt="",
+                    startup_idle_timeout=10.0,
+                    liveness_probe=_interrupt_probe,
+                    active_proc_holder=holder,
+                )
+
+        assert holder[0] is None
+        assert "child" in seen_pids and "gc" in seen_pids
+        child_pid = int(seen_pids["child"])
+        gc_pid = int(seen_pids["gc"])
+        assert not rer._pgid_is_alive(child_pid), f"child PGID {child_pid} leaked"
+        with pytest.raises(ProcessLookupError):
+            os.kill(gc_pid, 0)
+
+    _run_interrupt_case(False, "execute")
+    _run_interrupt_case(True, "spawn_managed")

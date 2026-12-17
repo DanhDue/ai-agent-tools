@@ -1311,3 +1311,192 @@ def test_erif_ar_04_verify_sh_section_53_and_skill_docs_hygiene() -> None:
         check=False,
     )
     assert verify_proc.returncode == 0, verify_proc.stdout + verify_proc.stderr
+
+
+# ---------------------------------------------------------------------------
+# Round 1 Regressions: Stale integration report rejection & local ad-hoc classifier
+# ---------------------------------------------------------------------------
+
+
+def test_collect_facts_rejects_stale_source_and_untracked_reports(
+    tmp_path: Path,
+) -> None:
+    """collect_facts never falls back to source_root reports and rejects stale untracked snapshot reports."""
+    repo, home, env, base_sha = _write_ready_epic_repo(
+        tmp_path,
+        epic_slug="stale_rpt_epic",
+        hld_integration_line="Integration results: true -> build/demo.xml",
+        include_integration_roots=True,
+        task_status="todo",
+    )
+    # Place a gitignored JUnit report ONLY in source_root (absent from committed snapshot)
+    (repo / ".gitignore").write_text("build/\n", encoding="utf-8")
+    _git(repo, env, "add", ".gitignore")
+    _git(repo, env, "commit", "-q", "-m", "Ignore build directory")
+    head_sha = _git(repo, env, "rev-parse", "HEAD")
+
+    valid_xml = (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<testsuites><testsuite name="demo" tests="1">'
+        '<testcase name="test_demo_hp_01" classname="tests.test_demo_integration"/>'
+        "</testsuite></testsuites>\n"
+    )
+    (repo / "build").mkdir(parents=True, exist_ok=True)
+    (repo / "build" / "demo.xml").write_text(valid_xml, encoding="utf-8")
+
+    hld_text = (
+        repo / ".devtool" / "epic" / "stale_rpt_epic" / "stale_rpt_epic.md"
+    ).read_text(encoding="utf-8")
+    test_env = _hermetic_env(home)
+
+    # Probe A: detached snapshot does NOT contain build/demo.xml -> never fall back to source_root
+    snap_dir = tmp_path / "detached_snap"
+    _git(repo, env, "worktree", "add", "--detach", str(snap_dir), head_sha)
+    try:
+        assert not (snap_dir / "build" / "demo.xml").exists()
+        assert (
+            rer._resolve_report_path("build/demo.xml", snap_dir, repo)
+            == "build/demo.xml"
+        )
+        old_cwd = Path.cwd()
+        os.chdir(snap_dir)
+        try:
+            with (
+                mock.patch.dict(os.environ, test_env, clear=True),
+                pytest.raises(rer.PreconditionFailedError) as exc_info,
+            ):
+                rer.collect_facts(
+                    snap_dir,
+                    "stale_rpt_epic",
+                    base_sha,
+                    hld_text,
+                    30,
+                    source_root=repo,
+                )
+        finally:
+            os.chdir(old_cwd)
+        assert "check_bdd_traceability.py" in exc_info.value.gate
+
+        # Probe B: pre-existing untracked report in non-detached checkout not updated by `true` fails closed
+        old_cwd = Path.cwd()
+        os.chdir(repo)
+        try:
+            with (
+                mock.patch.dict(os.environ, test_env, clear=True),
+                pytest.raises(rer.PreconditionFailedError) as stale_exc,
+            ):
+                rer.collect_facts(
+                    repo,
+                    "stale_rpt_epic",
+                    base_sha,
+                    hld_text,
+                    30,
+                )
+        finally:
+            os.chdir(old_cwd)
+        assert "stale pre-existing untracked report" in stale_exc.value.reason
+    finally:
+        _git(repo, env, "worktree", "remove", "--force", str(snap_dir))
+
+
+def test_local_adhoc_review_enforces_common_verdict_classifier(
+    tmp_path: Path,
+) -> None:
+    """run_local ad-hoc mode enforces classify_review_attempt and exits 2 on invalid verdicts."""
+    repo, home, _env, base_sha = _write_ready_epic_repo(
+        tmp_path,
+        epic_slug="local_cls_epic",
+        task_status="todo",
+    )
+
+    invalid_replies = [
+        (
+            "finding_free_changes_required",
+            "Position: concerns\n"
+            "Strongest-Objection: missing details\n"
+            "Top-3-Risks:\n"
+            "1. risk\n"
+            "Verdict: CHANGES REQUIRED\n",
+            "CHANGES REQUIRED with 0 parsed findings",
+        ),
+        (
+            "scope_disclaiming_pass",
+            "The diff is empty. This verdict covers that empty delta only; "
+            "it does not sign off the architecture.\n"
+            "Position: approve\n"
+            "Strongest-Objection: none\n"
+            "Top-3-Risks:\n"
+            "1. none\n"
+            "Verdict: PASS\n",
+            "scope-disclaiming PASS",
+        ),
+        (
+            "invalid_position",
+            "Position: maybe_later\n"
+            "Strongest-Objection: none\n"
+            "Top-3-Risks:\n"
+            "1. none\n"
+            "Verdict: PASS\n",
+            "invalid Position",
+        ),
+    ]
+
+    reviews_dir = repo / "build" / "reviews"
+    for label, reply_text, expected_reason in invalid_replies:
+        payloads: list[dict[str, Any]] = []
+        server, host, _thread = _start_fake_ollama_server(
+            payloads, reply_text=reply_text
+        )
+        try:
+            rc, _out, err = _run_rer_in_process(
+                repo,
+                home,
+                [
+                    "run",
+                    "--base",
+                    base_sha,
+                    "--cli",
+                    "ollama",
+                    "--model",
+                    "qwen2.5-coder:32b",
+                    "--host",
+                    host,
+                ],
+            )
+        finally:
+            server.shutdown()
+            server.server_close()
+
+        assert rc == 2, f"{label}: expected exit 2, got {rc}\n{err}"
+        assert expected_reason in err, (
+            f"{label}: missing {expected_reason!r} in:\n{err}"
+        )
+        md_files = list(reviews_dir.glob("*.md")) if reviews_dir.exists() else []
+        assert not md_files, f"{label}: bogus triage .md written: {md_files}"
+
+    # Valid PASS still succeeds with exit 0 and writes triage .md
+    ok_payloads: list[dict[str, Any]] = []
+    server, host, _thread = _start_fake_ollama_server(ok_payloads)
+    try:
+        rc_ok, out_ok, err_ok = _run_rer_in_process(
+            repo,
+            home,
+            [
+                "run",
+                "--base",
+                base_sha,
+                "--cli",
+                "ollama",
+                "--model",
+                "qwen2.5-coder:32b",
+                "--host",
+                host,
+            ],
+        )
+    finally:
+        server.shutdown()
+        server.server_close()
+
+    assert rc_ok == 0, err_ok
+    assert "Verdict: PASS" in out_ok or "PASS" in out_ok
+    assert list(reviews_dir.glob("*_adhoc_*.md"))
