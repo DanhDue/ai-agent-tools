@@ -1203,6 +1203,8 @@ def _is_clean_check_exempt(repo_root: Path, rel_path: str) -> bool:
             bookkeeping.is_title_only_settings_change(repo_root)
             or _is_benign_ide_title_settings_change(repo_root)
         )
+    if norm == bookkeeping.GATE_LEDGER_REL_PATH:
+        return bool(bookkeeping.is_append_only_gate_ledger_change(repo_root))
     return False
 
 

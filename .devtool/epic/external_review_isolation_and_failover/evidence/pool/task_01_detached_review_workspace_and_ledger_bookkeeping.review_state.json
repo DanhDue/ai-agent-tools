@@ -1,0 +1,11 @@
+{
+  "slot": 1,
+  "task_id": "task_01_detached_review_workspace_and_ledger_bookkeeping",
+  "pass1_tree_sha": "ccc8a7aa810608a49e9e43496dc0a98f3f1ae1e8",
+  "pass1_head_sha": "d27f8f6b6be04df4eab829c43e064897c7a021d2",
+  "pass1_blockers": [],
+  "review_passes_used": 1,
+  "fix_passes_used": 0,
+  "triage_fix": null,
+  "updated_at": "2026-12-17T06:18:34+00:00"
+}

@@ -1,13 +1,13 @@
 ---
 id: "task_01_detached_review_workspace_and_ledger_bookkeeping"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "external_review_isolation_and_failover"
 dueDate: null
 created: "2026-12-17T11:35:00+07:00"
-modified: "2026-12-17T11:35:00+07:00"
-completedAt: null
+modified: "2026-12-17T06:32:41Z"
+completedAt: "2026-12-17T06:32:41Z"
 labels: ["architecture", "concurrency", "feature"]
 order: "a01"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 01: Add Detached Review Worktree Helpers and Monotonic GATE_LEDGER Bookkeeping Symmetry
 
-Epic: [external_review_isolation_and_failover](../epic/external_review_isolation_and_failover/external_review_isolation_and_failover.md)
+Epic: [external_review_isolation_and_failover](../../epic/external_review_isolation_and_failover/external_review_isolation_and_failover.md)
 
 ## Requirement Analysis
 
@@ -131,11 +131,11 @@ Then "review_worktree" raises "ProofBlocked('disk budget')" without creating any
 
 ## Definition of Done
 
-- [ ] `review_worktree()` creates and cleans up `<primary>/.worktrees/<safe_name>-review-<pid>`, `reset_detached_worktree()` resets modified/untracked files while preserving `cache_mounts`, and `ProofBlocked("disk budget")` fails closed without creating a worktree (V2)
-- [ ] `is_append_only_gate_ledger_change()` validates monotonic table-row appends across `HEAD -> INDEX -> WORKTREE`, rejecting index mutations, unmerged conflicts, and prose edits, and `verify_polyglot_registry._check_clean_working_tree()` honors it symmetrically (V2)
-- [ ] Existing `proof_workspace`, `_bookkeeping_paths`, and dirty-check regression suites pass without regressions (V3)
-- [ ] `ruff check`, `ruff format --check`, and `mypy` pass across all Allowed files (V4)
-- [ ] Assigned BDD integration scenarios pass with a fresh JUnit XML report at `build/test-results/erif-task-01.xml` (V5)
+- [x] `review_worktree()` creates and cleans up `<primary>/.worktrees/<safe_name>-review-<pid>`, `reset_detached_worktree()` resets modified/untracked files while preserving `cache_mounts`, and `ProofBlocked("disk budget")` fails closed without creating a worktree (V2) — exit 0, 25 passed
+- [x] `is_append_only_gate_ledger_change()` validates monotonic table-row appends across `HEAD -> INDEX -> WORKTREE`, rejecting index mutations, unmerged conflicts, and prose edits, and `verify_polyglot_registry._check_clean_working_tree()` honors it symmetrically (V2) — exit 0, 25 passed
+- [x] Existing `proof_workspace`, `_bookkeeping_paths`, and dirty-check regression suites pass without regressions (V3) — exit 0, 66 passed
+- [x] `ruff check`, `ruff format --check`, and `mypy` pass across all Allowed files (V4) — exit 0, 4 source files clean
+- [x] Assigned BDD integration scenarios pass with a fresh JUnit XML report at `build/test-results/erif-task-01.xml` (V5) — exit 0, 25 passed, 4/4 BDD covered
 
 ## Dependencies & Blockers
 
@@ -143,5 +143,5 @@ Then "review_worktree" raises "ProofBlocked('disk budget')" without creating any
 
 ## References & Rollback
 
-- Reference HLD: [external_review_isolation_and_failover.md](../epic/external_review_isolation_and_failover/external_review_isolation_and_failover.md)
+- Reference HLD: [external_review_isolation_and_failover.md](../../epic/external_review_isolation_and_failover/external_review_isolation_and_failover.md)
 - Rollback: Revert `skills/dev-implementation/resources/scripts/proof_workspace.py`, `scripts/_bookkeeping_paths.py`, and `skills/quality_check/resources/scripts/verify_polyglot_registry.py`; delete `tests/test_erif_worktree_and_bookkeeping_integration.py`.
