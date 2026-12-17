@@ -165,7 +165,7 @@ Inspect, validate, or scaffold `.agents/config/charter.json` via `d3nexus charte
 
 - `d3nexus charter show [--repo <path>] [--json]`: prints the single-line charter summary or structured JSON payload (exits `1` on an invalid charter).
 - `d3nexus charter validate [--repo <path>]`: validates `.agents/config/charter.json` fail-closed (exits `1` on `CharterError`).
-- `d3nexus charter init [--repo <path>] [--tier <tier>] [--max-awaiting <int>] [--force] [--dry-run]`: scaffolds a stack-aware charter retaining only `load_bearing_paths` and `behaviour_doc_paths` globs matching at least one discovered file (auto-detecting `oss` for plugin checkouts and `client-production` otherwise; refuses to overwrite an existing charter without `--force`, exiting `2`).
+- `d3nexus charter init [--repo <path>] [--tier <tier>] [--max-awaiting <int>] [--force] [--dry-run]`: scaffolds a stack-aware charter retaining only `load_bearing_paths` and `behaviour_doc_paths` globs matching at least one discovered file, including standalone Android Native (Gradle Kotlin DSL, `buildSrc`, `konsist-test`, Binary Compatibility Validator `api/` dumps) and standalone iOS Native (Tuist, SwiftPM, `ArchTests`, `.entitlements`) candidate globs alongside `PROJECT_RULES.md` and `.agents/rules/**` (auto-detecting `oss` for plugin checkouts and `client-production` otherwise; refuses to overwrite an existing charter without `--force`, exiting `2`).
 
 ### Pre-Flight Health Check (`d3nexus doctor`)
 

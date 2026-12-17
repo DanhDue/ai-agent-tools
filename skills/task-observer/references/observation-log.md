@@ -9,7 +9,7 @@ and before changing how any other tool or skill reads the log.
 
 ## Layout
 
-```
+```text
 skill-observations/
   observation-log/       # the log IS this directory: one file per observation
     0001-short-slug.md
@@ -182,7 +182,10 @@ filename prefix in `observation-log/`, the highest in
 `observation-log/archive/.id-floor`. The floor file holds the highest id
 ever issued, so the counter cannot restart from 1 when the active directory
 is empty (every file archived) and nothing else remembers the range. Update
-it whenever you issue an id above it.
+it whenever you issue an id above it. When the `d3nexus` kit CLI is installed,
+run `d3nexus obs-next-id` (`scripts/observation_log_tools.py next-id`), which
+acquires an exclusive `fcntl.flock` on `.obs.lock`; use the POSIX shell
+snippet below as the standalone non-kit fallback:
 
 ```bash
 d=skill-observations/observation-log
@@ -194,12 +197,14 @@ next_id=$(( hi + 1 )); echo "$next_id" > "$d/archive/.id-floor"
 printf '%04d\n' "$next_id"     # filename prefix
 ```
 
-`ls`, `grep -oE`, `sort -n` and `printf` are POSIX; the snippet runs
-unchanged on macOS, Linux and Git Bash. A skill that hands the agent a
-shell command owns that command's portability: lead with the portable
-form, never offer it as a footnote the agent reaches for after the primary
-has failed — and make any command that derives a number from a file fail
-loudly on an empty result, because a command that fails to empty rather
+Inside the `d3nexus` kit, `d3nexus obs-next-id` is preferred because it
+serializes concurrent writers with `fcntl.flock` on `.obs.lock`. For the
+standalone POSIX fallback, `ls`, `grep -oE`, `sort -n` and `printf` are POSIX;
+the snippet runs unchanged on macOS, Linux and Git Bash. A skill that hands
+the agent a shell command owns that command's portability: lead with the
+portable form, never offer it as a footnote the agent reaches for after the
+primary has failed — and make any command that derives a number from a file
+fail loudly on an empty result, because a command that fails to empty rather
 than to error may never announce that it failed at all.
 
 **Run the snippet once per file when writing a batch.** Appending several

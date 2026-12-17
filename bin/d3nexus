@@ -30,6 +30,7 @@ SUBCOMMANDS: dict[str, str] = {
     "integrate": "skills/finishing-a-development-branch/resources/scripts/integrate_branch.py",
     "lifecycle-runner": "skills/dev-lifecycle/resources/scripts/lifecycle_runner.py",
     "obs-close": "scripts/observation_log_tools.py",
+    "obs-next-id": "scripts/observation_log_tools.py",
     "obs-search": "scripts/observation_log_tools.py",
     "package-epic": "skills/dev-implementation/resources/scripts/package_epic.py",
     "prove-tests": "skills/dev-implementation/resources/scripts/prove_epic_tests.py",
@@ -47,6 +48,7 @@ SUBCOMMANDS: dict[str, str] = {
 SUBCOMMAND_PREFIX_ARGS: dict[str, list[str]] = {
     "check-spec-path": ["--check-git-ignore"],
     "obs-close": ["close"],
+    "obs-next-id": ["next-id"],
     "obs-search": ["search"],
 }
 

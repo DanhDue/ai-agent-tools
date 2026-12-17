@@ -1,13 +1,13 @@
 ---
 id: "task_05_cli_wiring_docs_and_section52_acceptance"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "kit_foundation_hygiene_and_memory"
 dueDate: null
 created: "2026-12-17T04:36:00+07:00"
-modified: "2026-12-17T04:36:00+07:00"
-completedAt: null
+modified: "2026-12-17T00:25:00Z"
+completedAt: "2026-12-17T00:25:00Z"
 labels: ["architecture", "contract", "cli"]
 order: "a05"
 review_tier: "full"
@@ -132,12 +132,12 @@ Then the command exits with code 2, stderr contains "invalid D3NEXUS_OBS_DIR (ro
 
 ## Definition of Done
 
-- [ ] `bin/d3nexus` dispatches `obs-next-id` with strictly sorted `SUBCOMMANDS` keys and end-to-end `obs-next-id` -> `resume-context --close-obs` lifecycle passes (V2)
-- [ ] `skills/dev-designer/SKILL.md`, `skills/dev-lifecycle/references/project-charter.md`, and `skills/task-observer/references/{how-to-log,observation-log}.md` restore `(exactly three entries)`, document standalone Android/iOS charter detection and `d3nexus obs-next-id`, preserve the pinned bash fallback block, and pass `check_document.py` (V2, V3, V4)
-- [ ] `hooks/session-start` and `d3nexus doctor` preserve non-blocking / 5-check behavior under missing `D3NEXUS_OBS_DIR`, while `resume-context --complete --close-obs` aborts exit `2` before rotating state (V2)
-- [ ] Section `"52"` of `scripts/verify.sh` registers all five `tests/test_kfhm_*_integration.py` suites and downstream CLI/doc/doctor regression suites pass (V2, V3)
-- [ ] `ruff check`, `ruff format --check`, `mypy --strict`, `check_document.py`, `check_bdd_traceability.py plan`, and `verify.sh --static-only` pass across all Allowed files (V4)
-- [ ] All 25 epic BDD scenarios pass with a fresh JUnit XML report at `build/test-results/kit-foundation-hygiene-and-memory.xml` (V5)
+- [x] `bin/d3nexus` dispatches `obs-next-id` with strictly sorted `SUBCOMMANDS` keys and end-to-end `obs-next-id` -> `resume-context --close-obs` lifecycle passes (V2) — exit 0, 4 passed
+- [x] `skills/dev-designer/SKILL.md`, `skills/dev-lifecycle/references/project-charter.md`, and `skills/task-observer/references/{how-to-log,observation-log}.md` restore `(exactly three entries)`, document standalone Android/iOS charter detection and `d3nexus obs-next-id`, preserve the pinned bash fallback block, and pass `check_document.py` (V2, V3, V4) — exit 0, 4 passed (V2), 83 passed (V3), 0 findings across 4 docs (V4)
+- [x] `hooks/session-start` and `d3nexus doctor` preserve non-blocking / 5-check behavior under missing `D3NEXUS_OBS_DIR`, while `resume-context --complete --close-obs` aborts exit `2` before rotating state (V2) — exit 0, 4 passed
+- [x] Section `"52"` of `scripts/verify.sh` registers all five `tests/test_kfhm_*_integration.py` suites and downstream CLI/doc/doctor regression suites pass (V2, V3) — exit 0, 4 passed (V2), 83 passed (V3)
+- [x] `ruff check`, `ruff format --check`, `mypy --strict`, `check_document.py`, `check_bdd_traceability.py plan`, and `verify.sh --static-only` pass across all Allowed files (V4) — exit 0, 25/25 BDD covered, PASS
+- [x] All 25 epic BDD scenarios pass with a fresh JUnit XML report at `build/test-results/kit-foundation-hygiene-and-memory.xml` (V5) — exit 0, 33 passed, 25/25 BDD covered
 
 ## Dependencies & Blockers
 

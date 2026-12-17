@@ -61,7 +61,10 @@ values, plus one: the highest numeric prefix in `observation-log/`, the
 highest in `observation-log/archive/`, and the number in
 `observation-log/archive/.id-floor` (the highest id ever issued — update it
 whenever you issue an id above it, so the counter can never restart from 1
-when the active directory is empty):
+when the active directory is empty). When the `d3nexus` kit CLI is installed,
+run `d3nexus obs-next-id` (`scripts/observation_log_tools.py next-id`), which
+acquires an exclusive `fcntl.flock` on `.obs.lock`; use the POSIX shell
+snippet below as the standalone non-kit fallback:
 
 ```bash
 d=skill-observations/observation-log

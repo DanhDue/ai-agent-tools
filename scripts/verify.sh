@@ -715,6 +715,13 @@ SUITES = [
     ("51", "pytest", "tests/test_lfwh_doctor_integration.py", 20, False),
     ("51", "pytest", "tests/test_lfwh_tune_integration.py", 20, False),
     ("51", "pytest", "tests/test_lfwh_e2e_acceptance.py", 20, True),
+
+    # 52. Kit Foundation Hygiene and Memory suites
+    ("52", "pytest", "tests/test_kfhm_charter_mobile_globs_integration.py", 20, False),
+    ("52", "pytest", "tests/test_kfhm_observation_log_tooling_integration.py", 20, False),
+    ("52", "pytest", "tests/test_kfhm_resume_context_memory_integration.py", 25, False),
+    ("52", "pytest", "tests/test_kfhm_git_env_isolation_integration.py", 20, False),
+    ("52", "pytest", "tests/test_kfhm_e2e_acceptance_integration.py", 20, True),
 ]
 
 active_suites = [
