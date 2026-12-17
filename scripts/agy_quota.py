@@ -24,6 +24,8 @@ import subprocess
 import signal
 import http.server
 import socketserver
+import contextlib
+import urllib.error
 import urllib.parse
 import urllib.request
 import sqlite3
@@ -3068,6 +3070,7 @@ def fetch_claude_quota() -> dict:
 
     api_data = None
     is_live = False
+    auth_http_expired = False
 
     # 1. Primary: Query Anthropic Live API if token is available
     if token:
@@ -3086,11 +3089,23 @@ def fetch_claude_quota() -> dict:
                     api_data = raw_data.get("utilization", raw_data)
                     is_live = True
                     update_claude_json_cache(api_data, account_uuid)
+        except urllib.error.HTTPError as http_err:
+            try:
+                if http_err.code in (401, 403):
+                    auth_http_expired = True
+                    is_live = False
+                    api_data = None
+                sys.stderr.write(
+                    f"Warning: Failed to fetch live Claude quota from Anthropic API: {http_err}\n"
+                )
+            finally:
+                with contextlib.suppress(Exception):
+                    http_err.close()
         except Exception as e:
             sys.stderr.write(f"Warning: Failed to fetch live Claude quota from Anthropic API: {e}\n")
 
     # 2. Fallback: cachedUsageUtilization from .claude.json
-    if not api_data:
+    if not api_data and not auth_http_expired:
         api_data = c_data.get("cachedUsageUtilization", {}).get("utilization", {})
 
     now_utc = datetime.datetime.now(datetime.timezone.utc)
@@ -3124,7 +3139,12 @@ def fetch_claude_quota() -> dict:
     countdown_7d = weekly_bucket["countdown"]
 
     # Status handling
-    if not is_logged_in and not is_live:
+    if auth_http_expired:
+        status = "NEED_LOGIN"
+        is_active_5h = False
+        email_display = f"{email} (Phiên OAuth hết hạn - Run 'claude auth login')"
+        countdown_5h_card = "Phiên OAuth hết hạn (401/403)"
+    elif not is_logged_in and not is_live:
         status = "NEED_LOGIN"
         email_display = f"{email} (Chưa đăng nhập CLI - Run 'claude auth login')"
         countdown_5h_card = "Cần đăng nhập"
@@ -3138,7 +3158,8 @@ def fetch_claude_quota() -> dict:
         countdown_5h_card = countdown_5h
 
     # Save to hashed SQLite session store
-    save_session_record("claude", resets_at_5h_ts, resets_at_7d_ts, fraction_5h, is_active_5h)
+    if not auth_http_expired:
+        save_session_record("claude", resets_at_5h_ts, resets_at_7d_ts, fraction_5h, is_active_5h)
 
     oauth_acc = c_data.get("oauthAccount", {}) if isinstance(c_data, dict) else {}
     oauth_hints = _read_claude_oauth_hints()
@@ -3160,6 +3181,7 @@ def fetch_claude_quota() -> dict:
         "priority": norm_claude["priority"],
         "email": email_display,
         "status": status,
+        "isLive": is_live,
         "isSessionActive": is_active_5h,
         "resetTime": resets_at_5h_iso,
         "resetTimeLocal": local_reset_5h,
@@ -3362,6 +3384,7 @@ def fetch_codex_quota() -> dict:
         except Exception as e:
             sys.stderr.write(f"Warning: Failed to read ~/.codex/auth.json: {e}\n")
 
+    auth_http_expired = False
     if auth_data:
         try:
             tokens = auth_data.get("tokens", {}) if isinstance(auth_data.get("tokens"), dict) else {}
@@ -3432,6 +3455,7 @@ def fetch_codex_quota() -> dict:
                     "priority": norm_codex["priority"],
                     "email": norm_codex["email"],
                     "status": status,
+                    "isLive": True,
                     "isSessionActive": is_active,
                     "resetTime": iso_reset_5h,
                     "resetTimeLocal": local_reset_5h,
@@ -3447,6 +3471,7 @@ def fetch_codex_quota() -> dict:
                         "resetTime": iso_reset_5h,
                         "resetTimeLocal": local_reset_5h,
                         "unavailable": False,
+                        "isLive": True,
                     },
                     "claude5h": {
                         "name": "Codex Reasoning Effort",
@@ -3482,8 +3507,82 @@ def fetch_codex_quota() -> dict:
                         "tags": True,
                     },
                 }
+        except urllib.error.HTTPError as http_err:
+            try:
+                if http_err.code in (401, 403):
+                    auth_http_expired = True
+                sys.stderr.write(f"Warning: Failed to fetch online OpenAI Codex quota: {http_err}\n")
+            finally:
+                with contextlib.suppress(Exception):
+                    http_err.close()
         except Exception as e:
             sys.stderr.write(f"Warning: Failed to fetch online OpenAI Codex quota: {e}\n")
+
+    if auth_http_expired:
+        norm_expired = normalize_codex_account(None, auth_data)
+        expired_msg = "Phiên OAuth hết hạn (401/403)"
+        return {
+            "profile": "codex",
+            "displayName": "OpenAI Codex",
+            "isProvider": True,
+            "providerType": "codex",
+            "tier": norm_expired["tier"],
+            "planLabel": norm_expired["planLabel"],
+            "vendorLabel": norm_expired["vendorLabel"],
+            "priority": norm_expired["priority"],
+            "email": norm_expired["email"],
+            "status": "NEED_LOGIN",
+            "isLive": False,
+            "isSessionActive": False,
+            "resetTime": "",
+            "resetTimeLocal": "",
+            "remainingCountdown": expired_msg,
+            "hasArgon": True,
+            "availableModels": norm_expired["availableModels"],
+            "accountMeta": norm_expired["accountMeta"],
+            "gemini5h": {
+                "name": "Codex 5H Rolling Session",
+                "fraction": 0.0,
+                "countdown": expired_msg,
+                "resetTime": "",
+                "resetTimeLocal": "",
+                "unavailable": True,
+                "isLive": False,
+            },
+            "claude5h": {
+                "name": "Codex Reasoning Effort",
+                "fraction": 1.0,
+                "countdown": "Low / Med / High",
+                "resetTime": "",
+                "resetTimeLocal": "",
+                "unavailable": False,
+            },
+            "geminiWeekly": {
+                "name": "OpenAI Weekly Limit (Chỉ trượt 5H Session)",
+                "fraction": 1.0,
+                "countdown": "Không áp dụng",
+                "resetTime": "",
+                "resetTimeLocal": "",
+                "unavailable": False,
+            },
+            "claudeWeekly": {
+                "name": "OpenAI Auth Session",
+                "fraction": 1.0,
+                "countdown": expired_msg,
+                "resetTime": "",
+                "resetTimeLocal": "",
+                "unavailable": False,
+            },
+            "argonWeekly": {
+                "name": "OpenAI Model Roster (gpt-4.5 / o3-mini)",
+                "fraction": 1.0,
+                "countdown": "Sẵn sàng",
+                "resetTime": "",
+                "resetTimeLocal": "",
+                "unavailable": False,
+                "tags": True,
+            },
+        }
 
     # 2. Fallback: local logs_2.sqlite
     sqlite_path = Path(REAL_HOME) / ".codex" / "logs_2.sqlite"
@@ -3539,6 +3638,7 @@ def fetch_codex_quota() -> dict:
         "priority": norm_offline["priority"],
         "email": norm_offline["email"],
         "status": status,
+        "isLive": False,
         "isSessionActive": is_active,
         "resetTime": reset_iso,
         "resetTimeLocal": local_reset_5h,
@@ -3553,6 +3653,7 @@ def fetch_codex_quota() -> dict:
             "resetTime": reset_iso,
             "resetTimeLocal": local_reset_5h,
             "unavailable": False,
+            "isLive": False,
         },
         "claude5h": {
             "name": "Codex Reasoning Effort",

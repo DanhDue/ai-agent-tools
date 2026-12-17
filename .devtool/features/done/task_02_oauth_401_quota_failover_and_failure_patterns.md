@@ -1,13 +1,13 @@
 ---
 id: "task_02_oauth_401_quota_failover_and_failure_patterns"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "external_review_isolation_and_failover"
 dueDate: null
 created: "2026-12-17T11:35:00+07:00"
-modified: "2026-12-17T11:35:00+07:00"
-completedAt: null
+modified: "2026-12-17T06:45:17Z"
+completedAt: "2026-12-17T06:45:17Z"
 labels: ["security", "architecture", "feature"]
 order: "a02"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 02: Fail Closed to NEED_LOGIN on OAuth HTTP 401 and 403 in Quota Fetchers and Extend Persona Failure Patterns
 
-Epic: [external_review_isolation_and_failover](../epic/external_review_isolation_and_failover/external_review_isolation_and_failover.md)
+Epic: [external_review_isolation_and_failover](../../epic/external_review_isolation_and_failover/external_review_isolation_and_failover.md)
 
 ## Requirement Analysis
 
@@ -112,11 +112,11 @@ Then the returned dict has "status" equal to "NEED_LOGIN", "isLive" equal to Fal
 
 ## Definition of Done
 
-- [ ] `fetch_claude_quota()` and `fetch_codex_quota()` return `status == "NEED_LOGIN"` (`isLive is False`, `remainingCountdown == "Phiên OAuth hết hạn (401/403)"`) on `HTTPError` `401` and `403` even when cached utilization exists (V2)
-- [ ] `URLError`/timeout and `HTTPError(503)` preserve existing offline cache fallback without regression (V2, V3)
-- [ ] `persona_config._MODEL_FAILURE_PATTERNS` detects OAuth session refresh/expiry messages while keeping `build_dispatch_argv()` intact (V2, V3)
-- [ ] `ruff check`, `ruff format --check`, and `mypy` pass across all Allowed files (V4)
-- [ ] Assigned BDD integration scenarios pass with a fresh JUnit XML report at `build/test-results/erif-task-02.xml` (V5)
+- [x] `fetch_claude_quota()` and `fetch_codex_quota()` return `status == "NEED_LOGIN"` (`isLive is False`, `remainingCountdown == "Phiên OAuth hết hạn (401/403)"`) on `HTTPError` `401` and `403` even when cached utilization exists (V2) — exit 0, 10 passed
+- [x] `URLError`/timeout and `HTTPError(503)` preserve existing offline cache fallback without regression (V2, V3) — exit 0, 10 passed (V2) & 69 passed, 6 subtests passed (V3)
+- [x] `persona_config._MODEL_FAILURE_PATTERNS` detects OAuth session refresh/expiry messages while keeping `build_dispatch_argv()` intact (V2, V3) — exit 0, 10 passed (V2) & 69 passed, 6 subtests passed (V3)
+- [x] `ruff check`, `ruff format --check`, and `mypy` pass across all Allowed files (V4) — exit 0, ruff + mypy clean
+- [x] Assigned BDD integration scenarios pass with a fresh JUnit XML report at `build/test-results/erif-task-02.xml` (V5) — exit 0, 10 passed, 4/4 BDD covered
 
 ## Dependencies & Blockers
 
@@ -124,5 +124,5 @@ Then the returned dict has "status" equal to "NEED_LOGIN", "isLive" equal to Fal
 
 ## References & Rollback
 
-- Reference HLD: [external_review_isolation_and_failover.md](../epic/external_review_isolation_and_failover/external_review_isolation_and_failover.md)
+- Reference HLD: [external_review_isolation_and_failover.md](../../epic/external_review_isolation_and_failover/external_review_isolation_and_failover.md)
 - Rollback: Revert `scripts/agy_quota.py` and `scripts/persona_config.py`; delete `tests/test_erif_oauth_and_quota_preflight_integration.py`.

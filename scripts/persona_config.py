@@ -151,6 +151,9 @@ _MODEL_FAILURE_PATTERNS: tuple[re.Pattern[str], ...] = tuple(
         r"violation of terms of service",
         r"invalid model selection",
         r"not recognized as a known model",
+        r"failed to authenticate",
+        r"oauth (?:token|session) (?:has )?expired",
+        r"could not be refreshed",
     )
 )
 
