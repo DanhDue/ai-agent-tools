@@ -8,6 +8,17 @@ every installed machine on the old cached copy.
 
 ---
 
+## 1.46.2 — 2026-12-17
+
+Prevents nullable JSON sample blocks in `api_contract.md` from causing false-positive `modified_field_types` (`<type> <-> unknown`) baseline drift during scoped `sync_contracts.py check --rfc <ID> --ignore-unacked-out-of-scope --strict` checks.
+
+### Fixed
+
+- **Nullable JSON sample type preservation in shared-contract audits (`skills/sync-shared-contracts/resources/scripts/sync_contracts.py`, `tests/test_phase3_watchdog_se12_and_c7.py`)**:
+  - Merges inferred JSON field types across multi-block and array examples without allowing `null` (`unknown`) samples to clobber concrete field types (`string`, `integer`, `number`, `boolean`, `array`, `object`), and treats `<type> <-> unknown` nullable sample transitions as non-breaking under `--ignore-unacked-out-of-scope` while still rejecting concrete wire-type breaks (`string -> integer`).
+
+---
+
 ## 1.46.1 — 2026-12-17
 
 Ships cross-repo process-group (`PGID`) isolation, host-wide `fcntl.flock` test concurrency governance, multi-stack `PreToolUse` command guards, shift-left DOM mock memory hygiene checks, and centralized 6-stack macOS userland OOM protection (`Obs 2436`).
