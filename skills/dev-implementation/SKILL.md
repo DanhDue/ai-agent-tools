@@ -294,7 +294,7 @@ The loop invariant is **Pre-Review Gate PASS → Automated Cross-model review (2
 
 On Pre-Review Gate PASS:
 1. Update state via `python3 scripts/resume_context.py --state --epic <epic_slug> --status "Stage 3: Cross-Model Review"`; do not record Gate 4 yet.
-2. Automatically invoke `d3nexus:cross-model-review` on the clean epic tree (`--auto-quota` walks cross-family `(provider, profile)` pairs first; exit `3` means all eligible/cross-family load-bearing pairs are spent: checkpoint `quota_low`/`model_unavailable`, record `--pending-decision`, stop before `triage`):
+2. Automatically invoke `d3nexus:cross-model-review` on the clean epic tree (`--auto-quota` walks cross-family `(provider, profile)` pairs first; exit `3` means all eligible/cross-family load-bearing pairs are spent: checkpoint `quota_low`/`model_unavailable`, record `--pending-decision`, stop before `triage`). Candidate preflight runs before `collect_facts()` (`effective_env` / `Needs:` checks), reporting quota `resets=` / `5H` wait hints on exit `3`; reviewers run inside a detached `review_worktree`, and `--new-revision` resets rounds after redesigns:
 ```bash
 python3 "$SKILL_DIR"/resources/scripts/run_external_review.py run \
   --epic-dir <epic_dir> --base <base_ref> --auto-quota

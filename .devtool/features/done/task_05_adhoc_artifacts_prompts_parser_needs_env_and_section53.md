@@ -1,13 +1,13 @@
 ---
 id: "task_05_adhoc_artifacts_prompts_parser_needs_env_and_section53"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "external_review_isolation_and_failover"
 dueDate: null
 created: "2026-12-17T11:35:00+07:00"
-modified: "2026-12-17T11:35:00+07:00"
-completedAt: null
+modified: "2026-12-17T08:42:44Z"
+completedAt: "2026-12-17T08:42:44Z"
 labels: ["architecture", "contract", "feature"]
 order: "a05"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 05: Persist Ad-Hoc Artifacts, Plumb --developer-note and Plan-Mode Prompts, Add FINDING_UNBRACKETED and effective_env Needs Preflight, and Register Section 53
 
-Epic: [external_review_isolation_and_failover](../epic/external_review_isolation_and_failover/external_review_isolation_and_failover.md)
+Epic: [external_review_isolation_and_failover](../../epic/external_review_isolation_and_failover/external_review_isolation_and_failover.md)
 
 ## Requirement Analysis
 
@@ -147,18 +147,18 @@ Then "PreconditionFailedError" is raised with `gate == "Task Verification Needs"
 
 ## Definition of Done
 
-- [ ] Standalone `--doc` and ad-hoc code reviews persist `.raw.log` and `.md` triage reports under `build/reviews/` without touching root or `.devtool/epic/` files (V2, V3)
-- [ ] `--developer-note` threads across all 5 review modes, `agy` prompts preserve `## Mandatory Dynamic Probing Rule` with plan-mode static guidance, and `agy` `--effort` respects effort-suffixed models and `none` (V2, V3)
-- [ ] `FINDING_UNBRACKETED` parses unbracketed `<path>:<locator> — <problem>` findings without false positives on prose bullets, `delta_round_context()` ends with the format reminder, and `collect_facts()` enforces `effective_env` (`kit_env`) + redacted DB/port disclosure + non-`C2` task `Needs:` preflight (V2, V3)
-- [ ] `principal-review/SKILL.md`, `cross-model-review/SKILL.md`, `dev-implementation/SKILL.md` (`<= 4500` words), and prompt templates pass `check_document.py` and governance/English-only suites, and Section `"53"` of `scripts/verify.sh` registers all 5 `tests/test_erif_*_integration.py` suites (V2, V3, V4)
-- [ ] `ruff check`, `ruff format --check`, `mypy`, `check_document.py`, `check_bdd_traceability.py plan`, and `verify.sh --static-only` pass across all Allowed files and manifest targets (V4)
-- [ ] All 25 epic BDD scenarios pass with a fresh JUnit XML report at `build/test-results/external-review-isolation-and-failover.xml` (V5)
+- [x] Standalone `--doc` and ad-hoc code reviews persist `.raw.log` and `.md` triage reports under `build/reviews/` without touching root or `.devtool/epic/` files (V2, V3) — exit 0, 16 passed (V2), 166 passed (V3)
+- [x] `--developer-note` threads across all 5 review modes, `agy` prompts preserve `## Mandatory Dynamic Probing Rule` with plan-mode static guidance, and `agy` `--effort` respects effort-suffixed models and `none` (V2, V3) — exit 0, 16 passed (V2), 166 passed (V3)
+- [x] `FINDING_UNBRACKETED` parses unbracketed `<path>:<locator> — <problem>` findings without false positives on prose bullets, `delta_round_context()` ends with the format reminder, and `collect_facts()` enforces `effective_env` (`kit_env`) + redacted DB/port disclosure + non-`C2` task `Needs:` preflight (V2, V3) — exit 0, 16 passed (V2), 166 passed (V3)
+- [x] `principal-review/SKILL.md`, `cross-model-review/SKILL.md`, `dev-implementation/SKILL.md` (`<= 4500` words), and prompt templates pass `check_document.py` and governance/English-only suites, and Section `"53"` of `scripts/verify.sh` registers all 5 `tests/test_erif_*_integration.py` suites (V2, V3, V4) — exit 0, 4439 words, 0 doc findings
+- [x] `ruff check`, `ruff format --check`, `mypy`, `check_document.py`, `check_bdd_traceability.py plan`, and `verify.sh --static-only` pass across all Allowed files and manifest targets (V4) — exit 0
+- [x] All 25 epic BDD scenarios pass with a fresh JUnit XML report at `build/test-results/external-review-isolation-and-failover.xml` (V5) — exit 0, 66 passed, 25/25 scenarios covered
 
 ## Dependencies & Blockers
 
-- Blocked by [Task 01](../epic/external_review_isolation_and_failover/task_01_detached_review_workspace_and_ledger_bookkeeping.md), [Task 02](../epic/external_review_isolation_and_failover/task_02_oauth_401_quota_failover_and_failure_patterns.md), [Task 03](../epic/external_review_isolation_and_failover/task_03_detached_runner_signals_startup_timeout_and_preflight.md), and [Task 04](../epic/external_review_isolation_and_failover/task_04_principal_autobase_disclaimer_guard_and_new_revision.md).
+- Blocked by [Task 01](../../epic/external_review_isolation_and_failover/task_01_detached_review_workspace_and_ledger_bookkeeping.md), [Task 02](../../epic/external_review_isolation_and_failover/task_02_oauth_401_quota_failover_and_failure_patterns.md), [Task 03](../../epic/external_review_isolation_and_failover/task_03_detached_runner_signals_startup_timeout_and_preflight.md), and [Task 04](../../epic/external_review_isolation_and_failover/task_04_principal_autobase_disclaimer_guard_and_new_revision.md).
 
 ## References & Rollback
 
-- Reference HLD: [external_review_isolation_and_failover.md](../epic/external_review_isolation_and_failover/external_review_isolation_and_failover.md)
+- Reference HLD: [external_review_isolation_and_failover.md](../../epic/external_review_isolation_and_failover/external_review_isolation_and_failover.md)
 - Rollback: Revert `skills/dev-implementation/resources/scripts/run_external_review.py`, `skills/dev-implementation/references/external-review-prompt.md`, `skills/principal-review/references/principal-review-prompt.md`, `skills/principal-review/SKILL.md`, `skills/cross-model-review/SKILL.md`, `skills/dev-implementation/SKILL.md`, and `scripts/verify.sh`; delete `tests/test_erif_e2e_acceptance_integration.py`.

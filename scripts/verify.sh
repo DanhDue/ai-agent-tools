@@ -757,6 +757,13 @@ SUITES = [
 
     # 53. Cross-Repo Process-Group Isolation and macOS Host OOM Guardrails suites
     ("53", "pytest", "tests/test_cross_repo_oom_guardrails.py", 25, True),
+
+    # 53. External Review Isolation and Failover suites
+    ("53", "pytest", "tests/test_erif_worktree_and_bookkeeping_integration.py", 20, False),
+    ("53", "pytest", "tests/test_erif_oauth_and_quota_preflight_integration.py", 20, False),
+    ("53", "pytest", "tests/test_erif_runner_isolation_and_preflight_integration.py", 25, False),
+    ("53", "pytest", "tests/test_erif_scope_and_revision_integration.py", 20, False),
+    ("53", "pytest", "tests/test_erif_e2e_acceptance_integration.py", 20, True),
 ]
 
 active_suites = [

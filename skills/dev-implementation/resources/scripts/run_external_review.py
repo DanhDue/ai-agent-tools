@@ -82,6 +82,7 @@ from task_contract import (
     git_run,
     parse_integration_results,
     parse_integration_result_specs,
+    parse_verification,
 )
 
 PROMPT = SCRIPTS.parent.parent / "references" / "external-review-prompt.md"
@@ -930,6 +931,14 @@ FINDING = re.compile(
     r"(\S.*?)(?:\s+[—–-]|\s*:)\s+(\S.*)$",
     re.IGNORECASE,
 )
+# Strict unbracketed fallback requiring dotted file or known repo-rooted path with colon locator + Unicode dash.
+FINDING_UNBRACKETED = re.compile(
+    r"^\s*(?:[-*+]|\d+[.)])?\s*\*{0,2}(Critical|Important|Minor)\*{0,2}"
+    r"(?:\s+[—–-]\s+|\s+)"
+    r"((?:[A-Za-z0-9_./-]+\.[A-Za-z0-9_]+|(?:bin|scripts|skills|tests|rules|hooks)/[A-Za-z0-9_./-]+):[^\n—–]+?)"
+    r"\s+[—–]\s+(\S.*)$",
+    re.IGNORECASE,
+)
 # Only catch unparsed blocking tags when they appear on a list-like or tag-leading line to avoid prose false positives.
 UNPARSED_BLOCKING = re.compile(
     r"^\s*(?:[-*+]|\d+[.)])?\s*\*{0,2}\[\*{0,2}(Critical|Important)\*{0,2}\]",
@@ -1200,8 +1209,12 @@ def head_of(root: Path) -> str:
     return git_run(root, "rev-parse", "HEAD").decode().strip()
 
 
-def _build_child_env(command: list[str] | str) -> dict[str, str]:
-    env = dict(os.environ)
+def _build_child_env(
+    command: list[str] | str,
+    *,
+    base_env: Mapping[str, str] | None = None,
+) -> dict[str, str]:
+    env = dict(base_env if base_env is not None else os.environ)
     env["D3NEXUS_HEADLESS"] = "1"
     env["D3NEXUS_EXTERNAL_REVIEW"] = "1"
     if (
@@ -1982,9 +1995,10 @@ def execute(
     startup_idle_timeout: float | None = None,
     liveness_probe: Callable[[subprocess.Popen[bytes]], Any] | None = None,
     active_proc_holder: list[subprocess.Popen[Any] | None] | None = None,
+    env: Mapping[str, str] | None = None,
 ) -> tuple[int | None, str, str]:
     """Run to completion in its own process group, so a timeout also ends the CLI's children."""
-    env = _build_child_env(command)
+    child_env = _build_child_env(command, base_env=env)
     cmd_name = command[0] if isinstance(command, list) and command else str(command)
     eff_idle = _resolve_review_idle_timeout(idle_timeout)
     eff_startup = _resolve_startup_idle_timeout(startup_idle_timeout, eff_idle)
@@ -1997,7 +2011,7 @@ def execute(
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             start_new_session=True,
-            env=env,
+            env=child_env,
         )
     except FileNotFoundError:
         return 127, "", f"CLI binary '{cmd_name}' not found on PATH"
@@ -2042,21 +2056,18 @@ def run_gate(
     shell: bool = False,
     *,
     active_proc_holder: list[subprocess.Popen[Any] | None] | None = None,
+    env: Mapping[str, str] | None = None,
 ) -> tuple[int, str, str]:
     """Execute a pre-check gate with real-time terminal feedback."""
     print(
         f"{CYAN}⏳ [Pre-check]{RESET} {label} ... ", end="", file=sys.stderr, flush=True
     )
+    exec_kwargs: dict[str, Any] = {"shell": shell}
     if active_proc_holder is not None:
-        code, out, err = execute(
-            command,
-            root,
-            timeout,
-            shell=shell,
-            active_proc_holder=active_proc_holder,
-        )
-    else:
-        code, out, err = execute(command, root, timeout, shell=shell)
+        exec_kwargs["active_proc_holder"] = active_proc_holder
+    if env is not None:
+        exec_kwargs["env"] = env
+    code, out, err = execute(command, root, timeout, **exec_kwargs)
     combined = (out + err).rstrip()
     if code is None:
         print(f"{RED}❌ TIMEOUT ({timeout}s){RESET}", file=sys.stderr, flush=True)
@@ -2244,6 +2255,129 @@ def _resolve_report_path(
     return cleaned
 
 
+_TIER_C2_RE = re.compile(r"#\s*tier:\s*C2\b", re.IGNORECASE)
+_PRECHECK_ENV_KEY_RE = re.compile(
+    r"(?:^|_)(?:DB|DATABASE|POSTGRES|REDIS|PORT|HOST|URL|DSN)(?:_|$)",
+    re.IGNORECASE,
+)
+_PRECHECK_SENSITIVE_TOKENS: tuple[str, ...] = (
+    "URL",
+    "DSN",
+    "TOKEN",
+    "SECRET",
+    "KEY",
+    "PASS",
+)
+
+
+def _call_run_gate(
+    label: str,
+    command: list[str] | str,
+    root: Path,
+    timeout: int,
+    *,
+    shell: bool = False,
+    active_proc_holder: list[subprocess.Popen[Any] | None] | None = None,
+    env: Mapping[str, str] | None = None,
+) -> tuple[int, str, str]:
+    """Call run_gate while staying compatible with minimal test monkeypatches."""
+    kwargs: dict[str, Any] = {}
+    if shell:
+        kwargs["shell"] = True
+    params: Mapping[str, inspect.Parameter]
+    try:
+        params = inspect.signature(run_gate).parameters
+        has_var_kw = any(
+            p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values()
+        )
+    except (TypeError, ValueError):
+        params = {}
+        has_var_kw = True
+    if active_proc_holder is not None and (has_var_kw or "active_proc_holder" in params):
+        kwargs["active_proc_holder"] = active_proc_holder
+    if env is not None and (has_var_kw or "env" in params):
+        kwargs["env"] = env
+    return run_gate(label, command, root, timeout, **kwargs)
+
+
+def _build_effective_precheck_env(
+    root: Path,
+    command: str | None = None,
+) -> dict[str, str]:
+    """Build effective pre-check env layering run_task_checks.kit_env with caller os.environ."""
+    caller_kit = (os.environ.get("D3NEXUS_KIT") or "").strip()
+    kit_root = Path(__file__).resolve().parents[4]
+    try:
+        import run_task_checks as _rtc
+
+        effective = dict(_rtc.kit_env(root, command))
+    except Exception:
+        effective = dict(os.environ)
+        effective["D3NEXUS_KIT"] = str(kit_root)
+        bin_dir = str(kit_root / "bin")
+        cur_path = effective.get("PATH", "")
+        effective["PATH"] = f"{bin_dir}{os.pathsep}{cur_path}" if cur_path else bin_dir
+    if caller_kit:
+        effective["D3NEXUS_KIT"] = caller_kit
+    elif not (effective.get("D3NEXUS_KIT") or "").strip():
+        effective["D3NEXUS_KIT"] = str(kit_root)
+    bin_dir = str(kit_root / "bin")
+    path_parts = [p for p in effective.get("PATH", "").split(os.pathsep) if p]
+    if bin_dir not in path_parts:
+        cur_path = effective.get("PATH", "")
+        effective["PATH"] = f"{bin_dir}{os.pathsep}{cur_path}" if cur_path else bin_dir
+    return effective
+
+
+def _format_effective_precheck_env(env: Mapping[str, str]) -> str:
+    """Format DB/port env vars for stderr disclosure, redacting sensitive values to <set>."""
+    items: list[str] = []
+    for key in sorted(env):
+        val = env.get(key, "")
+        if not val or not _PRECHECK_ENV_KEY_RE.search(key):
+            continue
+        upper = key.upper()
+        if any(tok in upper for tok in _PRECHECK_SENSITIVE_TOKENS):
+            items.append(f"{key}=<set>")
+        else:
+            items.append(f"{key}={val}")
+    return ", ".join(items) if items else "(none)"
+
+
+def _collect_required_task_needs(
+    root: Path,
+    epic_dir: str,
+    specs: Sequence[Any],
+) -> list[str]:
+    """Return deduplicated non-C2, non-live-exclusive Verification Needs vars across epic tasks."""
+    epic_folder = root / ".devtool" / "epic" / epic_dir
+    task_files = iter_task_files(epic_folder)
+    if not task_files:
+        return []
+    live_needs = {var for s in specs if getattr(s, "live", False) for var in s.needs}
+    non_live_needs = {
+        var for s in specs if not getattr(s, "live", False) for var in s.needs
+    }
+    live_exclusive = live_needs - non_live_needs
+    required: list[str] = []
+    seen: set[str] = set()
+    for task_path in task_files:
+        try:
+            task_text = task_path.read_text(encoding="utf-8")
+            rows, _ = parse_verification(task_text)
+        except (OSError, UnicodeError, ContractError):
+            continue
+        for row in rows:
+            if not row.needs or _TIER_C2_RE.search(row.command):
+                continue
+            for var in row.needs:
+                if var in live_exclusive or var in seen:
+                    continue
+                seen.add(var)
+                required.append(var)
+    return required
+
+
 def collect_facts(
     root: Path,
     epic_dir: str,
@@ -2263,7 +2397,7 @@ def collect_facts(
         base,
         "--critic-not-due",
     ]
-    audit_code, audit_out, audit_err = run_gate(
+    audit_code, audit_out, audit_err = _call_run_gate(
         "audit_epic.py",
         audit,
         root,
@@ -2275,9 +2409,25 @@ def collect_facts(
     skipped_live_commands: list[str] = []
 
     specs = parse_integration_result_specs(hld_text)
+    if specs:
+        effective_env = _build_effective_precheck_env(root)
+        print(
+            f"info: [Pre-check env] effective: {_format_effective_precheck_env(effective_env)}",
+            file=sys.stderr,
+        )
+        required_task_needs = _collect_required_task_needs(root, epic_dir, specs)
+        missing_task_needs = [
+            v for v in required_task_needs if not effective_env.get(v)
+        ]
+        if missing_task_needs:
+            raise PreconditionFailedError(
+                "Task Verification Needs",
+                f"missing required task Needs env variable(s): {', '.join(missing_task_needs)}",
+            )
     for spec in specs:
+        spec_env = _build_effective_precheck_env(root, spec.command)
         if spec.needs:
-            missing = [v for v in spec.needs if not os.environ.get(v)]
+            missing = [v for v in spec.needs if not spec_env.get(v)]
             if missing:
                 if spec.live:
                     results.append(
@@ -2290,13 +2440,14 @@ def collect_facts(
                     f"missing required Needs env variable(s): {', '.join(missing)}",
                     "",
                 )
-        cmd_code, cmd_out, cmd_err = run_gate(
+        cmd_code, cmd_out, cmd_err = _call_run_gate(
             f"Integration: {spec.command}",
             spec.command,
             root,
             timeout,
             shell=True,
             active_proc_holder=active_proc_holder,
+            env=spec_env,
         )
         results.append(fact(spec.command, cmd_code, cmd_out, cmd_err))
         if spec.report:
@@ -2320,7 +2471,7 @@ def collect_facts(
                 "--roots",
                 *roots_list,
             ]
-            chk_code, chk_out, chk_err = run_gate(
+            chk_code, chk_out, chk_err = _call_run_gate(
                 "check_bdd_traceability.py tests (static)",
                 check_static,
                 root,
@@ -2404,7 +2555,7 @@ def collect_facts(
                         "--results",
                         *results_paths,
                     ]
-                    res_code, res_out, res_err = run_gate(
+                    res_code, res_out, res_err = _call_run_gate(
                         "check_bdd_traceability.py tests (results)",
                         check_results,
                         root,
@@ -2429,7 +2580,7 @@ def collect_facts(
                 "--results",
                 *results_paths,
             ]
-            chk_code, chk_out, chk_err = run_gate(
+            chk_code, chk_out, chk_err = _call_run_gate(
                 "check_bdd_traceability.py",
                 check,
                 root,
@@ -2451,7 +2602,7 @@ def collect_facts(
                     and cap["command"].strip()
                 ):
                     c_cmd = cap["command"].strip()
-                    c_code, c_out, c_err = run_gate(
+                    c_code, c_out, c_err = _call_run_gate(
                         f"Quality pre-check ({cap_name})",
                         c_cmd,
                         root,
@@ -2522,6 +2673,13 @@ def _extract_diff_hunk_headers(filtered_diff: str) -> list[str]:
     return [line for line in filtered_diff.splitlines() if line.startswith(prefixes)]
 
 
+_AGY_PLAN_MODE_STATIC_NOTE = (
+    "In plan-only / no-shell sandboxes (`agy --sandbox --mode plan`), "
+    "perform equivalent read-only static file reads and AST/control-flow trace checks "
+    "instead of running shell commands."
+)
+
+
 def _render_diff_payload(
     full_stat: str,
     filtered_diff: str,
@@ -2529,6 +2687,8 @@ def _render_diff_payload(
     empty_stat_label: str,
     max_lines: int = MAX_DIFF_LINES,
     max_bytes: int = MAX_DIFF_BYTES,
+    *,
+    provider: str | None = None,
 ) -> str:
     stat_fence = fence_for(full_stat)
     stat_block = (
@@ -2536,23 +2696,39 @@ def _render_diff_payload(
         f"{stat_fence}text\n{full_stat or empty_stat_label}\n{stat_fence}\n\n"
     )
     if not filtered_diff:
+        if provider == "agy":
+            return (
+                stat_block
+                + f"No non-excluded source code changes to inline. {_AGY_PLAN_MODE_STATIC_NOTE}"
+            )
         return stat_block + "No non-excluded source code changes to inline."
 
     line_count = len(filtered_diff.splitlines())
     byte_size = len(filtered_diff.encode("utf-8"))
     if line_count <= max_lines and byte_size <= max_bytes:
         diff_fence = fence_for(filtered_diff)
+        inline_guidance = (
+            _AGY_PLAN_MODE_STATIC_NOTE
+            if provider == "agy"
+            else "Do NOT run `git diff` again unless you need to inspect an excluded file"
+        )
         return (
             stat_block
             + f"The complete source diff ({line_count} lines, {byte_size // 1024} KB, lock, generated, and noisy metadata/asset files excluded) "
-            f"is inlined below. Do NOT run `git diff` again unless you need to inspect an excluded file:\n\n"
+            f"is inlined below. {inline_guidance}:\n\n"
             f"{diff_fence}diff\n{filtered_diff}\n{diff_fence}"
         )
 
-    note = (
-        f"The source diff is large ({line_count} lines, {byte_size // 1024} KB > inline budget). "
-        f"Showing `--stat` and file/`@@` hunk headers; inspect specific target files via `git diff {inspect_spec} -- <path>` as needed."
-    )
+    if provider == "agy":
+        note = (
+            f"The source diff is large ({line_count} lines, {byte_size // 1024} KB > inline budget). "
+            f"Showing `--stat` and file/`@@` hunk headers. {_AGY_PLAN_MODE_STATIC_NOTE}"
+        )
+    else:
+        note = (
+            f"The source diff is large ({line_count} lines, {byte_size // 1024} KB > inline budget). "
+            f"Showing `--stat` and file/`@@` hunk headers; inspect specific target files via `git diff {inspect_spec} -- <path>` as needed."
+        )
     headers = _extract_diff_hunk_headers(filtered_diff)
     if not headers:
         return stat_block + note
@@ -2604,6 +2780,8 @@ def build_diff_section(
     sha: str,
     max_lines: int = MAX_DIFF_LINES,
     max_bytes: int = MAX_DIFF_BYTES,
+    *,
+    provider: str | None = None,
 ) -> str:
     """Hybrid inlining: always show full --stat; inline filtered diff if within size budget."""
     full_stat = (
@@ -2632,10 +2810,17 @@ def build_diff_section(
         "(no changes outside .devtool/)",
         max_lines=max_lines,
         max_bytes=max_bytes,
+        provider=provider,
     )
 
 
-def diff_range(root: Path, base: str, commits: str | None = None) -> tuple[str, str]:
+def diff_range(
+    root: Path,
+    base: str,
+    commits: str | None = None,
+    *,
+    provider: str | None = None,
+) -> tuple[str, str]:
     """Extract commit log and diff section for an arbitrary base and commit range."""
     commit_spec = commits if commits else f"{base}...HEAD"
     log = (
@@ -2658,6 +2843,7 @@ def diff_range(root: Path, base: str, commits: str | None = None) -> tuple[str, 
         filtered_diff,
         commit_spec,
         "(no changes)",
+        provider=provider,
     )
     return log, diff_section
 
@@ -2680,6 +2866,23 @@ def resolve_cli_binary(cli: str) -> str | None:
     if cli == "kiro":
         return shutil.which("kiro-cli") or shutil.which("kiro")
     return shutil.which(cli)
+
+
+_AGY_EFFORT_SUFFIX_RE = re.compile(
+    r"-(?:light|low|medium|high|xhigh|extra-high)$",
+    re.IGNORECASE,
+)
+
+
+def _agy_effort_args(model_name: str, thinking_level: str | None) -> list[str]:
+    effort = (thinking_level or "").strip()
+    if not effort or effort.lower() == "none":
+        return []
+    if _AGY_EFFORT_SUFFIX_RE.search(model_name):
+        return []
+    if effort.lower() == "extra-high":
+        effort = "xhigh"
+    return ["--effort", effort]
 
 
 def cli_command(
@@ -2740,7 +2943,15 @@ def cli_command(
         return cmd
     if cli == "agy":
         model_name = effective_model(cli, model)
-        return ["agy", "--sandbox", "--mode", "plan", "--model", model_name]
+        return [
+            "agy",
+            "--sandbox",
+            "--mode",
+            "plan",
+            "--model",
+            model_name,
+            *_agy_effort_args(model_name, thinking_level),
+        ]
     # codex
     cmd = ["codex", "exec", "--sandbox", "read-only"]
     if thinking_level:
@@ -3116,12 +3327,17 @@ def parse_findings(out: str, verdict: str | None = None) -> list[tuple[str, str,
     """Each finding line/table row as deduplicated (severity, location, problem)."""
     table_items, consumed = _parse_markdown_table_findings(out)
     findings: list[tuple[str, str, str]] = list(table_items)
+    fence: tuple[str, int] | None = None
     for idx, line in enumerate(out.splitlines()):
+        fence, in_fence = _advance_fence(line, fence)
         if idx in consumed:
             continue
         if match := FINDING.match(line):
             sev, loc, problem = match.groups()
             findings.append((sev.capitalize(), loc, problem))
+        elif not in_fence and (umatch := FINDING_UNBRACKETED.match(line)):
+            sev, loc, problem = umatch.groups()
+            findings.append((sev.capitalize(), loc.strip(), problem.strip()))
         elif blocking := UNPARSED_BLOCKING.search(line):
             if verdict == "PASS" and not findings:
                 continue
@@ -3955,6 +4171,11 @@ def _execute_candidate(
         if via_ag_run:
             if not _run_ag_run_preflight(real_home):
                 return None, "", "", "ag_run shell helpers missing"
+            agy_effort = (
+                []
+                if "--effort" in extra_args
+                else _agy_effort_args(model_id, thinking_level)
+            )
             cmd = [
                 "zsh",
                 "-ic",
@@ -3965,6 +4186,7 @@ def _execute_candidate(
                 "plan",
                 "--model",
                 model_id,
+                *agy_effort,
                 *extra_args,
             ]
             child_env = dict(
@@ -3974,7 +4196,8 @@ def _execute_candidate(
                 D3NEXUS_EXTERNAL_REVIEW="1",
             )
         elif provider == "agy":
-            cmd = [*cli_command("agy", model_id, thinking_level), *extra_args]
+            eff_thinking = None if "--effort" in extra_args else thinking_level
+            cmd = [*cli_command("agy", model_id, eff_thinking), *extra_args]
             child_env = _build_child_env(cmd)
         else:
             cmd = cli_command(provider, model_id, thinking_level)
@@ -4467,6 +4690,38 @@ def _resolve_candidate_providers(
     return [(single_cli, resolved_model, t_lvl)], thresholds
 
 
+def _atomic_write_text(target: Path, content: str) -> None:
+    """Atomically write UTF-8 text via temp file in target.parent + os.replace()."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(
+        prefix=f".{target.name}.", suffix=".tmp", dir=str(target.parent)
+    )
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(content)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp_path, target)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            tmp_path.unlink()
+        raise
+
+
+def _append_developer_note(prompt: str, developer_note: str | None) -> str:
+    """Append a Developer Special Instructions block once when developer_note is non-empty."""
+    note = (developer_note or "").strip()
+    if not note:
+        return prompt
+    block = f"\n\n## Developer Special Instructions\n\n{note}\n"
+    if block in prompt or prompt.startswith(
+        f"## Developer Special Instructions\n\n{note}\n"
+    ):
+        return prompt
+    return f"{prompt}{block}"
+
+
 def _stream_adhoc_verdict(
     *,
     root: Path,
@@ -4478,6 +4733,14 @@ def _stream_adhoc_verdict(
     thinking_level: str,
     verdict: str,
     findings: list[tuple[str, str, str]],
+    target_slug: str = "adhoc",
+    kind: str = "code",
+    out: str = "",
+    err: str = "",
+    position: str | None = None,
+    strongest_objection: str | None = None,
+    top_risks: Sequence[str] | None = None,
+    skipped_ledger: Sequence[str] = (),
 ) -> int:
     cli_display = {
         "claude": "Claude",
@@ -4486,16 +4749,64 @@ def _stream_adhoc_verdict(
         "kiro": "Kiro",
         "ollama": "Ollama",
     }.get(provider, provider.capitalize())
+    parsed_fallback: dict[str, Any] | None = None
+    if (
+        position is None or strongest_objection is None or top_risks is None
+    ) and out:
+        parsed_fallback, _ = parse_merged_verdict(out, verdict, findings)
+    eff_position = (
+        position
+        or (str(parsed_fallback["position"]) if parsed_fallback is not None else None)
+        or ("concerns" if (findings or verdict != "PASS") else "approve")
+    )
+    raw_obj = (
+        strongest_objection
+        if strongest_objection is not None
+        else (
+            str(parsed_fallback["strongest_objection"])
+            if parsed_fallback is not None
+            else "none"
+        )
+    )
+    eff_objection = re.sub(r"\s+", " ", raw_obj.strip()) or "none"
+    eff_risks = (
+        list(top_risks)
+        if top_risks is not None
+        else (
+            list(parsed_fallback["top_risks"])
+            if parsed_fallback is not None
+            else ["none"]
+        )
+    ) or ["none"]
+
+    eff_model = effective_model(provider, model_id)
+    eff_thinking = effective_thinking_level(provider, thinking_level)
     triage_out = format_triage_header(
         f"{title_prefix} ({cli_display})",
         sha,
         provider,
-        effective_model(provider, model_id),
-        effective_thinking_level(provider, thinking_level),
+        eff_model,
+        eff_thinking,
         verdict,
         findings,
         profile=profile,
     )
+    triage_out += [
+        "",
+        "## Phase A — Red-Team Stance",
+        "",
+        f"- Position: {eff_position}",
+        f"- Strongest-Objection: {eff_objection}",
+        "- Top-3-Risks:",
+        *(f"  {i}. {risk}" for i, risk in enumerate(eff_risks, 1)),
+    ]
+    if skipped_ledger:
+        triage_out += [
+            "",
+            "## Skipped Candidates",
+            "",
+            *(f"- {entry}" for entry in skipped_ledger),
+        ]
     if findings:
         triage_out += [
             "",
@@ -4511,7 +4822,59 @@ def _stream_adhoc_verdict(
     else:
         triage_out += ["", "## Findings", "", "None."]
     triage_out += ["", "## Next Steps", "", NEXT_STEPS]
-    print("\n".join(triage_out))
+
+    _ensure_build_reviews_ignored(root)
+    safe_slug = re.sub(r"[^a-zA-Z0-9._-]+", "_", target_slug).strip("_") or "adhoc"
+    safe_kind = re.sub(r"[^a-zA-Z0-9._-]+", "_", kind).strip("_") or "code"
+    sha7 = (sha or "unknown")[:7]
+    utc_ts = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
+    base_stem = f"{safe_slug}_{safe_kind}_adhoc_{sha7}_{utc_ts}_p{os.getpid()}"
+    reviews_dir = root / "build" / "reviews"
+    stem = base_stem
+    seq = 2
+    while (reviews_dir / f"{stem}.raw.log").exists() or (
+        reviews_dir / f"{stem}.md"
+    ).exists():
+        stem = f"{base_stem}_{seq}"
+        seq += 1
+
+    raw_log_path = reviews_dir / f"{stem}.raw.log"
+    triage_md_path = reviews_dir / f"{stem}.md"
+    raw_parts: list[str] = [
+        "\n".join(
+            [
+                f"# Ad-Hoc Review ({title_prefix})",
+                f"cli: {provider}",
+                f"profile: {profile}",
+                f"model: {eff_model}",
+                f"thinking: {eff_thinking}",
+                f"sha: {sha}",
+                f"verdict: {verdict}",
+                f"position: {eff_position}",
+                f"strongest_objection: {eff_objection}",
+                "",
+            ]
+        )
+    ]
+    if out:
+        raw_parts.append(out.rstrip("\n"))
+    if err.strip():
+        raw_parts.append(f"--- stderr ---\n{err.rstrip()}")
+    _atomic_write_text(raw_log_path, "\n".join(raw_parts).rstrip("\n") + "\n")
+    _atomic_write_text(triage_md_path, "\n".join(triage_out) + "\n")
+
+    rel_raw = raw_log_path.relative_to(root).as_posix()
+    rel_md = triage_md_path.relative_to(root).as_posix()
+    print(
+        "\n".join(
+            [
+                *triage_out,
+                "",
+                f"Saved raw review log: {rel_raw}",
+                f"Saved triage report: {rel_md}",
+            ]
+        )
+    )
     update_sticky_review_config(root, provider, model_id, thinking_level)
     return 1 if any(sev in BLOCKING for sev, _, _ in findings) else 0
 
@@ -4973,6 +5336,35 @@ def _run_with_candidate_exhaustion(
         args.model = model_id
         args.thinking_level = thinking_level
         if adhoc_title_prefix is not None:
+            parsed_merged, _ = parse_merged_verdict(
+                out, cls.verdict or "PASS", cls.findings
+            )
+            pos_val = (
+                str(parsed_merged["position"])
+                if parsed_merged is not None
+                else ("concerns" if cls.findings else "approve")
+            )
+            obj_val = (
+                re.sub(
+                    r"\s+",
+                    " ",
+                    str(parsed_merged["strongest_objection"]).strip(),
+                )
+                or "none"
+                if parsed_merged is not None
+                else "none"
+            )
+            risks_val = (
+                list(parsed_merged["top_risks"])
+                if parsed_merged is not None
+                else ["none"]
+            )
+            skipped_raw = verdict_routing_meta.get("Skipped", "")
+            skipped_items = (
+                [s.strip() for s in skipped_raw.split(";") if s.strip()]
+                if skipped_raw
+                else list(ledger)
+            )
             return _stream_adhoc_verdict(
                 root=root,
                 sha=sha,
@@ -4983,6 +5375,14 @@ def _run_with_candidate_exhaustion(
                 thinking_level=thinking_level,
                 verdict=cls.verdict or "PASS",
                 findings=cls.findings,
+                target_slug=target_slug,
+                kind=kind,
+                out=out,
+                err=err,
+                position=pos_val,
+                strongest_objection=obj_val,
+                top_risks=risks_val,
+                skipped_ledger=skipped_items,
             )
         merged_extra = {
             "Profile": profile,
@@ -5698,8 +6098,10 @@ def run_principal_doc(
     template_text = principal_prompt_path().read_text(encoding="utf-8")
     rules_text = principal_rules_path().read_text(encoding="utf-8").strip()
 
+    dev_note = getattr(args, "developer_note", None)
+
     def _build_prompt(_provider: str, _model_id: str) -> str:
-        return Template(template_text).safe_substitute(
+        rendered = Template(template_text).safe_substitute(
             rules=rules_text,
             sha=sha,
             base=args.base,
@@ -5708,6 +6110,7 @@ def run_principal_doc(
             artefacts=artefacts,
             readiness_output=readiness_output,
         )
+        return _append_developer_note(rendered, dev_note)
 
     return _run_with_candidate_exhaustion(
         root=root,
@@ -5983,7 +6386,10 @@ def delta_round_context(
         f"### Revision diff since round {number} (`{prev_sha[:12]}..{sha[:12]}`)\n\n"
         f"{fence}diff\n{diff}\n{fence}\n\n"
         f"Source files changed since round {number} (stat only):\n\n"
-        f"{stat_fence}text\n{source or '(none outside .devtool/)'}\n{stat_fence}\n"
+        f"{stat_fence}text\n{source or '(none outside .devtool/)'}\n{stat_fence}\n\n"
+        "Output format reminder (end your response with these exact lines):\n"
+        "Verdict: PASS | CHANGES REQUIRED\n"
+        "[Critical|Important|Minor] <file>:<line> — <problem>. Proposed: <fix>\n"
     )
     return block, scope_meta
 
@@ -6165,7 +6571,9 @@ def run_principal(
     artefacts_text = principal_artefact_lines(snap_root, args.epic_dir)
     dev_note = getattr(args, "developer_note", None)
 
-    epic_diff_section = ""
+    epic_stat = ""
+    epic_diff = ""
+    diff_limit = getattr(args, "diff_limit", MAX_DIFF_LINES)
     if derived_base:
         epic_rel = f".devtool/epic/{args.epic_dir}"
         records = [
@@ -6177,7 +6585,6 @@ def run_principal(
             epic_rel,
             *dict.fromkeys(p for p in outside if not p.startswith(epic_rel)),
         ]
-        diff_limit = getattr(args, "diff_limit", MAX_DIFF_LINES)
         try:
             epic_stat = (
                 git_run(
@@ -6207,16 +6614,9 @@ def run_principal(
                 .decode("utf-8", "replace")
                 .strip()
             )
-            if epic_diff or epic_stat:
-                epic_diff_section = _render_diff_payload(
-                    epic_stat,
-                    epic_diff,
-                    f"{effective_base}..{sha}",
-                    "(no epic artefact changes)",
-                    max_lines=diff_limit,
-                )
         except ContractError:
-            epic_diff_section = ""
+            epic_stat = ""
+            epic_diff = ""
 
     def _build_prompt(provider: str, model_id: str) -> str:
         r_ctx, _ = delta_round_context(
@@ -6239,16 +6639,22 @@ def run_principal(
             readiness_output=readiness_output,
             round_context=r_ctx,
         )
-        if epic_diff_section and not r_ctx:
+        if derived_base and (epic_diff or epic_stat) and not r_ctx:
+            epic_diff_section = _render_diff_payload(
+                epic_stat,
+                epic_diff,
+                f"{effective_base}..{sha}",
+                "(no epic artefact changes)",
+                max_lines=diff_limit,
+                provider=provider,
+            )
             rendered += (
                 f"\n\n## Epic Artefact Diff (`{effective_base[:12]}..{sha[:12]}`)\n\n"
                 f"{epic_diff_section}\n"
             )
         if empty_diff_note:
             rendered += empty_diff_note
-        if dev_note:
-            rendered += f"\n\n## Developer Special Instructions\n\n{dev_note}\n"
-        return rendered
+        return _append_developer_note(rendered, dev_note)
 
     return _run_with_candidate_exhaustion(
         root=root,
@@ -6281,11 +6687,33 @@ def run_adhoc_code(
     empty_diff_note = _warn_if_base_equals_head(
         snap_root, args.base, sha, getattr(args, "commits", None)
     )
-    log, diff_section = diff_range(snap_root, args.base, getattr(args, "commits", None))
+    log = (
+        git_run(snap_root, "log", "--oneline", commit_spec)
+        .decode("utf-8", "replace")
+        .strip()
+    )
+    adhoc_stat = (
+        git_run(snap_root, "diff", "--stat", commit_spec, "--", ".", ":(exclude)*.vi.md")
+        .decode("utf-8", "replace")
+        .strip()
+    )
+    adhoc_diff = (
+        git_run(snap_root, "diff", "-U5", commit_spec, "--", ".", *EXCLUDES)
+        .decode("utf-8", "replace")
+        .strip()
+    )
     template_text = PROMPT.read_text(encoding="utf-8")
     rules_text = RULES.read_text(encoding="utf-8").strip()
+    dev_note = getattr(args, "developer_note", None)
 
-    def _build_prompt(_provider: str, _model_id: str) -> str:
+    def _build_prompt(provider: str, _model_id: str) -> str:
+        diff_section = _render_diff_payload(
+            adhoc_stat,
+            adhoc_diff,
+            commit_spec,
+            "(no changes)",
+            provider=provider,
+        )
         rendered = Template(template_text).safe_substitute(
             rules=rules_text,
             sha=sha,
@@ -6297,7 +6725,9 @@ def run_adhoc_code(
             round_context="",
             diff_section=diff_section,
         )
-        return rendered + empty_diff_note if empty_diff_note else rendered
+        if empty_diff_note:
+            rendered += empty_diff_note
+        return _append_developer_note(rendered, dev_note)
 
     return _run_with_candidate_exhaustion(
         root=root,
@@ -6557,6 +6987,24 @@ def run(args: argparse.Namespace) -> int:
                         )
 
                     if not args.epic_dir:
+                        if is_ollama_only:
+                            try:
+                                model_ctx = local_review.probe(args.host, args.model)
+                            except local_review.LocalReviewError as error:
+                                print_gate_banner(
+                                    PreconditionFailedError("Ollama probe", str(error)),
+                                    args.cli,
+                                )
+                                return 2
+                            return run_local(
+                                root,
+                                args,
+                                sha,
+                                "",
+                                "",
+                                model_ctx,
+                                snapshot_root=snap_root,
+                            )
                         return run_adhoc_code(
                             root,
                             args,
@@ -6633,7 +7081,12 @@ def run(args: argparse.Namespace) -> int:
                             f"{scope['Scope']}: reviewing the revision delta, not the full epic diff (--full to review everything)",
                             file=sys.stderr,
                         )
-                    if round_context_initial and not getattr(args, "full", False):
+                    code_stat = ""
+                    code_diff = ""
+                    is_delta_code = bool(
+                        round_context_initial and not getattr(args, "full", False)
+                    )
+                    if is_delta_code:
                         stat_short = (
                             git_run(
                                 snap_root,
@@ -6648,14 +7101,39 @@ def run(args: argparse.Namespace) -> int:
                             .decode("utf-8", "replace")
                             .strip()
                         )
-                        diff_section = (
+                        delta_diff_section = (
                             f"Cumulative branch diff (`git diff --stat {args.base}...{sha}`): "
                             f"{stat_short or '0 files changed'} "
                             "(full base diff omitted in delta round; review `prev_sha..sha` above or pass `--full`)."
                         )
                     else:
-                        diff_section = build_diff_section(
-                            snap_root, args.base, sha, max_lines=diff_limit
+                        delta_diff_section = ""
+                        code_stat = (
+                            git_run(
+                                snap_root,
+                                "diff",
+                                "--stat",
+                                f"{args.base}...{sha}",
+                                "--",
+                                ".",
+                                ":(exclude).devtool/**",
+                                ":(exclude)*.vi.md",
+                            )
+                            .decode("utf-8", "replace")
+                            .strip()
+                        )
+                        code_diff = (
+                            git_run(
+                                snap_root,
+                                "diff",
+                                "-U5",
+                                f"{args.base}...{sha}",
+                                "--",
+                                ".",
+                                *EXCLUDES,
+                            )
+                            .decode("utf-8", "replace")
+                            .strip()
                         )
 
                     template_text = PROMPT.read_text(encoding="utf-8")
@@ -6663,6 +7141,7 @@ def run(args: argparse.Namespace) -> int:
                     artefacts_text = artefact_lines(snap_root, args.epic_dir)
                     audit_clean = audit_output.rstrip()
                     results_clean = results_output.rstrip()
+                    dev_note = getattr(args, "developer_note", None)
 
                     def _build_code_prompt(provider: str, model_id: str) -> str:
                         r_ctx, _ = delta_round_context(
@@ -6675,6 +7154,18 @@ def run(args: argparse.Namespace) -> int:
                             _precomputed=delta_inputs,
                             history_root=root,
                         )
+                        eff_diff_section = (
+                            delta_diff_section
+                            if is_delta_code
+                            else _render_diff_payload(
+                                code_stat,
+                                code_diff,
+                                f"{args.base}...{sha}",
+                                "(no changes outside .devtool/)",
+                                max_lines=diff_limit,
+                                provider=provider,
+                            )
+                        )
                         rendered = Template(template_text).safe_substitute(
                             rules=rules_text,
                             sha=sha,
@@ -6684,9 +7175,11 @@ def run(args: argparse.Namespace) -> int:
                             audit_output=audit_clean,
                             results_output=results_clean,
                             round_context=r_ctx,
-                            diff_section=diff_section,
+                            diff_section=eff_diff_section,
                         )
-                        return rendered + empty_diff_note if empty_diff_note else rendered
+                        if empty_diff_note:
+                            rendered += empty_diff_note
+                        return _append_developer_note(rendered, dev_note)
 
                     return _run_with_candidate_exhaustion(
                         root=root,
@@ -7202,6 +7695,150 @@ def run_local(
     """Fit every slice before the first call, then review them one at a time; the first failed pass ends the run."""
     snap_root = snapshot_root if snapshot_root is not None else root
     ctx = args.num_ctx or model_ctx or local_review.DEFAULT_NUM_CTX
+    dev_note = getattr(args, "developer_note", None)
+    note_suffix = _append_developer_note("", dev_note)
+    note_tokens = local_review.estimate_tokens(note_suffix) if note_suffix else 0
+
+    if not getattr(args, "epic_dir", None):
+        commit_spec = getattr(args, "commits", None) or f"{args.base}...HEAD"
+        empty_diff_note = _warn_if_base_equals_head(
+            snap_root, args.base, sha, getattr(args, "commits", None)
+        )
+        log, diff_section = diff_range(
+            snap_root, args.base, getattr(args, "commits", None)
+        )
+        template_text = PROMPT.read_text(encoding="utf-8")
+        rules_text = RULES.read_text(encoding="utf-8").strip()
+        user_prompt = Template(template_text).safe_substitute(
+            rules=rules_text,
+            sha=sha,
+            base=args.base,
+            epic_dir=f"Ad-hoc diff review ({commit_spec})",
+            artefacts=f"- Commit range: `{commit_spec}`",
+            audit_output=f"Commit log ({commit_spec}):\n{log or '(no commits)'}",
+            results_output="N/A (Ad-hoc review of branch diff)",
+            round_context="",
+            diff_section=diff_section,
+        )
+        if empty_diff_note:
+            user_prompt += empty_diff_note
+        user_prompt = _append_developer_note(user_prompt, dev_note)
+        system_prompt = (
+            "You are an independent read-only code reviewer. "
+            "End your response with Position:, Strongest-Objection:, Top-3-Risks:, "
+            "and Verdict: PASS | CHANGES REQUIRED."
+        )
+        prompt_tokens = local_review.estimate_tokens(
+            system_prompt
+        ) + local_review.estimate_tokens(user_prompt)
+        options = local_review.chat_options(model_ctx, args.num_ctx, prompt_tokens)
+        logs = live_log_dir(root, "adhoc")
+        logs.mkdir(parents=True, exist_ok=True)
+        print(f"{CYAN}Live logs:{RESET} {logs}", file=sys.stderr, flush=True)
+        before = status_lines(snap_root, None)
+        before_vscode = snapshot_vscode_settings(snap_root)
+        reply = local_review.chat(
+            args.host,
+            args.model,
+            system_prompt,
+            user_prompt,
+            options,
+            args.timeout,
+            logs / "1-adhoc.log",
+        )
+        changed = tree_changes(
+            snap_root,
+            before,
+            sha,
+            before_vscode_settings=before_vscode,
+            active_epic=None,
+        )
+        if changed:
+            print(
+                f"error: reviewer modified working tree ({', '.join(changed)})",
+                file=sys.stderr,
+            )
+            return 2
+        if reply.error is not None or reply.done_reason != "stop":
+            _write_attempt_raw_log(
+                root,
+                "adhoc",
+                getattr(args, "kind", "code"),
+                1,
+                "ollama",
+                "default",
+                sha,
+                reply.content,
+                reply.error or f"done_reason {reply.done_reason}",
+                1 if reply.error else None,
+                args.timeout,
+                reply.error or f"done_reason {reply.done_reason}",
+            )
+            return 2
+        out_lines = reply.content.splitlines()
+        marks = [
+            (index, _normalize_verdict_token(m.group(1)))
+            for index, line in enumerate(out_lines)
+            if (m := VERDICT.match(line))
+        ]
+        verdict = marks[-1][1] if marks else None
+        if verdict is None:
+            _write_attempt_raw_log(
+                root,
+                "adhoc",
+                getattr(args, "kind", "code"),
+                1,
+                "ollama",
+                "default",
+                sha,
+                reply.content,
+                "",
+                0,
+                args.timeout,
+                "unparseable_verdict: missing Verdict",
+            )
+            return 2
+        block = "\n".join(out_lines[marks[-1][0] :])
+        findings = _deduplicate_findings(parse_findings(block, verdict))
+        parsed_merged, _ = parse_merged_verdict(reply.content, verdict, findings)
+        pos_val = (
+            str(parsed_merged["position"])
+            if parsed_merged is not None
+            else ("concerns" if (findings or verdict != "PASS") else "approve")
+        )
+        obj_val = (
+            re.sub(
+                r"\s+", " ", str(parsed_merged["strongest_objection"]).strip()
+            )
+            or "none"
+            if parsed_merged is not None
+            else "none"
+        )
+        risks_val = (
+            list(parsed_merged["top_risks"])
+            if parsed_merged is not None
+            else ["none"]
+        )
+        return _stream_adhoc_verdict(
+            root=root,
+            sha=sha,
+            title_prefix=f"Cross-Model Review Triage: {commit_spec}",
+            provider="ollama",
+            profile="default",
+            model_id=str(args.model or ""),
+            thinking_level=str(getattr(args, "thinking_level", None) or "high"),
+            verdict=verdict,
+            findings=findings,
+            target_slug="adhoc",
+            kind=getattr(args, "kind", "code"),
+            out=reply.content,
+            err=reply.error or "",
+            position=pos_val,
+            strongest_objection=obj_val,
+            top_risks=risks_val,
+            skipped_ledger=(),
+        )
+
     planned: list[tuple[local_review.Slice, str]] = []
     try:
         for slice_ in local_review.build_slices(
@@ -7214,9 +7851,11 @@ def run_local(
             EXCLUDES,
         ):
             system = local_review.render_system(slice_)
-            budget = int(
-                ctx * local_review.PROMPT_SHARE
-            ) - local_review.estimate_tokens(system)
+            budget = (
+                int(ctx * local_review.PROMPT_SHARE)
+                - local_review.estimate_tokens(system)
+                - note_tokens
+            )
             planned.append((local_review.fit(slice_, budget), system))
     except local_review.LocalReviewError as error:
         print_gate_banner(
@@ -7230,7 +7869,7 @@ def run_local(
     before_vscode = snapshot_vscode_settings(snap_root)
     passes: list[Pass] = []
     for number, (slice_, system) in enumerate(planned, 1):
-        user = local_review.render_user(slice_)
+        user = _append_developer_note(local_review.render_user(slice_), dev_note)
         prompt_tokens = local_review.estimate_tokens(
             system
         ) + local_review.estimate_tokens(user)
