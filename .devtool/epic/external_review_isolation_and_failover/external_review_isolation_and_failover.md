@@ -21,7 +21,7 @@
 ## Meta Data
 
 - **Epic name**: `external_review_isolation_and_failover`
-- **Status**: Packaged (2026-12-17)
+- **Status**: In Progress
 - **PIC**: `trananh`
 - **Target release**: `d3nexus` `v1.47.0`
 - **Platform**: Python 3.9+ stdlib CLI and Bash (`ai-agent-tools`)
