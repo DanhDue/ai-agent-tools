@@ -3,7 +3,7 @@
 - **Date**: 2026-12-17
 - **PIC**: trananh
 - **Scope**: Selective cross-ecosystem propagation of bounded test/build concurrency, POSIX process-group (`PGID`) isolation, global `PreToolUse` command guards, and centralized macOS userland OOM protection across `ai-agent-tools`, `lyrics-sync`, `nexus`, `android_digital_wallet`, and `ios_digital_wallet` (resolving observation `id: 2436`)
-- **Status**: Approved (Gate 1 — Phase 1 Implemented)
+- **Status**: Done (2026-12-17)
 
 ## Table of Contents
 
