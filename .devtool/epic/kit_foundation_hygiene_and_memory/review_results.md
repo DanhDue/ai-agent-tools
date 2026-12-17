@@ -39,3 +39,39 @@ Position: concerns
 Strongest-Objection: `complete_feature_and_rotate` now runs `git rm --cached` against every discovered `.devtool` dir, including sibling `REPOS` checkouts and the primary checkout or other linked worktrees, staging index deletions outside the active git tree contrary to CRITICAL_RULES §7.
 Verdict: CHANGES REQUIRED
 ```
+
+## Round 2
+
+- **Date**: 2026-12-17T01:48:46Z
+- **SHA**: 21bd21035ccae517daedd34aaae06cd2cc70fef2
+- **Base**: 79c5dde3
+- **CLI**: claude
+- **Profile**: default
+- **Model**: opus
+- **Thinking**: high
+- **Status**: completed
+- **Verdict**: CHANGES REQUIRED
+- **Family**: anthropic
+- **Skipped**: codex/default: SKIPPED (quota: 5H=0.0%, 7D=84.0%, status=EXHAUSTED — status=EXHAUSTED)
+- **Scope**: delta from round 1 (d619f8b)
+- **Position**: concerns
+- **Strongest-Objection**: Running the blockquote-only status pattern first across the whole document makes `--complete` stamp a later quoted `Status` line instead of the document's real status header, which round 1 got right.
+- **Raw log**: `build/reviews/kit_foundation_hygiene_and_memory_code_round2_21bd210.raw.log`
+
+### Red-Team Top-3 Risks
+
+1. Standalone specs or plans with a top-level status and a later blockquoted `Status` callout get the wrong line stamped, and the quoted content is lost.
+2. Lines like `> Status:` in quoted body text are now eligible for stamping, which widens the scope beyond the HP-05 contract.
+3. Bare whole-word `quota` in a status (for example "Implemented quota fix") still keeps a pending decision on `--state`.
+
+| # | Severity | Location | Problem | Decision |
+|---|----------|----------|---------|----------|
+| 1 | Important | scripts/resume_context.py:_stamp_status_done_in_doc (status_patterns order, blockquote pattern first) | the blockquote pattern is searched over the whole document before the top-level patterns, so a later `> **Status**:` or `> Status:` line is stamped instead of an earlier top-level `**Status**:` header, and the quoted text is overwritten. Proposed: pick the earliest match across all patterns, e.g. `min((m for p in pats if (m := p.search(text))), key=lambda m: m.start())`, and substitute only that span; add an HP-05 test with a header followed by a blockquoted Status line. |  |
+
+Raw output:
+
+```text
+Position: concerns
+Strongest-Objection: Running the blockquote-only status pattern first across the whole document makes `--complete` stamp a later quoted `Status` line instead of the document's real status header, which round 1 got right.
+Verdict: CHANGES REQUIRED
+```
