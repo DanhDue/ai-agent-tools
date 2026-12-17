@@ -58,10 +58,10 @@ Read-only context:
 Covers: ERIF-HP-01, ERIF-HP-02, ERIF-EC-01, ERIF-FR-01
 
 ```gherkin
-Scenario: [ERIF-HP-01] [Tier C - Integration] review_worktree creates a PID-salted detached worktree and reset_detached_worktree cleans dirtiness without escaping tmp_path
+Scenario: [ERIF-HP-01] [Tier C - Integration] review_worktree creates a PID-salted detached worktree and reset_detached_worktree clears staged, committed, and untracked dirtiness without escaping tmp_path
 Given a temporary git repository at HEAD commit "<sha>" with an untracked cache directory ".venv" when "seed_caches=True" and a snapshot of the live checkout ".devtool/state/" and simulated "REAL_HOME" directory
-When "proof_workspace.review_worktree(repo, 'demo/epic', sha='<sha>', seed_caches=True)" enters, a rogue file ":memory:/scratch.txt" and tracked-file edit are written inside "ws.path", "proof_workspace.reset_detached_worktree(ws.path, ws.cache_mounts)" runs, and the context manager exits
-Then inside the context "ws.path.name" equals "demo-epic-review-<pid>" under "<repo>/.worktrees/", "ws.head" equals "<sha>", and "reset_detached_worktree" restores clean "git status --porcelain -uall" while keeping the seeded ".venv" symlink intact
+When "proof_workspace.review_worktree(repo, 'demo/epic', sha='<sha>', seed_caches=True)" enters, a rogue untracked file ":memory:/scratch.txt", a staged index edit ("git add"), and a rogue commit advancing HEAD inside "ws.path" are created, "proof_workspace.reset_detached_worktree(ws.path, '<sha>', ws.cache_mounts)" runs, and the context manager exits
+Then inside the context "ws.path.name" equals "demo-epic-review-<pid>" under "<repo>/.worktrees/", "ws.head_sha" equals "<sha>", and "reset_detached_worktree" restores HEAD to "<sha>" and clean "git status --porcelain -uall" while keeping the seeded ".venv" symlink intact
 And after exit "ws.path" no longer exists on disk, "<repo>" has zero untracked or modified files, and the live checkout ".devtool/state/" and simulated "REAL_HOME" snapshot remain byte-identical
 
 Scenario: [ERIF-HP-02] [Tier C - Integration] Monotonic append-only .devtool/GATE_LEDGER.md table rows pass both _bookkeeping_paths and verify_polyglot_registry clean-tree checks
@@ -70,11 +70,11 @@ When a new valid "| 2026-12-17T11:30:00Z | demo_epic | 2 | <sha> | user | Approv
 Then "_bookkeeping_paths.is_append_only_gate_ledger_change(repo)" returns True in both states
 And "verify_polyglot_registry._check_clean_working_tree(repo)" returns "status" equal to "PASS" with zero blocking dirty files
 
-Scenario: [ERIF-EC-01] [Tier C - Integration] Partially staged GATE_LEDGER.md mutation in git index is rejected even when working tree appends a valid row
+Scenario: [ERIF-EC-01] [Tier C - Integration] Partially staged GATE_LEDGER.md mutation or staged deletion in git index is rejected even when working tree appends valid rows
 Given a temporary git repository with a committed ".devtool/GATE_LEDGER.md" containing a Gate 1 row
-When the Gate 1 row is edited or deleted and staged via "git add .devtool/GATE_LEDGER.md", and a new valid Gate 2 table row is subsequently appended to the unstaged working-tree ".devtool/GATE_LEDGER.md"
-Then "_bookkeeping_paths.is_append_only_gate_ledger_change(repo)" returns False
-And "verify_polyglot_registry._check_clean_working_tree(repo)" returns "status" equal to "FAIL" naming ".devtool/GATE_LEDGER.md"
+When (a) the Gate 1 row is edited or deleted and staged via "git add .devtool/GATE_LEDGER.md" with a valid Gate 2 row appended in the working tree, or (b) ".devtool/GATE_LEDGER.md" is deleted from the index via "git rm --cached .devtool/GATE_LEDGER.md" and recreated on disk with the original rows plus a valid Gate 2 row
+Then "_bookkeeping_paths.is_append_only_gate_ledger_change(repo)" returns False in both cases (a) and (b)
+And "verify_polyglot_registry._check_clean_working_tree(repo)" returns "status" equal to "FAIL" naming ".devtool/GATE_LEDGER.md" in both cases
 
 Scenario: [ERIF-FR-01] [Tier C - Integration] review_worktree fails closed with ProofBlocked on disk budget breach without leaving partial worktree directories
 Given a temporary git repository where "_worktree_storage.check_disk_budget" reports "status" equal to "BLOCK"
@@ -102,26 +102,29 @@ Then "review_worktree" raises "ProofBlocked('disk budget')" without creating any
 
 ## Decisions Already Made
 
-- **Source (`skills/dev-implementation/resources/scripts/proof_workspace.py`, `L70-L132`)**:
-  - Keep `proof_worktree(source_wt: Path, name: str) -> Iterator[ProofWorkspace]` intact (`path = primary / ".worktrees" / f"{name}-proof"`, `mounts = _seed_caches(source_wt, path)` calling `manage_worker_pool.link_shared_caches`) so `tests/test_vint_proof_workspace_integration.py` stays 100% green.
+- **Source (`skills/dev-implementation/resources/scripts/proof_workspace.py`, `L43-L132`)**:
+  - `ProofWorkspace` has exact fields `(path: Path, head_sha: str, cache_seed: str, cache_mounts: tuple[str, ...])`, `_git(cwd, *args, check=True) -> str` returns stripped `str`, and `_seed_caches(source_wt, path)` returns `(cache_seed: str, cache_mounts: tuple[str, ...])`.
+  - Keep `proof_worktree(source_wt: Path, name: str) -> Iterator[ProofWorkspace]` intact (`path = primary / ".worktrees" / f"{name}-proof"`, `cache_seed, cache_mounts = _seed_caches(source_wt, path)` calling `manage_worker_pool.link_shared_caches`) so `tests/test_vint_proof_workspace_integration.py` stays 100% green.
   - Add `review_worktree(source_wt: Path, name: str, *, sha: str | None = None, seed_caches: bool = False) -> Iterator[ProofWorkspace]`:
     - Sanitize `safe_name = re.sub(r"[^A-Za-z0-9_.-]+", "-", name).strip("-") or "review"`.
-    - Resolve `primary = _primary_root(source_wt)` and `target_sha = (sha or _git(source_wt, "rev-parse", "--verify", "HEAD").stdout).strip()`.
-    - Check `_storage_module().check_disk_budget(primary)` -> raise `ProofBlocked("disk budget")` if `status == "BLOCK"`.
-    - Create `path = primary / ".worktrees" / f"{safe_name}-review-{os.getpid()}"` (`_replace_stale(primary, path)`, `path.parent.mkdir(parents=True, exist_ok=True)`, `_git(primary, "worktree", "add", "--detach", str(path), target_sha)`), link caches only if `seed_caches=True`, yield `ProofWorkspace(path, primary, target_sha, mounts)`, and clean up in `finally:` (`git worktree remove --force`, `shutil.rmtree(path, ignore_errors=True)`, `git worktree prune`).
-  - Add `reset_detached_worktree(wt_path: Path, cache_mounts: tuple[str, ...] = ()) -> None`:
-    - Run `_git(wt_path, "checkout", "--force", "--", ".")`, build `exclude_args = [arg for mount in cache_mounts for arg in ("-e", mount)]`, and run `_git(wt_path, "clean", "-ffd", *exclude_args)`.
+    - Resolve `common_dir = _git(source_wt, "rev-parse", "--path-format=absolute", "--git-common-dir")`, `primary = Path(common_dir).parent`, and `target_sha = (sha or _git(source_wt, "rev-parse", "HEAD")).strip()`.
+    - Check `if _load_worktree_storage().check_disk_budget(primary).status == "BLOCK": raise ProofBlocked("disk budget")`.
+    - Set `path = primary / ".worktrees" / f"{safe_name}-review-{os.getpid()}"`; guard `if path.exists(): _replace_stale(primary, path)`; `path.parent.mkdir(parents=True, exist_ok=True)`; `_git(primary, "worktree", "add", "--detach", str(path), target_sha)`.
+    - Compute `(cache_seed, cache_mounts) = _seed_caches(source_wt, path) if seed_caches else ("cold", ())`, yield `ProofWorkspace(path, target_sha, cache_seed, cache_mounts)`, and clean up in `finally:` (`_git(primary, "worktree", "remove", "--force", str(path), check=False)`, `shutil.rmtree(path, ignore_errors=True)`, `_git(primary, "worktree", "prune", check=False)`).
+  - Add `reset_detached_worktree(wt_path: Path, target_sha: str, cache_mounts: tuple[str, ...] = ()) -> None`:
+    - Run `_git(wt_path, "reset", "--hard", target_sha)` (restoring moved `HEAD`, staged index edits, and tracked files to `target_sha`), build `exclude_args = [arg for mount in cache_mounts for arg in ("-e", mount)]`, and run `_git(wt_path, "clean", "-ffd", *exclude_args)`.
+    - Assert `_git(wt_path, "rev-parse", "HEAD") == target_sha` and verify `git status --porcelain -uall` has zero non-`cache_mounts` entries (raising `RuntimeError` if dirty).
 - **Source (`scripts/_bookkeeping_paths.py`, `L15-L85`)**:
   - Define `GATE_LEDGER_REL_PATH = ".devtool/GATE_LEDGER.md"` and `_GATE_LEDGER_ROW_RE = re.compile(r"^\|[^|\n]+(?:\|[^|\n]*)+\|\s*$")`.
   - Add `_is_valid_ledger_append(base_text: str, next_text: str) -> tuple[bool, bool]`:
     - If `next_text == base_text`: return `(True, False)`.
     - If `base_text == ""`: verify every non-empty line in `next_text` is either a valid Markdown heading/table header/separator (`^#\s+`, `^\|`), with at least one `|` table line, returning `(True, True)` if valid else `(False, False)`.
     - Normalize `norm_base = base_text if base_text.endswith("\n") else base_text + "\n"`. If `not next_text.startswith(norm_base)`: return `(False, False)`.
-    - Slice `tail = next_text[len(norm_base):]`; extract `lines = [ln for ln in tail.splitlines() if ln.strip()]`. If `not lines` or any `not _GATE_LEDGER_ROW_RE.match(ln)` or any separator-only row after data: return `(False, bool(lines))` -> `(False, False)`; otherwise return `(True, True)`.
+    - Slice `tail = next_text[len(norm_base):]`; extract `lines = [ln for ln in tail.splitlines() if ln.strip()]`. If `not lines` or any `not _GATE_LEDGER_ROW_RE.match(ln)` or any separator-only row after data: return `(False, False)`; otherwise return `(True, True)`.
   - Add `is_append_only_gate_ledger_change(root: Path) -> bool`:
     - Strip `GIT_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE` in git subprocess env.
     - Return `False` if `<root>/.devtool/GATE_LEDGER.md` does not exist on disk or if `git -C <root> ls-files -u -- .devtool/GATE_LEDGER.md` exits non-zero or prints non-empty conflict lines.
-    - Read `head_text` via `git -C <root> show HEAD:.devtool/GATE_LEDGER.md` (`""` when missing in `HEAD`), `index_text` via `git -C <root> show :.devtool/GATE_LEDGER.md` (`head_text` when unindexed), and `worktree_text` from `<root>/.devtool/GATE_LEDGER.md` (returning `False` on `UnicodeDecodeError` or `OSError`).
+    - Read `head_res` via `git -C <root> show HEAD:.devtool/GATE_LEDGER.md` (`head_exists = head_res.returncode == 0`, `head_text = head_res.stdout if head_exists else ""`) and `index_res` via `git -C <root> show :.devtool/GATE_LEDGER.md` (`index_exists = index_res.returncode == 0`). If `head_exists and not index_exists` (staged deletion via `git rm --cached`!): immediately return `False`! Otherwise set `index_text = index_res.stdout if index_exists else ""` and read `worktree_text` from `<root>/.devtool/GATE_LEDGER.md` (returning `False` on `UnicodeDecodeError` or `OSError`).
     - Evaluate `(ok1, app1) = _is_valid_ledger_append(head_text, index_text)` and `(ok2, app2) = _is_valid_ledger_append(index_text, worktree_text)`; return `bool(ok1 and ok2 and (app1 or app2))`.
 - **Source (`skills/quality_check/resources/scripts/verify_polyglot_registry.py`, `L1183-L1243`)**:
   - In `_check_clean_working_tree()`, exempt `.devtool/GATE_LEDGER.md` if and only if `_bookkeeping_paths.is_append_only_gate_ledger_change(repo_root)` returns `True` (mirroring the `is_title_only_settings_change(repo_root)` check right beside it; `run_external_review.py:blocking_changes()` will consume the exact same predicate in `task_03`).

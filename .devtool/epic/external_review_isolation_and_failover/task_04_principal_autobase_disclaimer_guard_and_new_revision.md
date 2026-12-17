@@ -25,27 +25,29 @@ When an epic's Stage 1/2 artefacts are committed directly onto `main`, invoking 
 
 Allowed files:
 - `skills/dev-implementation/resources/scripts/run_external_review.py`
+- `skills/dev-implementation/resources/scripts/critic_review.py`
 - `skills/dev-lifecycle/resources/scripts/lifecycle_runner.py`
+- `skills/check-tasks/resources/scripts/check_tasks.py`
 - `tests/test_erif_scope_and_revision_integration.py` (new)
 
 Read-only context:
 - `.devtool/epic/external_review_isolation_and_failover/external_review_isolation_and_failover.md`
 - `.devtool/epic/external_review_isolation_and_failover/bdd_scenarios.md`
-- `skills/dev-implementation/resources/scripts/critic_review.py`
-- `skills/check-tasks/resources/scripts/check_tasks.py`
+- `skills/dev-implementation/resources/scripts/task_contract.py`
 - `skills/dev-implementation/resources/scripts/test_run_external_review.py`
 
 ## Design Rationale & Applicable Skills
 
 - Apply `d3nexus:test-driven-development` and `d3nexus:python-quality-check`.
-- Placing `## Superseded Rounds` immediately below the `# ...` H1 title and *above* active `## Round 1` with `### Revision <K> — Round <M>` (`K = max(existing_revs, default=0) + 1`, `LCD-2`) guarantees compatibility with `check_tasks._parse_review_rounds_summary()` (`check_tasks.py:3723-3762`), `critic_review._parse_review_rounds()`, and `lifecycle_runner._recorded_review_rounds()` without editing `check_tasks.py` or `critic_review.py`.
-- Closing `rounds_in()` slices only on `^##\s+Superseded\s+Rounds(?:\b|$)` (never on arbitrary `## Summary` or `## Findings` lines inside a round) prevents silent truncation of findings.
+- Placing `## Superseded Rounds` immediately below the `# ...` H1 title and *above* active `## Round 1` with `### Revision <K> — Round <M>` (`K = max(existing_revs, default=0) + 1`, `LCD-2`), closing active slices strictly on `_SYSTEM_LEVEL2_HEADING_RE` (`^##\s+Superseded\s+Rounds(?:\b|$)`) in `rounds_in()`, `critic_review._parse_review_rounds()`, and `lifecycle_runner.py`, and stripping fenced code blocks before matching `^##\s+Round\s+(\d+)\b` in `lifecycle_runner._recorded_review_rounds()` and `check_tasks._parse_review_rounds_summary()` guarantees 100% consistency across all 4 consumers even when rounds contain `## Findings` subheadings or archived raw outputs quote `## Round 1`.
 
 ## Impact Analysis & Blast Radius
 
 - **Target Files & Symbols**:
   - `skills/dev-implementation/resources/scripts/run_external_review.py` (`7548` lines): `rounds_in` (`L2224-L2239`), `classify_review_attempt` (`L2839-L2881`), `_completed_rounds_count` / `_warn_if_base_equals_head` / `run_principal` (`L4806-L4938`), `run` (`L5015-L5140`), and `main` CLI parser (`L7380-L7470`).
-  - `skills/dev-lifecycle/resources/scripts/lifecycle_runner.py` (`8185` lines): active round-slice scanners at `L3219-L3222` and `L3309-L3312` (and verify `_recorded_review_rounds` at `L6391-L6406`).
+  - `skills/dev-implementation/resources/scripts/critic_review.py` (`829` lines): `_parse_review_rounds` (`L536-L565`).
+  - `skills/dev-lifecycle/resources/scripts/lifecycle_runner.py` (`8185` lines): active round-slice scanners (`L3219-L3222`, `L3309-L3312`) and `_recorded_review_rounds` (`L6391-L6406`).
+  - `skills/check-tasks/resources/scripts/check_tasks.py` (`7241` lines): `_parse_review_rounds_summary` (`L3720-L3762`).
 - **Downstream Callers**: `skills/dev-implementation/resources/scripts/test_run_external_review.py`, `tests/test_phase1a_review_and_streaming.py`, `tests/test_mrtr_prompts_and_symmetry_integration.py`, `tests/test_check_tasks_kanban_and_telemetry_fixes.py`, `tests/test_lifecycle_runner.py`.
 - **Cross-Platform Bridges**: none.
 - **Target Coverage Threshold**: >= 95% line and branch coverage on `_derive_epic_parent_base`, `_SCOPE_DISCLAIMER_RE`, `archive_superseded_rounds`, and `rounds_in`.
@@ -66,10 +68,10 @@ When "classify_review_attempt()" evaluates output A and output B with exit code 
 Then output A returns "cls.kind" equal to "unparseable_verdict" with reason containing "scope-disclaiming PASS" (causing single-CLI "run_external_review.py" to exit with code 2 without recording a round)
 And output B returns "cls.kind" equal to "verdict" and "cls.verdict" equal to "PASS"
 
-Scenario: [ERIF-EC-05] [Tier C - Integration] rounds_in and lifecycle_runner round scanners do not truncate findings below embedded ## Summary or ## Findings headings
-Given a "review_results.md" file containing "## Superseded Rounds" with "### Revision 1 — Round 1" at the top, followed by active "## Round 1" whose body contains un-fenced "## Summary" and "## Findings" subheadings above "| F1 | Important | `scripts/foo.py:12` | Bug | Fix | open |"
-When "run_external_review.rounds_in()" and "lifecycle_runner" round-slice scanners parse "review_results.md"
-Then "rounds_in()" returns exactly 1 active round `(1, slice_text)` whose `slice_text` retains the full "| F1 | Important | `scripts/foo.py:12` |" table row below "## Findings" and excludes "### Revision 1 — Round 1"
+Scenario: [ERIF-EC-05] [Tier C - Integration] rounds_in, critic_review, lifecycle_runner, and check_tasks ignore fenced ## Round headings in archives and preserve findings below embedded ## Summary or ## Findings headings
+Given a "review_results.md" file containing "## Superseded Rounds" with "### Revision 1 — Round 1" whose fenced raw output block contains a literal "## Round 1" line, followed by active "## Round 1" whose body contains unfenced "## Summary" and "## Findings" subheadings above "| 1 | Important | `scripts/foo.py:12` | Bug | open |"
+When "run_external_review.rounds_in()", "critic_review._parse_review_rounds()", "lifecycle_runner._recorded_review_rounds()", and "check_tasks._parse_review_rounds_summary()" parse "review_results.md"
+Then all four consumers report exactly 1 active round (`Round 1`), retain the full `Important` finding row below "## Findings", and ignore the fenced "## Round 1" line inside "## Superseded Rounds"
 
 Scenario: [ERIF-ST-03] [Tier C - Integration] --new-revision archives rounds monotonically with K = max(existing_revs) + 1 and resets downstream parsers to active Round 1
 Given an epic "demo_epic" whose "principal_review.md" already has 2 completed rounds ("## Round 1" and "## Round 2") hitting "MAX_REVIEW_ROUNDS = 2"
@@ -91,7 +93,7 @@ Then the command exits with code 0 and writes "## Round 1" cleanly without emitt
 | V1 | RED | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_erif_scope_and_revision_integration.py::test_erif_hp_05_principal_auto_derives_pre_epic_parent_base_when_base_equals_head` | exit 1; contains "FAILED" | — |
 | V2 | GREEN | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_erif_scope_and_revision_integration.py` | exit 0; contains "passed" | — |
 | V3 | REGRESSION | `python3 -m pytest -q --tb=short --maxfail=3 skills/dev-implementation/resources/scripts/test_run_external_review.py tests/test_phase1a_review_and_streaming.py tests/test_mrtr_prompts_and_symmetry_integration.py tests/test_check_tasks_kanban_and_telemetry_fixes.py tests/test_lifecycle_runner.py` | exit 0; contains "passed" | — |
-| V4 | TIER-B | `ruff check skills/dev-implementation/resources/scripts/run_external_review.py skills/dev-lifecycle/resources/scripts/lifecycle_runner.py tests/test_erif_scope_and_revision_integration.py && ruff format --check tests/test_erif_scope_and_revision_integration.py && mypy skills/dev-implementation/resources/scripts/run_external_review.py skills/dev-lifecycle/resources/scripts/lifecycle_runner.py tests/test_erif_scope_and_revision_integration.py --ignore-missing-imports --follow-imports=silent` | exit 0 | — |
+| V4 | TIER-B | `ruff check skills/dev-implementation/resources/scripts/run_external_review.py skills/dev-implementation/resources/scripts/critic_review.py skills/dev-lifecycle/resources/scripts/lifecycle_runner.py skills/check-tasks/resources/scripts/check_tasks.py tests/test_erif_scope_and_revision_integration.py && ruff format --check tests/test_erif_scope_and_revision_integration.py && mypy skills/dev-implementation/resources/scripts/run_external_review.py skills/dev-implementation/resources/scripts/critic_review.py skills/dev-lifecycle/resources/scripts/lifecycle_runner.py skills/check-tasks/resources/scripts/check_tasks.py tests/test_erif_scope_and_revision_integration.py --ignore-missing-imports --follow-imports=silent` | exit 0 | — |
 | V5 | TIER-C | `python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/erif-task-04.xml tests/test_erif_scope_and_revision_integration.py` | exit 0; results build/test-results/erif-task-04.xml | — |
 
 ## Stop and Report If
@@ -105,19 +107,22 @@ Then the command exits with code 0 and writes "## Round 1" cleanly without emitt
 ## Decisions Already Made
 
 - **Principal auto-base derivation (`run_external_review.py`, `run_principal`, `L4838-L4938`)**:
+  - Note: `task_contract.git_run(root, *args, env=None, stdin=None) -> bytes` (`task_contract.py:1043`) accepts **no** `check` keyword argument, returns `bytes`, and raises `ContractError` on non-zero exit!
   - Add `_derive_epic_parent_base(root: Path, epic_dir: str, fallback_sha: str) -> tuple[str, bool]`:
-    - Query `git_run(root, "log", "--reverse", "--format=%H", "--", f".devtool/epic/{epic_dir}", check=False)`.
-    - Extract the first non-empty commit SHA `first_commit`; if present, run `git_run(root, "rev-parse", "--verify", f"{first_commit}^", check=False)`.
-    - When `returncode == 0` and `parent_sha != fallback_sha`: return `(parent_sha.strip(), True)`.
-    - Otherwise (root commit without a parent as in `TestPrincipalReview` fixtures, or untracked/empty log): return `(fallback_sha, False)`.
+    - Inside `try: ... except ContractError: return (fallback_sha, False)`:
+      - Run `log_out = git_run(root, "log", "--reverse", "--format=%H", "--", f".devtool/epic/{epic_dir}").decode("utf-8", errors="replace")`.
+      - Extract the first non-empty commit SHA `first_commit`; if empty, return `(fallback_sha, False)`.
+      - Run `parent_sha = git_run(root, "rev-parse", "--verify", f"{first_commit}^").decode("utf-8", errors="replace").strip()`.
+      - If `parent_sha` and `parent_sha != fallback_sha`: return `(parent_sha, True)`, else return `(fallback_sha, False)`.
   - In `run_principal()` (and **only** `--kind principal`, leaving `--kind code` untouched so `tests/test_phase1a_review_and_streaming.py:566-591` stays green): when `base_sha == sha`, call `_derive_epic_parent_base(root, epic_dir, base_sha)`; if derived, log `f"info: --base '{args.base}' resolves to HEAD ({sha[:7]}); auto-derived pre-epic base {effective_base[:7]} from earliest .devtool/epic/{epic_dir}/ commit"` to `stderr` and use `effective_base` for `diff_payload` / base comparisons; else fall through to `_warn_if_base_equals_head()`.
 - **Scope-disclaimer `PASS` guard (`run_external_review.py`, `classify_review_attempt`, `L2839-L2881`)**:
   - Define `_SCOPE_DISCLAIMER_RE = re.compile(r"(?:verdict|pass|sign[- ]off)\s+(?:covers|applies\s+to)\s+(?:only\s+)?(?:that|this|the)\s+empty\s+(?:delta|diff)|does\s+not\s+sign\s+off\s+(?:on\s+)?the\s+(?:architecture|design|epic|implementation)|nothing\s+to\s+review\s+in\s+(?:an?\s+)?empty\s+(?:delta|diff)", re.IGNORECASE)`.
   - In `classify_review_attempt()`, before returning `"verdict"` when `verdict == "PASS"` and `not findings`: check `_SCOPE_DISCLAIMER_RE.search(out)`. When matched, return `AttemptClassification("unparseable_verdict", None, "PASS", [], "scope-disclaiming PASS on empty delta")`.
-- **`--new-revision` archival & `_SYSTEM_LEVEL2_HEADING_RE` (`LCD-2`, `run_external_review.py` `L2224-L2239`, `L4806-L5140`, `L7420-L7460`, and `lifecycle_runner.py` `L3219-L3222`, `L3309-L3312`)**:
+- **`--new-revision` archival & fence-aware `_SYSTEM_LEVEL2_HEADING_RE` across all 4 consumers (`LCD-2`)**:
   - Add `--new-revision` (`action="store_true"`) to `run` parser; reject `--new-revision` with `ContractError("--new-revision requires --epic-dir")` (`exit 2`) if `--epic-dir` is omitted.
   - Define `_SYSTEM_LEVEL2_HEADING_RE = re.compile(r"^##\s+Superseded\s+Rounds(?:\b|$)")`.
-  - Update `rounds_in(text)` (`run_external_review.py:2224-2239`) to track code fences (`in_fence`) and `in_active_round`: `re.fullmatch(r"## Round (\d+)", line)` opens a new round (`in_active_round = True`), `_SYSTEM_LEVEL2_HEADING_RE.match(line)` outside fences closes the current round (`in_active_round = False`), and any other `## ` heading inside a round body (`## Summary`, `## Findings`) stays inside the active round slice without truncating subsequent lines. Apply the identical `_SYSTEM_LEVEL2_HEADING_RE` rule in `lifecycle_runner.py` round-slice scanners (`L3219-L3222`, `L3309-L3312`).
+  - Update `rounds_in(text)` (`run_external_review.py:2224-2239`), `critic_review._parse_review_rounds(text)` (`critic_review.py:548-560`), and `lifecycle_runner.py` round-slice scanners (`L3219-L3222`, `L3309-L3312`) so active round slices open on `^## Round (\d+)$` outside code fences and close **only** on `_SYSTEM_LEVEL2_HEADING_RE` outside code fences (never truncating findings below `## Summary` or `## Findings` inside a round).
+  - Update `lifecycle_runner._recorded_review_rounds()` (`lifecycle_runner.py:6391-6406`) and `check_tasks._parse_review_rounds_summary()` (`check_tasks.py:3720-3762`) to strip fenced code blocks before matching `^##\s+Round\s+(\d+)\b` (and terminate active round slices at `_SYSTEM_LEVEL2_HEADING_RE`) so fenced `## Round 1` text inside archived raw output never creates phantom rounds.
   - Add `archive_superseded_rounds(review_file: Path) -> int`:
     - Return `0` when `not review_file.exists()` or `not rounds_in(review_file.read_text(encoding="utf-8"))`.
     - Strip fenced code blocks to scan existing `^### Revision (\d+) — Round \d+$` headers, computing `next_rev = max((int(m.group(1)) for m in ...), default=0) + 1`.
@@ -139,4 +144,4 @@ Then the command exits with code 0 and writes "## Round 1" cleanly without emitt
 ## References & Rollback
 
 - Reference HLD: [external_review_isolation_and_failover.md](external_review_isolation_and_failover.md)
-- Rollback: Revert `skills/dev-implementation/resources/scripts/run_external_review.py` and `skills/dev-lifecycle/resources/scripts/lifecycle_runner.py`; delete `tests/test_erif_scope_and_revision_integration.py`.
+- Rollback: Revert `skills/dev-implementation/resources/scripts/run_external_review.py`, `skills/dev-implementation/resources/scripts/critic_review.py`, `skills/dev-lifecycle/resources/scripts/lifecycle_runner.py`, and `skills/check-tasks/resources/scripts/check_tasks.py`; delete `tests/test_erif_scope_and_revision_integration.py`.
