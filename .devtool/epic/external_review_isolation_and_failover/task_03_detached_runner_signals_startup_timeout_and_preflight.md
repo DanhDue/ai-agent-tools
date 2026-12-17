@@ -1,13 +1,13 @@
 ---
 id: "task_03_detached_runner_signals_startup_timeout_and_preflight"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "external_review_isolation_and_failover"
 dueDate: null
 created: "2026-12-17T11:35:00+07:00"
-modified: "2026-12-17T11:35:00+07:00"
-completedAt: null
+modified: "2026-12-17T07:35:33Z"
+completedAt: "2026-12-17T07:35:33Z"
 labels: ["architecture", "concurrency", "security", "feature"]
 order: "a03"
 review_tier: "full"
@@ -148,13 +148,13 @@ And the clean-tree exhausted run exits with code 3 without creating "build/prech
 
 ## Definition of Done
 
-- [ ] External CLI candidates execute inside `<primary>/.worktrees/<safe_slug>-review-<pid>`, surviving concurrent commits on `source_wt`, streaming `.live.log`, rotating on `tree_modified` under `--auto-quota`, and failing closed `exit 2` in single-CLI mode while keeping `source_wt` clean (V2)
-- [ ] `_review_signal_teardown_guard` (`SIGTERM`/`SIGHUP` -> `128 + signum`) releases `agy` pool leases and deletes `review_worktree`, and `_terminate_process_group()` reaps surviving `SIG_IGN` grandchildren via `os.killpg(pgid, signal.SIGKILL)` (V2)
-- [ ] Provider-aware `startup_idle_timeout` terminates silent streaming CLIs and wedged buffered CLIs while keeping active buffered `claude`/`agy` alive via `try/except`-guarded `liveness_probe` (V2)
-- [ ] `blocking_changes()` honors `is_append_only_gate_ledger_change()` and lists dirty paths on `exit 2`, OAuth/`AGY_ERROR` outputs rotate cleanly, and `_preflight_has_eligible_candidate()` exits `3` with `resets=` hints before running `check_epic_readiness.py` or `collect_facts()` (V2)
-- [ ] Amended `test_run_external_review.py` and all downstream exhaustion/dirty-check/streaming regression suites pass cleanly (V2, V3)
-- [ ] `ruff check`, `ruff format --check`, and `mypy` pass across all Allowed files (V4)
-- [ ] Assigned BDD integration scenarios pass with a fresh JUnit XML report at `build/test-results/erif-task-03.xml` (V5)
+- [x] External CLI candidates execute inside `<primary>/.worktrees/<safe_slug>-review-<pid>`, surviving concurrent commits on `source_wt`, streaming `.live.log`, rotating on `tree_modified` under `--auto-quota`, and failing closed `exit 2` in single-CLI mode while keeping `source_wt` clean (V2) — exit 0, 80 passed
+- [x] `_review_signal_teardown_guard` (`SIGTERM`/`SIGHUP` -> `128 + signum`) releases `agy` pool leases and deletes `review_worktree`, and `_terminate_process_group()` reaps surviving `SIG_IGN` grandchildren via `os.killpg(pgid, signal.SIGKILL)` (V2) — exit 0, 80 passed
+- [x] Provider-aware `startup_idle_timeout` terminates silent streaming CLIs and wedged buffered CLIs while keeping active buffered `claude`/`agy` alive via `try/except`-guarded `liveness_probe` (V2) — exit 0, 80 passed
+- [x] `blocking_changes()` honors `is_append_only_gate_ledger_change()` and lists dirty paths on `exit 2`, OAuth/`AGY_ERROR` outputs rotate cleanly, and `_preflight_has_eligible_candidate()` exits `3` with `resets=` hints before running `check_epic_readiness.py` or `collect_facts()` (V2) — exit 0, 80 passed
+- [x] Amended `test_run_external_review.py` and all downstream exhaustion/dirty-check/streaming regression suites pass cleanly (V2, V3) — exit 0, 80 passed (V2) & 72 passed (V3)
+- [x] `ruff check`, `ruff format --check`, and `mypy` pass across all Allowed files (V4) — exit 0, 0 issues
+- [x] Assigned BDD integration scenarios pass with a fresh JUnit XML report at `build/test-results/erif-task-03.xml` (V5) — exit 0, 6 passed (6/6 BDD covered)
 
 ## Dependencies & Blockers
 

@@ -27,9 +27,11 @@ fail-fast stubs that exit 2 with migration guidance without calling any external
 from __future__ import annotations
 
 import argparse
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 import contextlib
 import copy
+import errno
+import fcntl
 import importlib.util
 import inspect
 import json
@@ -39,11 +41,13 @@ import re
 import shlex
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import tempfile
 import threading
 import time
+import uuid
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation, Overflow
@@ -70,6 +74,7 @@ from _epic_docs import (
 import local_review
 from check_bdd_traceability import load_scenarios
 import critic_review
+import proof_workspace
 from result_reports import reference_pattern
 from task_contract import (
     ContractError,
@@ -464,6 +469,65 @@ def _call_quota_fetcher(
     return dict(fetcher(cli))
 
 
+_PLACEHOLDER_COUNTDOWN_LOWER: frozenset[str] = frozenset(
+    {
+        "cần đăng nhập",
+        "không áp dụng",
+        "sẵn sàng",
+        "local cache",
+        "anthropic live api",
+        "phiên oauth hết hạn (401/403)",
+        "low / med / high",
+    }
+)
+
+
+def _format_quota_reset_hint(
+    q_data: Mapping[str, Any], bucket_keys: Sequence[str]
+) -> str:
+    """Format `, resets=<resetTimeLocal> (<countdown>)` for quota-exhausted skip details."""
+    reset_local = ""
+    countdown = ""
+
+    def _clean_countdown(raw_cd: str, local_str: str) -> str:
+        cleaned = raw_cd.strip().lstrip("⏱").strip()
+        if not cleaned or cleaned.lower() in _PLACEHOLDER_COUNTDOWN_LOWER:
+            return ""
+        if local_str and f"({local_str})" in cleaned:
+            cleaned = cleaned.replace(f"({local_str})", "").strip()
+        return cleaned
+
+    for key in bucket_keys:
+        bucket = q_data.get(key)
+        if not isinstance(bucket, Mapping):
+            continue
+        cand_local = str(
+            bucket.get("resetTimeLocal") or bucket.get("resetTime") or ""
+        ).strip()
+        cand_cd = _clean_countdown(str(bucket.get("countdown") or ""), cand_local)
+        if cand_local or cand_cd:
+            reset_local, countdown = cand_local, cand_cd
+            break
+
+    if not reset_local and not countdown:
+        cand_local = str(
+            q_data.get("resetTimeLocal") or q_data.get("resetTime") or ""
+        ).strip()
+        cand_cd = _clean_countdown(
+            str(q_data.get("remainingCountdown") or q_data.get("countdown") or ""),
+            cand_local,
+        )
+        reset_local, countdown = cand_local, cand_cd
+
+    if reset_local and countdown:
+        return f", resets={reset_local} ({countdown})"
+    if reset_local:
+        return f", resets={reset_local}"
+    if countdown:
+        return f", resets={countdown}"
+    return ""
+
+
 def evaluate_provider_quota(
     cli: str,
     quota_data: Mapping[str, Any],
@@ -497,16 +561,22 @@ def evaluate_provider_quota(
         detail = f"5H={frac_5h * 100:.1f}%, 7D={pct_7d}, status={status}"
         if not ok:
             if not status_ok:
-                detail += f" — status={status or 'UNKNOWN'}"
                 if status.upper().startswith("EXHAUSTED"):
-                    detail = f"quota: {detail}"
+                    hint = _format_quota_reset_hint(
+                        quota_data, ("gemini5h", "geminiWeekly")
+                    )
+                    detail = f"quota: {detail}{hint}"
+                else:
+                    detail = f"account status={status or 'UNKNOWN'}"
             elif not ok_5h:
+                hint = _format_quota_reset_hint(quota_data, ("gemini5h",))
                 detail = (
-                    f"quota: {detail} — below 5h_min_fraction {thresh_5h * 100:.1f}%"
+                    f"quota: {detail} — below 5h_min_fraction {thresh_5h * 100:.1f}%{hint}"
                 )
             else:
+                hint = _format_quota_reset_hint(quota_data, ("geminiWeekly",))
                 detail = (
-                    f"quota: {detail} — below 7d_min_fraction {thresh_7d * 100:.1f}%"
+                    f"quota: {detail} — below 7d_min_fraction {thresh_7d * 100:.1f}%{hint}"
                 )
         return ok, detail
 
@@ -526,21 +596,33 @@ def evaluate_provider_quota(
         if not ok:
             if not status_ok:
                 if status.upper().startswith("EXHAUSTED"):
-                    detail = f"quota: {detail}"
+                    hint = _format_quota_reset_hint(
+                        quota_data, ("creditsPool", "gemini5h")
+                    )
+                    detail = f"quota: {detail}{hint}"
+                else:
+                    detail = f"account status={status or 'UNKNOWN'}"
             elif frac < min_frac:
+                hint = _format_quota_reset_hint(quota_data, ("creditsPool", "gemini5h"))
                 detail = (
-                    f"quota: {detail} — below kiro_min_fraction {min_frac * 100:.1f}%"
+                    f"quota: {detail} — below kiro_min_fraction {min_frac * 100:.1f}%{hint}"
                 )
             else:
-                detail = f"quota: {detail} — below kiro_min_credits {min_credits:.1f}"
+                hint = _format_quota_reset_hint(quota_data, ("creditsPool", "gemini5h"))
+                detail = (
+                    f"quota: {detail} — below kiro_min_credits {min_credits:.1f}{hint}"
+                )
         return ok, detail
 
     # cli == "agy"
     status_ok = status == "ACTIVE" or (not status and bool(quota_data.get("success")))
     if not status_ok:
         if status.upper().startswith("EXHAUSTED"):
-            return False, f"quota: status={status}"
-        return False, f"status={status or 'UNKNOWN'}"
+            hint = _format_quota_reset_hint(
+                quota_data, ("gemini5h", "argonWeekly", "claude5h")
+            )
+            return False, f"quota: status={status}{hint}"
+        return False, f"account status={status or 'UNKNOWN'}"
     pool_mod = _pool_override if _pool_override is not None else _load_pool_module()
     eff_model = effective_model("agy", model_id)
     offered, offer_reason = pool_mod.agy_profile_offers_model(quota_data, eff_model)
@@ -559,7 +641,13 @@ def evaluate_provider_quota(
         ar_pct = (raw_argon if raw_argon is not None else 0.0) * 100
         detail = f"5H={f5_pct:.1f}%, Argon={ar_pct:.1f}%, pool={q_pool}, status={status or 'ACTIVE'}"
     if not verdict.sufficient:
-        detail = f"quota: {detail}"
+        bucket_keys = (
+            ("claude5h", "claudeWeekly")
+            if q_pool == "claude5h"
+            else (q_pool, "gemini5h", "argonWeekly")
+        )
+        hint = _format_quota_reset_hint(quota_data, bucket_keys)
+        detail = f"quota: {detail}{hint}"
     return verdict.sufficient, detail
 
 
@@ -1062,20 +1150,37 @@ def _is_benign_ide_title_settings_change(root: Path) -> bool:
 def blocking_changes(root: Path, active_epic: str | None = None) -> list[str]:
     """Uncommitted changes that must be committed or stashed before a review starts.
 
-    A `window.title` / IDE bar-color-only edit of `.vscode/settings.json` never blocks.
+    A `window.title` / IDE bar-color-only edit of `.vscode/settings.json` or a monotonic
+    append-only table-row edit of `.devtool/GATE_LEDGER.md` never blocks.
     """
     bookkeeping = _bookkeeping()
-    return [
-        line
-        for line in status_lines(root, active_epic)
-        if not (
-            line[3:].strip() == bookkeeping.VSCODE_SETTINGS
-            and (
-                bookkeeping.is_title_only_settings_change(root)
-                or _is_benign_ide_title_settings_change(root)
-            )
-        )
-    ]
+    gate_ledger_rel = str(
+        getattr(bookkeeping, "GATE_LEDGER_REL_PATH", ".devtool/GATE_LEDGER.md")
+    )
+    vscode_ok: bool | None = None
+    gate_ledger_ok: bool | None = None
+    result: list[str] = []
+    for line in status_lines(root, active_epic):
+        rel = line[3:].strip().strip('"').replace("\\", "/")
+        if rel == bookkeeping.VSCODE_SETTINGS:
+            if vscode_ok is None:
+                vscode_ok = bool(
+                    bookkeeping.is_title_only_settings_change(root)
+                    or _is_benign_ide_title_settings_change(root)
+                )
+            if vscode_ok:
+                continue
+        if rel == gate_ledger_rel and hasattr(
+            bookkeeping, "is_append_only_gate_ledger_change"
+        ):
+            if gate_ledger_ok is None:
+                gate_ledger_ok = bool(
+                    bookkeeping.is_append_only_gate_ledger_change(root)
+                )
+            if gate_ledger_ok:
+                continue
+        result.append(line)
+    return result
 
 
 def head_of(root: Path) -> str:
@@ -1274,7 +1379,28 @@ def _nested_agent_watchdog(
         watcher.join(timeout=1.0)
 
 
-def _terminate_process_group(process: subprocess.Popen[bytes]) -> None:
+def _pgid_is_alive(pgid: int) -> bool:
+    """Return True when process group `pgid` has at least one live member."""
+    if pgid <= 1:
+        return False
+    try:
+        os.killpg(pgid, 0)
+        return True
+    except PermissionError:
+        return True
+    except (ProcessLookupError, OSError):
+        return False
+
+
+def _terminate_process_group(
+    process: subprocess.Popen[Any], grace_sec: float = 1.0
+) -> None:
+    """Send SIGTERM to process group, poll until leader and all PG members exit, else SIGKILL."""
+    try:
+        pgid = os.getpgid(process.pid)
+    except (ProcessLookupError, OSError):
+        pgid = process.pid
+
     raw_args = getattr(process, "args", "")
     cmd_str = (
         " ".join(str(x) for x in raw_args)
@@ -1283,18 +1409,144 @@ def _terminate_process_group(process: subprocess.Popen[bytes]) -> None:
     )
     ps_mod = _load_process_safety_module()
     if _is_protected_cmd(cmd_str) or (
-        ps_mod is not None and ps_mod.is_protected_pid(process.pid)
+        ps_mod is not None
+        and (ps_mod.is_protected_pid(process.pid) or ps_mod.is_protected_pid(pgid))
     ):
         return
-    with contextlib.suppress(ProcessLookupError, OSError):
-        os.killpg(process.pid, signal.SIGTERM)
-    deadline = time.monotonic() + 1.0
+    if pgid <= 1 or pgid == os.getpgrp():
+        with contextlib.suppress(ProcessLookupError, PermissionError, OSError):
+            process.terminate()
+        with contextlib.suppress(subprocess.SubprocessError):
+            process.wait(timeout=max(0.05, float(grace_sec)))
+        if process.poll() is None:
+            with contextlib.suppress(ProcessLookupError, PermissionError, OSError):
+                process.kill()
+            with contextlib.suppress(subprocess.SubprocessError):
+                process.wait(timeout=1.0)
+        return
+
+    if process.poll() is not None and not _pgid_is_alive(pgid):
+        with contextlib.suppress(subprocess.SubprocessError):
+            process.wait(timeout=0.5)
+        return
+
+    with contextlib.suppress(ProcessLookupError, PermissionError, OSError):
+        os.killpg(pgid, signal.SIGTERM)
+    deadline = time.monotonic() + max(0.05, float(grace_sec))
     while time.monotonic() < deadline:
-        if process.poll() is not None:
+        if process.poll() is not None and not _pgid_is_alive(pgid):
+            break
+        time.sleep(0.02)
+
+    if process.poll() is None or _pgid_is_alive(pgid):
+        with contextlib.suppress(ProcessLookupError, PermissionError, OSError):
+            os.killpg(pgid, signal.SIGKILL)
+        kill_deadline = time.monotonic() + 1.0
+        while time.monotonic() < kill_deadline and _pgid_is_alive(pgid):
+            with contextlib.suppress(subprocess.SubprocessError):
+                process.poll()
+            time.sleep(0.02)
+    with contextlib.suppress(subprocess.SubprocessError):
+        process.wait(timeout=2.0)
+
+
+@contextlib.contextmanager
+def _review_signal_teardown_guard(
+    active_proc_holder: list[subprocess.Popen[Any] | None],
+) -> Iterator[None]:
+    """Convert SIGTERM/SIGHUP into SystemExit(128 + signum) after killing active child PGID."""
+    if threading.current_thread() is not threading.main_thread():
+        yield
+        return
+    teardown_in_progress = False
+    signals_to_guard: list[int] = [int(signal.SIGTERM)]
+    sighup = getattr(signal, "SIGHUP", None)
+    if isinstance(sighup, int):
+        signals_to_guard.append(int(sighup))
+
+    def _handler(signum: int, _frame: FrameType | None) -> None:
+        nonlocal teardown_in_progress
+        if teardown_in_progress:
             return
-        time.sleep(0.05)
-    with contextlib.suppress(ProcessLookupError, OSError):
-        os.killpg(process.pid, signal.SIGKILL)
+        teardown_in_progress = True
+        proc_ref = active_proc_holder[0] if active_proc_holder else None
+        if proc_ref is not None:
+            with contextlib.suppress(Exception):
+                _terminate_process_group(proc_ref)
+        raise SystemExit(128 + signum)
+
+    previous: dict[int, Any] = {}
+    for sig in signals_to_guard:
+        previous[sig] = signal.getsignal(sig)
+        signal.signal(sig, _handler)
+    try:
+        yield
+    finally:
+        for sig, prev in previous.items():
+            with contextlib.suppress(OSError, ValueError):
+                signal.signal(sig, prev)
+
+
+class ReviewTargetLockError(RuntimeError):
+    """Raised when a per-target review lock cannot be acquired."""
+
+
+def review_target_lock_path(source_root: Path, target_key: str) -> Path:
+    """Canonical per-target lock file path shared by review runners and decision writers."""
+    safe_key = re.sub(r"[^A-Za-z0-9_.-]+", "_", target_key).strip("_") or "default"
+    if (source_root / ".devtool").is_dir():
+        _ensure_git_exclude(
+            source_root, ".devtool/state/locks", "/.devtool/state/locks/"
+        )
+        return source_root / ".devtool" / "state" / "locks" / f"review_{safe_key}.lock"
+    _ensure_build_reviews_ignored(source_root)
+    return source_root / "build" / "reviews" / f".lock_{safe_key}"
+
+
+@contextlib.contextmanager
+def review_target_lock(
+    source_root: Path,
+    target_key: str,
+    *,
+    blocking: bool = False,
+    timeout_s: float = 30.0,
+) -> Iterator[Path]:
+    """Acquire an exclusive flock for `target_key` (non-blocking for runs, blocking for writers)."""
+    lock_path = review_target_lock_path(source_root, target_key)
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    handle = lock_path.open("a+", encoding="utf-8")
+    acquired = False
+    try:
+        deadline = time.monotonic() + max(0.0, float(timeout_s))
+        while True:
+            try:
+                fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                acquired = True
+                break
+            except OSError as exc:
+                if exc.errno not in (errno.EACCES, errno.EAGAIN):
+                    raise
+                if not blocking:
+                    raise ReviewTargetLockError(
+                        f"another external review is already running for target '{target_key}'"
+                    ) from exc
+                if time.monotonic() >= deadline:
+                    raise ReviewTargetLockError(
+                        f"timed out after {timeout_s:.1f}s waiting for review target lock '{target_key}'"
+                    ) from exc
+                time.sleep(0.05)
+        with contextlib.suppress(OSError):
+            handle.seek(0)
+            handle.truncate()
+            handle.write(f"pid={os.getpid()}\ntarget={target_key}\n")
+            handle.flush()
+        yield lock_path
+    finally:
+        if acquired:
+            with contextlib.suppress(OSError):
+                fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+        with contextlib.suppress(OSError):
+            handle.close()
 
 
 def _has_real_pipes(proc: Any) -> bool:
@@ -1324,12 +1576,227 @@ def _resolve_review_idle_timeout(idle_timeout: float | None) -> float | None:
     return parsed if parsed > 0 else None
 
 
+def _resolve_startup_idle_timeout(
+    startup_idle_timeout: float | None,
+    idle_timeout: float | None,
+) -> float | None:
+    val: float | None
+    if startup_idle_timeout is not None:
+        parsed = float(startup_idle_timeout)
+        val = parsed if parsed > 0 else None
+    else:
+        raw_env = os.environ.get("D3NEXUS_STARTUP_IDLE_TIMEOUT_SECONDS", "").strip()
+        if not raw_env:
+            val = None
+        else:
+            try:
+                parsed_env = float(raw_env)
+                val = parsed_env if parsed_env > 0 else None
+            except ValueError:
+                val = None
+    if val is None:
+        return None
+    if idle_timeout is not None and idle_timeout > 0:
+        return min(float(idle_timeout), val)
+    return val
+
+
+def _probe_pgid_cputime(pgid: int) -> tuple[tuple[int, str], ...] | None:
+    """Return sorted (pid, cputime) snapshot for `pgid`, or None on non-zero/empty/error."""
+    if pgid <= 1:
+        return None
+    try:
+        proc = subprocess.run(
+            ["ps", "-o", "pid=,cputime=", "-g", str(pgid)],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=2.0,
+        )
+        if proc.returncode == 0 and proc.stdout.strip():
+            rows: list[tuple[int, str]] = []
+            for line in proc.stdout.splitlines():
+                parts = line.strip().split(None, 1)
+                if len(parts) == 2:
+                    rows.append((int(parts[0]), parts[1].strip()))
+            if rows:
+                return tuple(sorted(rows))
+    except (OSError, subprocess.SubprocessError, ValueError):
+        pass
+    try:
+        proc = subprocess.run(
+            ["ps", "-axo", "pid=,pgid=,cputime="],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=2.0,
+        )
+        if proc.returncode != 0 or not proc.stdout.strip():
+            return None
+        fallback_rows: list[tuple[int, str]] = []
+        for line in proc.stdout.splitlines():
+            parts = line.strip().split(None, 2)
+            if len(parts) == 3 and int(parts[1]) == pgid:
+                fallback_rows.append((int(parts[0]), parts[2].strip()))
+        return tuple(sorted(fallback_rows)) if fallback_rows else None
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
+
+
+def _dir_max_mtime_ns(root_dir: Path, *, max_files: int = 32) -> int:
+    max_ns = 0
+    try:
+        max_ns = max(max_ns, root_dir.stat().st_mtime_ns)
+    except OSError:
+        return 0
+    count = 0
+    stack: list[tuple[Path, int]] = [(root_dir, 0)]
+    while stack and count < max_files:
+        curr, depth = stack.pop()
+        try:
+            entries = list(curr.iterdir())
+        except OSError:
+            continue
+        for entry in entries:
+            if count >= max_files:
+                break
+            try:
+                st = entry.stat()
+            except OSError:
+                continue
+            count += 1
+            max_ns = max(max_ns, st.st_mtime_ns)
+            if depth < 2 and entry.is_dir():
+                stack.append((entry, depth + 1))
+    return max_ns
+
+
+def _dir_contains_cwd_token(
+    conv_dir: Path,
+    cwd_tokens: tuple[bytes, ...],
+    *,
+    max_files: int = 24,
+    max_bytes: int = 65536,
+) -> bool:
+    checked = 0
+    stack: list[tuple[Path, int]] = [(conv_dir, 0)]
+    while stack and checked < max_files:
+        curr, depth = stack.pop()
+        try:
+            entries = list(curr.iterdir())
+        except OSError:
+            continue
+        for entry in entries:
+            if checked >= max_files:
+                break
+            if entry.is_dir():
+                if depth < 3:
+                    stack.append((entry, depth + 1))
+                continue
+            if not entry.is_file():
+                continue
+            checked += 1
+            try:
+                with entry.open("rb") as fh:
+                    sample = fh.read(max_bytes)
+            except OSError:
+                continue
+            if any(tok in sample for tok in cwd_tokens):
+                return True
+    return False
+
+
+def _build_startup_liveness_probe(
+    provider: str,
+    profile: str,
+    exec_cwd: Path,
+    child_env: Mapping[str, str],
+    real_home: Path,
+) -> Callable[[subprocess.Popen[bytes]], Any] | None:
+    """Return an invocation-attributed startup liveness probe for buffered claude/agy CLIs."""
+    if provider not in ("claude", "agy"):
+        return None
+    resolved_cwd = exec_cwd.resolve()
+    child_home = Path(
+        child_env.get("HOME") or os.environ.get("HOME") or str(real_home)
+    )
+    spawn_ns = time.time_ns() - 1_000_000_000
+    last_ps_snapshot: list[tuple[tuple[int, str], ...] | None] = [None]
+    attributed_convs: set[Path] = set()
+
+    claude_project_dirs: list[Path] = []
+    if provider == "claude":
+        for cwd_str in dict.fromkeys((str(resolved_cwd), str(exec_cwd))):
+            encoded = re.sub(r"[^A-Za-z0-9]", "-", cwd_str)
+            p_dir = child_home / ".claude" / "projects" / encoded
+            if p_dir not in claude_project_dirs:
+                claude_project_dirs.append(p_dir)
+
+    agy_brain_roots: list[Path] = []
+    cwd_tokens = tuple(
+        dict.fromkeys(
+            (str(resolved_cwd).encode("utf-8"), str(exec_cwd).encode("utf-8"))
+        )
+    )
+    if provider == "agy":
+        homes = [child_home]
+        if profile and profile != "default":
+            homes.append(real_home / "antigravity_homes" / profile)
+        for h_dir in dict.fromkeys(homes):
+            for rel in (".gemini/antigravity/brain", ".gemini/antigravity-cli/brain"):
+                b_dir = h_dir / rel
+                if b_dir not in agy_brain_roots:
+                    agy_brain_roots.append(b_dir)
+
+    def _probe(process: subprocess.Popen[bytes]) -> Any:
+        try:
+            pgid = os.getpgid(process.pid)
+        except (ProcessLookupError, OSError):
+            pgid = process.pid
+        ps_sample = _probe_pgid_cputime(pgid)
+        if ps_sample is not None:
+            last_ps_snapshot[0] = ps_sample
+
+        invocation_mtime_ns = 0
+        if provider == "claude":
+            for p_dir in claude_project_dirs:
+                if p_dir.is_dir():
+                    invocation_mtime_ns = max(
+                        invocation_mtime_ns, _dir_max_mtime_ns(p_dir)
+                    )
+        else:
+            for b_root in agy_brain_roots:
+                if not b_root.is_dir():
+                    continue
+                try:
+                    conv_dirs = [p for p in b_root.iterdir() if p.is_dir()]
+                except OSError:
+                    continue
+                for c_dir in conv_dirs:
+                    if c_dir not in attributed_convs:
+                        cur_mtime = _dir_max_mtime_ns(c_dir, max_files=16)
+                        if cur_mtime < spawn_ns:
+                            continue
+                        if not _dir_contains_cwd_token(c_dir, cwd_tokens):
+                            continue
+                        attributed_convs.add(c_dir)
+                    invocation_mtime_ns = max(
+                        invocation_mtime_ns, _dir_max_mtime_ns(c_dir)
+                    )
+        return (last_ps_snapshot[0], invocation_mtime_ns)
+
+    return _probe
+
+
 def _execute_streaming(
     process: subprocess.Popen[bytes],
     timeout: int,
     prompt: str | None,
     idle_timeout: float | None,
     live_log_path: Path | None,
+    *,
+    startup_idle_timeout: float | None = None,
+    liveness_probe: Callable[[subprocess.Popen[bytes]], Any] | None = None,
 ) -> tuple[int | None, str, str]:
     out_chunks: list[bytes] = []
     err_chunks: list[bytes] = []
@@ -1390,23 +1857,69 @@ def _execute_streaming(
     err_reader.start()
 
     start_time = time.monotonic()
+    active_limits = [
+        v for v in (idle_timeout, startup_idle_timeout) if v is not None and v > 0
+    ]
+    min_limit = min(active_limits) if active_limits else None
     poll_step = (
-        min(0.25, max(0.02, idle_timeout / 6.0))
-        if idle_timeout is not None and idle_timeout > 0
-        else 0.25
+        min(0.25, max(0.02, min_limit / 8.0)) if min_limit is not None else 0.25
     )
+    probe_interval = (
+        min(5.0, max(0.05, startup_idle_timeout / 3.0))
+        if startup_idle_timeout is not None and startup_idle_timeout > 0
+        else 5.0
+    )
+    last_probe_time = start_time
+    prev_probe: Any = None
+    if (
+        liveness_probe is not None
+        and startup_idle_timeout is not None
+        and startup_idle_timeout > 0
+    ):
+        with contextlib.suppress(Exception):
+            prev_probe = liveness_probe(process)
     timed_out_reason: str | None = None
 
     try:
         while process.poll() is None:
             now = time.monotonic()
             with state_lock:
+                has_output = bool(out_chunks or err_chunks)
                 idle_elapsed = now - last_activity[0]
             if timeout > 0 and (now - start_time) >= timeout:
                 timed_out_reason = "timeout"
                 _terminate_process_group(process)
                 break
             if (
+                not has_output
+                and startup_idle_timeout is not None
+                and startup_idle_timeout > 0
+            ):
+                if liveness_probe is not None and (
+                    (now - last_probe_time) >= probe_interval
+                    or idle_elapsed >= startup_idle_timeout
+                ):
+                    last_probe_time = now
+                    with contextlib.suppress(Exception):
+                        cur_probe = liveness_probe(process)
+                        if cur_probe != prev_probe:
+                            prev_probe = cur_probe
+                            with state_lock:
+                                last_activity[0] = now
+                                idle_elapsed = 0.0
+                if idle_elapsed >= startup_idle_timeout:
+                    timed_out_reason = (
+                        f"startup_stall_timeout: no first output byte after {startup_idle_timeout:.1f}s"
+                    )
+                    if log_handle is not None:
+                        with contextlib.suppress(OSError):
+                            log_handle.write(
+                                f"[STDERR] {timed_out_reason}\n".encode()
+                            )
+                            log_handle.flush()
+                    _terminate_process_group(process)
+                    break
+            elif (
                 idle_timeout is not None
                 and idle_timeout > 0
                 and idle_elapsed >= idle_timeout
@@ -1453,11 +1966,15 @@ def execute(
     watch_nested_agents: bool = False,
     idle_timeout: float | None = None,
     live_log_path: Path | None = None,
+    startup_idle_timeout: float | None = None,
+    liveness_probe: Callable[[subprocess.Popen[bytes]], Any] | None = None,
+    active_proc_holder: list[subprocess.Popen[Any] | None] | None = None,
 ) -> tuple[int | None, str, str]:
     """Run to completion in its own process group, so a timeout also ends the CLI's children."""
     env = _build_child_env(command)
     cmd_name = command[0] if isinstance(command, list) and command else str(command)
     eff_idle = _resolve_review_idle_timeout(idle_timeout)
+    eff_startup = _resolve_startup_idle_timeout(startup_idle_timeout, eff_idle)
     try:
         process = subprocess.Popen(
             command,
@@ -1473,31 +1990,60 @@ def execute(
         return 127, "", f"CLI binary '{cmd_name}' not found on PATH"
     except OSError as exc:
         return 1, "", f"Failed to spawn process '{cmd_name}': {exc}"
-    with _nested_agent_watchdog(process, enabled=watch_nested_agents):
-        if _has_real_pipes(process) and (
-            eff_idle is not None or live_log_path is not None
-        ):
-            return _execute_streaming(
-                process, timeout, prompt, eff_idle, live_log_path
-            )
-        try:
-            out, err = process.communicate((prompt or "").encode(), timeout=timeout)
-            code: int | None = process.returncode
-        except subprocess.TimeoutExpired:
-            _terminate_process_group(process)
-            out, err = process.communicate()
-            code = None
-    return code, out.decode("utf-8", "replace"), err.decode("utf-8", "replace")
+    if active_proc_holder is not None:
+        active_proc_holder[0] = process
+    try:
+        with _nested_agent_watchdog(process, enabled=watch_nested_agents):
+            if _has_real_pipes(process) and (
+                eff_idle is not None
+                or eff_startup is not None
+                or live_log_path is not None
+            ):
+                return _execute_streaming(
+                    process,
+                    timeout,
+                    prompt,
+                    eff_idle,
+                    live_log_path,
+                    startup_idle_timeout=eff_startup,
+                    liveness_probe=liveness_probe,
+                )
+            try:
+                out, err = process.communicate((prompt or "").encode(), timeout=timeout)
+                code: int | None = process.returncode
+            except subprocess.TimeoutExpired:
+                _terminate_process_group(process)
+                out, err = process.communicate()
+                code = None
+        return code, out.decode("utf-8", "replace"), err.decode("utf-8", "replace")
+    finally:
+        if active_proc_holder is not None and active_proc_holder[0] is process:
+            active_proc_holder[0] = None
 
 
 def run_gate(
-    label: str, command: list[str] | str, root: Path, timeout: int, shell: bool = False
+    label: str,
+    command: list[str] | str,
+    root: Path,
+    timeout: int,
+    shell: bool = False,
+    *,
+    active_proc_holder: list[subprocess.Popen[Any] | None] | None = None,
 ) -> tuple[int, str, str]:
     """Execute a pre-check gate with real-time terminal feedback."""
     print(
         f"{CYAN}⏳ [Pre-check]{RESET} {label} ... ", end="", file=sys.stderr, flush=True
     )
-    code, out, err = execute(command, root, timeout, shell=shell)
+    if active_proc_holder is not None:
+        code, out, err = execute(
+            command,
+            root,
+            timeout,
+            shell=shell,
+            active_proc_holder=active_proc_holder,
+        )
+    else:
+        code, out, err = execute(command, root, timeout, shell=shell)
     combined = (out + err).rstrip()
     if code is None:
         print(f"{RED}❌ TIMEOUT ({timeout}s){RESET}", file=sys.stderr, flush=True)
@@ -1669,7 +2215,13 @@ def _is_skipped_integration_test_file(
 
 
 def collect_facts(
-    root: Path, epic_dir: str, base: str, hld_text: str, timeout: int
+    root: Path,
+    epic_dir: str,
+    base: str,
+    hld_text: str,
+    timeout: int,
+    *,
+    active_proc_holder: list[subprocess.Popen[Any] | None] | None = None,
 ) -> tuple[str, str]:
     audit = [
         sys.executable,
@@ -1680,7 +2232,13 @@ def collect_facts(
         base,
         "--critic-not-due",
     ]
-    audit_code, audit_out, audit_err = run_gate("audit_epic.py", audit, root, timeout)
+    audit_code, audit_out, audit_err = run_gate(
+        "audit_epic.py",
+        audit,
+        root,
+        timeout,
+        active_proc_holder=active_proc_holder,
+    )
     audit_output = _format_audit_output(audit_code, audit_out, audit_err)
     results, reports = [], []
     skipped_live_commands: list[str] = []
@@ -1702,7 +2260,12 @@ def collect_facts(
                     "",
                 )
         cmd_code, cmd_out, cmd_err = run_gate(
-            f"Integration: {spec.command}", spec.command, root, timeout, shell=True
+            f"Integration: {spec.command}",
+            spec.command,
+            root,
+            timeout,
+            shell=True,
+            active_proc_holder=active_proc_holder,
         )
         results.append(fact(spec.command, cmd_code, cmd_out, cmd_err))
         if spec.report:
@@ -1727,7 +2290,11 @@ def collect_facts(
                 *roots_list,
             ]
             chk_code, chk_out, chk_err = run_gate(
-                "check_bdd_traceability.py tests (static)", check_static, root, timeout
+                "check_bdd_traceability.py tests (static)",
+                check_static,
+                root,
+                timeout,
+                active_proc_holder=active_proc_holder,
             )
             results.append(
                 fact(shlex.join(check_static[1:]), chk_code, chk_out, chk_err)
@@ -1809,6 +2376,7 @@ def collect_facts(
                         check_results,
                         root,
                         timeout,
+                        active_proc_holder=active_proc_holder,
                     )
                     results.append(
                         fact(shlex.join(check_results[1:]), res_code, res_out, res_err)
@@ -1827,7 +2395,11 @@ def collect_facts(
                 *results_paths,
             ]
             chk_code, chk_out, chk_err = run_gate(
-                "check_bdd_traceability.py", check, root, timeout
+                "check_bdd_traceability.py",
+                check,
+                root,
+                timeout,
+                active_proc_holder=active_proc_holder,
             )
             results.append(fact(shlex.join(check[1:]), chk_code, chk_out, chk_err))
 
@@ -1850,6 +2422,7 @@ def collect_facts(
                         root,
                         timeout,
                         shell=True,
+                        active_proc_holder=active_proc_holder,
                     )
                     audit_output += "\n" + fact(c_cmd, c_code, c_out, c_err)
         except (json.JSONDecodeError, OSError):
@@ -2711,6 +3284,8 @@ _QUOTA_PATTERNS: tuple[re.Pattern[str], ...] = tuple(
         r"Individual quota reached",
         r"Third-party quota reached",
         r"quota\s+(?:exceeded|exhausted|reached)",
+        r"rate\s*limit\s*/\s*quota",
+        r"AGY_ERROR:.*(?:rate\s*limit|quota|exhausted|429|capacity|limit)",
         r"You've hit your usage limit",
         r"\busage limit\b",
         r"\bhit your limit\b",
@@ -2733,12 +3308,18 @@ _DISABLED_PATTERNS: tuple[re.Pattern[str], ...] = tuple(
         r"account.*(?:disabled|suspended|deactivated)",
         r"eligibility check failed",
         r"not eligible for antigravity",
+        r"AGY_ERROR:.*(?:disabled|suspended|terms of service|not eligible|eligibility)",
     )
 )
 _AUTH_PATTERNS: tuple[re.Pattern[str], ...] = tuple(
     re.compile(pat, re.IGNORECASE)
     for pat in (
         r"\b401\b.*unauthori[sz]ed",
+        r"API Error:\s*40[13]\b",
+        r"failed to authenticate",
+        r"oauth\s+(?:token|session)\s+(?:has\s+)?expired",
+        r"could not be refreshed",
+        r"AGY_ERROR:.*(?:auth|login|oauth|token|unauthori[sz]ed|sign\s*in)",
         r"not authenticated",
         r"not logged in",
         r"login required",
@@ -2746,7 +3327,6 @@ _AUTH_PATTERNS: tuple[re.Pattern[str], ...] = tuple(
         r"Please run /login",
         r"Run 'kiro-cli login'",
         r"Invalid API key",
-        r"OAuth token has expired",
         r"authentication[ _]failed",
         r"verify your account.*to continue",
     )
@@ -2757,9 +3337,14 @@ _MODEL_UNAVAILABLE_PATTERNS: tuple[re.Pattern[str], ...] = tuple(
         r"invalid model selection",
         r"is not recognized as a known model",
         r"model\s+.*?(?:not found|does not exist|is not supported|not available|is not available)",
+        r"AGY_ERROR:.*(?:invalid model|unknown model|model[^.\n]*(?:not found|does not exist|unsupported|not supported|unavailable|not available|not offered)|not offered)",
         r"issue with the selected model",
         r"unknown model",
     )
+)
+_STRUCTURED_ERROR_BANNER_RE = re.compile(
+    r"^\s*(?:AGY_ERROR:|Error:\s*Failed to authenticate|API Error:\s*40[13]\b)",
+    re.IGNORECASE,
 )
 _LAUNCHER_BINARY_NOT_FOUND_RE = re.compile(
     r"^CLI binary '[^']+' not found on PATH",
@@ -2852,7 +3437,13 @@ def classify_review_attempt(
             "tree_modified", None, None, [], f"tree modified ({paths})"
         )
     if code is None:
-        return AttemptClassification("timeout", None, None, [], "timed out")
+        stall_reason = "timed out"
+        for ln in err.splitlines():
+            clean_ln = ln.strip()
+            if clean_ln.startswith(("startup_stall_timeout:", "idle_stall_timeout:")):
+                stall_reason = clean_ln
+                break
+        return AttemptClassification("timeout", None, None, [], stall_reason)
 
     lines = out.splitlines()
     marks = [
@@ -2894,6 +3485,22 @@ def classify_review_attempt(
         cat, reason, hint = err_match
         return AttemptClassification("profile_unusable", cat, None, [], reason, hint)
 
+    if verdict is None and not findings:
+        banner_lines = [
+            ln.strip()
+            for ln in out.splitlines()
+            if _STRUCTURED_ERROR_BANNER_RE.match(ln)
+        ]
+        if banner_lines:
+            banner_match = _match_unusable_stream(
+                "\n".join(banner_lines), code, has_transcript=False
+            )
+            if banner_match is not None:
+                cat, reason, hint = banner_match
+                return AttemptClassification(
+                    "profile_unusable", cat, None, [], reason, hint
+                )
+
     non_empty_out = [ln for ln in out.splitlines() if ln.strip()]
     if (
         code != 0
@@ -2917,11 +3524,17 @@ def classify_review_attempt(
     return AttemptClassification("bad_review", None, None, [], fallback_reason)
 
 
-def _ensure_build_reviews_ignored(root: Path) -> None:
-    target = root / "build" / "reviews"
+def _ensure_git_exclude(root: Path, rel_path: str, rule: str) -> None:
+    target = root / rel_path
+    clean_env = {
+        k: v
+        for k, v in os.environ.items()
+        if k not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")
+    }
     chk = subprocess.run(
         ["git", "check-ignore", "-q", str(target)],
         cwd=root,
+        env=clean_env,
         capture_output=True,
         check=False,
     )
@@ -2936,12 +3549,15 @@ def _ensure_build_reviews_ignored(root: Path) -> None:
         excl_path = Path(excl_rel) if Path(excl_rel).is_absolute() else root / excl_rel
         excl_path.parent.mkdir(parents=True, exist_ok=True)
         existing = excl_path.read_text(encoding="utf-8") if excl_path.is_file() else ""
-        rule = "/build/reviews/"
         if rule not in existing.splitlines():
             sep = "" if (not existing or existing.endswith("\n")) else "\n"
             excl_path.write_text(f"{existing}{sep}{rule}\n", encoding="utf-8")
     except (ContractError, OSError):
         pass
+
+
+def _ensure_build_reviews_ignored(root: Path) -> None:
+    _ensure_git_exclude(root, "build/reviews", "/build/reviews/")
 
 
 def _write_attempt_raw_log(
@@ -3082,11 +3698,20 @@ def _spawn_managed_process(
     prompt: str,
     idle_timeout: float | None = None,
     live_log_path: Path | None = None,
+    startup_idle_timeout: float | None = None,
+    liveness_probe: Callable[[subprocess.Popen[bytes]], Any] | None = None,
+    active_proc_holder: list[subprocess.Popen[Any] | None] | None = None,
 ) -> tuple[int | None, str, str]:
-    holder: list[subprocess.Popen[bytes] | None] = [None]
-    installed, prev_handler = _install_sigterm_forwarder(holder)
+    local_holder: list[subprocess.Popen[Any] | None] = [None]
+    holder = active_proc_holder if active_proc_holder is not None else local_holder
     eff_idle = _resolve_review_idle_timeout(idle_timeout)
-    try:
+    eff_startup = _resolve_startup_idle_timeout(startup_idle_timeout, eff_idle)
+    guard_cm: contextlib.AbstractContextManager[Any] = (
+        contextlib.nullcontext()
+        if active_proc_holder is not None
+        else _review_signal_teardown_guard(holder)
+    )
+    with guard_cm:
         try:
             proc = subprocess.Popen(
                 cmd,
@@ -3102,26 +3727,35 @@ def _spawn_managed_process(
         except OSError as exc:
             return 1, "", f"Failed to spawn process '{cmd[0]}': {exc}"
         holder[0] = proc
-        with _nested_agent_watchdog(proc, enabled=True):
-            try:
+        try:
+            with _nested_agent_watchdog(proc, enabled=True):
                 if _has_real_pipes(proc) and (
-                    eff_idle is not None or live_log_path is not None
+                    eff_idle is not None
+                    or eff_startup is not None
+                    or live_log_path is not None
                 ):
                     return _execute_streaming(
-                        proc, timeout, prompt, eff_idle, live_log_path
+                        proc,
+                        timeout,
+                        prompt,
+                        eff_idle,
+                        live_log_path,
+                        startup_idle_timeout=eff_startup,
+                        liveness_probe=liveness_probe,
                     )
-                out, err = proc.communicate(prompt.encode("utf-8"), timeout=timeout)
-                code: int | None = proc.returncode
-            except subprocess.TimeoutExpired:
-                _terminate_process_group(proc)
-                out, err = proc.communicate()
-                code = None
-            finally:
+                try:
+                    out, err = proc.communicate(
+                        prompt.encode("utf-8"), timeout=timeout
+                    )
+                    code: int | None = proc.returncode
+                except subprocess.TimeoutExpired:
+                    _terminate_process_group(proc)
+                    out, err = proc.communicate()
+                    code = None
+            return code, out.decode("utf-8", "replace"), err.decode("utf-8", "replace")
+        finally:
+            if holder[0] is proc:
                 holder[0] = None
-        return code, out.decode("utf-8", "replace"), err.decode("utf-8", "replace")
-    finally:
-        if installed:
-            signal.signal(signal.SIGTERM, prev_handler)
 
 
 def _execute_candidate(
@@ -3140,6 +3774,8 @@ def _execute_candidate(
     prompt: str,
     idle_timeout: float | None = None,
     live_log_path: Path | None = None,
+    startup_idle_timeout: float | None = None,
+    active_proc_holder: list[subprocess.Popen[Any] | None] | None = None,
 ) -> tuple[int | None, str, str, str | None]:
     """Execute one candidate `(provider, profile)` attempt, returning `(code, out, err, skip_reason)`."""
     extra_args = list(pool_cfg.get("agy_extra_args", [])) if pool_cfg else []
@@ -3194,6 +3830,10 @@ def _execute_candidate(
             )
             return code, out, err, None
 
+        liveness_probe = _build_startup_liveness_probe(
+            provider, profile, root, child_env, real_home
+        )
+
         if not via_ag_run and owner_id is None:
             code, out, err = execute(
                 cmd,
@@ -3203,6 +3843,9 @@ def _execute_candidate(
                 watch_nested_agents=True,
                 idle_timeout=idle_timeout,
                 live_log_path=live_log_path,
+                startup_idle_timeout=startup_idle_timeout,
+                liveness_probe=liveness_probe,
+                active_proc_holder=active_proc_holder,
             )
             return code, out, err, None
 
@@ -3219,10 +3862,16 @@ def _execute_candidate(
                 prompt=prompt,
                 idle_timeout=idle_timeout,
                 live_log_path=live_log_path,
+                startup_idle_timeout=startup_idle_timeout,
+                liveness_probe=liveness_probe,
+                active_proc_holder=active_proc_holder,
             ),
         )
         return code, out, err, None
     finally:
+        if live_log_path is not None:
+            with contextlib.suppress(OSError):
+                live_log_path.unlink(missing_ok=True)
         if owner_id is not None:
             with contextlib.suppress(Exception):
                 pool_mod.release(owner_id, real_home=real_home)
@@ -3764,13 +4413,237 @@ def _format_runtime_ledger_line(
 def _make_agy_pool_fetcher(
     quota_fetcher: Callable[..., Mapping[str, Any]],
     cache: dict[str, dict[str, Any]],
+    preflight_quota_cache: dict[tuple[str, str | None], dict[str, Any]] | None = None,
 ) -> Callable[[str], Mapping[str, Any]]:
     def _fetch(profile_name: str) -> Mapping[str, Any]:
-        data = _call_quota_fetcher(quota_fetcher, "agy", profile_name)
+        if (
+            preflight_quota_cache is not None
+            and ("agy", profile_name) in preflight_quota_cache
+        ):
+            data = preflight_quota_cache.pop(("agy", profile_name))
+        else:
+            data = _call_quota_fetcher(quota_fetcher, "agy", profile_name)
         cache[profile_name] = data
         return data
 
     return _fetch
+
+
+def _preflight_has_eligible_candidate(
+    *,
+    root: Path,
+    args: argparse.Namespace,
+    kind: str,
+    real_home: Path,
+    quota_cache: dict[tuple[str, str | None], dict[str, Any]],
+) -> tuple[bool, list[str], bool]:
+    """Read-only fast preflight before prechecks/worktree creation; short-circuits on first eligible candidate."""
+    providers, thresholds = _resolve_candidate_providers(root, args, kind, real_home)
+    pool_mod = _pool_override if _pool_override is not None else _load_pool_module()
+    quota_fetcher = (
+        _quota_fetcher_override
+        if _quota_fetcher_override is not None
+        else _default_quota_fetcher
+    )
+    binary_resolver = (
+        _binary_resolver_override
+        if _binary_resolver_override is not None
+        else resolve_cli_binary
+    )
+    resident_probe = (
+        _resident_probe_override
+        if _resident_probe_override is not None
+        else getattr(pool_mod, "default_resident_probe", lambda _p: False)
+    )
+
+    active_epic = getattr(args, "epic_dir", None)
+    auto_quota = bool(getattr(args, "auto_quota", False))
+    cli_pinned_profile = (str(getattr(args, "profile", "") or "").strip()) or None
+    cfg_agy_profile: str | None = None
+    if cli_pinned_profile is None:
+        cfg_agy_entry = (
+            load_review_config(root, real_home=real_home)
+            .get("providers", {})
+            .get("agy", {})
+        )
+        raw_cfg_prof = cfg_agy_entry.get("profile")
+        if isinstance(raw_cfg_prof, str) and raw_cfg_prof.strip():
+            cfg_agy_profile = raw_cfg_prof.strip()
+
+    partition = getattr(args, "_candidate_partition", None)
+    if isinstance(partition, Mapping):
+        cross_entries: list[tuple[str, str, str, str]] = list(
+            partition.get("cross_entries") or []
+        )
+        same_entries: list[tuple[str, str, str, str]] = list(
+            partition.get("same_entries") or []
+        )
+        unknown_skips: list[str] = list(partition.get("unknown_skips") or [])
+        explicit_cli = bool(partition.get("explicit_cli", not auto_quota))
+    else:
+        cross_entries = [(p, m, t, "unknown") for p, m, t in providers]
+        same_entries = []
+        unknown_skips = []
+        explicit_cli = not auto_quota
+
+    ledger: list[str] = list(unknown_skips)
+
+    def _cached_fetch(provider: str, profile: str | None = None) -> dict[str, Any]:
+        key = (provider, profile)
+        if key not in quota_cache:
+            quota_cache[key] = _call_quota_fetcher(quota_fetcher, provider, profile)
+        return quota_cache[key]
+
+    def _entry_is_eligible(provider: str, model_id: str) -> bool:
+        if not binary_resolver(provider):
+            ledger.append(f"{provider}/default: SKIPPED (binary not found on PATH)")
+            return False
+
+        if provider != "agy":
+            try:
+                q_data = _cached_fetch(provider, None)
+            except Exception as exc:
+                ledger.append(f"{provider}/default: SKIPPED (quota check error: {exc})")
+                return False
+            ok, detail = evaluate_provider_quota(
+                provider, q_data, thresholds=thresholds, model_id=model_id
+            )
+            if ok:
+                return True
+            ledger.append(f"{provider}/default: SKIPPED ({detail})")
+            return False
+
+        pool_cfg = pool_mod.load_pool_config(real_home=real_home)
+        host_prof = pool_mod.detect_host_profile()
+        q_pool = pool_mod.agy_quota_pool_for_model(model_id)
+        pool_entries = pool_cfg.get("pool") or []
+        all_pool_names = {str(e["profile"]) for e in pool_entries}
+        use_pool = bool(pool_entries) and (
+            cli_pinned_profile is None or cli_pinned_profile in all_pool_names
+        )
+
+        if not use_pool:
+            explicit_prof = cli_pinned_profile or cfg_agy_profile
+            prof = explicit_prof or host_prof or "default"
+            try:
+                q_data = _cached_fetch("agy", prof)
+            except Exception as exc:
+                ledger.append(f"agy/{prof}: SKIPPED (quota check error: {exc})")
+                return False
+            ok, detail = evaluate_provider_quota(
+                "agy", q_data, thresholds=thresholds, model_id=model_id
+            )
+            if ok:
+                return True
+            ledger.append(f"agy/{prof}: SKIPPED ({detail})")
+            return False
+
+        snap_profiles: Mapping[str, Any] = {}
+        leases_path = pool_mod.leases_file_path(real_home)
+        if leases_path.is_file():
+            try:
+                raw_doc = json.loads(leases_path.read_text(encoding="utf-8"))
+                if isinstance(raw_doc, dict):
+                    purge_fn = getattr(pool_mod, "_purge_stale_leases", None)
+                    if callable(purge_fn):
+                        purge_fn(
+                            raw_doc,
+                            now=datetime.now(UTC),
+                            lease_ttl_seconds=float(
+                                pool_cfg.get("lease_ttl_seconds", 180)
+                            ),
+                            current_host=socket.gethostname(),
+                        )
+                    if isinstance(raw_doc.get("profiles"), Mapping):
+                        snap_profiles = raw_doc["profiles"]
+            except (OSError, json.JSONDecodeError, ValueError):
+                snap_profiles = {}
+
+        if cli_pinned_profile is not None:
+            ordered_entries = [
+                e for e in pool_entries if str(e["profile"]) == cli_pinned_profile
+            ]
+        elif cfg_agy_profile is not None and cfg_agy_profile in all_pool_names:
+            ordered_entries = [
+                *[e for e in pool_entries if str(e["profile"]) == cfg_agy_profile],
+                *[e for e in pool_entries if str(e["profile"]) != cfg_agy_profile],
+            ]
+        else:
+            ordered_entries = list(pool_entries)
+
+        now_utc = datetime.now(UTC)
+        recheck_sec = float(pool_cfg.get("exhausted_recheck_seconds", 600))
+        bucket_ex_fn = getattr(pool_mod, "_is_bucket_exhausted_skip", None)
+        has_cap_fn = getattr(pool_mod, "_has_capacity", None)
+        allow_shared_fn = getattr(pool_mod, "_entry_allows_concurrent_ag_run", None)
+
+        for entry in ordered_entries:
+            prof = str(entry["profile"])
+            max_conc = int(entry.get("max_concurrent", 1))
+            if max_conc <= 0:
+                ledger.append(f"agy/{prof}: SKIPPED (disabled)")
+                continue
+            allow_shared = (
+                bool(allow_shared_fn(entry, pool_cfg))
+                if callable(allow_shared_fn)
+                else False
+            )
+            is_host = host_prof is not None and prof == host_prof
+            rec = snap_profiles.get(prof)
+            rec_map: Mapping[str, Any] = rec if isinstance(rec, Mapping) else {}
+            if callable(bucket_ex_fn):
+                skip_ex, _ = bucket_ex_fn(
+                    rec_map, q_pool, now=now_utc, recheck_seconds=recheck_sec
+                )
+                if skip_ex:
+                    ledger.append(f"agy/{prof}: SKIPPED (exhausted)")
+                    continue
+            if callable(has_cap_fn):
+                if not has_cap_fn(
+                    rec_map.get("leases", []),
+                    is_host_profile=is_host,
+                    max_concurrent=max_conc,
+                    allow_concurrent_ag_run=allow_shared,
+                ):
+                    ledger.append(f"agy/{prof}: SKIPPED (leased)")
+                    continue
+            if not is_host and not allow_shared and resident_probe(prof):
+                ledger.append(f"agy/{prof}: SKIPPED (resident_process)")
+                continue
+            try:
+                q_data = _cached_fetch("agy", prof)
+            except Exception as exc:
+                ledger.append(f"agy/{prof}: SKIPPED (quota check error: {exc})")
+                continue
+            ok, detail = evaluate_provider_quota(
+                "agy", q_data, thresholds=thresholds, model_id=model_id
+            )
+            if ok:
+                return True
+            ledger.append(f"agy/{prof}: SKIPPED ({detail})")
+        return False
+
+    for provider, model_id, _t_lvl, _fam in cross_entries:
+        if _entry_is_eligible(provider, model_id):
+            return True, [], False
+
+    if auto_quota and not explicit_cli:
+        if is_load_bearing_epic(
+            root,
+            active_epic,
+            str(getattr(args, "base", "") or ""),
+            getattr(args, "doc", None),
+        ):
+            for prov, _m_id, _t_lvl, fam in same_entries:
+                ledger.append(
+                    f"{prov}/default: SKIPPED (same-family '{fam}' fallback forbidden on load-bearing epic)"
+                )
+            return False, ledger, True
+        for provider, model_id, _t_lvl, _fam in same_entries:
+            if _entry_is_eligible(provider, model_id):
+                return True, [], False
+
+    return False, ledger, False
 
 
 def _run_with_candidate_exhaustion(
@@ -3790,6 +4663,10 @@ def _run_with_candidate_exhaustion(
     | None = None,
     finish: Callable[..., int] | None = None,
     continue_on_defect: bool = False,
+    exec_root: Path | None = None,
+    cache_mounts: tuple[str, ...] = (),
+    active_proc_holder: list[subprocess.Popen[Any] | None] | None = None,
+    preflight_quota_cache: dict[tuple[str, str | None], dict[str, Any]] | None = None,
 ) -> int:
     real_home = Path(_load_persona_config_module().get_real_home())
     providers, thresholds = _resolve_candidate_providers(root, args, kind, real_home)
@@ -3805,6 +4682,12 @@ def _run_with_candidate_exhaustion(
         else resolve_cli_binary
     )
 
+    exec_cwd = exec_root if exec_root is not None else root
+    is_detached = exec_cwd.resolve() != root.resolve()
+    local_proc_holder: list[subprocess.Popen[Any] | None] = [None]
+    proc_holder = (
+        active_proc_holder if active_proc_holder is not None else local_proc_holder
+    )
     active_epic = getattr(args, "epic_dir", None)
     auto_quota = bool(getattr(args, "auto_quota", False))
     cli_pinned_profile = (str(getattr(args, "profile", "") or "").strip()) or None
@@ -3848,6 +4731,62 @@ def _run_with_candidate_exhaustion(
     ledger: list[str] = list(unknown_skips)
     verdict_routing_meta: dict[str, str] = {}
     attempt_num = 0
+
+    def _fetch_quota_cached(
+        provider: str, profile: str | None = None
+    ) -> dict[str, Any]:
+        if (
+            preflight_quota_cache is not None
+            and (provider, profile) in preflight_quota_cache
+        ):
+            return preflight_quota_cache.pop((provider, profile))
+        return _call_quota_fetcher(quota_fetcher, provider, profile)
+
+    def _make_live_log_path(attempt_idx: int, provider: str, profile: str) -> Path:
+        _ensure_build_reviews_ignored(root)
+        safe_slug = re.sub(r"[^A-Za-z0-9_.-]+", "_", target_slug).strip("_") or "review"
+        safe_prof = re.sub(r"[^A-Za-z0-9_.-]+", "_", profile).strip("_") or "default"
+        live_dir = root / "build" / "reviews"
+        live_dir.mkdir(parents=True, exist_ok=True)
+        return (
+            live_dir
+            / f"{safe_slug}_{kind}_attempt{attempt_idx}_{provider}_{safe_prof}_{sha[:7]}_p{os.getpid()}.live.log"
+        )
+
+    def _timeout_detail(cls: AttemptClassification) -> str:
+        if cls.reason and cls.reason != "timed out":
+            return cls.reason
+        return f"timed out after {args.timeout}s"
+
+    def _handle_tree_modified_rotation(
+        provider: str,
+        prof_label: str,
+        out: str,
+        err: str,
+        code: int | None,
+        cls: AttemptClassification,
+    ) -> None:
+        _write_attempt_raw_log(
+            root,
+            target_slug,
+            kind,
+            attempt_num,
+            provider,
+            prof_label,
+            sha,
+            out,
+            err,
+            code,
+            args.timeout,
+            f"discarded: {cls.reason}",
+        )
+        if is_detached:
+            proof_workspace.reset_detached_worktree(exec_cwd, sha, cache_mounts)
+        tree_paths = cls.reason.removeprefix("tree modified").strip().strip("()")
+        tree_detail = (
+            f"tree modified: {tree_paths}" if tree_paths else "tree modified"
+        )
+        ledger.append(f"{provider}/{prof_label}: SKIPPED ({tree_detail})")
 
     def _finish_verdict(
         provider: str,
@@ -3980,7 +4919,7 @@ def _run_with_candidate_exhaustion(
 
         if provider != "agy":
             try:
-                q_data = _call_quota_fetcher(quota_fetcher, provider)
+                q_data = _fetch_quota_cached(provider, None)
             except Exception as exc:
                 ledger.append(f"{provider}/default: SKIPPED (quota check error: {exc})")
                 return None
@@ -4014,8 +4953,9 @@ def _run_with_candidate_exhaustion(
                     model=effective_model(provider, model_id),
                 )
             prompt = build_prompt(provider, model_id)
-            before = status_lines(root, active_epic)
-            before_vscode = snapshot_vscode_settings(root)
+            before = status_lines(exec_cwd, active_epic)
+            before_vscode = snapshot_vscode_settings(exec_cwd)
+            live_log_path = _make_live_log_path(attempt_num, provider, "default")
             code, out, err, _skip = _execute_candidate(
                 provider=provider,
                 profile="default",
@@ -4026,13 +4966,16 @@ def _run_with_candidate_exhaustion(
                 pool_mod=pool_mod,
                 pool_cfg=None,
                 real_home=real_home,
-                root=root,
+                root=exec_cwd,
                 timeout=args.timeout,
                 prompt=prompt,
                 idle_timeout=getattr(args, "idle_timeout", None),
+                live_log_path=live_log_path,
+                startup_idle_timeout=getattr(args, "startup_idle_timeout", None),
+                active_proc_holder=proc_holder,
             )
             changed = tree_changes(
-                root,
+                exec_cwd,
                 before,
                 sha,
                 before_vscode_settings=before_vscode,
@@ -4054,6 +4997,9 @@ def _run_with_candidate_exhaustion(
                     prompt,
                     cls,
                 )
+            if cls.kind == "tree_modified" and auto_quota:
+                _handle_tree_modified_rotation(provider, "default", out, err, code, cls)
+                return None
             if cls.kind == "profile_unusable":
                 _write_attempt_raw_log(
                     root,
@@ -4072,6 +5018,7 @@ def _run_with_candidate_exhaustion(
                 ledger.append(_format_runtime_ledger_line(provider, "default", cls))
                 return None
             if cls.kind == "timeout" and auto_quota:
+                t_detail = _timeout_detail(cls)
                 _write_attempt_raw_log(
                     root,
                     target_slug,
@@ -4084,10 +5031,10 @@ def _run_with_candidate_exhaustion(
                     err,
                     code,
                     args.timeout,
-                    f"timeout: timed out after {args.timeout}s",
+                    f"timeout: {t_detail}",
                 )
                 ledger.append(
-                    f"{provider}/default: FAILED at runtime (timeout: timed out after {args.timeout}s)"
+                    f"{provider}/default: FAILED at runtime (timeout: {t_detail})"
                 )
                 return None
             return _stop_or_continue(
@@ -4114,10 +5061,14 @@ def _run_with_candidate_exhaustion(
             tried_agy_profiles: set[str] = set()
             recorded_agy_skips: set[str] = set()
             fetched_agy_quotas: dict[str, dict[str, Any]] = {}
-            agy_fetcher = _make_agy_pool_fetcher(quota_fetcher, fetched_agy_quotas)
+            agy_fetcher = _make_agy_pool_fetcher(
+                quota_fetcher, fetched_agy_quotas, preflight_quota_cache
+            )
             preferred_tried = False
             while True:
+                attempt_owner_id = f"review-{os.getpid()}-{uuid.uuid4().hex[:12]}"
                 owner = {
+                    "owner_id": attempt_owner_id,
                     "repo": root.name,
                     "epic": active_epic or target_slug,
                     "task": f"{kind}-review",
@@ -4141,92 +5092,108 @@ def _run_with_candidate_exhaustion(
                 else:
                     eff_excluded = set(tried_agy_profiles)
 
-                acq = pool_mod.acquire(
-                    owner,
-                    real_home=real_home,
-                    host_profile=host_prof,
-                    quota_pool=q_pool,
-                    thresholds=thresholds,
-                    fetcher=agy_fetcher,
-                    resident_probe=_resident_probe_override,
-                    wait_seconds=0,
-                    exclude_profiles=eff_excluded,
-                    required_model=model_id,
-                    selection_strategy="max_headroom",
-                )
-                for s_prof, s_why in acq.skipped.items():
-                    if s_why == "excluded" or s_prof in recorded_agy_skips:
-                        continue
-                    recorded_agy_skips.add(s_prof)
-                    if s_why == "model_not_offered":
-                        _, offer_msg = pool_mod.agy_profile_offers_model(
-                            fetched_agy_quotas.get(s_prof), model_id
-                        )
-                        skip_detail = offer_msg or f"model {model_id} not offered"
-                    elif s_why == "quota" and s_prof in fetched_agy_quotas:
-                        _, q_detail = evaluate_provider_quota(
-                            "agy",
-                            fetched_agy_quotas[s_prof],
-                            thresholds=thresholds,
-                            model_id=model_id,
-                        )
-                        skip_detail = (
-                            q_detail
-                            if q_detail.startswith("quota:")
-                            else f"quota: {q_detail}"
-                        )
-                    else:
-                        skip_detail = s_why
-                    ledger.append(f"agy/{s_prof}: SKIPPED ({skip_detail})")
+                need_release = True
+                try:
+                    acq = pool_mod.acquire(
+                        owner,
+                        real_home=real_home,
+                        host_profile=host_prof,
+                        quota_pool=q_pool,
+                        thresholds=thresholds,
+                        fetcher=agy_fetcher,
+                        resident_probe=_resident_probe_override,
+                        wait_seconds=0,
+                        exclude_profiles=eff_excluded,
+                        required_model=model_id,
+                        selection_strategy="max_headroom",
+                    )
+                    for s_prof, s_why in acq.skipped.items():
+                        if s_why == "excluded" or s_prof in recorded_agy_skips:
+                            continue
+                        recorded_agy_skips.add(s_prof)
+                        if s_why == "model_not_offered":
+                            _, offer_msg = pool_mod.agy_profile_offers_model(
+                                fetched_agy_quotas.get(s_prof), model_id
+                            )
+                            skip_detail = offer_msg or f"model {model_id} not offered"
+                        elif s_why == "quota" and s_prof in fetched_agy_quotas:
+                            _, q_detail = evaluate_provider_quota(
+                                "agy",
+                                fetched_agy_quotas[s_prof],
+                                thresholds=thresholds,
+                                model_id=model_id,
+                            )
+                            skip_detail = (
+                                q_detail
+                                if q_detail.startswith("quota:")
+                                else f"quota: {q_detail}"
+                            )
+                        else:
+                            skip_detail = s_why
+                        ledger.append(f"agy/{s_prof}: SKIPPED ({skip_detail})")
 
-                if acq.profile is None:
-                    if preferring_cfg_now and cfg_agy_profile is not None:
+                    if acq.profile is None:
+                        need_release = False
+                        if preferring_cfg_now and cfg_agy_profile is not None:
+                            preferred_tried = True
+                            tried_agy_profiles.add(cfg_agy_profile)
+                            continue
+                        break
+                    if preferring_cfg_now:
                         preferred_tried = True
-                        tried_agy_profiles.add(cfg_agy_profile)
-                        continue
-                    break
-                if preferring_cfg_now:
-                    preferred_tried = True
 
-                prof = str(acq.profile)
-                if is_same_family_fallback:
-                    print(
-                        f"warning: all cross-family review candidates exhausted; "
-                        f"falling back to same-family agy/{prof} ({family})",
-                        file=sys.stderr,
+                    prof = str(acq.profile)
+                    if is_same_family_fallback:
+                        print(
+                            f"warning: all cross-family review candidates exhausted; "
+                            f"falling back to same-family agy/{prof} ({family})",
+                            file=sys.stderr,
+                        )
+                    args.cli = "agy"
+                    args.model = model_id
+                    args.thinking_level = thinking_level
+                    if active_epic:
+                        _emit_review_heartbeat(
+                            root,
+                            active_epic,
+                            kind=kind,
+                            phase="reviewing",
+                            round_num=_completed_rounds_count(root, active_epic, kind)
+                            + 1,
+                            max_rounds=max_rounds,
+                            cli="agy",
+                            model=effective_model("agy", model_id),
+                        )
+                    prompt = build_prompt("agy", model_id)
+                    before = status_lines(exec_cwd, active_epic)
+                    before_vscode = snapshot_vscode_settings(exec_cwd)
+                    live_log_path = _make_live_log_path(attempt_num + 1, "agy", prof)
+                    code, out, err, preflight_skip = _execute_candidate(
+                        provider="agy",
+                        profile=prof,
+                        model_id=model_id,
+                        thinking_level=thinking_level,
+                        via_ag_run=bool(acq.via_ag_run),
+                        owner_id=acq.owner_id,
+                        pool_mod=pool_mod,
+                        pool_cfg=pool_cfg,
+                        real_home=real_home,
+                        root=exec_cwd,
+                        timeout=args.timeout,
+                        prompt=prompt,
+                        idle_timeout=getattr(args, "idle_timeout", None),
+                        live_log_path=live_log_path,
+                        startup_idle_timeout=getattr(
+                            args, "startup_idle_timeout", None
+                        ),
+                        active_proc_holder=proc_holder,
                     )
-                args.cli = "agy"
-                args.model = model_id
-                args.thinking_level = thinking_level
-                if active_epic:
-                    _emit_review_heartbeat(
-                        root,
-                        active_epic,
-                        kind=kind,
-                        phase="reviewing",
-                        round_num=_completed_rounds_count(root, active_epic, kind) + 1,
-                        max_rounds=max_rounds,
-                        cli="agy",
-                        model=effective_model("agy", model_id),
-                    )
-                prompt = build_prompt("agy", model_id)
-                before = status_lines(root, active_epic)
-                before_vscode = snapshot_vscode_settings(root)
-                code, out, err, preflight_skip = _execute_candidate(
-                    provider="agy",
-                    profile=prof,
-                    model_id=model_id,
-                    thinking_level=thinking_level,
-                    via_ag_run=bool(acq.via_ag_run),
-                    owner_id=acq.owner_id,
-                    pool_mod=pool_mod,
-                    pool_cfg=pool_cfg,
-                    real_home=real_home,
-                    root=root,
-                    timeout=args.timeout,
-                    prompt=prompt,
-                    idle_timeout=getattr(args, "idle_timeout", None),
-                )
+                    need_release = False
+                finally:
+                    if need_release:
+                        with contextlib.suppress(Exception):
+                            pool_mod.release(attempt_owner_id, real_home=real_home)
+
                 if preflight_skip is not None:
                     tried_agy_profiles.add(prof)
                     recorded_agy_skips.add(prof)
@@ -4235,7 +5202,7 @@ def _run_with_candidate_exhaustion(
 
                 attempt_num += 1
                 changed = tree_changes(
-                    root,
+                    exec_cwd,
                     before,
                     sha,
                     before_vscode_settings=before_vscode,
@@ -4257,6 +5224,11 @@ def _run_with_candidate_exhaustion(
                         prompt,
                         cls,
                     )
+                if cls.kind == "tree_modified" and auto_quota:
+                    tried_agy_profiles.add(prof)
+                    recorded_agy_skips.add(prof)
+                    _handle_tree_modified_rotation("agy", prof, out, err, code, cls)
+                    continue
                 if cls.kind == "profile_unusable":
                     tried_agy_profiles.add(prof)
                     recorded_agy_skips.add(prof)
@@ -4301,6 +5273,7 @@ def _run_with_candidate_exhaustion(
                 if cls.kind == "timeout" and auto_quota:
                     tried_agy_profiles.add(prof)
                     recorded_agy_skips.add(prof)
+                    t_detail = _timeout_detail(cls)
                     _write_attempt_raw_log(
                         root,
                         target_slug,
@@ -4313,10 +5286,10 @@ def _run_with_candidate_exhaustion(
                         err,
                         code,
                         args.timeout,
-                        f"timeout: timed out after {args.timeout}s",
+                        f"timeout: {t_detail}",
                     )
                     ledger.append(
-                        f"agy/{prof}: FAILED at runtime (timeout: timed out after {args.timeout}s)"
+                        f"agy/{prof}: FAILED at runtime (timeout: {t_detail})"
                     )
                     continue
                 return _stop_or_continue(
@@ -4333,7 +5306,7 @@ def _run_with_candidate_exhaustion(
         prof = explicit_prof or host_prof or "default"
         use_ag_run = bool(explicit_prof and prof not in (host_prof, "default"))
         try:
-            q_data = _call_quota_fetcher(quota_fetcher, "agy", prof)
+            q_data = _fetch_quota_cached("agy", prof)
         except Exception as exc:
             ledger.append(f"agy/{prof}: SKIPPED (quota check error: {exc})")
             return None
@@ -4367,8 +5340,9 @@ def _run_with_candidate_exhaustion(
                 model=effective_model("agy", model_id),
             )
         prompt = build_prompt("agy", model_id)
-        before = status_lines(root, active_epic)
-        before_vscode = snapshot_vscode_settings(root)
+        before = status_lines(exec_cwd, active_epic)
+        before_vscode = snapshot_vscode_settings(exec_cwd)
+        live_log_path = _make_live_log_path(attempt_num, "agy", prof)
         code, out, err, preflight_skip = _execute_candidate(
             provider="agy",
             profile=prof,
@@ -4379,16 +5353,19 @@ def _run_with_candidate_exhaustion(
             pool_mod=pool_mod,
             pool_cfg=pool_cfg,
             real_home=real_home,
-            root=root,
+            root=exec_cwd,
             timeout=args.timeout,
             prompt=prompt,
             idle_timeout=getattr(args, "idle_timeout", None),
+            live_log_path=live_log_path,
+            startup_idle_timeout=getattr(args, "startup_idle_timeout", None),
+            active_proc_holder=proc_holder,
         )
         if preflight_skip is not None:
             ledger.append(f"agy/{prof}: SKIPPED ({preflight_skip})")
             return None
         changed = tree_changes(
-            root,
+            exec_cwd,
             before,
             sha,
             before_vscode_settings=before_vscode,
@@ -4410,6 +5387,9 @@ def _run_with_candidate_exhaustion(
                 prompt,
                 cls,
             )
+        if cls.kind == "tree_modified" and auto_quota:
+            _handle_tree_modified_rotation("agy", prof, out, err, code, cls)
+            return None
         if cls.kind == "profile_unusable":
             _write_attempt_raw_log(
                 root,
@@ -4428,6 +5408,7 @@ def _run_with_candidate_exhaustion(
             ledger.append(_format_runtime_ledger_line("agy", prof, cls))
             return None
         if cls.kind == "timeout" and auto_quota:
+            t_detail = _timeout_detail(cls)
             _write_attempt_raw_log(
                 root,
                 target_slug,
@@ -4440,11 +5421,9 @@ def _run_with_candidate_exhaustion(
                 err,
                 code,
                 args.timeout,
-                f"timeout: timed out after {args.timeout}s",
+                f"timeout: {t_detail}",
             )
-            ledger.append(
-                f"agy/{prof}: FAILED at runtime (timeout: timed out after {args.timeout}s)"
-            )
+            ledger.append(f"agy/{prof}: FAILED at runtime (timeout: {t_detail})")
             return None
         return _stop_or_continue(
             cls,
@@ -4455,45 +5434,51 @@ def _run_with_candidate_exhaustion(
             code=code,
         )
 
-    for provider, model_id, thinking_level, family in cross_entries:
-        rc = _try_candidate_entry(
-            provider,
-            model_id,
-            thinking_level,
-            family,
-            is_same_family_fallback=False,
-        )
-        if rc is not None:
-            return rc
-
-    if auto_quota and not explicit_cli:
-        if is_load_bearing_epic(
-            root,
-            active_epic,
-            str(getattr(args, "base", "") or ""),
-            getattr(args, "doc", None),
-        ):
-            for prov, _m_id, _t_lvl, fam in same_entries:
-                ledger.append(
-                    f"{prov}/default: SKIPPED (same-family '{fam}' fallback forbidden on load-bearing epic)"
-                )
-            print(
-                "error: all cross-family review provider/profile candidates exhausted on load-bearing epic (same-family fallback forbidden):",
-                file=sys.stderr,
-            )
-            for item in ledger:
-                print(f"  - {item}", file=sys.stderr)
-            return EXIT_CANDIDATES_EXHAUSTED
-        for provider, model_id, thinking_level, family in same_entries:
+    guard_cm: contextlib.AbstractContextManager[Any] = (
+        contextlib.nullcontext()
+        if active_proc_holder is not None
+        else _review_signal_teardown_guard(proc_holder)
+    )
+    with guard_cm:
+        for provider, model_id, thinking_level, family in cross_entries:
             rc = _try_candidate_entry(
                 provider,
                 model_id,
                 thinking_level,
                 family,
-                is_same_family_fallback=True,
+                is_same_family_fallback=False,
             )
             if rc is not None:
                 return rc
+
+        if auto_quota and not explicit_cli:
+            if is_load_bearing_epic(
+                root,
+                active_epic,
+                str(getattr(args, "base", "") or ""),
+                getattr(args, "doc", None),
+            ):
+                for prov, _m_id, _t_lvl, fam in same_entries:
+                    ledger.append(
+                        f"{prov}/default: SKIPPED (same-family '{fam}' fallback forbidden on load-bearing epic)"
+                    )
+                print(
+                    "error: all cross-family review provider/profile candidates exhausted on load-bearing epic (same-family fallback forbidden):",
+                    file=sys.stderr,
+                )
+                for item in ledger:
+                    print(f"  - {item}", file=sys.stderr)
+                return EXIT_CANDIDATES_EXHAUSTED
+            for provider, model_id, thinking_level, family in same_entries:
+                rc = _try_candidate_entry(
+                    provider,
+                    model_id,
+                    thinking_level,
+                    family,
+                    is_same_family_fallback=True,
+                )
+                if rc is not None:
+                    return rc
 
     print(
         "notice: this critic candidate produced no record:"
@@ -4506,21 +5491,38 @@ def _run_with_candidate_exhaustion(
     return EXIT_CANDIDATES_EXHAUSTED
 
 
-def run_principal_doc(root: Path, args: argparse.Namespace, sha: str) -> int:
-    doc_path = root / args.doc if not Path(args.doc).is_absolute() else Path(args.doc)
+def _validate_standalone_doc(root: Path, doc_arg: str) -> tuple[Path, str] | None:
+    doc_path = root / doc_arg if not Path(doc_arg).is_absolute() else Path(doc_arg)
     if not doc_path.is_file():
-        print(f"error: document path not found: {args.doc}", file=sys.stderr)
-        return 2
-
+        print(f"error: document path not found: {doc_arg}", file=sys.stderr)
+        return None
     content = doc_path.read_text(encoding="utf-8")
     if not content.strip() or not re.search(r"^#+\s+\S+", content, re.MULTILINE):
         print(
-            f"error: document has invalid structure or missing headings: {args.doc}",
+            f"error: document has invalid structure or missing headings: {doc_arg}",
             file=sys.stderr,
         )
-        return 2
+        return None
+    return doc_path, content
 
-    base_sha = git_run(root, "rev-parse", "--verify", args.base).decode().strip()
+
+def run_principal_doc(
+    root: Path,
+    args: argparse.Namespace,
+    sha: str,
+    *,
+    snapshot_root: Path | None = None,
+    cache_mounts: tuple[str, ...] = (),
+    active_proc_holder: list[subprocess.Popen[Any] | None] | None = None,
+    preflight_quota_cache: dict[tuple[str, str | None], dict[str, Any]] | None = None,
+) -> int:
+    snap_root = snapshot_root if snapshot_root is not None else root
+    validated = _validate_standalone_doc(snap_root, args.doc)
+    if validated is None:
+        return 2
+    _doc_path, content = validated
+
+    base_sha = git_run(snap_root, "rev-parse", "--verify", args.base).decode().strip()
     artefacts = f"- `{args.doc}`\n\nDocument content:\n\n```markdown\n{content}\n```"
     readiness_output = "N/A (Ad-hoc review of standalone document)"
     template_text = principal_prompt_path().read_text(encoding="utf-8")
@@ -4546,6 +5548,10 @@ def run_principal_doc(root: Path, args: argparse.Namespace, sha: str) -> int:
         build_prompt=_build_prompt,
         pass_label="principal",
         adhoc_title_prefix=f"Principal Review Triage: {args.doc}",
+        exec_root=snap_root,
+        cache_mounts=cache_mounts,
+        active_proc_holder=active_proc_holder,
+        preflight_quota_cache=preflight_quota_cache,
     )
 
 
@@ -4553,12 +5559,18 @@ _DELTA_UNSET: Any = object()
 
 
 def _precompute_delta_inputs(
-    root: Path, args: argparse.Namespace, sha: str, kind: str = "principal"
+    root: Path,
+    args: argparse.Namespace,
+    sha: str,
+    kind: str = "principal",
+    *,
+    history_root: Path | None = None,
 ) -> tuple[list[tuple[int, list[str]]], int, list[str], str, str, str] | None:
     if getattr(args, "full", False):
         return None
     name, _ = review_file(kind)
-    path = root / ".devtool" / "epic" / args.epic_dir / name
+    hist_root = history_root if history_root is not None else root
+    path = hist_root / ".devtool" / "epic" / args.epic_dir / name
     if not path.exists():
         return None
     all_rounds = rounds_in(path.read_text(encoding="utf-8"))
@@ -4657,6 +5669,7 @@ def delta_round_context(
     cli: str | None = None,
     model: str | None = None,
     _precomputed: Any = _DELTA_UNSET,
+    history_root: Path | None = None,
 ) -> tuple[str, dict[str, str]]:
     """Round >= 2 prompt block: the previous round's findings and decisions plus the revision diff since it.
 
@@ -4665,7 +5678,9 @@ def delta_round_context(
     Round 3+ enters Convergence Mode (Blocker-Only: incomplete fixes or new Critical/Important regressions in prev_sha..sha).
     """
     resolved_inputs = (
-        _precompute_delta_inputs(root, args, sha, kind=kind)
+        _precompute_delta_inputs(
+            root, args, sha, kind=kind, history_root=history_root
+        )
         if _precomputed is _DELTA_UNSET
         else _precomputed
     )
@@ -4858,10 +5873,28 @@ def _warn_if_base_equals_head(
     return ""
 
 
-def run_principal(root: Path, args: argparse.Namespace, sha: str) -> int:
+def run_principal(
+    root: Path,
+    args: argparse.Namespace,
+    sha: str,
+    *,
+    snapshot_root: Path | None = None,
+    cache_mounts: tuple[str, ...] = (),
+    active_proc_holder: list[subprocess.Popen[Any] | None] | None = None,
+    preflight_quota_cache: dict[tuple[str, str | None], dict[str, Any]] | None = None,
+) -> int:
     if getattr(args, "doc", None):
-        return run_principal_doc(root, args, sha)
+        return run_principal_doc(
+            root,
+            args,
+            sha,
+            snapshot_root=snapshot_root,
+            cache_mounts=cache_mounts,
+            active_proc_holder=active_proc_holder,
+            preflight_quota_cache=preflight_quota_cache,
+        )
 
+    snap_root = snapshot_root if snapshot_root is not None else root
     real_home = Path(_load_persona_config_module().get_real_home())
     providers, _ = _resolve_candidate_providers(root, args, "principal", real_home)
     banner_cli = (
@@ -4876,18 +5909,29 @@ def run_principal(root: Path, args: argparse.Namespace, sha: str) -> int:
     ]
     try:
         _code, out, _err = run_gate(
-            "check_epic_readiness.py", check_cmd, root, facts_timeout
+            "check_epic_readiness.py",
+            check_cmd,
+            snap_root,
+            facts_timeout,
+            active_proc_holder=active_proc_holder,
         )
     except PreconditionFailedError as error:
         print_gate_banner(error, banner_cli)
         return 2
 
-    base_sha = git_run(root, "rev-parse", "--verify", args.base).decode().strip()
-    empty_diff_note = _warn_if_base_equals_head(root, args.base, sha)
+    base_sha = git_run(snap_root, "rev-parse", "--verify", args.base).decode().strip()
+    empty_diff_note = _warn_if_base_equals_head(snap_root, args.base, sha)
     readiness_output = out.rstrip()
-    delta_inputs = _precompute_delta_inputs(root, args, sha, kind="principal")
+    delta_inputs = _precompute_delta_inputs(
+        snap_root, args, sha, kind="principal", history_root=root
+    )
     _, scope = delta_round_context(
-        root, args, sha, kind="principal", _precomputed=delta_inputs
+        snap_root,
+        args,
+        sha,
+        kind="principal",
+        _precomputed=delta_inputs,
+        history_root=root,
     )
     if scope:
         print(
@@ -4897,18 +5941,19 @@ def run_principal(root: Path, args: argparse.Namespace, sha: str) -> int:
 
     template_text = principal_prompt_path().read_text(encoding="utf-8")
     rules_text = principal_rules_path().read_text(encoding="utf-8").strip()
-    artefacts_text = principal_artefact_lines(root, args.epic_dir)
+    artefacts_text = principal_artefact_lines(snap_root, args.epic_dir)
     dev_note = getattr(args, "developer_note", None)
 
     def _build_prompt(provider: str, model_id: str) -> str:
         r_ctx, _ = delta_round_context(
-            root,
+            snap_root,
             args,
             sha,
             kind="principal",
             cli=provider,
             model=model_id,
             _precomputed=delta_inputs,
+            history_root=root,
         )
         rendered = Template(template_text).safe_substitute(
             rules=rules_text,
@@ -4935,15 +5980,29 @@ def run_principal(root: Path, args: argparse.Namespace, sha: str) -> int:
         build_prompt=_build_prompt,
         extra_round_meta={"Kind": "principal", **scope},
         pass_label="principal",
+        exec_root=snap_root,
+        cache_mounts=cache_mounts,
+        active_proc_holder=active_proc_holder,
+        preflight_quota_cache=preflight_quota_cache,
     )
 
 
-def run_adhoc_code(root: Path, args: argparse.Namespace, sha: str) -> int:
+def run_adhoc_code(
+    root: Path,
+    args: argparse.Namespace,
+    sha: str,
+    *,
+    snapshot_root: Path | None = None,
+    cache_mounts: tuple[str, ...] = (),
+    active_proc_holder: list[subprocess.Popen[Any] | None] | None = None,
+    preflight_quota_cache: dict[tuple[str, str | None], dict[str, Any]] | None = None,
+) -> int:
+    snap_root = snapshot_root if snapshot_root is not None else root
     commit_spec = getattr(args, "commits", None) or f"{args.base}...HEAD"
     empty_diff_note = _warn_if_base_equals_head(
-        root, args.base, sha, getattr(args, "commits", None)
+        snap_root, args.base, sha, getattr(args, "commits", None)
     )
-    log, diff_section = diff_range(root, args.base, getattr(args, "commits", None))
+    log, diff_section = diff_range(snap_root, args.base, getattr(args, "commits", None))
     template_text = PROMPT.read_text(encoding="utf-8")
     rules_text = RULES.read_text(encoding="utf-8").strip()
 
@@ -4970,6 +6029,10 @@ def run_adhoc_code(root: Path, args: argparse.Namespace, sha: str) -> int:
         build_prompt=_build_prompt,
         pass_label="review",
         adhoc_title_prefix=f"Cross-Model Review Triage: {commit_spec}",
+        exec_root=snap_root,
+        cache_mounts=cache_mounts,
+        active_proc_holder=active_proc_holder,
+        preflight_quota_cache=preflight_quota_cache,
     )
 
 
@@ -5065,148 +6128,273 @@ def run(args: argparse.Namespace) -> int:
 
     banner_cli = getattr(args, "cli", None) or "claude"
 
-    if blocking_changes(root, getattr(args, "epic_dir", None)):
-        print("commit or stash your changes before a review", file=sys.stderr)
-        return 2
-    if (
-        kind == "code"
-        and getattr(args, "epic_dir", None)
-        and not getattr(args, "no_receipt_check", False)
-        and (root / ".agents" / "quality" / "check_quality.json").is_file()
-        and _completed_rounds_count(root, args.epic_dir, kind) == 0
-        and not _has_passing_receipt(root)
-    ):
+    dirty = blocking_changes(root, getattr(args, "epic_dir", None))
+    if dirty:
         print(
-            "no passing quality receipt for HEAD (run the pr or epic profile first, "
-            "or pass --no-receipt-check)",
+            "commit or stash your changes before a review:\n"
+            + "\n".join(f"  - {entry}" for entry in dirty),
             file=sys.stderr,
         )
         return 2
-    max_rounds = resolve_effective_max_rounds(
-        root, kind, getattr(args, "max_rounds", None)
-    )
-    args.max_rounds = max_rounds
-    if getattr(args, "epic_dir", None) and not getattr(args, "force", False):
-        completed_count = _completed_rounds_count(root, args.epic_dir, kind)
-        if completed_count >= max_rounds:
-            print_gate_banner(
-                PreconditionFailedError(
-                    "Max review rounds",
-                    f"Max review rounds ({max_rounds}) reached; Circuit Breaker halted for human architect",
-                ),
-                banner_cli,
-            )
+
+    if kind == "principal" and getattr(args, "doc", None):
+        if _validate_standalone_doc(root, args.doc) is None:
             return 2
-    sha = head_of(root)
 
-    if kind == "principal":
-        return run_principal(root, args, sha)
-
-    if not args.epic_dir:
-        return run_adhoc_code(root, args, sha)
-
-    model_ctx = None
-    if getattr(args, "cli", None) == "ollama" and not auto_quota:
-        try:
-            model_ctx = local_review.probe(args.host, args.model)
-        except local_review.LocalReviewError as error:
-            print_gate_banner(
-                PreconditionFailedError("Ollama probe", str(error)), args.cli
-            )
-            return 2
-    epic_folder = root / ".devtool" / "epic" / args.epic_dir
-    hld_doc = resolve_epic_doc(epic_folder, args.epic_dir)
-    if hld_doc is None:
-        print_gate_banner(
-            PreconditionFailedError("HLD lookup", f"HLD not found under {epic_folder}"),
-            banner_cli,
+    target_slug = (
+        str(args.epic_dir)
+        if getattr(args, "epic_dir", None)
+        else (
+            Path(args.doc).stem or "doc"
+            if getattr(args, "doc", None)
+            else "adhoc"
         )
-        return 2
-    hld_text = hld_doc.read_text(encoding="utf-8")
+    )
+    target_key = (
+        f"{args.epic_dir}:{kind}"
+        if getattr(args, "epic_dir", None)
+        else (
+            f"doc:{target_slug}:{kind}"
+            if getattr(args, "doc", None)
+            else f"adhoc:{kind}"
+        )
+    )
+
     try:
-        facts_timeout = getattr(args, "facts_timeout", 300)
-        audit_output, results_output = collect_facts(
-            root, args.epic_dir, args.base, hld_text, facts_timeout
-        )
-    except PreconditionFailedError as error:
-        print_gate_banner(error, banner_cli)
-        return 2
-    if getattr(args, "cli", None) == "ollama" and not auto_quota:
-        return run_local(root, args, sha, audit_output, results_output, model_ctx)
-
-    diff_limit = getattr(args, "diff_limit", MAX_DIFF_LINES)
-    empty_diff_note = _warn_if_base_equals_head(root, args.base, sha)
-    delta_inputs = _precompute_delta_inputs(root, args, sha, kind="code")
-    round_context_initial, scope = delta_round_context(
-        root, args, sha, kind="code", _precomputed=delta_inputs
-    )
-    if scope:
-        print(
-            f"{scope['Scope']}: reviewing the revision delta, not the full epic diff (--full to review everything)",
-            file=sys.stderr,
-        )
-    if round_context_initial and not getattr(args, "full", False):
-        stat_short = (
-            git_run(
-                root,
-                "diff",
-                "--shortstat",
-                f"{args.base}...{sha}",
-                "--",
-                ".",
-                ":(exclude).devtool/**",
-                ":(exclude)*.vi.md",
+        with review_target_lock(root, target_key, blocking=False):
+            if (
+                kind == "code"
+                and getattr(args, "epic_dir", None)
+                and not getattr(args, "no_receipt_check", False)
+                and (root / ".agents" / "quality" / "check_quality.json").is_file()
+                and _completed_rounds_count(root, args.epic_dir, kind) == 0
+                and not _has_passing_receipt(root)
+            ):
+                print(
+                    "no passing quality receipt for HEAD (run the pr or epic profile first, "
+                    "or pass --no-receipt-check)",
+                    file=sys.stderr,
+                )
+                return 2
+            max_rounds = resolve_effective_max_rounds(
+                root, kind, getattr(args, "max_rounds", None)
             )
-            .decode("utf-8", "replace")
-            .strip()
-        )
-        diff_section = (
-            f"Cumulative branch diff (`git diff --stat {args.base}...{sha}`): "
-            f"{stat_short or '0 files changed'} "
-            "(full base diff omitted in delta round; review `prev_sha..sha` above or pass `--full`)."
-        )
-    else:
-        diff_section = build_diff_section(root, args.base, sha, max_lines=diff_limit)
+            args.max_rounds = max_rounds
+            if getattr(args, "epic_dir", None) and not getattr(args, "force", False):
+                completed_count = _completed_rounds_count(root, args.epic_dir, kind)
+                if completed_count >= max_rounds:
+                    print_gate_banner(
+                        PreconditionFailedError(
+                            "Max review rounds",
+                            f"Max review rounds ({max_rounds}) reached; Circuit Breaker halted for human architect",
+                        ),
+                        banner_cli,
+                    )
+                    return 2
+            sha = head_of(root)
 
-    template_text = PROMPT.read_text(encoding="utf-8")
-    rules_text = RULES.read_text(encoding="utf-8").strip()
-    artefacts_text = artefact_lines(root, args.epic_dir)
-    audit_clean = audit_output.rstrip()
-    results_clean = results_output.rstrip()
+            is_ollama_only = (
+                getattr(args, "cli", None) == "ollama" and not auto_quota
+            )
+            preflight_quota_cache: dict[tuple[str, str | None], dict[str, Any]] = {}
+            if not is_ollama_only:
+                has_eligible, preflight_ledger, lb_blocked = (
+                    _preflight_has_eligible_candidate(
+                        root=root,
+                        args=args,
+                        kind=kind,
+                        real_home=real_home,
+                        quota_cache=preflight_quota_cache,
+                    )
+                )
+                if not has_eligible:
+                    print(
+                        (
+                            "error: all cross-family review provider/profile candidates exhausted on load-bearing epic (same-family fallback forbidden):"
+                            if lb_blocked
+                            else "error: all review provider/profile candidates exhausted (0 verdicts produced):"
+                        ),
+                        file=sys.stderr,
+                    )
+                    for item in preflight_ledger:
+                        print(f"  - {item}", file=sys.stderr)
+                    return EXIT_CANDIDATES_EXHAUSTED
 
-    def _build_code_prompt(provider: str, model_id: str) -> str:
-        r_ctx, _ = delta_round_context(
-            root,
-            args,
-            sha,
-            kind="code",
-            cli=provider,
-            model=model_id,
-            _precomputed=delta_inputs,
-        )
-        rendered = Template(template_text).safe_substitute(
-            rules=rules_text,
-            sha=sha,
-            base=args.base,
-            epic_dir=f".devtool/epic/{args.epic_dir}",
-            artefacts=artefacts_text,
-            audit_output=audit_clean,
-            results_output=results_clean,
-            round_context=r_ctx,
-            diff_section=diff_section,
-        )
-        return rendered + empty_diff_note if empty_diff_note else rendered
+            active_proc_holder: list[subprocess.Popen[Any] | None] = [None]
+            seed_caches = bool(getattr(args, "epic_dir", None) and kind != "principal")
+            try:
+                with (
+                    _review_signal_teardown_guard(active_proc_holder),
+                    proof_workspace.review_worktree(
+                        root, target_slug, sha=sha, seed_caches=seed_caches
+                    ) as review_wt,
+                ):
+                    snap_root = review_wt.path
+                    if kind == "principal":
+                        return run_principal(
+                            root,
+                            args,
+                            sha,
+                            snapshot_root=snap_root,
+                            cache_mounts=review_wt.cache_mounts,
+                            active_proc_holder=active_proc_holder,
+                            preflight_quota_cache=preflight_quota_cache,
+                        )
 
-    return _run_with_candidate_exhaustion(
-        root=root,
-        args=args,
-        sha=sha,
-        kind=kind,
-        target_slug=args.epic_dir,
-        build_prompt=_build_code_prompt,
-        extra_round_meta=scope,
-        pass_label="review",
-    )
+                    if not args.epic_dir:
+                        return run_adhoc_code(
+                            root,
+                            args,
+                            sha,
+                            snapshot_root=snap_root,
+                            cache_mounts=review_wt.cache_mounts,
+                            active_proc_holder=active_proc_holder,
+                            preflight_quota_cache=preflight_quota_cache,
+                        )
+
+                    model_ctx = None
+                    if is_ollama_only:
+                        try:
+                            model_ctx = local_review.probe(args.host, args.model)
+                        except local_review.LocalReviewError as error:
+                            print_gate_banner(
+                                PreconditionFailedError("Ollama probe", str(error)),
+                                args.cli,
+                            )
+                            return 2
+                    epic_folder = snap_root / ".devtool" / "epic" / args.epic_dir
+                    hld_doc = resolve_epic_doc(epic_folder, args.epic_dir)
+                    if hld_doc is None:
+                        print_gate_banner(
+                            PreconditionFailedError(
+                                "HLD lookup", f"HLD not found under {epic_folder}"
+                            ),
+                            banner_cli,
+                        )
+                        return 2
+                    hld_text = hld_doc.read_text(encoding="utf-8")
+                    try:
+                        facts_timeout = getattr(args, "facts_timeout", 300)
+                        audit_output, results_output = collect_facts(
+                            snap_root,
+                            args.epic_dir,
+                            args.base,
+                            hld_text,
+                            facts_timeout,
+                            active_proc_holder=active_proc_holder,
+                        )
+                    except PreconditionFailedError as error:
+                        print_gate_banner(error, banner_cli)
+                        return 2
+                    if is_ollama_only:
+                        return run_local(
+                            root,
+                            args,
+                            sha,
+                            audit_output,
+                            results_output,
+                            model_ctx,
+                            snapshot_root=snap_root,
+                        )
+
+                    diff_limit = getattr(args, "diff_limit", MAX_DIFF_LINES)
+                    empty_diff_note = _warn_if_base_equals_head(
+                        snap_root, args.base, sha
+                    )
+                    delta_inputs = _precompute_delta_inputs(
+                        snap_root, args, sha, kind="code", history_root=root
+                    )
+                    round_context_initial, scope = delta_round_context(
+                        snap_root,
+                        args,
+                        sha,
+                        kind="code",
+                        _precomputed=delta_inputs,
+                        history_root=root,
+                    )
+                    if scope:
+                        print(
+                            f"{scope['Scope']}: reviewing the revision delta, not the full epic diff (--full to review everything)",
+                            file=sys.stderr,
+                        )
+                    if round_context_initial and not getattr(args, "full", False):
+                        stat_short = (
+                            git_run(
+                                snap_root,
+                                "diff",
+                                "--shortstat",
+                                f"{args.base}...{sha}",
+                                "--",
+                                ".",
+                                ":(exclude).devtool/**",
+                                ":(exclude)*.vi.md",
+                            )
+                            .decode("utf-8", "replace")
+                            .strip()
+                        )
+                        diff_section = (
+                            f"Cumulative branch diff (`git diff --stat {args.base}...{sha}`): "
+                            f"{stat_short or '0 files changed'} "
+                            "(full base diff omitted in delta round; review `prev_sha..sha` above or pass `--full`)."
+                        )
+                    else:
+                        diff_section = build_diff_section(
+                            snap_root, args.base, sha, max_lines=diff_limit
+                        )
+
+                    template_text = PROMPT.read_text(encoding="utf-8")
+                    rules_text = RULES.read_text(encoding="utf-8").strip()
+                    artefacts_text = artefact_lines(snap_root, args.epic_dir)
+                    audit_clean = audit_output.rstrip()
+                    results_clean = results_output.rstrip()
+
+                    def _build_code_prompt(provider: str, model_id: str) -> str:
+                        r_ctx, _ = delta_round_context(
+                            snap_root,
+                            args,
+                            sha,
+                            kind="code",
+                            cli=provider,
+                            model=model_id,
+                            _precomputed=delta_inputs,
+                            history_root=root,
+                        )
+                        rendered = Template(template_text).safe_substitute(
+                            rules=rules_text,
+                            sha=sha,
+                            base=args.base,
+                            epic_dir=f".devtool/epic/{args.epic_dir}",
+                            artefacts=artefacts_text,
+                            audit_output=audit_clean,
+                            results_output=results_clean,
+                            round_context=r_ctx,
+                            diff_section=diff_section,
+                        )
+                        return rendered + empty_diff_note if empty_diff_note else rendered
+
+                    return _run_with_candidate_exhaustion(
+                        root=root,
+                        args=args,
+                        sha=sha,
+                        kind=kind,
+                        target_slug=args.epic_dir,
+                        build_prompt=_build_code_prompt,
+                        extra_round_meta=scope,
+                        pass_label="review",
+                        exec_root=snap_root,
+                        cache_mounts=review_wt.cache_mounts,
+                        active_proc_holder=active_proc_holder,
+                        preflight_quota_cache=preflight_quota_cache,
+                    )
+            except proof_workspace.ProofBlocked as exc:
+                print(
+                    f"error: detached review worktree blocked: {exc.reason}",
+                    file=sys.stderr,
+                )
+                return 2
+    except ReviewTargetLockError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
 
 
 def _quota_accepts(
@@ -5692,13 +6880,22 @@ def run_local(
     audit_output: str,
     results_output: str,
     model_ctx: int | None,
+    *,
+    snapshot_root: Path | None = None,
 ) -> int:
     """Fit every slice before the first call, then review them one at a time; the first failed pass ends the run."""
+    snap_root = snapshot_root if snapshot_root is not None else root
     ctx = args.num_ctx or model_ctx or local_review.DEFAULT_NUM_CTX
     planned: list[tuple[local_review.Slice, str]] = []
     try:
         for slice_ in local_review.build_slices(
-            root, args.epic_dir, args.base, sha, audit_output, results_output, EXCLUDES
+            snap_root,
+            args.epic_dir,
+            args.base,
+            sha,
+            audit_output,
+            results_output,
+            EXCLUDES,
         ):
             system = local_review.render_system(slice_)
             budget = int(
@@ -5713,8 +6910,8 @@ def run_local(
     logs = live_log_dir(root, args.epic_dir)
     logs.mkdir(parents=True, exist_ok=True)
     print(f"{CYAN}Live logs:{RESET} {logs}", file=sys.stderr, flush=True)
-    before = status_lines(root, args.epic_dir)
-    before_vscode = snapshot_vscode_settings(root)
+    before = status_lines(snap_root, args.epic_dir)
+    before_vscode = snapshot_vscode_settings(snap_root)
     passes: list[Pass] = []
     for number, (slice_, system) in enumerate(planned, 1):
         user = local_review.render_user(slice_)
@@ -5769,7 +6966,7 @@ def run_local(
             flush=True,
         )
     changed = tree_changes(
-        root,
+        snap_root,
         before,
         sha,
         before_vscode_settings=before_vscode,
@@ -6299,6 +7496,17 @@ def record_decision_cmd(args: argparse.Namespace) -> int:
     kind = getattr(args, "kind", "code")
     name, _ = review_file(kind)
     path = root / ".devtool" / "epic" / args.epic_dir / name
+    try:
+        with review_target_lock(root, f"{args.epic_dir}:{kind}", blocking=True):
+            return _record_decision_locked(root, args, kind, path)
+    except ReviewTargetLockError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+
+
+def _record_decision_locked(
+    root: Path, args: argparse.Namespace, kind: str, path: Path
+) -> int:
     if not path.is_file():
         print(f"error: review file not found: {path}", file=sys.stderr)
         return 2
@@ -7391,6 +8599,12 @@ def main(argv: list[str] | None = None) -> int:
         type=float,
         default=900.0,
         help="abort stalled review CLI after N seconds with zero output (0 disables; default: 900)",
+    )
+    runner.add_argument(
+        "--startup-idle-timeout",
+        type=float,
+        default=180.0,
+        help="abort review CLI after N seconds with zero first-byte output or liveness delta (0 disables; default: 180)",
     )
     runner.add_argument("--facts-timeout", type=int, default=300)
     runner.add_argument("--diff-limit", type=int, default=MAX_DIFF_LINES)
