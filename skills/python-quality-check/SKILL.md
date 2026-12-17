@@ -52,6 +52,7 @@ Execute commands declared in `capabilities` for the target profile:
    - For all other capabilities: nonzero exit code records `FAIL`.
 5. If a command succeeds (zero exit code): record check status as `PASS`.
 6. **Preserving `uv` Optional Extras**: Worktrees bootstrapped via `bootstrap_worktree.sh` install `[project.optional-dependencies]` with `uv sync --all-extras` (and `--group dev` when declared). When executing `uv run` capabilities, `verify_polyglot_registry.py` defaults `UV_NO_SYNC=1` in the child process environment (respecting any explicit caller override) so read-only Gate 4 runs never silently prune optional extras from `.venv`. For every capability of a provider whose skill is `d3nexus:python-quality-check` (including `uv --directory <dir>` subprojects and `python3 scripts/...` wrappers), `verify_polyglot_registry.py` applies `build_isolated_python_env()`.
+7. **Bounded `pytest` Concurrency & `PGID` Sandbox**: Never invoke `pytest -n auto`, `-n logical`, `-n > 4`, or `--timeout=0`. Execute `pytest` suites through `d3nexus safe-run --profile pytest` (or a `start_new_session=True` + `finally: os.killpg(pgid, signal.SIGKILL)` wrapper), clamping xdist workers to `<= 4` against the shared host 8-slot `flock` pool (`/tmp/d3nexus-test-slots-<uid>/`), preserving `-n 0` for serial `wallclock` passes, and failing fast on XNU memory/active-swap pressure (`Exit 75` -> `BLOCKED`).
 
 Independent commands (e.g. `format`, `lint`, `type_check`, `test`) may run concurrently.
 

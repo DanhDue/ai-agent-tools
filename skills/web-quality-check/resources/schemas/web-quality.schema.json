@@ -205,6 +205,11 @@
           "minItems": 1,
           "items": { "type": "string" }
         },
+        "test_hygiene": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string" }
+        },
         "ui_review": {
           "type": "array",
           "minItems": 1,

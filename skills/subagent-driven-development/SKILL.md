@@ -208,6 +208,7 @@ A task without a Verification table keeps the commit flow described here.
 - Record the implementer's agent identity from the dispatch result —
   fix-loop rounds 1-3 resume this agent.
 - Never dispatch multiple implementation subagents in parallel (conflicts).
+- **Test sandbox:** subagents must obey `d3nexus safe-run` bounded concurrency/`PGID` isolation and non-enumerable cyclic mock rules in [implementer-prompt.md](implementer-prompt.md) (never `-n auto`, `--test-concurrency=0`, or `--timeout=0`).
 
 Template: [implementer-prompt.md](implementer-prompt.md)
 

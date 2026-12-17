@@ -58,6 +58,7 @@ Standard capabilities modeled after `android_digital_wallet`:
 - **Coverage**: `./gradlew jacocoTestReport` + `{skills_dir}/quality_check/resources/scripts/check_diff_coverage.py` (JaCoCo XML dual-floor coverage)
 - **Acceptance Harness**: `./scripts/acceptance_check.sh`
 - **Daemon Hygiene (Optional)**: `./gradlew --stop` (avoid killing unrelated host JVMs)
+- **Bounded Workers & Detached Daemon Governance**: Execute `./gradlew` test/check runs via `d3nexus safe-run --profile gradle` with `--max-workers=4` (`<= 4`). Because Gradle spawns a detached `GradleDaemon` (`and KotlinCompileDaemon`) outside the `./gradlew` client `PGID`, Android repositories MUST bound daemon heap and idle lifetime in `gradle.properties` (`org.gradle.jvmargs=-Xmx4g`, `org.gradle.workers.max=4`, `org.gradle.daemon.idletimeout=900000`, `kotlin.daemon.jvmargs=-Xmx2g`, `kotlin.daemon.options=autoshutdownIdleSeconds=900`), backed up by centralized Layer 4 `d3nexus oom-guard` Tier 3b shedding.
 
 ### Step 3: Semantic Audits
 

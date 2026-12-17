@@ -2,9 +2,9 @@
   "schema_version": 1,
   "heavy_capabilities": ["test", "architecture"],
   "capabilities": {
-    "format": ["ruff", "format", "--check", "skills/web-quality-check", "tests", "skills/dev-implementation/resources/scripts/generate_smoke_checklist.py", "scripts/_state_envelope.py", "scripts/estimate_heartbeat.py"],
-    "lint": ["ruff", "check", "skills/web-quality-check", "tests", "skills/dev-implementation/resources/scripts/generate_smoke_checklist.py", "scripts/_state_envelope.py", "scripts/estimate_heartbeat.py"],
-    "type_check": ["mypy", "skills/web-quality-check/resources/scripts/validate_web_quality.py", "skills/web-quality-check/resources/scripts/run_playwright_harness.py", "skills/quality_check/resources/scripts/verify_polyglot_registry.py", "skills/web-quality-check/resources/scripts/check_vanilla_js.py", "skills/dev-implementation/resources/scripts/generate_smoke_checklist.py", "scripts/_state_envelope.py", "scripts/estimate_heartbeat.py"],
+    "format": ["ruff", "format", "--check", "skills/web-quality-check", "tests", "skills/dev-implementation/resources/scripts/generate_smoke_checklist.py", "scripts/_state_envelope.py", "scripts/estimate_heartbeat.py", "scripts/_process_safety.py", "scripts/safe_command_runner.py", "scripts/macos_oom_guard.py", "hooks/pre_tool_command_guard.py"],
+    "lint": ["ruff", "check", "skills/web-quality-check", "tests", "skills/dev-implementation/resources/scripts/generate_smoke_checklist.py", "scripts/_state_envelope.py", "scripts/estimate_heartbeat.py", "scripts/_process_safety.py", "scripts/safe_command_runner.py", "scripts/macos_oom_guard.py", "hooks/pre_tool_command_guard.py"],
+    "type_check": ["mypy", "skills/web-quality-check/resources/scripts/validate_web_quality.py", "skills/web-quality-check/resources/scripts/run_playwright_harness.py", "skills/quality_check/resources/scripts/verify_polyglot_registry.py", "skills/web-quality-check/resources/scripts/check_vanilla_js.py", "skills/web-quality-check/resources/scripts/run_safe_node_test.py", "skills/web-quality-check/resources/scripts/check_test_memory_hygiene.py", "skills/dev-implementation/resources/scripts/generate_smoke_checklist.py", "scripts/_state_envelope.py", "scripts/estimate_heartbeat.py", "scripts/_process_safety.py", "scripts/safe_command_runner.py", "scripts/macos_oom_guard.py", "hooks/pre_tool_command_guard.py"],
     "test": ["bash", "scripts/verify.sh", "--suites-only", "--full", "--quiet"],
     "architecture": ["bash", "scripts/verify.sh", "--static-only", "--quiet"]
   },

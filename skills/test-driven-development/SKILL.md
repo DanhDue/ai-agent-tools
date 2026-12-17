@@ -220,12 +220,16 @@ When writing or changing any test, read [writing-good-tests.md](writing-good-tes
 
 ### 2. Tiered Test Execution Protocol
 - **Tier 1 — Task Implementation & Intermediate Fix Rounds:**
-  Run ONLY static checks (`ruff`, `mypy`, `lint-imports`) + explicitly scoped test files in parallel (`uv run pytest <changed_test_files> -n auto --timeout=30 -q --tb=short`). **NEVER** run `tests/e2e` or unfiltered repo-wide `pytest` during intermediate steps.
+  Run ONLY static checks (`ruff`, `mypy`, `lint-imports`) + explicitly scoped test files with bounded workers (`d3nexus safe-run --profile pytest -- uv run pytest <changed_test_files> -n 4 --timeout=30 -q --tb=short`, or `run_safe_node_test.py` for Node). **NEVER** pass `-n auto` / `--test-concurrency=0` or run `tests/e2e` / unfiltered repo-wide `pytest` during intermediate steps.
 - **Tier 2 — Pre-Review / Pre-Gate Fast Regression:**
-  Run unit + integration tests in parallel across CPU cores, excluding `tests/e2e`:
-  `uv run pytest --ignore=tests/e2e -m "not slow and not acceptance and not live_llm" -n auto --dist loadscope --timeout=30 -q --tb=short`
+  Run unit + integration tests with bounded host-governed concurrency (`<= 4` workers), excluding `tests/e2e`:
+  `d3nexus safe-run --profile pytest -- uv run pytest --ignore=tests/e2e -m "not slow and not acceptance and not live_llm" -n 4 --dist loadscope --timeout=30 -q --tb=short`
 - **Tier 3 — Final Gate Convergence Only (Run Exactly Once per Epic):**
-  Run Tier 2 + the session-scoped `tests/e2e` Playwright suite + `audit_epic.py` / `quality_check`.
+  Run Tier 2 + the session-scoped `tests/e2e` Playwright suite (`--workers=2`) + `audit_epic.py` / `quality_check`.
+
+### 3. Memory & Process-Group Safety (RED-Phase Heap & Orphan Guard)
+- **Non-Enumerable Cyclic Mock Graph Edges (JavaScript / TypeScript):** Custom DOM or object-graph mocks with bidirectional parent/child references (`parentNode`/`parentElement` + `children`/`childNodes`) or self-referential globals (`globalThis.window = globalThis`) MUST mark cyclic back-edges `enumerable: false` via `Object.defineProperty`. During RED-phase failures, Node's `AssertionError` constructor runs `util.inspect(..., { customInspect: false, depth: Infinity })`, ignoring `[Symbol.for('nodejs.util.inspect.custom')]` and exhausting multi-gigabyte V8 heaps if cyclic edges are enumerable.
+- **Process-Group (`PGID`) Sandbox & No Unbounded Defaults:** Never run test commands with `--test-concurrency=0`, `pytest -n auto`, `--workers > 4`, `--concurrency > 4`, `-parallel-testing-worker-count > 2`, `--max-workers > 4`, or `--timeout=0`. Execute multi-process runners via `d3nexus safe-run` (`scripts/safe_command_runner.py`) so host memory/active-swap pressure fast-fails (`Exit 75`) and every child `PGID` is reaped via `os.killpg(pgid, signal.SIGKILL)` on timeout or cancellation.
 
 ## Common Rationalizations
 
