@@ -84,3 +84,37 @@ Position: concerns
 Strongest-Objection: Moving prompt assembly into the pinned checkout can reintroduce superseded review history into a fresh revision.
 Verdict: CHANGES REQUIRED
 ```
+
+## Round 3
+
+- **Date**: 2026-12-17T05:25:41Z
+- **SHA**: 4c0ccb85e42824e4a655db20ef244170b5d938ca
+- **Base**: 6fb3ae64
+- **CLI**: codex
+- **Profile**: default
+- **Model**: gpt-6.1-sol
+- **Thinking**: high
+- **Status**: completed
+- **Verdict**: CHANGES REQUIRED
+- **Family**: openai
+- **Kind**: principal
+- **Scope**: convergence from round 2 (efa8293)
+- **Position**: concerns
+- **Strongest-Objection**: The revised lock contract still fails to identify every existing principal-review writer.
+- **Raw log**: `build/reviews/external_review_isolation_and_failover_principal_round3_4c0ccb8.raw.log`
+
+### Red-Team Top-3 Risks
+
+1. An unlocked lifecycle decision update can overwrite newly recorded or archived rounds.
+
+| # | Severity | Location | Problem | Decision |
+|---|----------|----------|---------|----------|
+| 1 | Important | .devtool/epic/external_review_isolation_and_failover/task_04_principal_autobase_disclaimer_guard_and_new_revision.md:131, Decisions Already Made [INCOMPLETE_FIX] | Round 2 #4 remains incomplete: `_record_principal_decisions` does not exist. Principal ledger updates occur inside [`_apply_minor_fixes`](/Users/danhdueexoictif/AllProjects/ai-agent-tools/skills/dev-lifecycle/resources/scripts/lifecycle_runner.py:3213) and [`_apply_aligned_fixes`](/Users/danhdueexoictif/AllProjects/ai-agent-tools/skills/dev-lifecycle/resources/scripts/lifecycle_runner.py:3303); the prescribed lock targets omit the latter. Read-only, in-memory probes of both existing update blocks discarded an interleaved new round. Proposed: explicitly require the canonical `principal` target lock around both complete read-modify-write blocks, correct `_record_review_decisions`’ anchor to line 5853, align the HLD/spec references, and exercise both principal writers concurrently with review recording and archival. |  |
+
+Raw output:
+
+```text
+Position: concerns
+Strongest-Objection: The revised lock contract still fails to identify every existing principal-review writer.
+Verdict: CHANGES REQUIRED
+```
