@@ -177,3 +177,4 @@
 | 2026-12-17T02:52:18.553846+00:00 | kit_foundation_hygiene_and_memory | 5 | b6b54ad2 | Gate 5 Kanban review and Option 1 local merge to main |  | developer |
 | 2026-12-17T04:29:18.690254+00:00 | external_review_isolation_and_failover | 1 | 9f38a135 | Gate 1 spec approved with 5 edge-case refinements and 5-item roadmap |  | developer |
 | 2026-12-17T04:31:54.164513+00:00 | cross_repo_process_isolation_and_oom_guardrails | 1 | 9f38a135 | Spec approved for Phase 1 implementation |  | developer |
+| 2026-12-17T04:47:32.128379+00:00 | external_review_isolation_and_failover | 2 | 7c5cc02e | 5-task 4-wave breakdown covering detached review_worktree, GATE_LEDGER symmetry, OAuth 401/403 failover, principal auto-base/--new-revision, and ad-hoc/parser/effective_env Needs hardening |  | developer |
