@@ -45,3 +45,42 @@ Position: concerns
 Strongest-Objection: The retry reset can preserve staged mutations and let the next provider approve a snapshot that differs from the candidate commit.
 Verdict: CHANGES REQUIRED
 ```
+
+## Round 2
+
+- **Date**: 2026-12-17T05:18:55Z
+- **SHA**: efa829356ef8671102116c78ba5bd5c4497513bd
+- **Base**: 6fb3ae64
+- **CLI**: codex
+- **Profile**: default
+- **Model**: gpt-6.1-sol
+- **Thinking**: high
+- **Status**: completed
+- **Verdict**: CHANGES REQUIRED
+- **Family**: openai
+- **Kind**: principal
+- **Scope**: delta from round 1 (c1877ca)
+- **Position**: concerns
+- **Strongest-Objection**: Moving prompt assembly into the pinned checkout can reintroduce superseded review history into a fresh revision.
+- **Raw log**: `build/reviews/external_review_isolation_and_failover_principal_round2_efa8293.raw.log`
+
+### Red-Team Top-3 Risks
+
+1. New revisions receive stale round context.
+2. Interrupted acquisition leaves an unreleased lease.
+3. Unrelated AGY conversations keep frozen reviewers alive.
+
+| # | Severity | Location | Problem | Decision |
+|---|----------|----------|---------|----------|
+| 1 | Important | .devtool/epic/external_review_isolation_and_failover/external_review_isolation_and_failover.md:141, Module Contracts §3 [NEW_REGRESSION] | Prompt construction now reads the pinned checkout, while archival changes the source review file. [`_precompute_delta_inputs()` reads history from its root](/Users/danhdueexoictif/AllProjects/ai-agent-tools/skills/dev-implementation/resources/scripts/run_external_review.py:4561). The probe returned zero source rounds but selected pinned Round 2, violating ERIF-ST-03’s fresh full-scope Round 1. Proposed: supply a locked, post-archival source-history snapshot separately from pinned artefact/diff inputs; test committed old rounds with `--new-revision`. |  |
+| 2 | Important | .devtool/epic/external_review_isolation_and_failover/task_03_detached_runner_signals_startup_timeout_and_preflight.md:127, Decisions Already Made [INCOMPLETE_FIX] | Cleanup still depends on `acq.owner_id`, although [`acquire()` generates ownership internally](/Users/danhdueexoictif/AllProjects/ai-agent-tools/scripts/agy_profile_pool.py:1846) and [persists the lease before returning](/Users/danhdueexoictif/AllProjects/ai-agent-tools/scripts/agy_profile_pool.py:1067). Injecting `SystemExit` immediately after persistence left one lease with `acq=None`. Proposed: allocate and pass `owner_id` before acquisition, release that known ID in the outer `finally`, and extend ERIF-AR-02 to interrupt acquisition after persistence. |  |
+| 3 | Important | .devtool/epic/external_review_isolation_and_failover/task_03_detached_runner_signals_startup_timeout_and_preflight.md:139, Decisions Already Made / LCD-1 [INCOMPLETE_FIX] | Post-spawn directory creation does not identify the invocation. [`_has_capacity()` permits concurrent sessions on one profile](/Users/danhdueexoictif/AllProjects/ai-agent-tools/scripts/agy_profile_pool.py:572); an unrelated conversation created after the baseline passes the prescribed filter and refreshes the frozen reviewer’s timeout. ERIF-EC-03 exercises only unrelated Claude activity. Proposed: bind AGY transcript evidence to the launched conversation, ignore unattributable directories, and add concurrent same-profile AGY coverage. |  |
+| 4 | Important | .devtool/epic/external_review_isolation_and_failover/2026-12-17-external-review-isolation-and-failover-design.md:243, Concurrency & Check-Then-Act Audit [INCOMPLETE_FIX] | The new lock covers review execution but omits sibling writers. [`record_decision_cmd()` reads](/Users/danhdueexoictif/AllProjects/ai-agent-tools/skills/dev-implementation/resources/scripts/run_external_review.py:6344) and [replaces](/Users/danhdueexoictif/AllProjects/ai-agent-tools/skills/dev-implementation/resources/scripts/run_external_review.py:6473) the same file; [lifecycle decision updates also rewrite it](/Users/danhdueexoictif/AllProjects/ai-agent-tools/skills/dev-lifecycle/resources/scripts/lifecycle_runner.py:3234). An in-memory probe of the actual decision handler erased a concurrently appended Round 2. Proposed: require every writer to acquire the same canonical target lock and verify review-versus-decision write contention. |  |
+
+Raw output:
+
+```text
+Position: concerns
+Strongest-Objection: Moving prompt assembly into the pinned checkout can reintroduce superseded review history into a fresh revision.
+Verdict: CHANGES REQUIRED
+```
