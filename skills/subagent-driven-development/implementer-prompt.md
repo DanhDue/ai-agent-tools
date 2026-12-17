@@ -24,6 +24,7 @@ Subagent (general-purpose):
     - **Do NOT invoke `d3nexus:task-observer`**: Headless implementer subagents must never load `task-observer` or write skill observation entries; start immediately on the task brief.
     - **Rule 3 — Bounded Reads**: Search symbols first (`rg -n`) and read only needed line ranges (`StartLine`/`EndLine` or `sed -n 'X,Yp'`, <= 150 lines) when inspecting files `> 200` lines.
     - **Rule 5 — Zero-Fluff Output Cap**: Omit step-by-step narration and redundant file restatements. Always preserve Verdicts, Status, Findings, gate outputs, and evidence paths.
+    - **Bounded Test Concurrency & Process-Group (`PGID`) Hygiene**: Never run test or build commands with unbounded concurrency or infinite timeouts (`--test-concurrency=0`, `pytest -n auto`, `--workers > 4`, `--concurrency > 4`, `-parallel-testing-worker-count > 2`, `--max-workers > 4`, `--timeout=0`). Route ad-hoc multi-process test invocations through `d3nexus safe-run` (`run_safe_node_test.py` for `node --test`) so `PGID` cleanup prevents orphaned workers (`PPID = 1`), and define cyclic JS/DOM mock back-edges (`parentNode`, `children`, `globalThis.window`) with `enumerable: false` so RED-phase `AssertionError` inspection never explodes V8 memory.
 
     ## Before You Begin
 

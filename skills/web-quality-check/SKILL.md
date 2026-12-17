@@ -60,6 +60,10 @@ Execute commands declared in `capabilities` for the target profile:
    - For governance and contract capabilities (`contracts`, `contracts_<domain>`, and `contract_diff`): exit code `0` records `PASS`, exit code `2` (or JSON `"status": "BLOCKED"`) records `BLOCKED`, and any other nonzero exit code records `FAIL`.
    - For all other capabilities: nonzero exit code records `FAIL`.
 5. If a command succeeds (zero exit code): record check status as `PASS`.
+6. **Memory & Process-Group Isolation (`PGID` Sandbox & Cyclic DOM Mock Hygiene)**:
+   - Node.js unit and coverage runs MUST execute via `{skills_dir}/web-quality-check/resources/scripts/run_safe_node_test.py` (or `d3nexus safe-run --profile node`), which enforces the XNU pre-flight RAM/active-swap gate (`Exit 75`), leases bounded concurrency (`<= 4` workers) from the host-wide 8-slot `flock` pool (`/tmp/d3nexus-test-slots-<uid>/`), auto-detects TypeScript vs Vanilla `.js`/`.mjs` targets, preserves byte-clean `stdout` for `--test-reporter=lcov` / `--test-reporter-destination`, and reaps the entire child `PGID` via `os.killpg(pgid, signal.SIGKILL)` on timeout, RSS cap breach, or cancellation.
+   - Playwright runs MUST bound `--workers` (`--workers=2`, max `4`) and never set `--timeout=0`.
+   - Custom DOM or graph mocks in `tests/**` with bidirectional parent/child references (`parentNode`/`parentElement` + `children`/`childNodes`) or self-referential globals (`globalThis.window = globalThis`) MUST mark cyclic back-edges `enumerable: false` via `Object.defineProperty` (checked statically by `{skills_dir}/web-quality-check/resources/scripts/check_test_memory_hygiene.py`) so Node's `AssertionError` constructor (`inspect(..., { customInspect: false, depth: Infinity })`) cannot trigger a V8 heap explosion on RED assertions.
 
 Independent commands (e.g. `type_check`, `lint`, `test_unit`) may run concurrently.
 
@@ -109,3 +113,5 @@ Return the result document to the orchestrator.
 - [Capability Validator](resources/scripts/validate_web_quality.py): Script and CLI validator for Web capability configuration files.
 - [Shared Manifest Helper](../quality_check/resources/scripts/_provider_manifest_common.py): Shared additive v1 validator and compact CLI output helper.
 - [Portable Diff-Coverage Engine](../quality_check/resources/scripts/check_diff_coverage.py): Multi-format dual-floor and hunk diff-coverage verifier.
+- [Safe Node Test Runner](resources/scripts/run_safe_node_test.py): Cross-repo `flock`-governed, `PGID`-isolated Node test runner supporting TypeScript and Vanilla `.js`/`.mjs`.
+- [Test Memory & Process Hygiene Linter](resources/scripts/check_test_memory_hygiene.py): Shift-left static detector for enumerable cyclic DOM mocks (`HLT-DOM-MOCK-ENUM`) and ungrouped multi-process runner subprocesses (`HLT-SUBPROC-PGID`).

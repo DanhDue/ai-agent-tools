@@ -7,5 +7,19 @@
         "timeout": 10
       }
     ]
+  },
+  "d3nexus-command-guard": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 hooks/pre_tool_command_guard.py",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
   }
 }

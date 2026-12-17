@@ -209,6 +209,38 @@ hook_case "Antigravity first invocation"    inject "X=1" '{"invocationNum":0}'
 hook_case "Antigravity second invocation"   silent "X=1" '{"invocationNum":1}'
 hook_case "Antigravity later invocation"    silent "X=1" '{"invocationNum":7}'
 hook_case "Antigravity unreadable payload"  silent "X=1" 'not json'
+if [ -f hooks/pre_tool_command_guard.py ]; then
+  cmd_guard_case() {
+    local label="$1" expect="$2" payload="$3" out
+    out=$(printf '%s' "$payload" | python3 hooks/pre_tool_command_guard.py 2>/dev/null) || {
+      fail "pre_tool_command_guard exited non-zero: $label"; return; }
+    printf '%s' "$out" | python3 -c "
+import json,sys
+d=json.load(sys.stdin)
+if 'hookSpecificOutput' in d:
+    h=d['hookSpecificOutput']
+    got='claude_deny' if h.get('permissionDecision')=='deny' else ('claude_rewrite' if 'updatedInput' in h else 'other')
+elif d=={}:
+    got='claude_allow'
+elif d.get('decision')=='deny':
+    got='agy_deny'
+elif d.get('decision')=='allow' and 'overwrite' in d:
+    got='agy_rewrite'
+elif d=={'decision':'allow'}:
+    got='agy_allow'
+else:
+    got='other'
+sys.exit(0 if got=='$expect' else 1)
+" 2>/dev/null && note "  ok   $label" || fail "$label — expected $expect"
+  }
+  cmd_guard_case "Antigravity PreToolUse allow"       agy_allow      '{"toolCall":{"name":"run_command","args":{"CommandLine":"npx astro build"}}}'
+  cmd_guard_case "Antigravity PreToolUse rewrite"     agy_rewrite    '{"toolCall":{"name":"run_command","args":{"CommandLine":"pytest tests/a.py"}}}'
+  cmd_guard_case "Antigravity PreToolUse deny"        agy_deny       '{"toolCall":{"name":"run_command","args":{"CommandLine":"pytest -n auto tests/"}}}'
+  cmd_guard_case "Antigravity PreToolUse unreadable"  agy_allow      'not json'
+  cmd_guard_case "Claude Code PreToolUse allow"       claude_allow   '{"tool_name":"Bash","tool_input":{"command":"npx astro build"}}'
+  cmd_guard_case "Claude Code PreToolUse rewrite"     claude_rewrite '{"tool_name":"Bash","tool_input":{"command":"pytest tests/a.py"}}'
+  cmd_guard_case "Claude Code PreToolUse deny"        claude_deny    '{"tool_name":"Bash","tool_input":{"command":"pytest -n auto tests/"}}'
+fi
 }
 
 sec_7() {
@@ -722,6 +754,9 @@ SUITES = [
     ("52", "pytest", "tests/test_kfhm_resume_context_memory_integration.py", 25, False),
     ("52", "pytest", "tests/test_kfhm_git_env_isolation_integration.py", 20, False),
     ("52", "pytest", "tests/test_kfhm_e2e_acceptance_integration.py", 20, True),
+
+    # 53. Cross-Repo Process-Group Isolation and macOS Host OOM Guardrails suites
+    ("53", "pytest", "tests/test_cross_repo_oom_guardrails.py", 25, True),
 ]
 
 active_suites = [

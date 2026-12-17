@@ -37,6 +37,8 @@ description: Audits code changes for clean code standards, function sizing (<20 
    - [HLT-IOS-05: Idiomatic Swift, SwiftLint & SwiftFormat Adherence](#hlt-ios-05-idiomatic-swift-swiftlint--swiftformat-adherence)
 6. [Test Quality & Assertion Health Rules](#-test-quality--assertion-health-rules)
    - [HLT-TEST-01: Artifact Assertion Loop Discipline](#hlt-test-01-artifact-assertion-loop-discipline-no-vacuous-false-pass)
+   - [HLT-TEST-02: Non-Enumerable Cyclic Mock Graph Edges](#hlt-test-02-non-enumerable-cyclic-mock-graph-edges)
+   - [HLT-TEST-03: Process-Group Teardown for Multi-Process Test Runners](#hlt-test-03-process-group-teardown-for-multi-process-test-runners)
 7. [Input Specifications](#-input-specifications)
 8. [Output Format](#-output-format)
 
@@ -398,6 +400,14 @@ for path in &candidates {
 }
 assert!(found > 0, "No target artifact found at candidates: {candidates:?}");
 ```
+
+### HLT-TEST-02: Non-Enumerable Cyclic Mock Graph Edges
+
+In JavaScript/TypeScript test helpers (`tests/**`), custom DOM or object-graph mocks that link bidirectional parent/child edges (`parentNode`/`parentElement` alongside `children`/`childNodes`) or assign self-referential globals (`globalThis.window = globalThis`) MUST mark cyclic back-edges `enumerable: false` via `Object.defineProperty`. Node's `AssertionError` constructor serializes failing operands with `util.inspect(..., { customInspect: false, depth: Infinity })`, ignoring `[Symbol.for('nodejs.util.inspect.custom')]` and exhausting multi-gigabyte V8 heaps when cyclic edges remain enumerable (`HLT-DOM-MOCK-ENUM` in `check_test_memory_hygiene.py`).
+
+### HLT-TEST-03: Process-Group Teardown for Multi-Process Test Runners
+
+Python test or quality runner scripts (`scripts/run_*test*.py`, `scripts/*quality*.py`, etc.) that spawn multi-process test or build tools (`node --test`, `playwright test`, `pytest`, `flutter test`, `dart test`, `swift test`, `xcodebuild`, `gradlew`, `cargo test`) or `shell=True` commands MUST NOT rely on bare `subprocess.run(..., timeout=...)`, which kills only the direct child on `TimeoutExpired` or cancellation and orphans worker grandchildren under `PPID = 1`. Runners must use `d3nexus safe-run` (`scripts/safe_command_runner.py`) or `subprocess.Popen(..., start_new_session=True)` with unconditional `finally: os.killpg(proc.pid, signal.SIGKILL)` (`HLT-SUBPROC-PGID` in `check_test_memory_hygiene.py`).
 
 ## 📥 Input Specifications
 

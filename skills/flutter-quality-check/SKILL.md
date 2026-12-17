@@ -48,6 +48,7 @@ Execute commands declared in `capabilities` for the target profile:
    - For governance and contract capabilities (`contracts`, `contracts_<domain>`, and `contract_diff`): exit code `0` records `PASS`, exit code `2` (or JSON `"status": "BLOCKED"`) records `BLOCKED`, and any other nonzero exit code (such as `1`) records `FAIL`.
    - For all other capabilities: nonzero exit code records `FAIL`.
 5. If a command succeeds (zero exit code): record check status as `PASS`.
+6. **Bounded Isolate Concurrency & `PGID` Sandbox**: Never run `flutter test` or `dart test` with `--concurrency > 4` or `--timeout=none`. Execute test runners via `d3nexus safe-run --profile flutter` (or a `start_new_session=True` + `finally: os.killpg(pgid, signal.SIGKILL)` supervisor) leasing slots from `/tmp/d3nexus-test-slots-<uid>/` so timed-out or canceled `flutter_tester` and `dartvm` workers never escape to `PPID = 1`.
 
 Standard capabilities modeled after `bloc_digital_wallet`:
 - **Format**: `./scripts/dartfmt.sh --set-exit-if-changed -o none` (or `fvm dart format --set-exit-if-changed -o none -l 99`); never bare `dart format`, which rewrites files and exits `0`

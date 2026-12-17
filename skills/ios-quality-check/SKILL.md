@@ -57,6 +57,7 @@ Standard capabilities modeled after `ios_digital_wallet`:
 - **Unit Tests**: `swift test` across packages
 - **Coverage**: `./scripts/check_coverage_thresholds.sh` (parses `default.profdata` / llvm-cov)
 - **Acceptance Harness**: `./scripts/acceptance_check.sh` (`tuist generate --no-open && xcodebuild test ...`)
+- **Bounded Simulator Destinations & `PGID` Sandbox**: Every `xcodebuild test` invocation MUST cap concurrency with `-parallel-testing-worker-count 2 -maximum-concurrent-test-simulator-destinations 2` and execute inside a `PGID`-isolated supervisor (`d3nexus safe-run --profile xcodebuild` or `start_new_session=True` + `finally: os.killpg(pgid, signal.SIGKILL)`), and multi-package `swift test` wrappers MUST cap parallel package runners (`<= 2`) with explicit wall-clock timeouts.
 
 ### Step 3: Semantic Audits
 

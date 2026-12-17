@@ -6,7 +6,13 @@
     "type_check": ["npm", "run", "check"],
     "lint": ["npm", "run", "lint"],
     "test_unit": ["npm", "run", "test:unit"],
-    "test_e2e": ["npx", "--no-install", "playwright", "test"],
+    "test_e2e": ["npx", "--no-install", "playwright", "test", "--workers=2"],
+    "test_hygiene": [
+      "python3",
+      "{skills_dir}/web-quality-check/resources/scripts/check_test_memory_hygiene.py",
+      "--base-ref",
+      "{base_ref}"
+    ],
     "ui_review": [
       "python3",
       "{skills_dir}/web-quality-check/resources/scripts/audit_ui_state_and_styles.py",
@@ -90,6 +96,7 @@
     "pr": [
       "type_check",
       "lint",
+      "test_hygiene",
       "test_unit",
       "diff_coverage",
       "anti_stub",
@@ -102,6 +109,7 @@
       "type_check",
       "lint",
       "license",
+      "test_hygiene",
       "test_unit",
       "test_e2e",
       "ui_review",
@@ -116,6 +124,7 @@
       "type_check",
       "lint",
       "license",
+      "test_hygiene",
       "test_unit",
       "ui_review",
       "coverage",
@@ -130,6 +139,7 @@
       "type_check",
       "lint",
       "license",
+      "test_hygiene",
       "test_unit",
       "test_e2e",
       "ui_review",
