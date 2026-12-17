@@ -66,7 +66,7 @@ Verdict: CHANGES REQUIRED
 
 | # | Severity | Location | Problem | Decision |
 |---|----------|----------|---------|----------|
-| 1 | Important | scripts/resume_context.py:_stamp_status_done_in_doc (status_patterns order, blockquote pattern first) | the blockquote pattern is searched over the whole document before the top-level patterns, so a later `> **Status**:` or `> Status:` line is stamped instead of an earlier top-level `**Status**:` header, and the quoted text is overwritten. Proposed: pick the earliest match across all patterns, e.g. `min((m for p in pats if (m := p.search(text))), key=lambda m: m.start())`, and substitute only that span; add an HP-05 test with a header followed by a blockquoted Status line. |  |
+| 1 | Important | scripts/resume_context.py:_stamp_status_done_in_doc (status_patterns order, blockquote pattern first) | the blockquote pattern is searched over the whole document before the top-level patterns, so a later `> **Status**:` or `> Status:` line is stamped instead of an earlier top-level `**Status**:` header, and the quoted text is overwritten. Proposed: pick the earliest match across all patterns, e.g. `min((m for p in pats if (m := p.search(text))), key=lambda m: m.start())`, and substitute only that span; add an HP-05 test with a header followed by a blockquoted Status line. | fixed in 2a864586 |
 
 Raw output:
 
