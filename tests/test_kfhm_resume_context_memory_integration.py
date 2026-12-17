@@ -997,3 +997,96 @@ def test_complete_untracks_only_active_tree_skipping_sibling_repos_and_other_wor
             ).stdout.strip()
             == ".devtool/state/wt_iso.md"
         )
+
+
+def test_stamp_status_done_earliest_bold_offset_and_quoted_plain_exclusion(
+    tmp_path: Path,
+) -> None:
+    """Earliest bold Status metadata wins by document offset across top-level and blockquoted headers, while unbolded quoted Status prose is never stamped."""
+    home = tmp_path / "home"
+    repo = tmp_path / "repo"
+    env = _isolated_env(home, repo)
+    _init_git_repo(repo, env)
+
+    # 1. End-to-end --complete-standalone: early top-level wrapped '- **Status**:' followed later by blockquoted '> **Status**:'
+    spec_path = (
+        repo / "docs" / "superpowers" / "specs" / "2026-12-17-offset-order-design.md"
+    )
+    spec_path.parent.mkdir(parents=True, exist_ok=True)
+    spec_path.write_text(
+        "# Offset Order Design\n\n"
+        "- **Status**: Draft (\n"
+        "  wrapped header)\n"
+        "  - header sub note\n\n"
+        "## Quoted Callout Example\n\n"
+        "> **Status**: Quoted example (\n"
+        ">   quoted continuation)\n",
+        encoding="utf-8",
+    )
+    proc = _run_resume(
+        repo,
+        env,
+        "--complete-standalone",
+        "offset_order",
+        "Verify earliest status offset precedence",
+        "--no-sync-title",
+    )
+    assert proc.returncode == 0, f"stdout={proc.stdout}\nstderr={proc.stderr}"
+    stamped_spec = spec_path.read_text(encoding="utf-8")
+    assert "- **Status**: Done (" in stamped_spec
+    assert "wrapped header)" not in stamped_spec
+    assert "  - header sub note\n" in stamped_spec
+    assert "> **Status**: Quoted example (\n>   quoted continuation)\n" in stamped_spec
+
+    # 2. Direct helper check for exact deterministic output on header-before-quote
+    header_then_quote = (
+        "# Spec\n\n"
+        "- **Status**: Draft (\n"
+        "  wrapped header)\n\n"
+        "> **Status**: Quoted example (\n"
+        ">   quoted continuation)\n"
+    )
+    assert resume_context._stamp_status_done_in_doc(
+        header_then_quote, "2026-12-17"
+    ) == (
+        "# Spec\n\n"
+        "- **Status**: Done (2026-12-17)\n\n"
+        "> **Status**: Quoted example (\n"
+        ">   quoted continuation)\n"
+    )
+
+    # 3. Symmetric inverse: early top-of-file '> **Status**:' callout header followed later by body '- **Status**:' example
+    quote_header_then_body = (
+        "# Spec\n\n"
+        "> **Status**: Draft (\n"
+        ">   wrapped callout header)\n\n"
+        "## Body Example\n\n"
+        "- **Status**: Body example (\n"
+        "  body continuation)\n"
+    )
+    assert resume_context._stamp_status_done_in_doc(
+        quote_header_then_body, "2026-12-17"
+    ) == (
+        "# Spec\n\n"
+        "> **Status**: Done (2026-12-17)\n\n"
+        "## Body Example\n\n"
+        "- **Status**: Body example (\n"
+        "  body continuation)\n"
+    )
+
+    # 4. Red-Team Risk #2: unbolded '> Status:' in quoted body prose is ignored (inserts '- **Status**: Done' after H1)
+    quoted_plain_only = (
+        "# Spec Without Header\n\n"
+        "Body paragraph quoting upstream output:\n\n"
+        "> Status: Pending upstream review\n"
+        ">   indented quoted detail\n"
+    )
+    assert resume_context._stamp_status_done_in_doc(
+        quoted_plain_only, "2026-12-17"
+    ) == (
+        "# Spec Without Header\n\n"
+        "- **Status**: Done (2026-12-17)\n\n"
+        "Body paragraph quoting upstream output:\n\n"
+        "> Status: Pending upstream review\n"
+        ">   indented quoted detail\n"
+    )

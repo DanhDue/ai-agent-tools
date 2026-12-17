@@ -1579,6 +1579,26 @@ def _tick_markdown_checkboxes_outside_fences(text: str) -> str:
     return "".join(out_lines)
 
 
+_BOLD_STATUS_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(
+        r"^((?:-\s*)?\*\*Status(?:\*\*:\s*|:\*\*\s*))[^\n\r]*"
+        + _WRAPPED_CONTINUATION_RE
+        + r"(?=\r?$)",
+        re.MULTILINE | re.IGNORECASE,
+    ),
+    re.compile(
+        r"^(>\s*(?:-\s*)?\*\*Status(?:\*\*:\s*|:\*\*\s*))[^\n\r]*"
+        + _BLOCKQUOTED_WRAPPED_CONTINUATION_RE
+        + r"(?=\r?$)",
+        re.MULTILINE | re.IGNORECASE,
+    ),
+)
+_PLAIN_STATUS_RE = re.compile(
+    r"^(Status:\s*)[^\n\r]*" + _WRAPPED_CONTINUATION_RE + r"(?=\r?$)",
+    re.MULTILINE | re.IGNORECASE,
+)
+
+
 def _stamp_status_done_in_doc(text: str, today: str) -> str:
     """Stamp `Done` on frontmatter or Markdown Status metadata, or insert after H1."""
     done_label = f"Done ({today})"
@@ -1597,36 +1617,15 @@ def _stamp_status_done_in_doc(text: str, today: str) -> str:
                 text = "---\n" + fm_new + text[end_idx:]
                 return text
 
-    status_patterns = (
-        (
-            re.compile(
-                r"^(>\s*(?:-\s*)?(?:\*\*Status(?:\*\*:\s*|:\*\*\s*)|Status:\s*))[^\n\r]*"
-                + _BLOCKQUOTED_WRAPPED_CONTINUATION_RE
-                + r"(?=\r?$)",
-                re.MULTILINE | re.IGNORECASE,
-            ),
-            rf"\g<1>{done_label}",
-        ),
-        (
-            re.compile(
-                r"^((?:-\s*)?\*\*Status(?:\*\*:\s*|:\*\*\s*))[^\n\r]*"
-                + _WRAPPED_CONTINUATION_RE
-                + r"(?=\r?$)",
-                re.MULTILINE | re.IGNORECASE,
-            ),
-            rf"\g<1>{done_label}",
-        ),
-        (
-            re.compile(
-                r"^(Status:\s*)[^\n\r]*" + _WRAPPED_CONTINUATION_RE + r"(?=\r?$)",
-                re.MULTILINE | re.IGNORECASE,
-            ),
-            rf"\g<1>{done_label}",
-        ),
-    )
-    for pat, repl in status_patterns:
-        if pat.search(text):
-            return pat.sub(repl, text, count=1)
+    for tier_patterns in (_BOLD_STATUS_PATTERNS, (_PLAIN_STATUS_RE,)):
+        matches = [m for pat in tier_patterns if (m := pat.search(text)) is not None]
+        if matches:
+            earliest = min(matches, key=lambda m: m.start())
+            return (
+                text[: earliest.start()]
+                + f"{earliest.group(1)}{done_label}"
+                + text[earliest.end() :]
+            )
 
     lines = text.splitlines(keepends=True)
     for idx, ln in enumerate(lines):
