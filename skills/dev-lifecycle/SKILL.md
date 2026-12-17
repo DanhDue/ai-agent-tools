@@ -166,8 +166,9 @@ Never advance on a partial pass or re-run isolated checks.
 - Changing Verification tables, Allowed files, or protected paths without stopping to ask.
 - Prompting developer for intermediate Review Choice or Gate 3 confirmation pauses, or advancing to Stage 4 (Finish) without Cross-Model Review convergence and Gate 5 sign-off.
 - Launching `agy`, `ag_run` or `<profile>-cli` from an agent shell instead of `dev_config.py dispatch`.
-- Picking the review CLI or Ollama model without asking (run `ollama list` first).
-- Acting on review or Principal Review findings before verifying against source/Spec and running `run_external_review.py triage` (visibility log only; auto-fix `Valid` `/principal-review` findings without pausing when zero halt triggers apply).
+- Prohibited: picking the review CLI for the developer or picking an Ollama model without asking (run `ollama list` first).
+- Acting on review findings before presenting the triage from `run_external_review.py triage` (verify against source & Spec/HLD; visibility log only).
+- Acting on a Principal Review finding before verifying against source/Spec and running triage (auto-fix `Valid` findings without pausing when zero halt triggers apply).
 - Writing `dismissed` decisions in `review_results.md` without explicit developer words.
 - Starting a task while integration with `develop` is failing.
 - Invoking `finishing-a-development-branch` or archiving `.devtool/features/done/` tasks before Gate 5 sign-off, or leaving completed tasks/draft specs unarchived after integration.

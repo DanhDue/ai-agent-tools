@@ -54,7 +54,7 @@ This skill is **Stage 3** of the Epic Lifecycle. The surrounding stages, the fiv
 Before implementing any task in Phase 2:
 1. Read **only** the active task file (`.devtool/features/task_*.md` — the Execution SSOT embedding assigned `### BDD SCENARIOS` and `Decisions Already Made`).
 2. Read `Allowed files:` and `Read-only context:` via **Rule 3 bounded reads** (`StartLine`/`EndLine` on files `> 200` lines); enforce **Rule 5 Zero-Fluff Output Cap** (preserve Verdicts, Findings, and gate outputs).
-3. Stay strictly within `Allowed files`; where `shared-contracts/` is a symlink, treat it as read-only for git (never `git add shared-contracts/...`) and report `BLOCKED` with an Upstream Contract Handoff Summary if upstream changes are required.
+3. **Strict Spec Fidelity**: stay strictly within `Allowed files`; where `shared-contracts/` is a symlink, treat it as read-only for git (never `git add shared-contracts/...`) and report `BLOCKED` with an Upstream Contract Handoff Summary if upstream changes are required.
 
 2. Resolve the three paths the rest of this skill uses. `SKILL_DIR` is the directory this `SKILL.md` was loaded from:
    ```bash
@@ -128,7 +128,7 @@ Rows 4 and 5 only. **MANDATORY: read [references/entry-point-and-resume.md](refe
    If overview Status begins with `Packaged`, run `python3 "$SKILL_DIR"/resources/scripts/sync_task_status.py epic <epic_dir> "In Progress"`.
 
    **Isolated IDE Window**: Optionally open the worktree in a separate IDE profile window (`antigravity <profile> .worktrees/<epic_dir>`).
-5. Bootstrap worktree via `bootstrap_worktree.sh` (installs Python extras/dev groups via `uv sync --all-extras`, Gradle/Tuist/npm/cargo check; CoW-seeds `.venv`, `node_modules`/`.dart_tool`, `target`/`.gradle`/`secureFiles` via `_worktree_storage.py bootstrap-seed`, exit 3 below disk floor; `verify_polyglot_registry.py` injects `UV_NO_SYNC=1`; `run_task_checks.py`, `verify_polyglot_registry.py`, and `agy_dispatch.py` inject `build_isolated_python_env()`). Run manual commands via `python3 "$D3NEXUS_KIT"/scripts/_worktree_storage.py exec --worktree "$WORKTREE_ROOT" -- <cmd>` (raw `UV_NO_SYNC=1 PYTHONPATH=...` loads no isolation shim).
+5. Bootstrap worktree via `bootstrap_worktree.sh` (installs Python extras/dev groups via `uv sync --all-extras`, Gradle/Tuist/npm/cargo check; CoW-seeds `.venv`, `node_modules`/`.dart_tool`, `target`/`.gradle`/`secureFiles` via `_worktree_storage.py bootstrap-seed`, exit 3 below disk floor; `verify_polyglot_registry.py` injects `UV_NO_SYNC=1`; `run_task_checks.py`, `verify_polyglot_registry.py`, and `agy_dispatch.py` inject `build_isolated_python_env()`). Run manual commands via `python3 "$D3NEXUS_KIT"/scripts/_worktree_storage.py exec --worktree "$WORKTREE_ROOT" -- <cmd>` (raw `UV_NO_SYNC=1 PYTHONPATH="$WORKTREE_ROOT/src"` loads no isolation shim).
 6. Never copy build caches by hand from another checkout (`/build/`, `android/**/.cxx/`); rely on `bootstrap_worktree.sh` and `manage_worker_pool.py` for lockfile-verified APFS CoW seeding.
 7. **Initialize 2-Slot Ephemeral Worker Pool** (`PoolWorkspaceStrategy` in `_stack_lifecycle_registry.py`: symlinks for `node_modules`/`.venv`/`Pods`, APFS `cow_copy` for `target`/`.gradle`/`.build`/`.astro`/`.dart_tool`/caches/secrets — never symlinking `.dart_tool`; reclaim space with `d3nexus worktree-gc`):
    ```bash

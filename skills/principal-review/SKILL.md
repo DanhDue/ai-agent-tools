@@ -31,10 +31,10 @@ Automatically invoked at the end of Stage 2 (`dev-lifecycle` / `dev-designer`) a
   - Legacy `.en.md` names are accepted for these three; Vietnamese mirrors are not SSOT, so never review or open them
   - All Kanban tasks (`task_*.md`)
   - Packaging record (`handoff.md`, when already present)
-- **Execution**:
+- **Execution** (pass `--cli agy --profile <agy_profile>` to pin a specific Antigravity profile):
   ```bash
   python3 skills/dev-implementation/resources/scripts/run_external_review.py run \
-    --kind principal --epic-dir <epic_dir> --base <base_branch> [--auto-quota [--provider-priority <order>] | --cli <claude|codex|kiro|agy> [--profile <agy_profile>] [--model <model>]]
+    --kind principal --epic-dir <epic_dir> --base <base_branch> [--auto-quota [--provider-priority <order>] | --cli <claude|codex|kiro|agy> [--model <model>]]
   ```
 - **Persistence**: Completed verdict rounds only are recorded in `.devtool/epic/<epic_dir>/principal_review.md` (with `- **CLI**:`, `- **Profile**:`, `- **Family**:`, `- **Position**:`, `- **Strongest-Objection**:`, and `### Red-Team Top-3 Risks`); non-verdict attempts log only to git-ignored `build/reviews/`.
 
@@ -47,10 +47,10 @@ Invoked on-demand to review standalone design documents, architecture proposals,
 - **Pre-validation**:
   1. The target file path must exist on disk.
   2. The document must contain structural headings (e.g. `# Title`, `## Overview`).
-- **Execution**:
+- **Execution** (pass `--cli agy --profile <agy_profile>` to pin a specific Antigravity profile):
   ```bash
   python3 skills/dev-implementation/resources/scripts/run_external_review.py run \
-    --kind principal --doc <path> --base <base_branch> [--auto-quota | --cli <claude|codex|kiro|agy> [--profile <agy_profile>] [--model <model>]]
+    --kind principal --doc <path> --base <base_branch> [--auto-quota | --cli <claude|codex|kiro|agy> [--model <model>]]
   ```
 - **Streaming & Visibility**:
   - The review output and triage table stream directly to stdout.
