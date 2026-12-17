@@ -30,6 +30,7 @@ Harden `skills/dev-implementation/resources/scripts/run_external_review.py` agai
 Allowed files:
 - `skills/dev-implementation/resources/scripts/run_external_review.py`
 - `skills/dev-implementation/resources/scripts/test_run_external_review.py` (amend) — ERIF-ST-01 detached review_worktree keeps source root clean on single-CLI rogue file creation at line 416
+- `tests/test_gfhs_vscode_settings_guard.py` (amend) — ERIF-ST-01 detached review_worktree leaves source repo .vscode/settings.json untouched at original_bytes on single-CLI discard exit 2 in `test_gfhs_st_01_rejects_key_type_precision_and_overflow_mutations` (L442-L450)
 - `tests/test_erif_runner_isolation_and_preflight_integration.py` (new)
 
 Read-only context:
