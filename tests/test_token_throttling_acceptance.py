@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import hashlib
 import importlib.util
 import json
 import os
@@ -1089,20 +1090,37 @@ def test_tto_fr_04_quantitative_byte_caps_and_fail_loud() -> None:
     assert "subagent" in fm_text and "headless" in fm_text
 
     # 4. resume_context.py --compact --epic token_throttling_optimization <= 4096 bytes
+    settings_path = REPO_ROOT / ".vscode" / "settings.json"
+    before_digest = (
+        hashlib.sha256(settings_path.read_bytes()).hexdigest()
+        if settings_path.is_file()
+        else None
+    )
     compact_proc = subprocess.run(
         [
             sys.executable,
             str(RESUME_SCRIPT),
             "--compact",
+            "--no-sync-title",
             "--epic",
             "token_throttling_optimization",
         ],
         cwd=REPO_ROOT,
+        env={**os.environ, "D3NEXUS_NO_SYNC_TITLE": "1"},
         capture_output=True,
         text=True,
         check=False,
     )
     assert compact_proc.returncode == 0, compact_proc.stderr
+    after_digest = (
+        hashlib.sha256(settings_path.read_bytes()).hexdigest()
+        if settings_path.is_file()
+        else None
+    )
+    assert after_digest == before_digest, (
+        f"Expected {settings_path} SHA-256 invariance during resume_context.py --compact "
+        f"(before={before_digest}, after={after_digest})"
+    )
     _assert_byte_cap(
         "resume_context.py --compact --epic token_throttling_optimization",
         4096,

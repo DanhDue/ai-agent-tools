@@ -1,13 +1,13 @@
 ---
 id: "task_04_test_git_env_and_checkout_title_isolation"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "kit_foundation_hygiene_and_memory"
 dueDate: null
 created: "2026-12-17T04:36:00+07:00"
-modified: "2026-12-17T04:36:00+07:00"
-completedAt: null
+modified: "2026-12-17T00:10:53Z"
+completedAt: "2026-12-17T00:10:53Z"
 labels: ["architecture", "security", "contract"]
 order: "a04"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 04: Add Global Test Git-Env Isolation and Checkout Window-Title Invariance
 
-Epic: [kit_foundation_hygiene_and_memory](../epic/kit_foundation_hygiene_and_memory/kit_foundation_hygiene_and_memory.md)
+Epic: [kit_foundation_hygiene_and_memory](../../epic/kit_foundation_hygiene_and_memory/kit_foundation_hygiene_and_memory.md)
 
 ## Requirement Analysis
 
@@ -115,18 +115,18 @@ Then test 1 observes "os.environ['GIT_DIR'] == '<custom_git_dir>'", test 2 obser
 
 ## Definition of Done
 
-- [ ] `tests/conftest.py` strips all 8 ambient `GIT_*` repo-pointer variables at pytest session scope without disabling direct `sync_window_title()` unit tests and restores them on teardown (V2)
-- [ ] `tests/test_lifecycle_runner.py` `_git()` strips ambient `GIT_*` variables and sets `GIT_CONFIG_GLOBAL=/dev/null`, protecting sentinel `.git/config` files under direct Python helper invocations (V2)
-- [ ] `tests/test_token_throttling_acceptance.py` passes `--no-sync-title` and `D3NEXUS_NO_SYNC_TITLE=1` and asserts `.vscode/settings.json` SHA-256 invariance (V2, V3)
-- [ ] Existing acceptance and window-title guard regression suites pass cleanly (V3)
-- [ ] `ruff check`, `ruff format --check`, and `mypy` pass across all Allowed files (V4)
-- [ ] Assigned BDD scenarios pass with a fresh JUnit XML report at `build/test-results/kfhm-task-04.xml` (V5)
+- [x] `tests/conftest.py` strips all 8 ambient `GIT_*` repo-pointer variables at pytest session scope without disabling direct `sync_window_title()` unit tests and restores them on teardown (V2) — exit 0, 4 passed
+- [x] `tests/test_lifecycle_runner.py` `_git()` strips ambient `GIT_*` variables and sets `GIT_CONFIG_GLOBAL=/dev/null`, protecting sentinel `.git/config` files under direct Python helper invocations (V2) — exit 0, 4 passed
+- [x] `tests/test_token_throttling_acceptance.py` passes `--no-sync-title` and `D3NEXUS_NO_SYNC_TITLE=1` and asserts `.vscode/settings.json` SHA-256 invariance (V2, V3) — exit 0, 4 passed (V2), 61 passed (V3)
+- [x] Existing acceptance and window-title guard regression suites pass cleanly (V3) — exit 0, 61 passed
+- [x] `ruff check`, `ruff format --check`, and `mypy` pass across all Allowed files (V4) — exit 0, 0 issues across 4 files
+- [x] Assigned BDD scenarios pass with a fresh JUnit XML report at `build/test-results/kfhm-task-04.xml` (V5) — exit 0, 4 passed, 4/4 BDD covered
 
 ## Dependencies & Blockers
 
-- Blocked by [Task 03](../epic/kit_foundation_hygiene_and_memory/task_03_context_memory_and_worktree_ledger_hardening.md).
+- Blocked by [Task 03](../../epic/kit_foundation_hygiene_and_memory/task_03_context_memory_and_worktree_ledger_hardening.md).
 
 ## References & Rollback
 
-- Reference HLD: [kit_foundation_hygiene_and_memory.md](../epic/kit_foundation_hygiene_and_memory/kit_foundation_hygiene_and_memory.md)
+- Reference HLD: [kit_foundation_hygiene_and_memory.md](../../epic/kit_foundation_hygiene_and_memory/kit_foundation_hygiene_and_memory.md)
 - Rollback: Delete `tests/conftest.py` and `tests/test_kfhm_git_env_isolation_integration.py`; revert `tests/test_lifecycle_runner.py` and `tests/test_token_throttling_acceptance.py`.

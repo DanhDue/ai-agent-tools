@@ -1,0 +1,175 @@
+{
+  "schema": 1,
+  "task": "task_04_test_git_env_and_checkout_title_isolation",
+  "runs": {
+    "red": {
+      "head": "cae1d4785e45a87111f59e1b610d4931680c1b39",
+      "tree": "e51be4e23f83a9bcd2251141edb9fd92c76c93e0",
+      "patch_id": "a59182fd0a5660e0122a2a70c06d514e0f92f6c9",
+      "started": "2026-12-17T00:04:45Z",
+      "finished": "2026-12-17T00:04:46Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_kfhm_git_env_isolation_integration.py::test_kfhm_ec_06_token_throttling_compact_preserves_vscode_settings_sha256",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-17T00:04:45Z",
+          "finished": "2026-12-17T00:04:45Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "__ test_kfhm_ec_06_token_throttling_compact_preserves_vscode_settings_sha256 ___",
+            "tests/test_kfhm_git_env_isolation_integration.py:135: in test_kfhm_ec_06_token_throttling_compact_preserves_vscode_settings_sha256",
+            "    assert \"--no-sync-title\" in acceptance_text, (",
+            "E   AssertionError: Expected --no-sync-title in tests/test_token_throttling_acceptance.py",
+            "E   assert '--no-sync-title' in '\"\"\"End-to-end token-throttling acceptance and quantitative regression suite (Task 6).\"\"\"\\n\\nfrom __future__ import an...venance wrapper for fail-loud quantitative bounds.\"\"\"\\n        test_tto_fr_04_quantitative_byte_caps_and_fail_loud()\\n'",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_kfhm_git_env_isolation_integration.py::test_kfhm_ec_06_token_throttling_compact_preserves_vscode_settings_sha256",
+            "1 failed in 0.08s"
+          ],
+          "output_sha256": "4d21d5c29e494ae44abe8526dbaff167480889de8eaf28146b64a919e3211828",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "cae1d4785e45a87111f59e1b610d4931680c1b39",
+      "tree": "829ef8c4c5d8ee2ab4a8e0c43c239180631ea6ad",
+      "patch_id": "d157e850ef38e18833046888841658cd4a31e442",
+      "started": "2026-12-17T00:04:55Z",
+      "finished": "2026-12-17T00:07:34Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_kfhm_git_env_isolation_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-17T00:04:55Z",
+          "finished": "2026-12-17T00:04:58Z",
+          "output_tail": [
+            "....                                                                     [100%]",
+            "4 passed in 2.69s"
+          ],
+          "output_sha256": "e3d4e3587fef0b7344fdfa0600bfe1b35d1384afe203424e4c2feb6f64c18e92",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "env VERIFY_SH_ACTIVE=1 python3 -m pytest -q --tb=short --maxfail=3 tests/test_token_throttling_acceptance.py tests/test_fpg_checkpoint_and_briefs.py tests/test_phase3_watchdog_se12_and_c7.py tests/test_gfhs_vscode_settings_guard.py tests/test_runtime_sync_and_dashboard_hardening.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-17T00:04:58Z",
+          "finished": "2026-12-17T00:07:30Z",
+          "output_tail": [
+            ".............................................................            [100%]",
+            "61 passed in 152.03s (0:02:32)"
+          ],
+          "output_sha256": "a021150b059407b44630da800f5ca07e1882330341002b52e56193b03dcb8ee6",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check tests/conftest.py tests/test_lifecycle_runner.py tests/test_token_throttling_acceptance.py tests/test_kfhm_git_env_isolation_integration.py && ruff format --check tests/conftest.py tests/test_kfhm_git_env_isolation_integration.py && mypy tests/conftest.py tests/test_lifecycle_runner.py tests/test_token_throttling_acceptance.py tests/test_kfhm_git_env_isolation_integration.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-17T00:07:30Z",
+          "finished": "2026-12-17T00:07:30Z",
+          "output_tail": [
+            "All checks passed!",
+            "2 files already formatted",
+            "Success: no issues found in 4 source files"
+          ],
+          "output_sha256": "424c11b4b91353f8366f82e26483ed41fce5335b3c44f4a7de2b96436c8aaa6a",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/kfhm-task-04.xml tests/test_kfhm_git_env_isolation_integration.py",
+          "expect": "exit 0; results build/test-results/kfhm-task-04.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-17T00:07:30Z",
+          "finished": "2026-12-17T00:07:33Z",
+          "output_tail": [
+            "....                                                                     [100%]",
+            "4 passed in 2.09s"
+          ],
+          "output_sha256": "3e2cb4973a7a41cede87e2952bbfdb09b0105ec7c66419e07a3731b414362fe5",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/kfhm-task-04.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 4,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_kfhm_hp_06_conftest_strips_ambient_git_vars_and_preserves_sync_window_title",
+                  "classname": "tests.test_kfhm_git_env_isolation_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_kfhm_ec_06_token_throttling_compact_preserves_vscode_settings_sha256",
+                  "classname": "tests.test_kfhm_git_env_isolation_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_kfhm_ar_03_hostile_git_env_never_mutates_sentinel_git_config",
+                  "classname": "tests.test_kfhm_git_env_isolation_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_kfhm_fr_03_conftest_allows_monkeypatch_override_and_restores_env_on_teardown",
+                  "classname": "tests.test_kfhm_git_env_isolation_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "tests/conftest.py",
+            "tests/test_kfhm_git_env_isolation_integration.py",
+            "tests/test_lifecycle_runner.py",
+            "tests/test_token_throttling_acceptance.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

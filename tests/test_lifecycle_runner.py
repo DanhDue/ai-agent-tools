@@ -920,11 +920,31 @@ class TestLifecycleRunner_Integration(_HostIsolatedTestCase):
         test_tto_fr_03_tail_lines_caps_gate4_and_intermediate_errors()
 
 
+_AMBIENT_GIT_VARS: tuple[str, ...] = (
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_INDEX_FILE",
+    "GIT_COMMON_DIR",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GIT_NAMESPACE",
+    "GIT_PREFIX",
+)
+
+
+def _clean_git_env() -> dict[str, str]:
+    """Return os.environ stripped of ambient Git repo pointers with isolated global config."""
+    return {k: v for k, v in os.environ.items() if k not in _AMBIENT_GIT_VARS} | {
+        "GIT_CONFIG_GLOBAL": "/dev/null"
+    }
+
+
 def _git(cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
     """Execute a git command inside cwd and assert success."""
     res = subprocess.run(
         ["git", *args],
         cwd=cwd,
+        env=_clean_git_env(),
         capture_output=True,
         text=True,
         check=False,
