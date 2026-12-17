@@ -38,3 +38,42 @@ Position: concerns
 Strongest-Objection: A fixer from an older revision can mark a newer revision’s unaddressed findings fixed.
 Verdict: CHANGES REQUIRED
 ```
+
+## Round 2
+
+- **Date**: 2026-12-17T15:30:05Z
+- **SHA**: e1a513fb6a0e35dd8ed9bde3ba81fbbd78ec68bf
+- **Base**: main
+- **CLI**: claude
+- **Profile**: default
+- **Model**: opus
+- **Thinking**: high
+- **Status**: completed
+- **Verdict**: CHANGES REQUIRED
+- **Family**: anthropic
+- **Position**: concerns
+- **Strongest-Objection**: The documented `record-decision` CLI still identifies rounds only by number, so a stale fixer can stamp a newer revision's Critical finding as fixed, which the Round 1 fix closed only in the three `lifecycle_runner` writers.
+- **Raw log**: `build/reviews/external_review_isolation_and_failover_code_round2_e1a513f.raw.log`
+
+### Red-Team Top-3 Risks
+
+1. Decisions crossing a `--new-revision` boundary through `record-decision` (reproduced: the new Round 1 Critical at `new.py:9` was stamped `fixed in abc1234`).
+2. DB and Redis credentials leaking through the denylist redaction in the `[Pre-check env] effective:` stderr line, which agent transcripts forward to model providers.
+3. The `lifecycle_runner` writers do not catch `ReviewTargetLockError`. After 30s of lock contention with a concurrent review, the runner crashes with uncommitted persona edits instead of recording a halt.
+
+| # | Severity | Location | Problem | Decision |
+|---|----------|----------|---------|----------|
+| 1 | Important | skills/dev-implementation/resources/scripts/run_external_review.py:9042 | `record_decision_cmd`/`_record_decision_locked` find the target round only by `--round N` and never check the superseded-revision count or the round `- **SHA**:` under the lock; probe: after archival plus a fresh Round 1, `record-decision --round 1 --finding 1` stamped the new revision's Critical finding `fixed in abc1234` (exit 0). Proposed: add `--expected-round-sha` (and optional `--expected-revision`) and, under `review_target_lock`, reject with exit 2 on mismatch, reusing the logic of `lifecycle_runner._active_round_identity_matches`; update review-triage.md and critic-review.md to pass the round SHA. |  |
+| 2 | Important | skills/dev-implementation/resources/scripts/run_external_review.py:2645 | `_format_effective_precheck_env` uses a denylist (URL/DSN/TOKEN/SECRET/KEY/PASS), so `DB_PWD`, `REDIS_AUTH` and `DB_CREDENTIALS` values print in clear to stderr (probe confirmed). Proposed: print values only for keys ending in `_PORT` or `_HOST` (or `PORT`/`HOST`) and render every other matched key as `<set>`. |  |
+| 3 | Minor | skills/dev-lifecycle/resources/scripts/lifecycle_runner.py:3376 | `_apply_minor_fixes`, `_apply_aligned_fixes` (L3504) and `_record_review_decisions` (L6117) do not catch `ReviewTargetLockError`. Proposed: catch it, set `state.last_error`, call `save_state()` and return False. |  |
+| 4 | Minor | skills/dev-implementation/resources/scripts/proof_workspace.py:178 | `reset_detached_worktree` runs `git reset --hard <sha>` while HEAD may be attached; if a rogue reviewer switched to an existing branch, that shared branch ref is moved to `sha`. Proposed: run `git checkout --detach --force <sha>` before `reset --hard`. |  |
+| 5 | Minor | scripts/persona_config.py:156 | the bare `could not be refreshed` pattern can classify unrelated non-zero worker stderr as `model_unavailable`. Proposed: anchor it to OAuth/session context, e.g. `(?:oauth\|session\|token)[^\n]*could not be refreshed`. |  |
+| 6 | Minor | skills/dev-lifecycle/resources/scripts/lifecycle_runner.py:189 | `_call_with_round_identity` inspects `fn.side_effect`, and `_call_run_gate`/`_call_collect_facts` use `inspect.signature`, both to accommodate test mocks in production code. Proposed: call the writers with explicit kwargs and update the mocks instead. |  |
+
+Raw output:
+
+```text
+Position: concerns
+Strongest-Objection: The documented `record-decision` CLI still identifies rounds only by number, so a stale fixer can stamp a newer revision's Critical finding as fixed, which the Round 1 fix closed only in the three `lifecycle_runner` writers.
+Verdict: CHANGES REQUIRED
+```
