@@ -43,6 +43,7 @@ import shlex
 import shutil
 import signal
 import socket
+import stat
 import subprocess
 import sys
 import tempfile
@@ -1627,8 +1628,42 @@ def _resolve_startup_idle_timeout(
     return val
 
 
-def _probe_pgid_cputime(pgid: int) -> tuple[tuple[int, str], ...] | None:
-    """Return sorted (pid, cputime) snapshot for `pgid`, or None on non-zero/empty/error."""
+def _parse_ps_cputime_seconds(raw: str) -> float | None:
+    """Parse BSD/POSIX ps cputime (`M:SS.xx`, `HH:MM:SS`, `D-HH:MM:SS`) into seconds."""
+    text = raw.strip()
+    if not text:
+        return None
+    days = 0
+    if "-" in text:
+        day_part, text = text.split("-", 1)
+        try:
+            days = int(day_part)
+        except ValueError:
+            return None
+        if days < 0:
+            return None
+    parts = text.split(":")
+    try:
+        if len(parts) == 2:
+            mins = int(parts[0])
+            secs = float(parts[1])
+            if mins < 0 or secs < 0:
+                return None
+            return days * 86400.0 + mins * 60.0 + secs
+        if len(parts) == 3:
+            hours = int(parts[0])
+            mins = int(parts[1])
+            secs = float(parts[2])
+            if hours < 0 or mins < 0 or secs < 0:
+                return None
+            return days * 86400.0 + hours * 3600.0 + mins * 60.0 + secs
+    except ValueError:
+        return None
+    return None
+
+
+def _probe_pgid_cputime(pgid: int) -> dict[int, float] | None:
+    """Return `{pid: cputime_seconds}` snapshot for `pgid`, or None on non-zero/empty/error."""
     if pgid <= 1:
         return None
     try:
@@ -1640,13 +1675,15 @@ def _probe_pgid_cputime(pgid: int) -> tuple[tuple[int, str], ...] | None:
             timeout=2.0,
         )
         if proc.returncode == 0 and proc.stdout.strip():
-            rows: list[tuple[int, str]] = []
+            rows: dict[int, float] = {}
             for line in proc.stdout.splitlines():
                 parts = line.strip().split(None, 1)
                 if len(parts) == 2:
-                    rows.append((int(parts[0]), parts[1].strip()))
+                    cpu_sec = _parse_ps_cputime_seconds(parts[1])
+                    if cpu_sec is not None:
+                        rows[int(parts[0])] = cpu_sec
             if rows:
-                return tuple(sorted(rows))
+                return rows
     except (OSError, subprocess.SubprocessError, ValueError):
         pass
     try:
@@ -1659,42 +1696,56 @@ def _probe_pgid_cputime(pgid: int) -> tuple[tuple[int, str], ...] | None:
         )
         if proc.returncode != 0 or not proc.stdout.strip():
             return None
-        fallback_rows: list[tuple[int, str]] = []
+        fallback_rows: dict[int, float] = {}
         for line in proc.stdout.splitlines():
             parts = line.strip().split(None, 2)
             if len(parts) == 3 and int(parts[1]) == pgid:
-                fallback_rows.append((int(parts[0]), parts[2].strip()))
-        return tuple(sorted(fallback_rows)) if fallback_rows else None
+                cpu_sec = _parse_ps_cputime_seconds(parts[2])
+                if cpu_sec is not None:
+                    fallback_rows[int(parts[0])] = cpu_sec
+        return fallback_rows if fallback_rows else None
     except (OSError, subprocess.SubprocessError, ValueError):
         return None
 
 
-def _dir_max_mtime_ns(root_dir: Path, *, max_files: int = 32) -> int:
-    max_ns = 0
+def _dir_activity_snapshot(
+    root_dir: Path, *, max_files: int = 128
+) -> tuple[int, int, int]:
+    """Return `(file_count, total_bytes, max_mtime_ns)` for `root_dir` up to depth 3."""
     try:
-        max_ns = max(max_ns, root_dir.stat().st_mtime_ns)
+        max_ns = root_dir.stat().st_mtime_ns
     except OSError:
-        return 0
-    count = 0
+        return (0, 0, 0)
+    file_count = 0
+    total_bytes = 0
+    visited = 0
     stack: list[tuple[Path, int]] = [(root_dir, 0)]
-    while stack and count < max_files:
+    while stack and visited < max_files:
         curr, depth = stack.pop()
         try:
             entries = list(curr.iterdir())
         except OSError:
             continue
         for entry in entries:
-            if count >= max_files:
+            if visited >= max_files:
                 break
             try:
                 st = entry.stat()
             except OSError:
                 continue
-            count += 1
+            visited += 1
             max_ns = max(max_ns, st.st_mtime_ns)
-            if depth < 2 and entry.is_dir():
-                stack.append((entry, depth + 1))
-    return max_ns
+            if stat.S_ISDIR(st.st_mode):
+                if depth < 3:
+                    stack.append((entry, depth + 1))
+            elif stat.S_ISREG(st.st_mode):
+                file_count += 1
+                total_bytes += st.st_size
+    return (file_count, total_bytes, max_ns)
+
+
+def _dir_max_mtime_ns(root_dir: Path, *, max_files: int = 32) -> int:
+    return _dir_activity_snapshot(root_dir, max_files=max_files)[2]
 
 
 def _dir_contains_cwd_token(
@@ -1747,7 +1798,9 @@ def _build_startup_liveness_probe(
         child_env.get("HOME") or os.environ.get("HOME") or str(real_home)
     )
     spawn_ns = time.time_ns() - 1_000_000_000
-    last_ps_snapshot: list[tuple[tuple[int, str], ...] | None] = [None]
+    ps_initialized = [False]
+    ps_max_cpu_by_pid: dict[int, float] = {}
+    cpu_ticks = [0]
     attributed_convs: set[Path] = set()
 
     claude_project_dirs: list[Path] = []
@@ -1764,6 +1817,7 @@ def _build_startup_liveness_probe(
             (str(resolved_cwd).encode("utf-8"), str(exec_cwd).encode("utf-8"))
         )
     )
+    pre_spawn_convs: dict[Path, tuple[int, int, int]] = {}
     if provider == "agy":
         homes = [child_home]
         if profile and profile != "default":
@@ -1773,6 +1827,33 @@ def _build_startup_liveness_probe(
                 b_dir = h_dir / rel
                 if b_dir not in agy_brain_roots:
                     agy_brain_roots.append(b_dir)
+        for b_root in agy_brain_roots:
+            if not b_root.is_dir():
+                continue
+            try:
+                existing_dirs = [p for p in b_root.iterdir() if p.is_dir()]
+            except OSError:
+                continue
+            for c_dir in existing_dirs:
+                snap = _dir_activity_snapshot(c_dir, max_files=32)
+                if snap[2] >= spawn_ns:
+                    pre_spawn_convs[c_dir] = snap
+
+    def _sample_claude_artifact() -> tuple[int, int, int]:
+        sum_files = 0
+        sum_bytes = 0
+        max_mtime = 0
+        for p_dir in claude_project_dirs:
+            if p_dir.is_dir():
+                f_cnt, b_cnt, m_ns = _dir_activity_snapshot(p_dir)
+                sum_files += f_cnt
+                sum_bytes += b_cnt
+                max_mtime = max(max_mtime, m_ns)
+        return (sum_files, sum_bytes, max_mtime)
+
+    baseline_artifact = (
+        _sample_claude_artifact() if provider == "claude" else (0, 0, 0)
+    )
 
     def _probe(process: subprocess.Popen[bytes]) -> Any:
         try:
@@ -1781,16 +1862,28 @@ def _build_startup_liveness_probe(
             pgid = process.pid
         ps_sample = _probe_pgid_cputime(pgid)
         if ps_sample is not None:
-            last_ps_snapshot[0] = ps_sample
+            if not ps_initialized[0]:
+                ps_max_cpu_by_pid.update(ps_sample)
+                ps_initialized[0] = True
+            else:
+                progressed = any(
+                    (pid in ps_max_cpu_by_pid and sec > ps_max_cpu_by_pid[pid])
+                    or (pid not in ps_max_cpu_by_pid and sec > 0.0)
+                    for pid, sec in ps_sample.items()
+                )
+                if progressed:
+                    cpu_ticks[0] += 1
+                for pid, sec in ps_sample.items():
+                    prev_sec = ps_max_cpu_by_pid.get(pid, 0.0)
+                    if sec > prev_sec or pid not in ps_max_cpu_by_pid:
+                        ps_max_cpu_by_pid[pid] = sec
 
-        invocation_mtime_ns = 0
         if provider == "claude":
-            for p_dir in claude_project_dirs:
-                if p_dir.is_dir():
-                    invocation_mtime_ns = max(
-                        invocation_mtime_ns, _dir_max_mtime_ns(p_dir)
-                    )
+            artifact_snap = _sample_claude_artifact()
         else:
+            sum_files = 0
+            sum_bytes = 0
+            max_mtime = 0
             for b_root in agy_brain_roots:
                 if not b_root.is_dir():
                     continue
@@ -1800,18 +1893,30 @@ def _build_startup_liveness_probe(
                     continue
                 for c_dir in conv_dirs:
                     if c_dir not in attributed_convs:
-                        cur_mtime = _dir_max_mtime_ns(c_dir, max_files=16)
-                        if cur_mtime < spawn_ns:
+                        cur_snap = _dir_activity_snapshot(c_dir, max_files=32)
+                        pre_snap = pre_spawn_convs.get(c_dir)
+                        if pre_snap is not None:
+                            if cur_snap == pre_snap:
+                                continue
+                        elif cur_snap[2] < spawn_ns:
                             continue
                         if not _dir_contains_cwd_token(c_dir, cwd_tokens):
                             continue
                         attributed_convs.add(c_dir)
-                    invocation_mtime_ns = max(
-                        invocation_mtime_ns, _dir_max_mtime_ns(c_dir)
-                    )
-        return (last_ps_snapshot[0], invocation_mtime_ns)
+                    f_cnt, b_cnt, m_ns = _dir_activity_snapshot(c_dir)
+                    sum_files += f_cnt
+                    sum_bytes += b_cnt
+                    max_mtime = max(max_mtime, m_ns)
+            artifact_snap = (sum_files, sum_bytes, max_mtime)
+        return (cpu_ticks[0], artifact_snap)
 
-    return _probe
+    class _Probe:
+        initial_state: tuple[int, tuple[int, int, int]] = (0, baseline_artifact)
+
+        def __call__(self, process: subprocess.Popen[bytes]) -> Any:
+            return _probe(process)
+
+    return _Probe()
 
 
 def _execute_streaming(
@@ -1883,6 +1988,9 @@ def _execute_streaming(
     err_reader.start()
 
     start_time = time.monotonic()
+    with state_lock:
+        if not out_chunks and not err_chunks:
+            last_activity[0] = start_time
     active_limits = [
         v for v in (idle_timeout, startup_idle_timeout) if v is not None and v > 0
     ]
@@ -1896,14 +2004,24 @@ def _execute_streaming(
         else 5.0
     )
     last_probe_time = start_time
+    _unset = object()
     prev_probe: Any = None
     if (
         liveness_probe is not None
         and startup_idle_timeout is not None
         and startup_idle_timeout > 0
     ):
-        with contextlib.suppress(Exception):
-            prev_probe = liveness_probe(process)
+        init_state = getattr(liveness_probe, "initial_state", _unset)
+        if init_state is not _unset:
+            prev_probe = init_state
+        else:
+            with contextlib.suppress(Exception):
+                prev_probe = liveness_probe(process)
+            after_init = time.monotonic()
+            with state_lock:
+                if not out_chunks and not err_chunks:
+                    last_activity[0] = after_init
+            last_probe_time = after_init
     timed_out_reason: str | None = None
 
     try:
@@ -1925,15 +2043,21 @@ def _execute_streaming(
                     (now - last_probe_time) >= probe_interval
                     or idle_elapsed >= startup_idle_timeout
                 ):
-                    last_probe_time = now
+                    cur_probe = prev_probe
                     with contextlib.suppress(Exception):
                         cur_probe = liveness_probe(process)
-                        if cur_probe != prev_probe:
-                            prev_probe = cur_probe
-                            with state_lock:
-                                last_activity[0] = now
-                                idle_elapsed = 0.0
-                if idle_elapsed >= startup_idle_timeout:
+                    after_probe = time.monotonic()
+                    last_probe_time = after_probe
+                    if cur_probe != prev_probe:
+                        prev_probe = cur_probe
+                        with state_lock:
+                            last_activity[0] = max(last_activity[0], after_probe)
+                    with state_lock:
+                        has_output = bool(out_chunks or err_chunks)
+                        idle_elapsed = after_probe - last_activity[0]
+                    if has_output or process.poll() is not None:
+                        continue
+                if not has_output and idle_elapsed >= startup_idle_timeout:
                     timed_out_reason = (
                         f"startup_stall_timeout: no first output byte after {startup_idle_timeout:.1f}s"
                     )
@@ -1961,7 +2085,10 @@ def _execute_streaming(
                         log_handle.flush()
                 _terminate_process_group(process)
                 break
-            time.sleep(poll_step)
+            try:
+                process.wait(timeout=poll_step)
+            except subprocess.TimeoutExpired:
+                pass
 
         writer.join(timeout=1.0)
         out_reader.join(timeout=2.0)
@@ -3593,14 +3720,17 @@ def _condense_round_output(output: str) -> str:
 
     parts: list[str] = []
     for header, block_lines in blocks:
-        timeout_lines = [
-            ln for ln in block_lines if ln.startswith("--- timed out after ")
-        ]
+        timeout_prefixes = (
+            "--- timed out after ",
+            "--- startup_stall_timeout:",
+            "--- idle_stall_timeout:",
+        )
+        timeout_lines = [ln for ln in block_lines if ln.startswith(timeout_prefixes)]
         if "--- stderr ---" in block_lines:
             stdout_lines = block_lines[: block_lines.index("--- stderr ---")]
         else:
             stdout_lines = [
-                ln for ln in block_lines if not ln.startswith("--- timed out after ")
+                ln for ln in block_lines if not ln.startswith(timeout_prefixes)
             ]
 
         unmasked_stdout = _iter_unmasked_lines("\n".join(stdout_lines))
@@ -4020,7 +4150,20 @@ def _write_attempt_raw_log(
     if err.strip():
         parts.append(f"--- stderr ---\n{err.rstrip()}")
     if code is None:
-        parts.append(f"--- timed out after {timeout} seconds ---")
+        stall_line = next(
+            (
+                ln.strip()
+                for ln in err.splitlines()
+                if ln.strip().startswith(
+                    ("startup_stall_timeout:", "idle_stall_timeout:")
+                )
+            ),
+            None,
+        )
+        if stall_line:
+            parts.append(f"--- {stall_line} ---")
+        else:
+            parts.append(f"--- timed out after {timeout} seconds ---")
     log_path.write_text("\n".join(parts).rstrip("\n") + "\n", encoding="utf-8")
     return log_path
 
@@ -4944,10 +5087,16 @@ def _handle_stopping_defect(
     if cls.kind == "tree_modified":
         print(f"error: reviewer modified working tree ({cls.reason})", file=sys.stderr)
     elif cls.kind == "timeout":
-        print(
-            f"error: reviewer {provider}/{profile} timed out after {timeout} seconds",
-            file=sys.stderr,
-        )
+        if cls.reason and cls.reason != "timed out":
+            print(
+                f"error: reviewer {provider}/{profile} timed out ({cls.reason})",
+                file=sys.stderr,
+            )
+        else:
+            print(
+                f"error: reviewer {provider}/{profile} timed out after {timeout} seconds",
+                file=sys.stderr,
+            )
     elif cls.kind == "unparseable_verdict":
         print(
             f"error: reviewer {provider}/{profile} returned {cls.reason}",

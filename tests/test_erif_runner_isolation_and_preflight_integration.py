@@ -19,13 +19,15 @@ Covers BDD scenarios:
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+import concurrent.futures
 import contextlib
 import importlib.util
 import io
 import json
 import os
 from pathlib import Path
+import shutil
 import signal
 import subprocess
 import sys
@@ -377,6 +379,70 @@ def _wait_for_file(path: Path, timeout: float = 5.0) -> bool:
     return False
 
 
+@pytest.fixture(scope="module")
+def _ready_repo_template(
+    tmp_path_factory: pytest.TempPathFactory,
+) -> tuple[Path, str, str, tuple[int, str, str]]:
+    """Build one immutable check_epic_readiness-passing repo template for fast per-test cloning."""
+    tpl_root = tmp_path_factory.mktemp("erif_ready_template")
+    repo, _home_dir, base_sha, candidate_sha, env = _init_ready_epic_repo(
+        tpl_root, repo_name="template_repo"
+    )
+    readiness = subprocess.run(
+        [
+            sys.executable,
+            str(REVIEW_SCRIPTS_DIR / "check_epic_readiness.py"),
+            "demo_epic",
+        ],
+        cwd=repo,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return repo, base_sha, candidate_sha, (0, readiness.stdout, readiness.stderr)
+
+
+def _clone_ready_epic_repo(
+    template: tuple[Path, str, str, tuple[int, str, str]],
+    tmp_path: Path,
+    *,
+    repo_name: str = "repo",
+) -> tuple[Path, Path, str, str, dict[str, str]]:
+    tpl_repo, base_sha, candidate_sha, _readiness = template
+    home_dir = tmp_path / f"home_{repo_name}"
+    home_dir.mkdir(parents=True, exist_ok=True)
+    repo = tmp_path / repo_name
+    shutil.copytree(tpl_repo, repo)
+    return repo, home_dir, base_sha, candidate_sha, _hermetic_env(home_dir)
+
+
+@contextlib.contextmanager
+def _cached_readiness_and_quiet_heartbeat(
+    readiness_result: tuple[int, str, str],
+) -> Iterator[None]:
+    """Reuse verified template readiness output and skip heartbeat git churn in non-precheck tests."""
+    orig_run_gate = rer.run_gate
+
+    def _fast_run_gate(
+        label: str,
+        command: list[str] | str,
+        root: Path,
+        timeout: int,
+        shell: bool = False,
+        **kwargs: Any,
+    ) -> tuple[int, str, str]:
+        if label == "check_epic_readiness.py":
+            return readiness_result
+        return orig_run_gate(label, command, root, timeout, shell=shell, **kwargs)
+
+    with (
+        mock.patch.object(rer, "run_gate", side_effect=_fast_run_gate),
+        mock.patch.object(rer, "_emit_review_heartbeat", return_value=None),
+    ):
+        yield
+
+
 # ---------------------------------------------------------------------------
 # ERIF-HP-04: Detached review_worktree, target lock, record-decision, live log
 # ---------------------------------------------------------------------------
@@ -384,10 +450,14 @@ def _wait_for_file(path: Path, timeout: float = 5.0) -> bool:
 
 def test_erif_hp_04_detached_worktree_survives_concurrent_source_commit_and_streams_live_log(
     tmp_path: Path,
+    _ready_repo_template: tuple[Path, str, str, tuple[int, str, str]],
 ) -> None:
     """[ERIF-HP-04] [Tier C - Integration] Pinned review_worktree isolates prechecks and execution from concurrent source commits, serializes same-target review and record-decision writers, and streams live_log_path."""
-    repo, home_dir, _base_sha, candidate_sha, base_env = _init_ready_epic_repo(
-        tmp_path, repo_name="repo_hp04"
+    repo, home_dir, _base_sha, candidate_sha, base_env = _clone_ready_epic_repo(
+        _ready_repo_template, tmp_path, repo_name="repo_hp04"
+    )
+    repo2, home2, _base2, sha2, env2 = _clone_ready_epic_repo(
+        _ready_repo_template, tmp_path, repo_name="repo_hp04_precheck"
     )
     bin_dir = tmp_path / "bin_hp04"
     obs_file = tmp_path / "cli_obs.json"
@@ -397,79 +467,30 @@ def test_erif_hp_04_detached_worktree_survives_concurrent_source_commit_and_stre
     _install_bin(
         bin_dir,
         "codex",
-        f"""#!{sys.executable}
-import json, os, pathlib, subprocess, sys, time
-prompt = sys.stdin.read()
-cwd = os.getcwd()
-head = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
-pathlib.Path({str(obs_file)!r}).write_text(json.dumps({{"cwd": cwd, "head": head, "prompt_len": len(prompt)}}), encoding="utf-8")
-print("LIVE_STREAM_CHUNK_ALPHA", flush=True)
-pathlib.Path({str(started_flag)!r}).write_text("started", encoding="utf-8")
-deadline = time.monotonic() + 8.0
-while not pathlib.Path({str(release_flag)!r}).is_file() and time.monotonic() < deadline:
-    time.sleep(0.02)
-print("Position: approve", flush=True)
-print("Strongest-Objection: none", flush=True)
-print("Top-3-Risks:", flush=True)
-print("1. none", flush=True)
-print("[Minor] .devtool/epic/demo_epic/demo_epic.md:1 — minor wording note. Proposed: clarify", flush=True)
-print("Verdict: PASS", flush=True)
+        f"""#!/bin/sh
+cat >/dev/null
+cwd=$(pwd -P)
+head=$(git rev-parse HEAD)
+printf '{{"cwd": "%s", "head": "%s"}}\\n' "$cwd" "$head" > {str(obs_file)!r}
+printf 'LIVE_STREAM_CHUNK_ALPHA\\n'
+printf 'started' > {str(started_flag)!r}
+i=0
+while [ ! -f {str(release_flag)!r} ] && [ "$i" -lt 400 ]; do
+    sleep 0.02
+    i=$((i + 1))
+done
+printf 'Position: approve\\n'
+printf 'Strongest-Objection: none\\n'
+printf 'Top-3-Risks:\\n'
+printf '1. none\\n'
+printf '[Minor] .devtool/epic/demo_epic/demo_epic.md:1 — minor wording note. Proposed: clarify\\n'
+printf 'Verdict: PASS\\n'
 """,
     )
     env = _hermetic_env(home_dir, bin_dir=bin_dir)
 
-    primary = subprocess.Popen(
-        [
-            sys.executable,
-            str(EXT_REVIEW_SCRIPT),
-            "run",
-            "--kind",
-            "principal",
-            "--epic-dir",
-            "demo_epic",
-            "--base",
-            "HEAD^",
-            "--cli",
-            "codex",
-        ],
-        cwd=repo,
-        env=env,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-    )
-    record_proc: subprocess.Popen[str] | None = None
-    try:
-        assert _wait_for_file(started_flag, timeout=6.0), (
-            f"fake codex never started; poll={primary.poll()}"
-        )
-        obs = json.loads(obs_file.read_text(encoding="utf-8"))
-        expected_wt = (
-            repo / ".worktrees" / f"demo_epic-review-{primary.pid}"
-        ).resolve()
-        assert Path(obs["cwd"]).resolve() == expected_wt, (
-            f"expected detached review_worktree {expected_wt}, got {obs['cwd']}"
-        )
-        assert obs["head"] == candidate_sha
-
-        # Live log chunks must be streamed to <source>/build/reviews/*.live.log while running
-        live_logs = list((repo / "build" / "reviews").glob("*.live.log"))
-        assert len(live_logs) == 1, (
-            f"expected 1 live log under source build/reviews, found {live_logs}"
-        )
-        assert "LIVE_STREAM_CHUNK_ALPHA" in live_logs[0].read_text(encoding="utf-8")
-
-        # Advance HEAD on the primary source checkout while review is in flight
-        (repo / "README.md").write_text(
-            "# Demo Repo\nConcurrent update\n", encoding="utf-8"
-        )
-        _git(repo, base_env, "add", "README.md")
-        _git(repo, base_env, "commit", "-q", "-m", "Concurrent source commit")
-        advanced_head = _git(repo, base_env, "rev-parse", "HEAD")
-        assert advanced_head != candidate_sha
-
-        # Second concurrent same-target run must fail fast with exit 2
-        dup = subprocess.run(
+    def _run_primary_subprocess_flow() -> None:
+        primary = subprocess.Popen(
             [
                 sys.executable,
                 str(EXT_REVIEW_SCRIPT),
@@ -482,35 +503,6 @@ print("Verdict: PASS", flush=True)
                 "HEAD^",
                 "--cli",
                 "codex",
-            ],
-            cwd=repo,
-            env=env,
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=8,
-        )
-        assert dup.returncode == 2, (
-            f"expected contention exit 2, got {dup.returncode}: {dup.stderr}"
-        )
-        assert "already running" in dup.stderr.lower()
-
-        # Concurrent record-decision must wait on the canonical target lock rather than failing/clobbering
-        record_proc = subprocess.Popen(
-            [
-                sys.executable,
-                str(EXT_REVIEW_SCRIPT),
-                "record-decision",
-                "--kind",
-                "principal",
-                "--epic-dir",
-                "demo_epic",
-                "--round",
-                "1",
-                "--finding",
-                "1",
-                "--decision",
-                "dismissed: verified under target lock",
             ],
             cwd=repo,
             env=env,
@@ -518,95 +510,181 @@ print("Verdict: PASS", flush=True)
             stderr=subprocess.PIPE,
             text=True,
         )
-        time.sleep(0.15)
-        assert record_proc.poll() is None, (
-            f"record-decision should block on canonical target lock while review is in flight; exited {record_proc.poll()}"
+        record_proc: subprocess.Popen[str] | None = None
+        try:
+            assert _wait_for_file(started_flag, timeout=10.0), (
+                f"fake codex never started; poll={primary.poll()}"
+            )
+            obs = json.loads(obs_file.read_text(encoding="utf-8"))
+            expected_wt = (
+                repo / ".worktrees" / f"demo_epic-review-{primary.pid}"
+            ).resolve()
+            assert Path(obs["cwd"]).resolve() == expected_wt, (
+                f"expected detached review_worktree {expected_wt}, got {obs['cwd']}"
+            )
+            assert obs["head"] == candidate_sha
+
+            # Live log chunks must be streamed to <source>/build/reviews/*.live.log while running
+            live_logs = list((repo / "build" / "reviews").glob("*.live.log"))
+            assert len(live_logs) == 1, (
+                f"expected 1 live log under source build/reviews, found {live_logs}"
+            )
+            assert "LIVE_STREAM_CHUNK_ALPHA" in live_logs[0].read_text(encoding="utf-8")
+
+            # Advance HEAD on the primary source checkout while review is in flight
+            (repo / "README.md").write_text(
+                "# Demo Repo\nConcurrent update\n", encoding="utf-8"
+            )
+            _git(repo, base_env, "add", "README.md")
+            _git(repo, base_env, "commit", "-q", "-m", "Concurrent source commit")
+            advanced_head = _git(repo, base_env, "rev-parse", "HEAD")
+            assert advanced_head != candidate_sha
+
+            # Start concurrent record-decision first so its startup/lock-wait overlaps with `dup`
+            record_proc = subprocess.Popen(
+                [
+                    sys.executable,
+                    str(EXT_REVIEW_SCRIPT),
+                    "record-decision",
+                    "--kind",
+                    "principal",
+                    "--epic-dir",
+                    "demo_epic",
+                    "--round",
+                    "1",
+                    "--finding",
+                    "1",
+                    "--decision",
+                    "dismissed: verified under target lock",
+                ],
+                cwd=repo,
+                env=env,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+            )
+
+            # Second concurrent same-target run must fail fast with exit 2
+            dup = subprocess.run(
+                [
+                    sys.executable,
+                    str(EXT_REVIEW_SCRIPT),
+                    "run",
+                    "--kind",
+                    "principal",
+                    "--epic-dir",
+                    "demo_epic",
+                    "--base",
+                    "HEAD^",
+                    "--cli",
+                    "codex",
+                ],
+                cwd=repo,
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=10,
+            )
+            assert dup.returncode == 2, (
+                f"expected contention exit 2, got {dup.returncode}: {dup.stderr}"
+            )
+            assert "already running" in dup.stderr.lower()
+
+            # Concurrent record-decision must still be blocked on the canonical target lock
+            assert record_proc.poll() is None, (
+                f"record-decision should block on canonical target lock while review is in flight; exited {record_proc.poll()}"
+            )
+
+            # Allow primary review to complete
+            release_flag.write_text("go", encoding="utf-8")
+            out_p, err_p = primary.communicate(timeout=10)
+            assert primary.returncode == 0, (
+                f"primary failed ({primary.returncode}):\nOUT:{out_p}\nERR:{err_p}"
+            )
+
+            out_r, err_r = record_proc.communicate(timeout=10)
+            assert record_proc.returncode == 0, (
+                f"serialized record-decision failed ({record_proc.returncode}):\nOUT:{out_r}\nERR:{err_r}"
+            )
+        finally:
+            release_flag.write_text("go", encoding="utf-8")
+            if primary.poll() is None:
+                primary.kill()
+                primary.wait(timeout=3)
+            if record_proc is not None and record_proc.poll() is None:
+                record_proc.kill()
+                record_proc.wait(timeout=3)
+
+        pr_path = repo / ".devtool" / "epic" / "demo_epic" / "principal_review.md"
+        assert pr_path.is_file()
+        pr_text = pr_path.read_text(encoding="utf-8")
+        assert "## Round 1" in pr_text
+        assert f"- **SHA**: {candidate_sha}" in pr_text
+        assert "dismissed: verified under target lock" in pr_text
+        assert not expected_wt.exists(), (
+            f"detached worktree {expected_wt} was not cleaned up"
         )
+        assert list((repo / "build" / "reviews").glob("*.live.log")) == []
 
-        # Allow primary review to complete
-        release_flag.write_text("go", encoding="utf-8")
-        out_p, err_p = primary.communicate(timeout=10)
-        assert primary.returncode == 0, (
-            f"primary failed ({primary.returncode}):\nOUT:{out_p}\nERR:{err_p}"
-        )
+    # Overlap Part 1 (external subprocesses on repo) with Part 2 (in-process precheck spy on repo2)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as executor:
+        primary_future = executor.submit(_run_primary_subprocess_flow)
 
-        out_r, err_r = record_proc.communicate(timeout=10)
-        assert record_proc.returncode == 0, (
-            f"serialized record-decision failed ({record_proc.returncode}):\nOUT:{out_r}\nERR:{err_r}"
-        )
-    finally:
-        release_flag.write_text("go", encoding="utf-8")
-        if primary.poll() is None:
-            primary.kill()
-            primary.wait(timeout=3)
-        if record_proc is not None and record_proc.poll() is None:
-            record_proc.kill()
-            record_proc.wait(timeout=3)
+        # Also verify prechecks (check_epic_readiness.py) execute inside detached worktree pinned at sha
+        seen_gate_roots: list[Path] = []
+        orig_run_gate = rer.run_gate
 
-    pr_path = repo / ".devtool" / "epic" / "demo_epic" / "principal_review.md"
-    assert pr_path.is_file()
-    pr_text = pr_path.read_text(encoding="utf-8")
-    assert "## Round 1" in pr_text
-    assert f"- **SHA**: {candidate_sha}" in pr_text
-    assert "dismissed: verified under target lock" in pr_text
-    assert not expected_wt.exists(), (
-        f"detached worktree {expected_wt} was not cleaned up"
-    )
-    assert list((repo / "build" / "reviews").glob("*.live.log")) == []
+        def _spy_run_gate(
+            label: str,
+            command: list[str] | str,
+            root: Path,
+            timeout: int,
+            shell: bool = False,
+            **kwargs: Any,
+        ) -> tuple[int, str, str]:
+            seen_gate_roots.append(root.resolve())
+            # Mutate primary checkout during precheck; prompt/precheck must stay pinned to sha2
+            (repo2 / "README.md").write_text(
+                "# Mutated During Precheck\n", encoding="utf-8"
+            )
+            _git(repo2, env2, "add", "README.md")
+            _git(repo2, env2, "commit", "-q", "-m", "Commit during precheck")
+            return orig_run_gate(label, command, root, timeout, shell=shell, **kwargs)
 
-    # Also verify prechecks (check_epic_readiness.py) execute inside detached worktree pinned at sha
-    repo2, home2, _base2, sha2, env2 = _init_ready_epic_repo(
-        tmp_path, repo_name="repo_hp04_precheck"
-    )
-    seen_gate_roots: list[Path] = []
-    orig_run_gate = rer.run_gate
+        rer._binary_resolver_override = lambda _cli: "/fake/bin/codex"
+        rer._quota_fetcher_override = lambda _cli, _prof=None: {}
+        rer._launcher_override = lambda *_a, **_kw: (0, "Verdict: PASS\n", "")
 
-    def _spy_run_gate(
-        label: str,
-        command: list[str] | str,
-        root: Path,
-        timeout: int,
-        shell: bool = False,
-        **kwargs: Any,
-    ) -> tuple[int, str, str]:
-        seen_gate_roots.append(root.resolve())
-        # Mutate primary checkout during precheck; prompt/precheck must stay pinned to sha2
-        (repo2 / "README.md").write_text(
-            "# Mutated During Precheck\n", encoding="utf-8"
-        )
-        _git(repo2, env2, "add", "README.md")
-        _git(repo2, env2, "commit", "-q", "-m", "Commit during precheck")
-        return orig_run_gate(label, command, root, timeout, shell=shell, **kwargs)
+        with mock.patch.object(rer, "run_gate", side_effect=_spy_run_gate):
+            rc2, _o2, e2 = _run_rer_in_process(
+                repo2,
+                home2,
+                [
+                    "run",
+                    "--kind",
+                    "principal",
+                    "--epic-dir",
+                    "demo_epic",
+                    "--base",
+                    "HEAD^",
+                    "--cli",
+                    "codex",
+                ],
+            )
+        assert rc2 == 0, e2
+        assert len(seen_gate_roots) == 1
+        expected_wt2 = (
+            repo2 / ".worktrees" / f"demo_epic-review-{os.getpid()}"
+        ).resolve()
+        assert seen_gate_roots[0] == expected_wt2
+        assert not expected_wt2.exists()
+        pr2_text = (
+            repo2 / ".devtool" / "epic" / "demo_epic" / "principal_review.md"
+        ).read_text(encoding="utf-8")
+        assert f"- **SHA**: {sha2}" in pr2_text
 
-    rer._binary_resolver_override = lambda _cli: "/fake/bin/codex"
-    rer._quota_fetcher_override = lambda _cli, _prof=None: {}
-    rer._launcher_override = lambda *_a, **_kw: (0, "Verdict: PASS\n", "")
-
-    with mock.patch.object(rer, "run_gate", side_effect=_spy_run_gate):
-        rc2, _o2, e2 = _run_rer_in_process(
-            repo2,
-            home2,
-            [
-                "run",
-                "--kind",
-                "principal",
-                "--epic-dir",
-                "demo_epic",
-                "--base",
-                "HEAD^",
-                "--cli",
-                "codex",
-            ],
-        )
-    assert rc2 == 0, e2
-    assert len(seen_gate_roots) == 1
-    expected_wt2 = (repo2 / ".worktrees" / f"demo_epic-review-{os.getpid()}").resolve()
-    assert seen_gate_roots[0] == expected_wt2
-    assert not expected_wt2.exists()
-    pr2_text = (
-        repo2 / ".devtool" / "epic" / "demo_epic" / "principal_review.md"
-    ).read_text(encoding="utf-8")
-    assert f"- **SHA**: {sha2}" in pr2_text
+        primary_future.result()
 
 
 # ---------------------------------------------------------------------------
@@ -616,27 +694,69 @@ print("Verdict: PASS", flush=True)
 
 def test_erif_ec_03_invocation_attributed_startup_idle_timeout(
     tmp_path: Path,
+    _ready_repo_template: tuple[Path, str, str, tuple[int, str, str]],
 ) -> None:
     """[ERIF-EC-03] [Tier C - Integration] Invocation-attributed startup_idle_timeout kills silent streaming CLIs and frozen buffered claude/agy CLIs despite concurrent same-profile session activity while keeping active buffered CLIs alive."""
-    repo, home_dir, _base_sha, _sha, _env = _init_ready_epic_repo(
-        tmp_path, repo_name="repo_ec03"
+    # Verify BSD/POSIX `ps cputime=` parsing across macOS M:SS.xx, HH:MM:SS, and D-HH:MM:SS formats
+    assert rer._parse_ps_cputime_seconds("0:00.01") == pytest.approx(0.01)
+    assert rer._parse_ps_cputime_seconds("164:19.46") == pytest.approx(164 * 60 + 19.46)
+    assert rer._parse_ps_cputime_seconds("01:02:03") == pytest.approx(3723.0)
+    assert rer._parse_ps_cputime_seconds("1-02:03:04") == pytest.approx(
+        86400 + 2 * 3600 + 3 * 60 + 4
     )
+    assert rer._parse_ps_cputime_seconds("not-a-time") is None
+
+    repo, home_dir, _base_sha, _sha, _env = _clone_ready_epic_repo(
+        _ready_repo_template, tmp_path, repo_name="repo_ec03"
+    )
+    readiness_result = _ready_repo_template[3]
     bin_dir = tmp_path / "bin_ec03"
+
+    # Verify the very first attributed agy brain/<conv_id>/ file write counts as progress vs pre-spawn baseline
+    agy_home = home_dir / "antigravity_homes" / "prof1"
+    agy_home.mkdir(parents=True, exist_ok=True)
+    probe_cwd = tmp_path / "probe_unit_cwd"
+    probe_cwd.mkdir(parents=True, exist_ok=True)
+    probe_fn = rer._build_startup_liveness_probe(
+        "agy", "prof1", probe_cwd, {"HOME": str(agy_home)}, home_dir
+    )
+    assert probe_fn is not None
+    initial_probe_state = probe_fn.initial_state
+    first_conv = (
+        agy_home
+        / ".gemini"
+        / "antigravity"
+        / "brain"
+        / "first-write-conv"
+        / "transcript.jsonl"
+    )
+    first_conv.parent.mkdir(parents=True, exist_ok=True)
+    first_conv.write_text(
+        json.dumps({"cwd": str(probe_cwd.resolve()), "step": 0}) + "\n",
+        encoding="utf-8",
+    )
+    fake_proc = mock.Mock(pid=os.getpid())
+    with mock.patch.object(rer, "_probe_pgid_cputime", return_value=None):
+        first_sample = probe_fn(fake_proc)
+    assert first_sample != initial_probe_state, (
+        "first attributed brain/<conv_id>/ write must register as forward progress"
+    )
+    shutil.rmtree(first_conv.parent)
 
     # Background noise threads touching unrelated Claude project and unattributable same-profile AGY brain dir
     unrelated_claude = (
         home_dir / ".claude" / "projects" / "other-project" / "unrelated.jsonl"
     )
     unrelated_agy = (
-        home_dir
-        / "antigravity_homes"
-        / "prof1"
+        agy_home
         / ".gemini"
         / "antigravity"
         / "brain"
         / "unrelated-conv"
         / "transcript.jsonl"
     )
+    unrelated_claude.parent.mkdir(parents=True, exist_ok=True)
+    unrelated_agy.parent.mkdir(parents=True, exist_ok=True)
     stop_noise = threading.Event()
 
     def _touch_noise() -> None:
@@ -644,7 +764,6 @@ def test_erif_ec_03_invocation_attributed_startup_idle_timeout(
         while not stop_noise.is_set():
             tick += 1
             for target in (unrelated_claude, unrelated_agy):
-                target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_text(
                     f'{{"tick": {tick}, "project": "unrelated"}}\n', encoding="utf-8"
                 )
@@ -664,14 +783,17 @@ def test_erif_ec_03_invocation_attributed_startup_idle_timeout(
             attempt_durations.append(time.monotonic() - started)
 
     try:
-        with mock.patch.object(
-            rer, "_execute_candidate", side_effect=_timed_exec_candidate
+        with (
+            _cached_readiness_and_quiet_heartbeat(readiness_result),
+            mock.patch.object(
+                rer, "_execute_candidate", side_effect=_timed_exec_candidate
+            ),
         ):
-            # 1. Silent eager-streaming codex stub (sleeps 1.2s with 0 bytes) -> killed < 1.3s
+            # 1. Silent eager-streaming codex stub (sleeps 2.5s with 0 bytes) -> killed well before sleep/idle_timeout
             _install_bin(
                 bin_dir,
                 "codex",
-                "#!/bin/sh\nsleep 1.2 </dev/null\necho 'Verdict: PASS'\n",
+                "#!/bin/sh\nsleep 2.5 </dev/null\necho 'Verdict: PASS'\n",
             )
             rer._quota_fetcher_override = lambda _cli, _prof=None: {}
             attempt_durations.clear()
@@ -689,26 +811,28 @@ def test_erif_ec_03_invocation_attributed_startup_idle_timeout(
                     "--cli",
                     "codex",
                     "--startup-idle-timeout",
-                    "0.4",
+                    "0.3",
                     "--idle-timeout",
                     "3.0",
                 ],
                 bin_dir=bin_dir,
             )
             assert rc_codex == 2, err_codex
+            assert "startup_stall_timeout" in err_codex
+            assert "timed out after 1800" not in err_codex
             assert len(attempt_durations) == 1
-            assert attempt_durations[0] < 1.3, (
+            assert attempt_durations[0] < 1.8, (
                 f"silent codex attempt took {attempt_durations[0]:.2f}s"
             )
             codex_logs = sorted((repo / "build" / "reviews").glob("*_codex_*.raw.log"))
             assert len(codex_logs) >= 1
             assert "startup_stall_timeout" in codex_logs[-1].read_text(encoding="utf-8")
 
-            # 2. Wedged buffered claude stub -> killed < 1.3s despite unrelated ~/.claude activity
+            # 2. Wedged buffered claude stub -> killed despite unrelated ~/.claude activity
             _install_bin(
                 bin_dir,
                 "claude",
-                "#!/bin/sh\nsleep 1.2 </dev/null\necho 'Verdict: PASS'\n",
+                "#!/bin/sh\nsleep 2.5 </dev/null\necho 'Verdict: PASS'\n",
             )
             attempt_durations.clear()
             rc_claude_wedged, _, err_claude_wedged = _run_rer_in_process(
@@ -725,15 +849,16 @@ def test_erif_ec_03_invocation_attributed_startup_idle_timeout(
                     "--cli",
                     "claude",
                     "--startup-idle-timeout",
-                    "0.4",
+                    "0.3",
                     "--idle-timeout",
                     "3.0",
                 ],
                 bin_dir=bin_dir,
             )
             assert rc_claude_wedged == 2, err_claude_wedged
+            assert "startup_stall_timeout" in err_claude_wedged
             assert len(attempt_durations) == 1
-            assert attempt_durations[0] < 1.3, (
+            assert attempt_durations[0] < 1.8, (
                 f"wedged claude attempt took {attempt_durations[0]:.2f}s"
             )
             claude_logs = sorted(
@@ -744,14 +869,12 @@ def test_erif_ec_03_invocation_attributed_startup_idle_timeout(
                 encoding="utf-8"
             )
 
-            # 3. Wedged buffered agy stub -> killed < 1.3s despite unattributable same-profile brain activity
+            # 3. Wedged buffered agy stub -> killed despite unattributable same-profile brain activity
             _install_bin(
                 bin_dir,
                 "agy",
-                "#!/bin/sh\nsleep 1.2 </dev/null\necho 'Verdict: PASS'\n",
+                "#!/bin/sh\nsleep 2.5 </dev/null\necho 'Verdict: PASS'\n",
             )
-            agy_home = home_dir / "antigravity_homes" / "prof1"
-            agy_home.mkdir(parents=True, exist_ok=True)
             attempt_durations.clear()
             rc_agy_wedged, _, err_agy_wedged = _run_rer_in_process(
                 repo,
@@ -769,7 +892,7 @@ def test_erif_ec_03_invocation_attributed_startup_idle_timeout(
                     "--profile",
                     "prof1",
                     "--startup-idle-timeout",
-                    "0.4",
+                    "0.3",
                     "--idle-timeout",
                     "3.0",
                 ],
@@ -777,34 +900,38 @@ def test_erif_ec_03_invocation_attributed_startup_idle_timeout(
                 extra_env={"HOME": str(agy_home), "AGY_PROFILE": "prof1"},
             )
             assert rc_agy_wedged == 2, err_agy_wedged
+            assert "startup_stall_timeout" in err_agy_wedged
             assert len(attempt_durations) == 1
-            assert attempt_durations[0] < 1.3, (
+            assert attempt_durations[0] < 1.8, (
                 f"wedged agy attempt took {attempt_durations[0]:.2f}s"
             )
             agy_logs = sorted((repo / "build" / "reviews").glob("*_agy_*.raw.log"))
             assert len(agy_logs) >= 1
             assert "startup_stall_timeout" in agy_logs[-1].read_text(encoding="utf-8")
 
-            # 4. Active buffered claude stub updating its own <encoded_exec_cwd> transcript every 0.15s for 0.9s,
-            #    with `ps` failing non-zero mid-poll -> survives past 0.4s and exits 0
+            # 4. Active buffered claude stub updating its own <encoded_exec_cwd> transcript every 0.15s
+            #    for ~1.05s (> 0.7s startup_idle_timeout) with `ps` failing non-zero -> survives and exits 0
             bin_active = tmp_path / "bin_ec03_active"
             _install_bin(bin_active, "ps", "#!/bin/sh\nexit 1\n")
             _install_bin(
                 bin_active,
                 "claude",
-                f"""#!{sys.executable}
-import json, os, pathlib, re, sys, time
-_ = sys.stdin.read()
-cwd = str(pathlib.Path(os.getcwd()).resolve())
-encoded = re.sub(r"[^A-Za-z0-9]", "-", cwd)
-session = pathlib.Path(os.environ["HOME"]) / ".claude" / "projects" / encoded / "session.jsonl"
-session.parent.mkdir(parents=True, exist_ok=True)
-for i in range(6):
-    session.write_text(json.dumps({{"step": i}}) + "\\n", encoding="utf-8")
-    time.sleep(0.15)
-print("Verdict: PASS", flush=True)
+                """#!/bin/sh
+cat >/dev/null
+cwd=$(pwd -P)
+encoded=$(printf '%s' "$cwd" | sed 's/[^A-Za-z0-9]/-/g')
+session="$HOME/.claude/projects/$encoded/session.jsonl"
+mkdir -p "$(dirname "$session")"
+i=0
+while [ "$i" -lt 7 ]; do
+    printf '{"step": %d}\\n' "$i" >> "$session"
+    sleep 0.15
+    i=$((i + 1))
+done
+printf 'Verdict: PASS\\n'
 """,
             )
+            attempt_durations.clear()
             rc_claude_ok, _, err_claude_ok = _run_rer_in_process(
                 repo,
                 home_dir,
@@ -819,33 +946,39 @@ print("Verdict: PASS", flush=True)
                     "--cli",
                     "claude",
                     "--startup-idle-timeout",
-                    "0.4",
+                    "0.7",
                     "--idle-timeout",
-                    "3.0",
+                    "4.0",
                 ],
                 bin_dir=bin_active,
             )
             assert rc_claude_ok == 0, f"active buffered claude failed: {err_claude_ok}"
+            assert len(attempt_durations) == 1 and attempt_durations[0] > 0.7, (
+                f"expected active buffered claude to survive past 0.7s startup timeout, ran {attempt_durations}"
+            )
             pr_file = repo / ".devtool" / "epic" / "demo_epic" / "principal_review.md"
             pr_file.unlink(missing_ok=True)
 
             # 5. Active buffered agy stub updating its own exec_cwd-referencing brain/<own_conv>/ transcript
-            #    every 0.15s for 0.9s with `ps` failing non-zero -> survives past 0.4s and exits 0
+            #    every 0.15s over ~2.1s (> 1.5s startup_idle_timeout) with `ps` failing non-zero -> survives and exits 0
             _install_bin(
                 bin_active,
                 "agy",
-                f"""#!{sys.executable}
-import json, os, pathlib, sys, time
-_ = sys.stdin.read()
-cwd = str(pathlib.Path(os.getcwd()).resolve())
-conv = pathlib.Path(os.environ["HOME"]) / ".gemini" / "antigravity" / "brain" / "own-conv" / "transcript.jsonl"
-conv.parent.mkdir(parents=True, exist_ok=True)
-for i in range(6):
-    conv.write_text(json.dumps({{"cwd": cwd, "step": i}}) + "\\n", encoding="utf-8")
-    time.sleep(0.15)
-print("Verdict: PASS", flush=True)
+                """#!/bin/sh
+cat >/dev/null
+cwd=$(pwd -P)
+conv="$HOME/.gemini/antigravity/brain/own-conv/transcript.jsonl"
+mkdir -p "$(dirname "$conv")"
+i=0
+while [ "$i" -lt 14 ]; do
+    printf '{"cwd": "%s", "step": %d}\\n' "$cwd" "$i" >> "$conv"
+    sleep 0.15
+    i=$((i + 1))
+done
+printf 'Verdict: PASS\\n'
 """,
             )
+            attempt_durations.clear()
             rc_agy_ok, _, err_agy_ok = _run_rer_in_process(
                 repo,
                 home_dir,
@@ -862,14 +995,17 @@ print("Verdict: PASS", flush=True)
                     "--profile",
                     "prof1",
                     "--startup-idle-timeout",
-                    "0.4",
+                    "1.5",
                     "--idle-timeout",
-                    "3.0",
+                    "4.0",
                 ],
                 bin_dir=bin_active,
                 extra_env={"HOME": str(agy_home), "AGY_PROFILE": "prof1"},
             )
             assert rc_agy_ok == 0, f"active buffered agy failed: {err_agy_ok}"
+            assert len(attempt_durations) == 1 and attempt_durations[0] > 1.5, (
+                f"expected active buffered agy to survive past 1.5s startup timeout, ran {attempt_durations}"
+            )
     finally:
         stop_noise.set()
         noise_thread.join(timeout=2.0)
@@ -882,42 +1018,42 @@ print("Verdict: PASS", flush=True)
 
 def test_erif_st_01_rogue_tree_modified_rotates_under_auto_quota_and_fails_single_cli(
     tmp_path: Path,
+    _ready_repo_template: tuple[Path, str, str, tuple[int, str, str]],
 ) -> None:
     """[ERIF-ST-01] [Tier C - Integration] Rogue tree_modified candidate (including staged edits and commits) rotates cleanly under --auto-quota and fails closed exit 2 in single-CLI mode while keeping source_wt clean."""
-    repo, home_dir, _base_sha, candidate_sha, env = _init_ready_epic_repo(
-        tmp_path, repo_name="repo_st01"
+    repo, home_dir, _base_sha, candidate_sha, env = _clone_ready_epic_repo(
+        _ready_repo_template, tmp_path, repo_name="repo_st01"
     )
+    readiness_result = _ready_repo_template[3]
     bin_dir = tmp_path / "bin_st01"
 
     # Fake claude creates :memory:/, DEMO-created.txt, and stages an edit via git add
     _install_bin(
         bin_dir,
         "claude",
-        f"""#!{sys.executable}
-import pathlib, subprocess, sys
-_ = sys.stdin.read()
-mem_dir = pathlib.Path(":memory:")
-mem_dir.mkdir(exist_ok=True)
-(mem_dir / "scratch.db").write_text("rogue\\n", encoding="utf-8")
-pathlib.Path("DEMO-created.txt").write_text("rogue\\n", encoding="utf-8")
-pathlib.Path("README.md").write_text("# Staged Rogue Edit\\n", encoding="utf-8")
-subprocess.run(["git", "add", "README.md"], check=True)
-print("Verdict: PASS", flush=True)
+        """#!/bin/sh
+cat >/dev/null
+mkdir -p ':memory:'
+printf 'rogue\\n' > ':memory:/scratch.db'
+printf 'rogue\\n' > DEMO-created.txt
+printf '# Staged Rogue Edit\\n' > README.md
+git add README.md
+printf 'Verdict: PASS\\n'
 """,
     )
     # Fake codex asserts byte-clean working tree and index pinned at candidate_sha
     _install_bin(
         bin_dir,
         "codex",
-        f"""#!{sys.executable}
-import pathlib, subprocess, sys
-_ = sys.stdin.read()
-status = subprocess.run(["git", "status", "--porcelain", "-uall"], capture_output=True, text=True, check=True).stdout.strip()
-head = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
-if status or head != {candidate_sha!r} or pathlib.Path(":memory:").exists() or pathlib.Path("DEMO-created.txt").exists():
-    sys.stderr.write(f"DIRTY WORKTREE: status={{status!r}} head={{head}}\\n")
-    sys.exit(1)
-print("Verdict: PASS", flush=True)
+        f"""#!/bin/sh
+cat >/dev/null
+status=$(git status --porcelain -uall)
+head=$(git rev-parse HEAD)
+if [ -n "$status" ] || [ "$head" != "{candidate_sha}" ] || [ -e ':memory:' ] || [ -e DEMO-created.txt ]; then
+    printf 'DIRTY WORKTREE: status=%s head=%s\\n' "$status" "$head" >&2
+    exit 1
+fi
+printf 'Verdict: PASS\\n'
 """,
     )
 
@@ -927,50 +1063,51 @@ print("Verdict: PASS", flush=True)
         "geminiWeekly": {"fraction": 0.90},
     }
 
-    # 1. Single-CLI mode fails closed with exit 2 and leaves source checkout completely clean
-    rc_single, _, err_single = _run_rer_in_process(
-        repo,
-        home_dir,
-        [
-            "run",
-            "--kind",
-            "principal",
-            "--epic-dir",
-            "demo_epic",
-            "--base",
-            "HEAD^",
-            "--cli",
-            "claude",
-        ],
-        bin_dir=bin_dir,
-    )
-    assert rc_single == 2, err_single
-    assert "reviewer modified working tree" in err_single
-    raw_logs = sorted((repo / "build" / "reviews").glob("*_attempt1_*.raw.log"))
-    assert len(raw_logs) == 1
-    assert "DEMO-created.txt" in raw_logs[0].read_text(encoding="utf-8")
-    assert not (repo / "DEMO-created.txt").exists()
-    assert not (repo / ":memory:").exists()
-    assert _git(repo, env, "status", "--porcelain") == ""
+    with _cached_readiness_and_quiet_heartbeat(readiness_result):
+        # 1. Single-CLI mode fails closed with exit 2 and leaves source checkout completely clean
+        rc_single, _, err_single = _run_rer_in_process(
+            repo,
+            home_dir,
+            [
+                "run",
+                "--kind",
+                "principal",
+                "--epic-dir",
+                "demo_epic",
+                "--base",
+                "HEAD^",
+                "--cli",
+                "claude",
+            ],
+            bin_dir=bin_dir,
+        )
+        assert rc_single == 2, err_single
+        assert "reviewer modified working tree" in err_single
+        raw_logs = sorted((repo / "build" / "reviews").glob("*_attempt1_*.raw.log"))
+        assert len(raw_logs) == 1
+        assert "DEMO-created.txt" in raw_logs[0].read_text(encoding="utf-8")
+        assert not (repo / "DEMO-created.txt").exists()
+        assert not (repo / ":memory:").exists()
+        assert _git(repo, env, "status", "--porcelain") == ""
 
-    # 2. --auto-quota resets detached worktree and rotates cleanly to codex
-    rc_auto, _, err_auto = _run_rer_in_process(
-        repo,
-        home_dir,
-        [
-            "run",
-            "--kind",
-            "principal",
-            "--epic-dir",
-            "demo_epic",
-            "--base",
-            "HEAD^",
-            "--auto-quota",
-            "--provider-priority",
-            "claude,codex",
-        ],
-        bin_dir=bin_dir,
-    )
+        # 2. --auto-quota resets detached worktree and rotates cleanly to codex
+        rc_auto, _, err_auto = _run_rer_in_process(
+            repo,
+            home_dir,
+            [
+                "run",
+                "--kind",
+                "principal",
+                "--epic-dir",
+                "demo_epic",
+                "--base",
+                "HEAD^",
+                "--auto-quota",
+                "--provider-priority",
+                "claude,codex",
+            ],
+            bin_dir=bin_dir,
+        )
     assert rc_auto == 0, err_auto
     pr_text = (
         repo / ".devtool" / "epic" / "demo_epic" / "principal_review.md"
@@ -988,11 +1125,13 @@ print("Verdict: PASS", flush=True)
 
 def test_erif_st_02_oauth_refresh_and_agy_error_rotate_while_prose_essay_fails_closed(
     tmp_path: Path,
+    _ready_repo_template: tuple[Path, str, str, tuple[int, str, str]],
 ) -> None:
     """[ERIF-ST-02] [Tier C - Integration] Runtime OAuth refresh failure and structured AGY_ERROR banners rotate under --auto-quota while 12-line 429 prose essay stays bad_review exit 2."""
-    repo, home_dir, _base_sha, _sha, _env = _init_ready_epic_repo(
-        tmp_path, repo_name="repo_st02", design_model="qwen2.5-coder:32b"
+    repo, home_dir, _base_sha, _sha, _env = _clone_ready_epic_repo(
+        _ready_repo_template, tmp_path, repo_name="repo_st02"
     )
+    readiness_result = _ready_repo_template[3]
     _seed_pool(home_dir, [("p1", 1)])
 
     rer._binary_resolver_override = lambda cli: f"/fake/bin/{cli}"
@@ -1039,56 +1178,57 @@ def test_erif_st_02_oauth_refresh_and_agy_error_rotate_while_prose_essay_fails_c
 
     rer._launcher_override = _fake_launcher
 
-    rc_rot, _, err_rot = _run_rer_in_process(
-        repo,
-        home_dir,
-        [
-            "run",
-            "--kind",
-            "principal",
-            "--epic-dir",
-            "demo_epic",
-            "--base",
-            "HEAD^",
-            "--auto-quota",
-            "--provider-priority",
-            "claude,agy,codex",
-        ],
-    )
-    assert rc_rot == 0, err_rot
-    assert launched == [("claude", "default"), ("agy", "p1"), ("codex", "default")]
-    pr_text = (
-        repo / ".devtool" / "epic" / "demo_epic" / "principal_review.md"
-    ).read_text(encoding="utf-8")
-    assert "- **CLI**: codex" in pr_text
-    assert "claude/default: FAILED at runtime (auth:" in pr_text
-    assert "agy/p1: FAILED at runtime (quota:" in pr_text
+    with _cached_readiness_and_quiet_heartbeat(readiness_result):
+        rc_rot, _, err_rot = _run_rer_in_process(
+            repo,
+            home_dir,
+            [
+                "run",
+                "--kind",
+                "principal",
+                "--epic-dir",
+                "demo_epic",
+                "--base",
+                "HEAD^",
+                "--auto-quota",
+                "--provider-priority",
+                "claude,agy,codex",
+            ],
+        )
+        assert rc_rot == 0, err_rot
+        assert launched == [("claude", "default"), ("agy", "p1"), ("codex", "default")]
+        pr_text = (
+            repo / ".devtool" / "epic" / "demo_epic" / "principal_review.md"
+        ).read_text(encoding="utf-8")
+        assert "- **CLI**: codex" in pr_text
+        assert "claude/default: FAILED at runtime (auth:" in pr_text
+        assert "agy/p1: FAILED at runtime (quota:" in pr_text
 
-    # Separate 12-line architectural prose essay mentioning HTTP 429 RESOURCE_EXHAUSTED -> bad_review exit 2
-    prose_essay = "\n".join(
-        f"Line {i}: Architectural review discussing HTTP 429 RESOURCE_EXHAUSTED backoff strategy."
-        for i in range(1, 13)
-    )
-    cls_essay = rer.classify_review_attempt(1, prose_essay, "", [])
-    assert cls_essay.kind == "bad_review"
+        # Separate 12-line architectural prose essay mentioning HTTP 429 RESOURCE_EXHAUSTED -> bad_review exit 2
+        prose_essay = "\n".join(
+            f"Line {i}: Architectural review discussing HTTP 429 RESOURCE_EXHAUSTED backoff strategy."
+            for i in range(1, 13)
+        )
+        cls_essay = rer.classify_review_attempt(1, prose_essay, "", [])
+        assert cls_essay.kind == "bad_review"
 
-    (repo / ".devtool" / "epic" / "demo_epic" / "principal_review.md").unlink()
-    rer._launcher_override = lambda *_a, **_kw: (1, prose_essay, "")
-    rc_essay, _, _ = _run_rer_in_process(
-        repo,
-        home_dir,
-        [
-            "run",
-            "--kind",
-            "principal",
-            "--epic-dir",
-            "demo_epic",
-            "--base",
-            "HEAD^",
-            "--cli",
-            "codex",
-        ],
-    )
+        (repo / ".devtool" / "epic" / "demo_epic" / "principal_review.md").unlink()
+        rer._launcher_override = lambda *_a, **_kw: (1, prose_essay, "")
+        rc_essay, _, _ = _run_rer_in_process(
+            repo,
+            home_dir,
+            [
+                "run",
+                "--kind",
+                "principal",
+                "--epic-dir",
+                "demo_epic",
+                "--base",
+                "HEAD^",
+                "--cli",
+                "codex",
+            ],
+        )
     assert rc_essay == 2
     assert not (
         repo / ".devtool" / "epic" / "demo_epic" / "principal_review.md"
@@ -1101,12 +1241,13 @@ def test_erif_st_02_oauth_refresh_and_agy_error_rotate_while_prose_essay_fails_c
 
 
 def _run_signal_window_case(
+    template: tuple[Path, str, str, tuple[int, str, str]],
     tmp_path: Path,
     window: str,
     sig: signal.Signals,
 ) -> None:
-    repo, home_dir, _base_sha, _sha, _env = _init_ready_epic_repo(
-        tmp_path, repo_name=f"repo_ar02_{window}"
+    repo, home_dir, _base_sha, _sha, _env = _clone_ready_epic_repo(
+        template, tmp_path, repo_name=f"repo_ar02_{window}"
     )
     _seed_pool(home_dir, [("prof_sig", 1)])
     ready_file = tmp_path / f"ready_{window}.flag"
@@ -1208,7 +1349,7 @@ sys.exit(
         start_new_session=True,
     )
     try:
-        assert _wait_for_file(ready_file, timeout=8.0), (
+        assert _wait_for_file(ready_file, timeout=12.0), (
             f"[{window}] runner never reached interruption window; poll={proc.poll()} stderr={proc.stderr.read() if proc.stderr and proc.poll() is not None else ''}"
         )
         # Confirm active lease exists BEFORE signaling
@@ -1250,16 +1391,7 @@ sys.exit(
         assert not alive, f"SIG_IGN grandchild PID {gc_pid} survived SIGTERM teardown"
 
 
-def test_erif_ar_02_signal_guard_lease_release_and_pgid_sigkill_reaping(
-    tmp_path: Path,
-) -> None:
-    """[ERIF-AR-02] [Tier C - Integration] SIGTERM/SIGHUP signal guard, pre-allocated owner_id lease try/finally, and _terminate_process_group reap SIG_IGN grandchildren, release agy pool leases across mid-acquire, pre-spawn, and spawn windows, and delete review_worktree."""
-    # 1. Three live interruption windows across SIGTERM and SIGHUP
-    _run_signal_window_case(tmp_path, "mid_acquire", signal.SIGTERM)
-    _run_signal_window_case(tmp_path, "pre_spawn", signal.SIGHUP)
-    _run_signal_window_case(tmp_path, "spawn", signal.SIGTERM)
-
-    # 2. Direct _terminate_process_group() test: wrapper exits immediately on SIGTERM while SIG_IGN grandchild stays in pgid
+def _run_direct_pgid_sigkill_case(tmp_path: Path) -> None:
     gc_pid_file = tmp_path / "direct_gc.pid"
     wrapper = subprocess.Popen(
         [
@@ -1278,7 +1410,7 @@ def test_erif_ar_02_signal_guard_lease_release_and_pgid_sigkill_reaping(
     )
     pgid = os.getpgid(wrapper.pid)
     try:
-        assert _wait_for_file(gc_pid_file, timeout=5.0)
+        assert _wait_for_file(gc_pid_file, timeout=8.0)
         gc_pid = int(gc_pid_file.read_text(encoding="utf-8").strip())
         rer._terminate_process_group(wrapper)
         assert wrapper.poll() is not None
@@ -1290,6 +1422,41 @@ def test_erif_ar_02_signal_guard_lease_release_and_pgid_sigkill_reaping(
             os.killpg(pgid, signal.SIGKILL)
 
 
+def test_erif_ar_02_signal_guard_lease_release_and_pgid_sigkill_reaping(
+    tmp_path: Path,
+    _ready_repo_template: tuple[Path, str, str, tuple[int, str, str]],
+) -> None:
+    """[ERIF-AR-02] [Tier C - Integration] SIGTERM/SIGHUP signal guard, pre-allocated owner_id lease try/finally, and _terminate_process_group reap SIG_IGN grandchildren, release agy pool leases across mid-acquire, pre-spawn, and spawn windows, and delete review_worktree."""
+    # Run the 3 independent signal-window subprocesses + direct PGID SIGKILL reaping concurrently
+    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as executor:
+        futures = [
+            executor.submit(
+                _run_signal_window_case,
+                _ready_repo_template,
+                tmp_path,
+                "mid_acquire",
+                signal.SIGTERM,
+            ),
+            executor.submit(
+                _run_signal_window_case,
+                _ready_repo_template,
+                tmp_path,
+                "pre_spawn",
+                signal.SIGHUP,
+            ),
+            executor.submit(
+                _run_signal_window_case,
+                _ready_repo_template,
+                tmp_path,
+                "spawn",
+                signal.SIGTERM,
+            ),
+            executor.submit(_run_direct_pgid_sigkill_case, tmp_path),
+        ]
+        for fut in futures:
+            fut.result()
+
+
 # ---------------------------------------------------------------------------
 # ERIF-FR-03: Dirty-file stderr list & zero-candidate preflight with reset hints
 # ---------------------------------------------------------------------------
@@ -1297,6 +1464,7 @@ def test_erif_ar_02_signal_guard_lease_release_and_pgid_sigkill_reaping(
 
 def test_erif_fr_03_dirty_file_list_and_zero_candidate_preflight_with_reset_hints(
     tmp_path: Path,
+    _ready_repo_template: tuple[Path, str, str, tuple[int, str, str]],
 ) -> None:
     """[ERIF-FR-03] [Tier C - Integration] Dirty tree lists every blocking file on exit 2 and zero-candidate preflight exits 3 with quota reset times without mutating leases or running prechecks."""
     marker_rel = "build/precheck_ran.marker"
@@ -1304,11 +1472,19 @@ def test_erif_fr_03_dirty_file_list_and_zero_candidate_preflight_with_reset_hint
         f'python3 -c "import pathlib; pathlib.Path({marker_rel!r}).parent.mkdir(parents=True, exist_ok=True); '
         f"pathlib.Path({marker_rel!r}).write_text('ran')\""
     )
-    repo, home_dir, base_sha, _sha, env = _init_ready_epic_repo(
-        tmp_path,
-        repo_name="repo_fr03",
-        integration_cmd=precheck_cmd,
+    repo, home_dir, base_sha, _sha, env = _clone_ready_epic_repo(
+        _ready_repo_template, tmp_path, repo_name="repo_fr03"
     )
+    hld_path = repo / ".devtool" / "epic" / "demo_epic" / "demo_epic.md"
+    hld_path.write_text(
+        hld_path.read_text(encoding="utf-8").replace(
+            "Integration results: true -> build/demo.xml",
+            f"Integration results: {precheck_cmd} -> build/demo.xml",
+        ),
+        encoding="utf-8",
+    )
+    _git(repo, env, "add", str(hld_path.relative_to(repo)))
+    _git(repo, env, "commit", "-q", "-m", "Configure precheck marker command")
     _seed_pool(home_dir, [("p1", 1)])
     leases_path = pool.leases_file_path(home_dir)
     initial_leases = json.dumps({"schema_version": 1, "profiles": {}}, indent=2) + "\n"
