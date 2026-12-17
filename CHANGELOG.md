@@ -8,6 +8,22 @@ every installed machine on the old cached copy.
 
 ---
 
+## 1.46.1 — 2026-12-17
+
+Ships cross-repo process-group (`PGID`) isolation, host-wide `fcntl.flock` test concurrency governance, multi-stack `PreToolUse` command guards, shift-left DOM mock memory hygiene checks, and centralized 6-stack macOS userland OOM protection (`Obs 2436`).
+
+### Added
+
+- **Generic cross-repo safe command runner & Node test wrapper (`scripts/safe_command_runner.py`, `skills/web-quality-check/resources/scripts/run_safe_node_test.py`, `bin/d3nexus`; `Obs 2436`)**:
+  - Adds `d3nexus safe-run` supporting 7 stack profiles (`raw`, `node`, `playwright`, `pytest`, `flutter`, `xcodebuild`, `gradle`), XNU pre-flight memory and active-swap pressure checks (`Exit 75`), a unified 8-slot `fcntl.flock` pool at `/tmp/d3nexus-test-slots-<uid>/` (with nested `D3N_SAFE_RUNNER_HELD_DIR` re-entrancy protection and non-destructive `/tmp/d3nexus-node-test-slots-<uid>` symlink unification), adaptive `0.5s -> 0.2s` `PGID` RSS ceiling enforcement (`Exit 137`), `stderr`-only diagnostics preserving byte-clean `stdout` for LCOV reporters, and unconditional `finally: os.killpg(pgid, signal.SIGKILL)` teardown.
+- **Global plugin `PreToolUse` command guard & static test memory hygiene linter (`hooks/pre_tool_command_guard.py`, `hooks.json`, `hooks/hooks.json`, `skills/web-quality-check/resources/scripts/check_test_memory_hygiene.py`)**:
+  - Intercepts unsupervised test invocations across both Antigravity camelCase protojson (`run_command`) and Claude Code `Bash` hook manifests (failing open on internal errors), hard-denying infinite timeouts (`0`/`none`) and unbounded worker flags (`--test-concurrency=0`, `pytest -n auto`/`logical`/`> 4`, Playwright `--workers > 4`, Flutter `--concurrency > 4`, `xcodebuild` `> 2` workers/simulator clones, Gradle `--max-workers > 4`) while idempotently rewriting raw top-level test runs through `run_safe_node_test.py` or `safe_command_runner.py`.
+  - Adds `check_test_memory_hygiene.py` (`test_hygiene` in `web-quality.schema.json`, `web-quality.template.json`, and `scaffold_quality_manifest.py`) detecting enumerable cyclic DOM mock edges (`HLT-DOM-MOCK-ENUM`) and ungrouped multi-process test runner `subprocess` calls (`HLT-SUBPROC-PGID`).
+- **Centralized 6-stack macOS OOM circuit breaker (`scripts/macos_oom_guard.py`, `scripts/_process_safety.py`, `bin/d3nexus`)**:
+  - Adds `d3nexus oom-guard {check-once,daemon,install,uninstall,status}` preserving wide `ps -axww` sampling, `pwd.getpwuid(os.getuid()).pw_dir` real-home resolution, `44.0 GB` `Protected + Tier 3` budget step-down (`3,072 -> 1,024 MB`), active-swap low-disk immunity, and single-PID Tier 3 shedding, while carving out `XCODE_CLI_WORKER_BINS` (`swift-frontend`, `swiftc`, `clang`, `clang++`, `xcodebuild`, `sourcekit-lsp`) under `/Applications/Xcode*.app/Contents/Developer/{Toolchains,usr/bin}/`, classifying `dart`/`flutter_tester`/`GradleWorkerMain` in Tier 2, Dart LSP/`sourcekit-lsp` in Tier 3a, and `GradleDaemon`/`KotlinCompileDaemon` in Tier 3b.
+
+---
+
 ## 1.46.0 — 2026-12-17
 
 Ships four lifecycle-hardening and operational epics (`project_charter_backpressure`, `verification_and_ledger_hardening`, `merged_red_team_review_consolidation` under `ADR 0002`, and `lean_factory_workflow_hardening`). Consolidates standalone `--kind critic` passes into two-round cross-family Merged Red-Team Principal and Cross-Model Reviews under `ADR 0002` (epic `merged_red_team_review_consolidation`), enforcing cross-family candidate routing with fail-closed `exit 3` protection on load-bearing epics, two-phase Red-Team + contract audit prompts, Round 2 Shared-State Symmetry, Full Auto Anti-False-Oppose gating, and single SHA-bound review records without post-convergence JSON commits. Introduces `.agents/config/charter.json` and the `BACK_PRESSURE:` check before Stage 3 with limit `3` epics awaiting finish (epic `project_charter_backpressure`), hardens read-only UTC gate-ledger scans, nested `proof_keep_globs`, and clean-tree exemptions (epic `verification_and_ledger_hardening`), and adds unified selective `task-reviewer` gating, kit worktree isolation, clean detached-worktree release verification, and on-demand `d3nexus charter`, `d3nexus doctor`, and `d3nexus tune` CLIs (epic `lean_factory_workflow_hardening`).
