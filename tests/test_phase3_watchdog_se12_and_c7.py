@@ -1209,3 +1209,87 @@ def test_c7_skill_grounding_pointers_and_caps() -> None:
     assert (
         len((REPO_ROOT / "skills" / "dev-designer" / "SKILL.md").read_bytes()) <= 22528
     )
+
+
+def test_c7_nullable_json_example_does_not_clobber_known_field_type_to_unknown(
+    tmp_path: Path,
+) -> None:
+    """A later JSON block with null for an already-typed string field must not report string -> unknown drift."""
+    sc: Any = _load_mod("sync_contracts_nullable_mod", SYNC_CONTRACTS_PATH)
+
+    repo = tmp_path / "hub"
+    cdir = repo / "shared-contracts" / "nexus"
+    cdir.mkdir(parents=True, exist_ok=True)
+
+    (cdir / "api_contract.md").write_text(
+        "<!-- Version: 1.0.0 -->\n# API\n\n### Get Profile (GET /api/v1/profile)\n"
+        '```json\n{"avatar_url": "https://cdn.example.com/a.webp", "data": {"avatar_url": "https://cdn.example.com/a.webp"}}\n```\n',
+        encoding="utf-8",
+    )
+    (cdir / "architecture_and_flow.md").write_text(
+        "# Flow\n\n1. **Fetch**: read profile\n", encoding="utf-8"
+    )
+    (cdir / "gaps_and_rfcs.md").write_text(
+        "# Gaps & RFCs\n\n| ID | Title | Owner | Status | Target Version | Breaking |\n"
+        "|---|---|---|---|---|---|\n"
+        "| RFC-001 | Profile Contract | Hub | ACCEPTED | 1.0.0 | No |\n",
+        encoding="utf-8",
+    )
+
+    assert (
+        sc.main(
+            ["ack", "--repo-root", str(repo), "--domain", "nexus", "--rfc", "RFC-001"]
+        )
+        == 0
+    )
+
+    # Wave 0 updates the sole data.avatar_url sample value to null while adding an additive endpoint
+    (cdir / "api_contract.md").write_text(
+        "<!-- Version: 1.1.0 -->\n# API\n\n### Get Profile (GET /api/v1/profile)\n"
+        '```json\n{"avatar_url": "https://cdn.example.com/a.webp", "data": {"avatar_url": null}}\n```\n\n'
+        "### Get Channel (GET /api/v1/channel)\n"
+        '```json\n{"avatar_url": null, "data": {"avatar_url": null}}\n```\n',
+        encoding="utf-8",
+    )
+
+    buf = io.StringIO()
+    with patch("sys.stdout", buf):
+        rc = sc.main(
+            [
+                "check",
+                "--repo-root",
+                str(repo),
+                "--domain",
+                "nexus",
+                "--rfc",
+                "RFC-001",
+                "--ignore-unacked-out-of-scope",
+                "--strict",
+                "--json",
+            ]
+        )
+    assert rc == 0
+    assert json.loads(buf.getvalue())["status"] == "IN_SYNC"
+
+    # A real concrete wire-type break (string -> integer) MUST still fail!
+    (cdir / "api_contract.md").write_text(
+        "<!-- Version: 1.1.0 -->\n# API\n\n### Get Profile (GET /api/v1/profile)\n"
+        '```json\n{"avatar_url": 12345, "data": {"avatar_url": null}}\n```\n',
+        encoding="utf-8",
+    )
+    assert (
+        sc.main(
+            [
+                "check",
+                "--repo-root",
+                str(repo),
+                "--domain",
+                "nexus",
+                "--rfc",
+                "RFC-001",
+                "--ignore-unacked-out-of-scope",
+                "--strict",
+            ]
+        )
+        == 1
+    )

@@ -174,10 +174,16 @@ def validate_contract_map(data: Any) -> tuple[bool, str]:
         exclude = domain_cfg.get("exclude")
         if exclude is not None:
             if not isinstance(exclude, list):
-                return False, f"Domain '{domain_name}' exclude must be a list of strings"
+                return (
+                    False,
+                    f"Domain '{domain_name}' exclude must be a list of strings",
+                )
             for e in exclude:
                 if not isinstance(e, str) or not e.strip():
-                    return False, f"Domain '{domain_name}' exclude entries must be non-empty strings"
+                    return (
+                        False,
+                        f"Domain '{domain_name}' exclude entries must be non-empty strings",
+                    )
 
     waivers = data.get("waivers")
     if waivers is not None:
@@ -196,7 +202,10 @@ def validate_contract_map(data: Any) -> tuple[bool, str]:
 
             wdomain = waiver.get("domain")
             if not isinstance(wdomain, str) or wdomain not in domains:
-                return False, f"Waiver '{wid}' domain '{wdomain}' is not declared in domains"
+                return (
+                    False,
+                    f"Waiver '{wid}' domain '{wdomain}' is not declared in domains",
+                )
 
             wpaths = waiver.get("paths")
             if not isinstance(wpaths, list) or not wpaths:
@@ -216,7 +225,17 @@ def validate_contract_map(data: Any) -> tuple[bool, str]:
     return True, ""
 
 
-def extract_json_fields(data: Any, prefix: str = "") -> tuple[list[str], dict[str, str]]:
+def _merge_field_types(target: dict[str, str], incoming: dict[str, str]) -> None:
+    """Merge inferred JSON field types without letting null ('unknown') clobber concrete types."""
+    for path_key, inferred_type in incoming.items():
+        existing = target.get(path_key)
+        if existing is None or existing == "unknown" or inferred_type != "unknown":
+            target[path_key] = inferred_type
+
+
+def extract_json_fields(
+    data: Any, prefix: str = ""
+) -> tuple[list[str], dict[str, str]]:
     """Extract flat keys and dotted field paths with normalized JSON types from parsed JSON."""
     flat_keys: set[str] = set()
     dotted_fields: dict[str, str] = {}
@@ -235,15 +254,16 @@ def extract_json_fields(data: Any, prefix: str = "") -> tuple[list[str], dict[st
                 dotted_fields[curr_path] = "string"
             elif isinstance(v, list):
                 dotted_fields[curr_path] = "array"
-                if v and isinstance(v[0], dict):
-                    child_keys, child_fields = extract_json_fields(v[0], curr_path)
-                    flat_keys.update(child_keys)
-                    dotted_fields.update(child_fields)
+                for elem in v:
+                    if isinstance(elem, dict):
+                        child_keys, child_fields = extract_json_fields(elem, curr_path)
+                        flat_keys.update(child_keys)
+                        _merge_field_types(dotted_fields, child_fields)
             elif isinstance(v, dict):
                 dotted_fields[curr_path] = "object"
                 child_keys, child_fields = extract_json_fields(v, curr_path)
                 flat_keys.update(child_keys)
-                dotted_fields.update(child_fields)
+                _merge_field_types(dotted_fields, child_fields)
             else:
                 dotted_fields[curr_path] = "unknown"
     return sorted(flat_keys), dotted_fields
@@ -253,11 +273,17 @@ def parse_api_contract(content: str) -> dict[str, Any]:
     """Parse api_contract.md supporting both table and narrative formats."""
     # 1. Version extraction
     version = "1.0.0"
-    m_comment = re.search(r"<!--.*?Version:\s*([0-9]+\.[0-9]+\.[0-9]+).*?-->", content, re.DOTALL | re.IGNORECASE)
+    m_comment = re.search(
+        r"<!--.*?Version:\s*([0-9]+\.[0-9]+\.[0-9]+).*?-->",
+        content,
+        re.DOTALL | re.IGNORECASE,
+    )
     if m_comment:
         version = m_comment.group(1)
     else:
-        m_bullet = re.search(r"[-*]\s+\*\*Version\*\*:\s*[`']?([0-9]+\.[0-9]+\.[0-9]+)[`']?", content)
+        m_bullet = re.search(
+            r"[-*]\s+\*\*Version\*\*:\s*[`']?([0-9]+\.[0-9]+\.[0-9]+)[`']?", content
+        )
         if m_bullet:
             version = m_bullet.group(1)
 
@@ -279,7 +305,10 @@ def parse_api_contract(content: str) -> dict[str, Any]:
             else:
                 in_header_table = False
 
-    for m in re.finditer(r"(?:^|\n)([A-Za-z0-9_-]+Token|[A-Za-z0-9_-]+ID|Authorization|X-[A-Za-z0-9_-]+):", content):
+    for m in re.finditer(
+        r"(?:^|\n)([A-Za-z0-9_-]+Token|[A-Za-z0-9_-]+ID|Authorization|X-[A-Za-z0-9_-]+):",
+        content,
+    ):
         headers.add(m.group(1))
 
     # 3. Endpoints extraction
@@ -287,7 +316,9 @@ def parse_api_contract(content: str) -> dict[str, Any]:
     in_endpoint_table = False
     for line in content.splitlines():
         line_s = line.strip()
-        if re.search(r"^\|\s*Method\s*\|\s*(?:Endpoint|Path)\s*\|", line_s, re.IGNORECASE):
+        if re.search(
+            r"^\|\s*Method\s*\|\s*(?:Endpoint|Path)\s*\|", line_s, re.IGNORECASE
+        ):
             in_endpoint_table = True
             continue
         if in_endpoint_table:
@@ -298,12 +329,23 @@ def parse_api_contract(content: str) -> dict[str, Any]:
                 if len(parts) >= 2 and parts[0] and parts[1]:
                     method = parts[0].upper()
                     path = parts[1]
-                    if method in {"GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS"} and path.startswith("/"):
+                    if method in {
+                        "GET",
+                        "POST",
+                        "PUT",
+                        "DELETE",
+                        "PATCH",
+                        "HEAD",
+                        "OPTIONS",
+                    } and path.startswith("/"):
                         endpoints.add(f"{method} {path}")
             else:
                 in_endpoint_table = False
 
-    for m in re.finditer(r"###\s+.*?\(\s*(GET|POST|PUT|DELETE|PATCH|HEAD|OPTIONS)\s+([^\s\)]+)\s*\)", content):
+    for m in re.finditer(
+        r"###\s+.*?\(\s*(GET|POST|PUT|DELETE|PATCH|HEAD|OPTIONS)\s+([^\s\)]+)\s*\)",
+        content,
+    ):
         method = m.group(1).upper()
         path = m.group(2)
         if path.startswith("/"):
@@ -311,13 +353,19 @@ def parse_api_contract(content: str) -> dict[str, Any]:
 
     blocks = re.split(r"\n(?=###?\s)", content)
     for block in blocks:
-        method_match = re.search(r"[-*]\s+\*\*Method\*\*:\s*[`']?(GET|POST|PUT|DELETE|PATCH|HEAD|OPTIONS)[`']?", block, re.IGNORECASE)
+        method_match = re.search(
+            r"[-*]\s+\*\*Method\*\*:\s*[`']?(GET|POST|PUT|DELETE|PATCH|HEAD|OPTIONS)[`']?",
+            block,
+            re.IGNORECASE,
+        )
         path_match = re.search(r"[-*]\s+\*\*Path\*\*:\s*[`']?(/[^`'\s]+)[`']?", block)
         if method_match and path_match:
             endpoints.add(f"{method_match.group(1).upper()} {path_match.group(1)}")
 
     if not endpoints:
-        raise ContractFormatError("UNSUPPORTED_CONTRACT_FORMAT: zero recognizable endpoints found in api_contract.md")
+        raise ContractFormatError(
+            "UNSUPPORTED_CONTRACT_FORMAT: zero recognizable endpoints found in api_contract.md"
+        )
 
     # 4. JSON payload schemas
     payload_keys: set[str] = set()
@@ -325,12 +373,12 @@ def parse_api_contract(content: str) -> dict[str, Any]:
 
     json_blocks = re.findall(r"```json\s*(.*?)\s*```", content, re.DOTALL)
     for j_text in json_blocks:
-        sanitized = re.sub(r'\$([a-zA-Z0-9_]+)', r'\1', j_text)
+        sanitized = re.sub(r"\$([a-zA-Z0-9_]+)", r"\1", j_text)
         try:
             parsed_json = json.loads(sanitized)
             keys, fields = extract_json_fields(parsed_json)
             payload_keys.update(keys)
-            payload_fields.update(fields)
+            _merge_field_types(payload_fields, fields)
         except json.JSONDecodeError:
             for k in re.findall(r'"([a-zA-Z0-9_]+)"\s*:', sanitized):
                 payload_keys.add(k)
@@ -360,7 +408,9 @@ def parse_architecture_and_flow(content: str) -> dict[str, Any]:
     transitions: list[str] = []
     for line in content.splitlines():
         line_s = line.strip()
-        m_trans = re.search(r"([A-Za-z0-9_]+)\s*-->\s*([A-Za-z0-9_]+)(?::\s*(.*))?", line_s)
+        m_trans = re.search(
+            r"([A-Za-z0-9_]+)\s*-->\s*([A-Za-z0-9_]+)(?::\s*(.*))?", line_s
+        )
         if m_trans:
             src = m_trans.group(1)
             dst = m_trans.group(2)
@@ -382,7 +432,9 @@ def parse_gaps_and_rfcs(content: str) -> dict[str, Any]:
     status_idx = 3
     for line in content.splitlines():
         line_s = line.strip()
-        if re.search(r"^\|\s*(?:(?:RFC|Gap)\s+)?ID\s*\|\s*Title\s*\|", line_s, re.IGNORECASE):
+        if re.search(
+            r"^\|\s*(?:(?:RFC|Gap)\s+)?ID\s*\|\s*Title\s*\|", line_s, re.IGNORECASE
+        ):
             in_table = True
             hdr_cols = [p.strip().strip("`").lower() for p in line_s.split("|")[1:-1]]
             status_idx = next(
@@ -410,11 +462,15 @@ def parse_gaps_and_rfcs(content: str) -> dict[str, Any]:
 
     sections = re.split(r"\n(?=###?\s+(?:GAP|RFC)[-_A-Za-z0-9]+)", content)
     for sec in sections:
-        header_match = re.search(r"^###?\s+((?:GAP|RFC)[-_A-Za-z0-9]+):\s*(.*)", sec.strip(), re.MULTILINE)
+        header_match = re.search(
+            r"^###?\s+((?:GAP|RFC)[-_A-Za-z0-9]+):\s*(.*)", sec.strip(), re.MULTILINE
+        )
         if header_match:
             rfc_id = header_match.group(1).strip()
             title = header_match.group(2).strip()
-            status_match = re.search(r"[-*]\s+\*\*Status\*\*:\s*[`']?([^`'\n]+)[`']?", sec, re.IGNORECASE)
+            status_match = re.search(
+                r"[-*]\s+\*\*Status\*\*:\s*[`']?([^`'\n]+)[`']?", sec, re.IGNORECASE
+            )
             raw_status = status_match.group(1).strip() if status_match else "OPEN"
             norm_status, raw_norm = normalize_rfc_status(raw_status)
             rfcs[rfc_id] = {
@@ -484,7 +540,9 @@ def resolve_topology(repo_root: Path, domain: str = "lyrics-sync") -> dict[str, 
     shared_contracts = repo_root / "shared-contracts"
 
     if not shared_contracts.exists() and not shared_contracts.is_symlink():
-        raise TopologyError(f"shared-contracts not found in {repo_root}. Initialize or link contracts with setup_contracts.py")
+        raise TopologyError(
+            f"shared-contracts not found in {repo_root}. Initialize or link contracts with setup_contracts.py"
+        )
 
     mode = "hub"
     contract_dir: Path | None = None
@@ -497,7 +555,9 @@ def resolve_topology(repo_root: Path, domain: str = "lyrics-sync") -> dict[str, 
         while curr.is_symlink():
             hops += 1
             if hops > MAX_SYMLINK_HOPS:
-                raise TopologyError(f"Symbolic link loop detected: exceeded {MAX_SYMLINK_HOPS} hops resolving {shared_contracts}")
+                raise TopologyError(
+                    f"Symbolic link loop detected: exceeded {MAX_SYMLINK_HOPS} hops resolving {shared_contracts}"
+                )
             try:
                 target_raw = os.readlink(curr)
             except OSError as err:
@@ -508,7 +568,9 @@ def resolve_topology(repo_root: Path, domain: str = "lyrics-sync") -> dict[str, 
             except RuntimeError as err:
                 raise TopologyError(f"Symbolic link loop detected: {err}") from err
             if str(resolved_path) in visited:
-                raise TopologyError(f"Symbolic link loop detected: cycle at {resolved_path}")
+                raise TopologyError(
+                    f"Symbolic link loop detected: cycle at {resolved_path}"
+                )
             visited.add(str(resolved_path))
 
             if resolved_path.is_symlink():
@@ -527,9 +589,13 @@ def resolve_topology(repo_root: Path, domain: str = "lyrics-sync") -> dict[str, 
                 if fallback_target.is_dir():
                     contract_dir = fallback_target
                 else:
-                    raise TopologyError(f"Dangling symlink: {shared_contracts} -> {raw_target} does not resolve in {repo_root} or primary root {primary_root}")
+                    raise TopologyError(
+                        f"Dangling symlink: {shared_contracts} -> {raw_target} does not resolve in {repo_root} or primary root {primary_root}"
+                    )
             else:
-                raise TopologyError(f"Dangling symlink: {shared_contracts} -> {raw_target} does not resolve")
+                raise TopologyError(
+                    f"Dangling symlink: {shared_contracts} -> {raw_target} does not resolve"
+                )
     else:
         mode = "hub"
         if (shared_contracts / domain).is_dir():
@@ -543,7 +609,9 @@ def resolve_topology(repo_root: Path, domain: str = "lyrics-sync") -> dict[str, 
     for fn in CANONICAL_FILES:
         fp = contract_dir / fn
         if not fp.is_file():
-            raise TopologyError(f"Missing canonical contract file: {fn} in {contract_dir}")
+            raise TopologyError(
+                f"Missing canonical contract file: {fn} in {contract_dir}"
+            )
 
     api_text = (contract_dir / "api_contract.md").read_text(encoding="utf-8")
     try:
@@ -559,9 +627,7 @@ def resolve_topology(repo_root: Path, domain: str = "lyrics-sync") -> dict[str, 
     }
 
 
-def resolve_default_domain(
-    repo_root: Path, explicit_domain: str | None = None
-) -> str:
+def resolve_default_domain(repo_root: Path, explicit_domain: str | None = None) -> str:
     """Resolve contract domain from CLI flag, single-domain config, symlink, or Hub layout."""
     if explicit_domain and explicit_domain.strip():
         return explicit_domain.strip()
@@ -573,9 +639,7 @@ def resolve_default_domain(
         try:
             map_data = json.loads(map_file.read_text(encoding="utf-8"))
             if isinstance(map_data, dict) and isinstance(map_data.get("domains"), dict):
-                map_domains = [
-                    str(k) for k in map_data["domains"] if str(k).strip()
-                ]
+                map_domains = [str(k) for k in map_data["domains"] if str(k).strip()]
         except (json.JSONDecodeError, OSError):
             pass
     if len(map_domains) == 1:
@@ -812,7 +876,9 @@ def _local_call_window(content: str, start: int, end: int) -> str:
         if not prev_s:
             probe -= 1
             continue
-        if prev_s.startswith(("@", "#[")) or prev_s.endswith(("(", ",", ".", "=", "=>")):
+        if prev_s.startswith(("@", "#[")) or prev_s.endswith(
+            ("(", ",", ".", "=", "=>")
+        ):
             win_start = probe
             probe -= 1
         else:
@@ -868,9 +934,7 @@ def scan_target_codebase(
     payload_keys: list[str],
 ) -> dict[str, str]:
     """Scan target codebase source files to classify endpoints, headers, and keys as FOUND_IN_CODE or MISSING_IN_CODE."""
-    compiled_endpoints = {
-        ep: _compile_endpoint_matcher(ep) for ep in endpoints
-    }
+    compiled_endpoints = {ep: _compile_endpoint_matcher(ep) for ep in endpoints}
 
     key_variants: dict[str, set[str]] = {}
     for k in payload_keys:
@@ -962,7 +1026,9 @@ def compute_semantic_delta(
     base_steps: list[str] = baseline_snapshot.get("pipeline_steps", [])
     modified_steps: list[str] = []
     if cur_steps != base_steps:
-        modified_steps = [f"Pipeline steps changed from {len(base_steps)} to {len(cur_steps)} step(s)"]
+        modified_steps = [
+            f"Pipeline steps changed from {len(base_steps)} to {len(cur_steps)} step(s)"
+        ]
 
     cur_rfcs: dict[str, dict[str, str]] = current_data.get("rfcs", {})
     base_rfcs: dict[str, dict[str, str]] = baseline_snapshot.get("rfcs", {})
@@ -1006,7 +1072,10 @@ def load_sync_state(repo_root: Path) -> dict[str, Any]:
             raise TypeError("Root JSON must be object")
         return data
     except (json.JSONDecodeError, OSError, TypeError):
-        print(f"Warning: malformed watermark file at {state_file}, falling back to initial state", file=sys.stderr)
+        print(
+            f"Warning: malformed watermark file at {state_file}, falling back to initial state",
+            file=sys.stderr,
+        )
         return {
             "schema_version": 1,
             "mode": "satellite",
@@ -1022,7 +1091,9 @@ def save_sync_state_atomic(repo_root: Path, state_data: dict[str, Any]) -> None:
     target_file = agents_dir / "contract_sync.json"
     json_bytes = (json.dumps(state_data, indent=2) + "\n").encode("utf-8")
 
-    fd, tmp_path_str = tempfile.mkstemp(dir=agents_dir, prefix="contract_sync_", suffix=".tmp")
+    fd, tmp_path_str = tempfile.mkstemp(
+        dir=agents_dir, prefix="contract_sync_", suffix=".tmp"
+    )
     tmp_path = Path(tmp_path_str)
     try:
         with os.fdopen(fd, "wb") as f:
@@ -1067,24 +1138,42 @@ def render_brief(
 
     ep_lines: list[str] = []
     for ep in endpoints:
-        status_tag = f" — `{heuristic_results.get(ep, 'UNVERIFIED')}`" if heuristic_results else ""
+        status_tag = (
+            f" — `{heuristic_results.get(ep, 'UNVERIFIED')}`"
+            if heuristic_results
+            else ""
+        )
         ep_lines.append(f"- `{ep}`{status_tag}")
     endpoints_section = "\n".join(ep_lines) if ep_lines else "- _No endpoints declared_"
 
     pk_lines: list[str] = []
     for k in payload_keys:
         f_type = payload_fields.get(k, "any")
-        status_tag = f" — `{heuristic_results.get(k, 'UNVERIFIED')}`" if heuristic_results else ""
+        status_tag = (
+            f" — `{heuristic_results.get(k, 'UNVERIFIED')}`"
+            if heuristic_results
+            else ""
+        )
         pk_lines.append(f"- `{k}` (`{f_type}`){status_tag}")
-    payload_keys_section = "\n".join(pk_lines) if pk_lines else "- _No payload fields declared_"
+    payload_keys_section = (
+        "\n".join(pk_lines) if pk_lines else "- _No payload fields declared_"
+    )
 
-    ps_lines: list[str] = [f"{i+1}. **{step}**" for i, step in enumerate(pipeline_steps)]
-    pipeline_steps_section = "\n".join(ps_lines) if ps_lines else "- _No pipeline steps declared_"
+    ps_lines: list[str] = [
+        f"{i + 1}. **{step}**" for i, step in enumerate(pipeline_steps)
+    ]
+    pipeline_steps_section = (
+        "\n".join(ps_lines) if ps_lines else "- _No pipeline steps declared_"
+    )
 
     rfc_lines: list[str] = []
     for rfc_id, info in rfcs.items():
-        rfc_lines.append(f"- **{rfc_id}**: {info.get('title', '')} [`{info.get('raw_status', '')}` -> `{info.get('status', '')}`]")
-    rfcs_section = "\n".join(rfc_lines) if rfc_lines else "- _No active RFCs or gaps logged_"
+        rfc_lines.append(
+            f"- **{rfc_id}**: {info.get('title', '')} [`{info.get('raw_status', '')}` -> `{info.get('status', '')}`]"
+        )
+    rfcs_section = (
+        "\n".join(rfc_lines) if rfc_lines else "- _No active RFCs or gaps logged_"
+    )
 
     rules = [
         "1. **dev-brainstorming (Stage 1)**: Ground spec on this brief's API & Schema Requirements without re-opening settled contracts.",
@@ -1121,7 +1210,9 @@ def evaluate_domain_sync(
 ) -> dict[str, Any]:
     """Evaluate synchronization drift between on-disk contracts and persisted watermark."""
     prev_file_hashes = dom_data.get("file_hashes", {})
-    changed_files = [fn for fn in CANONICAL_FILES if prev_file_hashes.get(fn) != file_hashes.get(fn)]
+    changed_files = [
+        fn for fn in CANONICAL_FILES if prev_file_hashes.get(fn) != file_hashes.get(fn)
+    ]
     files_changed = bool(changed_files)
 
     baseline_snapshot = dom_data.get("baseline_snapshot", {})
@@ -1133,11 +1224,14 @@ def evaluate_domain_sync(
         "pipeline_steps": arch_data["pipeline_steps"],
         "rfcs": gaps_data["rfcs"],
     }
-    semantic_deltas = compute_semantic_delta(current_contract_snapshot, baseline_snapshot)
+    semantic_deltas = compute_semantic_delta(
+        current_contract_snapshot, baseline_snapshot
+    )
 
     rfcs_dict = gaps_data.get("rfcs", {})
     contract_active_rfcs = {
-        rfc_id for rfc_id, info in rfcs_dict.items()
+        rfc_id
+        for rfc_id, info in rfcs_dict.items()
         if info.get("status") in {"ACTIONABLE_PENDING", "ACKNOWLEDGED_ACTIVE"}
     }
     acknowledged_rfcs = set(dom_data.get("acknowledged_rfcs", []))
@@ -1193,9 +1287,15 @@ def cmd_check(args: argparse.Namespace) -> int:
     snapshot_id = compute_snapshot_id(file_hashes)
 
     try:
-        api_data = parse_api_contract((contract_dir / "api_contract.md").read_text(encoding="utf-8"))
-        arch_data = parse_architecture_and_flow((contract_dir / "architecture_and_flow.md").read_text(encoding="utf-8"))
-        gaps_data = parse_gaps_and_rfcs((contract_dir / "gaps_and_rfcs.md").read_text(encoding="utf-8"))
+        api_data = parse_api_contract(
+            (contract_dir / "api_contract.md").read_text(encoding="utf-8")
+        )
+        arch_data = parse_architecture_and_flow(
+            (contract_dir / "architecture_and_flow.md").read_text(encoding="utf-8")
+        )
+        gaps_data = parse_gaps_and_rfcs(
+            (contract_dir / "gaps_and_rfcs.md").read_text(encoding="utf-8")
+        )
     except ContractFormatError as exc:
         msg = f"ERROR: {exc}"
         if as_json:
@@ -1233,9 +1333,16 @@ def cmd_check(args: argparse.Namespace) -> int:
         watermark = json.loads(watermark_path.read_text(encoding="utf-8"))
     except (json.JSONDecodeError, OSError):
         if as_json:
-            print(json.dumps({"status": "INITIAL_SYNC", "warning": "Corrupted watermark JSON"}))
+            print(
+                json.dumps(
+                    {"status": "INITIAL_SYNC", "warning": "Corrupted watermark JSON"}
+                )
+            )
         else:
-            print("Warning: corrupted watermark JSON, falling back to INITIAL_SYNC", file=sys.stderr)
+            print(
+                "Warning: corrupted watermark JSON, falling back to INITIAL_SYNC",
+                file=sys.stderr,
+            )
         return 1 if strict else 0
 
     dom_data = watermark.get("domains", {}).get(domain)
@@ -1243,7 +1350,9 @@ def cmd_check(args: argparse.Namespace) -> int:
         if as_json:
             print(json.dumps({"status": "INITIAL_SYNC", "domain": domain}))
         else:
-            print(f"Domain '{domain}' status: INITIAL_SYNC (domain absent from watermark)")
+            print(
+                f"Domain '{domain}' status: INITIAL_SYNC (domain absent from watermark)"
+            )
         return 1 if strict else 0
 
     eval_res = evaluate_domain_sync(
@@ -1263,7 +1372,7 @@ def cmd_check(args: argparse.Namespace) -> int:
     # Scoped RFC check
     if target_rfcs:
         ignore_out_of_scope = bool(getattr(args, "ignore_unacked_out_of_scope", False))
-        snapshot_matches = (snapshot_id == dom_data.get("snapshot_id"))
+        snapshot_matches = snapshot_id == dom_data.get("snapshot_id")
         modified_rfc_ids = {
             entry.split(":", 1)[0].strip() for entry in semantic_deltas["modified_rfcs"]
         }
@@ -1284,14 +1393,25 @@ def cmd_check(args: argparse.Namespace) -> int:
             for rfc in target_rfcs
         )
         if ignore_out_of_scope:
+            concrete_type_breaks = [
+                entry
+                for entry in semantic_deltas["modified_field_types"]
+                if " -> " not in entry
+                or "unknown"
+                not in {
+                    part.strip() for part in entry.split(":", 1)[-1].split(" -> ", 1)
+                }
+            ]
             no_breaking_baseline_drift = (
                 not semantic_deltas["removed_endpoints"]
                 and not semantic_deltas["removed_keys"]
-                and not semantic_deltas["modified_field_types"]
+                and not concrete_type_breaks
             )
             scoped_in_sync = rfcs_in_scope_valid and no_breaking_baseline_drift
         else:
-            scoped_in_sync = snapshot_matches and rfcs_in_scope_valid and not files_changed
+            scoped_in_sync = (
+                snapshot_matches and rfcs_in_scope_valid and not files_changed
+            )
 
         if as_json:
             out_scoped = {
@@ -1325,15 +1445,21 @@ def cmd_check(args: argparse.Namespace) -> int:
         if semantic_deltas["added_endpoints"]:
             print(f"Added Endpoints: {', '.join(semantic_deltas['added_endpoints'])}")
         if semantic_deltas["removed_endpoints"]:
-            print(f"Removed Endpoints: {', '.join(semantic_deltas['removed_endpoints'])}")
+            print(
+                f"Removed Endpoints: {', '.join(semantic_deltas['removed_endpoints'])}"
+            )
         if semantic_deltas["added_keys"]:
             print(f"Added Payload Keys: {', '.join(semantic_deltas['added_keys'])}")
         if semantic_deltas["removed_keys"]:
             print(f"Removed Payload Keys: {', '.join(semantic_deltas['removed_keys'])}")
         if semantic_deltas["modified_field_types"]:
-            print(f"Modified Field Types: {', '.join(semantic_deltas['modified_field_types'])}")
+            print(
+                f"Modified Field Types: {', '.join(semantic_deltas['modified_field_types'])}"
+            )
         if semantic_deltas["modified_pipeline_steps"]:
-            print(f"Modified Pipeline Steps: {', '.join(semantic_deltas['modified_pipeline_steps'])}")
+            print(
+                f"Modified Pipeline Steps: {', '.join(semantic_deltas['modified_pipeline_steps'])}"
+            )
         if semantic_deltas["added_rfcs"]:
             print(f"Added RFCs: {', '.join(semantic_deltas['added_rfcs'])}")
         if semantic_deltas["removed_rfcs"]:
@@ -1362,9 +1488,15 @@ def cmd_brief(args: argparse.Namespace) -> int:
     snapshot_id = compute_snapshot_id(file_hashes)
 
     try:
-        api_data = parse_api_contract((contract_dir / "api_contract.md").read_text(encoding="utf-8"))
-        arch_data = parse_architecture_and_flow((contract_dir / "architecture_and_flow.md").read_text(encoding="utf-8"))
-        gaps_data = parse_gaps_and_rfcs((contract_dir / "gaps_and_rfcs.md").read_text(encoding="utf-8"))
+        api_data = parse_api_contract(
+            (contract_dir / "api_contract.md").read_text(encoding="utf-8")
+        )
+        arch_data = parse_architecture_and_flow(
+            (contract_dir / "architecture_and_flow.md").read_text(encoding="utf-8")
+        )
+        gaps_data = parse_gaps_and_rfcs(
+            (contract_dir / "gaps_and_rfcs.md").read_text(encoding="utf-8")
+        )
     except ContractFormatError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1
@@ -1386,7 +1518,13 @@ def cmd_brief(args: argparse.Namespace) -> int:
         changed_files = eval_res["changed_files"]
         prev_commit = dom_data.get("hub_commit_sha", "HEAD")
         curr_commit = get_git_commit_sha(contract_dir) or "HEAD"
-        if prev_commit and curr_commit and prev_commit not in {"HEAD", "uncommitted"} and curr_commit not in {"HEAD", "uncommitted"} and prev_commit != curr_commit:
+        if (
+            prev_commit
+            and curr_commit
+            and prev_commit not in {"HEAD", "uncommitted"}
+            and curr_commit not in {"HEAD", "uncommitted"}
+            and prev_commit != curr_commit
+        ):
             hub_commit_range = f"{prev_commit[:7]}..{curr_commit[:7]}"
         elif prev_commit and prev_commit not in {"HEAD", "uncommitted"}:
             hub_commit_range = prev_commit[:7]
@@ -1407,7 +1545,9 @@ def cmd_brief(args: argparse.Namespace) -> int:
         payload_keys=api_data["payload_keys"],
     )
 
-    template_path = Path(__file__).parent.parent / "templates" / "contract_delta_brief.md.tmpl"
+    template_path = (
+        Path(__file__).parent.parent / "templates" / "contract_delta_brief.md.tmpl"
+    )
     brief_md = render_brief(
         template_path=template_path,
         domain=domain,
@@ -1459,13 +1599,22 @@ def cmd_ack(args: argparse.Namespace) -> int:
 
     # Snapshot Guard check
     if expected_snapshot and expected_snapshot != current_snapshot_id:
-        print(f"ERROR: SNAPSHOT_MISMATCH: expected {expected_snapshot}, got {current_snapshot_id}", file=sys.stderr)
+        print(
+            f"ERROR: SNAPSHOT_MISMATCH: expected {expected_snapshot}, got {current_snapshot_id}",
+            file=sys.stderr,
+        )
         return 1
 
     try:
-        api_data = parse_api_contract((contract_dir / "api_contract.md").read_text(encoding="utf-8"))
-        arch_data = parse_architecture_and_flow((contract_dir / "architecture_and_flow.md").read_text(encoding="utf-8"))
-        gaps_data = parse_gaps_and_rfcs((contract_dir / "gaps_and_rfcs.md").read_text(encoding="utf-8"))
+        api_data = parse_api_contract(
+            (contract_dir / "api_contract.md").read_text(encoding="utf-8")
+        )
+        arch_data = parse_architecture_and_flow(
+            (contract_dir / "architecture_and_flow.md").read_text(encoding="utf-8")
+        )
+        gaps_data = parse_gaps_and_rfcs(
+            (contract_dir / "gaps_and_rfcs.md").read_text(encoding="utf-8")
+        )
     except ContractFormatError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1
@@ -1484,7 +1633,9 @@ def cmd_ack(args: argparse.Namespace) -> int:
     # Identify all active RFC items in contract
     rfcs_dict = gaps_data.get("rfcs", {})
     contract_active_rfcs: set[str] = {
-        rfc_id for rfc_id, info in rfcs_dict.items() if info.get("status") in {"ACTIONABLE_PENDING", "ACKNOWLEDGED_ACTIVE"}
+        rfc_id
+        for rfc_id, info in rfcs_dict.items()
+        if info.get("status") in {"ACTIONABLE_PENDING", "ACKNOWLEDGED_ACTIVE"}
     }
 
     if all_rfcs or not contract_active_rfcs:
@@ -1573,9 +1724,7 @@ def _strip_ide_title_metadata(raw: str) -> dict[str, Any] | None:
     cleaned.pop("window.title", None)
     colors = cleaned.get("workbench.colorCustomizations")
     if isinstance(colors, dict):
-        remaining = {
-            k: v for k, v in colors.items() if k not in _IDE_TITLE_COLOR_KEYS
-        }
+        remaining = {k: v for k, v in colors.items() if k not in _IDE_TITLE_COLOR_KEYS}
         if remaining:
             cleaned["workbench.colorCustomizations"] = remaining
         else:
@@ -1629,7 +1778,9 @@ def _is_protected_contract_path(rel_path: str) -> bool:
 
 def cmd_diff_check(args: argparse.Namespace) -> int:
     """Audit diff between merge-base and HEAD against .agents/contract_map.json."""
-    repo_root = Path(args.repo_root).resolve() if args.repo_root else Path.cwd().resolve()
+    repo_root = (
+        Path(args.repo_root).resolve() if args.repo_root else Path.cwd().resolve()
+    )
     is_json = bool(args.json)
 
     def emit_blocked(
@@ -1669,11 +1820,15 @@ def cmd_diff_check(args: argparse.Namespace) -> int:
     try:
         head_map_data = json.loads(map_file.read_text(encoding="utf-8"))
     except (json.JSONDecodeError, OSError) as exc:
-        return emit_blocked([f"Malformed JSON in .agents/contract_map.json at HEAD: {exc}"])
+        return emit_blocked(
+            [f"Malformed JSON in .agents/contract_map.json at HEAD: {exc}"]
+        )
 
     valid_map, map_err = validate_contract_map(head_map_data)
     if not valid_map:
-        return emit_blocked([f"Invalid .agents/contract_map.json schema at HEAD: {map_err}"])
+        return emit_blocked(
+            [f"Invalid .agents/contract_map.json schema at HEAD: {map_err}"]
+        )
 
     head_domains: dict[str, Any] = head_map_data["domains"]
 
@@ -1681,18 +1836,31 @@ def cmd_diff_check(args: argparse.Namespace) -> int:
     if args.domain:
         for d in args.domain:
             if d not in head_domains:
-                return emit_blocked([f"Unknown domain filter '{d}' not in contract_map.json domains"])
+                return emit_blocked(
+                    [f"Unknown domain filter '{d}' not in contract_map.json domains"]
+                )
 
     # 3. Preconditions: Check working-tree cleanliness (strict by default; scoped guard under --allow-dirty)
     allow_dirty = bool(getattr(args, "allow_dirty", False))
     proc_status = subprocess.run(
-        ["git", "-c", "core.quotepath=false", "status", "--porcelain", "--untracked-files=no"],
+        [
+            "git",
+            "-c",
+            "core.quotepath=false",
+            "status",
+            "--porcelain",
+            "--untracked-files=no",
+        ],
         check=False,
         cwd=repo_root,
         capture_output=True,
     )
     if proc_status.returncode != 0:
-        return emit_blocked([f"git status failed: {proc_status.stderr.decode(errors='replace').strip()}"])
+        return emit_blocked(
+            [
+                f"git status failed: {proc_status.stderr.decode(errors='replace').strip()}"
+            ]
+        )
     tracked_stdout = proc_status.stdout.decode(errors="replace")
     if not allow_dirty:
         if tracked_stdout.strip():
@@ -1701,15 +1869,16 @@ def cmd_diff_check(args: argparse.Namespace) -> int:
                 if not raw_ln.strip():
                     continue
                 paths_for_line = _extract_porcelain_paths(raw_ln)
-                if (
-                    paths_for_line == [".vscode/settings.json"]
-                    and _is_benign_ide_title_settings_change(repo_root)
-                ):
+                if paths_for_line == [
+                    ".vscode/settings.json"
+                ] and _is_benign_ide_title_settings_change(repo_root):
                     continue
                 dirty_lines.append(raw_ln.strip())
             if dirty_lines:
                 return emit_blocked(
-                    [f"Working tree has tracked modifications: {', '.join(dirty_lines)}"]
+                    [
+                        f"Working tree has tracked modifications: {', '.join(dirty_lines)}"
+                    ]
                 )
     else:
         proc_protected = subprocess.run(
@@ -1734,7 +1903,9 @@ def cmd_diff_check(args: argparse.Namespace) -> int:
                 ]
             )
         all_dirty_paths = _extract_porcelain_paths(tracked_stdout)
-        for p in _extract_porcelain_paths(proc_protected.stdout.decode(errors="replace")):
+        for p in _extract_porcelain_paths(
+            proc_protected.stdout.decode(errors="replace")
+        ):
             if p not in all_dirty_paths:
                 all_dirty_paths.append(p)
         protected_dirty = [p for p in all_dirty_paths if _is_protected_contract_path(p)]
@@ -1746,7 +1917,9 @@ def cmd_diff_check(args: argparse.Namespace) -> int:
             )
 
     # 4. Preconditions: Determine effective_base_ref and resolve merge-base
-    effective_base_ref: str = args.base_ref if args.base_ref else head_map_data["base_ref"]
+    effective_base_ref: str = (
+        args.base_ref if args.base_ref else head_map_data["base_ref"]
+    )
 
     proc_mb = subprocess.run(
         ["git", "merge-base", effective_base_ref, "HEAD"],
@@ -1756,7 +1929,9 @@ def cmd_diff_check(args: argparse.Namespace) -> int:
     )
     if proc_mb.returncode != 0:
         return emit_blocked(
-            [f"Failed to find git merge-base for base-ref '{effective_base_ref}': {proc_mb.stderr.decode(errors='replace').strip()}"],
+            [
+                f"Failed to find git merge-base for base-ref '{effective_base_ref}': {proc_mb.stderr.decode(errors='replace').strip()}"
+            ],
             base_ref=effective_base_ref,
         )
     merge_base = proc_mb.stdout.decode().strip()
@@ -1768,7 +1943,11 @@ def cmd_diff_check(args: argparse.Namespace) -> int:
         capture_output=True,
     )
     if proc_head.returncode != 0:
-        return emit_blocked([f"Failed to resolve git HEAD: {proc_head.stderr.decode(errors='replace').strip()}"])
+        return emit_blocked(
+            [
+                f"Failed to resolve git HEAD: {proc_head.stderr.decode(errors='replace').strip()}"
+            ]
+        )
     head_sha = proc_head.stdout.decode().strip()
 
     # 5. Preconditions: Topology resolution
@@ -1776,7 +1955,12 @@ def cmd_diff_check(args: argparse.Namespace) -> int:
     try:
         topo = resolve_topology(repo_root, first_domain)
     except (TopologyError, ContractFormatError) as exc:
-        return emit_blocked([str(exc)], base_ref=effective_base_ref, merge_base=merge_base, head_sha=head_sha)
+        return emit_blocked(
+            [str(exc)],
+            base_ref=effective_base_ref,
+            merge_base=merge_base,
+            head_sha=head_sha,
+        )
 
     mode = topo["mode"]
 
@@ -1785,14 +1969,22 @@ def cmd_diff_check(args: argparse.Namespace) -> int:
             try:
                 resolve_topology(repo_root, d)
             except (TopologyError, ContractFormatError) as exc:
-                return emit_blocked([str(exc)], mode=mode, base_ref=effective_base_ref, merge_base=merge_base, head_sha=head_sha)
+                return emit_blocked(
+                    [str(exc)],
+                    mode=mode,
+                    base_ref=effective_base_ref,
+                    merge_base=merge_base,
+                    head_sha=head_sha,
+                )
     elif mode == "satellite":
         contract_dir = topo.get("contract_dir")
         linked_domain = contract_dir.name if contract_dir else ""
         for d in head_domains:
             if d != linked_domain:
                 return emit_blocked(
-                    [f"Satellite contract_map.json domain '{d}' does not match linked shared-contracts domain '{linked_domain}'"],
+                    [
+                        f"Satellite contract_map.json domain '{d}' does not match linked shared-contracts domain '{linked_domain}'"
+                    ],
                     mode=mode,
                     base_ref=effective_base_ref,
                     merge_base=merge_base,
@@ -1800,9 +1992,14 @@ def cmd_diff_check(args: argparse.Namespace) -> int:
                 )
 
     # 6. Short-circuit PASS if M == HEAD
-    evaluated_domains = sorted(set(args.domain)) if args.domain else sorted(head_domains.keys())
+    evaluated_domains = (
+        sorted(set(args.domain)) if args.domain else sorted(head_domains.keys())
+    )
     if merge_base == head_sha:
-        early_report: list[dict[str, Any]] = [{"domain": d, "changed_files": [], "proof": "none"} for d in evaluated_domains]
+        early_report: list[dict[str, Any]] = [
+            {"domain": d, "changed_files": [], "proof": "none"}
+            for d in evaluated_domains
+        ]
         if is_json:
             payload = {
                 "status": "PASS",
@@ -1827,14 +2024,24 @@ def cmd_diff_check(args: argparse.Namespace) -> int:
 
     # 7. Probe baseline contract_map.json at merge_base
     proc_ls_map = subprocess.run(
-        ["git", "ls-tree", "-r", "--name-only", merge_base, "--", ".agents/contract_map.json"],
+        [
+            "git",
+            "ls-tree",
+            "-r",
+            "--name-only",
+            merge_base,
+            "--",
+            ".agents/contract_map.json",
+        ],
         check=False,
         cwd=repo_root,
         capture_output=True,
     )
     if proc_ls_map.returncode != 0:
         return emit_blocked(
-            [f"git ls-tree failed for baseline .agents/contract_map.json at {merge_base}: {proc_ls_map.stderr.decode(errors='replace').strip()}"],
+            [
+                f"git ls-tree failed for baseline .agents/contract_map.json at {merge_base}: {proc_ls_map.stderr.decode(errors='replace').strip()}"
+            ],
             mode=mode,
             base_ref=effective_base_ref,
             merge_base=merge_base,
@@ -1852,7 +2059,9 @@ def cmd_diff_check(args: argparse.Namespace) -> int:
         )
         if proc_show_map.returncode != 0:
             return emit_blocked(
-                [f"git show failed for baseline .agents/contract_map.json at {merge_base}: {proc_show_map.stderr.decode(errors='replace').strip()}"],
+                [
+                    f"git show failed for baseline .agents/contract_map.json at {merge_base}: {proc_show_map.stderr.decode(errors='replace').strip()}"
+                ],
                 mode=mode,
                 base_ref=effective_base_ref,
                 merge_base=merge_base,
@@ -1862,7 +2071,9 @@ def cmd_diff_check(args: argparse.Namespace) -> int:
             base_map_data = json.loads(proc_show_map.stdout.decode("utf-8"))
         except (json.JSONDecodeError, OSError) as exc:
             return emit_blocked(
-                [f"Malformed JSON in baseline .agents/contract_map.json at {merge_base}: {exc}"],
+                [
+                    f"Malformed JSON in baseline .agents/contract_map.json at {merge_base}: {exc}"
+                ],
                 mode=mode,
                 base_ref=effective_base_ref,
                 merge_base=merge_base,
@@ -1871,7 +2082,9 @@ def cmd_diff_check(args: argparse.Namespace) -> int:
         valid_base_map, base_map_err = validate_contract_map(base_map_data)
         if not valid_base_map:
             return emit_blocked(
-                [f"Invalid schema in baseline .agents/contract_map.json at {merge_base}: {base_map_err}"],
+                [
+                    f"Invalid schema in baseline .agents/contract_map.json at {merge_base}: {base_map_err}"
+                ],
                 mode=mode,
                 base_ref=effective_base_ref,
                 merge_base=merge_base,
@@ -1900,30 +2113,42 @@ def cmd_diff_check(args: argparse.Namespace) -> int:
                 or w_head.get("gap") != w_base.get("gap")
             ):
                 invalid_waiver_ids.add(wid)
-                violations.append({
-                    "domain": str(w_head.get("domain", "")),
-                    "path": ".agents/contract_map.json",
-                    "reason": f"Illegal mutation of historical waiver '{wid}'",
-                })
+                violations.append(
+                    {
+                        "domain": str(w_head.get("domain", "")),
+                        "path": ".agents/contract_map.json",
+                        "reason": f"Illegal mutation of historical waiver '{wid}'",
+                    }
+                )
 
-    newly_added_waivers = [w for wid, w in head_waivers.items() if wid not in baseline_waivers]
+    newly_added_waivers = [
+        w for wid, w in head_waivers.items() if wid not in baseline_waivers
+    ]
 
     for w in newly_added_waivers:
         gap = w.get("gap")
         if gap is not None:
             wdomain = w["domain"]
             if mode == "hub":
-                gaps_file = repo_root / "shared-contracts" / wdomain / "gaps_and_rfcs.md"
+                gaps_file = (
+                    repo_root / "shared-contracts" / wdomain / "gaps_and_rfcs.md"
+                )
             else:
                 contract_dir_opt = topo.get("contract_dir")
-                gaps_file = (contract_dir_opt / "gaps_and_rfcs.md") if contract_dir_opt else (repo_root / "shared-contracts" / "gaps_and_rfcs.md")
+                gaps_file = (
+                    (contract_dir_opt / "gaps_and_rfcs.md")
+                    if contract_dir_opt
+                    else (repo_root / "shared-contracts" / "gaps_and_rfcs.md")
+                )
             if not gaps_file.is_file():
                 invalid_waiver_ids.add(w["id"])
-                violations.append({
-                    "domain": str(wdomain),
-                    "path": ".agents/contract_map.json",
-                    "reason": f"Waiver '{w['id']}' cites gap '{gap}' but {gaps_file} does not exist",
-                })
+                violations.append(
+                    {
+                        "domain": str(wdomain),
+                        "path": ".agents/contract_map.json",
+                        "reason": f"Waiver '{w['id']}' cites gap '{gap}' but {gaps_file} does not exist",
+                    }
+                )
             else:
                 try:
                     gaps_content = gaps_file.read_text(encoding="utf-8")
@@ -1931,32 +2156,49 @@ def cmd_diff_check(args: argparse.Namespace) -> int:
                     rfcs_dict = gaps_parsed.get("rfcs", {})
                     if gap not in rfcs_dict:
                         invalid_waiver_ids.add(w["id"])
-                        violations.append({
-                            "domain": str(wdomain),
-                            "path": ".agents/contract_map.json",
-                            "reason": f"Waiver '{w['id']}' cites non-existent gap '{gap}'",
-                        })
+                        violations.append(
+                            {
+                                "domain": str(wdomain),
+                                "path": ".agents/contract_map.json",
+                                "reason": f"Waiver '{w['id']}' cites non-existent gap '{gap}'",
+                            }
+                        )
                     else:
                         norm_status = str(rfcs_dict[gap].get("status", ""))
                         raw_status = str(rfcs_dict[gap].get("raw_status", norm_status))
-                        if norm_status not in ("ACTIONABLE_PENDING", "ACKNOWLEDGED_ACTIVE"):
+                        if norm_status not in (
+                            "ACTIONABLE_PENDING",
+                            "ACKNOWLEDGED_ACTIVE",
+                        ):
                             invalid_waiver_ids.add(w["id"])
-                            violations.append({
-                                "domain": str(wdomain),
-                                "path": ".agents/contract_map.json",
-                                "reason": f"Waiver '{w['id']}' cites INACTIVE gap '{gap}' (status: {raw_status})",
-                            })
+                            violations.append(
+                                {
+                                    "domain": str(wdomain),
+                                    "path": ".agents/contract_map.json",
+                                    "reason": f"Waiver '{w['id']}' cites INACTIVE gap '{gap}' (status: {raw_status})",
+                                }
+                            )
                 except (ContractFormatError, OSError) as exc:
                     invalid_waiver_ids.add(w["id"])
-                    violations.append({
-                        "domain": str(wdomain),
-                        "path": ".agents/contract_map.json",
-                        "reason": f"Failed to parse gaps_and_rfcs.md for waiver '{w['id']}': {exc}",
-                    })
+                    violations.append(
+                        {
+                            "domain": str(wdomain),
+                            "path": ".agents/contract_map.json",
+                            "reason": f"Failed to parse gaps_and_rfcs.md for waiver '{w['id']}': {exc}",
+                        }
+                    )
 
     # 9. Extract changed files via git diff --no-ext-diff --no-renames --name-only -z M..HEAD
     proc_diff = subprocess.run(
-        ["git", "diff", "--no-ext-diff", "--no-renames", "--name-only", "-z", f"{merge_base}..HEAD"],
+        [
+            "git",
+            "diff",
+            "--no-ext-diff",
+            "--no-renames",
+            "--name-only",
+            "-z",
+            f"{merge_base}..HEAD",
+        ],
         check=False,
         cwd=repo_root,
         capture_output=True,
@@ -1984,13 +2226,17 @@ def cmd_diff_check(args: argparse.Namespace) -> int:
     for d in sorted(set(baseline_domains) - set(head_domains)):
         if d in domains_to_evaluate:
             base_cfg = baseline_domains[d]
-            matching_changed = [f for f in changed_files if path_matches_domain(f, base_cfg)]
+            matching_changed = [
+                f for f in changed_files if path_matches_domain(f, base_cfg)
+            ]
             if matching_changed:
-                violations.append({
-                    "domain": d,
-                    "path": ".agents/contract_map.json",
-                    "reason": f"Domain '{d}' was deleted at HEAD but has changed baseline-mapped files: {', '.join(matching_changed)}",
-                })
+                violations.append(
+                    {
+                        "domain": d,
+                        "path": ".agents/contract_map.json",
+                        "reason": f"Domain '{d}' was deleted at HEAD but has changed baseline-mapped files: {', '.join(matching_changed)}",
+                    }
+                )
 
     domains_report: list[dict[str, Any]] = []
     active_waivers: list[dict[str, Any]] = []
@@ -2004,7 +2250,9 @@ def cmd_diff_check(args: argparse.Namespace) -> int:
         changed_mapped: list[str] = []
         for f in changed_files:
             matched = False
-            if path_matches_domain(f, head_cfg) or (base_cfg and path_matches_domain(f, base_cfg)):
+            if path_matches_domain(f, head_cfg) or (
+                base_cfg and path_matches_domain(f, base_cfg)
+            ):
                 matched = True
             if matched:
                 changed_mapped.append(f)
@@ -2020,22 +2268,38 @@ def cmd_diff_check(args: argparse.Namespace) -> int:
         if mode == "hub":
             prefix = f"shared-contracts/{d}/"
             canonical_edits = [
-                f for f in changed_files
-                if f in (f"{prefix}api_contract.md", f"{prefix}architecture_and_flow.md", f"{prefix}gaps_and_rfcs.md")
+                f
+                for f in changed_files
+                if f
+                in (
+                    f"{prefix}api_contract.md",
+                    f"{prefix}architecture_and_flow.md",
+                    f"{prefix}gaps_and_rfcs.md",
+                )
             ]
             if canonical_edits:
                 domain_covered = True
                 domain_proof = "contract_edit"
         elif mode == "satellite":
             proc_ls_sync = subprocess.run(
-                ["git", "ls-tree", "-r", "--name-only", merge_base, "--", ".agents/contract_sync.json"],
+                [
+                    "git",
+                    "ls-tree",
+                    "-r",
+                    "--name-only",
+                    merge_base,
+                    "--",
+                    ".agents/contract_sync.json",
+                ],
                 check=False,
                 cwd=repo_root,
                 capture_output=True,
             )
             if proc_ls_sync.returncode != 0:
                 return emit_blocked(
-                    [f"git ls-tree failed for baseline contract_sync.json: {proc_ls_sync.stderr.decode(errors='replace').strip()}"],
+                    [
+                        f"git ls-tree failed for baseline contract_sync.json: {proc_ls_sync.stderr.decode(errors='replace').strip()}"
+                    ],
                     mode=mode,
                     base_ref=effective_base_ref,
                     merge_base=merge_base,
@@ -2051,7 +2315,9 @@ def cmd_diff_check(args: argparse.Namespace) -> int:
                 )
                 if proc_show_sync.returncode != 0:
                     return emit_blocked(
-                        [f"git show failed for baseline contract_sync.json: {proc_show_sync.stderr.decode(errors='replace').strip()}"],
+                        [
+                            f"git show failed for baseline contract_sync.json: {proc_show_sync.stderr.decode(errors='replace').strip()}"
+                        ],
                         mode=mode,
                         base_ref=effective_base_ref,
                         merge_base=merge_base,
@@ -2072,7 +2338,9 @@ def cmd_diff_check(args: argparse.Namespace) -> int:
             head_sync_file = repo_root / ".agents" / "contract_sync.json"
             if head_sync_file.is_file():
                 try:
-                    head_sync_data = json.loads(head_sync_file.read_text(encoding="utf-8"))
+                    head_sync_data = json.loads(
+                        head_sync_file.read_text(encoding="utf-8")
+                    )
                     head_sync_domains = head_sync_data.get("domains") or {}
                 except (json.JSONDecodeError, OSError) as exc:
                     return emit_blocked(
@@ -2097,7 +2365,9 @@ def cmd_diff_check(args: argparse.Namespace) -> int:
                     for cname in CANONICAL_FILES:
                         cpath = contract_dir_opt / cname
                         if not cpath.is_file():
-                            raise ContractFormatError(f"Canonical file {cname} missing from {contract_dir_opt}")
+                            raise ContractFormatError(
+                                f"Canonical file {cname} missing from {contract_dir_opt}"
+                            )
                         f_hashes[cname] = compute_file_hash(cpath)
                     live_snapshot_id = compute_snapshot_id(f_hashes)
                 except (ContractFormatError, OSError) as exc:
@@ -2113,14 +2383,20 @@ def cmd_diff_check(args: argparse.Namespace) -> int:
                 base_d_info = base_sync_domains.get(d)
 
                 if head_d_info:
-                    was_added_or_updated = (base_d_info is None) or (head_d_info != base_d_info)
-                    snapshot_matched = head_d_info.get("snapshot_id") == live_snapshot_id
+                    was_added_or_updated = (base_d_info is None) or (
+                        head_d_info != base_d_info
+                    )
+                    snapshot_matched = (
+                        head_d_info.get("snapshot_id") == live_snapshot_id
+                    )
                     if was_added_or_updated and snapshot_matched:
                         domain_covered = True
                         domain_proof = "ack"
 
         if domain_covered:
-            domains_report.append({"domain": d, "changed_files": changed_mapped, "proof": domain_proof})
+            domains_report.append(
+                {"domain": d, "changed_files": changed_mapped, "proof": domain_proof}
+            )
         else:
             uncovered: list[str] = []
             matched_waivers_for_d: list[dict[str, Any]] = []
@@ -2139,9 +2415,13 @@ def cmd_diff_check(args: argparse.Namespace) -> int:
                 if not covered_by_w:
                     uncovered.append(f)
 
-            has_invalid_waiver = any(w["id"] in invalid_waiver_ids for w in matched_waivers_for_d)
+            has_invalid_waiver = any(
+                w["id"] in invalid_waiver_ids for w in matched_waivers_for_d
+            )
             if not uncovered and not has_invalid_waiver:
-                domains_report.append({"domain": d, "changed_files": changed_mapped, "proof": "waiver"})
+                domains_report.append(
+                    {"domain": d, "changed_files": changed_mapped, "proof": "waiver"}
+                )
                 for w in matched_waivers_for_d:
                     w_item = {
                         "id": w["id"],
@@ -2153,13 +2433,17 @@ def cmd_diff_check(args: argparse.Namespace) -> int:
                     if w_item not in active_waivers:
                         active_waivers.append(w_item)
             else:
-                domains_report.append({"domain": d, "changed_files": changed_mapped, "proof": "uncovered"})
+                domains_report.append(
+                    {"domain": d, "changed_files": changed_mapped, "proof": "uncovered"}
+                )
                 for uf in uncovered:
-                    violations.append({
-                        "domain": d,
-                        "path": uf,
-                        "reason": f"Mapped file '{uf}' changed in domain '{d}' without canonical contract edit, fresh ack, or active waiver",
-                    })
+                    violations.append(
+                        {
+                            "domain": d,
+                            "path": uf,
+                            "reason": f"Mapped file '{uf}' changed in domain '{d}' without canonical contract edit, fresh ack, or active waiver",
+                        }
+                    )
 
     status = "FAIL" if violations else "PASS"
     exit_code = 1 if violations else 0
@@ -2183,11 +2467,15 @@ def cmd_diff_check(args: argparse.Namespace) -> int:
         print(f"Base ref: {effective_base_ref}")
         print("Domains:")
         for item in domains_report:
-            print(f"  - {item['domain']}: proof={item['proof']} ({len(item['changed_files'])} changed files)")
+            print(
+                f"  - {item['domain']}: proof={item['proof']} ({len(item['changed_files'])} changed files)"
+            )
         if active_waivers:
             print("Active Waivers:")
             for w in active_waivers:
-                print(f"  - [{w['id']}] {w['domain']} ({', '.join(w['paths'])}): {w['reason']} (gap: {w.get('gap')})")
+                print(
+                    f"  - [{w['id']}] {w['domain']} ({', '.join(w['paths'])}): {w['reason']} (gap: {w.get('gap')})"
+                )
         if violations:
             print("Violations:")
             for v in violations:
@@ -2203,29 +2491,53 @@ def main(argv: list[str] | None = None) -> int:
 
     p_check = subparsers.add_parser("check", help="Check contract drift")
     p_check.add_argument("--repo-root", type=str, help="Repository root path")
-    p_check.add_argument("--domain", type=str, default=None, help="Contract domain name (auto-detected when omitted)")
+    p_check.add_argument(
+        "--domain",
+        type=str,
+        default=None,
+        help="Contract domain name (auto-detected when omitted)",
+    )
     p_check.add_argument("--json", action="store_true", help="Emit JSON output")
-    p_check.add_argument("--strict", action="store_true", help="Exit 1 if drift detected")
-    p_check.add_argument("--rfc", action="append", help="Target RFC ID for scoped check")
+    p_check.add_argument(
+        "--strict", action="store_true", help="Exit 1 if drift detected"
+    )
+    p_check.add_argument(
+        "--rfc", action="append", help="Target RFC ID for scoped check"
+    )
     p_check.add_argument(
         "--ignore-unacked-out-of-scope",
         action="store_true",
         help="Ignore unacknowledged out-of-scope Wave 0 additions during intermediate-wave scoped --rfc checks",
     )
 
-    p_brief = subparsers.add_parser("brief", help="Generate Contract Requirements Brief")
+    p_brief = subparsers.add_parser(
+        "brief", help="Generate Contract Requirements Brief"
+    )
     p_brief.add_argument("--repo-root", type=str, help="Repository root path")
-    p_brief.add_argument("--domain", type=str, default=None, help="Contract domain name (auto-detected when omitted)")
+    p_brief.add_argument(
+        "--domain",
+        type=str,
+        default=None,
+        help="Contract domain name (auto-detected when omitted)",
+    )
     p_brief.add_argument("--output", type=str, help="Output markdown path")
 
     p_ack = subparsers.add_parser("ack", help="Acknowledge contract watermark")
     p_ack.add_argument("--repo-root", type=str, help="Repository root path")
-    p_ack.add_argument("--domain", type=str, default=None, help="Contract domain name (auto-detected when omitted)")
+    p_ack.add_argument(
+        "--domain",
+        type=str,
+        default=None,
+        help="Contract domain name (auto-detected when omitted)",
+    )
     p_ack.add_argument("--snapshot", type=str, help="Expected snapshot ID")
     p_ack.add_argument("--rfc", action="append", help="RFC ID to acknowledge")
     p_ack.add_argument("--all-rfcs", action="store_true", help="Acknowledge all RFCs")
 
-    p_diff = subparsers.add_parser("diff-check", help="Audit diff between merge-base and HEAD against contract_map.json")
+    p_diff = subparsers.add_parser(
+        "diff-check",
+        help="Audit diff between merge-base and HEAD against contract_map.json",
+    )
     p_diff.add_argument("--repo-root", type=str, help="Repository root path")
     p_diff.add_argument("--base-ref", type=str, help="Base git reference")
     p_diff.add_argument("--domain", action="append", help="Contract domain filter")
