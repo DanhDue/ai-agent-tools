@@ -12,6 +12,7 @@ and before changing how any other tool or skill reads the log.
 ```text
 skill-observations/
   observation-log/       # the log IS this directory: one file per observation
+    .obs.lock            # ephemeral fcntl.flock file for obs-next-id / obs-close (gitignored)
     0001-short-slug.md
     0002-short-slug.md
     archive/             # resolved observations, moved here after the grace period
@@ -28,7 +29,10 @@ Each file in `observation-log/` follows the frontmatter format in the core
 skill (How to Log). There is no central index to keep in sync: the
 directory listing is the index, and the frontmatter is the metadata.
 "The observation log", wherever this skill or any other skill says it,
-means this directory.
+means this directory. If a repository tracks `skill-observations/` in Git
+rather than ignoring the directory, add
+`skill-observations/observation-log/.obs.lock` (or `.obs.lock`) to `.gitignore`
+so the ephemeral `fcntl.flock` file never shows up as untracked.
 
 ## Frontmatter fields
 
