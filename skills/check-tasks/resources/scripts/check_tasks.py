@@ -3694,6 +3694,31 @@ def _shas_match(sha_a: str, sha_b: str) -> bool:
     return a.startswith(b) or b.startswith(a)
 
 
+_SYSTEM_LEVEL2_HEADING_RE = re.compile(r"^##\s+Superseded\s+Rounds(?:\b|$)")
+_ACTIVE_ROUND_HEADING_RE = re.compile(r"^##\s*Round\s+(\d+)\b")
+_FENCE_OPEN_RE = re.compile(r"^[ ]{0,3}(`{3,}|~{3,})(.*)$")
+
+
+def _strip_fenced_code_blocks(text: str) -> str:
+    """Return text with all CommonMark fenced code block lines removed."""
+    out: list[str] = []
+    fence: tuple[str, int] | None = None
+    for raw_line in text.splitlines():
+        if fence is not None:
+            ch, length = fence
+            if re.match(rf"^[ ]{{0,3}}{re.escape(ch)}{{{length},}}[ \t]*$", raw_line):
+                fence = None
+            continue
+        match = _FENCE_OPEN_RE.match(raw_line)
+        if match:
+            marker, rest = match.group(1), match.group(2)
+            if marker[0] != "`" or "`" not in rest:
+                fence = (marker[0], len(marker))
+                continue
+        out.append(raw_line)
+    return "\n".join(out)
+
+
 def _parse_review_rounds_summary(
     review_path: Path | None,
     head_sha: str,
@@ -3719,11 +3744,22 @@ def _parse_review_rounds_summary(
     rounds_data: list[dict[str, Any]] = []
     if review_path is not None and review_path.is_file():
         with contextlib.suppress(OSError, UnicodeDecodeError):
-            text = review_path.read_text(encoding="utf-8")
-            parts = re.split(r"(?m)^##\s+Round\s+(\d+)\b", text)
-            for idx in range(1, len(parts), 2):
-                r_num = _safe_int_val(parts[idx], 1)
-                body = parts[idx + 1] if idx + 1 < len(parts) else ""
+            text = _strip_fenced_code_blocks(review_path.read_text(encoding="utf-8"))
+            parsed_rounds: list[tuple[int, list[str]]] = []
+            in_active_round = False
+            for raw_line in text.splitlines():
+                stripped_heading = raw_line.strip()
+                if heading := _ACTIVE_ROUND_HEADING_RE.match(stripped_heading):
+                    parsed_rounds.append((_safe_int_val(heading.group(1), 1), []))
+                    in_active_round = True
+                    continue
+                if _SYSTEM_LEVEL2_HEADING_RE.match(stripped_heading):
+                    in_active_round = False
+                    continue
+                if in_active_round and parsed_rounds:
+                    parsed_rounds[-1][1].append(raw_line)
+            for r_num, body_lines in parsed_rounds:
+                body = "\n".join(body_lines)
                 meta: dict[str, str] = {}
                 for m in re.finditer(
                     r"^-\s+\*\*([^*]+)\*\*:\s*(.+)$", body, re.MULTILINE

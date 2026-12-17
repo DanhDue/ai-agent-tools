@@ -1,13 +1,13 @@
 ---
 id: "task_04_principal_autobase_disclaimer_guard_and_new_revision"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "external_review_isolation_and_failover"
 dueDate: null
 created: "2026-12-17T11:35:00+07:00"
-modified: "2026-12-17T11:35:00+07:00"
-completedAt: null
+modified: "2026-12-17T08:08:34Z"
+completedAt: "2026-12-17T08:08:34Z"
 labels: ["architecture", "contract", "feature"]
 order: "a04"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 04: Implement Principal Auto-Base Derivation, Scope-Disclaimer PASS Guard, and --new-revision Epoch Archival
 
-Epic: [external_review_isolation_and_failover](../epic/external_review_isolation_and_failover/external_review_isolation_and_failover.md)
+Epic: [external_review_isolation_and_failover](../../epic/external_review_isolation_and_failover/external_review_isolation_and_failover.md)
 
 ## Requirement Analysis
 
@@ -132,17 +132,17 @@ Then the command exits with code 0 and writes "## Round 1" cleanly without emitt
 
 ## Definition of Done
 
-- [ ] `run_principal()` auto-derives `effective_base_sha` from the parent of the first `.devtool/epic/<epic_dir>/` commit when `base_sha == sha` and falls back cleanly on root-commit repositories (V2, V3)
-- [ ] `classify_review_attempt()` rejects scope-disclaiming empty-diff `PASS` prose as `unparseable_verdict` while keeping concise `Verdict: PASS` replies green (V2, V3)
-- [ ] `--new-revision` archives active rounds into top-of-file `## Superseded Rounds` with `K = max(existing_revs, default=0) + 1`, is a clean no-op when zero active rounds exist, and aligns across `rounds_in()`, `critic_review`, `lifecycle_runner`, and `check_tasks` without truncating embedded `## Summary` / `## Findings` headings (V2, V3)
-- [ ] `ruff check`, `ruff format --check`, and `mypy` pass across all Allowed files (V4)
-- [ ] Assigned BDD integration scenarios pass with a fresh JUnit XML report at `build/test-results/erif-task-04.xml` (V5)
+- [x] `run_principal()` auto-derives `effective_base_sha` from the parent of the first `.devtool/epic/<epic_dir>/` commit when `base_sha == sha` and falls back cleanly on root-commit repositories (V2, V3) — exit 0, 9 passed (V2) & 144 passed, 3 subtests passed (V3)
+- [x] `classify_review_attempt()` rejects scope-disclaiming empty-diff `PASS` prose as `unparseable_verdict` while keeping concise `Verdict: PASS` replies green (V2, V3) — exit 0, 9 passed (V2) & 144 passed, 3 subtests passed (V3)
+- [x] `--new-revision` archives active rounds into top-of-file `## Superseded Rounds` with `K = max(existing_revs, default=0) + 1`, is a clean no-op when zero active rounds exist, and aligns across `rounds_in()`, `critic_review`, `lifecycle_runner`, and `check_tasks` without truncating embedded `## Summary` / `## Findings` headings (V2, V3) — exit 0, 9 passed (V2) & 144 passed, 3 subtests passed (V3)
+- [x] `ruff check`, `ruff format --check`, and `mypy` pass across all Allowed files (V4) — exit 0, 0 lint/format/type errors across 5 files
+- [x] Assigned BDD integration scenarios pass with a fresh JUnit XML report at `build/test-results/erif-task-04.xml` (V5) — exit 0, 9 passed, 5/5 scenarios covered in fresh `build/test-results/erif-task-04.xml`
 
 ## Dependencies & Blockers
 
-- Blocked by [Task 03](../epic/external_review_isolation_and_failover/task_03_detached_runner_signals_startup_timeout_and_preflight.md).
+- Blocked by [Task 03](../../epic/external_review_isolation_and_failover/task_03_detached_runner_signals_startup_timeout_and_preflight.md).
 
 ## References & Rollback
 
-- Reference HLD: [external_review_isolation_and_failover.md](../epic/external_review_isolation_and_failover/external_review_isolation_and_failover.md)
+- Reference HLD: [external_review_isolation_and_failover.md](../../epic/external_review_isolation_and_failover/external_review_isolation_and_failover.md)
 - Rollback: Revert `skills/dev-implementation/resources/scripts/run_external_review.py`, `skills/dev-implementation/resources/scripts/critic_review.py`, `skills/dev-lifecycle/resources/scripts/lifecycle_runner.py`, and `skills/check-tasks/resources/scripts/check_tasks.py`; delete `tests/test_erif_scope_and_revision_integration.py`.

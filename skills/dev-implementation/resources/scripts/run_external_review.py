@@ -32,6 +32,7 @@ import contextlib
 import copy
 import errno
 import fcntl
+import glob
 import importlib.util
 import inspect
 import json
@@ -944,6 +945,18 @@ NEXT_STEPS = (
 BLOCKING = ("Critical", "Important")
 FIX_LOOP_TAG_RE = re.compile(r"\[(?:INCOMPLETE_FIX|NEW_REGRESSION)\]")
 FENCE = re.compile(r"^(`{3,})")
+_FENCE_OPEN_RE = re.compile(r"^[ ]{0,3}(`{3,}|~{3,})(.*)$")
+_SYSTEM_LEVEL2_HEADING_RE = re.compile(r"^##\s+Superseded\s+Rounds(?:\b|$)")
+_ACTIVE_ROUND_HEADING_RE = re.compile(r"^##\s*Round\s+(\d+)\b")
+_SUPERSEDED_REV_HEADING_RE = re.compile(
+    r"^### Revision (\d+) — Round \d+$", re.MULTILINE
+)
+_SCOPE_DISCLAIMER_RE = re.compile(
+    r"(?:verdict|pass|sign[- ]off)\s+(?:covers|applies\s+to)\s+(?:only\s+)?(?:that|this|the)\s+empty\s+(?:delta|diff)"
+    r"|does\s+not\s+sign\s+off\s+(?:on\s+)?the\s+(?:architecture|design|epic|implementation)"
+    r"|nothing\s+to\s+review\s+in\s+(?:an?\s+)?empty\s+(?:delta|diff)",
+    re.IGNORECASE,
+)
 
 MAX_DIFF_LINES = 1500
 MAX_DIFF_BYTES = 60_000
@@ -2214,6 +2227,23 @@ def _is_skipped_integration_test_file(
     return False
 
 
+def _resolve_report_path(
+    raw: str, snap_root: Path, source_root: Path | None
+) -> str:
+    """Resolve a report path in `snap_root`, falling back read-only to gitignored `source_root` artifacts."""
+    cleaned = raw.strip("`")
+    if not cleaned:
+        return cleaned
+    snap_target = snap_root / cleaned
+    if snap_target.exists() or glob.glob(str(snap_target), recursive=True):
+        return cleaned
+    if source_root is not None and source_root != snap_root:
+        src_target = source_root / cleaned
+        if src_target.exists() or glob.glob(str(src_target), recursive=True):
+            return str(src_target)
+    return cleaned
+
+
 def collect_facts(
     root: Path,
     epic_dir: str,
@@ -2222,6 +2252,7 @@ def collect_facts(
     timeout: int,
     *,
     active_proc_holder: list[subprocess.Popen[Any] | None] | None = None,
+    source_root: Path | None = None,
 ) -> tuple[str, str]:
     audit = [
         sys.executable,
@@ -2301,7 +2332,9 @@ def collect_facts(
             )
 
             # 2. Results check across executed reports
-            results_paths = [r.strip("`") for r in reports]
+            results_paths = [
+                _resolve_report_path(r, root, source_root) for r in reports
+            ]
             if results_paths:
                 all_ids: list[str] = []
                 if scenarios_file.is_file():
@@ -2382,7 +2415,9 @@ def collect_facts(
                         fact(shlex.join(check_results[1:]), res_code, res_out, res_err)
                     )
         elif reports:
-            results_paths = [r.strip("`") for r in reports]
+            results_paths = [
+                _resolve_report_path(r, root, source_root) for r in reports
+            ]
             check = [
                 sys.executable,
                 str(SCRIPTS / "check_bdd_traceability.py"),
@@ -2794,22 +2829,149 @@ def fence_for(text: str) -> str:
     return "`" * max(3, longest + 1)
 
 
+def _advance_fence(
+    raw_line: str, fence: tuple[str, int] | None
+) -> tuple[tuple[str, int] | None, bool]:
+    """Track CommonMark backtick/tilde code fences; return `(next_fence, is_fence_or_inside)`."""
+    if fence is not None:
+        ch, length = fence
+        if re.match(rf"^[ ]{{0,3}}{re.escape(ch)}{{{length},}}[ \t]*$", raw_line):
+            return None, True
+        return fence, True
+    match = _FENCE_OPEN_RE.match(raw_line)
+    if match:
+        marker, rest = match.group(1), match.group(2)
+        if marker[0] != "`" or "`" not in rest:
+            return (marker[0], len(marker)), True
+    return None, False
+
+
+def _strip_fenced_code_blocks(text: str) -> str:
+    """Return text with all CommonMark fenced code block lines removed."""
+    out: list[str] = []
+    fence: tuple[str, int] | None = None
+    for line in text.splitlines():
+        fence, inside = _advance_fence(line, fence)
+        if not inside:
+            out.append(line)
+    return "\n".join(out)
+
+
 def rounds_in(text: str) -> list[tuple[int, list[str]]]:
     """Split review_results.md into (number, lines) rounds, ignoring headings inside fenced raw output."""
     rounds: list[tuple[int, list[str]]] = []
-    fence = ""
+    fence: tuple[str, int] | None = None
+    in_active_round = False
     for line in text.splitlines():
-        match = FENCE.match(line)
-        if fence:
-            fence = "" if line.rstrip() == fence else fence
-        elif match:
-            fence = match.group(1)
-        elif heading := re.fullmatch(r"## Round (\d+)", line):
-            rounds.append((int(heading.group(1)), []))
-            continue
-        if rounds:
+        fence, inside_fence = _advance_fence(line, fence)
+        if not inside_fence:
+            stripped = line.strip()
+            if heading := _ACTIVE_ROUND_HEADING_RE.match(stripped):
+                rounds.append((int(heading.group(1)), []))
+                in_active_round = True
+                continue
+            if _SYSTEM_LEVEL2_HEADING_RE.match(stripped):
+                in_active_round = False
+                continue
+        if in_active_round and rounds:
             rounds[-1][1].append(line)
     return rounds
+
+
+def archive_superseded_rounds(review_file: Path) -> int:
+    """Archive active `## Round <M>` sections into top-of-file `## Superseded Rounds` atomically.
+
+    Computes `K = max(existing_revs, default=0) + 1` after stripping fenced code blocks.
+    Returns the number of archived rounds (0 when file is absent or has zero active rounds).
+    """
+    if not review_file.exists():
+        return 0
+    text = review_file.read_text(encoding="utf-8")
+    if not rounds_in(text):
+        return 0
+
+    unfenced = _strip_fenced_code_blocks(text)
+    existing_revs = [
+        int(m.group(1)) for m in _SUPERSEDED_REV_HEADING_RE.finditer(unfenced)
+    ]
+    next_rev = max(existing_revs, default=0) + 1
+    archived_at = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    preamble_lines: list[str] = []
+    superseded_body_lines: list[str] = []
+    extracted_rounds: list[tuple[int, list[str]]] = []
+    section = "preamble"
+    fence: tuple[str, int] | None = None
+
+    for line in text.splitlines():
+        fence, inside_fence = _advance_fence(line, fence)
+        if not inside_fence:
+            stripped = line.strip()
+            if heading := _ACTIVE_ROUND_HEADING_RE.match(stripped):
+                extracted_rounds.append((int(heading.group(1)), []))
+                section = "round"
+                continue
+            if _SYSTEM_LEVEL2_HEADING_RE.match(stripped):
+                section = "superseded"
+                continue
+        if section == "preamble":
+            preamble_lines.append(line)
+        elif section == "superseded":
+            superseded_body_lines.append(line)
+        else:
+            extracted_rounds[-1][1].append(line)
+
+    if not extracted_rounds:
+        return 0
+
+    while preamble_lines and not preamble_lines[-1].strip():
+        preamble_lines.pop()
+    while superseded_body_lines and not superseded_body_lines[0].strip():
+        superseded_body_lines.pop(0)
+    while superseded_body_lines and not superseded_body_lines[-1].strip():
+        superseded_body_lines.pop()
+
+    archived_blocks: list[str] = []
+    for round_num, round_lines in extracted_rounds:
+        trimmed = list(round_lines)
+        while trimmed and not trimmed[0].strip():
+            trimmed.pop(0)
+        while trimmed and not trimmed[-1].strip():
+            trimmed.pop()
+        entry_lines = [
+            f"### Revision {next_rev} — Round {round_num}",
+            "",
+            f"- **Archived-At**: {archived_at} (superseded by --new-revision)",
+            *trimmed,
+        ]
+        archived_blocks.append("\n".join(entry_lines))
+
+    sections: list[str] = []
+    if preamble_lines:
+        sections.append("\n".join(preamble_lines))
+    superseded_parts: list[str] = ["## Superseded Rounds"]
+    if superseded_body_lines:
+        superseded_parts.append("\n".join(superseded_body_lines))
+    superseded_parts.extend(archived_blocks)
+    sections.append("\n\n".join(superseded_parts))
+    new_text = "\n\n".join(sections) + "\n"
+
+    fd, tmp_name = tempfile.mkstemp(
+        dir=str(review_file.parent),
+        prefix=f".{review_file.name}.",
+        suffix=".tmp",
+    )
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(new_text)
+            fh.flush()
+        os.replace(tmp_path, review_file)
+    except Exception:
+        with contextlib.suppress(OSError):
+            tmp_path.unlink()
+        raise
+    return len(extracted_rounds)
 
 
 def split_row(line: str) -> list[str]:
@@ -3459,6 +3621,14 @@ def classify_review_attempt(
         and verdict is not None
         and not (verdict == "CHANGES REQUIRED" and not findings)
     ):
+        if verdict == "PASS" and not findings and _SCOPE_DISCLAIMER_RE.search(out):
+            return AttemptClassification(
+                "unparseable_verdict",
+                None,
+                "PASS",
+                [],
+                "scope-disclaiming PASS on empty delta",
+            )
         parsed_merged, merged_err = parse_merged_verdict(out, verdict, findings)
         if parsed_merged is None:
             return AttemptClassification(
@@ -5850,6 +6020,36 @@ def _has_passing_receipt(root: Path) -> bool:
     )
 
 
+def _derive_epic_parent_base(
+    root: Path, epic_dir: str, fallback_sha: str
+) -> tuple[str, bool]:
+    """Derive the pre-epic parent commit SHA for `.devtool/epic/<epic_dir>` safely via git_run."""
+    try:
+        log_out = git_run(
+            root,
+            "log",
+            "--reverse",
+            "--format=%H",
+            "--",
+            f".devtool/epic/{epic_dir}",
+        ).decode("utf-8", errors="replace")
+        first_commit = next(
+            (ln.strip() for ln in log_out.splitlines() if ln.strip()), ""
+        )
+        if not first_commit:
+            return (fallback_sha, False)
+        parent_sha = (
+            git_run(root, "rev-parse", "--verify", f"{first_commit}^")
+            .decode("utf-8", errors="replace")
+            .strip()
+        )
+        if parent_sha and parent_sha != fallback_sha:
+            return (parent_sha, True)
+        return (fallback_sha, False)
+    except ContractError:
+        return (fallback_sha, False)
+
+
 def _warn_if_base_equals_head(
     root: Path, base: str, sha: str, commits: str | None = None
 ) -> str:
@@ -5919,8 +6119,29 @@ def run_principal(
         print_gate_banner(error, banner_cli)
         return 2
 
+    if getattr(args, "new_revision", False) and getattr(args, "epic_dir", None):
+        source_pr_file = (
+            root / ".devtool" / "epic" / args.epic_dir / "principal_review.md"
+        )
+        archive_superseded_rounds(source_pr_file)
+
     base_sha = git_run(snap_root, "rev-parse", "--verify", args.base).decode().strip()
-    empty_diff_note = _warn_if_base_equals_head(snap_root, args.base, sha)
+    effective_base = base_sha
+    derived_base = False
+    if base_sha == sha:
+        effective_base, derived_base = _derive_epic_parent_base(
+            snap_root, args.epic_dir, base_sha
+        )
+        if derived_base:
+            print(
+                f"info: --base '{args.base}' resolves to HEAD ({sha[:7]}); "
+                f"auto-derived pre-epic base {effective_base[:7]} from earliest "
+                f".devtool/epic/{args.epic_dir}/ commit",
+                file=sys.stderr,
+            )
+    empty_diff_note = (
+        "" if derived_base else _warn_if_base_equals_head(snap_root, args.base, sha)
+    )
     readiness_output = out.rstrip()
     delta_inputs = _precompute_delta_inputs(
         snap_root, args, sha, kind="principal", history_root=root
@@ -5944,6 +6165,59 @@ def run_principal(
     artefacts_text = principal_artefact_lines(snap_root, args.epic_dir)
     dev_note = getattr(args, "developer_note", None)
 
+    epic_diff_section = ""
+    if derived_base:
+        epic_rel = f".devtool/epic/{args.epic_dir}"
+        records = [
+            f":(exclude){epic_rel}/{n}"
+            for n in ("principal_review.md", "review_results.md")
+        ]
+        outside = re.findall(r"`([^`]+)`", artefacts_text)
+        diff_paths = [
+            epic_rel,
+            *dict.fromkeys(p for p in outside if not p.startswith(epic_rel)),
+        ]
+        diff_limit = getattr(args, "diff_limit", MAX_DIFF_LINES)
+        try:
+            epic_stat = (
+                git_run(
+                    snap_root,
+                    "diff",
+                    "--stat",
+                    f"{effective_base}..{sha}",
+                    "--",
+                    *diff_paths,
+                    *records,
+                    ":(exclude)*.vi.md",
+                )
+                .decode("utf-8", "replace")
+                .strip()
+            )
+            epic_diff = (
+                git_run(
+                    snap_root,
+                    "diff",
+                    "-U5",
+                    f"{effective_base}..{sha}",
+                    "--",
+                    *diff_paths,
+                    *records,
+                    ":(exclude)*.vi.md",
+                )
+                .decode("utf-8", "replace")
+                .strip()
+            )
+            if epic_diff or epic_stat:
+                epic_diff_section = _render_diff_payload(
+                    epic_stat,
+                    epic_diff,
+                    f"{effective_base}..{sha}",
+                    "(no epic artefact changes)",
+                    max_lines=diff_limit,
+                )
+        except ContractError:
+            epic_diff_section = ""
+
     def _build_prompt(provider: str, model_id: str) -> str:
         r_ctx, _ = delta_round_context(
             snap_root,
@@ -5959,12 +6233,17 @@ def run_principal(
             rules=rules_text,
             sha=sha,
             base=args.base,
-            base_sha=base_sha,
+            base_sha=effective_base,
             epic_dir=f".devtool/epic/{args.epic_dir}",
             artefacts=artefacts_text,
             readiness_output=readiness_output,
             round_context=r_ctx,
         )
+        if epic_diff_section and not r_ctx:
+            rendered += (
+                f"\n\n## Epic Artefact Diff (`{effective_base[:12]}..{sha[:12]}`)\n\n"
+                f"{epic_diff_section}\n"
+            )
         if empty_diff_note:
             rendered += empty_diff_note
         if dev_note:
@@ -6039,6 +6318,9 @@ def run_adhoc_code(
 def run(args: argparse.Namespace) -> int:
     kind = getattr(args, "kind", "code")
     auto_quota = bool(getattr(args, "auto_quota", False))
+    new_rev = bool(getattr(args, "new_revision", False))
+    if new_rev and not getattr(args, "epic_dir", None):
+        raise ContractError("--new-revision requires --epic-dir")
     raw_cli = getattr(args, "cli", None)
     raw_model = getattr(args, "model", None)
     raw_profile = getattr(args, "profile", None)
@@ -6167,7 +6449,10 @@ def run(args: argparse.Namespace) -> int:
                 and getattr(args, "epic_dir", None)
                 and not getattr(args, "no_receipt_check", False)
                 and (root / ".agents" / "quality" / "check_quality.json").is_file()
-                and _completed_rounds_count(root, args.epic_dir, kind) == 0
+                and (
+                    new_rev
+                    or _completed_rounds_count(root, args.epic_dir, kind) == 0
+                )
                 and not _has_passing_receipt(root)
             ):
                 print(
@@ -6180,7 +6465,11 @@ def run(args: argparse.Namespace) -> int:
                 root, kind, getattr(args, "max_rounds", None)
             )
             args.max_rounds = max_rounds
-            if getattr(args, "epic_dir", None) and not getattr(args, "force", False):
+            if (
+                getattr(args, "epic_dir", None)
+                and not getattr(args, "force", False)
+                and not new_rev
+            ):
                 completed_count = _completed_rounds_count(root, args.epic_dir, kind)
                 if completed_count >= max_rounds:
                     print_gate_banner(
@@ -6219,6 +6508,32 @@ def run(args: argparse.Namespace) -> int:
                     for item in preflight_ledger:
                         print(f"  - {item}", file=sys.stderr)
                     return EXIT_CANDIDATES_EXHAUSTED
+
+            if new_rev and getattr(args, "epic_dir", None):
+                rev_name, _ = review_file(kind)
+                source_review_file = (
+                    root / ".devtool" / "epic" / args.epic_dir / rev_name
+                )
+                archived = archive_superseded_rounds(source_review_file)
+                if archived > 0:
+                    print(
+                        f"info: --new-revision archived {archived} active round(s) "
+                        f"into '## Superseded Rounds' in {source_review_file.relative_to(root)}",
+                        file=sys.stderr,
+                    )
+                if not getattr(args, "force", False):
+                    completed_count = _completed_rounds_count(
+                        root, args.epic_dir, kind
+                    )
+                    if completed_count >= max_rounds:
+                        print_gate_banner(
+                            PreconditionFailedError(
+                                "Max review rounds",
+                                f"Max review rounds ({max_rounds}) reached; Circuit Breaker halted for human architect",
+                            ),
+                            banner_cli,
+                        )
+                        return 2
 
             active_proc_holder: list[subprocess.Popen[Any] | None] = [None]
             seed_caches = bool(getattr(args, "epic_dir", None) and kind != "principal")
@@ -6282,6 +6597,7 @@ def run(args: argparse.Namespace) -> int:
                             hld_text,
                             facts_timeout,
                             active_proc_holder=active_proc_holder,
+                            source_root=root,
                         )
                     except PreconditionFailedError as error:
                         print_gate_banner(error, banner_cli)
@@ -7441,7 +7757,7 @@ def _upsert_round_meta_line(
     value: str,
 ) -> list[str]:
     """Insert or replace `- **<key>**: <value>` inside Round <target_round>'s metadata header."""
-    fence = ""
+    fence: tuple[str, int] | None = None
     current_round: int | None = None
     in_header = False
     round_heading_idx: int | None = None
@@ -7450,19 +7766,19 @@ def _upsert_round_meta_line(
     prefix = f"- **{key}**:"
 
     for idx, line in enumerate(lines):
-        f_match = FENCE.match(line)
-        if fence:
-            if line.rstrip() == fence:
-                fence = ""
+        fence, inside_fence = _advance_fence(line, fence)
+        if inside_fence:
             continue
-        if f_match:
-            fence = f_match.group(1)
-            continue
-        if heading := re.fullmatch(r"## Round (\d+)", line):
+        stripped = line.strip()
+        if heading := _ACTIVE_ROUND_HEADING_RE.match(stripped):
             current_round = int(heading.group(1))
             in_header = current_round == target_round
             if in_header:
                 round_heading_idx = idx
+            continue
+        if _SYSTEM_LEVEL2_HEADING_RE.match(stripped):
+            current_round = None
+            in_header = False
             continue
         if not in_header:
             continue
@@ -7553,7 +7869,7 @@ def _record_decision_locked(
     lines = original_text.splitlines()
     target_round = int(args.round)
 
-    fence = ""
+    fence: tuple[str, int] | None = None
     current_round: int | None = None
     in_raw_output = False
     round_found = False
@@ -7561,24 +7877,24 @@ def _record_decision_locked(
     updated_lines: list[str] = []
 
     for line in lines:
-        f_match = FENCE.match(line)
-        if fence:
-            if line.rstrip() == fence:
-                fence = ""
+        fence, inside_fence = _advance_fence(line, fence)
+        if inside_fence:
             updated_lines.append(line)
             continue
-        if f_match:
-            fence = f_match.group(1)
-            updated_lines.append(line)
-            continue
-        if heading := re.fullmatch(r"## Round (\d+)", line):
+        stripped = line.strip()
+        if heading := _ACTIVE_ROUND_HEADING_RE.match(stripped):
             current_round = int(heading.group(1))
             in_raw_output = False
             if current_round == target_round:
                 round_found = True
             updated_lines.append(line)
             continue
-        if current_round == target_round and line == "Raw output:":
+        if _SYSTEM_LEVEL2_HEADING_RE.match(stripped):
+            current_round = None
+            in_raw_output = False
+            updated_lines.append(line)
+            continue
+        if current_round == target_round and stripped == "Raw output:":
             in_raw_output = True
             updated_lines.append(line)
             continue
@@ -8649,6 +8965,11 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="review every artefact/diff even when an earlier round exists (default: delta)",
     )
+    runner.add_argument(
+        "--new-revision",
+        action="store_true",
+        help="archive existing review rounds under '## Superseded Rounds' and start a fresh Round 1",
+    )
     checker = modes.add_parser(
         "check", help="list undecided blocking findings of the latest completed round"
     )
@@ -8716,6 +9037,9 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     if args.mode == "run":
+        if getattr(args, "new_revision", False) and not args.epic_dir:
+            print("error: --new-revision requires --epic-dir", file=sys.stderr)
+            return 2
         if args.target == "design" and args.kind != CRITIC_KIND:
             print("error: --target design requires --kind critic", file=sys.stderr)
             return 2

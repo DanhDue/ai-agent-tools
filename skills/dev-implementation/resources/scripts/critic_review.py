@@ -78,7 +78,8 @@ _JSON_BLOCK = re.compile(
     r"^[ \t]*```json[ \t]*\r?\n(.*?)^[ \t]*```[ \t]*\r?$", re.MULTILINE | re.DOTALL
 )
 _FENCE_OPEN_RE = re.compile(r"^[ ]{0,3}(`{3,}|~{3,})(.*)$")
-_ROUND_HEADING_RE = re.compile(r"^##\s+Round\s+(\d+)\b")
+_ROUND_HEADING_RE = re.compile(r"^##\s*Round\s+(\d+)\b")
+_SYSTEM_LEVEL2_HEADING_RE = re.compile(r"^##\s+Superseded\s+Rounds(?:\b|$)")
 _META_LINE_RE = re.compile(r"^-\s+\*\*([^*]+)\*\*\s*:\s*(.*)$")
 _TOP_RISKS_HEADING_RE = re.compile(r"^###\s+Red-Team Top-3 Risks\b", re.IGNORECASE)
 _NUMBERED_ITEM_RE = re.compile(r"^\d+\.\s+(.+)$")
@@ -545,18 +546,21 @@ def _parse_review_rounds(text: str) -> list[_ReviewRound]:
         if skip:
             continue
         stripped = raw_line.strip()
-        if stripped.startswith("## "):
+        round_match = _ROUND_HEADING_RE.match(stripped)
+        if round_match:
             in_raw = False
             sub_section = None
             severity_col = None
-            round_match = _ROUND_HEADING_RE.match(stripped)
-            if round_match:
-                current = _ReviewRound(
-                    number=int(round_match.group(1)), meta={}, top_risks=[]
-                )
-                rounds.append(current)
-            else:
-                current = None
+            current = _ReviewRound(
+                number=int(round_match.group(1)), meta={}, top_risks=[]
+            )
+            rounds.append(current)
+            continue
+        if _SYSTEM_LEVEL2_HEADING_RE.match(stripped):
+            in_raw = False
+            sub_section = None
+            severity_col = None
+            current = None
             continue
         if current is None or in_raw:
             continue
@@ -571,7 +575,7 @@ def _parse_review_rounds(text: str) -> list[_ReviewRound]:
                 current.blocking_findings += 1
             continue
         severity_col = None
-        if stripped.startswith("### "):
+        if stripped.startswith(("## ", "### ")):
             sub_section = (
                 "top_risks" if _TOP_RISKS_HEADING_RE.match(stripped) else "other"
             )
