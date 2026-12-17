@@ -1,0 +1,161 @@
+---
+id: "task_03_detached_runner_signals_startup_timeout_and_preflight"
+status: "todo"
+priority: "high"
+assignee: null
+epic: "external_review_isolation_and_failover"
+dueDate: null
+created: "2026-12-17T11:35:00+07:00"
+modified: "2026-12-17T11:35:00+07:00"
+completedAt: null
+labels: ["architecture", "concurrency", "security", "feature"]
+order: "a03"
+review_tier: "full"
+---
+
+# Task 03: Wire Detached Review Worktree Execution, Signal and PGID Teardown, Startup Timeout, and Fast Quota Preflight
+
+Epic: [external_review_isolation_and_failover](external_review_isolation_and_failover.md)
+
+## Requirement Analysis
+
+Harden `skills/dev-implementation/resources/scripts/run_external_review.py` against shared-checkout interference, orphaned child processes/leases, 15-minute startup hangs, opaque dirty-tree errors, and post-pytest quota exhaustion (`Obs 2139, 2143, 2166, 2167, 2335, 2355, 2367, 2378`; `LCD-1`):
+
+1. **Detached `review_worktree` execution, `--auto-quota` `tree_modified` rotation, `SIGTERM`/`SIGHUP` guard & `PGID` `SIGKILL`**: Run external CLI candidates in `exec_cwd = review_wt.path` (`proof_workspace.review_worktree(root, target_slug, sha=sha)`), evaluate `status_lines`/`tree_changes` on `exec_cwd`, write `.raw.log`, `.live.log`, and verdicts under `source_root`, reset-and-rotate on `tree_modified` when `auto_quota=True` (keeping `exit 2` in single-CLI mode, and updating `test_run_external_review.py:416` `assertTrue` -> `assertFalse` via 1-line `(amend)`), wrap `_run_with_candidate_exhaustion()` in `_review_signal_teardown_guard` (`SIGTERM`+`SIGHUP` -> `SystemExit(128 + signum)`), and upgrade `_terminate_process_group()` to check `process.poll()` + `os.killpg(pgid, 0)` and escalate to `os.killpg(pgid, signal.SIGKILL)`.
+2. **Live log streaming & provider-aware `startup_idle_timeout` (`LCD-1`)**: Pass a concrete `build/reviews/*.live.log` path into `_execute_candidate()`, add `--startup-idle-timeout` (`180.0s` default, `0` disables), enforce strict pipe-byte startup checks on eager-streaming `codex`/`kiro`, and pass a `try/except`-guarded `ps` + session-directory `mtime_ns` `liveness_probe` on buffered `claude`/`agy`.
+3. **Dirty-path stderr list, `AGY_ERROR`/OAuth stream failover, fast candidate preflight & quota reset hints**: Wire `is_append_only_gate_ledger_change(root)` into `blocking_changes()`, list every blocking dirty path on `exit 2`, expand `_AUTH_PATTERNS`/`_QUOTA_PATTERNS`/`_MODEL_UNAVAILABLE_PATTERNS` and structured `AGY_ERROR:` banner classification, run `_preflight_has_eligible_candidate()` *before* `check_epic_readiness.py` and `collect_facts()`, and append `resets=<time> (<countdown>)` strictly to `"quota: ..."` skip lines.
+
+## Files
+
+Allowed files:
+- `skills/dev-implementation/resources/scripts/run_external_review.py`
+- `skills/dev-implementation/resources/scripts/test_run_external_review.py` (amend) — ERIF-ST-01 detached review_worktree keeps source root clean on single-CLI rogue file creation at line 416
+- `tests/test_erif_runner_isolation_and_preflight_integration.py` (new)
+
+Read-only context:
+- `.devtool/epic/external_review_isolation_and_failover/external_review_isolation_and_failover.md`
+- `.devtool/epic/external_review_isolation_and_failover/bdd_scenarios.md`
+- `skills/dev-implementation/resources/scripts/proof_workspace.py`
+- `scripts/_bookkeeping_paths.py`
+- `scripts/agy_quota.py`
+- `tests/test_rpe_review_exhaustion.py`
+- `tests/test_rpe_lifecycle_and_docs.py`
+
+## Design Rationale & Applicable Skills
+
+- Apply `d3nexus:test-driven-development` and `d3nexus:python-quality-check`.
+- Python's default `SIGTERM` and `SIGHUP` handlers terminate the process at the C level without running `finally:` blocks; converting the first signal into `SystemExit(128 + signum)` after killing the active child `pgid` guarantees deterministic `agy_profile_pool.release()` and `git worktree remove --force`.
+- Wrapping `ps` (`ps -o pid=,cputime= -g <pgid>` with portable `ps -axo pid=,pgid=,cputime=` fallback filtered by `int(pgid_col) == pgid`) inside `try/except (OSError, subprocess.SubprocessError, ValueError)` and ignoring non-zero `ps` exit codes (`LCD-1`) prevents race exceptions when `pgid` exits mid-poll.
+
+## Impact Analysis & Blast Radius
+
+- **Target Files & Symbols**:
+  - `skills/dev-implementation/resources/scripts/run_external_review.py` (`7548` lines): `evaluate_provider_quota` (`L467-L564`), `blocking_changes` (`L1062-L1079`), `_terminate_process_group` (`L1277-L1298`), `_execute_streaming` (`L1327-L1443`), `execute` (`L1446-L1490`), `_QUOTA_PATTERNS` / `_AUTH_PATTERNS` / `_MODEL_UNAVAILABLE_PATTERNS` (`L2705-L2763`), `classify_review_attempt` (`L2839-L2918`), `_write_attempt_raw_log` (`L2947-L2993`), `_install_sigterm_forwarder` (`L3020-L3037`), `_spawn_managed_process` (`L3076-L3125`), `_execute_candidate` (`L3127-L3229`), `_stop_or_continue` (`L3924-L3966`), `_run_with_candidate_exhaustion` (`L3969-L4506`), `run_principal` (`L4861-L4938`), `run` (`L5015-L5210`), `tree_changes` (`L5903-L5917`), and `main` (`L7380-L7548`).
+  - `skills/dev-implementation/resources/scripts/test_run_external_review.py` (`1390` lines): `test_vth_fr_07` (`L411-L422`, single-line change at `L416`).
+- **Downstream Callers**: `skills/dev-implementation/resources/scripts/test_run_external_review.py`, `tests/test_rpe_review_exhaustion.py`, `tests/test_rpe_lifecycle_and_docs.py`, `tests/test_vlh_review_dirty_check_integration.py`, `tests/test_phase1a_review_and_streaming.py`.
+- **Cross-Platform Bridges**: none.
+- **Target Coverage Threshold**: >= 90% branch coverage on signal/PGID teardown, `startup_idle_timeout` (`streaming` vs `buffered`), `--auto-quota` `tree_modified` rotation, fast preflight, and `_format_quota_reset_hint`.
+
+### BDD SCENARIOS
+
+Covers: ERIF-HP-04, ERIF-EC-03, ERIF-ST-01, ERIF-ST-02, ERIF-AR-02, ERIF-FR-03
+
+```gherkin
+Scenario: [ERIF-HP-04] [Tier C - Integration] Detached runner records verdict cleanly when concurrent commit advances source checkout HEAD mid-review and streams live_log_path
+Given a temporary git repository with epic "demo_epic" and a fake reviewer CLI on PATH that verifies its "os.getcwd()" is inside ".worktrees/demo_epic-review-<pid>", advances "HEAD" on the primary source checkout with a concurrent commit while streaming chunks, and prints a valid merged Red-Team "Verdict: PASS"
+When "run_external_review.py run --kind principal --epic-dir demo_epic --base HEAD^ --cli codex" executes against the primary source checkout
+Then the command exits with code 0, records Round 1 bound to the pre-concurrent candidate SHA in "<source>/.devtool/epic/demo_epic/principal_review.md", writes live chunks during execution under "<source>/build/reviews/", and removes ".worktrees/demo_epic-review-<pid>" on completion
+
+Scenario: [ERIF-EC-03] [Tier C - Integration] Provider-aware startup_idle_timeout kills silent streaming CLIs while keeping active buffered claude/agy alive via try/except-guarded liveness_probe
+Given "--startup-idle-timeout 0.4" and "--idle-timeout 3.0" in "run_external_review.py"
+When an eager-streaming "codex" stub sleeps 1.2s before emitting its first byte, a buffered "claude" stub emits 0 pipe bytes for 0.9s while touching a file inside "~/.claude/projects/session.jsonl" every 0.15s before printing "Verdict: PASS", and a wedged buffered "claude" stub emits 0 pipe bytes with frozen "~/.claude/projects/" and non-zero/unchanged "ps" output for 1.2s
+Then the silent "codex" attempt and the wedged "claude" attempt are terminated within "< 1.1s" with "startup_stall_timeout" in "build/reviews/*_attempt*.raw.log"
+And the active buffered "claude" attempt survives past 0.4s without error (even when "ps" returns non-zero mid-poll) and completes with exit code 0
+
+Scenario: [ERIF-ST-01] [Tier C - Integration] Rogue tree_modified candidate rotates cleanly under --auto-quota and fails closed exit 2 in single-CLI mode while keeping source_wt clean
+Given a temporary git repository with epic "demo_epic" where fake provider "claude" creates untracked directory ":memory:/" and "DEMO-created.txt" inside its working directory before printing "Verdict: PASS", while fake provider "codex" prints a clean "Verdict: PASS"
+When "run_external_review.py run --kind principal --epic-dir demo_epic --base HEAD^ --cli claude" runs first, followed by "run_external_review.py run --kind principal --epic-dir demo_epic --base HEAD^ --auto-quota --provider-priority claude,codex" with live quota mocked above thresholds
+Then the single-CLI run exits with code 2, prints "reviewer modified working tree", logs "DEMO-created.txt" in "build/reviews/*_attempt1_*.raw.log", and leaves "<repo>/DEMO-created.txt" and "<repo>/:memory:" absent on the source checkout
+And the "--auto-quota" run resets the detached worktree after "claude", rotates to "codex", exits with code 0, and records "claude/default: SKIPPED (tree modified:" alongside "- **CLI**: codex" in "principal_review.md"
+
+Scenario: [ERIF-ST-02] [Tier C - Integration] Runtime OAuth refresh failure and structured AGY_ERROR banners rotate under --auto-quota while 12-line 429 prose essay stays bad_review exit 2
+Given "--auto-quota --provider-priority claude,agy,codex" where "claude" exits 1 with "Error: Failed to authenticate: OAuth session expired and could not be refreshed", "agy" profile "p1" exits 0 emitting "AGY_ERROR: Rate limit / quota exhausted for model" with no Verdict, and "codex" emits a clean "Verdict: PASS"
+When "run_external_review.py run --kind principal --epic-dir demo_epic --base HEAD^ --auto-quota --provider-priority claude,agy,codex" runs, and separately "--cli codex" emits a 12-line architectural essay mentioning "HTTP 429 RESOURCE_EXHAUSTED" with exit 1 and no structured error banner or Verdict
+Then the "--auto-quota" run rotates past "claude" ("auth_failure") and "agy/p1" ("quota_failure") to "codex" and exits with code 0
+And the 12-line prose essay run classifies as "bad_review" and fails closed with exit code 2
+
+Scenario: [ERIF-AR-02] [Tier C - Integration] SIGTERM/SIGHUP signal guard and _terminate_process_group reap SIG_IGN grandchildren, release agy pool leases, and delete review_worktree
+Given a live "run_external_review.py" subprocess holding an acquired "agy" profile lease in an isolated "agy_profile_leases.json" inside ".worktrees/demo_epic-review-<pid>" whose fake "agy" child spawns a grandchild process ignoring "SIGTERM" ("signal.SIG_IGN")
+When "SIGTERM" (or "SIGHUP") is sent to the "run_external_review.py" subprocess, and separately "_terminate_process_group()" runs on a timed-out wrapper process that exits immediately on "SIGTERM" while its "SIG_IGN" grandchild stays in the same "pgid"
+Then the signaled "run_external_review.py" process exits with code "128 + signum", leaves zero active leases in "agy_profile_leases.json", removes ".worktrees/demo_epic-review-<pid>", and reaps the "SIG_IGN" grandchild via "os.killpg(pgid, signal.SIGKILL)" so zero processes in "pgid" survive
+
+Scenario: [ERIF-FR-03] [Tier C - Integration] Dirty tree lists every blocking file on exit 2 and zero-candidate preflight exits 3 with quota reset times before running readiness or collect_facts
+Given a temporary git repository with epic "demo_epic", an HLD "Integration results:" command that writes a marker file "build/precheck_ran.marker" if executed, and mocked provider quotas where "claude" is "NEED_LOGIN" and "codex" has "5H = 4%" ("resets=15:00 (2h 10m)")
+When "run_external_review.py" runs first with dirty tracked/untracked files "README.md" and "notes.tmp", and second on a clean tree with "--auto-quota --provider-priority claude,codex"
+Then the dirty-tree run exits with code 2 and stderr contains "commit or stash your changes before a review:" followed by both "README.md" and "notes.tmp"
+And the clean-tree exhausted run exits with code 3 in "< 1.0s" without creating "build/precheck_ran.marker", prints "resets=15:00 (2h 10m)" on the "codex/default: SKIPPED (quota:" line, and omits the word "quota" from the "claude/default: SKIPPED (account status=NEED_LOGIN)" line
+```
+
+## Verification
+
+| ID | Phase | Command | Expect | Needs |
+|----|-------|---------|--------|-------|
+| V1 | RED | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_erif_runner_isolation_and_preflight_integration.py::test_erif_hp_04_detached_worktree_survives_concurrent_source_commit_and_streams_live_log` | exit 1; contains "FAILED" | — |
+| V2 | GREEN | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_erif_runner_isolation_and_preflight_integration.py skills/dev-implementation/resources/scripts/test_run_external_review.py` | exit 0; contains "passed" | — |
+| V3 | REGRESSION | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_rpe_review_exhaustion.py tests/test_rpe_lifecycle_and_docs.py tests/test_vlh_review_dirty_check_integration.py tests/test_phase1a_review_and_streaming.py` | exit 0; contains "passed" | — |
+| V4 | TIER-B | `ruff check skills/dev-implementation/resources/scripts/run_external_review.py skills/dev-implementation/resources/scripts/test_run_external_review.py tests/test_erif_runner_isolation_and_preflight_integration.py && ruff format --check tests/test_erif_runner_isolation_and_preflight_integration.py && mypy skills/dev-implementation/resources/scripts/run_external_review.py skills/dev-implementation/resources/scripts/test_run_external_review.py tests/test_erif_runner_isolation_and_preflight_integration.py --ignore-missing-imports --follow-imports=silent` | exit 0 | — |
+| V5 | TIER-C | `python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/erif-task-03.xml tests/test_erif_runner_isolation_and_preflight_integration.py` | exit 0; results build/test-results/erif-task-03.xml | — |
+
+## Stop and Report If
+
+- A command, path, symbol or anchor named in this task does not match the repository.
+- A Verification row fails for a reason other than its Expect.
+- The work needs a change to a file outside Allowed files, or to a protected path.
+- The work needs a change to this task's Verification table, Definition of Done criteria (ticking `- [x]` with result notes after verify is expected), Allowed files or Covers line.
+- A variable named in the Needs column is unset.
+
+## Decisions Already Made
+
+- **Bookkeeping symmetry & dirty-file stderr list (`run_external_review.py`, `L967-L976`, `L1062-L1079`, `L5068-L5070`)**:
+  - In `blocking_changes(root, active_epic)`, exempt `.devtool/GATE_LEDGER.md` when `_bookkeeping_paths.is_append_only_gate_ledger_change(root)` is `True`.
+  - Whenever `dirty = blocking_changes(...)` is non-empty, raise/print `"commit or stash your changes before a review:\n" + "\n".join(f"  - {entry}" for entry in dirty)` to `stderr` and exit `2`.
+- **Outer `_review_signal_teardown_guard` & `_terminate_process_group` (`run_external_review.py`, `L1277-L1298`, `L3020-L3037`, `L3969-L4506`)**:
+  - Add `_pgid_is_alive(pgid: int) -> bool` returning `True` when `pgid > 1` and `os.killpg(pgid, 0)` succeeds or raises `PermissionError`, `False` on `ProcessLookupError` / `OSError`.
+  - Update `_terminate_process_group(process)` to resolve `pgid = os.getpgid(process.pid)` (falling back to `process.pid`), verify `_process_safety`, send `os.killpg(pgid, signal.SIGTERM)`, poll up to `1.0s` until **both** `process.poll() is not None` **and** `not _pgid_is_alive(pgid)`, and call `os.killpg(pgid, signal.SIGKILL)` whenever `process.poll() is None` or `_pgid_is_alive(pgid)` remains `True`!
+  - Wrap `_run_with_candidate_exhaustion()` in `_review_signal_teardown_guard(active_proc_holder: list[subprocess.Popen[Any] | None])`: on the main thread, register handlers for `signal.SIGTERM` and `getattr(signal, "SIGHUP", None)` with a boolean `teardown_in_progress`; on the first signal, terminate `active_proc_holder[0]` via `_terminate_process_group()` and raise `SystemExit(128 + signum)` so Python unwinds `_execute_candidate` (`pool_mod.release`) and `review_worktree` (`git worktree remove --force`) `finally:` blocks cleanly.
+- **Detached `review_worktree` execution & `--auto-quota` `tree_modified` rotation (`run_external_review.py`, `L3924-L4506`)**:
+  - Enter `proof_workspace.review_worktree(root, target_slug, sha=sha)` inside `_run_with_candidate_exhaustion()` (catching `ProofBlocked` -> print `"error: cannot create detached review worktree (disk budget below minimum free floor)"` to `stderr` and return `2`; if `root` is not a git repository in minimal synthetic unit mocks where `git rev-parse` fails, fall back only if `git_run` itself is monkeypatched in unit tests, otherwise always use `review_worktree` on real git repositories).
+  - Execute candidates with `cwd = exec_cwd = review_wt.path`, compute `before = status_lines(exec_cwd, active_epic)` and `tree_changes(exec_cwd, before, sha, ...)`, and write all `.raw.log`, `.live.log`, `review_runtime.json`, heartbeats, and final verdicts under `source_root = root`.
+  - On `cls.kind == "tree_modified"`: write `.raw.log` under `source_root`; if `auto_quota` is `True`, call `proof_workspace.reset_detached_worktree(exec_cwd, review_wt.cache_mounts)`, append `f"{provider}/{prof_label}: SKIPPED ({cls.reason})"` to `skipped_ledger`, and rotate to the next candidate; if `auto_quota` is `False`, call `_handle_stopping_defect()` (`exit 2`).
+  - Update line 416 of `skills/dev-implementation/resources/scripts/test_run_external_review.py` from `self.assertTrue((self.root / "DEMO-created.txt").exists())` to `self.assertFalse((self.root / "DEMO-created.txt").exists())`.
+- **Live log & provider-aware `startup_idle_timeout` (`LCD-1`, `run_external_review.py`, `L1327-L1490`, `L3127-L3229`, `L7420-L7460`)**:
+  - Add `--startup-idle-timeout` (`type=float`, `default=180.0`; `0` disables; effective value `min(idle_timeout, startup_idle_timeout)` when `idle_timeout > 0`).
+  - Pass `live_log_path = source_root / "build" / "reviews" / f"{slug}_{kind}_attempt{attempt_idx}_{provider}_{prof_label}_{sha[:7]}.live.log"` into `_execute_candidate()` and unlink `.live.log` once the attempt completes.
+  - For `codex` and `kiro` (`liveness_probe=None`): while `not out_chunks and not err_chunks`, `now - last_activity[0] >= eff_startup_idle` kills `pgid` (`SIGKILL`) and raises/marks `startup_stall_timeout: no first output byte after {eff_startup_idle:.1f}s` (classified identically to timeout/stall rotation under `--auto-quota`).
+  - For `claude` and `agy`: construct a `liveness_probe` polled at most every `min(5.0, max(0.1, eff_startup_idle / 3.0))` seconds while `not out_chunks and not err_chunks`:
+    1. Wrap `ps` inspection (`ps -o pid=,cputime= -g <pgid>` and fallback `ps -axo pid=,pgid=,cputime=` filtered to `pgid`) in `try/except (OSError, subprocess.SubprocessError, ValueError)` and treat any non-zero `returncode` or empty output cleanly as no new `ps` sample!
+    2. Inspect latest file `mtime_ns` (bounded depth `<= 3`) under `real_home / "antigravity_homes" / profile / ".gemini" / "antigravity" / "brain"` (for `agy`) or `Path(child_home) / ".claude" / "projects"` (for `claude`).
+    3. Refresh `last_activity[0] = now` whenever the `(pid_cputime_snapshot, latest_mtime_ns)` tuple changes since the previous probe; terminate with `startup_stall_timeout` when neither pipe bytes nor `liveness_probe` advances for `eff_startup_idle`.
+- **OAuth / `AGY_ERROR` patterns, fast preflight & quota reset hints (`run_external_review.py`, `L467-L564`, `L2705-L2918`, `L4878-L4883`, `L5115-L5135`)**:
+  - Expand `_AUTH_PATTERNS`, `_QUOTA_PATTERNS`, and `_MODEL_UNAVAILABLE_PATTERNS` with `"failed to authenticate"`, `r"oauth (?:token|session) (?:has )?expired"`, `"could not be refreshed"`, and structured `AGY_ERROR` patterns; in `classify_review_attempt()`, scan explicit structured banner lines (`^\s*(?:AGY_ERROR:|Error:\s*Failed to authenticate|API Error:\s*40[13]\b)`) in `out` when `verdict is None and not findings` regardless of line count, while never scanning arbitrary prose lines `> 8` lines (`tests/test_rpe_review_exhaustion.py:627-657`).
+  - Add `_format_quota_reset_hint(q_data, bucket_keys)` appending `, resets=<resetTimeLocal> (<countdown>)` ONLY to `"quota: ..."` failure details (never adding `"quota"` to `NEED_LOGIN` / `DISABLED` / `binary not found` lines).
+  - Run `_preflight_has_eligible_candidate()` right after dirty-tree, receipt, and `max_rounds` checks (before `check_epic_readiness.py` and `collect_facts()`), exiting `3` immediately when `0` `(provider, profile)` pairs are eligible.
+
+## Definition of Done
+
+- [ ] External CLI candidates execute inside `<primary>/.worktrees/<safe_slug>-review-<pid>`, surviving concurrent commits on `source_wt`, streaming `.live.log`, rotating on `tree_modified` under `--auto-quota`, and failing closed `exit 2` in single-CLI mode while keeping `source_wt` clean (V2)
+- [ ] `_review_signal_teardown_guard` (`SIGTERM`/`SIGHUP` -> `128 + signum`) releases `agy` pool leases and deletes `review_worktree`, and `_terminate_process_group()` reaps surviving `SIG_IGN` grandchildren via `os.killpg(pgid, signal.SIGKILL)` (V2)
+- [ ] Provider-aware `startup_idle_timeout` terminates silent streaming CLIs and wedged buffered CLIs while keeping active buffered `claude`/`agy` alive via `try/except`-guarded `liveness_probe` (V2)
+- [ ] `blocking_changes()` honors `is_append_only_gate_ledger_change()` and lists dirty paths on `exit 2`, OAuth/`AGY_ERROR` outputs rotate cleanly, and `_preflight_has_eligible_candidate()` exits `3` with `resets=` hints before running `check_epic_readiness.py` or `collect_facts()` (V2)
+- [ ] Amended `test_run_external_review.py` and all downstream exhaustion/dirty-check/streaming regression suites pass cleanly (V2, V3)
+- [ ] `ruff check`, `ruff format --check`, and `mypy` pass across all Allowed files (V4)
+- [ ] Assigned BDD integration scenarios pass with a fresh JUnit XML report at `build/test-results/erif-task-03.xml` (V5)
+
+## Dependencies & Blockers
+
+- Blocked by [Task 01](task_01_detached_review_workspace_and_ledger_bookkeeping.md) and [Task 02](task_02_oauth_401_quota_failover_and_failure_patterns.md).
+
+## References & Rollback
+
+- Reference HLD: [external_review_isolation_and_failover.md](external_review_isolation_and_failover.md)
+- Rollback: Revert `skills/dev-implementation/resources/scripts/run_external_review.py` and `skills/dev-implementation/resources/scripts/test_run_external_review.py`; delete `tests/test_erif_runner_isolation_and_preflight_integration.py`.

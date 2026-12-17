@@ -1,6 +1,6 @@
 # External Review Detached Worktree Isolation, OAuth Failover, and Parser Hardening
 
-- **Status**: Draft
+- **Status**: Approved (Gate 1 passed at `9f38a135`)
 - **Date**: 2026-12-17
 - **PIC**: trananh
 - **Change kind**: feature
