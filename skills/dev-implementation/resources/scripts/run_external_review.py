@@ -2300,6 +2300,36 @@ def _call_run_gate(
     return run_gate(label, command, root, timeout, **kwargs)
 
 
+def _call_collect_facts(
+    root: Path,
+    epic_dir: str,
+    base: str,
+    hld_text: str,
+    timeout: int,
+    *,
+    active_proc_holder: list[subprocess.Popen[Any] | None] | None = None,
+    source_root: Path | None = None,
+) -> tuple[str, str]:
+    """Call collect_facts while staying compatible with minimal test monkeypatches."""
+    kwargs: dict[str, Any] = {}
+    params: Mapping[str, inspect.Parameter]
+    try:
+        params = inspect.signature(collect_facts).parameters
+        has_var_kw = any(
+            p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values()
+        )
+    except (TypeError, ValueError):
+        params = {}
+        has_var_kw = True
+    if active_proc_holder is not None and (
+        has_var_kw or "active_proc_holder" in params
+    ):
+        kwargs["active_proc_holder"] = active_proc_holder
+    if source_root is not None and (has_var_kw or "source_root" in params):
+        kwargs["source_root"] = source_root
+    return collect_facts(root, epic_dir, base, hld_text, timeout, **kwargs)
+
+
 def _build_effective_precheck_env(
     root: Path,
     command: str | None = None,
@@ -7038,7 +7068,7 @@ def run(args: argparse.Namespace) -> int:
                     hld_text = hld_doc.read_text(encoding="utf-8")
                     try:
                         facts_timeout = getattr(args, "facts_timeout", 300)
-                        audit_output, results_output = collect_facts(
+                        audit_output, results_output = _call_collect_facts(
                             snap_root,
                             args.epic_dir,
                             args.base,
