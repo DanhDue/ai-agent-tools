@@ -370,13 +370,37 @@ def _run_rer_in_process(
     return rc, out_buf.getvalue(), err_buf.getvalue()
 
 
+def _write_atomic(path: Path, text: str) -> None:
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, path)
+
+
 def _wait_for_file(path: Path, timeout: float = 5.0) -> bool:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         if path.is_file():
-            return True
+            try:
+                if path.read_text(encoding="utf-8").strip():
+                    return True
+            except OSError:
+                pass
         time.sleep(0.02)
     return False
+
+
+def _wait_for_pid_file(path: Path, timeout: float = 5.0) -> int | None:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if path.exists() and path.is_file():
+            try:
+                raw = path.read_text(encoding="utf-8").strip()
+            except OSError:
+                raw = ""
+            if raw.isdigit():
+                return int(raw)
+        time.sleep(0.02)
+    return None
 
 
 @pytest.fixture(scope="module")
@@ -461,7 +485,9 @@ def test_erif_hp_04_detached_worktree_survives_concurrent_source_commit_and_stre
     )
     bin_dir = tmp_path / "bin_hp04"
     obs_file = tmp_path / "cli_obs.json"
+    obs_tmp_file = tmp_path / "cli_obs.json.tmp"
     started_flag = tmp_path / "cli_started.flag"
+    started_tmp_flag = tmp_path / "cli_started.flag.tmp"
     release_flag = tmp_path / "release_cli.flag"
 
     _install_bin(
@@ -471,9 +497,11 @@ def test_erif_hp_04_detached_worktree_survives_concurrent_source_commit_and_stre
 cat >/dev/null
 cwd=$(pwd -P)
 head=$(git rev-parse HEAD)
-printf '{{"cwd": "%s", "head": "%s"}}\\n' "$cwd" "$head" > {str(obs_file)!r}
+printf '{{"cwd": "%s", "head": "%s"}}\\n' "$cwd" "$head" > {str(obs_tmp_file)!r}
+mv -f {str(obs_tmp_file)!r} {str(obs_file)!r}
 printf 'LIVE_STREAM_CHUNK_ALPHA\\n'
-printf 'started' > {str(started_flag)!r}
+printf 'started' > {str(started_tmp_flag)!r}
+mv -f {str(started_tmp_flag)!r} {str(started_flag)!r}
 i=0
 while [ ! -f {str(release_flag)!r} ] && [ "$i" -lt 400 ]; do
     sleep 0.02
@@ -525,11 +553,21 @@ printf 'Verdict: PASS\\n'
             assert obs["head"] == candidate_sha
 
             # Live log chunks must be streamed to <source>/build/reviews/*.live.log while running
-            live_logs = list((repo / "build" / "reviews").glob("*.live.log"))
+            live_deadline = time.monotonic() + 5.0
+            live_logs: list[Path] = []
+            live_text = ""
+            while time.monotonic() < live_deadline:
+                live_logs = list((repo / "build" / "reviews").glob("*.live.log"))
+                if len(live_logs) == 1:
+                    with contextlib.suppress(OSError):
+                        live_text = live_logs[0].read_text(encoding="utf-8")
+                    if "LIVE_STREAM_CHUNK_ALPHA" in live_text:
+                        break
+                time.sleep(0.02)
             assert len(live_logs) == 1, (
                 f"expected 1 live log under source build/reviews, found {live_logs}"
             )
-            assert "LIVE_STREAM_CHUNK_ALPHA" in live_logs[0].read_text(encoding="utf-8")
+            assert "LIVE_STREAM_CHUNK_ALPHA" in live_text
 
             # Advance HEAD on the primary source checkout while review is in flight
             (repo / "README.md").write_text(
@@ -597,7 +635,7 @@ printf 'Verdict: PASS\\n'
             )
 
             # Allow primary review to complete
-            release_flag.write_text("go", encoding="utf-8")
+            _write_atomic(release_flag, "go")
             out_p, err_p = primary.communicate(timeout=10)
             assert primary.returncode == 0, (
                 f"primary failed ({primary.returncode}):\nOUT:{out_p}\nERR:{err_p}"
@@ -608,7 +646,7 @@ printf 'Verdict: PASS\\n'
                 f"serialized record-decision failed ({record_proc.returncode}):\nOUT:{out_r}\nERR:{err_r}"
             )
         finally:
-            release_flag.write_text("go", encoding="utf-8")
+            _write_atomic(release_flag, "go")
             if primary.poll() is None:
                 primary.kill()
                 primary.wait(timeout=3)
@@ -1255,21 +1293,30 @@ def _run_signal_window_case(
     bin_dir = tmp_path / f"bin_ar02_{window}"
 
     if window == "spawn":
+        gc_tmp_file = tmp_path / f"grandchild_{window}.pid.tmp"
+        ready_tmp_file = tmp_path / f"ready_{window}.flag.tmp"
+        gc_script = (
+            "import os, pathlib, signal, time; "
+            "signal.signal(signal.SIGTERM, signal.SIG_IGN); "
+            f"tmp = pathlib.Path({str(gc_tmp_file)!r}); "
+            "tmp.write_text(str(os.getpid()), encoding='utf-8'); "
+            f"os.replace(tmp, {str(gc_pid_file)!r}); "
+            "time.sleep(30)"
+        )
         _install_bin(
             bin_dir,
             "agy",
             f"""#!{sys.executable}
-import pathlib, signal, subprocess, sys, time
+import os, pathlib, subprocess, sys, time
 _ = sys.stdin.read()
-gc = subprocess.Popen(
-    [
-        sys.executable,
-        "-c",
-        "import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(30)",
-    ]
-)
-pathlib.Path({str(gc_pid_file)!r}).write_text(str(gc.pid), encoding="utf-8")
-pathlib.Path({str(ready_file)!r}).write_text("ready", encoding="utf-8")
+gc_pid_path = pathlib.Path({str(gc_pid_file)!r})
+gc = subprocess.Popen([sys.executable, "-c", {gc_script!r}])
+deadline = time.monotonic() + 8.0
+while not gc_pid_path.is_file() and gc.poll() is None and time.monotonic() < deadline:
+    time.sleep(0.01)
+ready_tmp = pathlib.Path({str(ready_tmp_file)!r})
+ready_tmp.write_text("ready", encoding="utf-8")
+os.replace(ready_tmp, {str(ready_file)!r})
 time.sleep(30)
 """,
         )
@@ -1285,6 +1332,11 @@ sys.path.insert(0, {str(REVIEW_SCRIPTS_DIR)!r})
 import agy_profile_pool as pool
 import run_external_review as rer
 
+def _write_atomic(target: str, text: str) -> None:
+    tmp = pathlib.Path(target + ".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, target)
+
 rer._quota_fetcher_override = lambda _cli, _prof=None: {{
     "status": "ACTIVE",
     "hasArgon": True,
@@ -1299,7 +1351,7 @@ if {window!r} == "mid_acquire":
     orig_acquire = pool.acquire
     def _hooked_acquire(*args, **kwargs):
         acq = orig_acquire(*args, **kwargs)
-        pathlib.Path({str(ready_file)!r}).write_text(acq.owner_id, encoding="utf-8")
+        _write_atomic({str(ready_file)!r}, acq.owner_id)
         time.sleep(30)
         return acq
     pool.acquire = _hooked_acquire
@@ -1309,7 +1361,7 @@ elif {window!r} == "pre_spawn":
     def _hooked_delta(*args, **kwargs):
         calls[0] += 1
         if calls[0] >= 2:
-            pathlib.Path({str(ready_file)!r}).write_text("ready", encoding="utf-8")
+            _write_atomic({str(ready_file)!r}, "ready")
             time.sleep(30)
         return orig_delta(*args, **kwargs)
     rer.delta_round_context = _hooked_delta
@@ -1348,10 +1400,16 @@ sys.exit(
         text=True,
         start_new_session=True,
     )
+    gc_pid: int | None = None
     try:
         assert _wait_for_file(ready_file, timeout=12.0), (
             f"[{window}] runner never reached interruption window; poll={proc.poll()} stderr={proc.stderr.read() if proc.stderr and proc.poll() is not None else ''}"
         )
+        if window == "spawn":
+            gc_pid = _wait_for_pid_file(gc_pid_file, timeout=8.0)
+            assert gc_pid is not None, (
+                f"[{window}] grandchild PID file {gc_pid_file} never populated; poll={proc.poll()}"
+            )
         # Confirm active lease exists BEFORE signaling
         leases_path = pool.leases_file_path(home_dir)
         assert leases_path.is_file()
@@ -1378,7 +1436,7 @@ sys.exit(
     assert not expected_wt.exists(), f"[{window}] leaked review_worktree {expected_wt}"
 
     if window == "spawn":
-        gc_pid = int(gc_pid_file.read_text(encoding="utf-8").strip())
+        assert gc_pid is not None
         deadline = time.monotonic() + 2.0
         alive = True
         while time.monotonic() < deadline:
@@ -1393,25 +1451,32 @@ sys.exit(
 
 def _run_direct_pgid_sigkill_case(tmp_path: Path) -> None:
     gc_pid_file = tmp_path / "direct_gc.pid"
+    gc_tmp_file = tmp_path / "direct_gc.pid.tmp"
+    gc_script = (
+        "import os, pathlib, signal, time; "
+        "signal.signal(signal.SIGTERM, signal.SIG_IGN); "
+        f"tmp = pathlib.Path({str(gc_tmp_file)!r}); "
+        "tmp.write_text(str(os.getpid()), encoding='utf-8'); "
+        f"os.replace(tmp, {str(gc_pid_file)!r}); "
+        "time.sleep(30)"
+    )
+    wrapper_script = (
+        "import signal, subprocess, sys, time\n"
+        "signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))\n"
+        f"subprocess.Popen([sys.executable, '-c', {gc_script!r}])\n"
+        "time.sleep(30)\n"
+    )
     wrapper = subprocess.Popen(
-        [
-            sys.executable,
-            "-c",
-            (
-                "import pathlib, signal, subprocess, sys, time\n"
-                "gc = subprocess.Popen([sys.executable, '-c', "
-                "'import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(30)'])\n"
-                f"pathlib.Path({str(gc_pid_file)!r}).write_text(str(gc.pid), encoding='utf-8')\n"
-                "signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))\n"
-                "time.sleep(30)\n"
-            ),
-        ],
+        [sys.executable, "-c", wrapper_script],
         start_new_session=True,
     )
     pgid = os.getpgid(wrapper.pid)
     try:
-        assert _wait_for_file(gc_pid_file, timeout=8.0)
-        gc_pid = int(gc_pid_file.read_text(encoding="utf-8").strip())
+        gc_pid = _wait_for_pid_file(gc_pid_file, timeout=8.0)
+        assert gc_pid is not None, (
+            f"direct grandchild PID file {gc_pid_file} never populated; "
+            f"wrapper poll={wrapper.poll()}"
+        )
         rer._terminate_process_group(wrapper)
         assert wrapper.poll() is not None
         assert rer._pgid_is_alive(pgid) is False

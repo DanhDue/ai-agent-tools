@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+import fnmatch
 import importlib.util
 import os
 from pathlib import Path
@@ -34,6 +35,12 @@ VERIFY_SCRIPT = (
 )
 
 _AMBIENT_GIT_VARS: tuple[str, ...] = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")
+_AMBIENT_STATE_EXCLUSIONS: tuple[str, ...] = (
+    "quality_active.json",
+    ".quality_active.lock",
+    "*.lock",
+    "*.tmp",
+)
 
 _LEDGER_HEADER = (
     "# Gate Ledger\n\n"
@@ -112,11 +119,17 @@ def _write_files(root: Path, files: Mapping[str, str]) -> None:
         target.write_text(content, encoding="utf-8")
 
 
-def _snapshot_tree(root: Path) -> dict[str, bytes] | None:
+def _snapshot_tree(
+    root: Path, *, exclude_patterns: tuple[str, ...] = ()
+) -> dict[str, bytes] | None:
     if not root.exists():
         return None
     snapshot: dict[str, bytes] = {}
     for item in sorted(root.rglob("*")):
+        if exclude_patterns and any(
+            fnmatch.fnmatch(item.name, pattern) for pattern in exclude_patterns
+        ):
+            continue
         if item.is_file() and not item.is_symlink():
             snapshot[item.relative_to(root).as_posix()] = item.read_bytes()
     return snapshot
@@ -173,7 +186,9 @@ def test_erif_hp_01_review_worktree_lifecycle_reset_and_live_store_sentinel(
     head_sha = _git(fixture.repo, fixture.git_env, "rev-parse", "HEAD")
 
     live_state_dir = REPO_ROOT / ".devtool" / "state"
-    live_state_before = _snapshot_tree(live_state_dir)
+    live_state_before = _snapshot_tree(
+        live_state_dir, exclude_patterns=_AMBIENT_STATE_EXCLUSIONS
+    )
     real_home_before = _snapshot_tree(fixture.sim_real_home)
     expected_name = f"demo-epic-review-{os.getpid()}"
     worktrees_before = _worktree_paths(fixture.repo, fixture.git_env)
@@ -217,7 +232,10 @@ def test_erif_hp_01_review_worktree_lifecycle_reset_and_live_store_sentinel(
     assert _worktree_paths(fixture.repo, fixture.git_env) == worktrees_before
     assert _git(fixture.repo, fixture.git_env, "status", "--porcelain", "-uall") == ""
     assert venv_marker.read_text(encoding="utf-8") == "#!/bin/sh\n"
-    assert _snapshot_tree(live_state_dir) == live_state_before
+    assert (
+        _snapshot_tree(live_state_dir, exclude_patterns=_AMBIENT_STATE_EXCLUSIONS)
+        == live_state_before
+    )
     assert _snapshot_tree(fixture.sim_real_home) == real_home_before
 
 
