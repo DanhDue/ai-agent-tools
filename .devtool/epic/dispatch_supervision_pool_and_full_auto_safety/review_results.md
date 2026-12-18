@@ -73,3 +73,39 @@ Position: concerns
 Strongest-Objection: Runner failure paths can leave workers alive and allow unfinished slot work to be erased on resume.
 Verdict: CHANGES REQUIRED
 ```
+
+## Round 3
+
+- **Date**: 2026-12-18T14:32:50Z
+- **SHA**: cd88382e6cd8cfed12c956e104491e77ff8a82ee
+- **Base**: main
+- **CLI**: codex
+- **Profile**: default
+- **Model**: gpt-6.1-sol
+- **Thinking**: high
+- **Status**: completed
+- **Verdict**: CHANGES REQUIRED
+- **Family**: openai
+- **Position**: concerns
+- **Strongest-Objection**: Worker setup failures can release ownership while the spawned worker remains alive.
+- **Raw log**: `build/reviews/dispatch_supervision_pool_and_full_auto_safety_code_round3_cd88382.raw.log`
+
+### Red-Team Top-3 Risks
+
+1. Orphaned workers executing after lock or lease release.
+2. Unrelated transcript activity suppressing idle timeouts.
+3. Pass 2 reviewers receiving no usable delta.
+
+| # | Severity | Location | Problem | Decision |
+|---|----------|----------|---------|----------|
+| 1 | Important | scripts/agy_dispatch.py:1265–1279 | Pipe-thread startup occurs outside the cleanup `try`. Injecting a reader-start failure left the worker alive after supervisor release, allowing the caller to release its lock or lease. Proposed: protect all post-spawn setup with teardown on failure; add a regression covering partial thread startup. |  |
+| 2 | Important | scripts/agy_dispatch.py:994 | Transcript attribution uses substring matching. Probes credited `/work/repo-other` and `/work/repo/.worktrees/sibling` activity to `/work/repo`; continued sibling activity can indefinitely refresh a hung worker’s idle timer. Proposed: match structured, normalized cwd values exactly and test concurrent sessions with overlapping path prefixes. |  |
+| 3 | Important | skills/dev-lifecycle/resources/scripts/lifecycle_runner.py:3124–3127 | The agy Pass 2 prompt requires `git diff <sha>` while its emitted brief forbids shell execution. Prompt and dispatch inspection confirmed no attached diff or readable patch path, despite scripts/resume_context.py:4082 claiming a “pre-attached” delta. Proposed: generate and attach a SHA-bound patch before dispatch, with a regression verifying its contents reach the reviewer. |  |
+
+Raw output:
+
+```text
+Position: concerns
+Strongest-Objection: Worker setup failures can release ownership while the spawned worker remains alive.
+Verdict: CHANGES REQUIRED
+```
