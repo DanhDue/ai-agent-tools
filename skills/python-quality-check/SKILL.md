@@ -60,7 +60,10 @@ Independent commands (e.g. `format`, `lint`, `type_check`, `test`) may run concu
 
 Execute specialist audits as configured:
 - **Architecture Gate**: Authoritative `lint-imports` or AST-based check evaluates package boundaries, Clean Architecture layer inversion, and forbidden imports.
-- **Coverage Gate**: Evaluates `pytest-cov` or project coverage wrapper against configured threshold.
+- **Coverage Gate**: Evaluates `pytest-cov` or `check_diff_coverage.py` against configured thresholds:
+  - When `0` measurable changed lines match `--source-ext`, diff-only checks emit `NOT_APPLICABLE` (`scope_unmodified`, `diff_coverage_pct: null`, disclosing `unmeasured_source_files`) instead of `PASS: diff=100.0%` and are never cached as `PASS`.
+  - Measured coverage percentages and `--write-package-floors <output_json>` baselines truncate downward in exact `Decimal` space using `ROUND_FLOOR` (4-decimal `0..1` ratios); `--package-floors` rejects rounded-up floors exceeding `truncate(baseline)` with `BlockedError` while allowing intentionally lowered floors.
+  - **Unmasked Ratchet Verification**: Never assume coverage ratchets passed when `pytest` exited non-zero on base-branch or local runs; once coverage output is produced, evaluate `check_diff_coverage.py` ratchets explicitly so failing `pytest` runs never mask rounded-up or breached floors.
 - **Security Policy**: Evaluates `bandit` or `pip-audit` for scheduled and release profiles.
 
 ### Step 4: Result Assembly and Contract Emission

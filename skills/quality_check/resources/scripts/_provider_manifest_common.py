@@ -51,8 +51,26 @@ TASK_TIER_B_ALLOWED_KEYS: frozenset[str] = frozenset(
 )
 COVERAGE_PATH_KEYS: tuple[str, ...] = ("lcov_path", "report_path", "profdata_path")
 CAPABILITY_CACHE_KEYS: frozenset[str] = frozenset(
-    {"closure", "artifacts", "key_commands"}
+    {"closure", "artifacts", "required_outputs", "key_commands"}
 )
+_VALIDATOR_SCHEMA_BY_LABEL: dict[str, str] = {
+    "registry": "skills/quality_check/resources/schemas/check-quality.schema.json",
+    "result": "skills/quality_check/resources/schemas/provider-result.schema.json",
+    "android-quality": (
+        "skills/android-quality-check/resources/schemas/android-quality.schema.json"
+    ),
+    "flutter-quality": (
+        "skills/flutter-quality-check/resources/schemas/flutter-quality.schema.json"
+    ),
+    "ios-quality": "skills/ios-quality-check/resources/schemas/ios-quality.schema.json",
+    "python-quality": (
+        "skills/python-quality-check/resources/schemas/python-quality.schema.json"
+    ),
+    "rust-quality": (
+        "skills/rust-quality-check/resources/schemas/rust-quality.schema.json"
+    ),
+    "web-quality": "skills/web-quality-check/resources/schemas/web-quality.schema.json",
+}
 TEST_ROUTING_GLOB_KEYS: tuple[str, ...] = (
     "canonical_test_globs",
     "forbidden_test_globs",
@@ -271,7 +289,11 @@ def _validate_capability_cache(cache: Any, capabilities: Any) -> list[dict[str, 
             continue
         for unknown in sorted(set(entry) - CAPABILITY_CACHE_KEYS):
             invalid(f"'{cap_name}' has unknown key '{unknown}'", f"{field}.{unknown}")
-        for key, required in (("closure", True), ("artifacts", False)):
+        for key, required in (
+            ("closure", True),
+            ("artifacts", False),
+            ("required_outputs", False),
+        ):
             paths = entry.get(key, None if required else [])
             if not isinstance(paths, list) or (required and not paths):
                 kind = "a non-empty" if required else "an"
@@ -286,11 +308,16 @@ def _validate_capability_cache(cache: Any, capabilities: Any) -> list[dict[str, 
                         f"{key}[{idx}] '{path}' must be a non-empty relative path without '..' traversal",
                         f"{field}.{key}[{idx}]",
                     )
-                elif key == "closure" and (
-                    any(char in path for char in "*?[") or path.startswith(":")
+                elif key in ("closure", "required_outputs") and (
+                    any(char in path for char in "*?[") or path.lstrip().startswith(":")
                 ):
+                    target_kind = (
+                        "a tracked file or directory"
+                        if key == "closure"
+                        else "a concrete file or directory"
+                    )
                     invalid(
-                        f"closure[{idx}] '{path}' must name a tracked file or directory, not a glob or pathspec",
+                        f"{key}[{idx}] '{path}' must name {target_kind}, not a glob or pathspec",
                         f"{field}.{key}[{idx}]",
                     )
         key_commands = entry.get("key_commands", [])
@@ -542,6 +569,65 @@ def validate_additive_provider_fields(config: dict[str, Any]) -> list[dict[str, 
     return findings
 
 
+def read_kit_provenance(schema_path: Path | str | None = None) -> dict[str, str]:
+    """Read installed kit name/version from plugin.json and optional relative schema path."""
+    kit_root = Path(__file__).resolve().parents[4]
+    name = "d3nexus"
+    version = "unknown"
+    plugin_file = kit_root / "plugin.json"
+    try:
+        raw = json.loads(plugin_file.read_text(encoding="utf-8"))
+        if isinstance(raw, dict):
+            raw_name = raw.get("name")
+            if isinstance(raw_name, str) and raw_name.strip():
+                name = raw_name.strip()
+            raw_version = raw.get("version")
+            if isinstance(raw_version, str) and raw_version.strip():
+                version = raw_version.strip()
+    except (OSError, ValueError):
+        pass
+
+    provenance: dict[str, str] = {
+        "name": name,
+        "version": version,
+        "kit_root": str(kit_root),
+    }
+    if schema_path is not None:
+        raw_schema = str(schema_path).strip()
+        if raw_schema:
+            candidate = Path(raw_schema)
+            if candidate.is_absolute():
+                try:
+                    rel_schema = candidate.resolve().relative_to(kit_root).as_posix()
+                except ValueError:
+                    rel_schema = candidate.as_posix()
+            else:
+                rel_schema = candidate.as_posix()
+            provenance["schema"] = rel_schema
+    return provenance
+
+
+def _resolve_result_provenance(
+    label: str,
+    result: dict[str, Any],
+    schema_path: Path | str | None = None,
+) -> dict[str, str]:
+    resolved_schema = (
+        schema_path
+        if schema_path is not None
+        else _VALIDATOR_SCHEMA_BY_LABEL.get(label)
+    )
+    existing = result.get("kit_provenance")
+    if isinstance(existing, dict):
+        prov = {str(k): str(v) for k, v in existing.items()}
+        if "schema" not in prov and resolved_schema is not None:
+            computed = read_kit_provenance(resolved_schema)
+            if "schema" in computed:
+                prov["schema"] = computed["schema"]
+        return prov
+    return read_kit_provenance(resolved_schema)
+
+
 def format_validator_cli_output(
     label: str,
     profile: str | None,
@@ -552,12 +638,19 @@ def format_validator_cli_output(
     item_count: int | None = None,
     item_label: str = "caps",
     details: list[str] | None = None,
+    schema_path: Path | str | None = None,
 ) -> str:
     """Format validator CLI stdout according to the compact 1-line PASS contract."""
+    status = str(result.get("status", "BLOCKED"))
     if as_json:
+        if status != "PASS":
+            enriched = dict(result)
+            enriched["kit_provenance"] = _resolve_result_provenance(
+                label, result, schema_path
+            )
+            return json.dumps(enriched, indent=2)
         return json.dumps(result, indent=2)
 
-    status = str(result.get("status", "BLOCKED"))
     raw_findings = result.get("findings")
     findings: list[dict[str, Any]] = (
         raw_findings if isinstance(raw_findings, list) else []
@@ -571,7 +664,17 @@ def format_validator_cli_output(
     if status != "PASS":
         meta_parts.append(f"findings={len(findings)}")
     meta_suffix = f" ({', '.join(meta_parts)})" if meta_parts else ""
-    summary = f"{status}: {label}{meta_suffix}"
+    prov_suffix = ""
+    if status != "PASS":
+        prov = _resolve_result_provenance(label, result, schema_path)
+        kit_name = prov.get("name", "d3nexus")
+        kit_version = prov.get("version", "unknown")
+        schema_rel = prov.get("schema")
+        if schema_rel:
+            prov_suffix = f" [kit={kit_name}@{kit_version}, schema={schema_rel}]"
+        else:
+            prov_suffix = f" [kit={kit_name}@{kit_version}]"
+    summary = f"{status}: {label}{meta_suffix}{prov_suffix}"
 
     if status == "PASS" and not verbose:
         return summary

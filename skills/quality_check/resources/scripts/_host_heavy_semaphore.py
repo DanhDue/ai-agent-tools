@@ -9,16 +9,18 @@ lock wait. Uses 100% Python 3 stdlib and has zero upward lifecycle imports.
 from __future__ import annotations
 
 import contextlib
+import datetime
 import errno
 import fcntl
 import json
 import math
 import os
+import re
 import subprocess
 import sys
 import threading
 import time
-from collections.abc import Callable, Iterator, Mapping, MutableMapping
+from collections.abc import Callable, Iterator, Mapping, MutableMapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -49,6 +51,19 @@ _ABORT_POLL_SECONDS = 0.25
 _WAIT_BUDGET_LOCK = threading.Lock()
 _wait_spent_seconds = 0.0
 _host_capacity_confirmed = False
+DEFAULT_LOW_SWAP_DISK_GB = 15.0
+DEFAULT_LOW_SWAP_DISK_CRITICAL_GB = 12.0
+DEFAULT_LOW_SWAP_DISK_SWAP_USED_GB = 1.0
+_OOM_GUARD_TAIL_BYTES = 65536
+_OOM_GUARD_WINDOW_SLACK_SECONDS = 5.0
+_STRICT_SIGKILL_LINE_RE = re.compile(
+    r'^(?!\s*(?:E\s+|>\s+|assert\b|AssertionError\b|File\s+"))'
+    r"(?:error:\s+could not compile\b.*\(signal:\s*9,\s*SIGKILL:\s*kill\)"
+    r"|(?:Caused by:\s*)?process didn't exit successfully:.*\(signal:\s*9,\s*SIGKILL:\s*kill\)"
+    r"|Killed:\s*9\b"
+    r"|(?:clang|swift|swiftc|rustc|ld|cc|c\+\+|xcodebuild)[^:\n]*:\s*(?:error:\s*)?.*\b(?:crashed|terminated) (?:with|by) signal 9\b"
+    r"|Compile terminated by signal 9\b)$"
+)
 
 
 class HeavySlotAbortedError(Exception):
@@ -66,10 +81,19 @@ class HostBusyError(Exception):
     the filesystem fallback handlers of the capability loops.
     """
 
-    def __init__(self, reason: str, waited_seconds: float) -> None:
+    def __init__(
+        self,
+        reason: str,
+        waited_seconds: float,
+        *,
+        kind: str = "load_ratio",
+        top_rss: Sequence[str] = (),
+    ) -> None:
         super().__init__(f"host busy: {reason} (waited {waited_seconds:.0f}s)")
         self.reason = reason
         self.waited_seconds = waited_seconds
+        self.kind = kind
+        self.top_rss = tuple(top_rss)
 
 
 @dataclass(frozen=True)
@@ -258,6 +282,40 @@ def _read_memory_pressure_level() -> int | None:
         return None
 
 
+def sample_top_rss_processes(limit: int = 5) -> list[str]:
+    """Return up to `limit` top-RSS processes formatted as `name(pid=PID, NMB)`."""
+    if limit <= 0:
+        return []
+    try:
+        proc = subprocess.run(
+            ["ps", "-axo", "pid=,rss=,comm="],
+            capture_output=True,
+            text=True,
+            timeout=2.0,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return []
+    if proc.returncode != 0:
+        return []
+    entries: list[tuple[int, int, str]] = []
+    for raw_line in proc.stdout.splitlines():
+        parts = raw_line.strip().split(None, 2)
+        if len(parts) < 3:
+            continue
+        try:
+            pid = int(parts[0])
+            rss_kib = int(parts[1])
+        except ValueError:
+            continue
+        entries.append((rss_kib, pid, Path(parts[2]).name))
+    entries.sort(key=lambda item: (-item[0], item[1]))
+    return [
+        f"{name}(pid={pid}, {rss_kib // 1024}MB)"
+        for rss_kib, pid, name in entries[:limit]
+    ]
+
+
 def host_busy_reason(gate: HostLoadGate) -> str | None:
     """Return why the host is too busy to start a heavy capability, or None."""
     if gate.max_load_ratio > 0:
@@ -316,7 +374,20 @@ def wait_for_host_capacity(
                     _host_capacity_confirmed = True
                 return now - start
             if spent >= gate.wait_seconds:
-                raise HostBusyError(reason, now - start)
+                if reason.startswith("memory pressure "):
+                    top_rss = sample_top_rss_processes(limit=5)
+                    detail = (
+                        f"{reason} [top RSS: {', '.join(top_rss)}]"
+                        if top_rss
+                        else reason
+                    )
+                    raise HostBusyError(
+                        detail,
+                        now - start,
+                        kind="memory_pressure",
+                        top_rss=top_rss,
+                    )
+                raise HostBusyError(reason, now - start, kind="load_ratio")
             next_sample = now + gate.poll_seconds
         if is_aborted is not None and is_aborted():
             raise HeavySlotAbortedError("aborted while waiting for host load")
@@ -526,3 +597,387 @@ def acquire_heavy_capability_slot(
             os.close(acquired_fd)
         except OSError:
             pass
+
+
+def _has_strict_sigkill_crash_line(log_text: str) -> bool:
+    """Return True when any line matches a genuine OS/compiler signal-9 crash."""
+    return any(
+        _STRICT_SIGKILL_LINE_RE.match(ln.strip()) for ln in log_text.splitlines()
+    )
+
+
+def _parse_optional_non_negative_float(raw: str | None) -> float | None:
+    text = (raw or "").strip()
+    if not text:
+        return None
+    try:
+        value = float(text)
+    except ValueError:
+        return None
+    if not math.isfinite(value) or value < 0.0:
+        return None
+    return value
+
+
+def _read_free_disk_gib(repo_root: Path, env: Mapping[str, str]) -> float | None:
+    sim = _parse_optional_non_negative_float(env.get("D3NEXUS_SIMULATE_FREE_DISK_GB"))
+    if sim is not None:
+        return sim
+    for candidate in (repo_root, Path("/")):
+        try:
+            st = os.statvfs(candidate)
+            return (st.f_bavail * st.f_frsize) / float(1024**3)
+        except (AttributeError, OSError):
+            continue
+    return None
+
+
+def _read_swap_used_gb(env: Mapping[str, str]) -> float:
+    sim = _parse_optional_non_negative_float(env.get("D3NEXUS_SIMULATE_SWAP_USED_GB"))
+    if sim is not None:
+        return sim
+    if sys.platform != "darwin":
+        return 0.0
+    try:
+        proc = subprocess.run(
+            ["sysctl", "-n", "vm.swapusage"],
+            capture_output=True,
+            text=True,
+            timeout=2.0,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return 0.0
+    if proc.returncode != 0:
+        return 0.0
+    match = re.search(r"used\s*=\s*([0-9.]+)\s*([KMGTP]?)", proc.stdout, re.IGNORECASE)
+    if not match:
+        return 0.0
+    scale = {
+        "K": 1.0 / (1024.0**2),
+        "M": 1.0 / 1024.0,
+        "G": 1.0,
+        "T": 1024.0,
+        "P": 1024.0**2,
+    }.get(match.group(2).upper(), 1.0 / 1024.0)
+    return float(match.group(1)) * scale
+
+
+def _resolve_oom_guard_log_path(env: Mapping[str, str]) -> Path:
+    explicit = (env.get("D3NEXUS_OOM_GUARD_LOG") or "").strip()
+    if explicit:
+        return Path(explicit)
+    real_home = (env.get("REAL_HOME") or "").strip()
+    if real_home:
+        return Path(real_home) / "Library" / "Logs" / "d3nexus-oom-guard.jsonl"
+    home_env = (env.get("HOME") or "").strip()
+    base_home = Path(home_env) if home_env else Path.home()
+    return base_home / "Library" / "Logs" / "d3nexus-oom-guard.jsonl"
+
+
+def _tail_oom_guard_records(log_path: Path) -> list[dict[str, Any]]:
+    if not log_path.is_file():
+        return []
+    try:
+        with log_path.open("rb") as fh:
+            fh.seek(0, os.SEEK_END)
+            size = fh.tell()
+            offset = max(0, size - _OOM_GUARD_TAIL_BYTES)
+            fh.seek(offset)
+            raw = fh.read(_OOM_GUARD_TAIL_BYTES)
+    except OSError:
+        return []
+    text = raw.decode("utf-8", errors="replace")
+    if offset > 0:
+        text = text.split("\n", 1)[1] if "\n" in text else ""
+    records: list[dict[str, Any]] = []
+    for line in text.splitlines():
+        stripped = line.strip()
+        if not stripped:
+            continue
+        try:
+            parsed = json.loads(stripped)
+        except ValueError:
+            continue
+        if isinstance(parsed, dict):
+            records.append(parsed)
+    return records
+
+
+def _parse_iso_epoch(raw: Any) -> float | None:
+    if not isinstance(raw, str):
+        return None
+    text = raw.strip()
+    if not text:
+        return None
+    if text.endswith("Z"):
+        text = text[:-1] + "+00:00"
+    try:
+        return datetime.datetime.fromisoformat(text).timestamp()
+    except ValueError:
+        return None
+
+
+def _contains_path_boundary(command_text: str, candidate: str) -> bool:
+    needle = candidate.rstrip("/")
+    if not needle:
+        return False
+    pattern = re.compile(
+        r"(?:^|[\s=\"':,(])" + re.escape(needle) + r"(?=$|[/\s\"':,)])"
+    )
+    return bool(pattern.search(command_text))
+
+
+def _record_matches_identity(
+    rec: Mapping[str, Any],
+    target_pids: set[int],
+    repo_candidates: tuple[str, ...],
+) -> bool:
+    if target_pids:
+        rec_pids: set[int] = set()
+        for key in ("pid", "ppid", "pgid"):
+            val = rec.get(key)
+            if isinstance(val, int) and not isinstance(val, bool):
+                rec_pids.add(val)
+        killed = rec.get("killed_pids")
+        if isinstance(killed, list):
+            for item in killed:
+                if isinstance(item, int) and not isinstance(item, bool):
+                    rec_pids.add(item)
+        if target_pids & rec_pids:
+            return True
+    command_text = str(rec.get("command") or "")
+    return bool(
+        command_text
+        and any(_contains_path_boundary(command_text, cand) for cand in repo_candidates)
+    )
+
+
+def _find_correlated_oom_kill(
+    records: Sequence[Mapping[str, Any]],
+    *,
+    started_epoch: float,
+    finished_epoch: float,
+    child_pid: int | None,
+    child_pgid: int | None,
+    repo_root: Path,
+) -> Mapping[str, Any] | None:
+    target_pids = {
+        p
+        for p in (child_pid, child_pgid)
+        if isinstance(p, int) and not isinstance(p, bool)
+    }
+    raw_root = str(repo_root)
+    try:
+        resolved_root = str(repo_root.resolve())
+    except OSError:
+        resolved_root = raw_root
+    repo_candidates = (
+        (raw_root,) if resolved_root == raw_root else (raw_root, resolved_root)
+    )
+    win_start = started_epoch - _OOM_GUARD_WINDOW_SLACK_SECONDS
+    win_end = finished_epoch + _OOM_GUARD_WINDOW_SLACK_SECONDS
+    for rec in reversed(records):
+        event_kind = rec.get("event_kind")
+        if not isinstance(event_kind, str) or not event_kind.startswith("kill_"):
+            continue
+        rec_epoch = _parse_iso_epoch(rec.get("timestamp"))
+        if rec_epoch is None or not (win_start <= rec_epoch <= win_end):
+            continue
+        if _record_matches_identity(rec, target_pids, repo_candidates):
+            return rec
+    return None
+
+
+def _record_swap_free_gb(rec: Mapping[str, Any]) -> float | None:
+    host_snap = rec.get("host_snapshot")
+    snap_val = host_snap.get("swap_free_gb") if isinstance(host_snap, Mapping) else None
+    for candidate in (snap_val, rec.get("swap_free_gb")):
+        if isinstance(candidate, (int, float)) and not isinstance(candidate, bool):
+            val = float(candidate)
+            if math.isfinite(val):
+                return val
+    return None
+
+
+def _classify_matched_oom_record(
+    matched: Mapping[str, Any],
+    *,
+    free_gib: float | None,
+    swap_used_gb: float,
+    low_disk_floor: float,
+) -> dict[str, Any]:
+    event_kind = str(matched.get("event_kind") or "")
+    rule = str(matched.get("rule") or event_kind or "oom_guard")
+    rec_swap_free = _record_swap_free_gb(matched)
+    reported_gib = (
+        round(free_gib, 2)
+        if free_gib is not None
+        else (round(rec_swap_free, 2) if rec_swap_free is not None else None)
+    )
+    disk_label = f"{reported_gib:.2f} GiB" if reported_gib is not None else "unknown"
+    is_low_swap_disk = (
+        rule == "rule_b_critical"
+        or (rec_swap_free is not None and rec_swap_free < low_disk_floor)
+        or (free_gib is not None and free_gib < low_disk_floor)
+    )
+    if is_low_swap_disk:
+        return {
+            "code": "host_low_swap_disk",
+            "free_disk_gib": reported_gib,
+            "oom_rule": rule,
+            "swap_used_gib": round(swap_used_gb, 2),
+            "message": (
+                "host_low_swap_disk: process terminated by SIGKILL via "
+                f"com.d3nexus.oom-guard (rule={rule}, free disk {disk_label}, "
+                f"swap used {swap_used_gb:.2f} GiB); free disk space before retrying — "
+                "run `d3nexus worktree-gc` or prune `target/debug/incremental`"
+            ),
+        }
+    rss_raw = matched.get("rss_mb")
+    rss_note = (
+        f", rss={float(rss_raw):.0f}MB"
+        if isinstance(rss_raw, (int, float))
+        and not isinstance(rss_raw, bool)
+        and math.isfinite(float(rss_raw))
+        else ""
+    )
+    return {
+        "code": "host_oom_guard_kill",
+        "free_disk_gib": reported_gib,
+        "oom_rule": rule,
+        "message": (
+            "host_oom_guard_kill: process terminated by SIGKILL via "
+            f"com.d3nexus.oom-guard (rule={rule}{rss_note}, free disk {disk_label}); "
+            "reduce host memory pressure before retrying"
+        ),
+    }
+
+
+def classify_host_pressure_sigkill(
+    *,
+    returncode: int,
+    log_text: str,
+    repo_root: Path,
+    started_epoch: float,
+    finished_epoch: float,
+    child_pid: int | None = None,
+    child_pgid: int | None = None,
+    command: Sequence[str] = (),
+    env: Mapping[str, str] | None = None,
+) -> dict[str, Any] | None:
+    """Classify genuine SIGKILL terminations caused by low swap disk or OOM-guard."""
+    _ = command
+    if returncode not in (-9, 137) and not _has_strict_sigkill_crash_line(log_text):
+        return None
+
+    eff_env = os.environ if env is None else env
+    low_disk_floor = _env_non_negative_float(
+        eff_env, "D3NEXUS_LOW_SWAP_DISK_GB", DEFAULT_LOW_SWAP_DISK_GB
+    )
+    critical_disk_floor = _env_non_negative_float(
+        eff_env,
+        "D3NEXUS_LOW_SWAP_DISK_CRITICAL_GB",
+        DEFAULT_LOW_SWAP_DISK_CRITICAL_GB,
+    )
+    free_gib = _read_free_disk_gib(repo_root, eff_env)
+    swap_used_gb = _read_swap_used_gb(eff_env)
+
+    log_path = _resolve_oom_guard_log_path(eff_env)
+    matched = _find_correlated_oom_kill(
+        _tail_oom_guard_records(log_path),
+        started_epoch=started_epoch,
+        finished_epoch=finished_epoch,
+        child_pid=child_pid,
+        child_pgid=child_pgid,
+        repo_root=repo_root,
+    )
+    if matched is not None:
+        return _classify_matched_oom_record(
+            matched,
+            free_gib=free_gib,
+            swap_used_gb=swap_used_gb,
+            low_disk_floor=low_disk_floor,
+        )
+
+    if (
+        free_gib is not None
+        and free_gib < critical_disk_floor
+        and swap_used_gb >= DEFAULT_LOW_SWAP_DISK_SWAP_USED_GB
+    ):
+        return {
+            "code": "host_low_swap_disk",
+            "free_disk_gib": round(free_gib, 2),
+            "oom_rule": "auditless_low_swap_disk",
+            "swap_used_gib": round(swap_used_gb, 2),
+            "message": (
+                "host_low_swap_disk: process terminated by SIGKILL under low free disk "
+                f"({free_gib:.2f} GiB < {critical_disk_floor:.1f} GiB) with active swap "
+                f"({swap_used_gb:.2f} GiB); free disk space before retrying — "
+                "run `d3nexus worktree-gc` or prune `target/debug/incremental`"
+            ),
+        }
+    return None
+
+
+def preflight_low_swap_disk(
+    repo_root: Path, env: Mapping[str, str] | None = None
+) -> dict[str, Any] | None:
+    """Fast-block heavy capabilities when free swap disk falls below threshold."""
+    eff_env = os.environ if env is None else env
+    raw_preflight = (eff_env.get("D3NEXUS_LOW_SWAP_DISK_PREFLIGHT_GB") or "").strip()
+    if raw_preflight:
+        threshold = _parse_optional_non_negative_float(raw_preflight)
+        if threshold is None or threshold <= 0.0:
+            return None
+        free_gib = _read_free_disk_gib(repo_root, eff_env)
+        if free_gib is not None and free_gib < threshold:
+            return {
+                "code": "host_low_swap_disk",
+                "free_disk_gib": round(free_gib, 2),
+                "threshold_gib": round(threshold, 2),
+                "oom_rule": "preflight_low_swap_disk",
+                "message": (
+                    f"host_low_swap_disk: free disk ({free_gib:.2f} GiB) is below "
+                    f"preflight threshold ({threshold:.1f} GiB); run "
+                    "`d3nexus worktree-gc` or prune `target/debug/incremental` "
+                    "before running heavy capabilities"
+                ),
+            }
+        return None
+
+    hermetic = eff_env.get("VERIFY_SH_ACTIVE") == "1" or bool(
+        eff_env.get("PYTEST_CURRENT_TEST")
+    )
+    if hermetic or (eff_env.get("D3NEXUS_HEAVY_SLOT_HELD_DIR") or "").strip():
+        return None
+    if sys.platform != "darwin":
+        return None
+    critical_floor = _env_non_negative_float(
+        eff_env,
+        "D3NEXUS_LOW_SWAP_DISK_CRITICAL_GB",
+        DEFAULT_LOW_SWAP_DISK_CRITICAL_GB,
+    )
+    if critical_floor <= 0.0:
+        return None
+    free_gib = _read_free_disk_gib(repo_root, eff_env)
+    swap_used_gb = _read_swap_used_gb(eff_env)
+    if (
+        free_gib is not None
+        and free_gib < critical_floor
+        and swap_used_gb >= DEFAULT_LOW_SWAP_DISK_SWAP_USED_GB
+    ):
+        return {
+            "code": "host_low_swap_disk",
+            "free_disk_gib": round(free_gib, 2),
+            "threshold_gib": round(critical_floor, 2),
+            "swap_used_gib": round(swap_used_gb, 2),
+            "oom_rule": "preflight_low_swap_disk",
+            "message": (
+                f"host_low_swap_disk: free disk ({free_gib:.2f} GiB < "
+                f"{critical_floor:.1f} GiB) with active swap ({swap_used_gb:.2f} GiB); "
+                "run `d3nexus worktree-gc` or prune `target/debug/incremental` "
+                "before running heavy capabilities"
+            ),
+        }
+    return None

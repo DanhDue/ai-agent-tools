@@ -171,14 +171,25 @@ def _run_charter_cli(
 def _snapshot_directory(root: Path) -> dict[str, str] | None:
     if not root.exists():
         return None
+    transient_names = {"quality_active.json", ".quality_active.lock"}
     snapshot: dict[str, str] = {}
     for entry in sorted(root.rglob("*")):
+        name = entry.name
+        if (
+            name in transient_names
+            or name.endswith((".lock", ".tmp"))
+            or name.startswith(".tmp-")
+        ):
+            continue
         rel = entry.relative_to(root).as_posix()
-        if entry.is_dir():
-            snapshot[f"{rel}/"] = "dir"
-        elif entry.is_file():
-            digest = hashlib.sha256(entry.read_bytes()).hexdigest()
-            snapshot[rel] = digest
+        try:
+            if entry.is_dir():
+                snapshot[f"{rel}/"] = "dir"
+            elif entry.is_file():
+                digest = hashlib.sha256(entry.read_bytes()).hexdigest()
+                snapshot[rel] = digest
+        except FileNotFoundError:
+            continue
     return snapshot
 
 

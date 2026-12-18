@@ -1,0 +1,182 @@
+{
+  "schema": 1,
+  "task": "task_02_diff_coverage_not_applicable_and_ratchet_truncation",
+  "runs": {
+    "red": {
+      "head": "c2eeec510c91d013e54eded0a289cffd74ab25a3",
+      "tree": "47ef1c6ecbadcfa2e673df0a0c8b84b80383d795",
+      "patch_id": "24bc68324873c1751a6623511c41faeadcf69141",
+      "started": "2026-12-18T04:53:58Z",
+      "finished": "2026-12-18T05:06:44Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_qgcch_coverage_and_executive_report_integration.py::test_qgcch_hp_03_zero_line_diff_coverage_returns_not_applicable_with_unmeasured_files",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-18T04:53:58Z",
+          "finished": "2026-12-18T05:06:43Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_ test_qgcch_hp_03_zero_line_diff_coverage_returns_not_applicable_with_unmeasured_files _",
+            "tests/test_qgcch_coverage_and_executive_report_integration.py:186: in test_qgcch_hp_03_zero_line_diff_coverage_returns_not_applicable_with_unmeasured_files",
+            "    assert diff_payload[\"status\"] == \"NOT_APPLICABLE\"",
+            "E   AssertionError: assert 'PASS' == 'NOT_APPLICABLE'",
+            "E     ",
+            "E     - NOT_APPLICABLE",
+            "E     + PASS",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_qgcch_coverage_and_executive_report_integration.py::test_qgcch_hp_03_zero_line_diff_coverage_returns_not_applicable_with_unmeasured_files",
+            "1 failed in 0.42s"
+          ],
+          "output_sha256": "a0b0095ebeb6a709478184fac3b74f546fcecd34052e160f94822debb28c9b5a",
+          "test_state_wait_seconds": 765.013,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "c2eeec510c91d013e54eded0a289cffd74ab25a3",
+      "tree": "4e500e350e498436c4cb77f1e203eb91e080dcc8",
+      "patch_id": "f5ff88c34fd5efd948c0adbeea4cf1fc174add75",
+      "started": "2026-12-18T05:09:59Z",
+      "finished": "2026-12-18T05:10:07Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_qgcch_coverage_and_executive_report_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-18T05:09:59Z",
+          "finished": "2026-12-18T05:10:00Z",
+          "output_tail": [
+            ".....                                                                    [100%]",
+            "5 passed in 1.46s"
+          ],
+          "output_sha256": "acb30aa6e4aea617d3d6ec065df4d666cbc2624d89090ecaa3c96ab00a2170e9",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_check_diff_coverage.py skills/quality_check/resources/scripts/test_aggregate_quality_results.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-18T05:10:00Z",
+          "finished": "2026-12-18T05:10:04Z",
+          "output_tail": [
+            "......................                                                   [100%]",
+            "22 passed in 3.44s"
+          ],
+          "output_sha256": "d65fa284035e757b1d450d92e158b167dfeabdb4994e5134a3358e431e56a7ef",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check skills/quality_check/resources/scripts/check_diff_coverage.py skills/quality_check/resources/scripts/aggregate_quality_results.py tests/test_check_diff_coverage.py tests/test_qgcch_coverage_and_executive_report_integration.py && ruff format --check tests/test_check_diff_coverage.py tests/test_qgcch_coverage_and_executive_report_integration.py && mypy skills/quality_check/resources/scripts/check_diff_coverage.py skills/quality_check/resources/scripts/aggregate_quality_results.py tests/test_check_diff_coverage.py tests/test_qgcch_coverage_and_executive_report_integration.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-18T05:10:04Z",
+          "finished": "2026-12-18T05:10:04Z",
+          "output_tail": [
+            "All checks passed!",
+            "2 files already formatted",
+            "Success: no issues found in 4 source files"
+          ],
+          "output_sha256": "424c11b4b91353f8366f82e26483ed41fce5335b3c44f4a7de2b96436c8aaa6a",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/qgcch-task-02.xml tests/test_qgcch_coverage_and_executive_report_integration.py",
+          "expect": "exit 0; results build/test-results/qgcch-task-02.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-18T05:10:04Z",
+          "finished": "2026-12-18T05:10:06Z",
+          "output_tail": [
+            ".....                                                                    [100%]",
+            "5 passed in 1.43s"
+          ],
+          "output_sha256": "6fc1d5c2df9c1372d5ed2f0b0475d89e8df66408d4e0f95205088aa908e0a938",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/qgcch-task-02.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 5,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_qgcch_hp_03_zero_line_diff_coverage_returns_not_applicable_with_unmeasured_files",
+                  "classname": "tests.test_qgcch_coverage_and_executive_report_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qgcch_ec_02_exact_decimal_round_floor_boundaries_write_floors_and_two_decimal_breach",
+                  "classname": "tests.test_qgcch_coverage_and_executive_report_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qgcch_ec_03_package_floors_rejects_rounded_up_floor_and_permits_lowered_floor",
+                  "classname": "tests.test_qgcch_coverage_and_executive_report_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qgcch_st_01_aggregate_quality_results_not_applicable_rollup_cache_hit_and_check_details",
+                  "classname": "tests.test_qgcch_coverage_and_executive_report_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qgcch_fr_02_to_exact_decimal_rejects_non_finite_and_malformed_floor_values",
+                  "classname": "tests.test_qgcch_coverage_and_executive_report_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/quality_check/resources/scripts/aggregate_quality_results.py",
+            "skills/quality_check/resources/scripts/check_diff_coverage.py",
+            "tests/test_check_diff_coverage.py",
+            "tests/test_qgcch_coverage_and_executive_report_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

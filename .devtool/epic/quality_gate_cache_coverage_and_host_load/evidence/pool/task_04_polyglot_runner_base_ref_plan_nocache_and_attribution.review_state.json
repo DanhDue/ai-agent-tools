@@ -1,0 +1,29 @@
+{
+  "slot": 1,
+  "task_id": "task_04_polyglot_runner_base_ref_plan_nocache_and_attribution",
+  "pass1_tree_sha": "2be263a50fdfb602600e94ce46cd354887f435c0",
+  "pass1_head_sha": "bdc1351fbcefa201abe207fd3edaebb25dd58545",
+  "pass1_blockers": [
+    {
+      "id": "BLK-1",
+      "category": "CONTRACT_SCHEMA_VIOLATION",
+      "file": "skills/quality_check/resources/scripts/verify_polyglot_registry.py",
+      "lines": "3886-3890",
+      "summary": "Unconditional exit code 2 for all BLOCKED outcomes in verify_polyglot_registry.py:main() breaks pinned Section 27 suite tests/test_slqr_receipt_coverage_and_scaffolder.py:303,316 (SLQR-ST-01), which asserts returncode == 1 on manifest/registry config BLOCKED runs (missing_mandatory_capability and empty_providers). Return exit code 2 specifically for infrastructure and base-ref resolution BLOCKED codes ({'unresolved_base_ref', 'host_busy', 'host_low_swap_disk', 'host_oom_guard_kill'}) while preserving exit code 1 for legacy manifest/registry validation BLOCKED outcomes, and add a regression assertion in tests/test_qgcch_polyglot_runner_integration.py."
+    }
+  ],
+  "review_passes_used": 1,
+  "fix_passes_used": 1,
+  "triage_fix": {
+    "tier1_status": "ELIGIBLE_FOR_SHORT_CIRCUIT",
+    "triggers": [],
+    "non_test_changed_lines": 23,
+    "test_changed_lines": 54,
+    "changed_files": [
+      "skills/quality_check/resources/scripts/verify_polyglot_registry.py",
+      "tests/test_qgcch_polyglot_runner_integration.py"
+    ],
+    "curr_tree_sha": "2458ae70561b7035882b51a7ba8cf190024c32c5"
+  },
+  "updated_at": "2026-12-18T06:38:02+00:00"
+}

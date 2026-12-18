@@ -23,7 +23,9 @@ if str(_QC_SCRIPTS_DIR) not in sys.path:
 from _host_heavy_semaphore import (  # type: ignore[import-not-found]  # noqa: E402
     HeavySlotAbortedError,
     HostBusyError,
+    HostLoadGate,
     acquire_heavy_capability_slot,
+    classify_host_pressure_sigkill,
     is_heavy_capability,
     is_lock_dir_already_held,
     resolve_heavy_slot_count,
@@ -36,10 +38,79 @@ from _provider_manifest_common import (  # type: ignore[import-not-found]  # noq
     validate_additive_provider_fields,
     validate_dual_floor_coverage,
 )
+from validate_quality_contract import (  # type: ignore[import-not-found]  # noqa: E402
+    VALID_NOT_APPLICABLE_CODES,
+)
 
 VALID_PROFILES = {"pr", "epic", "scheduled", "release"}
 MANDATORY_PR_CAPABILITIES = {"type_check", "lint", "test_unit"}
 MANDATORY_EPIC_CAPABILITIES = {"type_check", "lint", "test_unit", "test_e2e"}
+_HOST_GATE_ENV_KEYS: tuple[str, ...] = (
+    "D3NEXUS_HOST_MEMORY_GATE",
+    "D3NEXUS_HOST_LOAD_MAX",
+    "D3NEXUS_HOST_LOAD_WAIT",
+)
+
+
+def _resolve_outer_host_load_gate(
+    host_memory_gate: int | None = None,
+    host_load_max: float | None = None,
+) -> HostLoadGate | None:
+    if host_memory_gate is None and host_load_max is None:
+        return resolve_host_load_gate()
+    gate_env = dict(os.environ)
+    if host_memory_gate is not None:
+        gate_env["D3NEXUS_HOST_MEMORY_GATE"] = str(host_memory_gate)
+    if host_load_max is not None:
+        gate_env["D3NEXUS_HOST_LOAD_MAX"] = str(host_load_max)
+    return resolve_host_load_gate(gate_env)
+
+
+def _format_host_busy_summary(cap_name: str, busy: HostBusyError) -> str:
+    waited = round(busy.waited_seconds)
+    if getattr(busy, "kind", "load_ratio") == "memory_pressure":
+        return (
+            f"host_busy: {cap_name} not evaluated; {busy.reason} after waiting "
+            f"{waited}s; macOS memory pressure does not decay by waiting — "
+            "stop after 1 blocked run and ask Role 1.0 to free memory or approve "
+            "--host-memory-gate 4"
+        )
+    return (
+        f"host_busy: {cap_name} not evaluated; {busy.reason} after waiting "
+        f"{waited}s; retry when the host is idle"
+    )
+
+
+def _parse_not_applicable_output(raw_output: str) -> tuple[bool, str, str]:
+    body = raw_output
+    marker = "--- OUTPUT ---\n"
+    if marker in body:
+        body = body.split(marker, 1)[1]
+    stripped = body.strip()
+    if not stripped:
+        return False, "", ""
+    if stripped.startswith("{"):
+        try:
+            parsed = json.loads(stripped)
+        except ValueError:
+            parsed = None
+        if isinstance(parsed, dict) and parsed.get("status") == "NOT_APPLICABLE":
+            na_obj = parsed.get("not_applicable_reason")
+            code = "scope_unmodified"
+            detail = ""
+            if isinstance(na_obj, dict):
+                raw_code = str(na_obj.get("code") or "").strip()
+                if raw_code in VALID_NOT_APPLICABLE_CODES:
+                    code = raw_code
+                detail = str(na_obj.get("detail") or "").strip()
+            if not detail:
+                detail = "0 measurable lines in scope"
+            return True, code, detail
+    first_line = stripped.splitlines()[0].strip()
+    if first_line.startswith("NOT_APPLICABLE:"):
+        detail = first_line[len("NOT_APPLICABLE:") :].strip() or first_line
+        return True, "scope_unmodified", detail
+    return False, "", ""
 
 
 def _finding(code: str, message: str, **extra: Any) -> dict[str, Any]:
@@ -301,6 +372,9 @@ def run_capabilities(
     proc_hooks: dict[str, Any] | None = None,
     host_slot_count: int | None = None,
     fail_fast: bool = True,
+    use_cache: bool = True,
+    host_memory_gate: int | None = None,
+    host_load_max: float | None = None,
 ) -> dict[str, Any]:
     """Execute capabilities for the requested profile and return a Provider Result Contract v1 document."""
     start_time = time.time()
@@ -400,6 +474,7 @@ def run_capabilities(
         check_status = "PASS"
         wait_stats: dict[str, float] = {}
         summary = f"Capability '{cap_name}' passed"
+        na_reason_dict: dict[str, str] | None = None
         log_file = resolved_log_dir / f"{cap_name}.log"
 
         if on_capability_start_hook is not None:
@@ -434,16 +509,24 @@ def run_capabilities(
             closure_clean_before_run = cache_mod.closure_is_clean(
                 root_path, cache_entry
             )
-            cache_outcome = cache_mod.lookup(
-                root_path,
-                provider_id,
-                cap_name,
-                cache_entry,
-                substituted_cmd,
-                base_ref,
-                profile,
-                uses_base_ref=uses_base_ref,
-            )
+            if use_cache:
+                cache_outcome = cache_mod.lookup(
+                    root_path,
+                    provider_id,
+                    cap_name,
+                    cache_entry,
+                    substituted_cmd,
+                    base_ref,
+                    profile,
+                    uses_base_ref=uses_base_ref,
+                )
+            else:
+                cache_outcome = {
+                    "hit": False,
+                    "reason": "cache_disabled",
+                    "head_sha": "",
+                    "duration": 0.0,
+                }
         if skipping:
             check_status = "BLOCKED"
             check_duration = 0.0
@@ -516,7 +599,9 @@ def run_capabilities(
                     heartbeat_interval=hb_interval,
                     is_aborted=is_aborted_hook,
                     on_wait_tick=on_wait_tick_hook,
-                    load_gate=resolve_host_load_gate(),
+                    load_gate=_resolve_outer_host_load_gate(
+                        host_memory_gate, host_load_max
+                    ),
                     on_load_wait_tick=on_load_wait_tick_hook,
                     wait_stats=wait_stats,
                 )
@@ -524,13 +609,16 @@ def run_capabilities(
                 else contextlib.nullcontext(None)
             )
 
+            child_pid: int | None = None
+            child_pgid: int | None = None
             try:
                 with slot_cm as slot_idx:
                     if on_slot_acquired_hook is not None:
                         on_slot_acquired_hook()
-                    child_env: dict[str, str] | None = None
+                    child_env = dict(os.environ)
+                    for host_key in _HOST_GATE_ENV_KEYS:
+                        child_env.pop(host_key, None)
                     if slot_idx is not None:
-                        child_env = dict(os.environ)
                         child_env["D3NEXUS_HEAVY_SLOT_HELD_DIR"] = str(
                             resolved_lock_dir.resolve()
                         )
@@ -557,6 +645,8 @@ def run_capabilities(
                                     env=child_env,
                                     start_new_session=True,
                                 )
+                                child_pid = proc.pid
+                                child_pgid = proc.pid
                                 if not register_proc(proc):
                                     terminate_group(proc)
                                     aborted_run = True
@@ -583,7 +673,8 @@ def run_capabilities(
                         finally:
                             if proc is not None and not unwound and not is_aborted():
                                 unregister_proc(proc)
-                        check_duration = round(time.time() - check_start, 3)
+                        check_end = time.time()
+                        check_duration = round(check_end - check_start, 3)
                         output_text = log_file.read_text(encoding="utf-8")
                         res_returncode = returncode
                         stdout_text = output_text
@@ -601,7 +692,8 @@ def run_capabilities(
                             env=child_env,
                             check=False,
                         )
-                        check_duration = round(time.time() - check_start, 3)
+                        check_end = time.time()
+                        check_duration = round(check_end - check_start, 3)
                         log_content = (
                             f"$ {' '.join(substituted_cmd)}\n"
                             f"[exit_code: {res.returncode}]\n"
@@ -614,25 +706,95 @@ def run_capabilities(
                         stderr_text = res.stderr
 
                 if check_status != "FAIL":
-                    if "contract" in cap_name:
+                    if res_returncode == 75:
+                        check_status = "BLOCKED"
+                        summary = (
+                            f"host_busy: {cap_name} exited 75 (EX_TEMPFAIL); "
+                            "host busy or deferred — retry when the host is idle"
+                        )
+                        blockers.append(
+                            _finding("host_busy", summary, capability=cap_name)
+                        )
+                    elif "contract" in cap_name:
                         if res_returncode == 0:
                             check_status = "PASS"
                         elif res_returncode == 2:
                             check_status = "BLOCKED"
                             summary = f"Capability '{cap_name}' blocked: {stderr_text.strip() or stdout_text.strip()}"
                         else:
-                            check_status = "FAIL"
-                            summary = f"Capability '{cap_name}' failed: {stderr_text.strip() or stdout_text.strip()}"
+                            sigkill_match = classify_host_pressure_sigkill(
+                                returncode=res_returncode,
+                                log_text=f"{stdout_text}\n{stderr_text}",
+                                repo_root=root_path,
+                                started_epoch=check_start,
+                                finished_epoch=check_end,
+                                child_pid=child_pid,
+                                child_pgid=child_pgid,
+                                command=substituted_cmd,
+                            )
+                            if sigkill_match is not None:
+                                check_status = "BLOCKED"
+                                match_code = str(
+                                    sigkill_match.get("code") or "host_low_swap_disk"
+                                )
+                                summary = str(
+                                    sigkill_match.get("message")
+                                    or f"{match_code}: {cap_name} terminated by SIGKILL"
+                                )
+                                blockers.append(
+                                    _finding(match_code, summary, capability=cap_name)
+                                )
+                            else:
+                                check_status = "FAIL"
+                                summary = f"Capability '{cap_name}' failed: {stderr_text.strip() or stdout_text.strip()}"
                     else:
                         if res_returncode != 0:
-                            check_status = "FAIL"
-                            summary = f"Capability '{cap_name}' failed with exit code {res_returncode}: {stderr_text.strip() or stdout_text.strip()}"
+                            sigkill_match = classify_host_pressure_sigkill(
+                                returncode=res_returncode,
+                                log_text=f"{stdout_text}\n{stderr_text}",
+                                repo_root=root_path,
+                                started_epoch=check_start,
+                                finished_epoch=check_end,
+                                child_pid=child_pid,
+                                child_pgid=child_pgid,
+                                command=substituted_cmd,
+                            )
+                            if sigkill_match is not None:
+                                check_status = "BLOCKED"
+                                match_code = str(
+                                    sigkill_match.get("code") or "host_low_swap_disk"
+                                )
+                                summary = str(
+                                    sigkill_match.get("message")
+                                    or f"{match_code}: {cap_name} terminated by SIGKILL"
+                                )
+                                blockers.append(
+                                    _finding(match_code, summary, capability=cap_name)
+                                )
+                            else:
+                                check_status = "FAIL"
+                                summary = f"Capability '{cap_name}' failed with exit code {res_returncode}: {stderr_text.strip() or stdout_text.strip()}"
                         elif (
                             cap_name == "ui_review"
                             and "UI Review: NOT_APPLICABLE" in stdout_text
                         ):
                             check_status = "NOT_APPLICABLE"
                             summary = stdout_text.strip()
+                            na_reason_dict = {
+                                "code": "scope_unmodified",
+                                "detail": summary,
+                            }
+                        else:
+                            is_na, na_code, na_detail = _parse_not_applicable_output(
+                                stdout_text
+                            )
+                            if is_na:
+                                check_status = "NOT_APPLICABLE"
+                                summary = f"NOT_APPLICABLE: {na_detail}"
+                                na_reason_dict = {
+                                    "code": na_code,
+                                    "detail": na_detail,
+                                }
 
             except HeavySlotAbortedError:
                 check_duration = round(time.time() - check_start, 3)
@@ -645,10 +807,7 @@ def run_capabilities(
             except HostBusyError as busy:
                 check_duration = round(time.time() - check_start, 3)
                 check_status = "BLOCKED"
-                summary = (
-                    f"host_busy: {cap_name} not evaluated; {busy.reason} after waiting "
-                    f"{round(busy.waited_seconds)}s; retry when the host is idle"
-                )
+                summary = _format_host_busy_summary(cap_name, busy)
                 log_file.write_text(
                     f"$ {' '.join(substituted_cmd)}\nHOST BUSY: {summary}\n",
                     encoding="utf-8",
@@ -705,7 +864,7 @@ def run_capabilities(
             **wait_stats,
         }
         if check_status == "NOT_APPLICABLE":
-            check_entry["not_applicable_reason"] = {
+            check_entry["not_applicable_reason"] = na_reason_dict or {
                 "code": "scope_unmodified",
                 "detail": summary,
             }
@@ -907,6 +1066,29 @@ def run_capabilities(
         )
         overall_status = "FAIL"
 
+    if (
+        overall_status == "PASS"
+        and checks
+        and all(c.get("status") == "NOT_APPLICABLE" for c in checks)
+    ):
+        overall_status = "NOT_APPLICABLE"
+        first_rel_log = next(
+            (
+                str(ev.get("location"))
+                for ev in evidence
+                if isinstance(ev, dict) and ev.get("location")
+            ),
+            f"build/quality/{provider_id}/applicability.log",
+        )
+        evidence.append(
+            {
+                "id": f"{provider_id}-applicability",
+                "type": "applicability",
+                "source": "scope_unmodified",
+                "location": first_rel_log,
+            }
+        )
+
     started_head = actual_started_head or repository_sha
     finished_head = actual_finished_head or repository_sha
     total_duration = round(time.time() - start_time, 3)
@@ -949,6 +1131,16 @@ def main() -> int:
         dest="as_json",
         action="store_true",
         help="Emit full JSON output",
+    )
+    parser.add_argument(
+        "--no-cache",
+        action="store_true",
+        help=(
+            "Accepted for flag parity; this entry point only validates the manifest and "
+            "never reads the capability cache, so the flag has no effect here. The bypass "
+            "takes effect through verify_polyglot_registry.py --no-cache, which passes "
+            "use_cache=False to run_capabilities"
+        ),
     )
 
     args = parser.parse_args()

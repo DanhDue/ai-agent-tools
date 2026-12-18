@@ -221,15 +221,21 @@ def _run_vpr_cli(
     *,
     extra_env: dict[str, str] | None = None,
 ) -> subprocess.CompletedProcess[str]:
-    env = _git_env(extra_env)
-    env.pop("PYTEST_CURRENT_TEST", None)
+    merged_env = _git_env()
+    merged_env.pop("PYTEST_CURRENT_TEST", None)
+    merged_env.pop("D3NEXUS_HOST_LOAD_MAX", None)
+    merged_env.pop("D3NEXUS_HOST_MEMORY_GATE", None)
+    merged_env.setdefault("D3NEXUS_HOST_LOAD_MAX", "0")
+    merged_env.setdefault("D3NEXUS_HOST_MEMORY_GATE", "0")
+    if extra_env:
+        merged_env.update(extra_env)
     return subprocess.run(
         [sys.executable, str(VERIFY_SCRIPT), *args],
         cwd=str(repo),
         capture_output=True,
         text=True,
         check=False,
-        env=env,
+        env=merged_env,
     )
 
 
@@ -824,6 +830,7 @@ def _run_gfhs_st_04_queued_polyglot_provider_refreshes_waiting_heartbeat(
     lock_dir.mkdir()
     holder_ready = tmp_path / "holder_ready"
     holder_released = tmp_path / "holder_released"
+    release_trigger = tmp_path / "holder_release_trigger"
     ctx = _init_gfhs_repo(
         tmp_path / "repo_st04",
         base_branch="develop",
@@ -842,6 +849,7 @@ def _run_gfhs_st_04_queued_polyglot_provider_refreshes_waiting_heartbeat(
         "qa_path = pathlib.Path(sys.argv[3])\n"
         "released_path = pathlib.Path(sys.argv[4])\n"
         "hold_sec = float(sys.argv[5])\n"
+        "release_trigger = pathlib.Path(sys.argv[6])\n"
         "lock_path.parent.mkdir(parents=True, exist_ok=True)\n"
         "fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o644)\n"
         "fcntl.flock(fd, fcntl.LOCK_EX)\n"
@@ -850,6 +858,9 @@ def _run_gfhs_st_04_queued_polyglot_provider_refreshes_waiting_heartbeat(
         "while not qa_path.is_file() and time.monotonic() < deadline:\n"
         "    time.sleep(0.01)\n"
         "time.sleep(hold_sec)\n"
+        "trigger_deadline = time.monotonic() + 10.0\n"
+        "while not release_trigger.exists() and time.monotonic() < trigger_deadline:\n"
+        "    time.sleep(0.01)\n"
         "released_path.write_text('released', encoding='utf-8')\n"
         "fcntl.flock(fd, fcntl.LOCK_UN)\n"
         "os.close(fd)\n",
@@ -865,6 +876,7 @@ def _run_gfhs_st_04_queued_polyglot_provider_refreshes_waiting_heartbeat(
             str(qa_path),
             str(holder_released),
             "0.60",
+            str(release_trigger),
         ],
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
@@ -929,6 +941,7 @@ def _run_gfhs_st_04_queued_polyglot_provider_refreshes_waiting_heartbeat(
 
             assert _wait_for_condition(_saw_waiting_heartbeat, timeout=5.0)
             assert observed_before_release is True
+            release_trigger.write_text("go", encoding="utf-8")
 
             stdout, stderr = proc.communicate(timeout=10.0)
         finally:
@@ -1106,6 +1119,7 @@ def _run_gfhs_ar_02_web_peer_serialization_and_nested_reentrancy_no_deadlock(
     )
     nested_web_root = tmp_path / "nested_web_root"
     nested_web_root.mkdir()
+    nested_results_path = tmp_path / "nested_results.json"
     nested_driver = tmp_path / "nested_driver.py"
     nested_driver.write_text(
         "import json, os, subprocess, sys\n"
@@ -1120,6 +1134,7 @@ def _run_gfhs_ar_02_web_peer_serialization_and_nested_reentrancy_no_deadlock(
         "    '--profile', 'pr', '--execute', '--base-ref', 'develop'\n"
         f"], cwd={str(inner_ctx['repo'])!r}, capture_output=True, text=True, check=False)\n"
         "assert sub.returncode == 0, sub.stdout + sub.stderr\n"
+        "sub_payload = json.loads(sub.stdout)\n"
         # Nested validate_web_quality.run_capabilities with explicit host_slot_count=1
         f"sys.path.insert(0, {str(WEB_SCRIPTS)!r})\n"
         "import validate_web_quality as vwq\n"
@@ -1134,6 +1149,7 @@ def _run_gfhs_ar_02_web_peer_serialization_and_nested_reentrancy_no_deadlock(
         "}\n"
         f"wres = vwq.run_capabilities(config=manifest, profile='pr', repository_sha='a'*40, repo_root=Path({str(nested_web_root)!r}), check_watchdog_evidence=False, host_slot_count=1)\n"
         "assert wres['status'] == 'PASS', wres\n"
+        f"Path({str(nested_results_path)!r}).write_text(json.dumps({{'polyglot_checks': sub_payload['aggregated']['providers'][0]['checks'], 'web_checks': wres['checks']}}), encoding='utf-8')\n"
         "print('NESTED_OK')\n",
         encoding="utf-8",
     )
@@ -1164,7 +1180,18 @@ def _run_gfhs_ar_02_web_peer_serialization_and_nested_reentrancy_no_deadlock(
     elapsed = time.monotonic() - t_start
     assert nested_proc.returncode == 0, nested_proc.stdout + nested_proc.stderr
     assert json.loads(nested_proc.stdout)["status"] == "PASS"
-    assert elapsed < 2.0, f"Nested execution took {elapsed:.2f}s (expected < 2.0s)"
+    outer_log = (
+        outer_ctx["repo"] / "build" / "quality" / "python-core" / "test.log"
+    ).read_text(encoding="utf-8")
+    assert "NESTED_OK" in outer_log
+    nested_checks = json.loads(nested_results_path.read_text(encoding="utf-8"))
+    assert nested_checks["polyglot_checks"]
+    for chk in nested_checks["polyglot_checks"]:
+        assert "slot_wait_seconds" not in chk
+    assert nested_checks["web_checks"]
+    for chk in nested_checks["web_checks"]:
+        assert "slot_wait_seconds" not in chk
+    assert elapsed < 30.0, f"Nested execution took {elapsed:.2f}s (expected < 30.0s)"
 
 
 def _run_gfhs_fr_04_rebind_fails_closed_on_dirty_untracked_base_move_mismatch_corrupt(

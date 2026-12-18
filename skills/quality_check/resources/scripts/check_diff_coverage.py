@@ -8,7 +8,7 @@ diff-coverage floors, detects uncovered executable lines in untested new files,
 and emits a compact single-line PASS summary by default (--verbose / --json).
 
 Exit codes:
-  0 = PASS
+  0 = PASS / NOT_APPLICABLE
   1 = FAIL (workspace, package, or diff coverage threshold breach)
   2 = BLOCKED (missing file, corrupt XML/LCOV, invalid git ref or flag)
 """
@@ -16,6 +16,7 @@ Exit codes:
 from __future__ import annotations
 
 import argparse
+import decimal
 import json
 import math
 import posixpath
@@ -26,6 +27,7 @@ import xml.etree.ElementTree as ET
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from decimal import Decimal
 from pathlib import Path
 from typing import Any, NoReturn
 
@@ -117,11 +119,13 @@ _STRUCTURAL_KEYWORD_RE = re.compile(
     r"^(?:\}?\s*else\s*(?:\{|:)?|try\s*(?:\{|:)?|finally\s*(?:\{|:)?)$"
 )
 _PY_DOCSTRING_PREFIX_RE = re.compile(r'^[rRbBuUfF]{0,2}("""|\'\'\')')
-_FLOAT_EPS = 1e-9
 _FLOOR_METADATA_KEYS: frozenset[str] = frozenset(
     {"schema_version", "description", "default_core_floor"}
 )
 _FILE_FLOOR_EXTRA_EXTS: frozenset[str] = frozenset({".jsx", ".cjs", ".vue", ".svelte"})
+_ALL_KNOWN_SOURCE_EXTS: frozenset[str] = (
+    frozenset(DEFAULT_SOURCE_EXTS) | _FILE_FLOOR_EXTRA_EXTS
+)
 
 
 class BlockedError(Exception):
@@ -174,26 +178,30 @@ class EvaluationResult:
     diff_files: list[dict[str, Any]]
     failures: list[str]
     custom_floor_results: list[dict[str, Any]] = field(default_factory=list)
+    unmeasured_source_files: list[str] = field(default_factory=list)
+    not_applicable_reason: dict[str, str] | None = None
 
     def to_json_dict(self) -> dict[str, Any]:
         """Serialize into the canonical machine-readable JSON contract."""
         return {
             "status": self.status,
-            "coverage_pct": round(self.coverage_pct, 2),
-            "min_coverage_pct": round(self.min_coverage_pct, 2),
+            "coverage_pct": truncate_pct(self.coverage_pct, 2),
+            "min_coverage_pct": truncate_pct(self.min_coverage_pct, 2),
             "diff_coverage_pct": (
-                round(self.diff_coverage_pct, 2)
+                truncate_pct(self.diff_coverage_pct, 2)
                 if self.diff_coverage_pct is not None
                 else None
             ),
             "min_diff_coverage_pct": (
-                round(self.min_diff_coverage_pct, 2)
+                truncate_pct(self.min_diff_coverage_pct, 2)
                 if self.min_diff_coverage_pct is not None
                 else None
             ),
             "package_results": self.package_results,
             "custom_floor_results": self.custom_floor_results,
             "diff_files": self.diff_files,
+            "unmeasured_source_files": self.unmeasured_source_files,
+            "not_applicable_reason": self.not_applicable_reason,
             "failures": self.failures,
         }
 
@@ -209,15 +217,99 @@ def _local_tag(tag: str) -> str:
     return tag.rsplit("}", 1)[-1].lower()
 
 
-def _normalize_threshold(value: float, flag_name: str) -> float:
-    """Normalize [0.0, 1.0] or (1.0, 100.0] thresholds to percentage [0.0, 100.0]."""
-    if math.isnan(value) or math.isinf(value) or value < 0.0 or value > 100.0:
-        raise BlockedError(
-            f"Invalid threshold for {flag_name}: {value} (expected 0..1 or 0..100)"
+def _to_exact_decimal(
+    value: float | str | Decimal,
+    *,
+    label: str = "coverage value",
+) -> Decimal:
+    """Convert numeric/string input to a finite Decimal with zero pre-rounding."""
+    if isinstance(value, bool):
+        raise BlockedError(f"Invalid {label}: {value!r}")
+    if isinstance(value, float):
+        if not math.isfinite(value):
+            raise BlockedError(f"Invalid non-finite {label}: {value!r}")
+        dec = Decimal(str(value))
+    elif isinstance(value, (int, str, Decimal)):
+        try:
+            dec = value if isinstance(value, Decimal) else Decimal(value)
+        except (decimal.InvalidOperation, ValueError, TypeError) as exc:
+            raise BlockedError(f"Invalid {label}: {value!r}") from exc
+    else:
+        raise BlockedError(f"Invalid {label}: {value!r}")
+    if not dec.is_finite():
+        raise BlockedError(f"Invalid non-finite {label}: {value!r}")
+    return dec
+
+
+def pct_decimal_from_counts(covered: int, total: int) -> Decimal:
+    """Compute exact percentage Decimal directly from integer line counts."""
+    if total <= 0:
+        return Decimal(0)
+    return (Decimal(covered) * Decimal(100)) / Decimal(total)
+
+
+def _truncate_ratio_from_counts(
+    covered: int, total: int, decimals: int = 4
+) -> Decimal:
+    """Truncate integer covered/total ratio with ROUND_FLOOR in Decimal space."""
+    quantum = Decimal(10) ** -decimals
+    if total <= 0:
+        return Decimal(0).quantize(quantum, rounding=decimal.ROUND_FLOOR)
+    return (Decimal(covered) / Decimal(total)).quantize(
+        quantum, rounding=decimal.ROUND_FLOOR
+    )
+
+
+def truncate_pct_from_counts(covered: int, total: int, decimals: int = 2) -> float:
+    """Truncate percentage directly from integer counts using ROUND_FLOOR."""
+    if total <= 0:
+        return 0.0
+    quantum = Decimal(10) ** -decimals
+    return float(
+        pct_decimal_from_counts(covered, total).quantize(
+            quantum, rounding=decimal.ROUND_FLOOR
         )
-    if value <= 1.0:
-        return round(value * 100.0, 6)
-    return float(value)
+    )
+
+
+def truncate_pct(
+    value: float | str | Decimal,
+    decimals: int = 2,
+) -> float:
+    """Truncate a percentage value using exact finite Decimal ROUND_FLOOR."""
+    dec = _to_exact_decimal(value, label="coverage percentage")
+    quantum = Decimal(10) ** -decimals
+    return float(dec.quantize(quantum, rounding=decimal.ROUND_FLOOR))
+
+
+def _format_summary_pct(value: float, rounding: str = decimal.ROUND_FLOOR) -> str:
+    """Format a percentage with two decimals, dropping one trailing zero (90.00 -> 90.0).
+
+    Measured values keep ROUND_FLOOR; floors pass ROUND_CEILING so a missed floor never reads as met.
+    """
+    dec = _to_exact_decimal(value, label="coverage percentage")
+    text = f"{dec.quantize(Decimal('0.01'), rounding=rounding):f}"
+    return text[:-1] if text.endswith("0") else text
+
+
+def _normalize_threshold_decimal(
+    value: float | str | Decimal,
+    flag_name: str,
+) -> Decimal:
+    """Normalize [0, 1] or (1, 100] thresholds to exact percentage Decimal [0, 100]."""
+    dec = _to_exact_decimal(value, label=f"threshold for {flag_name}")
+    if dec < Decimal(0) or dec > Decimal(100):
+        raise BlockedError(
+            f"Invalid threshold for {flag_name}: {value!r} (expected 0..1 or 0..100)"
+        )
+    if dec <= Decimal(1):
+        return dec * Decimal(100)
+    return dec
+
+
+def _normalize_threshold(value: float | str | Decimal, flag_name: str) -> float:
+    """Normalize [0.0, 1.0] or (1.0, 100.0] thresholds to percentage [0.0, 100.0]."""
+    return float(_normalize_threshold_decimal(value, flag_name))
 
 
 def _split_csv_args(raw_values: Sequence[str]) -> list[str]:
@@ -784,6 +876,33 @@ def _in_diff_scope(
     return True
 
 
+def _is_out_of_scope_source(
+    rel_path: str,
+    repo_root: Path,
+    source_exts: tuple[str, ...],
+    exclude_suffixes: tuple[str, ...],
+    subpackage_prefix: str,
+    explicit_files: set[str],
+    *,
+    require_on_disk: bool = True,
+) -> bool:
+    if not rel_path or Path(rel_path).suffix.lower() not in _ALL_KNOWN_SOURCE_EXTS:
+        return False
+    if _is_excluded_source(rel_path, exclude_suffixes) or _is_test_file_path(rel_path):
+        return False
+    if require_on_disk and not (repo_root / rel_path).is_file():
+        return False
+    if explicit_files and not any(
+        rel_path == exp or rel_path.startswith(f"{exp}/") for exp in explicit_files
+    ):
+        return False
+    outside_ext = not rel_path.lower().endswith(source_exts)
+    outside_subpkg = bool(subpackage_prefix) and not rel_path.startswith(
+        f"{subpackage_prefix}/"
+    )
+    return outside_ext or outside_subpkg
+
+
 def collect_git_diff_lines(
     repo_root: Path,
     diff_base: str,
@@ -792,9 +911,11 @@ def collect_git_diff_lines(
     exclude_suffixes: tuple[str, ...] = DEFAULT_EXCLUDE_SUFFIXES,
     subpackage_prefix: str = "",
     explicit_files: set[str] | None = None,
+    out_of_scope_out: list[str] | None = None,
 ) -> dict[str, set[int]]:
     """Collect modified and untracked source line numbers relative to a git ref."""
     explicit = explicit_files or set()
+    out_of_scope: set[str] = set()
     try:
         verify = subprocess.run(
             ["git", "rev-parse", "--verify", diff_base],
@@ -845,18 +966,26 @@ def collect_git_diff_lines(
             if target.startswith("b/"):
                 target = target[2:]
             norm = _normalize_rel_path(target)
-            current_file = (
-                norm
-                if _in_diff_scope(
+            if _in_diff_scope(
+                norm,
+                repo_root,
+                source_exts,
+                exclude_suffixes,
+                subpackage_prefix,
+                explicit,
+            ):
+                current_file = norm
+            else:
+                current_file = ""
+                if _is_out_of_scope_source(
                     norm,
                     repo_root,
                     source_exts,
                     exclude_suffixes,
                     subpackage_prefix,
                     explicit,
-                )
-                else ""
-            )
+                ):
+                    out_of_scope.add(norm)
             continue
         if not current_file:
             continue
@@ -888,6 +1017,15 @@ def collect_git_diff_lines(
                 subpackage_prefix,
                 explicit,
             ):
+                if _is_out_of_scope_source(
+                    norm,
+                    repo_root,
+                    source_exts,
+                    exclude_suffixes,
+                    subpackage_prefix,
+                    explicit,
+                ):
+                    out_of_scope.add(norm)
                 continue
             line_total = len(
                 (repo_root / norm)
@@ -896,6 +1034,13 @@ def collect_git_diff_lines(
             )
             if line_total > 0:
                 changed_by_file[norm].update(range(1, line_total + 1))
+
+    if out_of_scope_out is not None:
+        existing_oos = set(out_of_scope_out)
+        for path in sorted(out_of_scope):
+            if path not in existing_oos:
+                out_of_scope_out.append(path)
+                existing_oos.add(path)
 
     return dict(changed_by_file)
 
@@ -920,9 +1065,11 @@ def _collect_explicit_diff_lines(
     *,
     source_exts: tuple[str, ...],
     exclude_suffixes: tuple[str, ...],
+    out_of_scope_out: list[str] | None = None,
 ) -> dict[str, set[int]]:
     """Resolve --diff-files directly without requiring git."""
     changed_by_file: dict[str, set[int]] = defaultdict(set)
+    out_of_scope: set[str] = set()
     for raw_entry in _split_csv_args(diff_files_raw):
         explicit_lines: set[int] | None = None
         path_part = raw_entry
@@ -953,6 +1100,16 @@ def _collect_explicit_diff_lines(
                     set(),
                     require_on_disk=False,
                 ):
+                    if _is_out_of_scope_source(
+                        cand,
+                        repo_root,
+                        source_exts,
+                        exclude_suffixes,
+                        "",
+                        set(),
+                        require_on_disk=False,
+                    ):
+                        out_of_scope.add(cand)
                     continue
                 if cand in dataset.da_by_file:
                     changed_by_file[cand].update(dataset.da_by_file[cand].keys())
@@ -975,6 +1132,16 @@ def _collect_explicit_diff_lines(
             set(),
             require_on_disk=False,
         ):
+            if _is_out_of_scope_source(
+                norm,
+                repo_root,
+                source_exts,
+                exclude_suffixes,
+                "",
+                set(),
+                require_on_disk=False,
+            ):
+                out_of_scope.add(norm)
             continue
 
         if explicit_lines is not None:
@@ -987,6 +1154,13 @@ def _collect_explicit_diff_lines(
             )
             if total > 0:
                 changed_by_file[norm].update(range(1, total + 1))
+
+    if out_of_scope_out is not None:
+        existing_oos = set(out_of_scope_out)
+        for path in sorted(out_of_scope):
+            if path not in existing_oos:
+                out_of_scope_out.append(path)
+                existing_oos.add(path)
 
     return dict(changed_by_file)
 
@@ -1086,14 +1260,47 @@ def _extract_floor_pct(raw_val: Any, label: str) -> float:
     if isinstance(raw_val, dict):
         if "floor" not in raw_val:
             raise BlockedError(f"Missing 'floor' key for {label}")
-        val = raw_val["floor"]
-    else:
-        val = raw_val
-    if isinstance(val, bool) or not isinstance(val, (int, float)):
-        raise BlockedError(
-            f"Invalid floor value for {label}: {val!r} (expected numeric 0..1 or 0..100)"
-        )
-    return _normalize_threshold(float(val), label)
+        floor_dec = _normalize_threshold_decimal(raw_val["floor"], label)
+        if "baseline" in raw_val and raw_val["baseline"] is not None:
+            baseline_dec = _normalize_threshold_decimal(
+                raw_val["baseline"], f"{label}.baseline"
+            )
+            truncated_baseline_dec = baseline_dec.quantize(
+                Decimal("0.01"), rounding=decimal.ROUND_FLOOR
+            )
+            if floor_dec > truncated_baseline_dec:
+                raise BlockedError(
+                    f"Ratchet floor for {label} ({floor_dec:.2f}%) exceeds "
+                    f"truncated baseline ({truncated_baseline_dec:.2f}%); "
+                    "floors must round DOWN"
+                )
+        if "covered" in raw_val or "total" in raw_val:
+            covered = raw_val.get("covered")
+            total = raw_val.get("total")
+            if (
+                isinstance(covered, bool)
+                or isinstance(total, bool)
+                or not isinstance(covered, int)
+                or not isinstance(total, int)
+                or covered < 0
+                or total <= 0
+                or covered > total
+            ):
+                raise BlockedError(
+                    f"Invalid covered/total baseline counts for {label}: "
+                    f"covered={covered!r}, total={total!r}"
+                )
+            counts_baseline_dec = pct_decimal_from_counts(covered, total).quantize(
+                Decimal("0.01"), rounding=decimal.ROUND_FLOOR
+            )
+            if floor_dec > counts_baseline_dec:
+                raise BlockedError(
+                    f"Ratchet floor for {label} ({floor_dec:.2f}%) exceeds "
+                    f"truncated baseline ({counts_baseline_dec:.2f}%); "
+                    "floors must round DOWN"
+                )
+        return float(floor_dec)
+    return float(_normalize_threshold_decimal(raw_val, label))
 
 
 def _load_package_floors(path: Path) -> CustomFloorSpec:
@@ -1209,10 +1416,21 @@ def evaluate_coverage(
     changed_by_file: dict[str, set[int]] | None = None,
     min_diff_coverage_pct: float | None = None,
     custom_floors: CustomFloorSpec | Mapping[str, float] | None = None,
+    unmeasured_source_files: Sequence[str] | None = None,
 ) -> EvaluationResult:
     """Evaluate workspace, per-package, custom ratchet, and hunk-level diff coverage floors."""
     excluded = excluded_package_floors or set()
     floor_spec = _coerce_custom_floors(custom_floors)
+    unmeasured_files = sorted(set(unmeasured_source_files or ()))
+    min_cov_dec = _to_exact_decimal(min_coverage_pct, label="min_coverage_pct")
+    min_pkg_dec = _to_exact_decimal(
+        min_package_coverage_pct, label="min_package_coverage_pct"
+    )
+    min_diff_dec = (
+        _to_exact_decimal(min_diff_coverage_pct, label="min_diff_coverage_pct")
+        if min_diff_coverage_pct is not None
+        else None
+    )
     module_stats: dict[str, list[int]] = defaultdict(lambda: [0, 0])
     file_stats: dict[str, tuple[int, int]] = {}
     file_bucket_by_sf: dict[str, str] = {}
@@ -1248,29 +1466,29 @@ def evaluate_coverage(
         file_bucket_by_sf[canonical_sf] = bucket
         total_lh += lh
         total_lf += lf
-        file_pct = (lh / lf * 100.0) if lf > 0 else 0.0
+        file_pct = truncate_pct_from_counts(lh, lf, 2)
         file_results.append(
             {
                 "file": canonical_sf,
                 "package": bucket,
                 "covered": lh,
                 "total": lf,
-                "coverage_pct": round(file_pct, 2),
+                "coverage_pct": file_pct,
             }
         )
 
-    coverage_pct = (total_lh / total_lf * 100.0) if total_lf > 0 else 0.0
+    coverage_pct = truncate_pct_from_counts(total_lh, total_lf, 2)
     failures: list[str] = []
 
-    if min_coverage_pct > 0.0:
+    if min_cov_dec > Decimal(0):
         if total_lf == 0:
             failures.append(
                 "Coverage report contains 0 measurable non-generated lines."
             )
-        elif coverage_pct + _FLOAT_EPS < min_coverage_pct:
+        elif Decimal(total_lh) * Decimal(100) < min_cov_dec * Decimal(total_lf):
             failures.append(
-                f"Workspace line coverage {coverage_pct:.1f}% is below floor "
-                f"{min_coverage_pct:.1f}%."
+                f"Workspace line coverage {coverage_pct:.2f}% is below floor "
+                f"{min_cov_dec:.2f}%."
             )
 
     custom_floor_results: list[dict[str, Any]] = []
@@ -1278,6 +1496,7 @@ def evaluate_coverage(
     custom_governed_files: set[str] = set()
 
     for prefix, floor_pct in sorted(floor_spec.prefix_floors.items()):
+        floor_dec = _to_exact_decimal(floor_pct, label=f"prefix floor '{prefix}'")
         matched = [
             sf for sf in all_files if sf == prefix or sf.startswith(f"{prefix}/")
         ]
@@ -1299,19 +1518,22 @@ def evaluate_coverage(
                     "covered": 0,
                     "total": 0,
                     "coverage_pct": None,
-                    "floor_pct": round(floor_pct, 2),
+                    "floor_pct": truncate_pct(floor_dec, 2),
                     "measured": False,
                     "passed": True,
                 }
             )
             continue
         custom_governed_files.update(matched)
-        agg_pct = agg_lh / agg_lf * 100.0
-        passed = not (floor_pct > 0.0 and agg_pct + _FLOAT_EPS < floor_pct)
+        agg_pct = truncate_pct_from_counts(agg_lh, agg_lf, 2)
+        passed = not (
+            floor_dec > Decimal(0)
+            and Decimal(agg_lh) * Decimal(100) < floor_dec * Decimal(agg_lf)
+        )
         if not passed:
             custom_floor_failures.append(
-                f"Adapter/package floor '{prefix}' coverage {agg_pct:.1f}% is below "
-                f"floor {floor_pct:.1f}%."
+                f"Adapter/package floor '{prefix}' coverage {agg_pct:.2f}% is below "
+                f"floor {floor_dec:.2f}%."
             )
         custom_floor_results.append(
             {
@@ -1320,14 +1542,15 @@ def evaluate_coverage(
                 "matched_files": matched,
                 "covered": agg_lh,
                 "total": agg_lf,
-                "coverage_pct": round(agg_pct, 2),
-                "floor_pct": round(floor_pct, 2),
+                "coverage_pct": agg_pct,
+                "floor_pct": truncate_pct(floor_dec, 2),
                 "measured": True,
                 "passed": passed,
             }
         )
 
     for file_key, floor_pct in sorted(floor_spec.file_floors.items()):
+        floor_dec = _to_exact_decimal(floor_pct, label=f"file floor '{file_key}'")
         matched_sf: str | None = None
         if file_key in file_stats:
             matched_sf = file_key
@@ -1344,7 +1567,7 @@ def evaluate_coverage(
                     "covered": 0,
                     "total": 0,
                     "coverage_pct": None,
-                    "floor_pct": round(floor_pct, 2),
+                    "floor_pct": truncate_pct(floor_dec, 2),
                     "measured": False,
                     "passed": True,
                 }
@@ -1352,8 +1575,11 @@ def evaluate_coverage(
             continue
         custom_governed_files.add(matched_sf)
         flh, flf = file_stats[matched_sf]
-        fpct = flh / flf * 100.0
-        passed = not (floor_pct > 0.0 and fpct + _FLOAT_EPS < floor_pct)
+        fpct = truncate_pct_from_counts(flh, flf, 2)
+        passed = not (
+            floor_dec > Decimal(0)
+            and Decimal(flh) * Decimal(100) < floor_dec * Decimal(flf)
+        )
         if not passed:
             label = (
                 f"'{file_key}'"
@@ -1361,8 +1587,8 @@ def evaluate_coverage(
                 else f"'{file_key}' ({matched_sf})"
             )
             custom_floor_failures.append(
-                f"Module floor {label} coverage {fpct:.1f}% is below "
-                f"floor {floor_pct:.1f}%."
+                f"Module floor {label} coverage {fpct:.2f}% is below "
+                f"floor {floor_dec:.2f}%."
             )
         custom_floor_results.append(
             {
@@ -1371,8 +1597,8 @@ def evaluate_coverage(
                 "matched_files": [matched_sf],
                 "covered": flh,
                 "total": flf,
-                "coverage_pct": round(fpct, 2),
-                "floor_pct": round(floor_pct, 2),
+                "coverage_pct": fpct,
+                "floor_pct": truncate_pct(floor_dec, 2),
                 "measured": True,
                 "passed": passed,
             }
@@ -1393,18 +1619,18 @@ def evaluate_coverage(
         un_lh, un_lf = unmatched_module_stats[bucket]
         short_name = bucket.rsplit("/", 1)[-1]
         is_excluded = bucket in excluded or short_name in excluded
-        pkg_pct = (lh / lf * 100.0) if lf > 0 else 0.0
+        pkg_pct = truncate_pct_from_counts(lh, lf, 2)
         enforced_pct: float | None = (
-            round(un_lh / un_lf * 100.0, 2) if un_lf > 0 else None
+            truncate_pct_from_counts(un_lh, un_lf, 2) if un_lf > 0 else None
         )
         pkg_passed = True
-        if min_package_coverage_pct > 0.0 and not is_excluded and un_lf > 0:
-            check_pct = un_lh / un_lf * 100.0
-            if check_pct + _FLOAT_EPS < min_package_coverage_pct:
+        if min_pkg_dec > Decimal(0) and not is_excluded and un_lf > 0:
+            if Decimal(un_lh) * Decimal(100) < min_pkg_dec * Decimal(un_lf):
                 pkg_passed = False
+                check_pct = enforced_pct if enforced_pct is not None else 0.0
                 failures.append(
-                    f"Package {bucket} coverage {check_pct:.1f}% is below floor "
-                    f"{min_package_coverage_pct:.1f}%."
+                    f"Package {bucket} coverage {check_pct:.2f}% is below floor "
+                    f"{min_pkg_dec:.2f}%."
                 )
         package_results.append(
             {
@@ -1412,7 +1638,7 @@ def evaluate_coverage(
                 "name": short_name,
                 "covered": lh,
                 "total": lf,
-                "coverage_pct": round(pkg_pct, 2),
+                "coverage_pct": pkg_pct,
                 "enforced_coverage_pct": enforced_pct,
                 "excluded_from_floor": is_excluded,
                 "passed": pkg_passed,
@@ -1426,7 +1652,7 @@ def evaluate_coverage(
     diff_lf = 0
     diff_coverage_pct: float | None = None
 
-    if min_diff_coverage_pct is not None:
+    if min_diff_dec is not None:
         changes = changed_by_file or {}
         for rel_path in sorted(changes.keys()):
             changed_lines = changes[rel_path]
@@ -1451,14 +1677,14 @@ def evaluate_coverage(
                 continue
 
             file_lf = len(measurable)
-            file_pct = hit_count / file_lf * 100.0
+            file_pct = truncate_pct_from_counts(hit_count, file_lf, 2)
             diff_files.append(
                 {
                     "file": rel_path,
                     "covered": hit_count,
                     "total": file_lf,
                     "uncovered": len(missed),
-                    "coverage_pct": round(file_pct, 2),
+                    "coverage_pct": file_pct,
                     "missed_lines": missed,
                     "fallback": is_fallback,
                 }
@@ -1466,14 +1692,37 @@ def evaluate_coverage(
             diff_lh += hit_count
             diff_lf += file_lf
 
-        diff_coverage_pct = (diff_lh / diff_lf * 100.0) if diff_lf > 0 else 100.0
-        if diff_lf > 0 and diff_coverage_pct + _FLOAT_EPS < min_diff_coverage_pct:
-            failures.append(
-                f"Diff line coverage {diff_coverage_pct:.1f}% is below floor "
-                f"{min_diff_coverage_pct:.1f}%."
-            )
+        if diff_lf > 0:
+            diff_coverage_pct = truncate_pct_from_counts(diff_lh, diff_lf, 2)
+            if Decimal(diff_lh) * Decimal(100) < min_diff_dec * Decimal(diff_lf):
+                failures.append(
+                    f"Diff line coverage {diff_coverage_pct:.2f}% is below floor "
+                    f"{min_diff_dec:.2f}%."
+                )
+        else:
+            diff_coverage_pct = None
 
-    status = "FAIL" if failures else "PASS"
+    other_floors_active = (
+        min_cov_dec > Decimal(0)
+        or min_pkg_dec > Decimal(0)
+        or bool(floor_spec.prefix_floors)
+        or bool(floor_spec.file_floors)
+    )
+    not_applicable_reason: dict[str, str] | None = None
+    if failures:
+        status = "FAIL"
+    elif min_diff_dec is not None and diff_lf == 0 and not other_floors_active:
+        status = "NOT_APPLICABLE"
+        not_applicable_reason = {
+            "code": "scope_unmodified",
+            "detail": (
+                "0 measurable changed lines for source extensions; "
+                f"unmeasured_source_files={unmeasured_files or 'none'}"
+            ),
+        }
+    else:
+        status = "PASS"
+
     return EvaluationResult(
         status=status,
         coverage_pct=coverage_pct,
@@ -1490,6 +1739,8 @@ def evaluate_coverage(
         diff_files=diff_files,
         failures=failures,
         custom_floor_results=custom_floor_results,
+        unmeasured_source_files=unmeasured_files,
+        not_applicable_reason=not_applicable_reason,
     )
 
 
@@ -1508,22 +1759,27 @@ def format_output(
         return f"BLOCKED: {reason}"
 
     parts: list[str] = []
-    if result.coverage_checked or result.diff_coverage_pct is None:
+    if result.coverage_checked or result.min_diff_coverage_pct is None:
         parts.append(
-            f"coverage={result.coverage_pct:.1f}% (floor>={result.min_coverage_pct:.1f}%)"
+            f"coverage={_format_summary_pct(result.coverage_pct)}% "
+            f"(floor>={_format_summary_pct(result.min_coverage_pct, decimal.ROUND_CEILING)}%)"
         )
-    if (
-        result.diff_coverage_pct is not None
-        and result.min_diff_coverage_pct is not None
-    ):
-        parts.append(
-            f"diff={result.diff_coverage_pct:.1f}% "
-            f"(floor>={result.min_diff_coverage_pct:.1f}%, "
-            f"files={len(result.diff_files)}, lines={result.diff_lines})"
-        )
+    if result.min_diff_coverage_pct is not None:
+        if result.diff_coverage_pct is not None:
+            parts.append(
+                f"diff={_format_summary_pct(result.diff_coverage_pct)}% "
+                f"(floor>={_format_summary_pct(result.min_diff_coverage_pct, decimal.ROUND_CEILING)}%, "
+                f"files={len(result.diff_files)}, lines={result.diff_lines})"
+            )
+        else:
+            unmeasured_str = "[" + ", ".join(result.unmeasured_source_files) + "]"
+            parts.append(
+                "diff=n/a (0 measurable lines in scope; "
+                f"unmeasured_source_files={unmeasured_str})"
+            )
     summary_line = f"{result.status}: " + ", ".join(parts)
 
-    if result.status == "PASS" and not verbose:
+    if result.status in {"PASS", "NOT_APPLICABLE"} and not verbose:
         return summary_line
 
     lines = [summary_line]
@@ -1648,6 +1904,12 @@ def _build_parser() -> _BlockedArgumentParser:
         help="Optional JSON file defining adapter prefix and module coverage floor ratchets.",
     )
     parser.add_argument(
+        "--write-package-floors",
+        type=Path,
+        default=None,
+        help="Write deterministic ROUND_FLOOR 0..1 package floor JSON to this path.",
+    )
+    parser.add_argument(
         "--diff-base",
         type=str,
         default="",
@@ -1746,8 +2008,55 @@ def _parse_report_file(
     return ds, subpkg
 
 
+def _write_package_floors(output_path: Path, result: EvaluationResult) -> None:
+    """Write deterministic ROUND_FLOOR 0..1 package floor JSON from integer counts."""
+    packages_map: dict[str, dict[str, Any]] = {}
+    for pkg in result.package_results:
+        total = int(pkg["total"])
+        covered = int(pkg["covered"])
+        if total <= 0:
+            continue
+        ratio = _truncate_ratio_from_counts(covered, total, decimals=4)
+        packages_map[str(pkg["package"])] = {
+            "covered": covered,
+            "floor": float(ratio),
+            "total": total,
+        }
+    if not packages_map and result.file_results:
+        root_groups: dict[str, list[int]] = defaultdict(lambda: [0, 0])
+        for item in result.file_results:
+            sf = str(item["file"])
+            key = sf.split("/", 1)[0] if "/" in sf else sf
+            root_groups[key][0] += int(item["covered"])
+            root_groups[key][1] += int(item["total"])
+        for key in sorted(root_groups.keys()):
+            covered, total = root_groups[key]
+            if total <= 0:
+                continue
+            ratio = _truncate_ratio_from_counts(covered, total, decimals=4)
+            packages_map[key] = {
+                "covered": covered,
+                "floor": float(ratio),
+                "total": total,
+            }
+    payload = {
+        "packages": dict(sorted(packages_map.items())),
+        "schema_version": 1,
+    }
+    try:
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        output_path.write_text(
+            json.dumps(payload, indent=2, sort_keys=True) + "\n",
+            encoding="utf-8",
+        )
+    except OSError as exc:
+        raise BlockedError(
+            f"Unable to write package floors file '{output_path}': {exc}"
+        ) from None
+
+
 def main(argv: Sequence[str] | None = None) -> int:
-    """CLI entry point returning exit code 0 (PASS), 1 (FAIL), or 2 (BLOCKED)."""
+    """CLI entry point returning exit code 0 (PASS/NOT_APPLICABLE), 1 (FAIL), or 2 (BLOCKED)."""
     raw_argv = list(sys.argv[1:] if argv is None else argv)
     as_json_hint = "--json" in raw_argv
     parser = _build_parser()
@@ -1818,6 +2127,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
 
         changed_by_file: dict[str, set[int]] | None = None
+        unmeasured_source_files: list[str] = []
         if min_diff_pct is not None:
             if diff_base:
                 explicit_set = {
@@ -1832,6 +2142,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     exclude_suffixes=exclude_suffixes,
                     subpackage_prefix=shared_subpkg,
                     explicit_files=explicit_set,
+                    out_of_scope_out=unmeasured_source_files,
                 )
             else:
                 changed_by_file = _collect_explicit_diff_lines(
@@ -1840,6 +2151,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     merged,
                     source_exts=source_exts,
                     exclude_suffixes=exclude_suffixes,
+                    out_of_scope_out=unmeasured_source_files,
                 )
 
         coverage_checked = args.min_coverage is not None and min_cov_pct > 0.0
@@ -1854,9 +2166,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             changed_by_file=changed_by_file,
             min_diff_coverage_pct=min_diff_pct,
             custom_floors=custom_floors,
+            unmeasured_source_files=unmeasured_source_files,
         )
+        if args.write_package_floors is not None:
+            _write_package_floors(args.write_package_floors, result)
         print(format_output(result, verbose=bool(args.verbose), as_json=as_json))
-        return 0 if result.status == "PASS" else 1
+        return 0 if result.status in {"PASS", "NOT_APPLICABLE"} else 1
 
     except BlockedError as exc:
         blocked = EvaluationResult(

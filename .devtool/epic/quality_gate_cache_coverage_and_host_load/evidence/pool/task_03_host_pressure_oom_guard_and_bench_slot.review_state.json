@@ -1,0 +1,11 @@
+{
+  "slot": 2,
+  "task_id": "task_03_host_pressure_oom_guard_and_bench_slot",
+  "pass1_tree_sha": "2a4c657860ebb6e08b7ae8925016123e2a38eb5b",
+  "pass1_head_sha": "f585b6ac883a0716e6d991e05b07dcc7d1352aff",
+  "pass1_blockers": [],
+  "review_passes_used": 1,
+  "fix_passes_used": 0,
+  "triage_fix": null,
+  "updated_at": "2026-12-18T05:46:11+00:00"
+}

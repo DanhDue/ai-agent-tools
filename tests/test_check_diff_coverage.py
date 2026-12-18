@@ -998,7 +998,7 @@ def test_inprocess_parsers_edge_cases_and_high_branch_coverage(
     assert rc_empty_fail == 1
     assert "0 measurable" in capsys.readouterr().out
 
-    # Git repo: deleted file + comment-only diff -> 0 measurable diff lines -> PASS 100.0%
+    # Git repo: deleted file + comment-only diff -> 0 measurable diff lines -> NOT_APPLICABLE diff=n/a
     git_repo = tmp_path / "git_zero_diff"
     git_repo.mkdir()
     _init_git_repo(git_repo)
@@ -1032,7 +1032,9 @@ def test_inprocess_parsers_edge_cases_and_high_branch_coverage(
         ]
     )
     assert rc_zero == 0
-    assert "diff=100.0%" in capsys.readouterr().out
+    out_zero = capsys.readouterr().out
+    assert out_zero.startswith("NOT_APPLICABLE:")
+    assert "diff=n/a" in out_zero
 
     # In-process BLOCKED path via main()
     rc_blocked = mod.main([str(tmp_path / "missing_inproc.xml")])

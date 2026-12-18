@@ -1,0 +1,309 @@
+{
+  "schema": 1,
+  "task": "task_05_verify_sh_scheduling_suite_guards_docs_and_section55",
+  "runs": {
+    "red": {
+      "head": "4ca0266e881f602b0af3d710ce0d1ae6bde47902",
+      "tree": "aae571151057d2fd0faeec2f142eb64139bdee7a",
+      "patch_id": "bb910581afdd37785659092592c56d9e787c9d51",
+      "started": "2026-12-18T06:45:10Z",
+      "finished": "2026-12-18T06:45:11Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_qgcch_verify_docs_and_e2e_acceptance_integration.py::test_qgcch_hp_07_verify_sh_timing_sensitive_suites_host_env_scrub_and_start_load",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-18T06:45:10Z",
+          "finished": "2026-12-18T06:45:10Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_ test_qgcch_hp_07_verify_sh_timing_sensitive_suites_host_env_scrub_and_start_load _",
+            "tests/test_qgcch_verify_docs_and_e2e_acceptance_integration.py:193: in test_qgcch_hp_07_verify_sh_timing_sensitive_suites_host_env_scrub_and_start_load",
+            "    assert \"tests/test_cehm_e2e_cdp.py\" in timing_suites",
+            "E   AssertionError: assert 'tests/test_cehm_e2e_cdp.py' in {'tests/test_gfhs_fast_path_and_runner.py', 'tests/test_phase3_watchdog_se12_and_c7.py'}",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_qgcch_verify_docs_and_e2e_acceptance_integration.py::test_qgcch_hp_07_verify_sh_timing_sensitive_suites_host_env_scrub_and_start_load",
+            "1 failed in 0.05s"
+          ],
+          "output_sha256": "4f23c3960f728bcf4b196cfe601cd6f11e2cd5496aa1fa062bf4902216bea1d8",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "4ca0266e881f602b0af3d710ce0d1ae6bde47902",
+      "tree": "7999c0f0574bcbb78e2729811fff0a222bc0aaf0",
+      "patch_id": "fd71fda90f386625d41f8e6bfe71e7b90e84bb2d",
+      "started": "2026-12-18T06:50:55Z",
+      "finished": "2026-12-18T06:53:27Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_qgcch_verify_docs_and_e2e_acceptance_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-18T06:50:55Z",
+          "finished": "2026-12-18T06:52:33Z",
+          "output_tail": [
+            ".....                                                                    [100%]",
+            "5 passed in 5.23s"
+          ],
+          "output_sha256": "60472e1c640273943e229d56025fde2fe6d492baf97dc508b88e25033aa81027",
+          "test_state_wait_seconds": 92.657,
+          "slot_wait_seconds": 0.251
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "env VERIFY_SH_ACTIVE=1 python3 -m pytest -q --tb=short --maxfail=3 tests/test_vlh_host_gate_and_contract_warn_integration.py tests/test_gfhs_end_to_end_acceptance.py tests/test_ohk_docs_and_acceptance.py tests/test_fpg_governance_text.py tests/test_fpg_english_only_text.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-18T06:52:33Z",
+          "finished": "2026-12-18T06:52:45Z",
+          "output_tail": [
+            ".......................................................................  [100%]",
+            "71 passed in 11.99s"
+          ],
+          "output_sha256": "2cc4c7e3369044e3d8a86713e022c0f72a2f61483740b70ae1381dbbce47cc89",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check tests/conftest.py tests/test_ohk_docs_and_acceptance.py tests/test_cehm_e2e_cdp.py tests/test_qgcch_verify_docs_and_e2e_acceptance_integration.py && ruff format --check tests/conftest.py tests/test_ohk_docs_and_acceptance.py tests/test_cehm_e2e_cdp.py tests/test_qgcch_verify_docs_and_e2e_acceptance_integration.py && mypy tests/conftest.py tests/test_ohk_docs_and_acceptance.py tests/test_cehm_e2e_cdp.py tests/test_qgcch_verify_docs_and_e2e_acceptance_integration.py --ignore-missing-imports --follow-imports=silent && python3 skills/doc_quality_check/resources/scripts/check_document.py skills/quality_check/SKILL.md skills/quality_check/references/gate4-speed-guide.md skills/quality_check/references/executive-report-format.md skills/python-quality-check/SKILL.md skills/dev-implementation/references/gate4-semantic-integrity.md skills/dev-designer/references/design-risk-sections.md skills/dispatching-parallel-agents/SKILL.md && python3 skills/dev-implementation/resources/scripts/check_bdd_traceability.py plan --scenarios .devtool/epic/quality_gate_cache_coverage_and_host_load/bdd_scenarios.md --tasks .devtool/epic/quality_gate_cache_coverage_and_host_load/task_*.md && env VERIFY_SH_ACTIVE=1 bash scripts/verify.sh --static-only --quiet",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-18T06:52:45Z",
+          "finished": "2026-12-18T06:52:49Z",
+          "output_tail": [
+            "QGCCH-ST-02    task_03_host_pressure_oom_guard_and_bench_slot.md",
+            "QGCCH-ST-03    task_04_polyglot_runner_base_ref_plan_nocache_and_attribution.md",
+            "QGCCH-ST-04    task_05_verify_sh_scheduling_suite_guards_docs_and_section55.md",
+            "QGCCH-AR-01    task_01_capability_cache_required_outputs_and_schemas.md",
+            "QGCCH-AR-02    task_03_host_pressure_oom_guard_and_bench_slot.md",
+            "QGCCH-AR-03    task_05_verify_sh_scheduling_suite_guards_docs_and_section55.md",
+            "QGCCH-AR-04    task_05_verify_sh_scheduling_suite_guards_docs_and_section55.md",
+            "QGCCH-FR-01    task_01_capability_cache_required_outputs_and_schemas.md",
+            "QGCCH-FR-02    task_02_diff_coverage_not_applicable_and_ratchet_truncation.md",
+            "QGCCH-FR-03    task_03_host_pressure_oom_guard_and_bench_slot.md",
+            "QGCCH-FR-04    task_04_polyglot_runner_base_ref_plan_nocache_and_attribution.md",
+            "Result: 25/25 covered — PASS",
+            "  ok   == 1. JSON manifests parse & 1b. Runtime versions and Codex marketplace agree ==",
+            "  ok   == 2. Skill frontmatter is exactly name + description ==",
+            "  ok   == 3. Relative links resolve ==",
+            "  ok   == 4. ToC anchors match headings ==",
+            "  ok   == 5. No stale cross-namespace references ==",
+            "  ok   == 5b. Rule files start with frontmatter ==",
+            "  ok   == 6. Session-start hook emits valid JSON for both runtimes ==",
+            "  ok   == 7. Methodology skills stay faithful to their sources ==",
+            "  ok   == 8. Every supporting skill file is referenced by something ==",
+            "  ok   == 9. The dev-* rename is complete ==",
+            "  ok   == 10. Orchestrators route to a variant, never the router ==",
+            "  ok   == 10b. Observation log filenames and frontmatter conform to schema ==",
+            "PASS — safe to publish"
+          ],
+          "output_sha256": "a201ee32dc991524941bc960980ef76f762bb2980ab0b6a504a8c3867be49fdf",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/quality-gate-cache-coverage-and-host-load.xml tests/test_qgcch_cache_and_contract_provenance_integration.py tests/test_qgcch_coverage_and_executive_report_integration.py tests/test_qgcch_host_pressure_bench_and_harnesses_integration.py tests/test_qgcch_polyglot_runner_integration.py tests/test_qgcch_verify_docs_and_e2e_acceptance_integration.py",
+          "expect": "exit 0; results build/test-results/quality-gate-cache-coverage-and-host-load.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-18T06:52:49Z",
+          "finished": "2026-12-18T06:53:26Z",
+          "output_tail": [
+            ".............................................                            [100%]",
+            "45 passed in 25.68s"
+          ],
+          "output_sha256": "3f4fa8ec49385dffe4601d7b4ca7057b21035600a2a6dbe4106b211b67487bae",
+          "test_state_wait_seconds": 11.633,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/quality-gate-cache-coverage-and-host-load.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 25,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_qgcch_hp_01_linked_worktree_required_outputs_and_live_store_sentinel",
+                  "classname": "tests.test_qgcch_cache_and_contract_provenance_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qgcch_hp_02_read_only_peek_reports_hit_missing_and_key_commands_unprobed",
+                  "classname": "tests.test_qgcch_cache_and_contract_provenance_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qgcch_ec_01_empty_dir_and_dangling_symlink_fail_required_outputs_on_store_and_lookup",
+                  "classname": "tests.test_qgcch_cache_and_contract_provenance_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qgcch_ar_01_all_six_schemas_validators_and_registry_base_ref",
+                  "classname": "tests.test_qgcch_cache_and_contract_provenance_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qgcch_fr_01_contract_validation_errors_surface_kit_provenance",
+                  "classname": "tests.test_qgcch_cache_and_contract_provenance_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qgcch_hp_03_zero_line_diff_coverage_returns_not_applicable_with_unmeasured_files",
+                  "classname": "tests.test_qgcch_coverage_and_executive_report_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qgcch_ec_02_exact_decimal_round_floor_boundaries_write_floors_and_two_decimal_breach",
+                  "classname": "tests.test_qgcch_coverage_and_executive_report_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qgcch_ec_03_package_floors_rejects_rounded_up_floor_and_permits_lowered_floor",
+                  "classname": "tests.test_qgcch_coverage_and_executive_report_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qgcch_st_01_aggregate_quality_results_not_applicable_rollup_cache_hit_and_check_details",
+                  "classname": "tests.test_qgcch_coverage_and_executive_report_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qgcch_fr_02_to_exact_decimal_rejects_non_finite_and_malformed_floor_values",
+                  "classname": "tests.test_qgcch_coverage_and_executive_report_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qgcch_hp_04_memory_pressure_host_busy_attaches_top_rss_diagnostics",
+                  "classname": "tests.test_qgcch_host_pressure_bench_and_harnesses_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qgcch_ec_04_two_tier_sigkill_classifier_ignores_rc1_tracebacks_and_unrelated_kills",
+                  "classname": "tests.test_qgcch_host_pressure_bench_and_harnesses_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qgcch_st_02_classify_host_pressure_sigkill_transitions_genuine_kills",
+                  "classname": "tests.test_qgcch_host_pressure_bench_and_harnesses_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qgcch_ar_02_run_bench_holds_heavy_slot_and_exports_held_dir",
+                  "classname": "tests.test_qgcch_host_pressure_bench_and_harnesses_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qgcch_fr_03_fake_ollama_happens_before_and_snapshot_directory_heartbeat_isolation",
+                  "classname": "tests.test_qgcch_host_pressure_bench_and_harnesses_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qgcch_hp_05_resolve_default_base_ref_priority_and_ancestor_aware_origin_head",
+                  "classname": "tests.test_qgcch_polyglot_runner_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qgcch_hp_06_plan_preview_zero_side_effects_and_no_cache_refresh",
+                  "classname": "tests.test_qgcch_polyglot_runner_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qgcch_ec_05_outer_host_gate_env_scrubbing_and_memory_pressure_escalation",
+                  "classname": "tests.test_qgcch_polyglot_runner_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qgcch_st_03_not_applicable_non_cached_receipt_and_exit75_oom_blocked",
+                  "classname": "tests.test_qgcch_polyglot_runner_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qgcch_fr_04_unresolved_base_ref_blocked_and_failure_attribution_hints",
+                  "classname": "tests.test_qgcch_polyglot_runner_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qgcch_hp_07_verify_sh_timing_sensitive_suites_host_env_scrub_and_start_load",
+                  "classname": "tests.test_qgcch_verify_docs_and_e2e_acceptance_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qgcch_ec_06_verify_sh_host_load_gate_exit_75_and_nested_bypass",
+                  "classname": "tests.test_qgcch_verify_docs_and_e2e_acceptance_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qgcch_st_04_spawns_full_suite_marker_and_ohk_heavy_slot_guard",
+                  "classname": "tests.test_qgcch_verify_docs_and_e2e_acceptance_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qgcch_ar_03_skill_and_reference_docs_codify_c2b_contracts_and_pass_lint",
+                  "classname": "tests.test_qgcch_verify_docs_and_e2e_acceptance_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qgcch_ar_04_verify_sh_isolates_section_55_at_suites_tail_and_passes_static_only",
+                  "classname": "tests.test_qgcch_verify_docs_and_e2e_acceptance_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "scripts/verify.sh",
+            "skills/dev-designer/references/design-risk-sections.md",
+            "skills/dev-implementation/references/gate4-semantic-integrity.md",
+            "skills/dispatching-parallel-agents/SKILL.md",
+            "skills/python-quality-check/SKILL.md",
+            "skills/quality_check/SKILL.md",
+            "skills/quality_check/references/executive-report-format.md",
+            "skills/quality_check/references/gate4-speed-guide.md",
+            "tests/conftest.py",
+            "tests/test_cehm_e2e_cdp.py",
+            "tests/test_ohk_docs_and_acceptance.py",
+            "tests/test_qgcch_verify_docs_and_e2e_acceptance_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

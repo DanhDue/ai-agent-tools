@@ -1,13 +1,13 @@
 ---
 id: "task_02_diff_coverage_not_applicable_and_ratchet_truncation"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "quality_gate_cache_coverage_and_host_load"
 dueDate: null
 created: "2026-12-18T10:45:00+07:00"
-modified: "2026-12-18T04:38:00Z"
-completedAt: null
+modified: "2026-12-18T05:18:22Z"
+completedAt: "2026-12-18T05:18:22Z"
 labels: ["architecture", "contract", "feature"]
 order: "a02"
 review_tier: "full"
@@ -121,12 +121,12 @@ Then every case raises `BlockedError` (CLI exit code 2) with `"Invalid"` / `"non
 
 ## Definition of Done
 
-- [ ] `check_diff_coverage.py` returns `NOT_APPLICABLE` (`diff_coverage_pct = None`, `scope_unmodified`, `unmeasured_source_files`) on `0`-line diff checks and `PASS` + `diff=n/a` when combined with passing workspace/package floors (V2, V3)
-- [ ] `_to_exact_decimal()`, `truncate_pct_from_counts()`, `--package-floors` baseline validation, `:.2f%` diagnostics, and `--write-package-floors` enforce finite zero-binary-float `ROUND_FLOOR` semantics and reject `NaN`/`Infinity` with `BlockedError` (V2)
-- [ ] `aggregate_quality_results.py` rolls up `NOT_APPLICABLE` deterministically, enriches `FAIL` `decision_trace`, shows `cache_hit` counts in `## Providers Summary`, and renders `## Check Details` (V2)
-- [ ] Existing diff-coverage and aggregation regression suites pass without regressions (V3)
-- [ ] `ruff check`, `ruff format --check`, and `mypy` pass across Allowed files (V4)
-- [ ] Assigned BDD integration scenarios pass with a fresh JUnit XML report at `build/test-results/qgcch-task-02.xml` (V5)
+- [x] `check_diff_coverage.py` returns `NOT_APPLICABLE` (`diff_coverage_pct = None`, `scope_unmodified`, `unmeasured_source_files`) on `0`-line diff checks and `PASS` + `diff=n/a` when combined with passing workspace/package floors (V2, V3) — V2 exit 0, 5 passed; V3 exit 0, 22 passed
+- [x] `_to_exact_decimal()`, `truncate_pct_from_counts()`, `--package-floors` baseline validation, `:.2f%` diagnostics, and `--write-package-floors` enforce finite zero-binary-float `ROUND_FLOOR` semantics and reject `NaN`/`Infinity` with `BlockedError` (V2) — V2 exit 0, 5 passed
+- [x] `aggregate_quality_results.py` rolls up `NOT_APPLICABLE` deterministically, enriches `FAIL` `decision_trace`, shows `cache_hit` counts in `## Providers Summary`, and renders `## Check Details` (V2) — V2 exit 0, 5 passed
+- [x] Existing diff-coverage and aggregation regression suites pass without regressions (V3) — V3 exit 0, 22 passed
+- [x] `ruff check`, `ruff format --check`, and `mypy` pass across Allowed files (V4) — V4 exit 0, 0 issues across 4 files
+- [x] Assigned BDD integration scenarios pass with a fresh JUnit XML report at `build/test-results/qgcch-task-02.xml` (V5) — V5 exit 0, 5 passed, BDD 5/5 covered
 
 ## Dependencies & Blockers
 
