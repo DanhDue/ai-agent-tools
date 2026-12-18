@@ -17,7 +17,7 @@ Target named epic(s) or active `.devtool/state/` (ask once ONLY if multiple unfi
 
 - `d3nexus full-auto on [--epics S1,S2 | --stage1-bootstrap] [--base BRANCH] [--for 12]` — arm `.devtool/state/full_auto_mode.json`.
 - `d3nexus full-auto bind-epic --epic SLUG` — lock Stage 1 wildcard onto `SLUG`.
-- `d3nexus full-auto log-decision --epic SLUG --from-json -` — log Role 2.1 ruling (`FAD-<NN>`).
+- `d3nexus full-auto log-decision --epic SLUG [--stage STAGE] --from-json -` — log Role 2.1 ruling (`FAD-<NN>`; [JSON schema & example](arbiter-and-queue-protocol.md#2-role-21-circuit-breaker-arbiter-contract-and-ledger-persistence)).
 - `d3nexus full-auto bind-sha --epic SLUG --decision-id ID --commit-sha SHA` — stamp commit SHA.
 - `d3nexus full-auto complete-epic --epic SLUG` — mark Gate 4 done; auto-disarms (`gate5_reached`) at queue end.
 - `d3nexus full-auto render-report [--epics S1,S2] [--include-partial-recovery]` — render Decisions and Partial Recovery.
@@ -33,7 +33,7 @@ Disarm, checkpoint, record `--pending-decision`, append partial recovery for com
 
 - `TIER1_CRITICAL_CONFLICT`: contradicts frozen Tier-1 requirement or requires editing read-only `shared-contracts/` without workaround.
 - `PIVOT_EXHAUSTED_FIX_LOOP`: repeat `FIX_LOOP` on the same `(file_path, symbol_or_category)` after 1 pivot, or `Critical` survives the post-Round-2 pass.
-- `TTL_EXPIRED`: `expires_at` reached at a transition boundary (never drop silently to interactive mode).
+- `TTL_EXPIRED`: `expires_at` reached at a transition boundary (never drop to interactive mode).
 - `INFRA_QUOTA_OR_MODEL_STOP`: `quota-check` exit `2`, `model_unavailable`/`no_profile`, `REVIEW_PROVIDERS_EXHAUSTED`, or `3x host_busy`.
 - `CYCLIC_OR_BROKEN_DAG`: cyclic DAG, multi-parent merge conflict, dirty/diverged base, or disk floor breach.
 - `REVIEW_OPPOSE_CRITICAL`: review reports `oppose` with a `Critical` finding.

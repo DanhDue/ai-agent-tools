@@ -1,13 +1,13 @@
 ---
 id: "task_02_full_auto_decision_schema_and_pivot_cap"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "dispatch_supervision_pool_and_full_auto_safety"
 dueDate: null
 created: "2026-12-18T10:30:00+07:00"
-modified: "2026-12-18T10:30:00+07:00"
-completedAt: null
+modified: "2026-12-18T05:15:50Z"
+completedAt: "2026-12-18T05:15:50Z"
 labels: ["security", "concurrency", "contract", "feature"]
 order: "a02"
 review_tier: "full"
@@ -133,11 +133,11 @@ Then all three invocations exit non-zero, leave the decision ledger empty, and p
 
 ## Definition of Done
 
-- [ ] `full_auto_mode.py` requires explicit canonical `stage` (`ALLOWED_DECISION_STAGES` + `--stage`), emits schema hints on invalid payloads, updates `post-Round-3` to `post-Round-2`, and `arbiter-and-queue-protocol.md` documents a complete working `log-decision` JSON example (V2, V3, V4)
-- [ ] Anti-bypass `pivot_key` normalization blocks round-suffixed overrides while accepting authentic `_pass1`/`_pass2` Python symbols and file paths, and interactive `FIX_LOOP` calls atomically increment `pivot_counts` once and exit `2` with `PIVOT_EXHAUSTED_FIX_LOOP` on repeat (V2, V3)
-- [ ] Existing `test_fam_*` and amended `test_dtrp_full_auto_design_pass_integration.py` regression suites pass without regressions (V3)
-- [ ] `ruff check`, `ruff format --check`, `mypy`, and `check_document.py` pass across all Allowed files (V4)
-- [ ] Assigned BDD integration scenarios pass with a fresh JUnit XML report at `build/test-results/dspf-task-02.xml` (V5)
+- [x] `full_auto_mode.py` requires explicit canonical `stage` (`ALLOWED_DECISION_STAGES` + `--stage`), emits schema hints on invalid payloads, updates `post-Round-3` to `post-Round-2`, and `arbiter-and-queue-protocol.md` documents a complete working `log-decision` JSON example (V2, V3, V4) — verified: V2 exit 0 (5 passed), V3 exit 0 (135 passed), V4 exit 0 (0 doc findings)
+- [x] Anti-bypass `pivot_key` normalization blocks round-suffixed overrides while accepting authentic `_pass1`/`_pass2` Python symbols and file paths, and interactive `FIX_LOOP` calls atomically increment `pivot_counts` once and exit `2` with `PIVOT_EXHAUSTED_FIX_LOOP` on repeat (V2, V3) — verified: V2 exit 0 (5 passed), V3 exit 0 (135 passed)
+- [x] Existing `test_fam_*` and amended `test_dtrp_full_auto_design_pass_integration.py` regression suites pass without regressions (V3) — verified: V3 exit 0 (135 passed)
+- [x] `ruff check`, `ruff format --check`, `mypy`, and `check_document.py` pass across all Allowed files (V4) — verified: V4 exit 0 (ruff/format/mypy/check_document all clean)
+- [x] Assigned BDD integration scenarios pass with a fresh JUnit XML report at `build/test-results/dspf-task-02.xml` (V5) — verified: V5 exit 0 (5 passed, fresh XML written)
 
 ## Dependencies & Blockers
 

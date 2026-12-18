@@ -5501,7 +5501,7 @@ class LifecycleRunner:
                 f"- Hard-Halt Safety Floor: TIER1_CRITICAL_CONFLICT (unresolvable Spec/HLD or read-only shared-contracts/ break), "
                 f"PIVOT_EXHAUSTED_FIX_LOOP, CYCLIC_OR_BROKEN_DAG.\n"
                 f"- Arbitration Rule: For soft Circuit Breakers (Debatable, Not shown, compliant SHARED_CONTRACT_CONFLICT adapter + GAP/RFC note, "
-                f"first-occurrence FIX_LOOP root-cause pivot, or post-Round-3 convergence), evaluate 2-3 concrete options, choose `selected_option`, "
+                f"first-occurrence FIX_LOOP root-cause pivot, or post-Round-2 convergence), evaluate 2-3 concrete options, choose `selected_option`, "
                 f"provide verbatim `rationale`, and supply structural `symbol` and/or `category` (mandatory for FIX_LOOP).\n"
                 f"- Boundaries: Read-only. Do NOT edit files or commit.\n"
                 f"Triage Findings:\n\n{triage_stdout}\n\n"
@@ -5676,10 +5676,14 @@ class LifecycleRunner:
 
                 pkey: str | None = None
                 if dec_trigger == "FIX_LOOP":
-                    pkey = fam.compute_pivot_key(
-                        payload["reported_location"],
+                    pkey = fam.canonicalize_decision_pivot_key(
+                        norm_slug,
+                        payload["stage"],
+                        trigger=dec_trigger,
+                        reported_location=payload["reported_location"],
                         symbol=payload["symbol"],
                         category=payload["category"],
+                        explicit_pivot=payload.get("pivot_key"),
                     )
                 prepared.append((payload, pkey))
 
@@ -5708,9 +5712,21 @@ class LifecycleRunner:
                         self._hard_halt_full_auto("PIVOT_EXHAUSTED_FIX_LOOP", detail)
                         return "HALTED", ["PIVOT_EXHAUSTED_FIX_LOOP"], detail
 
+            try:
+                accepts_cap_flag = (
+                    "enforce_pivot_cap"
+                    in inspect.signature(fam.log_decision).parameters
+                )
+            except (TypeError, ValueError):
+                accepts_cap_flag = False
+            log_kwargs: dict[str, Any] = (
+                {"enforce_pivot_cap": False} if accepts_cap_flag else {}
+            )
             decision_ids: list[str] = []
             for payload, _ in prepared:
-                rec = fam.log_decision(self.root, self.epic_slug, payload)
+                rec = fam.log_decision(
+                    self.root, self.epic_slug, payload, **log_kwargs
+                )
                 dec_id = str(rec.get("decision_id") or "").strip()
                 if dec_id:
                     decision_ids.append(dec_id)

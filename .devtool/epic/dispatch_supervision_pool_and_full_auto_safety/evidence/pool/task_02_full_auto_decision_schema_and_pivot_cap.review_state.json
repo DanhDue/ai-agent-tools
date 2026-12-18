@@ -1,0 +1,11 @@
+{
+  "slot": 2,
+  "task_id": "task_02_full_auto_decision_schema_and_pivot_cap",
+  "pass1_tree_sha": "95f604b720673a7f0479668d2b9588c2c6c53863",
+  "pass1_head_sha": "54d2ef73672d7a3ec93f8b92369fb857a80c8817",
+  "pass1_blockers": [],
+  "review_passes_used": 1,
+  "fix_passes_used": 0,
+  "triage_fix": null,
+  "updated_at": "2026-12-18T05:10:15+00:00"
+}
