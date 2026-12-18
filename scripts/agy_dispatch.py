@@ -2469,6 +2469,8 @@ def run_on_pool(
     if extra_env:
         preflight_env.update(extra_env)
     eff_min_disk = _resolve_min_free_disk_gb(min_free_disk_gb, preflight_env)
+    # 0.0, not None: a floor that is off must stay off when `_execute_launch` reads the environment.
+    launch_min_disk = 0.0 if eff_min_disk is None else eff_min_disk
     if eff_min_disk is not None:
         disk_reason = "low_disk"
         try:
@@ -2577,7 +2579,7 @@ def run_on_pool(
             timeout_seconds=timeout_seconds,
             idle_timeout_seconds=idle_timeout_seconds,
             real_home=real_home,
-            min_free_disk_gb=eff_min_disk,
+            min_free_disk_gb=launch_min_disk,
             disk_check_interval=disk_check_interval,
             liveness_poll_interval=liveness_poll_interval,
         )
@@ -2605,7 +2607,7 @@ def run_on_pool(
             launcher=launcher,
             timeout_seconds=timeout_seconds,
             idle_timeout_seconds=idle_timeout_seconds,
-            min_free_disk_gb=eff_min_disk,
+            min_free_disk_gb=launch_min_disk,
             disk_check_interval=disk_check_interval,
             liveness_poll_interval=liveness_poll_interval,
         )
@@ -2748,7 +2750,7 @@ def run_on_pool(
                 now=now,
                 timeout_seconds=timeout_seconds,
                 idle_timeout_seconds=idle_timeout_seconds,
-                min_free_disk_gb=eff_min_disk,
+                min_free_disk_gb=launch_min_disk,
                 disk_check_interval=disk_check_interval,
                 liveness_poll_interval=liveness_poll_interval,
             )

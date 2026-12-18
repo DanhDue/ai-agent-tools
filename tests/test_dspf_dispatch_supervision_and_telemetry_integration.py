@@ -1701,6 +1701,7 @@ with agy_dispatch._open_attempt_log(
 
 
 _PLENTY_OF_DISK = _DiskUsage(100 * 1024**3, 50 * 1024**3, 50 * 1024**3)
+_LOW_ON_DISK = _DiskUsage(100 * 1024**3, 99 * 1024**3, 1 * 1024**3)
 
 
 def _claude_binding(pc: ModuleType) -> Any:
@@ -1966,6 +1967,118 @@ def test_unset_disk_floor_never_measures_free_space(
     assert rc == 0, err
     assert "done" in out
     assert measured == []
+
+
+_DISK_FLOOR_PATHS = ["non_agy", "direct_agy", "pooled_agy"]
+
+
+def _dispatch_with_environment_disk_floor(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    path_kind: str,
+    **floor_kwargs: Any,
+) -> tuple[Any, Path, list[str]]:
+    """Run a one-second worker on `path_kind` with a 5 GiB floor exported in the environment.
+
+    Free space reads as plenty until the worker has started and as 1 GiB afterwards. Returns
+    `(result, log_path, measured)`, where `measured` lists every free-space read of the checkout.
+    """
+    pc, _pool, _ps, dispatch, _dc, _ht, _tr = _mods()
+    real_home, repo, prompt_file = _disk_floor_workspace(tmp_path, monkeypatch)
+    monkeypatch.delenv("D3NEXUS_AGY_DIRECT_LOCK_HELD", raising=False)
+    monkeypatch.delenv("D3NEXUS_LOCK_DIR", raising=False)
+    monkeypatch.setenv("D3NEXUS_DISPATCH_MIN_FREE_DISK_GB", "5")
+    pid_file = tmp_path / "worker.pid"
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    cli = "claude" if path_kind == "non_agy" else "agy"
+    stub = bin_dir / cli
+    stub.write_text(
+        f"#!{sys.executable}\nimport os, time\n"
+        f"open({str(pid_file)!r}, 'w').write(str(os.getpid()))\n"
+        "time.sleep(1.0)\n",
+        encoding="utf-8",
+    )
+    stub.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}")
+    run_kwargs: dict[str, Any] = {}
+    if path_kind == "pooled_agy":
+        _make_profile_dirs(real_home, ("p1",))
+        _write_json(
+            real_home / ".d3nexus" / "agy_profiles.json",
+            {
+                "schema_version": 1,
+                "pool": [{"profile": "p1", "priority": 1}],
+                "heartbeat_seconds": 30,
+            },
+        )
+        run_kwargs = {
+            "fetcher": lambda _p: {
+                "status": "ACTIVE",
+                "gemini5h": {"fraction": 0.9},
+                "geminiWeekly": {"fraction": 0.85},
+            },
+            "resident_probe": lambda _p: False,
+        }
+    binding = (
+        _claude_binding(pc)
+        if path_kind == "non_agy"
+        else pc.resolve_persona("programmer", repo, real_home=real_home)
+    )
+    real_disk_usage = shutil.disk_usage
+    measured: list[str] = []
+
+    def disk_usage(path: Any) -> Any:
+        if Path(path).resolve() != repo.resolve():
+            return real_disk_usage(path)
+        measured.append(str(path))
+        return _LOW_ON_DISK if pid_file.is_file() else _PLENTY_OF_DISK
+
+    monkeypatch.setattr(shutil, "disk_usage", disk_usage)
+    log = tmp_path / "environment_floor.log"
+    res = dispatch.run_on_pool(
+        binding,
+        "write",
+        prompt_file=prompt_file,
+        cwd=repo,
+        log=log,
+        owner=_disk_owner(),
+        real_home=real_home,
+        host_profile="p1",
+        disk_check_interval=0.05,
+        timeout_seconds=30.0,
+        **floor_kwargs,
+        **run_kwargs,
+    )
+    return res, log, measured
+
+
+@pytest.mark.parametrize("path_kind", _DISK_FLOOR_PATHS)
+def test_explicit_zero_disk_floor_stays_off_for_the_whole_run_despite_the_environment_floor(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, path_kind: str
+) -> None:
+    """`min_free_disk_gb=0.0` turns the floor off at preflight and mid-run, though the environment sets one."""
+    res, log, measured = _dispatch_with_environment_disk_floor(
+        tmp_path, monkeypatch, path_kind, min_free_disk_gb=0.0
+    )
+    assert res.status == "ok", res.report
+    assert measured == []
+    assert "agy-low-disk-abort=1" not in log.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("path_kind", _DISK_FLOOR_PATHS)
+def test_unset_disk_floor_still_comes_from_the_environment_for_the_whole_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, path_kind: str
+) -> None:
+    """Without `min_free_disk_gb` the exported floor passes the preflight and still aborts the running worker."""
+    res, log, measured = _dispatch_with_environment_disk_floor(
+        tmp_path, monkeypatch, path_kind
+    )
+    assert res.status == "low_disk", res.report
+    assert res.reason == "low_disk"
+    assert res.exit_code == 1
+    assert len(measured) >= 2
+    assert "agy-low-disk-abort=1" in log.read_text(encoding="utf-8")
 
 
 PROMPT = "Review task_01 in slot one."
