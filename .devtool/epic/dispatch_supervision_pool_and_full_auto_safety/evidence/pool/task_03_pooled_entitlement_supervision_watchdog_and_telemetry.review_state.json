@@ -1,0 +1,11 @@
+{
+  "slot": 1,
+  "task_id": "task_03_pooled_entitlement_supervision_watchdog_and_telemetry",
+  "pass1_tree_sha": "c7f6a0b12a155b2491d60752bc5a6a2ccc3a958b",
+  "pass1_head_sha": "c71f86ecc30b65627dfa63a7dca6a07469753bc2",
+  "pass1_blockers": [],
+  "review_passes_used": 1,
+  "fix_passes_used": 0,
+  "triage_fix": null,
+  "updated_at": "2026-12-18T06:55:04+00:00"
+}

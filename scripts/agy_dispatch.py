@@ -3,12 +3,15 @@
 
 from __future__ import annotations
 
+from collections import deque
 from collections.abc import Callable, Iterator, Mapping
 import contextlib
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
+import fcntl
 import functools
 import importlib.util
+import math
 import os
 from pathlib import Path
 import re
@@ -149,6 +152,42 @@ def _isolate_launch_env(cwd_path: Path, env: dict[str, str]) -> dict[str, str]:
 
 _AUTO_HOST = object()
 
+DEFAULT_DIRECT_AGY_SERIAL_WAIT_SECONDS: float = 1800.0
+_DIRECT_AGY_LOCK_POLL_SECONDS: float = 0.2
+DEFAULT_LIVENESS_POLL_INTERVAL_SECONDS: float = 5.0
+DEFAULT_DISK_WATCHDOG_INTERVAL_SECONDS: float = 2.0
+MAX_LIVENESS_STAT_FILES: int = 4000
+LIVENESS_EXCLUDED_NAMES: frozenset[str] = frozenset(
+    {
+        ".git",
+        ".venv",
+        "node_modules",
+        "__pycache__",
+        ".mypy_cache",
+        ".pytest_cache",
+        ".ruff_cache",
+        "build",
+        "target",
+        ".worktrees",
+        ".vscode",
+        ".idea",
+        ".DS_Store",
+        "dist",
+        "coverage",
+        ".dart_tool",
+        ".gradle",
+        ".next",
+        ".astro",
+        ".sqlx",
+        "Pods",
+    }
+)
+_PATTERN_KILL_RE: re.Pattern[str] = re.compile(
+    r"\b(?:pkill|killall)\b|\bps\b[^\n]*\|[^\n]*(?:xargs\s+)?kill\b",
+    re.IGNORECASE,
+)
+_SIGNAL_EXIT_CODES: frozenset[int] = frozenset({137, 143, -9, -15})
+
 _QUOTA_STDERR_PATTERNS: tuple[re.Pattern[str], ...] = tuple(
     re.compile(pat, re.IGNORECASE)
     for pat in (
@@ -171,6 +210,8 @@ class DispatchResult:
     exit_code: int
     reason: str | None
     report: list[str]
+    queued_seconds: float = 0.0
+    exec_intervals: tuple[tuple[str, str], ...] = ()
 
 
 def _is_quota_stderr(stderr: str) -> bool:
@@ -305,6 +346,7 @@ class _AttemptLogStream:
         exit_code: int,
         quota_exhausted: bool,
         idle_stall: bool = False,
+        low_disk: bool = False,
     ) -> None:
         if self._fh is None:
             return
@@ -316,6 +358,8 @@ class _AttemptLogStream:
                 self._fh.write("agy-quota-exhausted=1\n")
             if idle_stall:
                 self._fh.write("agy-idle-stall-timeout=1\n")
+            if low_disk:
+                self._fh.write("agy-low-disk-abort=1\n")
             self._fh.write(f"agy-exit={exit_code}\n")
             self._fh.flush()
             self._at_line_start = True
@@ -360,7 +404,11 @@ def _run_preflight(
         return rc == 0, rc
     try:
         proc = subprocess.run(
-            ["zsh", "-ic", "typeset -f _ag_link_ok _ag_rel_link ag_run >/dev/null"],
+            [
+                "zsh",
+                "-ic",
+                "setopt NO_MONITOR; typeset -f _ag_link_ok _ag_rel_link ag_run >/dev/null",
+            ],
             env=dict(launch_env),
             stdin=subprocess.DEVNULL,
             capture_output=True,
@@ -402,33 +450,365 @@ def _resolve_idle_timeout(
     return parsed if parsed > 0 else None
 
 
-def _terminate_process_group(proc: subprocess.Popen[str]) -> None:
-    """Send SIGTERM then SIGKILL to a child's process group (never host/VM daemons)."""
-    pgid = proc.pid
+def _pid_is_alive(pid: int) -> bool:
+    if pid <= 1:
+        return False
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+    return True
+
+
+def _resolve_min_free_disk_gb(
+    min_free_disk_gb: float | None,
+    env: Mapping[str, str] | None = None,
+) -> float | None:
+    """Resolve effective free-disk floor in GiB (None or <=0 disables)."""
+    if min_free_disk_gb is not None:
+        val = float(min_free_disk_gb)
+        return val if math.isfinite(val) and val > 0 else None
+    raw_env = (
+        (env if env is not None else os.environ)
+        .get("D3NEXUS_DISPATCH_MIN_FREE_DISK_GB", "")
+        .strip()
+    )
+    if not raw_env:
+        return None
+    try:
+        parsed = float(raw_env)
+    except ValueError:
+        return None
+    return parsed if math.isfinite(parsed) and parsed > 0 else None
+
+
+def _check_free_disk_gb(path: Path, floor_gb: float) -> tuple[bool, float]:
+    """Return `(is_above_floor, free_gb)` for the filesystem holding `path`."""
+    try:
+        free_bytes = shutil.disk_usage(path).free
+    except OSError:
+        return True, 0.0
+    free_gb = free_bytes / float(1024**3)
+    return free_gb >= floor_gb, free_gb
+
+
+def _write_preflight_low_disk_log(
+    log_path: Path,
+    *,
+    profile_label: str,
+    free_gb: float,
+    floor_gb: float,
+) -> None:
+    with contextlib.suppress(OSError):
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        log_path.write_text(
+            f"dispatch-profile: {profile_label} (preflight)\n"
+            f"low_disk: free disk {free_gb:.2f} GiB < floor {floor_gb:.2f} GiB (agy-low-disk-abort=1)\n"
+            f"agy-profile={profile_label}\n"
+            "agy-low-disk-abort=1\n"
+            "agy-exit=1\n",
+            encoding="utf-8",
+        )
+
+
+def _detect_self_kill_suspected(
+    rc: int,
+    *,
+    out: str,
+    err: str,
+    log_path: Path | None,
+    supervisor_aborted: bool,
+) -> bool:
+    """Return True on non-supervisor 137/143/-9/-15 exits with pattern-kill evidence."""
+    if supervisor_aborted or rc not in _SIGNAL_EXIT_CODES:
+        return False
+    if _PATTERN_KILL_RE.search(out) or _PATTERN_KILL_RE.search(err):
+        return True
+    if log_path is not None:
+        try:
+            with log_path.open("rb") as fh:
+                fh.seek(0, os.SEEK_END)
+                size = fh.tell()
+                fh.seek(max(0, size - 32768))
+                tail = fh.read().decode("utf-8", errors="replace")
+            if _PATTERN_KILL_RE.search(tail):
+                return True
+        except OSError:
+            pass
+    return False
+
+
+def _self_kill_guidance(rc: int) -> str:
+    return (
+        f"self_kill_suspected: worker exited with signal code {rc} after invoking a "
+        "pattern-kill (pkill/killall/ps|kill). Use `timeout <s> <cmd>` or target an "
+        "exact `$!` PID instead of pattern-kills."
+    )
+
+
+def _format_tree_cleanup_warning(term_res: Any) -> str | None:
+    if term_res is None:
+        return None
+    discovery_ok = bool(getattr(term_res, "discovery_ok", True))
+    raw_surviving = getattr(term_res, "surviving_pids", None)
+    surviving: frozenset[int] = (
+        frozenset(int(p) for p in raw_surviving) if raw_surviving else frozenset()
+    )
+    if discovery_ok and not surviving:
+        return None
+    used_fallback = bool(getattr(term_res, "used_pgid_fallback", False))
+    return (
+        f"process_tree_discovery_incomplete: fallback={used_fallback} "
+        f"surviving={sorted(surviving)}"
+    )
+
+
+def _terminate_process_group(
+    proc: subprocess.Popen[str],
+    *,
+    grace_seconds: float = 1.0,
+    log_stream: _AttemptLogStream | None = None,
+    warnings_sink: list[str] | None = None,
+) -> Any:
+    """Reap `proc` and its entire descendant tree via `_process_safety.terminate_process_tree`."""
     raw_args = getattr(proc, "args", "")
-    cmd_str = (
+    cmd_preview = (
         " ".join(str(x) for x in raw_args)
         if isinstance(raw_args, (list, tuple))
         else str(raw_args or "")
     )
-    if _ps.is_protected_host_or_vm_process(cmd_str) or _ps.is_protected_pid(pgid):
-        return
-    with contextlib.suppress(ProcessLookupError, OSError):
-        os.killpg(pgid, signal.SIGTERM)
-
-    deadline = time.monotonic() + 1.0
-    alive = True
-    while time.monotonic() < deadline:
-        if proc.poll() is not None:
-            alive = False
-            break
-        time.sleep(0.05)
-
-    if alive:
-        with contextlib.suppress(ProcessLookupError, OSError):
-            os.killpg(pgid, signal.SIGKILL)
+    term_res = _ps.terminate_process_tree(
+        proc.pid,
+        grace_seconds=grace_seconds,
+        root_command=cmd_preview,
+    )
+    warning = _format_tree_cleanup_warning(term_res)
+    if warning is not None:
+        if log_stream is not None:
+            log_stream.write_chunk("stderr", f"{warning}\n")
+        if warnings_sink is not None:
+            warnings_sink.append(warning)
     with contextlib.suppress(Exception):
         proc.wait(timeout=0.5)
+    return term_res
+
+
+def _cwd_liveness_snapshot(
+    cwd_path: Path,
+    *,
+    max_files: int = MAX_LIVENESS_STAT_FILES,
+    ignore_path: Path | None = None,
+) -> tuple[int, int, int, int]:
+    """Bounded `cwd` activity walk capped at `max_files` `os.stat()` calls.
+
+    Prioritizes `.git/index` and `.devtool/epic/` before round-robin scanning
+    top-level source/test directories, excluding IDE/OS/build-cache noise.
+    Returns `(max_mtime_ns, file_count, total_size, stat_calls)`.
+    """
+    budget = max(1, int(max_files))
+    stat_calls = 0
+    max_mtime_ns = 0
+    file_count = 0
+    total_size = 0
+    ignore_real: str | None = None
+    if ignore_path is not None:
+        with contextlib.suppress(OSError):
+            ignore_real = os.path.realpath(ignore_path)
+
+    def _stat_one(path_str: str) -> None:
+        nonlocal stat_calls, max_mtime_ns, file_count, total_size
+        if stat_calls >= budget:
+            return
+        if ignore_real is not None and path_str == ignore_real:
+            return
+        stat_calls += 1
+        try:
+            st = os.stat(path_str, follow_symlinks=False)
+        except OSError:
+            return
+        max_mtime_ns = max(max_mtime_ns, st.st_mtime_ns)
+        file_count += 1
+        total_size += int(st.st_size)
+
+    def _scan_dir_entries(
+        dir_str: str,
+        *,
+        skip_subdir: str | None = None,
+    ) -> list[str]:
+        subdirs: list[str] = []
+        try:
+            with os.scandir(dir_str) as it:
+                entries = sorted(it, key=lambda e: e.name)
+        except OSError:
+            return subdirs
+        for entry in entries:
+            if stat_calls >= budget:
+                break
+            if entry.name in LIVENESS_EXCLUDED_NAMES:
+                continue
+            try:
+                is_dir = entry.is_dir(follow_symlinks=False)
+                is_file = (not is_dir) and entry.is_file(follow_symlinks=False)
+            except OSError:
+                continue
+            if is_dir:
+                if skip_subdir is not None and entry.path == skip_subdir:
+                    continue
+                subdirs.append(entry.path)
+            elif is_file:
+                _stat_one(entry.path)
+        return subdirs
+
+    cwd_str = str(cwd_path)
+    if ignore_real is not None:
+        with contextlib.suppress(OSError):
+            cwd_str = os.path.realpath(cwd_path)
+
+    # Priority 1: .git/index mtime (1 stat call; ignores NotADirectory/FileNotFound via OSError).
+    _stat_one(os.path.join(cwd_str, ".git", "index"))
+
+    # Priority 2: .devtool/epic/ evidence subtree via BFS.
+    devtool_epic_str = os.path.join(cwd_str, ".devtool", "epic")
+    epic_queue: deque[str] = deque([devtool_epic_str])
+    while epic_queue and stat_calls < budget:
+        cur = epic_queue.popleft()
+        epic_queue.extend(_scan_dir_entries(cur))
+
+    # Priority 3: Top-level files, then round-robin across top-level roots.
+    root_queues: list[deque[str]] = []
+    for sub in _scan_dir_entries(cwd_str):
+        root_queues.append(deque([sub]))
+
+    while root_queues and stat_calls < budget:
+        next_round: list[deque[str]] = []
+        for q in root_queues:
+            if stat_calls >= budget:
+                break
+            cur = q.popleft()
+            q.extend(_scan_dir_entries(cur, skip_subdir=devtool_epic_str))
+            if q:
+                next_round.append(q)
+        root_queues = next_round
+
+    return max_mtime_ns, file_count, total_size, stat_calls
+
+
+def _transcript_dir_mentions_cwd(dir_str: str, needles: tuple[str, ...]) -> bool:
+    candidates = [
+        os.path.join(dir_str, ".system_generated", "logs", "transcript.jsonl"),
+        os.path.join(dir_str, "metadata.json"),
+    ]
+    try:
+        with os.scandir(dir_str) as it:
+            for entry in it:
+                if entry.name.endswith((".json", ".jsonl", ".md")) and entry.is_file(
+                    follow_symlinks=False
+                ):
+                    candidates.append(entry.path)
+                    if len(candidates) >= 8:
+                        break
+    except OSError:
+        pass
+    for cand in candidates:
+        try:
+            with open(cand, "rb") as fh:
+                chunk = fh.read(16384).decode("utf-8", errors="replace")
+            if any(needle in chunk for needle in needles):
+                return True
+        except OSError:
+            continue
+    return False
+
+
+def _transcript_liveness_snapshot(
+    cwd_path: Path,
+    *,
+    env: Mapping[str, str],
+    profile: str | None,
+    real_home: Path | str | None,
+    spawn_wall_ns: int,
+) -> int:
+    """Return max post-spawn mtime_ns across attributed agy brain/ or Claude project transcripts."""
+    max_ns = 0
+    resolved_cwd = str(cwd_path.resolve())
+    raw_cwd = str(cwd_path)
+    needles = (resolved_cwd,) if resolved_cwd == raw_cwd else (resolved_cwd, raw_cwd)
+
+    # 1. Claude Code transcript directory: <CLAUDE_CONFIG_DIR or HOME/.claude>/projects/<encoded_cwd>
+    claude_cfg = (env.get("CLAUDE_CONFIG_DIR") or "").strip()
+    home_str = (env.get("HOME") or "").strip()
+    projects_bases: list[Path] = []
+    if claude_cfg:
+        projects_bases.append(Path(claude_cfg) / "projects")
+    elif home_str:
+        projects_bases.append(Path(home_str) / ".claude" / "projects")
+
+    encoded_names = {re.sub(r"[^A-Za-z0-9-]", "-", n) for n in needles}
+    for base in projects_bases:
+        for enc in encoded_names:
+            target = base / enc
+            try:
+                with os.scandir(target) as it:
+                    checked = 0
+                    for entry in it:
+                        if checked >= 64:
+                            break
+                        if not entry.name.endswith(".jsonl"):
+                            continue
+                        checked += 1
+                        try:
+                            st = entry.stat(follow_symlinks=False)
+                        except OSError:
+                            continue
+                        if st.st_mtime_ns >= spawn_wall_ns and st.st_mtime_ns > max_ns:
+                            max_ns = st.st_mtime_ns
+            except OSError:
+                continue
+
+    # 2. Antigravity brain/<conv_id>/ directories modified since spawn_wall_ns mentioning cwd.
+    brain_roots: list[Path] = []
+    if home_str:
+        h_path = Path(home_str)
+        brain_roots.append(h_path / ".gemini" / "antigravity-cli" / "brain")
+        brain_roots.append(h_path / ".gemini" / "antigravity" / "brain")
+    if profile and real_home is not None:
+        p_home = Path(real_home) / "antigravity_homes" / profile
+        brain_roots.append(p_home / ".gemini" / "antigravity-cli" / "brain")
+        brain_roots.append(p_home / ".gemini" / "antigravity" / "brain")
+
+    seen_roots: set[str] = set()
+    for b_root in brain_roots:
+        b_key = str(b_root)
+        if b_key in seen_roots:
+            continue
+        seen_roots.add(b_key)
+        try:
+            with os.scandir(b_root) as it:
+                conv_dirs = [e for e in it if e.is_dir(follow_symlinks=False)][:32]
+        except OSError:
+            continue
+        for conv in conv_dirs:
+            try:
+                conv_st = conv.stat(follow_symlinks=False)
+            except OSError:
+                continue
+            latest_conv_ns = conv_st.st_mtime_ns
+            transcript_file = os.path.join(
+                conv.path, ".system_generated", "logs", "transcript.jsonl"
+            )
+            with contextlib.suppress(OSError):
+                t_st = os.stat(transcript_file, follow_symlinks=False)
+                latest_conv_ns = max(latest_conv_ns, t_st.st_mtime_ns)
+            if latest_conv_ns < spawn_wall_ns:
+                continue
+            if _transcript_dir_mentions_cwd(conv.path, needles):
+                max_ns = max(max_ns, latest_conv_ns)
+
+    return max_ns
 
 
 def _start_pipe_reader(
@@ -491,6 +871,12 @@ def _execute_launch(
     timeout_seconds: float | None = None,
     idle_timeout_seconds: float | None = None,
     log_stream: _AttemptLogStream | None = None,
+    liveness_poll_interval: float = DEFAULT_LIVENESS_POLL_INTERVAL_SECONDS,
+    min_free_disk_gb: float | None = None,
+    disk_check_interval: float = DEFAULT_DISK_WATCHDOG_INTERVAL_SECONDS,
+    real_home: Path | str | None = None,
+    teardown_warnings: list[str] | None = None,
+    abort_reason_out: list[str] | None = None,
 ) -> tuple[int, str, str]:
     if launcher is not None:
         raw = launcher(
@@ -513,6 +899,7 @@ def _execute_launch(
                 )
         return rc, out, err
     use_stdin_pipe = bool(stdin_text)
+    spawn_wall_ns = time.time_ns()
     try:
         proc = subprocess.Popen(
             argv,
@@ -540,29 +927,42 @@ def _execute_launch(
     out_chunks: list[str] = []
     err_chunks: list[str] = []
     eff_idle = _resolve_idle_timeout(idle_timeout_seconds, env)
+    eff_min_disk = _resolve_min_free_disk_gb(min_free_disk_gb, env)
     activity_lock = threading.Lock()
-    last_activity = [time.monotonic()]
+    init_mono = time.monotonic()
+    last_activity = [init_mono]
+    last_pipe_activity = [init_mono]
     first_activity_seen = [False]
 
-    def _touch_activity() -> None:
+    def _touch_pipe_activity() -> None:
+        now_t = time.monotonic()
         with activity_lock:
-            last_activity[0] = time.monotonic()
+            last_activity[0] = now_t
+            last_pipe_activity[0] = now_t
+            first_activity_seen[0] = True
+
+    def _touch_liveness_activity() -> None:
+        now_t = time.monotonic()
+        with activity_lock:
+            last_activity[0] = now_t
             first_activity_seen[0] = True
 
     stdin_thread = (
         _start_stdin_writer(proc.stdin, stdin_text) if use_stdin_pipe else None
     )
     out_thread = _start_pipe_reader(
-        proc.stdout, "stdout", out_chunks, log_stream, _touch_activity
+        proc.stdout, "stdout", out_chunks, log_stream, _touch_pipe_activity
     )
     err_thread = _start_pipe_reader(
-        proc.stderr, "stderr", err_chunks, log_stream, _touch_activity
+        proc.stderr, "stderr", err_chunks, log_stream, _touch_pipe_activity
     )
     with activity_lock:
         if not first_activity_seen[0]:
-            last_activity[0] = time.monotonic()
+            now_t = time.monotonic()
+            last_activity[0] = now_t
+            last_pipe_activity[0] = now_t
     try:
-        if eff_idle is None:
+        if eff_idle is None and eff_min_disk is None:
             proc.wait(timeout=timeout_seconds)
             if stdin_thread is not None:
                 stdin_thread.join(timeout=1.0)
@@ -572,15 +972,39 @@ def _execute_launch(
 
         start_ts = time.monotonic()
         startup_idle = (
-            max(eff_idle, min(2.0, timeout_seconds * 0.5))
-            if timeout_seconds is not None and timeout_seconds > 0
-            else max(eff_idle, 2.0)
+            (
+                max(eff_idle, min(2.0, timeout_seconds * 0.5))
+                if timeout_seconds is not None and timeout_seconds > 0
+                else max(eff_idle, 2.0)
+            )
+            if eff_idle is not None
+            else 0.0
         )
-        poll_step = min(0.25, max(0.02, eff_idle / 6.0))
+        probe_interval = max(0.05, float(liveness_poll_interval))
+        disk_interval = max(0.05, float(disk_check_interval))
+        step_candidates = [0.25]
+        if eff_idle is not None:
+            step_candidates.append(max(0.02, eff_idle / 6.0))
+            step_candidates.append(max(0.02, probe_interval / 3.0))
+        if eff_min_disk is not None:
+            step_candidates.append(max(0.02, disk_interval / 3.0))
+        poll_step = min(step_candidates)
+
+        last_probe_ts = start_ts
+        last_disk_check_ts = start_ts
+        probe_initialized = False
+        prev_live_pids: frozenset[int] = frozenset()
+        prev_cpu_seconds: float = 0.0
+        prev_cwd_sig: tuple[int, int, int] = (0, 0, 0)
+        prev_transcript_ns: int = 0
+        ignore_log_path = log_stream._log_path if log_stream is not None else None
+
         while proc.poll() is None:
             now = time.monotonic()
             if timeout_seconds is not None and (now - start_ts) >= timeout_seconds:
-                _terminate_process_group(proc)
+                _terminate_process_group(
+                    proc, log_stream=log_stream, warnings_sink=teardown_warnings
+                )
                 if stdin_thread is not None:
                     stdin_thread.join(timeout=0.5)
                 out_thread.join(timeout=1.0)
@@ -590,22 +1014,105 @@ def _execute_launch(
                 )
                 if log_stream is not None:
                     log_stream.write_chunk("stderr", f"{timeout_msg}\n")
+                if abort_reason_out is not None:
+                    abort_reason_out.append("timeout")
                 return (124, "".join(out_chunks), timeout_msg)
-            with activity_lock:
-                idle_elapsed = now - last_activity[0]
-                idle_limit = eff_idle if first_activity_seen[0] else startup_idle
-            if idle_elapsed >= idle_limit:
-                _terminate_process_group(proc)
-                if stdin_thread is not None:
-                    stdin_thread.join(timeout=0.5)
-                out_thread.join(timeout=1.0)
-                err_thread.join(timeout=1.0)
-                stall_msg = (
-                    f"idle_stall_timeout: no stdout/stderr output for {eff_idle}s"
-                )
-                if log_stream is not None:
-                    log_stream.write_chunk("stderr", f"{stall_msg}\n")
-                return (124, "".join(out_chunks), stall_msg)
+
+            if eff_min_disk is not None and (now - last_disk_check_ts) >= disk_interval:
+                last_disk_check_ts = now
+                disk_ok, free_gb = _check_free_disk_gb(cwd, eff_min_disk)
+                if not disk_ok:
+                    _terminate_process_group(
+                        proc, log_stream=log_stream, warnings_sink=teardown_warnings
+                    )
+                    if stdin_thread is not None:
+                        stdin_thread.join(timeout=0.5)
+                    out_thread.join(timeout=1.0)
+                    err_thread.join(timeout=1.0)
+                    low_disk_msg = (
+                        f"low_disk: free disk {free_gb:.2f} GiB < floor "
+                        f"{eff_min_disk:.2f} GiB (agy-low-disk-abort=1)"
+                    )
+                    if log_stream is not None:
+                        log_stream.write_chunk("stderr", f"{low_disk_msg}\n")
+                    if abort_reason_out is not None:
+                        abort_reason_out.append("low_disk")
+                    return (1, "".join(out_chunks), low_disk_msg)
+
+            if eff_idle is not None:
+                with activity_lock:
+                    pipe_silence = now - last_pipe_activity[0]
+                if pipe_silence < probe_interval:
+                    probe_initialized = False
+                elif (now - last_probe_ts) >= probe_interval:
+                    last_probe_ts = now
+                    snap = _ps.collect_descendant_tree_snapshot(proc.pid)
+                    cwd_max_ns, cwd_count, cwd_size, _stats = _cwd_liveness_snapshot(
+                        cwd,
+                        max_files=MAX_LIVENESS_STAT_FILES,
+                        ignore_path=ignore_log_path,
+                    )
+                    cwd_sig = (cwd_max_ns, cwd_count, cwd_size)
+                    tr_ns = _transcript_liveness_snapshot(
+                        cwd,
+                        env=env,
+                        profile=profile,
+                        real_home=real_home,
+                        spawn_wall_ns=spawn_wall_ns,
+                    )
+                    if not probe_initialized:
+                        probe_initialized = True
+                        if snap.discovery_ok:
+                            prev_live_pids = snap.live_pids
+                            prev_cpu_seconds = snap.total_cpu_seconds
+                        prev_cwd_sig = cwd_sig
+                        prev_transcript_ns = tr_ns
+                        if cwd_max_ns > spawn_wall_ns or tr_ns > spawn_wall_ns:
+                            _touch_liveness_activity()
+                    else:
+                        progressed = False
+                        if snap.discovery_ok:
+                            pids_changed = snap.live_pids != prev_live_pids
+                            cpu_grew = snap.total_cpu_seconds > prev_cpu_seconds + 1e-6
+                            if pids_changed:
+                                prev_live_pids = snap.live_pids
+                                prev_cpu_seconds = snap.total_cpu_seconds
+                            else:
+                                prev_cpu_seconds = max(
+                                    prev_cpu_seconds, snap.total_cpu_seconds
+                                )
+                            if pids_changed or cpu_grew:
+                                progressed = True
+                        if cwd_sig != prev_cwd_sig:
+                            prev_cwd_sig = cwd_sig
+                            progressed = True
+                        if tr_ns > prev_transcript_ns:
+                            prev_transcript_ns = tr_ns
+                            progressed = True
+                        if progressed:
+                            _touch_liveness_activity()
+
+                now_after = time.monotonic()
+                with activity_lock:
+                    idle_elapsed = now_after - last_activity[0]
+                    idle_limit = eff_idle if first_activity_seen[0] else startup_idle
+                if idle_elapsed >= idle_limit:
+                    _terminate_process_group(
+                        proc, log_stream=log_stream, warnings_sink=teardown_warnings
+                    )
+                    if stdin_thread is not None:
+                        stdin_thread.join(timeout=0.5)
+                    out_thread.join(timeout=1.0)
+                    err_thread.join(timeout=1.0)
+                    stall_msg = (
+                        f"idle_stall_timeout: no stdout/stderr output for {eff_idle}s"
+                    )
+                    if log_stream is not None:
+                        log_stream.write_chunk("stderr", f"{stall_msg}\n")
+                    if abort_reason_out is not None:
+                        abort_reason_out.append("idle_stall_timeout")
+                    return (124, "".join(out_chunks), stall_msg)
+
             time.sleep(poll_step)
 
         if stdin_thread is not None:
@@ -614,7 +1121,9 @@ def _execute_launch(
         err_thread.join(timeout=2.0)
         return int(proc.returncode or 0), "".join(out_chunks), "".join(err_chunks)
     except subprocess.TimeoutExpired:
-        _terminate_process_group(proc)
+        _terminate_process_group(
+            proc, log_stream=log_stream, warnings_sink=teardown_warnings
+        )
         if stdin_thread is not None:
             stdin_thread.join(timeout=0.5)
         out_thread.join(timeout=1.0)
@@ -622,7 +1131,9 @@ def _execute_launch(
         timeout_msg = f"Process timeout: execution timed out after {timeout_seconds}s"
         if log_stream is not None:
             log_stream.write_chunk("stderr", f"{timeout_msg}\n")
-        return (124, "", timeout_msg)
+        if abort_reason_out is not None:
+            abort_reason_out.append("timeout")
+        return (124, "".join(out_chunks), timeout_msg)
     finally:
         active_proc_holder[0] = None
 
@@ -750,26 +1261,50 @@ def _build_no_profile_report(
 
 def _install_worker_sigterm_handler(
     holder: list[subprocess.Popen[str] | None],
+    *,
+    log_stream: _AttemptLogStream | None = None,
+    warnings_sink: list[str] | None = None,
 ) -> tuple[bool, Any]:
-    """On the main thread, make SIGTERM kill the worker in `holder` (its process group) and exit 128+signum.
+    """On the main thread, reap the worker process tree on SIGTERM/SIGHUP and exit 128+signum.
 
-    Returns (installed, previous_handler); the caller restores `previous_handler` when installed.
+    Returns (installed, previous_handlers); restore via `_restore_worker_signal_handlers`.
     """
     if threading.current_thread() is not threading.main_thread():
         return False, None
 
-    def _handle_sigterm(signum: int, _frame: FrameType | None) -> None:
+    def _handle_signal(signum: int, _frame: FrameType | None) -> None:
         proc_ref = holder[0]
-        if proc_ref is not None and proc_ref.poll() is None:
-            with contextlib.suppress(ProcessLookupError, OSError):
-                os.killpg(proc_ref.pid, signal.SIGTERM)
-            with contextlib.suppress(OSError):
-                proc_ref.terminate()
+        if proc_ref is not None:
+            _terminate_process_group(
+                proc_ref,
+                grace_seconds=1.0,
+                log_stream=log_stream,
+                warnings_sink=warnings_sink,
+            )
         raise SystemExit(128 + signum)
 
-    previous = signal.getsignal(signal.SIGTERM)
-    signal.signal(signal.SIGTERM, _handle_sigterm)
+    sigs: list[signal.Signals] = [signal.SIGTERM]
+    if hasattr(signal, "SIGHUP"):
+        sigs.append(signal.SIGHUP)
+    previous: dict[signal.Signals, Any] = {}
+    for sig in sigs:
+        previous[sig] = signal.getsignal(sig)
+        signal.signal(sig, _handle_signal)
     return True, previous
+
+
+def _restore_worker_signal_handlers(installed: bool, previous: Any) -> None:
+    if not installed:
+        return
+    if isinstance(previous, Mapping):
+        for sig, prev_handler in previous.items():
+            signal.signal(
+                sig, prev_handler if prev_handler is not None else signal.SIG_DFL
+            )
+    else:
+        signal.signal(
+            signal.SIGTERM, previous if previous is not None else signal.SIG_DFL
+        )
 
 
 def _dispatch_direct_non_pool(
@@ -786,6 +1321,10 @@ def _dispatch_direct_non_pool(
     timeout_seconds: float | None = None,
     idle_timeout_seconds: float | None = None,
     real_home: Path | str | None = None,
+    min_free_disk_gb: float | None = None,
+    disk_check_interval: float = DEFAULT_DISK_WATCHDOG_INTERVAL_SECONDS,
+    liveness_poll_interval: float = DEFAULT_LIVENESS_POLL_INTERVAL_SECONDS,
+    queued_seconds: float = 0.0,
 ) -> DispatchResult:
     headless_flags = (
         _pc.resolve_headless_flags(
@@ -806,13 +1345,18 @@ def _dispatch_direct_non_pool(
     launch_env.setdefault("D3NEXUS_KIT", str(_KIT_ROOT))
 
     holder: list[subprocess.Popen[str] | None] = [None]
-    installed_sigterm, prev_sigterm = _install_worker_sigterm_handler(holder)
+    teardown_warnings: list[str] = []
+    abort_reasons: list[str] = []
     with _open_attempt_log(
         log_path,
         first_attempt=True,
         profile_label=profile_label or binding.cli,
         launch_mode="direct",
     ) as log_stream:
+        installed_sig, prev_sig = _install_worker_sigterm_handler(
+            holder, log_stream=log_stream, warnings_sink=teardown_warnings
+        )
+        attempt_start_iso = datetime.now(timezone.utc).isoformat()
         try:
             rc, out, err = _execute_launch(
                 argv,
@@ -826,18 +1370,47 @@ def _dispatch_direct_non_pool(
                 timeout_seconds=timeout_seconds,
                 idle_timeout_seconds=idle_timeout_seconds,
                 log_stream=log_stream,
+                liveness_poll_interval=liveness_poll_interval,
+                min_free_disk_gb=min_free_disk_gb,
+                disk_check_interval=disk_check_interval,
+                real_home=real_home,
+                teardown_warnings=teardown_warnings,
+                abort_reason_out=abort_reasons,
             )
         finally:
-            if installed_sigterm:
-                signal.signal(signal.SIGTERM, prev_sigterm)
-        failure_kind = _pc.classify_dispatch_failure(rc, out, err)
-        is_idle_stall = rc == 124 and err.startswith("idle_stall_timeout:")
+            attempt_end_iso = datetime.now(timezone.utc).isoformat()
+            _restore_worker_signal_handlers(installed_sig, prev_sig)
+
+        exec_ivs: tuple[tuple[str, str], ...] = ((attempt_start_iso, attempt_end_iso),)
+        is_low_disk = "low_disk" in abort_reasons or (
+            rc == 1 and "agy-low-disk-abort=1" in err
+        )
+        failure_kind = (
+            None if is_low_disk else _pc.classify_dispatch_failure(rc, out, err)
+        )
+        is_idle_stall = "idle_stall_timeout" in abort_reasons or (
+            rc == 124 and err.startswith("idle_stall_timeout:")
+        )
         log_stream.finish(
             exit_code=rc,
             quota_exhausted=(
                 failure_kind == "model_unavailable" and _is_quota_stderr(err)
             ),
             idle_stall=is_idle_stall,
+            low_disk=is_low_disk,
+        )
+
+    q_sec = round(float(queued_seconds), 3)
+    if is_low_disk:
+        return DispatchResult(
+            status="low_disk",
+            profile_used=profile_label,
+            attempts=1,
+            exit_code=1,
+            reason="low_disk",
+            report=[err, *teardown_warnings],
+            queued_seconds=q_sec,
+            exec_intervals=exec_ivs,
         )
     if rc == 0:
         return DispatchResult(
@@ -846,35 +1419,59 @@ def _dispatch_direct_non_pool(
             attempts=1,
             exit_code=0,
             reason=None,
-            report=[],
+            report=list(teardown_warnings),
+            queued_seconds=q_sec,
+            exec_intervals=exec_ivs,
         )
     status = (
         "model_unavailable" if failure_kind == "model_unavailable" else "task_failure"
     )
-    is_timeout = (
-        status == "task_failure" and rc == 124 and err.startswith("Process timeout:")
+    is_timeout = status == "task_failure" and (
+        "timeout" in abort_reasons or (rc == 124 and err.startswith("Process timeout:"))
     )
-    is_stall = (
-        status == "task_failure" and rc == 124 and err.startswith("idle_stall_timeout:")
+    is_stall = status == "task_failure" and (
+        "idle_stall_timeout" in abort_reasons
+        or (rc == 124 and err.startswith("idle_stall_timeout:"))
     )
-    reason = (
-        "model_unavailable"
-        if status == "model_unavailable"
-        else ("idle_stall_timeout" if is_stall else ("timeout" if is_timeout else None))
+    is_self_kill = status == "task_failure" and _detect_self_kill_suspected(
+        rc,
+        out=out,
+        err=err,
+        log_path=log_path,
+        supervisor_aborted=bool(abort_reasons) or is_timeout or is_stall,
     )
+    reason: str | None
+    report_lines: list[str] = []
+    if status == "model_unavailable":
+        reason = "model_unavailable"
+    elif is_stall:
+        reason = "idle_stall_timeout"
+        report_lines.append(err)
+    elif is_timeout:
+        reason = "timeout"
+        report_lines.append(err)
+    elif is_self_kill:
+        reason = "self_kill_suspected"
+        report_lines.append(_self_kill_guidance(rc))
+    else:
+        reason = None
+    report_lines.extend(teardown_warnings)
     return DispatchResult(
         status=status,
         profile_used=profile_label,
         attempts=1,
         exit_code=rc,
         reason=reason,
-        report=[err] if (is_timeout or is_stall) else [],
+        report=report_lines,
+        queued_seconds=q_sec,
+        exec_intervals=exec_ivs,
     )
 
 
 def _run_single_attempt(
     *,
     profile: str,
+    model_id: str,
     via_ag_run: bool,
     owner_id: str,
     attempt_num: int,
@@ -891,10 +1488,14 @@ def _run_single_attempt(
     now: datetime | None,
     timeout_seconds: float | None = None,
     idle_timeout_seconds: float | None = None,
-) -> tuple[DispatchResult | None, int, bool]:
-    """Execute one leased attempt and return (result_or_none_to_rotate, exit_code, preflight_ok)."""
+    min_free_disk_gb: float | None = None,
+    disk_check_interval: float = DEFAULT_DISK_WATCHDOG_INTERVAL_SECONDS,
+    liveness_poll_interval: float = DEFAULT_LIVENESS_POLL_INTERVAL_SECONDS,
+) -> tuple[DispatchResult | None, int, bool, str | None, tuple[str, str] | None]:
+    """Execute one leased attempt and return `(result_or_none, exit_code, preflight_ok, rotate_kind, interval)`."""
     active_proc: list[subprocess.Popen[str] | None] = [None]
-    installed_sigterm, prev_sigterm = _install_worker_sigterm_handler(active_proc)
+    teardown_warnings: list[str] = []
+    abort_reasons: list[str] = []
 
     try:
         launch_env = dict(os.environ)
@@ -922,9 +1523,17 @@ def _run_single_attempt(
                         ),
                         pf_rc or 1,
                         False,
+                        None,
+                        None,
                     )
                 preflight_passed = True
-            argv = ["zsh", "-ic", 'ag_run "$0" cli "$@"', profile, *agy_args]
+            argv = [
+                "zsh",
+                "-ic",
+                'setopt NO_MONITOR; ag_run "$0" cli "$@"',
+                profile,
+                *agy_args,
+            ]
             launch_mode = "ag_run"
         else:
             argv = ["agy", *agy_args]
@@ -937,32 +1546,92 @@ def _run_single_attempt(
             profile_label=profile,
             launch_mode=launch_mode,
         ) as log_stream:
-            rc, out, err = _run_with_heartbeat(
-                owner_id=owner_id,
-                real_home=resolved_real_home,
-                heartbeat_seconds=heartbeat_seconds,
-                fn=lambda: _execute_launch(
-                    argv,
-                    cwd=cwd_path,
-                    env=launch_env,
-                    stdin_text=prompt_text,
-                    profile=profile,
-                    via_ag_run=via_ag_run,
-                    launcher=launcher,
-                    active_proc_holder=active_proc,
-                    timeout_seconds=timeout_seconds,
-                    idle_timeout_seconds=idle_timeout_seconds,
-                    log_stream=log_stream,
-                ),
+            installed_sig, prev_sig = _install_worker_sigterm_handler(
+                active_proc, log_stream=log_stream, warnings_sink=teardown_warnings
             )
-            failure_kind = _pc.classify_dispatch_failure(rc, out, err)
-            is_quota = failure_kind == "model_unavailable" and _is_quota_stderr(err)
-            is_idle_stall = rc == 124 and err.startswith("idle_stall_timeout:")
+            attempt_start_iso = datetime.now(timezone.utc).isoformat()
+            try:
+                rc, out, err = _run_with_heartbeat(
+                    owner_id=owner_id,
+                    real_home=resolved_real_home,
+                    heartbeat_seconds=heartbeat_seconds,
+                    fn=lambda: _execute_launch(
+                        argv,
+                        cwd=cwd_path,
+                        env=launch_env,
+                        stdin_text=prompt_text,
+                        profile=profile,
+                        via_ag_run=via_ag_run,
+                        launcher=launcher,
+                        active_proc_holder=active_proc,
+                        timeout_seconds=timeout_seconds,
+                        idle_timeout_seconds=idle_timeout_seconds,
+                        log_stream=log_stream,
+                        liveness_poll_interval=liveness_poll_interval,
+                        min_free_disk_gb=min_free_disk_gb,
+                        disk_check_interval=disk_check_interval,
+                        real_home=resolved_real_home,
+                        teardown_warnings=teardown_warnings,
+                        abort_reason_out=abort_reasons,
+                    ),
+                )
+            finally:
+                attempt_end_iso = datetime.now(timezone.utc).isoformat()
+                _restore_worker_signal_handlers(installed_sig, prev_sig)
+
+            interval = (attempt_start_iso, attempt_end_iso)
+            is_low_disk = "low_disk" in abort_reasons or (
+                rc == 1 and "agy-low-disk-abort=1" in err
+            )
+            failure_kind = (
+                None if is_low_disk else _pc.classify_dispatch_failure(rc, out, err)
+            )
+            is_quota = (
+                not is_low_disk
+                and failure_kind == "model_unavailable"
+                and _is_quota_stderr(err)
+            )
+            is_idle_stall = "idle_stall_timeout" in abort_reasons or (
+                rc == 124 and err.startswith("idle_stall_timeout:")
+            )
+            is_timeout = "timeout" in abort_reasons or (
+                rc == 124 and err.startswith("Process timeout:")
+            )
+            combined_out = f"{out}\n{err}"
+            is_unrecognized_model = (
+                rc != 0
+                and not is_low_disk
+                and not is_timeout
+                and not is_idle_stall
+                and not is_quota
+                and _pc.is_unrecognized_model_output(combined_out)
+            )
             after_snap = (
-                _git_snapshot(cwd_path, ignore_log=log_path) if is_quota else None
+                _git_snapshot(cwd_path, ignore_log=log_path)
+                if (is_quota or is_unrecognized_model)
+                else None
             )
             log_stream.finish(
-                exit_code=rc, quota_exhausted=is_quota, idle_stall=is_idle_stall
+                exit_code=rc,
+                quota_exhausted=is_quota,
+                idle_stall=is_idle_stall,
+                low_disk=is_low_disk,
+            )
+
+        if is_low_disk:
+            return (
+                DispatchResult(
+                    status="low_disk",
+                    profile_used=profile,
+                    attempts=attempt_num,
+                    exit_code=1,
+                    reason="low_disk",
+                    report=[err, *teardown_warnings],
+                ),
+                1,
+                preflight_passed,
+                None,
+                interval,
             )
 
         if rc == 0:
@@ -973,28 +1642,73 @@ def _run_single_attempt(
                     attempts=attempt_num,
                     exit_code=0,
                     reason=None,
-                    report=[],
+                    report=list(teardown_warnings),
                 ),
                 0,
                 preflight_passed,
+                None,
+                interval,
+            )
+
+        if is_unrecognized_model:
+            work_started = (
+                before_snap is None or after_snap is None or before_snap != after_snap
+            )
+            if not work_started:
+                return None, rc, preflight_passed, "entitlement", interval
+            return (
+                DispatchResult(
+                    status="model_unavailable",
+                    profile_used=profile,
+                    attempts=attempt_num,
+                    exit_code=1,
+                    reason="model_not_offered",
+                    report=[
+                        f"{profile}: runtime agy rejected model '{model_id}' after work started",
+                        *teardown_warnings,
+                    ],
+                ),
+                1,
+                preflight_passed,
+                None,
+                interval,
             )
 
         if failure_kind != "model_unavailable":
-            is_timeout = rc == 124 and err.startswith("Process timeout:")
-            is_stall = rc == 124 and err.startswith("idle_stall_timeout:")
+            is_self_kill = _detect_self_kill_suspected(
+                rc,
+                out=out,
+                err=err,
+                log_path=log_path,
+                supervisor_aborted=bool(abort_reasons) or is_timeout or is_idle_stall,
+            )
+            reason: str | None
+            report_lines: list[str] = []
+            if is_idle_stall:
+                reason = "idle_stall_timeout"
+                report_lines.append(err)
+            elif is_timeout:
+                reason = "timeout"
+                report_lines.append(err)
+            elif is_self_kill:
+                reason = "self_kill_suspected"
+                report_lines.append(_self_kill_guidance(rc))
+            else:
+                reason = None
+            report_lines.extend(teardown_warnings)
             return (
                 DispatchResult(
                     status="task_failure",
                     profile_used=profile,
                     attempts=attempt_num,
                     exit_code=rc,
-                    reason="idle_stall_timeout"
-                    if is_stall
-                    else ("timeout" if is_timeout else None),
-                    report=[err] if (is_timeout or is_stall) else [],
+                    reason=reason,
+                    report=report_lines,
                 ),
                 rc,
                 preflight_passed,
+                None,
+                interval,
             )
 
         if not is_quota:
@@ -1005,10 +1719,12 @@ def _run_single_attempt(
                     attempts=attempt_num,
                     exit_code=rc,
                     reason="model_unavailable",
-                    report=[],
+                    report=list(teardown_warnings),
                 ),
                 rc,
                 preflight_passed,
+                None,
+                interval,
             )
 
         _pool.mark_exhausted(
@@ -1028,15 +1744,15 @@ def _run_single_attempt(
                     attempts=attempt_num,
                     exit_code=rc,
                     reason="quota_midrun",
-                    report=[],
+                    report=list(teardown_warnings),
                 ),
                 rc,
                 preflight_passed,
+                None,
+                interval,
             )
-        return None, rc, preflight_passed
+        return None, rc, preflight_passed, "quota", interval
     finally:
-        if installed_sigterm:
-            signal.signal(signal.SIGTERM, prev_sigterm)
         _pool.release(owner_id, real_home=resolved_real_home, now=now)
 
 
@@ -1056,12 +1772,17 @@ def _record_dispatch(
         return
     try:
         cwd = Path(kwargs["cwd"]).resolve()
+        intervals_list = [list(iv) for iv in result.exec_intervals]
+        ts_exec_start = intervals_list[0][0] if intervals_list else None
         _state_envelope.append_dispatch_record(
             cwd,
             epic,
             {
                 "ts_start": started.isoformat(),
                 "ts_end": datetime.now(timezone.utc).isoformat(),
+                "ts_exec_start": ts_exec_start,
+                "queued_seconds": round(float(result.queued_seconds), 3),
+                "exec_intervals": intervals_list,
                 "epic": epic,
                 "task": owner.get("task"),
                 "slot": owner.get("slot"),
@@ -1075,6 +1796,138 @@ def _record_dispatch(
         )
     except Exception:  # telemetry must never change a dispatch result
         return
+
+
+def _dispatch_direct_agy_locked(
+    binding: PersonaBinding,
+    mode: str,
+    *,
+    prompt_text: str,
+    cwd_path: Path,
+    log_path: Path,
+    real_home: Path | str | None,
+    resolved_real_home: Path,
+    resolved_host: str | None,
+    extra_env: Mapping[str, str] | None,
+    extra_agy_args: list[str],
+    wait_seconds: float,
+    launcher: Callable[..., Any] | None,
+    timeout_seconds: float | None,
+    idle_timeout_seconds: float | None,
+    min_free_disk_gb: float | None,
+    disk_check_interval: float,
+    liveness_poll_interval: float,
+) -> DispatchResult:
+    """Serialize empty-pool direct `agy` runs on an `O_CLOEXEC` per-host flock with nested fast-fail."""
+    host_label = (
+        re.sub(r"[^A-Za-z0-9_.-]+", "_", (resolved_host or "default").strip())
+        or "default"
+    )
+    held_marker = (extra_env or {}).get(
+        "D3NEXUS_AGY_DIRECT_LOCK_HELD"
+    ) or os.environ.get("D3NEXUS_AGY_DIRECT_LOCK_HELD", "")
+    if held_marker and ":" in held_marker:
+        held_host, pid_str = held_marker.split(":", 1)
+        try:
+            holder_pid = int(pid_str.strip())
+        except ValueError:
+            holder_pid = -1
+        if (
+            held_host.strip() == host_label
+            and holder_pid > 1
+            and _pid_is_alive(holder_pid)
+        ):
+            return DispatchResult(
+                status="slot_busy",
+                profile_used=resolved_host,
+                attempts=0,
+                exit_code=1,
+                reason="nested_direct_agy_lock_held",
+                report=[
+                    (
+                        f"Stopped: nested direct agy dispatch refused because ancestor PID "
+                        f"{holder_pid} already holds agy-direct-{host_label}.lock."
+                    ),
+                    "Options:",
+                    "- configure an agy profile pool via `/d3nexus:dev-config profiles add <profile>`",
+                    "- or bind the nested persona to a non-agy CLI via `/d3nexus:dev-config set <persona> ...`",
+                ],
+                queued_seconds=0.0,
+                exec_intervals=(),
+            )
+
+    lock_dir = _pc.resolve_persona_lock_dir(resolved_real_home)
+    lock_dir.mkdir(parents=True, exist_ok=True)
+    lock_path = lock_dir / f"agy-direct-{host_label}.lock"
+    open_flags = os.O_CREAT | os.O_RDWR | getattr(os, "O_CLOEXEC", 0)
+    lock_fd = os.open(str(lock_path), open_flags, 0o600)
+    acquired = False
+    waited = False
+    wait_start = time.monotonic()
+    eff_wait = (
+        float(wait_seconds)
+        if wait_seconds is not None and float(wait_seconds) > 0
+        else DEFAULT_DIRECT_AGY_SERIAL_WAIT_SECONDS
+    )
+    deadline = wait_start + eff_wait
+    try:
+        os.set_inheritable(lock_fd, False)
+        while True:
+            try:
+                fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                acquired = True
+                break
+            except BlockingIOError:
+                waited = True
+                remaining = deadline - time.monotonic()
+                if remaining <= 0.0:
+                    break
+                time.sleep(min(_DIRECT_AGY_LOCK_POLL_SECONDS, remaining))
+
+        lock_wait = max(0.0, time.monotonic() - wait_start) if waited else 0.0
+        if not acquired:
+            return DispatchResult(
+                status="slot_busy",
+                profile_used=resolved_host,
+                attempts=0,
+                exit_code=1,
+                reason="direct_agy_lock_timeout",
+                report=[
+                    f"Stopped: direct agy host lock '{lock_path.name}' stayed busy for {round(lock_wait, 1)}s.",
+                    "Options:",
+                    "- wait for the active agy session on this host profile to finish, or pass a larger --wait <seconds>",
+                    "- or configure an agy profile pool via `/d3nexus:dev-config profiles add <profile>`",
+                ],
+                queued_seconds=round(lock_wait, 3),
+                exec_intervals=(),
+            )
+
+        child_extra_env = dict(extra_env or {})
+        child_extra_env["D3NEXUS_AGY_DIRECT_LOCK_HELD"] = f"{host_label}:{os.getpid()}"
+        return _dispatch_direct_non_pool(
+            binding,
+            mode,
+            prompt_text=prompt_text,
+            cwd_path=cwd_path,
+            log_path=log_path,
+            extra_env=child_extra_env,
+            extra_agy_args=extra_agy_args,
+            profile_label=resolved_host,
+            launcher=launcher,
+            timeout_seconds=timeout_seconds,
+            idle_timeout_seconds=idle_timeout_seconds,
+            real_home=real_home,
+            min_free_disk_gb=min_free_disk_gb,
+            disk_check_interval=disk_check_interval,
+            liveness_poll_interval=liveness_poll_interval,
+            queued_seconds=lock_wait,
+        )
+    finally:
+        if acquired:
+            with contextlib.suppress(OSError):
+                fcntl.flock(lock_fd, fcntl.LOCK_UN)
+        with contextlib.suppress(OSError):
+            os.close(lock_fd)
 
 
 def _ledgered(func: Callable[..., DispatchResult]) -> Callable[..., DispatchResult]:
@@ -1113,12 +1966,42 @@ def run_on_pool(
     now: datetime | None = None,
     timeout_seconds: float | None = None,
     idle_timeout_seconds: float | None = None,
+    min_free_disk_gb: float | None = None,
+    disk_check_interval: float = DEFAULT_DISK_WATCHDOG_INTERVAL_SECONDS,
+    liveness_poll_interval: float = DEFAULT_LIVENESS_POLL_INTERVAL_SECONDS,
 ) -> DispatchResult:
-    """Acquire an agy profile lease, run preflight/launch with heartbeat, and rotate on clean quota errors."""
+    """Acquire an agy profile lease, run preflight/launch with heartbeat, and rotate on clean quota/entitlement errors."""
     prompt_path = Path(prompt_file)
     prompt_text = prompt_path.read_text(encoding="utf-8")
     cwd_path = Path(cwd)
     log_path = Path(log)
+
+    preflight_env = dict(os.environ)
+    if extra_env:
+        preflight_env.update(extra_env)
+    eff_min_disk = _resolve_min_free_disk_gb(min_free_disk_gb, preflight_env)
+    if eff_min_disk is not None:
+        disk_ok, free_gb = _check_free_disk_gb(cwd_path, eff_min_disk)
+        if not disk_ok:
+            _write_preflight_low_disk_log(
+                log_path,
+                profile_label=binding.cli,
+                free_gb=free_gb,
+                floor_gb=eff_min_disk,
+            )
+            return DispatchResult(
+                status="low_disk",
+                profile_used=None,
+                attempts=0,
+                exit_code=1,
+                reason="low_disk",
+                report=[
+                    f"low_disk: free disk {free_gb:.2f} GiB < floor "
+                    f"{eff_min_disk:.2f} GiB (agy-low-disk-abort=1)"
+                ],
+                queued_seconds=0.0,
+                exec_intervals=(),
+            )
 
     if binding.cli != "agy":
         if fetcher is not None and binding.cli in ("claude", "codex", "kiro"):
@@ -1186,6 +2069,8 @@ def run_on_pool(
                         report=[
                             f"Stopped: {binding.cli} quota below threshold (status={q_status or 'UNKNOWN'})."
                         ],
+                        queued_seconds=0.0,
+                        exec_intervals=(),
                     )
         return _dispatch_direct_non_pool(
             binding,
@@ -1200,6 +2085,9 @@ def run_on_pool(
             timeout_seconds=timeout_seconds,
             idle_timeout_seconds=idle_timeout_seconds,
             real_home=real_home,
+            min_free_disk_gb=eff_min_disk,
+            disk_check_interval=disk_check_interval,
+            liveness_poll_interval=liveness_poll_interval,
         )
 
     resolved_real_home = _pc.get_real_home(real_home)
@@ -1210,19 +2098,24 @@ def run_on_pool(
 
     extra_agy_args = list(pool_cfg["agy_extra_args"])
     if not pool_cfg["pool"]:
-        return _dispatch_direct_non_pool(
+        return _dispatch_direct_agy_locked(
             binding,
             mode,
             prompt_text=prompt_text,
             cwd_path=cwd_path,
             log_path=log_path,
+            real_home=real_home,
+            resolved_real_home=resolved_real_home,
+            resolved_host=resolved_host,
             extra_env=extra_env,
             extra_agy_args=extra_agy_args,
-            profile_label=resolved_host,
+            wait_seconds=wait_seconds,
             launcher=launcher,
             timeout_seconds=timeout_seconds,
             idle_timeout_seconds=idle_timeout_seconds,
-            real_home=real_home,
+            min_free_disk_gb=eff_min_disk,
+            disk_check_interval=disk_check_interval,
+            liveness_poll_interval=liveness_poll_interval,
         )
 
     active_thresholds = (
@@ -1238,8 +2131,13 @@ def run_on_pool(
     last_rc = 2
     preflight_passed = False
     tried_profiles: set[str] = set()
+    entitlement_skips: list[str] = []
+    runtime_quota_skips: list[str] = []
+    queued_seconds = 0.0
+    exec_intervals: list[tuple[str, str]] = []
 
     while True:
+        acq_start = time.monotonic()
         acq = _pool.acquire(
             owner,
             real_home=resolved_real_home,
@@ -1251,8 +2149,47 @@ def run_on_pool(
             wait_seconds=wait_seconds if attempts == 0 else 0,
             poll_seconds=poll_seconds,
             now=now,
+            exclude_profiles=tried_profiles,
+            required_model=binding.model_id,
         )
+        queued_seconds += max(0.0, time.monotonic() - acq_start)
+
         if acq.profile is None:
+            skipped_map = (
+                dict(acq.skipped)
+                if isinstance(getattr(acq, "skipped", None), Mapping)
+                else {}
+            )
+            has_entitlement = bool(entitlement_skips) or any(
+                why == "model_not_offered" for why in skipped_map.values()
+            )
+            has_non_entitlement = bool(runtime_quota_skips) or any(
+                why not in ("model_not_offered", "excluded", "disabled")
+                for why in skipped_map.values()
+            )
+            if has_entitlement and not has_non_entitlement:
+                ent_report = [
+                    f"Stopped: no agy pool profile offers model '{binding.model_id}'.",
+                    *[
+                        f"- {prof}: preflight model_not_offered ('{binding.model_id}' not offered)"
+                        for prof, why in sorted(skipped_map.items())
+                        if why == "model_not_offered"
+                    ],
+                    *[f"- {line}" for line in entitlement_skips],
+                    "Options:",
+                    "- refresh cached profile model lists: /d3nexus:dev-config profiles probe",
+                    f"- switch {binding.persona}: /d3nexus:dev-config set {binding.persona} <alias> <effort>",
+                ]
+                return DispatchResult(
+                    status="model_unavailable",
+                    profile_used=None,
+                    attempts=attempts,
+                    exit_code=1,
+                    reason="model_not_offered",
+                    report=ent_report,
+                    queued_seconds=round(queued_seconds, 3),
+                    exec_intervals=tuple(exec_intervals),
+                )
             report = _build_no_profile_report(
                 cwd_path,
                 binding,
@@ -1270,6 +2207,8 @@ def run_on_pool(
                 exit_code=last_rc if attempts > 0 else 2,
                 reason=acq.reason,
                 report=report,
+                queued_seconds=round(queued_seconds, 3),
+                exec_intervals=tuple(exec_intervals),
             )
 
         profile = acq.profile
@@ -1291,29 +2230,39 @@ def run_on_pool(
                 exit_code=last_rc if attempts > 0 else 2,
                 reason="pool_exhausted",
                 report=report,
+                queued_seconds=round(queued_seconds, 3),
+                exec_intervals=tuple(exec_intervals),
             )
 
         attempts += 1
         tried_profiles.add(profile)
-        outcome, rc, preflight_passed = _run_single_attempt(
-            profile=profile,
-            via_ag_run=acq.via_ag_run,
-            owner_id=acq.owner_id,
-            attempt_num=attempts,
-            agy_args=agy_args,
-            prompt_text=prompt_text,
-            cwd_path=cwd_path,
-            log_path=log_path,
-            resolved_real_home=resolved_real_home,
-            extra_env=extra_env,
-            heartbeat_seconds=heartbeat_seconds,
-            preflight_passed=preflight_passed,
-            preflight=preflight,
-            launcher=launcher,
-            now=now,
-            timeout_seconds=timeout_seconds,
-            idle_timeout_seconds=idle_timeout_seconds,
+        outcome, rc, preflight_passed, rotate_kind, attempt_interval = (
+            _run_single_attempt(
+                profile=profile,
+                model_id=binding.model_id,
+                via_ag_run=acq.via_ag_run,
+                owner_id=acq.owner_id,
+                attempt_num=attempts,
+                agy_args=agy_args,
+                prompt_text=prompt_text,
+                cwd_path=cwd_path,
+                log_path=log_path,
+                resolved_real_home=resolved_real_home,
+                extra_env=extra_env,
+                heartbeat_seconds=heartbeat_seconds,
+                preflight_passed=preflight_passed,
+                preflight=preflight,
+                launcher=launcher,
+                now=now,
+                timeout_seconds=timeout_seconds,
+                idle_timeout_seconds=idle_timeout_seconds,
+                min_free_disk_gb=eff_min_disk,
+                disk_check_interval=disk_check_interval,
+                liveness_poll_interval=liveness_poll_interval,
+            )
         )
+        if attempt_interval is not None:
+            exec_intervals.append(attempt_interval)
         last_rc = rc
         if outcome is not None:
             if outcome.status == "preflight_failed":
@@ -1324,5 +2273,17 @@ def run_on_pool(
                     exit_code=outcome.exit_code,
                     reason=outcome.reason,
                     report=outcome.report,
+                    queued_seconds=round(queued_seconds, 3),
+                    exec_intervals=tuple(exec_intervals),
                 )
-            return outcome
+            return replace(
+                outcome,
+                queued_seconds=round(queued_seconds, 3),
+                exec_intervals=tuple(exec_intervals),
+            )
+        if rotate_kind == "entitlement":
+            entitlement_skips.append(
+                f"{profile}: runtime agy rejected model '{binding.model_id}' (not recognized/entitled)"
+            )
+        else:
+            runtime_quota_skips.append(profile)

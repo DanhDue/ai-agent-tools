@@ -21,7 +21,6 @@ from __future__ import annotations
 
 import argparse
 from collections.abc import Callable, Mapping, Sequence
-from datetime import datetime
 import json
 import math
 import os
@@ -202,29 +201,86 @@ def _task_row_waits(devtool_dirs: Sequence[Path]) -> dict[str, Any]:
     }
 
 
-def _worker_intervals(path: Path) -> list[tuple[float, float]]:
+def _worker_dispatch_data(
+    path: Path,
+) -> tuple[int, list[tuple[float, float]], list[float]]:
+    dispatches = 0
     intervals: list[tuple[float, float]] = []
+    queued: list[float] = []
     try:
         lines = path.read_text(encoding="utf-8").splitlines()
     except OSError:
-        return intervals
+        return dispatches, intervals, queued
     for line in lines:
         try:
             row = json.loads(line)
-            if row.get("mode") != "write":
-                continue
-            start = datetime.fromisoformat(row["ts_start"]).timestamp()
-            end = datetime.fromisoformat(row["ts_end"]).timestamp()
-        except (ValueError, KeyError, TypeError, AttributeError):
+        except ValueError:
             continue
-        if end >= start:
-            intervals.append((start, end))
-    return intervals
+        if not isinstance(row, dict) or row.get("mode") != "write":
+            continue
+        if "exec_intervals" in row and isinstance(row["exec_intervals"], list):
+            dispatches += 1
+            queued.append(max(0.0, _number(row.get("queued_seconds"))))
+            for item in row["exec_intervals"]:
+                if not isinstance(item, (list, tuple)) or len(item) != 2:
+                    continue
+                s_dt = _state_envelope._parse_iso_datetime(item[0])
+                e_dt = _state_envelope._parse_iso_datetime(item[1])
+                if s_dt is not None and e_dt is not None and e_dt >= s_dt:
+                    intervals.append((s_dt.timestamp(), e_dt.timestamp()))
+            continue
+        raw_start = row.get("ts_exec_start") or row.get("ts_start")
+        raw_end = row.get("ts_end")
+        s_dt = _state_envelope._parse_iso_datetime(raw_start)
+        e_dt = _state_envelope._parse_iso_datetime(raw_end)
+        if s_dt is None or e_dt is None or e_dt < s_dt:
+            continue
+        dispatches += 1
+        queued.append(max(0.0, _number(row.get("queued_seconds"))))
+        intervals.append((s_dt.timestamp(), e_dt.timestamp()))
+    return dispatches, intervals, queued
 
 
-def _concurrency(intervals: Sequence[tuple[float, float]]) -> dict[str, Any]:
+def _worker_intervals(path: Path) -> list[tuple[float, float]]:
+    return _worker_dispatch_data(path)[1]
+
+
+def _concurrency(
+    intervals: Sequence[tuple[float, float]],
+    *,
+    dispatch_count: int | None = None,
+    queued: Sequence[float] = (),
+) -> dict[str, Any]:
+    count = len(intervals) if dispatch_count is None else dispatch_count
+    q_total = round(sum(queued), 3)
+    q_max = round(max(queued), 3) if queued else 0.0
+    if not intervals:
+        return {
+            "dispatches": count,
+            "span_seconds": 0.0,
+            "worker_seconds": 0.0,
+            "peak_concurrency": 0,
+            "time_weighted_concurrency": 0.0,
+            "share_with_two_or_more": 0.0,
+            "idle_seconds": 0.0,
+            "queued_seconds_total": q_total,
+            "queued_seconds_max": q_max,
+        }
+    positive = [(s, e) for s, e in intervals if e > s]
+    if not positive:
+        return {
+            "dispatches": count,
+            "span_seconds": 0.0,
+            "worker_seconds": 0.0,
+            "peak_concurrency": 1,
+            "time_weighted_concurrency": 0.0,
+            "share_with_two_or_more": 0.0,
+            "idle_seconds": 0.0,
+            "queued_seconds_total": q_total,
+            "queued_seconds_max": q_max,
+        }
     events = sorted(
-        [(s, 1) for s, _e in intervals] + [(e, -1) for _s, e in intervals],
+        [(s, 1) for s, _e in positive] + [(e, -1) for _s, e in positive],
         key=lambda ev: (ev[0], ev[1]),
     )
     first, last = events[0][0], events[-1][0]
@@ -237,13 +293,17 @@ def _concurrency(intervals: Sequence[tuple[float, float]]) -> dict[str, Any]:
         length = next_when - when
         busy += length if active >= 1 else 0.0
         two_or_more += length if active >= 2 else 0.0
+    worker_sec = sum(e - s for s, e in positive)
     return {
-        "dispatches": len(intervals),
+        "dispatches": count,
         "span_seconds": round(span, 1),
-        "worker_seconds": round(sum(e - s for s, e in intervals), 1),
+        "worker_seconds": round(worker_sec, 1),
         "peak_concurrency": peak,
+        "time_weighted_concurrency": round(worker_sec / span, 4) if span else 0.0,
         "share_with_two_or_more": round(two_or_more / span, 4) if span else 0.0,
         "idle_seconds": round(span - busy, 1),
+        "queued_seconds_total": q_total,
+        "queued_seconds_max": q_max,
     }
 
 
@@ -251,9 +311,11 @@ def _dispatch_concurrency(devtool_dirs: Sequence[Path]) -> dict[str, Any]:
     out: dict[str, Any] = {}
     for directory in devtool_dirs:
         for path in sorted((directory / "logs").glob("dispatch_*.jsonl")):
-            intervals = _worker_intervals(path)
-            if intervals:
-                out[path.stem.removeprefix("dispatch_")] = _concurrency(intervals)
+            count, intervals, queued = _worker_dispatch_data(path)
+            if count > 0:
+                out[path.stem.removeprefix("dispatch_")] = _concurrency(
+                    intervals, dispatch_count=count, queued=queued
+                )
     return out
 
 

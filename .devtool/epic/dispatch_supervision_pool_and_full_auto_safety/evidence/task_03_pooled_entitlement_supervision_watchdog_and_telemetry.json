@@ -1,0 +1,204 @@
+{
+  "schema": 1,
+  "task": "task_03_pooled_entitlement_supervision_watchdog_and_telemetry",
+  "runs": {
+    "red": {
+      "head": "c71f86ecc30b65627dfa63a7dca6a07469753bc2",
+      "tree": "25d1edbd07488f693b0aa87c3d00f8b93163e8de",
+      "patch_id": "01642787a4c3dc001539ad3ca330f2128293c505",
+      "started": "2026-12-18T06:40:02Z",
+      "finished": "2026-12-18T06:40:04Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dspf_dispatch_supervision_and_telemetry_integration.py::test_dspf_hp_03_pooled_required_model_and_runtime_unrecognized_rotation",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-18T06:40:02Z",
+          "finished": "2026-12-18T06:40:03Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "___ test_dspf_hp_03_pooled_required_model_and_runtime_unrecognized_rotation ____",
+            "tests/test_dspf_dispatch_supervision_and_telemetry_integration.py:190: in test_dspf_hp_03_pooled_required_model_and_runtime_unrecognized_rotation",
+            "    assert binding.model_id == \"gemini-4-neon-xhigh\"",
+            "E   AssertionError: assert 'gemini-4-hydrogen-xhigh' == 'gemini-4-neon-xhigh'",
+            "E     ",
+            "E     - gemini-4-neon-xhigh",
+            "E     ?          ^ -",
+            "E     + gemini-4-hydrogen-xhigh",
+            "E     ?          ^^^^^^",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_dspf_dispatch_supervision_and_telemetry_integration.py::test_dspf_hp_03_pooled_required_model_and_runtime_unrecognized_rotation",
+            "1 failed in 0.29s"
+          ],
+          "output_sha256": "9d2e16922cbded25abfea8b324e3fa1007fafd856cbfc45e1a824866e197c06c",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "c71f86ecc30b65627dfa63a7dca6a07469753bc2",
+      "tree": "b0e438907b0329f95e4ff98d0356d500ea7c55ce",
+      "patch_id": "8eeddab3d670d5b5004afa34f037cb3556d0dfba",
+      "started": "2026-12-18T06:50:21Z",
+      "finished": "2026-12-18T06:53:01Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dspf_dispatch_supervision_and_telemetry_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-18T06:50:21Z",
+          "finished": "2026-12-18T06:50:34Z",
+          "output_tail": [
+            "........                                                                 [100%]",
+            "8 passed in 11.99s"
+          ],
+          "output_sha256": "71f1119ab3686f754ed2866e89aeaed69b0a82c8ed6c49c24467580a5fa3d29f",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_fpg_agy_dispatch.py tests/test_fpg_agy_profile_pool.py tests/test_urc_dev_config_cli.py tests/test_lte_token_report.py tests/test_htr_host_tuning.py tests/test_fpg_runner_personas.py tests/test_lte_headless_flags.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-18T06:50:34Z",
+          "finished": "2026-12-18T06:52:27Z",
+          "output_tail": [
+            "........................................................................ [ 34%]",
+            "........................................................................ [ 69%]",
+            "...............................................................          [100%]",
+            "207 passed in 113.30s (0:01:53)"
+          ],
+          "output_sha256": "69a21d8abd20f0a5e44a8fa25bf4bf08394275f8668203ff9f2c929fb21ce3c8",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check scripts/agy_dispatch.py scripts/agy_profile_pool.py scripts/dev_config.py scripts/token_report.py scripts/host_tuning.py tests/test_lte_token_report.py tests/test_dspf_dispatch_supervision_and_telemetry_integration.py && ruff format --check tests/test_lte_token_report.py tests/test_dspf_dispatch_supervision_and_telemetry_integration.py && mypy scripts/agy_dispatch.py scripts/agy_profile_pool.py scripts/dev_config.py scripts/token_report.py scripts/host_tuning.py tests/test_lte_token_report.py tests/test_dspf_dispatch_supervision_and_telemetry_integration.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-18T06:52:27Z",
+          "finished": "2026-12-18T06:52:27Z",
+          "output_tail": [
+            "All checks passed!",
+            "2 files already formatted",
+            "Success: no issues found in 7 source files"
+          ],
+          "output_sha256": "a6d91d2e129a9de45c6bd1e5d49607fd73a18f223d7c9f064790bb1d877388e0",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/dspf-task-03.xml tests/test_dspf_dispatch_supervision_and_telemetry_integration.py",
+          "expect": "exit 0; results build/test-results/dspf-task-03.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-18T06:52:27Z",
+          "finished": "2026-12-18T06:53:00Z",
+          "output_tail": [
+            "........                                                                 [100%]",
+            "8 passed in 11.19s"
+          ],
+          "output_sha256": "fe98a4613efabc509ae54c33735e65e0759d2cc37da707a4cc67f9af03a73c24",
+          "test_state_wait_seconds": 17.972,
+          "slot_wait_seconds": 3.536,
+          "results": {
+            "path": "build/test-results/dspf-task-03.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 8,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_dspf_hp_03_pooled_required_model_and_runtime_unrecognized_rotation",
+                  "classname": "tests.test_dspf_dispatch_supervision_and_telemetry_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dspf_ec_03_bounded_liveness_probe_pid_turnover_ide_noise_and_hung_kill",
+                  "classname": "tests.test_dspf_dispatch_supervision_and_telemetry_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dspf_st_03_direct_agy_cloexec_host_lock_and_nested_fast_fail",
+                  "classname": "tests.test_dspf_dispatch_supervision_and_telemetry_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dspf_ar_03_dispatch_ledger_exec_intervals_host_tuning_and_token_report",
+                  "classname": "tests.test_dspf_dispatch_supervision_and_telemetry_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dspf_fr_03_min_free_disk_self_kill_suspected_and_ps_discovery_warning",
+                  "classname": "tests.test_dspf_dispatch_supervision_and_telemetry_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dspf_ec_03_transcript_liveness_and_active_stream_zero_probes",
+                  "classname": "tests.test_dspf_dispatch_supervision_and_telemetry_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dspf_st_03_direct_agy_lock_timeout_and_dead_pid_marker_ignored",
+                  "classname": "tests.test_dspf_dispatch_supervision_and_telemetry_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dspf_ar_03_live_dispatch_records_exec_intervals_and_queued_seconds",
+                  "classname": "tests.test_dspf_dispatch_supervision_and_telemetry_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "scripts/agy_dispatch.py",
+            "scripts/agy_profile_pool.py",
+            "scripts/dev_config.py",
+            "scripts/host_tuning.py",
+            "scripts/token_report.py",
+            "tests/test_dspf_dispatch_supervision_and_telemetry_integration.py",
+            "tests/test_lte_token_report.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

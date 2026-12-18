@@ -1,13 +1,13 @@
 ---
 id: "task_03_pooled_entitlement_supervision_watchdog_and_telemetry"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "dispatch_supervision_pool_and_full_auto_safety"
 dueDate: null
 created: "2026-12-18T10:30:00+07:00"
-modified: "2026-12-18T10:30:00+07:00"
-completedAt: null
+modified: "2026-12-18T07:03:20Z"
+completedAt: "2026-12-18T07:03:20Z"
 labels: ["architecture", "concurrency", "feature"]
 order: "a03"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 03: Wire Pooled Entitlement Rotation, O_CLOEXEC Direct-AGY Lock, Bounded Liveness Probe, Disk Watchdog, and Queue Telemetry
 
-Epic: [dispatch_supervision_pool_and_full_auto_safety](../epic/dispatch_supervision_pool_and_full_auto_safety/dispatch_supervision_pool_and_full_auto_safety.md)
+Epic: [dispatch_supervision_pool_and_full_auto_safety](../../epic/dispatch_supervision_pool_and_full_auto_safety/dispatch_supervision_pool_and_full_auto_safety.md)
 
 ## Requirement Analysis
 
@@ -140,18 +140,18 @@ Then (a) reaps the child tree, logs "agy-low-disk-abort=1", and returns "status 
 
 ## Definition of Done
 
-- [ ] `quota-check` and `run_on_pool` filter by `required_model`, rotate past runtime pre-work unrecognized-model errors without marking 5H quota exhausted, preserve single-attempt `401` handling, and document `--wait` vs `--timeout` in `--help` (V2, V3)
-- [ ] Empty-pool direct-`agy` launches serialize via `O_CLOEXEC` `agy-direct-<host>.lock` while nested direct-`agy` calls fail fast in `< 0.5s` even when `extra_env` is non-empty (V2, V3)
-- [ ] `setopt NO_MONITOR`, `SIGTERM`/`SIGHUP` tree reaping, bounded `liveness_probe` (PID-turnover CPU re-baselining + `4000`-file IDE-filtered `cwd` walk), `--min-free-disk` (`status="low_disk"` exit `1`), and `self_kill_suspected` all pass integration tests (V2, V3)
-- [ ] `queued_seconds` and `ts_exec_start` record in dispatch JSONL logs and drive `host_tuning.py` and `token_report.py` `dispatch_concurrency` accurately (V2, V3)
-- [ ] `ruff check`, `ruff format --check`, and `mypy` pass across all Allowed files (V4)
-- [ ] Assigned BDD integration scenarios pass with a fresh JUnit XML report at `build/test-results/dspf-task-03.xml` (V5)
+- [x] `quota-check` and `run_on_pool` filter by `required_model`, rotate past runtime pre-work unrecognized-model errors without marking 5H quota exhausted, preserve single-attempt `401` handling, and document `--wait` vs `--timeout` in `--help` (V2, V3) — exit 0, V2 8 passed, V3 207 passed
+- [x] Empty-pool direct-`agy` launches serialize via `O_CLOEXEC` `agy-direct-<host>.lock` while nested direct-`agy` calls fail fast in `< 0.5s` even when `extra_env` is non-empty (V2, V3) — exit 0, V2 8 passed, V3 207 passed
+- [x] `setopt NO_MONITOR`, `SIGTERM`/`SIGHUP` tree reaping, bounded `liveness_probe` (PID-turnover CPU re-baselining + `4000`-file IDE-filtered `cwd` walk), `--min-free-disk` (`status="low_disk"` exit `1`), and `self_kill_suspected` all pass integration tests (V2, V3) — exit 0, V2 8 passed, V3 207 passed
+- [x] `queued_seconds` and `ts_exec_start` record in dispatch JSONL logs and drive `host_tuning.py` and `token_report.py` `dispatch_concurrency` accurately (V2, V3) — exit 0, V2 8 passed, V3 207 passed
+- [x] `ruff check`, `ruff format --check`, and `mypy` pass across all Allowed files (V4) — exit 0, 0 ruff/format/mypy issues across 7 files
+- [x] Assigned BDD integration scenarios pass with a fresh JUnit XML report at `build/test-results/dspf-task-03.xml` (V5) — exit 0, 8 passed, fresh JUnit XML verified
 
 ## Dependencies & Blockers
 
-- Blocked by [Task 01](../epic/dispatch_supervision_pool_and_full_auto_safety/task_01_persona_argv_process_tree_and_dead_review_gc.md).
+- Blocked by [Task 01](../../epic/dispatch_supervision_pool_and_full_auto_safety/task_01_persona_argv_process_tree_and_dead_review_gc.md).
 
 ## References & Rollback
 
-- Reference HLD: [dispatch_supervision_pool_and_full_auto_safety.md](../epic/dispatch_supervision_pool_and_full_auto_safety/dispatch_supervision_pool_and_full_auto_safety.md)
+- Reference HLD: [dispatch_supervision_pool_and_full_auto_safety.md](../../epic/dispatch_supervision_pool_and_full_auto_safety/dispatch_supervision_pool_and_full_auto_safety.md)
 - Rollback: Revert `scripts/agy_dispatch.py`, `scripts/agy_profile_pool.py`, `scripts/dev_config.py`, `scripts/token_report.py`, `scripts/host_tuning.py`, and `tests/test_lte_token_report.py`; delete `tests/test_dspf_dispatch_supervision_and_telemetry_integration.py`.
