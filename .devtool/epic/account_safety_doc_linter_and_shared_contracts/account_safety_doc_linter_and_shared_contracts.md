@@ -21,7 +21,7 @@
 ## Meta Data
 
 - **Epic name**: `account_safety_doc_linter_and_shared_contracts`
-- **Status**: In Progress
+- **Status**: Done
 - **PIC**: `trananh`
 - **Target release**: `d3nexus` `v1.47.0`
 - **Platform**: Python 3.9+ stdlib CLI and Bash (`ai-agent-tools`)
