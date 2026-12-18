@@ -27,10 +27,10 @@ Given a 3-profile "agy" pool ("p1", "p2", "p3") in a temporary "REAL_HOME" where
 When "dev_config.py quota-check --personas programmer" and "agy_dispatch.run_on_pool()" execute for binding "gemini-4-neon-xhigh", and "dev_config.py dispatch --help" is inspected
 Then "run_on_pool()" skips "p1" at preflight ("model_not_offered"), rotates past "p2" on runtime unrecognized-model stderr to complete on "p3" with "status == 'ok'" and "profile_used == 'p3'", leaves both "p1" and "p2" with "exhausted_until" unset in "agy_profile_leases.json", and "dispatch --help" states "--wait" bounds queue/lease wait only rather than "--timeout" execution runtime
 
-Scenario: [DSPF-HP-04] [Tier C - Integration] manage_worker_pool preserves Pass 1 non-blocking observations across Fix Pass 1 into review_audit_notes.jsonl under both tier2-short-circuit and pass2-complete
+Scenario: [DSPF-HP-04] [Tier C - Integration] manage_worker_pool retains a crash-safe Pass 1 observations journal across merge_slot into review_audit_notes.jsonl under both tier2-short-circuit and pass2-complete
 Given a temporary git repository with an initialized 2-slot worker pool for epic "demo-epic" where Pass 1 "CHANGES_REQUESTED" review JSON on slot 1 and slot 2 each contain 1 "BLOCKER" and 2 non-blocking "observations"
 When "manage_worker_pool.py sync --no-reset --status working --review-file pass1.json" runs for Fix Pass 1, slot 1 completes via "finalize-slot --mode tier2-short-circuit --risk-level LOW --rationale 'small fix'", and slot 2 completes via "finalize-slot --mode pass2-complete --review-file pass2.json" (where "pass2.json" adds 1 new observation)
-Then ".devtool/epic/demo_epic/review_audit_notes.jsonl" preserves both Pass 1 observations on slot 1 ("origin_pass == 1") and all 3 deduplicated Pass 1 + Pass 2 observations on slot 2 with deterministic "note_id" identifiers, and zero "*.review_state.json" sidecar files remain dirty or untracked
+Then ".devtool/state/pool_review_state/demo-epic/<task_id>.json" survives "merge_slot()" heartbeat clearing, ".devtool/epic/demo_epic/review_audit_notes.jsonl" commits both Pass 1 observations on slot 1 ("origin_pass == 1") and all 3 deduplicated Pass 1 + Pass 2 observations on slot 2 with deterministic "note_id" identifiers, and the finalization journal is removed cleanly after audit commit with zero dirty worktree files
 
 Scenario: [DSPF-HP-05] [Tier C - Integration] resume_context --emit-prompt brief adapts agy plan-mode reviews, Hub vs Satellite shared-contracts permissions, 3-section fix-planner rules, and write-mode worker hygiene
 Given a Hub temporary repository containing a physical "shared-contracts/" directory and a task listing "shared-contracts/api_contract.md" in "Allowed files", alongside a Satellite temporary repository where "shared-contracts" is a symlink
@@ -41,16 +41,16 @@ Then the "agy" "task-reviewer" and "fix-planner" briefs instruct static read-onl
 ## 2. Edge Case and Boundary Scenarios (EC)
 
 ```gherkin
-Scenario: [DSPF-EC-01] [Tier C - Integration] _parse_ps_cpu_seconds parses BSD centiseconds and Linux DD-HH:MM:SS formats and terminate_process_tree skips Z zombies during grace waits and SIGKILL
-Given "ps -axo pid=,ppid=,pgid=,stat=,time=" table samples containing macOS BSD times ("01:23.45", "1:02:03.40"), Linux procps times ("2-01:02:03", "00:01:15"), and an exited child row with "stat == 'Z+'"
-When "_process_safety._parse_ps_cpu_seconds()" parses each token and "_process_safety.terminate_process_tree()" evaluates a snapshot whose only remaining descendant row has "stat == 'Z+'"
-Then "_parse_ps_cpu_seconds" returns 83.45, 3723.4, 176523.0, and 75.0 respectively, and "terminate_process_tree" finishes immediately without sleeping the full "grace_seconds" or calling "os.kill(..., SIGKILL)" on the zombie PID
+Scenario: [DSPF-EC-01] [Tier C - Integration] Single-fork ps table parses BSD/Linux CPU times, performs zero extra per-PID ps forks for protection checks, skips Z zombies, and honors the shared 1.5s teardown budget
+Given "ps -axo pid=,ppid=,pgid=,stat=,time=,command=" table samples containing 10 descendant rows with macOS BSD times ("01:23.45", "1:02:03.40"), Linux procps times ("2-01:02:03", "00:01:15"), and an exited child row with "stat == 'Z+'", plus a slow-"ps" probe stub
+When "_process_safety._parse_ps_cpu_seconds()", "_process_safety.collect_descendant_tree_snapshot()", and "_process_safety.terminate_process_tree(grace_seconds=0.3)" evaluate those inputs while counting subprocess invocations
+Then "_parse_ps_cpu_seconds" returns 83.45, 3723.4, 176523.0, and 75.0 respectively, "collect_descendant_tree_snapshot" performs exactly 1 subprocess call with 0 extra per-PID "ps" forks, and "terminate_process_tree" skips "SIGKILL" on "stat == 'Z+'" rows while finishing within the shared "grace_seconds + 0.5s" wall-clock bound even under slow "ps"
 
-Scenario: [DSPF-EC-02] [Tier C - Integration] Anti-bypass pivot_key normalization blocks round-suffixed overrides while accepting real Python symbols and paths ending in _pass1 or _pass2
+Scenario: [DSPF-EC-02] [Tier C - Integration] canonicalize_decision_pivot_key accepts matching explicit canonical keys for _pass1, _pass2, and _r1 symbols while blocking synthetic suffixes and epic-stage category overrides
 Given an armed Full Auto temporary repository for epic "demo-epic"
-When (a) "log_decision" is called for "trigger='FIX_LOOP'" with authentic Python symbol "run_fix_pass1" at "scripts/manage_worker_pool.py:2243" (and "triage_pass2" at "scripts/triage_pass2.py:18"), and (b) a caller attempts to bypass "MAX_PIVOTS_PER_KEY = 1" by passing "pivot_key='cross_model_review:demo-epic:round2'", "pivot_key='scripts/manage_worker_pool.py::run_fix_pass1:r2'", or "symbol='run_fix_pass1:round2'"
-Then calls in (a) succeed and record canonical structural keys "scripts/manage_worker_pool.py::run_fix_pass1" and "scripts/triage_pass2.py::triage_pass2"
-And every synthetic round-suffixed call in (b) raises "ValueError" (CLI exit non-zero) without writing to the decision ledger
+When (a) "log_decision" is called for "trigger='FIX_LOOP'" with authentic symbols "run_fix_pass1" ("scripts/manage_worker_pool.py:2243"), "triage_pass2" ("scripts/triage_pass2.py:18"), and "parse_r1" ("scripts/parser.py:12") including matching explicit "pivot_key" values ("scripts/triage_pass2.py::triage_pass2"), and (b) a caller passes synthetic round suffixes ("pivot_key='cross_model_review:demo-epic:round2'", "pivot_key='scripts/manage_worker_pool.py::run_fix_pass1:r2'", "symbol='run_fix_pass1:round2'") or structural/category overrides on an empty-location epic-stage decision
+Then all authentic calls in (a) succeed and record canonical structural keys "scripts/manage_worker_pool.py::run_fix_pass1", "scripts/triage_pass2.py::triage_pass2", and "scripts/parser.py::parse_r1"
+And every synthetic round-suffixed or epic-stage override call in (b) raises "ValueError" (CLI exit non-zero) without writing to the decision ledger
 
 Scenario: [DSPF-EC-03] [Tier C - Integration] Bounded liveness_probe survives short-lived child PID turnover via CPU re-baselining, ignores .vscode and .DS_Store background writes under a 4000-file cap, and kills genuinely hung workers
 Given "idle_timeout_seconds=0.8" (with probe interval scaled for test hook) in "agy_dispatch._execute_launch()" inside a workspace containing 4500 files plus background threads touching ".vscode/settings.json" and ".DS_Store" every 0.05s
@@ -58,11 +58,11 @@ When worker A emits 0 stdout bytes for 1.5s while spawning sequential short-live
 Then worker A re-baselines "prev_cpu_seconds" on "live_pids" turnover, refreshes "last_activity", caps each "cwd" scan at "<= 4000" "stat()" calls, and exits 0
 And worker B ignores the ".vscode" and ".DS_Store" touches, triggers "idle_stall_timeout" (exit 124), and reaps its entire descendant tree
 
-Scenario: [DSPF-EC-04] [Tier C - Integration] finalize-slot --resume-merge recovers both unmerged slot commits and post-merge crashed slots idempotently
-Given a 2-slot worker pool where slot 1 already committed task_01 (`status: "done"`) ahead of "epic/demo-epic" before a resolved merge conflict, and slot 2 already completed "git merge" of task_02 (`status: "done"`) into "epic/demo-epic" before crashing prior to audit-note flush and slot reset
-When "manage_worker_pool.py finalize-slot --slot 1 --task task_01 --mode pass1-approved --resume-merge" and "manage_worker_pool.py finalize-slot --slot 2 --task task_02 --mode pass2-complete --review-file pass2.json --resume-merge" execute
-Then slot 1 merges cleanly into "epic/demo-epic" without creating duplicate task commits and resets to "idle"
-And slot 2 detects "<slot_branch>" is already an ancestor of "epic/demo-epic", skips "merge_slot()" without error, flushes the missing Pass 2 audit note once, and resets slot 2 to "idle"
+Scenario: [DSPF-EC-04] [Tier C - Integration] finalize-slot --resume-merge recovers pre-merge, post-merge, and pre-audit-commit crashes idempotently without losing Pass 1 observations
+Given a 2-slot worker pool where slot 1 crashed before merge with committed task_01 (`status: "done"`) and a persisted Pass 1 observation journal, and slot 2 crashed after "git merge" of task_02 (`status: "done"`) into "epic/demo-epic" (clearing slot counters) before audit-note commit and slot reset
+When "manage_worker_pool.py finalize-slot --slot 1 --task task_01 --mode tier2-short-circuit --risk-level LOW --rationale 'fix' --resume-merge" and "manage_worker_pool.py finalize-slot --slot 2 --task task_02 --mode pass2-complete --review-file pass2.json --resume-merge" execute (followed by a repeat idempotent invocation)
+Then slot 1 merges cleanly into "epic/demo-epic" without duplicate task commits, commits its Pass 1 observations from the retained journal, and resets to "idle"
+And slot 2 detects "<slot_branch>" is already an ancestor of "epic/demo-epic", skips "merge_slot()", flushes the deduplicated Pass 1 + Pass 2 audit note once before unlinking its journal, and resets slot 2 to "idle"
 
 Scenario: [DSPF-EC-05] [Tier C - Integration] lifecycle_runner omits --effort on suffixed agy models while keeping gemini-3.8-flash --effort, enforces full task-contract prompt parity, carries Pass 1 observations, and deduplicates Full Auto pivot increments
 Given a "LifecycleRunner" instance in a temporary repository with "programmer" bound to "gemini-4-hydrogen-xhigh"
@@ -73,10 +73,10 @@ Then "build_agy_command" omits "--effort" on "gemini-4-hydrogen-xhigh" and retai
 ## 3. State Transition Scenarios (ST)
 
 ```gherkin
-Scenario: [DSPF-ST-01] [Tier C - Integration] terminate_process_tree snapshots PPID tree before SIGTERM and reaps a start_new_session=True SIG_IGN grandchild holding an fcntl.flock lockfile
-Given a spawned parent shell process that launches a detached Python grandchild via "start_new_session=True" which ignores "SIGTERM" ("signal.SIG_IGN") and holds an exclusive "fcntl.flock(LOCK_EX)" on "tmp_path / 'test-state-demo.lock'"
-When "_process_safety.terminate_process_tree(parent.pid, grace_seconds=0.3)" executes
-Then both the parent shell and the detached-session grandchild terminate within "< 1.2s" ("os.kill(grandchild_pid, 0)" raises "ProcessLookupError")
+Scenario: [DSPF-ST-01] [Tier C - Integration] terminate_process_tree reaps both start_new_session=True SIG_IGN lock-holders and grandchildren detached inside a SIGTERM handler after parent exit
+Given a spawned parent process launching (a) a "start_new_session=True" Python child ignoring "SIGTERM" ("signal.SIG_IGN") while holding an exclusive "fcntl.flock(LOCK_EX)" on "tmp_path / 'test-state-demo.lock'", and (b) a second child whose "SIGTERM" trap forks a detached "start_new_session=True" grandchild after the root parent exits (reparenting to PID 1)
+When "_process_safety.terminate_process_tree(parent.pid, grace_seconds=0.35)" executes
+Then the parent, the "SIG_IGN" lock-holder, and the "SIGTERM"-handler detached grandchild all terminate within "< 1.5s" ("os.kill(pid, 0)" raises "ProcessLookupError" for each)
 And an immediate non-blocking "fcntl.flock(fd, LOCK_EX | LOCK_NB)" on "test-state-demo.lock" succeeds without contention
 
 Scenario: [DSPF-ST-02] [Tier C - Integration] Interactive log-decision increments pivot_counts to 1 on first FIX_LOOP and fails closed exit 2 with PIVOT_EXHAUSTED_FIX_LOOP on repeat without appending FAD-02
@@ -97,31 +97,31 @@ When "audit_epic.py" runs before sweeping, "manage_worker_pool.py sweep-observat
 Then the pre-sweep "audit_epic.py" run exits 0, renders "### Task review observations" showing 2 unswept items, and prints "HUMAN_READ_REQUIRED: yes reasons=unswept-task-observations"
 And the post-sweep "audit_epic.py" run exits 0, reports 2 swept / 0 unswept observations, and prints "HUMAN_READ_REQUIRED: no reasons=none"
 
-Scenario: [DSPF-ST-05] [Tier C - Integration] ModelDispatcher.dispatch persists ctx log_path across non-agy and empty-pool agy calls and _terminate_pgid_safely reaps detached-session grandchildren
-Given a "ModelDispatcher" in "lifecycle_runner.py" configured with non-pooled "claude", "codex", and empty-pool "agy" stubs and "ctx['log_path']" pointing to "tmp_path / 'subagent.log'"
-When "ModelDispatcher.dispatch()" executes for "claude" and empty-pool "agy", and a timed-out dispatch spawns a "start_new_session=True" grandchild
-Then "subagent.log" is created and populated with captured stdout/stderr and exit code on both non-pooled paths, and timeout teardown reaps the detached-session grandchild with zero surviving processes
+Scenario: [DSPF-ST-05] [Tier C - Integration] ModelDispatcher.dispatch routes empty-pool agy calls through agy_dispatch host serialization, persists ctx log_path across all CLIs, and reaps detached-session trees
+Given a "ModelDispatcher" in "lifecycle_runner.py" with an empty "agy" profile pool on host profile "trananh", a concurrent CLI "agy_dispatch.run_on_pool()" call targeting "trananh", a non-agy "claude" stub, and "ctx['log_path']" pointing to "tmp_path / 'subagent.log'"
+When "ModelDispatcher.dispatch()" executes for empty-pool "agy" concurrently with the CLI dispatch, executes for "claude", and times out on a non-agy dispatch spawning a "start_new_session=True" grandchild
+Then the empty-pool runner "agy" launch and CLI "agy" launch serialize cleanly via "agy-direct-trananh.lock" ("peak_concurrency == 1"), "subagent.log" is populated with stdout/stderr and exit metadata on both empty-pool "agy" and "claude", and timeout teardown reaps the detached-session grandchild with zero surviving processes
 ```
 
 ## 4. Architecture and Isolation Scenarios (AR)
 
 ```gherkin
-Scenario: [DSPF-AR-01] [Tier C - Integration] review_worktree entry and worktree_gc auto-prune dirty dead-PID review worktrees while preserving live-PID review worktrees and 5-bucket schema
-Given a temporary git repository containing "<repo>/.worktrees/stale-review-999999" (verified dead PID via "ESRCH") with dirty untracked files and an unmerged detached HEAD commit, alongside "<repo>/.worktrees/active-review-<os.getpid()>" (live PID)
-When "worktree_gc.py --json" and "worktree_gc.py --apply" (or "proof_workspace.review_worktree(repo, 'next')") execute
+Scenario: [DSPF-AR-01] [Tier C - Integration] review_worktree entry and worktree_gc auto-prune detached or marker-owned dead-PID review worktrees while preserving live-PID, branch-attached, and unknown unregistered directories
+Given a temporary git repository containing detached ".d3nexus_review_worktree"-stamped "<repo>/.worktrees/stale-review-999999" (dead PID via "ESRCH") with dirty untracked files, live-PID "<repo>/.worktrees/active-review-<os.getpid()>", branch-attached worktree "<repo>/.worktrees/feat-review-999998" ("branch == 'epic/feat'"), and an unregistered directory "<repo>/.worktrees/rogue-review-999997" without ".d3nexus_review_worktree"
+When "worktree_gc.py --json" and "worktree_gc.py --apply" (and "proof_workspace.review_worktree(repo, 'next')") execute
 Then "stale-review-999999" is classified into existing "bucket == 'MERGED_CLEAN'" with "reason == 'stale_dead_pid_review_worktree'" ("len(worktree_gc.BUCKETS) == 5") and force-removed + pruned from git worktrees
-And "active-review-<os.getpid()>" remains completely untouched on disk
+And "active-review-<os.getpid()>", branch-attached "feat-review-999998", and unknown unregistered "rogue-review-999997" all remain completely untouched on disk
 
-Scenario: [DSPF-AR-02] [Tier C - Integration] log_decision(..., enforce_pivot_cap=False) preserves exact single-increment idempotence with record_pivot_attempt under _full_auto_lock
-Given an armed Full Auto temporary repository where "record_pivot_attempt(repo, 'scripts/bar.py::parse')" has just returned "(True, 1)"
-When "full_auto_mode.log_decision(repo, 'demo-epic', payload, enforce_pivot_cap=False)" runs for that same "FIX_LOOP" payload, followed by a second round calling "record_pivot_attempt(repo, 'scripts/bar.py::parse')"
-Then the Round 1 "log_decision" appends "FAD-01" while keeping "pivot_counts['scripts/bar.py::parse'] == 1"
-And Round 2 "record_pivot_attempt" immediately returns "(False, 1)" triggering "PIVOT_EXHAUSTED_FIX_LOOP"
+Scenario: [DSPF-AR-02] [Tier C - Integration] record_pivot_attempt pending_logged_pivots reservation and shared stage canonicalization enforce a single-pivot cap across alternating runner and interactive calls
+Given an armed Full Auto temporary repository for epic "demo-epic"
+When (a) "record_pivot_attempt(repo, 'scripts/bar.py::parse')" returns "(True, 1)" followed by "full_auto_mode.log_decision(repo, 'demo-epic', payload)" (with default "enforce_pivot_cap=True" as called by Wave 1 "lifecycle_runner.py") and then a second "record_pivot_attempt", and (b) an empty-location epic-stage "FIX_LOOP" alternates between interactive "log_decision" ("category='CAT_A'") and a second call varying "category='CAT_B'"
+Then in (a) the first "log_decision" consumes the reservation keeping "pivot_counts['scripts/bar.py::parse'] == 1" while Round 2 returns "(False, 1)" ("PIVOT_EXHAUSTED_FIX_LOOP")
+And in (b) both empty-location epic-stage calls canonicalize to "'cross_model_review:demo-epic'" so the second call fails closed with "PIVOT_EXHAUSTED_FIX_LOOP"
 
-Scenario: [DSPF-AR-03] [Tier C - Integration] Dispatch ledger records queued_seconds and ts_exec_start and token_report.py and host_tuning.py compute true execution concurrency excluding queue wait
-Given ".devtool/logs/dispatch_demo-epic.jsonl" containing two worker dispatches where worker 2 queued for 12.0s ("ts_start" overlapping worker 1, but "ts_exec_start" starting after worker 1's "ts_end", "queued_seconds=12.0") plus a third overlapping pair executing simultaneously for 10.0s
+Scenario: [DSPF-AR-03] [Tier C - Integration] Dispatch ledger records queued_seconds and per-attempt exec_intervals and token_report.py and host_tuning.py exclude retry acquisition gaps from execution concurrency
+Given ".devtool/logs/dispatch_demo-epic.jsonl" containing a 2-attempt retrying worker with an inter-attempt pool re-acquisition gap ("exec_intervals=[['t1', 't2'], ['t3', 't4']]", "queued_seconds=12.0"), a worker active only during that re-acquisition gap ("['t2', 't3']"), and an overlapping pair executing simultaneously during "['t4', 't5']"
 When "host_tuning.py" and "token_report.build_report()" evaluate the repository logs
-Then queue-only overlap before "ts_exec_start" is not counted as active multi-worker execution, and "token_report.build_report()" emits "dispatch_concurrency" with accurate "dispatches", "queued_seconds_total", "queued_seconds_max", "peak_concurrency", "time_weighted_concurrency", and "share_with_two_or_more"
+Then neither initial queue wait nor the "['t2', 't3']" inter-attempt re-acquisition gap is counted as 2-worker overlap, "dispatches" counts each dispatch record once, and "token_report.build_report()" emits accurate "dispatch_concurrency" metrics ("dispatches", "queued_seconds_total", "queued_seconds_max", "peak_concurrency", "time_weighted_concurrency", "share_with_two_or_more")
 
 Scenario: [DSPF-AR-04] [Tier C - Integration] sweep-observations refuses DEFER on fail-open verification observations with explicit FIX_NOW and DISMISS CLI guidance
 Given a "review_audit_notes.jsonl" entry "task_03:p1:0" whose observation text reads "Fallback catch block is fail-open and silently skips signature verification on error"
@@ -137,31 +137,29 @@ Then Section "54" registers all five "tests/test_dspf_*_integration.py" suites w
 ## 5. Fault Resilience and Error-Handling Scenarios (FR)
 
 ```gherkin
-Scenario: [DSPF-FR-01] [Tier C - Integration] is_unrecognized_model_output separates model-entitlement errors from 401 auth and 429 quota errors and ps snapshot degrades safely on errors or protected PIDs
-Given stderr samples for unrecognized model ("Model 'gemini-4-neon-xhigh' is not recognized as a known model"), OAuth failure ("401 Unauthorized: please log in"), and quota exhaustion ("HTTP 429 RESOURCE_EXHAUSTED"), plus a mocked "ps" table containing a protected "com.docker.backend" PID and an "OSError" failure case
-When "persona_config.is_unrecognized_model_output()" and "_process_safety.collect_descendant_tree_snapshot()" evaluate those inputs
-Then "is_unrecognized_model_output" returns True only for the unrecognized-model sample and False for 401 and 429, protected Docker/VM PIDs are excluded from "live_pids" and "live_pgids", and "OSError" during "ps" returns an empty snapshot without raising
+Scenario: [DSPF-FR-01] [Tier C - Integration] is_unrecognized_model_output separates model-entitlement errors from 401 and 429 errors and ps failures mark discovery_ok=False and fall back to protected os.killpg
+Given stderr samples for unrecognized model ("Model 'gemini-4-neon-xhigh' is not recognized as a known model"), OAuth failure ("401 Unauthorized: please log in"), and quota exhaustion ("HTTP 429 RESOURCE_EXHAUSTED"), plus mocked "ps" probes covering a protected "com.docker.backend" PID, missing "ps" ("OSError"), non-zero "ps" exit, and timed-out "ps" ("TimeoutExpired")
+When "persona_config.is_unrecognized_model_output()", "_process_safety.collect_descendant_tree_snapshot()", and "_process_safety.terminate_process_tree()" evaluate those inputs
+Then "is_unrecognized_model_output" returns True only for the unrecognized-model sample and False for 401 and 429, protected Docker/VM PIDs are excluded from "live_pids" and "live_pgids", and missing/failing/timed-out "ps" returns "discovery_ok == False" causing "terminate_process_tree" to execute protected "os.killpg" fallback ("used_pgid_fallback == True")
 
 Scenario: [DSPF-FR-02] [Tier C - Integration] full_auto_mode.log_decision fails closed with schema hints and ALLOWED_DECISION_STAGES when stage or decided_by_persona is missing or misspelled
 Given an armed Full Auto temporary repository for epic "demo-epic"
 When "d3nexus full-auto log-decision --epic demo-epic" runs with (a) omitted "stage" and no "--stage", (b) misspelled "stage='principal-review'", and (c) omitted "decided_by_persona"
 Then all three invocations exit non-zero, leave the decision ledger empty, and print error messages containing "Required keys:" and the canonical "ALLOWED_DECISION_STAGES" list
 
-Scenario: [DSPF-FR-03] [Tier C - Integration] --min-free-disk aborts low-disk runs with status=low_disk exit 1 and unexpected 137/143 pattern-kill exits classify as self_kill_suspected
-Given "agy_dispatch.run_on_pool()" configured first with "min_free_disk_gb=999999.0" (or mocked "shutil.disk_usage" dropping below floor mid-run while a child holds a grandchild process) and second with a worker stub that logs "pkill -f pytest" before exiting with code 143 ("-15") outside supervisor timeout
-When both dispatches execute via "dev_config.cmd_dispatch"
-Then the low-disk dispatch reaps the child tree, logs "agy-low-disk-abort=1", and returns "status == 'low_disk'", "reason == 'low_disk'", and CLI exit code 1 (never quota exit 2)
-And the pattern-kill dispatch returns "status == 'task_failure'", "reason == 'self_kill_suspected'", and a "report" entry advising "timeout <s> <cmd>" or "$!" PID targeting instead of "pkill"/"killall"
+Scenario: [DSPF-FR-03] [Tier C - Integration] --min-free-disk aborts low-disk runs exit 1, pattern-kill 137/143 exits classify as self_kill_suspected, and ps discovery failure reports incomplete cleanup before release
+Given "agy_dispatch.run_on_pool()" configured (a) with "min_free_disk_gb=999999.0" (or mocked "shutil.disk_usage" breach), (b) with a worker stub logging "pkill -f pytest" before exiting 143 ("-15") outside supervisor timeout, and (c) with a timed-out worker whose teardown receives "discovery_ok=False" ("used_pgid_fallback=True")
+When all three dispatches execute via "dev_config.cmd_dispatch" / "agy_dispatch.run_on_pool()"
+Then (a) reaps the child tree, logs "agy-low-disk-abort=1", and returns "status == 'low_disk'", "reason == 'low_disk'", and CLI exit code 1 (never quota exit 2), (b) returns "status == 'task_failure'" and "reason == 'self_kill_suspected'" advising "timeout <s> <cmd>" or "$!" PID targeting, and (c) records an explicit incomplete-descendant-discovery warning in "report" before releasing ownership
 
-Scenario: [DSPF-FR-04] [Tier C - Integration] manage_worker_pool rejects mismatched --epic-slug with EPIC_SLUG_MISMATCH and includes git merge stderr in MERGE_FAILED
-Given an epic worktree ".worktrees/demo_epic" whose task frontmatter declares "epic: \"demo-epic\"" on branch "epic/demo-epic"
-When (a) "manage_worker_pool.py sync --epic-dir demo_epic --epic-slug wrong-slug --slot 1 --task task_01" runs, and (b) "merge_slot()" encounters a conflicting edit on "epic/demo-epic"
-Then (a) fails immediately with "EPIC_SLUG_MISMATCH" naming both "'wrong-slug'" and "'demo-epic'" without mutating slot branches
-And (b) raises/returns "MERGE_FAILED" containing the concrete git conflict/stderr message naming the conflicting file
+Scenario: [DSPF-FR-04] [Tier C - Integration] manage_worker_pool enforces dual metadata/branch EPIC_SLUG_MISMATCH guards, guards preserved failed slots on sync, and includes git merge stderr in MERGE_FAILED
+Given an epic worktree ".worktrees/demo_epic" checked out on branch "epic/demo-epic" (tested both with frontmatter "epic: \"demo-epic\"", as a branch-only checkout without task files, and with conflicting frontmatter vs branch), plus a dirty "status='failed'" slot worktree
+When (a) "_resolve_cli_epic(parser, args)" / "manage_worker_pool.py sync" runs with "--epic-slug wrong-slug" or conflicting metadata vs branch, (b) "sync" runs against the dirty "failed" slot without "--force-reset", and (c) "merge_slot()" encounters a conflicting edit on "epic/demo-epic"
+Then (a) fails immediately with "EPIC_SLUG_MISMATCH" across frontmatter, branch-only, and metadata/branch conflict cases, (b) fails with "SLOT_PRESERVED_FAILED" leaving uncommitted slot files intact on disk, and (c) returns/raises "MERGE_FAILED" containing the concrete git conflict/stderr message
 
-Scenario: [DSPF-FR-05] [Tier C - Integration] lifecycle_runner preserves specific last_error diagnostics and refuses to silently wipe dirty failed slot worktrees on idle sync
+Scenario: [DSPF-FR-05] [Tier C - Integration] lifecycle_runner emits failed slot status and preserves specific last_error diagnostics across direct CLI sync and runner resume
 Given a "LifecycleRunner" pool run where slot 1 fails verification after modifying "src/uncommitted.py" with specific error "Verification row V2 failed (exit 1)"
-When task failure handling executes in "lifecycle_runner.py" and a subsequent resume/sync inspects the failed dirty slot without "--force-reset"
+When task failure handling executes in "lifecycle_runner.py" (emitting "status='failed'" with "reset_worktree=False") and both a direct "manage_worker_pool.py sync" without "--force-reset" and a runner resume inspect slot 1
 Then "runner.state.last_error" retains both "Verification row V2 failed (exit 1)" and the preserved slot path instead of overwriting with bare "Task execution failed: <task>"
-And "src/uncommitted.py" inside slot 1 remains intact on disk rather than being wiped by an automatic hard reset
+And "src/uncommitted.py" inside slot 1 remains intact on disk across both CLI sync and runner resume rather than being wiped by an automatic hard reset
 ```
