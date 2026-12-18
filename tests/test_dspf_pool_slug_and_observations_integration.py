@@ -1878,3 +1878,342 @@ def test_sync_slot_fresh_working_reset_drops_stale_pass1_journal(
         )
         == []
     )
+
+
+_AUDIT_REL = ".devtool/epic/demo_epic/review_audit_notes.jsonl"
+_PASS2_APPROVED: dict[str, Any] = {
+    "task_id": "task_01",
+    "pass": 2,
+    "verdict": "APPROVED",
+    "done_gate": "PASS",
+    "blockers": [],
+    "observations": [],
+}
+
+
+def _seed_merged_slot_awaiting_audit(
+    tmp_path: Path,
+) -> tuple[Path, Path, Path, Path]:
+    """Merge task_01 from slot 1 with a Pass 1 observation journal, stopping before its audit note."""
+    repo, main_wt, home = _init_pool_repo(tmp_path)
+    _seed_tasks_in_epic(
+        main_wt,
+        epic_dir="demo_epic",
+        epic_slug="demo-epic",
+        task_ids=["task_01"],
+        home=home,
+    )
+    manage_worker_pool.init_slots(repo, "demo_epic", "demo-epic", pool_size=1)
+    manage_worker_pool.sync_slot(
+        repo, "demo_epic", "demo-epic", 1, task_id="task_01", status="working"
+    )
+    slot1 = manage_worker_pool.get_slot_path(repo, "demo_epic", 1)
+    (slot1 / "src" / "task_01.py").write_text(
+        "def _impl_task_01(x: int) -> int:\n    return x + 1\n", encoding="utf-8"
+    )
+    manage_worker_pool.sync_slot(
+        repo, "demo_epic", "demo-epic", 1, task_id="task_01", status="review"
+    )
+    manage_worker_pool.sync_slot(
+        repo,
+        "demo_epic",
+        "demo-epic",
+        1,
+        status="working",
+        reset_worktree=False,
+        review_payload={
+            "task_id": "task_01",
+            "pass": 1,
+            "verdict": "CHANGES_REQUESTED",
+            "done_gate": "PASS",
+            "blockers": [{"id": "BLK-1", "summary": "Fix"}],
+            "observations": [{"id": "OBS-1", "summary": "Keep across crash"}],
+        },
+    )
+    journal = (
+        repo / ".devtool" / "state" / "pool_review_state" / "demo-epic" / "task_01.json"
+    )
+    assert journal.is_file()
+    epic_task = slot1 / ".devtool" / "epic" / "demo_epic" / "task_01.md"
+    epic_task.write_text(
+        epic_task.read_text(encoding="utf-8").replace(
+            'status: "in-progress"', 'status: "done"'
+        ),
+        encoding="utf-8",
+    )
+    feature = slot1 / ".devtool" / "features" / "task_01.md"
+    done_dir = slot1 / ".devtool" / "features" / "done"
+    done_dir.mkdir(parents=True, exist_ok=True)
+    (done_dir / "task_01.md").write_text(
+        feature.read_text(encoding="utf-8").replace(
+            'status: "in-progress"', 'status: "done"'
+        ),
+        encoding="utf-8",
+    )
+    feature.unlink()
+    sidecar = (
+        slot1
+        / ".devtool"
+        / "epic"
+        / "demo_epic"
+        / "evidence"
+        / "pool"
+        / "task_01.review_state.json"
+    )
+    if sidecar.exists():
+        sidecar.unlink()
+    _git(slot1, "add", "-A", home=home)
+    _git(slot1, "commit", "-q", "-m", "[DEMO-EPIC] Complete task_01", home=home)
+    assert manage_worker_pool.merge_slot(
+        repo,
+        "demo_epic",
+        "demo-epic",
+        slot=1,
+        task_id="task_01",
+        epic_worktree_root=main_wt,
+    )
+    return repo, main_wt, home, journal
+
+
+def _committed_audit_records(main_wt: Path, home: Path) -> list[dict[str, Any]]:
+    """Parse the audit notes committed at HEAD, skipping lines that are not JSON objects."""
+    shown = subprocess.run(
+        ["git", "show", f"HEAD:{_AUDIT_REL}"],
+        cwd=main_wt,
+        env=_git_env(home),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if shown.returncode != 0:
+        return []
+    records: list[dict[str, Any]] = []
+    for line in shown.stdout.splitlines():
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(row, dict):
+            records.append(row)
+    return records
+
+
+def _resume_finalize(repo: Path) -> dict[str, Any]:
+    return manage_worker_pool.finalize_slot(
+        repo,
+        "demo_epic",
+        "demo-epic",
+        1,
+        "task_01",
+        mode="pass2-complete",
+        review_payload=_PASS2_APPROVED,
+        resume_merge=True,
+    )
+
+
+def _pool_cli_args(command: str, *extra: str) -> list[str]:
+    return [command, "--epic-dir", "demo_epic", "--epic-slug", "demo-epic", *extra]
+
+
+def test_pool_init_refuses_while_a_failed_slot_holds_work(tmp_path: Path) -> None:
+    """`init` must not erase a failed slot's marker while the slot still holds work."""
+    repo, main_wt, home = _init_pool_repo(tmp_path)
+    _seed_tasks_in_epic(
+        main_wt,
+        epic_dir="demo_epic",
+        epic_slug="demo-epic",
+        task_ids=["task_01"],
+        home=home,
+    )
+
+    def pool(*args: str) -> subprocess.CompletedProcess[str]:
+        return _run_pool_cli(main_wt, _pool_cli_args(*args), home=home)
+
+    assert pool("init", "--pool-size", "1").returncode == 0
+    assert (
+        pool(
+            "sync", "--slot", "1", "--task", "task_01", "--status", "working"
+        ).returncode
+        == 0
+    )
+    slot1 = manage_worker_pool.get_slot_path(repo, "demo_epic", 1)
+    kept = slot1 / "src" / "task_01.py"
+    kept.write_text("KEEP_ME = True\n", encoding="utf-8")
+    assert pool("sync", "--slot", "1", "--status", "failed").returncode == 0
+
+    refused = pool("init", "--pool-size", "1")
+    assert refused.returncode != 0
+    assert "SLOT_PRESERVED_FAILED" in refused.stderr
+    slot_meta = _read_heartbeat(repo, "demo-epic")["slots"]["slot-1"]
+    assert slot_meta["status"] == "failed"
+    assert slot_meta["preserved_failed"] is True
+
+    blocked = pool("sync", "--slot", "1", "--task", "task_01", "--status", "working")
+    assert blocked.returncode != 0
+    assert "SLOT_PRESERVED_FAILED" in (blocked.stderr + blocked.stdout)
+    assert kept.read_text(encoding="utf-8") == "KEEP_ME = True\n"
+
+    wiped = pool("sync", "--slot", "1", "--status", "idle", "--force-reset")
+    assert wiped.returncode == 0, wiped.stderr
+    assert pool("init", "--pool-size", "1").returncode == 0
+
+
+def test_sync_reset_refuses_dirty_slot_when_heartbeat_entry_is_unreadable(
+    tmp_path: Path,
+) -> None:
+    """A dirty slot with no readable heartbeat entry is not reset; a clean slot still is."""
+    repo, main_wt, home = _init_pool_repo(tmp_path)
+    _seed_tasks_in_epic(
+        main_wt,
+        epic_dir="demo_epic",
+        epic_slug="demo-epic",
+        task_ids=["task_01", "task_02"],
+        home=home,
+    )
+    manage_worker_pool.init_slots(repo, "demo_epic", "demo-epic", pool_size=2)
+    assert manage_worker_pool.sync_slot(
+        repo, "demo_epic", "demo-epic", 1, task_id="task_01", status="working"
+    )
+    slot1 = manage_worker_pool.get_slot_path(repo, "demo_epic", 1)
+    kept = slot1 / "src" / "task_01.py"
+    kept.write_text("KEEP_ME = True\n", encoding="utf-8")
+    for hb_file in repo.rglob("*.heartbeat.json"):
+        hb_file.write_text("{not json", encoding="utf-8")
+
+    with pytest.raises(manage_worker_pool.PoolError, match="SLOT_PRESERVED_FAILED"):
+        manage_worker_pool.sync_slot(
+            repo, "demo_epic", "demo-epic", 1, task_id="task_01", status="working"
+        )
+    assert kept.read_text(encoding="utf-8") == "KEEP_ME = True\n"
+    assert (
+        manage_worker_pool.sync_slot(
+            repo, "demo_epic", "demo-epic", 2, task_id="task_02", status="working"
+        )
+        is True
+    )
+
+
+def test_resume_merge_commits_audit_note_left_uncommitted_by_a_crash(
+    tmp_path: Path,
+) -> None:
+    """`--resume-merge` commits a note that was appended but never committed before it drops the journal."""
+    repo, main_wt, home, journal = _seed_merged_slot_awaiting_audit(tmp_path)
+    unrelated: dict[str, Any] = {
+        "event": "pass1_observations",
+        "mode": "pass1-approved",
+        "task_id": "task_99",
+        "observations": [
+            {
+                "note_id": "task_99:p1:0",
+                "origin_pass": 1,
+                "text": "Unrelated pending note",
+            }
+        ],
+    }
+    mine: dict[str, Any] = {
+        "event": "pass2_observations",
+        "mode": "pass2-complete",
+        "task_id": "task_01",
+        "slot": 1,
+        "observations": [
+            {"note_id": "task_01:p1:0", "origin_pass": 1, "text": "Keep across crash"}
+        ],
+    }
+    for task_id, entry in (("task_99", unrelated), ("task_01", mine)):
+        manage_worker_pool.append_review_audit_note(
+            repo, main_wt, "demo_epic", "demo-epic", task_id, entry, commit=False
+        )
+
+    resumed = _resume_finalize(repo)
+    assert resumed["ok"] is True
+    assert resumed["already_merged"] is True
+    assert not journal.exists()
+    assert [
+        (row["task_id"], row.get("mode"))
+        for row in _committed_audit_records(main_wt, home)
+    ] == [("task_99", "pass1-approved"), ("task_01", "pass2-complete")]
+    assert _git(main_wt, "status", "--porcelain", "--", _AUDIT_REL, home=home) == ""
+
+
+def test_resume_merge_keeps_journal_until_a_failed_audit_commit_succeeds(
+    tmp_path: Path,
+) -> None:
+    """A failed audit commit keeps the Pass 1 journal; the retry commits the note exactly once."""
+    repo, main_wt, home, journal = _seed_merged_slot_awaiting_audit(tmp_path)
+    rejecting = tmp_path / "rejecting_hooks"
+    rejecting.mkdir()
+    hook = rejecting / "pre-commit"
+    hook.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+    hook.chmod(0o755)
+    _git(repo, "config", "core.hooksPath", str(rejecting), home=home)
+
+    with pytest.raises(subprocess.CalledProcessError):
+        _resume_finalize(repo)
+    assert journal.is_file()
+    assert _committed_audit_records(main_wt, home) == []
+
+    no_hooks = tmp_path / "no_hooks"
+    no_hooks.mkdir()
+    _git(repo, "config", "core.hooksPath", str(no_hooks), home=home)
+    retried = _resume_finalize(repo)
+    assert retried["ok"] is True
+    assert not journal.exists()
+    records = _committed_audit_records(main_wt, home)
+    assert len(records) == 1
+    assert [
+        obs["note_id"] for row in records for obs in row.get("observations", [])
+    ] == ["task_01:p1:0"]
+
+    head = _git(main_wt, "rev-parse", "HEAD", home=home)
+    third = _resume_finalize(repo)
+    assert third["ok"] is True
+    assert third["audit_note_already_present"] is True
+    assert _git(main_wt, "rev-parse", "HEAD", home=home) == head
+    assert len(_committed_audit_records(main_wt, home)) == 1
+
+
+def test_audit_note_append_starts_a_new_line_after_a_truncated_record(
+    tmp_path: Path,
+) -> None:
+    """A truncated earlier record cannot swallow the next note."""
+    repo, main_wt, home, journal = _seed_merged_slot_awaiting_audit(tmp_path)
+    (main_wt / _AUDIT_REL).write_text(
+        '{"event": "pass2_observations", "task_id": "task_01", "observ',
+        encoding="utf-8",
+    )
+
+    resumed = _resume_finalize(repo)
+    assert resumed["ok"] is True
+    assert not journal.exists()
+    mine = [
+        row
+        for row in _committed_audit_records(main_wt, home)
+        if row.get("task_id") == "task_01"
+    ]
+    assert len(mine) == 1
+    assert [obs["note_id"] for obs in mine[0].get("observations", [])] == [
+        "task_01:p1:0"
+    ]
+
+
+def test_pool_init_reclaims_metadata_only_ghost_slot_in_a_dirty_checkout(
+    tmp_path: Path,
+) -> None:
+    """A metadata-only ghost holds no work, even when the enclosing checkout is dirty."""
+    repo, main_wt, home = _init_pool_repo(tmp_path)
+    _seed_tasks_in_epic(
+        main_wt,
+        epic_dir="demo_epic",
+        epic_slug="demo-epic",
+        task_ids=["task_01"],
+        home=home,
+    )
+    (repo / "README.md").write_text("# Edited and uncommitted\n", encoding="utf-8")
+    slot1 = manage_worker_pool.get_slot_path(repo, "demo_epic", 1)
+    (slot1 / ".devtool" / "features" / "done").mkdir(parents=True)
+
+    initialised = _run_pool_cli(
+        main_wt, _pool_cli_args("init", "--pool-size", "1"), home=home
+    )
+    assert initialised.returncode == 0, initialised.stderr
+    assert (slot1 / ".git").is_file()

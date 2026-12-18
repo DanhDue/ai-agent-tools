@@ -1188,3 +1188,270 @@ def test_task_reviewer_pass2_scope_omits_shell_checks_for_agy_reviewer(
     claude_scope = _scope_line("claude")
     assert "run_task_checks.py status" in claude_scope
     assert "check_bdd_traceability.py" in claude_scope
+
+
+def _seed_runner_epic(
+    tmp_path: Path, epic: str, task_ids: list[str]
+) -> tuple[Path, Path]:
+    """Seed a repo whose epic worktree holds one `review_tier: skip` task per id."""
+    repo = tmp_path / f"repo_{epic}"
+    _init_git_repo(repo)
+    _copy_dev_impl_scripts(repo)
+    epic_dir = repo / ".devtool" / "epic" / epic
+    features = repo / ".devtool" / "features"
+    epic_dir.mkdir(parents=True, exist_ok=True)
+    features.mkdir(parents=True, exist_ok=True)
+    (epic_dir / f"{epic}.md").write_text(f"# {epic} HLD\n", encoding="utf-8")
+    (epic_dir / "bdd_scenarios.md").write_text("# BDD\n", encoding="utf-8")
+    (repo / "src").mkdir(parents=True, exist_ok=True)
+    for tid in task_ids:
+        (repo / "src" / f"{tid}.py").write_text("BASE = 0\n", encoding="utf-8")
+        task_md = (
+            f'---\nid: "{tid}"\nstatus: "todo"\npriority: "high"\n'
+            f'epic: "{epic}"\nlabels: []\nreview_tier: "skip"\n---\n\n'
+            f"# {tid}\n\n"
+            "## Dependencies & Blockers\n\nNone.\n\n"
+            f"## Files\n\nAllowed files:\n- `src/{tid}.py`\n"
+        )
+        (features / f"{tid}.md").write_text(task_md, encoding="utf-8")
+        (epic_dir / f"{tid}.md").write_text(task_md, encoding="utf-8")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", f"[{epic.upper()}] Seed epic")
+    epic_wt = repo / ".worktrees" / epic
+    _git(repo, "worktree", "add", "-b", f"epic/{epic}", str(epic_wt), "main")
+    return repo, epic_wt
+
+
+def _new_runner(epic_wt: Path, epic: str) -> Any:
+    runner = lifecycle_runner.LifecycleRunner(root=epic_wt, epic_slug=epic)
+    runner.quota_gate = lambda *_a, **_kw: 0
+    return runner
+
+
+def _failing_dispatch(calls: list[Path]) -> Any:
+    """Return a `ModelDispatcher.dispatch` stub that leaves uncommitted work and fails."""
+
+    def dispatch(
+        self_disp: Any, cli: str, args: list[str], prompt: str
+    ) -> tuple[int, str, str]:
+        _ = (cli, args, prompt)
+        wt = Path(self_disp.worktree_dir)
+        calls.append(wt)
+        (wt / "src" / "slot_work.py").write_text(
+            f"WORK = {wt.name!r}\n", encoding="utf-8"
+        )
+        return 1, "", f"Verification row V2 failed in {wt.name} (exit 1)"
+
+    return dispatch
+
+
+def _slot_heartbeat(repo: Path, epic: str) -> dict[str, Any]:
+    hb_path = repo / ".devtool" / "state" / f"{epic}.heartbeat.json"
+    return dict(json.loads(hb_path.read_text(encoding="utf-8"))["slots"])
+
+
+def test_runner_resume_halts_before_init_when_failed_slot_heartbeat_is_unreadable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A failed slot's work survives a resume whose heartbeat read raises or whose heartbeat file is corrupt."""
+    epic = "demo_unreadable_hb"
+    repo, epic_wt = _seed_runner_epic(tmp_path, epic, ["task_01_fail"])
+    slot1 = manage_worker_pool.get_slot_path(repo, epic, 1)
+    work_file = slot1 / "src" / "slot_work.py"
+    work_text = f"WORK = {slot1.name!r}\n"
+    # A metadata-only ghost in a dirty checkout is not work: a new epic must still start.
+    (slot1 / ".devtool" / "features" / "done").mkdir(parents=True)
+    (repo / "local_notes.txt").write_text("untracked\n", encoding="utf-8")
+
+    first_calls: list[Path] = []
+    with patch.object(
+        lifecycle_runner.ModelDispatcher,
+        "dispatch",
+        autospec=True,
+        side_effect=_failing_dispatch(first_calls),
+    ):
+        assert not _new_runner(epic_wt, epic).step_implementation()
+    assert first_calls
+    assert work_file.read_text(encoding="utf-8") == work_text
+    assert _slot_heartbeat(repo, epic)["slot-1"]["status"] == "failed"
+
+    # Phase 1: the heartbeat reader raises.
+    resumed = _new_runner(epic_wt, epic)
+    load_real = resumed._load_pool_module
+    init_calls: list[bool] = []
+
+    def loader() -> Any:
+        mod = load_real()
+
+        def unreadable(*_a: Any, **_kw: Any) -> Any:
+            raise OSError("simulated heartbeat read failure")
+
+        real_init = mod.init_slots
+
+        def recording_init(*args: Any, **kwargs: Any) -> Any:
+            init_calls.append(True)
+            return real_init(*args, **kwargs)
+
+        mod._active_tasks_from_heartbeat = unreadable
+        mod.init_slots = recording_init
+        return mod
+
+    monkeypatch.setattr(resumed, "_load_pool_module", loader)
+    resumed_calls: list[Path] = []
+    with patch.object(
+        lifecycle_runner.ModelDispatcher,
+        "dispatch",
+        autospec=True,
+        side_effect=_failing_dispatch(resumed_calls),
+    ):
+        assert not resumed.step_implementation()
+    assert init_calls == []
+    assert resumed_calls == []
+    assert resumed.state.last_error is not None
+    assert "SLOT_PRESERVED_FAILED" in resumed.state.last_error
+    assert "simulated heartbeat read failure" in resumed.state.last_error
+    assert str(slot1) in resumed.state.last_error
+    assert _slot_heartbeat(repo, epic)["slot-1"]["status"] == "failed"
+    assert work_file.read_text(encoding="utf-8") == work_text
+
+    # Phase 2: the heartbeat file itself is corrupt.
+    for hb_file in repo.rglob("*.heartbeat.json"):
+        hb_file.write_text("{not json", encoding="utf-8")
+    corrupt = _new_runner(epic_wt, epic)
+    corrupt_calls: list[Path] = []
+    with patch.object(
+        lifecycle_runner.ModelDispatcher,
+        "dispatch",
+        autospec=True,
+        side_effect=_failing_dispatch(corrupt_calls),
+    ):
+        assert not corrupt.step_implementation()
+    assert corrupt_calls == []
+    assert corrupt.state.last_error is not None
+    assert "SLOT_PRESERVED_FAILED" in corrupt.state.last_error
+    assert work_file.read_text(encoding="utf-8") == work_text
+
+
+def test_runner_batch_marks_every_failed_slot_and_resume_keeps_the_second(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """When two batched tasks fail, both slots are marked failed and a resume cannot reset the second."""
+    epic = "demo_batch_fail"
+    tasks = ["task_01_a", "task_02_b"]
+    repo, epic_wt = _seed_runner_epic(tmp_path, epic, tasks)
+    slot1 = manage_worker_pool.get_slot_path(repo, epic, 1)
+    slot2 = manage_worker_pool.get_slot_path(repo, epic, 2)
+
+    runner = _new_runner(epic_wt, epic)
+    monkeypatch.setattr(runner, "_compute_parallel_batches", lambda: [list(tasks)])
+    calls: list[Path] = []
+    with patch.object(
+        lifecycle_runner.ModelDispatcher,
+        "dispatch",
+        autospec=True,
+        side_effect=_failing_dispatch(calls),
+    ):
+        assert not runner.step_implementation()
+    assert len(calls) == 2
+    slots = _slot_heartbeat(repo, epic)
+    for key in ("slot-1", "slot-2"):
+        assert slots[key]["status"] == "failed", slots
+        assert slots[key]["preserved_failed"] is True
+    assert runner.state.last_error is not None
+    assert str(slot2) in runner.state.last_error
+
+    # The user recovers slot 1 and resumes.
+    assert manage_worker_pool.sync_slot(
+        repo,
+        epic,
+        epic,
+        1,
+        base_ref=f"epic/{epic}",
+        status="idle",
+        force_reset=True,
+    )
+    assert not (slot1 / "src" / "slot_work.py").exists()
+    resumed = _new_runner(epic_wt, epic)
+    monkeypatch.setattr(resumed, "_compute_parallel_batches", lambda: [list(tasks)])
+    resumed_calls: list[Path] = []
+    with patch.object(
+        lifecycle_runner.ModelDispatcher,
+        "dispatch",
+        autospec=True,
+        side_effect=_failing_dispatch(resumed_calls),
+    ):
+        assert not resumed.step_implementation()
+    assert resumed_calls == []
+    assert resumed.state.last_error is not None
+    assert "SLOT_PRESERVED_FAILED" in resumed.state.last_error
+    assert str(slot2) in resumed.state.last_error
+    assert (slot2 / "src" / "slot_work.py").read_text(
+        encoding="utf-8"
+    ) == f"WORK = {slot2.name!r}\n"
+
+
+@pytest.mark.parametrize("scheduler", ["dag", "batch"])
+def test_runner_merge_failure_marks_slot_failed_and_resume_keeps_its_commit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, scheduler: str
+) -> None:
+    """A merge failure marks the slot failed, so a resume cannot reset its committed work."""
+    epic = f"demo_merge_{scheduler}"
+    task = "task_01_merge"
+    repo, epic_wt = _seed_runner_epic(tmp_path, epic, [task])
+    slot1 = manage_worker_pool.get_slot_path(repo, epic, 1)
+    slot_heads: list[str] = []
+    executed: list[str] = []
+
+    def commit_in_slot(
+        self_r: Any,
+        task_slug: str,
+        worktree_dir: Path | None = None,
+        dispatcher: Any = None,
+        **_kw: Any,
+    ) -> bool:
+        _ = (self_r, dispatcher)
+        assert worktree_dir is not None
+        (worktree_dir / "src" / f"{task_slug}.py").write_text(
+            "DONE = 1\n", encoding="utf-8"
+        )
+        _git(worktree_dir, "add", "-A")
+        _git(worktree_dir, "commit", "-q", "-m", f"[DEMO] Execute {task_slug}")
+        slot_heads.append(_git(worktree_dir, "rev-parse", "HEAD"))
+        executed.append(task_slug)
+        return True
+
+    def new_scheduler_runner() -> Any:
+        runner = _new_runner(epic_wt, epic)
+        if scheduler == "batch":
+            monkeypatch.setattr(runner, "_compute_parallel_batches", lambda: [[task]])
+        return runner
+
+    with patch.object(
+        lifecycle_runner.LifecycleRunner,
+        "_execute_single_task",
+        autospec=True,
+        side_effect=commit_in_slot,
+    ):
+        runner = new_scheduler_runner()
+        load_real = runner._load_pool_module
+
+        def merge_refusing_loader() -> Any:
+            mod = load_real()
+            mod.merge_slot = lambda *_a, **_kw: False
+            return mod
+
+        monkeypatch.setattr(runner, "_load_pool_module", merge_refusing_loader)
+        assert not runner.step_implementation()
+        slot_meta = _slot_heartbeat(repo, epic)["slot-1"]
+        assert slot_meta["status"] == "failed", slot_meta
+        assert slot_meta["task_id"] == task
+        assert runner.state.last_error is not None
+        assert f"merge failed for task {task}" in runner.state.last_error
+        assert str(slot1) in runner.state.last_error
+
+        resumed = new_scheduler_runner()
+        assert not resumed.step_implementation()
+    assert executed == [task]
+    assert resumed.state.last_error is not None
+    assert "SLOT_PRESERVED_FAILED" in resumed.state.last_error
+    assert _git(slot1, "rev-parse", "HEAD") == slot_heads[0]

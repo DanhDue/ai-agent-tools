@@ -64,6 +64,7 @@ CACHE_DIR_CANDIDATES: list[str] = list(DEFAULT_SYMLINK_MOUNTS)
 SLOT_SYNC_STATUSES = ("working", "review", "idle", "failed")
 VALID_SLOT_STATUSES = SLOT_SYNC_STATUSES
 ACTIVE_SLOT_STATUSES = frozenset(("working", "review"))
+RESETTABLE_SLOT_STATUSES = frozenset(("idle", "working", "review", "initializing"))
 HARD_CAP_EXIT_CODE: int = 2
 NON_TEST_DIFF_LINE_CAP: int = 30
 FINALIZE_MODES = ("pass1-approved", "tier2-short-circuit", "pass2-complete")
@@ -1055,6 +1056,20 @@ def init_slots(
         }
 
     with _pool_state_lock(repo_root):
+        existing_slots = _active_tasks_from_heartbeat(repo_root, epic_slug)
+        for slot in range(1, pool_size + 1):
+            slot_path = get_slot_path(repo_root, epic_dir, slot)
+            block = _preserved_slot_block_reason(
+                existing_slots.get(f"slot-{slot}") or existing_slots.get(str(slot)),
+                slot_path,
+                target_base,
+            )
+            if block is not None:
+                raise PoolError(
+                    f"SLOT_PRESERVED_FAILED: slot {slot} at {slot_path} {block}; inspect it, "
+                    f"then run `sync --slot {slot} --status idle --force-reset` to wipe it before init",
+                    code="SLOT_PRESERVED_FAILED",
+                )
         _ws.sweep_ghost_worktrees(
             repo_root,
             reclaimable_paths=[Path(u["path"]) for u in init_slot_updates.values()],
@@ -1221,6 +1236,35 @@ def _slot_has_dirty_or_unmerged_work(slot_path: Path, target_ref: str) -> bool:
     return False
 
 
+def _preserved_slot_block_reason(
+    entry: Any, slot_path: Path, target_ref: str
+) -> str | None:
+    """Return why resetting `slot_path` would destroy work, or None when the reset is safe.
+
+    The heartbeat entry must record a resettable status without `preserved_failed`; a missing,
+    unreadable or invalid entry counts as unknown, so the slot must then hold no dirty or
+    unmerged work. A metadata-only ghost directory holds no work.
+    """
+    if not slot_path.is_dir():
+        return None
+    status = ""
+    preserved = False
+    if isinstance(entry, Mapping):
+        status = str(entry.get("status") or "").strip().lower()
+        preserved = bool(entry.get("preserved_failed", False))
+        if status in RESETTABLE_SLOT_STATUSES and not preserved:
+            return None
+    if status == "failed" or preserved:
+        reason = "holds preserved failed work"
+    elif _ws.ghost_reason(slot_path) is not None:
+        return None
+    else:
+        reason = "has no readable heartbeat state and holds work"
+    if not _slot_has_dirty_or_unmerged_work(slot_path, target_ref):
+        return None
+    return reason
+
+
 def sync_slot(
     root: Path,
     epic_dir: str,
@@ -1269,17 +1313,16 @@ def sync_slot(
     if normalized_status in ("working", "idle") and reset_worktree and not force_reset:
         with _pool_state_lock(repo_root):
             pre_slots = _active_tasks_from_heartbeat(repo_root, epic_slug)
-        raw_pre = pre_slots.get(slot_key) or pre_slots.get(str(slot))
-        pre_entry: Mapping[str, Any] = raw_pre if isinstance(raw_pre, Mapping) else {}
-        pre_status = str(pre_entry.get("status") or "").strip().lower()
-        pre_preserved = bool(pre_entry.get("preserved_failed", False))
-        if pre_status == "failed" or pre_preserved:
-            target_ref_guard = base_ref or f"epic/{epic_slug}"
-            if _slot_has_dirty_or_unmerged_work(slot_path, target_ref_guard):
-                raise PoolError(
-                    "SLOT_PRESERVED_FAILED: slot holds preserved failed work; inspect or pass --force-reset to wipe",
-                    code="SLOT_PRESERVED_FAILED",
-                )
+        block = _preserved_slot_block_reason(
+            pre_slots.get(slot_key) or pre_slots.get(str(slot)),
+            slot_path,
+            base_ref or f"epic/{epic_slug}",
+        )
+        if block is not None:
+            raise PoolError(
+                f"SLOT_PRESERVED_FAILED: slot {block}; inspect or pass --force-reset to wipe",
+                code="SLOT_PRESERVED_FAILED",
+            )
 
     if normalized_status in ("working", "idle") and reset_worktree:
         target_ref = base_ref or f"epic/{epic_slug}"
@@ -1604,6 +1647,37 @@ def _reconcile_main_wt_devtool_mirrors(main_wt: Path, epic_dir: str) -> None:
                     target.unlink()
 
 
+def _commit_review_audit_notes(
+    main_wt: Path, epic_dir: str, epic_slug: str, task_id: str
+) -> None:
+    """Commit `review_audit_notes.jsonl` in main_wt when it differs from HEAD; callers hold the memory lock."""
+    rel_posix = (
+        Path(".devtool") / "epic" / epic_dir / "review_audit_notes.jsonl"
+    ).as_posix()
+    subprocess.run(
+        ["git", "add", "--", rel_posix],
+        cwd=main_wt,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    diff_cached = subprocess.run(
+        ["git", "diff", "--cached", "--quiet", "--", rel_posix],
+        cwd=main_wt,
+        capture_output=True,
+        check=False,
+    )
+    if diff_cached.returncode != 0:
+        commit_msg = f"[{epic_slug.upper()}] Record review audit note for {task_id}"
+        subprocess.run(
+            ["git", "commit", "-m", commit_msg, "--", rel_posix],
+            cwd=main_wt,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+
+
 def append_review_audit_note(
     repo_root: Path,
     main_wt: Path,
@@ -1625,37 +1699,19 @@ def append_review_audit_note(
 
     with _devtool_memory_lock(repo_root):
         audit_path.parent.mkdir(parents=True, exist_ok=True)
+        starts_mid_line = False
+        if audit_path.is_file() and audit_path.stat().st_size > 0:
+            with audit_path.open("rb") as existing:
+                existing.seek(-1, os.SEEK_END)
+                starts_mid_line = existing.read(1) != b"\n"
         with audit_path.open("a", encoding="utf-8") as handle:
-            handle.write(line)
+            # An interrupted write can leave a truncated record; start this one on its own line.
+            handle.write(("\n" if starts_mid_line else "") + line)
             handle.flush()
             os.fsync(handle.fileno())
 
         if commit:
-            rel_posix = audit_rel.as_posix()
-            subprocess.run(
-                ["git", "add", "--", rel_posix],
-                cwd=main_wt,
-                capture_output=True,
-                text=True,
-                check=True,
-            )
-            diff_cached = subprocess.run(
-                ["git", "diff", "--cached", "--quiet", "--", rel_posix],
-                cwd=main_wt,
-                capture_output=True,
-                check=False,
-            )
-            if diff_cached.returncode != 0:
-                commit_msg = (
-                    f"[{epic_slug.upper()}] Record review audit note for {task_id}"
-                )
-                subprocess.run(
-                    ["git", "commit", "-m", commit_msg, "--", rel_posix],
-                    cwd=main_wt,
-                    capture_output=True,
-                    text=True,
-                    check=True,
-                )
+            _commit_review_audit_notes(main_wt, epic_dir, epic_slug, task_id)
     return audit_path
 
 
@@ -2871,25 +2927,28 @@ def finalize_slot(
 
     audit_path_str: str | None = None
     audit_recorded = False
-    already_recorded = resume_merge and _audit_note_exists_for_task_mode(
-        main_wt, epic_dir, task_candidates, mode
-    )
-    if audit_entry is not None and not already_recorded:
-        audit_path = append_review_audit_note(
-            repo_root,
-            main_wt,
-            epic_dir,
-            epic_slug,
-            task_id,
-            audit_entry,
-            commit=True,
+    with _devtool_memory_lock(repo_root):
+        already_recorded = resume_merge and _audit_note_exists_for_task_mode(
+            main_wt, epic_dir, task_candidates, mode
         )
-        audit_path_str = str(audit_path)
-        audit_recorded = True
-    elif already_recorded:
-        audit_path_str = str(
-            main_wt / ".devtool" / "epic" / epic_dir / "review_audit_notes.jsonl"
-        )
+        if audit_entry is not None and not already_recorded:
+            audit_path = append_review_audit_note(
+                repo_root,
+                main_wt,
+                epic_dir,
+                epic_slug,
+                task_id,
+                audit_entry,
+                commit=True,
+            )
+            audit_path_str = str(audit_path)
+            audit_recorded = True
+        elif already_recorded:
+            # A crash between append and commit leaves the note only in the working tree.
+            _commit_review_audit_notes(main_wt, epic_dir, epic_slug, task_id)
+            audit_path_str = str(
+                main_wt / ".devtool" / "epic" / epic_dir / "review_audit_notes.jsonl"
+            )
 
     # Unlink Pass 1 observation journal strictly AFTER durable audit commit succeeds
     _unlink_pool_review_state_journal(repo_root, epic_slug, task_candidates)
@@ -3807,6 +3866,9 @@ def main(argv: list[str] | None = None) -> int:
         except _ws.DiskBudgetError as exc:
             print(str(exc), file=sys.stderr)
             return 3
+        except PoolError as exc:
+            print(str(exc), file=sys.stderr)
+            return 1
         print(f"Initialized {len(paths)} worker pool slots:")
         for p in paths:
             print(f"  {p}")

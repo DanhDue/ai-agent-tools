@@ -4658,30 +4658,49 @@ class LifecycleRunner:
         repo_root: Path,
         epic_branch: str,
         pool_size: int,
-    ) -> tuple[int, Path, str | None] | None:
-        """Return `(slot_idx, slot_path, task_id)` if a preserved failed dirty/unmerged slot exists."""
+    ) -> tuple[int, Path, str | None, str | None] | None:
+        """Return `(slot_idx, slot_path, task_id, state_note)` for a slot `init_slots` must not reset.
+
+        A slot may be reset only when its heartbeat entry records a resettable status or it holds
+        no dirty or unmerged work. An unreadable heartbeat or a missing or invalid entry counts as
+        unknown; `state_note` says why the slot's state is unknown.
+        """
         slots_reader = getattr(pool_mod, "_active_tasks_from_heartbeat", None)
         if not callable(slots_reader):
             return None
+        read_note: str | None = None
         try:
-            existing_slots = slots_reader(repo_root, self.epic_slug)
-        except Exception:
-            return None
+            existing_slots: Any = slots_reader(repo_root, self.epic_slug)
+        except Exception as exc:
+            existing_slots = {}
+            read_note = f"heartbeat unreadable: {exc}"
         if not isinstance(existing_slots, Mapping):
-            return None
+            existing_slots = {}
         dirty_checker = getattr(pool_mod, "_slot_has_dirty_or_unmerged_work", None)
         for slot_idx in range(1, pool_size + 1):
             raw_entry = existing_slots.get(f"slot-{slot_idx}") or existing_slots.get(
                 str(slot_idx)
             )
-            if not isinstance(raw_entry, Mapping):
-                continue
-            slot_status = str(raw_entry.get("status") or "").strip().lower()
-            preserved_flag = bool(raw_entry.get("preserved_failed", False))
-            if slot_status != "failed" and not preserved_flag:
-                continue
+            state_note: str | None = None
+            if isinstance(raw_entry, Mapping):
+                slot_status = str(raw_entry.get("status") or "").strip().lower()
+                preserved_flag = bool(raw_entry.get("preserved_failed", False))
+                if (
+                    slot_status in ("idle", "working", "review", "initializing")
+                    and not preserved_flag
+                ):
+                    continue
+                if slot_status != "failed" and not preserved_flag:
+                    state_note = f"invalid heartbeat status {slot_status!r}"
+            else:
+                state_note = read_note or "no heartbeat entry"
             slot_path = pool_mod.get_slot_path(repo_root, self.epic_slug, slot_idx)
             if not slot_path.is_dir():
+                continue
+            if (
+                state_note is not None
+                and _worktree_storage().ghost_reason(slot_path) is not None
+            ):
                 continue
             if callable(dirty_checker):
                 has_work = bool(dirty_checker(slot_path, epic_branch))
@@ -4695,17 +4714,25 @@ class LifecycleRunner:
                 )
                 has_work = st.returncode != 0 or bool(st.stdout.strip())
             if has_work:
-                raw_tid = raw_entry.get("task_id")
+                raw_tid = (
+                    raw_entry.get("task_id") if isinstance(raw_entry, Mapping) else None
+                )
                 tid = str(raw_tid).strip() if raw_tid else None
-                return slot_idx, slot_path, tid
+                return slot_idx, slot_path, tid, state_note
         return None
 
     def _halt_on_preserved_failed_slot(
-        self, slot_idx: int, slot_path: Path, failed_task_id: str | None
+        self,
+        slot_idx: int,
+        slot_path: Path,
+        failed_task_id: str | None,
+        state_note: str | None = None,
     ) -> None:
         """Preserve existing diagnostics and record SLOT_PRESERVED_FAILED before init_slots can wipe a dirty slot."""
         prior = (self.state.last_error or "").strip()
         slot_note = f"SLOT_PRESERVED_FAILED: slot {slot_idx} preserved: {slot_path}"
+        if state_note:
+            slot_note = f"{slot_note} ({state_note})"
         if prior:
             if str(slot_path) not in prior:
                 self.state.last_error = f"{prior}; {slot_note}"
@@ -4715,6 +4742,42 @@ class LifecycleRunner:
             label = failed_task_id or self.epic_slug
             self.state.last_error = f"Task execution failed: {label} — {slot_note}"
         self.save_state()
+
+    def _init_pool_slots(
+        self,
+        pool_mod: Any,
+        repo_root: Path,
+        epic_wt: Path,
+        epic_branch: str,
+        pool_size: int,
+    ) -> bool:
+        """Initialise pool slots unless one holds work to preserve; return False after recording why."""
+        preserved = self._find_preserved_failed_slot(
+            pool_mod, repo_root, epic_branch, pool_size
+        )
+        if preserved is not None:
+            self._halt_on_preserved_failed_slot(*preserved)
+            return False
+        try:
+            pool_mod.init_slots(
+                repo_root,
+                self.epic_slug,
+                self.epic_slug,
+                pool_size=pool_size,
+                base_ref=epic_branch,
+                epic_worktree_root=epic_wt,
+            )
+        except _worktree_storage().DiskBudgetError as exc:
+            self._halt_low_disk(exc.budget, context="during worker pool init")
+            return False
+        except RuntimeError as exc:
+            if getattr(exc, "code", None) != "SLOT_PRESERVED_FAILED":
+                raise
+            prior = (self.state.last_error or "").strip()
+            self.state.last_error = f"{prior}; {exc}" if prior else str(exc)
+            self.save_state()
+            return False
+        return True
 
     def _make_slot_dispatcher(self, slot_path: Path) -> ModelDispatcher:
         """Construct a slot-bound ModelDispatcher unless instance dispatcher was monkeypatched."""
@@ -4809,27 +4872,33 @@ class LifecycleRunner:
                 for future in futures:
                     results.append(future.result())
 
+        ordered_results = sorted(results, key=lambda item: item[0])
+        # Mark every failed slot before any merge or early return, so a resume cannot reset one.
+        for slot_idx, task_slug, ok in ordered_results:
+            if ok:
+                continue
+            with self._audit_notes_lock:
+                self._pending_audit_notes.pop(task_slug, None)
+            slot_path = pool_mod.get_slot_path(repo_root, self.epic_slug, slot_idx)
+            self._sync_slot_idle(
+                pool_mod,
+                repo_root,
+                slot_idx,
+                epic_branch,
+                reset_worktree=False,
+                status="failed",
+                task_id=task_slug,
+            )
+            if (
+                not self._halted_by_stop
+                and self.state.active_stage != StageName.HALTED.value
+            ):
+                self._record_task_failure_error(task_slug, slot_path=slot_path)
+
         # Serialize merges into epic_wt under explicit lock; rollback & fail on error
         merge_lock = threading.Lock()
-        for slot_idx, task_slug, ok in sorted(results, key=lambda item: item[0]):
+        for slot_idx, task_slug, ok in ordered_results:
             if not ok:
-                with self._audit_notes_lock:
-                    self._pending_audit_notes.pop(task_slug, None)
-                slot_path = pool_mod.get_slot_path(repo_root, self.epic_slug, slot_idx)
-                self._sync_slot_idle(
-                    pool_mod,
-                    repo_root,
-                    slot_idx,
-                    epic_branch,
-                    reset_worktree=False,
-                    status="failed",
-                    task_id=task_slug,
-                )
-                if (
-                    not self._halted_by_stop
-                    and self.state.active_stage != StageName.HALTED.value
-                ):
-                    self._record_task_failure_error(task_slug, slot_path=slot_path)
                 return False
 
             with merge_lock:
@@ -4866,9 +4935,13 @@ class LifecycleRunner:
                     slot_idx,
                     epic_branch,
                     reset_worktree=False,
+                    status="failed",
+                    task_id=task_slug,
                 )
+                slot_path = pool_mod.get_slot_path(repo_root, self.epic_slug, slot_idx)
                 self.state.last_error = (
-                    f"Slot {slot_idx} merge failed for task {task_slug}"
+                    f"Slot {slot_idx} merge failed for task {task_slug}; "
+                    f"slot preserved: {slot_path}"
                 )
                 self.save_state()
                 return False
@@ -5121,9 +5194,15 @@ class LifecycleRunner:
                             slot_idx,
                             epic_branch,
                             reset_worktree=False,
+                            status="failed",
+                            task_id=task_slug,
+                        )
+                        slot_path = pool_mod.get_slot_path(
+                            repo_root, self.epic_slug, slot_idx
                         )
                         self.state.last_error = (
-                            f"Slot {slot_idx} merge failed for task {task_slug}"
+                            f"Slot {slot_idx} merge failed for task {task_slug}; "
+                            f"slot preserved: {slot_path}"
                         )
                         self.save_state()
                         failed = True
@@ -5256,23 +5335,9 @@ class LifecycleRunner:
             pool_size = 2
             if self._check_disk_budget_stop():
                 return False
-            preserved = self._find_preserved_failed_slot(
-                pool_mod, repo_root, epic_branch, pool_size
-            )
-            if preserved is not None:
-                self._halt_on_preserved_failed_slot(*preserved)
-                return False
-            try:
-                pool_mod.init_slots(
-                    repo_root,
-                    self.epic_slug,
-                    self.epic_slug,
-                    pool_size=pool_size,
-                    base_ref=epic_branch,
-                    epic_worktree_root=epic_wt,
-                )
-            except _worktree_storage().DiskBudgetError as exc:
-                self._halt_low_disk(exc.budget, context="during worker pool init")
+            if not self._init_pool_slots(
+                pool_mod, repo_root, epic_wt, epic_branch, pool_size
+            ):
                 return False
             try:
                 return self._run_dag_ready_queue_pool(
@@ -5314,24 +5379,9 @@ class LifecycleRunner:
         if self._check_disk_budget_stop():
             return False
 
-        preserved_batch = self._find_preserved_failed_slot(
-            pool_mod, repo_root, epic_branch, pool_size
-        )
-        if preserved_batch is not None:
-            self._halt_on_preserved_failed_slot(*preserved_batch)
-            return False
-
-        try:
-            pool_mod.init_slots(
-                repo_root,
-                self.epic_slug,
-                self.epic_slug,
-                pool_size=pool_size,
-                base_ref=epic_branch,
-                epic_worktree_root=epic_wt,
-            )
-        except _worktree_storage().DiskBudgetError as exc:
-            self._halt_low_disk(exc.budget, context="during worker pool init")
+        if not self._init_pool_slots(
+            pool_mod, repo_root, epic_wt, epic_branch, pool_size
+        ):
             return False
         try:
             for wave_num, pending_batch in pending_batches:
