@@ -1,0 +1,1154 @@
+"""Integration tests for Task 05: Emitted role briefs, lifecycle_runner parity, docs, and Section 54.
+
+Covers BDD Scenarios:
+- DSPF-HP-05: resume_context --emit-prompt brief adapts agy plan-mode reviews, Hub vs Satellite shared-contracts permissions, 3-section fix-planner rules, and write-mode worker hygiene
+- DSPF-EC-05: lifecycle_runner omits --effort on suffixed agy models while keeping gemini-3.8-flash --effort, enforces full task-contract prompt parity, carries Pass 1 observations, and deduplicates Full Auto pivot increments
+- DSPF-ST-05: ModelDispatcher.dispatch routes empty-pool agy calls through agy_dispatch host serialization, persists ctx log_path across all CLIs, and reaps detached-session trees
+- DSPF-AR-05: scripts/verify.sh Section 54 registers all 5 DSPF suites and updated SKILL.md and reference docs stay within word limits and pass check_document.py
+- DSPF-FR-05: lifecycle_runner emits failed slot status and preserves specific last_error diagnostics across direct CLI sync and runner resume
+"""
+
+from __future__ import annotations
+
+import ast
+from concurrent.futures import ThreadPoolExecutor
+import importlib.util
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import time
+from types import ModuleType
+from typing import Any
+from unittest.mock import patch
+
+import pytest
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+SCRIPTS_DIR = REPO_ROOT / "scripts"
+DEV_IMPL_SCRIPTS = REPO_ROOT / "skills" / "dev-implementation" / "resources" / "scripts"
+LIFECYCLE_SCRIPTS = REPO_ROOT / "skills" / "dev-lifecycle" / "resources" / "scripts"
+DOC_QC_SCRIPTS = REPO_ROOT / "skills" / "doc_quality_check" / "resources" / "scripts"
+RESUME_SCRIPT = SCRIPTS_DIR / "resume_context.py"
+POOL_SCRIPT = DEV_IMPL_SCRIPTS / "manage_worker_pool.py"
+CHECK_DOC_SCRIPT = DOC_QC_SCRIPTS / "check_document.py"
+
+for _p in (str(LIFECYCLE_SCRIPTS), str(DEV_IMPL_SCRIPTS), str(SCRIPTS_DIR)):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+
+
+def _load_module(name: str, path: Path) -> ModuleType:
+    existing = sys.modules.get(name)
+    if existing is not None:
+        return existing
+    spec = importlib.util.spec_from_file_location(name, str(path))
+    assert spec is not None and spec.loader is not None, f"Cannot load {path}"
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[name] = mod
+    try:
+        spec.loader.exec_module(mod)
+    except Exception:
+        sys.modules.pop(name, None)
+        raise
+    return mod
+
+
+agy_dispatch = _load_module("agy_dispatch", SCRIPTS_DIR / "agy_dispatch.py")
+full_auto_mode = _load_module("full_auto_mode", SCRIPTS_DIR / "full_auto_mode.py")
+persona_config = _load_module("persona_config", SCRIPTS_DIR / "persona_config.py")
+lifecycle_runner = _load_module(
+    "lifecycle_runner", LIFECYCLE_SCRIPTS / "lifecycle_runner.py"
+)
+manage_worker_pool = _load_module(
+    "manage_worker_pool", DEV_IMPL_SCRIPTS / "manage_worker_pool.py"
+)
+
+
+@pytest.fixture(autouse=True)
+def _isolate_host_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Isolate HOME, REAL_HOME, and persona env vars from host state."""
+    fake_home = tmp_path / "_isolated_home"
+    fake_home.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setenv("HOME", str(fake_home))
+    monkeypatch.setenv("REAL_HOME", str(fake_home))
+    monkeypatch.setenv("USER", "trananh")
+    for var in (
+        "AGY_PROFILE",
+        "ANTIGRAVITY_PROFILE",
+        "AGY_PROGRAMMER_MODEL",
+        "AGY_PROGRAMMER_EFFORT",
+        "AGY_ASSISTANT_MODEL",
+        "D3NEXUS_AGY_DIRECT_LOCK_HELD",
+    ):
+        monkeypatch.delenv(var, raising=False)
+    return fake_home
+
+
+def _git(cwd: Path, *args: str) -> str:
+    res = subprocess.run(
+        ["git", *args],
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if res.returncode != 0:
+        raise AssertionError(
+            f"git {' '.join(args)} failed in {cwd}: {res.stderr.strip() or res.stdout.strip()}"
+        )
+    return res.stdout.strip()
+
+
+def _init_git_repo(repo: Path) -> None:
+    repo.mkdir(parents=True, exist_ok=True)
+    _git(repo, "init", "-q", "-b", "main")
+    _git(repo, "config", "user.name", "DSPF Tester")
+    _git(repo, "config", "user.email", "dspf@example.invalid")
+    (repo / ".gitignore").write_text(
+        ".devtool/state/\n.devtool/logs/\n.devtool/.memory.lock\n.devtool/.state.lock\n"
+        ".worktrees/\nbuild/\n__pycache__/\n*.pyc\n",
+        encoding="utf-8",
+    )
+    (repo / "README.md").write_text("# Test Repo\n", encoding="utf-8")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "Initial commit")
+
+
+def _copy_dev_impl_scripts(repo: Path) -> None:
+    dst = repo / "skills" / "dev-implementation" / "resources" / "scripts"
+    dst.mkdir(parents=True, exist_ok=True)
+    for name in (
+        "_epic_docs.py",
+        "_stack_lifecycle_registry.py",
+        "check_bdd_traceability.py",
+        "compute_execution_order.py",
+        "manage_worker_pool.py",
+        "result_reports.py",
+        "slug_utils.py",
+        "sync_task_status.py",
+        "task_contract.py",
+    ):
+        shutil.copy2(DEV_IMPL_SCRIPTS / name, dst / name)
+
+
+def _run_resume_cli(
+    cwd: Path,
+    args: list[str],
+    *,
+    home_dir: Path,
+) -> subprocess.CompletedProcess[str]:
+    home_dir.mkdir(parents=True, exist_ok=True)
+    env = dict(os.environ)
+    for var in (
+        "AGY_PROFILE",
+        "ANTIGRAVITY_PROFILE",
+        "AGY_PROGRAMMER_MODEL",
+        "AGY_PROGRAMMER_EFFORT",
+        "AGY_ASSISTANT_MODEL",
+    ):
+        env.pop(var, None)
+    env["HOME"] = str(home_dir)
+    env["REAL_HOME"] = str(home_dir)
+    env["WORKSPACE_ROOT"] = str(cwd)
+    env["USER"] = "trananh"
+    return subprocess.run(
+        [sys.executable, str(RESUME_SCRIPT), *args],
+        cwd=str(cwd),
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def _seed_hub_and_satellite(tmp_path: Path) -> tuple[Path, Path]:
+    hub = tmp_path / "hub_repo"
+    sat = tmp_path / "sat_repo"
+    _init_git_repo(hub)
+    _init_git_repo(sat)
+
+    sc_dir = hub / "shared-contracts"
+    sc_dir.mkdir(parents=True, exist_ok=True)
+    (sc_dir / "api_contract.md").write_text("# API Contract\n", encoding="utf-8")
+    os.symlink(str(sc_dir), str(sat / "shared-contracts"))
+
+    task_md = (
+        '---\nid: "task_01_hub"\nstatus: "todo"\npriority: "high"\n'
+        'epic: "hub_epic"\nreview_tier: "full"\n---\n\n'
+        "# Task 01: Hub Contract\n\n"
+        "## Files\n\n"
+        "Allowed files:\n"
+        "- `shared-contracts/api_contract.md`\n"
+        "- `src/app.py`\n\n"
+        "## Definition of Done\n\n"
+        "- [ ] Contract updated (V2)\n"
+    )
+    for repo in (hub, sat):
+        epic_dir = repo / ".devtool" / "epic" / "hub_epic"
+        features = repo / ".devtool" / "features"
+        evidence_dir = epic_dir / "evidence"
+        evidence_dir.mkdir(parents=True, exist_ok=True)
+        features.mkdir(parents=True, exist_ok=True)
+        (epic_dir / "hub_epic.md").write_text("# Hub Epic HLD\n", encoding="utf-8")
+        (epic_dir / "bdd_scenarios.md").write_text(
+            "# BDD Scenarios\n", encoding="utf-8"
+        )
+        (evidence_dir / "task_01_hub.json").write_text("{}\n", encoding="utf-8")
+        (features / "task_01_hub.md").write_text(task_md, encoding="utf-8")
+        (epic_dir / "task_01_hub.md").write_text(task_md, encoding="utf-8")
+    return hub, sat
+
+
+def _parse_verify_suites(verify_text: str) -> list[tuple[str, str, str, int, bool]]:
+    search_from = 0
+    marker = "<<'PY'"
+    while True:
+        marker_idx = verify_text.find(marker, search_from)
+        if marker_idx == -1:
+            break
+        start = verify_text.find("\n", marker_idx)
+        end = verify_text.find("\nPY\n", start)
+        if start == -1 or end == -1:
+            break
+        py_src = verify_text[start + 1 : end]
+        search_from = end + 4
+        tree = ast.parse(py_src)
+        for node in tree.body:
+            if isinstance(node, ast.Assign):
+                for target in node.targets:
+                    if isinstance(target, ast.Name) and target.id == "SUITES":
+                        raw = ast.literal_eval(node.value)
+                        return [
+                            (str(sec), str(mode), str(path), int(prio), bool(doc))
+                            for sec, mode, path, prio, doc in raw
+                        ]
+    raise AssertionError("SUITES assignment not found in scripts/verify.sh")
+
+
+def test_dspf_hp_05_emitted_briefs_agy_plan_mode_hub_contracts_and_hygiene(
+    tmp_path: Path,
+) -> None:
+    """[DSPF-HP-05] [Tier C - Integration] resume_context --emit-prompt brief adapts agy plan-mode reviews, Hub vs Satellite shared-contracts permissions, 3-section fix-planner rules, and write-mode worker hygiene."""
+    home_dir = tmp_path / "home_hp05"
+    hub_repo, sat_repo = _seed_hub_and_satellite(tmp_path)
+
+    for label, repo in (("hub", hub_repo), ("sat", sat_repo)):
+        rev = _run_resume_cli(
+            repo,
+            [
+                "--emit-prompt",
+                "brief",
+                "--brief-role",
+                "task-reviewer",
+                "--epic",
+                "hub_epic",
+                "--task",
+                "task_01_hub",
+            ],
+            home_dir=home_dir,
+        )
+        assert rev.returncode == 0, f"{label} task-reviewer stderr={rev.stderr}"
+        assert "evidence/task_01_hub.json" in rev.stdout
+        assert "bdd_scenarios.md" in rev.stdout
+        assert "Definition of Done" in rev.stdout
+        assert "agy --sandbox --mode plan" in rev.stdout
+        for forbidden_shell in (
+            "run_task_checks.py",
+            "check_bdd_traceability.py",
+            "export D3NEXUS_KIT=",
+            "python3 scripts/resume_context.py",
+            "d3nexus resume-context",
+        ):
+            assert forbidden_shell not in rev.stdout, (
+                f"{label} agy task-reviewer brief leaked shell command {forbidden_shell!r}"
+            )
+
+        fp = _run_resume_cli(
+            repo,
+            [
+                "--emit-prompt",
+                "brief",
+                "--brief-role",
+                "fix-planner",
+                "--epic",
+                "hub_epic",
+                "--task",
+                "task_01_hub",
+            ],
+            home_dir=home_dir,
+        )
+        assert fp.returncode == 0, f"{label} fix-planner stderr={fp.stderr}"
+        assert "evidence/task_01_hub.json" in fp.stdout
+        assert "bdd_scenarios.md" in fp.stdout
+        assert "Definition of Done" in fp.stdout
+        assert "## Same-Family Enumeration" in fp.stdout
+        assert "## Before/After Trace" in fp.stdout
+        assert "## Convergence Options" in fp.stdout
+        for forbidden_shell in (
+            "run_task_checks.py",
+            "check_bdd_traceability.py",
+            "export D3NEXUS_KIT=",
+            "python3 scripts/resume_context.py",
+            "d3nexus resume-context",
+        ):
+            assert forbidden_shell not in fp.stdout, (
+                f"{label} agy fix-planner brief leaked shell command {forbidden_shell!r}"
+            )
+
+    hub_impl = _run_resume_cli(
+        hub_repo,
+        [
+            "--emit-prompt",
+            "brief",
+            "--brief-role",
+            "task-implementer",
+            "--epic",
+            "hub_epic",
+            "--task",
+            "task_01_hub",
+        ],
+        home_dir=home_dir,
+    )
+    assert hub_impl.returncode == 0, hub_impl.stderr
+    assert "shared-contracts/api_contract.md" in hub_impl.stdout
+    assert "Hub Mode" in hub_impl.stdout
+    assert "permitted" in hub_impl.stdout.lower()
+    assert (
+        "Never edit task Verification tables, DoD, `Allowed files`, or `shared-contracts/`"
+        not in hub_impl.stdout
+    )
+    assert "NO PATTERN-KILL" in hub_impl.stdout
+    assert ".vscode/settings.json" in hub_impl.stdout
+    assert "git checkout -- .vscode/settings.json" in hub_impl.stdout
+
+    sat_impl = _run_resume_cli(
+        sat_repo,
+        [
+            "--emit-prompt",
+            "brief",
+            "--brief-role",
+            "task-implementer",
+            "--epic",
+            "hub_epic",
+            "--task",
+            "task_01_hub",
+        ],
+        home_dir=home_dir,
+    )
+    assert sat_impl.returncode == 0, sat_impl.stderr
+    assert "Satellite Mode" in sat_impl.stdout
+    assert "shared-contracts/" in sat_impl.stdout
+    assert (
+        "forbid" in sat_impl.stdout.lower() or "never edit" in sat_impl.stdout.lower()
+    )
+    assert "NO PATTERN-KILL" in sat_impl.stdout
+    assert ".vscode/settings.json" in sat_impl.stdout
+
+    # Armed Full Auto fix-planner must emit post-Round-2 (never post-Round-3)
+    full_auto_mode.arm_full_auto(
+        hub_repo,
+        epics=["hub_epic"],
+        base_branch="main",
+        ttl_hours=2.0,
+    )
+    armed_fp = _run_resume_cli(
+        hub_repo,
+        [
+            "--emit-prompt",
+            "brief",
+            "--brief-role",
+            "fix-planner",
+            "--epic",
+            "hub_epic",
+            "--task",
+            "task_01_hub",
+        ],
+        home_dir=home_dir,
+    )
+    assert armed_fp.returncode == 0, armed_fp.stderr
+    assert "post-Round-2" in armed_fp.stdout
+    assert "post-Round-3" not in armed_fp.stdout
+
+    # Hub task without shared-contracts in Allowed files keeps shared-contracts read-only
+    no_sc_task = (
+        '---\nid: "task_02_plain"\nstatus: "todo"\nepic: "hub_epic"\n---\n'
+        "## Files\n\nAllowed files:\n- `src/app.py`\n"
+    )
+    (hub_repo / ".devtool" / "features" / "task_02_plain.md").write_text(
+        no_sc_task, encoding="utf-8"
+    )
+    hub_plain = _run_resume_cli(
+        hub_repo,
+        [
+            "--emit-prompt",
+            "brief",
+            "--brief-role",
+            "task-implementer",
+            "--epic",
+            "hub_epic",
+            "--task",
+            "task_02_plain",
+        ],
+        home_dir=home_dir,
+    )
+    assert hub_plain.returncode == 0, hub_plain.stderr
+    assert "Hub Mode" in hub_plain.stdout
+    assert "otherwise strictly read-only" in hub_plain.stdout
+
+    # Pass 2 agy task-reviewer omits run_task_checks.py while non-agy claude retains shell checks
+    agy_p2 = _run_resume_cli(
+        hub_repo,
+        [
+            "--emit-prompt",
+            "brief",
+            "--brief-role",
+            "task-reviewer",
+            "--epic",
+            "hub_epic",
+            "--task",
+            "task_01_hub",
+            "--review-pass",
+            "2",
+            "--pass1-tree-sha",
+            "abc123def456",
+        ],
+        home_dir=home_dir,
+    )
+    assert agy_p2.returncode == 0, agy_p2.stderr
+    assert "evidence/task_01_hub.json" in agy_p2.stdout
+    assert "run_task_checks.py" not in agy_p2.stdout
+    assert "check_bdd_traceability.py" not in agy_p2.stdout
+
+    claude_cfg = hub_repo / ".agents" / "config" / "personas.json"
+    claude_cfg.parent.mkdir(parents=True, exist_ok=True)
+    claude_cfg.write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "overrides": {
+                    "ai_architect_reviewer": {
+                        "model": "claude-opus",
+                        "effort": "high",
+                    }
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    claude_rev = _run_resume_cli(
+        hub_repo,
+        [
+            "--emit-prompt",
+            "brief",
+            "--brief-role",
+            "task-reviewer",
+            "--epic",
+            "hub_epic",
+            "--task",
+            "task_01_hub",
+        ],
+        home_dir=home_dir,
+    )
+    assert claude_rev.returncode == 0, claude_rev.stderr
+    assert "run_task_checks.py status" in claude_rev.stdout
+    assert "check_bdd_traceability.py" in claude_rev.stdout
+
+
+def test_dspf_ec_05_lifecycle_runner_effort_prompt_parity_observations_and_pivot_dedup(
+    tmp_path: Path,
+) -> None:
+    """[DSPF-EC-05] [Tier C - Integration] lifecycle_runner omits --effort on suffixed agy models while keeping gemini-3.8-flash --effort, enforces full task-contract prompt parity, carries Pass 1 observations, and deduplicates Full Auto pivot increments."""
+    # 1. build_agy_command effort handling
+    cmd_suffixed = lifecycle_runner.build_agy_command(
+        "gemini-4-hydrogen-xhigh", "xhigh"
+    )
+    assert cmd_suffixed == [
+        "agy",
+        "--model",
+        "gemini-4-hydrogen-xhigh",
+        "--mode",
+        "auto",
+    ]
+    assert "--effort" not in cmd_suffixed
+
+    cmd_flash = lifecycle_runner.build_agy_command("gemini-3.8-flash", "high")
+    assert cmd_flash == [
+        "agy",
+        "--model",
+        "gemini-3.8-flash",
+        "--effort",
+        "high",
+        "--mode",
+        "auto",
+    ]
+
+    # 2. Seed temp repo with task and HLD
+    epic = "demo_ec05"
+    repo = tmp_path / "repo_ec05"
+    _init_git_repo(repo)
+    _copy_dev_impl_scripts(repo)
+    epic_dir = repo / ".devtool" / "epic" / epic
+    features = repo / ".devtool" / "features"
+    epic_dir.mkdir(parents=True, exist_ok=True)
+    features.mkdir(parents=True, exist_ok=True)
+    (epic_dir / f"{epic}.md").write_text("# Demo HLD\n", encoding="utf-8")
+    (epic_dir / "bdd_scenarios.md").write_text("# BDD\n", encoding="utf-8")
+    (repo / "src").mkdir(parents=True, exist_ok=True)
+    (repo / "src" / "mod.py").write_text("VAL = 0\n", encoding="utf-8")
+    task_md = (
+        f'---\nid: "task_01_demo"\nstatus: "todo"\npriority: "high"\n'
+        f'epic: "{epic}"\nlabels: []\nreview_tier: "full"\n---\n\n'
+        "# Task 01\n\n"
+        "## Files\n\nAllowed files:\n- `src/mod.py`\n\n"
+        "## Definition of Done\n\n- [ ] Implemented (V2)\n"
+    )
+    task_file = features / "task_01_demo.md"
+    task_file.write_text(task_md, encoding="utf-8")
+    (epic_dir / "task_01_demo.md").write_text(task_md, encoding="utf-8")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "[DEMO_EC05] Seed epic")
+
+    runner = lifecycle_runner.LifecycleRunner(root=repo, epic_slug=epic)
+
+    # 3. _build_task_prompt enforces full task-contract rules (and inline fallback works)
+    prompt = runner._build_task_prompt("task_01_demo", task_file, repo)
+    assert "run_task_checks.py red" in prompt
+    assert "run_task_checks.py verify" in prompt
+    assert "[x]" in prompt
+    assert "json" in prompt.lower()
+
+    with patch.object(
+        lifecycle_runner, "_resume_context", side_effect=RuntimeError("boom")
+    ):
+        fallback_brief = runner._render_role_contract_brief(
+            "task-implementer", repo, task_id="task_01_demo"
+        )
+    assert "run_task_checks.py red" in fallback_brief
+    assert "run_task_checks.py verify" in fallback_brief
+    assert "- [x]" in fallback_brief
+
+    # 4. _execute_single_task carries Pass 1 observations into review_audit_notes.jsonl
+    rev_calls = 0
+
+    def stub_dispatch(cli: str, args: list[str], prompt: str) -> tuple[int, str, str]:
+        nonlocal rev_calls
+        _ = (cli, prompt)
+        is_ro = "--sandbox" in args or "plan" in args
+        if not is_ro:
+            val = rev_calls + 1
+            (repo / "src" / "mod.py").write_text(f"VAL = {val}\n", encoding="utf-8")
+            for tpath in (task_file, epic_dir / "task_01_demo.md"):
+                tpath.write_text(
+                    tpath.read_text(encoding="utf-8").replace(
+                        "- [ ] Implemented (V2)",
+                        "- [x] Implemented (V2) — exit 0, 1 passed",
+                    ),
+                    encoding="utf-8",
+                )
+            _git(
+                repo,
+                "add",
+                "src/mod.py",
+                str(task_file),
+                str(epic_dir / "task_01_demo.md"),
+            )
+            _git(repo, "commit", "-q", "-m", f"[DEMO_EC05] Impl pass {val}")
+            head = _git(repo, "rev-parse", "HEAD")
+            payload = {
+                "task_id": "task_01_demo",
+                "slot": 1,
+                "status": "DONE",
+                "head_sha": head,
+                "verify": "PASS",
+                "changed_files": ["src/mod.py"],
+                "non_test_modules_changed": 1,
+                "review_tier": "full",
+                "labels": [],
+                "deviations_from_task": [],
+                "finalized": False,
+            }
+            return 0, f"```json\n{json.dumps(payload)}\n```\n", ""
+
+        rev_calls += 1
+        head = _git(repo, "rev-parse", "HEAD")
+        if rev_calls == 1:
+            rev_payload: dict[str, Any] = {
+                "task_id": "task_01_demo",
+                "pass": 1,
+                "verdict": "CHANGES_REQUESTED",
+                "head_sha": head,
+                "done_gate": "PASS",
+                "blockers": [
+                    {
+                        "id": "b-1",
+                        "category": "BDD_VIOLATION",
+                        "file": "src/mod.py",
+                        "summary": "Fix b-1",
+                    }
+                ],
+                "observations": ["nit-1"],
+            }
+        else:
+            rev_payload = {
+                "task_id": "task_01_demo",
+                "pass": 2,
+                "verdict": "APPROVED",
+                "head_sha": head,
+                "done_gate": "PASS",
+                "blockers": [],
+                "observations": [],
+            }
+        return 0, f"```json\n{json.dumps(rev_payload)}\n```\n", ""
+
+    with patch.object(runner.dispatcher, "dispatch", side_effect=stub_dispatch):
+        assert runner._execute_single_task("task_01_demo"), runner.state.last_error
+
+    audit_path = repo / ".devtool" / "epic" / epic / "review_audit_notes.jsonl"
+    assert audit_path.is_file(), "Expected review_audit_notes.jsonl to be created"
+    audit_text = audit_path.read_text(encoding="utf-8")
+    assert "nit-1" in audit_text, f"Pass 1 observation nit-1 dropped: {audit_text}"
+
+    # 5. _draft_fix_plan logs armed FIX_LOOP with pivot_counts[pkey] == 1 (never 2) & post-Round-2
+    full_auto_mode.arm_full_auto(repo, epics=[epic], base_branch="main", ttl_hours=2.0)
+    captured_fp_prompts: list[str] = []
+
+    def stub_fix_planner(
+        cli: str, args: list[str], prompt: str
+    ) -> tuple[int, str, str]:
+        _ = (cli, args)
+        captured_fp_prompts.append(prompt)
+        resp = {
+            "round": 1,
+            "status": "PLANNED",
+            "halt_criteria": [],
+            "autonomous_decisions": [
+                {
+                    "trigger": "FIX_LOOP",
+                    "reported_location": "src/mod.py:42",
+                    "symbol": "run_sync",
+                    "category": "STATE_SYNC",
+                    "options": [
+                        {"id": "A", "summary": "Patch", "tradeoffs": "Narrow"},
+                        {"id": "B", "summary": "Redesign", "tradeoffs": "Root cause"},
+                    ],
+                    "selected_option": "B",
+                    "rationale": "Fixes root cause across sibling callers.",
+                    "contract_gap_note": None,
+                }
+            ],
+            "plan_markdown": (
+                "## Same-Family Enumeration\n- src/mod.py::run_sync\n\n"
+                "## Before/After Trace\n- Before -> After\n\n"
+                "## Convergence Options\n- Option B selected\n"
+            ),
+        }
+        return 0, f"```json\n{json.dumps(resp)}\n```\n", ""
+
+    with patch.object(runner.dispatcher, "dispatch", side_effect=stub_fix_planner):
+        fp_status, fp_criteria, _ = runner._draft_fix_plan(
+            1,
+            "Repeated finding in src/mod.py:42",
+            full_auto_arbiter=True,
+            circuit_breaker_trigger="FIX_LOOP",
+            stage_name="cross_model_review",
+        )
+    assert fp_status == "PLANNED", f"status={fp_status} criteria={fp_criteria}"
+    assert len(captured_fp_prompts) == 1
+    assert "post-Round-2" in captured_fp_prompts[0]
+    assert "post-Round-3" not in captured_fp_prompts[0]
+    assert "## Same-Family Enumeration" in captured_fp_prompts[0]
+    assert "## Before/After Trace" in captured_fp_prompts[0]
+    assert "## Convergence Options" in captured_fp_prompts[0]
+
+    fam_state = json.loads(
+        (repo / ".devtool" / "state" / "full_auto_mode.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    assert fam_state["pivot_counts"]["src/mod.py::run_sync"] == 1
+
+
+def test_dspf_st_05_model_dispatcher_empty_pool_agy_lock_log_path_and_tree_reap(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """[DSPF-ST-05] [Tier C - Integration] ModelDispatcher.dispatch routes empty-pool agy calls through agy_dispatch host serialization, persists ctx log_path across all CLIs, and reaps detached-session trees."""
+    fake_home = tmp_path / "home_st05"
+    (fake_home / ".d3nexus").mkdir(parents=True, exist_ok=True)
+    (fake_home / ".d3nexus" / "agy_profiles.json").write_text(
+        json.dumps({"schema_version": 1, "pool": []}), encoding="utf-8"
+    )
+    repo = tmp_path / "repo_st05"
+    _init_git_repo(repo)
+
+    bin_dir = tmp_path / "bin_st05"
+    bin_dir.mkdir(parents=True, exist_ok=True)
+    events_file = tmp_path / "agy_overlap.jsonl"
+    gc_pid_file = tmp_path / "detached_gc.pid"
+
+    fake_agy = bin_dir / "agy"
+    fake_agy.write_text(
+        f"""#!{sys.executable}
+import json, os, sys, time
+if "--warmup" in sys.argv:
+    raise SystemExit(0)
+ev = {str(events_file)!r}
+with open(ev, "a", encoding="utf-8") as fh:
+    fh.write(json.dumps({{"event": "enter", "pid": os.getpid(), "t": time.monotonic()}}) + "\\n")
+print("agy-stdout-ok")
+print("agy-stderr-note", file=sys.stderr)
+time.sleep(0.35)
+with open(ev, "a", encoding="utf-8") as fh:
+    fh.write(json.dumps({{"event": "exit", "pid": os.getpid(), "t": time.monotonic()}}) + "\\n")
+""",
+        encoding="utf-8",
+    )
+    fake_agy.chmod(0o755)
+
+    fake_claude = bin_dir / "claude"
+    fake_claude.write_text(
+        f"""#!{sys.executable}
+import subprocess, sys, time
+if "--warmup" in sys.argv:
+    raise SystemExit(0)
+if "--hang" in sys.argv:
+    gc_code = (
+        "import os, signal, time\\n"
+        "signal.signal(signal.SIGTERM, signal.SIG_IGN)\\n"
+        f"open({str(gc_pid_file)!r}, 'w').write(str(os.getpid()))\\n"
+        "time.sleep(30)\\n"
+    )
+    subprocess.Popen([sys.executable, "-c", gc_code], start_new_session=True)
+    time.sleep(30)
+print("claude-stdout-ok")
+print("claude-stderr-note", file=sys.stderr)
+""",
+        encoding="utf-8",
+    )
+    fake_claude.chmod(0o755)
+
+    # Warm up newly created executables before timing-sensitive assertions
+    subprocess.run([str(fake_agy), "--warmup"], check=True, capture_output=True)
+    subprocess.run([str(fake_claude), "--warmup"], check=True, capture_output=True)
+
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}")
+    monkeypatch.setattr(
+        agy_dispatch._pool, "detect_host_profile", lambda *_a, **_kw: "trananh"
+    )
+
+    runner_agy_log = tmp_path / "runner_agy.log"
+    cli_agy_log = tmp_path / "cli_agy.log"
+    cli_prompt = tmp_path / "cli_prompt.txt"
+    cli_prompt.write_text("cli prompt\n", encoding="utf-8")
+
+    binding_agy = persona_config.PersonaBinding(
+        persona="programmer",
+        alias="hydrogen",
+        cli="agy",
+        model_id="gemini-4-hydrogen-xhigh",
+        effort="xhigh",
+        quota_pool="gemini5h",
+        fallback_alias=None,
+        sources={"model": "test", "effort": "test"},
+    )
+
+    disp = lifecycle_runner.ModelDispatcher(
+        worktree_dir=repo,
+        timeout_seconds=10,
+        idle_timeout_seconds=None,
+        real_home=fake_home,
+    )
+
+    def _run_runner_agy() -> tuple[int, str, str]:
+        disp.set_dispatch_context(
+            binding=binding_agy,
+            mode="write",
+            owner={
+                "repo": repo.name,
+                "epic": "st05",
+                "task": "t1",
+                "slot": 1,
+                "role": "runner",
+            },
+            log_path=runner_agy_log,
+        )
+        try:
+            return disp.dispatch(
+                "agy",
+                ["--model", "gemini-4-hydrogen-xhigh", "--mode", "auto"],
+                "runner prompt",
+            )
+        finally:
+            disp.clear_dispatch_context()
+
+    def _run_cli_agy() -> Any:
+        return agy_dispatch.run_on_pool(
+            binding_agy,
+            "write",
+            prompt_file=cli_prompt,
+            cwd=repo,
+            log=cli_agy_log,
+            owner={
+                "repo": repo.name,
+                "epic": "st05",
+                "task": "t2",
+                "slot": 2,
+                "role": "orchestrator",
+            },
+            real_home=fake_home,
+            host_profile="trananh",
+            wait_seconds=10,
+            timeout_seconds=10,
+            idle_timeout_seconds=None,
+        )
+
+    with ThreadPoolExecutor(max_workers=2) as ex:
+        f_runner = ex.submit(_run_runner_agy)
+        f_cli = ex.submit(_run_cli_agy)
+        r_rc, r_out, r_err = f_runner.result()
+        cli_res = f_cli.result()
+
+    assert r_rc == 0, f"runner agy failed: out={r_out!r} err={r_err!r}"
+    assert cli_res.status == "ok", f"cli agy failed: {cli_res}"
+
+    # Verify strict serialization via agy-direct-trananh.lock (peak_concurrency == 1)
+    lock_file = (
+        persona_config.resolve_persona_lock_dir(fake_home) / "agy-direct-trananh.lock"
+    )
+    assert lock_file.exists(), f"Expected direct host lock at {lock_file}"
+
+    evs = [
+        json.loads(line)
+        for line in events_file.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+    assert len(evs) == 4
+    active = 0
+    peak = 0
+    for ev in sorted(evs, key=lambda item: item["t"]):
+        active += 1 if ev["event"] == "enter" else -1
+        peak = max(peak, active)
+    assert peak == 1, f"Expected peak_concurrency == 1, got {peak} ({evs})"
+
+    assert runner_agy_log.is_file()
+    runner_log_txt = runner_agy_log.read_text(encoding="utf-8")
+    assert "agy-stdout-ok" in runner_log_txt
+    assert "agy-stderr-note" in runner_log_txt
+    assert "agy-exit=0" in runner_log_txt
+
+    # 2. Direct non-agy claude persists ctx['log_path']
+    claude_log = tmp_path / "subagent.log"
+    binding_claude = persona_config.PersonaBinding(
+        persona="programmer",
+        alias="claude-sonnet",
+        cli="claude",
+        model_id="sonnet",
+        effort="high",
+        quota_pool="provider",
+        fallback_alias=None,
+        sources={"model": "test", "effort": "test"},
+    )
+    disp.set_dispatch_context(
+        binding=binding_claude,
+        mode="write",
+        owner={
+            "repo": repo.name,
+            "epic": "st05",
+            "task": "t3",
+            "slot": 1,
+            "role": "runner",
+        },
+        log_path=claude_log,
+    )
+    try:
+        c_rc, c_out, c_err = disp.dispatch("claude", ["-p"], "hello claude")
+    finally:
+        disp.clear_dispatch_context()
+    assert c_rc == 0
+    assert "claude-stdout-ok" in c_out
+    assert "claude-stderr-note" in c_err
+    assert claude_log.is_file(), "Direct claude branch did not populate ctx['log_path']"
+    claude_log_txt = claude_log.read_text(encoding="utf-8")
+    assert "claude-stdout-ok" in claude_log_txt
+    assert "claude-stderr-note" in claude_log_txt
+    assert "exit_code=0" in claude_log_txt
+
+    # 3. Non-agy timeout reaps start_new_session=True SIG_IGN grandchild
+    hang_log = tmp_path / "claude_hang.log"
+    disp_hang = lifecycle_runner.ModelDispatcher(
+        worktree_dir=repo,
+        timeout_seconds=1,
+        idle_timeout_seconds=None,
+        real_home=fake_home,
+    )
+    disp_hang.set_dispatch_context(
+        binding=binding_claude,
+        mode="write",
+        owner={
+            "repo": repo.name,
+            "epic": "st05",
+            "task": "t4",
+            "slot": 1,
+            "role": "runner",
+        },
+        log_path=hang_log,
+    )
+    try:
+        h_rc, _h_out, h_err = disp_hang.dispatch("claude", ["--hang"], "hang")
+    finally:
+        disp_hang.clear_dispatch_context()
+    assert h_rc == 124
+    assert "timeout" in h_err.lower()
+    assert hang_log.is_file()
+    assert "exit_code=124" in hang_log.read_text(encoding="utf-8")
+    assert gc_pid_file.is_file(), "Expected detached grandchild to have started"
+    gc_pid = int(gc_pid_file.read_text(encoding="utf-8").strip())
+    deadline = time.monotonic() + 1.5
+    while time.monotonic() < deadline:
+        try:
+            os.kill(gc_pid, 0)
+        except ProcessLookupError:
+            break
+        time.sleep(0.05)
+    else:
+        os.kill(gc_pid, 9)
+        pytest.fail(f"Detached-session grandchild {gc_pid} survived timeout teardown")
+
+
+def test_dspf_ar_05_verify_section54_and_docs_word_caps_and_lint() -> None:
+    """[DSPF-AR-05] [Tier C - Integration] scripts/verify.sh Section 54 registers all 5 DSPF suites and updated SKILL.md and reference docs stay within word limits and pass check_document.py."""
+    verify_text = (REPO_ROOT / "scripts" / "verify.sh").read_text(encoding="utf-8")
+    suites = _parse_verify_suites(verify_text)
+    sec54 = [s for s in suites if s[0] == "54"]
+    expected_sec54 = [
+        (
+            "54",
+            "pytest",
+            "tests/test_dspf_argv_tree_and_worktree_gc_integration.py",
+            False,
+        ),
+        ("54", "pytest", "tests/test_dspf_full_auto_safety_integration.py", False),
+        (
+            "54",
+            "pytest",
+            "tests/test_dspf_dispatch_supervision_and_telemetry_integration.py",
+            False,
+        ),
+        (
+            "54",
+            "pytest",
+            "tests/test_dspf_pool_slug_and_observations_integration.py",
+            False,
+        ),
+        (
+            "54",
+            "pytest",
+            "tests/test_dspf_runner_briefs_and_e2e_acceptance_integration.py",
+            True,
+        ),
+    ]
+    actual_sec54 = [
+        (sec, mode, path, doc_only) for sec, mode, path, _prio, doc_only in sec54
+    ]
+    assert actual_sec54 == expected_sec54, (
+        f"Section 54 mismatch: expected {expected_sec54}, got {actual_sec54}"
+    )
+    for _, _, rel_path, _ in expected_sec54:
+        assert (REPO_ROOT / rel_path).is_file(), f"Missing DSPF suite: {rel_path}"
+
+    dev_impl_words = len(
+        (REPO_ROOT / "skills" / "dev-implementation" / "SKILL.md")
+        .read_text(encoding="utf-8")
+        .split()
+    )
+    assert dev_impl_words <= 4500, (
+        f"skills/dev-implementation/SKILL.md exceeds 4500 words: {dev_impl_words}"
+    )
+
+    updated_docs = [
+        "skills/full-auto-on/SKILL.md",
+        "skills/full-auto-on/arbiter-and-queue-protocol.md",
+        "skills/dev-config/SKILL.md",
+        "skills/dev-implementation/SKILL.md",
+        "skills/dev-implementation/references/worker-execution-rules.md",
+        "skills/dev-lifecycle/references/orchestration-roles.md",
+        "skills/cross-model-review/references/review-triage.md",
+        "skills/dev-implementation/references/external-review-prompt.md",
+    ]
+    doc_proc = subprocess.run(
+        [sys.executable, str(CHECK_DOC_SCRIPT), *updated_docs],
+        cwd=str(REPO_ROOT),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert doc_proc.returncode == 0, doc_proc.stdout + doc_proc.stderr
+    assert "0 findings" in doc_proc.stdout
+
+    # Verify documented contracts appear across the updated docs
+    dev_cfg = (REPO_ROOT / "skills/dev-config/SKILL.md").read_text(encoding="utf-8")
+    assert "--min-free-disk" in dev_cfg
+    assert "--wait" in dev_cfg
+
+    worker_rules = (
+        REPO_ROOT / "skills/dev-implementation/references/worker-execution-rules.md"
+    ).read_text(encoding="utf-8")
+    assert "NO PATTERN-KILL" in worker_rules
+    assert "--resume-merge" in worker_rules
+    assert "sweep-observations" in worker_rules
+
+    roles_doc = (
+        REPO_ROOT / "skills/dev-lifecycle/references/orchestration-roles.md"
+    ).read_text(encoding="utf-8")
+    assert "Hub" in roles_doc and "shared-contracts/" in roles_doc
+
+    triage_doc = (
+        REPO_ROOT / "skills/cross-model-review/references/review-triage.md"
+    ).read_text(encoding="utf-8")
+    assert "## Same-Family Enumeration" in triage_doc
+    assert "## Before/After Trace" in triage_doc
+    assert "## Convergence Options" in triage_doc
+
+    ext_prompt = (
+        REPO_ROOT / "skills/dev-implementation/references/external-review-prompt.md"
+    ).read_text(encoding="utf-8")
+    assert "Same-Family Enumeration" in ext_prompt
+    assert "Before/After Trace" in ext_prompt
+    assert "Convergence Options" in ext_prompt
+
+    # Static verify.sh gate passes
+    env = dict(os.environ)
+    env["VERIFY_SH_ACTIVE"] = "1"
+    v_proc = subprocess.run(
+        ["bash", "scripts/verify.sh", "--static-only", "--quiet"],
+        cwd=str(REPO_ROOT),
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert v_proc.returncode == 0, v_proc.stdout + v_proc.stderr
+
+
+def test_dspf_fr_05_failed_slot_status_preserves_last_error_and_dirty_worktree(
+    tmp_path: Path,
+) -> None:
+    """[DSPF-FR-05] [Tier C - Integration] lifecycle_runner emits failed slot status and preserves specific last_error diagnostics across direct CLI sync and runner resume."""
+    epic = "demo_fr05"
+    repo = tmp_path / "repo_fr05"
+    _init_git_repo(repo)
+    _copy_dev_impl_scripts(repo)
+
+    epic_dir = repo / ".devtool" / "epic" / epic
+    features = repo / ".devtool" / "features"
+    epic_dir.mkdir(parents=True, exist_ok=True)
+    features.mkdir(parents=True, exist_ok=True)
+    (epic_dir / f"{epic}.md").write_text("# FR05 HLD\n", encoding="utf-8")
+    (epic_dir / "bdd_scenarios.md").write_text("# BDD\n", encoding="utf-8")
+    (repo / "src").mkdir(parents=True, exist_ok=True)
+    (repo / "src" / "uncommitted.py").write_text("BASE = 0\n", encoding="utf-8")
+    task_md = (
+        f'---\nid: "task_01_fail"\nstatus: "todo"\npriority: "high"\n'
+        f'epic: "{epic}"\nlabels: []\nreview_tier: "skip"\n---\n\n'
+        "# Task 01 Fail\n\n"
+        "## Dependencies & Blockers\n\nNone.\n\n"
+        "## Files\n\nAllowed files:\n- `src/uncommitted.py`\n"
+    )
+    (features / "task_01_fail.md").write_text(task_md, encoding="utf-8")
+    (epic_dir / "task_01_fail.md").write_text(task_md, encoding="utf-8")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "[DEMO_FR05] Seed epic")
+
+    epic_wt = repo / ".worktrees" / epic
+    _git(repo, "worktree", "add", "-b", f"epic/{epic}", str(epic_wt), "main")
+
+    runner = lifecycle_runner.LifecycleRunner(root=epic_wt, epic_slug=epic)
+    runner.quota_gate = lambda *_a, **_kw: 0
+    specific_err = "Verification row V2 failed (exit 1)"
+
+    def fail_after_dirty_edit(
+        self_disp: Any, cli: str, args: list[str], prompt: str
+    ) -> tuple[int, str, str]:
+        _ = (cli, args, prompt)
+        wt = Path(self_disp.worktree_dir)
+        (wt / "src" / "uncommitted.py").write_text(
+            "UNCOMMITTED_WORK = 42\n", encoding="utf-8"
+        )
+        return 1, "", specific_err
+
+    with patch.object(
+        lifecycle_runner.ModelDispatcher,
+        "dispatch",
+        autospec=True,
+        side_effect=fail_after_dirty_edit,
+    ):
+        ok = runner.step_implementation()
+
+    assert not ok
+    slot1 = manage_worker_pool.get_slot_path(repo, epic, 1)
+    assert slot1.is_dir(), f"Expected failed dirty slot1 preserved at {slot1}"
+    assert (slot1 / "src" / "uncommitted.py").read_text(encoding="utf-8") == (
+        "UNCOMMITTED_WORK = 42\n"
+    )
+
+    assert runner.state.last_error is not None
+    assert specific_err in runner.state.last_error, (
+        f"Specific error overwritten: {runner.state.last_error!r}"
+    )
+    assert str(slot1) in runner.state.last_error, (
+        f"Preserved slot path missing from last_error: {runner.state.last_error!r}"
+    )
+
+    # Heartbeat must record slot-1 as failed + preserved_failed
+    hb = json.loads(
+        (repo / ".devtool" / "state" / f"{epic}.heartbeat.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    slot1_meta = hb["slots"]["slot-1"]
+    assert slot1_meta["status"] == "failed"
+    assert slot1_meta["preserved_failed"] is True
+
+    # Direct CLI sync without --force-reset must refuse with SLOT_PRESERVED_FAILED and preserve file
+    cli_sync = subprocess.run(
+        [
+            sys.executable,
+            str(POOL_SCRIPT),
+            "sync",
+            "--epic-dir",
+            epic,
+            "--epic-slug",
+            epic,
+            "--slot",
+            "1",
+            "--task",
+            "task_01_fail",
+            "--status",
+            "working",
+        ],
+        cwd=str(epic_wt),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert cli_sync.returncode != 0
+    assert "SLOT_PRESERVED_FAILED" in (cli_sync.stderr + cli_sync.stdout)
+    assert (slot1 / "src" / "uncommitted.py").read_text(encoding="utf-8") == (
+        "UNCOMMITTED_WORK = 42\n"
+    )
+
+    # Runner resume must also preserve slot1 and retain specific error
+    resumed = lifecycle_runner.LifecycleRunner(root=epic_wt, epic_slug=epic)
+    resumed.quota_gate = lambda *_a, **_kw: 0
+    ok_resumed = resumed.step_implementation()
+    assert not ok_resumed
+    assert resumed.state.last_error is not None
+    assert specific_err in resumed.state.last_error
+    assert str(slot1) in resumed.state.last_error
+    assert (slot1 / "src" / "uncommitted.py").read_text(encoding="utf-8") == (
+        "UNCOMMITTED_WORK = 42\n"
+    )

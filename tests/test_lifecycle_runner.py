@@ -1181,12 +1181,23 @@ def test_tto_ec_04_effort_normalization_and_cli_args() -> None:
         "agy",
         "--model",
         "gemini-4-hydrogen-xhigh",
+        "--mode",
+        "auto",
+    ]
+    assert "--effort" not in cmd
+    assert "extra" not in cmd
+    cmd_flash = lifecycle_runner.build_agy_command(
+        "gemini-3.8-flash", "extra", mode="auto"
+    )
+    assert cmd_flash == [
+        "agy",
+        "--model",
+        "gemini-3.8-flash",
         "--effort",
         "xhigh",
         "--mode",
         "auto",
     ]
-    assert "extra" not in cmd
 
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
@@ -1227,9 +1238,7 @@ def test_tto_ec_04_effort_normalization_and_cli_args() -> None:
         assert len(recorded) == 3
         for idx_call in (0, 2):
             _, args = recorded[idx_call]
-            assert "--effort" in args
-            idx = args.index("--effort")
-            assert args[idx + 1] == "xhigh"
+            assert "--effort" not in args
             assert "--model" in args
             m_idx = args.index("--model")
             assert args[m_idx + 1] == "gemini-4-hydrogen-xhigh"
@@ -1238,7 +1247,7 @@ def test_tto_ec_04_effort_normalization_and_cli_args() -> None:
         assert "--sandbox" in plan_args
         assert "--model" in plan_args
         assert plan_args[plan_args.index("--model") + 1] == "gemini-4-argon-high"
-        assert plan_args[plan_args.index("--effort") + 1] == "high"
+        assert "--effort" not in plan_args
 
 
 def test_tto_fr_03_tail_lines_caps_gate4_and_intermediate_errors() -> None:

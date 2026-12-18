@@ -61,6 +61,16 @@ For any multi-step state-changing shell sequence (git add/commit chains, pool tr
 - Prefer a short `#!/usr/bin/env bash` script with `set -euo pipefail` (or explicit `if ...; then` guards) rather than relying on interactive `zsh` behavior (`SH_WORD_SPLIT` is off in zsh, and `set -e` does not abort failing branches inside `&&`/`||` lists, which can let a subsequent `git commit` run on partial state).
 - Never chain `cmd1 && cmd2 || cmd3 && git commit ...`; separate state verification from commit commands, and wrap intentionally non-fatal cleanup commands explicitly in `(cmd || true)`.
 
+## Process Safety, Clean-Tree Hygiene & Pool Recovery
+
+- **NO PATTERN-KILL RULE**: Bound long or flaky subprocesses with `timeout <s> <cmd>` or terminate only an exact recorded `$!` PID (`kill -TERM "$pid"`). NEVER invoke `pkill`, `killall`, or `ps | grep | kill` — pattern kills can terminate your own worker shell (`self_kill_suspected`) or sibling pool slots.
+- **Pre-Gate Clean-Tree Hygiene (`.vscode/settings.json`)**: Before running pre-gate or completion checks, inspect `git status --porcelain`; if `.vscode/settings.json` was dirtied as an incidental IDE/window-title side effect during the run, restore it via `git checkout -- .vscode/settings.json`.
+- **Hub vs. Satellite `shared-contracts/`**: In Satellite Mode (`shared-contracts/` is a symlink), all paths under `shared-contracts/` are strictly read-only. In Hub Mode (`shared-contracts/` is a physical non-symlink directory), Role 2.3 may edit paths under `shared-contracts/` only when explicitly listed in the active task's `Allowed files`.
+- **Pool Recovery (`--resume-merge`, `status=failed`, `sweep-observations`)**:
+  - When a `finalize-slot` run crashes before or after `git merge`, re-run `manage_worker_pool.py finalize-slot ... --resume-merge` to finish merging (if still ahead), flush deduplicated Pass 1 + Pass 2 observations from the crash-safe `.devtool/state/pool_review_state/` journal into `review_audit_notes.jsonl`, and reset the slot idempotently.
+  - Failed tasks emit `sync --status failed --no-reset`; dirty or unmerged `failed` slots are guarded against destructive resets (`SLOT_PRESERVED_FAILED`) until inspected or explicitly cleared with `--force-reset`.
+  - Before Gate 4/5, sweep every logged task review observation via `manage_worker_pool.py sweep-observations --epic-dir <epic_dir> --list` and `--record <note_id> --disposition <FIX_NOW|DEFER|DISMISS> --rationale "<text>" [--ref <sha>]` (`DEFER` is refused on fail-open verification findings; `audit_epic.py` flags unswept observations via `HUMAN_READ_REQUIRED: yes reasons=unswept-task-observations`).
+
 ## Headless PTY Pager Guard
 
 Headless worker shells allocate a PTY (`isatty(stdout) == true`), so interactive pagers (`less`) block indefinitely until killed.

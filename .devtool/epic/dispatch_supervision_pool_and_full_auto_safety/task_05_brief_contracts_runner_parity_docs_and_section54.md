@@ -1,13 +1,13 @@
 ---
 id: "task_05_brief_contracts_runner_parity_docs_and_section54"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "dispatch_supervision_pool_and_full_auto_safety"
 dueDate: null
 created: "2026-12-18T10:30:00+07:00"
-modified: "2026-12-18T10:30:00+07:00"
-completedAt: null
+modified: "2026-12-18T07:41:28Z"
+completedAt: "2026-12-18T07:41:28Z"
 labels: ["architecture", "contract", "feature"]
 order: "a05"
 review_tier: "full"
@@ -144,11 +144,11 @@ And "src/uncommitted.py" inside slot 1 remains intact on disk across both CLI sy
 
 ## Definition of Done
 
-- [ ] `resume_context.py --emit-prompt brief` supports `--task`, plan-mode no-shell `agy` reviewer briefs, Hub vs Satellite `shared-contracts/` rules, 3-section `fix-planner` contracts, and `NO PATTERN-KILL`/`.vscode/settings.json` hygiene (V2, V3)
-- [ ] `lifecycle_runner.py` uses `agy_effort_args`, enforces task-contract prompt parity, writes `ctx["log_path"]` across all CLI paths, reaps detached-session trees, carries Pass 1 observations, preserves detailed `last_error` and dirty failed slots, deduplicates `enforce_pivot_cap=False`, and uses `post-Round-2` strings (V2, V3)
-- [ ] Updated `SKILL.md` and reference docs (`dev-implementation/SKILL.md` `<= 4500` words) pass `check_document.py` and governance/English-only suites, and `scripts/verify.sh` Section `"54"` registers all 5 `tests/test_dspf_*_integration.py` suites (V2, V3, V4)
-- [ ] `ruff check`, `ruff format --check`, `mypy`, `check_document.py`, `check_bdd_traceability.py plan`, and `verify.sh --static-only` pass across all Allowed files and manifest targets (V4)
-- [ ] All 25 epic BDD scenarios pass with a fresh JUnit XML report at `build/test-results/dispatch-supervision-pool-and-full-auto-safety.xml` (V5)
+- [x] `resume_context.py --emit-prompt brief` supports `--task`, plan-mode no-shell `agy` reviewer briefs, Hub vs Satellite `shared-contracts/` rules, 3-section `fix-planner` contracts, and `NO PATTERN-KILL`/`.vscode/settings.json` hygiene (V2, V3) — exit 0, V2 5 passed / V3 163 passed
+- [x] `lifecycle_runner.py` uses `agy_effort_args`, enforces task-contract prompt parity, writes `ctx["log_path"]` across all CLI paths, reaps detached-session trees, carries Pass 1 observations, preserves detailed `last_error` and dirty failed slots, deduplicates `enforce_pivot_cap=False`, and uses `post-Round-2` strings (V2, V3) — exit 0, V2 5 passed / V3 163 passed
+- [x] Updated `SKILL.md` and reference docs (`dev-implementation/SKILL.md` `<= 4500` words) pass `check_document.py` and governance/English-only suites, and `scripts/verify.sh` Section `"54"` registers all 5 `tests/test_dspf_*_integration.py` suites (V2, V3, V4) — exit 0, dev-implementation/SKILL.md 4448 words, check_document.py 0 findings, Section 54 registered
+- [x] `ruff check`, `ruff format --check`, `mypy`, `check_document.py`, `check_bdd_traceability.py plan`, and `verify.sh --static-only` pass across all Allowed files and manifest targets (V4) — exit 0, 25/25 plan scenarios covered, verify.sh PASS
+- [x] All 25 epic BDD scenarios pass with a fresh JUnit XML report at `build/test-results/dispatch-supervision-pool-and-full-auto-safety.xml` (V5) — exit 0, 31 passed, fresh JUnit XML verified
 
 ## Dependencies & Blockers
 

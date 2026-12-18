@@ -1,0 +1,336 @@
+{
+  "schema": 1,
+  "task": "task_05_brief_contracts_runner_parity_docs_and_section54",
+  "runs": {
+    "red": {
+      "head": "456c7f9021c17490a874b9a30f530d4d84d95a60",
+      "tree": "3127235e0995d3a9eaa32ed6ba26a5516ce60686",
+      "patch_id": "713c6d0423ab132c74c7bc1374aa47cab6f878b5",
+      "started": "2026-12-18T07:11:14Z",
+      "finished": "2026-12-18T07:16:09Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dspf_runner_briefs_and_e2e_acceptance_integration.py::test_dspf_hp_05_emitted_briefs_agy_plan_mode_hub_contracts_and_hygiene",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-18T07:11:14Z",
+          "finished": "2026-12-18T07:16:09Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "____ test_dspf_hp_05_emitted_briefs_agy_plan_mode_hub_contracts_and_hygiene ____",
+            "tests/test_dspf_runner_briefs_and_e2e_acceptance_integration.py:253: in test_dspf_hp_05_emitted_briefs_agy_plan_mode_hub_contracts_and_hygiene",
+            "    assert \"evidence/task_01_hub.json\" in rev.stdout",
+            "E   assert 'evidence/task_01_hub.json' in '[PERSONA: Role 2.1 AI Architect & Reviewer]\\nYou are acting as Role 2.1 AI Architect & Reviewer (`task-reviewer` | Mo...OVED|CHANGES_REQUESTED\", \"head_sha\": \"...\", \"done_gate\": \"PASS|FAIL\", \"blockers\": [...], \"observations\": [...]}\\n```\\n'",
+            "E    +  where '[PERSONA: Role 2.1 AI Architect & Reviewer]\\nYou are acting as Role 2.1 AI Architect & Reviewer (`task-reviewer` | Mo...OVED|CHANGES_REQUESTED\", \"head_sha\": \"...\", \"done_gate\": \"PASS|FAIL\", \"blockers\": [...], \"observations\": [...]}\\n```\\n' = CompletedProcess(args=['/opt/homebrew/opt/python@3.15/bin/python3.15', '/Users/danhdueexoictif/AllProjects/ai-agent-to..._REQUESTED\", \"head_sha\": \"...\", \"done_gate\": \"PASS|FAIL\", \"blockers\": [...], \"observations\": [...]}\\n```\\n', stderr='').stdout",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_dspf_runner_briefs_and_e2e_acceptance_integration.py::test_dspf_hp_05_emitted_briefs_agy_plan_mode_hub_contracts_and_hygiene",
+            "1 failed in 0.54s"
+          ],
+          "output_sha256": "a6ee6e15f90f68c6d4862fbac11ccdd75f756d7fd803ad0217b3505dda178890",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 294.692
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "456c7f9021c17490a874b9a30f530d4d84d95a60",
+      "tree": "0b9742de112624eac8632a83a4e55389803fd6cc",
+      "patch_id": "322af9bd5801d77727f06f085c23ab75f194c5f3",
+      "started": "2026-12-18T07:25:34Z",
+      "finished": "2026-12-18T07:29:44Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dspf_runner_briefs_and_e2e_acceptance_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-18T07:25:34Z",
+          "finished": "2026-12-18T07:26:01Z",
+          "output_tail": [
+            ".....                                                                    [100%]",
+            "5 passed in 26.17s"
+          ],
+          "output_sha256": "fcc76e89d3e6d03b0b54a7e9ff0748665c3f617c4e6dd1bf81fd5ae1ff4a97a6",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "env VERIFY_SH_ACTIVE=1 python3 -m pytest -q --tb=short --maxfail=3 tests/test_lifecycle_runner.py scripts/test_resume_context.py tests/test_trc_reviewer_briefs_and_governance.py tests/test_trc_runner_and_acceptance.py tests/test_fpg_checkpoint_and_briefs.py tests/test_assistant_orchestrator_handoff.py tests/test_token_throttling_acceptance.py tests/test_fpg_governance_text.py tests/test_fpg_english_only_text.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-18T07:26:01Z",
+          "finished": "2026-12-18T07:28:44Z",
+          "output_tail": [
+            "........................................................................ [ 44%]",
+            "........................................................................ [ 88%]",
+            "...................                                                      [100%]",
+            "163 passed in 162.62s (0:02:42)"
+          ],
+          "output_sha256": "fdceee1e5105a828ca737cbfd7fac57a55466ef872dda1add95d1e920603c37e",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check skills/web-quality-check tests skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py scripts/_process_safety.py scripts/safe_command_runner.py scripts/macos_oom_guard.py hooks/pre_tool_command_guard.py scripts/resume_context.py skills/dev-lifecycle/resources/scripts/lifecycle_runner.py tests/test_lifecycle_runner.py tests/test_dspf_runner_briefs_and_e2e_acceptance_integration.py && ruff format --check skills/web-quality-check tests skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py scripts/_process_safety.py scripts/safe_command_runner.py scripts/macos_oom_guard.py hooks/pre_tool_command_guard.py tests/test_lifecycle_runner.py tests/test_dspf_runner_briefs_and_e2e_acceptance_integration.py && mypy skills/web-quality-check/resources/scripts/validate_web_quality.py skills/web-quality-check/resources/scripts/run_playwright_harness.py skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/web-quality-check/resources/scripts/check_vanilla_js.py skills/web-quality-check/resources/scripts/run_safe_node_test.py skills/web-quality-check/resources/scripts/check_test_memory_hygiene.py skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py scripts/_process_safety.py scripts/safe_command_runner.py scripts/macos_oom_guard.py hooks/pre_tool_command_guard.py scripts/resume_context.py skills/dev-lifecycle/resources/scripts/lifecycle_runner.py tests/test_lifecycle_runner.py tests/test_dspf_runner_briefs_and_e2e_acceptance_integration.py --ignore-missing-imports --follow-imports=silent && python3 skills/doc_quality_check/resources/scripts/check_document.py skills/dev-config/SKILL.md skills/dev-implementation/SKILL.md skills/dev-implementation/references/worker-execution-rules.md skills/dev-lifecycle/references/orchestration-roles.md skills/cross-model-review/references/review-triage.md skills/dev-implementation/references/external-review-prompt.md && python3 skills/dev-implementation/resources/scripts/check_bdd_traceability.py plan --scenarios .devtool/epic/dispatch_supervision_pool_and_full_auto_safety/bdd_scenarios.md --tasks .devtool/epic/dispatch_supervision_pool_and_full_auto_safety/task_*.md && env VERIFY_SH_ACTIVE=1 bash scripts/verify.sh --static-only --quiet",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-18T07:28:44Z",
+          "finished": "2026-12-18T07:28:48Z",
+          "output_tail": [
+            "DSPF-ST-05    task_05_brief_contracts_runner_parity_docs_and_section54.md",
+            "DSPF-AR-01    task_01_persona_argv_process_tree_and_dead_review_gc.md",
+            "DSPF-AR-02    task_02_full_auto_decision_schema_and_pivot_cap.md",
+            "DSPF-AR-03    task_03_pooled_entitlement_supervision_watchdog_and_telemetry.md",
+            "DSPF-AR-04    task_04_worker_pool_slug_guard_and_observation_sweep.md",
+            "DSPF-AR-05    task_05_brief_contracts_runner_parity_docs_and_section54.md",
+            "DSPF-FR-01    task_01_persona_argv_process_tree_and_dead_review_gc.md",
+            "DSPF-FR-02    task_02_full_auto_decision_schema_and_pivot_cap.md",
+            "DSPF-FR-03    task_03_pooled_entitlement_supervision_watchdog_and_telemetry.md",
+            "DSPF-FR-04    task_04_worker_pool_slug_guard_and_observation_sweep.md",
+            "DSPF-FR-05    task_05_brief_contracts_runner_parity_docs_and_section54.md",
+            "Result: 25/25 covered — PASS",
+            "  ok   == 1. JSON manifests parse & 1b. Runtime versions and Codex marketplace agree ==",
+            "  ok   == 2. Skill frontmatter is exactly name + description ==",
+            "  ok   == 3. Relative links resolve ==",
+            "  ok   == 4. ToC anchors match headings ==",
+            "  ok   == 5. No stale cross-namespace references ==",
+            "  ok   == 5b. Rule files start with frontmatter ==",
+            "  ok   == 6. Session-start hook emits valid JSON for both runtimes ==",
+            "  ok   == 7. Methodology skills stay faithful to their sources ==",
+            "  ok   == 8. Every supporting skill file is referenced by something ==",
+            "  ok   == 9. The dev-* rename is complete ==",
+            "  ok   == 10. Orchestrators route to a variant, never the router ==",
+            "  ok   == 10b. Observation log filenames and frontmatter conform to schema ==",
+            "PASS — safe to publish"
+          ],
+          "output_sha256": "d775df03e6014cf18e2100763371f1c464aa3b790cb6ee63a9fc78b001ff3fd1",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/dispatch-supervision-pool-and-full-auto-safety.xml tests/test_dspf_argv_tree_and_worktree_gc_integration.py tests/test_dspf_full_auto_safety_integration.py tests/test_dspf_dispatch_supervision_and_telemetry_integration.py tests/test_dspf_pool_slug_and_observations_integration.py tests/test_dspf_runner_briefs_and_e2e_acceptance_integration.py",
+          "expect": "exit 0; results build/test-results/dispatch-supervision-pool-and-full-auto-safety.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-18T07:28:48Z",
+          "finished": "2026-12-18T07:29:44Z",
+          "output_tail": [
+            "...............................                                          [100%]",
+            "31 passed in 55.64s"
+          ],
+          "output_sha256": "33a93e06ea280e79ffee1a3c727419996ac2afb950ba5076e67a180d02047132",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/dispatch-supervision-pool-and-full-auto-safety.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 30,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_dspf_hp_01_agy_effort_args_cli_scope_and_live_store_sentinel",
+                  "classname": "tests.test_dspf_argv_tree_and_worktree_gc_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dspf_ec_01_single_fork_ps_cpu_parser_zombie_skip_and_shared_budget",
+                  "classname": "tests.test_dspf_argv_tree_and_worktree_gc_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dspf_st_01_terminate_process_tree_reaps_sig_ign_flock_and_sigterm_forked_grandchild",
+                  "classname": "tests.test_dspf_argv_tree_and_worktree_gc_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dspf_ar_01_review_worktree_and_worktree_gc_prune_dead_pid_orphans_safely",
+                  "classname": "tests.test_dspf_argv_tree_and_worktree_gc_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dspf_ar_01_prune_dead_review_worktrees_closes_lock_fd_on_contention",
+                  "classname": "tests.test_dspf_argv_tree_and_worktree_gc_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dspf_ar_01_worktree_gc_fails_closed_when_porcelain_fails_or_omits_registered_entry",
+                  "classname": "tests.test_dspf_argv_tree_and_worktree_gc_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dspf_fr_01_unrecognized_model_classifier_protected_pids_and_ps_failure_fallbacks",
+                  "classname": "tests.test_dspf_argv_tree_and_worktree_gc_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dspf_hp_02_canonical_stages_cli_flag_and_protocol_example",
+                  "classname": "tests.test_dspf_full_auto_safety_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dspf_ec_02_canonicalize_pivot_key_authentic_symbols_vs_synthetic_and_overrides",
+                  "classname": "tests.test_dspf_full_auto_safety_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dspf_st_02_interactive_log_decision_atomic_pivot_cap_exit_2",
+                  "classname": "tests.test_dspf_full_auto_safety_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dspf_ar_02_runner_interactive_and_concurrent_single_pivot_cap",
+                  "classname": "tests.test_dspf_full_auto_safety_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dspf_fr_02_log_decision_fails_closed_with_schema_hints",
+                  "classname": "tests.test_dspf_full_auto_safety_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dspf_hp_03_pooled_required_model_and_runtime_unrecognized_rotation",
+                  "classname": "tests.test_dspf_dispatch_supervision_and_telemetry_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dspf_ec_03_bounded_liveness_probe_pid_turnover_ide_noise_and_hung_kill",
+                  "classname": "tests.test_dspf_dispatch_supervision_and_telemetry_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dspf_st_03_direct_agy_cloexec_host_lock_and_nested_fast_fail",
+                  "classname": "tests.test_dspf_dispatch_supervision_and_telemetry_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dspf_ar_03_dispatch_ledger_exec_intervals_host_tuning_and_token_report",
+                  "classname": "tests.test_dspf_dispatch_supervision_and_telemetry_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dspf_fr_03_min_free_disk_self_kill_suspected_and_ps_discovery_warning",
+                  "classname": "tests.test_dspf_dispatch_supervision_and_telemetry_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dspf_ec_03_transcript_liveness_and_active_stream_zero_probes",
+                  "classname": "tests.test_dspf_dispatch_supervision_and_telemetry_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dspf_st_03_direct_agy_lock_timeout_and_dead_pid_marker_ignored",
+                  "classname": "tests.test_dspf_dispatch_supervision_and_telemetry_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dspf_ar_03_live_dispatch_records_exec_intervals_and_queued_seconds",
+                  "classname": "tests.test_dspf_dispatch_supervision_and_telemetry_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dspf_hp_04_pass1_observations_preserved_across_fix_pass1",
+                  "classname": "tests.test_dspf_pool_slug_and_observations_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dspf_ec_04_resume_merge_recovers_pre_and_post_merge_crashes_idempotently",
+                  "classname": "tests.test_dspf_pool_slug_and_observations_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dspf_st_04_sweep_observations_transitions_audit_epic_human_read_flag",
+                  "classname": "tests.test_dspf_pool_slug_and_observations_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dspf_ar_04_sweep_observations_rejects_defer_on_fail_open_pattern",
+                  "classname": "tests.test_dspf_pool_slug_and_observations_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dspf_fr_04_slug_guard_failed_slot_guard_and_merge_failed_stderr",
+                  "classname": "tests.test_dspf_pool_slug_and_observations_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dspf_hp_05_emitted_briefs_agy_plan_mode_hub_contracts_and_hygiene",
+                  "classname": "tests.test_dspf_runner_briefs_and_e2e_acceptance_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dspf_ec_05_lifecycle_runner_effort_prompt_parity_observations_and_pivot_dedup",
+                  "classname": "tests.test_dspf_runner_briefs_and_e2e_acceptance_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dspf_st_05_model_dispatcher_empty_pool_agy_lock_log_path_and_tree_reap",
+                  "classname": "tests.test_dspf_runner_briefs_and_e2e_acceptance_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dspf_ar_05_verify_section54_and_docs_word_caps_and_lint",
+                  "classname": "tests.test_dspf_runner_briefs_and_e2e_acceptance_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dspf_fr_05_failed_slot_status_preserves_last_error_and_dirty_worktree",
+                  "classname": "tests.test_dspf_runner_briefs_and_e2e_acceptance_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "scripts/resume_context.py",
+            "scripts/verify.sh",
+            "skills/cross-model-review/references/review-triage.md",
+            "skills/dev-config/SKILL.md",
+            "skills/dev-implementation/SKILL.md",
+            "skills/dev-implementation/references/external-review-prompt.md",
+            "skills/dev-implementation/references/worker-execution-rules.md",
+            "skills/dev-lifecycle/references/orchestration-roles.md",
+            "skills/dev-lifecycle/resources/scripts/lifecycle_runner.py",
+            "tests/test_dspf_runner_briefs_and_e2e_acceptance_integration.py",
+            "tests/test_lifecycle_runner.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

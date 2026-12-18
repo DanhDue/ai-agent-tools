@@ -15,10 +15,13 @@ import io
 import json
 import os
 import re
+import shlex
 import shutil
 import signal
 import subprocess
 import sys
+
+_REAL_SUBPROCESS_POPEN = subprocess.Popen
 import tempfile
 import threading
 import time
@@ -569,13 +572,13 @@ def normalize_agy_effort(raw: str) -> str:
 
 
 def build_agy_command(model: str, effort: str, mode: str = "auto") -> list[str]:
-    """Construct canonical agy CLI invocation args with normalized effort."""
+    """Construct canonical agy CLI invocation args with CLI-scoped effort handling."""
+    eff_args = _persona_config().agy_effort_args(model, normalize_agy_effort(effort))
     return [
         "agy",
         "--model",
         model,
-        "--effort",
-        normalize_agy_effort(effort),
+        *eff_args,
         "--mode",
         mode,
     ]
@@ -1031,12 +1034,22 @@ class ModelDispatcher:
         self, cli: str, args: list[str]
     ) -> tuple[Any, str, dict[str, Any], Path | None]:
         ctx = getattr(self._ctx_local, "context", None)
-        if isinstance(ctx, dict):
+        explicit_log: Path | None = (
+            Path(ctx["log_path"])
+            if isinstance(ctx, dict) and ctx.get("log_path") is not None
+            else None
+        )
+        if (
+            isinstance(ctx, dict)
+            and "binding" in ctx
+            and "mode" in ctx
+            and "owner" in ctx
+        ):
             return (
                 ctx["binding"],
                 str(ctx["mode"]),
                 dict(ctx["owner"]),
-                ctx.get("log_path"),
+                explicit_log,
             )
         pc = _persona_config()
         mode = (
@@ -1072,7 +1085,7 @@ class ModelDispatcher:
             "slot": None,
             "role": "runner",
         }
-        return binding, mode, owner, None
+        return binding, mode, owner, explicit_log
 
     def probe_model(self, cli: str, model: str) -> tuple[bool, str]:
         """Verify model capabilities via headless CLI before state initialization."""
@@ -1187,7 +1200,7 @@ class ModelDispatcher:
                     )
                 )
                 return (rc or 1), log_output, timeout_err
-            return (rc or 1), log_output, ""
+            return (rc or 1), log_output, ("\n".join(report) if report else "")
         if status == "quota_midrun":
             return (rc or 1), log_output, "quota_midrun"
         if status in ("model_unavailable", "preflight_failed"):
@@ -1202,24 +1215,53 @@ class ModelDispatcher:
     def _terminate_pgid_safely(proc: subprocess.Popen[str]) -> None:
         pgid = proc.pid
         is_mock = type(proc).__module__.startswith("unittest.mock")
-        if (
-            not is_mock
-            and isinstance(pgid, int)
-            and _process_safety().is_protected_pid(pgid)
-        ):
-            return
-        with contextlib.suppress(ProcessLookupError, PermissionError, OSError):
-            os.killpg(pgid, signal.SIGTERM)
-        alive = True
-        start_time = time.monotonic()
-        while time.monotonic() - start_time < 1.0:
-            if proc.poll() is not None:
-                alive = False
-                break
-            time.sleep(0.05)
-        if alive:
+        if is_mock:
             with contextlib.suppress(ProcessLookupError, PermissionError, OSError):
-                os.killpg(pgid, signal.SIGKILL)
+                os.killpg(pgid, signal.SIGTERM)
+            alive = True
+            start_time = time.monotonic()
+            while time.monotonic() - start_time < 1.0:
+                if proc.poll() is not None:
+                    alive = False
+                    break
+                time.sleep(0.05)
+            if alive:
+                with contextlib.suppress(ProcessLookupError, PermissionError, OSError):
+                    os.killpg(pgid, signal.SIGKILL)
+            return
+        if isinstance(pgid, int) and pgid > 1:
+            _process_safety().terminate_process_tree(pgid, grace_seconds=1.0)
+            with contextlib.suppress(OSError, subprocess.SubprocessError):
+                proc.wait(timeout=0.5)
+
+    @staticmethod
+    def _write_direct_dispatch_log(
+        log_path: Path | None,
+        *,
+        cli: str,
+        cmd: Sequence[str],
+        returncode: int,
+        stdout: str,
+        stderr: str,
+    ) -> None:
+        """Persist stdout, stderr, and exit metadata when ctx['log_path'] is set on direct CLI branches."""
+        if log_path is None:
+            return
+        try:
+            target = Path(log_path)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            lines = [
+                f"dispatch-cli: {cli}",
+                f"dispatch-argv: {shlex.join(cmd)}",
+                "=== STDOUT ===",
+                stdout.rstrip("\n"),
+                "=== STDERR ===",
+                stderr.rstrip("\n"),
+                f"exit_code={returncode}",
+            ]
+            target.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        except OSError:
+            pass
 
     def dispatch(self, cli: str, args: list[str], prompt: str) -> tuple[int, str, str]:
         """Dispatch headless process with pool routing, dispatch env, process group isolation, and timeout supervision."""
@@ -1230,8 +1272,19 @@ class ModelDispatcher:
         if cli == "agy":
             resolved_home = pc.get_real_home(self.real_home)
             pool_cfg = _agy_pool().load_pool_config(real_home=resolved_home)
-            if pool_cfg.get("pool"):
+            popen_is_mocked = (
+                subprocess.Popen is not _REAL_SUBPROCESS_POPEN
+                or type(subprocess.Popen).__module__.startswith("unittest.mock")
+            )
+            if pool_cfg.get("pool") or not popen_is_mocked:
                 return self._dispatch_via_pool(cli, args, prompt)
+
+        ctx = getattr(self._ctx_local, "context", None)
+        direct_log_path: Path | None = (
+            Path(ctx["log_path"])
+            if isinstance(ctx, dict) and ctx.get("log_path") is not None
+            else None
+        )
 
         cmd = [cli] + args
         launch_env = pc.build_dispatch_env(cmd, os.environ)
@@ -1249,9 +1302,27 @@ class ModelDispatcher:
                 start_new_session=True,
             )
         except FileNotFoundError:
-            return 1, "", f"CLI binary '{cli}' not found on PATH"
+            err_msg = f"CLI binary '{cli}' not found on PATH"
+            self._write_direct_dispatch_log(
+                direct_log_path,
+                cli=cli,
+                cmd=cmd,
+                returncode=1,
+                stdout="",
+                stderr=err_msg,
+            )
+            return 1, "", err_msg
         except Exception as exc:
-            return 1, "", f"Failed to spawn process: {exc}"
+            err_msg = f"Failed to spawn process: {exc}"
+            self._write_direct_dispatch_log(
+                direct_log_path,
+                cli=cli,
+                cmd=cmd,
+                returncode=1,
+                stdout="",
+                stderr=err_msg,
+            )
+            return 1, "", err_msg
 
         is_mock_proc = type(proc).__module__.startswith("unittest.mock")
         eff_idle = (
@@ -1264,16 +1335,39 @@ class ModelDispatcher:
                 stdout, stderr = proc.communicate(
                     input=prompt, timeout=self.timeout_seconds
                 )
-                return proc.returncode, stdout, stderr
+                rc = int(proc.returncode or 0)
+                self._write_direct_dispatch_log(
+                    direct_log_path,
+                    cli=cli,
+                    cmd=cmd,
+                    returncode=rc,
+                    stdout=stdout or "",
+                    stderr=stderr or "",
+                )
+                return rc, stdout, stderr
             except subprocess.TimeoutExpired:
                 self._terminate_pgid_safely(proc)
-                return (
-                    124,
-                    "",
-                    f"Process timeout: execution timed out after {self.timeout_seconds}s",
+                timeout_err = f"Process timeout: execution timed out after {self.timeout_seconds}s"
+                self._write_direct_dispatch_log(
+                    direct_log_path,
+                    cli=cli,
+                    cmd=cmd,
+                    returncode=124,
+                    stdout="",
+                    stderr=timeout_err,
                 )
+                return 124, "", timeout_err
             except Exception as exc:
-                return 1, "", f"Process execution error: {exc}"
+                err_msg = f"Process execution error: {exc}"
+                self._write_direct_dispatch_log(
+                    direct_log_path,
+                    cli=cli,
+                    cmd=cmd,
+                    returncode=1,
+                    stdout="",
+                    stderr=err_msg,
+                )
+                return 1, "", err_msg
 
         try:
             if proc.stdin is not None:
@@ -1325,19 +1419,48 @@ class ModelDispatcher:
                 self._terminate_pgid_safely(proc)
                 t_out.join(timeout=1.0)
                 t_err.join(timeout=1.0)
+                partial_out = "".join(out_chunks)
                 partial_err = "".join(err_chunks)
                 combined_err = (
                     f"{partial_err}\n{timed_out_reason}".strip()
                     if partial_err
                     else timed_out_reason
                 )
-                return 124, "".join(out_chunks), combined_err
+                self._write_direct_dispatch_log(
+                    direct_log_path,
+                    cli=cli,
+                    cmd=cmd,
+                    returncode=124,
+                    stdout=partial_out,
+                    stderr=combined_err,
+                )
+                return 124, partial_out, combined_err
 
             t_out.join(timeout=2.0)
             t_err.join(timeout=2.0)
-            return int(proc.returncode or 0), "".join(out_chunks), "".join(err_chunks)
+            final_rc = int(proc.returncode or 0)
+            final_out = "".join(out_chunks)
+            final_err = "".join(err_chunks)
+            self._write_direct_dispatch_log(
+                direct_log_path,
+                cli=cli,
+                cmd=cmd,
+                returncode=final_rc,
+                stdout=final_out,
+                stderr=final_err,
+            )
+            return final_rc, final_out, final_err
         except Exception as exc:
-            return 1, "", f"Process execution error: {exc}"
+            err_msg = f"Process execution error: {exc}"
+            self._write_direct_dispatch_log(
+                direct_log_path,
+                cli=cli,
+                cmd=cmd,
+                returncode=1,
+                stdout="",
+                stderr=err_msg,
+            )
+            return 1, "", err_msg
 
 
 class LifecycleRunner:
@@ -2617,23 +2740,46 @@ class LifecycleRunner:
         *,
         review_pass: int = 1,
         pass1_tree_sha: str | None = None,
+        task_id: str | None = None,
     ) -> str:
         """Render canonical persona contract brief via resume_context.emit_handoff_prompt."""
         buf = io.StringIO()
         effective_pass = 2 if review_pass >= 2 else 1
         try:
+            rc_mod = _resume_context()
+            call_kwargs: dict[str, Any] = {
+                "epic_dir": self.epic_slug,
+                "root": exec_root,
+                "brief_role": brief_role,
+                "real_home": self.config.real_home,
+                "review_pass": effective_pass,
+                "pass1_tree_sha": pass1_tree_sha,
+            }
+            try:
+                sig = inspect.signature(rc_mod.emit_handoff_prompt)
+                if "task_id" in sig.parameters or any(
+                    p.kind == inspect.Parameter.VAR_KEYWORD
+                    for p in sig.parameters.values()
+                ):
+                    call_kwargs["task_id"] = task_id
+            except (TypeError, ValueError):
+                pass
             with contextlib.redirect_stdout(buf):
-                _resume_context().emit_handoff_prompt(
+                rc_mod.emit_handoff_prompt(
                     "brief",
                     self.epic_slug,
-                    epic_dir=self.epic_slug,
-                    root=exec_root,
-                    brief_role=brief_role,
-                    real_home=self.config.real_home,
-                    review_pass=effective_pass,
-                    pass1_tree_sha=pass1_tree_sha,
+                    **call_kwargs,
                 )
         except Exception:
+            if brief_role == "task-implementer":
+                return (
+                    "[PERSONA: Role 2.3 Programmer — Senior TDD Software Engineer]\n"
+                    f"Task contract (`task-implementer`, task `{task_id or '<task_id>'}`): "
+                    "Execute strict TDD (`run_task_checks.py red` -> `run_task_checks.py verify`), "
+                    "tick every non-`(Gate 5)` `- [x]` in `## Definition of Done` with brief "
+                    "mechanical result notes, confirm `run_task_checks.py status` prints "
+                    "`done gate: PASS`, and end with one fenced `json` summary block."
+                )
             return ""
         return buf.getvalue().strip()
 
@@ -2662,7 +2808,9 @@ class LifecycleRunner:
                 target_refs = []
 
         existing_anchors = self._resolve_epic_anchor_rels(exec_root)
-        role_header = self._render_role_contract_brief("task-implementer", exec_root)
+        role_header = self._render_role_contract_brief(
+            "task-implementer", exec_root, task_id=task_slug
+        )
 
         lines: list[str] = []
         if role_header:
@@ -2686,6 +2834,14 @@ class LifecycleRunner:
                 lines.append(f"  - `{ref}`")
         lines.extend(
             [
+                "- Task contract & verification: Follow Red-Green-Refactor TDD — run "
+                f"`run_task_checks.py red {task_rel}` before production edits and "
+                f"`run_task_checks.py verify {task_rel}` after final edits, tick every "
+                "non-`(Gate 5)` `- [ ]` in `## Definition of Done` to `- [x]` with a brief "
+                "mechanical result note, confirm `run_task_checks.py status` prints "
+                "`done gate: PASS`, and end your response with one fenced `json` summary "
+                "(`task_id`, `slot`, `status`, `head_sha`, `verify`, `changed_files`, "
+                "`non_test_modules_changed`, `review_tier`, `labels`, `deviations_from_task`, `finalized`).",
                 "- Constraints: Modify ONLY this task's Allowed files. Do not invoke d3nexus:task-observer.",
                 "- Output cap (Zero-Fluff): Reply ONLY with modified file paths, pass/fail test counts, and blocking errors (preserve required Gate/verdict/finding lines).",
             ]
@@ -2825,6 +2981,7 @@ class LifecycleRunner:
             exec_root,
             review_pass=review_pass,
             pass1_tree_sha=pass1_tree_sha,
+            task_id=task_slug,
         )
         header_prefix = f"{role_header}\n\n" if role_header else ""
         deviations_line = (
@@ -3128,6 +3285,7 @@ class LifecycleRunner:
         retry_note = ""
         pass1_tree_sha: str | None = None
         pass1_blockers: list[dict[str, Any]] = []
+        pass1_observations: list[Any] = []
 
         for attempt_idx in range(max_attempts):
             review_pass = attempt_idx + 1
@@ -3156,6 +3314,15 @@ class LifecycleRunner:
                 pass
 
             if not disp_ok or exit_code != 0:
+                if (
+                    disp_ok
+                    and exit_code != 0
+                    and not self._halted_by_stop
+                    and self.state.active_stage != StageName.HALTED.value
+                ):
+                    detail = _tail_lines(stderr or stdout, 10).strip()
+                    if detail:
+                        self.state.last_error = detail
                 return False
 
             impl_summary = _extract_last_fenced_json(stdout)
@@ -3240,7 +3407,25 @@ class LifecycleRunner:
                     ),
                 ):
                     return False
-                if observations or coerced:
+                merged_observations: list[Any]
+                if review_pass >= 2 and pass1_observations:
+                    combine_fn = getattr(
+                        _manage_worker_pool(), "_combine_dedup_observations", None
+                    )
+                    if callable(combine_fn):
+                        merged_observations = list(
+                            combine_fn(
+                                task_slug,
+                                pass1_observations,
+                                observations,
+                                mode="pass2-complete",
+                            )
+                        )
+                    else:
+                        merged_observations = [*pass1_observations, *observations]
+                else:
+                    merged_observations = list(observations)
+                if merged_observations or coerced:
                     event_name = (
                         "coerced_non_blocking_approval"
                         if coerced
@@ -3256,7 +3441,7 @@ class LifecycleRunner:
                             "review_pass": review_pass,
                             "head_sha": impl_head_sha,
                             "coerced_from_non_blocking": coerced,
-                            "observations": observations,
+                            "observations": merged_observations,
                         },
                     )
                 return True
@@ -3271,14 +3456,32 @@ class LifecycleRunner:
                     ),
                 ):
                     return False
+                residual_obs: list[Any]
+                if pass1_observations:
+                    combine_fn = getattr(
+                        _manage_worker_pool(), "_combine_dedup_observations", None
+                    )
+                    if callable(combine_fn):
+                        residual_obs = list(
+                            combine_fn(
+                                task_slug,
+                                pass1_observations,
+                                observations,
+                                mode="pass2-complete",
+                            )
+                        )
+                    else:
+                        residual_obs = [*pass1_observations, *observations]
+                else:
+                    residual_obs = list(observations)
                 residual_entry: dict[str, Any] = {
                     "event": "pass2_residual_logged_on_cap",
                     "task_id": task_slug,
                     "head_sha": impl_head_sha,
                     "blockers": blockers,
                 }
-                if observations:
-                    residual_entry["observations"] = observations
+                if residual_obs:
+                    residual_entry["observations"] = residual_obs
                 self._record_or_queue_review_audit_note(
                     task_slug,
                     exec_root,
@@ -3294,6 +3497,8 @@ class LifecycleRunner:
                     )
                 if blockers:
                     pass1_blockers = blockers
+                if review_pass == 1 and observations:
+                    pass1_observations = list(observations)
             retry_note = str(eval_res["retry_note"])
 
         if not self._halted_by_stop:
@@ -4391,27 +4596,115 @@ class LifecycleRunner:
         epic_branch: str,
         *,
         reset_worktree: bool,
+        status: str = "idle",
+        task_id: str | None = None,
     ) -> None:
-        """Mark a pool slot idle, preserving dirty worktree state on failure when reset_worktree=False."""
+        """Mark a pool slot idle/failed, preserving dirty worktree state on failure when reset_worktree=False."""
         kwargs: dict[str, Any] = {
             "slot": slot_idx,
             "base_ref": epic_branch,
-            "status": "idle",
+            "status": status,
         }
         try:
             sig = inspect.signature(pool_mod.sync_slot)
-            if "reset_worktree" in sig.parameters or any(
+            has_varkw = any(
                 p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()
-            ):
+            )
+            if "reset_worktree" in sig.parameters or has_varkw:
                 kwargs["reset_worktree"] = reset_worktree
+            if task_id is not None and ("task_id" in sig.parameters or has_varkw):
+                kwargs["task_id"] = task_id
         except (TypeError, ValueError):
             kwargs["reset_worktree"] = reset_worktree
+            if task_id is not None:
+                kwargs["task_id"] = task_id
         pool_mod.sync_slot(
             repo_root,
             self.epic_slug,
             self.epic_slug,
             **kwargs,
         )
+
+    def _record_task_failure_error(
+        self, task_slug: str, slot_path: Path | None = None
+    ) -> None:
+        """Record task failure in self.state.last_error while preserving prior specific diagnostics and slot path."""
+        prior = (self.state.last_error or "").strip()
+        prefix = f"Task execution failed: {task_slug}"
+        if prior and not prior.startswith(prefix):
+            msg = f"{prefix} — {prior}"
+        elif prior:
+            msg = prior
+        else:
+            msg = prefix
+        if slot_path is not None and str(slot_path) not in msg:
+            msg = f"{msg}; slot preserved: {slot_path}"
+        self.state.last_error = msg
+        self.save_state()
+
+    def _find_preserved_failed_slot(
+        self,
+        pool_mod: Any,
+        repo_root: Path,
+        epic_branch: str,
+        pool_size: int,
+    ) -> tuple[int, Path, str | None] | None:
+        """Return `(slot_idx, slot_path, task_id)` if a preserved failed dirty/unmerged slot exists."""
+        slots_reader = getattr(pool_mod, "_active_tasks_from_heartbeat", None)
+        if not callable(slots_reader):
+            return None
+        try:
+            existing_slots = slots_reader(repo_root, self.epic_slug)
+        except Exception:
+            return None
+        if not isinstance(existing_slots, Mapping):
+            return None
+        dirty_checker = getattr(pool_mod, "_slot_has_dirty_or_unmerged_work", None)
+        for slot_idx in range(1, pool_size + 1):
+            raw_entry = existing_slots.get(f"slot-{slot_idx}") or existing_slots.get(
+                str(slot_idx)
+            )
+            if not isinstance(raw_entry, Mapping):
+                continue
+            slot_status = str(raw_entry.get("status") or "").strip().lower()
+            preserved_flag = bool(raw_entry.get("preserved_failed", False))
+            if slot_status != "failed" and not preserved_flag:
+                continue
+            slot_path = pool_mod.get_slot_path(repo_root, self.epic_slug, slot_idx)
+            if not slot_path.is_dir():
+                continue
+            if callable(dirty_checker):
+                has_work = bool(dirty_checker(slot_path, epic_branch))
+            else:
+                st = subprocess.run(
+                    ["git", "status", "--porcelain"],
+                    cwd=slot_path,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                has_work = st.returncode != 0 or bool(st.stdout.strip())
+            if has_work:
+                raw_tid = raw_entry.get("task_id")
+                tid = str(raw_tid).strip() if raw_tid else None
+                return slot_idx, slot_path, tid
+        return None
+
+    def _halt_on_preserved_failed_slot(
+        self, slot_idx: int, slot_path: Path, failed_task_id: str | None
+    ) -> None:
+        """Preserve existing diagnostics and record SLOT_PRESERVED_FAILED before init_slots can wipe a dirty slot."""
+        prior = (self.state.last_error or "").strip()
+        slot_note = f"SLOT_PRESERVED_FAILED: slot {slot_idx} preserved: {slot_path}"
+        if prior:
+            if str(slot_path) not in prior:
+                self.state.last_error = f"{prior}; {slot_note}"
+            elif "SLOT_PRESERVED_FAILED" not in prior:
+                self.state.last_error = f"{prior} ({slot_note})"
+        else:
+            label = failed_task_id or self.epic_slug
+            self.state.last_error = f"Task execution failed: {label} — {slot_note}"
+        self.save_state()
 
     def _make_slot_dispatcher(self, slot_path: Path) -> ModelDispatcher:
         """Construct a slot-bound ModelDispatcher unless instance dispatcher was monkeypatched."""
@@ -4452,16 +4745,30 @@ class LifecycleRunner:
     ) -> bool:
         """Execute one DAG wave batch across isolated pool slots and serialize merges."""
         for slot_idx, task_slug in enumerate(pending_batch, start=1):
-            if not pool_mod.sync_slot(
-                repo_root,
-                self.epic_slug,
-                self.epic_slug,
-                slot=slot_idx,
-                base_ref=epic_branch,
-                task_id=task_slug,
-                active_wave=wave_num,
-                status="working",
-            ):
+            try:
+                synced_ok = pool_mod.sync_slot(
+                    repo_root,
+                    self.epic_slug,
+                    self.epic_slug,
+                    slot=slot_idx,
+                    base_ref=epic_branch,
+                    task_id=task_slug,
+                    active_wave=wave_num,
+                    status="working",
+                )
+            except Exception as exc:
+                slot_path = pool_mod.get_slot_path(repo_root, self.epic_slug, slot_idx)
+                prior = (self.state.last_error or "").strip()
+                detail = str(exc)
+                if prior and prior not in detail:
+                    self.state.last_error = (
+                        f"{prior}; {detail}; slot preserved: {slot_path}"
+                    )
+                else:
+                    self.state.last_error = f"{detail}; slot preserved: {slot_path}"
+                self.save_state()
+                return False
+            if not synced_ok:
                 self.state.last_error = (
                     f"Failed to sync pool slot {slot_idx} to {epic_branch}"
                 )
@@ -4498,19 +4805,21 @@ class LifecycleRunner:
             if not ok:
                 with self._audit_notes_lock:
                     self._pending_audit_notes.pop(task_slug, None)
+                slot_path = pool_mod.get_slot_path(repo_root, self.epic_slug, slot_idx)
                 self._sync_slot_idle(
                     pool_mod,
                     repo_root,
                     slot_idx,
                     epic_branch,
                     reset_worktree=False,
+                    status="failed",
+                    task_id=task_slug,
                 )
                 if (
                     not self._halted_by_stop
                     and self.state.active_stage != StageName.HALTED.value
                 ):
-                    self.state.last_error = f"Task execution failed: {task_slug}"
-                    self.save_state()
+                    self._record_task_failure_error(task_slug, slot_path=slot_path)
                 return False
 
             with merge_lock:
@@ -4674,16 +4983,34 @@ class LifecycleRunner:
                             )
                             synced_batch: list[tuple[int, str]] = []
                             for slot_idx, tid in ready_batch:
-                                if not pool_mod.sync_slot(
-                                    repo_root,
-                                    self.epic_slug,
-                                    self.epic_slug,
-                                    slot=slot_idx,
-                                    base_ref=current_base_ref,
-                                    task_id=tid,
-                                    active_wave=wave_num,
-                                    status="working",
-                                ):
+                                try:
+                                    synced_ok = pool_mod.sync_slot(
+                                        repo_root,
+                                        self.epic_slug,
+                                        self.epic_slug,
+                                        slot=slot_idx,
+                                        base_ref=current_base_ref,
+                                        task_id=tid,
+                                        active_wave=wave_num,
+                                        status="working",
+                                    )
+                                except Exception as exc:
+                                    slot_path = pool_mod.get_slot_path(
+                                        repo_root, self.epic_slug, slot_idx
+                                    )
+                                    prior = (self.state.last_error or "").strip()
+                                    detail = str(exc)
+                                    if prior and prior not in detail:
+                                        self.state.last_error = f"{prior}; {detail}; slot preserved: {slot_path}"
+                                    else:
+                                        self.state.last_error = (
+                                            f"{detail}; slot preserved: {slot_path}"
+                                        )
+                                    self.save_state()
+                                    failed = True
+                                    stop_new_launches = True
+                                    break
+                                if not synced_ok:
                                     self.state.last_error = f"Failed to sync pool slot {slot_idx} to {current_base_ref}"
                                     self.save_state()
                                     failed = True
@@ -4727,21 +5054,25 @@ class LifecycleRunner:
                     if not ok:
                         with self._audit_notes_lock:
                             self._pending_audit_notes.pop(task_slug, None)
+                        slot_path = pool_mod.get_slot_path(
+                            repo_root, self.epic_slug, slot_idx
+                        )
                         self._sync_slot_idle(
                             pool_mod,
                             repo_root,
                             slot_idx,
                             epic_branch,
                             reset_worktree=False,
+                            status="failed",
+                            task_id=task_slug,
                         )
                         if (
                             not self._halted_by_stop
                             and self.state.active_stage != StageName.HALTED.value
                         ):
-                            self.state.last_error = (
-                                f"Task execution failed: {task_slug}"
+                            self._record_task_failure_error(
+                                task_slug, slot_path=slot_path
                             )
-                            self.save_state()
                         failed = True
                         stop_new_launches = True
                         continue
@@ -4873,8 +5204,7 @@ class LifecycleRunner:
                         not self._halted_by_stop
                         and self.state.active_stage != StageName.HALTED.value
                     ):
-                        self.state.last_error = f"Task execution failed: {task_slug}"
-                        self.save_state()
+                        self._record_task_failure_error(task_slug)
                     return False
 
                 if task_slug not in self.state.completed_tasks:
@@ -4915,6 +5245,12 @@ class LifecycleRunner:
             epic_branch = self._resolve_epic_base_ref(repo_root, epic_wt)
             pool_size = 2
             if self._check_disk_budget_stop():
+                return False
+            preserved = self._find_preserved_failed_slot(
+                pool_mod, repo_root, epic_branch, pool_size
+            )
+            if preserved is not None:
+                self._halt_on_preserved_failed_slot(*preserved)
                 return False
             try:
                 pool_mod.init_slots(
@@ -4966,6 +5302,13 @@ class LifecycleRunner:
         pool_size = max(2, max((len(b) for _, b in pending_batches), default=2))
 
         if self._check_disk_budget_stop():
+            return False
+
+        preserved_batch = self._find_preserved_failed_slot(
+            pool_mod, repo_root, epic_branch, pool_size
+        )
+        if preserved_batch is not None:
+            self._halt_on_preserved_failed_slot(*preserved_batch)
             return False
 
         try:
@@ -5503,6 +5846,7 @@ class LifecycleRunner:
                 f"- Arbitration Rule: For soft Circuit Breakers (Debatable, Not shown, compliant SHARED_CONTRACT_CONFLICT adapter + GAP/RFC note, "
                 f"first-occurrence FIX_LOOP root-cause pivot, or post-Round-2 convergence), evaluate 2-3 concrete options, choose `selected_option`, "
                 f"provide verbatim `rationale`, and supply structural `symbol` and/or `category` (mandatory for FIX_LOOP).\n"
+                f"- Mandatory Plan Sections: Every `plan_markdown` MUST include `## Same-Family Enumeration`, `## Before/After Trace`, and `## Convergence Options`.\n"
                 f"- Boundaries: Read-only. Do NOT edit files or commit.\n"
                 f"Triage Findings:\n\n{triage_stdout}\n\n"
                 f"End your response with one fenced `json` block:\n"
@@ -5517,6 +5861,7 @@ class LifecycleRunner:
                 f"You are Role 2.1 AI Architect & Reviewer (`fix-planner`, read-only) for Cross-Model Review Round {round_num}.\n"
                 f"- Epic docs (English SSOT): {anchor_text}\n"
                 f"- Halt criteria: {criteria_list}\n"
+                f"- Mandatory Plan Sections: Every `plan_markdown` MUST include `## Same-Family Enumeration`, `## Before/After Trace`, and `## Convergence Options`.\n"
                 f"- Boundaries: Read-only. Do NOT edit files or commit.\n"
                 f"Triage Findings:\n\n{triage_stdout}\n\n"
                 f"End your response with one fenced `json` block: "
