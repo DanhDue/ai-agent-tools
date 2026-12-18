@@ -1081,6 +1081,77 @@ class TestCentralizedMacosOomGuard:
             assert by_pid[t3b_pid] == "3b", f"PID {t3b_pid} got {by_pid[t3b_pid]}"
         assert by_pid[701] == "unclassified"
 
+    @pytest.mark.parametrize(
+        ("level", "reclaimable_pct", "swap_used_gb", "disk_free_gb", "tick_events"),
+        [
+            pytest.param(
+                85, 34.12, 4.03, 14.21, ("low_disk_warning", None), id="stale-swap"
+            ),
+            pytest.param(
+                75, 30.0, 4.0, 7.0, ("low_disk_warning", None), id="disk-below-8gb"
+            ),
+            pytest.param(
+                20, 12.0, 6.0, 7.0, (None, "kill_rule_b"), id="pressure-disk-warn"
+            ),
+            pytest.param(
+                20,
+                12.0,
+                6.0,
+                4.5,
+                ("kill_rule_b", "kill_rule_b"),
+                id="pressure-disk-critical",
+            ),
+            pytest.param(
+                60, 9.0, 0.0, 40.0, (None, "kill_rule_b"), id="low-reclaimable-ram"
+            ),
+        ],
+    )
+    def test_rule_b_low_disk_kills_only_under_current_memory_pressure(
+        self,
+        tmp_path: Path,
+        level: int,
+        reclaimable_pct: float,
+        swap_used_gb: float,
+        disk_free_gb: float,
+        tick_events: tuple[str | None, str | None],
+    ) -> None:
+        guard: Any = _load_mod("macos_oom_guard_rule_b", OOM_GUARD_PATH)
+        uid = os.getuid()
+        killed: list[int] = []
+
+        def fake_kill(pid: int, _pgid: int, _kill_pgid: bool) -> list[int]:
+            killed.append(pid)
+            return [pid]
+
+        audit_log = tmp_path / "oom_audit.jsonl"
+        state = guard.GuardState(audit_log_path=audit_log, enable_notifications=False)
+        host = guard.HostTelemetry(
+            level, reclaimable_pct, 20.0, 5.0, swap_used_gb, disk_free_gb
+        )
+        worker = guard.ProcSample(
+            801, 800, 801, uid, 1638.4, 20.0, "rustc", "rustc --crate-name demo"
+        )
+        results = [
+            guard.evaluate_tick(
+                state=state,
+                now_ts=now_ts,
+                host=host,
+                raw_procs=[worker],
+                current_uid=uid,
+                kill_fn=fake_kill,
+            )
+            for now_ts in (2000.0, 2000.5)
+        ]
+
+        assert tuple(r.event_kind for r in results) == tick_events
+        assert killed == [801] * tick_events.count("kill_rule_b")
+        records = [json.loads(ln) for ln in audit_log.read_text().splitlines()]
+        assert [r["event_kind"] for r in records] == [e for e in tick_events if e]
+        for rec in records:
+            assert rec["host_snapshot"]["swap_used_gb"] == swap_used_gb
+            if rec["event_kind"] == "low_disk_warning":
+                assert f"{swap_used_gb:.1f} GB swap in use" in rec["command"]
+
     def test_tick_engine_budget_stepdown_single_pid_tier3_kill_and_hermetic_install(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:

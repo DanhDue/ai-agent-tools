@@ -53,6 +53,15 @@ RULE_A_IMMEDIATE_RSS_MB = 16384.0
 RULE_A_PGID_SUSTAINED_RSS_MB = 14336.0
 RULE_A_PGID_IMMEDIATE_RSS_MB = 18432.0
 
+RULE_B_CRIT_MEM_LEVEL = 6
+RULE_B_WARN_MEM_LEVEL = 10
+RULE_B_WARN_RECLAIMABLE_PCT = 10.0
+RULE_B_PRESSURE_MEM_LEVEL = 25
+RULE_B_PRESSURE_RECLAIMABLE_PCT = 15.0
+RULE_B_CRIT_DISK_FREE_GB = 5.0
+RULE_B_WARN_DISK_FREE_GB = 8.0
+LOW_DISK_NOTICE_FREE_GB = 15.0
+
 MID_ALERT_PID_RSS_MB = 4096.0
 MID_ALERT_PGID_RSS_MB = 6144.0
 HIGH_ALERT_VEL_MB_PER_SEC = 512.0
@@ -1066,18 +1075,22 @@ def evaluate_tick(
             tier3_rss_mb=tier3_rss_mb,
         )
 
-    # Rule B evaluation & active-swap low-disk immunity
-    active_swap = host.swap_used_gb >= 1.0 or host.memorystatus_level <= 25
-    crit_rule_b = host.memorystatus_level <= 6 or (
-        host.swap_free_gb < 12.0 and active_swap
+    # Rule B evaluation. Low disk kills only under current memory pressure: macOS keeps
+    # swap allocated long after pressure ends, so swap_used_gb is never a kill condition.
+    mem_pressure = (
+        host.memorystatus_level <= RULE_B_PRESSURE_MEM_LEVEL
+        or host.reclaimable_ram_pct < RULE_B_PRESSURE_RECLAIMABLE_PCT
+    )
+    crit_rule_b = host.memorystatus_level <= RULE_B_CRIT_MEM_LEVEL or (
+        host.swap_free_gb < RULE_B_CRIT_DISK_FREE_GB and mem_pressure
     )
     warn_rule_b = (
-        host.memorystatus_level <= 10
-        or host.reclaimable_ram_pct < 10.0
-        or (host.swap_free_gb < 15.0 and active_swap)
+        host.memorystatus_level <= RULE_B_WARN_MEM_LEVEL
+        or host.reclaimable_ram_pct < RULE_B_WARN_RECLAIMABLE_PCT
+        or (host.swap_free_gb < RULE_B_WARN_DISK_FREE_GB and mem_pressure)
     )
 
-    if host.swap_free_gb < 15.0 and not active_swap and not warn_rule_b:
+    if host.swap_free_gb < LOW_DISK_NOTICE_FREE_GB and not (crit_rule_b or warn_rule_b):
         state.rule_b_ticks = 0
         if now_ts - state.last_low_disk_warn_ts >= WARNING_COOLDOWN_SECS:
             state.last_low_disk_warn_ts = now_ts
@@ -1093,13 +1106,13 @@ def evaluate_tick(
                 protected_rss_mb=protected_rss_mb,
                 tier3_rss_mb=tier3_rss_mb,
                 all_procs=procs,
-                note=f"Low free disk ({host.swap_free_gb:.1f} GB) with 0 active swap; no processes killed.",
+                note=f"Low free disk ({host.swap_free_gb:.1f} GB) with {host.swap_used_gb:.1f} GB swap in use; no processes killed.",
             )
             _emit_event(
                 state,
                 rec,
                 "D3Nexus Disk Headroom Notice",
-                f"VM volume free space is {host.swap_free_gb:.1f} GB (swap inactive; 0 kills).",
+                f"VM volume free space is {host.swap_free_gb:.1f} GB ({host.swap_used_gb:.1f} GB swap in use; 0 kills).",
             )
             return TickResult(
                 event_kind="low_disk_warning",

@@ -8,6 +8,20 @@ every installed machine on the old cached copy.
 
 ---
 
+## Unreleased
+
+Stops the macOS OOM guard from killing build and test workers when the disk is low but RAM is plentiful.
+
+### Fixed
+
+- **Rule B low-disk kills now require current memory pressure (`scripts/macos_oom_guard.py`, `tests/test_cross_repo_oom_guardrails.py`)**:
+  - Rule B treated `swap_used_gb >= 1.0` as active memory pressure, but macOS keeps swap allocated long after pressure ends, so any disk below `15 GB` was enough to kill a worker. In one host's audit log, `91` of `115` Rule B kills between 2026-12-17 and 2026-12-18 happened without a RAM shortage.
+  - Low disk now kills only when `memorystatus_level <= 25` or `reclaimable_ram_pct < 15.0`: on the first tick below `5 GB` free (was `12 GB`), and on the second consecutive tick below `8 GB` (was `15 GB`). The RAM-only triggers (`memorystatus_level <= 6`, `<= 10`, `reclaimable_ram_pct < 10.0`) are unchanged.
+  - Any other disk below `15 GB` emits `low_disk_warning` without a kill, and the message reports the actual swap in use. `swap_used_gb` is still recorded in the audit log.
+  - The LaunchAgent runs a staged copy, so run `d3nexus oom-guard install` again after updating.
+
+---
+
 ## 1.46.2 — 2026-12-17
 
 Prevents nullable JSON sample blocks in `api_contract.md` from causing false-positive `modified_field_types` (`<type> <-> unknown`) baseline drift during scoped `sync_contracts.py check --rfc <ID> --ignore-unacked-out-of-scope --strict` checks.
