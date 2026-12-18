@@ -194,6 +194,10 @@ def test_qgcch_hp_07_verify_sh_timing_sensitive_suites_host_env_scrub_and_start_
     assert "tests/test_vlh_host_gate_and_contract_warn_integration.py" in timing_suites
     assert "tests/test_gfhs_fast_path_and_runner.py" in timing_suites
     assert "tests/test_phase3_watchdog_se12_and_c7.py" in timing_suites
+    assert (
+        verify_text.count('"tests/test_vlh_host_gate_and_contract_warn_integration.py"')
+        == 1
+    )
 
     cehm_text = CEHM_TEST_PATH.read_text(encoding="utf-8")
     assert "async function waitFor(cdp, expr, label, timeoutMs = 30000)" in cehm_text
