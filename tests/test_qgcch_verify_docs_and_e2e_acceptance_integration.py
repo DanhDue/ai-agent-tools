@@ -668,21 +668,25 @@ def test_qgcch_ar_04_verify_sh_isolates_section_55_at_suites_tail_and_passes_sta
     verify_text = VERIFY_SH_PATH.read_text(encoding="utf-8")
     suites = _parse_verify_suites(verify_text)
 
-    tail = suites[-len(SECTION_55_EXPECTED_SUITES) :]
-    prefix = suites[: -len(SECTION_55_EXPECTED_SUITES)]
+    start = next((i for i, entry in enumerate(suites) if entry[0] == "55"), len(suites))
+    end = start + len(SECTION_55_EXPECTED_SUITES)
+    before, block, after = suites[:start], suites[start:end], suites[end:]
 
-    assert all(sec != "55" for sec, *_ in prefix), (
-        "Section 55 entries must appear exclusively at the tail of SUITES"
+    assert all(sec != "55" for sec, *_ in before + after), (
+        "Section 55 entries must form one contiguous block in SUITES"
     )
-    actual_tail = [
-        (sec, mode, path, doc_only) for sec, mode, path, _prio, doc_only in tail
+    assert all(int(sec) < 55 for sec, *_ in before) and all(
+        int(sec) > 55 for sec, *_ in after
+    ), "Section 55 block must follow earlier sections and precede later ones in SUITES"
+    actual_block = [
+        (sec, mode, path, doc_only) for sec, mode, path, _prio, doc_only in block
     ]
-    expected_tail = [
+    expected_block = [
         ("55", "pytest", path, doc_only)
         for path, doc_only in SECTION_55_EXPECTED_SUITES
     ]
-    assert actual_tail == expected_tail, (
-        f"Expected Section 55 tail {expected_tail!r}, got {actual_tail!r}"
+    assert actual_block == expected_block, (
+        f"Expected Section 55 block {expected_block!r}, got {actual_block!r}"
     )
 
     for suite_rel, _doc_only in SECTION_55_EXPECTED_SUITES:
