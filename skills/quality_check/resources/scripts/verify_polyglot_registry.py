@@ -8,7 +8,7 @@ heartbeats, atomic namespaced quality_active.json telemetry, and signal-safe chi
 from __future__ import annotations
 
 import argparse
-from collections.abc import Callable, Mapping, MutableMapping
+from collections.abc import Callable, Mapping, MutableMapping, Sequence
 import concurrent.futures
 import contextlib
 from datetime import datetime, timezone
@@ -39,7 +39,9 @@ if str(SCRIPT_DIR) not in sys.path:
 from _host_heavy_semaphore import (  # type: ignore[import-not-found]  # noqa: E402
     HeavySlotAbortedError,
     HostBusyError,
+    HostLoadGate,
     acquire_heavy_capability_slot,
+    classify_host_pressure_sigkill,
     is_heavy_capability,
     is_lock_dir_already_held,
     resolve_heavy_slot_count,
@@ -47,8 +49,27 @@ from _host_heavy_semaphore import (  # type: ignore[import-not-found]  # noqa: E
     resolve_lock_dir,
 )
 from _provider_manifest_common import (  # type: ignore[import-not-found]  # noqa: E402
+    read_kit_provenance,
     should_skip_after_failure,
 )
+
+_HOST_GATE_ENV_KEYS: tuple[str, ...] = (
+    "D3NEXUS_HOST_MEMORY_GATE",
+    "D3NEXUS_HOST_LOAD_MAX",
+    "D3NEXUS_HOST_LOAD_WAIT",
+)
+_VALID_NOT_APPLICABLE_CODES: frozenset[str] = frozenset(
+    {"scope_unmodified", "platform_absent", "feature_disabled", "profile_excluded"}
+)
+_KIT_BINDING_MARKERS: tuple[str, ...] = (
+    "D3NEXUS_KIT",
+    "plugins/d3nexus",
+    "_resolve_d3nexus_kit",
+    "verify_polyglot_registry.py",
+    "gate4_receipt.json",
+)
+_PATH_TOKEN_RE = re.compile(r"[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)+")
+_CACHE_HIT_SHA_RE = re.compile(r"from\s+([0-9a-fA-F]{7,40})\b")
 
 _IN_PROCESS_STATE_LOCK = threading.Lock()
 
@@ -1089,6 +1110,152 @@ def _resolve_base_and_merge_base(
     return base_sha, merge_base_sha
 
 
+def _git_stdout(repo_root: Path, *args: str) -> str | None:
+    """Return stripped stdout from `git -C <repo_root> ...` when exit code is 0."""
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(repo_root), *args],
+            capture_output=True,
+            text=True,
+            errors="replace",
+            check=False,
+        )
+    except (subprocess.SubprocessError, OSError):
+        return None
+    if proc.returncode != 0:
+        return None
+    return proc.stdout.strip()
+
+
+def _is_git_repo(repo_root: Path) -> bool:
+    return _git_stdout(repo_root, "rev-parse", "--is-inside-work-tree") == "true"
+
+
+def _git_ref_commit(repo_root: Path, ref: str) -> str | None:
+    out = _git_stdout(repo_root, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}")
+    return out if out else None
+
+
+def _git_is_ancestor(repo_root: Path, ancestor: str, descendant: str) -> bool:
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(repo_root), "merge-base", "--is-ancestor", ancestor, descendant],
+            capture_output=True,
+            check=False,
+        )
+    except (subprocess.SubprocessError, OSError):
+        return False
+    return proc.returncode == 0
+
+
+def resolve_default_base_ref(
+    repo_root: Path,
+    registry_data: Mapping[str, Any] | None,
+    explicit_base_ref: str | None,
+) -> tuple[str | None, str | None]:
+    """Resolve base_ref via 5-step priority with ancestor-aware origin/HEAD."""
+    # 1. Explicit CLI --base-ref
+    if isinstance(explicit_base_ref, str) and explicit_base_ref.strip():
+        return explicit_base_ref.strip(), None
+
+    # 2. check_quality.json top-level base_ref
+    if isinstance(registry_data, Mapping):
+        reg_base = registry_data.get("base_ref")
+        if isinstance(reg_base, str) and reg_base.strip():
+            return reg_base.strip(), None
+
+    # 3. .agents/contract_map.json base_ref (fault-tolerant)
+    contract_map = repo_root / ".agents" / "contract_map.json"
+    if contract_map.is_file():
+        doc: Any = None
+        try:
+            doc = json.loads(contract_map.read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, json.JSONDecodeError):
+            doc = None
+        if isinstance(doc, dict):
+            cm_base = doc.get("base_ref")
+            if isinstance(cm_base, str) and cm_base.strip():
+                return cm_base.strip(), None
+
+    # 4. Ancestor-aware refs/remotes/origin/HEAD
+    sym_ref = _git_stdout(repo_root, "symbolic-ref", "--quiet", "refs/remotes/origin/HEAD")
+    prefix = "refs/remotes/origin/"
+    if sym_ref and sym_ref.startswith(prefix):
+        branch = sym_ref[len(prefix) :].strip()
+        if branch:
+            remote_sha = _git_ref_commit(repo_root, f"refs/remotes/origin/{branch}")
+            local_sha = _git_ref_commit(repo_root, f"refs/heads/{branch}")
+            if remote_sha and local_sha:
+                if local_sha != remote_sha and _git_is_ancestor(
+                    repo_root, local_sha, remote_sha
+                ):
+                    return f"origin/{branch}", None
+                return branch, None
+            if remote_sha:
+                return f"origin/{branch}", None
+            if local_sha:
+                return branch, None
+
+    # 5. Unambiguous single local trunk (develop XOR main)
+    has_develop = _git_ref_commit(repo_root, "refs/heads/develop") is not None
+    has_main = _git_ref_commit(repo_root, "refs/heads/main") is not None
+    if has_develop and not has_main:
+        return "develop", None
+    if has_main and not has_develop:
+        return "main", None
+    if has_develop and has_main:
+        return (
+            None,
+            "Ambiguous default base_ref: both local 'develop' and 'main' branches exist "
+            "without --base-ref, check_quality.json base_ref, contract_map.json base_ref, "
+            "or origin/HEAD",
+        )
+    return (
+        None,
+        "Unable to resolve default base_ref: neither local 'develop' nor 'main' exists "
+        "without --base-ref, check_quality.json base_ref, contract_map.json base_ref, "
+        "or origin/HEAD",
+    )
+
+
+def _resolve_and_verify_base_ref(
+    repo_root: Path,
+    registry_data: Mapping[str, Any] | None,
+    explicit_base_ref: str | None,
+) -> tuple[str | None, str | None]:
+    resolved, err = resolve_default_base_ref(repo_root, registry_data, explicit_base_ref)
+    if resolved is None:
+        return None, err
+    if _git_ref_commit(repo_root, resolved) is None:
+        return (
+            None,
+            f"Resolved base_ref '{resolved}' does not resolve to a valid git commit "
+            f"(git rev-parse --verify {resolved}^{{commit}} failed)",
+        )
+    return resolved, None
+
+
+def _blocked_unresolved_base_ref(
+    message: str,
+    *,
+    mode: str | None = None,
+    profile: str | None = None,
+) -> dict[str, Any]:
+    payload: dict[str, Any] = {
+        "status": "BLOCKED",
+        "findings": [{"code": "unresolved_base_ref", "message": message}],
+        "kit_provenance": read_kit_provenance(),
+        "aggregated": None,
+    }
+    if mode is not None:
+        payload["mode"] = mode
+    if profile is not None:
+        payload["profile"] = profile
+    if mode == "plan":
+        payload["steps"] = []
+    return payload
+
+
 def _is_devtool_state_path(rel_path: str) -> bool:
     norm = _normalize_repo_rel_path(rel_path)
     return norm == ".devtool/state" or norm.startswith(".devtool/state/")
@@ -1734,8 +1901,78 @@ def fanout_and_aggregate(
         "status": overall_status,
         "findings": findings,
         "plan": plan,
+        "base_ref": base_ref,
         "aggregated": aggregated,
     }
+
+
+def _pop_host_gate_env(env: dict[str, str]) -> dict[str, str]:
+    """Scrub outer host-gate environment overrides so they never leak to child capabilities."""
+    for key in _HOST_GATE_ENV_KEYS:
+        env.pop(key, None)
+    return env
+
+
+def _resolve_outer_host_load_gate(
+    host_memory_gate: int | None = None,
+    host_load_max: float | None = None,
+) -> HostLoadGate | None:
+    if host_memory_gate is None and host_load_max is None:
+        return resolve_host_load_gate()
+    gate_env = dict(os.environ)
+    if host_memory_gate is not None:
+        gate_env["D3NEXUS_HOST_MEMORY_GATE"] = str(host_memory_gate)
+    if host_load_max is not None:
+        gate_env["D3NEXUS_HOST_LOAD_MAX"] = str(host_load_max)
+    return resolve_host_load_gate(gate_env)
+
+
+def _format_host_busy_summary(cap_name: str, busy: HostBusyError) -> str:
+    waited = round(busy.waited_seconds)
+    if getattr(busy, "kind", "load_ratio") == "memory_pressure":
+        return (
+            f"host_busy: {cap_name} not evaluated; {busy.reason} after waiting "
+            f"{waited}s; macOS memory pressure does not decay by waiting — "
+            "stop after 1 blocked run and ask Role 1.0 to free memory or approve "
+            "--host-memory-gate 4"
+        )
+    return (
+        f"host_busy: {cap_name} not evaluated; {busy.reason} after waiting "
+        f"{waited}s; retry when the host is idle"
+    )
+
+
+def _parse_not_applicable_output(raw_output: str) -> tuple[bool, str, str]:
+    """Detect NOT_APPLICABLE stdout prefix or JSON status on zero-exit capability runs."""
+    body = raw_output
+    marker = "--- OUTPUT ---\n"
+    if marker in body:
+        body = body.split(marker, 1)[1]
+    stripped = body.strip()
+    if not stripped:
+        return False, "", ""
+    if stripped.startswith("{"):
+        try:
+            parsed = json.loads(stripped)
+        except ValueError:
+            parsed = None
+        if isinstance(parsed, dict) and parsed.get("status") == "NOT_APPLICABLE":
+            na_obj = parsed.get("not_applicable_reason")
+            code = "scope_unmodified"
+            detail = ""
+            if isinstance(na_obj, dict):
+                raw_code = str(na_obj.get("code") or "").strip()
+                if raw_code in _VALID_NOT_APPLICABLE_CODES:
+                    code = raw_code
+                detail = str(na_obj.get("detail") or "").strip()
+            if not detail:
+                detail = "0 measurable lines in scope"
+            return True, code, detail
+    first_line = stripped.splitlines()[0].strip()
+    if first_line.startswith("NOT_APPLICABLE:"):
+        detail = first_line[len("NOT_APPLICABLE:") :].strip() or first_line
+        return True, "scope_unmodified", detail
+    return False, "", ""
 
 
 def _is_uv_run(cmd: list[str]) -> bool:
@@ -1759,7 +1996,7 @@ def _build_capability_env(
     """Inject Python isolation, shared Python cache homes and quality thread/offline
     limits for Python-provider capabilities, the shared toolchain env (homes, sccache,
     job limits) for Rust- and Flutter-provider capabilities, or UV_NO_SYNC=1 for
-    `uv run`."""
+    `uv run`, while scrubbing outer D3NEXUS_HOST_* gate overrides from child envs."""
     if root is not None and python_provider:
         env = dict(os.environ if base_env is None else base_env)
         ws = _load_worktree_storage()
@@ -1773,18 +2010,21 @@ def _build_capability_env(
             env, _ = ws.build_command_python_env(root, env, command_projects=projects)
             env = ws.apply_python_quality_limits(ws.build_python_cache_env(env))
         env.setdefault("UV_NO_SYNC", "1")
-        return env
+        return _pop_host_gate_env(env)
     if rust_provider or flutter_provider:
         env = dict(os.environ if base_env is None else base_env)
         if _is_uv_run(substituted_cmd):
             env.setdefault("UV_NO_SYNC", "1")
         ws = _load_worktree_storage()
         limited: dict[str, str] = env if ws is None else ws.build_toolchain_env(env)
-        return limited
+        return _pop_host_gate_env(limited)
     if _is_uv_run(substituted_cmd):
         env = dict(os.environ if base_env is None else base_env)
         env.setdefault("UV_NO_SYNC", "1")
-        return env
+        return _pop_host_gate_env(env)
+    source_env = os.environ if base_env is None else base_env
+    if any(key in source_env for key in _HOST_GATE_ENV_KEYS):
+        return _pop_host_gate_env(dict(source_env))
     return None
 
 
@@ -1804,6 +2044,9 @@ def _run_capability_subprocess(
     rust_provider: bool = False,
     flutter_provider: bool = False,
     wait_stats: MutableMapping[str, float] | None = None,
+    host_memory_gate: int | None = None,
+    host_load_max: float | None = None,
+    out_meta: MutableMapping[str, Any] | None = None,
 ) -> tuple[str, str, float]:
     """Execute one capability via Popen(start_new_session=True) with host heavy-slot and heartbeat polling.
 
@@ -1860,7 +2103,7 @@ def _run_capability_subprocess(
             heartbeat_interval=poll_interval,
             is_aborted=lambda: coordinator.aborted,
             on_wait_tick=_on_wait_tick,
-            load_gate=resolve_host_load_gate(),
+            load_gate=_resolve_outer_host_load_gate(host_memory_gate, host_load_max),
             on_load_wait_tick=_on_load_wait_tick,
             wait_stats=wait_stats,
         )
@@ -1869,6 +2112,8 @@ def _run_capability_subprocess(
     )
 
     proc: subprocess.Popen[Any] | None = None
+    child_pid: int | None = None
+    child_pgid: int | None = None
     unwound = False
     try:
         with slot_cm as slot_idx:
@@ -1882,7 +2127,7 @@ def _run_capability_subprocess(
                 flutter_provider=flutter_provider,
             )
             if slot_idx is not None:
-                child_env = (
+                child_env = _pop_host_gate_env(
                     dict(child_env) if child_env is not None else dict(os.environ)
                 )
                 child_env["D3NEXUS_HEAVY_SLOT_HELD_DIR"] = str(
@@ -1899,6 +2144,8 @@ def _run_capability_subprocess(
                     env=child_env,
                     start_new_session=True,
                 )
+                child_pid = proc.pid
+                child_pgid = proc.pid
                 if not coordinator.register_proc(proc):
                     _terminate_process_group(proc)
                     c_status = "FAIL"
@@ -1936,10 +2183,9 @@ def _run_capability_subprocess(
         return "FAIL", f"{cap_name}: aborted by signal", cap_duration
     except HostBusyError as busy:
         cap_duration = round(time.time() - cap_start, 3)
-        summary = (
-            f"host_busy: {cap_name} not evaluated; {busy.reason} after waiting "
-            f"{round(busy.waited_seconds)}s; retry when the host is idle"
-        )
+        summary = _format_host_busy_summary(cap_name, busy)
+        if out_meta is not None:
+            out_meta["blocker_code"] = "host_busy"
         run_log_file.write_text(
             f"$ {' '.join(substituted_cmd)}\n\n--- HOST BUSY ---\n{summary}\n",
             encoding="utf-8",
@@ -1961,17 +2207,53 @@ def _run_capability_subprocess(
         if proc is not None and not unwound and not coordinator.aborted:
             coordinator.unregister_proc(proc)
 
-    cap_duration = round(time.time() - cap_start, 3)
+    cap_end = time.time()
+    cap_duration = round(cap_end - cap_start, 3)
     _copy_file_atomic(run_log_file, compat_log_file)
     if coordinator.aborted:
         return "FAIL", f"{cap_name}: aborted by signal", cap_duration
-    c_status = "PASS" if returncode == 0 else "FAIL"
-    summary = (
-        f"{cap_name}: passed"
-        if c_status == "PASS"
-        else f"{cap_name}: failed with return code {returncode}"
+    try:
+        log_text = run_log_file.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        log_text = ""
+    if returncode == 0:
+        is_na, na_code, na_detail = _parse_not_applicable_output(log_text)
+        if is_na:
+            if out_meta is not None:
+                out_meta["not_applicable_reason"] = {
+                    "code": na_code,
+                    "detail": na_detail,
+                }
+            return "NOT_APPLICABLE", f"NOT_APPLICABLE: {na_detail}", cap_duration
+        return "PASS", f"{cap_name}: passed", cap_duration
+    if returncode == 75:
+        if out_meta is not None:
+            out_meta["blocker_code"] = "host_busy"
+        summary = (
+            f"host_busy: {cap_name} exited 75 (EX_TEMPFAIL); "
+            "host busy or deferred — retry when the host is idle"
+        )
+        return "BLOCKED", summary, cap_duration
+    sigkill_match = classify_host_pressure_sigkill(
+        returncode=returncode,
+        log_text=log_text,
+        repo_root=root,
+        started_epoch=cap_start,
+        finished_epoch=cap_end,
+        child_pid=child_pid,
+        child_pgid=child_pgid,
+        command=substituted_cmd,
     )
-    return c_status, summary, cap_duration
+    if sigkill_match is not None:
+        match_code = str(sigkill_match.get("code") or "host_low_swap_disk")
+        match_msg = str(
+            sigkill_match.get("message")
+            or f"{match_code}: {cap_name} terminated by SIGKILL"
+        )
+        if out_meta is not None:
+            out_meta["blocker_code"] = match_code
+        return "BLOCKED", match_msg, cap_duration
+    return "FAIL", f"{cap_name}: failed with return code {returncode}", cap_duration
 
 
 def _execute_web_provider(
@@ -1986,6 +2268,9 @@ def _execute_web_provider(
     coordinator: _QualityRunCoordinator,
     registry_data: Mapping[str, Any] | None = None,
     fail_fast: bool = True,
+    use_cache: bool = True,
+    host_memory_gate: int | None = None,
+    host_load_max: float | None = None,
 ) -> dict[str, Any]:
     """Run web-quality provider with one step per capability, a heartbeat thread and run-isolated log copies."""
     p_id = provider_item.get("id", "")
@@ -2086,6 +2371,12 @@ def _execute_web_provider(
             run_caps_kwargs["host_slot_count"] = slot_count
         if "fail_fast" in sig_params:
             run_caps_kwargs["fail_fast"] = fail_fast
+        if "use_cache" in sig_params:
+            run_caps_kwargs["use_cache"] = use_cache
+        if "host_memory_gate" in sig_params:
+            run_caps_kwargs["host_memory_gate"] = host_memory_gate
+        if "host_load_max" in sig_params:
+            run_caps_kwargs["host_load_max"] = host_load_max
         if "proc_hooks" in sig_params:
             run_caps_kwargs["proc_hooks"] = {
                 "register_proc": coordinator.register_proc,
@@ -2229,6 +2520,9 @@ def execute_provider(
     _coordinator: _QualityRunCoordinator | None = None,
     registry_data: Mapping[str, Any] | None = None,
     fail_fast: bool = True,
+    use_cache: bool = True,
+    host_memory_gate: int | None = None,
+    host_load_max: float | None = None,
 ) -> dict[str, Any]:
     """Execute one provider's profile capabilities with isolated logs and live heartbeats."""
     root = repo_root or Path.cwd()
@@ -2292,6 +2586,9 @@ def execute_provider(
                 coordinator=coordinator,
                 registry_data=registry_data,
                 fail_fast=fail_fast,
+                use_cache=use_cache,
+                host_memory_gate=host_memory_gate,
+                host_load_max=host_load_max,
             )
 
         validator_warnings: list[str] = []
@@ -2456,16 +2753,25 @@ def execute_provider(
             if cache_mod is not None and isinstance(cache_entry, dict):
                 head_before_run = _get_git_head(root)
                 closure_clean_before_run = cache_mod.closure_is_clean(root, cache_entry)
-                cache_outcome = cache_mod.lookup(
-                    root,
-                    p_id,
-                    cap_name,
-                    cache_entry,
-                    substituted_cmd,
-                    base_ref,
-                    profile,
-                    uses_base_ref=uses_base_ref,
-                )
+                if use_cache:
+                    cache_outcome = cache_mod.lookup(
+                        root,
+                        p_id,
+                        cap_name,
+                        cache_entry,
+                        substituted_cmd,
+                        base_ref,
+                        profile,
+                        uses_base_ref=uses_base_ref,
+                    )
+                else:
+                    cache_outcome = {
+                        "hit": False,
+                        "reason": "cache_disabled",
+                        "head_sha": "",
+                        "duration": 0.0,
+                    }
+            cap_meta: dict[str, Any] = {}
             if cache_outcome is not None and cache_outcome["hit"]:
                 c_status = "PASS"
                 summary = f"cache_hit: reused PASS from {cache_outcome['head_sha']}"
@@ -2497,6 +2803,9 @@ def execute_provider(
                     rust_provider=(skill == "d3nexus:rust-quality-check"),
                     flutter_provider=(skill == "d3nexus:flutter-quality-check"),
                     wait_stats=cap_wait_stats,
+                    host_memory_gate=host_memory_gate,
+                    host_load_max=host_load_max,
+                    out_meta=cap_meta,
                 )
                 if cache_outcome is not None:
                     if (
@@ -2520,7 +2829,7 @@ def execute_provider(
             coordinator.complete_step(
                 p_id,
                 cap_name,
-                status="passed" if c_status == "PASS" else "failed",
+                status="passed" if c_status in ("PASS", "NOT_APPLICABLE") else "failed",
                 elapsed_sec=cap_duration,
                 wait_stats=cap_wait_stats,
             )
@@ -2532,18 +2841,26 @@ def execute_provider(
             rel_log_path = (
                 str(run_log_file.relative_to(root)) if run_log_file.is_file() else ""
             )
-            checks.append(
-                {
-                    "id": cap_name,
-                    "category": "quality-check",
-                    "status": c_status,
-                    "source": " ".join(substituted_cmd),
-                    "duration": cap_duration,
-                    "summary": summary,
-                    "evidence_refs": [evidence_id] if rel_log_path else [],
-                    **cap_wait_stats,
-                }
-            )
+            check_item: dict[str, Any] = {
+                "id": cap_name,
+                "category": "quality-check",
+                "status": c_status,
+                "source": " ".join(substituted_cmd),
+                "duration": cap_duration,
+                "summary": summary,
+                "evidence_refs": [evidence_id] if rel_log_path else [],
+                **cap_wait_stats,
+            }
+            if c_status == "NOT_APPLICABLE":
+                na_reason = cap_meta.get("not_applicable_reason")
+                if isinstance(na_reason, dict):
+                    check_item["not_applicable_reason"] = dict(na_reason)
+                else:
+                    check_item["not_applicable_reason"] = {
+                        "code": "scope_unmodified",
+                        "detail": summary,
+                    }
+            checks.append(check_item)
             if rel_log_path:
                 evidence.append(
                     {
@@ -2562,15 +2879,17 @@ def execute_provider(
                         "message": summary,
                     }
                 )
-            elif c_status == "BLOCKED" and overall_status != "FAIL":
-                overall_status = "BLOCKED"
+            elif c_status == "BLOCKED":
+                if overall_status != "FAIL":
+                    overall_status = "BLOCKED"
+                blocker_code = str(cap_meta.get("blocker_code") or "") or (
+                    "host_busy"
+                    if summary.startswith("host_busy: ")
+                    else "capability_blocked"
+                )
                 blockers.append(
                     {
-                        "code": (
-                            "host_busy"
-                            if summary.startswith("host_busy: ")
-                            else "capability_blocked"
-                        ),
+                        "code": blocker_code,
                         "capability": cap_name,
                         "message": summary,
                     }
@@ -2587,6 +2906,29 @@ def execute_provider(
                 {
                     "code": "git_head_drift",
                     "message": f"Git HEAD changed during execution from '{actual_started_head}' to '{actual_finished_head}'",
+                }
+            )
+
+        if (
+            overall_status == "PASS"
+            and checks
+            and all(c.get("status") == "NOT_APPLICABLE" for c in checks)
+        ):
+            overall_status = "NOT_APPLICABLE"
+            first_rel_log = next(
+                (
+                    str(ev.get("location"))
+                    for ev in evidence
+                    if isinstance(ev, dict) and ev.get("location")
+                ),
+                f"build/quality/{p_id}/applicability.log",
+            )
+            evidence.append(
+                {
+                    "id": f"{p_id}-applicability",
+                    "type": "applicability",
+                    "source": "scope_unmodified",
+                    "location": first_rel_log,
                 }
             )
 
@@ -2656,22 +2998,242 @@ def _pr_run_keeps_receipt(receipt_file: Path, repository_sha: str) -> bool:
     )
 
 
+def plan_polyglot_execution(
+    registry_data: dict[str, Any],
+    requested_profile: str,
+    repo_root: Path,
+    base_ref: str | None = None,
+    use_cache: bool = True,
+) -> dict[str, Any]:
+    """Preview ordered capabilities and read-only cache peek status with zero side effects."""
+    val_fn = _get_validator()
+    val = val_fn(registry_data, requested_profile)
+    if val["status"] == "BLOCKED":
+        return {
+            "status": "BLOCKED",
+            "mode": "plan",
+            "profile": requested_profile,
+            "findings": val["findings"],
+            "kit_provenance": read_kit_provenance(),
+            "steps": [],
+            "aggregated": None,
+        }
+
+    if _is_git_repo(repo_root):
+        effective_base_ref, base_err = _resolve_and_verify_base_ref(
+            repo_root, registry_data, base_ref
+        )
+        if effective_base_ref is None:
+            return _blocked_unresolved_base_ref(
+                base_err or "Unable to resolve base_ref",
+                mode="plan",
+                profile=requested_profile,
+            )
+    else:
+        resolved_base, _ = resolve_default_base_ref(repo_root, registry_data, base_ref)
+        effective_base_ref = resolved_base or "main"
+
+    skills_dir = Path(__file__).resolve().parents[3]
+    cache_mod = _load_capability_cache()
+    steps: list[dict[str, Any]] = []
+    findings: list[dict[str, Any]] = []
+    warnings: list[str] = []
+
+    for provider_item in val.get("providers", []):
+        p_id = str(provider_item.get("id", ""))
+        skill = str(provider_item.get("skill", ""))
+        manifest_path = _find_manifest_path(repo_root, provider_item)
+        if manifest_path is None:
+            findings.append(
+                {
+                    "code": "manifest_not_found",
+                    "provider_id": p_id,
+                    "message": f"Manifest file for provider '{p_id}' not found",
+                }
+            )
+            continue
+        try:
+            manifest_data = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            findings.append(
+                {
+                    "code": "invalid_manifest",
+                    "provider_id": p_id,
+                    "message": f"Failed to parse manifest '{manifest_path}': {exc}",
+                }
+            )
+            continue
+
+        if "web" in p_id or "web" in skill:
+            web_scripts = skills_dir / "web-quality-check" / "resources" / "scripts"
+            if web_scripts.is_dir() and str(web_scripts) not in sys.path:
+                sys.path.insert(0, str(web_scripts))
+            try:
+                web_mod = importlib.import_module("validate_web_quality")
+                v_res = web_mod.validate_manifest(
+                    manifest_data,
+                    requested_profile=requested_profile,
+                    repo_root=repo_root,
+                    require_watchdog_evidence=False,
+                )
+                if v_res.get("status") == "BLOCKED":
+                    findings.extend(v_res.get("findings", []))
+                    continue
+            except Exception as exc:  # noqa: BLE001
+                warnings.append(f"Web validator check skipped for '{p_id}': {exc}")
+        else:
+            platform_name = next(
+                (
+                    p
+                    for p in ("python", "android", "flutter", "ios", "rust")
+                    if p in p_id or p in skill
+                ),
+                None,
+            )
+            if platform_name:
+                p_scripts = (
+                    skills_dir / f"{platform_name}-quality-check" / "resources" / "scripts"
+                )
+                if p_scripts.is_dir() and str(p_scripts) not in sys.path:
+                    sys.path.insert(0, str(p_scripts))
+                try:
+                    mod = importlib.import_module(f"validate_{platform_name}_quality")
+                    p_val_fn = getattr(mod, f"validate_{platform_name}_config", None)
+                    if p_val_fn:
+                        v_res = p_val_fn(manifest_data, requested_profile)
+                        if v_res.get("status") == "BLOCKED":
+                            findings.extend(v_res.get("findings", []))
+                            continue
+                except Exception as exc:  # noqa: BLE001
+                    warnings.append(
+                        f"Platform validator check skipped for '{p_id}': {exc}"
+                    )
+
+        profiles = manifest_data.get("profiles", {})
+        caps_to_run = profiles.get(requested_profile) if isinstance(profiles, dict) else None
+        if not isinstance(caps_to_run, list):
+            findings.append(
+                {
+                    "code": "profile_not_configured",
+                    "provider_id": p_id,
+                    "message": f"Requested profile '{requested_profile}' is not configured in profiles",
+                }
+            )
+            continue
+
+        capabilities = manifest_data.get("capabilities", {})
+        cache_entries = manifest_data.get("capability_cache")
+        if not isinstance(cache_entries, dict):
+            cache_entries = {}
+
+        for cap_name in caps_to_run:
+            cap_val = capabilities.get(cap_name) if isinstance(capabilities, dict) else None
+            if isinstance(cap_val, dict):
+                cmd = cap_val.get("command", [])
+            elif isinstance(cap_val, list):
+                cmd = cap_val
+            else:
+                cmd = []
+            if not cmd:
+                continue
+            substituted_cmd = [
+                arg.replace("{base_ref}", effective_base_ref).replace(
+                    "{skills_dir}", str(skills_dir)
+                )
+                for arg in cmd
+            ]
+            heavy = is_heavy_capability(cap_name, manifest_data)
+            cache_entry = cache_entries.get(cap_name)
+            cache_peek: dict[str, Any] | None = None
+            if not isinstance(cache_entry, dict):
+                cache_status = "uncached"
+            elif not use_cache:
+                cache_status = "miss:cache_disabled"
+                cache_peek = {
+                    "would_hit": False,
+                    "reason": "cache_disabled",
+                    "head_sha": "",
+                    "duration": 0.0,
+                }
+            elif cache_mod is None:
+                cache_status = "uncached"
+            else:
+                uses_base_ref = any("{base_ref}" in arg for arg in cmd)
+                cache_peek = cache_mod.peek(
+                    repo_root,
+                    p_id,
+                    cap_name,
+                    cache_entry,
+                    substituted_cmd,
+                    effective_base_ref,
+                    requested_profile,
+                    uses_base_ref=uses_base_ref,
+                )
+                would_hit = cache_peek.get("would_hit")
+                if would_hit is True:
+                    cache_status = "would_hit"
+                elif would_hit is None:
+                    cache_status = str(cache_peek.get("reason") or "key_commands_unprobed")
+                else:
+                    cache_status = f"miss:{cache_peek.get('reason', 'unknown')}"
+            steps.append(
+                {
+                    "provider_id": p_id,
+                    "capability": cap_name,
+                    "required": bool(provider_item.get("required", True)),
+                    "heavy": heavy,
+                    "cache_status": cache_status,
+                    "cache_peek": cache_peek,
+                    "command": substituted_cmd,
+                }
+            )
+
+    if findings:
+        return {
+            "status": "BLOCKED",
+            "mode": "plan",
+            "profile": requested_profile,
+            "base_ref": effective_base_ref,
+            "findings": findings,
+            "warnings": warnings,
+            "kit_provenance": read_kit_provenance(),
+            "steps": steps,
+            "aggregated": None,
+        }
+    return {
+        "status": "PASS",
+        "mode": "plan",
+        "profile": requested_profile,
+        "base_ref": effective_base_ref,
+        "findings": [],
+        "warnings": warnings,
+        "steps": steps,
+        "aggregated": None,
+    }
+
+
 def verify_polyglot_execution(
     registry_data: dict[str, Any],
     requested_profile: str,
     repository_sha: str,
     provider_results: list[dict[str, Any]] | None = None,
     repo_root: Path | None = None,
-    base_ref: str = "main",
+    base_ref: str | None = None,
     execute: bool = False,
     heartbeat_interval: float = 15.0,
     epic_slug: str | None = None,
     _fanout_repo_root: Path | None = None,
     fail_fast: bool = True,
+    use_cache: bool = True,
+    host_memory_gate: int | None = None,
+    host_load_max: float | None = None,
 ) -> dict[str, Any]:
     """Verify multiple providers concurrently with live heartbeats and signal-safe cleanup."""
     results = list(provider_results) if provider_results is not None else []
     fanout_root = _fanout_repo_root if _fanout_repo_root is not None else repo_root
+    effective_base_ref = (
+        base_ref.strip() if isinstance(base_ref, str) and base_ref.strip() else "main"
+    )
 
     if execute or (provider_results is None):
         if repo_root is not None:
@@ -2688,8 +3250,26 @@ def verify_polyglot_execution(
             return {
                 "status": "BLOCKED",
                 "findings": val["findings"],
+                "kit_provenance": read_kit_provenance(),
                 "aggregated": None,
             }
+        if repo_root is not None and _is_git_repo(repo_root):
+            resolved_base, base_err = _resolve_and_verify_base_ref(
+                repo_root, registry_data, base_ref
+            )
+            if resolved_base is None:
+                if requested_profile in ("epic", "release", "pr"):
+                    _unlink_receipt(repo_root, requested_profile)
+                return _blocked_unresolved_base_ref(
+                    base_err or "Unable to resolve base_ref"
+                )
+            effective_base_ref = resolved_base
+        elif repo_root is not None:
+            resolved_base, _ = resolve_default_base_ref(
+                repo_root, registry_data, base_ref
+            )
+            effective_base_ref = resolved_base or effective_base_ref
+
         plan_providers = val.get("providers", [])
         workers = max(1, len(plan_providers))
         step_total, has_e2e = _plan_step_stats(
@@ -2728,7 +3308,7 @@ def verify_polyglot_execution(
                         provider_item=plan_item,
                         profile=requested_profile,
                         sha=repository_sha,
-                        base_ref=base_ref,
+                        base_ref=effective_base_ref,
                         repo_root=repo_root,
                         heartbeat_interval=heartbeat_interval,
                         epic_slug=coordinator.epic_slug,
@@ -2736,6 +3316,9 @@ def verify_polyglot_execution(
                         _coordinator=coordinator,
                         registry_data=registry_data,
                         fail_fast=fail_fast,
+                        use_cache=use_cache,
+                        host_memory_gate=host_memory_gate,
+                        host_load_max=host_load_max,
                     )
                     for plan_item in plan_providers
                 ]
@@ -2755,7 +3338,7 @@ def verify_polyglot_execution(
                 registry_data=registry_data,
                 requested_profile=requested_profile,
                 repository_sha=repository_sha,
-                base_ref=base_ref,
+                base_ref=effective_base_ref,
                 provider_results=results,
                 repo_root=fanout_root,
             )
@@ -2778,7 +3361,7 @@ def verify_polyglot_execution(
             registry_data=registry_data,
             requested_profile=requested_profile,
             repository_sha=repository_sha,
-            base_ref=base_ref,
+            base_ref=effective_base_ref,
             provider_results=results,
             repo_root=fanout_root,
         )
@@ -2797,7 +3380,7 @@ def verify_polyglot_execution(
                         repo_root, repository_sha
                     )
             base_sha, merge_base_sha = _resolve_base_and_merge_base(
-                repo_root, base_ref, repository_sha or "HEAD"
+                repo_root, effective_base_ref, repository_sha or "HEAD"
             )
             receipt_payload: dict[str, Any] = {
                 "status": "PASS",
@@ -2805,7 +3388,7 @@ def verify_polyglot_execution(
                 "repository_sha": repository_sha,
                 "verified_code_sha": repository_sha,
                 "code_tree_sha": code_tree_sha,
-                "base_ref": base_ref,
+                "base_ref": effective_base_ref,
                 "base_sha": base_sha,
                 "merge_base_sha": merge_base_sha,
                 "gate4_complete": False,
@@ -2827,8 +3410,130 @@ def _compact_log_tail(log_path: Path, limit: int = 25) -> list[str]:
     return non_empty[-limit:]
 
 
-def format_compact_output(res: dict[str, Any], repo_root: Path) -> str:
+def _format_branch_history_hint(
+    repo_root: Path, base_ref: str, tail_lines: Sequence[str]
+) -> str:
+    """Emit BRANCH_HISTORY_HINT when branch diffs intersect failing paths, else FAILURE_ATTRIBUTION_RULE."""
+    ref_label = base_ref or "<base_ref>"
+    if base_ref:
+        _, merge_base = _resolve_base_and_merge_base(repo_root, base_ref, "HEAD")
+    else:
+        merge_base = ""
+    if merge_base:
+        diff_out = _git_stdout(
+            repo_root, "diff", "--name-only", f"{merge_base}..HEAD"
+        )
+        branch_files = [
+            _normalize_repo_rel_path(ln.strip())
+            for ln in (diff_out or "").splitlines()
+            if ln.strip()
+        ]
+        if branch_files:
+            tail_text = "\n".join(tail_lines)
+            tail_tokens = [
+                _normalize_repo_rel_path(tok)
+                for tok in _PATH_TOKEN_RE.findall(tail_text)
+            ]
+            direct_matches: list[str] = []
+            dir_matches: list[str] = []
+            for bf in branch_files:
+                if bf in tail_text or any(
+                    tok == bf or tok.endswith(f"/{bf}") for tok in tail_tokens
+                ):
+                    if bf not in direct_matches:
+                        direct_matches.append(bf)
+                    continue
+                bf_parent = PurePosixPath(bf).parent.as_posix()
+                if bf_parent and bf_parent != ".":
+                    if any(
+                        PurePosixPath(tok).parent.as_posix() == bf_parent
+                        or tok.startswith(f"{bf_parent}/")
+                        or f"/{bf_parent}/" in tok
+                        for tok in tail_tokens
+                    ):
+                        if bf not in dir_matches:
+                            dir_matches.append(bf)
+            matched = [*direct_matches, *dir_matches]
+            if matched:
+                shown = matched[:5]
+                commits_out = _git_stdout(
+                    repo_root,
+                    "log",
+                    "--format=%h",
+                    "-n",
+                    "3",
+                    f"{merge_base}..HEAD",
+                    "--",
+                    *shown,
+                )
+                commits = [
+                    c.strip() for c in (commits_out or "").splitlines() if c.strip()
+                ]
+                commit_part = f" (commits: {', '.join(commits)})" if commits else ""
+                return (
+                    f"BRANCH_HISTORY_HINT: branch changes since {ref_label} touch failing "
+                    f"paths [{', '.join(shown)}]{commit_part} — verify with "
+                    f"`git diff {ref_label}...HEAD` before attributing this failure as unrelated"
+                )
+    return (
+        "FAILURE_ATTRIBUTION_RULE: before calling this failure unrelated or pre-existing, "
+        f"check `git log` / `git diff {ref_label}...HEAD` and reproduce on the base commit"
+    )
+
+
+def _format_kit_provenance_hint(tail_lines: Sequence[str]) -> str | None:
+    """Emit KIT_PROVENANCE_HINT when failing tail references installed-kit binding markers."""
+    text = "\n".join(tail_lines)
+    matched = [marker for marker in _KIT_BINDING_MARKERS if marker in text]
+    if not matched:
+        return None
+    prov = read_kit_provenance()
+    kit_name = prov.get("name", "d3nexus")
+    kit_version = prov.get("version", "unknown")
+    kit_root = prov.get("kit_root", str(KIT_ROOT))
+    return (
+        f"KIT_PROVENANCE_HINT: installed kit {kit_name}@{kit_version} ({kit_root}) "
+        f"[markers: {', '.join(matched)}]"
+    )
+
+
+def format_plan_compact_output(res: dict[str, Any]) -> str:
+    """Format compact single-line PLAN: dry-run preview lines."""
+    lines: list[str] = []
+    status = str(res.get("status", "BLOCKED"))
+    if status != "PASS":
+        lines.append(f"PLAN_{status}: registry")
+        for f in res.get("findings", [])[:25]:
+            msg = f.get("message", str(f)) if isinstance(f, dict) else str(f)
+            lines.append(f"  {msg}")
+        prov = res.get("kit_provenance")
+        if isinstance(prov, dict):
+            lines.append(
+                f"KIT_PROVENANCE_HINT: installed kit {prov.get('name', 'd3nexus')}@{prov.get('version', 'unknown')} ({prov.get('kit_root', '')})"
+            )
+        lines.append(f"PLAN_VERDICT: {status}")
+        return "\n".join(lines)
+
+    profile = str(res.get("profile") or "")
+    base_ref = str(res.get("base_ref") or "")
+    lines.append(f"PLAN_HEADER: profile={profile} base_ref={base_ref}")
+    for step in res.get("steps", []):
+        p_id = str(step.get("provider_id", ""))
+        cap = str(step.get("capability", ""))
+        heavy_label = "heavy" if step.get("heavy") else "light"
+        cache_st = str(step.get("cache_status", "uncached"))
+        lines.append(f"PLAN: {p_id}:{cap} [{heavy_label}] cache={cache_st}")
+    lines.append(f"PLAN_VERDICT: {status}")
+    return "\n".join(lines)
+
+
+def format_compact_output(
+    res: dict[str, Any], repo_root: Path, base_ref: str | None = None
+) -> str:
     """Format compact single-line GATE_PASS summaries and 25-line failure tails."""
+    if res.get("mode") == "plan":
+        return format_plan_compact_output(res)
+
     lines: list[str] = []
     overall = str(res.get("status", "FAIL"))
     aggregated = res.get("aggregated")
@@ -2837,8 +3542,18 @@ def format_compact_output(res: dict[str, Any], repo_root: Path) -> str:
         for f in res.get("findings", [])[:25]:
             msg = f.get("message", str(f)) if isinstance(f, dict) else str(f)
             lines.append(f"  {msg}")
+        prov = res.get("kit_provenance")
+        if isinstance(prov, dict):
+            lines.append(
+                f"KIT_PROVENANCE_HINT: installed kit {prov.get('name', 'd3nexus')}@{prov.get('version', 'unknown')} ({prov.get('kit_root', '')})"
+            )
         lines.append(f"GATE_VERDICT: {overall}")
         return "\n".join(lines)
+
+    effective_base = (base_ref or str(res.get("base_ref") or "")).strip()
+    if not effective_base and _is_git_repo(repo_root):
+        resolved_b, _ = resolve_default_base_ref(repo_root, None, None)
+        effective_base = resolved_b or ""
 
     for p in aggregated.get("providers", []):
         p_id = str(p.get("provider_id", "provider"))
@@ -2854,8 +3569,25 @@ def format_compact_output(res: dict[str, Any], repo_root: Path) -> str:
             for c in checks:
                 cid = str(c.get("id", "check"))
                 cst = str(c.get("status", p_status))
-                if cst in {"PASS", "NOT_APPLICABLE"}:
-                    lines.append(f"GATE_PASS: {p_id}:{cid}")
+                if cst == "NOT_APPLICABLE":
+                    na_reason = c.get("not_applicable_reason")
+                    detail = ""
+                    if isinstance(na_reason, dict):
+                        detail = str(na_reason.get("detail") or "").strip()
+                    if not detail:
+                        detail = str(c.get("summary") or "").strip()
+                    suffix = f" ({detail})" if detail else ""
+                    lines.append(f"GATE_NOT_APPLICABLE: {p_id}:{cid}{suffix}")
+                elif cst == "PASS":
+                    summary_str = str(c.get("summary") or "")
+                    if summary_str.startswith("cache_hit:"):
+                        sha_match = _CACHE_HIT_SHA_RE.search(summary_str)
+                        short_sha = sha_match.group(1)[:7] if sha_match else "cached"
+                        lines.append(
+                            f"GATE_PASS: {p_id}:{cid} (cache_hit: {short_sha})"
+                        )
+                    else:
+                        lines.append(f"GATE_PASS: {p_id}:{cid}")
                 else:
                     shown_failure = True
                     lines.append(f"GATE_{cst}: {p_id}:{cid}")
@@ -2875,17 +3607,32 @@ def format_compact_output(res: dict[str, Any], repo_root: Path) -> str:
                             if cand.is_file():
                                 log_path = cand
                                 break
+                    tail_lines: list[str] = []
                     if log_path is not None:
-                        lines.extend(_compact_log_tail(log_path, 25))
+                        tail_lines = _compact_log_tail(log_path, 25)
+                        lines.extend(tail_lines)
                     elif c.get("summary"):
-                        lines.append(f"  {c['summary']}")
+                        summary_line = f"  {c['summary']}"
+                        tail_lines = [summary_line]
+                        lines.append(summary_line)
+                    if cst == "FAIL":
+                        lines.append(
+                            _format_branch_history_hint(
+                                repo_root, effective_base, tail_lines
+                            )
+                        )
+                        kit_hint = _format_kit_provenance_hint(tail_lines)
+                        if kit_hint:
+                            lines.append(kit_hint)
         else:
             if p_status == "PASS":
                 lines.append(f"GATE_PASS: {p_id}")
+            elif p_status == "NOT_APPLICABLE":
+                lines.append(f"GATE_NOT_APPLICABLE: {p_id}")
             else:
                 shown_failure = True
                 lines.append(f"GATE_{p_status}: {p_id}")
-        if p_status != "PASS" and not shown_failure:
+        if p_status not in ("PASS", "NOT_APPLICABLE") and not shown_failure:
             for b in p.get("blockers", [])[:25]:
                 msg = b.get("message", str(b)) if isinstance(b, dict) else str(b)
                 lines.append(f"  {msg}")
@@ -2936,15 +3683,32 @@ def main(argv: list[str] | None = None) -> int:
         "--sha", default="", help="Commit SHA (defaults to git rev-parse HEAD)"
     )
     parser.add_argument(
-        "--base-ref", default=None, help="Base reference for diffs (default: main)"
-    )
-    parser.add_argument(
-        "--results", nargs="*", default=None, help="Paths to provider result JSON files"
+        "--base-ref",
+        default=None,
+        help="Base reference for diffs (auto-resolved from check_quality.json, contract_map.json, origin/HEAD, or single local trunk when omitted)",
     )
     parser.add_argument(
         "--execute",
         action="store_true",
-        help="Execute declared providers and aggregate live results",
+        help="Execute declared providers and aggregate live results (live execution is the default unless --plan or --results is passed)",
+    )
+    parser.add_argument(
+        "--no-cache",
+        action="store_true",
+        help="Bypass capability cache lookup and run capabilities live while refreshing cache records on clean PASS",
+    )
+    parser.add_argument(
+        "--host-memory-gate",
+        type=int,
+        choices=[0, 2, 4],
+        default=None,
+        help="Outer host memory-pressure gate threshold (0=disabled, 2=warning, 4=critical); scrubbed from child capabilities",
+    )
+    parser.add_argument(
+        "--host-load-max",
+        type=float,
+        default=None,
+        help="Outer host load-ratio ceiling (0=disabled); scrubbed from child capabilities",
     )
     parser.add_argument(
         "--compact",
@@ -2967,13 +3731,21 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Run every capability of profiles pr and epic even after an earlier one failed",
     )
-    receipt_group = parser.add_mutually_exclusive_group()
-    receipt_group.add_argument(
+    mode_group = parser.add_mutually_exclusive_group()
+    mode_group.add_argument(
+        "--results", nargs="*", default=None, help="Paths to provider result JSON files"
+    )
+    mode_group.add_argument(
+        "--plan",
+        action="store_true",
+        help="Preview ordered capabilities and read-only capability cache peek status with zero side effects",
+    )
+    mode_group.add_argument(
         "--mark-gate4-complete",
         action="store_true",
         help="Certify an existing PASS build/quality/gate4_receipt.json as gate4_complete=True on a clean tree",
     )
-    receipt_group.add_argument(
+    mode_group.add_argument(
         "--rebind-if-code-unchanged",
         action="store_true",
         help="Re-bind a complete gate4_receipt.json to HEAD when only allowed metadata files changed",
@@ -2993,7 +3765,24 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.rebind_if_code_unchanged:
         repo_root = _resolve_cli_repo_root(args.registry_file)
-        rebind_base = args.base_ref if args.base_ref is not None else "main"
+        if args.base_ref is not None:
+            rebind_base = args.base_ref
+        else:
+            receipt_data = _read_receipt(
+                repo_root / "build" / "quality" / "gate4_receipt.json"
+            )
+            rec_base = str(receipt_data.get("base_ref") or "").strip()
+            if rec_base:
+                rebind_base = rec_base
+            else:
+                reg_candidate = Path(args.registry_file)
+                if not reg_candidate.is_file():
+                    reg_candidate = (
+                        repo_root / ".agents" / "quality" / "check_quality.json"
+                    )
+                reg_data = _read_json_safe(reg_candidate, {})
+                resolved_base, _ = resolve_default_base_ref(repo_root, reg_data, None)
+                rebind_base = resolved_base or ""
         res = rebind_gate4_receipt_if_code_unchanged(
             repo_root,
             profile=args.profile,
@@ -3004,9 +3793,28 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(res, indent=2))
         return 0 if res.get("status") == "PASS" else 1
 
-    effective_base_ref = args.base_ref if args.base_ref is not None else "main"
     reg_path = Path(args.registry_file).resolve()
     repo_root = _resolve_repo_root(reg_path)
+    data = json.loads(reg_path.read_text(encoding="utf-8"))
+
+    if args.plan:
+        res = plan_polyglot_execution(
+            registry_data=data,
+            requested_profile=args.profile,
+            repo_root=repo_root,
+            base_ref=args.base_ref,
+            use_cache=not args.no_cache,
+        )
+        if args.compact:
+            print(format_compact_output(res, repo_root))
+        else:
+            print(json.dumps(res, indent=2))
+        if res["status"] == "PASS":
+            return 0
+        if res["status"] == "BLOCKED":
+            return 2
+        return 1
+
     token_ws = _load_worktree_storage()
     if token_ws is not None:
         for token_key in token_ws.WORKTREE_TOKEN_KEYS:
@@ -3029,11 +3837,14 @@ def main(argv: list[str] | None = None) -> int:
     if not sha:
         sha = "0" * 40
 
-    data = json.loads(reg_path.read_text(encoding="utf-8"))
     git_root = repo_root if (repo_root / ".git").exists() else None
 
     try:
         if args.results:
+            resolved_results_base = args.base_ref
+            if resolved_results_base is None:
+                cand_base, _ = resolve_default_base_ref(repo_root, data, None)
+                resolved_results_base = cand_base or "main"
             provider_results = [
                 json.loads(Path(r_file).read_text(encoding="utf-8"))
                 for r_file in args.results
@@ -3042,7 +3853,7 @@ def main(argv: list[str] | None = None) -> int:
                 registry_data=data,
                 requested_profile=args.profile,
                 repository_sha=sha,
-                base_ref=effective_base_ref,
+                base_ref=resolved_results_base,
                 provider_results=provider_results,
                 repo_root=git_root,
             )
@@ -3053,12 +3864,15 @@ def main(argv: list[str] | None = None) -> int:
                 repository_sha=sha,
                 provider_results=None,
                 repo_root=repo_root,
-                base_ref=effective_base_ref,
+                base_ref=args.base_ref,
                 execute=bool(args.execute or not args.results),
                 heartbeat_interval=args.heartbeat_interval,
                 epic_slug=args.epic,
                 _fanout_repo_root=git_root,
                 fail_fast=not args.no_fail_fast,
+                use_cache=not args.no_cache,
+                host_memory_gate=args.host_memory_gate,
+                host_load_max=args.host_load_max,
             )
     except _SignalAbort as exc:
         sys.stderr.write(f"[quality_check] aborted by signal {exc.signum}\n")
@@ -3069,7 +3883,28 @@ def main(argv: list[str] | None = None) -> int:
         print(format_compact_output(res, repo_root))
     else:
         print(json.dumps(res, indent=2))
-    return 0 if res["status"] == "PASS" else 1
+    if res.get("status") == "PASS":
+        return 0
+    if res.get("status") == "BLOCKED":
+        exit2_codes = {
+            "unresolved_base_ref",
+            "host_busy",
+            "host_low_swap_disk",
+            "host_oom_guard_kill",
+        }
+        entries: list[Any] = list(res.get("findings") or [])
+        agg = res.get("aggregated")
+        for p in (agg.get("providers") if isinstance(agg, Mapping) else None) or []:
+            if isinstance(p, Mapping):
+                entries.extend(p.get("blockers") or [])
+                for c in p.get("checks") or []:
+                    if isinstance(c, Mapping):
+                        entries.append(c.get("blocker"))
+        for entry in entries:
+            code = entry.get("code") if isinstance(entry, Mapping) else entry
+            if isinstance(code, str) and code in exit2_codes:
+                return 2
+    return 1
 
 
 if __name__ == "__main__":

@@ -1,13 +1,13 @@
 ---
 id: "task_04_polyglot_runner_base_ref_plan_nocache_and_attribution"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "quality_gate_cache_coverage_and_host_load"
 dueDate: null
 created: "2026-12-18T10:45:00+07:00"
-modified: "2026-12-18T04:38:01Z"
-completedAt: null
+modified: "2026-12-18T06:38:46Z"
+completedAt: "2026-12-18T06:38:46Z"
 labels: ["architecture", "contract", "concurrency", "feature"]
 order: "a04"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 04: Wire Polyglot and Web Runner resolve_default_base_ref, --plan, --no-cache, Host-Gate Scrubbing, NOT_APPLICABLE Roll-Up, and Failure Attribution
 
-Epic: [quality_gate_cache_coverage_and_host_load](../epic/quality_gate_cache_coverage_and_host_load/quality_gate_cache_coverage_and_host_load.md)
+Epic: [quality_gate_cache_coverage_and_host_load](../../epic/quality_gate_cache_coverage_and_host_load/quality_gate_cache_coverage_and_host_load.md)
 
 ## Requirement Analysis
 
@@ -134,18 +134,18 @@ And repository (b) emits `"GATE_FAIL:"` followed by `"BRANCH_HISTORY_HINT:"` nam
 
 ## Definition of Done
 
-- [ ] `resolve_default_base_ref()` honors the 5-step ancestor-aware order, tolerates malformed `contract_map.json`, rebinds from `receipt["base_ref"]`, and fails closed with `BLOCKED` (`unresolved_base_ref`) on ambiguous or missing refs (V2, V3)
-- [ ] `--plan` previews capabilities via `_capability_cache.peek()` with zero side effects, and `--no-cache` bypasses lookup while refreshing clean cache records across generic and web providers (V2)
-- [ ] Outer `--host-memory-gate` / `--host-load-max` and `D3NEXUS_HOST_*` overrides are scrubbed from child capabilities, and `memory_pressure` `host_busy` emits top-RSS + 1-run escalation text (V2, V3)
-- [ ] `NOT_APPLICABLE` (non-cached, schema-valid, receipt-compatible), exit `75` (`host_busy`), `host_low_swap_disk` (`BLOCKED`), `(cache_hit: <sha>)`, `BRANCH_HISTORY_HINT:`, and `KIT_PROVENANCE_HINT:` work end-to-end (V2, V3)
-- [ ] `ruff check`, `ruff format --check`, and `mypy` pass across Allowed files (V4)
-- [ ] Assigned BDD integration scenarios pass with a fresh JUnit XML report at `build/test-results/qgcch-task-04.xml` (V5)
+- [x] `resolve_default_base_ref()` honors the 5-step ancestor-aware order, tolerates malformed `contract_map.json`, rebinds from `receipt["base_ref"]`, and fails closed with `BLOCKED` (`unresolved_base_ref`) on ambiguous or missing refs (V2, V3) — V2 exit 0 (5 passed), V3 exit 0 (126 passed)
+- [x] `--plan` previews capabilities via `_capability_cache.peek()` with zero side effects, and `--no-cache` bypasses lookup while refreshing clean cache records across generic and web providers (V2) — V2 exit 0 (5 passed)
+- [x] Outer `--host-memory-gate` / `--host-load-max` and `D3NEXUS_HOST_*` overrides are scrubbed from child capabilities, and `memory_pressure` `host_busy` emits top-RSS + 1-run escalation text (V2, V3) — V2 exit 0 (5 passed), V3 exit 0 (126 passed)
+- [x] `NOT_APPLICABLE` (non-cached, schema-valid, receipt-compatible), exit `75` (`host_busy`), `host_low_swap_disk` (`BLOCKED`), `(cache_hit: <sha>)`, `BRANCH_HISTORY_HINT:`, and `KIT_PROVENANCE_HINT:` work end-to-end (V2, V3) — V2 exit 0 (5 passed), V3 exit 0 (126 passed)
+- [x] `ruff check`, `ruff format --check`, and `mypy` pass across Allowed files (V4) — V4 exit 0 (ruff check/format + mypy 0 issues)
+- [x] Assigned BDD integration scenarios pass with a fresh JUnit XML report at `build/test-results/qgcch-task-04.xml` (V5) — V5 exit 0 (5/5 BDD traceability PASS, JUnit XML written)
 
 ## Dependencies & Blockers
 
-- Blocked by: [Task 01](../epic/quality_gate_cache_coverage_and_host_load/task_01_capability_cache_required_outputs_and_schemas.md), [Task 02](../epic/quality_gate_cache_coverage_and_host_load/task_02_diff_coverage_not_applicable_and_ratchet_truncation.md), [Task 03](../epic/quality_gate_cache_coverage_and_host_load/task_03_host_pressure_oom_guard_and_bench_slot.md) (Wave 2).
+- Blocked by: [Task 01](../../epic/quality_gate_cache_coverage_and_host_load/task_01_capability_cache_required_outputs_and_schemas.md), [Task 02](../../epic/quality_gate_cache_coverage_and_host_load/task_02_diff_coverage_not_applicable_and_ratchet_truncation.md), [Task 03](../../epic/quality_gate_cache_coverage_and_host_load/task_03_host_pressure_oom_guard_and_bench_slot.md) (Wave 2).
 
 ## References & Rollback
 
-- Reference HLD: [quality_gate_cache_coverage_and_host_load.md](../epic/quality_gate_cache_coverage_and_host_load/quality_gate_cache_coverage_and_host_load.md)
+- Reference HLD: [quality_gate_cache_coverage_and_host_load.md](../../epic/quality_gate_cache_coverage_and_host_load/quality_gate_cache_coverage_and_host_load.md)
 - Rollback: Revert `verify_polyglot_registry.py`, `validate_web_quality.py`, and `tests/test_gfhs_fast_path_and_runner.py`; delete `tests/test_qgcch_polyglot_runner_integration.py`.

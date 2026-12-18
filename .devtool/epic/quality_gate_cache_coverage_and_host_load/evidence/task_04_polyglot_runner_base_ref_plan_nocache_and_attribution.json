@@ -1,0 +1,181 @@
+{
+  "schema": 1,
+  "task": "task_04_polyglot_runner_base_ref_plan_nocache_and_attribution",
+  "runs": {
+    "red": {
+      "head": "bdc1351fbcefa201abe207fd3edaebb25dd58545",
+      "tree": "c8047474347ac60b3ab83bfbe8f00e69705818c1",
+      "patch_id": "9b55e0e9b0aefa8544b5b813021cd0e242c18434",
+      "started": "2026-12-18T05:59:43Z",
+      "finished": "2026-12-18T05:59:45Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_qgcch_polyglot_runner_integration.py::test_qgcch_hp_05_resolve_default_base_ref_priority_and_ancestor_aware_origin_head",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-18T05:59:43Z",
+          "finished": "2026-12-18T05:59:44Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_ test_qgcch_hp_05_resolve_default_base_ref_priority_and_ancestor_aware_origin_head _",
+            "tests/test_qgcch_polyglot_runner_integration.py:178: in test_qgcch_hp_05_resolve_default_base_ref_priority_and_ancestor_aware_origin_head",
+            "    resolved1, err1 = vpr.resolve_default_base_ref(repo1, reg1, \"custom-trunk\")",
+            "                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+            "E   AttributeError: module 'verify_polyglot_registry' has no attribute 'resolve_default_base_ref'",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_qgcch_polyglot_runner_integration.py::test_qgcch_hp_05_resolve_default_base_ref_priority_and_ancestor_aware_origin_head",
+            "1 failed in 1.04s"
+          ],
+          "output_sha256": "07398be20fa2fa5dd0b83953a4322c6d5675d35808a6a3c6cef5638ef75328df",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "bdc1351fbcefa201abe207fd3edaebb25dd58545",
+      "tree": "b91c3b8cef4bcef9aa97143b99010f17529adc36",
+      "patch_id": "8b80125a36e8b5d3093afeef63cad96829ad3d49",
+      "started": "2026-12-18T06:34:53Z",
+      "finished": "2026-12-18T06:37:12Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_qgcch_polyglot_runner_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-18T06:34:53Z",
+          "finished": "2026-12-18T06:35:08Z",
+          "output_tail": [
+            ".....                                                                    [100%]",
+            "5 passed in 14.25s"
+          ],
+          "output_sha256": "af08a15f84f6a047a64612734c3b4efa27fd0478db37a9f6f67d66173e7f2e74",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_gfhs_fast_path_and_runner.py tests/test_ghc_runner_integration.py tests/test_polyglot_gate4.py tests/test_g4t_capability_cache.py tests/test_vlh_host_gate_and_contract_warn_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-18T06:35:08Z",
+          "finished": "2026-12-18T06:36:49Z",
+          "output_tail": [
+            "........................................................................ [ 57%]",
+            "......................................................                   [100%]",
+            "126 passed in 101.33s (0:01:41)"
+          ],
+          "output_sha256": "7e70b94366310d286e6ac80027c62cac8b06e56c96965a0c62c1387075f54c39",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/web-quality-check/resources/scripts/validate_web_quality.py tests/test_gfhs_fast_path_and_runner.py tests/test_qgcch_polyglot_runner_integration.py && ruff format --check skills/web-quality-check/resources/scripts/validate_web_quality.py tests/test_gfhs_fast_path_and_runner.py tests/test_qgcch_polyglot_runner_integration.py && mypy skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/web-quality-check/resources/scripts/validate_web_quality.py tests/test_gfhs_fast_path_and_runner.py tests/test_qgcch_polyglot_runner_integration.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-18T06:36:49Z",
+          "finished": "2026-12-18T06:36:49Z",
+          "output_tail": [
+            "All checks passed!",
+            "3 files already formatted",
+            "Success: no issues found in 4 source files"
+          ],
+          "output_sha256": "da0368434d916272e2ddfe3344f33e905d7e7fe1f44c79b917f5a3154ee98b06",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/qgcch-task-04.xml tests/test_qgcch_polyglot_runner_integration.py",
+          "expect": "exit 0; results build/test-results/qgcch-task-04.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-18T06:36:49Z",
+          "finished": "2026-12-18T06:37:11Z",
+          "output_tail": [
+            ".....                                                                    [100%]",
+            "5 passed in 20.90s"
+          ],
+          "output_sha256": "ea475d8123f14badb23700bc32d4b31d8ac880e88d78c11a8bf1b0601116a50b",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/qgcch-task-04.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 5,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_qgcch_hp_05_resolve_default_base_ref_priority_and_ancestor_aware_origin_head",
+                  "classname": "tests.test_qgcch_polyglot_runner_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qgcch_hp_06_plan_preview_zero_side_effects_and_no_cache_refresh",
+                  "classname": "tests.test_qgcch_polyglot_runner_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qgcch_ec_05_outer_host_gate_env_scrubbing_and_memory_pressure_escalation",
+                  "classname": "tests.test_qgcch_polyglot_runner_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qgcch_st_03_not_applicable_non_cached_receipt_and_exit75_oom_blocked",
+                  "classname": "tests.test_qgcch_polyglot_runner_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qgcch_fr_04_unresolved_base_ref_blocked_and_failure_attribution_hints",
+                  "classname": "tests.test_qgcch_polyglot_runner_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/quality_check/resources/scripts/verify_polyglot_registry.py",
+            "skills/web-quality-check/resources/scripts/validate_web_quality.py",
+            "tests/test_gfhs_fast_path_and_runner.py",
+            "tests/test_qgcch_polyglot_runner_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}
