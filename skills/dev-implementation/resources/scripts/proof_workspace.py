@@ -178,6 +178,7 @@ def reset_detached_worktree(
 ) -> None:
     """Restore a detached worktree to `target_sha` and clean untracked files except `cache_mounts`."""
     expected_sha = target_sha.strip()
+    _git(wt_path, "checkout", "--detach", "--force", expected_sha)
     _git(wt_path, "reset", "--hard", expected_sha)
     exclude_args = [arg for mount in cache_mounts for arg in ("-e", mount)]
     _git(wt_path, "clean", "-ffd", *exclude_args)

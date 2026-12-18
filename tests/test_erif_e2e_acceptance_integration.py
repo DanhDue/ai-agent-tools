@@ -1500,3 +1500,50 @@ def test_local_adhoc_review_enforces_common_verdict_classifier(
     assert rc_ok == 0, err_ok
     assert "Verdict: PASS" in out_ok or "PASS" in out_ok
     assert list(reviews_dir.glob("*_adhoc_*.md"))
+
+
+def test_format_effective_precheck_env_allowlist_redaction() -> None:
+    """_format_effective_precheck_env only discloses plain PORT/HOST values and redacts every other matched env var."""
+    formatted = rer._format_effective_precheck_env(
+        {
+            "PORT": "5432",
+            "HOST": "127.0.0.1",
+            "DB_PORT": "5433",
+            "REDIS_HOST": "localhost",
+            "DB_HOST": "admin:pw@db.internal",
+            "POSTGRES_HOST": "postgres://u:pw@db.internal:5432/app",
+            "DATABASE_URL": "postgres://user:secret@localhost:5432/app",
+            "DB_PWD": "supersecretpwd",
+            "REDIS_AUTH": "redis-auth-secret",
+            "DB_CREDENTIALS": "user:credpass",
+            "POSTGRES_USER": "pgadmin",
+            "HOST_PASSWORD": "host-pw-secret",
+            "UNRELATED_VAR": "ignored",
+        }
+    )
+    assert "PORT=5432" in formatted
+    assert "HOST=127.0.0.1" in formatted
+    assert "DB_PORT=5433" in formatted
+    assert "REDIS_HOST=localhost" in formatted
+    for redacted_key in (
+        "DB_HOST",
+        "POSTGRES_HOST",
+        "DATABASE_URL",
+        "DB_PWD",
+        "REDIS_AUTH",
+        "DB_CREDENTIALS",
+        "POSTGRES_USER",
+        "HOST_PASSWORD",
+    ):
+        assert f"{redacted_key}=<set>" in formatted, formatted
+    for leaked in (
+        "supersecretpwd",
+        "redis-auth-secret",
+        "credpass",
+        "pgadmin",
+        "host-pw-secret",
+        "admin:pw",
+        "postgres://",
+        "UNRELATED_VAR",
+    ):
+        assert leaked not in formatted, f"{leaked!r} leaked in: {formatted}"

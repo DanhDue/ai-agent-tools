@@ -3373,69 +3373,75 @@ class LifecycleRunner:
         sha_short = rev_res.stdout.strip()[:7] if rev_res.returncode == 0 else "unknown"
 
         rer_mod = _load_external_review_module()
-        with rer_mod.review_target_lock(
-            self.root, f"{self.epic_slug}:principal", blocking=True
-        ):
-            ok_identity, stale_reason = _active_round_identity_matches(
-                file, round_num, expected_revision, expected_round_sha
-            )
-            if not ok_identity:
-                msg = (
-                    f"Stale Principal Review decision write rejected for round {round_num}: "
-                    f"{stale_reason}"
+        try:
+            with rer_mod.review_target_lock(
+                self.root, f"{self.epic_slug}:principal", blocking=True
+            ):
+                ok_identity, stale_reason = _active_round_identity_matches(
+                    file, round_num, expected_revision, expected_round_sha
                 )
-                self.state.last_error = msg
-                print(f"warning: {msg}", file=sys.stderr)
-                return False
-            if file.is_file():
-                content = file.read_text(encoding="utf-8")
-                lines = content.splitlines()
-                in_target_round = False
-                in_raw_output = False
-                fence: tuple[str, int] | None = None
-                new_lines: list[str] = []
-                for line in lines:
-                    fence, inside_fence = _advance_markdown_fence(line, fence)
-                    stripped = line.strip()
-                    if not inside_fence:
-                        if heading := _ACTIVE_ROUND_HEADING_RE.match(stripped):
-                            in_target_round = int(heading.group(1)) == round_num
-                            in_raw_output = False
-                        elif _SYSTEM_LEVEL2_HEADING_RE.match(stripped):
-                            in_target_round = False
-                            in_raw_output = False
-                    if in_target_round and not inside_fence:
-                        if stripped.startswith("Raw output:"):
-                            in_raw_output = True
-                        if not in_raw_output and re.match(r"^\|\s*\d+\s*\|", line):
-                            parts = line.split("|")
-                            if len(parts) >= 6:
-                                current_dec = parts[-2].strip()
-                                if not current_dec.startswith(
-                                    ("fixed in ", "dismissed: ")
-                                ):
-                                    parts[-2] = f" fixed in {sha_short} "
-                                    line = "|".join(parts)
-                    new_lines.append(line)
-                file.write_text("\n".join(new_lines) + "\n", encoding="utf-8")
+                if not ok_identity:
+                    msg = (
+                        f"Stale Principal Review decision write rejected for round {round_num}: "
+                        f"{stale_reason}"
+                    )
+                    self.state.last_error = msg
+                    print(f"warning: {msg}", file=sys.stderr)
+                    return False
+                if file.is_file():
+                    content = file.read_text(encoding="utf-8")
+                    lines = content.splitlines()
+                    in_target_round = False
+                    in_raw_output = False
+                    fence: tuple[str, int] | None = None
+                    new_lines: list[str] = []
+                    for line in lines:
+                        fence, inside_fence = _advance_markdown_fence(line, fence)
+                        stripped = line.strip()
+                        if not inside_fence:
+                            if heading := _ACTIVE_ROUND_HEADING_RE.match(stripped):
+                                in_target_round = int(heading.group(1)) == round_num
+                                in_raw_output = False
+                            elif _SYSTEM_LEVEL2_HEADING_RE.match(stripped):
+                                in_target_round = False
+                                in_raw_output = False
+                        if in_target_round and not inside_fence:
+                            if stripped.startswith("Raw output:"):
+                                in_raw_output = True
+                            if not in_raw_output and re.match(r"^\|\s*\d+\s*\|", line):
+                                parts = line.split("|")
+                                if len(parts) >= 6:
+                                    current_dec = parts[-2].strip()
+                                    if not current_dec.startswith(
+                                        ("fixed in ", "dismissed: ")
+                                    ):
+                                        parts[-2] = f" fixed in {sha_short} "
+                                        line = "|".join(parts)
+                        new_lines.append(line)
+                    file.write_text("\n".join(new_lines) + "\n", encoding="utf-8")
 
-            # 3. Commit review decisions separately
-            dec_status = subprocess.run(
-                ["git", "status", "--porcelain"],
-                cwd=self.root,
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-            if dec_status.returncode == 0 and dec_status.stdout.strip():
-                subprocess.run(["git", "add", str(file)], cwd=self.root, check=False)
-                commit_title = f"[{self.epic_slug.upper()}] Record Principal Review decisions for round {round_num}"
-                subprocess.run(
-                    ["git", "commit", "-m", commit_title],
+                # 3. Commit review decisions separately
+                dec_status = subprocess.run(
+                    ["git", "status", "--porcelain"],
                     cwd=self.root,
                     capture_output=True,
+                    text=True,
                     check=False,
                 )
+                if dec_status.returncode == 0 and dec_status.stdout.strip():
+                    subprocess.run(["git", "add", str(file)], cwd=self.root, check=False)
+                    commit_title = f"[{self.epic_slug.upper()}] Record Principal Review decisions for round {round_num}"
+                    subprocess.run(
+                        ["git", "commit", "-m", commit_title],
+                        cwd=self.root,
+                        capture_output=True,
+                        check=False,
+                    )
+        except rer_mod.ReviewTargetLockError as exc:
+            self.state.last_error = str(exc)
+            self.save_state()
+            print(f"warning: {exc}", file=sys.stderr)
+            return False
         return True
 
     def _apply_aligned_fixes(
@@ -3501,69 +3507,75 @@ class LifecycleRunner:
         sha_short = rev_res.stdout.strip()[:7] if rev_res.returncode == 0 else "unknown"
 
         rer_mod = _load_external_review_module()
-        with rer_mod.review_target_lock(
-            self.root, f"{self.epic_slug}:principal", blocking=True
-        ):
-            ok_identity, stale_reason = _active_round_identity_matches(
-                file, round_num, expected_revision, expected_round_sha
-            )
-            if not ok_identity:
-                msg = (
-                    f"Stale Principal Review decision write rejected for round {round_num}: "
-                    f"{stale_reason}"
+        try:
+            with rer_mod.review_target_lock(
+                self.root, f"{self.epic_slug}:principal", blocking=True
+            ):
+                ok_identity, stale_reason = _active_round_identity_matches(
+                    file, round_num, expected_revision, expected_round_sha
                 )
-                self.state.last_error = msg
-                print(f"warning: {msg}", file=sys.stderr)
-                return False
-            if file.is_file():
-                content = file.read_text(encoding="utf-8")
-                lines = content.splitlines()
-                in_target_round = False
-                in_raw_output = False
-                fence: tuple[str, int] | None = None
-                new_lines: list[str] = []
-                for line in lines:
-                    fence, inside_fence = _advance_markdown_fence(line, fence)
-                    stripped = line.strip()
-                    if not inside_fence:
-                        if heading := _ACTIVE_ROUND_HEADING_RE.match(stripped):
-                            in_target_round = int(heading.group(1)) == round_num
-                            in_raw_output = False
-                        elif _SYSTEM_LEVEL2_HEADING_RE.match(stripped):
-                            in_target_round = False
-                            in_raw_output = False
-                    if in_target_round and not inside_fence:
-                        if stripped.startswith("Raw output:"):
-                            in_raw_output = True
-                        if not in_raw_output and re.match(r"^\|\s*\d+\s*\|", line):
-                            parts = line.split("|")
-                            if len(parts) >= 6:
-                                current_dec = parts[-2].strip()
-                                if not current_dec.startswith(
-                                    ("fixed in ", "dismissed: ")
-                                ):
-                                    parts[-2] = f" fixed in {sha_short} "
-                                    line = "|".join(parts)
-                    new_lines.append(line)
-                file.write_text("\n".join(new_lines) + "\n", encoding="utf-8")
+                if not ok_identity:
+                    msg = (
+                        f"Stale Principal Review decision write rejected for round {round_num}: "
+                        f"{stale_reason}"
+                    )
+                    self.state.last_error = msg
+                    print(f"warning: {msg}", file=sys.stderr)
+                    return False
+                if file.is_file():
+                    content = file.read_text(encoding="utf-8")
+                    lines = content.splitlines()
+                    in_target_round = False
+                    in_raw_output = False
+                    fence: tuple[str, int] | None = None
+                    new_lines: list[str] = []
+                    for line in lines:
+                        fence, inside_fence = _advance_markdown_fence(line, fence)
+                        stripped = line.strip()
+                        if not inside_fence:
+                            if heading := _ACTIVE_ROUND_HEADING_RE.match(stripped):
+                                in_target_round = int(heading.group(1)) == round_num
+                                in_raw_output = False
+                            elif _SYSTEM_LEVEL2_HEADING_RE.match(stripped):
+                                in_target_round = False
+                                in_raw_output = False
+                        if in_target_round and not inside_fence:
+                            if stripped.startswith("Raw output:"):
+                                in_raw_output = True
+                            if not in_raw_output and re.match(r"^\|\s*\d+\s*\|", line):
+                                parts = line.split("|")
+                                if len(parts) >= 6:
+                                    current_dec = parts[-2].strip()
+                                    if not current_dec.startswith(
+                                        ("fixed in ", "dismissed: ")
+                                    ):
+                                        parts[-2] = f" fixed in {sha_short} "
+                                        line = "|".join(parts)
+                        new_lines.append(line)
+                    file.write_text("\n".join(new_lines) + "\n", encoding="utf-8")
 
-            # 3. Commit review decisions separately
-            dec_status = subprocess.run(
-                ["git", "status", "--porcelain"],
-                cwd=self.root,
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-            if dec_status.returncode == 0 and dec_status.stdout.strip():
-                subprocess.run(["git", "add", str(file)], cwd=self.root, check=False)
-                commit_title = f"[{self.epic_slug.upper()}] Record Principal Review decisions for round {round_num}"
-                subprocess.run(
-                    ["git", "commit", "-m", commit_title],
+                # 3. Commit review decisions separately
+                dec_status = subprocess.run(
+                    ["git", "status", "--porcelain"],
                     cwd=self.root,
                     capture_output=True,
+                    text=True,
                     check=False,
                 )
+                if dec_status.returncode == 0 and dec_status.stdout.strip():
+                    subprocess.run(["git", "add", str(file)], cwd=self.root, check=False)
+                    commit_title = f"[{self.epic_slug.upper()}] Record Principal Review decisions for round {round_num}"
+                    subprocess.run(
+                        ["git", "commit", "-m", commit_title],
+                        cwd=self.root,
+                        capture_output=True,
+                        check=False,
+                    )
+        except rer_mod.ReviewTargetLockError as exc:
+            self.state.last_error = str(exc)
+            self.save_state()
+            print(f"warning: {exc}", file=sys.stderr)
+            return False
         return True
 
     def _run_package_epic_revise(self) -> bool:
@@ -6114,96 +6126,102 @@ class LifecycleRunner:
         """Record review decision cells, upsert Post-Sweep-SHA on minor sweeps, and commit decisions."""
         file = self.root / ".devtool" / "epic" / self.epic_slug / "review_results.md"
         rer_mod = _load_external_review_module()
-        with rer_mod.review_target_lock(
-            self.root, f"{self.epic_slug}:code", blocking=True
-        ):
-            ok_identity, stale_reason = _active_round_identity_matches(
-                file, round_num, expected_revision, expected_round_sha
-            )
-            if not ok_identity:
-                msg = (
-                    f"Stale Cross-Model Review decision write rejected for round {round_num}: "
-                    f"{stale_reason}"
+        try:
+            with rer_mod.review_target_lock(
+                self.root, f"{self.epic_slug}:code", blocking=True
+            ):
+                ok_identity, stale_reason = _active_round_identity_matches(
+                    file, round_num, expected_revision, expected_round_sha
                 )
-                self.state.last_error = msg
-                print(f"warning: {msg}", file=sys.stderr)
-                return False
-            if file.is_file():
-                content = file.read_text(encoding="utf-8")
-                rev_res = subprocess.run(
-                    ["git", "rev-parse", "HEAD"],
-                    cwd=self.root,
-                    capture_output=True,
-                    text=True,
-                    check=False,
-                )
-                full_head_sha = (
-                    rev_res.stdout.strip() if rev_res.returncode == 0 else ""
-                )
-                sha_short = full_head_sha[:7] if full_head_sha else "unknown"
-                lines = content.splitlines()
-                in_target_round = False
-                in_raw_output = False
-                fence: tuple[str, int] | None = None
-                wrote_fix = False
-                has_blocking = False
-                new_lines: list[str] = []
-                for line in lines:
-                    fence, inside_fence = _advance_markdown_fence(line, fence)
-                    stripped = line.strip()
-                    if not inside_fence:
-                        if heading := _ACTIVE_ROUND_HEADING_RE.match(stripped):
-                            in_target_round = int(heading.group(1)) == round_num
-                            in_raw_output = False
-                        elif _SYSTEM_LEVEL2_HEADING_RE.match(stripped):
-                            in_target_round = False
-                            in_raw_output = False
-                    if in_target_round and not inside_fence:
-                        if stripped.startswith("Raw output:"):
-                            in_raw_output = True
-                        if not in_raw_output and re.match(
-                            r"^\|\s*(?:\d+|[A-Za-z]+-\d+)\s*\|", line
-                        ):
-                            parts = line.split("|")
-                            if len(parts) >= 6:
-                                sev = (
-                                    re.sub(r"[`*_\[\]]", "", parts[2])
-                                    .strip()
-                                    .lower()
-                                )
-                                if sev in ("critical", "important"):
-                                    has_blocking = True
-                                current_dec = parts[-2].strip()
-                                if not current_dec.startswith(
-                                    ("fixed in ", "dismissed: ")
-                                ):
-                                    parts[-2] = f" fixed in {sha_short} "
-                                    line = "|".join(parts)
-                                    wrote_fix = True
-                    new_lines.append(line)
-                if wrote_fix and not has_blocking and full_head_sha:
-                    new_lines = self._upsert_post_sweep_sha(
-                        new_lines, round_num, full_head_sha
+                if not ok_identity:
+                    msg = (
+                        f"Stale Cross-Model Review decision write rejected for round {round_num}: "
+                        f"{stale_reason}"
                     )
-                file.write_text("\n".join(new_lines) + "\n", encoding="utf-8")
-
-            if self._is_git_repo(self.root):
-                status_res = subprocess.run(
-                    ["git", "status", "--porcelain"],
-                    cwd=self.root,
-                    capture_output=True,
-                    text=True,
-                    check=False,
-                )
-                if status_res.returncode == 0 and status_res.stdout.strip():
-                    subprocess.run(["git", "add", "-A"], cwd=self.root, check=False)
-                    commit_title = f"[{self.epic_slug.upper()}] Record review decisions for round {round_num}"
-                    subprocess.run(
-                        ["git", "commit", "-m", commit_title],
+                    self.state.last_error = msg
+                    print(f"warning: {msg}", file=sys.stderr)
+                    return False
+                if file.is_file():
+                    content = file.read_text(encoding="utf-8")
+                    rev_res = subprocess.run(
+                        ["git", "rev-parse", "HEAD"],
                         cwd=self.root,
                         capture_output=True,
+                        text=True,
                         check=False,
                     )
+                    full_head_sha = (
+                        rev_res.stdout.strip() if rev_res.returncode == 0 else ""
+                    )
+                    sha_short = full_head_sha[:7] if full_head_sha else "unknown"
+                    lines = content.splitlines()
+                    in_target_round = False
+                    in_raw_output = False
+                    fence: tuple[str, int] | None = None
+                    wrote_fix = False
+                    has_blocking = False
+                    new_lines: list[str] = []
+                    for line in lines:
+                        fence, inside_fence = _advance_markdown_fence(line, fence)
+                        stripped = line.strip()
+                        if not inside_fence:
+                            if heading := _ACTIVE_ROUND_HEADING_RE.match(stripped):
+                                in_target_round = int(heading.group(1)) == round_num
+                                in_raw_output = False
+                            elif _SYSTEM_LEVEL2_HEADING_RE.match(stripped):
+                                in_target_round = False
+                                in_raw_output = False
+                        if in_target_round and not inside_fence:
+                            if stripped.startswith("Raw output:"):
+                                in_raw_output = True
+                            if not in_raw_output and re.match(
+                                r"^\|\s*(?:\d+|[A-Za-z]+-\d+)\s*\|", line
+                            ):
+                                parts = line.split("|")
+                                if len(parts) >= 6:
+                                    sev = (
+                                        re.sub(r"[`*_\[\]]", "", parts[2])
+                                        .strip()
+                                        .lower()
+                                    )
+                                    if sev in ("critical", "important"):
+                                        has_blocking = True
+                                    current_dec = parts[-2].strip()
+                                    if not current_dec.startswith(
+                                        ("fixed in ", "dismissed: ")
+                                    ):
+                                        parts[-2] = f" fixed in {sha_short} "
+                                        line = "|".join(parts)
+                                        wrote_fix = True
+                        new_lines.append(line)
+                    if wrote_fix and not has_blocking and full_head_sha:
+                        new_lines = self._upsert_post_sweep_sha(
+                            new_lines, round_num, full_head_sha
+                        )
+                    file.write_text("\n".join(new_lines) + "\n", encoding="utf-8")
+
+                if self._is_git_repo(self.root):
+                    status_res = subprocess.run(
+                        ["git", "status", "--porcelain"],
+                        cwd=self.root,
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                    )
+                    if status_res.returncode == 0 and status_res.stdout.strip():
+                        subprocess.run(["git", "add", "-A"], cwd=self.root, check=False)
+                        commit_title = f"[{self.epic_slug.upper()}] Record review decisions for round {round_num}"
+                        subprocess.run(
+                            ["git", "commit", "-m", commit_title],
+                            cwd=self.root,
+                            capture_output=True,
+                            check=False,
+                        )
+        except rer_mod.ReviewTargetLockError as exc:
+            self.state.last_error = str(exc)
+            self.save_state()
+            print(f"warning: {exc}", file=sys.stderr)
+            return False
         return True
 
     def _commit_clean_review_artifact(self, round_num: int) -> bool:

@@ -256,6 +256,8 @@ def test_erif_ec_02_network_urlerror_and_http_503_preserve_offline_cache_fallbac
         ("OAuth token expired", "model_unavailable"),
         ("OAuth session has expired", "model_unavailable"),
         ("Session token could not be refreshed", "model_unavailable"),
+        ("OAuth credential could not be refreshed", "model_unavailable"),
+        ("Error: materialized view cache could not be refreshed", "task_failure"),
         ("AssertionError: expected 1 == 2", "task_failure"),
     ],
 )

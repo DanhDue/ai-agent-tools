@@ -578,3 +578,46 @@ def test_erif_fr_01_review_worktree_fails_closed_on_disk_budget_block(
         assert not (
             fixture.repo / ".worktrees" / f"low_disk_epic-review-{os.getpid()}"
         ).exists()
+
+
+def test_reset_detached_worktree_detaches_before_reset_preserving_branch_ref(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """reset_detached_worktree detaches HEAD first so resetting never rewrites a branch ref checked out by a rogue reviewer."""
+    fixture = _init_repo(
+        tmp_path,
+        monkeypatch,
+        {".gitignore": ".worktrees/\n", "src/app.py": "VALUE = 1\n"},
+    )
+    target_sha = _git(fixture.repo, fixture.git_env, "rev-parse", "HEAD")
+
+    # Create a distinct existing branch pointing to a different commit.
+    _git(fixture.repo, fixture.git_env, "checkout", "-q", "-b", "other-branch")
+    (fixture.repo / "src" / "app.py").write_text("VALUE = 99\n", encoding="utf-8")
+    _git(fixture.repo, fixture.git_env, "add", "src/app.py")
+    _git(fixture.repo, fixture.git_env, "commit", "-q", "-m", "Divergent branch commit")
+    other_sha = _git(fixture.repo, fixture.git_env, "rev-parse", "HEAD")
+    assert other_sha != target_sha
+    _git(fixture.repo, fixture.git_env, "checkout", "-q", "main")
+
+    with pw.review_worktree(fixture.repo, "rogue_checkout", sha=target_sha) as ws:
+        # Simulate a rogue reviewer checking out `other-branch` and dirtying tracked/untracked files.
+        _git(ws.path, fixture.git_env, "checkout", "-q", "other-branch")
+        assert (
+            _git(ws.path, fixture.git_env, "branch", "--show-current") == "other-branch"
+        )
+        (ws.path / "src" / "app.py").write_text("VALUE = 123\n", encoding="utf-8")
+        (ws.path / "rogue.tmp").write_text("junk\n", encoding="utf-8")
+
+        pw.reset_detached_worktree(ws.path, target_sha)
+
+        assert _git(ws.path, fixture.git_env, "branch", "--show-current") == ""
+        assert _git(ws.path, fixture.git_env, "rev-parse", "HEAD") == target_sha
+        assert (ws.path / "src" / "app.py").read_text(encoding="utf-8") == "VALUE = 1\n"
+        assert not (ws.path / "rogue.tmp").exists()
+
+    # The shared `other-branch` ref MUST remain untouched at other_sha.
+    assert (
+        _git(fixture.repo, fixture.git_env, "rev-parse", "refs/heads/other-branch")
+        == other_sha
+    )

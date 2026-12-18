@@ -961,6 +961,9 @@ _ACTIVE_ROUND_HEADING_RE = re.compile(r"^##\s*Round\s+(\d+)\b")
 _SUPERSEDED_REV_HEADING_RE = re.compile(
     r"^### Revision (\d+) — Round \d+$", re.MULTILINE
 )
+_ROUND_SHA_META_RE = re.compile(
+    r"^-\s+\*\*SHA\*\*:\s*`?([0-9a-fA-F]{7,40})`?(?:\s|$)", re.IGNORECASE
+)
 _SCOPE_DISCLAIMER_RE = re.compile(
     r"(?:verdict|pass|sign[- ]off)\s+(?:covers|applies\s+to)\s+(?:only\s+)?(?:that|this|the)\s+empty\s+(?:delta|diff)"
     r"|does\s+not\s+sign\s+off\s+(?:on\s+)?the\s+(?:architecture|design|epic|implementation)"
@@ -2537,14 +2540,8 @@ _PRECHECK_ENV_KEY_RE = re.compile(
     r"(?:^|_)(?:DB|DATABASE|POSTGRES|REDIS|PORT|HOST|URL|DSN)(?:_|$)",
     re.IGNORECASE,
 )
-_PRECHECK_SENSITIVE_TOKENS: tuple[str, ...] = (
-    "URL",
-    "DSN",
-    "TOKEN",
-    "SECRET",
-    "KEY",
-    "PASS",
-)
+_PRECHECK_PLAINTEXT_KEYS: frozenset[str] = frozenset({"PORT", "HOST"})
+_PRECHECK_PLAINTEXT_SUFFIXES: tuple[str, ...] = ("_PORT", "_HOST")
 
 
 def _call_run_gate(
@@ -2637,17 +2634,20 @@ def _build_effective_precheck_env(
 
 
 def _format_effective_precheck_env(env: Mapping[str, str]) -> str:
-    """Format DB/port env vars for stderr disclosure, redacting sensitive values to <set>."""
+    """Format DB/port env vars for stderr disclosure, allowlisting only plain PORT/HOST values."""
     items: list[str] = []
     for key in sorted(env):
         val = env.get(key, "")
         if not val or not _PRECHECK_ENV_KEY_RE.search(key):
             continue
         upper = key.upper()
-        if any(tok in upper for tok in _PRECHECK_SENSITIVE_TOKENS):
-            items.append(f"{key}=<set>")
-        else:
+        is_allowlisted = upper in _PRECHECK_PLAINTEXT_KEYS or upper.endswith(
+            _PRECHECK_PLAINTEXT_SUFFIXES
+        )
+        if is_allowlisted and "://" not in val and "@" not in val:
             items.append(f"{key}={val}")
+        else:
+            items.append(f"{key}=<set>")
     return ", ".join(items) if items else "(none)"
 
 
@@ -4026,7 +4026,7 @@ _AUTH_PATTERNS: tuple[re.Pattern[str], ...] = tuple(
         r"API Error:\s*40[13]\b",
         r"failed to authenticate",
         r"oauth\s+(?:token|session)\s+(?:has\s+)?expired",
-        r"could not be refreshed",
+        r"(?:oauth|session|token|credential|auth)[^\n]*could not be refreshed",
         r"AGY_ERROR:.*(?:auth|login|oauth|token|unauthori[sz]ed|sign\s*in)",
         r"not authenticated",
         r"not logged in",
@@ -9039,22 +9039,121 @@ def _upsert_round_meta_line(
     return result
 
 
+def _active_round_identity_in_text(
+    text: str, target_round: int
+) -> tuple[int, str | None]:
+    """Return `(superseded_revision_count, round_sha)` for active `## Round <target_round>`."""
+    fence: tuple[str, int] | None = None
+    in_superseded = False
+    in_target_header = False
+    max_rev = 0
+    round_sha: str | None = None
+    for line in text.splitlines():
+        fence, inside_fence = _advance_fence(line, fence)
+        if inside_fence:
+            continue
+        stripped = line.strip()
+        if heading := _ACTIVE_ROUND_HEADING_RE.match(stripped):
+            in_superseded = False
+            in_target_header = int(heading.group(1)) == target_round
+            continue
+        if _SYSTEM_LEVEL2_HEADING_RE.match(stripped):
+            in_superseded = True
+            in_target_header = False
+            continue
+        if in_superseded:
+            if rev_m := _SUPERSEDED_REV_HEADING_RE.match(stripped):
+                max_rev = max(max_rev, int(rev_m.group(1)))
+            continue
+        if in_target_header:
+            if stripped.startswith(("Raw output:", "## ", "### ", "|")):
+                in_target_header = False
+                continue
+            if round_sha is None and (sha_m := _ROUND_SHA_META_RE.match(stripped)):
+                round_sha = sha_m.group(1).strip().lower()
+    return max_rev, round_sha
+
+
+def _validate_round_identity_in_text(
+    text: str,
+    target_round: int,
+    expected_revision: int | None,
+    expected_round_sha: str | None,
+) -> None:
+    """Raise ContractError if active round identity does not match expected revision/SHA."""
+    if expected_revision is None and expected_round_sha is None:
+        return
+    if expected_revision is not None and (
+        isinstance(expected_revision, bool)
+        or not isinstance(expected_revision, int)
+        or expected_revision < 0
+    ):
+        raise ContractError(
+            f"invalid --expected-revision '{expected_revision}'; must be a non-negative integer"
+        )
+    norm_exp_sha: str | None = None
+    if expected_round_sha is not None:
+        cleaned = str(expected_round_sha).strip().strip("`").strip().lower()
+        if not re.fullmatch(r"[0-9a-f]{7,40}", cleaned):
+            raise ContractError(
+                f"invalid --expected-round-sha '{expected_round_sha}'; "
+                "expected 7-40 hex characters"
+            )
+        norm_exp_sha = cleaned
+
+    curr_rev, curr_sha = _active_round_identity_in_text(text, target_round)
+    if expected_revision is not None and curr_rev != expected_revision:
+        raise ContractError(
+            f"stale record-decision for Round {target_round}: "
+            f"superseded revision changed ({expected_revision} -> {curr_rev})"
+        )
+    if norm_exp_sha is not None:
+        if not curr_sha:
+            raise ContractError(
+                f"stale record-decision for Round {target_round}: "
+                f"active Round {target_round} SHA missing (expected {norm_exp_sha[:12]})"
+            )
+        if not (
+            curr_sha.startswith(norm_exp_sha) or norm_exp_sha.startswith(curr_sha)
+        ):
+            raise ContractError(
+                f"stale record-decision for Round {target_round}: "
+                f"active Round {target_round} SHA changed "
+                f"({norm_exp_sha[:12]} -> {curr_sha[:12]})"
+            )
+
+
 def record_decision_cmd(args: argparse.Namespace) -> int:
     """Structurally rewrite Decision cell(s) of Round N without breaking 5-column Markdown rows."""
     root = Path(git_run(Path.cwd(), "rev-parse", "--show-toplevel").decode().strip())
     kind = getattr(args, "kind", "code")
     name, _ = review_file(kind)
     path = root / ".devtool" / "epic" / args.epic_dir / name
+    expected_round_sha = getattr(args, "expected_round_sha", None)
+    expected_revision = getattr(args, "expected_revision", None)
     try:
         with review_target_lock(root, f"{args.epic_dir}:{kind}", blocking=True):
-            return _record_decision_locked(root, args, kind, path)
+            return _record_decision_locked(
+                root,
+                args,
+                kind,
+                path,
+                expected_round_sha=expected_round_sha,
+                expected_revision=expected_revision,
+            )
     except ReviewTargetLockError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
 
 
 def _record_decision_locked(
-    root: Path, args: argparse.Namespace, kind: str, path: Path
+    root: Path,
+    args: argparse.Namespace,
+    kind: str,
+    path: Path,
+    *,
+    expected_round_sha: str | None = None,
+    expected_revision: int | None = None,
 ) -> int:
     if not path.is_file():
         print(f"error: review file not found: {path}", file=sys.stderr)
@@ -9101,6 +9200,23 @@ def _record_decision_locked(
     original_text = path.read_text(encoding="utf-8")
     lines = original_text.splitlines()
     target_round = int(args.round)
+
+    eff_expected_round_sha = (
+        expected_round_sha
+        if expected_round_sha is not None
+        else getattr(args, "expected_round_sha", None)
+    )
+    eff_expected_revision = (
+        expected_revision
+        if expected_revision is not None
+        else getattr(args, "expected_revision", None)
+    )
+    _validate_round_identity_in_text(
+        original_text,
+        target_round,
+        eff_expected_revision,
+        eff_expected_round_sha,
+    )
 
     fence: tuple[str, int] | None = None
     current_round: int | None = None
@@ -10229,6 +10345,17 @@ def main(argv: list[str] | None = None) -> int:
         "--require-epic-head",
         action="store_true",
         help="verify HEAD touched code/epic artefacts (and matches fixed-in SHA) before writing",
+    )
+    decider.add_argument(
+        "--expected-round-sha",
+        default=None,
+        help="require active Round N's recorded SHA to match this hex prefix (>=7 chars) under the lock",
+    )
+    decider.add_argument(
+        "--expected-revision",
+        type=int,
+        default=None,
+        help="require the file's superseded revision count to match this integer under the lock",
     )
     eligibility_parser = modes.add_parser(
         "critic-eligibility",

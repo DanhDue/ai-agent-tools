@@ -16,6 +16,7 @@ from collections.abc import Mapping
 import contextlib
 import importlib.util
 import io
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -1243,3 +1244,242 @@ def test_erif_ar_03_new_revision_on_fresh_epic_is_idempotent_noop(
     content = pr_path.read_text(encoding="utf-8")
     assert "## Round 1" in content
     assert "## Superseded Rounds" not in content
+
+
+# ---------------------------------------------------------------------------
+# Round 2 Regressions: record-decision epoch/SHA guard & lock-timeout handling
+# ---------------------------------------------------------------------------
+
+
+def test_record_decision_expected_revision_and_round_sha_guard(
+    tmp_path: Path,
+) -> None:
+    """record-decision rejects stale --expected-revision / --expected-round-sha under lock without mutating the file."""
+    repo, home_dir, _c0, _c1, env = _init_ready_epic_repo(
+        tmp_path, repo_name="r2_record_decision_epoch"
+    )
+    rev_path = repo / ".devtool" / "epic" / "demo_epic" / "review_results.md"
+    old_sha = "1111111aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    new_sha = "2222222bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    rev_path.write_text(
+        "# Cross-Model Review: demo_epic\n\n"
+        "## Round 1\n\n"
+        f"- **SHA**: {old_sha}\n"
+        "- **Status**: completed\n"
+        "- **Verdict**: CHANGES REQUIRED\n\n"
+        "| # | Severity | Location | Problem | Decision |\n"
+        "|---|---|---|---|---|\n"
+        "| 1 | Critical | `old.py:1` | Old bug |  |\n",
+        encoding="utf-8",
+    )
+    _git(repo, env, "add", "-A")
+    _git(repo, env, "commit", "-q", "-m", "Seed review round 1")
+
+    # Matching revision=0 + 7-char SHA prefix succeeds
+    rc_ok0, _o0, err0 = _run_rer_in_process(
+        repo,
+        home_dir,
+        [
+            "record-decision",
+            "--epic-dir",
+            "demo_epic",
+            "--round",
+            "1",
+            "--finding",
+            "1",
+            "--decision",
+            "fixed in abc1234",
+            "--expected-revision",
+            "0",
+            "--expected-round-sha",
+            old_sha[:7],
+        ],
+    )
+    assert rc_ok0 == 0, err0
+    assert "| 1 | Critical | `old.py:1` | Old bug | fixed in abc1234 |" in (
+        rev_path.read_text(encoding="utf-8")
+    )
+
+    # Archive into Revision 1 and append fresh Round 1 with new_sha + new Critical finding
+    assert rer.archive_superseded_rounds(rev_path) == 1
+    rev_path.write_text(
+        rev_path.read_text(encoding="utf-8").rstrip("\n") + "\n\n## Round 1\n\n"
+        f"- **SHA**: {new_sha}\n"
+        "- **Status**: completed\n"
+        "- **Verdict**: CHANGES REQUIRED\n\n"
+        "| # | Severity | Location | Problem | Decision |\n"
+        "|---|---|---|---|---|\n"
+        "| 1 | Critical | `new.py:9` | Fresh critical |  |\n",
+        encoding="utf-8",
+    )
+    before_bytes = rev_path.read_bytes()
+
+    # Stale revision (0 vs live 1) -> exit 2, file untouched
+    rc_rev, _o1, err_rev = _run_rer_in_process(
+        repo,
+        home_dir,
+        [
+            "record-decision",
+            "--epic-dir",
+            "demo_epic",
+            "--round",
+            "1",
+            "--finding",
+            "1",
+            "--decision",
+            "fixed in abc1234",
+            "--expected-revision",
+            "0",
+        ],
+    )
+    assert rc_rev == 2
+    assert "superseded revision changed (0 -> 1)" in err_rev
+    assert rev_path.read_bytes() == before_bytes
+
+    # Stale round SHA -> exit 2, file untouched
+    rc_sha, _o2, err_sha = _run_rer_in_process(
+        repo,
+        home_dir,
+        [
+            "record-decision",
+            "--epic-dir",
+            "demo_epic",
+            "--round",
+            "1",
+            "--finding",
+            "1",
+            "--decision",
+            "fixed in abc1234",
+            "--expected-round-sha",
+            old_sha[:7],
+        ],
+    )
+    assert rc_sha == 2
+    assert "SHA changed" in err_sha
+    assert rev_path.read_bytes() == before_bytes
+
+    # Invalid short --expected-round-sha (< 7 hex chars) -> exit 2, file untouched
+    rc_short, _o3, err_short = _run_rer_in_process(
+        repo,
+        home_dir,
+        [
+            "record-decision",
+            "--epic-dir",
+            "demo_epic",
+            "--round",
+            "1",
+            "--finding",
+            "1",
+            "--decision",
+            "fixed in abc1234",
+            "--expected-round-sha",
+            "22222",
+        ],
+    )
+    assert rc_short == 2
+    assert "expected 7-40 hex characters" in err_short
+    assert rev_path.read_bytes() == before_bytes
+
+    # Missing - **SHA**: metadata in active Round 1 -> exit 2, file untouched
+    no_sha_text = before_bytes.decode("utf-8").replace(f"- **SHA**: {new_sha}\n", "")
+    rev_path.write_text(no_sha_text, encoding="utf-8")
+    rc_missing, _o_miss, err_missing = _run_rer_in_process(
+        repo,
+        home_dir,
+        [
+            "record-decision",
+            "--epic-dir",
+            "demo_epic",
+            "--round",
+            "1",
+            "--finding",
+            "1",
+            "--decision",
+            "fixed in abc1234",
+            "--expected-round-sha",
+            new_sha[:7],
+        ],
+    )
+    assert rc_missing == 2
+    assert "SHA missing" in err_missing
+    assert rev_path.read_text(encoding="utf-8") == no_sha_text
+    rev_path.write_bytes(before_bytes)
+
+    # Matching revision=1 + 10-char new_sha prefix -> exit 0
+    rc_ok1, _o4, err4 = _run_rer_in_process(
+        repo,
+        home_dir,
+        [
+            "record-decision",
+            "--epic-dir",
+            "demo_epic",
+            "--round",
+            "1",
+            "--finding",
+            "1",
+            "--decision",
+            "fixed in def5678",
+            "--expected-revision",
+            "1",
+            "--expected-round-sha",
+            new_sha[:10],
+        ],
+    )
+    assert rc_ok1 == 0, err4
+    assert "| 1 | Critical | `new.py:9` | Fresh critical | fixed in def5678 |" in (
+        rev_path.read_text(encoding="utf-8")
+    )
+
+    # Omitting both flags remains 100% backward compatible
+    rc_compat, _o5, err5 = _run_rer_in_process(
+        repo,
+        home_dir,
+        [
+            "record-decision",
+            "--epic-dir",
+            "demo_epic",
+            "--round",
+            "1",
+            "--finding",
+            "1",
+            "--decision",
+            "dismissed: backward compat check",
+        ],
+    )
+    assert rc_compat == 0, err5
+    assert "dismissed: backward compat check" in rev_path.read_text(encoding="utf-8")
+
+
+def test_lifecycle_runner_writers_catch_review_target_lock_error(
+    tmp_path: Path,
+) -> None:
+    """_apply_minor_fixes, _apply_aligned_fixes, and _record_review_decisions catch ReviewTargetLockError and persist state."""
+    repo, home_dir, _c0, _c1, _env = _init_ready_epic_repo(
+        tmp_path, repo_name="r2_lock_error_catch"
+    )
+    cfg = lifecycle_runner.RunnerConfig(real_home=home_dir)
+    runner = lifecycle_runner.LifecycleRunner(
+        root=repo, epic_slug="demo_epic", config=cfg
+    )
+
+    @contextlib.contextmanager
+    def _failing_lock(*_args: Any, **_kwargs: Any) -> Any:
+        raise rer.ReviewTargetLockError("timed out waiting 30s for review lock")
+        yield  # pragma: no cover
+
+    with (
+        mock.patch.object(
+            runner, "_dispatch_persona", return_value=(0, "ok", "", True)
+        ),
+        mock.patch.object(rer, "review_target_lock", side_effect=_failing_lock),
+    ):
+        for call in (
+            lambda: runner._apply_minor_fixes(1),
+            lambda: runner._apply_aligned_fixes(1, plan_text="plan"),
+            lambda: runner._record_review_decisions(1),
+        ):
+            runner.state.last_error = ""
+            assert call() is False
+            assert "timed out waiting 30s for review lock" in runner.state.last_error
+            saved = json.loads(runner.state_file().read_text(encoding="utf-8"))
+            assert "timed out waiting 30s for review lock" in saved["last_error"]
