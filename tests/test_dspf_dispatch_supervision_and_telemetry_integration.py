@@ -15,6 +15,7 @@ from collections import namedtuple
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
+import errno
 import fcntl
 import importlib.util
 import json
@@ -1697,3 +1698,477 @@ with agy_dispatch._open_attempt_log(
     assert "process_tree_discovery_incomplete: fallback=True" in log.read_text(
         encoding="utf-8"
     )
+
+
+_PLENTY_OF_DISK = _DiskUsage(100 * 1024**3, 50 * 1024**3, 50 * 1024**3)
+
+
+def _claude_binding(pc: ModuleType) -> Any:
+    return pc.PersonaBinding(
+        persona="programmer",
+        alias="claude-sonnet",
+        cli="claude",
+        model_id="sonnet",
+        effort="high",
+        quota_pool="provider",
+        fallback_alias=None,
+        sources={"model": "cli", "effort": "cli"},
+    )
+
+
+def _disk_owner() -> dict[str, Any]:
+    return {
+        "repo": "repo",
+        "epic": "disk-ep",
+        "task": "t-disk",
+        "slot": 1,
+        "role": "runner",
+    }
+
+
+def _disk_floor_workspace(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> tuple[Path, Path, Path]:
+    for name in ("D3NEXUS_DISPATCH_MIN_FREE_DISK_GB", "D3NEXUS_IDLE_TIMEOUT_SECONDS"):
+        monkeypatch.delenv(name, raising=False)
+    real_home = tmp_path / "real_home"
+    real_home.mkdir()
+    repo = tmp_path / "repo"
+    _init_git_repo(repo)
+    prompt_file = tmp_path / "prompt.txt"
+    prompt_file.write_text("work", encoding="utf-8")
+    return real_home, repo, prompt_file
+
+
+def _install_claude_stub(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, body: str
+) -> None:
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    stub = bin_dir / "claude"
+    stub.write_text(f"#!{sys.executable}\n{body}", encoding="utf-8")
+    stub.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}")
+
+
+def test_enabled_disk_floor_refuses_to_spawn_when_free_space_cannot_be_measured(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """An enabled --min-free-disk floor fails closed at preflight when shutil.disk_usage raises."""
+    pc, _pool, _ps, _dispatch, dc, _ht, _tr = _mods()
+    real_home, repo, prompt_file = _disk_floor_workspace(tmp_path, monkeypatch)
+    real_disk_usage = shutil.disk_usage
+    measured: list[str] = []
+
+    def failing_disk_usage(path: Any) -> Any:
+        if Path(path).resolve() != repo.resolve():
+            return real_disk_usage(path)
+        measured.append(str(path))
+        raise OSError(errno.EIO, "simulated statfs failure")
+
+    monkeypatch.setattr(shutil, "disk_usage", failing_disk_usage)
+    launches: list[list[str]] = []
+
+    def recording_launcher(argv: list[str], **_kwargs: Any) -> tuple[int, str, str]:
+        launches.append(list(argv))
+        return 0, "done", ""
+
+    log = tmp_path / "preflight_disk_check_failed.log"
+    rc = dc._run_dispatch(
+        _claude_binding(pc),
+        "write",
+        prompt_file=prompt_file,
+        cwd=repo,
+        log=log,
+        epic="disk-ep",
+        task="t-disk",
+        slot=1,
+        role="runner",
+        wait=0.0,
+        min_free_disk_gb=5.0,
+        real_home=real_home,
+        fetcher=None,
+        resident_probe=None,
+        launcher=recording_launcher,
+        preflight=None,
+        extra_env=None,
+    )
+    out = json.loads(capsys.readouterr().out)
+    assert rc == 1
+    assert launches == []
+    assert measured
+    assert out["status"] == "low_disk"
+    assert out["reason"] == "disk_check_failed"
+    assert out["attempts"] == 0
+    assert out["exec_intervals"] == []
+    assert out["report"][0].startswith("disk_check_failed: cannot measure free disk")
+    assert "simulated statfs failure" in out["report"][0]
+    log_text = log.read_text(encoding="utf-8")
+    assert "disk_check_failed: cannot measure free disk" in log_text
+    assert "agy-low-disk-abort=1" in log_text
+
+
+def test_running_worker_is_reaped_when_free_disk_cannot_be_measured_twice_in_a_row(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The watchdog tolerates one failed free-disk check and reaps the worker on the second in a row."""
+    pc, _pool, _ps, dispatch, _dc, _ht, _tr = _mods()
+    real_home, repo, prompt_file = _disk_floor_workspace(tmp_path, monkeypatch)
+    pid_file = tmp_path / "worker.pid"
+    _install_claude_stub(
+        tmp_path,
+        monkeypatch,
+        f"""import os, time
+open({str(pid_file)!r}, "w").write(str(os.getpid()))
+time.sleep(30)
+""",
+    )
+    real_disk_usage = shutil.disk_usage
+    failures = [0]
+
+    def disk_usage_failing_after_start(path: Any) -> Any:
+        if Path(path).resolve() != repo.resolve():
+            return real_disk_usage(path)
+        if not pid_file.is_file():
+            return _PLENTY_OF_DISK
+        failures[0] += 1
+        raise OSError(errno.ESTALE, "simulated stale file handle")
+
+    monkeypatch.setattr(shutil, "disk_usage", disk_usage_failing_after_start)
+    log = tmp_path / "watchdog_disk_check_failed.log"
+    res = dispatch.run_on_pool(
+        _claude_binding(pc),
+        "write",
+        prompt_file=prompt_file,
+        cwd=repo,
+        log=log,
+        owner=_disk_owner(),
+        real_home=real_home,
+        min_free_disk_gb=5.0,
+        disk_check_interval=0.15,
+        timeout_seconds=10.0,
+    )
+    assert res.status == "low_disk", res.report
+    assert res.reason == "disk_check_failed"
+    assert res.exit_code == 1
+    assert failures[0] == 2
+    assert res.report[0].startswith("disk_check_failed: cannot measure free disk")
+    log_text = log.read_text(encoding="utf-8")
+    assert log_text.count("disk_check_retry:") == 1
+    assert "agy-low-disk-abort=1" in log_text
+    worker_pid = int(pid_file.read_text(encoding="utf-8").strip())
+    deadline = time.monotonic() + 5.0
+    while _pid_alive(worker_pid) and time.monotonic() < deadline:
+        time.sleep(0.02)
+    assert not _pid_alive(worker_pid), f"worker {worker_pid} survived the abort"
+
+
+def test_running_worker_survives_a_single_failed_disk_check(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """One failed free-disk check is logged and tolerated; the next successful check resets the count."""
+    pc, _pool, _ps, dispatch, _dc, _ht, _tr = _mods()
+    real_home, repo, prompt_file = _disk_floor_workspace(tmp_path, monkeypatch)
+    pid_file = tmp_path / "worker.pid"
+    release_file = tmp_path / "release"
+    _install_claude_stub(
+        tmp_path,
+        monkeypatch,
+        f"""import os, sys, time
+open({str(pid_file)!r}, "w").write(str(os.getpid()))
+deadline = time.monotonic() + 20
+while not os.path.exists({str(release_file)!r}) and time.monotonic() < deadline:
+    time.sleep(0.02)
+sys.exit(0 if os.path.exists({str(release_file)!r}) else 3)
+""",
+    )
+    real_disk_usage = shutil.disk_usage
+    checks_after_start = [0]
+
+    def disk_usage_failing_once(path: Any) -> Any:
+        if Path(path).resolve() != repo.resolve():
+            return real_disk_usage(path)
+        if not pid_file.is_file():
+            return _PLENTY_OF_DISK
+        checks_after_start[0] += 1
+        if checks_after_start[0] == 1:
+            raise OSError(errno.EIO, "simulated transient statfs failure")
+        release_file.touch()
+        return _PLENTY_OF_DISK
+
+    monkeypatch.setattr(shutil, "disk_usage", disk_usage_failing_once)
+    log = tmp_path / "watchdog_disk_check_retry.log"
+    res = dispatch.run_on_pool(
+        _claude_binding(pc),
+        "write",
+        prompt_file=prompt_file,
+        cwd=repo,
+        log=log,
+        owner=_disk_owner(),
+        real_home=real_home,
+        min_free_disk_gb=5.0,
+        disk_check_interval=0.15,
+        timeout_seconds=15.0,
+    )
+    assert res.status == "ok", res.report
+    assert res.exit_code == 0
+    assert checks_after_start[0] >= 2
+    log_text = log.read_text(encoding="utf-8")
+    assert log_text.count("disk_check_retry:") == 1
+    assert "simulated transient statfs failure" in log_text
+    assert "agy-low-disk-abort=1" not in log_text
+
+
+def test_unset_disk_floor_never_measures_free_space(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Without a floor, neither the preflight nor the watchdog calls shutil.disk_usage."""
+    pc, _pool, _ps, dispatch, _dc, _ht, _tr = _mods()
+    real_home, repo, prompt_file = _disk_floor_workspace(tmp_path, monkeypatch)
+    real_disk_usage = shutil.disk_usage
+    measured: list[str] = []
+
+    def failing_disk_usage(path: Any) -> Any:
+        if Path(path).resolve() != repo.resolve():
+            return real_disk_usage(path)
+        measured.append(str(path))
+        raise OSError(errno.EIO, "must not be measured")
+
+    monkeypatch.setattr(shutil, "disk_usage", failing_disk_usage)
+    res = dispatch.run_on_pool(
+        _claude_binding(pc),
+        "write",
+        prompt_file=prompt_file,
+        cwd=repo,
+        log=tmp_path / "no_floor.log",
+        owner=_disk_owner(),
+        real_home=real_home,
+        launcher=lambda argv, **_kwargs: (0, "done", ""),
+    )
+    assert res.status == "ok", res.report
+    holder: list[subprocess.Popen[str] | None] = [None]
+    rc, out, err = dispatch._execute_launch(
+        [sys.executable, "-c", "print('done')"],
+        cwd=repo,
+        env=dict(os.environ),
+        stdin_text="",
+        profile=None,
+        via_ag_run=False,
+        launcher=None,
+        active_proc_holder=holder,
+        timeout_seconds=10.0,
+        idle_timeout_seconds=5.0,
+        min_free_disk_gb=0.0,
+        disk_check_interval=0.05,
+    )
+    assert rc == 0, err
+    assert "done" in out
+    assert measured == []
+
+
+def test_transcript_liveness_finds_the_active_claude_session_past_the_first_64_transcripts(
+    tmp_path: Path,
+) -> None:
+    """The active Claude transcript counts wherever directory order places it among older ones."""
+    import re
+
+    _pc, _pool, _ps, dispatch, _dc, _ht, _tr = _mods()
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    fake_home = tmp_path / "home"
+    encoded = re.sub(r"[^A-Za-z0-9-]", "-", str(ws.resolve()))
+    session_dir = fake_home / ".claude" / "projects" / encoded
+    session_dir.mkdir(parents=True)
+    spawn_ns = time.time_ns()
+    old_ns = spawn_ns - 3600 * 10**9
+    for i in range(100):
+        old = session_dir / f"old-{i:03d}.jsonl"
+        old.write_text("{}", encoding="utf-8")
+        os.utime(old, ns=(old_ns, old_ns))
+    in_dir_order = [
+        e.name for e in os.scandir(session_dir) if e.name.endswith(".jsonl")
+    ]
+    active_ns = spawn_ns + 10**9
+    os.utime(session_dir / in_dir_order[-1], ns=(active_ns, active_ns))
+    tr_ns = dispatch._transcript_liveness_snapshot(
+        ws,
+        env={"HOME": str(fake_home)},
+        profile=None,
+        real_home=fake_home,
+        spawn_wall_ns=spawn_ns,
+    )
+    assert tr_ns == active_ns
+
+
+def test_transcript_liveness_finds_the_active_agy_conversation_past_the_first_32_conversations(
+    tmp_path: Path,
+) -> None:
+    """The active attributed agy conversation counts wherever directory order places it among older ones."""
+    _pc, _pool, _ps, dispatch, _dc, _ht, _tr = _mods()
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    fake_home = tmp_path / "home"
+    brain = fake_home / ".gemini" / "antigravity-cli" / "brain"
+    spawn_ns = time.time_ns()
+    old_ns = spawn_ns - 3600 * 10**9
+    for i in range(40):
+        conv = brain / f"conv-{i:03d}"
+        transcript = conv / ".system_generated" / "logs" / "transcript.jsonl"
+        transcript.parent.mkdir(parents=True)
+        transcript.write_text(json.dumps({"cwd": str(ws.resolve())}), encoding="utf-8")
+        os.utime(transcript, ns=(old_ns, old_ns))
+        os.utime(conv, ns=(old_ns, old_ns))
+    in_dir_order = [
+        e.name for e in os.scandir(brain) if e.is_dir(follow_symlinks=False)
+    ]
+    active_ns = spawn_ns + 10**9
+    active = (
+        brain / in_dir_order[-1] / ".system_generated" / "logs" / "transcript.jsonl"
+    )
+    os.utime(active, ns=(active_ns, active_ns))
+    tr_ns = dispatch._transcript_liveness_snapshot(
+        ws,
+        env={"HOME": str(fake_home)},
+        profile=None,
+        real_home=fake_home,
+        spawn_wall_ns=spawn_ns,
+    )
+    assert tr_ns == active_ns
+
+
+def test_transcript_liveness_ignores_sessions_that_existed_before_the_worker_started(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Transcripts present before spawn never count and are never read, even while they change."""
+    import re
+
+    _pc, _pool, _ps, dispatch, _dc, _ht, _tr = _mods()
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    fake_home = tmp_path / "home"
+    env = {"HOME": str(fake_home)}
+    cwd_line = json.dumps({"cwd": str(ws.resolve())})
+    encoded = re.sub(r"[^A-Za-z0-9-]", "-", str(ws.resolve()))
+    session_dir = fake_home / ".claude" / "projects" / encoded
+    session_dir.mkdir(parents=True)
+    orchestrator = session_dir / "orchestrator.jsonl"
+    orchestrator.write_text("{}", encoding="utf-8")
+    brain = fake_home / ".gemini" / "antigravity-cli" / "brain"
+    ide_transcript = (
+        brain / "ide-conv" / ".system_generated" / "logs" / "transcript.jsonl"
+    )
+    ide_transcript.parent.mkdir(parents=True)
+    ide_transcript.write_text(cwd_line, encoding="utf-8")
+
+    baseline = dispatch._transcript_baseline(
+        ws, env=env, profile=None, real_home=fake_home
+    )
+    spawn_ns = time.time_ns()
+    later_ns = spawn_ns + 2 * 10**9
+    os.utime(orchestrator, ns=(later_ns, later_ns))
+    os.utime(ide_transcript, ns=(later_ns, later_ns))
+    os.utime(brain / "ide-conv", ns=(later_ns, later_ns))
+    inspected: list[str] = []
+    real_mentions = dispatch._transcript_dir_mentions_cwd
+
+    def recording_mentions(dir_str: str, needles: tuple[str, ...]) -> bool:
+        inspected.append(os.path.basename(dir_str))
+        return bool(real_mentions(dir_str, needles))
+
+    monkeypatch.setattr(dispatch, "_transcript_dir_mentions_cwd", recording_mentions)
+
+    def snapshot() -> int:
+        return int(
+            dispatch._transcript_liveness_snapshot(
+                ws,
+                env=env,
+                profile=None,
+                real_home=fake_home,
+                spawn_wall_ns=spawn_ns,
+                baseline=baseline,
+            )
+        )
+
+    assert snapshot() == 0
+    assert inspected == []
+
+    worker_ns = spawn_ns + 10**9
+    worker = session_dir / "worker.jsonl"
+    worker.write_text("{}", encoding="utf-8")
+    os.utime(worker, ns=(worker_ns, worker_ns))
+    assert snapshot() == worker_ns
+
+    agy_ns = spawn_ns + 3 * 10**9
+    agy_transcript = (
+        brain / "worker-conv" / ".system_generated" / "logs" / "transcript.jsonl"
+    )
+    agy_transcript.parent.mkdir(parents=True)
+    agy_transcript.write_text(cwd_line, encoding="utf-8")
+    os.utime(agy_transcript, ns=(agy_ns, agy_ns))
+    os.utime(brain / "worker-conv", ns=(agy_ns, agy_ns))
+    assert snapshot() == agy_ns
+    assert inspected == ["worker-conv"]
+
+
+def test_hung_worker_is_reaped_while_an_older_session_in_the_same_cwd_keeps_writing(
+    tmp_path: Path,
+) -> None:
+    """A transcript that predates the worker cannot keep a hung worker alive."""
+    import re
+
+    _pc, _pool, _ps, dispatch, _dc, _ht, _tr = _mods()
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    fake_home = tmp_path / "home"
+    encoded = re.sub(r"[^A-Za-z0-9-]", "-", str(ws.resolve()))
+    session_dir = fake_home / ".claude" / "projects" / encoded
+    session_dir.mkdir(parents=True)
+    other_session = session_dir / "orchestrator.jsonl"
+    other_session.write_text("{}", encoding="utf-8")
+    other_writer = subprocess.Popen(
+        [
+            sys.executable,
+            "-c",
+            """import os, sys, time
+end = time.monotonic() + 20
+while time.monotonic() < end:
+    os.utime(sys.argv[1])
+    time.sleep(0.05)
+""",
+            str(other_session),
+        ],
+        start_new_session=True,
+    )
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if k
+        not in (
+            "D3NEXUS_IDLE_TIMEOUT_SECONDS",
+            "D3NEXUS_DISPATCH_MIN_FREE_DISK_GB",
+            "CLAUDE_CONFIG_DIR",
+        )
+    }
+    env["HOME"] = str(fake_home)
+    holder: list[subprocess.Popen[str] | None] = [None]
+    try:
+        rc, _out, err = dispatch._execute_launch(
+            [sys.executable, "-c", "import time; time.sleep(30)"],
+            cwd=ws,
+            env=env,
+            stdin_text="",
+            profile=None,
+            via_ag_run=False,
+            launcher=None,
+            active_proc_holder=holder,
+            timeout_seconds=8.0,
+            idle_timeout_seconds=0.8,
+            liveness_poll_interval=0.25,
+        )
+    finally:
+        other_writer.kill()
+        other_writer.wait(timeout=5)
+    assert rc == 124
+    assert err.startswith("idle_stall_timeout:"), err

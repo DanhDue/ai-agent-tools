@@ -156,6 +156,8 @@ DEFAULT_DIRECT_AGY_SERIAL_WAIT_SECONDS: float = 1800.0
 _DIRECT_AGY_LOCK_POLL_SECONDS: float = 0.2
 DEFAULT_LIVENESS_POLL_INTERVAL_SECONDS: float = 5.0
 DEFAULT_DISK_WATCHDOG_INTERVAL_SECONDS: float = 2.0
+# Consecutive failed free-disk measurements that end a running worker; the first is only logged.
+DISK_CHECK_FAILURE_LIMIT: int = 2
 MAX_LIVENESS_STAT_FILES: int = 4000
 LIVENESS_EXCLUDED_NAMES: frozenset[str] = frozenset(
     {
@@ -487,27 +489,29 @@ def _resolve_min_free_disk_gb(
 
 
 def _check_free_disk_gb(path: Path, floor_gb: float) -> tuple[bool, float]:
-    """Return `(is_above_floor, free_gb)` for the filesystem holding `path`."""
-    try:
-        free_bytes = shutil.disk_usage(path).free
-    except OSError:
-        return True, 0.0
-    free_gb = free_bytes / float(1024**3)
+    """Return `(is_above_floor, free_gb)` for the filesystem holding `path`; raise `OSError` when unmeasurable."""
+    free_gb = shutil.disk_usage(path).free / float(1024**3)
     return free_gb >= floor_gb, free_gb
+
+
+def _disk_check_failed_message(path: Path, floor_gb: float, exc: OSError) -> str:
+    return (
+        f"disk_check_failed: cannot measure free disk at {path} for floor "
+        f"{floor_gb:.2f} GiB: {exc} (agy-low-disk-abort=1)"
+    )
 
 
 def _write_preflight_low_disk_log(
     log_path: Path,
     *,
     profile_label: str,
-    free_gb: float,
-    floor_gb: float,
+    message: str,
 ) -> None:
     with contextlib.suppress(OSError):
         log_path.parent.mkdir(parents=True, exist_ok=True)
         log_path.write_text(
             f"dispatch-profile: {profile_label} (preflight)\n"
-            f"low_disk: free disk {free_gb:.2f} GiB < floor {floor_gb:.2f} GiB (agy-low-disk-abort=1)\n"
+            f"{message}\n"
             f"agy-profile={profile_label}\n"
             "agy-low-disk-abort=1\n"
             "agy-exit=1\n",
@@ -728,6 +732,70 @@ def _transcript_dir_mentions_cwd(dir_str: str, needles: tuple[str, ...]) -> bool
     return False
 
 
+def _transcript_roots(
+    cwd_path: Path,
+    *,
+    env: Mapping[str, str],
+    profile: str | None,
+    real_home: Path | str | None,
+) -> tuple[list[str], list[str], tuple[str, ...]]:
+    """Return `(claude_dirs, brain_roots, cwd_needles)` that may hold this worker's transcripts."""
+    resolved_cwd = str(cwd_path.resolve())
+    raw_cwd = str(cwd_path)
+    needles = (resolved_cwd,) if resolved_cwd == raw_cwd else (resolved_cwd, raw_cwd)
+
+    # Claude Code: <CLAUDE_CONFIG_DIR or HOME/.claude>/projects/<encoded_cwd>
+    claude_cfg = (env.get("CLAUDE_CONFIG_DIR") or "").strip()
+    home_str = (env.get("HOME") or "").strip()
+    claude_dirs: list[str] = []
+    projects_base: Path | None = None
+    if claude_cfg:
+        projects_base = Path(claude_cfg) / "projects"
+    elif home_str:
+        projects_base = Path(home_str) / ".claude" / "projects"
+    if projects_base is not None:
+        encoded_names = {re.sub(r"[^A-Za-z0-9-]", "-", n) for n in needles}
+        claude_dirs = [str(projects_base / enc) for enc in sorted(encoded_names)]
+
+    # Antigravity: brain/<conv_id>/ under HOME and under the leased profile home.
+    brain_roots: list[str] = []
+    if home_str:
+        h_path = Path(home_str)
+        brain_roots.append(str(h_path / ".gemini" / "antigravity-cli" / "brain"))
+        brain_roots.append(str(h_path / ".gemini" / "antigravity" / "brain"))
+    if profile and real_home is not None:
+        p_home = Path(real_home) / "antigravity_homes" / profile
+        brain_roots.append(str(p_home / ".gemini" / "antigravity-cli" / "brain"))
+        brain_roots.append(str(p_home / ".gemini" / "antigravity" / "brain"))
+    return claude_dirs, list(dict.fromkeys(brain_roots)), needles
+
+
+def _new_entries(dir_str: str, known: frozenset[str]) -> list[os.DirEntry[str]]:
+    """Every entry of `dir_str` whose name is not in `known`; no cutoff, no stat."""
+    try:
+        with os.scandir(dir_str) as it:
+            return [entry for entry in it if entry.name not in known]
+    except OSError:
+        return []
+
+
+def _transcript_baseline(
+    cwd_path: Path,
+    *,
+    env: Mapping[str, str],
+    profile: str | None,
+    real_home: Path | str | None,
+) -> dict[str, frozenset[str]]:
+    """Names in each transcript root before spawn; a dispatch starts a new conversation, so none is this worker's."""
+    claude_dirs, brain_roots, _needles = _transcript_roots(
+        cwd_path, env=env, profile=profile, real_home=real_home
+    )
+    return {
+        root: frozenset(entry.name for entry in _new_entries(root, frozenset()))
+        for root in (*claude_dirs, *brain_roots)
+    }
+
+
 def _transcript_liveness_snapshot(
     cwd_path: Path,
     *,
@@ -735,68 +803,33 @@ def _transcript_liveness_snapshot(
     profile: str | None,
     real_home: Path | str | None,
     spawn_wall_ns: int,
+    baseline: Mapping[str, frozenset[str]] | None = None,
 ) -> int:
-    """Return max post-spawn mtime_ns across attributed agy brain/ or Claude project transcripts."""
+    """Return max post-spawn mtime_ns across attributed agy brain/ or Claude project transcripts.
+
+    Each root is listed in full; entries named in `baseline` predate the spawn and are never stat'ed or read.
+    """
+    claude_dirs, brain_roots, needles = _transcript_roots(
+        cwd_path, env=env, profile=profile, real_home=real_home
+    )
+    known = baseline or {}
     max_ns = 0
-    resolved_cwd = str(cwd_path.resolve())
-    raw_cwd = str(cwd_path)
-    needles = (resolved_cwd,) if resolved_cwd == raw_cwd else (resolved_cwd, raw_cwd)
-
-    # 1. Claude Code transcript directory: <CLAUDE_CONFIG_DIR or HOME/.claude>/projects/<encoded_cwd>
-    claude_cfg = (env.get("CLAUDE_CONFIG_DIR") or "").strip()
-    home_str = (env.get("HOME") or "").strip()
-    projects_bases: list[Path] = []
-    if claude_cfg:
-        projects_bases.append(Path(claude_cfg) / "projects")
-    elif home_str:
-        projects_bases.append(Path(home_str) / ".claude" / "projects")
-
-    encoded_names = {re.sub(r"[^A-Za-z0-9-]", "-", n) for n in needles}
-    for base in projects_bases:
-        for enc in encoded_names:
-            target = base / enc
+    for root in claude_dirs:
+        for entry in _new_entries(root, known.get(root, frozenset())):
+            if not entry.name.endswith(".jsonl"):
+                continue
             try:
-                with os.scandir(target) as it:
-                    checked = 0
-                    for entry in it:
-                        if checked >= 64:
-                            break
-                        if not entry.name.endswith(".jsonl"):
-                            continue
-                        checked += 1
-                        try:
-                            st = entry.stat(follow_symlinks=False)
-                        except OSError:
-                            continue
-                        if st.st_mtime_ns >= spawn_wall_ns and st.st_mtime_ns > max_ns:
-                            max_ns = st.st_mtime_ns
+                st = entry.stat(follow_symlinks=False)
             except OSError:
                 continue
+            if st.st_mtime_ns >= spawn_wall_ns:
+                max_ns = max(max_ns, st.st_mtime_ns)
 
-    # 2. Antigravity brain/<conv_id>/ directories modified since spawn_wall_ns mentioning cwd.
-    brain_roots: list[Path] = []
-    if home_str:
-        h_path = Path(home_str)
-        brain_roots.append(h_path / ".gemini" / "antigravity-cli" / "brain")
-        brain_roots.append(h_path / ".gemini" / "antigravity" / "brain")
-    if profile and real_home is not None:
-        p_home = Path(real_home) / "antigravity_homes" / profile
-        brain_roots.append(p_home / ".gemini" / "antigravity-cli" / "brain")
-        brain_roots.append(p_home / ".gemini" / "antigravity" / "brain")
-
-    seen_roots: set[str] = set()
-    for b_root in brain_roots:
-        b_key = str(b_root)
-        if b_key in seen_roots:
-            continue
-        seen_roots.add(b_key)
-        try:
-            with os.scandir(b_root) as it:
-                conv_dirs = [e for e in it if e.is_dir(follow_symlinks=False)][:32]
-        except OSError:
-            continue
-        for conv in conv_dirs:
+    for root in brain_roots:
+        for conv in _new_entries(root, known.get(root, frozenset())):
             try:
+                if not conv.is_dir(follow_symlinks=False):
+                    continue
                 conv_st = conv.stat(follow_symlinks=False)
             except OSError:
                 continue
@@ -903,6 +936,12 @@ def _execute_launch(
                 )
         return rc, out, err
     use_stdin_pipe = bool(stdin_text)
+    eff_idle = _resolve_idle_timeout(idle_timeout_seconds, env)
+    transcript_baseline = (
+        _transcript_baseline(cwd, env=env, profile=profile, real_home=real_home)
+        if eff_idle is not None
+        else None
+    )
     spawn_wall_ns = time.time_ns()
     try:
         proc = subprocess.Popen(
@@ -930,7 +969,6 @@ def _execute_launch(
     active_proc_holder[0] = proc
     out_chunks: list[str] = []
     err_chunks: list[str] = []
-    eff_idle = _resolve_idle_timeout(idle_timeout_seconds, env)
     eff_min_disk = _resolve_min_free_disk_gb(min_free_disk_gb, env)
     activity_lock = threading.Lock()
     init_mono = time.monotonic()
@@ -996,6 +1034,7 @@ def _execute_launch(
 
         last_probe_ts = start_ts
         last_disk_check_ts = start_ts
+        disk_check_failures = 0
         probe_initialized = False
         prev_live_pids: frozenset[int] = frozenset()
         prev_cpu_seconds: float = 0.0
@@ -1024,8 +1063,32 @@ def _execute_launch(
 
             if eff_min_disk is not None and (now - last_disk_check_ts) >= disk_interval:
                 last_disk_check_ts = now
-                disk_ok, free_gb = _check_free_disk_gb(cwd, eff_min_disk)
-                if not disk_ok:
+                disk_abort: tuple[str, str] | None = None
+                try:
+                    disk_ok, free_gb = _check_free_disk_gb(cwd, eff_min_disk)
+                except OSError as exc:
+                    disk_check_failures += 1
+                    if disk_check_failures >= DISK_CHECK_FAILURE_LIMIT:
+                        disk_abort = (
+                            "disk_check_failed",
+                            _disk_check_failed_message(cwd, eff_min_disk, exc),
+                        )
+                    elif log_stream is not None:
+                        log_stream.write_chunk(
+                            "stderr",
+                            f"disk_check_retry: cannot measure free disk at {cwd}: {exc} "
+                            f"(failure {disk_check_failures} of {DISK_CHECK_FAILURE_LIMIT})\n",
+                        )
+                else:
+                    disk_check_failures = 0
+                    if not disk_ok:
+                        disk_abort = (
+                            "low_disk",
+                            f"low_disk: free disk {free_gb:.2f} GiB < floor "
+                            f"{eff_min_disk:.2f} GiB (agy-low-disk-abort=1)",
+                        )
+                if disk_abort is not None:
+                    abort_kind, abort_msg = disk_abort
                     _terminate_process_group(
                         proc, log_stream=log_stream, warnings_sink=teardown_warnings
                     )
@@ -1033,15 +1096,11 @@ def _execute_launch(
                         stdin_thread.join(timeout=0.5)
                     out_thread.join(timeout=1.0)
                     err_thread.join(timeout=1.0)
-                    low_disk_msg = (
-                        f"low_disk: free disk {free_gb:.2f} GiB < floor "
-                        f"{eff_min_disk:.2f} GiB (agy-low-disk-abort=1)"
-                    )
                     if log_stream is not None:
-                        log_stream.write_chunk("stderr", f"{low_disk_msg}\n")
+                        log_stream.write_chunk("stderr", f"{abort_msg}\n")
                     if abort_reason_out is not None:
-                        abort_reason_out.append("low_disk")
-                    return (1, "".join(out_chunks), low_disk_msg)
+                        abort_reason_out.append(abort_kind)
+                    return (1, "".join(out_chunks), abort_msg)
 
             if eff_idle is not None:
                 with activity_lock:
@@ -1063,6 +1122,7 @@ def _execute_launch(
                         profile=profile,
                         real_home=real_home,
                         spawn_wall_ns=spawn_wall_ns,
+                        baseline=transcript_baseline,
                     )
                     if not probe_initialized:
                         probe_initialized = True
@@ -1386,8 +1446,10 @@ def _dispatch_direct_non_pool(
             _restore_worker_signal_handlers(installed_sig, prev_sig)
 
         exec_ivs: tuple[tuple[str, str], ...] = ((attempt_start_iso, attempt_end_iso),)
-        is_low_disk = "low_disk" in abort_reasons or (
-            rc == 1 and "agy-low-disk-abort=1" in err
+        is_low_disk = (
+            "low_disk" in abort_reasons
+            or "disk_check_failed" in abort_reasons
+            or (rc == 1 and "agy-low-disk-abort=1" in err)
         )
         failure_kind = (
             None if is_low_disk else _pc.classify_dispatch_failure(rc, out, err)
@@ -1411,7 +1473,11 @@ def _dispatch_direct_non_pool(
             profile_used=profile_label,
             attempts=1,
             exit_code=1,
-            reason="low_disk",
+            reason=(
+                "disk_check_failed"
+                if "disk_check_failed" in abort_reasons
+                else "low_disk"
+            ),
             report=[err, *teardown_warnings],
             queued_seconds=q_sec,
             exec_intervals=exec_ivs,
@@ -1584,8 +1650,10 @@ def _run_leased_attempt(
                 _restore_worker_signal_handlers(installed_sig, prev_sig)
 
             interval = (attempt_start_iso, attempt_end_iso)
-            is_low_disk = "low_disk" in abort_reasons or (
-                rc == 1 and "agy-low-disk-abort=1" in err
+            is_low_disk = (
+                "low_disk" in abort_reasons
+                or "disk_check_failed" in abort_reasons
+                or (rc == 1 and "agy-low-disk-abort=1" in err)
             )
             failure_kind = (
                 None if is_low_disk else _pc.classify_dispatch_failure(rc, out, err)
@@ -1629,7 +1697,11 @@ def _run_leased_attempt(
                     profile_used=profile,
                     attempts=attempt_num,
                     exit_code=1,
-                    reason="low_disk",
+                    reason=(
+                        "disk_check_failed"
+                        if "disk_check_failed" in abort_reasons
+                        else "low_disk"
+                    ),
                     report=[err, *teardown_warnings],
                 ),
                 1,
@@ -1995,24 +2067,27 @@ def run_on_pool(
         preflight_env.update(extra_env)
     eff_min_disk = _resolve_min_free_disk_gb(min_free_disk_gb, preflight_env)
     if eff_min_disk is not None:
-        disk_ok, free_gb = _check_free_disk_gb(cwd_path, eff_min_disk)
+        disk_reason = "low_disk"
+        try:
+            disk_ok, free_gb = _check_free_disk_gb(cwd_path, eff_min_disk)
+            disk_msg = (
+                f"low_disk: free disk {free_gb:.2f} GiB < floor "
+                f"{eff_min_disk:.2f} GiB (agy-low-disk-abort=1)"
+            )
+        except OSError as exc:
+            disk_ok, disk_reason = False, "disk_check_failed"
+            disk_msg = _disk_check_failed_message(cwd_path, eff_min_disk, exc)
         if not disk_ok:
             _write_preflight_low_disk_log(
-                log_path,
-                profile_label=binding.cli,
-                free_gb=free_gb,
-                floor_gb=eff_min_disk,
+                log_path, profile_label=binding.cli, message=disk_msg
             )
             return DispatchResult(
                 status="low_disk",
                 profile_used=None,
                 attempts=0,
                 exit_code=1,
-                reason="low_disk",
-                report=[
-                    f"low_disk: free disk {free_gb:.2f} GiB < floor "
-                    f"{eff_min_disk:.2f} GiB (agy-low-disk-abort=1)"
-                ],
+                reason=disk_reason,
+                report=[disk_msg],
                 queued_seconds=0.0,
                 exec_intervals=(),
             )
