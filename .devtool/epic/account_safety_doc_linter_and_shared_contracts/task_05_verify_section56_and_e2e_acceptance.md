@@ -1,13 +1,13 @@
 ---
 id: "task_05_verify_section56_and_e2e_acceptance"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "account_safety_doc_linter_and_shared_contracts"
 dueDate: null
 created: "2026-12-18T10:55:00+07:00"
-modified: "2026-12-18T05:07:25Z"
-completedAt: null
+modified: "2026-12-18T06:17:56Z"
+completedAt: "2026-12-18T06:17:56Z"
 labels: ["architecture", "contract", "feature"]
 order: "a05"
 review_tier: "full"
@@ -127,11 +127,11 @@ Then both commands exit with code 0 with zero syntax errors, duplicate suite col
 
 ## Definition of Done
 
-- [ ] `scripts/verify.sh` Section `"56"` registers all five `tests/test_asdl_*_integration.py` suites with `tests/test_asdl_e2e_acceptance_integration.py` marked fast-smoke-eligible (`True`) (V2, V4)
-- [ ] Cross-subsystem Hub/Satellite shared-contract + polyglot impact + tracked-link workflow (`ASDL-HP-05`) and account-safety + Visual Companion + `agy_quota` sibling hot-reload workflow (`ASDL-EC-05`) pass end-to-end (V2, V5)
-- [ ] Isolated `tmp_path` `obs-close` fixtures verify `open -> actioned` archival preservation, worktree-safe `resolve_log_dir(cwd=REPO_ROOT, allow_pinned_fallback=False)` validates each present tracked ID against `ACTIVE_ROOT_STATUSES` / `VALID_STATUSES` (skipping cleanly when the local store is absent), `#2437` `_merge_field_types` parity holds, and `check_document.check_file()` reports `0` findings on both updated reference docs (V2, V3)
-- [ ] `ruff check`, `ruff format --check`, `mypy`, `bash -n scripts/verify.sh`, `check_bdd_traceability.py plan`, and `verify.sh --static-only` pass (V4)
-- [ ] All 25 epic BDD scenarios pass with a fresh JUnit XML report at `build/test-results/account-safety-doc-linter-and-shared-contracts.xml` (V5)
+- [x] `scripts/verify.sh` Section `"56"` registers all five `tests/test_asdl_*_integration.py` suites with `tests/test_asdl_e2e_acceptance_integration.py` marked fast-smoke-eligible (`True`) (V2, V4) — PASS (V2/V4 exit 0; 5 suites registered under Section 56 with E2E smoke flag `True`)
+- [x] Cross-subsystem Hub/Satellite shared-contract + polyglot impact + tracked-link workflow (`ASDL-HP-05`) and account-safety + Visual Companion + `agy_quota` sibling hot-reload workflow (`ASDL-EC-05`) pass end-to-end (V2, V5) — PASS (V2/V5 exit 0; `ASDL-HP-05` and `ASDL-EC-05` verified end-to-end)
+- [x] Isolated `tmp_path` `obs-close` fixtures verify `open -> actioned` archival preservation, worktree-safe `resolve_log_dir(cwd=REPO_ROOT, allow_pinned_fallback=False)` validates each present tracked ID against `ACTIVE_ROOT_STATUSES` / `VALID_STATUSES` (skipping cleanly when the local store is absent), `#2437` `_merge_field_types` parity holds, and `check_document.check_file()` reports `0` findings on both updated reference docs (V2, V3) — PASS (V2/V3 exit 0; `ASDL-ST-05` and `ASDL-AR-05` clean)
+- [x] `ruff check`, `ruff format --check`, `mypy`, `bash -n scripts/verify.sh`, `check_bdd_traceability.py plan`, and `verify.sh --static-only` pass (V4) — PASS (V4 TIER-B exit 0)
+- [x] All 25 epic BDD scenarios pass with a fresh JUnit XML report at `build/test-results/account-safety-doc-linter-and-shared-contracts.xml` (V5) — PASS (V5 TIER-C exit 0; JUnit XML generated)
 
 ## Dependencies & Blockers
 
