@@ -21,7 +21,7 @@
 ## Meta Data
 
 - **Epic name**: `dispatch_supervision_pool_and_full_auto_safety`
-- **Status**: Design (Gate 2 Pending)
+- **Status**: Packaged (2026-12-18)
 - **PIC**: `trananh`
 - **Target release**: `d3nexus` `v1.47.0`
 - **Platform**: Python 3.9+ stdlib CLI and Bash (`ai-agent-tools`)
