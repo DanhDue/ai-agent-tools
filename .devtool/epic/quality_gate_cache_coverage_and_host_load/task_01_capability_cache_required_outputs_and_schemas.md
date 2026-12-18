@@ -34,13 +34,13 @@ Allowed files:
 - `skills/python-quality-check/resources/schemas/python-quality.schema.json`
 - `skills/rust-quality-check/resources/schemas/rust-quality.schema.json`
 - `skills/web-quality-check/resources/schemas/web-quality.schema.json`
+- `tests/test_g4t_capability_cache.py` (amend) — QGCCH-AR-01 add required_outputs to expected capability_cache entry_schema properties set at L686-L690
 - `tests/test_qgcch_cache_and_contract_provenance_integration.py` (new)
 
 Read-only context:
 - `.devtool/epic/quality_gate_cache_coverage_and_host_load/quality_gate_cache_coverage_and_host_load.md`
 - `.devtool/epic/quality_gate_cache_coverage_and_host_load/bdd_scenarios.md`
 - `plugin.json`
-- `tests/test_g4t_capability_cache.py`
 - `skills/quality_check/resources/scripts/test_validate_quality_contract.py`
 - `skills/quality_check/resources/scripts/test_quality_provider_acceptance.py`
 
@@ -62,6 +62,7 @@ Read-only context:
   - `skills/python-quality-check/resources/schemas/python-quality.schema.json` (`381` lines): `properties.capability_cache` (`L46-L85`).
   - `skills/rust-quality-check/resources/schemas/rust-quality.schema.json` (`387` lines): `properties.capability_cache` (`L37-L76`).
   - `skills/web-quality-check/resources/schemas/web-quality.schema.json` (`382` lines): `properties.capability_cache` (`L37-L76`).
+  - `tests/test_g4t_capability_cache.py` (`1322` lines): `test_g4t_ec_10_malformed_capability_cache_is_rejected_by_every_validator` (`L680-L695`).
 - **Downstream Callers**: `tests/test_g4t_capability_cache.py`, `skills/quality_check/resources/scripts/test_validate_quality_contract.py`, `skills/quality_check/resources/scripts/test_quality_provider_acceptance.py`.
 - **Cross-Platform Bridges**: none.
 - **Target Coverage Threshold**: >= 95% line and branch coverage on `_output_exists`, `_serve`, `store`, `peek`, `_validate_capability_cache`, `validate_registry` (`base_ref`), and `read_kit_provenance`.
@@ -109,7 +110,7 @@ And text CLI output includes `[kit=d3nexus@<version>, schema=` on the non-`PASS`
 | V1 | RED | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_qgcch_cache_and_contract_provenance_integration.py::test_qgcch_hp_01_linked_worktree_required_outputs_and_live_store_sentinel` | exit 1; contains "FAILED" | — |
 | V2 | GREEN | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_qgcch_cache_and_contract_provenance_integration.py` | exit 0; contains "passed" | — |
 | V3 | REGRESSION | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_g4t_capability_cache.py skills/quality_check/resources/scripts/test_validate_quality_contract.py skills/quality_check/resources/scripts/test_quality_provider_acceptance.py` | exit 0; contains "passed" | — |
-| V4 | TIER-B | `ruff check skills/quality_check/resources/scripts/_capability_cache.py skills/quality_check/resources/scripts/_provider_manifest_common.py skills/quality_check/resources/scripts/validate_quality_contract.py tests/test_qgcch_cache_and_contract_provenance_integration.py && ruff format --check tests/test_qgcch_cache_and_contract_provenance_integration.py && mypy skills/quality_check/resources/scripts/_capability_cache.py skills/quality_check/resources/scripts/_provider_manifest_common.py skills/quality_check/resources/scripts/validate_quality_contract.py tests/test_qgcch_cache_and_contract_provenance_integration.py --ignore-missing-imports --follow-imports=silent` | exit 0 | — |
+| V4 | TIER-B | `ruff check skills/quality_check/resources/scripts/_capability_cache.py skills/quality_check/resources/scripts/_provider_manifest_common.py skills/quality_check/resources/scripts/validate_quality_contract.py tests/test_g4t_capability_cache.py tests/test_qgcch_cache_and_contract_provenance_integration.py && ruff format --check tests/test_g4t_capability_cache.py tests/test_qgcch_cache_and_contract_provenance_integration.py && mypy skills/quality_check/resources/scripts/_capability_cache.py skills/quality_check/resources/scripts/_provider_manifest_common.py skills/quality_check/resources/scripts/validate_quality_contract.py tests/test_g4t_capability_cache.py tests/test_qgcch_cache_and_contract_provenance_integration.py --ignore-missing-imports --follow-imports=silent` | exit 0 | — |
 | V5 | TIER-C | `python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/qgcch-task-01.xml tests/test_qgcch_cache_and_contract_provenance_integration.py` | exit 0; results build/test-results/qgcch-task-01.xml | — |
 
 ## Stop and Report If
@@ -136,6 +137,8 @@ And text CLI output includes `[kit=d3nexus@<version>, schema=` on the non-`PASS`
   - In `_serve()`, check `non_restored = [r for r in required_outputs if r not in set(artifacts)]`; if `any(not _output_exists(repo_root, r) for r in non_restored)`, return `_miss("required_output_missing")` *before* copying `artifacts`; after restoring `artifacts`, check `all(_output_exists(repo_root, r) for r in required_outputs)` -> `_miss("required_output_missing")` if false.
   - In `store()`, check `all(_output_exists(repo_root, r) for r in _paths(entry, "required_outputs"))` before writing cache files, returning `{"stored": False, "reason": "required_output_missing"}` when false.
   - Add `peek(repo_root, provider_id, capability, entry, command, base_ref, profile, *, uses_base_ref: bool) -> dict[str, Any]` validating profile eligibility, `closure_is_clean`, tracked `HEAD:./<path>` closure trees, cache record existence, stored artifact presence in cache storage, and non-restored `required_outputs` presence in `repo_root` under `LOCK_SH` without writing any file into `repo_root` and **without executing `key_commands` subprocesses**: when `_paths(entry, "key_commands")` is non-empty, return `{"would_hit": False, "reason": <reason>, "head_sha": "", "duration": 0.0}` if any deterministic git/record/output precheck already misses, or `{"would_hit": None, "reason": "key_commands_unprobed", "head_sha": str(rec.get("head_sha") or ""), "duration": float(rec.get("duration") or 0.0)}` when prechecks pass; when `key_commands` is empty, compute the exact SHA-256 key and return `{"would_hit": True, "reason": "hit", "head_sha": ..., "duration": ...}` or `{"would_hit": False, "reason": <reason>, "head_sha": "", "duration": 0.0}`.
+- **Source (`tests/test_g4t_capability_cache.py`, `L686-L690`)**:
+  - In `test_g4t_ec_10_malformed_capability_cache_is_rejected_by_every_validator()`, add `"required_outputs"` (1 line) to the expected `set(entry_schema["properties"])` set literal (`{"closure", "artifacts", "required_outputs", "key_commands"}`) while leaving all other assertions in `tests/test_g4t_capability_cache.py` unchanged.
 
 ## Definition of Done
 
@@ -153,4 +156,4 @@ And text CLI output includes `[kit=d3nexus@<version>, schema=` on the non-`PASS`
 ## References & Rollback
 
 - Reference HLD: [quality_gate_cache_coverage_and_host_load.md](quality_gate_cache_coverage_and_host_load.md)
-- Rollback: Revert `_capability_cache.py`, `_provider_manifest_common.py`, `validate_quality_contract.py`, `check-quality.schema.json`, and the 6 `*-quality.schema.json` files; delete `tests/test_qgcch_cache_and_contract_provenance_integration.py`.
+- Rollback: Revert `_capability_cache.py`, `_provider_manifest_common.py`, `validate_quality_contract.py`, `check-quality.schema.json`, the 6 `*-quality.schema.json` files, and `tests/test_g4t_capability_cache.py`; delete `tests/test_qgcch_cache_and_contract_provenance_integration.py`.

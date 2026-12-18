@@ -103,7 +103,7 @@ When an operator or `gate4-verifier` passes `--no-cache` to `verify_polyglot_reg
 - **Benchmarking, `scripts/verify.sh` scheduler, test harnesses & documentation**:
   - `scripts/host_tuning.py`: heavy-slot acquisition around `run_bench` (`L412-460` only).
   - `scripts/verify.sh` & `tests/conftest.py`: `TIMING_SENSITIVE_SUITES` expansion, outer host-gate scrubbing, start-load telemetry, `--host-load-gate` (`exit 75`), `FULL_SUITE_SPAWNING_TESTS` + `spawns_full_suite` marker auto-tagging, and Section `"55"` suite registration.
-  - Targeted test harness amendments (`tests/test_check_diff_coverage.py`, `tests/test_gfhs_fast_path_and_runner.py`, `tests/test_ohk_docs_and_acceptance.py`, `tests/test_cehm_e2e_cdp.py`, `tests/test_kfhm_charter_mobile_globs_integration.py`, `skills/dev-implementation/resources/scripts/test_local_review.py`) and skill/reference documentation updates.
+  - Targeted test harness amendments (`tests/test_g4t_capability_cache.py`, `tests/test_check_diff_coverage.py`, `tests/test_gfhs_fast_path_and_runner.py`, `tests/test_ohk_docs_and_acceptance.py`, `tests/test_cehm_e2e_cdp.py`, `tests/test_kfhm_charter_mobile_globs_integration.py`, `skills/dev-implementation/resources/scripts/test_local_review.py`) and skill/reference documentation updates.
 
 ## Architecture and Data Flow
 
@@ -293,7 +293,7 @@ flowchart TD
 | `tests/test_cehm_e2e_cdp.py:403` | `waitFor(cdp, expr, label, timeoutMs = 15000)` times out when another session runs browser workloads concurrently. | **Authorized `(amend)`**: Widen default `timeoutMs` to `30000` (`0ms` cost on passing polls) alongside `TIMING_SENSITIVE_SUITES` serialization (`#2416`). |
 | `skills/dev-implementation/resources/scripts/test_local_review.py:62-84` | `FakeOllama.Handler.do_POST` calls `self.reply(...)` before `fake.requests.append(...)` (`L194-203` tests streaming duration). | **Authorized `(amend)`**: Record `fake.requests.append(...)` before `self.reply(...)` in non-streaming branches and immediately after `self.stream(...)` in streaming branch (`#2441`). |
 | `tests/test_kfhm_charter_mobile_globs_integration.py:171-183,410` | `_snapshot_directory` hashes every file in `.devtool/state/`, racing `quality_active.json` 15s heartbeats. | **Authorized `(amend)`**: Exclude `quality_active.json`, `.quality_active.lock`, `*.lock`, `*.tmp`, and `.tmp-*` in `_snapshot_directory` (`#2442`). |
-| `tests/test_g4t_capability_cache.py:317,395,451,476` | Asserts `check["summary"] == "cache_hit: reused PASS from <sha>"`, uses `"unknown_key"` in `MALFORMED_CAPABILITY_CACHES`, and omits `--base-ref` in `main`-only repo. | **Preserved 100%**: Provider check JSON `summary` stays unchanged; single-local-trunk probe resolves `main` (`#2429`, `#2155`). |
+| `tests/test_g4t_capability_cache.py:317,395,451,476,686-690` | `L686-690` (`test_g4t_ec_10_malformed_capability_cache_is_rejected_by_every_validator`) asserts `set(entry_schema["properties"]) == {"closure", "artifacts", "key_commands"}` across all 6 `*-quality.schema.json` schemas; `L317,395,451,476` assert `check["summary"] == "cache_hit: reused PASS from <sha>"`, use `"unknown_key"` in `MALFORMED_CAPABILITY_CACHES`, and omit `--base-ref` in `main`-only repo. | **Authorized `(amend)`** (`L686-690`): Add `"required_outputs"` to expected `set(entry_schema["properties"])` in `task_01` (`#2429`); provider check JSON `summary`, `"unknown_key"` rejection, and single-local-trunk `main` probe remain preserved 100% (`#2155`). |
 | `tests/test_ghc_runner_integration.py:216-258` | Asserts `load_ratio` `host_busy` summary starts with `"host_busy: test not evaluated; "` and ends with `"retry when the host is idle"`. | **Preserved 100%**: `load_ratio` `host_busy` keeps exact wording; new top-RSS + 1-run escalation text applies specifically to `memory_pressure` `host_busy` (`#2240`). |
 | `tests/test_vlh_host_gate_and_contract_warn_integration.py:118-204,641-777` | Tests `resolve_host_load_gate(dict)` per-signal overrides, `st_04`/`ar_02` under ambient env pressure, and `ohk._assert_verify_sh_passes(synthetic)`. | **Preserved 100%**: `resolve_host_load_gate(env)` keeps exact dict semantics while child env scrubbing happens at process spawn (`#2240`, `#2416`). |
 
@@ -324,7 +324,7 @@ Five conflict-free tasks across three execution waves register **Section `"55"`*
 ### Proposed 3-Wave / 5-Task Conflict-Free DAG
 
 - **Wave 1 (Parallel, 0 shared files across 3 tasks)**:
-  - `task_01_capability_cache_required_outputs_and_schemas` (`_capability_cache.py`, `_provider_manifest_common.py`, 6 `*-quality.schema.json`, `check-quality.schema.json`, `validate_quality_contract.py`)
+  - `task_01_capability_cache_required_outputs_and_schemas` (`_capability_cache.py`, `_provider_manifest_common.py`, 6 `*-quality.schema.json`, `check-quality.schema.json`, `validate_quality_contract.py`, `tests/test_g4t_capability_cache.py (amend)`)
   - `task_02_diff_coverage_not_applicable_and_ratchet_truncation` (`check_diff_coverage.py`, `aggregate_quality_results.py`, `tests/test_check_diff_coverage.py (amend)`)
   - `task_03_host_pressure_oom_guard_and_bench_slot` (`_host_heavy_semaphore.py`, `scripts/host_tuning.py` `run_bench` only, `test_local_review.py (amend)`, `tests/test_kfhm_charter_mobile_globs_integration.py (amend)`)
 - **Wave 2 (Blocked by `task_01`, `task_02`, `task_03`)**:
