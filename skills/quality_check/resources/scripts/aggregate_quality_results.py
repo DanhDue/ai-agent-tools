@@ -11,6 +11,38 @@ import json
 from typing import Any
 
 
+def _sort_key(item: Any) -> str:
+    return json.dumps(item, sort_keys=True) if isinstance(item, dict) else str(item)
+
+
+def _is_cache_hit_check(check: dict[str, Any]) -> bool:
+    summary = check.get("summary")
+    return isinstance(summary, str) and summary.startswith("cache_hit:")
+
+
+def _format_check_origin_summary(check: dict[str, Any]) -> str:
+    summary = str(check.get("summary") or "").strip()
+    na_reason = check.get("not_applicable_reason")
+    if check.get("status") == "NOT_APPLICABLE" and isinstance(na_reason, dict):
+        na_code = str(na_reason.get("code") or "").strip()
+        na_detail = str(na_reason.get("detail") or "").strip()
+        na_text = (
+            f"{na_code}: {na_detail}"
+            if na_code and na_detail
+            else (na_code or na_detail)
+        )
+        if na_text and na_text not in summary:
+            if summary and na_detail and na_detail in summary and na_code:
+                summary = f"{na_code}: {summary}"
+            elif summary:
+                summary = f"{summary} ({na_text})"
+            else:
+                summary = na_text
+    if not summary:
+        summary = str(check.get("source") or "live")
+    return " ".join(summary.splitlines()).replace("|", "\\|")
+
+
 def aggregate_results(
     plan: list[dict[str, Any]],
     results: list[dict[str, Any]],
@@ -28,23 +60,34 @@ def aggregate_results(
         p["required"] = is_required
 
         # Sort checks by check id for determinism
-        checks = p.get("checks", [])
-        if isinstance(checks, list):
-            p["checks"] = sorted(checks, key=lambda c: c.get("id", ""))
+        raw_checks = p.get("checks", [])
+        checks: list[dict[str, Any]] = (
+            sorted(raw_checks, key=lambda c: c.get("id", ""))
+            if isinstance(raw_checks, list)
+            else []
+        )
+        p["checks"] = checks
 
         # Sort blockers and warnings
-        _sort_key = lambda item: json.dumps(item, sort_keys=True) if isinstance(item, dict) else str(item)
         p["blockers"] = sorted(p.get("blockers", []), key=_sort_key)
         p["warnings"] = sorted(p.get("warnings", []), key=_sort_key)
 
-        # Check for all-NOT_APPLICABLE checks on a required provider
-        all_checks_na = len(checks) > 0 and all(c.get("status") == "NOT_APPLICABLE" for c in checks)
+        # Check for all-NOT_APPLICABLE checks on required and optional providers
+        all_checks_na = len(checks) > 0 and all(
+            c.get("status") == "NOT_APPLICABLE" for c in checks
+        )
         if (p.get("status") == "NOT_APPLICABLE" or all_checks_na) and is_required:
             p["status"] = "BLOCKED"
             blocker_msg = f"Required provider '{p_id}' has only NOT_APPLICABLE checks"
             if blocker_msg not in p["blockers"]:
                 p["blockers"].append(blocker_msg)
                 p["blockers"].sort(key=_sort_key)
+        elif (
+            all_checks_na
+            and not is_required
+            and p.get("status") not in {"FAIL", "BLOCKED"}
+        ):
+            p["status"] = "NOT_APPLICABLE"
 
         # Check for contradictory result (e.g. status PASS with failing check or sub-threshold coverage)
         if p.get("status") == "PASS":
@@ -135,11 +178,31 @@ def aggregate_results(
     if failing_providers:
         status = "FAIL"
         fail_ids = ", ".join(f"'{p.get('provider_id')}'" for p in failing_providers)
+        fail_check_details: list[str] = []
+        for p in failing_providers:
+            p_id = p.get("provider_id", "")
+            failed_check_ids = [
+                str(c.get("id", ""))
+                for c in p.get("checks", [])
+                if isinstance(c, dict) and c.get("status") == "FAIL" and c.get("id")
+            ]
+            if failed_check_ids:
+                fail_check_details.append(
+                    f"provider '{p_id}' failed checks: {', '.join(failed_check_ids)}"
+                )
+        detail_suffix = (
+            f" ({'; '.join(fail_check_details)})" if fail_check_details else ""
+        )
         if blocked_required:
-            blocked_ids = ", ".join(f"'{p.get('provider_id')}'" for p in blocked_required)
-            decision_trace = f"FAIL outranks BLOCKED: provider(s) {fail_ids} failed while {blocked_ids} was blocked"
+            blocked_ids = ", ".join(
+                f"'{p.get('provider_id')}'" for p in blocked_required
+            )
+            decision_trace = (
+                f"FAIL outranks BLOCKED: provider(s) {fail_ids} failed while "
+                f"{blocked_ids} was blocked{detail_suffix}"
+            )
         else:
-            decision_trace = f"Provider(s) {fail_ids} reported FAIL"
+            decision_trace = f"Provider(s) {fail_ids} reported FAIL{detail_suffix}"
     elif blocked_required:
         status = "BLOCKED"
         reasons = []
@@ -201,8 +264,21 @@ def render_executive_report(payload: dict[str, Any]) -> str:
         req = "Yes" if p.get("required", True) else "No"
         p_status = p.get("status", "")
         dur = f"{p.get('duration', 0.0):.2f}"
-        chk_cnt = len(p.get("checks", []))
-        lines.append(f"| `{p_id}` | {req} | **{p_status}** | {dur} | {chk_cnt} |")
+        p_checks = p.get("checks", [])
+        chk_cnt = len(p_checks) if isinstance(p_checks, list) else 0
+        hit_cnt = (
+            sum(
+                1
+                for c in p_checks
+                if isinstance(c, dict) and _is_cache_hit_check(c)
+            )
+            if isinstance(p_checks, list)
+            else 0
+        )
+        checks_cell = (
+            f"{chk_cnt} ({hit_cnt} cache_hit)" if hit_cnt > 0 else str(chk_cnt)
+        )
+        lines.append(f"| `{p_id}` | {req} | **{p_status}** | {dur} | {checks_cell} |")
 
     lines.append("")
     lines.append("## Coverage Matrix")
@@ -237,6 +313,31 @@ def render_executive_report(payload: dict[str, Any]) -> str:
             lines.append(f"- 🟡 {w}")
     else:
         lines.append("Zero warnings reported.")
+
+    detail_rows: list[str] = []
+    for p in providers:
+        p_id = p.get("provider_id", "")
+        p_checks = p.get("checks", [])
+        if not isinstance(p_checks, list):
+            continue
+        for c in p_checks:
+            if not isinstance(c, dict):
+                continue
+            c_status = str(c.get("status", ""))
+            if c_status != "PASS" or _is_cache_hit_check(c):
+                c_id = str(c.get("id", ""))
+                origin_summary = _format_check_origin_summary(c)
+                detail_rows.append(
+                    f"| `{p_id}` | `{c_id}` | **{c_status}** | {origin_summary} |"
+                )
+
+    if detail_rows:
+        lines.append("")
+        lines.append("## Check Details")
+        lines.append("")
+        lines.append("| Provider | Check | Status | Origin / Summary |")
+        lines.append("|----------|-------|--------|------------------|")
+        lines.extend(detail_rows)
 
     lines.append("")
     return "\n".join(lines)
