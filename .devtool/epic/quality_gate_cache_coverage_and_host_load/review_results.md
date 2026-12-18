@@ -15,7 +15,7 @@
 - **Position**: concerns
 - **Strongest-Objection**: A presence-only `required_outputs` check accepts a stale build output left over from an older commit in the worktree, so a cache hit can still feed downstream capabilities an outdated binary; the HLD accepts this but nothing enforces freshness.
 - **Raw log**: `build/reviews/quality_gate_cache_coverage_and_host_load_code_round1_51667fb.raw.log`
-- **Post-Sweep-SHA**: f8909b122d9d13cf0d7cfaed58dd7f35f45961e6
+- **Post-Sweep-SHA**: c64889dc33bea56e484e590c7cf4e90194abbc1a
 
 ### Red-Team Top-3 Risks
 
@@ -25,7 +25,7 @@
 
 | # | Severity | Location | Problem | Decision |
 |---|----------|----------|---------|----------|
-| 1 | Minor | skills/quality_check/resources/scripts/check_diff_coverage.py:1754 | the summary line still formats truncated percentages with `:.1f`, which rounds them back up; probe: 8999/10000 lines against `--min-coverage 90` prints `FAIL: coverage=90.0% (floor>=90.0%)`, the same identical-numbers symptom as #2077, only now on the headline line. Proposed: render `coverage=` and `diff=` (value and floor) with `:.2f`. |  |
+| 1 | Minor | skills/quality_check/resources/scripts/check_diff_coverage.py:1754 | the summary line still formats truncated percentages with `:.1f`, which rounds them back up; probe: 8999/10000 lines against `--min-coverage 90` prints `FAIL: coverage=90.0% (floor>=90.0%)`, the same identical-numbers symptom as #2077, only now on the headline line. Proposed: render `coverage=` and `diff=` (value and floor) with `:.2f`. | fixed in c64889dc |
 | 2 | Minor | skills/web-quality-check/resources/scripts/validate_web_quality.py:1136 | `--no-cache` is parsed but never used, because `main()` only validates the manifest and never calls `run_capabilities`; the help text promises a cache bypass that does nothing. Proposed: remove the flag, or state in the help that the bypass applies only through `verify_polyglot_registry.py --no-cache`. | fixed in f8909b12 |
 | 3 | Minor | skills/quality_check/resources/scripts/verify_polyglot_registry.py:61 (and validate_web_quality.py:50) | the local `_VALID_NOT_APPLICABLE_CODES` set (`platform_absent`, `feature_disabled`, `profile_excluded`) differs from `validate_quality_contract.VALID_NOT_APPLICABLE_CODES`: codes the contract would reject are passed through, and valid contract codes (`target_absent`, `profile_policy`, `capability_not_configured`, `platform_not_applicable`) are silently rewritten to `scope_unmodified`. Proposed: import `VALID_NOT_APPLICABLE_CODES` from `validate_quality_contract` in both runners. | fixed in 0fa8f792 |
 | 4 | Minor | scripts/verify.sh:864 | the VLH suite path is split across two adjacent string literals so that VLH-HP-07's literal-count check still sees it once; this bends a load-bearing production file to get past the existing-test lock. Proposed: amend `tests/test_vlh_e2e_acceptance.py` with authorisation so the count covers only the `SUITES = [...]` block, and restore a plain literal in `TIMING_SENSITIVE_SUITES`. |  |
