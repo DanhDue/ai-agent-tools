@@ -1,13 +1,13 @@
 ---
 id: "task_02_doc_linter_hardening_and_quota_hot_reload"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "account_safety_doc_linter_and_shared_contracts"
 dueDate: null
 created: "2026-12-18T10:55:00+07:00"
-modified: "2026-12-18T05:07:24Z"
-completedAt: null
+modified: "2026-12-18T05:35:20Z"
+completedAt: "2026-12-18T05:35:20Z"
 labels: ["architecture", "concurrency", "feature"]
 order: "a02"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 02: Harden check_document.py CommonMark Fences, stateDiagram-v2 Lexer Lint, file:/// and Tracked Links, and Add agy_quota.py Sibling Hot-Reload
 
-Epic: [account_safety_doc_linter_and_shared_contracts](../epic/account_safety_doc_linter_and_shared_contracts/account_safety_doc_linter_and_shared_contracts.md)
+Epic: [account_safety_doc_linter_and_shared_contracts](../../epic/account_safety_doc_linter_and_shared_contracts/account_safety_doc_linter_and_shared_contracts.md)
 
 ## Requirement Analysis
 
@@ -120,11 +120,11 @@ Then "check_file()" reports "link does not resolve" on both invalid "file://" UR
 
 ## Definition of Done
 
-- [ ] `check_document.py` uses CommonMark `_iter_fence_states`, narrows plan-task ToC checks to `^###\s+Task\s+\d+\b`, lints `stateDiagram-v2` transition labels while skipping `state` declarations and notes, and resolves `file:///` URIs (V2, V3)
-- [ ] `check_document.py --check-tracked-links` rejects links to untracked files, caches `git ls-files -z` in `O(1)` keyed by `(resolved_root, idx_mtime_ns, idx_size)` via `git rev-parse --git-path index`, and observes `git add` updates immediately in-process (V2, V3)
-- [ ] `scripts/agy_quota.py` cold-loads Python 3.9 postponed-annotation dataclasses (`agy_profile_pool.QuotaVerdict`), bypasses stale same-second same-size `.pyc` bytecode on `(resolved_path, st_mtime_ns, st_size)` changes, rolls back `sys.modules` and preserves cached modules on `SyntaxError` or runtime errors, and updates integer `compute_server_code_mtime()` (V2, V3)
-- [ ] `ruff check`, `ruff format --check`, and `mypy` pass across all Allowed files (V4)
-- [ ] Assigned BDD integration scenarios pass with a fresh JUnit XML report at `build/test-results/asdl-task-02.xml` (V5)
+- [x] `check_document.py` uses CommonMark `_iter_fence_states`, narrows plan-task ToC checks to `^###\s+Task\s+\d+\b`, lints `stateDiagram-v2` transition labels while skipping `state` declarations and notes, and resolves `file:///` URIs (V2, V3) — exit 0, 11 passed (V2) / 112 passed (V3)
+- [x] `check_document.py --check-tracked-links` rejects links to untracked files, caches `git ls-files -z` in `O(1)` keyed by `(resolved_root, idx_mtime_ns, idx_size)` via `git rev-parse --git-path index`, and observes `git add` updates immediately in-process (V2, V3) — exit 0, 11 passed (V2) / 112 passed (V3)
+- [x] `scripts/agy_quota.py` cold-loads Python 3.9 postponed-annotation dataclasses (`agy_profile_pool.QuotaVerdict`), bypasses stale same-second same-size `.pyc` bytecode on `(resolved_path, st_mtime_ns, st_size)` changes, rolls back `sys.modules` and preserves cached modules on `SyntaxError` or runtime errors, and updates integer `compute_server_code_mtime()` (V2, V3) — exit 0, 11 passed (V2) / 112 passed (V3)
+- [x] `ruff check`, `ruff format --check`, and `mypy` pass across all Allowed files (V4) — exit 0, 3 source files clean
+- [x] Assigned BDD integration scenarios pass with a fresh JUnit XML report at `build/test-results/asdl-task-02.xml` (V5) — exit 0, 11 passed, JUnit XML written
 
 ## Dependencies & Blockers
 
@@ -132,5 +132,5 @@ Then "check_file()" reports "link does not resolve" on both invalid "file://" UR
 
 ## References & Rollback
 
-- Reference HLD: [account_safety_doc_linter_and_shared_contracts.md](../epic/account_safety_doc_linter_and_shared_contracts/account_safety_doc_linter_and_shared_contracts.md)
+- Reference HLD: [account_safety_doc_linter_and_shared_contracts.md](../../epic/account_safety_doc_linter_and_shared_contracts/account_safety_doc_linter_and_shared_contracts.md)
 - Rollback: Revert `skills/doc_quality_check/resources/scripts/check_document.py` and `scripts/agy_quota.py`; delete `tests/test_asdl_check_document_and_quota_reload_integration.py`.

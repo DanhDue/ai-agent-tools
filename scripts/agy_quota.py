@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# ruff: noqa: FURB162, S110
 """
 Antigravity Quota Dashboard with Card-style Progress Bars.
 
@@ -37,10 +38,124 @@ import shlex
 import shutil
 import tempfile
 import threading
+import types
+from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
+from typing import Any
 
-SERVER_STARTUP_MTIME: int = int(Path(__file__).stat().st_mtime)
+_SCRIPT_PATH = Path(__file__).resolve()
+_SCRIPTS_DIR = _SCRIPT_PATH.parent
+_WATCHED_SIBLING_PATHS: tuple[Path, ...] = (
+    _SCRIPT_PATH,
+    _SCRIPTS_DIR / "agy_profile_pool.py",
+    _SCRIPTS_DIR / "_process_safety.py",
+    _SCRIPTS_DIR / "persona_config.py",
+    _SCRIPTS_DIR / "personas.default.json",
+    _SCRIPTS_DIR.parent
+    / "skills"
+    / "refresh-session"
+    / "resources"
+    / "scripts"
+    / "refresh_session.py",
+)
+
+_SIBLING_MOD_LOCK = threading.RLock()
+_SIBLING_MOD_CACHE: dict[str, tuple[tuple[str, int, int], Any]] = {}
+
+
+def compute_server_code_mtime() -> int:
+    """Compute a positive 48-bit integer fingerprint across agy_quota.py and watched siblings."""
+    hasher = hashlib.blake2b(digest_size=6)
+    seen = 0
+    for watched in _WATCHED_SIBLING_PATHS:
+        try:
+            resolved = watched.resolve()
+            st = resolved.stat()
+        except OSError:
+            continue
+        hasher.update(f"{resolved}\0{st.st_mtime_ns}\0{st.st_size}\n".encode())
+        seen += 1
+    if seen == 0:
+        try:
+            return int(Path(__file__).stat().st_mtime) or 1
+        except OSError:
+            return 1
+    return int.from_bytes(hasher.digest(), "big") or 1
+
+
+def _load_sibling_module(
+    mod_name: str,
+    candidates: Sequence[Path],
+    *,
+    register_sys_modules: bool = True,
+) -> Any:
+    """Load or hot-reload a stateless sibling helper module keyed by (path, mtime_ns, size).
+
+    Reads fresh source bytes directly from disk and compiles them in-memory (bypassing stale
+    1-second ``__pycache__/*.pyc`` bytecode caches) while binding ``sys.modules[mod_name]``
+    transactionally inside ``_SIBLING_MOD_LOCK`` so Python 3.9+ ``@dataclass`` modules with
+    postponed annotations resolve cleanly and failed reloads roll back without corrupting
+    ``sys.modules`` or ``_SIBLING_MOD_CACHE``.
+    """
+    with _SIBLING_MOD_LOCK:
+        resolved_cand: Path | None = None
+        sig: tuple[str, int, int] | None = None
+        for cand in candidates:
+            try:
+                if not cand.is_file():
+                    continue
+                resolved = cand.resolve()
+                st = resolved.stat()
+                resolved_cand = resolved
+                sig = (str(resolved), st.st_mtime_ns, st.st_size)
+                break
+            except OSError:
+                continue
+
+        if resolved_cand is None or sig is None:
+            return None
+
+        cached = _SIBLING_MOD_CACHE.get(mod_name)
+        if cached is not None:
+            cached_sig, cached_mod = cached
+            if cached_sig == sig and (
+                not register_sys_modules or sys.modules.get(mod_name) is cached_mod
+            ):
+                return cached_mod
+
+        source_bytes = resolved_cand.read_bytes()
+        code_obj = compile(source_bytes, str(resolved_cand), "exec")
+
+        mod = types.ModuleType(mod_name)
+        mod.__file__ = str(resolved_cand)
+        mod.__package__ = ""
+        mod.__loader__ = None
+
+        had_prev = mod_name in sys.modules
+        prev_mod = sys.modules.get(mod_name)
+        sys.modules[mod_name] = mod
+        try:
+            # Execute compiled local trusted sibling helper source inside _SIBLING_MOD_LOCK.
+            exec(code_obj, mod.__dict__)  # noqa: S102
+        except BaseException:
+            if had_prev and prev_mod is not None:
+                sys.modules[mod_name] = prev_mod
+            else:
+                sys.modules.pop(mod_name, None)
+            raise
+
+        if not register_sys_modules:
+            if had_prev and prev_mod is not None:
+                sys.modules[mod_name] = prev_mod
+            else:
+                sys.modules.pop(mod_name, None)
+
+        _SIBLING_MOD_CACHE[mod_name] = (sig, mod)
+        return mod
+
+
+SERVER_STARTUP_MTIME: int = compute_server_code_mtime()
 _RELOAD_PENDING: bool = False
 
 GEMINI_MODEL_CANDIDATES = (
@@ -70,22 +185,14 @@ _REFRESH_SESSION_MOD = None
 def _load_refresh_session_module():
     """Dynamically locate and load sibling refresh_session.py module."""
     global _REFRESH_SESSION_MOD
-    if _REFRESH_SESSION_MOD is not None:
-        return _REFRESH_SESSION_MOD
     here = Path(__file__).resolve()
-    candidates = [
+    candidates = (
         here.parent.parent / "skills" / "refresh-session" / "resources" / "scripts" / "refresh_session.py",
         Path(REAL_HOME) / ".gemini" / "config" / "plugins" / "d3nexus" / "skills" / "refresh-session" / "resources" / "scripts" / "refresh_session.py",
-    ]
-    for cand in candidates:
-        if cand.is_file():
-            spec = importlib.util.spec_from_file_location("d3nexus_refresh_session", str(cand))
-            if spec and spec.loader:
-                mod = importlib.util.module_from_spec(spec)
-                spec.loader.exec_module(mod)
-                _REFRESH_SESSION_MOD = mod
-                return mod
-    return None
+    )
+    mod = _load_sibling_module("d3nexus_refresh_session", candidates)
+    _REFRESH_SESSION_MOD = mod
+    return mod
 
 
 def is_bucket_activated(
@@ -395,15 +502,15 @@ def _reconcile_group_models(
     for entry in model_catalog or []:
         if not isinstance(entry, dict):
             continue
-        fam = entry.get("quotaFamily")
+        entry_fam = entry.get("quotaFamily")
         lbl = str(entry.get("label") or "").strip()
         tags = entry.get("tags") or []
-        if not lbl or fam not in ("gemini", "claude", "argon"):
+        if not lbl or entry_fam not in ("gemini", "claude", "argon"):
             continue
-        if fam == "argon":
+        if entry_fam == "argon":
             if lbl.lower() not in {x.lower() for x in merged["argon"]}:
                 merged["argon"].append(lbl)
-        elif fam == "gemini":
+        elif entry_fam == "gemini":
             if not had_gemini_desc or "orchestrator" in tags:
                 if lbl == "Orchestrator" and any(
                     "orchestrator" in x.lower() for x in merged["gemini"] + merged["argon"]
@@ -411,7 +518,7 @@ def _reconcile_group_models(
                     continue
                 if lbl.lower() not in {x.lower() for x in merged["gemini"]}:
                     merged["gemini"].append(lbl)
-        elif fam == "claude" and not had_claude_desc:
+        elif entry_fam == "claude" and not had_claude_desc:
             if lbl.lower() not in {x.lower() for x in merged["claude"]}:
                 merged["claude"].append(lbl)
 
@@ -636,7 +743,7 @@ BOLD        = "\033[1m"
 def format_priority_tag(priority: object = 50) -> str:
     """Format ANSI badge for dynamic account priority."""
     try:
-        prio_val = int(priority)  # type: ignore[arg-type]
+        prio_val = int(priority) if isinstance(priority, (int, float, str)) else 50
     except (TypeError, ValueError):
         prio_val = 50
     return f"\033[48;2;24;27;38m\033[38;2;160;174;192m Priority: {prio_val} \033[0m"
@@ -871,7 +978,8 @@ def fetch_antigravity_google_license(
     lic = licenses[0]
     user_tier = str(lic.get("userTier") or "").strip()
     display_name = str(lic.get("tierDisplayName") or "").strip()
-    up_sub = lic.get("upgradeSubscription") if isinstance(lic.get("upgradeSubscription"), dict) else {}
+    raw_up_sub = lic.get("upgradeSubscription")
+    up_sub: dict[str, Any] = raw_up_sub if isinstance(raw_up_sub, dict) else {}
     upgrade_text = str(up_sub.get("text") or "").strip()
     upgrade_url = str(up_sub.get("url") or "").strip()
 
@@ -1122,7 +1230,7 @@ def record_refresh_all_time(ts: int | None = None):
 
 
 def hash_profile(name: str) -> str:
-    return hashlib.sha256(f"{SALT}:{name}".encode("utf-8")).hexdigest()[:24]
+    return hashlib.sha256(f"{SALT}:{name}".encode()).hexdigest()[:24]
 
 
 def save_session_record(profile: str, reset_5h: int, reset_weekly: int, fraction_5h: float, is_active: bool, last_ping: int | None = None):
@@ -1239,7 +1347,7 @@ def format_countdown(reset_time_str: str) -> str:
         return "⏱ --"
 
 
-def render_card(icon: str, icon_color: str, title: str, timer_str: str, fraction: float, width: int = 45, tags: str = None, available: bool = True) -> list:
+def render_card(icon: str, icon_color: str, title: str, timer_str: str, fraction: float, width: int = 45, tags: str | None = None, available: bool = True) -> list:
     """Render a card-style UI box with progress bar matching the reference image."""
     inner_w = width - 2
 
@@ -1284,7 +1392,7 @@ def render_card(icon: str, icon_color: str, title: str, timer_str: str, fraction
 
     # Progress bar line
     bar_w = inner_w - 4
-    filled = int(round(fraction * bar_w))
+    filled = round(fraction * bar_w)
     empty = bar_w - filled
     fill_color, track_color = get_color_pair(pct)
     bar_line = f"{BORDER}│{RESET}  [{fill_color}{'█' * filled}{RESET}{track_color}{'░' * empty}{RESET}]  {BORDER}│{RESET}"
@@ -1301,7 +1409,7 @@ RESERVED_NON_PROFILES = {
 
 def is_valid_antigravity_profile(profile_name: str, homes_dir: str | None = None) -> bool:
     """Validate whether a name corresponds to an actual Antigravity profile account."""
-    if not profile_name or profile_name.startswith(".") or profile_name.startswith("-"):
+    if not profile_name or profile_name.startswith((".", "-")):
         return False
     if profile_name in RESERVED_NON_PROFILES:
         return False
@@ -1361,7 +1469,7 @@ def get_all_profiles() -> list:
         except Exception:
             pass
 
-    return sorted(list(set(profiles)))
+    return sorted(set(profiles))
 
 
 def get_profiles_from_zshrc() -> list:
@@ -1369,7 +1477,7 @@ def get_profiles_from_zshrc() -> list:
     return get_all_profiles()
 
 
-LAST_BLOCKED_PROBE = {}
+LAST_BLOCKED_PROBE: dict[str, Any] = {}
 
 
 def unblock_profile(profile: str):
@@ -1971,10 +2079,10 @@ def _resolve_result_model_meta(result: dict) -> tuple[dict[str, list[str]], str,
     """Extract or derive `(group_models, argon_mode, capabilities)` from a quota result dict."""
     groups = result.get("groups") or []
     usage_parsed = parse_usage_group_models(groups)
-    model_catalog = result.get("modelCatalog") if isinstance(result.get("modelCatalog"), list) else []
-    available_models = (
-        result.get("availableModels") if isinstance(result.get("availableModels"), list) else []
-    )
+    raw_catalog = result.get("modelCatalog")
+    model_catalog: list[dict[Any, Any]] = raw_catalog if isinstance(raw_catalog, list) else []
+    raw_avail = result.get("availableModels")
+    available_models: list[str] = raw_avail if isinstance(raw_avail, list) else []
     group_models = (
         result["groupModels"]
         if isinstance(result.get("groupModels"), dict)
@@ -2137,7 +2245,7 @@ def render_mini_bar(item: dict, width: int = 14) -> str:
     fraction = max(0.0, min(1.0, item["fraction"]))
     pct = fraction * 100.0
     fill_color, track_color = get_color_pair(pct)
-    filled = int(round(fraction * width))
+    filled = round(fraction * width)
     empty = width - filled
     return f"[{fill_color}{'█' * filled}{RESET}{track_color}{'░' * empty}{RESET}] {fill_color}{pct:5.1f}%{RESET}"
 
@@ -2632,7 +2740,8 @@ def normalize_claude_account(
                     available_models.append(disp)
                     seen_low.add(disp.lower())
 
-    extra_usage = api.get("extra_usage") if isinstance(api.get("extra_usage"), dict) else {}
+    raw_extra_usage = api.get("extra_usage")
+    extra_usage: dict[str, Any] = raw_extra_usage if isinstance(raw_extra_usage, dict) else {}
     extra_enabled = bool(
         extra_usage.get("is_enabled")
         if "is_enabled" in extra_usage
@@ -2871,7 +2980,7 @@ def _make_claude_bucket(
 ) -> dict:
     """Construct a normalized Claude quota bucket dictionary."""
     try:
-        utilization = float(raw_percent if raw_percent is not None else 0.0)
+        utilization = float(raw_percent) if isinstance(raw_percent, (int, float, str)) else 0.0
     except (TypeError, ValueError):
         utilization = 0.0
     utilization = max(0.0, min(100.0, utilization))
@@ -2982,7 +3091,8 @@ def build_claude_quota_buckets(
             )
 
     if not has_session:
-        five_h = data.get("five_hour") if isinstance(data.get("five_hour"), dict) else {}
+        raw_five_h = data.get("five_hour")
+        five_h: dict[str, Any] = raw_five_h if isinstance(raw_five_h, dict) else {}
         is_act_5h, _, _, _ = evaluate_claude_5h_session(data, now_utc=now_ref)
         buckets.append(
             _make_claude_bucket(
@@ -3001,7 +3111,8 @@ def build_claude_quota_buckets(
         )
 
     if not has_weekly_all:
-        seven_d = data.get("seven_day") if isinstance(data.get("seven_day"), dict) else {}
+        raw_seven_d = data.get("seven_day")
+        seven_d: dict[str, Any] = raw_seven_d if isinstance(raw_seven_d, dict) else {}
         buckets.append(
             _make_claude_bucket(
                 bucket_id=_unique_id("weekly_all"),
@@ -3239,31 +3350,20 @@ def normalize_codex_account(api_data: dict | None, auth_data: dict | None) -> di
     """Normalize OpenAI Codex tier, priority (98/96/95/92/35), JWT claims, models, and AccountMeta."""
     api = api_data if isinstance(api_data, dict) else {}
     auth = auth_data if isinstance(auth_data, dict) else {}
-    tokens = auth.get("tokens") if isinstance(auth.get("tokens"), dict) else {}
+    raw_tokens = auth.get("tokens")
+    tokens: dict[str, Any] = raw_tokens if isinstance(raw_tokens, dict) else {}
 
     id_claims = _decode_jwt_claims_unverified(tokens.get("id_token"))
     acc_claims = _decode_jwt_claims_unverified(tokens.get("access_token"))
 
-    id_auth_ns = (
-        id_claims.get("https://api.openai.com/auth")
-        if isinstance(id_claims.get("https://api.openai.com/auth"), dict)
-        else {}
-    )
-    acc_auth_ns = (
-        acc_claims.get("https://api.openai.com/auth")
-        if isinstance(acc_claims.get("https://api.openai.com/auth"), dict)
-        else {}
-    )
-    id_prof_ns = (
-        id_claims.get("https://api.openai.com/profile")
-        if isinstance(id_claims.get("https://api.openai.com/profile"), dict)
-        else {}
-    )
-    acc_prof_ns = (
-        acc_claims.get("https://api.openai.com/profile")
-        if isinstance(acc_claims.get("https://api.openai.com/profile"), dict)
-        else {}
-    )
+    raw_id_auth = id_claims.get("https://api.openai.com/auth")
+    id_auth_ns: dict[str, Any] = raw_id_auth if isinstance(raw_id_auth, dict) else {}
+    raw_acc_auth = acc_claims.get("https://api.openai.com/auth")
+    acc_auth_ns: dict[str, Any] = raw_acc_auth if isinstance(raw_acc_auth, dict) else {}
+    raw_id_prof = id_claims.get("https://api.openai.com/profile")
+    id_prof_ns: dict[str, Any] = raw_id_prof if isinstance(raw_id_prof, dict) else {}
+    raw_acc_prof = acc_claims.get("https://api.openai.com/profile")
+    acc_prof_ns: dict[str, Any] = raw_acc_prof if isinstance(raw_acc_prof, dict) else {}
 
     auth_mode = str(auth.get("auth_mode") or "").strip().lower()
     has_api_key = bool(auth.get("OPENAI_API_KEY")) and not tokens.get("access_token") and not tokens.get("id_token")
@@ -3721,17 +3821,13 @@ def normalize_kiro_account(
     api = api_data if isinstance(api_data, dict) else {}
 
     if api:
-        sub_info = (
-            api.get("subscriptionInfo")
-            if isinstance(api.get("subscriptionInfo"), dict)
-            else {}
-        )
+        raw_sub_info = api.get("subscriptionInfo")
+        sub_info: dict[str, Any] = raw_sub_info if isinstance(raw_sub_info, dict) else {}
         raw_title = str(sub_info.get("subscriptionTitle") or "").strip()
         sub_type = str(sub_info.get("type") or "").strip()
-        overage_cfg = (
-            api.get("overageConfiguration")
-            if isinstance(api.get("overageConfiguration"), dict)
-            else {}
+        raw_overage_cfg = api.get("overageConfiguration")
+        overage_cfg: dict[str, Any] = (
+            raw_overage_cfg if isinstance(raw_overage_cfg, dict) else {}
         )
         overage_status = str(overage_cfg.get("overageStatus") or "DISABLED").strip()
 
@@ -4225,7 +4321,8 @@ def _extract_claude_bucket_render_args(bucket: dict) -> tuple[str, str, float, b
     except (TypeError, ValueError):
         fraction = 1.0
     available = not bool(bucket.get("unavailable", False))
-    share = bucket.get("shareInfo") if isinstance(bucket.get("shareInfo"), dict) else {}
+    raw_share = bucket.get("shareInfo")
+    share: dict[str, Any] = raw_share if isinstance(raw_share, dict) else {}
     share_label = _sanitize_terminal_text(share.get("label") or "")
     return title, countdown, fraction, available, share_label
 
@@ -4234,8 +4331,10 @@ def print_claude_card(data: dict):
     tier = _sanitize_terminal_text(data.get("tier", "ANTHROPIC")) or "ANTHROPIC"
     email = _sanitize_terminal_text(data.get("email", ""))
     status = _sanitize_terminal_text(data.get("status", "ACTIVE")) or "ACTIVE"
-    g5h = data.get("gemini5h") if isinstance(data.get("gemini5h"), dict) else {}
-    g7d = data.get("geminiWeekly") if isinstance(data.get("geminiWeekly"), dict) else {}
+    raw_g5h = data.get("gemini5h")
+    g5h: dict[str, Any] = raw_g5h if isinstance(raw_g5h, dict) else {}
+    raw_g7d = data.get("geminiWeekly")
+    g7d: dict[str, Any] = raw_g7d if isinstance(raw_g7d, dict) else {}
     raw_buckets = data.get("quotaBuckets")
     buckets = [b for b in raw_buckets if isinstance(b, dict)] if isinstance(raw_buckets, list) else []
     if not buckets:
@@ -4294,7 +4393,7 @@ def print_codex_card(data: dict):
     if status == "ACTIVE":
         status_tag = f"\033[38;2;114;188;130m🟢 {status}\033[0m"
     elif status in ("NEED_LOGIN", "AUTH NEEDED"):
-        status_tag = f"\033[38;2;245;158;11m🔑 NEED LOGIN\033[0m"
+        status_tag = "\033[38;2;245;158;11m🔑 NEED LOGIN\033[0m"
     else:
         status_tag = f"\033[38;2;239;68;68m🔴 {status}\033[0m"
 
@@ -4343,7 +4442,7 @@ def print_kiro_card(data: dict):
 
     fill_col, track_col = get_color_pair(pct)
     bar_w = 40
-    filled = int(round(fraction * bar_w))
+    filled = round(fraction * bar_w)
     empty = bar_w - filled
     bar_str = f"[{fill_col}{'█' * filled}{RESET}{track_col}{'░' * empty}{RESET}] {fill_col}{pct:5.1f}% remaining{RESET}"
 
@@ -4492,25 +4591,18 @@ def _sync_pool_quota_cache(profile: str, data: dict) -> None:
     """Best-effort sync of refreshed agy profile quota into agy_profile_leases.json."""
     try:
         pool_path = Path(__file__).resolve().with_name("agy_profile_pool.py")
-        if not pool_path.is_file():
+        mod = _load_sibling_module("agy_profile_pool", (pool_path,))
+        if mod is None:
             return
-        mod = sys.modules.get("agy_profile_pool")
-        if mod is None or getattr(mod, "__file__", None) != str(pool_path):
-            spec = importlib.util.spec_from_file_location("agy_profile_pool", str(pool_path))
-            if spec is None or spec.loader is None:
-                return
-            mod = importlib.util.module_from_spec(spec)
-            sys.modules["agy_profile_pool"] = mod
-            spec.loader.exec_module(mod)
         sync_fn = getattr(mod, "sync_cached_quota", None)
         if callable(sync_fn):
             sync_fn(profile, data, real_home=REAL_HOME)
-    except Exception:
+    except Exception:  # noqa: S110
         pass
 
 
 def update_cached_profile(profile: str, data: dict):
-    global CACHED_PROFILES_DATA, CACHED_HTML_MTIME
+    global CACHED_HTML_MTIME
     if not CACHED_PROFILES_DATA:
         load_cached_profiles()
     CACHED_PROFILES_DATA[profile] = data
@@ -5358,10 +5450,10 @@ def execute_ping_profile(profile: str, force: bool = False) -> dict:
             prompt = random.choice(choices)
             used_prompts.append(prompt)
 
-            res = _ping_agy_model(profile, label, model_id, prompt, env, sandbox_cwd, timeout=50)
-            if res.get("disabled"):
-                return {**res["response"], "duration_ms": int((time.time() - t0) * 1000)}
-            if res.get("ok"):
+            ping_res = _ping_agy_model(profile, label, model_id, prompt, env, sandbox_cwd, timeout=50)
+            if ping_res.get("disabled"):
+                return {**ping_res["response"], "duration_ms": int((time.time() - t0) * 1000)}
+            if ping_res.get("ok"):
                 act_names.append(label)
                 if key == "gemini":
                     pinged_gemini = True
@@ -5370,13 +5462,13 @@ def execute_ping_profile(profile: str, force: bool = False) -> dict:
                 elif key == "argon":
                     pinged_argon = True
             else:
-                if res.get("invalid_model") and key == "argon":
+                if ping_res.get("invalid_model") and key == "argon":
                     cached_p["hasArgon"] = False
                     if "argonWeekly" in cached_p:
                         cached_p["argonWeekly"]["unavailable"] = True
                         cached_p["argonWeekly"]["countdown"] = "Unavailable N/A"
                     update_cached_profile(profile, cached_p)
-                failures.append(f"{label}: {res.get('error', 'Ping thất bại')}")
+                failures.append(f"{label}: {ping_res.get('error', 'Ping thất bại')}")
 
     total_dur = int((time.time() - t0) * 1000)
     jitter_applied = round(jitter_applied, 2)
@@ -5579,14 +5671,11 @@ def scan_all_profiles_parallel(profiles: list) -> list:
 
 
 def _check_and_schedule_hot_reload(server: object) -> None:
-    """Schedule graceful daemon shutdown + execv reload if agy_quota.py mtime changed on disk."""
+    """Schedule graceful daemon shutdown + execv reload if agy_quota.py or watched siblings changed on disk."""
     global _RELOAD_PENDING
     if _RELOAD_PENDING or not isinstance(server, socketserver.BaseServer):
         return
-    try:
-        cur_mtime = int(Path(__file__).stat().st_mtime)
-    except OSError:
-        return
+    cur_mtime = compute_server_code_mtime()
     if cur_mtime != SERVER_STARTUP_MTIME:
         _RELOAD_PENDING = True
         threading.Thread(target=server.shutdown, daemon=True).start()
@@ -5770,7 +5859,10 @@ class QuotaDashboardHandler(http.server.BaseHTTPRequestHandler):
             return
 
         try:
-            delay_val = int(body.get("delay") if "delay" in body else query.get("delay", [30])[0])
+            raw_delay = body.get("delay") if "delay" in body else query.get("delay", [30])[0]
+            if raw_delay is None:
+                raise TypeError("delay is None")
+            delay_val = int(raw_delay)
         except (TypeError, ValueError):
             self.send_json({"success": False, "error": "Offset giây không hợp lệ."}, status=400)
             return
@@ -6249,14 +6341,8 @@ def _is_protected_quota_pid(pid: int) -> bool:
     if not ps_file.is_file():
         return False
     try:
-        import importlib.util as _ilu
-
-        spec = _ilu.spec_from_file_location("_process_safety", str(ps_file))
-        if spec and spec.loader:
-            mod = sys.modules.get("_process_safety") or _ilu.module_from_spec(spec)
-            if "_process_safety" not in sys.modules:
-                sys.modules["_process_safety"] = mod
-                spec.loader.exec_module(mod)
+        mod = _load_sibling_module("_process_safety", (ps_file,))
+        if mod is not None:
             return bool(mod.is_protected_pid(pid))
     except Exception:
         return False
@@ -6335,7 +6421,7 @@ def _get_running_server_code_mtime(port: int = 8765) -> int | None:
 
 def start_server_daemon(port: int = 8765, auto_open: bool = True):
     if is_server_alive(port):
-        current_mtime = int(Path(__file__).stat().st_mtime)
+        current_mtime = compute_server_code_mtime()
         running_mtime = _get_running_server_code_mtime(port)
         if running_mtime == current_mtime:
             pid = get_server_pid(port)
@@ -6353,21 +6439,21 @@ def start_server_daemon(port: int = 8765, auto_open: bool = True):
         stop_server(port)
 
     LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
-    log_fp = open(LOG_FILE, "a", encoding="utf-8")
-    log_fp.write(f"\n--- Quota Server daemon starting at {datetime.datetime.now().isoformat()} ---\n")
-    log_fp.flush()
+    with open(LOG_FILE, "a", encoding="utf-8") as log_fp:
+        log_fp.write(f"\n--- Quota Server daemon starting at {datetime.datetime.now().isoformat()} ---\n")
+        log_fp.flush()
 
-    script_path = str(Path(__file__).resolve())
-    cmd = [sys.executable, script_path, "_serve", "--port", str(port)]
-    proc = subprocess.Popen(
-        cmd,
-        env=build_clean_host_env(),
-        start_new_session=True,
-        stdin=subprocess.DEVNULL,
-        stdout=log_fp,
-        stderr=log_fp,
-        close_fds=True
-    )
+        script_path = str(Path(__file__).resolve())
+        cmd = [sys.executable, script_path, "_serve", "--port", str(port)]
+        proc = subprocess.Popen(
+            cmd,
+            env=build_clean_host_env(),
+            start_new_session=True,
+            stdin=subprocess.DEVNULL,
+            stdout=log_fp,
+            stderr=log_fp,
+            close_fds=True
+        )
     PID_FILE.write_text(str(proc.pid))
 
     ready = False
@@ -6392,7 +6478,7 @@ def start_server_daemon(port: int = 8765, auto_open: bool = True):
     print(f"{BOLD}{CYAN}{'='*86}{RESET}")
     print(f"  ✨ {BOLD}Chạy ngầm độc lập (Detached Process):{RESET}")
     print(f"     • Bạn có thể {BOLD}{GREEN}tắt Terminal này hoàn toàn{RESET}, web vẫn tiếp tục hoạt động!")
-    print(f"     • Tự động kết nối và tương tác Live Refresh với 23 profiles.")
+    print("     • Tự động kết nối và tương tác Live Refresh với 23 profiles.")
     print(f"     • Dừng server khi cần bằng lệnh: {BOLD}{AMBER}check-quota --stop{RESET}\n")
 
     if auto_open:
@@ -6478,7 +6564,7 @@ def run_quota_web_server(port: int = 8765, auto_open: bool = True):
     print(f"     • {CYAN}GET  /api/login?profile=p{RESET}   : Mở Terminal thực hiện p-cli để đăng nhập")
     print(f"     • {CYAN}GET  /api/open-cli?profile=p{RESET}: Mở Terminal chạy CLI cho profile p")
     print(f"     • {CYAN}GET  /api/open-ide?profile=p{RESET}: Mở Antigravity IDE (GUI) cho profile p")
-    print(f"\n  🌐 Đang mở Quota Dashboard trên trình duyệt mặc định...")
+    print("\n  🌐 Đang mở Quota Dashboard trên trình duyệt mặc định...")
     print(f"  💡 Nhấn {AMBER}Ctrl + C{RESET} trong Terminal để dừng server bất kỳ lúc nào.\n")
 
     if auto_open:

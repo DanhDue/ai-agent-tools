@@ -9,6 +9,7 @@ Usage:
   check_document.py --require-toc FILE ...    require a complete table of contents
   check_document.py --require-bilingual FILE ... require matching .en.md/.vi.md files
   check_document.py --require-spec-sections FILE ... require Non-Goals and Shipped Announcement
+  check_document.py --check-tracked-links FILE ... require local links to be git-tracked/staged
   check_document.py --changed-files F [F ...] apply the refusal rule and exit
 
 --require-toc and --require-bilingual apply to lifecycle deliverables. They are opt-in because
@@ -21,10 +22,12 @@ Exit 0 clean, 1 on any finding.
 from __future__ import annotations
 
 import argparse
+import os
 import pathlib
 import re
 import subprocess
 import sys
+import urllib.parse
 
 # Extensions that ship in a build. A document work item that touches one of these is
 # development work, whatever the Kind field claims.
@@ -42,6 +45,41 @@ TOC_HEADING = re.compile(
     r"^##\s+.*(?:table of contents|contents|mục lục)\s*$", re.IGNORECASE
 )
 
+_FENCE_OPEN_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
+_FENCE_CLOSE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})\s*$")
+_STATE_DECL_RE = re.compile(
+    r'^state\s+(?:"[^"]*"|(?!-+>)\S+)(?:\s+as\s+\w+)?(?=\s|$|\{)'
+)
+_STATE_NOTE_RE = re.compile(r"^note\s+(?:left|right)\s+of\b", re.IGNORECASE)
+_STATE_END_NOTE_RE = re.compile(r"^end\s+note\b", re.IGNORECASE)
+_STATE_TRANSITION_RE = re.compile(r"^.+?-->.+?:\s*(.+)$")
+_EXEMPT_LINK_PREFIXES = ("http://", "https://", "mailto:", "conversation://")
+
+_GIT_INDEX_PATH_CACHE: dict[pathlib.Path, pathlib.Path] = {}
+_TRACKED_INDEX_CACHE: dict[tuple[pathlib.Path, int, int], frozenset[str]] = {}
+
+
+def _iter_fence_states(raw_lines: list[str]) -> tuple[list[tuple[int, str]], bool]:
+    """Return ``(unfenced_numbered_lines, has_unclosed_fence)`` per CommonMark fence rules."""
+    unfenced: list[tuple[int, str]] = []
+    open_fence = ""
+    for line_no, line in enumerate(raw_lines, 1):
+        if open_fence:
+            m_close = _FENCE_CLOSE_RE.match(line)
+            if (
+                m_close
+                and m_close.group(1)[0] == open_fence[0]
+                and len(m_close.group(1)) >= len(open_fence)
+            ):
+                open_fence = ""
+            continue
+        m_open = _FENCE_OPEN_RE.match(line)
+        if m_open and not (m_open.group(1)[0] == "`" and "`" in m_open.group(2)):
+            open_fence = m_open.group(1)
+            continue
+        unfenced.append((line_no, line))
+    return unfenced, bool(open_fence)
+
 
 def strip_code(text: str) -> str:
     """Blank out fenced blocks and inline code spans, preserving line numbering.
@@ -49,14 +87,182 @@ def strip_code(text: str) -> str:
     A document that documents the placeholder check would otherwise fail it — observed, not
     hypothetical. verify.sh step 3 strips the same way before checking links.
     """
-    out, fenced = [], False
-    for line in text.split("\n"):
-        if line.lstrip().startswith("```"):
-            fenced = not fenced
-            out.append("")
-            continue
-        out.append("" if fenced else re.sub(r"`[^`]*`", "", line))
+    raw_lines = text.split("\n")
+    unfenced, _ = _iter_fence_states(raw_lines)
+    out = [""] * len(raw_lines)
+    for line_no, line in unfenced:
+        out[line_no - 1] = re.sub(r"`[^`]*`", "", line)
     return "\n".join(out)
+
+
+def _resolve_local_link_target(
+    doc_path: pathlib.Path, link: str
+) -> tuple[pathlib.Path | None, str | None]:
+    """Resolve a local Markdown link or ``file://`` URI, returning ``(target, error)``."""
+    if link.startswith(_EXEMPT_LINK_PREFIXES) or "<" in link or link.startswith("#"):
+        return None, None
+    if link.startswith("file://"):
+        parsed = urllib.parse.urlparse(link)
+        if parsed.netloc not in ("", "localhost") or not parsed.path:
+            return None, f"link does not resolve: {link}"
+        target = pathlib.Path(urllib.parse.unquote(parsed.path))
+        if not target.exists():
+            return None, f"link does not resolve: {link}"
+        return target.resolve(), None
+
+    raw_target = link.split("#", 1)[0]
+    candidate = doc_path.parent / raw_target
+    if not candidate.exists() and "%" in raw_target:
+        decoded = doc_path.parent / urllib.parse.unquote(raw_target)
+        if decoded.exists():
+            candidate = decoded
+    resolved = candidate.resolve()
+    if not resolved.exists():
+        return None, f"link does not resolve: {link}"
+    return resolved, None
+
+
+def _lexical_local_link_target(
+    doc_path: pathlib.Path, link: str
+) -> pathlib.Path | None:
+    """Return the normalized lexical path for a local link without dereferencing a leaf symlink."""
+    if link.startswith(_EXEMPT_LINK_PREFIXES) or "<" in link or link.startswith("#"):
+        return None
+    if link.startswith("file://"):
+        parsed = urllib.parse.urlparse(link)
+        if parsed.netloc not in ("", "localhost") or not parsed.path:
+            return None
+        return pathlib.Path(os.path.normpath(urllib.parse.unquote(parsed.path)))
+
+    raw_target = link.split("#", 1)[0]
+    base = doc_path.parent.resolve()
+    candidate = pathlib.Path(os.path.normpath(str(base / raw_target)))
+    if not candidate.exists() and not candidate.is_symlink() and "%" in raw_target:
+        decoded_cand = pathlib.Path(
+            os.path.normpath(str(base / urllib.parse.unquote(raw_target)))
+        )
+        if decoded_cand.exists() or decoded_cand.is_symlink():
+            return decoded_cand
+    return candidate
+
+
+def _resolve_doc_repo_root(doc_path: pathlib.Path) -> pathlib.Path | None:
+    """Resolve the canonical git toplevel for ``doc_path``, or None outside a git repo."""
+    probe_dir = doc_path.parent.resolve()
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(probe_dir), "rev-parse", "--show-toplevel"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except OSError:
+        return None
+    top = proc.stdout.strip()
+    if proc.returncode != 0 or not top:
+        return None
+    return pathlib.Path(top).resolve()
+
+
+def _get_git_index_path(resolved_root: pathlib.Path) -> pathlib.Path | None:
+    """Return the cached ``<git_dir>/index`` path for ``resolved_root``."""
+    cached = _GIT_INDEX_PATH_CACHE.get(resolved_root)
+    if cached is not None:
+        return cached
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(resolved_root), "rev-parse", "--git-path", "index"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except OSError:
+        return None
+    raw_idx = proc.stdout.strip()
+    if proc.returncode != 0 or not raw_idx:
+        return None
+    idx_path = pathlib.Path(raw_idx)
+    if not idx_path.is_absolute():
+        idx_path = resolved_root / idx_path
+    idx_path = idx_path.resolve(strict=False)
+    _GIT_INDEX_PATH_CACHE[resolved_root] = idx_path
+    return idx_path
+
+
+def _get_tracked_index(resolved_root: pathlib.Path) -> frozenset[str]:
+    """Return the cached ``git ls-files -z`` set keyed by ``(resolved_root, idx_mtime_ns, idx_size)``."""
+    idx_path = _get_git_index_path(resolved_root)
+    idx_mtime_ns = -1
+    idx_size = -1
+    if idx_path is not None:
+        try:
+            st = idx_path.stat()
+            idx_mtime_ns = st.st_mtime_ns
+            idx_size = st.st_size
+        except OSError:
+            idx_mtime_ns = -1
+            idx_size = -1
+
+    cache_key = (resolved_root, idx_mtime_ns, idx_size)
+    cached = _TRACKED_INDEX_CACHE.get(cache_key)
+    if cached is not None:
+        return cached
+
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(resolved_root), "ls-files", "-z"],
+            capture_output=True,
+            check=False,
+        )
+    except OSError:
+        tracked: frozenset[str] = frozenset()
+    else:
+        if proc.returncode != 0:
+            tracked = frozenset()
+        else:
+            tracked = frozenset(
+                entry.decode("utf-8", errors="surrogateescape")
+                for entry in proc.stdout.split(b"\x00")
+                if entry
+            )
+
+    stale_keys = [k for k in _TRACKED_INDEX_CACHE if k[0] == resolved_root]
+    for old_key in stale_keys:
+        _TRACKED_INDEX_CACHE.pop(old_key, None)
+    _TRACKED_INDEX_CACHE[cache_key] = tracked
+    return tracked
+
+
+def _is_git_tracked_or_staged(
+    doc_repo_root: pathlib.Path,
+    target: pathlib.Path,
+    *,
+    lexical_target: pathlib.Path | None = None,
+) -> bool:
+    """Return True when ``target`` (or a git-tracked lexical symlink) is tracked or staged."""
+    resolved_root = doc_repo_root.resolve()
+    tracked_set = _get_tracked_index(resolved_root)
+
+    def _matches_tracked(candidate: pathlib.Path) -> bool:
+        try:
+            rel_posix = candidate.relative_to(resolved_root).as_posix()
+        except ValueError:
+            return False
+        if rel_posix == ".":
+            return bool(tracked_set)
+        if rel_posix in tracked_set:
+            return True
+        if candidate.is_dir():
+            prefix = f"{rel_posix}/"
+            return any(p.startswith(prefix) for p in tracked_set)
+        return False
+
+    if lexical_target is not None:
+        lex_norm = lexical_target.parent.resolve() / lexical_target.name
+        if _matches_tracked(lex_norm):
+            return True
+
+    return _matches_tracked(target.resolve())
 
 
 def anchor(heading: str) -> str:
@@ -65,8 +271,14 @@ def anchor(heading: str) -> str:
     return "#" + h.replace(" ", "-")
 
 
-def check_file(path: pathlib.Path, require_toc: bool = False) -> list:
-    findings = []
+def check_file(
+    path: pathlib.Path,
+    require_toc: bool = False,
+    *,
+    require_spec_sections: bool = False,
+    check_tracked_links: bool = False,
+) -> list[tuple[pathlib.Path, int, str]]:
+    findings: list[tuple[pathlib.Path, int, str]] = []
     raw = path.read_text()
     prose = strip_code(raw)
     lines = prose.split("\n")
@@ -77,49 +289,59 @@ def check_file(path: pathlib.Path, require_toc: bool = False) -> list:
         if m:
             findings.append((path, i, f"placeholder {m.group(1)} in prose"))
 
-    fences = sum(1 for ln in raw_lines if ln.lstrip().startswith("```"))
-    if fences % 2:
-        findings.append((path, 0, f"unbalanced code fences ({fences} found)"))
+    unfenced_lines, has_unclosed_fence = _iter_fence_states(raw_lines)
+    if has_unclosed_fence:
+        findings.append((path, 0, "unbalanced code fences (unclosed fenced block)"))
 
     # Markdown lint & Diagram lint checks
-    fence_len = 0
+    open_fence = ""
     fence_lang = ""
     in_flowchart = False
+    in_state_diagram = False
+    in_state_note = False
     in_digraph = False
 
     for i, rline in enumerate(raw_lines, 1):
         stripped = rline.strip()
-        lstripped = rline.lstrip()
 
-        # Check for code fence start/end
-        m_fence = re.match(r"^(?P<fence>`{3,}|~{3,})(?P<lang>\S*)", lstripped)
-        if m_fence:
-            cur_len = len(m_fence.group("fence"))
-            if fence_len == 0:
-                # Opening fence
-                fence_len = cur_len
-                fence_lang = m_fence.group("lang").lower()
-                if not fence_lang:
-                    findings.append((path, i, "fenced code block missing language tag (MD040)"))
-                in_flowchart = False
-                in_digraph = False
-                continue
-            elif cur_len >= fence_len and not m_fence.group("lang"):
-                # Closing fence
-                fence_len = 0
+        if open_fence:
+            m_close = _FENCE_CLOSE_RE.match(rline)
+            if (
+                m_close
+                and m_close.group(1)[0] == open_fence[0]
+                and len(m_close.group(1)) >= len(open_fence)
+            ):
+                open_fence = ""
                 fence_lang = ""
                 in_flowchart = False
+                in_state_diagram = False
+                in_state_note = False
+                in_digraph = False
+                continue
+        else:
+            m_open = _FENCE_OPEN_RE.match(rline)
+            if m_open and not (m_open.group(1)[0] == "`" and "`" in m_open.group(2)):
+                open_fence = m_open.group(1)
+                info_tokens = m_open.group(2).strip().split()
+                fence_lang = info_tokens[0].lower() if info_tokens else ""
+                if not fence_lang:
+                    findings.append(
+                        (path, i, "fenced code block missing language tag (MD040)")
+                    )
+                in_flowchart = False
+                in_state_diagram = False
+                in_state_note = False
                 in_digraph = False
                 continue
 
         # Outside code blocks
-        if fence_len == 0:
+        if not open_fence:
             # Check heading without space after #: e.g. #Heading
             if re.match(r"^#{1,6}[^ \t#]", rline):
                 findings.append((path, i, f"no space after '#' in heading (MD018): {stripped}"))
             continue
 
-        # Inside code blocks (fence_len > 0)
+        # Inside code blocks
         if fence_lang == "mermaid":
             # Check for legacy graph syntax
             m_graph = re.match(r"^graph\s+(TD|LR|TB|RL|BT)", stripped)
@@ -127,8 +349,14 @@ def check_file(path: pathlib.Path, require_toc: bool = False) -> list:
                 findings.append((path, i, f"legacy Mermaid syntax '{stripped}' — use 'flowchart {m_graph.group(1)}' instead"))
             elif stripped.startswith("flowchart"):
                 in_flowchart = True
+                in_state_diagram = False
+                in_state_note = False
             elif stripped == "stateDiagram":
                 findings.append((path, i, "legacy Mermaid syntax 'stateDiagram' — use 'stateDiagram-v2' instead"))
+            elif re.match(r"^stateDiagram-v2\b", stripped):
+                in_state_diagram = True
+                in_flowchart = False
+                in_state_note = False
 
             if in_flowchart:
                 # Check unquoted parentheses/brackets/colons in node labels
@@ -138,6 +366,41 @@ def check_file(path: pathlib.Path, require_toc: bool = False) -> list:
                 unquoted_dia = re.search(r'\b\w+\{(?!\s*["`\'])([^\}]*[\(\):][^\}]*)\}', stripped)
                 if unquoted_dia:
                     findings.append((path, i, f"unquoted special characters in Mermaid diamond label: {unquoted_dia.group(0)} (enclose in double quotes)"))
+
+            if in_state_diagram:
+                if in_state_note:
+                    if _STATE_END_NOTE_RE.match(stripped):
+                        in_state_note = False
+                    continue
+                if not stripped or stripped.startswith("%%"):
+                    continue
+                if _STATE_NOTE_RE.match(stripped):
+                    if ":" not in stripped:
+                        in_state_note = True
+                    continue
+                if _STATE_DECL_RE.match(stripped):
+                    continue
+                m_trans = _STATE_TRANSITION_RE.match(stripped)
+                if m_trans:
+                    label = m_trans.group(1)
+                    bad_tokens: list[str] = []
+                    if ";" in label:
+                        bad_tokens.append("';'")
+                    if "->" in label:
+                        bad_tokens.append("'->'")
+                    label_without_arrows = label.replace("-->", "").replace("->", "")
+                    if "--" in label_without_arrows:
+                        bad_tokens.append("'--'")
+                    if bad_tokens:
+                        findings.append(
+                            (
+                                path,
+                                i,
+                                f"invalid token(s) {', '.join(bad_tokens)} in Mermaid "
+                                f"stateDiagram-v2 transition label: {stripped} "
+                                "(avoid ';', '--', and '->' after ':')",
+                            )
+                        )
 
         elif fence_lang in ("dot", "graphviz"):
             if "digraph" in stripped:
@@ -151,22 +414,36 @@ def check_file(path: pathlib.Path, require_toc: bool = False) -> list:
                     if not re.match(r"^(di)?graph\b", stripped) and not stripped.startswith("subgraph"):
                         findings.append((path, i, f"missing terminating semicolon ';' in DOT statement: {stripped}"))
 
-    headings = [anchor(ln) for ln in raw_lines if re.match(r"^#{1,6} ", ln)]
+    headings = [anchor(ln) for _, ln in unfenced_lines if re.match(r"^#{1,6}\s+", ln)]
+    doc_repo_root = _resolve_doc_repo_root(path) if check_tracked_links else None
     for i, line in enumerate(lines, 1):
         for link in re.findall(r"\]\(([^)]+)\)", line):
-            if link.startswith(("http://", "https://", "mailto:")) or "<" in link:
+            if link.startswith(_EXEMPT_LINK_PREFIXES) or "<" in link:
                 continue
             if link.startswith("#"):
                 if link.lower() not in headings:
                     findings.append((path, i, f"anchor has no matching heading: {link}"))
                 continue
-            target = (path.parent / link.split("#")[0]).resolve()
-            if not target.exists():
-                findings.append((path, i, f"link does not resolve: {link}"))
+            target, err = _resolve_local_link_target(path, link)
+            if err is not None:
+                findings.append((path, i, err))
+                continue
+            if check_tracked_links and target is not None and doc_repo_root is not None:
+                lexical = _lexical_local_link_target(path, link)
+                if not _is_git_tracked_or_staged(
+                    doc_repo_root, target, lexical_target=lexical
+                ):
+                    findings.append(
+                        (
+                            path,
+                            i,
+                            f"link target is untracked and will not exist in a worktree: {link}",
+                        )
+                    )
 
     if require_toc:
-        sections = [ln for ln in raw_lines if re.match(r"^##\s+", ln)]
-        plan_tasks = [ln for ln in raw_lines if re.match(r"^###\s+Task\s+", ln)]
+        sections = [ln for _, ln in unfenced_lines if re.match(r"^##\s+", ln)]
+        plan_tasks = [ln for _, ln in unfenced_lines if re.match(r"^###\s+Task\s+\d+\b", ln)]
         navigable_headings = sections + plan_tasks
         toc_sections = [ln for ln in sections if TOC_HEADING.match(ln)]
         linked_anchors = set(re.findall(r"\]\((#[^)]+)\)", prose.lower()))
@@ -179,6 +456,8 @@ def check_file(path: pathlib.Path, require_toc: bool = False) -> list:
             if heading_anchor not in linked_anchors:
                 findings.append((path, 0,
                                  f"table of contents does not link section: {heading}"))
+    if require_spec_sections:
+        findings += check_spec_sections(path)
     return findings
 
 
@@ -264,9 +543,12 @@ def check_language_pairs(paths: list[pathlib.Path]) -> list:
 
 def heading_structure(path: pathlib.Path) -> list[int]:
     """Return heading levels so translated pairs can be checked without comparing wording."""
-    return [len(match.group(1))
-            for line in path.read_text().splitlines()
-            if (match := re.match(r"^(#{1,6})\s+", line))]
+    unfenced_lines, _ = _iter_fence_states(path.read_text().splitlines())
+    return [
+        len(match.group(1))
+        for _, line in unfenced_lines
+        if (match := re.match(r"^(#{1,6})\s+", line))
+    ]
 
 
 def _flatten_changed(changed: list[str]) -> list[str]:
@@ -336,6 +618,8 @@ def main() -> int:
                     help="require matching .en.md and .vi.md lifecycle documents")
     ap.add_argument("--require-spec-sections", action="store_true",
                     help="require non-empty Non-Goals and plain-prose Shipped Announcement sections (specs)")
+    ap.add_argument("--check-tracked-links", action="store_true",
+                    help="fail when a local link resolves to a file not tracked or staged in git")
     ap.add_argument("--check-git-ignore", action="store_true",
                     help="exit 2 when a target spec/plan path is ignored by git")
     args = ap.parse_args()
@@ -379,7 +663,11 @@ def main() -> int:
     findings = []
     paths = [pathlib.Path(f) for f in args.files]
     for path in paths:
-        findings += check_file(path, require_toc=args.require_toc)
+        findings += check_file(
+            path,
+            require_toc=args.require_toc,
+            check_tracked_links=args.check_tracked_links,
+        )
         if args.require_spec_sections:
             findings += check_spec_sections(path)
     if args.require_bilingual:

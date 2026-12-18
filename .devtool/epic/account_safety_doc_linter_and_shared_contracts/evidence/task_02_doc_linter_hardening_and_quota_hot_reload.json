@@ -1,0 +1,208 @@
+{
+  "schema": 1,
+  "task": "task_02_doc_linter_hardening_and_quota_hot_reload",
+  "runs": {
+    "red": {
+      "head": "e93a1b35e5bdc4f950b00e31c21507dba1704d52",
+      "tree": "203cacdd84b0b9e3dbdee2bf0c4bf9c6f9662c36",
+      "patch_id": "daff72af93f3a97805a4bd1e25eba4f606cc8f99",
+      "started": "2026-12-18T05:19:33Z",
+      "finished": "2026-12-18T05:19:34Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_asdl_check_document_and_quota_reload_integration.py::test_asdl_hp_02_file_uri_commonmark_fences_and_numbered_task_toc",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-18T05:19:33Z",
+          "finished": "2026-12-18T05:19:33Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_______ test_asdl_hp_02_file_uri_commonmark_fences_and_numbered_task_toc _______",
+            "tests/test_asdl_check_document_and_quota_reload_integration.py:146: in test_asdl_hp_02_file_uri_commonmark_fences_and_numbered_task_toc",
+            "    assert findings == [], f\"Expected 0 findings, got: {findings}\"",
+            "E   AssertionError: Expected 0 findings, got: [(PosixPath('/private/tmp/ag_hoangcongtam690/pytest-of-danhdueexoictif/pytest-482/test_asdl_hp_02_file_uri_commo0/plan.md'), 28, 'fenced code block missing language tag (MD040)'), (PosixPath('/private/tmp/ag_hoangcongtam690/pytest-of-danhdueexoictif/pytest-482/test_asdl_hp_02_file_uri_commo0/plan.md'), 10, 'link does not resolve: file:///private/tmp/ag_hoangcongtam690/pytest-of-danhdueexoictif/pytest-482/test_asdl_hp_02_file_uri_commo0/dir%20with%20spaces/linked%20spec.md#L10-L20'), (PosixPath('/private/tmp/ag_hoangcongtam690/pytest-of-danhdueexoictif/pytest-482/test_asdl_hp_02_file_uri_commo0/plan.md'), 10, 'link does not resolve: conversation://abc-123'), (PosixPath('/private/tmp/ag_hoangcongtam690/pytest-of-danhdueexoictif/pytest-482/test_asdl_hp_02_file_uri_commo0/plan.md'), 0, 'table of contents does not link section: ## Fenced H2'), (PosixPath('/private/tmp/ag_hoangcongtam690/pytest-of-danhdueexoictif/pytest-482/test_asdl_hp_02_file_uri_commo0/plan.md'), 0, 'table of contents does not link section: ## Fenced H2'), (PosixPath('/private/tmp/ag_hoangcongtam690/pytest-of-danhdueexoictif/pytest-482/test_asdl_hp_02_file_uri_commo0/plan.md'), 0, 'table of contents does not link section: ## Fenced H2'), (PosixPath('/private/tmp/ag_hoangcongtam690/pytest-of-danhdueexoictif/pytest-482/test_asdl_hp_02_file_uri_commo0/plan.md'), 0, 'table of contents does not link section: ### Task 9: Fenced Task'), (PosixPath('/private/tmp/ag_hoangcongtam690/pytest-of-danhdueexoictif/pytest-482/test_asdl_hp_02_file_uri_commo0/plan.md'), 0, 'table of contents does not link section: ### Task 9: Fenced Task'), (PosixPath('/private/tmp/ag_hoangcongtam690/pytest-of-danhdueexoictif/pytest-482/test_asdl_hp_02_file_uri_commo0/plan.md'), 0, 'table of contents does not link section: ### Task 9: Fenced Task'), (PosixPath('/private/tmp/ag_hoangcongtam690/pytest-of-danhdueexoictif/pytest-482/test_asdl_hp_02_file_uri_commo0/plan.md'), 0, 'table of contents does not link section: ### Task Contract Additions')]",
+            "E   assert [(PosixPath('...ced H2'), ...] == []",
+            "E     ",
+            "E     Left contains 10 more items, first extra item: (PosixPath('/private/tmp/ag_hoangcongtam690/pytest-of-danhdueexoictif/pytest-482/test_asdl_hp_02_file_uri_commo0/plan.md'), 28, 'fenced code block missing language tag (MD040)')",
+            "E     Use -v to get more diff",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_asdl_check_document_and_quota_reload_integration.py::test_asdl_hp_02_file_uri_commonmark_fences_and_numbered_task_toc",
+            "1 failed in 0.13s"
+          ],
+          "output_sha256": "f01b3c3eb413f5664fd7808542481897af2b8062c52aab5b336ab1fa5520b8ad",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "e93a1b35e5bdc4f950b00e31c21507dba1704d52",
+      "tree": "497a2a26edba5c57cff4f8e9bec4976bb3a3455b",
+      "patch_id": "2b6e636fefe62a9301e56ccdb34f2ab36d2a310e",
+      "started": "2026-12-18T05:24:14Z",
+      "finished": "2026-12-18T05:25:53Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_asdl_check_document_and_quota_reload_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-18T05:24:14Z",
+          "finished": "2026-12-18T05:25:14Z",
+          "output_tail": [
+            "...........                                                              [100%]",
+            "11 passed in 0.79s"
+          ],
+          "output_sha256": "1f8e3858366422974c8ba9774bbeaa88614622933cf86debc6c7458e2cefa334",
+          "test_state_wait_seconds": 58.824,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 skills/doc_quality_check/resources/scripts/test_check_document.py tests/test_dtrp_spec_sections_integration.py tests/test_ohk_python_env_and_doc_refusal.py tests/test_agy_quota.py tests/test_check_quota_dynamic_provider_tiers.py tests/test_rsdh_quota_modal_stack.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-18T05:25:14Z",
+          "finished": "2026-12-18T05:25:50Z",
+          "output_tail": [
+            "........................................................................ [ 64%]",
+            "........................................                                 [100%]",
+            "112 passed in 35.83s"
+          ],
+          "output_sha256": "9b0bed3f54e6f772948a6ff7147d8792000f595d87e26b0dce608ba94944f90f",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check skills/doc_quality_check/resources/scripts/check_document.py scripts/agy_quota.py tests/test_asdl_check_document_and_quota_reload_integration.py && ruff format --check tests/test_asdl_check_document_and_quota_reload_integration.py && mypy skills/doc_quality_check/resources/scripts/check_document.py scripts/agy_quota.py tests/test_asdl_check_document_and_quota_reload_integration.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-18T05:25:50Z",
+          "finished": "2026-12-18T05:25:50Z",
+          "output_tail": [
+            "All checks passed!",
+            "1 file already formatted",
+            "Success: no issues found in 3 source files"
+          ],
+          "output_sha256": "5e2358fa63c1c68fad1a86b0c8b167c02a9d3c16bbcabee2a68886b2cf2b9cef",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/asdl-task-02.xml tests/test_asdl_check_document_and_quota_reload_integration.py",
+          "expect": "exit 0; results build/test-results/asdl-task-02.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-18T05:25:50Z",
+          "finished": "2026-12-18T05:25:51Z",
+          "output_tail": [
+            "...........                                                              [100%]",
+            "11 passed in 0.72s"
+          ],
+          "output_sha256": "1095112e245b0dba63d6dc031c0e2606e4e66299e20e6800d114c732f11f898d",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/asdl-task-02.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 10,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_asdl_hp_02_file_uri_commonmark_fences_and_numbered_task_toc",
+                  "classname": "tests.test_asdl_check_document_and_quota_reload_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_asdl_ec_02_state_diagram_v2_transition_lexer_lint",
+                  "classname": "tests.test_asdl_check_document_and_quota_reload_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_asdl_ec_02_state_diagram_v2_transition_edge_cases[quoted-state-without-alias-skipped]",
+                  "classname": "tests.test_asdl_check_document_and_quota_reload_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_asdl_ec_02_state_diagram_v2_transition_edge_cases[note-left-of-skipped]",
+                  "classname": "tests.test_asdl_check_document_and_quota_reload_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_asdl_ec_02_state_diagram_v2_transition_edge_cases[long-arrow-does-not-double-report-double-hyphen]",
+                  "classname": "tests.test_asdl_check_document_and_quota_reload_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_asdl_ec_02_state_diagram_v2_transition_edge_cases[transition-from-state-named-state-still-linted]",
+                  "classname": "tests.test_asdl_check_document_and_quota_reload_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_asdl_ec_02_state_diagram_v2_transition_edge_cases[all-three-invalid-tokens-reported-together]",
+                  "classname": "tests.test_asdl_check_document_and_quota_reload_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_asdl_st_02_tracked_links_and_git_index_cache_invalidation",
+                  "classname": "tests.test_asdl_check_document_and_quota_reload_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_asdl_ar_02_quota_sibling_reload_dataclass_pyc_bypass_and_concurrency",
+                  "classname": "tests.test_asdl_check_document_and_quota_reload_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_asdl_fr_02_invalid_file_uri_nongit_tracked_and_sibling_rollback",
+                  "classname": "tests.test_asdl_check_document_and_quota_reload_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "scripts/agy_quota.py",
+            "skills/doc_quality_check/resources/scripts/check_document.py",
+            "tests/test_asdl_check_document_and_quota_reload_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}
