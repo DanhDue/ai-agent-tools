@@ -1,13 +1,13 @@
 ---
 id: "task_01_account_block_safety_and_visual_companion"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "account_safety_doc_linter_and_shared_contracts"
 dueDate: null
 created: "2026-12-18T10:55:00+07:00"
-modified: "2026-12-18T05:07:23Z"
-completedAt: null
+modified: "2026-12-18T05:35:16Z"
+completedAt: "2026-12-18T05:35:16Z"
 labels: ["security", "concurrency", "feature"]
 order: "a01"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 01: Harden Account-Block Trajectory Ownership, Headless Keychain OAuth Parity, Binary Allowlist Fencing, and Visual Companion Daemon Lifecycle
 
-Epic: [account_safety_doc_linter_and_shared_contracts](../epic/account_safety_doc_linter_and_shared_contracts/account_safety_doc_linter_and_shared_contracts.md)
+Epic: [account_safety_doc_linter_and_shared_contracts](../../epic/account_safety_doc_linter_and_shared_contracts/account_safety_doc_linter_and_shared_contracts.md)
 
 ## Requirement Analysis
 
@@ -125,11 +125,11 @@ Then "_resolve_profile_primary_email()" never skips "unlock-keychain -p" based o
 
 ## Definition of Done
 
-- [ ] `collect_profile_local_conversations()` preserves native `.pb` and `.db` trajectories across `--audit` and `--fix`, and `print_audit_report()` suppresses `"0 foreign trajectories"` when `stale_conversation_count == 0` (V2, V3)
-- [ ] `_resolve_profile_primary_email()` runs `unlock-keychain -p` unconditionally before any `-w` secret lookup (never relying on `show-keychain-info`) and never calls `find-generic-password -w` when locked, while benign `authStateWithContextSentinelKey` (`signedOut`) rows stay `CLEAN` on verified isolated profiles and host bleed, cross-profile mismatches, and unauthenticated `signedOut` rows flag `identity_bleed == True` (V2, V3)
-- [ ] `is_antigravity_profile_process()`, `terminate_profile_processes()`, and `profile-isolation-and-remediation.md` validate executable identity separately from `argv[1:]` arguments and enforce exact profile boundaries sparing Docker VMs, `python3` jobs, and third-party LSPs (V2, V3)
-- [ ] `start-server.sh` and `visual-companion.md` support `ANTIGRAVITY_AGENT` auto-foregrounding and clean `BRAINSTORM_OWNER_PID` handling, and `ruff check`, `ruff format --check`, `mypy`, and `bash -n` pass across all Allowed files (V2, V4)
-- [ ] Assigned BDD integration scenarios pass with a fresh JUnit XML report at `build/test-results/asdl-task-01.xml` (V5)
+- [x] `collect_profile_local_conversations()` preserves native `.pb` and `.db` trajectories across `--audit` and `--fix`, and `print_audit_report()` suppresses `"0 foreign trajectories"` when `stale_conversation_count == 0` (V2, V3) — exit 0, 34 integration passed, 14 regression passed
+- [x] `_resolve_profile_primary_email()` runs `unlock-keychain -p` unconditionally before any `-w` secret lookup (never relying on `show-keychain-info`) and never calls `find-generic-password -w` when locked, while benign `authStateWithContextSentinelKey` (`signedOut`) rows stay `CLEAN` on verified isolated profiles and host bleed, cross-profile mismatches, and unauthenticated `signedOut` rows flag `identity_bleed == True` (V2, V3) — exit 0, 34 integration passed, 14 regression passed
+- [x] `is_antigravity_profile_process()`, `terminate_profile_processes()`, and `profile-isolation-and-remediation.md` validate executable identity separately from `argv[1:]` arguments and enforce exact profile boundaries sparing Docker VMs, `python3` jobs, and third-party LSPs (V2, V3) — exit 0, 34 integration passed, 14 regression passed, check_document 0 findings
+- [x] `start-server.sh` and `visual-companion.md` support `ANTIGRAVITY_AGENT` auto-foregrounding and clean `BRAINSTORM_OWNER_PID` handling, and `ruff check`, `ruff format --check`, `mypy`, and `bash -n` pass across all Allowed files (V2, V4) — exit 0, ruff/mypy/bash-n clean, check_document 0 findings
+- [x] Assigned BDD integration scenarios pass with a fresh JUnit XML report at `build/test-results/asdl-task-01.xml` (V5) — exit 0, 34 passed, fresh JUnit XML verified
 
 ## Dependencies & Blockers
 
@@ -137,5 +137,5 @@ Then "_resolve_profile_primary_email()" never skips "unlock-keychain -p" based o
 
 ## References & Rollback
 
-- Reference HLD: [account_safety_doc_linter_and_shared_contracts.md](../epic/account_safety_doc_linter_and_shared_contracts/account_safety_doc_linter_and_shared_contracts.md)
+- Reference HLD: [account_safety_doc_linter_and_shared_contracts.md](../../epic/account_safety_doc_linter_and_shared_contracts/account_safety_doc_linter_and_shared_contracts.md)
 - Rollback: Revert `skills/audit-account-block/resources/scripts/audit_account_block.py`, `skills/audit-account-block/references/profile-isolation-and-remediation.md`, `skills/dev-brainstorming/scripts/start-server.sh`, and `skills/dev-brainstorming/visual-companion.md`; delete `tests/test_asdl_account_block_and_companion_integration.py`.

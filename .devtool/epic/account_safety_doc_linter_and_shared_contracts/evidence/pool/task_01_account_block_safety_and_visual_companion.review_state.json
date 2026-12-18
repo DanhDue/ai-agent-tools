@@ -1,0 +1,11 @@
+{
+  "slot": 1,
+  "task_id": "task_01_account_block_safety_and_visual_companion",
+  "pass1_tree_sha": "9aad480290f3d9c7cbfd93c0d3d3d31140d05447",
+  "pass1_head_sha": "e93a1b35e5bdc4f950b00e31c21507dba1704d52",
+  "pass1_blockers": [],
+  "review_passes_used": 1,
+  "fix_passes_used": 0,
+  "triage_fix": null,
+  "updated_at": "2026-12-18T05:26:54+00:00"
+}

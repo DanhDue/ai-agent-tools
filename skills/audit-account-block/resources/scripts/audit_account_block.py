@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import argparse
 import base64
+import binascii
+import contextlib
 import glob
 import hashlib
 import importlib.util
@@ -17,12 +19,14 @@ import os
 from pathlib import Path
 import re
 import secrets
+import shlex
 import shutil
 import signal
 import sqlite3
 import subprocess
 import sys
 import time
+from typing import Any
 import uuid
 
 # Terminal ANSI colors
@@ -93,6 +97,138 @@ ROGUE_GEMINI_RUNTIME_DIRS = (
 )
 ROGUE_AG_RUNTIME_DIRS = ("antigravity", "antigravity-cli", "antigravity-ide")
 
+KC_PASS = "H@No!a@12345"  # noqa: S105
+
+_MACOS_APP_EXE_RE = re.compile(
+    r"^(/[^\"']*?\.(?:app|App)/Contents/(?:MacOS|Frameworks|Resources)/[^\s\"']+)(?:\s+(.*))?$"
+)
+ANTIGRAVITY_APP_BUNDLE_MARKERS: tuple[str, ...] = (
+    "/antigravity ide.app/contents/",
+    "/antigravity.app/contents/",
+)
+_ANTIGRAVITY_TRUSTED_EXE_RE = re.compile(
+    r"(?:^|/)(?:language_server_(?:macos|linux)(?:_[a-z0-9_]+)?)$"
+    r"|(?:^|/)(?:\.gemini/antigravity|\.gemini/bin|\.antigravity(?:-ide|-cli)?|antigravity[^/]*)"
+    r"/(?:[^\s/]*/)*(?:agy|jetski|language_server(?:_[a-z0-9_]+)?)$",
+    re.IGNORECASE,
+)
+ANTIGRAVITY_BINARY_ALLOWLIST: tuple[str, ...] = (
+    *ANTIGRAVITY_APP_BUNDLE_MARKERS,
+    "language_server_macos",
+    "language_server_linux",
+    "agy",
+    "jetski",
+    "language_server",
+)
+_FALLBACK_PROTECTED_SUBSTRINGS: tuple[str, ...] = (
+    "com.docker.",
+    "docker.app",
+    "docker desktop",
+    "docker.raw",
+    "com.apple.virtualization",
+    "virtualization.framework",
+    "qemu-system",
+    "colima",
+    "orbstack",
+    "containerd",
+    "vpnkit",
+    "lima",
+)
+_FALLBACK_LIMA_RE = re.compile(
+    r"(?:^|[/\s_-])lima(?:ctl|agent|d)?(?:\b|$)", re.IGNORECASE
+)
+_B64_TOKEN_RE = re.compile(r"[A-Za-z0-9+/_-]{12,}={0,2}")
+
+
+def _load_process_safety() -> Any | None:
+    """Best-effort loader for sibling scripts/_process_safety.py."""
+    cached = sys.modules.get("_process_safety")
+    if cached is not None:
+        return cached
+    ps_file = Path(__file__).resolve().parents[4] / "scripts" / "_process_safety.py"
+    if not ps_file.is_file():
+        return None
+    spec = importlib.util.spec_from_file_location("_process_safety", str(ps_file))
+    if not spec or not spec.loader:
+        return None
+    ps_mod = importlib.util.module_from_spec(spec)
+    sys.modules["_process_safety"] = ps_mod
+    spec.loader.exec_module(ps_mod)
+    return ps_mod
+
+
+def _extract_executable_and_args(command_line: str) -> tuple[str, list[str]]:
+    """Extract executable path token separately from argv[1:] arguments."""
+    stripped = command_line.strip()
+    if not stripped:
+        return ("", [])
+    app_match = _MACOS_APP_EXE_RE.match(stripped)
+    if app_match:
+        exe_path = app_match.group(1)
+        rest = (app_match.group(2) or "").strip()
+        if not rest:
+            return (exe_path, [])
+        try:
+            return (exe_path, shlex.split(rest, posix=True))
+        except ValueError:
+            return (exe_path, rest.split())
+    try:
+        tokens = shlex.split(stripped, posix=True)
+    except ValueError:
+        tokens = stripped.split()
+    if not tokens:
+        return ("", [])
+    return (tokens[0], tokens[1:])
+
+
+def is_antigravity_profile_process(command_line: str, profile_name: str) -> bool:
+    """Return True iff command_line is a trusted Antigravity executable for exact profile_name."""
+    if not command_line or not profile_name:
+        return False
+    exe_path, _args = _extract_executable_and_args(command_line)
+    if not exe_path:
+        return False
+    escaped = re.escape(profile_name)
+    boundary_re = (
+        rf"antigravity_homes/{escaped}(?:/|\s|$|[\"'])"
+        rf"|\bAGY_PROFILE={escaped}(?:\s|$|[\"'])"
+    )
+    if not re.search(boundary_re, command_line):
+        return False
+    lowered_cmd = command_line.lower()
+    if any(
+        marker in lowered_cmd
+        for marker in _FALLBACK_PROTECTED_SUBSTRINGS
+        if marker != "lima"
+    ):
+        return False
+    if _FALLBACK_LIMA_RE.search(command_line):
+        return False
+    ps_mod = _load_process_safety()
+    if ps_mod is not None and ps_mod.is_protected_host_or_vm_process(command_line):
+        return False
+    exe_norm = exe_path.lower().replace("\\", "/")
+    if any(marker in exe_norm for marker in ANTIGRAVITY_APP_BUNDLE_MARKERS):
+        return True
+    return bool(_ANTIGRAVITY_TRUSTED_EXE_RE.search(exe_norm))
+
+
+def _read_pid_command(pid: int) -> str:
+    """Best-effort lookup of the full command line for pid via ps."""
+    if pid <= 0:
+        return ""
+    try:
+        proc = subprocess.run(
+            ["ps", "-p", str(pid), "-o", "command="],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=2,
+        )
+    except (OSError, subprocess.SubprocessError, ValueError, TypeError):
+        return ""
+    return proc.stdout.strip() if proc.returncode == 0 else ""
+
 
 def _get_ancestor_pids() -> set[int]:
     """Return all ancestor PIDs of the current process up to PID 1."""
@@ -109,7 +245,7 @@ def _get_ancestor_pids() -> set[int]:
                 stderr=subprocess.DEVNULL,
             ).strip()
             pid = int(out) if out.isdigit() else 0
-        except Exception:
+        except (OSError, subprocess.SubprocessError, ValueError):
             break
     return ancestors
 
@@ -123,7 +259,7 @@ def is_current_session_profile(profile_name: str) -> bool:
 
 
 def terminate_profile_processes(profile_name: str) -> tuple[list[int], bool]:
-    """Terminate resident profile processes while never killing the active host session or ancestors."""
+    """Terminate resident Antigravity profile processes while sparing active session, ancestors, and non-Antigravity binaries."""
     if is_current_session_profile(profile_name):
         return ([], True)
     try:
@@ -133,30 +269,24 @@ def terminate_profile_processes(profile_name: str) -> tuple[list[int], bool]:
             text=True,
         )
         protected = _get_ancestor_pids() | {os.getpid()}
-        ps_mod = None
-        ps_file = Path(__file__).resolve().parents[4] / "scripts" / "_process_safety.py"
-        if ps_file.is_file():
-            spec = importlib.util.spec_from_file_location("_process_safety", str(ps_file))
-            if spec and spec.loader:
-                ps_mod = sys.modules.get("_process_safety") or importlib.util.module_from_spec(spec)
-                if "_process_safety" not in sys.modules:
-                    sys.modules["_process_safety"] = ps_mod
-                    spec.loader.exec_module(ps_mod)
         killed_pids: list[int] = []
         for raw_pid in pg.stdout.splitlines():
             raw_pid = raw_pid.strip()
             if not raw_pid.isdigit():
                 continue
             pid = int(raw_pid)
-            if pid in protected or (ps_mod is not None and ps_mod.is_protected_pid(pid)):
+            if pid <= 1 or pid in protected:
                 continue
-            try:
+            cmd = _read_pid_command(pid)
+            if not cmd:
+                continue
+            if not is_antigravity_profile_process(cmd, profile_name):
+                continue
+            with contextlib.suppress(OSError):
                 os.kill(pid, signal.SIGKILL)
                 killed_pids.append(pid)
-            except OSError:
-                pass
         return (killed_pids, False)
-    except Exception:
+    except (OSError, subprocess.SubprocessError, ValueError):
         return ([], False)
 
 
@@ -238,20 +368,203 @@ def convert_symlinks_to_relative(paths: list[str]) -> int:
     return converted
 
 
-def _has_signed_out_or_bleed_token(raw_val: str, profile_name: str) -> bool:
-    """Inspect oauthToken value in both raw form and base64-decoded payload."""
-    if not raw_val:
-        return False
-    if "signedOut" in raw_val or (profile_name != "danhdue" and "danhdue@gmail.com" in raw_val):
-        return True
+def _decode_go_keyring_email(raw_secret: str) -> str | None:
+    """Decode go-keyring-base64 JSON payload and return stripped id_token_email."""
+    stripped = raw_secret.strip()
+    if not stripped.startswith("go-keyring-base64:"):
+        return None
+    raw_b64 = stripped[len("go-keyring-base64:") :].strip()
+    if not raw_b64:
+        return None
     try:
-        padded = raw_val.strip() + "=" * (-len(raw_val.strip()) % 4)
-        decoded = base64.b64decode(padded).decode("utf-8", errors="ignore")
-        if "signedOut" in decoded or (profile_name != "danhdue" and "danhdue@gmail.com" in decoded):
-            return True
-    except Exception:
-        pass
-    return False
+        padded = raw_b64 + "=" * (-len(raw_b64) % 4)
+        payload = json.loads(base64.b64decode(padded).decode("utf-8"))
+    except (ValueError, UnicodeDecodeError, binascii.Error):
+        return None
+    if isinstance(payload, dict):
+        email = payload.get("id_token_email")
+        if isinstance(email, str) and email.strip():
+            return email.strip()
+    return None
+
+
+def _resolve_profile_primary_email(p_dir: str, profile_name: str) -> str | None:
+    """Resolve a profile's primary email headlessly without triggering GUI Keychain modals."""
+    token_file = os.path.join(p_dir, ".gemini", "jetski-standalone-oauth-token")
+    if os.path.isfile(token_file):
+        with contextlib.suppress(OSError, ValueError, TypeError):
+            with open(token_file, "r", encoding="utf-8") as tf:
+                t_data = json.load(tf)
+            if isinstance(t_data, dict):
+                email = t_data.get("id_token_email")
+                if isinstance(email, str) and email.strip():
+                    return email.strip()
+
+    if profile_name in ("danhdue", "default"):
+        return None
+
+    kc_path = os.path.join(
+        p_dir, "Library", "Keychains", f"{profile_name}.keychain-db"
+    )
+    if not os.path.isfile(kc_path) or os.path.islink(kc_path):
+        return None
+
+    # Check unencrypted item attributes only (no -w/-g); never rely on show-keychain-info.
+    try:
+        meta_res = subprocess.run(
+            ["security", "find-generic-password", "-s", "gemini", kc_path],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            timeout=2,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if meta_res.returncode != 0:
+        return None
+
+    kc_pass = os.environ.get("AGY_KEYCHAIN_PASS", KC_PASS)
+    if not kc_pass:
+        return None
+
+    # Unlock unconditionally with -p before any secret (-w) read.
+    try:
+        unlock_res = subprocess.run(
+            ["security", "unlock-keychain", "-p", kc_pass, kc_path],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            timeout=2,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if unlock_res.returncode != 0:
+        return None
+
+    secret_cmds = (
+        [
+            "security",
+            "find-generic-password",
+            "-s",
+            "gemini",
+            "-a",
+            "antigravity",
+            "-w",
+            kc_path,
+        ],
+        ["security", "find-generic-password", "-s", "gemini", "-w", kc_path],
+    )
+    for cmd in secret_cmds:
+        try:
+            res_kc = subprocess.run(
+                cmd,
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                timeout=2,
+            )
+        except (OSError, subprocess.SubprocessError):
+            return None
+        if res_kc.returncode == 0:
+            email = _decode_go_keyring_email(res_kc.stdout)
+            if email:
+                return email
+        elif res_kc.returncode == 36:
+            return None
+    return None
+
+
+def _decode_b64_utf8(candidate: str) -> str | None:
+    """Best-effort decode of standard or urlsafe base64 into UTF-8 text."""
+    cleaned = candidate.strip()
+    if len(cleaned) < 8:
+        return None
+    padded = cleaned + "=" * (-len(cleaned) % 4)
+    try:
+        raw = (
+            base64.urlsafe_b64decode(padded)
+            if ("-" in padded or "_" in padded)
+            else base64.b64decode(padded)
+        )
+        decoded = raw.decode("utf-8", errors="ignore")
+        return decoded if decoded else None
+    except (ValueError, binascii.Error):
+        return None
+
+
+def _classify_oauth_token_row(raw_val: str, profile_name: str) -> dict[str, bool]:
+    """Classify oauthToken value across raw text, whole base64, and embedded base64 tokens."""
+    if not raw_val:
+        return {
+            "host_email_bleed": False,
+            "has_signed_out": False,
+            "is_context_sentinel": False,
+        }
+    views: list[str] = [raw_val]
+    stripped = raw_val.strip()
+    whole_decoded = _decode_b64_utf8(stripped)
+    if whole_decoded:
+        views.append(whole_decoded)
+    for token in _B64_TOKEN_RE.findall(raw_val):
+        if token == stripped:
+            continue
+        dec = _decode_b64_utf8(token)
+        if dec:
+            views.append(dec)
+    if whole_decoded:
+        for token in _B64_TOKEN_RE.findall(whole_decoded):
+            dec = _decode_b64_utf8(token)
+            if dec:
+                views.append(dec)
+
+    return {
+        "host_email_bleed": profile_name != "danhdue"
+        and any("danhdue@gmail.com" in view.lower() for view in views),
+        "has_signed_out": any("signedOut" in view for view in views),
+        "is_context_sentinel": any(
+            "authStateWithContextSentinelKey" in view for view in views
+        ),
+    }
+
+
+def _evaluate_identity_state(
+    last_user: str,
+    primary_email: str | None,
+    has_auth_sync: bool,
+    oauth_info: dict[str, bool],
+) -> tuple[bool, bool]:
+    """Compute (has_verified_isolated_identity, has_identity_bleed) for a non-host profile."""
+    last_norm = last_user.strip().lower()
+    primary_norm = primary_email.strip().lower() if primary_email else None
+
+    has_verified_isolated_identity = (
+        bool(last_norm)
+        and last_norm != "danhdue@gmail.com"
+        and (
+            (primary_norm is not None and primary_norm == last_norm)
+            or (
+                primary_norm is None
+                and (has_auth_sync or oauth_info["is_context_sentinel"])
+            )
+        )
+    )
+
+    has_identity_bleed = (
+        last_norm == "danhdue@gmail.com"
+        or primary_norm == "danhdue@gmail.com"
+        or oauth_info["host_email_bleed"]
+        or (
+            bool(last_norm)
+            and primary_norm is not None
+            and last_norm != primary_norm
+        )
+        or (oauth_info["has_signed_out"] and not has_verified_isolated_identity)
+    )
+    return (has_verified_isolated_identity, has_identity_bleed)
+
+
+def _has_signed_out_or_bleed_token(raw_val: str, profile_name: str) -> bool:
+    """Compatibility wrapper inspecting oauthToken value in raw and base64-decoded payload."""
+    info = _classify_oauth_token_row(raw_val, profile_name)
+    return info["host_email_bleed"] or info["has_signed_out"]
 
 
 def is_valid_profile_dir(path: str) -> bool:
@@ -262,7 +575,7 @@ def is_valid_profile_dir(path: str) -> bool:
         return False
 
     name = os.path.basename(path)
-    if name.startswith(".") or name.startswith("-"):
+    if name.startswith((".", "-")):
         return False
     if name in RESERVED_NON_PROFILES:
         return False
@@ -307,12 +620,10 @@ def collect_profile_local_conversations(p_dir: str) -> set[str]:
     for rel_dir in NATIVE_CONV_REL_DIRS:
         cdir = os.path.join(p_dir, rel_dir)
         if os.path.isdir(cdir) and not os.path.islink(cdir):
-            try:
+            with contextlib.suppress(OSError):
                 for f in os.listdir(cdir):
-                    if f.endswith(".db"):
+                    if f.endswith((".db", ".pb")) and len(f) > 3:
                         local_convs.add(f[:-3])
-            except OSError:
-                pass
     return local_convs
 
 
@@ -376,19 +687,19 @@ def audit_profile(
     has_leaked_workspaces = False
 
     if os.path.exists(storage_path):
-        try:
-            with open(storage_path, "r", encoding="utf-8") as f:
-                data = json.load(f)
-                machine_id = data.get("telemetry.machineId", "MISSING")
-                dev_device_id = data.get("telemetry.devDeviceId", "MISSING")
+        with (
+            contextlib.suppress(OSError, ValueError, TypeError),
+            open(storage_path, "r", encoding="utf-8") as f,
+        ):
+            data = json.load(f)
+            machine_id = data.get("telemetry.machineId", "MISSING")
+            dev_device_id = data.get("telemetry.devDeviceId", "MISSING")
 
-                # Check leaked folders
-                folders = data.get("backupWorkspaces", {}).get("folders", [])
-                workspaces = data.get("profileAssociations", {}).get("workspaces", {})
-                if folders or workspaces:
-                    has_leaked_workspaces = True
-        except Exception:
-            pass
+            # Check leaked folders
+            folders = data.get("backupWorkspaces", {}).get("folders", [])
+            workspaces = data.get("profileAssociations", {}).get("workspaces", {})
+            if folders or workspaces:
+                has_leaked_workspaces = True
 
     # 2. Inspect Conversation Summaries & Trajectory Leaks (across IDE + CLI runtime dirs)
     total_convs_in_db = 0
@@ -400,16 +711,20 @@ def audit_profile(
     local_conv_count = len(local_convs)
 
     if os.path.exists(db_path):
-        try:
+        with contextlib.suppress(OSError, sqlite3.Error):
             conn = sqlite3.connect(db_path)
-            c = conn.cursor()
-            total_convs_in_db = c.execute("SELECT count(*) FROM conversation_summaries").fetchone()[0]
-            if profile_name != "danhdue":
-                rows = c.execute("SELECT conversation_id FROM conversation_summaries").fetchall()
-                stale_conv_count = sum(1 for r in rows if r[0] not in local_convs)
-            conn.close()
-        except Exception:
-            pass
+            try:
+                c = conn.cursor()
+                total_convs_in_db = c.execute(
+                    "SELECT count(*) FROM conversation_summaries"
+                ).fetchone()[0]
+                if profile_name != "danhdue":
+                    rows = c.execute(
+                        "SELECT conversation_id FROM conversation_summaries"
+                    ).fetchall()
+                    stale_conv_count = sum(1 for r in rows if r[0] not in local_convs)
+            finally:
+                conn.close()
 
     pb_path = os.path.join(p_dir, ".gemini/antigravity/agyhub_summaries_proto.pb")
     has_stale_proto = (
@@ -421,11 +736,11 @@ def audit_profile(
     is_tos_disabled = os.path.exists(tos_path)
     tos_details = None
     if is_tos_disabled:
-        try:
-            with open(tos_path, "r", encoding="utf-8") as f:
-                tos_details = json.load(f)
-        except Exception:
-            pass
+        with (
+            contextlib.suppress(OSError, ValueError),
+            open(tos_path, "r", encoding="utf-8") as f,
+        ):
+            tos_details = json.load(f)
 
     # 4. Inspect Keychain & Identity Isolation
     plist_path = os.path.join(p_dir, "Library/Preferences/com.apple.security.plist")
@@ -435,51 +750,63 @@ def audit_profile(
     if profile_name != "danhdue":
         # Check com.apple.security.plist for host path leaks
         if os.path.exists(plist_path):
-            try:
-                with open(plist_path, "r", encoding="utf-8", errors="ignore") as f:
-                    cnt = f.read()
-                    if "/Library/Keychains/login.keychain" in cnt and "~/Library/Keychains" not in cnt:
-                        has_keychain_leak = True
-                    elif "DefaultKeychain" in cnt and "login.keychain" in cnt:
-                        has_keychain_leak = True
-            except Exception:
-                pass
+            with (
+                contextlib.suppress(OSError),
+                open(plist_path, "r", encoding="utf-8", errors="ignore") as f,
+            ):
+                cnt = f.read()
+                if (
+                    "/Library/Keychains/login.keychain" in cnt
+                    and "~/Library/Keychains" not in cnt
+                ) or ("DefaultKeychain" in cnt and "login.keychain" in cnt):
+                    has_keychain_leak = True
 
-        # Check state.vscdb identity parity
+        # Check state.vscdb & headless Keychain/jetski identity parity
+        primary_email = _resolve_profile_primary_email(p_dir, profile_name)
+        last_user = ""
+        has_auth_sync = False
+        oauth_info = _classify_oauth_token_row("", profile_name)
+
         vscdb_path = os.path.join(p_dir, "data/User/globalStorage/state.vscdb")
         if os.path.exists(vscdb_path):
-            try:
+            with contextlib.suppress(OSError, sqlite3.Error, ValueError, TypeError):
                 conn = sqlite3.connect(vscdb_path)
-                c = conn.cursor()
-                c.execute("SELECT value FROM ItemTable WHERE key='google.google-antigravity'")
-                row = c.fetchone()
-                if row:
-                    v_data = json.loads(row[0])
-                    last_user = v_data.get("antigravity-storage", {}).get("agy.onboarding.lastLoginUsername", "")
-                    if last_user == "danhdue@gmail.com":
-                        has_identity_bleed = True
-                c.execute("SELECT value FROM ItemTable WHERE key='antigravityUnifiedStateSync.oauthToken'")
-                row2 = c.fetchone()
-                if row2 and _has_signed_out_or_bleed_token(row2[0], profile_name):
-                    has_identity_bleed = True
-                conn.close()
-            except Exception:
-                pass
-
-        # Check Keychain gemini OAuth token for cross-account identity bleed
-        if profile_name not in ("danhdue", "default"):
-            kc_path = os.path.join(p_dir, f"Library/Keychains/{profile_name}.keychain-db")
-            if os.path.exists(kc_path):
                 try:
-                    subprocess.run(["security", "unlock-keychain", "-p", "H@No!a@12345", kc_path], capture_output=True, timeout=2)
-                    res_kc = subprocess.run(["security", "find-generic-password", "-s", "gemini", "-w", kc_path], capture_output=True, text=True, timeout=2)
-                    if res_kc.returncode == 0 and res_kc.stdout.strip().startswith("go-keyring-base64:"):
-                        raw_b64 = res_kc.stdout.strip().replace("go-keyring-base64:", "")
-                        t_data = json.loads(base64.b64decode(raw_b64).decode("utf-8"))
-                        if t_data.get("id_token_email") == "danhdue@gmail.com":
-                            has_identity_bleed = True
-                except Exception:
-                    pass
+                    c = conn.cursor()
+                    c.execute(
+                        "SELECT value FROM ItemTable WHERE key='google.google-antigravity'"
+                    )
+                    row = c.fetchone()
+                    if row:
+                        v_data = json.loads(row[0])
+                        if isinstance(v_data, dict):
+                            raw_last = v_data.get("antigravity-storage", {}).get(
+                                "agy.onboarding.lastLoginUsername", ""
+                            )
+                            if isinstance(raw_last, str):
+                                last_user = raw_last.strip()
+
+                    c.execute(
+                        "SELECT value FROM ItemTable WHERE key LIKE '%antigravity.authSync%'"
+                    )
+                    has_auth_sync = any(
+                        bool(r[0] and str(r[0]).strip()) for r in c.fetchall()
+                    )
+
+                    c.execute(
+                        "SELECT value FROM ItemTable WHERE key='antigravityUnifiedStateSync.oauthToken'"
+                    )
+                    row2 = c.fetchone()
+                    if row2 and row2[0]:
+                        oauth_info = _classify_oauth_token_row(
+                            str(row2[0]), profile_name
+                        )
+                finally:
+                    conn.close()
+
+        _, has_identity_bleed = _evaluate_identity_state(
+            last_user, primary_email, has_auth_sync, oauth_info
+        )
 
     # 5. Inspect Terminal Profile Environment in settings.json
     settings_path = os.path.join(p_dir, "data/User/settings.json")
@@ -501,11 +828,11 @@ def audit_profile(
     scope_path = os.path.join(p_dir, "Library/Application Support/antigravity/credential-user-scope")
     user_scope = "MISSING"
     if os.path.exists(scope_path):
-        try:
-            with open(scope_path, "r", encoding="utf-8") as f:
-                user_scope = f.read().strip()
-        except Exception:
-            pass
+        with (
+            contextlib.suppress(OSError),
+            open(scope_path, "r", encoding="utf-8") as f,
+        ):
+            user_scope = f.read().strip()
 
     # 7. Inspect Rogue Runtime Symlinks & Keychain Login Symlink Parity
     rogue_symlinks = find_rogue_symlinks(p_dir)
@@ -593,24 +920,24 @@ def audit_all_profiles(homes_dir: str | None = None) -> dict:
         p_name = os.path.basename(p_path)
         storage_path = os.path.join(p_path, "data/User/globalStorage/storage.json")
         if os.path.exists(storage_path):
-            try:
-                with open(storage_path, "r", encoding="utf-8") as f:
-                    d = json.load(f)
-                    mid = d.get("telemetry.machineId", "MISSING")
-                    if mid and mid != "MISSING":
-                        mid_to_profiles.setdefault(mid, []).append(p_name)
-            except Exception:
-                pass
+            with (
+                contextlib.suppress(OSError, ValueError, TypeError),
+                open(storage_path, "r", encoding="utf-8") as f,
+            ):
+                d = json.load(f)
+                mid = d.get("telemetry.machineId", "MISSING")
+                if mid and mid != "MISSING":
+                    mid_to_profiles.setdefault(mid, []).append(p_name)
 
         scope_path = os.path.join(p_path, "Library/Application Support/antigravity/credential-user-scope")
         if os.path.exists(scope_path):
-            try:
-                with open(scope_path, "r", encoding="utf-8") as f:
-                    sc = f.read().strip()
-                    if sc and sc != "MISSING":
-                        scope_to_profiles.setdefault(sc, []).append(p_name)
-            except Exception:
-                pass
+            with (
+                contextlib.suppress(OSError),
+                open(scope_path, "r", encoding="utf-8") as f,
+            ):
+                sc = f.read().strip()
+                if sc and sc != "MISSING":
+                    scope_to_profiles.setdefault(sc, []).append(p_name)
 
     duplicate_mids = {mid: plist for mid, plist in mid_to_profiles.items() if len(plist) > 1}
     duplicate_scopes = {sc: plist for sc, plist in scope_to_profiles.items() if len(plist) > 1}
@@ -732,29 +1059,33 @@ def remediate_single_profile(
     ):
         db_path = os.path.join(p_path, db_rel)
         if os.path.exists(db_path) and profile_name != "danhdue":
-            try:
+            with contextlib.suppress(OSError, sqlite3.Error):
                 conn = sqlite3.connect(db_path)
-                c = conn.cursor()
-                before_count = c.execute("SELECT count(*) FROM conversation_summaries").fetchone()[0]
+                try:
+                    c = conn.cursor()
+                    before_count = c.execute(
+                        "SELECT count(*) FROM conversation_summaries"
+                    ).fetchone()[0]
 
-                if local_convs:
-                    placeholders = ",".join("?" for _ in local_convs)
-                    c.execute(
-                        f"DELETE FROM conversation_summaries WHERE conversation_id NOT IN ({placeholders})",
-                        list(local_convs),
-                    )
-                else:
-                    c.execute("DELETE FROM conversation_summaries")
+                    if local_convs:
+                        placeholders = ",".join("?" for _ in local_convs)
+                        c.execute(
+                            f"DELETE FROM conversation_summaries WHERE conversation_id NOT IN ({placeholders})",
+                            list(local_convs),
+                        )
+                    else:
+                        c.execute("DELETE FROM conversation_summaries")
 
-                after_count = c.execute("SELECT count(*) FROM conversation_summaries").fetchone()[0]
-                deleted = before_count - after_count
-                purged_count += deleted
-                if deleted > 0:
-                    conn.commit()
-                    c.execute("VACUUM")
-                conn.close()
-            except Exception:
-                pass
+                    after_count = c.execute(
+                        "SELECT count(*) FROM conversation_summaries"
+                    ).fetchone()[0]
+                    deleted = before_count - after_count
+                    purged_count += deleted
+                    if deleted > 0:
+                        conn.commit()
+                        c.execute("VACUUM")
+                finally:
+                    conn.close()
 
     # Sanitize agyhub_summaries_proto.pb only when it contains foreign/stale trajectories
     pb_path = os.path.join(p_path, ".gemini/antigravity/agyhub_summaries_proto.pb")
@@ -764,11 +1095,9 @@ def remediate_single_profile(
         and profile_name != "danhdue"
         and is_proto_summaries_stale(pb_path, local_convs, purged_count)
     ):
-        try:
+        with contextlib.suppress(OSError):
             os.remove(pb_path)
             purged_proto = True
-        except Exception:
-            pass
 
     # Sanitize com.apple.security.plist (Keychain isolation) & login.keychain* symlinks
     plist_dir = os.path.join(p_path, "Library/Preferences")
@@ -782,13 +1111,11 @@ def remediate_single_profile(
             for link_name in ("login.keychain-db", "login.keychain"):
                 link_path = os.path.join(kc_dir, link_name)
                 if not os.path.islink(link_path) or os.readlink(link_path) != expected_kc_name:
-                    try:
+                    with contextlib.suppress(OSError):
                         if os.path.lexists(link_path):
                             os.unlink(link_path)
                         os.symlink(expected_kc_name, link_path)
                         repaired_kc_symlink = True
-                    except OSError:
-                        pass
         os.makedirs(plist_dir, exist_ok=True)
         need_plist_repair = False
         if not os.path.exists(plist_path):
@@ -797,11 +1124,12 @@ def remediate_single_profile(
             try:
                 with open(plist_path, "r", encoding="utf-8", errors="ignore") as f:
                     cnt = f.read()
-                    if "/Library/Keychains/login.keychain" in cnt and "~/Library/Keychains" not in cnt:
+                    if (
+                        "/Library/Keychains/login.keychain" in cnt
+                        and "~/Library/Keychains" not in cnt
+                    ) or ("DefaultKeychain" in cnt and "login.keychain" in cnt):
                         need_plist_repair = True
-                    elif "DefaultKeychain" in cnt and "login.keychain" in cnt:
-                        need_plist_repair = True
-            except Exception:
+            except OSError:
                 need_plist_repair = True
 
         if need_plist_repair:
@@ -815,51 +1143,91 @@ def remediate_single_profile(
     vscdb_path = os.path.join(p_path, "data/User/globalStorage/state.vscdb")
     repaired_vscdb = False
     if os.path.exists(vscdb_path) and profile_name != "danhdue":
-        try:
+        with contextlib.suppress(OSError, sqlite3.Error, ValueError, TypeError):
+            primary_email = _resolve_profile_primary_email(p_path, profile_name)
             conn = sqlite3.connect(vscdb_path)
-            c = conn.cursor()
-            c.execute("DELETE FROM ItemTable WHERE key='antigravityUnifiedStateSync.oauthToken'")
-            c.execute("DELETE FROM ItemTable WHERE key='antigravityUnifiedStateSync.trajectorySummaries'")
-            c.execute("SELECT value FROM ItemTable WHERE key='google.google-antigravity'")
-            row = c.fetchone()
-            if row:
-                vd = json.loads(row[0])
-                st = vd.get("antigravity-storage", {})
-                if st.get("agy.onboarding.lastLoginUsername") == "danhdue@gmail.com":
-                    token_file = os.path.join(p_path, ".gemini/jetski-standalone-oauth-token")
-                    actual_email = None
-                    if os.path.exists(token_file):
-                        try:
-                            with open(token_file) as tf:
-                                actual_email = json.load(tf).get("id_token_email")
-                        except Exception:
-                            pass
-                    if not actual_email:
-                        kc = os.path.join(p_path, f"Library/Keychains/{profile_name}.keychain-db")
-                        if os.path.exists(kc):
-                            try:
-                                res = subprocess.run(
-                                    ["security", "find-generic-password", "-s", "gemini", "-a", "antigravity", "-g", kc],
-                                    capture_output=True, text=True
-                                )
-                                out = res.stderr or res.stdout
-                                if "go-keyring-base64:" in out:
-                                    import base64
-                                    b64 = out.split("go-keyring-base64:")[1].split('"')[0].strip()
-                                    actual_email = json.loads(base64.b64decode(b64).decode()).get("id_token_email")
-                            except Exception:
-                                pass
-                    if not actual_email:
-                        actual_email = f"{profile_name}@gmail.com"
-                    if actual_email:
-                        st["agy.onboarding.lastLoginUsername"] = actual_email
+            try:
+                c = conn.cursor()
+                c.execute(
+                    "DELETE FROM ItemTable WHERE key='antigravityUnifiedStateSync.trajectorySummaries'"
+                )
+                c.execute(
+                    "SELECT value FROM ItemTable WHERE key='google.google-antigravity'"
+                )
+                row = c.fetchone()
+                vd: dict[str, Any] = {}
+                st: dict[str, Any] = {}
+                last_user = ""
+                if row:
+                    loaded = json.loads(row[0])
+                    if isinstance(loaded, dict):
+                        vd = loaded
+                        raw_st = vd.get("antigravity-storage", {})
+                        if isinstance(raw_st, dict):
+                            st = raw_st
+                            raw_last = st.get("agy.onboarding.lastLoginUsername", "")
+                            if isinstance(raw_last, str):
+                                last_user = raw_last.strip()
+
+                c.execute(
+                    "SELECT value FROM ItemTable WHERE key LIKE '%antigravity.authSync%'"
+                )
+                has_auth_sync = any(
+                    bool(r[0] and str(r[0]).strip()) for r in c.fetchall()
+                )
+
+                c.execute(
+                    "SELECT value FROM ItemTable WHERE key='antigravityUnifiedStateSync.oauthToken'"
+                )
+                oauth_row = c.fetchone()
+                oauth_raw = str(oauth_row[0]) if oauth_row and oauth_row[0] else ""
+                oauth_info = _classify_oauth_token_row(oauth_raw, profile_name)
+
+                has_verified_isolated_identity, _ = _evaluate_identity_state(
+                    last_user, primary_email, has_auth_sync, oauth_info
+                )
+
+                if oauth_row and (
+                    oauth_info["host_email_bleed"]
+                    or (
+                        oauth_info["has_signed_out"]
+                        and not has_verified_isolated_identity
+                    )
+                ):
+                    c.execute(
+                        "DELETE FROM ItemTable WHERE key='antigravityUnifiedStateSync.oauthToken'"
+                    )
+                    repaired_vscdb = True
+
+                if row:
+                    target_email: str | None = None
+                    if last_user.lower() == "danhdue@gmail.com":
+                        target_email = (
+                            primary_email
+                            if (
+                                primary_email
+                                and primary_email.lower() != "danhdue@gmail.com"
+                            )
+                            else f"{profile_name}@gmail.com"
+                        )
+                    elif (
+                        primary_email
+                        and primary_email.lower() != "danhdue@gmail.com"
+                        and last_user.lower() != primary_email.lower()
+                    ):
+                        target_email = primary_email
+
+                    if target_email:
+                        st["agy.onboarding.lastLoginUsername"] = target_email
                         vd["antigravity-storage"] = st
-                        c.execute("UPDATE ItemTable SET value=? WHERE key='google.google-antigravity'", (json.dumps(vd),))
+                        c.execute(
+                            "UPDATE ItemTable SET value=? WHERE key='google.google-antigravity'",
+                            (json.dumps(vd),),
+                        )
                         repaired_vscdb = True
-            conn.commit()
-            conn.close()
-        except Exception:
-            pass
+                conn.commit()
+            finally:
+                conn.close()
 
     # Ensure settings.json has telemetryLevel off and AGY_PROFILE in terminal environment
     settings_dir = os.path.join(p_path, "data/User")
@@ -867,7 +1235,7 @@ def remediate_single_profile(
     os.makedirs(settings_dir, exist_ok=True)
     repaired_settings = False
     if profile_name != "danhdue":
-        try:
+        with contextlib.suppress(OSError, ValueError, TypeError):
             s_data = {}
             if os.path.exists(settings_path):
                 with open(settings_path, "r", encoding="utf-8") as sf:
@@ -903,8 +1271,6 @@ def remediate_single_profile(
                 with open(settings_path, "w", encoding="utf-8") as sf:
                     json.dump(s_data, sf, indent=2)
                 repaired_settings = True
-        except Exception:
-            pass
 
     # Sanitize credential-user-scope (Google Language Server User Scope)
     scope_dir = os.path.join(p_path, "Library/Application Support/antigravity")
@@ -917,22 +1283,22 @@ def remediate_single_profile(
 
     if profile_name == "danhdue":
         if os.path.exists(scope_path):
-            try:
-                with open(scope_path, "r", encoding="utf-8") as f:
-                    sc = f.read().strip()
-                    if sc:
-                        seen_user_scopes.add(sc)
-                        new_scope_val = sc
-            except Exception:
-                pass
+            with (
+                contextlib.suppress(OSError),
+                open(scope_path, "r", encoding="utf-8") as f,
+            ):
+                sc = f.read().strip()
+                if sc:
+                    seen_user_scopes.add(sc)
+                    new_scope_val = sc
     else:
         current_scope = ""
         if os.path.exists(scope_path):
-            try:
-                with open(scope_path, "r", encoding="utf-8") as f:
-                    current_scope = f.read().strip()
-            except Exception:
-                pass
+            with (
+                contextlib.suppress(OSError),
+                open(scope_path, "r", encoding="utf-8") as f,
+            ):
+                current_scope = f.read().strip()
 
         if (not current_scope) or (current_scope in seen_user_scopes):
             while True:
@@ -943,10 +1309,8 @@ def remediate_single_profile(
                     break
             os.makedirs(scope_dir, exist_ok=True)
             if os.path.exists(scope_path):
-                try:
+                with contextlib.suppress(OSError):
                     shutil.copy2(scope_path, f"{scope_path}.bak.{timestamp}")
-                except Exception:
-                    pass
             with open(scope_path, "w", encoding="utf-8") as f:
                 f.write(new_scope_val)
             repaired_scope = True
@@ -989,13 +1353,13 @@ def remediate_all_profiles(homes_dir: str | None = None, target: str | None = No
     real_h = homes_dir.split("/antigravity_homes")[0] if "antigravity_homes" in homes_dir else os.path.expanduser("~")
     root_scope_file = os.path.join(real_h, "Library/Application Support/antigravity/credential-user-scope")
     if os.path.exists(root_scope_file):
-        try:
-            with open(root_scope_file, "r", encoding="utf-8") as f:
-                sc = f.read().strip()
-                if sc:
-                    seen_user_scopes.add(sc)
-        except Exception:
-            pass
+        with (
+            contextlib.suppress(OSError),
+            open(root_scope_file, "r", encoding="utf-8") as f,
+        ):
+            sc = f.read().strip()
+            if sc:
+                seen_user_scopes.add(sc)
 
     results = []
 
@@ -1060,7 +1424,7 @@ def print_audit_report(report: dict):
             findings.append("403 ToS Disabled (Appeal required)")
         if data["vulnerabilities"]["cloned_machine_id"]:
             findings.append("Cloned Machine ID")
-        if data["vulnerabilities"]["stale_trajectories"]:
+        if data["stale_conversation_count"] > 0:
             findings.append(f"{data['stale_conversation_count']} foreign trajectories")
         if data["vulnerabilities"].get("stale_proto_summaries"):
             findings.append("Stale proto cache (agyhub_summaries_proto.pb)")

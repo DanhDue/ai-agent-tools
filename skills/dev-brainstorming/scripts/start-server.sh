@@ -12,7 +12,7 @@
 #                         Use 0.0.0.0 in remote/containerized environments.
 #   --url-host <host>     Hostname shown in returned URL JSON.
 #   --foreground          Run server in the current terminal (no backgrounding).
-#   --background          Force background mode (overrides Codex auto-foreground).
+#   --background          Force background mode (overrides Codex/Antigravity auto-foreground).
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
@@ -63,6 +63,9 @@ fi
 if [[ -n "${CODEX_CI:-}" && "$FOREGROUND" != "true" && "$FORCE_BACKGROUND" != "true" ]]; then
   FOREGROUND="true"
 fi
+if [[ -n "${ANTIGRAVITY_AGENT:-}" && "$FOREGROUND" != "true" && "$FORCE_BACKGROUND" != "true" ]]; then
+  FOREGROUND="true"
+fi
 
 # Windows/Git Bash reaps nohup background processes. Auto-foreground when detected.
 if [[ "$FOREGROUND" != "true" && "$FORCE_BACKGROUND" != "true" ]]; then
@@ -102,12 +105,21 @@ fi
 
 cd "$SCRIPT_DIR"
 
-# Resolve the harness PID (grandparent of this script).
-# $PPID is the ephemeral shell the harness spawned to run us — it dies
-# when this script exits. The harness itself is $PPID's parent.
-OWNER_PID="$(ps -o ppid= -p "$PPID" 2>/dev/null | tr -d ' ')"
-if [[ -z "$OWNER_PID" || "$OWNER_PID" == "1" ]]; then
-  OWNER_PID="$PPID"
+# Resolve owner PID for server lifecycle monitoring:
+# - Preserve caller-supplied BRAINSTORM_OWNER_PID verbatim (including explicit empty "").
+# - In --foreground mode, default OWNER_PID="" so the supervising harness (e.g. Antigravity
+#   IsDaemon=true) controls lifetime without 60s ownerAlive() reaping on wrapper shell exit.
+# - In background mode, resolve grandparent PID and fall back to "" (never ephemeral $PPID
+#   or PID 1) when empty, non-numeric, or <= 1.
+if [[ "${BRAINSTORM_OWNER_PID+x}" == "x" ]]; then
+  OWNER_PID="$BRAINSTORM_OWNER_PID"
+elif [[ "$FOREGROUND" == "true" ]]; then
+  OWNER_PID=""
+else
+  OWNER_PID="$(ps -o ppid= -p "$PPID" 2>/dev/null | tr -d ' ')"
+  if [[ -z "$OWNER_PID" || ! "$OWNER_PID" =~ ^[0-9]+$ || "$OWNER_PID" -le 1 ]]; then
+    OWNER_PID=""
+  fi
 fi
 
 # Foreground mode for environments that reap detached/background processes.

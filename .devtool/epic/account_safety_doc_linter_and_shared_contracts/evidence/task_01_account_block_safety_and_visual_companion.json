@@ -1,0 +1,325 @@
+{
+  "schema": 1,
+  "task": "task_01_account_block_safety_and_visual_companion",
+  "runs": {
+    "red": {
+      "head": "e93a1b35e5bdc4f950b00e31c21507dba1704d52",
+      "tree": "6e7fd44177d21fb4d500e86503a1d6baeee2a638",
+      "patch_id": "b8d77e20fd7e8e48d4145dc7302deb0722b5a551",
+      "started": "2026-12-18T05:17:19Z",
+      "finished": "2026-12-18T05:17:21Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_asdl_account_block_and_companion_integration.py::test_asdl_hp_01_pb_conversations_preserved_and_zero_foreign_suppressed",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-18T05:17:19Z",
+          "finished": "2026-12-18T05:17:20Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "____ test_asdl_hp_01_pb_conversations_preserved_and_zero_foreign_suppressed ____",
+            "tests/test_asdl_account_block_and_companion_integration.py:245: in test_asdl_hp_01_pb_conversations_preserved_and_zero_foreign_suppressed",
+            "    assert uuid_pb in local_convs",
+            "E   AssertionError: assert '11111111-2222-3333-4444-555555555555' in {'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'}",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_asdl_account_block_and_companion_integration.py::test_asdl_hp_01_pb_conversations_preserved_and_zero_foreign_suppressed",
+            "1 failed in 0.17s"
+          ],
+          "output_sha256": "cec2f108dc365bbcbf81ac50fa5155d290a6b209b8bfaae6e48b8c1ea9a6932e",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "e93a1b35e5bdc4f950b00e31c21507dba1704d52",
+      "tree": "03266a4197ee53eb6d83a418d13f85938021d2b3",
+      "patch_id": "eebd0ec56fd3e99cd121a0e7b7ee598e861bd21e",
+      "started": "2026-12-18T05:22:06Z",
+      "finished": "2026-12-18T05:22:23Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_asdl_account_block_and_companion_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-18T05:22:06Z",
+          "finished": "2026-12-18T05:22:13Z",
+          "output_tail": [
+            "..................................                                       [100%]",
+            "34 passed in 6.67s"
+          ],
+          "output_sha256": "8543e4e6d632d36fc46044c305b2e2bcf7aa12813c540ea68580ca0c54dc6a6a",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 skills/audit-account-block/resources/scripts/test_audit_account_block.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-18T05:22:13Z",
+          "finished": "2026-12-18T05:22:15Z",
+          "output_tail": [
+            "..............                                                           [100%]",
+            "14 passed in 0.83s"
+          ],
+          "output_sha256": "4e688ee706d67a819f5fa7bf78dbf850f6929241ccac8909aa65930821ee113f",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check skills/audit-account-block/resources/scripts/audit_account_block.py tests/test_asdl_account_block_and_companion_integration.py && ruff format --check tests/test_asdl_account_block_and_companion_integration.py && mypy skills/audit-account-block/resources/scripts/audit_account_block.py tests/test_asdl_account_block_and_companion_integration.py --ignore-missing-imports --follow-imports=silent && bash -n skills/dev-brainstorming/scripts/start-server.sh",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-18T05:22:15Z",
+          "finished": "2026-12-18T05:22:15Z",
+          "output_tail": [
+            "All checks passed!",
+            "1 file already formatted",
+            "Success: no issues found in 2 source files"
+          ],
+          "output_sha256": "ac6d536e1dab7c2a33fc9a0a1c69c3192d2f37ddb459b78e53334861c3dccf91",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/asdl-task-01.xml tests/test_asdl_account_block_and_companion_integration.py",
+          "expect": "exit 0; results build/test-results/asdl-task-01.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-18T05:22:15Z",
+          "finished": "2026-12-18T05:22:22Z",
+          "output_tail": [
+            "..................................                                       [100%]",
+            "34 passed in 6.67s"
+          ],
+          "output_sha256": "8543e4e6d632d36fc46044c305b2e2bcf7aa12813c540ea68580ca0c54dc6a6a",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/asdl-task-01.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 34,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_asdl_hp_01_pb_conversations_preserved_and_zero_foreign_suppressed",
+                  "classname": "tests.test_asdl_account_block_and_companion_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_asdl_hp_01_collect_local_conversations_all_native_dirs[.gemini/antigravity/conversations]",
+                  "classname": "tests.test_asdl_account_block_and_companion_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_asdl_hp_01_collect_local_conversations_all_native_dirs[.gemini/antigravity-cli/conversations]",
+                  "classname": "tests.test_asdl_account_block_and_companion_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_asdl_hp_01_collect_local_conversations_all_native_dirs[.gemini/antigravity-ide/conversations]",
+                  "classname": "tests.test_asdl_account_block_and_companion_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_asdl_hp_01_collect_local_conversations_all_native_dirs[.antigravity/antigravity/conversations]",
+                  "classname": "tests.test_asdl_account_block_and_companion_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_asdl_hp_01_collect_local_conversations_all_native_dirs[.antigravity/antigravity-cli/conversations]",
+                  "classname": "tests.test_asdl_account_block_and_companion_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_asdl_hp_01_collect_local_conversations_all_native_dirs[.antigravity/antigravity-ide/conversations]",
+                  "classname": "tests.test_asdl_account_block_and_companion_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_asdl_ec_01_signed_out_sentinel_and_identity_parity",
+                  "classname": "tests.test_asdl_account_block_and_companion_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_asdl_ec_01_classify_oauth_token_row_variants[-trananh-expected0]",
+                  "classname": "tests.test_asdl_account_block_and_companion_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_asdl_ec_01_classify_oauth_token_row_variants[authStateWithContextSentinelKey:eyJzdGF0ZSI6InNpZ25lZE91dCJ9-trananh-expected1]",
+                  "classname": "tests.test_asdl_account_block_and_companion_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_asdl_ec_01_classify_oauth_token_row_variants[{\"authStateWithContextSentinelKey\": \"eyJzdGF0ZSI6InNpZ25lZE91dCJ9\"}-trananh-expected2]",
+                  "classname": "tests.test_asdl_account_block_and_companion_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_asdl_ec_01_classify_oauth_token_row_variants[eyJlbWFpbCI6ImRhbmhkdWVAZ21haWwuY29tIn0=-trananh-expected3]",
+                  "classname": "tests.test_asdl_account_block_and_companion_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_asdl_ec_01_classify_oauth_token_row_variants[eyJlbWFpbCI6ImRhbmhkdWVAZ21haWwuY29tIn0=-danhdue-expected4]",
+                  "classname": "tests.test_asdl_account_block_and_companion_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_asdl_ec_01_auth_sync_fallback_when_primary_email_unavailable",
+                  "classname": "tests.test_asdl_account_block_and_companion_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_asdl_st_01_start_server_foreground_and_owner_pid[antigravity_agent_auto_foreground-cli_args0-env_overrides0--True]",
+                  "classname": "tests.test_asdl_account_block_and_companion_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_asdl_st_01_start_server_foreground_and_owner_pid[explicit_foreground_unset_owner_pid-cli_args1-env_overrides1--True]",
+                  "classname": "tests.test_asdl_account_block_and_companion_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_asdl_st_01_start_server_foreground_and_owner_pid[explicit_foreground_preserves_caller_owner_pid-cli_args2-env_overrides2-42424-True]",
+                  "classname": "tests.test_asdl_account_block_and_companion_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_asdl_st_01_start_server_foreground_and_owner_pid[background_preserves_explicit_empty_owner_pid-cli_args3-env_overrides3--False]",
+                  "classname": "tests.test_asdl_account_block_and_companion_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_asdl_st_01_background_ppid_one_falls_back_to_empty",
+                  "classname": "tests.test_asdl_account_block_and_companion_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_asdl_ar_01_extract_executable_and_args_edge_cases",
+                  "classname": "tests.test_asdl_account_block_and_companion_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_asdl_ar_01_is_antigravity_profile_process_matrix[1001-cmd0-True]",
+                  "classname": "tests.test_asdl_account_block_and_companion_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_asdl_ar_01_is_antigravity_profile_process_matrix[1002-/opt/profiles/demo/.gemini/antigravity/bin/language_server --profile /tmp/antigravity_homes/tran-True]",
+                  "classname": "tests.test_asdl_account_block_and_companion_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_asdl_ar_01_is_antigravity_profile_process_matrix[1003-cmd2-False]",
+                  "classname": "tests.test_asdl_account_block_and_companion_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_asdl_ar_01_is_antigravity_profile_process_matrix[1004-python3 /opt/scripts/worker.py --log /tmp/antigravity_homes/tran/.gemini/antigravity/daemon.log-False]",
+                  "classname": "tests.test_asdl_account_block_and_companion_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_asdl_ar_01_is_antigravity_profile_process_matrix[1005-dart language-server --client-id=vscode /tmp/antigravity_homes/tran/app-False]",
+                  "classname": "tests.test_asdl_account_block_and_companion_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_asdl_ar_01_is_antigravity_profile_process_matrix[1006-com.docker.virtualization --disk /tmp/antigravity_homes/tran/Docker.raw-False]",
+                  "classname": "tests.test_asdl_account_block_and_companion_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_asdl_ar_01_is_antigravity_profile_process_matrix[1007-/Applications/Antigravity.app/Contents/MacOS/Electron --user-data-dir /tmp/antigravity_homes/trananh-False]",
+                  "classname": "tests.test_asdl_account_block_and_companion_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_asdl_ar_01_is_antigravity_profile_process_matrix[1008-cmd7-True]",
+                  "classname": "tests.test_asdl_account_block_and_companion_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_asdl_ar_01_is_antigravity_profile_process_matrix[1009-/Users/demo/.gemini/bin/agy --flag AGY_PROFILE=tran-True]",
+                  "classname": "tests.test_asdl_account_block_and_companion_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_asdl_ar_01_is_antigravity_profile_process_matrix[1010-/Users/demo/.gemini/bin/agy --flag AGY_PROFILE=trananh-False]",
+                  "classname": "tests.test_asdl_account_block_and_companion_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_asdl_ar_01_is_antigravity_profile_process_matrix[1011-/opt/homebrew/bin/limactl start /tmp/antigravity_homes/tran/vm-False]",
+                  "classname": "tests.test_asdl_account_block_and_companion_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_asdl_ar_01_is_antigravity_profile_process_matrix[1012--False]",
+                  "classname": "tests.test_asdl_account_block_and_companion_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_asdl_ar_01_terminate_profile_processes_fencing",
+                  "classname": "tests.test_asdl_account_block_and_companion_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_asdl_fr_01_headless_keychain_unlock_and_empty_ps_fail_closed",
+                  "classname": "tests.test_asdl_account_block_and_companion_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/audit-account-block/references/profile-isolation-and-remediation.md",
+            "skills/audit-account-block/resources/scripts/audit_account_block.py",
+            "skills/dev-brainstorming/scripts/start-server.sh",
+            "skills/dev-brainstorming/visual-companion.md",
+            "tests/test_asdl_account_block_and_companion_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

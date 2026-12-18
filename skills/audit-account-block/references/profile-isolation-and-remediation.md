@@ -48,27 +48,33 @@ When managing 20+ isolated Antigravity user profiles on a single machine:
 └─────────────────┘                  └─────────────────┘                  └─────────────────┘
 ```
 
-### Rule 2.1: Pre-Remediation Process Fencing (Zero Stale RAM Overwrite)
+### Rule 2.1: Pre-Remediation Process Fencing (Executable-Only Allowlist, Zero Stale RAM Overwrite)
 Before inspecting, editing, or remediating any profile database (`state.vscdb`, `storage.json`, `conversation_summaries.db`) or Keychain token:
-- **MUST** search for resident processes associated with that profile home:
+- **NEVER** use broad substring process killers against `antigravity_homes/<profile>` — broad path matching can terminate Docker Desktop / hypervisor VMs (`com.docker.`, `docker.raw`), `python3` workers logging under `.gemini/antigravity/`, third-party LSPs (`yaml-language-server`, `dart language-server`), or prefix-overlapping sibling profiles (`tran` matching `trananh`).
+- **MUST** inspect resident processes with exact profile-boundary matching and validate **executable identity separately from `argv[1:]`** against the Antigravity binary allowlist (`Antigravity.app`/`Antigravity IDE.app` bundle executables, `language_server_macos*`/`language_server_linux*`, or `agy`/`jetski`/`language_server*` binaries residing under `.gemini/antigravity` or `.antigravity*`):
   ```bash
-  ps aux | grep -E "antigravity_homes/<profile>|AGY_PROFILE=<profile>" | grep -v grep
+  # Inspect candidate Antigravity processes for <profile> (excluding Docker/hypervisors and third-party LSPs):
+  ps -eo pid=,command= | awk -v prof="<profile>" '
+    $0 ~ ("antigravity_homes/" prof "(/|[[:space:]]|$|[\"'\''])") &&
+    tolower($0) !~ /(com\.docker\.|docker\.app|docker\.raw|virtualization|qemu-system|colima|orbstack|containerd|vpnkit)/ &&
+    (tolower($2) ~ /\/antigravity( ide)?\.app\/contents\// || tolower($2) ~ /(^|\/)(language_server_(macos|linux)|\.gemini\/(antigravity|bin)\/.*(agy|jetski|language_server))/) {
+      print $1, $0
+    }
+  '
   ```
-- **MUST** terminate all matching PIDs before performing any database edits:
-  ```bash
-  pkill -9 -f "antigravity_homes/<profile>"
-  ```
-- Failure to kill resident Electron processes will result in the process flushing stale RAM state back to disk on exit or timer.
+- **MUST** use `audit_account_block.py --fix --target <profile>` (which invokes `terminate_profile_processes("<profile>")` with `is_antigravity_profile_process()` executable-only validation and fails closed if `ps` returns empty stdout) before database edits.
+- Failure to terminate resident Antigravity Electron/language-server processes will result in stale RAM state being flushed back to disk on exit or timer.
 
-### Rule 2.2: Stale `signedOut` OAuth Token Elimination
+### Rule 2.2: Stale `signedOut` OAuth Sentinel Disambiguation
 In `~/antigravity_homes/<profile>/data/User/globalStorage/state.vscdb`:
 - Antigravity IDE checks `ItemTable` for `antigravityUnifiedStateSync.oauthToken`.
-- If this key contains `"signedOut": true` or stale credentials, the IDE marks the profile as logged out and silently adopts the host/default identity from `login.keychain-db`.
-- **Enforcement**: Remediation scripts and repair procedures MUST execute:
+- Active, verified isolated profiles may legitimately retain a benign `authStateWithContextSentinelKey` (`"state":"signedOut"`) placeholder row while holding valid isolated credentials in `.gemini/jetski-standalone-oauth-token`, `<profile>.keychain-db`, or `antigravity.authSync`.
+- By contrast, host email bleed (`danhdue@gmail.com`), cross-profile Keychain-vs-`state.vscdb` email mismatches, or an unauthenticated `signedOut` token (without a verified isolated `agy.onboarding.lastLoginUsername`) causes the IDE to fall back to the host identity.
+- **Enforcement**: `audit_account_block.py` evaluates `_classify_oauth_token_row()` alongside headless `_resolve_profile_primary_email()` (checking public item attributes via `security find-generic-password -s gemini <kc>` without `-w`/`-g`, then unlocking unconditionally via `security unlock-keychain -p "$AGY_KEYCHAIN_PASS" <kc>` before any `-w` secret lookup — never relying on `security show-keychain-info`). Remediation MUST preserve benign `authStateWithContextSentinelKey` rows on verified isolated profiles and execute:
   ```sql
   DELETE FROM ItemTable WHERE key = 'antigravityUnifiedStateSync.oauthToken';
   ```
-  This forces the IDE on startup to query the dedicated profile Keychain rather than relying on a stale sign-out cache.
+  only when host bleed, cross-profile mismatch, or unauthenticated `signedOut` fallback risk is confirmed.
 
 ### Rule 2.3: Keychain-to-DB Identity Parity Verification
 For every non-root profile:
@@ -158,21 +164,29 @@ To prevent Google Cloud Code Assist and Clearcut Telemetry from correlating mult
 When any profile displays identity bleed or opens under `danhdue@gmail.com`:
 
 ```bash
-# Step 1: Kill all running processes of the profile
-pkill -9 -f "antigravity_homes/<profile>"
+# Step 1: Run allowlist-fenced remediation for the target profile (terminates only
+# verified Antigravity executables matching exact profile boundaries, sparing Docker/VMs
+# and third-party LSPs, and preserves native .pb/.db conversations + benign OAuth sentinels)
+python3 skills/audit-account-block/resources/scripts/audit_account_block.py --fix --target <profile>
 
-# Step 2: Run automated remediation engine
+# Step 2: Optionally run fleet-wide remediation
 python3 scripts/remediate_profiles.py
 
-# Step 3: Verify identity parity
+# Step 3: Verify headless identity parity (unlock unconditionally with -p before -w)
 python3 -c "
 import os, sqlite3, json, subprocess, base64
 profile = '<profile>'
 home = os.path.expanduser(f'~/antigravity_homes/{profile}')
 kc = f'{home}/Library/Keychains/{profile}.keychain-db'
-subprocess.run(['security', 'unlock-keychain', '-p', 'H@No!a@12345', kc], capture_output=True)
-res = subprocess.run(['security', 'find-generic-password', '-s', 'gemini', '-a', 'antigravity', '-g', kc], capture_output=True, text=True)
-b64 = res.stderr.split('password: \"go-keyring-base64:')[1].split('\"')[0]
+kc_pass = os.environ.get('AGY_KEYCHAIN_PASS', 'H@No!a@12345')
+meta = subprocess.run(['security', 'find-generic-password', '-s', 'gemini', kc], stdin=subprocess.DEVNULL, capture_output=True)
+if meta.returncode != 0:
+    raise SystemExit('No gemini keychain entry found')
+unlock = subprocess.run(['security', 'unlock-keychain', '-p', kc_pass, kc], stdin=subprocess.DEVNULL, capture_output=True)
+if unlock.returncode != 0:
+    raise SystemExit('Keychain unlock failed; aborting without -w secret read')
+res = subprocess.run(['security', 'find-generic-password', '-s', 'gemini', '-a', 'antigravity', '-w', kc], stdin=subprocess.DEVNULL, capture_output=True, text=True)
+b64 = res.stdout.strip().removeprefix('go-keyring-base64:')
 kc_email = json.loads(base64.b64decode(b64).decode())['id_token_email']
 
 conn = sqlite3.connect(f'{home}/data/User/globalStorage/state.vscdb')
