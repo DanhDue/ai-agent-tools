@@ -7,21 +7,39 @@
 #   bash scripts/verify.sh --quiet  # Emit 1-line summaries on pass and <=25 trailing lines on fail
 #   bash scripts/verify.sh --static-only   # Run only the static sections 1-10, no test suite
 #   bash scripts/verify.sh --suites-only   # Run only the parallel suite scheduler, no static section
+#   bash scripts/verify.sh --host-load-gate # Wait or exit 75 if outer host load exceeds threshold
 set -uo pipefail
+INHERITED_VERIFY_SH_ACTIVE="${VERIFY_SH_ACTIVE:-}"
 export VERIFY_SH_ACTIVE=1
+
+if [ "${D3NEXUS_VERIFY_KEEP_HOST_GATE:-}" != "1" ]; then
+  unset D3NEXUS_HOST_MEMORY_GATE D3NEXUS_HOST_LOAD_MAX D3NEXUS_HOST_LOAD_WAIT
+fi
 
 FORCE_FULL=0
 QUIET_MODE=0
 STATIC_ONLY=0
 SUITES_ONLY=0
+HOST_LOAD_GATE=0
 for arg in "$@"; do
   case "$arg" in
     --full) FORCE_FULL=1 ;;
     --quiet) QUIET_MODE=1 ;;
     --static-only) STATIC_ONLY=1 ;;
     --suites-only) SUITES_ONLY=1 ;;
+    --host-load-gate) HOST_LOAD_GATE=1 ;;
   esac
 done
+
+VERIFY_HOST_LOAD_MAX="${D3NEXUS_VERIFY_HOST_LOAD_MAX:-}"
+VERIFY_HOST_LOAD_WAIT="${D3NEXUS_VERIFY_HOST_LOAD_WAIT:-600}"
+unset D3NEXUS_VERIFY_HOST_LOAD_MAX D3NEXUS_VERIFY_HOST_LOAD_WAIT
+if [ "$HOST_LOAD_GATE" -eq 1 ] && [ -z "$VERIFY_HOST_LOAD_MAX" ]; then
+  VERIFY_HOST_LOAD_MAX="1.0"
+fi
+
+# Acceptance suites that spawn full scripts/verify.sh when VERIFY_SH_ACTIVE != 1 (mirrored in tests/conftest.py)
+FULL_SUITE_SPAWNING_TESTS=("tests/test_ohk_docs_and_acceptance.py" "tests/test_token_throttling_acceptance.py")
 if [ "$STATIC_ONLY" -eq 1 ] && [ "$SUITES_ONLY" -eq 1 ]; then
   echo "verify.sh: --static-only and --suites-only are mutually exclusive" >&2
   exit 2
@@ -347,6 +365,52 @@ fi
 # Sections 11–16: Parallel Python Test Execution + Two-Tier Content-Hash Cache
 # ==============================================================================
 if [ "$STATIC_ONLY" -eq 0 ]; then
+if [ -n "$VERIFY_HOST_LOAD_MAX" ] \
+   && [ "$INHERITED_VERIFY_SH_ACTIVE" != "1" ] \
+   && [ -z "${D3NEXUS_HEAVY_SLOT_HELD_DIR:-}" ]; then
+  VerifyHostLoadMax="$VERIFY_HOST_LOAD_MAX" \
+  VerifyHostLoadWait="$VERIFY_HOST_LOAD_WAIT" \
+  python3 - <<'PY'
+import os
+import sys
+import time
+
+try:
+    max_ratio = float(os.environ.get("VerifyHostLoadMax", "").strip())
+except ValueError:
+    sys.exit(0)
+if max_ratio <= 0.0:
+    sys.exit(0)
+try:
+    wait_budget = max(0.0, float(os.environ.get("VerifyHostLoadWait", "600").strip()))
+except ValueError:
+    wait_budget = 600.0
+
+cpus = os.cpu_count() or 1
+deadline = time.monotonic() + wait_budget
+while True:
+    try:
+        load1 = os.getloadavg()[0]
+    except (AttributeError, OSError):
+        sys.exit(0)
+    ratio = load1 / cpus
+    if ratio <= max_ratio:
+        sys.exit(0)
+    remaining = deadline - time.monotonic()
+    if remaining <= 0.0:
+        print(
+            f"BLOCKED: host_busy (load ratio {ratio:.2f} above {max_ratio:.2f}; "
+            f"load1={load1:.2f}/{cpus} after waiting {int(round(wait_budget))}s)",
+            file=sys.stderr,
+        )
+        sys.exit(75)
+    time.sleep(min(5.0, remaining))
+PY
+  gate_rc=$?
+  if [ "$gate_rc" -ne 0 ]; then
+    exit "$gate_rc"
+  fi
+fi
 echo
 GIT_DIR_PATH="$(git rev-parse --git-dir 2>/dev/null || echo ".git")"
 CACHE_FILE="$GIT_DIR_PATH/.verify_tests_tree_cache"
@@ -765,6 +829,13 @@ SUITES = [
     ("53", "pytest", "tests/test_erif_scope_and_revision_integration.py", 20, False),
     ("53", "pytest", "tests/test_erif_e2e_acceptance_integration.py", 20, True),
 
+    # 55. Quality Gate Cache Closure, Diff Coverage Precision, and Host Load Resilience suites
+    ("55", "pytest", "tests/test_qgcch_cache_and_contract_provenance_integration.py", 20, False),
+    ("55", "pytest", "tests/test_qgcch_coverage_and_executive_report_integration.py", 20, False),
+    ("55", "pytest", "tests/test_qgcch_host_pressure_bench_and_harnesses_integration.py", 20, False),
+    ("55", "pytest", "tests/test_qgcch_polyglot_runner_integration.py", 25, False),
+    ("55", "pytest", "tests/test_qgcch_verify_docs_and_e2e_acceptance_integration.py", 20, True),
+
     # 56. Account Safety, Document Linter, Quota Hot-Reload, Shared Contracts, and Impact Analysis suites
     ("56", "pytest", "tests/test_asdl_account_block_and_companion_integration.py", 20, False),
     ("56", "pytest", "tests/test_asdl_check_document_and_quota_reload_integration.py", 20, False),
@@ -785,6 +856,8 @@ TIMING_SENSITIVE_SUITES = frozenset(
     {
         "tests/test_gfhs_fast_path_and_runner.py",
         "tests/test_phase3_watchdog_se12_and_c7.py",
+        "tests/test_cehm_e2e_cdp.py",
+        "tests/test_vlh_host_gate_and_contract_warn_integration.py",
     }
 )
 parallel_suites = [
@@ -808,6 +881,11 @@ def run_suite(indexed_item):
     return orig_idx, sec, path, proc.returncode, elapsed, proc.stdout, proc.stderr
 
 t_start = time.monotonic()
+host_cpus = os.cpu_count() or 1
+try:
+    start_load_str = f"{os.getloadavg()[0]:.2f}/{host_cpus}"
+except (AttributeError, OSError):
+    start_load_str = f"n/a/{host_cpus}"
 try:
     requested_workers = int(os.environ.get("VERIFY_SH_WORKERS", "").strip() or "0")
 except ValueError:
@@ -847,9 +925,15 @@ for _idx, sec, path, rc, elapsed, out, err in results:
 total_elapsed = time.monotonic() - t_start
 if quiet:
     if failed == 0:
-        print(f"  ok   == 11–16. Passed {len(results)} test suites in {total_elapsed:.2f}s across {max_workers} workers ==")
+        print(
+            f"  ok   == 11–16. Passed {len(results)} test suites in {total_elapsed:.2f}s "
+            f"across {max_workers} workers (start load {start_load_str}) =="
+        )
 else:
-    print(f"\n  Ran {len(results)} test suites in {total_elapsed:.2f}s across {max_workers} workers.")
+    print(
+        f"\n  Ran {len(results)} test suites in {total_elapsed:.2f}s "
+        f"across {max_workers} workers (start load {start_load_str})."
+    )
 sys.exit(failed)
 PY
 

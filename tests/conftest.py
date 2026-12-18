@@ -4,8 +4,32 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 import os
+from pathlib import Path
 
 import pytest
+
+_REPO_ROOT = Path(__file__).resolve().parent.parent
+
+FULL_SUITE_SPAWNING_TESTS: tuple[str, ...] = (
+    "tests/test_ohk_docs_and_acceptance.py",
+    "tests/test_token_throttling_acceptance.py",
+)
+
+_FULL_SUITE_SPAWNING_ITEMS: dict[str, frozenset[str]] = {
+    "tests/test_ohk_docs_and_acceptance.py": frozenset(
+        {
+            "test_ohk_ar_03_verify_sh_passes",
+            "test_ohk_ar_03_integration",
+        }
+    ),
+    "tests/test_token_throttling_acceptance.py": frozenset(
+        {
+            "test_tto_ec_06_verify_suite_registration",
+            "test_tto_ec_06_integration",
+            "test_full_verify_sh_passes",
+        }
+    ),
+}
 
 _AMBIENT_GIT_VARS: tuple[str, ...] = (
     "GIT_DIR",
@@ -17,6 +41,47 @@ _AMBIENT_GIT_VARS: tuple[str, ...] = (
     "GIT_NAMESPACE",
     "GIT_PREFIX",
 )
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    """Register project-wide custom pytest markers."""
+    config.addinivalue_line(
+        "markers",
+        "spawns_full_suite: acceptance test that spawns a full scripts/verify.sh run when VERIFY_SH_ACTIVE != 1",
+    )
+
+
+def _item_repo_rel_path(item: pytest.Item) -> str | None:
+    """Return a collected item's POSIX path relative to repository root."""
+    raw_path = getattr(item, "path", None)
+    if raw_path is None:
+        return None
+    try:
+        return Path(raw_path).resolve().relative_to(_REPO_ROOT).as_posix()
+    except ValueError:
+        return None
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_collection_modifyitems(
+    config: pytest.Config, items: list[pytest.Item]
+) -> None:
+    """Auto-tag full-suite-spawning acceptance tests so -m 'not spawns_full_suite' skips them."""
+    del config
+    marker = pytest.mark.spawns_full_suite
+    for item in items:
+        rel_path = _item_repo_rel_path(item)
+        if rel_path not in FULL_SUITE_SPAWNING_TESTS:
+            continue
+        base_name = item.name.split("[", 1)[0]
+        target_names = _FULL_SUITE_SPAWNING_ITEMS.get(rel_path, frozenset())
+        if (
+            base_name in target_names
+            or "verify_sh" in base_name
+            or "verify_suite" in base_name
+        ):
+            if item.get_closest_marker("spawns_full_suite") is None:
+                item.add_marker(marker)
 
 
 @pytest.fixture(scope="session", autouse=True)

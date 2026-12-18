@@ -1,13 +1,13 @@
 ---
 id: "task_05_verify_sh_scheduling_suite_guards_docs_and_section55"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "quality_gate_cache_coverage_and_host_load"
 dueDate: null
 created: "2026-12-18T10:45:00+07:00"
-modified: "2026-12-18T04:38:01Z"
-completedAt: null
+modified: "2026-12-18T07:01:33Z"
+completedAt: "2026-12-18T07:01:33Z"
 labels: ["architecture", "concurrency", "contract", "feature"]
 order: "a05"
 review_tier: "full"
@@ -139,12 +139,12 @@ And `verify.sh --static-only --quiet` exits with code 0
 
 ## Definition of Done
 
-- [ ] `scripts/verify.sh` serializes `test_cehm_e2e_cdp.py` (`timeoutMs = 30000`) and `test_vlh_host_gate_and_contract_warn_integration.py` in `TIMING_SENSITIVE_SUITES`, scrubs outer `D3NEXUS_HOST_*` overrides, logs `start load`, and enforces outer-only `--host-load-gate` (`exit 75`) with nested bypass (V2, V3)
-- [ ] `tests/conftest.py` registers and auto-tags `spawns_full_suite` across `FULL_SUITE_SPAWNING_TESTS` without touching `test_token_throttling_acceptance.py`, and `test_ohk_docs_and_acceptance.py:verify_sh_full_result` holds a host heavy slot (V2, V3)
-- [ ] All 7 skill and reference documents codify the C2b contracts and pass `check_document.py` with `0 findings` (V2, V4)
-- [ ] Section `"55"` is isolated cleanly at the tail of `SUITES` in `scripts/verify.sh` with all 5 `tests/test_qgcch_*_integration.py` suites and `verify.sh --static-only` passes (V4)
-- [ ] `ruff check`, `ruff format --check`, and `mypy` pass across Allowed Python files (V4)
-- [ ] All 5 QGCCH integration suites pass together with a fresh JUnit XML report at `build/test-results/quality-gate-cache-coverage-and-host-load.xml` (V5)
+- [x] `scripts/verify.sh` serializes `test_cehm_e2e_cdp.py` (`timeoutMs = 30000`) and `test_vlh_host_gate_and_contract_warn_integration.py` in `TIMING_SENSITIVE_SUITES`, scrubs outer `D3NEXUS_HOST_*` overrides, logs `start load`, and enforces outer-only `--host-load-gate` (`exit 75`) with nested bypass (V2, V3) — verified via V2 GREEN & V3 REGRESSION PASS
+- [x] `tests/conftest.py` registers and auto-tags `spawns_full_suite` across `FULL_SUITE_SPAWNING_TESTS` without touching `test_token_throttling_acceptance.py`, and `test_ohk_docs_and_acceptance.py:verify_sh_full_result` holds a host heavy slot (V2, V3) — verified via V2 GREEN & V3 REGRESSION PASS (`git diff -- tests/test_token_throttling_acceptance.py` empty)
+- [x] All 7 skill and reference documents codify the C2b contracts and pass `check_document.py` with `0 findings` (V2, V4) — verified via V2 GREEN, V4 TIER-B PASS (`0 findings`), and 126 downstream doc-contract tests
+- [x] Section `"55"` is isolated cleanly at the tail of `SUITES` in `scripts/verify.sh` with all 5 `tests/test_qgcch_*_integration.py` suites and `verify.sh --static-only` passes (V4) — verified via V2 GREEN & V4 TIER-B PASS
+- [x] `ruff check`, `ruff format --check`, and `mypy` pass across Allowed Python files (V4) — verified via V4 TIER-B PASS
+- [x] All 5 QGCCH integration suites pass together with a fresh JUnit XML report at `build/test-results/quality-gate-cache-coverage-and-host-load.xml` (V5) — verified via V5 TIER-C PASS (25/25 BDD scenarios covered)
 - [ ] Review charter load-bearing changes to `scripts/verify.sh` and `skills/**/*.md` and close all 13 C2b observations upon Stage 4 merge (Gate 5)
 
 ## Dependencies & Blockers

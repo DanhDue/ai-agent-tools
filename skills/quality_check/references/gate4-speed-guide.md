@@ -38,10 +38,13 @@ the 2026-12-01 telemetry of the `gate4_throughput` epic.
   `test_unit`, `test_e2e`, `coverage`, `diff_coverage`, `acceptance`, `wasm` and `ffi`. A declared
   list replaces that set, so it must name every heavy capability, not only the additions.
 - **`capability_cache`**: an optional top-level map from capability name to `closure` (required),
-  `artifacts` and `key_commands`. A passing run is reused while the tracked `closure` is unchanged;
-  the check then reports `cache_hit: reused PASS from <sha>`. Records live under
-  `<git common dir>/d3nexus/quality-cache/` and are shared by every worktree; profiles `scheduled`
-  and `release` never read them.
+  `artifacts`, `required_outputs` and `key_commands`. A passing run is reused while the tracked
+  `closure` is unchanged and every `required_outputs` path exists on disk in the active worktree;
+  the check then reports `cache_hit: reused PASS from <sha>` (shown as `(cache_hit: <short_sha>)`
+  in `--compact` output). Records live under `<git common dir>/d3nexus/quality-cache/` and are
+  shared by every worktree; profiles `scheduled` and `release` never read them. Use `--plan` to
+  preview dry-run cache hits via `_capability_cache.peek()` without side effects, and `--no-cache`
+  to force live execution while refreshing clean `PASS` records.
   - `closure`: repo-relative paths whose content decides the result. Entries are tracked
     directories or files; no glob or pathspec syntax (`*`, `?`, `[`, a leading `:`). A path that is
     not tracked at `HEAD` leaves the capability uncached and it runs live. **Derive `closure`
@@ -52,6 +55,11 @@ the 2026-12-01 telemetry of the `gate4_throughput` epic.
   - `artifacts`: repo-relative files the capability writes; they are restored on a hit. **Never
     cache a capability whose restored artifacts stamp a commit SHA, timestamp, or run-specific
     metadata** that downstream validators compare against `HEAD`.
+  - `required_outputs`: safe repo-relative file or non-empty directory paths (no globs or `..`)
+    that must already exist in the active worktree before a cache hit is served or stored (for
+    example `"required_outputs": ["target/bindings.wasm", "pkg"]`). When any path is absent or an
+    empty directory, lookup misses with `required_output_missing` without partial writes and runs
+    the capability live.
   - `key_commands`: argv lists whose output joins the key, for toolchain versions the runner cannot see.
   - **3-run verification protocol**: before adopting any new `capability_cache` entry, prove it in
     3 runs — (1) cold run populates cache and passes, (2) clean warm repeat hits cache (`cache_hit`)
@@ -86,18 +94,30 @@ already running.
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `D3NEXUS_HOST_LOAD_MAX` | `1.0` | Highest allowed 1-minute load divided by the CPU count; `0` turns the load signal off |
-| `D3NEXUS_HOST_MEMORY_GATE` | `2` | macOS memory pressure level that blocks: `2` warning or above, `4` critical only, `0` off |
+| `D3NEXUS_HOST_LOAD_MAX` | `1.0` | Highest allowed 1-minute load divided by the CPU count; `0` turns the load signal off (also `--host-load-max <float>` on `verify_polyglot_registry.py`) |
+| `D3NEXUS_HOST_MEMORY_GATE` | `2` | macOS memory pressure level that blocks: `2` warning or above, `4` critical only, `0` off (also `--host-memory-gate {0,2,4}` on `verify_polyglot_registry.py`) |
 | `D3NEXUS_HOST_LOAD_WAIT` | `600` | Seconds one runner process may wait in total, across all its capabilities |
 | `VERIFY_SH_WORKERS` | CPU count | Suite workers of the kit's own `scripts/verify.sh` |
+| `D3NEXUS_VERIFY_HOST_LOAD_MAX` | `1.0` with `--host-load-gate` | Outer-only `scripts/verify.sh --host-load-gate` load ratio ceiling (`exit 75` `BLOCKED: host_busy` when exceeded; bypassed under `VERIFY_SH_ACTIVE=1` or `D3NEXUS_HEAVY_SLOT_HELD_DIR`) |
 
 The gate is off wherever host heavy slots are off. Under `VERIFY_SH_ACTIVE=1` or pytest,
 `D3NEXUS_HOST_LOAD_MAX` and `D3NEXUS_HOST_MEMORY_GATE` each default to off (`0`) independently
-and remain off unless that specific variable is set explicitly.
+and remain off unless that specific variable is set explicitly. Both `verify_polyglot_registry.py`
+and `scripts/verify.sh` scrub inherited `D3NEXUS_HOST_MEMORY_GATE`, `D3NEXUS_HOST_LOAD_MAX`, and
+`D3NEXUS_HOST_LOAD_WAIT` from child processes so outer overrides never leak into nested hermetic
+suites.
+
+On standing macOS memory pressure (`memory_pressure`), `host_busy` attaches top-5 RSS processes
+(`[top RSS: ...]`) and does not decay by waiting — stop after 1 blocked run and ask Role 1.0 to
+free memory or approve `--host-memory-gate 4`. Verified `SIGKILL` exits correlated with
+`com.d3nexus.oom-guard` `rule_b_critical` or low swap disk (`< 12–15 GiB`) surface as `BLOCKED`
+(`host_low_swap_disk`, or `host_oom_guard_kill` on RAM-only kills) with `d3nexus worktree-gc` and
+`target/debug/incremental` cleanup guidance instead of product `FAIL`.
 
 A process that runs inside a held heavy slot never applies the gate, so nested runs do not wait
-on the load of the run that started them. Set these variables on the command that runs the gate,
-not with `export` in a shell profile.
+on the load of the run that started them (`scripts/host_tuning.py bench` also acquires a host
+heavy slot across benchmark rounds). Set these variables on the command that runs the gate, not
+with `export` in a shell profile.
 
 To turn the gate off completely, set both `D3NEXUS_HOST_LOAD_MAX=0` and
 `D3NEXUS_HOST_MEMORY_GATE=0`; each one alone turns off only its own signal. The wait budget is

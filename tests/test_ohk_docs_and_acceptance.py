@@ -8,12 +8,14 @@ Covers BDD Scenarios:
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 import re
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -347,18 +349,58 @@ def _run_non_recursive_static_checks() -> None:
     assert "hookSpecificOutput" in payload or "injectSteps" in payload
 
 
+def _load_host_heavy_semaphore() -> Any:
+    """Load skills/quality_check/resources/scripts/_host_heavy_semaphore.py."""
+    sem_path = (
+        REPO_ROOT
+        / "skills"
+        / "quality_check"
+        / "resources"
+        / "scripts"
+        / "_host_heavy_semaphore.py"
+    )
+    existing = sys.modules.get("_host_heavy_semaphore")
+    if (
+        existing is not None
+        and getattr(existing, "__file__", None) is not None
+        and Path(str(existing.__file__)).resolve() == sem_path.resolve()
+    ):
+        return existing
+    spec = importlib.util.spec_from_file_location("_host_heavy_semaphore", sem_path)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["_host_heavy_semaphore"] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
 @pytest.fixture(scope="module")
 def verify_sh_full_result() -> subprocess.CompletedProcess[str] | None:
     """Run bash scripts/verify.sh --full at most once per pytest invocation of this module."""
     if os.environ.get("VERIFY_SH_ACTIVE") == "1":
         return None
-    return subprocess.run(
-        ["bash", "scripts/verify.sh", "--full"],
-        cwd=REPO_ROOT,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    sem = _load_host_heavy_semaphore()
+    slot_env = {k: v for k, v in os.environ.items() if k != "PYTEST_CURRENT_TEST"}
+    lock_dir: Path = sem.resolve_lock_dir(slot_env)
+    slot_count: int = sem.resolve_heavy_slot_count(env=slot_env, lock_dir=lock_dir)
+    with sem.acquire_heavy_capability_slot(
+        slot_count=slot_count,
+        lock_dir=lock_dir,
+        provider_id="pytest",
+        capability="verify_sh_full",
+        repo_root=REPO_ROOT,
+    ) as slot_idx:
+        child_env = dict(os.environ)
+        if slot_idx is not None:
+            child_env["D3NEXUS_HEAVY_SLOT_HELD_DIR"] = str(lock_dir.resolve())
+        return subprocess.run(
+            ["bash", "scripts/verify.sh", "--full"],
+            cwd=REPO_ROOT,
+            env=child_env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
 
 
 def _assert_verify_sh_passes(proc: subprocess.CompletedProcess[str] | None) -> None:
@@ -402,6 +444,7 @@ def _assert_verify_sh_passes(proc: subprocess.CompletedProcess[str] | None) -> N
         )
 
 
+@pytest.mark.spawns_full_suite
 def test_ohk_ar_03_verify_sh_passes(
     verify_sh_full_result: subprocess.CompletedProcess[str] | None,
 ) -> None:
@@ -420,6 +463,7 @@ class Test_Ohk_Docs_And_Acceptance_Integration:
         """[OHK-AR-02] [Tier C - Integration] Non-overlapping watchdog timer guidance preserves merge hygiene in subagent-driven-development."""
         test_ohk_ar_02_subagent_waiting_merge_hygiene()
 
+    @pytest.mark.spawns_full_suite
     def test_ohk_ar_03_integration(
         self,
         verify_sh_full_result: subprocess.CompletedProcess[str] | None,

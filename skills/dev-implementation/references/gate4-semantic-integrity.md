@@ -8,6 +8,7 @@ Read when: you run Gate 4, dispatch the `gate4-verifier`, judge whether a test f
 - [Negative-Test Proof](#negative-test-proof)
 - [Existing-Test Lock](#existing-test-lock)
 - [Audit and the Human-Read Flag](#audit-and-the-human-read-flag)
+- [Failure Attribution and Git-History Verification](#failure-attribution-and-git-history-verification)
 - [Host-Busy Results](#host-busy-results)
 
 ## Semantic Test Integrity Governance (Gate 4 Rules)
@@ -134,6 +135,17 @@ The audit writes `build/quality/epic_audit.json` (`head_sha`, `code_tree_sha`, `
 
 The review dirty check in `run_external_review.py` ignores every path under `build/quality/`, so the receipts do not block a review. It cannot skip a wholly untracked, non-ignored `build/` directory, which git lists as the single entry `?? build/`; git-ignore `build/` in the project.
 
+## Failure Attribution and Git-History Verification
+
+Before attributing any failing test, lint, type, coverage, or architecture check as `"unrelated"`, `"pre-existing"`, or `"flaky"`, the `gate4-verifier` or reviewer MUST gather git-history and base-commit evidence:
+
+1. Inspect `git log --oneline <base_ref>...HEAD` and `git diff --name-only <base_ref>...HEAD`, and check any `BRANCH_HISTORY_HINT:` lines emitted by `verify_polyglot_registry.py` on `GATE_FAIL:`.
+2. Provide concrete base-commit probe evidence (reproducing the identical failure on `<merge_base>` or proving zero branch edits touched the failing module, package, fixtures, or shared dependencies).
+3. Never dismiss a failure as `"unrelated"`, `"pre-existing"`, or `"flaky"` without quoting both `<base_ref>...HEAD` git-history verification and base-commit probe evidence.
+
 ## Host-Busy Results
 
-A Pre-Review Gate or Gate 4 run that ends `BLOCKED` with blocker code `host_busy` evaluated nothing: the host was overloaded when the run reached its first heavy capability. Do not edit code or tests in response and do not start a fix round. Wait until the host is idle and run the gate again; after three `host_busy` results in a row, record a pending decision and stop for Role 1.0.
+A Pre-Review Gate or Gate 4 run that ends `BLOCKED` with blocker code `host_busy` evaluated nothing: the host was overloaded when the run reached its first heavy capability. Do not edit code or tests in response and do not start a fix round.
+- On `load_ratio` `host_busy`, wait until the host is idle and run the gate again; after three `host_busy` results in a row, record a pending decision and stop for Role 1.0.
+- On macOS `memory_pressure` `host_busy` (reported with `[top RSS: ...]`), pressure does not decay by waiting — stop after 1 blocked run and ask Role 1.0 to free memory or approve `--host-memory-gate 4`.
+- On `host_low_swap_disk` or `host_oom_guard_kill` (verified `SIGKILL` correlated with `com.d3nexus.oom-guard` or low swap disk), treat as an infrastructure `BLOCKED` result rather than a product defect and reclaim disk space (`d3nexus worktree-gc`, stale `target/debug/incremental`) before re-running.

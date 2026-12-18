@@ -129,3 +129,7 @@ Under `ADR 0002`, standalone pre-Gate-2 `--kind critic` (`critic_design.json`) i
 | `concerns` | Log rule entry `REVIEW_CONCERNS_RECORDED`; continue; repeated in the Gate 5 report |
 | `oppose` with `0` `Critical` findings | Log rule entry `REVIEW_OPPOSE_NON_CRITICAL`; continue; repeated in the Gate 5 report |
 | `oppose` with `>= 1` `Critical` finding | Hard halt `REVIEW_OPPOSE_CRITICAL`: disarm Full Auto Mode immediately and stop for Role 1.0 |
+
+## Verification Sentinel Exclusions
+
+When an HLD `## Verification Environment` or integration test snapshots `.devtool/state/` as a live-store sentinel, exclude transient ambient telemetry files written by running quality gates (`quality_active.json`, `.quality_active.lock`, `*.lock`, `*.tmp`, and `.tmp-*`) and tolerate vanishing temporary files so sentinel checks never race with outer heartbeats.

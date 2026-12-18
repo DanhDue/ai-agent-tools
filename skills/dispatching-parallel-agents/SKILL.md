@@ -145,7 +145,7 @@ Return: Summary of what you found and what you fixed.
 **Decision:** Independent domains - abort logic separate from batch completion separate from race conditions
 
 **Dispatch:**
-```
+```text
 Agent 1 → Fix agent-tool-abort.test.ts
 Agent 2 → Fix batch-completion-behavior.test.ts
 Agent 3 → Fix tool-approval-race-conditions.test.ts
@@ -165,3 +165,5 @@ After agents return:
 2. **Check for conflicts** - Did agents edit same code?
 3. **Run full suite** - Verify all fixes work together
 4. **Spot check** - Agents can make systematic errors
+
+**Parallel ad-hoc `pytest` slices:** When dispatching concurrent agents to run targeted `pytest` slices, pass `-m "not spawns_full_suite"` (for example `python3 -m pytest -q -m "not spawns_full_suite" <paths>`) so individual workers do not recursively launch full `scripts/verify.sh` acceptance runs in parallel on the host.

@@ -400,7 +400,7 @@ function assert(cond, msg) {{
   }}
 }}
 
-async function waitFor(cdp, expr, label, timeoutMs = 15000) {{
+async function waitFor(cdp, expr, label, timeoutMs = 30000) {{
   const deadline = Date.now() + timeoutMs;
   let last = null;
   while (Date.now() < deadline) {{
