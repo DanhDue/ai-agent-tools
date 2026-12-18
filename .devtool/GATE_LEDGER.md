@@ -179,3 +179,5 @@
 | 2026-12-17T04:31:54.164513+00:00 | cross_repo_process_isolation_and_oom_guardrails | 1 | 9f38a135 | Spec approved for Phase 1 implementation |  | developer |
 | 2026-12-17T04:47:32.128379+00:00 | external_review_isolation_and_failover | 2 | 7c5cc02e | 5-task 4-wave breakdown covering detached review_worktree, GATE_LEDGER symmetry, OAuth 401/403 failover, principal auto-base/--new-revision, and ad-hoc/parser/effective_env Needs hardening |  | developer |
 | 2026-12-17T05:33:55.739520+00:00 | external_review_isolation_and_failover | 3 | 95c279f1 | 4-wave parallel execution order auto-resolved (Wave 1: task_01+task_02, Wave 2: task_03, Wave 3: task_04, Wave 4: task_05) |  | developer |
+| 2026-12-18T01:39:19.549413+00:00 | external_review_isolation_and_failover | 4 | 65e23553 | Gate 4 PASS (65e23553a42b1670e237a52e3e96245dd5f263ad) |  | developer |
+| 2026-12-18T01:41:03.807958+00:00 | external_review_isolation_and_failover | 5 | 65e23553 | Gate 5 sign-off + Stage 4 Option 1 (Merge back to main locally) |  | developer |
