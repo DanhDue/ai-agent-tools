@@ -1135,7 +1135,12 @@ def main() -> int:
     parser.add_argument(
         "--no-cache",
         action="store_true",
-        help="Bypass capability cache lookup while refreshing cache records on clean PASS",
+        help=(
+            "Accepted for flag parity; this entry point only validates the manifest and "
+            "never reads the capability cache, so the flag has no effect here. The bypass "
+            "takes effect through verify_polyglot_registry.py --no-cache, which passes "
+            "use_cache=False to run_capabilities"
+        ),
     )
 
     args = parser.parse_args()
