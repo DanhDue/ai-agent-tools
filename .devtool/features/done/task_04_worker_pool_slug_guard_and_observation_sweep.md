@@ -1,13 +1,13 @@
 ---
 id: "task_04_worker_pool_slug_guard_and_observation_sweep"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "dispatch_supervision_pool_and_full_auto_safety"
 dueDate: null
 created: "2026-12-18T10:30:00+07:00"
-modified: "2026-12-18T10:30:00+07:00"
-completedAt: null
+modified: "2026-12-18T06:26:05Z"
+completedAt: "2026-12-18T06:26:05Z"
 labels: ["architecture", "contract", "feature"]
 order: "a04"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 04: Guard Worker Pool Epic Slug Mismatches, Surface Merge Errors with Idempotent Resume-Merge, Preserve Pass 1 Observations, and Add Observation Sweep
 
-Epic: [dispatch_supervision_pool_and_full_auto_safety](../epic/dispatch_supervision_pool_and_full_auto_safety/dispatch_supervision_pool_and_full_auto_safety.md)
+Epic: [dispatch_supervision_pool_and_full_auto_safety](../../epic/dispatch_supervision_pool_and_full_auto_safety/dispatch_supervision_pool_and_full_auto_safety.md)
 
 ## Requirement Analysis
 
@@ -135,17 +135,17 @@ Then (a) fails immediately with "EPIC_SLUG_MISMATCH" across frontmatter, branch-
 
 ## Definition of Done
 
-- [ ] `_resolve_cli_epic` rejects mismatched `--epic-slug` with `EPIC_SLUG_MISMATCH`, `merge_slot` includes git `stderr`/`stdout` on `MERGE_FAILED`, and `finalize-slot --resume-merge` recovers both pre-merge and post-merge states idempotently (V2, V3)
-- [ ] Pass 1 `observations` survive Fix Pass 1 into `review_audit_notes.jsonl` under both `tier2-short-circuit` and `pass2-complete` with zero dirty sidecar files (V2, V3)
-- [ ] `sweep-observations` enforces the fail-open `DEFER` guard with `FIX_NOW`/`DISMISS` guidance and transitions `audit_epic.py` from `unswept-task-observations` to `HUMAN_READ_REQUIRED: no reasons=none` while preserving all existing `audit_epic.py` suites (V2, V3)
-- [ ] `ruff check`, `ruff format --check`, and `mypy` pass across all Allowed files (V4)
-- [ ] Assigned BDD integration scenarios pass with a fresh JUnit XML report at `build/test-results/dspf-task-04.xml` (V5)
+- [x] `_resolve_cli_epic` rejects mismatched `--epic-slug` with `EPIC_SLUG_MISMATCH`, `merge_slot` includes git `stderr`/`stdout` on `MERGE_FAILED`, and `finalize-slot --resume-merge` recovers both pre-merge and post-merge states idempotently (V2, V3) — exit 0, V2 6 passed, V3 112 passed + 10 subtests passed
+- [x] Pass 1 `observations` survive Fix Pass 1 into `review_audit_notes.jsonl` under both `tier2-short-circuit` and `pass2-complete` with zero dirty sidecar files (V2, V3) — exit 0, V2 6 passed, V3 112 passed + 10 subtests passed
+- [x] `sweep-observations` enforces the fail-open `DEFER` guard with `FIX_NOW`/`DISMISS` guidance and transitions `audit_epic.py` from `unswept-task-observations` to `HUMAN_READ_REQUIRED: no reasons=none` while preserving all existing `audit_epic.py` suites (V2, V3) — exit 0, V2 6 passed, V3 112 passed + 10 subtests passed
+- [x] `ruff check`, `ruff format --check`, and `mypy` pass across all Allowed files (V4) — exit 0, all checks passed, 3 source files clean
+- [x] Assigned BDD integration scenarios pass with a fresh JUnit XML report at `build/test-results/dspf-task-04.xml` (V5) — exit 0, 6 passed, fresh build/test-results/dspf-task-04.xml
 
 ## Dependencies & Blockers
 
-- Blocked by [Task 02](../epic/dispatch_supervision_pool_and_full_auto_safety/task_02_full_auto_decision_schema_and_pivot_cap.md).
+- Blocked by [Task 02](../../epic/dispatch_supervision_pool_and_full_auto_safety/task_02_full_auto_decision_schema_and_pivot_cap.md).
 
 ## References & Rollback
 
-- Reference HLD: [dispatch_supervision_pool_and_full_auto_safety.md](../epic/dispatch_supervision_pool_and_full_auto_safety/dispatch_supervision_pool_and_full_auto_safety.md)
+- Reference HLD: [dispatch_supervision_pool_and_full_auto_safety.md](../../epic/dispatch_supervision_pool_and_full_auto_safety/dispatch_supervision_pool_and_full_auto_safety.md)
 - Rollback: Revert `skills/dev-implementation/resources/scripts/manage_worker_pool.py` and `skills/dev-implementation/resources/scripts/audit_epic.py`; delete `tests/test_dspf_pool_slug_and_observations_integration.py`.

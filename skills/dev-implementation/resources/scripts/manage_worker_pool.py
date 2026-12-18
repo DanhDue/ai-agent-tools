@@ -11,7 +11,7 @@ TriageSurfaceRegistry.
 from __future__ import annotations
 
 import argparse
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator, Mapping, Sequence
 import contextlib
 from datetime import datetime, timezone
 import fcntl
@@ -61,12 +61,18 @@ except ImportError:
 
 CACHE_DIR_CANDIDATES: list[str] = list(DEFAULT_SYMLINK_MOUNTS)
 
-SLOT_SYNC_STATUSES = ("working", "review", "idle")
+SLOT_SYNC_STATUSES = ("working", "review", "idle", "failed")
+VALID_SLOT_STATUSES = SLOT_SYNC_STATUSES
 ACTIVE_SLOT_STATUSES = frozenset(("working", "review"))
 HARD_CAP_EXIT_CODE: int = 2
 NON_TEST_DIFF_LINE_CAP: int = 30
 FINALIZE_MODES = ("pass1-approved", "tier2-short-circuit", "pass2-complete")
 TIER2_RISK_LEVELS = ("LOW", "MEDIUM", "HIGH")
+OBSERVATION_DISPOSITIONS = ("FIX_NOW", "DEFER", "DISMISS")
+_FAIL_OPEN_OBS_RE = re.compile(
+    r"\b(?:fail[- ]open|skipped\s+verification|unverified\s+fallback|silent(?:ly)?\s+(?:pass|skips?))\b",
+    re.IGNORECASE,
+)
 
 _FALLBACK_LOCK_GUARD = threading.Lock()
 _FALLBACK_INPROC_LOCKS: dict[Path, threading.RLock] = {}
@@ -85,6 +91,17 @@ class HardCapExceededError(RuntimeError):
         if code is None:
             prefix, _, _ = message.partition(":")
             code = prefix.strip() or "HARD_CAP_EXCEEDED"
+        self.code = code
+        super().__init__(message)
+
+
+class PoolError(RuntimeError):
+    """Raised when worker pool invariants, slug authority, merge, or observation checks fail."""
+
+    def __init__(self, message: str, code: str | None = None) -> None:
+        if code is None:
+            prefix, _, _ = message.partition(":")
+            code = prefix.strip() or "POOL_ERROR"
         self.code = code
         super().__init__(message)
 
@@ -347,6 +364,20 @@ def _active_tasks_from_heartbeat(
 ) -> dict[str, dict[str, Any]]:
     if _STATE_ENVELOPE is not None and hasattr(_STATE_ENVELOPE, "read_epic_heartbeat"):
         data = _STATE_ENVELOPE.read_epic_heartbeat(repo_root, epic_slug)
+        primary_data = _read_json_file_safe(_heartbeat_path(repo_root, epic_slug))
+        if (
+            primary_data
+            and isinstance(primary_data.get("slots"), dict)
+            and int(primary_data.get("generation") or 0)
+            >= int((data.get("generation") if isinstance(data, dict) else 0) or 0)
+        ):
+            merged_slots = (
+                dict(data["slots"])
+                if isinstance(data, dict) and isinstance(data.get("slots"), dict)
+                else {}
+            )
+            merged_slots.update(primary_data["slots"])
+            return merged_slots
     elif _STATE_ENVELOPE is None:
         data = _read_json_file_safe(_heartbeat_path(repo_root, epic_slug))
     else:
@@ -356,6 +387,74 @@ def _active_tasks_from_heartbeat(
         )
     slots = data.get("slots") if isinstance(data, dict) else None
     return dict(slots) if isinstance(slots, dict) else {}
+
+
+def _sanitize_path_component(value: str, fallback: str = "unknown") -> str:
+    cleaned = re.sub(r"[^a-zA-Z0-9._-]+", "-", value.strip()).strip("-.")
+    return cleaned or fallback
+
+
+def _pool_review_state_path(repo_root: Path, epic_slug: str, task_id: str) -> Path:
+    """Return the git-clean-exempt Pass 1 observations finalization journal path."""
+    return (
+        repo_root
+        / ".devtool"
+        / "state"
+        / "pool_review_state"
+        / _sanitize_path_component(epic_slug, "general")
+        / f"{_sanitize_path_component(task_id, 'task')}.json"
+    )
+
+
+def _write_pool_review_state_journal(
+    repo_root: Path,
+    epic_slug: str,
+    task_id: str,
+    pass1_observations: Sequence[Any],
+    *,
+    slot: int | None = None,
+) -> Path:
+    target = _pool_review_state_path(repo_root, epic_slug, task_id)
+    payload: dict[str, Any] = {
+        "task_id": task_id,
+        "epic_slug": epic_slug,
+        "slot": slot,
+        "pass1_observations": [
+            dict(item) if isinstance(item, Mapping) else item
+            for item in pass1_observations
+        ],
+        "updated_at": _utc_now_iso(),
+    }
+    _atomic_write_json_file(target, payload)
+    return target
+
+
+def _read_pool_review_state_journal(
+    repo_root: Path,
+    epic_slug: str,
+    task_ids: Sequence[str],
+) -> tuple[list[Any], Path | None]:
+    for tid in dict.fromkeys(t.strip() for t in task_ids if t and t.strip()):
+        cand = _pool_review_state_path(repo_root, epic_slug, tid)
+        data = _read_json_file_safe(cand)
+        raw_obs = data.get("pass1_observations")
+        if isinstance(raw_obs, list):
+            return [
+                dict(item) if isinstance(item, Mapping) else item for item in raw_obs
+            ], cand
+    return [], None
+
+
+def _unlink_pool_review_state_journal(
+    repo_root: Path,
+    epic_slug: str,
+    task_ids: Sequence[str],
+) -> None:
+    for tid in dict.fromkeys(t.strip() for t in task_ids if t and t.strip()):
+        cand = _pool_review_state_path(repo_root, epic_slug, tid)
+        if cand.exists() or cand.is_symlink():
+            with contextlib.suppress(OSError):
+                cand.unlink()
 
 
 def _review_state_relpath(epic_dir: str, task_id: str) -> Path:
@@ -378,6 +477,7 @@ def _write_durable_task_review_state(
 ) -> Path:
     target = slot_path / _review_state_relpath(epic_dir, task_id)
     raw_blockers = counters.get("pass1_blockers")
+    raw_observations = counters.get("pass1_observations")
     raw_triage = counters.get("last_triage")
     if raw_triage is None:
         raw_triage = counters.get("triage_fix")
@@ -388,6 +488,11 @@ def _write_durable_task_review_state(
         "pass1_head_sha": counters.get("pass1_head_sha"),
         "pass1_blockers": [dict(b) for b in raw_blockers if isinstance(b, Mapping)]
         if isinstance(raw_blockers, list)
+        else [],
+        "pass1_observations": [
+            dict(o) if isinstance(o, Mapping) else o for o in raw_observations
+        ]
+        if isinstance(raw_observations, list)
         else [],
         "review_passes_used": int(counters.get("review_passes_used") or 0),
         "fix_passes_used": int(counters.get("fix_passes_used") or 0),
@@ -453,6 +558,16 @@ def _restore_counters_from_durable(
     ):
         counters["pass1_blockers"] = [
             dict(b) for b in dur_blockers if isinstance(b, Mapping)
+        ]
+        restored = True
+    dur_obs = durable.get("pass1_observations")
+    if (
+        not counters.get("pass1_observations")
+        and isinstance(dur_obs, list)
+        and dur_obs
+    ):
+        counters["pass1_observations"] = [
+            dict(o) if isinstance(o, Mapping) else o for o in dur_obs
         ]
         restored = True
     dur_rev = int(durable.get("review_passes_used") or 0)
@@ -555,12 +670,15 @@ def _default_slot_counters() -> dict[str, Any]:
         "pass1_tree_sha": None,
         "pass1_head_sha": None,
         "pass1_blockers": [],
+        "pass1_observations": [],
         "last_triage": None,
+        "preserved_failed": False,
     }
 
 
 def _carry_forward_slot_counters(prev_entry: Mapping[str, Any]) -> dict[str, Any]:
     raw_blockers = prev_entry.get("pass1_blockers")
+    raw_observations = prev_entry.get("pass1_observations")
     raw_triage = prev_entry.get("last_triage")
     raw_tree = prev_entry.get("pass1_tree_sha")
     raw_head = prev_entry.get("pass1_head_sha")
@@ -572,7 +690,13 @@ def _carry_forward_slot_counters(prev_entry: Mapping[str, Any]) -> dict[str, Any
         "pass1_blockers": [dict(b) for b in raw_blockers if isinstance(b, Mapping)]
         if isinstance(raw_blockers, list)
         else [],
+        "pass1_observations": [
+            dict(o) if isinstance(o, Mapping) else o for o in raw_observations
+        ]
+        if isinstance(raw_observations, list)
+        else [],
         "last_triage": dict(raw_triage) if isinstance(raw_triage, Mapping) else None,
+        "preserved_failed": bool(prev_entry.get("preserved_failed", False)),
     }
 
 
@@ -999,6 +1123,104 @@ def init_slots(
     return created_paths
 
 
+def _observation_text(item: Any) -> str:
+    if isinstance(item, Mapping):
+        for key in ("text", "summary", "message", "description", "detail"):
+            val = item.get(key)
+            if isinstance(val, str) and val.strip():
+                return val.strip()
+        return json.dumps(dict(item), sort_keys=True, ensure_ascii=False)
+    return str(item).strip()
+
+
+def _observation_dedup_key(item: Any) -> tuple[str, str]:
+    text = re.sub(r"\s+", " ", _observation_text(item).strip().lower())
+    file_ref = ""
+    if isinstance(item, Mapping):
+        file_ref = str(item.get("file") or item.get("path") or "").strip().lower()
+    return (file_ref, text)
+
+
+def _normalize_observation_item(
+    item: Any,
+    *,
+    task_id: str,
+    origin_pass: int,
+    index: int,
+) -> dict[str, Any]:
+    out: dict[str, Any] = (
+        dict(item) if isinstance(item, Mapping) else {"text": str(item).strip()}
+    )
+    text = _observation_text(out)
+    out["text"] = text
+    out.setdefault("summary", text)
+    effective_pass = int(out.get("origin_pass") or origin_pass)
+    out["origin_pass"] = effective_pass
+    out["note_id"] = str(out.get("note_id") or f"{task_id}:p{effective_pass}:{index}")
+    return out
+
+
+def _combine_dedup_observations(
+    task_id: str,
+    pass1_observations: Sequence[Any],
+    pass2_observations: Sequence[Any],
+    *,
+    mode: str,
+) -> list[dict[str, Any]]:
+    combined: list[dict[str, Any]] = []
+    seen_keys: set[tuple[str, str]] = set()
+    seen_ids: set[str] = set()
+
+    p1_idx = 0
+    for raw in pass1_observations:
+        key = _observation_dedup_key(raw)
+        if not key[1] or key in seen_keys:
+            continue
+        norm = _normalize_observation_item(
+            raw, task_id=task_id, origin_pass=1, index=p1_idx
+        )
+        if norm["note_id"] in seen_ids:
+            continue
+        seen_keys.add(key)
+        seen_ids.add(norm["note_id"])
+        combined.append(norm)
+        p1_idx += 1
+
+    second_pass = 2 if mode == "pass2-complete" else 1
+    p2_idx = 0 if second_pass == 2 else p1_idx
+    for raw in pass2_observations:
+        key = _observation_dedup_key(raw)
+        if not key[1] or key in seen_keys:
+            continue
+        norm = _normalize_observation_item(
+            raw, task_id=task_id, origin_pass=second_pass, index=p2_idx
+        )
+        if norm["note_id"] in seen_ids:
+            continue
+        seen_keys.add(key)
+        seen_ids.add(norm["note_id"])
+        combined.append(norm)
+        p2_idx += 1
+
+    return combined
+
+
+def _slot_has_dirty_or_unmerged_work(slot_path: Path, target_ref: str) -> bool:
+    st = subprocess.run(
+        ["git", "status", "--porcelain"],
+        cwd=slot_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if st.returncode != 0 or bool(st.stdout.strip()):
+        return True
+    if _ref_exists(slot_path, target_ref) and _ref_exists(slot_path, "HEAD"):
+        if not _is_ancestor(slot_path, "HEAD", target_ref):
+            return True
+    return False
+
+
 def sync_slot(
     root: Path,
     epic_dir: str,
@@ -1012,6 +1234,7 @@ def sync_slot(
     reset_worktree: bool = True,
     review_payload: Mapping[str, Any] | None = None,
     force_rebaseline: bool = False,
+    force_reset: bool = False,
 ) -> bool:
     """Sync slot state, enforce review/fix hard caps, and capture Pass 1 tree snapshot."""
     normalized_status = status.strip().lower()
@@ -1042,6 +1265,22 @@ def sync_slot(
                 code="NO_BLOCKER_FOR_FIX_PASS",
             )
 
+    slot_key = f"slot-{slot}"
+    if normalized_status in ("working", "idle") and reset_worktree and not force_reset:
+        with _pool_state_lock(repo_root):
+            pre_slots = _active_tasks_from_heartbeat(repo_root, epic_slug)
+        raw_pre = pre_slots.get(slot_key) or pre_slots.get(str(slot))
+        pre_entry: Mapping[str, Any] = raw_pre if isinstance(raw_pre, Mapping) else {}
+        pre_status = str(pre_entry.get("status") or "").strip().lower()
+        pre_preserved = bool(pre_entry.get("preserved_failed", False))
+        if pre_status == "failed" or pre_preserved:
+            target_ref_guard = base_ref or f"epic/{epic_slug}"
+            if _slot_has_dirty_or_unmerged_work(slot_path, target_ref_guard):
+                raise PoolError(
+                    "SLOT_PRESERVED_FAILED: slot holds preserved failed work; inspect or pass --force-reset to wipe",
+                    code="SLOT_PRESERVED_FAILED",
+                )
+
     if normalized_status in ("working", "idle") and reset_worktree:
         target_ref = base_ref or f"epic/{epic_slug}"
         subprocess.run(
@@ -1067,7 +1306,6 @@ def sync_slot(
         if main_wt.is_dir():
             link_shared_caches(main_wt, slot_path)
 
-    slot_key = f"slot-{slot}"
     with _pool_state_lock(repo_root):
         existing_slots = _active_tasks_from_heartbeat(repo_root, epic_slug)
         raw_prev = existing_slots.get(slot_key) or existing_slots.get(str(slot))
@@ -1076,21 +1314,32 @@ def sync_slot(
         )
         prev_status = str(prev_entry.get("status") or "").strip().lower()
         prev_task_id = prev_entry.get("task_id")
+        prev_preserved_failed = prev_status == "failed" or bool(
+            prev_entry.get("preserved_failed", False)
+        )
 
         if normalized_status == "idle":
             effective_task_id: str | None = None
         else:
-            preserve_existing_task = normalized_status == "review" or not reset_worktree
+            preserve_existing_task = (
+                normalized_status in ("review", "failed") or not reset_worktree
+            )
             effective_task_id = task_id or (
                 str(prev_task_id) if prev_task_id and preserve_existing_task else None
             )
+            if (
+                not effective_task_id
+                and normalized_review is not None
+                and normalized_review.get("task_id")
+            ):
+                effective_task_id = str(normalized_review["task_id"])
 
         counters = _carry_forward_slot_counters(prev_entry)
         durable_state = (
             _read_durable_task_review_state(
                 slot_path, main_wt, repo_root, epic_dir, slot, effective_task_id
             )
-            if not reset_worktree or normalized_status == "review"
+            if not reset_worktree or normalized_status in ("review", "failed")
             else {}
         )
         if (
@@ -1110,6 +1359,15 @@ def sync_slot(
             normalized_status == "working" and reset_worktree
         ):
             counters = _default_slot_counters()
+            if (
+                normalized_status == "idle"
+                and not reset_worktree
+                and not force_reset
+                and prev_preserved_failed
+            ):
+                counters["preserved_failed"] = True
+        elif normalized_status == "failed":
+            counters["preserved_failed"] = True
         elif normalized_status == "review":
             curr_tree = capture_slot_tree_sha(slot_path, epic_dir, main_wt=main_wt)
             existing_tree = counters.get("pass1_tree_sha") or (
@@ -1201,16 +1459,12 @@ def sync_slot(
                         code="HARD_FIX_CAP_EXCEEDED",
                     )
                 counters["fix_passes_used"] = prev_fix + 1
-                if normalized_review is not None:
-                    counters["pass1_blockers"] = list(normalized_review["blockers"])
             elif prev_review == 0 or (prev_status == "working" and same_task):
                 if prev_fix >= max_fix_passes and prev_review >= max_review_passes:
                     raise HardCapExceededError(
                         f"HARD_FIX_CAP_EXCEEDED: slot {slot} already used {prev_fix}/{max_fix_passes} fix passes",
                         code="HARD_FIX_CAP_EXCEEDED",
                     )
-                if normalized_review is not None:
-                    counters["pass1_blockers"] = list(normalized_review["blockers"])
             else:
                 if prev_fix >= max_fix_passes:
                     raise HardCapExceededError(
@@ -1218,8 +1472,19 @@ def sync_slot(
                         code="HARD_FIX_CAP_EXCEEDED",
                     )
                 counters["fix_passes_used"] = prev_fix + 1
-                if normalized_review is not None:
-                    counters["pass1_blockers"] = list(normalized_review["blockers"])
+
+            if normalized_review is not None:
+                counters["pass1_blockers"] = list(normalized_review["blockers"])
+                p1_obs = list(normalized_review.get("observations") or [])
+                counters["pass1_observations"] = p1_obs
+                if effective_task_id and p1_obs:
+                    _write_pool_review_state_journal(
+                        repo_root,
+                        epic_slug,
+                        effective_task_id,
+                        p1_obs,
+                        slot=slot,
+                    )
 
         if effective_task_id and (
             normalized_status == "review"
@@ -1230,6 +1495,7 @@ def sync_slot(
                     int(counters.get("review_passes_used") or 0) >= 1
                     or int(counters.get("fix_passes_used") or 0) >= 1
                     or bool(counters.get("pass1_blockers"))
+                    or bool(counters.get("pass1_observations"))
                 )
             )
         ):
@@ -1238,7 +1504,7 @@ def sync_slot(
             )
 
         working_tasks = _collect_other_active_tasks(existing_slots, slot, slot_key)
-        if effective_task_id:
+        if effective_task_id and normalized_status in ACTIVE_SLOT_STATUSES:
             working_tasks.add(effective_task_id)
 
         slot_entry: dict[str, Any] = {
@@ -1254,6 +1520,10 @@ def sync_slot(
             )
         elif normalized_status == "idle":
             last_event = f"Reset {slot_key} to idle"
+        elif normalized_status == "failed":
+            last_event = f"Preserved failed {slot_key}" + (
+                f" ({effective_task_id})" if effective_task_id else ""
+            )
         else:
             last_event = f"Synced {slot_key}" + (
                 f" for {effective_task_id}" if effective_task_id else ""
@@ -1751,11 +2021,17 @@ def merge_slot(
     epic_worktree_root: Path | None = None,
     *,
     active_wave: int | None = None,
+    raise_on_error: bool = False,
 ) -> bool:
     """Reconcile main_wt .devtool mirrors, merge slot branch into epic worktree, and reset slot."""
     repo_root, default_wt = resolve_pool_roots(root, epic_dir)
     main_wt = epic_worktree_root if epic_worktree_root is not None else default_wt
     if not main_wt.is_dir():
+        if raise_on_error:
+            raise PoolError(
+                f"MERGE_FAILED: main epic worktree not found at {main_wt}",
+                code="MERGE_FAILED",
+            )
         return False
 
     slot_branch = get_slot_branch(epic_slug, slot)
@@ -1770,6 +2046,7 @@ def merge_slot(
             ["git", "merge", "--ff-only", slot_branch],
             cwd=main_wt,
             capture_output=True,
+            text=True,
             check=False,
         )
         if res.returncode != 0:
@@ -1780,19 +2057,30 @@ def merge_slot(
             msg = f"[{epic_scope}] Merge slot {slot}" + (
                 f" for {task_id}" if task_id else ""
             )
-            res = subprocess.run(
+            merge_proc = subprocess.run(
                 ["git", "merge", "--no-ff", "-m", msg, slot_branch],
                 cwd=main_wt,
                 capture_output=True,
+                text=True,
                 check=False,
             )
-            if res.returncode != 0:
+            if merge_proc.returncode != 0:
+                detail = (
+                    (merge_proc.stderr or "") + "\n" + (merge_proc.stdout or "")
+                ).strip()
                 subprocess.run(
                     ["git", "merge", "--abort"],
                     cwd=main_wt,
                     capture_output=True,
                     check=False,
                 )
+                err_msg = (
+                    f"MERGE_FAILED: failed to merge {slot_branch} into {main_wt}"
+                    + (f": {detail}" if detail else "")
+                )
+                if raise_on_error:
+                    raise PoolError(err_msg, code="MERGE_FAILED")
+                print(err_msg, file=sys.stderr)
                 return False
 
         codegen_suffix = ""
@@ -1997,6 +2285,155 @@ def _run_finalize_mechanical_gates(
     return None
 
 
+_FRONTMATTER_STATUS_RE = re.compile(
+    r"""^status:\s*["'`]?([\w-]+)["'`]?\s*(?:#.*)?$""",
+    re.MULTILINE,
+)
+
+
+def _parse_task_frontmatter_status(text: str) -> str | None:
+    head = re.match(r"---\n(.*?)\n---", text, re.DOTALL)
+    if not head:
+        return None
+    found = _FRONTMATTER_STATUS_RE.search(head.group(1))
+    return found.group(1).strip().lower() if found else None
+
+
+def _task_status_in_worktree(wt: Path, epic_dir: str, task_id: str) -> str | None:
+    mirror, resolved = _resolve_slot_task_mirror(wt, epic_dir, task_id)
+    candidates: list[Path] = []
+    if mirror is not None and mirror.is_file():
+        candidates.append(mirror)
+    for stem in dict.fromkeys([task_id, resolved]):
+        for rel in (
+            Path(".devtool") / "features" / "done" / f"{stem}.md",
+            Path(".devtool") / "epic" / epic_dir / f"{stem}.md",
+            Path(".devtool") / "features" / f"{stem}.md",
+        ):
+            cand = wt / rel
+            if cand.is_file() and cand not in candidates:
+                candidates.append(cand)
+    statuses = [
+        _parse_task_frontmatter_status(p.read_text(encoding="utf-8", errors="replace"))
+        for p in candidates
+    ]
+    if "done" in statuses:
+        return "done"
+    for st in statuses:
+        if st:
+            return st
+    return None
+
+
+def _slot_tree_is_clean(main_wt: Path, slot_path: Path) -> bool:
+    st = subprocess.run(
+        ["git", "status", "--porcelain"],
+        cwd=slot_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if st.returncode != 0:
+        return False
+    excluded = {rel.rstrip("/") for rel in _get_excluded_mounts(main_wt, slot_path)}
+    for raw_line in st.stdout.splitlines():
+        if not raw_line.strip():
+            continue
+        code = raw_line[:2]
+        rel = raw_line[3:].strip().rstrip("/")
+        if code == "??" and (
+            rel in excluded or any(rel.startswith(f"{ex}/") for ex in excluded)
+        ):
+            continue
+        return False
+    return True
+
+
+def _audit_note_exists_for_task_mode(
+    main_wt: Path,
+    epic_dir: str,
+    task_ids: Sequence[str],
+    mode: str,
+) -> bool:
+    audit_path = main_wt / ".devtool" / "epic" / epic_dir / "review_audit_notes.jsonl"
+    if not audit_path.is_file():
+        return False
+    id_set = {t.strip() for t in task_ids if t and t.strip()}
+    try:
+        raw_lines = audit_path.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return False
+    for line in raw_lines:
+        stripped = line.strip()
+        if not stripped:
+            continue
+        try:
+            row = json.loads(stripped)
+        except json.JSONDecodeError:
+            continue
+        if (
+            isinstance(row, Mapping)
+            and str(row.get("task_id") or "") in id_set
+            and str(row.get("mode") or "") == mode
+        ):
+            return True
+    return False
+
+
+def _reset_slot_heartbeat_idle(
+    root: Path,
+    repo_root: Path,
+    epic_dir: str,
+    epic_slug: str,
+    slot: int,
+    *,
+    active_wave: int | None,
+    last_event: str,
+) -> None:
+    slot_key = f"slot-{slot}"
+    slot_branch = get_slot_branch(epic_slug, slot)
+    slot_path = get_slot_path(repo_root, epic_dir, slot)
+    with _pool_state_lock(repo_root):
+        existing_slots = _active_tasks_from_heartbeat(repo_root, epic_slug)
+        working_tasks = sorted(
+            _collect_other_active_tasks(existing_slots, slot, slot_key)
+        )
+        _emit_pool_heartbeat(
+            root,
+            repo_root,
+            epic_slug,
+            active_wave=active_wave,
+            active_tasks=working_tasks,
+            slot_updates={
+                slot_key: {
+                    "status": "idle",
+                    "branch": slot_branch,
+                    "path": str(slot_path),
+                    "task_id": None,
+                    **_default_slot_counters(),
+                }
+            },
+            last_event=last_event,
+        )
+
+
+def _cleanup_slot_review_state_sidecars(
+    slot_path: Path,
+    epic_dir: str,
+    task_ids: Sequence[str],
+) -> None:
+    for tid in dict.fromkeys(t.strip() for t in task_ids if t and t.strip()):
+        cand = slot_path / _review_state_relpath(epic_dir, tid)
+        if cand.exists() or cand.is_symlink():
+            with contextlib.suppress(OSError):
+                cand.unlink()
+    pool_dir = slot_path / ".devtool" / "epic" / epic_dir / "evidence" / "pool"
+    if pool_dir.is_dir():
+        with contextlib.suppress(OSError):
+            if not any(pool_dir.iterdir()):
+                pool_dir.rmdir()
+
+
 def finalize_slot(
     root: Path,
     epic_dir: str,
@@ -2010,6 +2447,7 @@ def finalize_slot(
     review_payload: Mapping[str, Any] | None = None,
     active_wave: int | None = None,
     epic_worktree_root: Path | None = None,
+    resume_merge: bool = False,
 ) -> dict[str, Any]:
     """Verify mechanical gates, mark task done, commit slot, merge to main_wt, and record main_wt audit notes."""
     if mode not in FINALIZE_MODES:
@@ -2036,197 +2474,322 @@ def finalize_slot(
     if not main_wt.is_dir():
         return {"ok": False, "error": f"Main epic worktree not found at {main_wt}"}
 
-    gate_error = _run_finalize_mechanical_gates(
-        slot_path, repo_root, epic_dir, epic_slug, task_id
-    )
-    if gate_error is not None:
-        return {
-            "ok": False,
-            "code": "MECHANICAL_GATE_FAILED",
-            "error": gate_error,
-            "task_id": task_id,
-            "slot": slot,
-            "mode": mode,
-            "merged": False,
-        }
-
     norm_review = (
         normalize_task_review_payload(review_payload)
         if review_payload is not None
         else None
     )
-    if (
-        mode == "pass1-approved"
-        and norm_review is not None
-        and (
-            not norm_review.get("valid")
-            or norm_review.get("verdict") != "APPROVED"
-            or norm_review.get("blockers")
-        )
-    ):
-        return {
-            "ok": False,
-            "code": "MECHANICAL_GATE_FAILED",
-            "error": "MECHANICAL_GATE_FAILED: pass1-approved requires an APPROVED review payload with zero blockers",
-            "task_id": task_id,
-            "slot": slot,
-            "mode": mode,
-            "merged": False,
-        }
 
-    if mode == "tier2-short-circuit":
-        slot_key = f"slot-{slot}"
-        with _pool_state_lock(repo_root):
-            existing_slots = _active_tasks_from_heartbeat(repo_root, epic_slug)
-            raw_entry = existing_slots.get(slot_key) or existing_slots.get(str(slot))
-            entry: Mapping[str, Any] = (
-                raw_entry if isinstance(raw_entry, Mapping) else {}
-            )
-            counters = _carry_forward_slot_counters(entry)
-            if (
-                not counters.get("pass1_tree_sha")
-                or int(counters.get("fix_passes_used") or 0) == 0
-                or counters.get("last_triage") is None
-            ):
-                durable_fin = _read_durable_task_review_state(
-                    slot_path, main_wt, repo_root, epic_dir, slot, task_id
-                )
-                if _restore_counters_from_durable(counters, durable_fin):
-                    restored_entry = dict(entry)
-                    restored_entry.setdefault("status", "working")
-                    restored_entry.setdefault(
-                        "branch", get_slot_branch(epic_slug, slot)
-                    )
-                    restored_entry.setdefault("path", str(slot_path))
-                    restored_entry["task_id"] = task_id
-                    restored_entry.update(counters)
-                    _emit_pool_heartbeat(
-                        root,
-                        repo_root,
-                        epic_slug,
-                        slot_updates={slot_key: restored_entry},
-                        last_event=f"Restored {slot_key} review counters from durable evidence",
-                    )
-        last_triage = counters.get("last_triage")
-        triage_ok = (
-            int(counters.get("fix_passes_used", 0)) == 1
-            and isinstance(last_triage, Mapping)
-            and last_triage.get("tier1_status") == "ELIGIBLE_FOR_SHORT_CIRCUIT"
-        )
-        if triage_ok and isinstance(last_triage, Mapping):
-            curr_tree_sha = capture_slot_tree_sha(slot_path, epic_dir, main_wt=main_wt)
-            triage_ok = bool(curr_tree_sha) and curr_tree_sha == last_triage.get(
-                "curr_tree_sha"
-            )
-        if not triage_ok:
-            return {
-                "ok": False,
-                "code": "TIER1_SHORT_CIRCUIT_NOT_ELIGIBLE",
-                "error": "MECHANICAL_GATE_FAILED: tier2-short-circuit requires prior triage-fix ELIGIBLE_FOR_SHORT_CIRCUIT on current slot tree",
-                "task_id": task_id,
-                "slot": slot,
-                "mode": mode,
-                "merged": False,
-            }
-
-    sync_script = _resolve_dev_script(slot_path, repo_root, "sync_task_status.py")
     task_mirror, resolved_task_id = _resolve_slot_task_mirror(
         slot_path, epic_dir, task_id
     )
-    if sync_script.is_file() and task_mirror is not None and task_mirror.is_file():
-        sync_res = subprocess.run(
-            [sys.executable, "-B", str(sync_script), "task", resolved_task_id, "done"],
-            cwd=slot_path,
-            capture_output=True,
-            text=True,
-            check=False,
+    if task_mirror is None:
+        _, resolved_task_id = _resolve_slot_task_mirror(main_wt, epic_dir, task_id)
+    task_candidates = list(dict.fromkeys([task_id, resolved_task_id]))
+
+    # Load Pass 1 observations from crash-safe journal (falling back to pre-merge heartbeat / durable state)
+    p1_observations, journal_path = _read_pool_review_state_journal(
+        repo_root, epic_slug, task_candidates
+    )
+    if not p1_observations:
+        slot_key = f"slot-{slot}"
+        with _pool_state_lock(repo_root):
+            existing_slots_pre = _active_tasks_from_heartbeat(repo_root, epic_slug)
+        raw_entry_pre = existing_slots_pre.get(slot_key) or existing_slots_pre.get(
+            str(slot)
         )
-        if sync_res.returncode != 0:
-            detail = (
-                sync_res.stderr or sync_res.stdout or f"exit {sync_res.returncode}"
-            ).strip()
+        if isinstance(raw_entry_pre, Mapping):
+            hb_obs = raw_entry_pre.get("pass1_observations")
+            if isinstance(hb_obs, list) and hb_obs:
+                p1_observations = [
+                    dict(o) if isinstance(o, Mapping) else o for o in hb_obs
+                ]
+    if not p1_observations:
+        durable_pre = _read_durable_task_review_state(
+            slot_path, main_wt, repo_root, epic_dir, slot, task_id
+        )
+        dur_obs = durable_pre.get("pass1_observations")
+        if isinstance(dur_obs, list) and dur_obs:
+            p1_observations = [
+                dict(o) if isinstance(o, Mapping) else o for o in dur_obs
+            ]
+    if p1_observations and journal_path is None:
+        _write_pool_review_state_journal(
+            repo_root, epic_slug, task_id, p1_observations, slot=slot
+        )
+
+    already_merged = False
+    if resume_merge:
+        if not _slot_tree_is_clean(main_wt, slot_path):
+            return {
+                "ok": False,
+                "code": "RESUME_MERGE_DIRTY_SLOT",
+                "error": "RESUME_MERGE_FAILED: slot working tree is not clean; commit or resolve changes before --resume-merge",
+                "task_id": task_id,
+                "slot": slot,
+                "mode": mode,
+                "merged": False,
+            }
+        slot_task_status = _task_status_in_worktree(slot_path, epic_dir, task_id)
+        main_task_status = _task_status_in_worktree(main_wt, epic_dir, task_id)
+        if slot_task_status != "done" and main_task_status != "done":
+            return {
+                "ok": False,
+                "code": "RESUME_MERGE_TASK_NOT_DONE",
+                "error": f"RESUME_MERGE_FAILED: task {task_id} status is not 'done' in slot or epic worktree",
+                "task_id": task_id,
+                "slot": slot,
+                "mode": mode,
+                "merged": False,
+            }
+        slot_head = _git_head_sha(slot_path)
+        if not slot_head:
+            return {
+                "ok": False,
+                "code": "RESUME_MERGE_NO_HEAD",
+                "error": f"RESUME_MERGE_FAILED: unable to resolve HEAD for slot {slot}",
+                "task_id": task_id,
+                "slot": slot,
+                "mode": mode,
+                "merged": False,
+            }
+        already_merged = _is_ancestor(main_wt, slot_head, "HEAD")
+        if not already_merged:
+            try:
+                merge_slot(
+                    root,
+                    epic_dir,
+                    epic_slug,
+                    slot,
+                    task_id=task_id,
+                    epic_worktree_root=main_wt,
+                    active_wave=active_wave,
+                    raise_on_error=True,
+                )
+            except PoolError as exc:
+                return {
+                    "ok": False,
+                    "code": exc.code,
+                    "error": str(exc),
+                    "task_id": task_id,
+                    "slot": slot,
+                    "mode": mode,
+                    "merged": False,
+                }
+    else:
+        gate_error = _run_finalize_mechanical_gates(
+            slot_path, repo_root, epic_dir, epic_slug, task_id
+        )
+        if gate_error is not None:
             return {
                 "ok": False,
                 "code": "MECHANICAL_GATE_FAILED",
-                "error": f"MECHANICAL_GATE_FAILED: sync_task_status failed ({detail})",
+                "error": gate_error,
                 "task_id": task_id,
                 "slot": slot,
                 "mode": mode,
                 "merged": False,
             }
 
-    excluded_mounts = _get_excluded_mounts(main_wt, slot_path)
-    subprocess.run(
-        ["git", "add", "-A"],
-        cwd=slot_path,
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    unstage_paths = [
-        f".devtool/epic/{epic_dir}/review_audit_notes*",
-        *excluded_mounts,
-    ]
-    if unstage_paths:
-        if _ref_exists(slot_path, "HEAD"):
-            subprocess.run(
-                ["git", "reset", "-q", "HEAD", "--", *unstage_paths],
-                cwd=slot_path,
-                capture_output=True,
-                text=True,
-                check=True,
+        if (
+            mode == "pass1-approved"
+            and norm_review is not None
+            and (
+                not norm_review.get("valid")
+                or norm_review.get("verdict") != "APPROVED"
+                or norm_review.get("blockers")
             )
-        else:
-            subprocess.run(
+        ):
+            return {
+                "ok": False,
+                "code": "MECHANICAL_GATE_FAILED",
+                "error": "MECHANICAL_GATE_FAILED: pass1-approved requires an APPROVED review payload with zero blockers",
+                "task_id": task_id,
+                "slot": slot,
+                "mode": mode,
+                "merged": False,
+            }
+
+        if mode == "tier2-short-circuit":
+            slot_key = f"slot-{slot}"
+            with _pool_state_lock(repo_root):
+                existing_slots = _active_tasks_from_heartbeat(repo_root, epic_slug)
+                raw_entry = existing_slots.get(slot_key) or existing_slots.get(
+                    str(slot)
+                )
+                entry: Mapping[str, Any] = (
+                    raw_entry if isinstance(raw_entry, Mapping) else {}
+                )
+                counters = _carry_forward_slot_counters(entry)
+                if (
+                    not counters.get("pass1_tree_sha")
+                    or int(counters.get("fix_passes_used") or 0) == 0
+                    or counters.get("last_triage") is None
+                ):
+                    durable_fin = _read_durable_task_review_state(
+                        slot_path, main_wt, repo_root, epic_dir, slot, task_id
+                    )
+                    if _restore_counters_from_durable(counters, durable_fin):
+                        restored_entry = dict(entry)
+                        restored_entry.setdefault("status", "working")
+                        restored_entry.setdefault(
+                            "branch", get_slot_branch(epic_slug, slot)
+                        )
+                        restored_entry.setdefault("path", str(slot_path))
+                        restored_entry["task_id"] = task_id
+                        restored_entry.update(counters)
+                        _emit_pool_heartbeat(
+                            root,
+                            repo_root,
+                            epic_slug,
+                            slot_updates={slot_key: restored_entry},
+                            last_event=f"Restored {slot_key} review counters from durable evidence",
+                        )
+            last_triage = counters.get("last_triage")
+            triage_ok = (
+                int(counters.get("fix_passes_used", 0)) == 1
+                and isinstance(last_triage, Mapping)
+                and last_triage.get("tier1_status") == "ELIGIBLE_FOR_SHORT_CIRCUIT"
+            )
+            if triage_ok and isinstance(last_triage, Mapping):
+                curr_tree_sha = capture_slot_tree_sha(
+                    slot_path, epic_dir, main_wt=main_wt
+                )
+                triage_ok = bool(curr_tree_sha) and curr_tree_sha == last_triage.get(
+                    "curr_tree_sha"
+                )
+            if not triage_ok:
+                return {
+                    "ok": False,
+                    "code": "TIER1_SHORT_CIRCUIT_NOT_ELIGIBLE",
+                    "error": "MECHANICAL_GATE_FAILED: tier2-short-circuit requires prior triage-fix ELIGIBLE_FOR_SHORT_CIRCUIT on current slot tree",
+                    "task_id": task_id,
+                    "slot": slot,
+                    "mode": mode,
+                    "merged": False,
+                }
+
+        sync_script = _resolve_dev_script(slot_path, repo_root, "sync_task_status.py")
+        if sync_script.is_file() and task_mirror is not None and task_mirror.is_file():
+            sync_res = subprocess.run(
                 [
-                    "git",
-                    "rm",
-                    "-r",
-                    "-q",
-                    "--cached",
-                    "--ignore-unmatch",
-                    "--",
-                    *unstage_paths,
+                    sys.executable,
+                    "-B",
+                    str(sync_script),
+                    "task",
+                    resolved_task_id,
+                    "done",
                 ],
                 cwd=slot_path,
                 capture_output=True,
                 text=True,
                 check=False,
             )
-    cached_check = subprocess.run(
-        ["git", "diff", "--cached", "--quiet"],
-        cwd=slot_path,
-        capture_output=True,
-        check=False,
-    )
-    if cached_check.returncode != 0:
-        commit_title = f"[{epic_slug.upper()}] Complete {task_id}"
+            if sync_res.returncode != 0:
+                detail = (
+                    sync_res.stderr or sync_res.stdout or f"exit {sync_res.returncode}"
+                ).strip()
+                return {
+                    "ok": False,
+                    "code": "MECHANICAL_GATE_FAILED",
+                    "error": f"MECHANICAL_GATE_FAILED: sync_task_status failed ({detail})",
+                    "task_id": task_id,
+                    "slot": slot,
+                    "mode": mode,
+                    "merged": False,
+                }
+
+        # Clean transient .review_state.json sidecars prior to commit (Pass 1 observations
+        # remain safely persisted in <repo_root>/.devtool/state/pool_review_state/).
+        _cleanup_slot_review_state_sidecars(slot_path, epic_dir, task_candidates)
+
+        excluded_mounts = _get_excluded_mounts(main_wt, slot_path)
         subprocess.run(
-            ["git", "commit", "-m", commit_title],
+            ["git", "add", "-A"],
             cwd=slot_path,
             capture_output=True,
             text=True,
             check=True,
         )
+        unstage_paths = [
+            f".devtool/epic/{epic_dir}/review_audit_notes*",
+            *excluded_mounts,
+        ]
+        if unstage_paths:
+            if _ref_exists(slot_path, "HEAD"):
+                subprocess.run(
+                    ["git", "reset", "-q", "HEAD", "--", *unstage_paths],
+                    cwd=slot_path,
+                    capture_output=True,
+                    text=True,
+                    check=True,
+                )
+            else:
+                subprocess.run(
+                    [
+                        "git",
+                        "rm",
+                        "-r",
+                        "-q",
+                        "--cached",
+                        "--ignore-unmatch",
+                        "--",
+                        *unstage_paths,
+                    ],
+                    cwd=slot_path,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+        cached_check = subprocess.run(
+            ["git", "diff", "--cached", "--quiet"],
+            cwd=slot_path,
+            capture_output=True,
+            check=False,
+        )
+        if cached_check.returncode != 0:
+            commit_title = f"[{epic_slug.upper()}] Complete {task_id}"
+            subprocess.run(
+                ["git", "commit", "-m", commit_title],
+                cwd=slot_path,
+                capture_output=True,
+                text=True,
+                check=True,
+            )
 
-    merged = merge_slot(
-        root,
-        epic_dir,
-        epic_slug,
-        slot,
-        task_id=task_id,
-        epic_worktree_root=main_wt,
-        active_wave=active_wave,
+        try:
+            merge_slot(
+                root,
+                epic_dir,
+                epic_slug,
+                slot,
+                task_id=task_id,
+                epic_worktree_root=main_wt,
+                active_wave=active_wave,
+                raise_on_error=True,
+            )
+        except PoolError as exc:
+            return {
+                "ok": False,
+                "code": exc.code,
+                "error": str(exc),
+                "task_id": task_id,
+                "slot": slot,
+                "mode": mode,
+                "merged": False,
+            }
+
+    incoming_obs = (
+        list(norm_review.get("observations") or []) if norm_review is not None else []
     )
-    if not merged:
-        return {
-            "ok": False,
-            "error": f"MERGE_FAILED: failed to merge slot {slot} into {main_wt}",
-            "task_id": task_id,
-            "slot": slot,
-            "mode": mode,
-            "merged": False,
-        }
+    if mode == "pass1-approved":
+        combined_observations = _combine_dedup_observations(
+            task_id, incoming_obs, [], mode=mode
+        )
+    else:
+        combined_observations = _combine_dedup_observations(
+            task_id, p1_observations, incoming_obs, mode=mode
+        )
 
     audit_entry: dict[str, Any] | None = None
     if mode == "tier2-short-circuit":
@@ -2238,8 +2801,8 @@ def finalize_slot(
             "risk_level": effective_risk or "LOW",
             "rationale": rationale or "",
         }
-        if norm_review is not None and norm_review.get("observations"):
-            audit_entry["observations"] = norm_review["observations"]
+        if combined_observations:
+            audit_entry["observations"] = combined_observations
     elif mode == "pass2-complete":
         if norm_review is not None and (
             norm_review.get("verdict") == "CHANGES_REQUESTED"
@@ -2252,16 +2815,16 @@ def finalize_slot(
                 "slot": slot,
                 "verdict": norm_review.get("verdict"),
                 "blockers": norm_review.get("blockers", []),
-                "observations": norm_review.get("observations", []),
+                "observations": combined_observations,
                 "rationale": rationale or "",
             }
-        elif norm_review is not None and norm_review.get("observations"):
+        elif combined_observations:
             audit_entry = {
                 "event": "pass2_observations",
                 "mode": mode,
                 "task_id": task_id,
                 "slot": slot,
-                "observations": norm_review["observations"],
+                "observations": combined_observations,
                 "rationale": rationale or "",
             }
         elif rationale:
@@ -2273,23 +2836,24 @@ def finalize_slot(
                 "rationale": rationale,
             }
     elif mode == "pass1-approved":
-        if norm_review is not None and (
-            norm_review.get("coerced_from_non_blocking")
-            or norm_review.get("observations")
-        ):
+        if (
+            norm_review is not None and norm_review.get("coerced_from_non_blocking")
+        ) or combined_observations:
             audit_entry = {
                 "event": (
                     "coerced_non_blocking_approval"
-                    if norm_review.get("coerced_from_non_blocking")
+                    if norm_review is not None
+                    and norm_review.get("coerced_from_non_blocking")
                     else "pass1_observations"
                 ),
                 "mode": mode,
                 "task_id": task_id,
                 "slot": slot,
                 "coerced_from_non_blocking": bool(
-                    norm_review.get("coerced_from_non_blocking")
+                    norm_review is not None
+                    and norm_review.get("coerced_from_non_blocking")
                 ),
-                "observations": norm_review.get("observations", []),
+                "observations": combined_observations,
                 "rationale": rationale or "",
             }
         elif rationale:
@@ -2302,7 +2866,11 @@ def finalize_slot(
             }
 
     audit_path_str: str | None = None
-    if audit_entry is not None:
+    audit_recorded = False
+    already_recorded = resume_merge and _audit_note_exists_for_task_mode(
+        main_wt, epic_dir, task_candidates, mode
+    )
+    if audit_entry is not None and not already_recorded:
         audit_path = append_review_audit_note(
             repo_root,
             main_wt,
@@ -2313,6 +2881,25 @@ def finalize_slot(
             commit=True,
         )
         audit_path_str = str(audit_path)
+        audit_recorded = True
+    elif already_recorded:
+        audit_path_str = str(
+            main_wt / ".devtool" / "epic" / epic_dir / "review_audit_notes.jsonl"
+        )
+
+    # Unlink Pass 1 observation journal strictly AFTER durable audit commit succeeds
+    _unlink_pool_review_state_journal(repo_root, epic_slug, task_candidates)
+
+    if resume_merge and already_merged:
+        _reset_slot_heartbeat_idle(
+            root,
+            repo_root,
+            epic_dir,
+            epic_slug,
+            slot,
+            active_wave=active_wave,
+            last_event=f"Resumed post-merge finalization for slot-{slot} ({task_id})",
+        )
 
     return {
         "ok": True,
@@ -2320,7 +2907,9 @@ def finalize_slot(
         "slot": slot,
         "mode": mode,
         "merged": True,
-        "audit_note_recorded": audit_entry is not None,
+        "already_merged": already_merged,
+        "audit_note_recorded": audit_recorded,
+        "audit_note_already_present": already_recorded,
         "audit_notes_path": audit_path_str,
         "head_sha": _git_head_sha(main_wt),
     }
@@ -2565,32 +3154,327 @@ def get_pool_status(
     return status
 
 
+def _resolve_epic_dir_path(root: Path, epic_dir: str) -> Path:
+    """Resolve the active `.devtool/epic/<epic_dir>` directory across worktree and repo root."""
+    repo_root = resolve_repo_root(root)
+    candidates = [
+        repo_root / ".worktrees" / epic_dir / ".devtool" / "epic" / epic_dir,
+        root / ".devtool" / "epic" / epic_dir,
+        repo_root / ".devtool" / "epic" / epic_dir,
+    ]
+    for cand in candidates:
+        if cand.is_dir():
+            return cand
+    return root / ".devtool" / "epic" / epic_dir
+
+
+def extract_review_observations(
+    audit_text: str,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Extract normalized task review observations and pass2-cap markers from JSONL text."""
+    observations: list[dict[str, Any]] = []
+    seen_ids: set[str] = set()
+    cap_records: list[dict[str, Any]] = []
+
+    for raw_line in audit_text.splitlines():
+        stripped = raw_line.strip()
+        if not stripped:
+            continue
+        try:
+            row = json.loads(stripped)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(row, Mapping):
+            continue
+
+        task_id = str(row.get("task_id") or "unknown")
+        event = str(row.get("event") or "")
+        mode = str(row.get("mode") or "")
+        if event == "pass2_residual_logged_on_cap":
+            raw_blockers = row.get("blockers")
+            cap_records.append(
+                {
+                    "task_id": task_id,
+                    "blocker_count": len(raw_blockers)
+                    if isinstance(raw_blockers, list)
+                    else 0,
+                }
+            )
+
+        raw_obs = row.get("observations")
+        if isinstance(raw_obs, list):
+            default_pass = (
+                2
+                if mode == "pass2-complete" or "pass2" in event.lower()
+                else 1
+            )
+            for idx, item in enumerate(raw_obs):
+                norm = _normalize_observation_item(
+                    item, task_id=task_id, origin_pass=default_pass, index=idx
+                )
+                note_id = norm["note_id"]
+                if note_id in seen_ids:
+                    continue
+                seen_ids.add(note_id)
+                observations.append(
+                    {
+                        "note_id": note_id,
+                        "task_id": task_id,
+                        "origin_pass": norm["origin_pass"],
+                        "text": norm["text"],
+                        "category": str(norm.get("category") or ""),
+                    }
+                )
+        elif isinstance(row.get("note_id"), str) and row["note_id"].strip():
+            note_id = row["note_id"].strip()
+            if note_id in seen_ids:
+                continue
+            seen_ids.add(note_id)
+            origin_pass = int(row.get("origin_pass") or 1)
+            observations.append(
+                {
+                    "note_id": note_id,
+                    "task_id": task_id,
+                    "origin_pass": origin_pass,
+                    "text": _observation_text(row),
+                    "category": str(row.get("category") or ""),
+                }
+            )
+    return observations, cap_records
+
+
+def load_observation_dispositions(disp_text: str) -> dict[str, dict[str, Any]]:
+    """Parse review_observation_dispositions.jsonl into latest record per note_id."""
+    dispositions: dict[str, dict[str, Any]] = {}
+    for raw_line in disp_text.splitlines():
+        stripped = raw_line.strip()
+        if not stripped:
+            continue
+        try:
+            row = json.loads(stripped)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(row, Mapping):
+            continue
+        note_id = str(row.get("note_id") or "").strip()
+        if not note_id:
+            continue
+        dispositions[note_id] = dict(row)
+    return dispositions
+
+
+def _disposition_is_valid(record: Mapping[str, Any] | None) -> bool:
+    if not isinstance(record, Mapping):
+        return False
+    disp = str(record.get("disposition") or "").strip().upper()
+    if disp not in OBSERVATION_DISPOSITIONS:
+        return False
+    return disp != "FIX_NOW" or bool(str(record.get("ref") or "").strip())
+
+
+def _write_observation_dispositions_jsonl(
+    path: Path, dispositions: Mapping[str, Mapping[str, Any]]
+) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    serialized = "".join(
+        json.dumps(dict(rec), ensure_ascii=False) + "\n"
+        for rec in dispositions.values()
+    )
+    tmp_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            dir=path.parent,
+            prefix=f".{path.name}.",
+            suffix=".tmp",
+            delete=False,
+        ) as handle:
+            tmp_path = Path(handle.name)
+            handle.write(serialized)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp_path, path)
+        tmp_path = None
+    finally:
+        if tmp_path is not None and tmp_path.exists():
+            with contextlib.suppress(OSError):
+                tmp_path.unlink()
+
+
+def sweep_observations(
+    root: Path,
+    epic_dir: str,
+    *,
+    record_note_id: str | None = None,
+    disposition: str | None = None,
+    rationale: str | None = None,
+    ref: str | None = None,
+) -> dict[str, Any]:
+    """List or record dispositions for task review observations in review_audit_notes.jsonl."""
+    repo_root = resolve_repo_root(root)
+    epic_path = _resolve_epic_dir_path(root, epic_dir)
+    audit_path = epic_path / "review_audit_notes.jsonl"
+    disp_path = epic_path / "review_observation_dispositions.jsonl"
+
+    with _devtool_memory_lock(repo_root):
+        audit_text = (
+            audit_path.read_text(encoding="utf-8") if audit_path.is_file() else ""
+        )
+        disp_text = disp_path.read_text(encoding="utf-8") if disp_path.is_file() else ""
+        observations, cap_records = extract_review_observations(audit_text)
+        dispositions = load_observation_dispositions(disp_text)
+        obs_by_id = {obs["note_id"]: obs for obs in observations}
+
+        recorded_entry: dict[str, Any] | None = None
+        if record_note_id is not None:
+            note_id = record_note_id.strip()
+            if note_id not in obs_by_id:
+                raise PoolError(
+                    f"OBSERVATION_NOT_FOUND: observation '{note_id}' not found in {audit_path}",
+                    code="OBSERVATION_NOT_FOUND",
+                )
+            norm_disp = (disposition or "").strip().upper()
+            if norm_disp not in OBSERVATION_DISPOSITIONS:
+                raise PoolError(
+                    f"INVALID_DISPOSITION: --disposition must be one of {OBSERVATION_DISPOSITIONS}, got {disposition!r}",
+                    code="INVALID_DISPOSITION",
+                )
+            clean_rationale = (rationale or "").strip()
+            if not clean_rationale:
+                raise PoolError(
+                    "RATIONALE_REQUIRED: --rationale must be non-empty",
+                    code="RATIONALE_REQUIRED",
+                )
+            clean_ref = (ref or "").strip()
+            if norm_disp == "FIX_NOW" and not clean_ref:
+                raise PoolError(
+                    "REF_REQUIRED: --disposition FIX_NOW requires non-empty --ref <commit_sha>",
+                    code="REF_REQUIRED",
+                )
+            obs_item = obs_by_id[note_id]
+            if norm_disp == "DEFER" and (
+                _FAIL_OPEN_OBS_RE.search(obs_item["text"])
+                or _FAIL_OPEN_OBS_RE.search(obs_item["category"])
+            ):
+                raise PoolError(
+                    f"DEFER rejected: observation '{note_id}' mentions a fail-open check pattern. "
+                    "Use '--disposition FIX_NOW --ref <commit_sha>' if this is a real defect, "
+                    "or '--disposition DISMISS --rationale \"<verified code evidence>\"' "
+                    "if the mention is benign/affirmative.",
+                    code="DEFER_REJECTED_FAIL_OPEN",
+                )
+            recorded_entry = {
+                "note_id": note_id,
+                "disposition": norm_disp,
+                "rationale": clean_rationale,
+                "ref": clean_ref or None,
+                "ts": _utc_now_iso(),
+            }
+            dispositions[note_id] = recorded_entry
+            _write_observation_dispositions_jsonl(disp_path, dispositions)
+
+    counts = {name: 0 for name in OBSERVATION_DISPOSITIONS}
+    enriched: list[dict[str, Any]] = []
+    unswept = 0
+    for obs in observations:
+        rec = dispositions.get(obs["note_id"])
+        valid = _disposition_is_valid(rec)
+        if valid and rec is not None:
+            disp_val = str(rec["disposition"]).strip().upper()
+            counts[disp_val] += 1
+        else:
+            unswept += 1
+        enriched.append(
+            {
+                **obs,
+                "swept": valid,
+                "disposition": str(rec["disposition"]).strip().upper()
+                if valid and rec is not None
+                else None,
+                "rationale": rec.get("rationale") if valid and rec is not None else None,
+                "ref": rec.get("ref") if valid and rec is not None else None,
+            }
+        )
+
+    return {
+        "epic_dir": epic_dir,
+        "total": len(observations),
+        "swept": len(observations) - unswept,
+        "unswept": unswept,
+        "counts": counts,
+        "pass2_cap_reached": cap_records,
+        "observations": enriched,
+        "recorded": recorded_entry,
+        "dispositions_path": str(disp_path),
+    }
+
+
+def _discover_epic_slug_from_metadata(
+    cwd: Path, repo_root: Path, epic_dir: str
+) -> str | None:
+    """Discover epic slug from task_*.md frontmatter `epic:` or HLD metadata."""
+    epic_wt = repo_root / ".worktrees" / epic_dir
+    for base in dict.fromkeys([epic_wt, cwd, repo_root]):
+        epic_path = base / ".devtool" / "epic" / epic_dir
+        if not epic_path.is_dir():
+            continue
+        task_files = [
+            tf
+            for tf in sorted(epic_path.glob("task_*.md"))
+            if tf.is_file() and not tf.name.endswith((".en.md", ".vi.md"))
+        ]
+        for tf in task_files:
+            head_text = tf.read_text(encoding="utf-8", errors="replace")[:600]
+            fm_m = re.search(
+                r'^epic\s*:\s*["\']?([A-Za-z0-9._-]+)["\']?\s*$',
+                head_text,
+                re.MULTILINE,
+            )
+            if fm_m and fm_m.group(1).strip():
+                return fm_m.group(1).strip()
+        doc = _find_epic_doc(epic_path, [epic_dir])
+        if doc is not None:
+            m = re.search(
+                r"^-\s*\*\*Epic(?:\s+name)?\*\*:\s*`?([A-Za-z0-9._-]+)`?\s*$",
+                doc.read_text(encoding="utf-8", errors="replace"),
+                re.MULTILINE | re.IGNORECASE,
+            )
+            if m and m.group(1).strip():
+                return m.group(1).strip()
+    return None
+
+
+def _discover_epic_slug_from_branch(repo_root: Path, epic_dir: str) -> str | None:
+    """Discover epic slug from checked-out `epic/<slug>` branch in `.worktrees/<epic_dir>`."""
+    epic_wt = repo_root / ".worktrees" / epic_dir
+    if not epic_wt.is_dir():
+        return None
+    res = subprocess.run(
+        ["git", "-C", str(epic_wt), "symbolic-ref", "--quiet", "--short", "HEAD"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if res.returncode != 0:
+        return None
+    branch = res.stdout.strip()
+    m = re.match(r"^epic/(.+)$", branch)
+    return m.group(1).strip() if m and m.group(1).strip() else None
+
+
 def _discover_epic_slug_from_checkout(cwd: Path, epic_dir: str) -> str | None:
     """Discover authoritative epic slug for `epic_dir` from HLD/task metadata or git branch."""
     repo_root = resolve_repo_root(cwd)
-    for base in dict.fromkeys([cwd, repo_root]):
-        epic_path = base / ".devtool" / "epic" / epic_dir
-        if epic_path.is_dir():
-            doc = _find_epic_doc(epic_path, [epic_dir])
-            if doc is not None:
-                m = re.search(
-                    r"^-\s*\*\*Epic\*\*:\s*`?([A-Za-z0-9._-]+)`?\s*$",
-                    doc.read_text(encoding="utf-8", errors="replace"),
-                    re.MULTILINE,
-                )
-                if m and m.group(1).strip():
-                    return m.group(1).strip()
-            for tf in sorted(epic_path.glob("task_*.md")):
-                if tf.name.endswith((".en.md", ".vi.md")):
-                    continue
-                head_text = tf.read_text(encoding="utf-8", errors="replace")[:600]
-                fm_m = re.search(
-                    r'^epic\s*:\s*["\']?([A-Za-z0-9._-]+)["\']?\s*$',
-                    head_text,
-                    re.MULTILINE,
-                )
-                if fm_m and fm_m.group(1).strip():
-                    return fm_m.group(1).strip()
+    meta_slug = _discover_epic_slug_from_metadata(cwd, repo_root, epic_dir)
+    branch_slug = _discover_epic_slug_from_branch(repo_root, epic_dir)
+    if meta_slug and branch_slug and meta_slug != branch_slug:
+        raise PoolError(
+            f"EPIC_SLUG_MISMATCH: checkout metadata slug '{meta_slug}' disagrees with branch 'epic/{branch_slug}'",
+            code="EPIC_SLUG_MISMATCH",
+        )
+    if meta_slug or branch_slug:
+        return meta_slug or branch_slug
     hyphen_cand = epic_dir.replace("_", "-")
     if (
         hyphen_cand != epic_dir
@@ -2606,12 +3490,46 @@ def _resolve_cli_epic(
 ) -> tuple[str, str]:
     raw_epic = getattr(args, "epic", None)
     epic_dir = args.epic_dir or (raw_epic.replace("-", "_") if raw_epic else None)
-    epic_slug = args.epic_slug
-    if not epic_slug and epic_dir:
-        epic_slug = _discover_epic_slug_from_checkout(
-            Path.cwd(), epic_dir
-        ) or epic_dir.replace("_", "-")
-    if not epic_dir or not epic_slug:
+    explicit_slug = args.epic_slug
+    if not epic_dir:
+        parser.error(
+            "either --epic-dir (with --epic-slug) or positional <epic> is required"
+        )
+
+    cwd = Path.cwd()
+    repo_root = resolve_repo_root(cwd)
+    meta_slug = _discover_epic_slug_from_metadata(cwd, repo_root, epic_dir)
+    branch_slug = _discover_epic_slug_from_branch(repo_root, epic_dir)
+
+    if meta_slug and branch_slug and meta_slug != branch_slug:
+        raise PoolError(
+            f"EPIC_SLUG_MISMATCH: checkout metadata slug '{meta_slug}' disagrees with branch 'epic/{branch_slug}'",
+            code="EPIC_SLUG_MISMATCH",
+        )
+
+    discovered_slug = meta_slug or branch_slug
+    if explicit_slug:
+        if discovered_slug and explicit_slug != discovered_slug:
+            raise PoolError(
+                f"EPIC_SLUG_MISMATCH: --epic-slug '{explicit_slug}' does not match checkout authority '{discovered_slug}'",
+                code="EPIC_SLUG_MISMATCH",
+            )
+        epic_slug = explicit_slug
+    else:
+        if discovered_slug:
+            epic_slug = discovered_slug
+        else:
+            hyphen_cand = epic_dir.replace("_", "-")
+            if (
+                hyphen_cand != epic_dir
+                and _ref_exists(repo_root, f"epic/{epic_dir}")
+                and not _ref_exists(repo_root, f"epic/{hyphen_cand}")
+            ):
+                epic_slug = epic_dir
+            else:
+                epic_slug = hyphen_cand
+
+    if not epic_slug:
         parser.error(
             "either --epic-dir (with --epic-slug) or positional <epic> is required"
         )
@@ -2699,7 +3617,7 @@ def main(argv: list[str] | None = None) -> int:
         "--status",
         choices=SLOT_SYNC_STATUSES,
         default="working",
-        help="Slot heartbeat state ('working'/'idle' reset worktree by default; 'review' preserves uncommitted work)",
+        help="Slot heartbeat state ('working'/'idle' reset worktree by default; 'review'/'failed' preserve uncommitted work)",
     )
     p_sync.add_argument(
         "--no-reset",
@@ -2718,6 +3636,12 @@ def main(argv: list[str] | None = None) -> int:
         "--force-rebaseline",
         action="store_true",
         help="Explicitly overwrite an existing pass1_tree_sha baseline on status=review",
+    )
+    p_sync.add_argument(
+        "--force-reset",
+        action="store_true",
+        default=False,
+        help="Allow resetting a preserved failed slot worktree with uncommitted or unmerged work",
     )
 
     # triage-fix
@@ -2770,6 +3694,12 @@ def main(argv: list[str] | None = None) -> int:
     p_fin.add_argument(
         "--review-file", default=None, help="Optional reviewer JSON file"
     )
+    p_fin.add_argument(
+        "--resume-merge",
+        action="store_true",
+        default=False,
+        help="Recover pre-merge or post-merge finalize crashes idempotently without re-committing",
+    )
 
     # merge
     p_merge = subparsers.add_parser("merge", help="Merge slot back to main worktree")
@@ -2811,8 +3741,53 @@ def main(argv: list[str] | None = None) -> int:
         "--pool-size", type=int, default=2, help="Number of slots (default: 2)"
     )
 
+    # sweep-observations
+    p_sweep = subparsers.add_parser(
+        "sweep-observations",
+        help="List or record dispositions for task review observations",
+    )
+    _add_epic_flags(p_sweep)
+    p_sweep.add_argument(
+        "--list",
+        action="store_true",
+        dest="list_only",
+        help="List logged task review observations and disposition status",
+    )
+    p_sweep.add_argument(
+        "--record",
+        default=None,
+        metavar="NOTE_ID",
+        help="Record or update disposition for observation NOTE_ID",
+    )
+    p_sweep.add_argument(
+        "--disposition",
+        choices=OBSERVATION_DISPOSITIONS,
+        default=None,
+        help="Disposition to record (FIX_NOW, DEFER, or DISMISS)",
+    )
+    p_sweep.add_argument(
+        "--rationale",
+        default=None,
+        help="Rationale or verified code evidence for the recorded disposition",
+    )
+    p_sweep.add_argument(
+        "--ref",
+        default=None,
+        help="Commit SHA or tracking reference (required for FIX_NOW)",
+    )
+    p_sweep.add_argument(
+        "--json",
+        action="store_true",
+        dest="as_json",
+        help="Emit machine-readable JSON output",
+    )
+
     args = parser.parse_args(argv)
-    epic_dir, epic_slug = _resolve_cli_epic(parser, args)
+    try:
+        epic_dir, epic_slug = _resolve_cli_epic(parser, args)
+    except PoolError as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
     root = resolve_repo_root(Path.cwd())
 
     if args.command == "init":
@@ -2850,6 +3825,7 @@ def main(argv: list[str] | None = None) -> int:
                 reset_worktree=args.reset_worktree,
                 review_payload=review_payload,
                 force_rebaseline=args.force_rebaseline,
+                force_reset=args.force_reset,
             )
         except HardCapExceededError as exc:
             detail = str(exc)
@@ -2858,10 +3834,17 @@ def main(argv: list[str] | None = None) -> int:
             )
             print(line, file=sys.stderr)
             return HARD_CAP_EXIT_CODE
+        except PoolError as exc:
+            print(str(exc), file=sys.stderr)
+            return 1
 
         if ok:
             if args.status == "review":
                 print(f"Slot {args.slot} heartbeat marked as review")
+            elif args.status == "failed":
+                print(
+                    f"Slot {args.slot} heartbeat marked as failed (worktree preserved)"
+                )
             elif args.status == "idle" and not args.reset_worktree:
                 print(f"Slot {args.slot} heartbeat marked as idle (worktree preserved)")
             elif args.status == "idle":
@@ -2914,6 +3897,7 @@ def main(argv: list[str] | None = None) -> int:
                 rationale=args.rationale,
                 review_payload=rev_payload,
                 active_wave=args.wave,
+                resume_merge=args.resume_merge,
             )
         except (RuntimeError, ValueError, subprocess.CalledProcessError) as exc:
             print(f"finalize-slot failed: {exc}", file=sys.stderr)
@@ -2925,19 +3909,65 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     if args.command == "merge":
-        ok = merge_slot(
-            root,
-            epic_dir,
-            epic_slug,
-            args.slot,
-            task_id=args.task,
-            active_wave=args.wave,
-        )
+        try:
+            ok = merge_slot(
+                root,
+                epic_dir,
+                epic_slug,
+                args.slot,
+                task_id=args.task,
+                active_wave=args.wave,
+                raise_on_error=True,
+            )
+        except PoolError as exc:
+            print(str(exc), file=sys.stderr)
+            return 1
         if ok:
             print(f"Slot {args.slot} merged successfully into .worktrees/{epic_dir}")
             return 0
         print(f"Failed to merge slot {args.slot}", file=sys.stderr)
         return 1
+
+    if args.command == "sweep-observations":
+        try:
+            summary = sweep_observations(
+                Path.cwd(),
+                epic_dir,
+                record_note_id=args.record,
+                disposition=args.disposition,
+                rationale=args.rationale,
+                ref=args.ref,
+            )
+        except PoolError as exc:
+            print(str(exc), file=sys.stderr)
+            return 1
+        if args.as_json:
+            print(json.dumps(summary, indent=2))
+        elif summary.get("recorded"):
+            rec = summary["recorded"]
+            ref_part = f" ref={rec['ref']}" if rec.get("ref") else ""
+            print(
+                f"Recorded {rec['disposition']} for {rec['note_id']}{ref_part} "
+                f"(swept={summary['swept']}/{summary['total']}, unswept={summary['unswept']})"
+            )
+        else:
+            counts = summary["counts"]
+            print(
+                f"Task review observations for {epic_dir}: total={summary['total']} "
+                f"swept={summary['swept']} unswept={summary['unswept']} "
+                f"(FIX_NOW={counts['FIX_NOW']}, DEFER={counts['DEFER']}, DISMISS={counts['DISMISS']})"
+            )
+            for item in summary["observations"]:
+                state = (
+                    f"{item['disposition']}"
+                    + (f" [{item['ref']}]" if item.get("ref") else "")
+                    if item["swept"]
+                    else "UNSWEPT"
+                )
+                print(
+                    f"  - {item['note_id']} [{state}] ({item['task_id']}, pass {item['origin_pass']}): {item['text']}"
+                )
+        return 0
 
     if args.command == "cleanup":
         report = cleanup_slots_report(

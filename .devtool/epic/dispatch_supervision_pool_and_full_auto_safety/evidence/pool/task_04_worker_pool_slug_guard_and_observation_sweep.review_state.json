@@ -1,0 +1,11 @@
+{
+  "slot": 2,
+  "task_id": "task_04_worker_pool_slug_guard_and_observation_sweep",
+  "pass1_tree_sha": "d8b9dff0ced1fdebd14f3f8d13be2ee2db56f5aa",
+  "pass1_head_sha": "f3b9320a264e41c9f924591603766aac362736c4",
+  "pass1_blockers": [],
+  "review_passes_used": 1,
+  "fix_passes_used": 0,
+  "triage_fix": null,
+  "updated_at": "2026-12-18T06:18:56+00:00"
+}
