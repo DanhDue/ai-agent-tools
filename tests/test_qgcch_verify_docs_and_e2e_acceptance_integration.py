@@ -195,6 +195,10 @@ def test_qgcch_hp_07_verify_sh_timing_sensitive_suites_host_env_scrub_and_start_
     assert "tests/test_gfhs_fast_path_and_runner.py" in timing_suites
     assert "tests/test_phase3_watchdog_se12_and_c7.py" in timing_suites
     assert (
+        "tests/test_erif_runner_isolation_and_preflight_integration.py" in timing_suites
+    )
+    assert "tests/test_check_tasks_kanban_and_telemetry_fixes.py" in timing_suites
+    assert (
         verify_text.count('"tests/test_vlh_host_gate_and_contract_warn_integration.py"')
         == 1
     )
