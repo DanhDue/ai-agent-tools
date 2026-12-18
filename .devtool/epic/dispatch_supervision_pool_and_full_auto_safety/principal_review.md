@@ -45,3 +45,42 @@ Position: concerns
 Strongest-Objection: Root-only process snapshots cannot guarantee cleanup of detached descendants after reparenting.
 Verdict: CHANGES REQUIRED
 ```
+
+## Round 2
+
+- **Date**: 2026-12-18T04:11:38Z
+- **SHA**: c5bcb2ac9b316877f9935049eed94c24fc5545a3
+- **Base**: main
+- **CLI**: codex
+- **Profile**: default
+- **Model**: gpt-6.1-sol
+- **Thinking**: high
+- **Status**: completed
+- **Verdict**: CHANGES REQUIRED
+- **Family**: openai
+- **Kind**: principal
+- **Scope**: delta from round 1 (7c7c8fe)
+- **Position**: concerns
+- **Strongest-Objection**: The reservation protocol permits a second FIX_LOOP while pivot_counts remains 1.
+- **Raw log**: `build/reviews/dispatch_supervision_pool_and_full_auto_safety_principal_round2_c5bcb2a.raw.log`
+
+### Red-Team Top-3 Risks
+
+1. Runner and interactive callers can bypass the shared pivot cap.
+2. A failed re-snapshot can abandon captured lock-holding descendants.
+3. Dispatches that never spawn can inflate execution concurrency.
+
+| # | Severity | Location | Problem | Decision |
+|---|----------|----------|---------|----------|
+| 1 | Important | .devtool/epic/dispatch_supervision_pool_and_full_auto_safety/task_02_full_auto_decision_schema_and_pivot_cap.md:129 | [NEW_REGRESSION] Decisions Already Made: reservation consumption requires enforce_pivot_cap=True, but Task 05:135 mandates False for runner logging. The runner therefore leaves a pending reservation that a subsequent interactive call redeems. The in-memory protocol probe accepted two decisions with pivot_counts==1, violating DSPF-AR-02. Proposed: consume reservations on every corresponding FIX_LOOP append, including enforcement-disabled calls; bind reservations to their originating decision and test runner→interactive and concurrent redemption. |  |
+| 2 | Important | .devtool/epic/dispatch_supervision_pool_and_full_auto_safety/task_02_full_auto_decision_schema_and_pivot_cap.md:131 | [INCOMPLETE_FIX] Decisions Already Made: legacy reservation redemption bypasses the canonical count check. After an interactive stage pivot, the unchanged Wave 1 runner computes another category-based key at skills/dev-lifecycle/resources/scripts/lifecycle_runner.py:5679 and reserves it at :5702. This branch accepts that reservation despite the canonical stage count already being 1; changing categories repeats the bypass. Proposed: reject legacy redemption when the canonical pivot is already consumed, and extend DSPF-AR-02 with interactive→legacy-runner calls using different categories before Task 05. |  |
+| 3 | Important | .devtool/epic/dispatch_supervision_pool_and_full_auto_safety/task_01_persona_argv_process_tree_and_dead_review_gc.md:139 | [INCOMPLETE_FIX] Decisions Already Made: a failed grace-loop snapshot returns empty targets (:133), breaks polling, and leaves SIGKILL escalation operating on empty cur sets. The fallback covers only initial discovery failure. Previously captured SIGTERM-ignoring descendants—including detached verification processes created at skills/dev-implementation/resources/scripts/run_task_checks.py:594—can retain locks. Proposed: preserve the last successful protected target set across discovery failures, perform bounded fallback cleanup, return discovery_ok=False, and add a successful-initial-snapshot→failed-re-snapshot regression to DSPF-FR-01. |  |
+| 4 | Important | .devtool/epic/dispatch_supervision_pool_and_full_auto_safety/task_03_pooled_entitlement_supervision_watchdog_and_telemetry.md:139 | [NEW_REGRESSION] Decisions Already Made / Queue & Per-Attempt Concurrency Telemetry: testing whether exec_intervals is non-empty treats new zero-spawn records as legacy execution. A queued slot_busy result with exec_intervals=[] acquires a fictitious ts_start→ts_end execution interval; scripts/agy_dispatch.py:1083 records returned dispatch results regardless of spawning. This violates DSPF-AR-03’s queue exclusion. Proposed: use legacy fallback only when the field is absent; an explicitly empty array contributes zero execution intervals while still counting the dispatch and queue wait. Add zero-attempt lock-timeout and preflight-failure cases. |  |
+
+Raw output:
+
+```text
+Position: concerns
+Strongest-Objection: The reservation protocol permits a second FIX_LOOP while pivot_counts remains 1.
+Verdict: CHANGES REQUIRED
+```
