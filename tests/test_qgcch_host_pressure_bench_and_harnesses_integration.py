@@ -246,6 +246,125 @@ def test_memory_pressure_host_busy_without_ps_entries_omits_empty_suffix(
     assert caught.value.reason == "memory pressure level 4 at or above 2"
 
 
+def _fake_mac_memory(
+    monkeypatch: pytest.MonkeyPatch,
+    sem: ModuleType,
+    *,
+    level: int,
+    reclaimable_pct: float,
+) -> None:
+    """Answer sysctl and vm_stat like a macOS host with this much memory headroom."""
+    page, total_pages = 16384, 10_000
+    answers = {
+        "kern.memorystatus_level": f"{level}\n",
+        "hw.memsize": f"{page * total_pages}\n",
+        "vm.swapusage": "total = 4096.00M  used = 2969.60M  free = 1126.40M\n",
+        "vm_stat": (
+            f"Mach Virtual Memory Statistics: (page size of {page} bytes)\n"
+            f"Pages free:          {round(total_pages * reclaimable_pct / 100)}.\n"
+            "Pages inactive:      9999.\n"
+            "Pages speculative:   0.\n"
+            "File-backed pages:   0.\n"
+        ),
+    }
+    monkeypatch.setattr(sem.sys, "platform", "darwin")
+    monkeypatch.setattr(
+        sem.subprocess,
+        "run",
+        lambda argv, **_kw: subprocess.CompletedProcess(argv, 0, answers[argv[-1]], ""),
+    )
+
+
+@pytest.mark.parametrize(
+    ("free_gb", "level", "reclaimable_pct", "expected"),
+    [
+        (4.9, 25, 60.0, "host_low_swap_disk"),
+        (4.9, 60, 14.9, "host_low_swap_disk"),
+        (4.9, 26, 15.0, None),
+        (5.0, 20, 10.0, None),
+    ],
+    ids=["level", "reclaimable-ram", "swap-in-use-only", "disk-at-limit"],
+)
+def test_low_disk_without_a_guard_record_needs_current_memory_pressure(
+    sem: ModuleType,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    free_gb: float,
+    level: int,
+    reclaimable_pct: float,
+    expected: str | None,
+) -> None:
+    """Every row has 2.9 GiB of swap in use, so swap alone never decides the result."""
+    _fake_mac_memory(monkeypatch, sem, level=level, reclaimable_pct=reclaimable_pct)
+    env = {
+        "D3NEXUS_OOM_GUARD_LOG": str(tmp_path / "missing.jsonl"),
+        "D3NEXUS_SIMULATE_FREE_DISK_GB": str(free_gb),
+    }
+    killed = sem.classify_host_pressure_sigkill(
+        returncode=-9,
+        log_text="",
+        repo_root=tmp_path,
+        started_epoch=0.0,
+        finished_epoch=1.0,
+        child_pid=4242,
+        env=env,
+    )
+    preflight = sem.preflight_low_swap_disk(tmp_path, env=env)
+    assert (killed or {}).get("code") == expected
+    assert (preflight or {}).get("code") == expected
+    if killed is not None:
+        assert killed["swap_used_gib"] == pytest.approx(2.9, abs=0.01)
+
+
+@pytest.mark.parametrize(
+    ("rule", "disk_at_kill_gb", "disk_now_gb", "expected"),
+    [
+        ("rule_b_critical", 4.9, 40.0, "host_low_swap_disk"),
+        ("rule_b_sustained", 7.9, 40.0, "host_low_swap_disk"),
+        ("rule_b_critical", 8.0, 3.0, "host_oom_guard_kill"),
+        ("rule_a_sustained_pid", 4.9, 3.0, "host_oom_guard_kill"),
+    ],
+)
+def test_guard_kill_is_low_disk_only_when_rule_b_saw_low_disk(
+    sem: ModuleType,
+    tmp_path: Path,
+    rule: str,
+    disk_at_kill_gb: float,
+    disk_now_gb: float,
+    expected: str,
+) -> None:
+    """The disk the guard recorded at the kill decides, not the disk measured afterwards."""
+    now = 1_760_003_000.0
+    log = _write_jsonl(
+        tmp_path / "guard.jsonl",
+        [
+            {
+                "timestamp": _iso_at(now),
+                "event_kind": "kill_rule_b",
+                "rule": rule,
+                "pid": 4242,
+                "command": "pytest",
+                "host_snapshot": {"swap_free_gb": disk_at_kill_gb},
+            }
+        ],
+    )
+    result = sem.classify_host_pressure_sigkill(
+        returncode=-9,
+        log_text="",
+        repo_root=tmp_path,
+        started_epoch=now - 1.0,
+        finished_epoch=now + 1.0,
+        child_pid=4242,
+        env={
+            "D3NEXUS_OOM_GUARD_LOG": str(log),
+            "D3NEXUS_SIMULATE_FREE_DISK_GB": str(disk_now_gb),
+        },
+    )
+    assert result is not None
+    assert result["code"] == expected
+    assert result["free_disk_gib"] == disk_at_kill_gb
+
+
 def test_qgcch_ec_04_two_tier_sigkill_classifier_ignores_rc1_tracebacks_and_unrelated_kills(
     sem: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -266,7 +385,7 @@ def test_qgcch_ec_04_two_tier_sigkill_classifier_ignores_rc1_tracebacks_and_unre
                 "killed_pids": [9999],
                 "rss_mb": 4096.0,
                 "command": "cargo test",
-                "host_snapshot": {"swap_used_gb": 3.2, "swap_free_gb": 8.5},
+                "host_snapshot": {"swap_used_gb": 3.2, "swap_free_gb": 4.5},
             }
         ],
     )
@@ -275,8 +394,10 @@ def test_qgcch_ec_04_two_tier_sigkill_classifier_ignores_rc1_tracebacks_and_unre
         "D3NEXUS_SIMULATE_SWAP_USED_GB": "3.2",
     }
 
-    # Case (a): rc=1 pytest assertion traceback quoting BOTH bare SIGKILL and Cargo signature on an 8.5 GiB host
-    monkeypatch.setattr(sem.os, "statvfs", lambda _p: _fake_statvfs(8.5))
+    # Case (a): rc=1 pytest assertion traceback quoting BOTH bare SIGKILL and Cargo signature on a 4.5 GiB host
+    # under memory pressure
+    _fake_mac_memory(monkeypatch, sem, level=20, reclaimable_pct=10.0)
+    monkeypatch.setattr(sem.os, "statvfs", lambda _p: _fake_statvfs(4.5))
     traceback_log = "\n".join(
         [
             '  File "tests/test_sig.py", line 42, in test_signal',
@@ -365,7 +486,7 @@ def test_qgcch_st_02_classify_host_pressure_sigkill_transitions_genuine_kills(
                 "pid": 4242,
                 "killed_pids": [4242],
                 "command": f"cargo test --manifest-path {repo_root}/Cargo.toml",
-                "host_snapshot": {"swap_free_gb": 9.4},
+                "host_snapshot": {"swap_free_gb": 4.4},
             },
             {
                 "timestamp": _iso_at(now),
@@ -377,11 +498,11 @@ def test_qgcch_st_02_classify_host_pressure_sigkill_transitions_genuine_kills(
                 "killed_pids": [4242, 4243],
                 "rss_mb": 3200.0,
                 "command": f"rustc --out-dir {repo_root}/target/debug",
-                "host_snapshot": {"swap_used_gb": 3.0, "swap_free_gb": 9.4},
+                "host_snapshot": {"swap_used_gb": 3.0, "swap_free_gb": 4.4},
             },
         ],
     )
-    monkeypatch.setattr(sem.os, "statvfs", lambda _p: _fake_statvfs(9.4))
+    monkeypatch.setattr(sem.os, "statvfs", lambda _p: _fake_statvfs(4.4))
     case_1 = sem.classify_host_pressure_sigkill(
         returncode=-9,
         log_text="",
@@ -397,13 +518,14 @@ def test_qgcch_st_02_classify_host_pressure_sigkill_transitions_genuine_kills(
     assert case_1 is not None
     assert case_1["code"] == "host_low_swap_disk"
     assert case_1["oom_rule"] == "rule_b_critical"
-    assert case_1["free_disk_gib"] == pytest.approx(9.4, abs=0.05)
+    assert case_1["free_disk_gib"] == pytest.approx(4.4, abs=0.05)
     assert "d3nexus worktree-gc" in case_1["message"]
     assert "target/debug/incremental" in case_1["message"]
 
-    # Case (2): Cargo rc=101 with strict signal-9 stderr on auditless 9.8 GiB host with swap_used_gb=2.5
+    # Case (2): Cargo rc=101 with strict signal-9 stderr on auditless 4.8 GiB host under memory pressure
     missing_log = tmp_path / "does_not_exist.jsonl"
-    monkeypatch.setattr(sem.os, "statvfs", lambda _p: _fake_statvfs(9.8))
+    _fake_mac_memory(monkeypatch, sem, level=20, reclaimable_pct=10.0)
+    monkeypatch.setattr(sem.os, "statvfs", lambda _p: _fake_statvfs(4.8))
     case_2 = sem.classify_host_pressure_sigkill(
         returncode=101,
         log_text="Compiling demo v0.1.0\nerror: could not compile demo (signal: 9, SIGKILL: kill)\n",
@@ -413,12 +535,11 @@ def test_qgcch_st_02_classify_host_pressure_sigkill_transitions_genuine_kills(
         child_pid=5151,
         env={
             "D3NEXUS_OOM_GUARD_LOG": str(missing_log),
-            "D3NEXUS_SIMULATE_SWAP_USED_GB": "2.5",
         },
     )
     assert case_2 is not None
     assert case_2["code"] == "host_low_swap_disk"
-    assert case_2["free_disk_gib"] == pytest.approx(9.8, abs=0.05)
+    assert case_2["free_disk_gib"] == pytest.approx(4.8, abs=0.05)
     assert "d3nexus worktree-gc" in case_2["message"]
     assert "target/debug/incremental" in case_2["message"]
 
@@ -518,7 +639,7 @@ def test_sigkill_tail_window_swap_sysctl_and_preflight_low_swap_disk(
                 "pid": 6161,
                 "killed_pids": [6161],
                 "command": "pytest",
-                "swap_free_gb": 10.2,
+                "swap_free_gb": 4.2,
             }
         ),
     ]
@@ -545,7 +666,7 @@ def test_sigkill_tail_window_swap_sysctl_and_preflight_low_swap_disk(
         child_pid=6161,
         env={
             "D3NEXUS_OOM_GUARD_LOG": str(big_log),
-            "D3NEXUS_SIMULATE_FREE_DISK_GB": "10.2",
+            "D3NEXUS_SIMULATE_FREE_DISK_GB": "4.2",
         },
     )
     assert matched is not None
@@ -583,13 +704,10 @@ def test_sigkill_tail_window_swap_sysctl_and_preflight_low_swap_disk(
     )
     assert disabled is None
 
-    # Live non-hermetic darwin auto-preflight when free_gib < 12.0 and swap_used_gb >= 1.0
+    # Live non-hermetic darwin auto-preflight below 5 GiB under memory pressure
+    _fake_mac_memory(monkeypatch, sem, level=20, reclaimable_pct=10.0)
     auto_live = sem.preflight_low_swap_disk(
-        repo_root,
-        env={
-            "D3NEXUS_SIMULATE_FREE_DISK_GB": "9.0",
-            "D3NEXUS_SIMULATE_SWAP_USED_GB": "2.0",
-        },
+        repo_root, env={"D3NEXUS_SIMULATE_FREE_DISK_GB": "4.0"}
     )
     assert auto_live is not None
     assert auto_live["code"] == "host_low_swap_disk"
@@ -600,8 +718,7 @@ def test_sigkill_tail_window_swap_sysctl_and_preflight_low_swap_disk(
             repo_root,
             env={
                 "PYTEST_CURRENT_TEST": "x::y",
-                "D3NEXUS_SIMULATE_FREE_DISK_GB": "9.0",
-                "D3NEXUS_SIMULATE_SWAP_USED_GB": "2.0",
+                "D3NEXUS_SIMULATE_FREE_DISK_GB": "4.0",
             },
         )
         is None
@@ -667,24 +784,6 @@ def test_sigkill_and_preflight_fallback_edge_cases(
     assert ram_hit["code"] == "host_oom_guard_kill"
     assert "rss=6000MB" in ram_hit["message"]
 
-    # Auditless low disk with inactive swap (< 1.0 GiB) returns None
-    assert (
-        sem.classify_host_pressure_sigkill(
-            returncode=-9,
-            log_text="",
-            repo_root=repo_root,
-            started_epoch=now - 1.0,
-            finished_epoch=now + 1.0,
-            child_pid=7001,
-            env={
-                "D3NEXUS_OOM_GUARD_LOG": str(tmp_path / "missing.jsonl"),
-                "D3NEXUS_SIMULATE_FREE_DISK_GB": "8.0",
-                "D3NEXUS_SIMULATE_SWAP_USED_GB": "0.2",
-            },
-        )
-        is None
-    )
-
     # Invalid simulated numbers fall through safely; OSError on statvfs/sysctl/log open degrades cleanly
     assert sem._parse_optional_non_negative_float("not-float") is None
     assert sem._parse_optional_non_negative_float("-2.0") is None
@@ -702,7 +801,7 @@ def test_sigkill_and_preflight_fallback_edge_cases(
         sem.preflight_low_swap_disk(
             repo_root,
             env={
-                "D3NEXUS_SIMULATE_FREE_DISK_GB": "5.0",
+                "D3NEXUS_SIMULATE_FREE_DISK_GB": "4.0",
                 "D3NEXUS_SIMULATE_SWAP_USED_GB": "3.0",
             },
         )
@@ -732,12 +831,13 @@ def test_sigkill_and_preflight_fallback_edge_cases(
     assert sem._read_swap_used_gb({}) == 0.0
 
     # preflight_low_swap_disk bypasses on held slot, critical_floor <= 0, or healthy live darwin host
+    _fake_mac_memory(monkeypatch, sem, level=20, reclaimable_pct=10.0)
     assert (
         sem.preflight_low_swap_disk(
             repo_root,
             env={
                 "D3NEXUS_HEAVY_SLOT_HELD_DIR": str(tmp_path),
-                "D3NEXUS_SIMULATE_FREE_DISK_GB": "5.0",
+                "D3NEXUS_SIMULATE_FREE_DISK_GB": "4.0",
                 "D3NEXUS_SIMULATE_SWAP_USED_GB": "3.0",
             },
         )
@@ -748,7 +848,7 @@ def test_sigkill_and_preflight_fallback_edge_cases(
             repo_root,
             env={
                 "D3NEXUS_LOW_SWAP_DISK_CRITICAL_GB": "0",
-                "D3NEXUS_SIMULATE_FREE_DISK_GB": "5.0",
+                "D3NEXUS_SIMULATE_FREE_DISK_GB": "4.0",
                 "D3NEXUS_SIMULATE_SWAP_USED_GB": "3.0",
             },
         )

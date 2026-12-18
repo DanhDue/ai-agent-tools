@@ -5,7 +5,8 @@ Enforces three workstation safety invariants across `raw`, `node`, `playwright`,
 `pytest`, `flutter`, `xcodebuild`, and `gradle` profiles:
   1. Pre-flight macOS XNU `kern.memorystatus_level` + non-swap reclaimable RAM
      (`Pages free + Pages speculative + File-backed pages`, never counting dirty
-     `Pages inactive`) and active-swap `/System/Volumes/VM` gate (Exit 75).
+     `Pages inactive`) and low-disk `/System/Volumes/VM` gate under current memory
+     pressure (Exit 75).
   2. Host-wide 8-slot `fcntl.flock` pool (`/tmp/d3nexus-test-slots-<uid>/`) with
      `D3N_SAFE_RUNNER_HELD_DIR` re-entrancy protection and non-destructive symlink
      bridging for `/tmp/d3nexus-node-test-slots-<uid>`.
@@ -43,6 +44,9 @@ EX_TEMPFAIL = 75
 EX_BLOCKED = 2
 TOTAL_GLOBAL_SLOTS = 8
 HARD_MAX_CONCURRENCY = 6
+# Rule B memory-pressure limits of scripts/macos_oom_guard.py.
+PRESSURE_MEM_LEVEL = 25
+PRESSURE_RECLAIMABLE_PCT = 15.0
 VALID_PROFILES: tuple[str, ...] = (
     "raw",
     "node",
@@ -229,14 +233,18 @@ def check_preflight_gate(metrics: HostMetrics) -> str | None:
             f"Pre-flight memory gate tripped: memorystatus_level={metrics.memorystatus_level}%, "
             f"reclaimable_ram={metrics.reclaimable_ram_pct:.1f}% (< {min_mem_pct:.1f}%)."
         )
-    active_swap_pressure = (
-        metrics.swap_used_gb >= 1.0 or metrics.memorystatus_level <= 25
+    # Swap in use is reported but never blocks: macOS keeps it long after pressure ends.
+    mem_pressure = (
+        metrics.memorystatus_level <= PRESSURE_MEM_LEVEL
+        or metrics.reclaimable_ram_pct < PRESSURE_RECLAIMABLE_PCT
     )
-    if metrics.swap_free_gb < min_swap_gb and active_swap_pressure:
+    if metrics.swap_free_gb < min_swap_gb and mem_pressure:
         return (
-            f"Pre-flight active-swap gate tripped: swap_free={metrics.swap_free_gb:.1f} GB "
-            f"(< {min_swap_gb:.1f} GB) while swap_used={metrics.swap_used_gb:.1f} GB "
-            f"(memorystatus_level={metrics.memorystatus_level}%)."
+            f"Pre-flight low-disk gate tripped: swap_free={metrics.swap_free_gb:.1f} GB "
+            f"(< {min_swap_gb:.1f} GB) under memory pressure "
+            f"(memorystatus_level={metrics.memorystatus_level}%, "
+            f"reclaimable_ram={metrics.reclaimable_ram_pct:.1f}%, "
+            f"swap_used={metrics.swap_used_gb:.1f} GB)."
         )
     return None
 
