@@ -37,3 +37,39 @@ Position: concerns
 Strongest-Objection: Recovery paths can bypass failed-slot protection and discard observation journals before their audit commit.
 Verdict: CHANGES REQUIRED
 ```
+
+## Round 2
+
+- **Date**: 2026-12-18T10:39:14Z
+- **SHA**: a57ac23b73e693cc32c4f6f9179516ba7ca4701c
+- **Base**: main
+- **CLI**: codex
+- **Profile**: default
+- **Model**: gpt-6.1-sol
+- **Thinking**: high
+- **Status**: completed
+- **Verdict**: CHANGES REQUIRED
+- **Family**: openai
+- **Position**: concerns
+- **Strongest-Objection**: Runner failure paths can leave workers alive and allow unfinished slot work to be erased on resume.
+- **Raw log**: `build/reviews/dispatch_supervision_pool_and_full_auto_safety_code_round2_a57ac23.raw.log`
+
+### Red-Team Top-3 Risks
+
+1. Threaded dispatches bypass signal cleanup.
+2. Worker exceptions leave dirty slots eligible for destructive resets.
+3. Non-agy timeouts discard captured diagnostics.
+
+| # | Severity | Location | Problem | Decision |
+|---|----------|----------|---------|----------|
+| 1 | Important | scripts/agy_dispatch.py:1336 | Signal-handler installation returns immediately outside the main thread, including lifecycle ThreadPoolExecutor dispatches. A subprocess probe confirmed that SIGTERM kills the supervisor while its detached worker survives; the host lock can then become available prematurely. Proposed: register active workers with a main-thread SIGTERM/SIGHUP supervisor and reap every registered tree before releasing ownership. |  |
+| 2 | Important | skills/dev-lifecycle/resources/scripts/lifecycle_runner.py:4873 | Exceptions from future.result() escape before failed-slot marking; the DAG scheduler repeats this at line 5136. An injected worker exception left both slots marked working. manage_worker_pool.py:1255 permits resetting those slots despite dirty or unmerged work, allowing resume to erase it. Proposed: handle exceptions per worker in both schedulers, persist failed status with reset_worktree=False, and guard abandoned working slots before reset. |  |
+| 3 | Important | skills/dev-lifecycle/resources/scripts/lifecycle_runner.py:1348 | The non-agy communicate timeout path discards TimeoutExpired output and writes empty stdout plus only the timeout message. A real child emitting both streams reproduced the loss, violating task_05’s diagnostic persistence contract. Proposed: retain or drain captured output after teardown, append timeout metadata, and verify both streams survive in the returned result and log. |  |
+
+Raw output:
+
+```text
+Position: concerns
+Strongest-Objection: Runner failure paths can leave workers alive and allow unfinished slot work to be erased on resume.
+Verdict: CHANGES REQUIRED
+```
