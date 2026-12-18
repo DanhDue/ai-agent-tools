@@ -26,6 +26,7 @@ Stops the macOS OOM guard from killing build and test workers when the disk is l
   - A test compares the limits of the three scripts, so they cannot drift apart again.
 - **A cached `PASS` is not reused over stale build output (`_capability_cache.py`)**: the record now holds a content digest of every `required_outputs` path. Output left by another build misses with `required_output_changed` and the capability runs.
 - **The gate finds its base in a repository with both `main` and `develop` (`verify_polyglot_registry.py`)**: without `--base-ref`, a configured `base_ref` or `origin/HEAD`, it uses the branch `HEAD` forked from. It is still `BLOCKED` (`unresolved_base_ref`) when history cannot tell.
+- **Two load-sensitive suites run one at a time at the end of `scripts/verify.sh`**: `tests/test_erif_runner_isolation_and_preflight_integration.py` and `tests/test_check_tasks_kanban_and_telemetry_fixes.py` are now in `TIMING_SENSITIVE_SUITES`, so they start after the parallel suites finish. Each had failed one full run on a busy host and passed alone on the same commit. This removes only the load that `verify.sh` itself creates; other programs on the host can still make them fail.
 
 ---
 

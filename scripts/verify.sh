@@ -857,6 +857,8 @@ TIMING_SENSITIVE_SUITES = frozenset(
         "tests/test_gfhs_fast_path_and_runner.py",
         "tests/test_phase3_watchdog_se12_and_c7.py",
         "tests/test_cehm_e2e_cdp.py",
+        "tests/test_erif_runner_isolation_and_preflight_integration.py",
+        "tests/test_check_tasks_kanban_and_telemetry_fixes.py",
         # Keep the VLH path split across adjacent string literals so static
         # literal scans (VLH-HP-07) see its SUITES entry exactly once while
         # Python folds it to the exact suite path at parse/runtime.
