@@ -265,12 +265,30 @@ class TestSafeCommandRunner:
             ),
             (
                 {
+                    "memorystatus_level": 25,
+                    "reclaimable_ram_pct": 40.0,
+                    "swap_used_gb": 0.0,
+                    "swap_free_gb": 8.0,
+                },
+                75,
+            ),
+            (
+                {
+                    "memorystatus_level": 40,
+                    "reclaimable_ram_pct": 14.9,
+                    "swap_used_gb": 0.0,
+                    "swap_free_gb": 8.0,
+                },
+                75,
+            ),
+            (
+                {
                     "memorystatus_level": 40,
                     "reclaimable_ram_pct": 40.0,
                     "swap_used_gb": 2.5,
                     "swap_free_gb": 8.0,
                 },
-                75,
+                0,
             ),
             (
                 {
@@ -309,6 +327,26 @@ class TestSafeCommandRunner:
             check=False,
         )
         assert proc.returncode == expected_rc, proc.stderr
+
+    def test_low_disk_limits_match_the_guard(self) -> None:
+        """The three scripts run standalone, so each keeps its own copy of these limits."""
+        guard: Any = _load_mod("macos_oom_guard", OOM_GUARD_PATH)
+        runner: Any = _load_mod("safe_command_runner", SAFE_RUNNER_PATH)
+        sem: Any = _load_mod(
+            "host_heavy_semaphore_limits",
+            REPO_ROOT
+            / "skills/quality_check/resources/scripts/_host_heavy_semaphore.py",
+        )
+        pressure = (
+            guard.RULE_B_PRESSURE_MEM_LEVEL,
+            guard.RULE_B_PRESSURE_RECLAIMABLE_PCT,
+        )
+        assert (runner.PRESSURE_MEM_LEVEL, runner.PRESSURE_RECLAIMABLE_PCT) == pressure
+        assert (sem.PRESSURE_MEM_LEVEL, sem.PRESSURE_RECLAIMABLE_PCT) == pressure
+        assert (
+            sem.DEFAULT_LOW_SWAP_DISK_CRITICAL_GB,
+            sem.DEFAULT_LOW_SWAP_DISK_GB,
+        ) == (guard.RULE_B_CRIT_DISK_FREE_GB, guard.RULE_B_WARN_DISK_FREE_GB)
 
     def test_flock_slot_throttling_reentrancy_and_safe_legacy_symlink(
         self, tmp_path: Path

@@ -51,9 +51,12 @@ _ABORT_POLL_SECONDS = 0.25
 _WAIT_BUDGET_LOCK = threading.Lock()
 _wait_spent_seconds = 0.0
 _host_capacity_confirmed = False
-DEFAULT_LOW_SWAP_DISK_GB = 15.0
-DEFAULT_LOW_SWAP_DISK_CRITICAL_GB = 12.0
-DEFAULT_LOW_SWAP_DISK_SWAP_USED_GB = 1.0
+# Rule B limits of scripts/macos_oom_guard.py. Low disk counts only under current memory
+# pressure: macOS keeps swap allocated long after pressure ends.
+DEFAULT_LOW_SWAP_DISK_GB = 8.0
+DEFAULT_LOW_SWAP_DISK_CRITICAL_GB = 5.0
+PRESSURE_MEM_LEVEL = 25
+PRESSURE_RECLAIMABLE_PCT = 15.0
 _OOM_GUARD_TAIL_BYTES = 65536
 _OOM_GUARD_WINDOW_SLACK_SECONDS = 5.0
 _STRICT_SIGKILL_LINE_RE = re.compile(
@@ -663,6 +666,38 @@ def _read_swap_used_gb(env: Mapping[str, str]) -> float:
     return float(match.group(1)) * scale
 
 
+def _command_stdout(argv: Sequence[str]) -> str:
+    """Return the stdout of argv, or an empty string when it cannot answer."""
+    try:
+        proc = subprocess.run(
+            list(argv), capture_output=True, text=True, timeout=2.0, check=False
+        )
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return proc.stdout if proc.returncode == 0 else ""
+
+
+def _under_memory_pressure() -> bool:
+    """Whether macOS is short of memory now, by the Rule B test of the OOM guard."""
+    if sys.platform != "darwin":
+        return False
+    level = _command_stdout(["sysctl", "-n", "kern.memorystatus_level"]).strip()
+    if level.isdigit() and int(level) <= PRESSURE_MEM_LEVEL:
+        return True
+    memsize = _command_stdout(["sysctl", "-n", "hw.memsize"]).strip()
+    stats = _command_stdout(["vm_stat"])
+    page_size = re.search(r"page size of (\d+) bytes", stats)
+    pages = re.findall(
+        r"^(?:Pages free|Pages speculative|File-backed pages):\s+(\d+)",
+        stats,
+        re.MULTILINE,
+    )
+    if not memsize.isdigit() or int(memsize) == 0 or page_size is None or not pages:
+        return False
+    reclaimable = sum(map(int, pages)) * int(page_size.group(1))
+    return reclaimable / int(memsize) * 100.0 < PRESSURE_RECLAIMABLE_PCT
+
+
 def _resolve_oom_guard_log_path(env: Mapping[str, str]) -> Path:
     explicit = (env.get("D3NEXUS_OOM_GUARD_LOG") or "").strip()
     if explicit:
@@ -810,18 +845,10 @@ def _classify_matched_oom_record(
     event_kind = str(matched.get("event_kind") or "")
     rule = str(matched.get("rule") or event_kind or "oom_guard")
     rec_swap_free = _record_swap_free_gb(matched)
-    reported_gib = (
-        round(free_gib, 2)
-        if free_gib is not None
-        else (round(rec_swap_free, 2) if rec_swap_free is not None else None)
-    )
+    disk_gib = rec_swap_free if rec_swap_free is not None else free_gib
+    reported_gib = round(disk_gib, 2) if disk_gib is not None else None
     disk_label = f"{reported_gib:.2f} GiB" if reported_gib is not None else "unknown"
-    is_low_swap_disk = (
-        rule == "rule_b_critical"
-        or (rec_swap_free is not None and rec_swap_free < low_disk_floor)
-        or (free_gib is not None and free_gib < low_disk_floor)
-    )
-    if is_low_swap_disk:
+    if rule.startswith("rule_b") and disk_gib is not None and disk_gib < low_disk_floor:
         return {
             "code": "host_low_swap_disk",
             "free_disk_gib": reported_gib,
@@ -903,7 +930,7 @@ def classify_host_pressure_sigkill(
     if (
         free_gib is not None
         and free_gib < critical_disk_floor
-        and swap_used_gb >= DEFAULT_LOW_SWAP_DISK_SWAP_USED_GB
+        and _under_memory_pressure()
     ):
         return {
             "code": "host_low_swap_disk",
@@ -912,8 +939,8 @@ def classify_host_pressure_sigkill(
             "swap_used_gib": round(swap_used_gb, 2),
             "message": (
                 "host_low_swap_disk: process terminated by SIGKILL under low free disk "
-                f"({free_gib:.2f} GiB < {critical_disk_floor:.1f} GiB) with active swap "
-                f"({swap_used_gb:.2f} GiB); free disk space before retrying — "
+                f"({free_gib:.2f} GiB < {critical_disk_floor:.1f} GiB) and memory pressure "
+                f"(swap used {swap_used_gb:.2f} GiB); free disk space before retrying — "
                 "run `d3nexus worktree-gc` or prune `target/debug/incremental`"
             ),
         }
@@ -965,7 +992,7 @@ def preflight_low_swap_disk(
     if (
         free_gib is not None
         and free_gib < critical_floor
-        and swap_used_gb >= DEFAULT_LOW_SWAP_DISK_SWAP_USED_GB
+        and _under_memory_pressure()
     ):
         return {
             "code": "host_low_swap_disk",
@@ -975,7 +1002,7 @@ def preflight_low_swap_disk(
             "oom_rule": "preflight_low_swap_disk",
             "message": (
                 f"host_low_swap_disk: free disk ({free_gib:.2f} GiB < "
-                f"{critical_floor:.1f} GiB) with active swap ({swap_used_gb:.2f} GiB); "
+                f"{critical_floor:.1f} GiB) and memory pressure (swap used {swap_used_gb:.2f} GiB); "
                 "run `d3nexus worktree-gc` or prune `target/debug/incremental` "
                 "before running heavy capabilities"
             ),

@@ -39,7 +39,7 @@ the 2026-12-01 telemetry of the `gate4_throughput` epic.
   list replaces that set, so it must name every heavy capability, not only the additions.
 - **`capability_cache`**: an optional top-level map from capability name to `closure` (required),
   `artifacts`, `required_outputs` and `key_commands`. A passing run is reused while the tracked
-  `closure` is unchanged and every `required_outputs` path exists on disk in the active worktree;
+  `closure` is unchanged and every `required_outputs` path in the active worktree is unchanged too;
   the check then reports `cache_hit: reused PASS from <sha>` (shown as `(cache_hit: <short_sha>)`
   in `--compact` output). Records live under `<git common dir>/d3nexus/quality-cache/` and are
   shared by every worktree; profiles `scheduled` and `release` never read them. Use `--plan` to
@@ -59,7 +59,11 @@ the 2026-12-01 telemetry of the `gate4_throughput` epic.
     that must already exist in the active worktree before a cache hit is served or stored (for
     example `"required_outputs": ["target/bindings.wasm", "pkg"]`). When any path is absent or an
     empty directory, lookup misses with `required_output_missing` without partial writes and runs
-    the capability live.
+    the capability live. The record keeps a content digest of each path, so output left by an older
+    build, or an extra file in a listed directory, misses with `required_output_changed`. A build
+    that does not write the same bytes every time therefore hits only where that output was built.
+    A directory that holds a linked folder, or anything that cannot be read, is never cached
+    (`required_output_unreadable`), so do not list `node_modules` or similar dependency folders.
   - `key_commands`: argv lists whose output joins the key, for toolchain versions the runner cannot see.
   - **3-run verification protocol**: before adopting any new `capability_cache` entry, prove it in
     3 runs — (1) cold run populates cache and passes, (2) clean warm repeat hits cache (`cache_hit`)
@@ -109,10 +113,17 @@ suites.
 
 On standing macOS memory pressure (`memory_pressure`), `host_busy` attaches top-5 RSS processes
 (`[top RSS: ...]`) and does not decay by waiting — stop after 1 blocked run and ask Role 1.0 to
-free memory or approve `--host-memory-gate 4`. Verified `SIGKILL` exits correlated with
-`com.d3nexus.oom-guard` `rule_b_critical` or low swap disk (`< 12–15 GiB`) surface as `BLOCKED`
-(`host_low_swap_disk`, or `host_oom_guard_kill` on RAM-only kills) with `d3nexus worktree-gc` and
-`target/debug/incremental` cleanup guidance instead of product `FAIL`.
+free memory or approve `--host-memory-gate 4`. A verified `SIGKILL` surfaces as `BLOCKED` instead of
+product `FAIL` in three cases, which use the Rule B limits of `scripts/macos_oom_guard.py`:
+
+- The guard recorded a Rule B kill with less than 8 GB of free disk: `host_low_swap_disk`, with
+  `d3nexus worktree-gc` and `target/debug/incremental` cleanup guidance.
+- The guard recorded any other kill: `host_oom_guard_kill`.
+- The guard recorded nothing, free disk is below 5 GB and the host is under memory pressure now
+  (`kern.memorystatus_level` at most 25, or reclaimable RAM below 15%): `host_low_swap_disk`.
+
+Swap in use is reported but never decides, because macOS keeps swap allocated long after memory
+pressure ends.
 
 A process that runs inside a held heavy slot never applies the gate, so nested runs do not wait
 on the load of the run that started them (`scripts/host_tuning.py bench` also acquires a host

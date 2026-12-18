@@ -1148,6 +1148,22 @@ def _git_is_ancestor(repo_root: Path, ancestor: str, descendant: str) -> bool:
     return proc.returncode == 0
 
 
+def _nearest_trunk(repo_root: Path) -> str | None:
+    """Return the local trunk HEAD forked from most recently, or None when history cannot say."""
+    head = _git_ref_commit(repo_root, "HEAD")
+    from_develop = _git_stdout(repo_root, "merge-base", "refs/heads/develop", "HEAD")
+    from_main = _git_stdout(repo_root, "merge-base", "refs/heads/main", "HEAD")
+    # A HEAD that a trunk already contains has no commits of its own to compare.
+    if not from_develop or not from_main or head in (from_develop, from_main):
+        return None
+    # An equal fork point gives the same diff against either trunk.
+    if _git_is_ancestor(repo_root, from_main, from_develop):
+        return "develop"
+    if _git_is_ancestor(repo_root, from_develop, from_main):
+        return "main"
+    return None
+
+
 def resolve_default_base_ref(
     repo_root: Path,
     registry_data: Mapping[str, Any] | None,
@@ -1196,7 +1212,7 @@ def resolve_default_base_ref(
             if local_sha:
                 return branch, None
 
-    # 5. Unambiguous single local trunk (develop XOR main)
+    # 5. Single local trunk, or the one of develop and main that HEAD forked from
     has_develop = _git_ref_commit(repo_root, "refs/heads/develop") is not None
     has_main = _git_ref_commit(repo_root, "refs/heads/main") is not None
     if has_develop and not has_main:
@@ -1204,11 +1220,14 @@ def resolve_default_base_ref(
     if has_main and not has_develop:
         return "main", None
     if has_develop and has_main:
+        nearest = _nearest_trunk(repo_root)
+        if nearest is not None:
+            return nearest, None
         return (
             None,
             "Ambiguous default base_ref: both local 'develop' and 'main' branches exist "
             "without --base-ref, check_quality.json base_ref, contract_map.json base_ref, "
-            "or origin/HEAD",
+            "or origin/HEAD, and the history of HEAD does not show which one it forked from",
         )
     return (
         None,
@@ -3685,7 +3704,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--base-ref",
         default=None,
-        help="Base reference for diffs (auto-resolved from check_quality.json, contract_map.json, origin/HEAD, or single local trunk when omitted)",
+        help="Base reference for diffs (auto-resolved from check_quality.json, contract_map.json, origin/HEAD, or the local trunk HEAD forked from when omitted)",
     )
     parser.add_argument(
         "--execute",

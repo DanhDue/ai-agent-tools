@@ -529,6 +529,9 @@ class TestVerificationEngine(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp_dir:
             tmp_path = Path(tmp_dir)
             target_file = tmp_path / "concurrent_atomic.txt"
+            # Publish once before the threads start: the readers do not wait, so a slow
+            # first write would let them all finish without ever seeing the file.
+            setup_contracts.atomic_write_text(target_file, "WORKER_SEED\n")
 
             errors: list[str] = []
 

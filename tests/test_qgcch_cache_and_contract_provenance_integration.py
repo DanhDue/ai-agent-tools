@@ -624,6 +624,97 @@ def test_qgcch_hp_02_read_only_peek_reports_hit_missing_and_key_commands_unprobe
     )
 
 
+def test_required_outputs_left_by_another_build_miss_the_cache(tmp_path: Path) -> None:
+    """A PASS is reused only where the required outputs hold the bytes it was earned with."""
+    cache_mod = _load_qc_module("_capability_cache")
+    wt_a, worktrees, _head = _init_repo_with_worktree(tmp_path, ("wt_b",))
+    wt_b = worktrees["wt_b"]
+    entry: dict[str, Any] = {
+        "closure": ["src/lib.rs"],
+        "artifacts": ["build/report.json"],
+        "required_outputs": ["target/out.wasm", "pkg"],
+    }
+    run = ("rust-core", "wasm", entry, ["cargo", "wasm"], "main")
+    for tree in (wt_a, wt_b):
+        for rel, text in (("target/out.wasm", "new"), ("pkg/sub/index.js", "new")):
+            (tree / rel).parent.mkdir(parents=True, exist_ok=True)
+            (tree / rel).write_text(text, encoding="utf-8")
+    (wt_a / "build").mkdir()
+    (wt_a / "build" / "report.json").write_text("{}\n", encoding="utf-8")
+    assert cache_mod.store(wt_a, *run, 1.0, uses_base_ref=False)["stored"] is True
+
+    def reasons() -> tuple[str, str]:
+        peeked = cache_mod.peek(wt_b, *run, "epic", uses_base_ref=False)
+        served = cache_mod.lookup(wt_b, *run, "epic", uses_base_ref=False)
+        assert served["hit"] is (peeked["would_hit"] is True)
+        return peeked["reason"], served["reason"]
+
+    changed = ("required_output_changed", "required_output_changed")
+    (wt_b / "target" / "out.wasm").write_text("old", encoding="utf-8")
+    assert reasons() == changed
+    (wt_b / "target" / "out.wasm").write_text("new", encoding="utf-8")
+
+    (wt_b / "pkg" / "sub" / "index.js").write_text("old", encoding="utf-8")
+    assert reasons() == changed
+    (wt_b / "pkg" / "sub" / "index.js").write_text("new", encoding="utf-8")
+
+    leftover = wt_b / "pkg" / "removed_module.js"
+    leftover.write_text("old", encoding="utf-8")
+    assert reasons() == changed
+    assert not (wt_b / "build" / "report.json").exists()
+    leftover.unlink()
+
+    assert reasons() == ("hit", "hit")
+
+    record_path = cache_mod.cache_root(wt_a) / "rust-core__wasm.json"
+    record = json.loads(record_path.read_text(encoding="utf-8"))
+    del record["required_outputs"]
+    record_path.write_text(json.dumps(record), encoding="utf-8")
+    assert reasons() == changed
+
+
+@pytest.mark.parametrize("kind", ["unreadable", "linked", "pipe"])
+def test_output_folder_that_cannot_be_read_in_full_is_never_trusted(
+    tmp_path: Path, kind: str
+) -> None:
+    """Content the digest cannot cover blocks both storing a PASS and reusing one."""
+    cache_mod = _load_qc_module("_capability_cache")
+    wt_a, worktrees, _head = _init_repo_with_worktree(tmp_path, ("wt_b",))
+    wt_b = worktrees["wt_b"]
+    entry: dict[str, Any] = {"closure": ["src/lib.rs"], "required_outputs": ["pkg"]}
+    run = ("rust-core", "wasm", entry, ["cargo", "wasm"], "main")
+    for tree in (wt_a, wt_b):
+        (tree / "pkg").mkdir()
+        (tree / "pkg" / "index.js").write_text("new", encoding="utf-8")
+    assert cache_mod.store(wt_a, *run, 1.0, uses_base_ref=False)["stored"] is True
+    assert cache_mod.lookup(wt_b, *run, "epic", uses_base_ref=False)["hit"] is True
+
+    hidden = wt_b / "pkg" / "sub"
+    if kind == "linked":
+        elsewhere = tmp_path / "elsewhere"
+        elsewhere.mkdir()
+        hidden.symlink_to(elsewhere, target_is_directory=True)
+    elif kind == "pipe":
+        os.mkfifo(hidden)
+    else:
+        hidden.mkdir()
+        (hidden / "old.js").write_text("old", encoding="utf-8")
+        hidden.chmod(0)
+        if os.access(hidden, os.R_OK):
+            pytest.skip("this user can read every folder")
+    try:
+        served = cache_mod.lookup(wt_b, *run, "epic", uses_base_ref=False)
+        peeked = cache_mod.peek(wt_b, *run, "epic", uses_base_ref=False)
+        stored = cache_mod.store(wt_b, *run, 1.0, uses_base_ref=False)
+    finally:
+        if kind == "unreadable":
+            hidden.chmod(0o700)
+
+    assert (served["hit"], served["reason"]) == (False, "required_output_changed")
+    assert (peeked["would_hit"], peeked["reason"]) == (False, "required_output_changed")
+    assert stored == {"stored": False, "reason": "required_output_unreadable"}
+
+
 def test_qgcch_ec_01_empty_dir_and_dangling_symlink_fail_required_outputs_on_store_and_lookup(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

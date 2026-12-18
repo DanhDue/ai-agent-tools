@@ -75,8 +75,8 @@ Then JSON A exits with code 2 ("BlockedError") printing "exceeds truncated basel
 And JSON B exits with code 0 ("PASS") enforcing floor 88.00%
 
 Scenario: [QGCCH-EC-04] [Tier C - Integration] Two-tier SIGKILL classifier never masks rc=1 assertion tracebacks quoting signal-9 signatures on a < 10 GiB host and ignores concurrent unrelated-PID rule_b_critical entries
-Given simulated low free disk (`8.5 GiB` via `statvfs`) with active swap (`swap_used_gb = 3.2 GiB`) alongside a `d3nexus-oom-guard.jsonl` file containing a concurrent `kill_rule_b` (`rule: "rule_b_critical"`, `pid: 9999`, `pgid: 9999`, `killed_pids: [9999]`, `command: "cargo test"`) entry with no PID/PGID or `repo_root` match to `child_pid=4242`
-When "_host_heavy_semaphore.classify_host_pressure_sigkill()" evaluates (a) a failed pytest run (`returncode=1`, `child_pid=4242`) whose traceback prints both `AssertionError: assert sig == signal.SIGKILL` and `E AssertionError: expected (signal: 9, SIGKILL: kill) in stderr` on that 8.5 GiB host, and (b) `returncode=-9` (`child_pid=4242`) on a healthy 40.0 GiB free-disk host while the concurrent unrelated `pid=9999` `"cargo test"` `rule_b_critical` entry sits within `+-1s`
+Given simulated low free disk (`4.5 GiB` via `statvfs`) under memory pressure (`memorystatus_level = 20`) alongside a `d3nexus-oom-guard.jsonl` file containing a concurrent `kill_rule_b` (`rule: "rule_b_critical"`, `pid: 9999`, `pgid: 9999`, `killed_pids: [9999]`, `command: "cargo test"`) entry with no PID/PGID or `repo_root` match to `child_pid=4242`
+When "_host_heavy_semaphore.classify_host_pressure_sigkill()" evaluates (a) a failed pytest run (`returncode=1`, `child_pid=4242`) whose traceback prints both `AssertionError: assert sig == signal.SIGKILL` and `E AssertionError: expected (signal: 9, SIGKILL: kill) in stderr` on that 4.5 GiB host, and (b) `returncode=-9` (`child_pid=4242`) on a healthy 40.0 GiB free-disk host while the concurrent unrelated `pid=9999` `"cargo test"` `rule_b_critical` entry sits within `+-1s`
 Then case (a) returns None so both bare and quoted-signature assertion failures stay a product "FAIL" (never "BLOCKED")
 And case (b) returns None so a concurrent unrelated-victim `rule_b_critical` kill on a healthy disk host never misclassifies `child_pid=4242` as "BLOCKED"
 
@@ -103,8 +103,8 @@ Then fixture (1) yields overall "PASS" with Providers Summary Checks cell `"2 (1
 And fixture (2) yields overall "BLOCKED" (`Required provider 'dart' has only NOT_APPLICABLE checks`), fixture (3) yields overall "PASS", and fixture (4) names `ratchet` and `type_check` in both `decision_trace` and "## Check Details"
 
 Scenario: [QGCCH-ST-02] [Tier C - Integration] classify_host_pressure_sigkill transitions genuine signal-9 and Cargo SIGKILL exits under OOM-guard rule_b_critical or low swap disk to host_low_swap_disk
-Given a temporary OOM-guard audit log containing a `kill_rule_b` (`rule: "rule_b_critical"`, `swap_free_gb: 9.4`) entry matching child PID 4242 and repo path within `+-5s`
-When "_host_heavy_semaphore.classify_host_pressure_sigkill()" evaluates (1) `returncode=-9` matching PID 4242, (2) Cargo `returncode=101` with stderr `"error: could not compile demo (signal: 9, SIGKILL: kill)"` on an auditless `9.8 GiB` free-disk host with `swap_used_gb=2.5`, and (3) `returncode=137` matching a `kill_tier1` RAM entry on a `40.0 GiB` free-disk host
+Given a temporary OOM-guard audit log containing a `kill_rule_b` (`rule: "rule_b_critical"`, `swap_free_gb: 4.4`) entry matching child PID 4242 and repo path within `+-5s`
+When "_host_heavy_semaphore.classify_host_pressure_sigkill()" evaluates (1) `returncode=-9` matching PID 4242, (2) Cargo `returncode=101` with stderr `"error: could not compile demo (signal: 9, SIGKILL: kill)"` on an auditless `4.8 GiB` free-disk host under memory pressure (`memorystatus_level = 20`), and (3) `returncode=137` matching a `kill_tier1` RAM entry on a `40.0 GiB` free-disk host
 Then cases (1) and (2) return `code == "host_low_swap_disk"` with cleanup guidance mentioning `d3nexus worktree-gc` and `target/debug/incremental`
 And case (3) returns `code == "host_oom_guard_kill"` naming the OOM-guard rule
 
@@ -168,7 +168,7 @@ Then all 100 `probe()` iterations find `fake.requests` already populated with ze
 And `_snapshot_directory` produces identical pre- and post-snapshots while still detecting any mutation to non-excluded state files (such as `active_epic.md`)
 
 Scenario: [QGCCH-FR-04] [Tier C - Integration] verify_polyglot_registry fails closed with BLOCKED unresolved_base_ref on ambiguous dual trunks and emits BRANCH_HISTORY_HINT and KIT_PROVENANCE_HINT on failures
-Given (a) a local git repository containing both `refs/heads/main` and `refs/heads/develop` with no `--base-ref`, no `base_ref` config, and no `origin/HEAD`, and (b) a feature branch modifying `pkg/calc.py` whose failing test output references `pkg/calc.py` and `_resolve_d3nexus_kit` / `D3NEXUS_KIT`
+Given (a) a local git repository containing both `refs/heads/main` and `refs/heads/develop` with no `--base-ref`, no `base_ref` config, and no `origin/HEAD`, and `HEAD` on `main`, and (b) a feature branch modifying `pkg/calc.py` whose failing test output references `pkg/calc.py` and `_resolve_d3nexus_kit` / `D3NEXUS_KIT`
 When `verify_polyglot_registry.py --execute --compact` runs on repository (a) and on repository (b) (`--base-ref main`)
 Then repository (a) returns `"status": "BLOCKED"` with finding code `"unresolved_base_ref"` and `kit_provenance` before executing any capability subprocess
 And repository (b) emits `"GATE_FAIL:"` followed by `"BRANCH_HISTORY_HINT:"` naming `pkg/calc.py` and `"KIT_PROVENANCE_HINT:"` naming `d3nexus@<version>`

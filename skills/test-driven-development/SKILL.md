@@ -229,7 +229,7 @@ When writing or changing any test, read [writing-good-tests.md](writing-good-tes
 
 ### 3. Memory & Process-Group Safety (RED-Phase Heap & Orphan Guard)
 - **Non-Enumerable Cyclic Mock Graph Edges (JavaScript / TypeScript):** Custom DOM or object-graph mocks with bidirectional parent/child references (`parentNode`/`parentElement` + `children`/`childNodes`) or self-referential globals (`globalThis.window = globalThis`) MUST mark cyclic back-edges `enumerable: false` via `Object.defineProperty`. During RED-phase failures, Node's `AssertionError` constructor runs `util.inspect(..., { customInspect: false, depth: Infinity })`, ignoring `[Symbol.for('nodejs.util.inspect.custom')]` and exhausting multi-gigabyte V8 heaps if cyclic edges are enumerable.
-- **Process-Group (`PGID`) Sandbox & No Unbounded Defaults:** Never run test commands with `--test-concurrency=0`, `pytest -n auto`, `--workers > 4`, `--concurrency > 4`, `-parallel-testing-worker-count > 2`, `--max-workers > 4`, or `--timeout=0`. Execute multi-process runners via `d3nexus safe-run` (`scripts/safe_command_runner.py`) so host memory/active-swap pressure fast-fails (`Exit 75`) and every child `PGID` is reaped via `os.killpg(pgid, signal.SIGKILL)` on timeout or cancellation.
+- **Process-Group (`PGID`) Sandbox & No Unbounded Defaults:** Never run test commands with `--test-concurrency=0`, `pytest -n auto`, `--workers > 4`, `--concurrency > 4`, `-parallel-testing-worker-count > 2`, `--max-workers > 4`, or `--timeout=0`. Execute multi-process runners via `d3nexus safe-run` (`scripts/safe_command_runner.py`) so host memory pressure fast-fails (`Exit 75`) and every child `PGID` is reaped via `os.killpg(pgid, signal.SIGKILL)` on timeout or cancellation.
 
 ## Common Rationalizations
 

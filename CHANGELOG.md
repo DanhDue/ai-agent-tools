@@ -10,7 +10,7 @@ every installed machine on the old cached copy.
 
 ## Unreleased
 
-Stops the macOS OOM guard from killing build and test workers when the disk is low but RAM is plentiful.
+Stops the macOS OOM guard from killing build and test workers when the disk is low but RAM is plentiful, and makes the quality gate and `d3nexus safe-run` use the same limits.
 
 ### Fixed
 
@@ -19,6 +19,13 @@ Stops the macOS OOM guard from killing build and test workers when the disk is l
   - Low disk now kills only when `memorystatus_level <= 25` or `reclaimable_ram_pct < 15.0`: on the first tick below `5 GB` free (was `12 GB`), and on the second consecutive tick below `8 GB` (was `15 GB`). The RAM-only triggers (`memorystatus_level <= 6`, `<= 10`, `reclaimable_ram_pct < 10.0`) are unchanged.
   - Any other disk below `15 GB` emits `low_disk_warning` without a kill, and the message reports the actual swap in use. `swap_used_gb` is still recorded in the audit log.
   - The LaunchAgent runs a staged copy, so run `d3nexus oom-guard install` again after updating.
+- **The quality gate and `d3nexus safe-run` follow the Rule B limits (`_host_heavy_semaphore.py`, `scripts/safe_command_runner.py`)**:
+  - A capability killed by `SIGKILL` without a guard record is `BLOCKED` (`host_low_swap_disk`) only below `5 GB` of free disk under current memory pressure. Before, any disk below `12 GB` with `1 GB` of swap in use was enough, so a product failure could be reported as a host problem.
+  - A kill the guard did record is reported as low disk only when Rule B saw less than `8 GB` free. Other guard kills are reported as `host_oom_guard_kill`.
+  - `safe-run` still refuses to start below `10 GB` of free disk, but only under current memory pressure. Swap in use no longer blocks a run.
+  - A test compares the limits of the three scripts, so they cannot drift apart again.
+- **A cached `PASS` is not reused over stale build output (`_capability_cache.py`)**: the record now holds a content digest of every `required_outputs` path. Output left by another build misses with `required_output_changed` and the capability runs.
+- **The gate finds its base in a repository with both `main` and `develop` (`verify_polyglot_registry.py`)**: without `--base-ref`, a configured `base_ref` or `origin/HEAD`, it uses the branch `HEAD` forked from. It is still `BLOCKED` (`unresolved_base_ref`) when history cannot tell.
 
 ---
 

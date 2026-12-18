@@ -928,7 +928,7 @@ def test_qgcch_st_03_not_applicable_non_cached_receipt_and_exit75_oom_blocked(
         "    'pgid': os.getpgrp(),\n"
         "    'killed_pids': [os.getpid()],\n"
         "    'command': 'pytest',\n"
-        "    'host_snapshot': {'swap_free_gb': 9.4},\n"
+        "    'host_snapshot': {'swap_free_gb': 4.4},\n"
         "}\n"
         "with Path(os.environ['D3NEXUS_OOM_GUARD_LOG']).open('a', encoding='utf-8') as fh:\n"
         "    fh.write(json.dumps(rec) + '\\n')\n"
@@ -962,7 +962,7 @@ def test_qgcch_st_03_not_applicable_non_cached_receipt_and_exit75_oom_blocked(
         [str(reg_oom), "--profile", "pr", "--execute"],
         extra_env={
             "D3NEXUS_OOM_GUARD_LOG": str(oom_log),
-            "D3NEXUS_SIMULATE_FREE_DISK_GB": "9.4",
+            "D3NEXUS_SIMULATE_FREE_DISK_GB": "4.4",
             "D3NEXUS_SIMULATE_SWAP_USED_GB": "2.5",
         },
     )
@@ -1089,6 +1089,50 @@ def test_qgcch_st_03_not_applicable_non_cached_receipt_and_exit75_oom_blocked(
         isinstance(b, dict) and b.get("code") == "missing_architecture_authority"
         for b in prov_missing_cap.get("blockers", [])
     )
+
+
+@pytest.mark.parametrize(
+    ("start", "merged", "expected"),
+    [
+        ("develop", None, "develop"),
+        ("main", None, "main"),
+        ("shared", None, "develop"),
+        ("develop", "main", None),
+        (None, None, None),
+    ],
+    ids=[
+        "branch-off-develop",
+        "hotfix-off-main",
+        "branch-off-the-shared-commit",
+        "branch-holding-both-trunks",
+        "on-a-trunk",
+    ],
+)
+def test_two_local_trunks_resolve_to_the_one_the_branch_forked_from(
+    tmp_path: Path, start: str | None, merged: str | None, expected: str | None
+) -> None:
+    """With main and develop and no configured base, the nearer fork point decides."""
+    vpr = _load_module("verify_polyglot_registry", VERIFY_SCRIPT)
+    repo = _init_git_repo(tmp_path / "repo", branch="main")
+    (repo / "shared.txt").write_text("1\n", encoding="utf-8")
+    _commit_all(repo, "Shared commit")
+    _git(repo, "branch", "shared")
+    _git(repo, "branch", "develop")
+    for trunk in ("main", "develop"):
+        _git(repo, "checkout", "-q", trunk)
+        (repo / f"{trunk}.txt").write_text("1\n", encoding="utf-8")
+        _commit_all(repo, f"Only on {trunk}")
+    if start is not None:
+        _git(repo, "checkout", "-q", "-b", "work", start)
+        (repo / "work.txt").write_text("1\n", encoding="utf-8")
+        _commit_all(repo, "Work")
+    if merged is not None:
+        _git(repo, "merge", "-q", "--no-edit", merged)
+
+    resolved, error = vpr.resolve_default_base_ref(repo, {}, None)
+
+    assert resolved == expected
+    assert (error is None) == (expected is not None)
 
 
 def test_qgcch_fr_04_unresolved_base_ref_blocked_and_failure_attribution_hints(
