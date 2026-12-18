@@ -14,6 +14,8 @@ import sys
 import time
 from unittest import mock
 
+import pytest
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS_DIR = str(REPO_ROOT / "scripts")
 if SCRIPTS_DIR not in sys.path:
@@ -210,10 +212,10 @@ def test_kfhm_hp_03_obs_dir_precedence_and_next_id(tmp_path: Path) -> None:
     ).strip() == "43"
 
 
-def test_kfhm_ec_02_duplicate_active_ids_rejected_archive_ignored(
+def test_kfhm_ec_02_duplicate_active_ids_warned_archive_ignored(
     tmp_path: Path,
 ) -> None:
-    """[KFHM-EC-02] Observation schema check rejects duplicate active IDs (exit 1) while ignoring archive/ duplicates."""
+    """[KFHM-EC-02] Observation schema check warns on duplicate active IDs (exit 0) while ignoring archive/ duplicates."""
     log_dir = tmp_path / "observation-log"
     arch_dir = log_dir / "archive"
     arch_dir.mkdir(parents=True)
@@ -245,11 +247,12 @@ def test_kfhm_ec_02_duplicate_active_ids_rejected_archive_ignored(
     )
 
     first_run = _run_obs("check", "--log-dir", str(log_dir), cwd=tmp_path)
-    assert first_run.returncode == 1, first_run.stdout + first_run.stderr
+    assert first_run.returncode == 0, first_run.stdout + first_run.stderr
     assert (
-        "duplicate observation id 2150: 2150-first-collision.md, 2150-second-collision.md"
+        "WARN duplicate observation id 2150: 2150-first-collision.md, 2150-second-collision.md"
         in first_run.stdout
     )
+    assert "ok   checked 2 active observation files" in first_run.stdout
 
     second.unlink()
     second_run = _run_obs("check", "--log-dir", str(log_dir), cwd=tmp_path)
@@ -645,8 +648,9 @@ def test_allocate_next_id_handles_empty_archive_vi_mirror_and_corrupt_floor(
 
 def test_duplicate_active_id_falls_back_to_filename_and_ignores_date_named(
     tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """check_observation_log detects duplicate IDs even when one colliding file lacks frontmatter or has non-positive id."""
+    """check_observation_log warns on duplicate IDs even when one colliding file lacks frontmatter or has non-positive id."""
     assert obs_tools.check_observation_log(None) == (0, [])
 
     log_dir = tmp_path / "observation-log"
@@ -670,9 +674,10 @@ def test_duplicate_active_id_falls_back_to_filename_and_ignores_date_named(
 
     rc, errors = obs_tools.check_observation_log(log_dir)
     assert rc == 1
+    assert not any("duplicate observation id" in err for err in errors)
     assert (
-        "duplicate observation id 0077: 0077-missing-frontmatter.md, 0077-valid.md, 0077-zero-id.md"
-        in errors
+        "WARN duplicate observation id 0077: 0077-missing-frontmatter.md, 0077-valid.md, 0077-zero-id.md"
+        in capsys.readouterr().out
     )
 
 

@@ -56,38 +56,44 @@ And a counter bound to a single tool is silently inert in every session that doe
 not use it — such triggers always need a second, independent path.
 
 **Id and filename.** Each observation is `NNNN-short-slug.md` (zero-padded
-id + a kebab-case slug from the title). The id is the highest of three
-values, plus one: the highest numeric prefix in `observation-log/`, the
-highest in `observation-log/archive/`, and the number in
-`observation-log/archive/.id-floor` (the highest id ever issued — update it
-whenever you issue an id above it, so the counter can never restart from 1
-when the active directory is empty). When the `d3nexus` kit CLI is installed,
-run `d3nexus obs-next-id` (`scripts/observation_log_tools.py next-id`), which
-acquires an exclusive `fcntl.flock` on `.obs.lock`; use the POSIX shell
-snippet below as the standalone non-kit fallback:
+id + a kebab-case slug from the title). **Never choose the number yourself,
+and never reuse one you computed or listed earlier in the session**: the log
+is shared by every session and project, so a number that was free a minute
+ago may be taken now. When the `d3nexus` kit CLI is installed, run:
 
 ```bash
-d=skill-observations/observation-log
-hi=$( { ls "$d" "$d/archive" 2>/dev/null | grep -vE '^[0-9]{4}-[0-9]{2}-[0-9]{2}-' | grep -oE '^[0-9]+'; \
-       cat "$d/archive/.id-floor" 2>/dev/null; } \
-     | sort -n | tail -1); : "${hi:=0}"
-[ "$hi" -eq 0 ] && [ -n "$(find "$d" -maxdepth 1 -name "*.md" 2>/dev/null)" ] && { echo "ID COMMAND BROKEN — log is non-empty but no ids extracted"; exit 1; }
-next_id=$(( hi + 1 )); echo "$next_id" > "$d/archive/.id-floor"
+d3nexus obs-new --slug short-slug
 ```
 
-The `grep -v` skips date-named files (`YYYY-MM-DD-slug.md`), whose year would
-otherwise be read as an id. The guard line distinguishes "the log says zero" from "I could not read
-the log": a command that fails to empty rather than to error would
-otherwise propose id 1 in a populated log. A new file never touches another entry's bytes, so it cannot truncate,
-overwrite or renumber anyone else's work. If two parallel sessions pick the
-same id, two files share a number — harmless; the next review renumbers one
-and logs a meta-observation.
+`obs-new` (`scripts/observation_log_tools.py new`) holds an exclusive
+`fcntl.flock` on `.obs.lock` while it issues the next id, advances
+`observation-log/archive/.id-floor`, and creates `NNNN-short-slug.md` with a
+schema-valid header. It prints the path of the new file and never overwrites
+an existing one. Then fill that file in: replace the placeholder `title`,
+`type`, `skill` and `siblings_checked`, complete the other fields, and write
+the body. `d3nexus obs-next-id` still prints only a number under the same
+lock, for a caller that creates the file itself. Without the kit, use the
+locked shell snippet in `references/observation-log.md` ("Assigning an id");
+it takes the same lock.
+
+The id is the highest of three values, plus one: the highest numeric prefix
+in `observation-log/`, the highest in `observation-log/archive/`, and the
+number in `observation-log/archive/.id-floor` (the highest id ever issued,
+so the counter can never restart from 1 when the active directory is empty).
+
+A new file never touches another entry's bytes, so it cannot truncate,
+overwrite or renumber anyone else's work. If two sessions still end up with
+the same id, two files share a number. `observation_log_tools.py check`
+reports the pair as a warning and does not fail, and the next review
+renumbers one and logs a meta-observation. Until then, edit each file by its
+full name, never by an `NNNN-*.md` glob, because the glob also rewrites the
+other session's file.
 
 **Batch writes: resolve each id at its own write time.** When logging more
 than one observation in a session that may overlap a scheduled review or
-another writer, run the id snippet before EACH file — never pre-compute a
-range and hardcode sequential numbers into a batch. A batch append is N
-separate races, not one; pre-baked numbers collapse N independent
+another writer, run `d3nexus obs-new` (or the fallback snippet) before EACH
+file — never pre-compute a range and hardcode sequential numbers into a
+batch. A batch append is N separate races, not one; pre-baked numbers collapse N independent
 max-checks into a single stale read (observed: a hardcoded id collided
 with one a parallel review issued between the check and the write).
 
