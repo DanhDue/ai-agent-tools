@@ -830,6 +830,7 @@ def _run_gfhs_st_04_queued_polyglot_provider_refreshes_waiting_heartbeat(
     lock_dir.mkdir()
     holder_ready = tmp_path / "holder_ready"
     holder_released = tmp_path / "holder_released"
+    release_trigger = tmp_path / "holder_release_trigger"
     ctx = _init_gfhs_repo(
         tmp_path / "repo_st04",
         base_branch="develop",
@@ -848,6 +849,7 @@ def _run_gfhs_st_04_queued_polyglot_provider_refreshes_waiting_heartbeat(
         "qa_path = pathlib.Path(sys.argv[3])\n"
         "released_path = pathlib.Path(sys.argv[4])\n"
         "hold_sec = float(sys.argv[5])\n"
+        "release_trigger = pathlib.Path(sys.argv[6])\n"
         "lock_path.parent.mkdir(parents=True, exist_ok=True)\n"
         "fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o644)\n"
         "fcntl.flock(fd, fcntl.LOCK_EX)\n"
@@ -856,6 +858,9 @@ def _run_gfhs_st_04_queued_polyglot_provider_refreshes_waiting_heartbeat(
         "while not qa_path.is_file() and time.monotonic() < deadline:\n"
         "    time.sleep(0.01)\n"
         "time.sleep(hold_sec)\n"
+        "trigger_deadline = time.monotonic() + 10.0\n"
+        "while not release_trigger.exists() and time.monotonic() < trigger_deadline:\n"
+        "    time.sleep(0.01)\n"
         "released_path.write_text('released', encoding='utf-8')\n"
         "fcntl.flock(fd, fcntl.LOCK_UN)\n"
         "os.close(fd)\n",
@@ -871,6 +876,7 @@ def _run_gfhs_st_04_queued_polyglot_provider_refreshes_waiting_heartbeat(
             str(qa_path),
             str(holder_released),
             "0.60",
+            str(release_trigger),
         ],
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
@@ -935,6 +941,7 @@ def _run_gfhs_st_04_queued_polyglot_provider_refreshes_waiting_heartbeat(
 
             assert _wait_for_condition(_saw_waiting_heartbeat, timeout=5.0)
             assert observed_before_release is True
+            release_trigger.write_text("go", encoding="utf-8")
 
             stdout, stderr = proc.communicate(timeout=10.0)
         finally:
