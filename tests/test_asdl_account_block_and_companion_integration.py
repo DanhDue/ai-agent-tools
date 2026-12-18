@@ -1105,3 +1105,71 @@ def test_asdl_fr_01_headless_keychain_unlock_and_empty_ps_fail_closed(
     assert skipped is False
     assert killed_pids == []
     assert kill_calls == []
+
+
+@pytest.mark.parametrize(
+    ("cmd", "profile_name", "expected"),
+    [
+        (
+            "/Users/alice/.antigravity/extensions/thirdparty.lsp/bin/language_server --profile /Users/alice/antigravity_homes/alice",
+            "alice",
+            False,
+        ),
+        (
+            ".antigravity/extensions/thirdparty.lsp/bin/language_server --profile /Users/alice/antigravity_homes/alice",
+            "alice",
+            False,
+        ),
+        (
+            "/Users/alice/antigravity_homes/alice/custom_tools/bin/language_server --user-data-dir /Users/alice/antigravity_homes/alice/data",
+            "alice",
+            False,
+        ),
+        (
+            "antigravity_homes/alice/custom_tools/bin/language_server --user-data-dir antigravity_homes/alice/data",
+            "alice",
+            False,
+        ),
+        (
+            "/Applications/Antigravity.app/Contents/Resources/app/extensions/thirdparty.lsp/bin/language_server --user-data-dir /Users/alice/antigravity_homes/alice/data",
+            "alice",
+            False,
+        ),
+        (
+            "/Applications/Antigravity.app/Contents/Resources/app/extensions/antigravity/bin/language_server_macos_arm --user-data-dir /Users/alice/antigravity_homes/alice/data",
+            "alice",
+            True,
+        ),
+        (
+            "/opt/antigravity/bin/language_server --user-data-dir /Users/alice/antigravity_homes/alice/data",
+            "alice",
+            True,
+        ),
+        (
+            "/Users/alice/.antigravity/extensions/google.google-antigravity-1.2.0/bin/language_server --user-data-dir /Users/alice/antigravity_homes/alice/data",
+            "alice",
+            True,
+        ),
+        (
+            "/Users/alice/.antigravity/extensions/antigravity.core-1.0.0/bin/agy --flag AGY_PROFILE=alice",
+            "alice",
+            True,
+        ),
+        (
+            "/Users/alice/.gemini/antigravity/bin/language_server --profile /Users/alice/antigravity_homes/alice",
+            "alice",
+            True,
+        ),
+        (
+            "/Users/alice/.gemini/bin/agy --flag AGY_PROFILE=alice",
+            "alice",
+            True,
+        ),
+    ],
+)
+def test_trusted_exe_allowlist_rejects_thirdparty_extensions_and_antigravity_homes(
+    cmd: str, profile_name: str, expected: bool
+) -> None:
+    """Reject third-party extension and antigravity_homes custom tool binaries while keeping official Antigravity roots trusted."""
+    auditor = _load_auditor()
+    assert auditor.is_antigravity_profile_process(cmd, profile_name) is expected

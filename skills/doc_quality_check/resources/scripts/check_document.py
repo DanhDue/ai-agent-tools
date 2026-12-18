@@ -47,6 +47,8 @@ TOC_HEADING = re.compile(
 
 _FENCE_OPEN_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 _FENCE_CLOSE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})\s*$")
+_THEMATIC_BREAK_RE = re.compile(r"^([-*_])(?:\s*\1){2,}\s*$")
+_LIST_ITEM_RE = re.compile(r"^([-+*]|\d{1,9}[.)])(?:( +)(.*)|$)")
 _STATE_DECL_RE = re.compile(
     r'^state\s+(?:"[^"]*"|(?!-+>)\S+)(?:\s+as\s+\w+)?(?=\s|$|\{)'
 )
@@ -59,26 +61,112 @@ _GIT_INDEX_PATH_CACHE: dict[pathlib.Path, pathlib.Path] = {}
 _TRACKED_INDEX_CACHE: dict[tuple[pathlib.Path, int, int], frozenset[str]] = {}
 
 
-def _iter_fence_states(raw_lines: list[str]) -> tuple[list[tuple[int, str]], bool]:
-    """Return ``(unfenced_numbered_lines, has_unclosed_fence)`` per CommonMark fence rules."""
-    unfenced: list[tuple[int, str]] = []
+def _match_list_item_content_col(expanded_line: str, base_col: int) -> int | None:
+    """Return the CommonMark list-item content column if ``expanded_line`` starts a list item."""
+    stripped = expanded_line.lstrip(" ")
+    if not stripped:
+        return None
+    indent = len(expanded_line) - len(stripped)
+    if indent > base_col + 3:
+        return None
+    if _THEMATIC_BREAK_RE.match(stripped):
+        return None
+    m_list = _LIST_ITEM_RE.match(stripped)
+    if not m_list:
+        return None
+    marker = m_list.group(1)
+    spaces = m_list.group(2) or ""
+    rest = m_list.group(3) or ""
+    if not rest.strip() or len(spaces) >= 5:
+        return indent + len(marker) + 1
+    return indent + len(marker) + len(spaces)
+
+
+def _scan_fence_lines(
+    raw_lines: list[str],
+) -> tuple[list[tuple[int, str, str, str]], bool]:
+    """Classify each line as unfenced or fence open/body/close per CommonMark list-aware rules."""
+    events: list[tuple[int, str, str, str]] = []
+    list_cols: list[int] = []
     open_fence = ""
+    fence_lang = ""
+    fence_container_col = 0
+
     for line_no, line in enumerate(raw_lines, 1):
+        expanded = line.expandtabs(4)
+        stripped = expanded.lstrip(" ")
+        is_blank = not stripped
+        indent = len(expanded) - len(stripped)
+
         if open_fence:
-            m_close = _FENCE_CLOSE_RE.match(line)
-            if (
-                m_close
-                and m_close.group(1)[0] == open_fence[0]
-                and len(m_close.group(1)) >= len(open_fence)
-            ):
+            if is_blank:
+                events.append((line_no, line, "fence_body", fence_lang))
+                continue
+            if fence_container_col > 0 and indent < fence_container_col:
                 open_fence = ""
+                fence_lang = ""
+                fence_container_col = 0
+            else:
+                rel = expanded[fence_container_col:]
+                m_close = _FENCE_CLOSE_RE.match(rel)
+                if (
+                    m_close
+                    and m_close.group(1)[0] == open_fence[0]
+                    and len(m_close.group(1)) >= len(open_fence)
+                ):
+                    open_fence = ""
+                    fence_lang = ""
+                    fence_container_col = 0
+                    events.append((line_no, line, "fence_close", ""))
+                    continue
+                events.append((line_no, line, "fence_body", fence_lang))
+                continue
+
+        if is_blank:
+            events.append((line_no, line, "unfenced", ""))
             continue
-        m_open = _FENCE_OPEN_RE.match(line)
+
+        while list_cols and indent < list_cols[-1]:
+            list_cols.pop()
+        base_col = list_cols[-1] if list_cols else 0
+
+        rel = expanded[base_col:]
+        m_open = _FENCE_OPEN_RE.match(rel)
         if m_open and not (m_open.group(1)[0] == "`" and "`" in m_open.group(2)):
             open_fence = m_open.group(1)
+            info_tokens = m_open.group(2).strip().split()
+            fence_lang = info_tokens[0].lower() if info_tokens else ""
+            fence_container_col = base_col
+            events.append((line_no, line, "fence_open", fence_lang))
             continue
-        unfenced.append((line_no, line))
-    return unfenced, bool(open_fence)
+
+        new_col = _match_list_item_content_col(expanded, base_col)
+        if new_col is not None:
+            list_cols.append(new_col)
+            after_marker = expanded[new_col:]
+            m_inline_open = _FENCE_OPEN_RE.match(after_marker)
+            if m_inline_open and not (
+                m_inline_open.group(1)[0] == "`" and "`" in m_inline_open.group(2)
+            ):
+                open_fence = m_inline_open.group(1)
+                info_tokens = m_inline_open.group(2).strip().split()
+                fence_lang = info_tokens[0].lower() if info_tokens else ""
+                fence_container_col = new_col
+                events.append((line_no, line, "fence_open", fence_lang))
+                continue
+
+        events.append((line_no, line, "unfenced", ""))
+
+    return events, bool(open_fence)
+
+
+def _iter_fence_states(raw_lines: list[str]) -> tuple[list[tuple[int, str]], bool]:
+    """Return ``(unfenced_numbered_lines, has_unclosed_fence)`` per CommonMark fence rules."""
+    events, has_unclosed = _scan_fence_lines(raw_lines)
+    unfenced = [
+        (line_no, line) for line_no, line, kind, _ in events if kind == "unfenced"
+    ]
+    return unfenced, has_unclosed
 
 
 def strip_code(text: str) -> str:
@@ -289,53 +377,52 @@ def check_file(
         if m:
             findings.append((path, i, f"placeholder {m.group(1)} in prose"))
 
-    unfenced_lines, has_unclosed_fence = _iter_fence_states(raw_lines)
+    fence_events, has_unclosed_fence = _scan_fence_lines(raw_lines)
+    unfenced_lines = [
+        (line_no, line)
+        for line_no, line, kind, _ in fence_events
+        if kind == "unfenced"
+    ]
     if has_unclosed_fence:
         findings.append((path, 0, "unbalanced code fences (unclosed fenced block)"))
 
     # Markdown lint & Diagram lint checks
-    open_fence = ""
     fence_lang = ""
     in_flowchart = False
     in_state_diagram = False
     in_state_note = False
     in_digraph = False
 
-    for i, rline in enumerate(raw_lines, 1):
+    for i, rline, kind, cur_lang in fence_events:
         stripped = rline.strip()
 
-        if open_fence:
-            m_close = _FENCE_CLOSE_RE.match(rline)
-            if (
-                m_close
-                and m_close.group(1)[0] == open_fence[0]
-                and len(m_close.group(1)) >= len(open_fence)
-            ):
-                open_fence = ""
-                fence_lang = ""
-                in_flowchart = False
-                in_state_diagram = False
-                in_state_note = False
-                in_digraph = False
-                continue
-        else:
-            m_open = _FENCE_OPEN_RE.match(rline)
-            if m_open and not (m_open.group(1)[0] == "`" and "`" in m_open.group(2)):
-                open_fence = m_open.group(1)
-                info_tokens = m_open.group(2).strip().split()
-                fence_lang = info_tokens[0].lower() if info_tokens else ""
-                if not fence_lang:
-                    findings.append(
-                        (path, i, "fenced code block missing language tag (MD040)")
-                    )
-                in_flowchart = False
-                in_state_diagram = False
-                in_state_note = False
-                in_digraph = False
-                continue
+        if kind == "fence_close":
+            fence_lang = ""
+            in_flowchart = False
+            in_state_diagram = False
+            in_state_note = False
+            in_digraph = False
+            continue
+
+        if kind == "fence_open":
+            fence_lang = cur_lang
+            if not fence_lang:
+                findings.append(
+                    (path, i, "fenced code block missing language tag (MD040)")
+                )
+            in_flowchart = False
+            in_state_diagram = False
+            in_state_note = False
+            in_digraph = False
+            continue
 
         # Outside code blocks
-        if not open_fence:
+        if kind == "unfenced":
+            fence_lang = ""
+            in_flowchart = False
+            in_state_diagram = False
+            in_state_note = False
+            in_digraph = False
             # Check heading without space after #: e.g. #Heading
             if re.match(r"^#{1,6}[^ \t#]", rline):
                 findings.append((path, i, f"no space after '#' in heading (MD018): {stripped}"))

@@ -992,3 +992,46 @@ def test_asdl_fr_03_nongit_bypass_and_unborn_head_fail_closed(
     assert sync_b_path.is_file()
     sync_b = json.loads(sync_b_path.read_text(encoding="utf-8"))
     assert sync_b["domains"]["demo"]["hub_commit_sha"] == "uncommitted"
+
+
+def test_scan_target_codebase_scans_nested_env_dirs_while_excluding_root_env(
+    tmp_path: Path,
+) -> None:
+    """Discover endpoints and headers under src/config/env/api.py while keeping root env/ excluded."""
+    sc = _load_sync_contracts()
+
+    assert "env" in sc._ROOT_ONLY_EXCLUDED_DIRS
+    assert "env" not in sc._ALWAYS_EXCLUDED_DIRS
+
+    sat_git = tmp_path / "sat_env_git"
+    _init_git_repo(sat_git, "main")
+
+    nested_env = sat_git / "src" / "config" / "env"
+    nested_env.mkdir(parents=True)
+    (nested_env / "api.py").write_text(
+        'HEADER = "X-Nested-Env-Token"\n'
+        'def fetch_env(client):\n    return client.get("/v1/env/config")\n',
+        encoding="utf-8",
+    )
+
+    root_env = sat_git / "env" / "lib" / "site-packages"
+    root_env.mkdir(parents=True)
+    (root_env / "virtualenv_poison.py").write_text(
+        'HEADER = "X-Root-Env-Poison"\n'
+        'def call_poison(client):\n    return client.get("/v1/env/root-poison")\n',
+        encoding="utf-8",
+    )
+    _commit_all(sat_git, "Add nested src/config/env/api.py and root env/ virtualenv")
+
+    sat_nongit = tmp_path / "sat_env_nongit"
+    shutil.copytree(sat_git, sat_nongit, ignore=shutil.ignore_patterns(".git"))
+
+    endpoints = ["GET /v1/env/config", "GET /v1/env/root-poison"]
+    headers = ["X-Nested-Env-Token", "X-Root-Env-Poison"]
+
+    for label, target_root in (("git", sat_git), ("non-git", sat_nongit)):
+        res = sc.scan_target_codebase(target_root, endpoints, headers, [])
+        assert res["GET /v1/env/config"] == "FOUND_IN_CODE", f"{label}: {res}"
+        assert res["X-Nested-Env-Token"] == "FOUND_IN_CODE", f"{label}: {res}"
+        assert res["GET /v1/env/root-poison"] == "MISSING_IN_CODE", f"{label}: {res}"
+        assert res["X-Root-Env-Poison"] == "MISSING_IN_CODE", f"{label}: {res}"

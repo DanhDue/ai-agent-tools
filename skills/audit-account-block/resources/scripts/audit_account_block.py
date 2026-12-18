@@ -106,9 +106,11 @@ ANTIGRAVITY_APP_BUNDLE_MARKERS: tuple[str, ...] = (
     "/antigravity ide.app/contents/",
     "/antigravity.app/contents/",
 )
+_OFFICIAL_EXTENSION_NAMES: frozenset[str] = frozenset({"antigravity", "google"})
+_OFFICIAL_EXTENSION_PREFIXES: tuple[str, ...] = ("google.", "antigravity.")
 _ANTIGRAVITY_TRUSTED_EXE_RE = re.compile(
     r"(?:^|/)(?:language_server_(?:macos|linux)(?:_[a-z0-9_]+)?)$"
-    r"|(?:^|/)(?:\.gemini/antigravity|\.gemini/bin|\.antigravity(?:-ide|-cli)?|antigravity[^/]*)"
+    r"|(?:^/opt/antigravity|(?:^|/)(?:\.gemini/antigravity(?:-ide|-cli)?|\.gemini/bin|\.antigravity(?:-ide|-cli)?))"
     r"/(?:[^\s/]*/)*(?:agy|jetski|language_server(?:_[a-z0-9_]+)?)$",
     re.IGNORECASE,
 )
@@ -181,6 +183,22 @@ def _extract_executable_and_args(command_line: str) -> tuple[str, list[str]]:
     return (tokens[0], tokens[1:])
 
 
+def _has_untrusted_extension_segment(exe_norm: str) -> bool:
+    """Return True if exe_norm traverses /extensions/<seg> outside official Google/Antigravity publishers."""
+    parts = [part for part in exe_norm.split("/") if part]
+    for idx, part in enumerate(parts):
+        if part != "extensions":
+            continue
+        if idx + 1 >= len(parts):
+            return True
+        ext_seg = parts[idx + 1]
+        if ext_seg not in _OFFICIAL_EXTENSION_NAMES and not ext_seg.startswith(
+            _OFFICIAL_EXTENSION_PREFIXES
+        ):
+            return True
+    return False
+
+
 def is_antigravity_profile_process(command_line: str, profile_name: str) -> bool:
     """Return True iff command_line is a trusted Antigravity executable for exact profile_name."""
     if not command_line or not profile_name:
@@ -208,6 +226,8 @@ def is_antigravity_profile_process(command_line: str, profile_name: str) -> bool
     if ps_mod is not None and ps_mod.is_protected_host_or_vm_process(command_line):
         return False
     exe_norm = exe_path.lower().replace("\\", "/")
+    if _has_untrusted_extension_segment(exe_norm):
+        return False
     if any(marker in exe_norm for marker in ANTIGRAVITY_APP_BUNDLE_MARKERS):
         return True
     return bool(_ANTIGRAVITY_TRUSTED_EXE_RE.search(exe_norm))

@@ -190,7 +190,12 @@ def _load_refresh_session_module():
         here.parent.parent / "skills" / "refresh-session" / "resources" / "scripts" / "refresh_session.py",
         Path(REAL_HOME) / ".gemini" / "config" / "plugins" / "d3nexus" / "skills" / "refresh-session" / "resources" / "scripts" / "refresh_session.py",
     )
-    mod = _load_sibling_module("d3nexus_refresh_session", candidates)
+    try:
+        mod = _load_sibling_module("d3nexus_refresh_session", candidates)
+    except Exception:
+        with _SIBLING_MOD_LOCK:
+            cached = _SIBLING_MOD_CACHE.get("d3nexus_refresh_session")
+            mod = cached[1] if cached is not None else None
     _REFRESH_SESSION_MOD = mod
     return mod
 

@@ -626,3 +626,115 @@ def test_asdl_task02_additional_fence_tracked_and_cli_branches(
     monkeypatch.setattr(agy_quota, "_WATCHED_SIBLING_PATHS", (tmp_path / "missing.py",))
     fallback_mtime = agy_quota.compute_server_code_mtime()
     assert isinstance(fallback_mtime, int) and fallback_mtime > 0
+
+
+def test_list_nested_four_space_fenced_code_blocks_ignored_under_require_toc(
+    tmp_path: Path,
+) -> None:
+    """Support 4-space indented fenced code blocks nested under bulleted and numbered list items under --require-toc."""
+    doc_path = tmp_path / "list_nested_fences.md"
+    doc_path.write_text(
+        "# Guide\n\n"
+        "## Table of Contents\n\n"
+        "- [Steps](#steps)\n\n"
+        "## Steps\n\n"
+        "- Bulleted step with 4-space indented fenced example:\n\n"
+        "    ```markdown\n"
+        "    TODO: example placeholder\n"
+        "    [broken](missing.md)\n"
+        "    ## Example Heading\n"
+        "    ```\n\n"
+        "1. Numbered step with 4-space indented fenced example:\n\n"
+        "    ```markdown\n"
+        "    TODO: numbered placeholder\n"
+        "    [broken](missing.md)\n"
+        "    ## Example Heading\n"
+        "    ```\n",
+        encoding="utf-8",
+    )
+
+    findings = check_document.check_file(doc_path, require_toc=True)
+    assert findings == [], f"Expected 0 findings, got: {findings}"
+    assert check_document.heading_structure(doc_path) == [1, 2, 2]
+
+    # Top-level 4-space indented fence markers remain literal (not treated as an open fence)
+    literal_doc = tmp_path / "top_level_four_space.md"
+    literal_doc.write_text(
+        "# Spec\n\n"
+        "## Table of Contents\n\n"
+        "- [First](#first)\n"
+        "- [Second](#second)\n\n"
+        "## First\n\n"
+        "Plain paragraph.\n\n"
+        "    ```text\n\n"
+        "## Second\n\n"
+        "Body text.\n",
+        encoding="utf-8",
+    )
+    assert check_document.check_file(literal_doc, require_toc=True) == []
+
+
+def test_load_refresh_session_module_falls_back_on_syntax_error_while_sibling_loader_raises(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Keep _load_refresh_session_module resilient on mid-edit SyntaxError while _load_sibling_module still raises."""
+    fake_repo = tmp_path / "fake_repo"
+    fake_script = fake_repo / "scripts" / "agy_quota.py"
+    fake_script.parent.mkdir(parents=True, exist_ok=True)
+    fake_script.write_text("# stub\n", encoding="utf-8")
+
+    refresh_path = (
+        fake_repo
+        / "skills"
+        / "refresh-session"
+        / "resources"
+        / "scripts"
+        / "refresh_session.py"
+    )
+    refresh_path.parent.mkdir(parents=True, exist_ok=True)
+
+    saved_sys_mod = sys.modules.pop("d3nexus_refresh_session", None)
+    saved_refresh_attr = agy_quota._REFRESH_SESSION_MOD
+    monkeypatch.setattr(agy_quota, "__file__", str(fake_script))
+    monkeypatch.setattr(agy_quota, "REAL_HOME", str(tmp_path / "isolated_home"))
+    monkeypatch.setattr(agy_quota, "_SIBLING_MOD_CACHE", {})
+    monkeypatch.setattr(agy_quota, "_REFRESH_SESSION_MOD", None)
+
+    try:
+        base_ns = int(time.time()) * 1_000_000_000 + 300_000
+
+        # Cold load with SyntaxError: wrapper returns None while direct _load_sibling_module raises
+        _write_atomic_with_ns(refresh_path, "def broken(:\n", base_ns)
+        with pytest.raises(SyntaxError):
+            agy_quota._load_sibling_module("d3nexus_refresh_session", (refresh_path,))
+        assert agy_quota._load_refresh_session_module() is None
+        assert agy_quota.parse_agy_models_output("gemini-4-hydrogen-low  desc\n") == [
+            "gemini-4-hydrogen-low"
+        ]
+
+        # Warm load with valid module, then mid-edit SyntaxError: wrapper returns cached module
+        valid_src = (
+            "MARKER = 'last_known_good'\n"
+            "def parse_agy_models_output(stdout):\n"
+            "    return ['from_cached_refresh_session']\n"
+        )
+        _write_atomic_with_ns(refresh_path, valid_src, base_ns + 1_000)
+        warm_mod = agy_quota._load_refresh_session_module()
+        assert warm_mod is not None
+        assert warm_mod.MARKER == "last_known_good"
+
+        _write_atomic_with_ns(refresh_path, "def broken_again(:\n", base_ns + 2_000)
+        with pytest.raises(SyntaxError):
+            agy_quota._load_sibling_module("d3nexus_refresh_session", (refresh_path,))
+
+        fallback_mod = agy_quota._load_refresh_session_module()
+        assert fallback_mod is warm_mod
+        assert agy_quota.parse_agy_models_output("ignored") == [
+            "from_cached_refresh_session"
+        ]
+    finally:
+        if saved_sys_mod is not None:
+            sys.modules["d3nexus_refresh_session"] = saved_sys_mod
+        else:
+            sys.modules.pop("d3nexus_refresh_session", None)
+        agy_quota._REFRESH_SESSION_MOD = saved_refresh_attr

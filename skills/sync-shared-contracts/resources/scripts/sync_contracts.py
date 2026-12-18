@@ -84,7 +84,7 @@ EXCLUDED_DIRS = {
 }
 
 _ROOT_ONLY_EXCLUDED_DIRS = frozenset(
-    {"data", "datasets", "models", "checkpoints", "logs"}
+    {"env", "data", "datasets", "models", "checkpoints", "logs"}
 )
 _ALWAYS_EXCLUDED_DIRS = frozenset(EXCLUDED_DIRS - _ROOT_ONLY_EXCLUDED_DIRS)
 
