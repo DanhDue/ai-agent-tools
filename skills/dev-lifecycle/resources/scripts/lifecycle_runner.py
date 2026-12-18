@@ -1290,17 +1290,32 @@ class ModelDispatcher:
         launch_env = pc.build_dispatch_env(cmd, os.environ)
         if self.worktree_dir:
             launch_env = inject_worktree_kit_env(launch_env, Path(self.worktree_dir))
+        agy = _agy_dispatch()
         try:
-            proc = subprocess.Popen(
-                cmd,
-                cwd=self.worktree_dir,
-                env=launch_env,
-                stdin=subprocess.PIPE,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
-                start_new_session=True,
+            proc = agy.spawn_supervised(
+                lambda: subprocess.Popen(
+                    cmd,
+                    cwd=self.worktree_dir,
+                    env=launch_env,
+                    stdin=subprocess.PIPE,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                    start_new_session=True,
+                )
             )
+        except agy.WorkerSpawnRefused as exc:
+            # This process is stopping on a signal: a cancelled task, not an unavailable model.
+            err_msg = str(exc)
+            self._write_direct_dispatch_log(
+                direct_log_path,
+                cli=cli,
+                cmd=cmd,
+                returncode=130,
+                stdout="",
+                stderr=err_msg,
+            )
+            return 130, "", err_msg
         except FileNotFoundError:
             err_msg = f"CLI binary '{cli}' not found on PATH"
             self._write_direct_dispatch_log(
@@ -8922,29 +8937,32 @@ def main(argv: Sequence[str] | None = None) -> int:
         except (json.JSONDecodeError, OSError):
             pass
 
-    if args.epics:
-        epic_list = [part.strip() for part in args.epics.split(",") if part.strip()]
-        if not epic_list:
-            parser.error("--epics requires at least one non-empty epic slug")
-        return run_full_auto_queue(
-            root=args.root,
-            epics=epic_list,
-            config=cfg,
+    # Worker threads cannot install signal handlers. Own SIGTERM, SIGHUP and SIGINT here, on
+    # the main thread, so a stop ends every dispatched worker tree before the process exits.
+    with _agy_dispatch().supervise_worker_signals():
+        if args.epics:
+            epic_list = [part.strip() for part in args.epics.split(",") if part.strip()]
+            if not epic_list:
+                parser.error("--epics requires at least one non-empty epic slug")
+            return run_full_auto_queue(
+                root=args.root,
+                epics=epic_list,
+                config=cfg,
+                resume=args.resume,
+                confirm_fixes=args.confirm_fixes,
+                reject_fixes=args.reject_fixes,
+                reset_stage=args.reset_stage,
+                dry_run=args.dry_run,
+            )
+
+        runner = LifecycleRunner(root=args.root, epic_slug=args.epic, config=cfg)
+        return runner.run(
             resume=args.resume,
             confirm_fixes=args.confirm_fixes,
             reject_fixes=args.reject_fixes,
             reset_stage=args.reset_stage,
             dry_run=args.dry_run,
         )
-
-    runner = LifecycleRunner(root=args.root, epic_slug=args.epic, config=cfg)
-    return runner.run(
-        resume=args.resume,
-        confirm_fixes=args.confirm_fixes,
-        reject_fixes=args.reject_fixes,
-        reset_stage=args.reset_stage,
-        dry_run=args.dry_run,
-    )
 
 
 if __name__ == "__main__":

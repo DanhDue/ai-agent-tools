@@ -41,6 +41,7 @@ DEV_CONFIG_SCRIPT = SCRIPTS_DIR / "dev_config.py"
 HOST_TUNING_SCRIPT = SCRIPTS_DIR / "host_tuning.py"
 TOKEN_REPORT_SCRIPT = SCRIPTS_DIR / "token_report.py"
 PROCESS_SAFETY_SCRIPT = SCRIPTS_DIR / "_process_safety.py"
+RUNNER_SCRIPTS_DIR = REPO_ROOT / "skills" / "dev-lifecycle" / "resources" / "scripts"
 
 _DiskUsage = namedtuple("_DiskUsage", ["total", "used", "free"])
 
@@ -1493,12 +1494,13 @@ def _run_child_with_deadline(
     env: dict[str, str],
     cwd: Path,
     sigterm_when: Callable[[], bool] | None = None,
+    signum: int = signal.SIGTERM,
 ) -> tuple[int, str]:
     """Run `script` in a child interpreter and return `(returncode, output)`.
 
-    With `sigterm_when`, the child is sent SIGTERM once the callable returns true. The child is
-    bounded by `communicate(timeout=...)`, so a teardown hang fails the test instead of hanging
-    pytest; a leftover child is SIGKILLed.
+    With `sigterm_when`, the child is sent `signum` (SIGTERM by default) once the callable
+    returns true. The child is bounded by `communicate(timeout=...)`, so a teardown hang fails
+    the test instead of hanging pytest; a leftover child is SIGKILLed.
     """
     proc = subprocess.Popen(
         [sys.executable, "-c", script],
@@ -1518,11 +1520,11 @@ def _run_child_with_deadline(
                 )
                 assert time.monotonic() < deadline, "child never became ready"
                 time.sleep(0.05)
-            proc.send_signal(signal.SIGTERM)
+            proc.send_signal(signum)
         try:
             output, _ = proc.communicate(timeout=_SIGTERM_TEARDOWN_DEADLINE_SECONDS)
         except subprocess.TimeoutExpired:
-            pytest.fail("dispatcher did not exit within the deadline after SIGTERM")
+            pytest.fail("dispatcher did not exit within the deadline after the signal")
         return proc.returncode, output
     finally:
         if proc.poll() is None:
@@ -2172,3 +2174,483 @@ while time.monotonic() < end:
         other_writer.wait(timeout=5)
     assert rc == 124
     assert err.startswith("idle_stall_timeout:"), err
+
+
+def _tree_stub(path: Path, *, root_pid_file: Path, child_pid_file: Path) -> None:
+    """Install a worker stub whose background child ignores SIGTERM, so teardown must escalate."""
+    path.write_text(
+        "#!/bin/sh\n"
+        "cat > /dev/null\n"
+        f"'{sys.executable}' -c 'import signal, time; "
+        "signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(300)' &\n"
+        f'echo $! > "{child_pid_file}"\n'
+        f'echo $$ > "{root_pid_file}"\n'
+        "wait\n",
+        encoding="utf-8",
+    )
+    path.chmod(0o755)
+
+
+def _read_pids(*files: Path) -> list[int]:
+    return [
+        int(f.read_text().strip())
+        for f in files
+        if f.is_file() and f.read_text().strip()
+    ]
+
+
+def _running_pids(pids: list[int]) -> dict[int, str]:
+    """Map each pid that still runs to its ps STAT; exited and zombie processes are left out."""
+    running: dict[int, str] = {}
+    for pid in pids:
+        stat = subprocess.run(
+            ["ps", "-o", "stat=", "-p", str(pid)],
+            capture_output=True,
+            text=True,
+            check=False,
+        ).stdout.strip()
+        if stat and not stat.startswith("Z"):
+            running[pid] = stat
+    return running
+
+
+def _kill_process_groups(pids: list[int]) -> None:
+    """SIGKILL each pid's process group (stubs run in their own session), then the pid."""
+    for pid in pids:
+        for kill in (os.killpg, os.kill):
+            try:
+                kill(pid, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError):
+                pass
+
+
+def _dispatch_child_env(real_home: Path, bin_dir: Path) -> dict[str, str]:
+    dropped = (
+        "D3NEXUS_AGY_DIRECT_LOCK_HELD",
+        "D3NEXUS_IDLE_TIMEOUT_SECONDS",
+        "D3NEXUS_DISPATCH_MIN_FREE_DISK_GB",
+        "D3NEXUS_LOCK_DIR",
+    )
+    env = {k: v for k, v in os.environ.items() if k not in dropped}
+    env.update(
+        {
+            "PATH": f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}",
+            "HOME": str(real_home),
+            "REAL_HOME": str(real_home),
+            "GIT_CONFIG_GLOBAL": "/dev/null",
+            "GIT_CONFIG_NOSYSTEM": "1",
+            "AGY_PROFILE": "p1",
+        }
+    )
+    return env
+
+
+def _threaded_runner_script(
+    repo: Path, real_home: Path, *, cli: str, args: list[str], prelude: str = ""
+) -> str:
+    """Child script: lifecycle_runner.main() whose runner dispatches one worker from a pool thread."""
+    return f"""
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+sys.path.insert(0, {str(RUNNER_SCRIPTS_DIR)!r})
+import lifecycle_runner
+{prelude}
+
+class PoolThreadRunner:
+    def __init__(self, root, epic_slug, config):
+        self.root = Path(root)
+
+    def run(self, **_kwargs):
+        dispatcher = lifecycle_runner.ModelDispatcher(
+            self.root, timeout_seconds=600, idle_timeout_seconds=None,
+            real_home=Path({str(real_home)!r}),
+        )
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            return pool.submit(dispatcher.dispatch, {cli!r}, {args!r}, "work").result()[0]
+
+
+lifecycle_runner.LifecycleRunner = PoolThreadRunner
+sys.exit(lifecycle_runner.main(["--epic", "demo", "--root", {str(repo)!r}]))
+"""
+
+
+def _signal_after_fork_prelude(cli: str, forked_pid_file: Path) -> str:
+    """Child-script lines that deliver SIGTERM right after the first `cli` fork.
+
+    On the main thread the signal is raised there, so its handler runs inside `Popen()`. From
+    another thread it is sent to the process instead: `raise_signal` is thread-directed and would
+    not wake a main thread that is blocked waiting for its pool thread.
+    """
+    return f"""
+import os as _os
+import signal as _signal
+import subprocess as _subprocess
+import threading as _threading
+from pathlib import Path as _Path
+
+
+class _SignalRightAfterFork(_subprocess.Popen):
+    fired = False
+
+    def __init__(self, args, *rest, **kwargs):
+        super().__init__(args, *rest, **kwargs)
+        if (not _SignalRightAfterFork.fired and isinstance(args, list)
+                and _Path(str(args[0])).name == {cli!r}):
+            _SignalRightAfterFork.fired = True
+            _Path({str(forked_pid_file)!r}).write_text(str(self.pid))
+            if _threading.current_thread() is _threading.main_thread():
+                _signal.raise_signal(_signal.SIGTERM)
+            else:
+                _os.kill(_os.getpid(), _signal.SIGTERM)
+
+
+_subprocess.Popen = _SignalRightAfterFork
+"""
+
+
+def _empty_pool_stub_workspace(
+    tmp_path: Path, cli: str
+) -> tuple[Path, Path, Path, Path, tuple[Path, Path]]:
+    """Real home with an empty agy pool, a repo, and a tree stub installed as `cli` on a bin dir."""
+    real_home = tmp_path / "real_home"
+    repo = tmp_path / "repo"
+    _init_git_repo(repo)
+    _write_json(
+        real_home / ".d3nexus" / "agy_profiles.json",
+        {"schema_version": 1, "pool": []},
+    )
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    root_pid_file = tmp_path / "root.pid"
+    child_pid_file = tmp_path / "child.pid"
+    _tree_stub(
+        bin_dir / cli, root_pid_file=root_pid_file, child_pid_file=child_pid_file
+    )
+    return (
+        real_home,
+        repo,
+        bin_dir,
+        tmp_path / "prompt.txt",
+        (
+            root_pid_file,
+            child_pid_file,
+        ),
+    )
+
+
+def test_sigterm_on_the_runner_reaps_an_agy_worker_that_a_pool_thread_dispatched(
+    tmp_path: Path,
+) -> None:
+    """SIGTERM on a runner whose pool thread runs an agy worker ends the whole tree before the host lock is free."""
+    real_home, repo, bin_dir, _prompt, pid_files = _empty_pool_stub_workspace(
+        tmp_path, "agy"
+    )
+    script = _threaded_runner_script(
+        repo, real_home, cli="agy", args=["--model", "gemini-4-hydrogen-xhigh"]
+    )
+    try:
+        returncode, output = _run_child_with_deadline(
+            script,
+            env=_dispatch_child_env(real_home, bin_dir),
+            cwd=repo,
+            sigterm_when=lambda: len(_read_pids(*pid_files)) == 2,
+        )
+        survivors = _running_pids(_read_pids(*pid_files))
+        assert survivors == {}, f"worker tree survived the runner: {survivors}"
+        assert returncode == -signal.SIGTERM, output
+        lock_path = real_home / ".d3nexus" / "locks" / "agy-direct-p1.lock"
+        assert lock_path.is_file(), output
+        lock_fd = os.open(str(lock_path), os.O_RDWR)
+        try:
+            fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        finally:
+            os.close(lock_fd)
+    finally:
+        _kill_process_groups(_read_pids(*pid_files))
+
+
+def test_ctrl_c_on_a_main_thread_dispatch_reaps_the_worker_and_still_exits_as_an_interrupt(
+    tmp_path: Path,
+) -> None:
+    """Ctrl-C on a main-thread dispatch ends the worker tree, then still ends the process as an interrupt."""
+    real_home, repo, bin_dir, prompt_file, pid_files = _empty_pool_stub_workspace(
+        tmp_path, "agy"
+    )
+    prompt_file.write_text("work\n", encoding="utf-8")
+    script = f"""
+import signal
+import sys
+from pathlib import Path
+sys.path.insert(0, {str(SCRIPTS_DIR)!r})
+import agy_dispatch
+import persona_config
+
+signal.signal(signal.SIGINT, signal.default_int_handler)
+real_home = Path({str(real_home)!r})
+repo = Path({str(repo)!r})
+agy_dispatch.run_on_pool(
+    persona_config.resolve_persona("programmer", repo, real_home=real_home),
+    "write",
+    prompt_file=Path({str(prompt_file)!r}),
+    cwd=repo,
+    log=Path({str(tmp_path / "ctrl_c.log")!r}),
+    owner={{"repo": "repo", "epic": "sig-ep", "task": "t1", "slot": 1, "role": "runner"}},
+    real_home=real_home,
+    host_profile="p1",
+)
+"""
+    try:
+        returncode, output = _run_child_with_deadline(
+            script,
+            env=_dispatch_child_env(real_home, bin_dir),
+            cwd=repo,
+            sigterm_when=lambda: len(_read_pids(*pid_files)) == 2,
+            signum=signal.SIGINT,
+        )
+        survivors = _running_pids(_read_pids(*pid_files))
+        assert survivors == {}, f"worker tree survived Ctrl-C: {survivors}"
+        assert returncode == -signal.SIGINT, output
+    finally:
+        _kill_process_groups(_read_pids(*pid_files))
+
+
+def test_stop_signal_never_waits_for_an_attempt_log_lock_held_by_another_thread(
+    tmp_path: Path,
+) -> None:
+    """A stop signal never blocks on the attempt-log lock a pipe-reader thread holds, and still logs the warning."""
+    log = tmp_path / "foreign_locked_sigterm.log"
+    script = f"""
+import os
+import signal
+import subprocess
+import sys
+import threading
+from pathlib import Path
+sys.path.insert(0, {str(SCRIPTS_DIR)!r})
+import agy_dispatch
+
+proc = subprocess.Popen(["sleep", "30"], start_new_session=True)
+
+
+def stub_terminate_tree(root_pid, *, grace_seconds=1.0, root_command=""):
+    os.killpg(root_pid, signal.SIGKILL)
+    return agy_dispatch._ps.TreeTerminationResult(
+        discovery_ok=False,
+        used_pgid_fallback=True,
+        surviving_pids=frozenset(),
+    )
+
+
+agy_dispatch._ps.terminate_process_tree = stub_terminate_tree
+with agy_dispatch._open_attempt_log(
+    Path({str(log)!r}), first_attempt=True, profile_label="p1", launch_mode="direct"
+) as stream:
+    held = threading.Event()
+    release = threading.Event()
+
+    def hold_the_log_lock():
+        with stream._lock:
+            held.set()
+            release.wait(timeout=60)
+
+    threading.Thread(target=hold_the_log_lock, daemon=True).start()
+    assert held.wait(timeout=10)
+    installed, registration = agy_dispatch._install_worker_sigterm_handler(
+        [proc], log_stream=stream, warnings_sink=[]
+    )
+    try:
+        signal.raise_signal(signal.SIGTERM)
+    finally:
+        release.set()
+        agy_dispatch._restore_worker_signal_handlers(installed, registration)
+"""
+    returncode, output = _run_child_with_deadline(
+        script, env=dict(os.environ), cwd=tmp_path
+    )
+    assert returncode == 143, output
+    assert "process_tree_discovery_incomplete: fallback=True" in log.read_text(
+        encoding="utf-8"
+    )
+
+
+def test_stop_signal_between_fork_and_registration_on_the_main_thread_still_reaps_the_worker(
+    tmp_path: Path,
+) -> None:
+    """A stop signal that lands right after the fork, before the Popen is registered, still ends the worker tree."""
+    real_home, repo, bin_dir, prompt_file, pid_files = _empty_pool_stub_workspace(
+        tmp_path, "claude"
+    )
+    prompt_file.write_text("work\n", encoding="utf-8")
+    forked_pid_file = tmp_path / "forked.pid"
+    script = f"""
+import sys
+from pathlib import Path
+sys.path.insert(0, {str(SCRIPTS_DIR)!r})
+{_signal_after_fork_prelude("claude", forked_pid_file)}
+import agy_dispatch
+import persona_config
+
+binding = persona_config.PersonaBinding(
+    persona="programmer",
+    alias="claude-sonnet",
+    cli="claude",
+    model_id="sonnet",
+    effort="high",
+    quota_pool="provider",
+    fallback_alias=None,
+    sources={{"model": "cli", "effort": "cli"}},
+)
+agy_dispatch.run_on_pool(
+    binding,
+    "write",
+    prompt_file=Path({str(prompt_file)!r}),
+    cwd=Path({str(repo)!r}),
+    log=Path({str(tmp_path / "fork_window.log")!r}),
+    owner={{"repo": "repo", "epic": "sig-ep", "task": "t1", "slot": 1, "role": "runner"}},
+    real_home=Path({str(real_home)!r}),
+    timeout_seconds=60.0,
+)
+"""
+    try:
+        returncode, output = _run_child_with_deadline(
+            script, env=_dispatch_child_env(real_home, bin_dir), cwd=repo
+        )
+        forked = _read_pids(forked_pid_file)
+        assert forked, output
+        survivors = _running_pids([*forked, *_read_pids(*pid_files)])
+        assert survivors == {}, f"worker tree survived the stop: {survivors}"
+        assert returncode == 143, output
+    finally:
+        _kill_process_groups(_read_pids(forked_pid_file, *pid_files))
+
+
+def test_stop_signal_between_fork_and_registration_on_a_pool_thread_still_reaps_the_worker(
+    tmp_path: Path,
+) -> None:
+    """A stop signal that lands right after a pool thread's fork still ends the worker tree and the runner."""
+    real_home, repo, bin_dir, _prompt, pid_files = _empty_pool_stub_workspace(
+        tmp_path, "claude"
+    )
+    forked_pid_file = tmp_path / "forked.pid"
+    script = _threaded_runner_script(
+        repo,
+        real_home,
+        cli="claude",
+        args=["-p", "--model", "sonnet"],
+        prelude=_signal_after_fork_prelude("claude", forked_pid_file),
+    )
+    try:
+        returncode, output = _run_child_with_deadline(
+            script, env=_dispatch_child_env(real_home, bin_dir), cwd=repo
+        )
+        forked = _read_pids(forked_pid_file)
+        assert forked, output
+        survivors = _running_pids([*forked, *_read_pids(*pid_files)])
+        assert survivors == {}, f"worker tree survived the stop: {survivors}"
+        assert returncode == -signal.SIGTERM, output
+    finally:
+        _kill_process_groups(_read_pids(forked_pid_file, *pid_files))
+
+
+def test_error_in_the_supervision_loop_reaps_the_worker_before_the_host_lock_is_released(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An error that leaves the supervision loop ends the worker tree before the host lock is unlocked."""
+    pc, _pool, _ps, dispatch, _dc, _ht, _tr = _mods()
+    real_home, repo, prompt_file = _disk_floor_workspace(tmp_path, monkeypatch)
+    monkeypatch.delenv("D3NEXUS_AGY_DIRECT_LOCK_HELD", raising=False)
+    monkeypatch.delenv("D3NEXUS_LOCK_DIR", raising=False)
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    root_pid_file = tmp_path / "root.pid"
+    child_pid_file = tmp_path / "child.pid"
+    pid_files = (root_pid_file, child_pid_file)
+    _tree_stub(
+        bin_dir / "agy", root_pid_file=root_pid_file, child_pid_file=child_pid_file
+    )
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}")
+
+    def probe_crashing_once_the_worker_runs(
+        _path: Path, _floor_gb: float
+    ) -> tuple[bool, float]:
+        if len(_read_pids(*pid_files)) == 2:
+            raise RuntimeError("disk probe crashed")
+        return True, 100.0
+
+    real_flock = fcntl.flock
+    unlocks: list[tuple[tuple[int, int], dict[int, str]]] = []
+
+    def recording_flock(fd: Any, operation: int) -> Any:
+        if operation == fcntl.LOCK_UN:
+            st = os.fstat(fd if isinstance(fd, int) else fd.fileno())
+            unlocks.append(
+                ((st.st_dev, st.st_ino), _running_pids(_read_pids(*pid_files)))
+            )
+        return real_flock(fd, operation)
+
+    monkeypatch.setattr(
+        dispatch, "_check_free_disk_gb", probe_crashing_once_the_worker_runs
+    )
+    monkeypatch.setattr(dispatch.fcntl, "flock", recording_flock)
+    try:
+        with pytest.raises(RuntimeError, match="disk probe crashed"):
+            dispatch.run_on_pool(
+                pc.resolve_persona("programmer", repo, real_home=real_home),
+                "write",
+                prompt_file=prompt_file,
+                cwd=repo,
+                log=tmp_path / "loop_error.log",
+                owner=_disk_owner(),
+                real_home=real_home,
+                host_profile="p1",
+                min_free_disk_gb=1.0,
+                disk_check_interval=0.05,
+                timeout_seconds=60.0,
+            )
+        lock_stat = os.stat(real_home / ".d3nexus" / "locks" / "agy-direct-p1.lock")
+        host_unlocks = [
+            running
+            for ident, running in unlocks
+            if ident == (lock_stat.st_dev, lock_stat.st_ino)
+        ]
+        assert len(host_unlocks) == 1, unlocks
+        assert host_unlocks[0] == {}, (
+            "worker tree still ran when the host lock was freed"
+        )
+    finally:
+        _kill_process_groups(_read_pids(*pid_files))
+        for root in _read_pids(root_pid_file):
+            try:
+                os.waitpid(root, 0)
+            except ChildProcessError:
+                pass
+
+
+def test_supervisor_installs_nest_restore_once_and_leave_an_ignored_signal_ignored() -> (
+    None
+):
+    """Nested installs share one handler per signal, the outermost exit restores the old ones, and an ignored signal stays ignored."""
+    _pc, _pool, _ps, dispatch, _dc, _ht, _tr = _mods()
+    original_term = signal.getsignal(signal.SIGTERM)
+    original_hup = signal.getsignal(signal.SIGHUP)
+    original_int = signal.getsignal(signal.SIGINT)
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
+    try:
+        with dispatch.supervise_worker_signals():
+            handler = signal.getsignal(signal.SIGTERM)
+            assert callable(handler) and handler is not original_term
+            assert signal.getsignal(signal.SIGHUP) is handler
+            assert signal.getsignal(signal.SIGINT) is signal.SIG_IGN
+            installed, registration = dispatch._install_worker_sigterm_handler([None])
+            try:
+                assert installed is True
+                assert signal.getsignal(signal.SIGTERM) is handler
+            finally:
+                dispatch._restore_worker_signal_handlers(installed, registration)
+            assert signal.getsignal(signal.SIGTERM) is handler
+        assert signal.getsignal(signal.SIGTERM) is original_term
+        assert signal.getsignal(signal.SIGHUP) is original_hup
+        assert signal.getsignal(signal.SIGINT) is signal.SIG_IGN
+    finally:
+        signal.signal(signal.SIGINT, original_int)

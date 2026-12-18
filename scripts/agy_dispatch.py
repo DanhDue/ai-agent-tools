@@ -331,6 +331,9 @@ class _AttemptLogStream:
         self._fh.flush()
         self._at_line_start = True
 
+    def fileno(self) -> int | None:
+        return self._fh.fileno() if self._fh is not None else None
+
     def write_chunk(self, stream_id: str, text: str) -> None:
         if not text or self._fh is None:
             return
@@ -571,6 +574,15 @@ def _format_tree_cleanup_warning(term_res: Any) -> str | None:
     )
 
 
+def _command_preview(proc: subprocess.Popen[str]) -> str:
+    raw_args = getattr(proc, "args", "")
+    return (
+        " ".join(str(x) for x in raw_args)
+        if isinstance(raw_args, (list, tuple))
+        else str(raw_args or "")
+    )
+
+
 def _terminate_process_group(
     proc: subprocess.Popen[str],
     *,
@@ -579,12 +591,7 @@ def _terminate_process_group(
     warnings_sink: list[str] | None = None,
 ) -> Any:
     """Reap `proc` and its entire descendant tree via `_process_safety.terminate_process_tree`."""
-    raw_args = getattr(proc, "args", "")
-    cmd_preview = (
-        " ".join(str(x) for x in raw_args)
-        if isinstance(raw_args, (list, tuple))
-        else str(raw_args or "")
-    )
+    cmd_preview = _command_preview(proc)
     term_res = _ps.terminate_process_tree(
         proc.pid,
         grace_seconds=grace_seconds,
@@ -603,6 +610,265 @@ def _terminate_process_group(
         while proc.poll() is None and time.monotonic() < reap_deadline:
             time.sleep(0.02)
     return term_res
+
+
+_SUPERVISED_SIGNAL_NAMES: tuple[str, ...] = ("SIGTERM", "SIGHUP", "SIGINT")
+# Longest wait for a pool thread's Popen() to return before its tree is ended.
+_SPAWN_SETTLE_SECONDS: float = 2.0
+# Longest wait in release() for the handler to finish a tree; above terminate_process_tree's 1.5 s.
+_TEARDOWN_WAIT_SECONDS: float = 2.0
+_SUPERVISOR_POLL_SECONDS: float = 0.02
+
+
+class WorkerSpawnRefused(RuntimeError):
+    """A worker was not started, or was ended as it started, because this process is stopping."""
+
+
+def _stop_note(signum: int | None) -> str:
+    name = signal.Signals(signum).name if signum is not None else "a signal"
+    return f"dispatch cancelled: stopping on {name}"
+
+
+@dataclass(eq=False)
+class _SupervisedWorker:
+    """One worker tree registered with `_SUPERVISOR`; `holder[0]` is its Popen once started."""
+
+    holder: list[subprocess.Popen[str] | None]
+    owner_ident: int
+    log_stream: _AttemptLogStream | None = None
+    log_fd: int | None = None
+    warnings_sink: list[str] | None = None
+    raises_system_exit: bool = False
+    auto: bool = False
+    spawning: bool = False
+    claimed: bool = False
+    finished: bool = False
+
+
+class _WorkerSupervisor:
+    """Main-thread owner of SIGTERM, SIGHUP and SIGINT for every worker tree this process starts.
+
+    Python runs signal handlers only on the main thread, so dispatches on worker threads
+    register here instead. A worker is registered before its fork and released after its tree
+    is gone, so a lease or lock freed after `release()` never outlives the tree. The handler
+    only signals trees by PID and writes with `os.write`: it never waits on a Popen, takes a
+    lock, or touches a buffered file that an interrupted frame or a worker thread may hold.
+    """
+
+    def __init__(self) -> None:
+        # add/discard are atomic under the GIL
+        self._workers: set[_SupervisedWorker] = set()
+        self._depth = 0  # main thread only
+        self._previous: dict[int, Any] = {}  # main thread only
+        self.stop_signum: int | None = None
+        self.teardown_done = False
+
+    def install(self) -> bool:
+        if threading.current_thread() is not threading.main_thread():
+            return False
+        if self._depth == 0:
+            handler = self._on_signal  # one bound object, so every signal shares it
+            for name in _SUPERVISED_SIGNAL_NAMES:
+                sig = getattr(signal, name, None)
+                if sig is None:
+                    continue
+                current = signal.getsignal(sig)
+                # nohup or a background job: keep it ignored
+                if current is signal.SIG_IGN:
+                    continue
+                self._previous[sig] = signal.SIG_DFL if current is None else current
+                signal.signal(sig, handler)
+        self._depth += 1
+        return True
+
+    def uninstall(self) -> None:
+        if self._depth == 0:
+            return
+        self._depth -= 1
+        if self._depth:
+            return
+        for sig, previous in self._previous.items():
+            signal.signal(sig, previous)
+        self._previous.clear()
+        self.stop_signum = None
+        self.teardown_done = False
+
+    def register(
+        self,
+        holder: list[subprocess.Popen[str] | None],
+        *,
+        log_stream: _AttemptLogStream | None = None,
+        warnings_sink: list[str] | None = None,
+        raises_system_exit: bool = False,
+        auto: bool = False,
+    ) -> _SupervisedWorker:
+        self._prune_reaped()
+        worker = _SupervisedWorker(
+            holder=holder,
+            owner_ident=threading.get_ident(),
+            log_stream=log_stream,
+            log_fd=log_stream.fileno() if log_stream is not None else None,
+            warnings_sink=warnings_sink,
+            raises_system_exit=raises_system_exit,
+            auto=auto,
+            spawning=auto,  # an auto registration comes from spawn(), which is about to fork
+        )
+        self._workers.add(worker)
+        return worker
+
+    def release(self, worker: _SupervisedWorker) -> None:
+        """Unregister `worker` once a handler teardown of its tree, if one started, has finished."""
+        deadline = time.monotonic() + _TEARDOWN_WAIT_SECONDS
+        while worker.claimed and not worker.finished and time.monotonic() < deadline:
+            time.sleep(_SUPERVISOR_POLL_SECONDS)
+        self._workers.discard(worker)
+
+    def spawn(
+        self,
+        factory: Callable[[], subprocess.Popen[str]],
+        holder: list[subprocess.Popen[str] | None],
+    ) -> tuple[subprocess.Popen[str], _SupervisedWorker]:
+        """Start `factory()` as `holder`'s registered worker; raise WorkerSpawnRefused once a stop arrived."""
+        self._prune_reaped()
+        worker = next((w for w in tuple(self._workers) if w.holder is holder), None)
+        if worker is None:
+            worker = self.register(holder, auto=True)
+        proc: subprocess.Popen[str] | None = None
+        # Set before the stop check: the handler then sees this spawn, or the spawn sees the stop.
+        worker.spawning = True
+        try:
+            if self.stop_signum is None:
+                proc = factory()
+                holder[0] = proc
+        finally:
+            worker.spawning = False
+            self._finish_deferred_stop()
+        signum = self.stop_signum
+        if proc is not None and signum is None:
+            return proc, worker
+        if proc is not None:
+            # The stop landed while proc was starting, so the handler may have passed it by.
+            _terminate_process_group(
+                proc, log_stream=worker.log_stream, warnings_sink=worker.warnings_sink
+            )
+        raise WorkerSpawnRefused(_stop_note(signum))
+
+    def _finish_deferred_stop(self) -> None:
+        """Complete a stop the handler left to this main-thread spawn (see `_on_signal`)."""
+        signum = self.stop_signum
+        if (
+            signum is not None
+            and not self.teardown_done
+            and threading.current_thread() is threading.main_thread()
+        ):
+            self._complete_stop(signum, None)
+
+    def _on_signal(self, signum: int, frame: FrameType | None) -> None:
+        if self.stop_signum is not None:
+            if self.teardown_done:
+                self._exit_for(signum, frame)
+            return  # a stop is already ending trees or waiting for a main-thread spawn
+        self._prune_reaped()
+        if not self._workers:
+            self._chain(signum, frame)  # no worker: exactly what the process did before
+            return
+        self.stop_signum = signum
+        main_ident = threading.main_thread().ident
+        if any(
+            w.spawning and w.owner_ident == main_ident for w in tuple(self._workers)
+        ):
+            return  # the main thread is inside Popen(); spawn() completes the stop
+        self._complete_stop(signum, frame)
+
+    def _complete_stop(self, signum: int, frame: FrameType | None) -> None:
+        self._teardown_all()
+        self.teardown_done = True
+        self._exit_for(signum, frame)
+
+    def _teardown_all(self) -> None:
+        main_ident = threading.main_thread().ident
+        while True:
+            pending = [w for w in tuple(self._workers) if not w.claimed]
+            if not pending:
+                return
+            for worker in pending:
+                settle_by = time.monotonic() + _SPAWN_SETTLE_SECONDS
+                while (
+                    worker.spawning
+                    and worker.owner_ident != main_ident
+                    and time.monotonic() < settle_by
+                ):
+                    time.sleep(_SUPERVISOR_POLL_SECONDS)
+                # before reading holder[0]; release() relies on it
+                worker.claimed = True
+                proc = worker.holder[0]
+                if (
+                    proc is not None
+                    and proc.returncode is None
+                    and isinstance(proc.pid, int)
+                ):
+                    term_res = _ps.terminate_process_tree(
+                        proc.pid, grace_seconds=1.0, root_command=_command_preview(proc)
+                    )
+                    warning = _format_tree_cleanup_warning(term_res)
+                    if warning is not None:
+                        if worker.warnings_sink is not None:
+                            worker.warnings_sink.append(warning)
+                        if worker.log_fd is not None:
+                            with contextlib.suppress(OSError):
+                                os.write(
+                                    worker.log_fd,
+                                    f"\n{warning}\n".encode("utf-8", "replace"),
+                                )
+                worker.finished = True
+
+    def _exit_for(self, signum: int, frame: FrameType | None) -> None:
+        if signum != signal.SIGINT and any(
+            w.raises_system_exit for w in tuple(self._workers)
+        ):
+            # a main-thread dispatch unwinds and frees its lease or lock
+            raise SystemExit(128 + signum)
+        self._chain(signum, frame)
+
+    def _chain(self, signum: int, frame: FrameType | None) -> None:
+        previous = self._previous.get(signum, signal.SIG_DFL)
+        if callable(previous):
+            previous(signum, frame)
+            return
+        # die by the signal, as without a supervisor
+        signal.signal(signum, signal.SIG_DFL)
+        os.kill(os.getpid(), signum)
+
+    def _prune_reaped(self) -> None:
+        """Drop auto registrations whose spawn failed, ended, or has been waited for."""
+        for worker in tuple(self._workers):
+            if not worker.auto or worker.spawning:
+                continue
+            proc = worker.holder[0]
+            if proc is None or proc.returncode is not None:
+                self._workers.discard(worker)
+
+
+_SUPERVISOR = _WorkerSupervisor()
+
+
+@contextlib.contextmanager
+def supervise_worker_signals() -> Iterator[None]:
+    """Own SIGTERM, SIGHUP and SIGINT on the main thread while worker threads dispatch."""
+    installed = _SUPERVISOR.install()
+    try:
+        yield
+    finally:
+        if installed:
+            _SUPERVISOR.uninstall()
+
+
+def spawn_supervised(
+    factory: Callable[[], subprocess.Popen[str]],
+) -> subprocess.Popen[str]:
+    """Start a worker through `factory` as a supervised tree; raises WorkerSpawnRefused after a stop signal."""
+    proc, _worker = _SUPERVISOR.spawn(factory, [None])
+    return proc
 
 
 def _cwd_liveness_snapshot(
@@ -944,17 +1210,25 @@ def _execute_launch(
     )
     spawn_wall_ns = time.time_ns()
     try:
-        proc = subprocess.Popen(
-            argv,
-            cwd=str(cwd),
-            env=env,
-            stdin=subprocess.PIPE if use_stdin_pipe else subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            bufsize=1,
-            start_new_session=True,
+        proc, supervised = _SUPERVISOR.spawn(
+            lambda: subprocess.Popen(
+                argv,
+                cwd=str(cwd),
+                env=env,
+                stdin=subprocess.PIPE if use_stdin_pipe else subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                bufsize=1,
+                start_new_session=True,
+            ),
+            active_proc_holder,
         )
+    except WorkerSpawnRefused as exc:
+        # The process is stopping on a signal: a cancelled task, never an unavailable model.
+        if log_stream is not None:
+            log_stream.write_chunk("stderr", f"{exc}\n")
+        return 130, "", str(exc)
     except FileNotFoundError:
         err_msg = f"CLI binary '{argv[0]}' not found on PATH"
         if log_stream is not None:
@@ -966,7 +1240,6 @@ def _execute_launch(
             log_stream.write_chunk("stderr", f"{err_msg}\n")
         return 1, "", err_msg
 
-    active_proc_holder[0] = proc
     out_chunks: list[str] = []
     err_chunks: list[str] = []
     eff_min_disk = _resolve_min_free_disk_gb(min_free_disk_gb, env)
@@ -1198,6 +1471,14 @@ def _execute_launch(
         if abort_reason_out is not None:
             abort_reason_out.append("timeout")
         return (124, "".join(out_chunks), timeout_msg)
+    except BaseException:
+        # An error in this thread, or SystemExit/KeyboardInterrupt from the supervisor on the
+        # main thread: end the tree before the caller frees its lease or host lock.
+        if not supervised.claimed:
+            _terminate_process_group(
+                proc, log_stream=log_stream, warnings_sink=teardown_warnings
+            )
+        raise
     finally:
         active_proc_holder[0] = None
 
@@ -1329,46 +1610,25 @@ def _install_worker_sigterm_handler(
     log_stream: _AttemptLogStream | None = None,
     warnings_sink: list[str] | None = None,
 ) -> tuple[bool, Any]:
-    """On the main thread, reap the worker process tree on SIGTERM/SIGHUP and exit 128+signum.
+    """Register `holder`'s worker with the supervisor; on the main thread also install its SIGTERM/SIGHUP/SIGINT handler.
 
-    Returns (installed, previous_handlers); restore via `_restore_worker_signal_handlers`.
+    Returns (installed, registration); pass both to `_restore_worker_signal_handlers` once the worker ends.
     """
-    if threading.current_thread() is not threading.main_thread():
-        return False, None
-
-    def _handle_signal(signum: int, _frame: FrameType | None) -> None:
-        proc_ref = holder[0]
-        if proc_ref is not None:
-            _terminate_process_group(
-                proc_ref,
-                grace_seconds=1.0,
-                log_stream=log_stream,
-                warnings_sink=warnings_sink,
-            )
-        raise SystemExit(128 + signum)
-
-    sigs: list[signal.Signals] = [signal.SIGTERM]
-    if hasattr(signal, "SIGHUP"):
-        sigs.append(signal.SIGHUP)
-    previous: dict[signal.Signals, Any] = {}
-    for sig in sigs:
-        previous[sig] = signal.getsignal(sig)
-        signal.signal(sig, _handle_signal)
-    return True, previous
+    installed = _SUPERVISOR.install()
+    registration = _SUPERVISOR.register(
+        holder,
+        log_stream=log_stream,
+        warnings_sink=warnings_sink,
+        raises_system_exit=installed,
+    )
+    return installed, registration
 
 
 def _restore_worker_signal_handlers(installed: bool, previous: Any) -> None:
-    if not installed:
-        return
-    if isinstance(previous, Mapping):
-        for sig, prev_handler in previous.items():
-            signal.signal(
-                sig, prev_handler if prev_handler is not None else signal.SIG_DFL
-            )
-    else:
-        signal.signal(
-            signal.SIGTERM, previous if previous is not None else signal.SIG_DFL
-        )
+    if isinstance(previous, _SupervisedWorker):
+        _SUPERVISOR.release(previous)
+    if installed:
+        _SUPERVISOR.uninstall()
 
 
 def _dispatch_direct_non_pool(

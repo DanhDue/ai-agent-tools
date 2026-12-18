@@ -18,6 +18,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -1455,3 +1456,38 @@ def test_runner_merge_failure_marks_slot_failed_and_resume_keeps_its_commit(
     assert resumed.state.last_error is not None
     assert "SLOT_PRESERVED_FAILED" in resumed.state.last_error
     assert _git(slot1, "rev-parse", "HEAD") == slot_heads[0]
+
+
+def test_spawn_refused_after_a_stop_is_a_cancelled_task_failure_and_the_stop_ends_with_its_scope(
+    tmp_path: Path,
+) -> None:
+    """After a stop signal a new dispatch is cancelled as a task failure, never an unavailable model; the stop ends with its scope."""
+    disp = lifecycle_runner.ModelDispatcher(
+        worktree_dir=tmp_path, timeout_seconds=10, idle_timeout_seconds=None
+    )
+    probe = [sys.executable, "-c", "print('ran')"]
+    holder: list[subprocess.Popen[str] | None] = [None]
+    with agy_dispatch.supervise_worker_signals():
+        installed, registration = agy_dispatch._install_worker_sigterm_handler(holder)
+        try:
+            with pytest.raises(KeyboardInterrupt):
+                signal.raise_signal(signal.SIGINT)
+            cancelled = disp.dispatch(probe[0], probe[1:], "")
+            launched = agy_dispatch._execute_launch(
+                probe,
+                cwd=tmp_path,
+                env=dict(os.environ),
+                stdin_text="",
+                profile=None,
+                via_ag_run=False,
+                launcher=None,
+                active_proc_holder=holder,
+            )
+        finally:
+            agy_dispatch._restore_worker_signal_handlers(installed, registration)
+    note = "dispatch cancelled: stopping on SIGINT"
+    assert cancelled == (130, "", note)
+    assert launched == (130, "", note)
+    assert persona_config.classify_dispatch_failure(*cancelled) == "task_failure"
+    rc, out, _err = disp.dispatch(probe[0], probe[1:], "")
+    assert (rc, out.strip()) == (0, "ran")
