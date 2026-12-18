@@ -41,3 +41,43 @@ Position: oppose
 Strongest-Objection: The proposed process allowlist still authorizes SIGKILL against unrelated executables when their arguments contain an Antigravity path.
 Verdict: CHANGES REQUIRED
 ```
+
+## Round 2
+
+- **Date**: 2026-12-18T04:44:40Z
+- **SHA**: a4e5324b34139d92da1adb19f346bd8b308a3ba0
+- **Base**: main
+- **CLI**: claude
+- **Profile**: default
+- **Model**: opus
+- **Thinking**: high
+- **Status**: completed
+- **Verdict**: CHANGES REQUIRED
+- **Family**: anthropic
+- **Skipped**: codex/default: SKIPPED (quota: 5H=11.0%, 7D=31.0%, status=ACTIVE — below 5h_min_fraction 15.0%, resets=16:08:36 (4h 27m))
+- **Kind**: principal
+- **Scope**: delta from round 1 (847de31)
+- **Position**: concerns
+- **Strongest-Objection**: The round-1 fix to `cmd_ack` hashes committed bytes as bare hex instead of the `sha256:`-prefixed form `compute_file_hash` produces, so every committed ack would immediately read as drift and break the `--snapshot` guard.
+- **Raw log**: `build/reviews/account_safety_doc_linter_and_shared_contracts_principal_round2_a4e5324.raw.log`
+
+### Red-Team Top-3 Risks
+
+1. `task_03` `cmd_ack` hash format diverges from `compute_file_hash` (`sync_contracts.py:485-489`), so watermarks never match live hashes.
+2. The permanently registered ASDL-ST-05 suite depends on a gitignored, machine-local observation log that is missing from worktrees and fresh clones.
+3. Executable-only fencing spares wrapper processes such as `node` MCP servers and paths with unquoted spaces outside `.app/Contents/`. LCD-1 accepts this as `If wrong`, but `--fix` may leave orphan Antigravity children running.
+
+| # | Severity | Location | Problem | Decision |
+|---|----------|----------|---------|----------|
+| 1 | Important | .devtool/epic/account_safety_doc_linter_and_shared_contracts/task_03_shared_contracts_hub_guard_fast_scan_and_pin_audit.md:113 (Decisions Already Made, cmd_ack) | [NEW_REGRESSION] The revised binding says `file_hashes[fn] = hashlib.sha256(committed_bytes[fn]).hexdigest()` (bare hex), but `compute_file_hash` (`sync_contracts.py:485-489`), which `check`/`diff-check`/`brief` and the snapshot guard use, returns `"sha256:<hex>"`. Recorded hashes and `snapshot_id` would never equal live values, so a committed ack reports `DRIFT_DETECTED` immediately and `ack --snapshot` fails. Proposed: specify `file_hashes[fn] = "sha256:" + hashlib.sha256(canonical_bytes[fn]).hexdigest()` (or a shared `_hash_bytes()` helper that `compute_file_hash` also uses) for both the committed and `--allow-uncommitted-hub` branches and in `check_hub_commit_reproducibility`, and add an ASDL-ST-03 assertion that a committed ack followed by `check --json` reports `IN_SYNC` with `file_hashes` equal to `compute_file_hash` output. |  |
+| 2 | Important | .devtool/epic/account_safety_doc_linter_and_shared_contracts/task_05_verify_section56_and_e2e_acceptance.md:125 (Decisions Already Made / New contract; bdd_scenarios.md:92 ASDL-ST-05) | [INCOMPLETE_FIX] of round-1 #8: `skill-observations/` is gitignored (`.gitignore:8`) and absent from worktrees and fresh clones. The 20 entries exist only in the primary checkout's local store, which `observation_log_tools.py:85-135` resolves through the parent of the git common directory. A permanently registered smoke-eligible suite that reads `skill-observations/observation-log/` relative to the repo root fails in the Stage 3 worktree, and any version fails on machines without that local store. Proposed: require the repository check to resolve the directory through `observation_log_tools.resolve_log_dir()` and to `pytest.skip` when the log directory is absent or an ID is missing from both active and archive (matching the existing "observation-log not present (skipped)" precedent in `tests/test_kfhm_observation_log_tooling_integration.py:276`). Keep the deterministic open→actioned archival assertion strictly on the `tmp_path` fixture, and state this in ASDL-ST-05. |  |
+| 3 | Minor | .devtool/epic/account_safety_doc_linter_and_shared_contracts/task_03_shared_contracts_hub_guard_fast_scan_and_pin_audit.md:113 (Decisions Already Made, cmd_ack) | `--allow-uncommitted-hub` now forces `hub_commit = "uncommitted"` even on a clean, committed Hub, which throws away available provenance and triggers `UNREPRODUCIBLE_HUB_PROOF` on every later `check`. Proposed: when the flag is passed but the Hub is clean and its bytes match `HEAD`, take the committed-bytes branch and record `head_sha`; use `"uncommitted"` only when dirty, unborn or mismatched. |  |
+| 4 | Minor | .devtool/epic/account_safety_doc_linter_and_shared_contracts/task_04_polyglot_impact_diff_check_and_manifest_parity.md:120 (Decisions Already Made) | `discover_contract_gate_tests(root)` runs unconditionally over the whole repository, but no directory exclusions or test-file filter are named. On large polyglot repos it could walk `target/`, `node_modules/` or `.venv`. Proposed: state that it reuses the expanded `ignored_dirs` and test-path predicate from `check_downstream_callers` and `discover_manifest_parity_tests`, and renders the block only when non-empty. |  |
+
+Raw output:
+
+```text
+Position: concerns
+Strongest-Objection: The round-1 fix to `cmd_ack` hashes committed bytes as bare hex instead of the `sha256:`-prefixed form `compute_file_hash` produces, so every committed ack would immediately read as drift and break the `--snapshot` guard.
+Verdict: CHANGES REQUIRED
+```
