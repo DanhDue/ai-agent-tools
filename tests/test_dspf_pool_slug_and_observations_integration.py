@@ -2353,6 +2353,18 @@ def _slot_that_lost_its_worktree(tmp_path: Path) -> tuple[Path, Path, Path, Path
     return repo, main_wt, home, slot1
 
 
+def _recreate_slot_as_the_refusal_advises(
+    repo: Path, home: Path, slot: Path, refusal: str
+) -> None:
+    """Do exactly what the refusal names: delete the directory, prune, then run `init`."""
+    assert "`git worktree prune`" in refusal
+    assert "`init`" in refusal
+    shutil.rmtree(slot)
+    _git(repo, "worktree", "prune", home=home)
+    manage_worker_pool.init_slots(repo, "demo_epic", "demo-epic", pool_size=1)
+    assert (slot / ".git").is_file()
+
+
 @pytest.mark.parametrize(
     ("idle_in_heartbeat", "via_cli", "force_reset"),
     [
@@ -2425,15 +2437,10 @@ def test_sync_reset_refuses_a_slot_directory_that_is_not_its_own_worktree(
     assert (repo / "README.md").read_text(encoding="utf-8") == _MAIN_EDIT
     assert sorted(p.name for p in slot1.iterdir()) == slot_entries
     assert "SLOT_NOT_A_WORKTREE" in refusal
-    assert "`init`" in refusal
-
-    # The refusal's advice works: delete the directory, run `init`, and the slot syncs.
-    shutil.rmtree(slot1)
-    manage_worker_pool.init_slots(repo, "demo_epic", "demo-epic", pool_size=1)
+    _recreate_slot_as_the_refusal_advises(repo, home, slot1, refusal)
     assert manage_worker_pool.sync_slot(
         repo, "demo_epic", "demo-epic", 1, task_id="task_01", status="working"
     )
-    assert (slot1 / ".git").is_file()
     assert _main_checkout_state(repo, home) == before
 
 
@@ -2455,7 +2462,9 @@ def test_finalize_refuses_a_slot_directory_that_is_not_its_own_worktree(
     assert _main_checkout_state(repo, home) == before
     assert (repo / "README.md").read_text(encoding="utf-8") == _MAIN_EDIT
     assert "SLOT_NOT_A_WORKTREE" in refusal
-    assert "`init`" in refusal
+    # The slot is still registered with git here, so `init` needs the prune step.
+    _recreate_slot_as_the_refusal_advises(repo, home, slot1, refusal)
+    assert _main_checkout_state(repo, home) == before
 
 
 def test_triage_fix_and_cleanup_only_read_a_slot_directory_that_is_not_its_own_worktree(

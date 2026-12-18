@@ -1317,7 +1317,8 @@ def _require_own_worktree(slot_path: Path) -> None:
         raise PoolError(
             f"SLOT_NOT_A_WORKTREE: {slot_path} is not a git worktree of its own, so git "
             "there would act on the enclosing checkout; move any files you need out of it, "
-            "delete the directory, then run `init` to recreate the slot",
+            "delete the directory, run `git worktree prune`, then run `init` to recreate "
+            "the slot",
             code="SLOT_NOT_A_WORKTREE",
         )
 
