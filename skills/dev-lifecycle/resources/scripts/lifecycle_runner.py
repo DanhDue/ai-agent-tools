@@ -3314,6 +3314,13 @@ class LifecycleRunner:
         commit_title: str,
     ) -> bool:
         """Mark task done via sync_task_status.py and commit changes inside exec_root."""
+        if exec_root != self.root and self._is_git_repo(exec_root):
+            # A slot that lost its worktree mid-task: git there answers for the enclosing checkout.
+            try:
+                _manage_worker_pool()._require_own_worktree(exec_root)
+            except RuntimeError as exc:
+                self.state.last_error = str(exc)
+                return False
         if sync_script.is_file():
             sync_kwargs: dict[str, Any] = {
                 "cwd": exec_root,

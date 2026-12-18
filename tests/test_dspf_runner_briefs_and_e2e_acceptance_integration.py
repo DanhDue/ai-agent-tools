@@ -2543,3 +2543,44 @@ def test_write_mode_dispatch_never_attaches_a_review_delta(tmp_path: Path) -> No
     )
     assert res.status == "ok", res
     assert seen == [prompt_text]
+
+
+def test_runner_refuses_to_finalize_a_task_in_a_slot_that_is_not_its_own_worktree(
+    tmp_path: Path,
+) -> None:
+    """The runner never stages or commits from a slot that lost its worktree while the task ran."""
+    epic = "demo_lost_slot"
+    repo, epic_wt = _seed_runner_epic(tmp_path, epic, ["task_01_a"])
+    slot = _add_slot(repo, epic, 1)
+    runner = _new_runner(epic_wt, epic)
+    (slot / "src" / "task_01_a.py").write_text("BASE = 1\n", encoding="utf-8")
+    (slot / ".git").unlink()
+    (repo / "README.md").write_text("# Edited and uncommitted\n", encoding="utf-8")
+
+    def checkouts() -> tuple[str, str, str, str]:
+        """Tip of `main`, the branch in the main checkout, and both checkouts' `git status`."""
+        return (
+            _git(repo, "rev-parse", "refs/heads/main"),
+            _git(repo, "symbolic-ref", "HEAD"),
+            _git(repo, "status", "--porcelain"),
+            _git(epic_wt, "status", "--porcelain"),
+        )
+
+    before = checkouts()
+    assert "README.md" in before[2]
+
+    finalized = runner._finalize_task_done(
+        "task_01_a",
+        slot,
+        slot
+        / "skills"
+        / "dev-implementation"
+        / "resources"
+        / "scripts"
+        / "sync_task_status.py",
+        commit_title="[DEMO_LOST_SLOT] Execute task_01_a",
+    )
+
+    assert checkouts() == before
+    assert finalized is False
+    assert "SLOT_NOT_A_WORKTREE" in (runner.state.last_error or "")

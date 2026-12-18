@@ -1311,6 +1311,18 @@ def _is_own_worktree(slot_path: Path) -> bool:
         return False
 
 
+def _require_own_worktree(slot_path: Path) -> None:
+    """Raise before git writes from `slot_path` when git would act on the enclosing checkout."""
+    if not _is_own_worktree(slot_path):
+        raise PoolError(
+            f"SLOT_NOT_A_WORKTREE: {slot_path} is not a git worktree of its own, so git "
+            "there would act on the enclosing checkout; move any files you need out of it, "
+            "delete the directory, run `git worktree prune`, then run `init` to recreate "
+            "the slot",
+            code="SLOT_NOT_A_WORKTREE",
+        )
+
+
 def _slot_has_dirty_or_unmerged_work(
     slot_path: Path, target_ref: str, *, main_wt: Path | None = None
 ) -> bool:
@@ -1430,6 +1442,7 @@ def sync_slot(
             )
 
     if normalized_status in ("working", "idle") and reset_worktree:
+        _require_own_worktree(slot_path)
         target_ref = base_ref or f"epic/{epic_slug}"
         subprocess.run(
             ["git", "fetch", ".", f"{target_ref}:{target_ref}"],
@@ -1986,6 +1999,7 @@ def triage_fix_slot(
     slot_path = get_slot_path(repo_root, epic_dir, slot)
     if not slot_path.is_dir():
         raise RuntimeError(f"Slot {slot} worktree does not exist at {slot_path}")
+    _require_own_worktree(slot_path)
 
     slot_key = f"slot-{slot}"
     with _pool_state_lock(repo_root):
@@ -2634,6 +2648,7 @@ def finalize_slot(
         return {"ok": False, "error": f"Slot {slot} worktree not found at {slot_path}"}
     if not main_wt.is_dir():
         return {"ok": False, "error": f"Main epic worktree not found at {main_wt}"}
+    _require_own_worktree(slot_path)
 
     norm_review = (
         normalize_task_review_payload(review_payload)
