@@ -2627,6 +2627,184 @@ def test_error_in_the_supervision_loop_reaps_the_worker_before_the_host_lock_is_
                 pass
 
 
+_GRANDCHILD_WORKER = """
+import os, subprocess, sys, time
+child = subprocess.Popen(
+    [sys.executable, "-c", "import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(300)"],
+    start_new_session=True,
+)
+tmp = sys.argv[1] + ".tmp"
+with open(tmp, "w") as fh:
+    fh.write(str(child.pid))
+os.replace(tmp, sys.argv[1])
+time.sleep(300)
+"""
+
+
+def _wait_until(condition: Callable[[], bool], *, seconds: float = 30.0) -> None:
+    deadline = time.monotonic() + seconds
+    while not condition() and time.monotonic() < deadline:
+        time.sleep(0.02)
+
+
+@pytest.mark.parametrize(
+    "failing_start",
+    [1, 2, 3],
+    ids=["stdin_writer", "stdout_reader", "stderr_reader_after_stdout_started"],
+)
+def test_worker_whose_pipe_thread_fails_to_start_is_reaped_before_its_registration_is_released(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failing_start: int
+) -> None:
+    """A pipe thread that cannot start ends the worker tree before the supervisor drops the worker."""
+    _pc, _pool, _ps, dispatch, _dc, _ht, _tr = _mods()
+    gc_file = tmp_path / "grandchild.pid"
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if k
+        not in ("D3NEXUS_IDLE_TIMEOUT_SECONDS", "D3NEXUS_DISPATCH_MIN_FREE_DISK_GB")
+    }
+    procs: list[subprocess.Popen[str]] = []
+    threads: list[threading.Thread] = []
+    released: list[dict[int, str]] = []
+    calls = [0]
+    real_spawn = dispatch._SUPERVISOR.spawn
+    real_release = dispatch._SUPERVISOR.release
+    real_stdin_writer = dispatch._start_stdin_writer
+    real_pipe_reader = dispatch._start_pipe_reader
+
+    def recording_spawn(factory: Any, holder: Any) -> Any:
+        result = real_spawn(factory, holder)
+        procs.append(result[0])
+        return result
+
+    def recording_release(worker: Any) -> None:
+        released.append(_running_pids([procs[0].pid, *_read_pids(gc_file)]))
+        real_release(worker)
+
+    def failing_or_real(real: Callable[..., threading.Thread]) -> Any:
+        def start(*args: Any, **kwargs: Any) -> threading.Thread:
+            calls[0] += 1
+            if calls[0] == failing_start:
+                _wait_until(gc_file.exists)
+                raise RuntimeError("can't start new thread")
+            thread = real(*args, **kwargs)
+            threads.append(thread)
+            return thread
+
+        return start
+
+    monkeypatch.setattr(dispatch._SUPERVISOR, "spawn", recording_spawn)
+    monkeypatch.setattr(dispatch._SUPERVISOR, "release", recording_release)
+    monkeypatch.setattr(
+        dispatch, "_start_stdin_writer", failing_or_real(real_stdin_writer)
+    )
+    monkeypatch.setattr(
+        dispatch, "_start_pipe_reader", failing_or_real(real_pipe_reader)
+    )
+    holder: list[subprocess.Popen[str] | None] = [None]
+    installed, reg = dispatch._install_worker_sigterm_handler(holder)
+    try:
+        with pytest.raises(RuntimeError, match="can't start new thread"):
+            dispatch._execute_launch(
+                [sys.executable, "-c", _GRANDCHILD_WORKER, str(gc_file)],
+                cwd=tmp_path,
+                env=env,
+                stdin_text="brief",
+                profile=None,
+                via_ag_run=False,
+                launcher=None,
+                active_proc_holder=holder,
+                timeout_seconds=60.0,
+                idle_timeout_seconds=None,
+            )
+    finally:
+        dispatch._restore_worker_signal_handlers(installed, reg)
+        _kill_process_groups([*(p.pid for p in procs), *_read_pids(gc_file)])
+        for proc in procs:
+            proc.wait(timeout=10)
+    assert released == [{}], f"worker tree still ran at release: {released}"
+    assert holder[0] is None
+    assert reg not in dispatch._SUPERVISOR._workers
+    for thread in threads:
+        thread.join(timeout=5)
+        assert not thread.is_alive()
+
+
+def test_pipe_thread_start_failure_reaps_the_worker_tree_before_the_host_lock_is_released(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A pipe thread that cannot start still ends the worker tree before the host lock is unlocked."""
+    pc, _pool, _ps, dispatch, _dc, _ht, _tr = _mods()
+    real_home, repo, prompt_file = _disk_floor_workspace(tmp_path, monkeypatch)
+    monkeypatch.delenv("D3NEXUS_AGY_DIRECT_LOCK_HELD", raising=False)
+    monkeypatch.delenv("D3NEXUS_LOCK_DIR", raising=False)
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    root_pid_file = tmp_path / "root.pid"
+    child_pid_file = tmp_path / "child.pid"
+    pid_files = (root_pid_file, child_pid_file)
+    _tree_stub(
+        bin_dir / "agy", root_pid_file=root_pid_file, child_pid_file=child_pid_file
+    )
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}")
+
+    real_pipe_reader = dispatch._start_pipe_reader
+    readers = [0]
+
+    def stderr_reader_that_cannot_start(*args: Any, **kwargs: Any) -> threading.Thread:
+        readers[0] += 1
+        if readers[0] == 2:
+            _wait_until(lambda: len(_read_pids(*pid_files)) == 2)
+            raise RuntimeError("can't start new thread")
+        return real_pipe_reader(*args, **kwargs)
+
+    real_flock = fcntl.flock
+    unlocks: list[tuple[tuple[int, int], dict[int, str]]] = []
+
+    def recording_flock(fd: Any, operation: int) -> Any:
+        if operation == fcntl.LOCK_UN:
+            st = os.fstat(fd if isinstance(fd, int) else fd.fileno())
+            unlocks.append(
+                ((st.st_dev, st.st_ino), _running_pids(_read_pids(*pid_files)))
+            )
+        return real_flock(fd, operation)
+
+    monkeypatch.setattr(dispatch, "_start_pipe_reader", stderr_reader_that_cannot_start)
+    monkeypatch.setattr(dispatch.fcntl, "flock", recording_flock)
+    try:
+        with pytest.raises(RuntimeError, match="can't start new thread"):
+            dispatch.run_on_pool(
+                pc.resolve_persona("programmer", repo, real_home=real_home),
+                "write",
+                prompt_file=prompt_file,
+                cwd=repo,
+                log=tmp_path / "pipe_thread.log",
+                owner=_disk_owner(),
+                real_home=real_home,
+                host_profile="p1",
+                min_free_disk_gb=None,
+                timeout_seconds=60.0,
+            )
+        lock_stat = os.stat(real_home / ".d3nexus" / "locks" / "agy-direct-p1.lock")
+        host_unlocks = [
+            running
+            for ident, running in unlocks
+            if ident == (lock_stat.st_dev, lock_stat.st_ino)
+        ]
+        assert len(host_unlocks) == 1, unlocks
+        assert host_unlocks[0] == {}, (
+            "worker tree still ran when the host lock was freed"
+        )
+    finally:
+        _kill_process_groups(_read_pids(*pid_files))
+        for root in _read_pids(root_pid_file):
+            try:
+                os.waitpid(root, 0)
+            except ChildProcessError:
+                pass
+
+
 def test_supervisor_installs_nest_restore_once_and_leave_an_ignored_signal_ignored() -> (
     None
 ):

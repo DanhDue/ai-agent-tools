@@ -1161,6 +1161,13 @@ def _start_stdin_writer(pipe: Any, stdin_text: str) -> threading.Thread:
     return t
 
 
+def _join_threads(*waits: tuple[threading.Thread | None, float]) -> None:
+    """Join each started I/O thread for at most its own number of seconds."""
+    for thread, seconds in waits:
+        if thread is not None:
+            thread.join(timeout=seconds)
+
+
 def _execute_launch(
     argv: list[str],
     *,
@@ -1203,11 +1210,36 @@ def _execute_launch(
         return rc, out, err
     use_stdin_pipe = bool(stdin_text)
     eff_idle = _resolve_idle_timeout(idle_timeout_seconds, env)
+    eff_min_disk = _resolve_min_free_disk_gb(min_free_disk_gb, env)
     transcript_baseline = (
         _transcript_baseline(cwd, env=env, profile=profile, real_home=real_home)
         if eff_idle is not None
         else None
     )
+    out_chunks: list[str] = []
+    err_chunks: list[str] = []
+    activity_lock = threading.Lock()
+    init_mono = time.monotonic()
+    last_activity = [init_mono]
+    last_pipe_activity = [init_mono]
+    first_activity_seen = [False]
+
+    def _touch_pipe_activity() -> None:
+        now_t = time.monotonic()
+        with activity_lock:
+            last_activity[0] = now_t
+            last_pipe_activity[0] = now_t
+            first_activity_seen[0] = True
+
+    def _touch_liveness_activity() -> None:
+        now_t = time.monotonic()
+        with activity_lock:
+            last_activity[0] = now_t
+            first_activity_seen[0] = True
+
+    stdin_thread: threading.Thread | None = None
+    out_thread: threading.Thread | None = None
+    err_thread: threading.Thread | None = None
     spawn_wall_ns = time.time_ns()
     try:
         proc, supervised = _SUPERVISOR.spawn(
@@ -1240,43 +1272,21 @@ def _execute_launch(
             log_stream.write_chunk("stderr", f"{err_msg}\n")
         return 1, "", err_msg
 
-    out_chunks: list[str] = []
-    err_chunks: list[str] = []
-    eff_min_disk = _resolve_min_free_disk_gb(min_free_disk_gb, env)
-    activity_lock = threading.Lock()
-    init_mono = time.monotonic()
-    last_activity = [init_mono]
-    last_pipe_activity = [init_mono]
-    first_activity_seen = [False]
-
-    def _touch_pipe_activity() -> None:
-        now_t = time.monotonic()
-        with activity_lock:
-            last_activity[0] = now_t
-            last_pipe_activity[0] = now_t
-            first_activity_seen[0] = True
-
-    def _touch_liveness_activity() -> None:
-        now_t = time.monotonic()
-        with activity_lock:
-            last_activity[0] = now_t
-            first_activity_seen[0] = True
-
-    stdin_thread = (
-        _start_stdin_writer(proc.stdin, stdin_text) if use_stdin_pipe else None
-    )
-    out_thread = _start_pipe_reader(
-        proc.stdout, "stdout", out_chunks, log_stream, _touch_pipe_activity
-    )
-    err_thread = _start_pipe_reader(
-        proc.stderr, "stderr", err_chunks, log_stream, _touch_pipe_activity
-    )
-    with activity_lock:
-        if not first_activity_seen[0]:
-            now_t = time.monotonic()
-            last_activity[0] = now_t
-            last_pipe_activity[0] = now_t
+    # Every statement after the spawn runs in this try, so no failure here outlives the tree.
     try:
+        if use_stdin_pipe:
+            stdin_thread = _start_stdin_writer(proc.stdin, stdin_text)
+        out_thread = _start_pipe_reader(
+            proc.stdout, "stdout", out_chunks, log_stream, _touch_pipe_activity
+        )
+        err_thread = _start_pipe_reader(
+            proc.stderr, "stderr", err_chunks, log_stream, _touch_pipe_activity
+        )
+        with activity_lock:
+            if not first_activity_seen[0]:
+                now_t = time.monotonic()
+                last_activity[0] = now_t
+                last_pipe_activity[0] = now_t
         if eff_idle is None and eff_min_disk is None:
             proc.wait(timeout=timeout_seconds)
             if stdin_thread is not None:
@@ -1461,10 +1471,7 @@ def _execute_launch(
         _terminate_process_group(
             proc, log_stream=log_stream, warnings_sink=teardown_warnings
         )
-        if stdin_thread is not None:
-            stdin_thread.join(timeout=0.5)
-        out_thread.join(timeout=1.0)
-        err_thread.join(timeout=1.0)
+        _join_threads((stdin_thread, 0.5), (out_thread, 1.0), (err_thread, 1.0))
         timeout_msg = f"Process timeout: execution timed out after {timeout_seconds}s"
         if log_stream is not None:
             log_stream.write_chunk("stderr", f"{timeout_msg}\n")
@@ -1472,12 +1479,14 @@ def _execute_launch(
             abort_reason_out.append("timeout")
         return (124, "".join(out_chunks), timeout_msg)
     except BaseException:
-        # An error in this thread, or SystemExit/KeyboardInterrupt from the supervisor on the
-        # main thread: end the tree before the caller frees its lease or host lock.
+        # An error in this thread (a pipe thread that cannot start included), or SystemExit or
+        # KeyboardInterrupt from the supervisor on the main thread: end the tree before the
+        # caller frees its lease or host lock.
         if not supervised.claimed:
             _terminate_process_group(
                 proc, log_stream=log_stream, warnings_sink=teardown_warnings
             )
+            _join_threads((stdin_thread, 0.5), (out_thread, 1.0), (err_thread, 1.0))
         raise
     finally:
         active_proc_holder[0] = None
