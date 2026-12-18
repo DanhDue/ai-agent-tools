@@ -111,14 +111,27 @@ Read-only context:
 
 ## Definition of Done
 
-- [ ] `sync_slot()` raises `PoolError` code `SLOT_NOT_A_WORKTREE` before any git command of the reset step when the slot directory is not its own worktree, also under `--force-reset`, and the message points to `init` (V1, V2)
-- [ ] The reset tests cover an empty slot directory, a slot whose heartbeat status is `idle`, `--force-reset` and the `sync` command line; each asserts `main` did not move and the uncommitted edit is kept (V2)
-- [ ] `triage_fix_slot`, `finalize_slot` and `cleanup_slots` are checked, and each one that can write to the enclosing checkout carries the same guard with a test (V2)
-- [ ] Every test file that calls `sync_slot`, including the lifecycle runner tests, passes (V3)
-- [ ] `ruff check`, `ruff format --check` and `mypy` pass (V4)
-- [ ] `d3nexus:quality_check` and `scripts/verify.sh` pass (V5)
-- [ ] An independent review by a model of a different family than the author finds no open blocker
+- [x] `sync_slot()` raises `PoolError` code `SLOT_NOT_A_WORKTREE` before any git command of the reset step when the slot directory is not its own worktree, also under `--force-reset`, and the message points to `init` (V1, V2) — V1 on unpatched code: 6 failed, 1 passed, each failure because `main` moved; V2: 7 passed
+- [x] The reset tests cover an empty slot directory, a slot whose heartbeat status is `idle`, `--force-reset` and the `sync` command line; each asserts `main` did not move and the uncommitted edit is kept (V2) — 5 parametrized cases passed
+- [x] `triage_fix_slot`, `finalize_slot` and `cleanup_slots` are checked, and each one that can write to the enclosing checkout carries the same guard with a test (V2) — `finalize_slot` committed the main checkout's edits to `main` and is guarded; `triage_fix_slot` and `cleanup_slots` left the main checkout unchanged and are not guarded
+- [x] Every test file that calls `sync_slot`, including the lifecycle runner tests, passes (V3) — 17 files, 300 tests passed at `f66575a9`; all 284 suites passed at `5e5ffc0f` (V5)
+- [x] `ruff check`, `ruff format --check` and `mypy` pass (V4) — exit 0 at `5e5ffc0f`
+- [x] `d3nexus:quality_check` and `scripts/verify.sh` pass (V5) — `quality_check --profile pr --base-ref main` PASS at `5e5ffc0f` (284 suites, 3 workers); `verify.sh` PASS, its suite step served from that run's cache
+- [ ] An independent review by a model of a different family than the author finds no open blocker — reviewed at `f66575a9` by `gemini-4-neon-xhigh`; finding 2 below is open and waits for Role 1.0
+
+## Independent Review
+
+Author: Claude (Anthropic). Reviewer: `gemini-4-neon-xhigh` through `agy`, on `6af8fde6...f66575a9`. Codex was
+skipped by the runner's quota gate (7-day quota at 2.0%). Verdict: changes required, position `concerns`.
+No second review round was run after the fix to finding 1.
+
+| # | Severity | Finding | Checked | Decision |
+|---|----------|---------|---------|----------|
+| 1 | Important | After a slot loses its `.git` file, the refusal's advice (delete the directory, run `init`) makes `init` fail with git exit 128: the deleted slot is still registered | Reproduced in a temporary repository; `git worktree prune` before `init` works | Fixed in `5e5ffc0f`: the message names the prune step and both tests follow it. `init` itself still raises `CalledProcessError` there; unchanged, outside the approved scope |
+| 2 | Important | `lifecycle_runner.py` `_finalize_task_done()` runs `git add -A` and `git commit` with `cwd` set to the slot path, guarded only by `git rev-parse --is-inside-work-tree` | Confirmed by reading `lifecycle_runner.py` L3341-L3367; not reproduced by a test. The runner resets the slot through the guarded `sync_slot()` first, so this needs the slot to lose its worktree while the task runs | Open. Outside the approved scope and Allowed files; waits for Role 1.0 |
+| 3 | Minor | `_is_own_worktree()` follows a slot path that is itself a symlink | Not checked by a test | Not changed: the helper predates this card, and refusing symlinked slot paths could reject a legitimate slot |
+| 4 | Minor | On a plain slot directory `triage_fix_slot()` reports `ELIGIBLE_FOR_SHORT_CIRCUIT` with no changed files | Reproduced in a temporary repository. It does not write to the main checkout, and the short-circuit `finalize_slot` that would follow is now refused | Open. Not a write, so outside scope item 2; waits for Role 1.0 |
 
 ## References & Rollback
 
-- Rollback: revert the commit on `fix/slot_reset_outside_own_worktree`.
+- Rollback: revert `f66575a9` and `5e5ffc0f` on `fix/slot_reset_outside_own_worktree`.
