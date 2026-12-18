@@ -51,6 +51,8 @@ from _task_review_policy import HIGH_RISK_LABELS, needs_task_review  # noqa: E40
 from agy_dispatch import inject_worktree_kit_env  # noqa: E402
 
 REVIEW_MIN_IDLE_TIMEOUT_SECONDS: float = 1800.0
+# Longest wait for output still buffered after a dispatch's process tree was torn down.
+TEARDOWN_DRAIN_SECONDS: float = 2.0
 DEFAULT_PROGRAMMER_MODEL = "gemini-4-hydrogen-xhigh"
 DEFAULT_PROGRAMMER_EFFORT = "xhigh"
 LEGACY_PROGRAMMER_MODELS = frozenset({"gemini-3.8-flash", "gemini-3.8-flash-high"})
@@ -980,6 +982,26 @@ def _extract_attempt_output_from_log(log_path: Path) -> str:
     return "\n".join(collected)
 
 
+def _exception_detail(exc: BaseException) -> str:
+    """`Type: message`, or the bare type name when the message is empty."""
+    text = str(exc).strip()
+    return f"{type(exc).__name__}: {text}" if text else type(exc).__name__
+
+
+def _decode_stream(value: str | bytes | None) -> str:
+    """Captured output as text; `TimeoutExpired` carries bytes even for a text-mode process."""
+    if value is None:
+        return ""
+    if isinstance(value, bytes):
+        return value.decode("utf-8", errors="replace")
+    return str(value)
+
+
+def _append_line(text: str, line: str) -> str:
+    """`text` with `line` appended on its own line."""
+    return f"{text.rstrip()}\n{line}" if text.strip() else line
+
+
 class ModelDispatcher:
     """Supervises and dispatches headless model processes in isolated process groups."""
 
@@ -1235,6 +1257,35 @@ class ModelDispatcher:
                 proc.wait(timeout=0.5)
 
     @staticmethod
+    def _drain_after_teardown(
+        proc: subprocess.Popen[str],
+        first_timeout: subprocess.TimeoutExpired | None,
+    ) -> tuple[str, str]:
+        """Return what the torn-down tree wrote to both pipes, waiting at most `TEARDOWN_DRAIN_SECONDS`.
+
+        `communicate()` keeps what it already read, so this returns everything from the start. A
+        descendant that escaped the reaper can hold the pipes open; the second timeout then yields
+        the output read so far, and the pipes are closed.
+        """
+        out: str | bytes | None
+        err: str | bytes | None
+        try:
+            out, err = proc.communicate(timeout=TEARDOWN_DRAIN_SECONDS)
+        except subprocess.TimeoutExpired as exc:
+            out, err = exc.output, exc.stderr
+            for pipe in (proc.stdout, proc.stderr):
+                if pipe is not None:
+                    with contextlib.suppress(OSError, ValueError):
+                        pipe.close()
+        except Exception:
+            out, err = (
+                (first_timeout.output, first_timeout.stderr)
+                if first_timeout is not None
+                else (None, None)
+            )
+        return _decode_stream(out), _decode_stream(err)
+
+    @staticmethod
     def _write_direct_dispatch_log(
         log_path: Path | None,
         *,
@@ -1360,30 +1411,45 @@ class ModelDispatcher:
                     stderr=stderr or "",
                 )
                 return rc, stdout, stderr
-            except subprocess.TimeoutExpired:
+            except subprocess.TimeoutExpired as exc:
                 self._terminate_pgid_safely(proc)
-                timeout_err = f"Process timeout: execution timed out after {self.timeout_seconds}s"
+                out, err = self._drain_after_teardown(proc, exc)
+                err = _append_line(
+                    err,
+                    f"Process timeout: execution timed out after {self.timeout_seconds}s",
+                )
                 self._write_direct_dispatch_log(
                     direct_log_path,
                     cli=cli,
                     cmd=cmd,
                     returncode=124,
-                    stdout="",
-                    stderr=timeout_err,
+                    stdout=out,
+                    stderr=err,
                 )
-                return 124, "", timeout_err
-            except Exception as exc:
-                err_msg = f"Process execution error: {exc}"
+                return 124, out, err
+            except BaseException as exc:
+                # An error, Ctrl-C or SystemExit while waiting: end the tree and keep what it wrote.
+                with contextlib.suppress(Exception):
+                    self._terminate_pgid_safely(proc)
+                out, err = self._drain_after_teardown(proc, None)
+                err = _append_line(
+                    err, f"Process execution error: {_exception_detail(exc)}"
+                )
                 self._write_direct_dispatch_log(
                     direct_log_path,
                     cli=cli,
                     cmd=cmd,
                     returncode=1,
-                    stdout="",
-                    stderr=err_msg,
+                    stdout=out,
+                    stderr=err,
                 )
-                return 1, "", err_msg
+                if not isinstance(exc, Exception):
+                    raise
+                return 1, out, err
 
+        out_chunks: list[str] = []
+        err_chunks: list[str] = []
+        readers: list[threading.Thread] = []
         try:
             if proc.stdin is not None:
                 with contextlib.suppress(BrokenPipeError, OSError):
@@ -1392,8 +1458,6 @@ class ModelDispatcher:
                     proc.stdin.close()
 
             last_activity = [time.monotonic()]
-            out_chunks: list[str] = []
-            err_chunks: list[str] = []
 
             def _drain(pipe: Any, sink: list[str]) -> None:
                 if pipe is None:
@@ -1415,7 +1479,9 @@ class ModelDispatcher:
                 target=_drain, args=(proc.stderr, err_chunks), daemon=True
             )
             t_out.start()
+            readers.append(t_out)
             t_err.start()
+            readers.append(t_err)
 
             started = time.monotonic()
             poll_step = max(0.01, min(0.05, eff_idle / 4.0))
@@ -1465,17 +1531,38 @@ class ModelDispatcher:
                 stderr=final_err,
             )
             return final_rc, final_out, final_err
-        except Exception as exc:
-            err_msg = f"Process execution error: {exc}"
+        except BaseException as exc:
+            # An error, Ctrl-C or SystemExit while waiting: end the tree and keep what it wrote.
+            with contextlib.suppress(Exception):
+                self._terminate_pgid_safely(proc)
+            for reader in readers:
+                reader.join(timeout=1.0)
+            partial_out = "".join(out_chunks)
+            partial_err = _append_line(
+                "".join(err_chunks),
+                f"Process execution error: {_exception_detail(exc)}",
+            )
             self._write_direct_dispatch_log(
                 direct_log_path,
                 cli=cli,
                 cmd=cmd,
                 returncode=1,
-                stdout="",
-                stderr=err_msg,
+                stdout=partial_out,
+                stderr=partial_err,
             )
-            return 1, "", err_msg
+            if not isinstance(exc, Exception):
+                raise
+            return 1, partial_out, partial_err
+
+
+@dataclass(frozen=True)
+class _SlotOutcome:
+    """How one pool worker ended; `error` is re-raised after every slot is recorded."""
+
+    slot_idx: int
+    task_slug: str
+    ok: bool
+    error: BaseException | None = None
 
 
 class LifecycleRunner:
@@ -1501,6 +1588,7 @@ class LifecycleRunner:
         self.checkpoint_writer: Any = _state_envelope().update_epic_checkpoint
         self._turns_since_budget_checkpoint: int = 0
         self._checkpoint_lock = threading.Lock()
+        self._state_file_lock = threading.Lock()
         self._pending_audit_notes: dict[str, list[dict[str, Any]]] = {}
         self._audit_notes_lock = threading.Lock()
         self._halted_by_stop: bool = False
@@ -2267,17 +2355,19 @@ class LifecycleRunner:
         path.parent.mkdir(parents=True, exist_ok=True)
         tmp_path = path.with_name(f"{path.name}.tmp")
 
-        data_str = json.dumps(self.state.to_dict(), indent=2) + "\n"
-        with open(tmp_path, "w", encoding="utf-8") as f:
-            fcntl.flock(f.fileno(), fcntl.LOCK_EX)
-            try:
-                f.write(data_str)
-                f.flush()
-                os.fsync(f.fileno())
-            finally:
-                fcntl.flock(f.fileno(), fcntl.LOCK_UN)
+        # Worker threads and the scheduler thread both save; one shared tmp file allows one writer.
+        with self._state_file_lock:
+            data_str = json.dumps(self.state.to_dict(), indent=2) + "\n"
+            with open(tmp_path, "w", encoding="utf-8") as f:
+                fcntl.flock(f.fileno(), fcntl.LOCK_EX)
+                try:
+                    f.write(data_str)
+                    f.flush()
+                    os.fsync(f.fileno())
+                finally:
+                    fcntl.flock(f.fileno(), fcntl.LOCK_UN)
 
-        tmp_path.replace(path)
+            tmp_path.replace(path)
 
     def sync_gate_ledger(
         self,
@@ -4651,10 +4741,16 @@ class LifecycleRunner:
         )
 
     def _record_task_failure_error(
-        self, task_slug: str, slot_path: Path | None = None
+        self,
+        task_slug: str,
+        slot_path: Path | None = None,
+        *,
+        detail: str | None = None,
     ) -> None:
         """Record task failure in self.state.last_error while preserving prior specific diagnostics and slot path."""
         prior = (self.state.last_error or "").strip()
+        if detail and detail not in prior:
+            prior = f"{prior}; {detail}" if prior else detail
         prefix = f"Task execution failed: {task_slug}"
         if prior and not prior.startswith(prefix):
             msg = f"{prefix} — {prior}"
@@ -4822,6 +4918,154 @@ class LifecycleRunner:
                 return ("orchestrator", "programmer", "ai_architect_reviewer")
         return ("orchestrator", "programmer")
 
+    def _sync_slot_for_task(
+        self,
+        pool_mod: Any,
+        repo_root: Path,
+        slot_idx: int,
+        base_ref: str,
+        task_id: str,
+        wave: int | None,
+    ) -> bool:
+        """Reset a slot for `task_id` and stamp it with this runner's pid.
+
+        The pid marks the `working` status as one whose writer can die mid-task, so a later
+        reset or `init` judges the slot by its real git state instead of trusting the status.
+        """
+        kwargs: dict[str, Any] = {
+            "slot": slot_idx,
+            "base_ref": base_ref,
+            "task_id": task_id,
+            "active_wave": wave,
+            "status": "working",
+        }
+        try:
+            sig = inspect.signature(pool_mod.sync_slot)
+            accepts_pid = "runner_pid" in sig.parameters or any(
+                p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()
+            )
+        except (TypeError, ValueError):
+            accepts_pid = False
+        if accepts_pid:
+            kwargs["runner_pid"] = os.getpid()
+        return pool_mod.sync_slot(repo_root, self.epic_slug, self.epic_slug, **kwargs)
+
+    def _run_task_in_slot(
+        self,
+        pool_mod: Any,
+        repo_root: Path,
+        slot_idx: int,
+        task_slug: str,
+        wave: int | None,
+    ) -> _SlotOutcome:
+        """Run one task in its pool slot; any exception, even KeyboardInterrupt or SystemExit, becomes the outcome.
+
+        The scheduler records every slot first and re-raises the exception afterwards.
+        """
+        try:
+            slot_path = pool_mod.get_slot_path(repo_root, self.epic_slug, slot_idx)
+            ok = self._execute_single_task(
+                task_slug,
+                worktree_dir=slot_path,
+                dispatcher=self._make_slot_dispatcher(slot_path),
+                slot=slot_idx,
+                wave=wave,
+            )
+        except BaseException as exc:
+            return _SlotOutcome(slot_idx, task_slug, False, exc)
+        return _SlotOutcome(slot_idx, task_slug, bool(ok))
+
+    def _settle_slot_outcome(
+        self,
+        pool_mod: Any,
+        repo_root: Path,
+        epic_wt: Path,
+        epic_branch: str,
+        outcome: _SlotOutcome,
+        *,
+        wave: int | None,
+        merge_lock: threading.Lock,
+    ) -> bool:
+        """Record one finished slot: merge a success, or mark the slot failed and keep its work.
+
+        Return True only when the task merged; every other path leaves the slot `failed`.
+        """
+        slot_idx, task_slug = outcome.slot_idx, outcome.task_slug
+        slot_path = pool_mod.get_slot_path(repo_root, self.epic_slug, slot_idx)
+        if outcome.ok:
+            with merge_lock:
+                merged = pool_mod.merge_slot(
+                    repo_root,
+                    self.epic_slug,
+                    self.epic_slug,
+                    slot=slot_idx,
+                    task_id=task_slug,
+                    epic_worktree_root=epic_wt,
+                    active_wave=wave,
+                )
+                with self._audit_notes_lock:
+                    pending_notes = self._pending_audit_notes.pop(task_slug, [])
+                if merged and pending_notes:
+                    append_fn = (
+                        getattr(pool_mod, "append_review_audit_note", None)
+                        or _manage_worker_pool().append_review_audit_note
+                    )
+                    for audit_entry in pending_notes:
+                        append_fn(
+                            repo_root,
+                            epic_wt,
+                            self.epic_slug,
+                            self.epic_slug,
+                            task_slug,
+                            audit_entry,
+                            commit=True,
+                        )
+            if merged:
+                if task_slug not in self.state.completed_tasks:
+                    self.state.completed_tasks.append(task_slug)
+                self.save_state()
+                return True
+            self._sync_slot_idle(
+                pool_mod,
+                repo_root,
+                slot_idx,
+                epic_branch,
+                reset_worktree=False,
+                status="failed",
+                task_id=task_slug,
+            )
+            self.state.last_error = (
+                f"Slot {slot_idx} merge failed for task {task_slug}; "
+                f"slot preserved: {slot_path}"
+            )
+            self.save_state()
+            return False
+        with self._audit_notes_lock:
+            self._pending_audit_notes.pop(task_slug, None)
+        self._sync_slot_idle(
+            pool_mod,
+            repo_root,
+            slot_idx,
+            epic_branch,
+            reset_worktree=False,
+            status="failed",
+            task_id=task_slug,
+        )
+        if (
+            not self._halted_by_stop
+            and self.state.active_stage != StageName.HALTED.value
+        ):
+            self._record_task_failure_error(
+                task_slug,
+                slot_path=slot_path,
+                detail=(
+                    f"{task_slug} raised {_exception_detail(outcome.error)}"
+                    if outcome.error is not None
+                    else None
+                ),
+            )
+        return False
+
     def _run_pool_batch(
         self,
         pool_mod: Any,
@@ -4831,18 +5075,15 @@ class LifecycleRunner:
         pending_batch: list[str],
         wave_num: int | None = None,
     ) -> bool:
-        """Execute one DAG wave batch across isolated pool slots and serialize merges."""
+        """Execute one DAG wave batch across isolated pool slots and serialize merges.
+
+        Every worker is awaited and recorded before this returns or re-raises: successes merge,
+        and failed, raising or interrupted workers leave their slot `failed` with its work kept.
+        """
         for slot_idx, task_slug in enumerate(pending_batch, start=1):
             try:
-                synced_ok = pool_mod.sync_slot(
-                    repo_root,
-                    self.epic_slug,
-                    self.epic_slug,
-                    slot=slot_idx,
-                    base_ref=epic_branch,
-                    task_id=task_slug,
-                    active_wave=wave_num,
-                    status="working",
+                synced_ok = self._sync_slot_for_task(
+                    pool_mod, repo_root, slot_idx, epic_branch, task_slug, wave_num
                 )
             except Exception as exc:
                 slot_path = pool_mod.get_slot_path(repo_root, self.epic_slug, slot_idx)
@@ -4863,109 +5104,68 @@ class LifecycleRunner:
                 self.save_state()
                 return False
 
-        def run_in_slot(slot_idx: int, task_slug: str) -> tuple[int, str, bool]:
-            slot_path = pool_mod.get_slot_path(repo_root, self.epic_slug, slot_idx)
-            slot_dispatcher = self._make_slot_dispatcher(slot_path)
-            ok = self._execute_single_task(
-                task_slug,
-                worktree_dir=slot_path,
-                dispatcher=slot_dispatcher,
-                slot=slot_idx,
-                wave=wave_num,
-            )
-            return slot_idx, task_slug, ok
-
-        results: list[tuple[int, str, bool]] = []
+        outcomes: list[_SlotOutcome] = []
+        interrupt: BaseException | None = None
         if len(pending_batch) == 1:
-            results.append(run_in_slot(1, pending_batch[0]))
+            outcomes.append(
+                self._run_task_in_slot(pool_mod, repo_root, 1, pending_batch[0], wave_num)
+            )
         else:
-            with ThreadPoolExecutor(max_workers=len(pending_batch)) as executor:
+            executor = ThreadPoolExecutor(max_workers=len(pending_batch))
+            try:
                 futures = [
-                    executor.submit(run_in_slot, idx, task_slug)
+                    executor.submit(
+                        self._run_task_in_slot,
+                        pool_mod,
+                        repo_root,
+                        idx,
+                        task_slug,
+                        wave_num,
+                    )
                     for idx, task_slug in enumerate(pending_batch, start=1)
                 ]
-                for future in futures:
-                    results.append(future.result())
+                try:
+                    wait_futures(futures)
+                except BaseException as exc:
+                    # Ctrl-C or SystemExit while waiting: await every worker so each slot is
+                    # recorded. Under main() the stop signal has already ended their trees.
+                    interrupt = exc
+                    wait_futures(futures)
+                outcomes = [future.result() for future in futures]
+            finally:
+                executor.shutdown(wait=True)
 
-        ordered_results = sorted(results, key=lambda item: item[0])
-        # Mark every failed slot before any merge or early return, so a resume cannot reset one.
-        for slot_idx, task_slug, ok in ordered_results:
-            if ok:
-                continue
-            with self._audit_notes_lock:
-                self._pending_audit_notes.pop(task_slug, None)
-            slot_path = pool_mod.get_slot_path(repo_root, self.epic_slug, slot_idx)
-            self._sync_slot_idle(
-                pool_mod,
-                repo_root,
-                slot_idx,
-                epic_branch,
-                reset_worktree=False,
-                status="failed",
-                task_id=task_slug,
-            )
-            if (
-                not self._halted_by_stop
-                and self.state.active_stage != StageName.HALTED.value
-            ):
-                self._record_task_failure_error(task_slug, slot_path=slot_path)
-
-        # Serialize merges into epic_wt under explicit lock; rollback & fail on error
         merge_lock = threading.Lock()
-        for slot_idx, task_slug, ok in ordered_results:
-            if not ok:
-                return False
-
-            with merge_lock:
-                merged = pool_mod.merge_slot(
-                    repo_root,
-                    self.epic_slug,
-                    self.epic_slug,
-                    slot=slot_idx,
-                    task_id=task_slug,
-                    epic_worktree_root=epic_wt,
-                    active_wave=wave_num,
-                )
-                with self._audit_notes_lock:
-                    pending_notes = self._pending_audit_notes.pop(task_slug, [])
-                if merged and pending_notes:
-                    append_fn = (
-                        getattr(pool_mod, "append_review_audit_note", None)
-                        or _manage_worker_pool().append_review_audit_note
-                    )
-                    for audit_entry in pending_notes:
-                        append_fn(
-                            repo_root,
-                            epic_wt,
-                            self.epic_slug,
-                            self.epic_slug,
-                            task_slug,
-                            audit_entry,
-                            commit=True,
-                        )
-            if not merged:
-                self._sync_slot_idle(
+        all_merged = True
+        settle_error: Exception | None = None
+        # Failed slots are marked before any merge, so a crash during a merge cannot leave one resettable.
+        for outcome in sorted(outcomes, key=lambda item: (item.ok, item.slot_idx)):
+            try:
+                merged = self._settle_slot_outcome(
                     pool_mod,
                     repo_root,
-                    slot_idx,
+                    epic_wt,
                     epic_branch,
-                    reset_worktree=False,
-                    status="failed",
-                    task_id=task_slug,
+                    outcome,
+                    wave=wave_num,
+                    merge_lock=merge_lock,
                 )
-                slot_path = pool_mod.get_slot_path(repo_root, self.epic_slug, slot_idx)
-                self.state.last_error = (
-                    f"Slot {slot_idx} merge failed for task {task_slug}; "
-                    f"slot preserved: {slot_path}"
-                )
-                self.save_state()
-                return False
-
-            if task_slug not in self.state.completed_tasks:
-                self.state.completed_tasks.append(task_slug)
-            self.save_state()
-
-        return True
+            except Exception as exc:
+                merged = False
+                settle_error = settle_error or exc
+            all_merged = all_merged and merged
+        worker_error = next(
+            (
+                item.error
+                for item in sorted(outcomes, key=lambda item: item.slot_idx)
+                if item.error is not None
+            ),
+            None,
+        )
+        raised = interrupt or worker_error or settle_error
+        if raised is not None:
+            raise raised
+        return all_merged
 
     def _run_dag_ready_queue_pool(
         self,
@@ -4991,29 +5191,17 @@ class LifecycleRunner:
 
         merge_lock = threading.Lock()
         in_flight: dict[
-            int, tuple[Future[tuple[int, str, bool]], str, list[str], int]
+            int, tuple[Future[_SlotOutcome], str, list[str], int]
         ] = {}
         wave_num = 0
         wave_expected: dict[int, set[str]] = {}
         wave_done: dict[int, list[str]] = {}
         stop_new_launches = False
         failed = False
+        first_error: BaseException | None = None
 
-        def run_in_slot(
-            slot_idx: int, task_slug: str, assigned_wave: int
-        ) -> tuple[int, str, bool]:
-            slot_path = pool_mod.get_slot_path(repo_root, self.epic_slug, slot_idx)
-            slot_dispatcher = self._make_slot_dispatcher(slot_path)
-            ok = self._execute_single_task(
-                task_slug,
-                worktree_dir=slot_path,
-                dispatcher=slot_dispatcher,
-                slot=slot_idx,
-                wave=assigned_wave,
-            )
-            return slot_idx, task_slug, ok
-
-        with ThreadPoolExecutor(max_workers=pool_size) as executor:
+        executor = ThreadPoolExecutor(max_workers=pool_size)
+        try:
             while remaining or in_flight:
                 if not stop_new_launches and remaining:
                     free_slots = [
@@ -5082,15 +5270,13 @@ class LifecycleRunner:
                             synced_batch: list[tuple[int, str]] = []
                             for slot_idx, tid in ready_batch:
                                 try:
-                                    synced_ok = pool_mod.sync_slot(
+                                    synced_ok = self._sync_slot_for_task(
+                                        pool_mod,
                                         repo_root,
-                                        self.epic_slug,
-                                        self.epic_slug,
-                                        slot=slot_idx,
-                                        base_ref=current_base_ref,
-                                        task_id=tid,
-                                        active_wave=wave_num,
-                                        status="working",
+                                        slot_idx,
+                                        current_base_ref,
+                                        tid,
+                                        wave_num,
                                     )
                                 except Exception as exc:
                                     slot_path = pool_mod.get_slot_path(
@@ -5119,7 +5305,12 @@ class LifecycleRunner:
                                 for slot_idx, tid in synced_batch:
                                     remaining.remove(tid)
                                     fut = executor.submit(
-                                        run_in_slot, slot_idx, tid, wave_num
+                                        self._run_task_in_slot,
+                                        pool_mod,
+                                        repo_root,
+                                        slot_idx,
+                                        tid,
+                                        wave_num,
                                     )
                                     in_flight[slot_idx] = (
                                         fut,
@@ -5148,86 +5339,29 @@ class LifecycleRunner:
                 )
                 for slot_idx in finished_slots:
                     fut, task_slug, _, task_wave = in_flight.pop(slot_idx)
-                    _, _, ok = fut.result()
-                    if not ok:
-                        with self._audit_notes_lock:
-                            self._pending_audit_notes.pop(task_slug, None)
-                        slot_path = pool_mod.get_slot_path(
-                            repo_root, self.epic_slug, slot_idx
-                        )
-                        self._sync_slot_idle(
+                    outcome = fut.result()
+                    if outcome.error is not None and first_error is None:
+                        first_error = outcome.error
+                    try:
+                        merged = self._settle_slot_outcome(
                             pool_mod,
                             repo_root,
-                            slot_idx,
+                            epic_wt,
                             epic_branch,
-                            reset_worktree=False,
-                            status="failed",
-                            task_id=task_slug,
+                            outcome,
+                            wave=task_wave,
+                            merge_lock=merge_lock,
                         )
-                        if (
-                            not self._halted_by_stop
-                            and self.state.active_stage != StageName.HALTED.value
-                        ):
-                            self._record_task_failure_error(
-                                task_slug, slot_path=slot_path
-                            )
-                        failed = True
-                        stop_new_launches = True
-                        continue
-
-                    with merge_lock:
-                        merged = pool_mod.merge_slot(
-                            repo_root,
-                            self.epic_slug,
-                            self.epic_slug,
-                            slot=slot_idx,
-                            task_id=task_slug,
-                            epic_worktree_root=epic_wt,
-                            active_wave=task_wave,
-                        )
-                        with self._audit_notes_lock:
-                            pending_notes = self._pending_audit_notes.pop(task_slug, [])
-                        if merged and pending_notes:
-                            append_fn = (
-                                getattr(pool_mod, "append_review_audit_note", None)
-                                or _manage_worker_pool().append_review_audit_note
-                            )
-                            for audit_entry in pending_notes:
-                                append_fn(
-                                    repo_root,
-                                    epic_wt,
-                                    self.epic_slug,
-                                    self.epic_slug,
-                                    task_slug,
-                                    audit_entry,
-                                    commit=True,
-                                )
+                    except Exception as exc:
+                        merged = False
+                        if first_error is None:
+                            first_error = exc
                     if not merged:
-                        self._sync_slot_idle(
-                            pool_mod,
-                            repo_root,
-                            slot_idx,
-                            epic_branch,
-                            reset_worktree=False,
-                            status="failed",
-                            task_id=task_slug,
-                        )
-                        slot_path = pool_mod.get_slot_path(
-                            repo_root, self.epic_slug, slot_idx
-                        )
-                        self.state.last_error = (
-                            f"Slot {slot_idx} merge failed for task {task_slug}; "
-                            f"slot preserved: {slot_path}"
-                        )
-                        self.save_state()
                         failed = True
                         stop_new_launches = True
                         continue
 
                     completed.add(task_slug)
-                    if task_slug not in self.state.completed_tasks:
-                        self.state.completed_tasks.append(task_slug)
-                    self.save_state()
                     epic_branch = self._resolve_epic_base_ref(repo_root, epic_wt)
 
                     wave_done.setdefault(task_wave, []).append(task_slug)
@@ -5262,7 +5396,27 @@ class LifecycleRunner:
                 ):
                     failed = True
                     stop_new_launches = True
+        except BaseException:
+            # Ctrl-C, SystemExit or an error on this thread: record every in-flight worker before
+            # the exception leaves. Under main() a stop signal has already ended their trees.
+            for slot_idx in sorted(in_flight):
+                fut, _, _, task_wave = in_flight[slot_idx]
+                with contextlib.suppress(Exception):
+                    self._settle_slot_outcome(
+                        pool_mod,
+                        repo_root,
+                        epic_wt,
+                        epic_branch,
+                        fut.result(),
+                        wave=task_wave,
+                        merge_lock=merge_lock,
+                    )
+            raise
+        finally:
+            executor.shutdown(wait=True)
 
+        if first_error is not None:
+            raise first_error
         return not failed and not remaining
 
     def step_implementation(self) -> bool:

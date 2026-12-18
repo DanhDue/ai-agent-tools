@@ -1063,6 +1063,7 @@ def init_slots(
                 existing_slots.get(f"slot-{slot}") or existing_slots.get(str(slot)),
                 slot_path,
                 target_base,
+                main_wt=main_wt,
             )
             if block is not None:
                 raise PoolError(
@@ -1220,15 +1221,29 @@ def _combine_dedup_observations(
     return combined
 
 
-def _slot_has_dirty_or_unmerged_work(slot_path: Path, target_ref: str) -> bool:
-    st = subprocess.run(
-        ["git", "status", "--porcelain"],
-        cwd=slot_path,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if st.returncode != 0 or bool(st.stdout.strip()):
+def _is_own_worktree(slot_path: Path) -> bool:
+    """True when git resolves `slot_path` to its own checkout, not to an enclosing repository."""
+    top = _ws._git_stdout(slot_path, "rev-parse", "--show-toplevel")
+    if not top:
+        return False
+    try:
+        return os.path.samefile(top, slot_path)
+    except OSError:
+        return False
+
+
+def _slot_has_dirty_or_unmerged_work(
+    slot_path: Path, target_ref: str, *, main_wt: Path | None = None
+) -> bool:
+    """True unless `slot_path` is its own clean worktree with no commits outside `target_ref`.
+
+    Materialized cache mounts are not work. A directory git does not resolve as its own
+    worktree holds work unless it is a metadata-only ghost, because git would answer for
+    the enclosing checkout.
+    """
+    if not _is_own_worktree(slot_path):
+        return _ws.ghost_reason(slot_path) is None
+    if not _slot_tree_is_clean(main_wt if main_wt is not None else slot_path, slot_path):
         return True
     if _ref_exists(slot_path, target_ref) and _ref_exists(slot_path, "HEAD"):
         if not _is_ancestor(slot_path, "HEAD", target_ref):
@@ -1237,30 +1252,39 @@ def _slot_has_dirty_or_unmerged_work(slot_path: Path, target_ref: str) -> bool:
 
 
 def _preserved_slot_block_reason(
-    entry: Any, slot_path: Path, target_ref: str
+    entry: Any, slot_path: Path, target_ref: str, *, main_wt: Path | None = None
 ) -> str | None:
     """Return why resetting `slot_path` would destroy work, or None when the reset is safe.
 
-    The heartbeat entry must record a resettable status without `preserved_failed`; a missing,
-    unreadable or invalid entry counts as unknown, so the slot must then hold no dirty or
-    unmerged work. A metadata-only ghost directory holds no work.
+    A resettable status without `preserved_failed` is trusted, except a `working` or `review`
+    status stamped with `runner_pid`: that runner may have died mid-task, so the slot is then
+    judged by its real git state, like a failed slot or one whose entry is missing, unreadable
+    or invalid. A metadata-only ghost directory holds no work.
     """
     if not slot_path.is_dir():
         return None
     status = ""
     preserved = False
+    runner_pid: Any = None
     if isinstance(entry, Mapping):
         status = str(entry.get("status") or "").strip().lower()
         preserved = bool(entry.get("preserved_failed", False))
-        if status in RESETTABLE_SLOT_STATUSES and not preserved:
+        if status in ACTIVE_SLOT_STATUSES:
+            runner_pid = entry.get("runner_pid")
+        if status in RESETTABLE_SLOT_STATUSES and not preserved and runner_pid is None:
             return None
     if status == "failed" or preserved:
         reason = "holds preserved failed work"
+    elif runner_pid is not None:
+        reason = (
+            f"was left {status!r} by lifecycle runner pid {runner_pid} and holds "
+            "uncommitted or unmerged work"
+        )
     elif _ws.ghost_reason(slot_path) is not None:
         return None
     else:
         reason = "has no readable heartbeat state and holds work"
-    if not _slot_has_dirty_or_unmerged_work(slot_path, target_ref):
+    if not _slot_has_dirty_or_unmerged_work(slot_path, target_ref, main_wt=main_wt):
         return None
     return reason
 
@@ -1279,6 +1303,7 @@ def sync_slot(
     review_payload: Mapping[str, Any] | None = None,
     force_rebaseline: bool = False,
     force_reset: bool = False,
+    runner_pid: int | None = None,
 ) -> bool:
     """Sync slot state, enforce review/fix hard caps, and capture Pass 1 tree snapshot."""
     normalized_status = status.strip().lower()
@@ -1317,6 +1342,7 @@ def sync_slot(
             pre_slots.get(slot_key) or pre_slots.get(str(slot)),
             slot_path,
             base_ref or f"epic/{epic_slug}",
+            main_wt=main_wt,
         )
         if block is not None:
             raise PoolError(
@@ -1561,6 +1587,9 @@ def sync_slot(
             "task_id": effective_task_id,
             **counters,
         }
+        if runner_pid is not None and normalized_status in ACTIVE_SLOT_STATUSES:
+            # A runner can die mid-task; later resets must then check the slot's git state.
+            slot_entry["runner_pid"] = int(runner_pid)
         if normalized_status == "review":
             last_event = f"Reviewing {slot_key}" + (
                 f" ({effective_task_id})" if effective_task_id else ""

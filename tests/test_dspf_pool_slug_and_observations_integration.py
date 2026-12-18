@@ -2217,3 +2217,94 @@ def test_pool_init_reclaims_metadata_only_ghost_slot_in_a_dirty_checkout(
     )
     assert initialised.returncode == 0, initialised.stderr
     assert (slot1 / ".git").is_file()
+
+
+def test_runner_owned_working_slot_keeps_its_work_through_init_and_sync(
+    tmp_path: Path,
+) -> None:
+    """A `working` slot stamped by a lifecycle runner is judged by its git state, not its status."""
+    repo, main_wt, home = _init_pool_repo(tmp_path)
+    _seed_tasks_in_epic(
+        main_wt,
+        epic_dir="demo_epic",
+        epic_slug="demo-epic",
+        task_ids=["task_01", "task_02"],
+        home=home,
+    )
+    manage_worker_pool.init_slots(repo, "demo_epic", "demo-epic", pool_size=2)
+    for slot, task_id in ((1, "task_01"), (2, "task_02")):
+        assert manage_worker_pool.sync_slot(
+            repo,
+            "demo_epic",
+            "demo-epic",
+            slot,
+            task_id=task_id,
+            status="working",
+            runner_pid=os.getpid(),
+        )
+    assert (
+        _read_heartbeat(repo, "demo-epic")["slots"]["slot-1"]["runner_pid"]
+        == os.getpid()
+    )
+    slot1 = manage_worker_pool.get_slot_path(repo, "demo_epic", 1)
+    kept = slot1 / "src" / "task_01.py"
+    kept.write_text("KEEP_ME = True\n", encoding="utf-8")
+
+    with pytest.raises(manage_worker_pool.PoolError, match="SLOT_PRESERVED_FAILED"):
+        manage_worker_pool.init_slots(repo, "demo_epic", "demo-epic", pool_size=2)
+    assert _read_heartbeat(repo, "demo-epic")["slots"]["slot-1"]["status"] == "working"
+    with pytest.raises(manage_worker_pool.PoolError, match="lifecycle runner"):
+        manage_worker_pool.sync_slot(
+            repo, "demo_epic", "demo-epic", 1, task_id="task_01", status="working"
+        )
+
+    _git(slot1, "add", "-A", home=home)
+    _git(slot1, "commit", "-q", "-m", "[DEMO] Unmerged slot work", home=home)
+    with pytest.raises(manage_worker_pool.PoolError, match="SLOT_PRESERVED_FAILED"):
+        manage_worker_pool.sync_slot(repo, "demo_epic", "demo-epic", 1, status="idle")
+    assert kept.read_text(encoding="utf-8") == "KEEP_ME = True\n"
+
+    # A runner-stamped slot that holds no work is reused without --force-reset.
+    assert (
+        manage_worker_pool.sync_slot(
+            repo, "demo_epic", "demo-epic", 2, task_id="task_02", status="working"
+        )
+        is True
+    )
+
+
+def test_failed_slot_whose_only_untracked_entry_is_a_cache_mount_is_reusable(
+    tmp_path: Path,
+) -> None:
+    """A materialized cache mount is not work, so a clean failed slot still resets."""
+    repo, main_wt, home = _init_pool_repo(tmp_path)
+    _seed_tasks_in_epic(
+        main_wt,
+        epic_dir="demo_epic",
+        epic_slug="demo-epic",
+        task_ids=["task_01"],
+        home=home,
+    )
+    (main_wt / "node_modules" / "pkg").mkdir(parents=True)
+    (main_wt / "node_modules" / "pkg" / "index.js").write_text(
+        "module.exports = 1;\n", encoding="utf-8"
+    )
+    manage_worker_pool.init_slots(repo, "demo_epic", "demo-epic", pool_size=1)
+    assert manage_worker_pool.sync_slot(
+        repo, "demo_epic", "demo-epic", 1, task_id="task_01", status="working"
+    )
+    slot1 = manage_worker_pool.get_slot_path(repo, "demo_epic", 1)
+    assert (slot1 / "node_modules").is_symlink()
+    assert (
+        "?? node_modules"
+        in _git(slot1, "status", "--porcelain", home=home).splitlines()
+    )
+    assert manage_worker_pool.sync_slot(
+        repo, "demo_epic", "demo-epic", 1, task_id="task_01", status="failed"
+    )
+    assert (
+        manage_worker_pool.sync_slot(
+            repo, "demo_epic", "demo-epic", 1, task_id="task_01", status="working"
+        )
+        is True
+    )

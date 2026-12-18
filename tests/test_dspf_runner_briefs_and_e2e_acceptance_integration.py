@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import ast
 from concurrent.futures import ThreadPoolExecutor
+import contextlib
 import importlib.util
 import json
 import os
@@ -21,10 +22,11 @@ import shutil
 import signal
 import subprocess
 import sys
+import threading
 import time
 from types import ModuleType, SimpleNamespace
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -1491,3 +1493,670 @@ def test_spawn_refused_after_a_stop_is_a_cancelled_task_failure_and_the_stop_end
     assert persona_config.classify_dispatch_failure(*cancelled) == "task_failure"
     rc, out, _err = disp.dispatch(probe[0], probe[1:], "")
     assert (rc, out.strip()) == (0, "ran")
+
+
+def _wait_until(condition: Any, *, timeout: float = 30.0) -> None:
+    """Poll `condition` until it holds; fail the test once `timeout` passes."""
+    deadline = time.monotonic() + timeout
+    while not condition():
+        if time.monotonic() >= deadline:
+            pytest.fail(f"condition not met within {timeout}s")
+        time.sleep(0.02)
+
+
+def _pid_alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def _kill_group(pid: int) -> None:
+    """SIGKILL a session this test started, by its leader's pid."""
+    with contextlib.suppress(ProcessLookupError, PermissionError):
+        os.killpg(pid, signal.SIGKILL)
+    with contextlib.suppress(ProcessLookupError, PermissionError):
+        os.kill(pid, signal.SIGKILL)
+
+
+def _slot_entry_for(repo: Path, epic: str, task_id: str) -> dict[str, Any]:
+    return dict(
+        next(
+            v
+            for v in _slot_heartbeat(repo, epic).values()
+            if v.get("task_id") == task_id
+        )
+    )
+
+
+def _commit_in_slot(executed: list[str]) -> Any:
+    """`_execute_single_task` stub that commits a finished task in its slot."""
+
+    def execute(
+        self_r: Any,
+        task_slug: str,
+        worktree_dir: Path | None = None,
+        dispatcher: Any = None,
+        **_kw: Any,
+    ) -> bool:
+        _ = (self_r, dispatcher)
+        assert worktree_dir is not None
+        (worktree_dir / "src" / f"{task_slug}.py").write_text(
+            "DONE = 1", encoding="utf-8"
+        )
+        _git(worktree_dir, "add", "-A")
+        _git(worktree_dir, "commit", "-q", "-m", f"[DEMO] Execute {task_slug}")
+        executed.append(task_slug)
+        return True
+
+    return execute
+
+
+@pytest.mark.parametrize("scheduler", ["dag", "batch"])
+@pytest.mark.parametrize(
+    "error",
+    [
+        RuntimeError("worker crashed after editing its slot"),
+        KeyboardInterrupt(),
+        SystemExit(3),
+    ],
+    ids=["RuntimeError", "KeyboardInterrupt", "SystemExit"],
+)
+def test_runner_records_every_slot_when_a_worker_raises(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    scheduler: str,
+    error: BaseException,
+) -> None:
+    """A raising worker's slot keeps its work, its sibling still merges, and the error reaches the caller."""
+    epic = f"demo_raise_{scheduler}"
+    tasks = ["task_01_raise", "task_02_ok"]
+    repo, epic_wt = _seed_runner_epic(tmp_path, epic, tasks)
+    sibling_started = threading.Event()
+    raising = threading.Event()
+
+    def raise_in_one_slot(
+        self_r: Any,
+        task_slug: str,
+        worktree_dir: Path | None = None,
+        dispatcher: Any = None,
+        **_kw: Any,
+    ) -> bool:
+        _ = (self_r, dispatcher)
+        assert worktree_dir is not None
+        if task_slug == tasks[0]:
+            (worktree_dir / "src" / f"{task_slug}.py").write_text(
+                "UNFINISHED = 1", encoding="utf-8"
+            )
+            assert sibling_started.wait(timeout=30)
+            raising.set()
+            raise error
+        sibling_started.set()
+        assert raising.wait(timeout=30)
+        (worktree_dir / "src" / f"{task_slug}.py").write_text(
+            "DONE = 1", encoding="utf-8"
+        )
+        _git(worktree_dir, "add", "-A")
+        _git(worktree_dir, "commit", "-q", "-m", f"[DEMO] Execute {task_slug}")
+        return True
+
+    def new_runner() -> Any:
+        runner = _new_runner(epic_wt, epic)
+        if scheduler == "batch":
+            monkeypatch.setattr(
+                runner, "_compute_parallel_batches", lambda: [list(tasks)]
+            )
+        return runner
+
+    runner = new_runner()
+    with (
+        patch.object(
+            lifecycle_runner.LifecycleRunner,
+            "_execute_single_task",
+            autospec=True,
+            side_effect=raise_in_one_slot,
+        ),
+        pytest.raises(type(error)) as raised,
+    ):
+        runner.step_implementation()
+    assert raised.value is error
+    entry = _slot_entry_for(repo, epic, tasks[0])
+    assert entry["status"] == "failed", entry
+    assert entry["preserved_failed"] is True
+    work_file = Path(entry["path"]) / "src" / f"{tasks[0]}.py"
+    assert work_file.read_text(encoding="utf-8") == "UNFINISHED = 1"
+    assert tasks[1] in runner.state.completed_tasks
+    assert (epic_wt / "src" / f"{tasks[1]}.py").read_text(
+        encoding="utf-8"
+    ) == "DONE = 1"
+    assert runner.state.last_error is not None
+    assert f"{tasks[0]} raised {type(error).__name__}" in runner.state.last_error
+
+    executed: list[str] = []
+    resumed = new_runner()
+    with patch.object(
+        lifecycle_runner.LifecycleRunner,
+        "_execute_single_task",
+        autospec=True,
+        side_effect=_commit_in_slot(executed),
+    ):
+        assert not resumed.step_implementation()
+    assert executed == []
+    assert "SLOT_PRESERVED_FAILED" in (resumed.state.last_error or "")
+    assert work_file.read_text(encoding="utf-8") == "UNFINISHED = 1"
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        RuntimeError("worker crashed after editing its slot"),
+        KeyboardInterrupt(),
+        SystemExit(3),
+    ],
+    ids=["RuntimeError", "KeyboardInterrupt", "SystemExit"],
+)
+def test_single_task_batch_records_its_slot_when_the_worker_raises(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error: BaseException
+) -> None:
+    """A one-task batch runs on the runner's own thread; a raise there still leaves the slot `failed`."""
+    epic = "demo_raise_single"
+    task = "task_01_raise"
+    repo, epic_wt = _seed_runner_epic(tmp_path, epic, [task])
+
+    def raise_after_edit(
+        self_r: Any,
+        task_slug: str,
+        worktree_dir: Path | None = None,
+        dispatcher: Any = None,
+        **_kw: Any,
+    ) -> bool:
+        _ = (self_r, dispatcher)
+        assert worktree_dir is not None
+        (worktree_dir / "src" / f"{task_slug}.py").write_text(
+            "UNFINISHED = 1", encoding="utf-8"
+        )
+        raise error
+
+    runner = _new_runner(epic_wt, epic)
+    monkeypatch.setattr(runner, "_compute_parallel_batches", lambda: [[task]])
+    with (
+        patch.object(
+            lifecycle_runner.LifecycleRunner,
+            "_execute_single_task",
+            autospec=True,
+            side_effect=raise_after_edit,
+        ),
+        pytest.raises(type(error)) as raised,
+    ):
+        runner.step_implementation()
+    assert raised.value is error
+    entry = _slot_entry_for(repo, epic, task)
+    assert entry["status"] == "failed", entry
+    assert (Path(entry["path"]) / "src" / f"{task}.py").read_text(
+        encoding="utf-8"
+    ) == "UNFINISHED = 1"
+
+
+_PID_THEN_WAIT_CHILD = """
+import os, sys, time
+with open(sys.argv[1], "w", encoding="utf-8") as fh:
+    fh.write(str(os.getpid()))
+time.sleep(60)
+"""
+
+
+_TIMEOUT_CHILD = """
+import os, signal, sys, time
+
+def _on_term(*_args):
+    print("teardown stdout", flush=True)
+    print("teardown stderr", file=sys.stderr, flush=True)
+    raise SystemExit(0)
+
+signal.signal(signal.SIGTERM, _on_term)
+print("partial stdout diagnostic", flush=True)
+print("partial stderr diagnostic", file=sys.stderr, flush=True)
+print("x" * 1048576, flush=True)
+if sys.argv[1] != "-":
+    first = os.fork()
+    if first == 0:
+        os.setsid()
+        if os.fork() == 0:
+            with open(sys.argv[1], "w", encoding="utf-8") as fh:
+                fh.write(str(os.getpid()))
+            time.sleep(20)
+        os._exit(0)
+    os.waitpid(first, 0)
+time.sleep(30)
+"""
+
+
+@pytest.mark.parametrize(
+    "escaped_grandchild", [False, True], ids=["tree_reaped", "grandchild_holds_pipes"]
+)
+def test_direct_dispatch_timeout_keeps_both_streams_in_result_and_log(
+    tmp_path: Path, escaped_grandchild: bool
+) -> None:
+    """A timed-out direct dispatch returns and logs what both streams carried, within a bounded drain."""
+    gc_file = tmp_path / "grandchild.pid"
+    log_path = tmp_path / "dispatch.log"
+    disp = lifecycle_runner.ModelDispatcher(
+        worktree_dir=tmp_path, timeout_seconds=1, idle_timeout_seconds=None
+    )
+    disp.set_dispatch_context(binding=None, mode="write", owner={}, log_path=log_path)
+    started = time.monotonic()
+    try:
+        rc, out, err = disp.dispatch(
+            sys.executable,
+            ["-c", _TIMEOUT_CHILD, str(gc_file) if escaped_grandchild else "-"],
+            "",
+        )
+        elapsed = time.monotonic() - started
+    finally:
+        disp.clear_dispatch_context()
+        if gc_file.is_file():
+            _kill_group(int(gc_file.read_text(encoding="utf-8")))
+    assert rc == 124
+    assert elapsed < 8, f"teardown drain was not bounded: {elapsed:.1f}s"
+    assert "partial stdout diagnostic" in out
+    assert "x" * 1048576 in out
+    assert "partial stderr diagnostic" in err
+    assert "Process timeout: execution timed out after 1s" in err
+    if not escaped_grandchild:
+        assert "teardown stdout" in out
+        assert "teardown stderr" in err
+    log_text = log_path.read_text(encoding="utf-8")
+    for needle in (
+        "partial stdout diagnostic",
+        "partial stderr diagnostic",
+        "exit_code=124",
+    ):
+        assert needle in log_text
+
+
+def test_direct_dispatch_timeout_keeps_text_output_a_stubbed_process_carries(
+    tmp_path: Path,
+) -> None:
+    """A `TimeoutExpired` carrying text, as a stubbed process raises it, keeps both streams."""
+    proc = MagicMock()
+    proc.communicate.side_effect = subprocess.TimeoutExpired(
+        "claude",
+        0.1,
+        output="partial stdout diagnostic",
+        stderr="partial stderr diagnostic",
+    )
+    disp = lifecycle_runner.ModelDispatcher(
+        worktree_dir=tmp_path, timeout_seconds=1, idle_timeout_seconds=None
+    )
+    with (
+        patch.object(lifecycle_runner.subprocess, "Popen", return_value=proc),
+        patch.object(
+            lifecycle_runner.ModelDispatcher, "_terminate_pgid_safely"
+        ) as teardown,
+    ):
+        rc, out, err = disp.dispatch("claude", ["-p"], "hello")
+    teardown.assert_called_once_with(proc)
+    assert rc == 124
+    assert out == "partial stdout diagnostic"
+    assert "partial stderr diagnostic" in err
+    assert "Process timeout" in err
+
+
+_CTRL_C_DRIVER = """
+import importlib.util, sys
+from pathlib import Path
+
+runner_path, workdir, pid_file, idle = sys.argv[1:5]
+spec = importlib.util.spec_from_file_location("lifecycle_runner", runner_path)
+runner = importlib.util.module_from_spec(spec)
+sys.modules["lifecycle_runner"] = runner
+spec.loader.exec_module(runner)
+child = "import os, sys, time; open(sys.argv[1], 'w').write(str(os.getpid())); time.sleep(60)"
+dispatcher = runner.ModelDispatcher(
+    worktree_dir=Path(workdir), timeout_seconds=60, idle_timeout_seconds=float(idle) or None
+)
+dispatcher.dispatch(sys.executable, ["-c", child, pid_file], "")
+"""
+
+
+@pytest.mark.parametrize("idle_timeout", ["0", "30"], ids=["communicate", "streaming"])
+def test_ctrl_c_during_a_main_thread_dispatch_reaps_the_worker(
+    tmp_path: Path, idle_timeout: str
+) -> None:
+    """Ctrl-C while the runner's own thread waits on a worker kills the worker's process tree."""
+    driver_file = tmp_path / "driver.py"
+    driver_file.write_text(_CTRL_C_DRIVER, encoding="utf-8")
+    pid_file = tmp_path / "worker.pid"
+    driver = subprocess.Popen(
+        [
+            sys.executable,
+            str(driver_file),
+            str(LIFECYCLE_SCRIPTS / "lifecycle_runner.py"),
+            str(tmp_path),
+            str(pid_file),
+            idle_timeout,
+        ],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+        text=True,
+        start_new_session=True,
+    )
+    worker_pid: int | None = None
+    try:
+        _wait_until(
+            lambda: (
+                (
+                    pid_file.is_file()
+                    and pid_file.read_text(encoding="utf-8").strip() != ""
+                )
+                or driver.poll() is not None
+            )
+        )
+        assert pid_file.is_file(), "driver exited before its worker started"
+        worker_pid = int(pid_file.read_text(encoding="utf-8"))
+        os.kill(driver.pid, signal.SIGINT)
+        driver.communicate(timeout=20)
+        alive_pid = worker_pid
+        _wait_until(lambda: not _pid_alive(alive_pid), timeout=5)
+    finally:
+        if driver.poll() is None:
+            _kill_group(driver.pid)
+            driver.communicate(timeout=5)
+        if worker_pid is not None:
+            _kill_group(worker_pid)
+
+
+_KILLED_RUNNER_DRIVER = """
+import importlib.util, sys, threading
+from pathlib import Path
+
+runner_path, epic_wt, epic, marker, mode = sys.argv[1:6]
+spec = importlib.util.spec_from_file_location("lifecycle_runner", runner_path)
+lr = importlib.util.module_from_spec(spec)
+sys.modules["lifecycle_runner"] = lr
+spec.loader.exec_module(lr)
+
+
+def block_in_slot(self, task_slug, worktree_dir=None, dispatcher=None, **_kw):
+    if mode == "dirty":
+        (Path(worktree_dir) / "src" / f"{task_slug}.py").write_text("UNFINISHED = 1", encoding="utf-8")
+    Path(marker).write_text("running", encoding="utf-8")
+    threading.Event().wait()
+    return False
+
+
+lr.LifecycleRunner._execute_single_task = block_in_slot
+runner = lr.LifecycleRunner(root=Path(epic_wt), epic_slug=epic)
+runner.quota_gate = lambda *_a, **_kw: 0
+runner.step_implementation()
+"""
+
+
+@pytest.mark.parametrize("slot_state", ["dirty", "clean"])
+def test_resume_after_the_runner_is_killed_mid_task_judges_the_slot_by_its_git_state(
+    tmp_path: Path, slot_state: str
+) -> None:
+    """A slot a killed runner left `working` keeps its work on resume; a clean one is reused with no repair."""
+    epic = f"demo_killed_{slot_state}"
+    task = "task_01_killed"
+    repo, epic_wt = _seed_runner_epic(tmp_path, epic, [task])
+    driver_file = tmp_path / "runner_driver.py"
+    driver_file.write_text(_KILLED_RUNNER_DRIVER, encoding="utf-8")
+    marker = tmp_path / "worker_running"
+    driver_log = tmp_path / "runner_driver.log"
+    with driver_log.open("w", encoding="utf-8") as log_fh:
+        driver = subprocess.Popen(
+            [
+                sys.executable,
+                str(driver_file),
+                str(LIFECYCLE_SCRIPTS / "lifecycle_runner.py"),
+                str(epic_wt),
+                epic,
+                str(marker),
+                slot_state,
+            ],
+            stdout=log_fh,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
+        try:
+            _wait_until(
+                lambda: marker.is_file() or driver.poll() is not None, timeout=60
+            )
+            assert marker.is_file(), driver_log.read_text(encoding="utf-8")
+        finally:
+            _kill_group(driver.pid)
+            driver.wait(timeout=10)
+    entry = _slot_entry_for(repo, epic, task)
+    assert entry["status"] == "working"
+    assert entry["runner_pid"] == driver.pid
+    work_file = Path(entry["path"]) / "src" / f"{task}.py"
+
+    executed: list[str] = []
+    resumed = _new_runner(epic_wt, epic)
+    with patch.object(
+        lifecycle_runner.LifecycleRunner,
+        "_execute_single_task",
+        autospec=True,
+        side_effect=_commit_in_slot(executed),
+    ):
+        ok = resumed.step_implementation()
+    if slot_state == "dirty":
+        assert not ok
+        assert executed == []
+        assert "SLOT_PRESERVED_FAILED" in (resumed.state.last_error or "")
+        assert work_file.read_text(encoding="utf-8") == "UNFINISHED = 1"
+    else:
+        assert ok, resumed.state.last_error
+        assert executed == [task]
+        assert task in resumed.state.completed_tasks
+
+
+_SIG_IGN_TREE_CHILD = """
+import os, subprocess, sys, time
+
+pid_dir, task = sys.argv[1], sys.argv[2]
+grandchild = subprocess.Popen(
+    [
+        sys.executable,
+        "-c",
+        "import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(300)",
+    ],
+    start_new_session=True,
+)
+for name, pid in (("grandchild", grandchild.pid), ("root", os.getpid())):
+    tmp = os.path.join(pid_dir, f"{task}.{name}.tmp")
+    with open(tmp, "w", encoding="utf-8") as fh:
+        fh.write(str(pid))
+    os.replace(tmp, os.path.join(pid_dir, f"{task}.{name}.pid"))
+time.sleep(300)
+"""
+
+_TWO_WORKER_RUNNER_DRIVER = """
+import sys
+from pathlib import Path
+
+runner_dir, epic_wt, epic, tree_file, pid_dir = sys.argv[1:6]
+sys.path.insert(0, runner_dir)
+import lifecycle_runner as lr
+
+
+def dispatch_a_tree(self, task_slug, worktree_dir=None, dispatcher=None, **_kw):
+    (Path(worktree_dir) / "src" / f"{task_slug}.py").write_text("UNFINISHED = 1", encoding="utf-8")
+    rc, _out, _err = dispatcher.dispatch(sys.executable, [tree_file, pid_dir, task_slug], "")
+    return rc == 0
+
+
+def run_implementation_only(self, **_kw):
+    self.quota_gate = lambda *_a, **_k: 0
+    return 0 if self.step_implementation() else 1
+
+
+lr.LifecycleRunner._execute_single_task = dispatch_a_tree
+lr.LifecycleRunner.run = run_implementation_only
+sys.exit(lr.main(["--epic", epic, "--root", epic_wt]))
+"""
+
+
+def test_sigterm_on_a_runner_with_two_live_workers_reaps_both_trees_and_resume_keeps_their_slots(
+    tmp_path: Path,
+) -> None:
+    """SIGTERM on a runner whose pool threads run two worker trees ends both trees; both slots keep their work through a resume."""
+    epic = "demo_sigterm_two"
+    tasks = ["task_01_a", "task_02_b"]
+    repo, epic_wt = _seed_runner_epic(tmp_path, epic, tasks)
+    pid_dir = tmp_path / "pids"
+    pid_dir.mkdir()
+    tree_file = tmp_path / "tree.py"
+    tree_file.write_text(_SIG_IGN_TREE_CHILD, encoding="utf-8")
+    driver_file = tmp_path / "runner_driver.py"
+    driver_file.write_text(_TWO_WORKER_RUNNER_DRIVER, encoding="utf-8")
+    driver_log = tmp_path / "runner_driver.log"
+
+    def tree_pids() -> list[int]:
+        return [int(p.read_text(encoding="utf-8")) for p in pid_dir.glob("*.pid")]
+
+    with driver_log.open("w", encoding="utf-8") as log_fh:
+        driver = subprocess.Popen(
+            [
+                sys.executable,
+                str(driver_file),
+                str(LIFECYCLE_SCRIPTS),
+                str(epic_wt),
+                epic,
+                str(tree_file),
+                str(pid_dir),
+            ],
+            stdout=log_fh,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
+        try:
+            _wait_until(
+                lambda: len(tree_pids()) == 2 * len(tasks) or driver.poll() is not None,
+                timeout=60,
+            )
+            assert driver.poll() is None, driver_log.read_text(encoding="utf-8")
+            os.kill(driver.pid, signal.SIGTERM)
+            driver.wait(timeout=20)
+            assert driver.returncode == -signal.SIGTERM, driver_log.read_text(
+                encoding="utf-8"
+            )
+            reaped = tree_pids()
+            _wait_until(lambda: not any(_pid_alive(pid) for pid in reaped), timeout=5)
+        finally:
+            if driver.poll() is None:
+                _kill_group(driver.pid)
+                driver.wait(timeout=10)
+            for pid in tree_pids():
+                _kill_group(pid)
+
+    for task in tasks:
+        entry = _slot_entry_for(repo, epic, task)
+        assert entry["status"] == "working", entry
+        assert entry["runner_pid"] == driver.pid
+        assert (Path(entry["path"]) / "src" / f"{task}.py").read_text(
+            encoding="utf-8"
+        ) == "UNFINISHED = 1"
+
+    executed: list[str] = []
+    resumed = _new_runner(epic_wt, epic)
+    with patch.object(
+        lifecycle_runner.LifecycleRunner,
+        "_execute_single_task",
+        autospec=True,
+        side_effect=_commit_in_slot(executed),
+    ):
+        assert not resumed.step_implementation()
+    assert executed == []
+    assert "SLOT_PRESERVED_FAILED" in (resumed.state.last_error or "")
+    for task in tasks:
+        entry = _slot_entry_for(repo, epic, task)
+        assert (Path(entry["path"]) / "src" / f"{task}.py").read_text(
+            encoding="utf-8"
+        ) == "UNFINISHED = 1"
+
+
+@pytest.mark.parametrize("scheduler", ["dag", "batch"])
+def test_ctrl_c_while_workers_run_reaps_them_and_records_their_slots(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, scheduler: str
+) -> None:
+    """Ctrl-C while the scheduler waits ends every live worker tree, records each slot, then reaches the caller."""
+    epic = f"demo_ctrl_c_{scheduler}"
+    tasks = ["task_01_a", "task_02_b"]
+    repo, epic_wt = _seed_runner_epic(tmp_path, epic, tasks)
+    pid_dir = tmp_path / "pids"
+    pid_dir.mkdir()
+    exit_codes: list[int] = []
+
+    def dispatch_a_real_child(
+        self_r: Any,
+        task_slug: str,
+        worktree_dir: Path | None = None,
+        dispatcher: Any = None,
+        **_kw: Any,
+    ) -> bool:
+        _ = self_r
+        assert worktree_dir is not None and dispatcher is not None
+        (worktree_dir / "src" / f"{task_slug}.py").write_text(
+            "STARTED = 1", encoding="utf-8"
+        )
+        rc, _out, _err = dispatcher.dispatch(
+            sys.executable,
+            ["-c", _PID_THEN_WAIT_CHILD, str(pid_dir / f"{task_slug}.pid")],
+            "",
+        )
+        exit_codes.append(rc)
+        return rc == 0
+
+    def started_pids() -> list[int]:
+        texts = [p.read_text(encoding="utf-8").strip() for p in pid_dir.glob("*.pid")]
+        return [int(text) for text in texts if text]
+
+    real_wait = lifecycle_runner.wait_futures
+    interrupted = threading.Event()
+
+    def ctrl_c_once_both_children_run(fs: Any, *args: Any, **kwargs: Any) -> Any:
+        if not interrupted.is_set():
+            interrupted.set()
+            _wait_until(lambda: len(started_pids()) == len(tasks))
+            signal.raise_signal(signal.SIGINT)
+        return real_wait(fs, *args, **kwargs)
+
+    monkeypatch.setattr(lifecycle_runner, "wait_futures", ctrl_c_once_both_children_run)
+    runner = _new_runner(epic_wt, epic)
+    runner.config.timeout_seconds = 30
+    runner.config.idle_timeout_seconds = 60.0
+    if scheduler == "batch":
+        monkeypatch.setattr(runner, "_compute_parallel_batches", lambda: [list(tasks)])
+    started = time.monotonic()
+    try:
+        with (
+            agy_dispatch.supervise_worker_signals(),
+            patch.object(
+                lifecycle_runner.LifecycleRunner,
+                "_execute_single_task",
+                autospec=True,
+                side_effect=dispatch_a_real_child,
+            ),
+            pytest.raises(KeyboardInterrupt),
+        ):
+            runner.step_implementation()
+        assert time.monotonic() - started < 15, "workers were awaited, not stopped"
+        child_pids = started_pids()
+        assert len(child_pids) == len(tasks)
+        assert [pid for pid in child_pids if _pid_alive(pid)] == []
+        assert len(exit_codes) == len(tasks)
+        assert all(rc != 0 for rc in exit_codes), exit_codes
+        for task_id in tasks:
+            entry = _slot_entry_for(repo, epic, task_id)
+            assert entry["status"] == "failed", entry
+            assert (Path(entry["path"]) / "src" / f"{task_id}.py").read_text(
+                encoding="utf-8"
+            ) == "STARTED = 1"
+    finally:
+        for pid in started_pids():
+            _kill_group(pid)
