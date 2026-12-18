@@ -12,7 +12,7 @@ Covers BDD Scenarios:
 from __future__ import annotations
 
 from collections import namedtuple
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 import errno
@@ -126,6 +126,19 @@ def _pid_alive(pid: int) -> bool:
     except PermissionError:
         return True
     return True
+
+
+@pytest.fixture
+def default_signal_dispositions() -> Iterator[None]:
+    """Run with the default SIGHUP and SIGINT, which `nohup` and a shell `&` hand pytest as ignored."""
+    saved = {sig: signal.getsignal(sig) for sig in (signal.SIGHUP, signal.SIGINT)}
+    signal.signal(signal.SIGHUP, signal.SIG_DFL)
+    signal.signal(signal.SIGINT, signal.default_int_handler)
+    try:
+        yield
+    finally:
+        for sig, handler in saved.items():
+            signal.signal(sig, handler)
 
 
 def test_dspf_hp_03_pooled_required_model_and_runtime_unrecognized_rotation(
@@ -886,6 +899,7 @@ def test_dspf_ar_03_dispatch_ledger_exec_intervals_host_tuning_and_token_report(
     ] == pytest.approx(10.0)
 
 
+@pytest.mark.usefixtures("default_signal_dispositions")
 def test_dspf_fr_03_min_free_disk_self_kill_suspected_and_ps_discovery_warning(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -3196,6 +3210,7 @@ def test_pipe_thread_start_failure_reaps_the_worker_tree_before_the_host_lock_is
                 pass
 
 
+@pytest.mark.usefixtures("default_signal_dispositions")
 def test_supervisor_installs_nest_restore_once_and_leave_an_ignored_signal_ignored() -> (
     None
 ):

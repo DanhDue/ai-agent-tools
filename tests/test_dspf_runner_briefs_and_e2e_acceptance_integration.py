@@ -11,6 +11,7 @@ Covers BDD Scenarios:
 from __future__ import annotations
 
 import ast
+from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 import contextlib
 import hashlib
@@ -90,6 +91,19 @@ def _isolate_host_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     ):
         monkeypatch.delenv(var, raising=False)
     return fake_home
+
+
+@pytest.fixture
+def default_signal_dispositions() -> Iterator[None]:
+    """Run with the default SIGHUP and SIGINT, which `nohup` and a shell `&` hand pytest as ignored."""
+    saved = {sig: signal.getsignal(sig) for sig in (signal.SIGHUP, signal.SIGINT)}
+    signal.signal(signal.SIGHUP, signal.SIG_DFL)
+    signal.signal(signal.SIGINT, signal.default_int_handler)
+    try:
+        yield
+    finally:
+        for sig, handler in saved.items():
+            signal.signal(sig, handler)
 
 
 def _git(cwd: Path, *args: str) -> str:
@@ -1496,6 +1510,7 @@ def test_runner_merge_failure_marks_slot_failed_and_resume_keeps_its_commit(
     assert _git(slot1, "rev-parse", "HEAD") == slot_heads[0]
 
 
+@pytest.mark.usefixtures("default_signal_dispositions")
 def test_spawn_refused_after_a_stop_is_a_cancelled_task_failure_and_the_stop_ends_with_its_scope(
     tmp_path: Path,
 ) -> None:
@@ -1858,6 +1873,7 @@ dispatcher.dispatch(sys.executable, ["-c", child, pid_file], "")
 """
 
 
+@pytest.mark.usefixtures("default_signal_dispositions")
 @pytest.mark.parametrize("idle_timeout", ["0", "30"], ids=["communicate", "streaming"])
 def test_ctrl_c_during_a_main_thread_dispatch_reaps_the_worker(
     tmp_path: Path, idle_timeout: str
@@ -2116,6 +2132,7 @@ def test_sigterm_on_a_runner_with_two_live_workers_reaps_both_trees_and_resume_k
         ) == "UNFINISHED = 1"
 
 
+@pytest.mark.usefixtures("default_signal_dispositions")
 @pytest.mark.parametrize("scheduler", ["dag", "batch"])
 def test_ctrl_c_while_workers_run_reaps_them_and_records_their_slots(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, scheduler: str
