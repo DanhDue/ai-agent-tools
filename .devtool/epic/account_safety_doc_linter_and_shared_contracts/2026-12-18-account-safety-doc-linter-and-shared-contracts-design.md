@@ -1,6 +1,6 @@
 # Account-Block Safety, Visual Companion Daemon Stability, Document Linter Hardening, Quota Hot-Reload, Shared Contracts, and Polyglot Impact Analysis
 
-- **Status**: Draft (Awaiting Gate 1 Review)
+- **Status**: Approved
 - **Date**: 2026-12-18
 - **PIC**: trananh
 - **Change kind**: feature
@@ -226,9 +226,9 @@ flowchart TD
 
 5. **Opt-In `--check-tracked-links` Worktree Safety Flag (`#2364`)**:
    - Add `--check-tracked-links` to `check_document.py` (`argparse` + `check_file(..., check_tracked_links: bool = False)`).
-   - Standardize `_is_git_tracked_or_staged(doc_repo_root: pathlib.Path, target: pathlib.Path, *, lexical_target: pathlib.Path | None = None) -> bool` on an `O(1)` per-repository cached git index set (`_TRACKED_INDEX_CACHE: dict[pathlib.Path, frozenset[str]]`):
+   - Standardize `_is_git_tracked_or_staged(doc_repo_root: pathlib.Path, target: pathlib.Path, *, lexical_target: pathlib.Path | None = None) -> bool` on an `O(1)` per-repository git-index-keyed cache (`_TRACKED_INDEX_CACHE: dict[tuple[pathlib.Path, int, int], frozenset[str]]` + `_GIT_INDEX_PATH_CACHE: dict[pathlib.Path, pathlib.Path]`):
      - Resolves `doc_repo_root` once per `check_file` via `git -C <doc_path.parent.resolve()> rev-parse --show-toplevel` and canonicalizes `resolved_root = pathlib.Path(top).resolve()` (if `doc_path` is not inside a git worktree, skip tracked-link enforcement).
-     - Populates `_TRACKED_INDEX_CACHE[resolved_root]` once via a single `git -C <resolved_root> ls-files -z` subprocess (`O(1)` git invocations per repository across all links and documents, capturing both committed and `git add`-staged index paths).
+     - Resolves `<git_dir>/index` once per `resolved_root` via `git -C <resolved_root> rev-parse --git-path index` (handling both standard `.git/` directories and linked `.git` file worktrees) and stats `(st.st_mtime_ns, st.st_size)` (`(-1, -1)` if unborn/missing) to build key `(resolved_root, idx_mtime_ns, idx_size)`. Populates `_TRACKED_INDEX_CACHE[cache_key]` via a single `git -C <resolved_root> ls-files -z` subprocess (`O(1)` git invocations across hundreds of checked docs while immediately invalidating in-process `pytest` runs after `git add`).
      - Canonicalizes `resolved_target = target.resolve()` (handling macOS `/var` -> `/private/var` symlinks and linked worktrees reliably) before computing `rel_posix = resolved_target.relative_to(resolved_root).as_posix()`; rejects targets outside `resolved_root` (also checking `lexical_target` relative to `resolved_root` before dereferencing when the link points directly to a git-tracked symlink).
      - Returns `True` if `rel_posix in tracked_set`, or — when `resolved_target.is_dir()` — if `any(p.startswith(f"{rel_posix}/") for p in tracked_set)`.
    - When `check_tracked_links` is `True` and a resolved local link target fails `_is_git_tracked_or_staged`, append `(path, i, f"link target is untracked and will not exist in a worktree: {link}")`.
@@ -296,7 +296,7 @@ flowchart TD
    - In `check_downstream_callers` (`check_code_impact.py:131-158`), expand `ignored_dirs` with `{"target", ".venv", "venv", ".astro", ".next", "__pycache__"}` and expand scanned extensions to include `(".rs", ".astro", ".tsx", ".jsx", ".mjs", ".cjs")`.
    - In `find_paired_test(root: Path, src_file: Path)` (`L245-296`):
      - Support cross-extension test lookup via `_COMPATIBLE_TEST_EXTS` (`.astro` -> `.ts`/`.tsx`/`.js`/`.jsx`/`.mjs`; `.tsx`/`.jsx`/`.ts`/`.js` -> `.ts`/`.tsx`/`.js`/`.jsx`/`.mjs`; others -> `(ext,)`), plus co-located `<stem>.test<ext>`, `<stem>.spec<ext>`, and `__tests__/<stem>.*`.
-     - Derive `effective_stems`: when `stem in {"lib", "mod", "index", "__init__", "main"}` and `src_file.parent != root`, derive the owning module/crate name (`src_file.parent.name`, or `<crate_name>` normalized to snake_case from `crates/<crate>/...`); permit stems with `len(s) >= 2` (covering `jwt.rs`, `api.ts`, `ocr.rs`, `tts.rs`, `db.rs`) matched via word-boundary/import/route patterns across `tests/`, `test/`, `crates/*/tests/`, `packages/*/test*`, `features/*/test*`, and `src/**/__tests__/`.
+     - Derive `effective_stems`: when `stem in {"lib", "mod", "index", "__init__", "main"}` and `src_file.parent != root`, derive the owning module/crate name (`src_file.parent.name`, or `<crate_name>` normalized to snake_case from `crates/<crate>/...`); permit stems with `len(s) >= 2` (covering `jwt.rs`, `api.ts`, `ocr.rs`, `tts.rs`, `db.rs`, `ui.ts`, `io.rs`) across `tests/`, `test/`, `crates/*/tests/`, `packages/*/test*`, `features/*/test*`, and `src/**/__tests__/`. For short `2 <= len(s) <= 3` stems, check conventional test filenames (`test_<s>.*`, `<s>_test.*`, `<s>.test.*`, `<s>.spec.*`) first and restrict in-file content fallback strictly to module/import lines (`use `, `mod `, `import `, `from `, `require(`) rather than bare `\b<s>\b` word boundaries across arbitrary local variable names (`len(s) >= 4` retains broader symbol/route matching).
      - For `.rs` source files, if no external integration/unit test file matches, check whether `src_file` itself contains `#[cfg(test)]` and return `src_file` as an inline Rust unit-tested module.
    - In `check_test_coverage` (`L374-388`) and `format_markdown_report` (`L512-531`):
      - When `parsed_cov is not None`: `cov_state = "MEASURED"` (including `0.0% Measured Coverage`).
