@@ -1219,32 +1219,30 @@ def test_dspf_ec_03_transcript_liveness_and_active_stream_zero_probes(
     claude_dir = fake_home / ".claude" / "projects" / encoded
     claude_dir.mkdir(parents=True)
     spawn_ns = time.time_ns()
-    time.sleep(0.02)
-    (claude_dir / "sess.jsonl").write_text('{"type":"assistant"}\n', encoding="utf-8")
+    _write_claude_session(
+        claude_dir / "sess.jsonl", PROMPT, cwd=ws, mtime_ns=spawn_ns + 10**9
+    )
     ns_claude = dispatch._transcript_liveness_snapshot(
         ws,
         env={"HOME": str(fake_home)},
         profile=None,
         real_home=fake_home,
         spawn_wall_ns=spawn_ns,
+        prompt_text=PROMPT,
     )
     assert ns_claude >= spawn_ns
 
-    # Antigravity brain/<conv_id>/ attributed by cwd mention
+    # Antigravity brain/<conv_id>/ attributed by the dispatch prompt
     brain_conv = fake_home / ".gemini" / "antigravity-cli" / "brain" / "conv-123"
-    (brain_conv / ".system_generated" / "logs").mkdir(parents=True)
-    time.sleep(0.02)
     spawn_ns_2 = time.time_ns()
-    time.sleep(0.02)
-    (brain_conv / ".system_generated" / "logs" / "transcript.jsonl").write_text(
-        json.dumps({"cwd": str(ws.resolve())}) + "\n", encoding="utf-8"
-    )
+    _write_agy_conversation(brain_conv, PROMPT, mtime_ns=spawn_ns_2 + 10**9)
     ns_agy = dispatch._transcript_liveness_snapshot(
         ws,
         env={"HOME": str(fake_home)},
         profile=None,
         real_home=fake_home,
         spawn_wall_ns=spawn_ns_2,
+        prompt_text=PROMPT,
     )
     assert ns_agy >= spawn_ns_2
 
@@ -1970,6 +1968,51 @@ def test_unset_disk_floor_never_measures_free_space(
     assert measured == []
 
 
+PROMPT = "Review task_01 in slot one."
+
+
+def _write_claude_session(path: Path, prompt: str, *, cwd: Path, mtime_ns: int) -> None:
+    records = [
+        {"type": "queue-operation", "operation": "enqueue", "content": prompt},
+        {
+            "type": "user",
+            "cwd": str(cwd),
+            "message": {"role": "user", "content": prompt},
+        },
+        {
+            "type": "assistant",
+            "cwd": str(cwd),
+            "message": {
+                "role": "assistant",
+                "content": [{"type": "text", "text": "ok"}],
+            },
+        },
+    ]
+    path.write_text("".join(json.dumps(r) + "\n" for r in records), encoding="utf-8")
+    os.utime(path, ns=(mtime_ns, mtime_ns))
+
+
+def _write_agy_conversation(conv_dir: Path, prompt: str, *, mtime_ns: int) -> Path:
+    """Write an agy brain conversation in the CLI's format; return its transcript.jsonl."""
+    logs = conv_dir / ".system_generated" / "logs"
+    logs.mkdir(parents=True, exist_ok=True)
+    records = [
+        {
+            "step_index": 0,
+            "source": "USER_EXPLICIT",
+            "type": "USER_INPUT",
+            "content": f"<USER_REQUEST>\n{prompt}\n</USER_REQUEST>",
+        },
+        {"step_index": 1, "source": "MODEL", "type": "PLANNER_RESPONSE"},
+    ]
+    text = "".join(json.dumps(r) + "\n" for r in records)
+    for name in ("transcript.jsonl", "transcript_full.jsonl"):
+        (logs / name).write_text(text, encoding="utf-8")
+        os.utime(logs / name, ns=(mtime_ns, mtime_ns))
+    os.utime(conv_dir, ns=(mtime_ns, mtime_ns))
+    return logs / "transcript.jsonl"
+
+
 def test_transcript_liveness_finds_the_active_claude_session_past_the_first_64_transcripts(
     tmp_path: Path,
 ) -> None:
@@ -1993,13 +2036,16 @@ def test_transcript_liveness_finds_the_active_claude_session_past_the_first_64_t
         e.name for e in os.scandir(session_dir) if e.name.endswith(".jsonl")
     ]
     active_ns = spawn_ns + 10**9
-    os.utime(session_dir / in_dir_order[-1], ns=(active_ns, active_ns))
+    _write_claude_session(
+        session_dir / in_dir_order[-1], PROMPT, cwd=ws, mtime_ns=active_ns
+    )
     tr_ns = dispatch._transcript_liveness_snapshot(
         ws,
         env={"HOME": str(fake_home)},
         profile=None,
         real_home=fake_home,
         spawn_wall_ns=spawn_ns,
+        prompt_text=PROMPT,
     )
     assert tr_ns == active_ns
 
@@ -2026,16 +2072,14 @@ def test_transcript_liveness_finds_the_active_agy_conversation_past_the_first_32
         e.name for e in os.scandir(brain) if e.is_dir(follow_symlinks=False)
     ]
     active_ns = spawn_ns + 10**9
-    active = (
-        brain / in_dir_order[-1] / ".system_generated" / "logs" / "transcript.jsonl"
-    )
-    os.utime(active, ns=(active_ns, active_ns))
+    _write_agy_conversation(brain / in_dir_order[-1], PROMPT, mtime_ns=active_ns)
     tr_ns = dispatch._transcript_liveness_snapshot(
         ws,
         env={"HOME": str(fake_home)},
         profile=None,
         real_home=fake_home,
         spawn_wall_ns=spawn_ns,
+        prompt_text=PROMPT,
     )
     assert tr_ns == active_ns
 
@@ -2051,18 +2095,15 @@ def test_transcript_liveness_ignores_sessions_that_existed_before_the_worker_sta
     ws.mkdir()
     fake_home = tmp_path / "home"
     env = {"HOME": str(fake_home)}
-    cwd_line = json.dumps({"cwd": str(ws.resolve())})
     encoded = re.sub(r"[^A-Za-z0-9-]", "-", str(ws.resolve()))
     session_dir = fake_home / ".claude" / "projects" / encoded
     session_dir.mkdir(parents=True)
     orchestrator = session_dir / "orchestrator.jsonl"
-    orchestrator.write_text("{}", encoding="utf-8")
+    _write_claude_session(orchestrator, PROMPT, cwd=ws, mtime_ns=time.time_ns())
     brain = fake_home / ".gemini" / "antigravity-cli" / "brain"
-    ide_transcript = (
-        brain / "ide-conv" / ".system_generated" / "logs" / "transcript.jsonl"
+    ide_transcript = _write_agy_conversation(
+        brain / "ide-conv", PROMPT, mtime_ns=time.time_ns()
     )
-    ide_transcript.parent.mkdir(parents=True)
-    ide_transcript.write_text(cwd_line, encoding="utf-8")
 
     baseline = dispatch._transcript_baseline(
         ws, env=env, profile=None, real_home=fake_home
@@ -2073,13 +2114,14 @@ def test_transcript_liveness_ignores_sessions_that_existed_before_the_worker_sta
     os.utime(ide_transcript, ns=(later_ns, later_ns))
     os.utime(brain / "ide-conv", ns=(later_ns, later_ns))
     inspected: list[str] = []
-    real_mentions = dispatch._transcript_dir_mentions_cwd
+    real_carries = dispatch._transcript_carries_prompt
 
-    def recording_mentions(dir_str: str, needles: tuple[str, ...]) -> bool:
-        inspected.append(os.path.basename(dir_str))
-        return bool(real_mentions(dir_str, needles))
+    def recording_carries(path: str, prompt_key: str, budget: int) -> bool | None:
+        inspected.append(path)
+        return real_carries(path, prompt_key, budget)
 
-    monkeypatch.setattr(dispatch, "_transcript_dir_mentions_cwd", recording_mentions)
+    monkeypatch.setattr(dispatch, "_transcript_carries_prompt", recording_carries)
+    verdicts: dict[str, bool] = {}
 
     def snapshot() -> int:
         return int(
@@ -2089,7 +2131,9 @@ def test_transcript_liveness_ignores_sessions_that_existed_before_the_worker_sta
                 profile=None,
                 real_home=fake_home,
                 spawn_wall_ns=spawn_ns,
+                prompt_text=PROMPT,
                 baseline=baseline,
+                verdicts=verdicts,
             )
         )
 
@@ -2098,20 +2142,22 @@ def test_transcript_liveness_ignores_sessions_that_existed_before_the_worker_sta
 
     worker_ns = spawn_ns + 10**9
     worker = session_dir / "worker.jsonl"
-    worker.write_text("{}", encoding="utf-8")
-    os.utime(worker, ns=(worker_ns, worker_ns))
+    _write_claude_session(worker, PROMPT, cwd=ws, mtime_ns=worker_ns)
     assert snapshot() == worker_ns
 
     agy_ns = spawn_ns + 3 * 10**9
-    agy_transcript = (
-        brain / "worker-conv" / ".system_generated" / "logs" / "transcript.jsonl"
-    )
-    agy_transcript.parent.mkdir(parents=True)
-    agy_transcript.write_text(cwd_line, encoding="utf-8")
-    os.utime(agy_transcript, ns=(agy_ns, agy_ns))
-    os.utime(brain / "worker-conv", ns=(agy_ns, agy_ns))
+    _write_agy_conversation(brain / "worker-conv", PROMPT, mtime_ns=agy_ns)
     assert snapshot() == agy_ns
-    assert inspected == ["worker-conv"]
+    assert inspected == [
+        str(worker),
+        str(
+            brain
+            / "worker-conv"
+            / ".system_generated"
+            / "logs"
+            / "transcript_full.jsonl"
+        ),
+    ]
 
 
 def test_hung_worker_is_reaped_while_an_older_session_in_the_same_cwd_keeps_writing(
@@ -2174,6 +2220,206 @@ while time.monotonic() < end:
         other_writer.wait(timeout=5)
     assert rc == 124
     assert err.startswith("idle_stall_timeout:"), err
+
+
+def test_transcript_liveness_credits_only_transcripts_that_carry_this_dispatch_prompt(
+    tmp_path: Path,
+) -> None:
+    """A sibling session is not this worker's, however its text names the worker's directory."""
+    import re
+
+    _pc, _pool, _ps, dispatch, _dc, _ht, _tr = _mods()
+    ws = tmp_path / "work" / "repo"
+    ws.mkdir(parents=True)
+    fake_home = tmp_path / "home"
+    env = {"HOME": str(fake_home)}
+    prompt = "Review task_01 in slot one.\nReturn one JSON block.\n"
+    encoded = re.sub(r"[^A-Za-z0-9-]", "-", str(ws.resolve()))
+    claude_dir = fake_home / ".claude" / "projects" / encoded
+    claude_dir.mkdir(parents=True)
+    brain = fake_home / ".gemini" / "antigravity-cli" / "brain"
+    brain.mkdir(parents=True)
+    baseline = dispatch._transcript_baseline(
+        ws, env=env, profile=None, real_home=fake_home
+    )
+    spawn_ns = time.time_ns()
+    sibling_ns = spawn_ns + 10**9
+    _write_claude_session(
+        claude_dir / "sibling.jsonl",
+        "Review task_02 in slot two.",
+        cwd=ws,
+        mtime_ns=sibling_ns,
+    )
+    _write_agy_conversation(
+        brain / "repo-other", f"Work in {ws}-other; see {ws}.", mtime_ns=sibling_ns
+    )
+    _write_agy_conversation(
+        brain / "nested",
+        f"Work in {ws}/.worktrees/sibling; see {ws}.",
+        mtime_ns=sibling_ns,
+    )
+
+    def snap() -> int:
+        return int(
+            dispatch._transcript_liveness_snapshot(
+                ws,
+                env=env,
+                profile=None,
+                real_home=fake_home,
+                spawn_wall_ns=spawn_ns,
+                prompt_text=prompt,
+                baseline=baseline,
+            )
+        )
+
+    assert snap() == 0
+    own_claude_ns = spawn_ns + 2 * 10**9
+    _write_claude_session(
+        claude_dir / "own.jsonl", prompt, cwd=ws, mtime_ns=own_claude_ns
+    )
+    assert snap() == own_claude_ns
+    own_agy_ns = spawn_ns + 3 * 10**9
+    _write_agy_conversation(brain / "own-conv", prompt, mtime_ns=own_agy_ns)
+    assert snap() == own_agy_ns
+
+
+def _liveness_workspace(tmp_path: Path) -> tuple[Path, Path, Path, dict[str, str]]:
+    """Return `(ws, claude_dir, brain, env)` with `HOME` set to an empty fake home."""
+    import re
+
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    fake_home = tmp_path / "home"
+    encoded = re.sub(r"[^A-Za-z0-9-]", "-", str(ws.resolve()))
+    claude_dir = fake_home / ".claude" / "projects" / encoded
+    claude_dir.mkdir(parents=True)
+    brain = fake_home / ".gemini" / "antigravity-cli" / "brain"
+    brain.mkdir(parents=True)
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if k
+        not in (
+            "D3NEXUS_IDLE_TIMEOUT_SECONDS",
+            "D3NEXUS_DISPATCH_MIN_FREE_DISK_GB",
+            "CLAUDE_CONFIG_DIR",
+        )
+    }
+    env["HOME"] = str(fake_home)
+    return ws, claude_dir, brain, env
+
+
+def _signal_after_baseline(
+    dispatch: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> threading.Event:
+    """Return an Event that is set once `_execute_launch` has taken its transcript baseline."""
+    baseline_taken = threading.Event()
+    real_baseline = dispatch._transcript_baseline
+
+    def baseline_then_signal(*args: Any, **kwargs: Any) -> Any:
+        result = real_baseline(*args, **kwargs)
+        baseline_taken.set()
+        return result
+
+    monkeypatch.setattr(dispatch, "_transcript_baseline", baseline_then_signal)
+    return baseline_taken
+
+
+def _append_json_lines(paths: list[Path], record: dict[str, str]) -> None:
+    for path in paths:
+        with path.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(record) + "\n")
+
+
+def test_hung_worker_is_reaped_while_sibling_sessions_keep_writing_their_own_transcripts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Sessions of other dispatches in or near the worker's directory cannot keep a hung worker alive."""
+    _pc, _pool, _ps, dispatch, _dc, _ht, _tr = _mods()
+    ws, claude_dir, brain, env = _liveness_workspace(tmp_path)
+    baseline_taken = _signal_after_baseline(dispatch, monkeypatch)
+    stop = threading.Event()
+
+    def sibling_writer() -> None:
+        baseline_taken.wait(30)
+        session = claude_dir / "sibling.jsonl"
+        now_ns = time.time_ns()
+        _write_claude_session(
+            session, "Review task_02 in slot two.", cwd=ws, mtime_ns=now_ns
+        )
+        agy = _write_agy_conversation(
+            brain / "sibling-conv",
+            f"Work in {ws}/.worktrees/sibling; see {ws}.",
+            mtime_ns=now_ns,
+        )
+        files = [session, agy, agy.with_name("transcript_full.jsonl")]
+        while not stop.wait(0.05):
+            _append_json_lines(files, {"type": "progress"})
+
+    writer = threading.Thread(target=sibling_writer, daemon=True)
+    writer.start()
+    holder: list[subprocess.Popen[str] | None] = [None]
+    try:
+        rc, _out, err = dispatch._execute_launch(
+            [sys.executable, "-c", "import time; time.sleep(30)"],
+            cwd=ws,
+            env=env,
+            stdin_text="Review task_01 in slot one.",
+            profile=None,
+            via_ag_run=False,
+            launcher=None,
+            active_proc_holder=holder,
+            timeout_seconds=8.0,
+            idle_timeout_seconds=0.8,
+            liveness_poll_interval=0.25,
+        )
+    finally:
+        stop.set()
+        writer.join(10)
+    assert rc == 124
+    assert err.startswith("idle_stall_timeout:"), err
+
+
+def test_quiet_agy_worker_stays_alive_on_its_own_transcript_when_its_prompt_never_names_its_cwd(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A healthy agy worker is credited for its own conversation although the prompt names no path."""
+    _pc, _pool, _ps, dispatch, _dc, _ht, _tr = _mods()
+    ws, _claude_dir, brain, env = _liveness_workspace(tmp_path)
+    prompt = "Review the attached delta and return one JSON block."
+    baseline_taken = _signal_after_baseline(dispatch, monkeypatch)
+    stop = threading.Event()
+
+    def own_writer() -> None:
+        baseline_taken.wait(30)
+        agy = _write_agy_conversation(
+            brain / "own-conv", prompt, mtime_ns=time.time_ns()
+        )
+        files = [agy, agy.with_name("transcript_full.jsonl")]
+        while not stop.wait(0.1):
+            _append_json_lines(files, {"source": "MODEL", "type": "GENERIC"})
+
+    writer = threading.Thread(target=own_writer, daemon=True)
+    writer.start()
+    holder: list[subprocess.Popen[str] | None] = [None]
+    try:
+        rc, _out, err = dispatch._execute_launch(
+            [sys.executable, "-c", "import time; time.sleep(4.0)"],
+            cwd=ws,
+            env=env,
+            stdin_text=prompt,
+            profile=None,
+            via_ag_run=False,
+            launcher=None,
+            active_proc_holder=holder,
+            timeout_seconds=15.0,
+            idle_timeout_seconds=1.5,
+            liveness_poll_interval=0.25,
+        )
+    finally:
+        stop.set()
+        writer.join(10)
+    assert rc == 0, err
 
 
 def _tree_stub(path: Path, *, root_pid_file: Path, child_pid_file: Path) -> None:

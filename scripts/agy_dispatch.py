@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 import fcntl
 import functools
 import importlib.util
+import json
 import math
 import os
 from pathlib import Path
@@ -971,31 +972,59 @@ def _cwd_liveness_snapshot(
     return max_mtime_ns, file_count, total_size, stat_calls
 
 
-def _transcript_dir_mentions_cwd(dir_str: str, needles: tuple[str, ...]) -> bool:
-    candidates = [
-        os.path.join(dir_str, ".system_generated", "logs", "transcript.jsonl"),
-        os.path.join(dir_str, "metadata.json"),
-    ]
+# Bytes read past 6x the prompt size: JSON escapes one source byte to at most 6.
+_TRANSCRIPT_HEAD_SLACK_BYTES: int = 65536
+
+
+def _prompt_key(text: str) -> str:
+    """`text` with every whitespace run collapsed to one space, as compared with a transcript."""
+    return " ".join(text.split())
+
+
+def _record_user_text(record: Mapping[str, Any]) -> str | None:
+    """User input a transcript record holds: agy `USER_INPUT`, Claude `queue-operation` or `user`."""
+    kind = record.get("type")
+    if kind in ("USER_INPUT", "queue-operation"):
+        content = record.get("content")
+    elif kind == "user":
+        message = record.get("message")
+        content = message.get("content") if isinstance(message, Mapping) else None
+        if isinstance(content, list):
+            content = "".join(
+                str(block.get("text") or "")
+                for block in content
+                if isinstance(block, Mapping) and block.get("type") == "text"
+            )
+    else:
+        return None
+    return content if isinstance(content, str) else None
+
+
+def _transcript_carries_prompt(path: str, prompt_key: str, budget: int) -> bool | None:
+    """Whether the transcript at `path` opens with this dispatch's prompt; None while undecided.
+
+    Reads at most `budget` bytes and parses whole lines only. agy and Claude record the prompt
+    before the model's first record (agy `source` "MODEL", Claude `type` "assistant"), so such a
+    record, or a full budget, without the prompt means another session.
+    """
     try:
-        with os.scandir(dir_str) as it:
-            for entry in it:
-                if entry.name.endswith((".json", ".jsonl", ".md")) and entry.is_file(
-                    follow_symlinks=False
-                ):
-                    candidates.append(entry.path)
-                    if len(candidates) >= 8:
-                        break
+        with open(path, "rb") as fh:
+            head = fh.read(budget)
     except OSError:
-        pass
-    for cand in candidates:
+        return None
+    for line in head.split(b"\n")[:-1]:
         try:
-            with open(cand, "rb") as fh:
-                chunk = fh.read(16384).decode("utf-8", errors="replace")
-            if any(needle in chunk for needle in needles):
-                return True
-        except OSError:
+            record = json.loads(line)
+        except ValueError:
             continue
-    return False
+        if not isinstance(record, dict):
+            continue
+        text = _record_user_text(record)
+        if text is not None and prompt_key in _prompt_key(text):
+            return True
+        if record.get("source") == "MODEL" or record.get("type") == "assistant":
+            return False
+    return False if len(head) >= budget else None
 
 
 def _transcript_roots(
@@ -1004,8 +1033,8 @@ def _transcript_roots(
     env: Mapping[str, str],
     profile: str | None,
     real_home: Path | str | None,
-) -> tuple[list[str], list[str], tuple[str, ...]]:
-    """Return `(claude_dirs, brain_roots, cwd_needles)` that may hold this worker's transcripts."""
+) -> tuple[list[str], list[str]]:
+    """Return `(claude_dirs, brain_roots)` that may hold this worker's transcripts."""
     resolved_cwd = str(cwd_path.resolve())
     raw_cwd = str(cwd_path)
     needles = (resolved_cwd,) if resolved_cwd == raw_cwd else (resolved_cwd, raw_cwd)
@@ -1033,7 +1062,7 @@ def _transcript_roots(
         p_home = Path(real_home) / "antigravity_homes" / profile
         brain_roots.append(str(p_home / ".gemini" / "antigravity-cli" / "brain"))
         brain_roots.append(str(p_home / ".gemini" / "antigravity" / "brain"))
-    return claude_dirs, list(dict.fromkeys(brain_roots)), needles
+    return claude_dirs, list(dict.fromkeys(brain_roots))
 
 
 def _new_entries(dir_str: str, known: frozenset[str]) -> list[os.DirEntry[str]]:
@@ -1053,7 +1082,7 @@ def _transcript_baseline(
     real_home: Path | str | None,
 ) -> dict[str, frozenset[str]]:
     """Names in each transcript root before spawn; a dispatch starts a new conversation, so none is this worker's."""
-    claude_dirs, brain_roots, _needles = _transcript_roots(
+    claude_dirs, brain_roots = _transcript_roots(
         cwd_path, env=env, profile=profile, real_home=real_home
     )
     return {
@@ -1069,13 +1098,32 @@ def _transcript_liveness_snapshot(
     profile: str | None,
     real_home: Path | str | None,
     spawn_wall_ns: int,
+    prompt_text: str,
     baseline: Mapping[str, frozenset[str]] | None = None,
+    verdicts: dict[str, bool] | None = None,
 ) -> int:
-    """Return max post-spawn mtime_ns across attributed agy brain/ or Claude project transcripts.
+    """Return max post-spawn mtime_ns across this dispatch's agy brain/ and Claude project transcripts.
 
-    Each root is listed in full; entries named in `baseline` predate the spawn and are never stat'ed or read.
+    A transcript is this dispatch's when its opening user input carries `prompt_text`. Entries
+    named in `baseline` predate the spawn and are never stat'ed or read; `verdicts` keeps each
+    decided transcript, so each one is read once.
     """
-    claude_dirs, brain_roots, needles = _transcript_roots(
+    prompt_key = _prompt_key(prompt_text)
+    if not prompt_key:
+        return 0
+    budget = 6 * len(prompt_text.encode("utf-8")) + _TRANSCRIPT_HEAD_SLACK_BYTES
+    decided = verdicts if verdicts is not None else {}
+
+    def _is_own(path: str) -> bool:
+        verdict = decided.get(path)
+        if verdict is None:
+            verdict = _transcript_carries_prompt(path, prompt_key, budget)
+            if verdict is None:
+                return False
+            decided[path] = verdict
+        return verdict
+
+    claude_dirs, brain_roots = _transcript_roots(
         cwd_path, env=env, profile=profile, real_home=real_home
     )
     known = baseline or {}
@@ -1088,7 +1136,7 @@ def _transcript_liveness_snapshot(
                 st = entry.stat(follow_symlinks=False)
             except OSError:
                 continue
-            if st.st_mtime_ns >= spawn_wall_ns:
+            if st.st_mtime_ns >= spawn_wall_ns and _is_own(entry.path):
                 max_ns = max(max_ns, st.st_mtime_ns)
 
     for root in brain_roots:
@@ -1099,16 +1147,17 @@ def _transcript_liveness_snapshot(
                 conv_st = conv.stat(follow_symlinks=False)
             except OSError:
                 continue
+            logs_dir = os.path.join(conv.path, ".system_generated", "logs")
             latest_conv_ns = conv_st.st_mtime_ns
-            transcript_file = os.path.join(
-                conv.path, ".system_generated", "logs", "transcript.jsonl"
-            )
             with contextlib.suppress(OSError):
-                t_st = os.stat(transcript_file, follow_symlinks=False)
+                t_st = os.stat(
+                    os.path.join(logs_dir, "transcript.jsonl"), follow_symlinks=False
+                )
                 latest_conv_ns = max(latest_conv_ns, t_st.st_mtime_ns)
             if latest_conv_ns < spawn_wall_ns:
                 continue
-            if _transcript_dir_mentions_cwd(conv.path, needles):
+            # transcript.jsonl cuts a long prompt to ~4 KiB; transcript_full.jsonl keeps it whole.
+            if _is_own(os.path.join(logs_dir, "transcript_full.jsonl")):
                 max_ns = max(max_ns, latest_conv_ns)
 
     return max_ns
@@ -1223,6 +1272,7 @@ def _execute_launch(
     last_activity = [init_mono]
     last_pipe_activity = [init_mono]
     first_activity_seen = [False]
+    transcript_verdicts: dict[str, bool] = {}
 
     def _touch_pipe_activity() -> None:
         now_t = time.monotonic()
@@ -1405,7 +1455,9 @@ def _execute_launch(
                         profile=profile,
                         real_home=real_home,
                         spawn_wall_ns=spawn_wall_ns,
+                        prompt_text=stdin_text,
                         baseline=transcript_baseline,
+                        verdicts=transcript_verdicts,
                     )
                     if not probe_initialized:
                         probe_initialized = True
