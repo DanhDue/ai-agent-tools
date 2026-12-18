@@ -1,12 +1,12 @@
 ---
 id: "task_01_slot_reset_outside_own_worktree"
-status: "backlog"
+status: "in-progress"
 priority: "high"
 assignee: null
 epic: "dispatch_supervision_pool_and_full_auto_safety_followups"
 dueDate: null
 created: "2026-12-19T01:15:00+07:00"
-modified: "2026-12-19T01:15:00+07:00"
+modified: "2026-12-19T01:17:00+07:00"
 completedAt: null
 labels: ["worker_pool", "data_loss", "bug"]
 order: "a01"
@@ -18,8 +18,16 @@ Source epic: [dispatch_supervision_pool_and_full_auto_safety](../epic/dispatch_s
 Residual 5 of the round 1 fix plan, kept open as `RC-4` in
 [fix_plan_round2.md](../epic/dispatch_supervision_pool_and_full_auto_safety/fix_plan_round2.md) (L848).
 
-This is a backlog card, not a task contract. It has no Verification table yet. Route it through
-`writing-plans` or `dev-brainstorming` before anyone implements it. Line numbers are as of `e410deee`.
+Role 1.0 approved the scope below on 2026-12-19, so this card is now the task contract. Line numbers are
+as of `e410deee`.
+
+## Approved Scope
+
+1. `sync_slot()` refuses with `PoolError` code `SLOT_NOT_A_WORKTREE` before every git command of the reset
+   step, also under `--force-reset`. The message tells the user to run `init`.
+2. `triage_fix_slot`, `finalize_slot` and `cleanup_slots` are checked. Each one that can write to the
+   enclosing checkout the same way gets the same guard.
+3. Backlog cards 02, 03 and 04 are not touched.
 
 ## Problem
 
@@ -62,3 +70,55 @@ Check the other functions that run git in a slot: `triage_fix_slot` (L1971), `fi
 `cleanup_slots` (L3252). `finalize_slot` commits, so it can write to the enclosing checkout too.
 
 Existing tests may use plain directories as slots. Correct those fixtures instead of weakening the guard.
+
+## Files
+
+Allowed files:
+- `skills/dev-implementation/resources/scripts/manage_worker_pool.py`
+- `tests/test_dspf_pool_slug_and_observations_integration.py`
+- `.devtool/features/task_01_slot_reset_outside_own_worktree.md`
+- Any test file whose fixture uses a plain directory as a slot and fails only for that reason (fixture
+  correction only)
+
+Read-only context:
+- `scripts/_worktree_storage.py`
+- `skills/dev-lifecycle/resources/scripts/lifecycle_runner.py`
+- `.devtool/epic/dispatch_supervision_pool_and_full_auto_safety/fix_plan_round2.md`
+
+## Design Rationale & Applicable Skills
+
+- Apply `d3nexus:systematic-debugging` and `d3nexus:test-driven-development`.
+- Reproduce the defect only inside a temporary git repository created under pytest's `tmp_path`.
+- Each reset test asserts that `main` did not move and that the uncommitted edit is still there.
+- V3 runs one file at a time because the kit's safe runner stops a pytest process after 300 s.
+
+## Verification
+
+| ID | Phase | Command | Expect | Needs |
+|----|-------|---------|--------|-------|
+| V1 | RED | `python3 -m pytest -q --tb=short tests/test_dspf_pool_slug_and_observations_integration.py -k not_its_own_worktree` | exit 1; contains "FAILED" | — |
+| V2 | GREEN | `python3 -m pytest -q --tb=short tests/test_dspf_pool_slug_and_observations_integration.py -k not_its_own_worktree` | exit 0; contains "passed" | — |
+| V3 | REGRESSION | `set -e; for f in tests/test_dspf_pool_slug_and_observations_integration.py skills/dev-implementation/resources/scripts/test_manage_worker_pool.py tests/test_lifecycle_runner.py tests/test_phase3_watchdog_se12_and_c7.py tests/test_trc_worker_pool_triage.py tests/test_trc_runner_and_acceptance.py tests/test_dspf_runner_briefs_and_e2e_acceptance_integration.py tests/test_dspf_full_auto_safety_integration.py tests/test_plq_worker_pool_polyglot.py tests/test_v142_pool_and_rust_cache.py tests/test_dwpc_worker_pool_codegen_and_cleanup.py tests/test_awso_pool_mounts_and_bootstrap.py tests/test_awso_worktree_gc_and_disk_guard.py tests/test_ohk_worktree_and_pool.py tests/test_phase1b_pool_and_envelopes.py tests/test_fpg_runner_personas.py tests/test_rsdh_orchestration.py; do python3 -m pytest -q --tb=short "$f"; done` | exit 0; every file prints "passed" | — |
+| V4 | TIER-B | `ruff check skills/dev-implementation/resources/scripts/manage_worker_pool.py tests/test_dspf_pool_slug_and_observations_integration.py && ruff format --check tests/test_dspf_pool_slug_and_observations_integration.py && mypy skills/dev-implementation/resources/scripts/manage_worker_pool.py --ignore-missing-imports --follow-imports=silent` | exit 0 | — |
+| V5 | REGRESSION | `VERIFY_SH_WORKERS=3 scripts/verify.sh` | exit 0 | — |
+
+## Stop and Report If
+
+- A command, path, symbol or anchor named in this card does not match the repository.
+- A Verification row fails for a reason other than its Expect.
+- An existing test fails for any reason other than using a plain directory as a slot.
+- The work needs a change to backlog cards 02, 03 or 04.
+
+## Definition of Done
+
+- [ ] `sync_slot()` raises `PoolError` code `SLOT_NOT_A_WORKTREE` before any git command of the reset step when the slot directory is not its own worktree, also under `--force-reset`, and the message points to `init` (V1, V2)
+- [ ] The reset tests cover an empty slot directory, a slot whose heartbeat status is `idle`, `--force-reset` and the `sync` command line; each asserts `main` did not move and the uncommitted edit is kept (V2)
+- [ ] `triage_fix_slot`, `finalize_slot` and `cleanup_slots` are checked, and each one that can write to the enclosing checkout carries the same guard with a test (V2)
+- [ ] Every test file that calls `sync_slot`, including the lifecycle runner tests, passes (V3)
+- [ ] `ruff check`, `ruff format --check` and `mypy` pass (V4)
+- [ ] `d3nexus:quality_check` and `scripts/verify.sh` pass (V5)
+- [ ] An independent review by a model of a different family than the author finds no open blocker
+
+## References & Rollback
+
+- Rollback: revert the commit on `fix/slot_reset_outside_own_worktree`.

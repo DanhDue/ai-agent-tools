@@ -20,6 +20,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 from typing import Any
@@ -2308,3 +2309,201 @@ def test_failed_slot_whose_only_untracked_entry_is_a_cache_mount_is_reusable(
         )
         is True
     )
+
+
+_MAIN_EDIT = "# Edited and uncommitted\n"
+
+
+def _dirty_the_main_checkout(repo: Path, home: Path) -> tuple[str, str, str]:
+    """Leave a tracked edit and an untracked file in the main checkout; return its state."""
+    (repo / "README.md").write_text(_MAIN_EDIT, encoding="utf-8")
+    (repo / "scratch.txt").write_text("untracked\n", encoding="utf-8")
+    state = _main_checkout_state(repo, home)
+    assert "README.md" in state[2] and "scratch.txt" in state[2]
+    return state
+
+
+def _main_checkout_state(repo: Path, home: Path) -> tuple[str, str, str]:
+    """Tip of `main`, the branch checked out in the main checkout, and its `git status`."""
+    return (
+        _git(repo, "rev-parse", "refs/heads/main", home=home),
+        _git(repo, "symbolic-ref", "HEAD", home=home),
+        _git(repo, "status", "--porcelain", home=home),
+    )
+
+
+def _slot_that_lost_its_worktree(tmp_path: Path) -> tuple[Path, Path, Path, Path]:
+    """Return (repo, main_wt, home, slot1): slot 1 keeps its task files but has no `.git`."""
+    repo, main_wt, home = _init_pool_repo(tmp_path)
+    _seed_tasks_in_epic(
+        main_wt,
+        epic_dir="demo_epic",
+        epic_slug="demo-epic",
+        task_ids=["task_01"],
+        home=home,
+    )
+    manage_worker_pool.init_slots(repo, "demo_epic", "demo-epic", pool_size=1)
+    assert manage_worker_pool.sync_slot(
+        repo, "demo_epic", "demo-epic", 1, task_id="task_01", status="working"
+    )
+    slot1 = manage_worker_pool.get_slot_path(repo, "demo_epic", 1)
+    (slot1 / "src" / "task_01.py").write_text(
+        "def _impl_task_01(x: int) -> int:\n    return x + 1\n", encoding="utf-8"
+    )
+    return repo, main_wt, home, slot1
+
+
+@pytest.mark.parametrize(
+    ("idle_in_heartbeat", "via_cli", "force_reset"),
+    [
+        pytest.param(False, False, False, id="empty-directory"),
+        pytest.param(True, False, False, id="idle-heartbeat-status"),
+        pytest.param(False, False, True, id="force-reset"),
+        pytest.param(False, True, False, id="sync-command"),
+        pytest.param(True, True, True, id="sync-command-force-reset"),
+    ],
+)
+def test_sync_reset_refuses_a_slot_directory_that_is_not_its_own_worktree(
+    tmp_path: Path, idle_in_heartbeat: bool, via_cli: bool, force_reset: bool
+) -> None:
+    """A reset never runs git in a plain slot directory, where git acts on the main checkout."""
+    repo, main_wt, home = _init_pool_repo(tmp_path)
+    _seed_tasks_in_epic(
+        main_wt,
+        epic_dir="demo_epic",
+        epic_slug="demo-epic",
+        task_ids=["task_01"],
+        home=home,
+    )
+    slot1 = manage_worker_pool.get_slot_path(repo, "demo_epic", 1)
+    if idle_in_heartbeat:
+        # The slot was initialised, then lost its worktree; a file was left in its place.
+        manage_worker_pool.init_slots(repo, "demo_epic", "demo-epic", pool_size=1)
+        _git(repo, "worktree", "remove", "--force", str(slot1), home=home)
+        slot1.mkdir()
+        (slot1 / "notes.txt").write_text("left behind\n", encoding="utf-8")
+        assert _read_heartbeat(repo, "demo-epic")["slots"]["slot-1"]["status"] == "idle"
+    else:
+        slot1.mkdir(parents=True)
+    slot_entries = sorted(p.name for p in slot1.iterdir())
+    before = _dirty_the_main_checkout(repo, home)
+
+    refusal = ""
+    if via_cli:
+        cli = _run_pool_cli(
+            main_wt,
+            _pool_cli_args(
+                "sync",
+                "--slot",
+                "1",
+                "--task",
+                "task_01",
+                "--status",
+                "working",
+                *(["--force-reset"] if force_reset else []),
+            ),
+            home=home,
+        )
+        if cli.returncode != 0:
+            refusal = cli.stderr
+    else:
+        try:
+            manage_worker_pool.sync_slot(
+                repo,
+                "demo_epic",
+                "demo-epic",
+                1,
+                task_id="task_01",
+                status="working",
+                force_reset=force_reset,
+            )
+        except manage_worker_pool.PoolError as exc:
+            assert exc.code == "SLOT_NOT_A_WORKTREE"
+            refusal = str(exc)
+
+    assert _main_checkout_state(repo, home) == before
+    assert (repo / "README.md").read_text(encoding="utf-8") == _MAIN_EDIT
+    assert sorted(p.name for p in slot1.iterdir()) == slot_entries
+    assert "SLOT_NOT_A_WORKTREE" in refusal
+    assert "`init`" in refusal
+
+    # The refusal's advice works: delete the directory, run `init`, and the slot syncs.
+    shutil.rmtree(slot1)
+    manage_worker_pool.init_slots(repo, "demo_epic", "demo-epic", pool_size=1)
+    assert manage_worker_pool.sync_slot(
+        repo, "demo_epic", "demo-epic", 1, task_id="task_01", status="working"
+    )
+    assert (slot1 / ".git").is_file()
+    assert _main_checkout_state(repo, home) == before
+
+
+def test_finalize_refuses_a_slot_directory_that_is_not_its_own_worktree(
+    tmp_path: Path,
+) -> None:
+    """finalize-slot never stages or commits from a plain slot directory: that commits to `main`."""
+    repo, _main_wt, home, slot1 = _slot_that_lost_its_worktree(tmp_path)
+    (slot1 / ".git").unlink()
+    before = _dirty_the_main_checkout(repo, home)
+
+    refusal = ""
+    try:
+        manage_worker_pool.finalize_slot(repo, "demo_epic", "demo-epic", 1, "task_01")
+    except manage_worker_pool.PoolError as exc:
+        assert exc.code == "SLOT_NOT_A_WORKTREE"
+        refusal = str(exc)
+
+    assert _main_checkout_state(repo, home) == before
+    assert (repo / "README.md").read_text(encoding="utf-8") == _MAIN_EDIT
+    assert "SLOT_NOT_A_WORKTREE" in refusal
+    assert "`init`" in refusal
+
+
+def test_triage_fix_and_cleanup_only_read_a_slot_directory_that_is_not_its_own_worktree(
+    tmp_path: Path,
+) -> None:
+    """triage-fix and cleanup carry no worktree guard because neither writes to the main checkout."""
+    repo, _main_wt, home, slot1 = _slot_that_lost_its_worktree(tmp_path)
+    assert manage_worker_pool.sync_slot(
+        repo, "demo_epic", "demo-epic", 1, task_id="task_01", status="review"
+    )
+    assert manage_worker_pool.sync_slot(
+        repo,
+        "demo_epic",
+        "demo-epic",
+        1,
+        task_id="task_01",
+        status="working",
+        reset_worktree=False,
+        review_payload={
+            "task_id": "task_01",
+            "pass": 1,
+            "verdict": "CHANGES_REQUESTED",
+            "done_gate": "PASS",
+            "blockers": [
+                {
+                    "id": "BLK-1",
+                    "category": "BDD_VIOLATION",
+                    "file": "src/task_01.py",
+                    "summary": "Return x + 2 instead of x + 1",
+                }
+            ],
+        },
+    )
+    (slot1 / ".git").unlink()
+    slot_entries = sorted(p.name for p in slot1.iterdir())
+    before = _dirty_the_main_checkout(repo, home)
+
+    manage_worker_pool.triage_fix_slot(repo, "demo_epic", "demo-epic", 1)
+    assert _main_checkout_state(repo, home) == before
+
+    for discard_unmerged in (False, True):
+        manage_worker_pool.cleanup_slots(
+            repo,
+            "demo_epic",
+            "demo-epic",
+            pool_size=1,
+            discard_unmerged=discard_unmerged,
+        )
+        assert _main_checkout_state(repo, home) == before
+    assert (repo / "README.md").read_text(encoding="utf-8") == _MAIN_EDIT
+    assert sorted(p.name for p in slot1.iterdir()) == slot_entries
