@@ -1274,6 +1274,44 @@ def test_erif_st_02_oauth_refresh_and_agy_error_rotate_while_prose_essay_fails_c
     ).exists()
 
 
+@pytest.mark.parametrize(
+    ("argv", "host_marker", "restored"),
+    [
+        (["claude", "-p"], ".claude", True),
+        (["claude", "-p"], ".claude.json", True),
+        (["codex", "exec"], ".codex", True),
+        (["kiro-cli", "chat"], ".local/share/kiro-cli", True),
+        (["claude", "-p"], ".codex", False),
+        (["codex", "exec"], ".claude", False),
+        (["agy", "--sandbox"], ".claude", False),
+    ],
+)
+def test_build_child_env_restores_host_home_only_for_host_credentialed_clis(
+    tmp_path: Path, argv: list[str], host_marker: str, restored: bool
+) -> None:
+    """Obs 2447: claude/codex/kiro reviewers read host credentials; agy keeps its profile HOME."""
+    (tmp_path / host_marker).mkdir(parents=True)
+    isolated_home = tmp_path / "antigravity_homes" / "p1"
+
+    child_env = rer._build_child_env(argv, base_env={"HOME": str(isolated_home)})
+
+    assert child_env["HOME"] == str(tmp_path if restored else isolated_home)
+    assert child_env["D3NEXUS_EXTERNAL_REVIEW"] == "1"
+
+
+@pytest.mark.parametrize("stream", ["stdout", "stderr"])
+def test_claude_oauth_expiry_without_error_prefix_is_profile_unusable(
+    stream: str,
+) -> None:
+    """Obs 2446: the bare Claude CLI OAuth-expiry line rotates the candidate instead of halting."""
+    line = "Failed to authenticate: OAuth session expired and could not be refreshed"
+    out, err = (line, "") if stream == "stdout" else ("", line)
+
+    cls = rer.classify_review_attempt(1, out, err, [])
+
+    assert (cls.kind, cls.category) == ("profile_unusable", "auth")
+
+
 # ---------------------------------------------------------------------------
 # ERIF-AR-02: SIGTERM/SIGHUP guard, pre-allocated owner_id release, PGID SIGKILL
 # ---------------------------------------------------------------------------

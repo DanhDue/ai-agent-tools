@@ -172,6 +172,30 @@ def test_fpg_hp_03_dispatch_argv_per_cli_and_mode(
     assert agy_env["HOME"] == base_env["HOME"]
 
 
+@pytest.mark.parametrize(
+    ("argv", "host_marker", "restored"),
+    [
+        (["claude", "-p"], ".claude", True),
+        (["claude", "-p"], ".claude.json", True),
+        (["codex", "exec"], ".codex", True),
+        (["claude", "-p"], ".codex", False),
+        (["codex", "exec"], ".claude", False),
+        (["agy", "--mode", "auto"], ".claude", False),
+    ],
+)
+def test_build_dispatch_env_restores_host_home_for_claude_and_codex(
+    tmp_path: Path, argv: list[str], host_marker: str, restored: bool
+) -> None:
+    """Obs 2447: dispatched claude/codex workers read host credentials; agy keeps its profile HOME."""
+    pc = _load_module("persona_config", PERSONA_CONFIG_SCRIPT)
+    (tmp_path / host_marker).mkdir()
+    isolated_home = tmp_path / "antigravity_homes" / "p1"
+
+    env = pc.build_dispatch_env(argv, {"HOME": str(isolated_home)})
+
+    assert env == {"HOME": str(tmp_path if restored else isolated_home)}
+
+
 def test_fpg_fr_01_quota_gate_stops_on_insufficient_and_tolerates_unknown(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

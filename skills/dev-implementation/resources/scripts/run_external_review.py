@@ -1221,23 +1221,8 @@ def _build_child_env(
     env = dict(base_env if base_env is not None else os.environ)
     env["D3NEXUS_HEADLESS"] = "1"
     env["D3NEXUS_EXTERNAL_REVIEW"] = "1"
-    if (
-        isinstance(command, list)
-        and command
-        and Path(command[0]).name in ("kiro-cli", "kiro")
-    ):
-        home = env.get("HOME", "")
-        if "/antigravity_homes/" in home:
-            try:
-                real_home = Path(_load_persona_config_module().get_real_home())
-            except Exception:
-                real_home = Path(home).parents[1]
-            if (
-                (real_home / "Library" / "Application Support" / "kiro-cli").exists()
-                or (real_home / ".kiro").exists()
-                or (real_home / ".local" / "share" / "kiro-cli").exists()
-            ):
-                env["HOME"] = str(real_home)
+    if isinstance(command, list):
+        env = _load_persona_config_module().build_dispatch_env(command, env)
     return env
 
 

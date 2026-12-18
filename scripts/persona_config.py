@@ -1611,21 +1611,33 @@ def build_dispatch_argv(
     raise PersonaConfigError(f"Unsupported cli '{cli}'")
 
 
+_KIRO_HOST_PATHS = (
+    "Library/Application Support/kiro-cli",
+    ".kiro",
+    ".local/share/kiro-cli",
+)
+# CLIs whose login belongs to the host user, with the host paths proving it is configured there.
+# `agy` is absent on purpose: its credentials are per profile.
+_HOST_CREDENTIAL_PATHS: dict[str, tuple[str, ...]] = {
+    "kiro-cli": _KIRO_HOST_PATHS,
+    "kiro": _KIRO_HOST_PATHS,
+    "claude": (".claude", ".claude.json"),
+    "codex": (".codex",),
+}
+
+
 def build_dispatch_env(
     argv: list[str],
     base_env: Mapping[str, str] | None = None,
 ) -> dict[str, str]:
-    """Return environment for dispatch, restoring host HOME for Kiro when isolated."""
+    """Return environment for dispatch, restoring host HOME for host-credentialed CLIs when isolated."""
     env = dict(os.environ) if base_env is None else dict(base_env)
-    if not argv or Path(argv[0]).name not in ("kiro-cli", "kiro"):
-        return env
+    host_paths = _HOST_CREDENTIAL_PATHS.get(Path(argv[0]).name, ()) if argv else ()
     home = env.get("HOME", "")
     if "/antigravity_homes/" not in home:
         return env
     real_home = Path(home.split("/antigravity_homes/", 1)[0])
-    if (real_home / "Library" / "Application Support" / "kiro-cli").exists() or (
-        real_home / ".kiro"
-    ).exists():
+    if any((real_home / rel).exists() for rel in host_paths):
         env["HOME"] = str(real_home)
     return env
 
