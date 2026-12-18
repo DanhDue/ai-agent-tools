@@ -17,17 +17,17 @@ When worktree A materializes "build/report.json", "target/bindings.wasm", and "p
 Then the first "lookup()" in "wt_b" returns "hit" equal to False and "reason" equal to "required_output_missing" without writing "build/report.json" into "wt_b"
 And the second "lookup()" in "wt_b" returns "hit" equal to True, restores "wt_b/build/report.json" byte-for-byte, and leaves the live checkout ".devtool/state/" snapshot byte-identical
 
-Scenario: [QGCCH-HP-02] [Tier C - Integration] Read-only _capability_cache.peek reports would_hit and required_output_missing without copying stored artifacts
-Given a warmed capability cache generation in "<git-common-dir>/d3nexus/quality-cache/" storing "artifacts: ['build/out.txt']" and requiring "required_outputs: ['dist/app.wasm']" across two linked worktrees "wt_ready" (containing "dist/app.wasm" but not "build/out.txt") and "wt_cold" (missing both files)
-When "_capability_cache.peek()" executes against "wt_ready" and against "wt_cold"
-Then "peek()" on "wt_ready" returns "would_hit" equal to True and "reason" equal to "hit" while "wt_ready/build/out.txt" remains absent on disk
-And "peek()" on "wt_cold" returns "would_hit" equal to False and "reason" equal to "required_output_missing" while "wt_cold/build/out.txt" remains absent on disk
+Scenario: [QGCCH-HP-02] [Tier C - Integration] Read-only _capability_cache.peek reports would_hit, required_output_missing, and key_commands_unprobed without copying artifacts or spawning key_commands
+Given a warmed capability cache generation in "<git-common-dir>/d3nexus/quality-cache/" storing "artifacts: ['build/out.txt']" and requiring "required_outputs: ['dist/app.wasm']" across linked worktrees "wt_ready" (containing "dist/app.wasm" but not "build/out.txt") and "wt_cold" (missing both files), plus a second cache entry declaring "key_commands: [['python3', '-c', 'open(\"ran_key_cmd\", \"w\").write(\"1\")']]" with an existing cache record on "wt_ready"
+When "_capability_cache.peek()" executes against "wt_ready" and "wt_cold" for the first entry and against "wt_ready" for the "key_commands" entry
+Then "peek()" on "wt_ready" returns "would_hit" equal to True and "reason" equal to "hit", "peek()" on "wt_cold" returns "would_hit" equal to False and "reason" equal to "required_output_missing", and "wt_ready/build/out.txt" and "wt_cold/build/out.txt" remain absent on disk
+And "peek()" on the "key_commands" entry returns "would_hit" equal to None and "reason" equal to "key_commands_unprobed" while "wt_ready/ran_key_cmd" is never created on disk
 
 Scenario: [QGCCH-HP-03] [Tier C - Integration] check_diff_coverage returns NOT_APPLICABLE with unmeasured_source_files when 0 executable lines match --source-ext instead of PASS 100.0%
-Given a temporary git repository on branch "feature" diverged from "main" whose diff modifies "scripts/helper.py" and "docs/guide.md" with zero modified ".dart" lines alongside a Dart LCOV report covering "lib/main.dart" (10/10 lines)
-When "check_diff_coverage.py --coverage-file coverage/lcov.info --base-ref main --source-ext .dart --min-diff-coverage 90 --json" runs first without "--min-coverage" and second with "--min-coverage 80"
-Then the diff-only invocation exits with code 0, JSON "status" equals "NOT_APPLICABLE", "diff_coverage_pct" is null, "not_applicable_reason.code" equals "scope_unmodified", "unmeasured_source_files" contains "scripts/helper.py", and text output starts with "NOT_APPLICABLE: diff=n/a" (never "diff=100.0%")
-And the combined "--min-coverage 80" invocation exits with code 0, JSON "status" equals "PASS", "coverage_pct" equals 100.0, "diff_coverage_pct" is null, and text output contains "diff=n/a"
+Given a temporary git repository on branch "feature" diverged from "main" whose diff modifies "scripts/helper.py" and "docs/guide.md" with zero modified ".dart" lines alongside a Dart LCOV report "coverage/lcov.info" covering "lib/main.dart" (10/10 lines)
+When "check_diff_coverage.py coverage/lcov.info --diff-base main --source-ext .dart --min-diff-coverage 90" runs in "--json" and text modes without "--min-coverage", and runs in "--json" and text modes with "--min-coverage 80"
+Then the diff-only invocations exit with code 0, JSON "status" equals "NOT_APPLICABLE", "diff_coverage_pct" is null, "not_applicable_reason.code" equals "scope_unmodified", "unmeasured_source_files" contains "scripts/helper.py", and text output starts with "NOT_APPLICABLE: diff=n/a" (never "diff=100.0%")
+And the combined "--min-coverage 80" invocations exit with code 0, JSON "status" equals "PASS", "coverage_pct" equals 100.0, "diff_coverage_pct" is null, and text output contains "diff=n/a"
 
 Scenario: [QGCCH-HP-04] [Tier C - Integration] Memory-pressure HostBusyError attaches sorted top-5 RSS process diagnostics while load_ratio preserves lightweight busy reasons
 Given mocked host memory pressure at level 2 against a gate threshold of 2 and a deterministic "ps -axo pid=,rss=,comm=" table containing 7 processes whose top RSS entries are "node" (pid 410, 2048000 KiB) and "rust-analyzer" (pid 512, 1024000 KiB)
@@ -62,10 +62,10 @@ When "_capability_cache.store()" is called after a simulated command that failed
 Then "store()" returns "stored" equal to False with "reason" equal to "required_output_missing"
 And "lookup()" returns "hit" equal to False with "reason" equal to "required_output_missing"
 
-Scenario: [QGCCH-EC-02] [Tier C - Integration] Exact Decimal ROUND_FLOOR preserves 0.29 and 0.57 IEEE-754 boundaries while truncating 1761/1978 to 89.02% and formatting 2-decimal breach diagnostics
-Given coverage line counts "(29, 100)", "(57, 100)", and "(1761, 1978)" (`89.029322...%`) evaluated by "check_diff_coverage.py" and "--write-package-floors"
-When "truncate_pct_from_counts()", "truncate_pct(0.29 * 100)", "truncate_pct('57.00')", "--write-package-floors floors.json", and a floor check comparing "(1761, 1978)" against floor "0.8903" execute
-Then "(29, 100)" and "0.29" yield exact "29.0" / "0.2900" (never "28.99"), "(57, 100)" yields exact "57.0" / "0.5700" (never "56.99"), and "(1761, 1978)" truncates to "89.02" and writes "0.8902" in "floors.json" (never "0.8903")
+Scenario: [QGCCH-EC-02] [Tier C - Integration] Exact Decimal ROUND_FLOOR preserves 0.29 and 0.57 IEEE-754 boundaries while truncating 89.02999999999999 and 1761/1978 to 89.02% and formatting 2-decimal breach diagnostics
+Given coverage line counts "(29, 100)", "(57, 100)", and "(1761, 1978)" (`89.029322...%`) plus float/string inputs `0.29` (`0..1` baseline ratio), `"57.00"`, and `89.02999999999999` evaluated by "check_diff_coverage.py" and "--write-package-floors"
+When "truncate_pct_from_counts(29, 100)", "truncate_pct_from_counts(57, 100)", "truncate_pct('57.00')", "truncate_pct(89.02999999999999)", baseline scaling of float `0.29` and `0.57`, "--write-package-floors floors.json" on "(1761, 1978)", and a floor check comparing "(1761, 1978)" against floor "0.8903" execute
+Then "(29, 100)" and baseline `0.29` yield exact "29.0" / "0.2900" (never "28.99"), "(57, 100)" and baseline `0.57` yield exact "57.0" / "0.5700" (never "56.99"), and both `89.02999999999999` and "(1761, 1978)" truncate to "89.02" and write "0.8902" in "floors.json" (never "89.03" or "0.8903")
 And evaluating "(1761, 1978)" against a "89.03%" floor fails with a two-decimal diagnostic containing "89.02%" and "89.03%" rather than "89.0% is below floor 89.0%"
 
 Scenario: [QGCCH-EC-03] [Tier C - Integration] --package-floors rejects rounded-up floor exceeding truncated baseline while permitting intentionally lowered floors
@@ -74,11 +74,11 @@ When "check_diff_coverage.py" loads JSON A and JSON B against a matching Cobertu
 Then JSON A exits with code 2 ("BlockedError") printing "exceeds truncated baseline (89.02%)"
 And JSON B exits with code 0 ("PASS") enforcing floor 88.00%
 
-Scenario: [QGCCH-EC-04] [Tier C - Integration] Two-tier SIGKILL classifier never masks rc=1 Python assertion tracebacks mentioning SIGKILL even on a < 10 GiB low-swap-disk host
-Given simulated low free disk (`8.5 GiB` via `statvfs`) with active swap (`swap_used_gb = 3.2 GiB`) and a recent unrelated repo entry in "d3nexus-oom-guard.jsonl"
-When "_host_heavy_semaphore.classify_host_pressure_sigkill()" evaluates (a) a failed pytest run with "returncode=1" and "log_text='AssertionError: assert sig == signal.SIGKILL'" on that 8.5 GiB host, and (b) an uncorrelated "returncode=-9" on a healthy 40.0 GiB free-disk host with zero matching OOM-guard JSONL entries
-Then case (a) returns None so the test assertion failure stays a product "FAIL" (never "BLOCKED")
-And case (b) returns None so an uncorrelated crash on a healthy host stays a product "FAIL"
+Scenario: [QGCCH-EC-04] [Tier C - Integration] Two-tier SIGKILL classifier never masks rc=1 assertion tracebacks quoting signal-9 signatures on a < 10 GiB host and ignores concurrent unrelated-PID rule_b_critical entries
+Given simulated low free disk (`8.5 GiB` via `statvfs`) with active swap (`swap_used_gb = 3.2 GiB`) alongside a `d3nexus-oom-guard.jsonl` file containing a concurrent `kill_rule_b` (`rule: "rule_b_critical"`, `pid: 9999`, `pgid: 9999`, `killed_pids: [9999]`, `command: "cargo test"`) entry with no PID/PGID or `repo_root` match to `child_pid=4242`
+When "_host_heavy_semaphore.classify_host_pressure_sigkill()" evaluates (a) a failed pytest run (`returncode=1`, `child_pid=4242`) whose traceback prints both `AssertionError: assert sig == signal.SIGKILL` and `E AssertionError: expected (signal: 9, SIGKILL: kill) in stderr` on that 8.5 GiB host, and (b) `returncode=-9` (`child_pid=4242`) on a healthy 40.0 GiB free-disk host while the concurrent unrelated `pid=9999` `"cargo test"` `rule_b_critical` entry sits within `+-1s`
+Then case (a) returns None so both bare and quoted-signature assertion failures stay a product "FAIL" (never "BLOCKED")
+And case (b) returns None so a concurrent unrelated-victim `rule_b_critical` kill on a healthy disk host never misclassifies `child_pid=4242` as "BLOCKED"
 
 Scenario: [QGCCH-EC-05] [Tier C - Integration] Outer --host-memory-gate and D3NEXUS_HOST_* overrides do not leak into child capabilities and memory_pressure host_busy emits 1-run escalation guidance
 Given "verify_polyglot_registry.py" invoked with "--host-memory-gate 4" (or "D3NEXUS_HOST_MEMORY_GATE=4" and "D3NEXUS_HOST_LOAD_MAX=0.85") running a capability script that inspects "os.environ", alongside a simulated memory-pressure level 2 block vs a load-ratio block
@@ -108,10 +108,10 @@ When "_host_heavy_semaphore.classify_host_pressure_sigkill()" evaluates (1) `ret
 Then cases (1) and (2) return `code == "host_low_swap_disk"` with cleanup guidance mentioning `d3nexus worktree-gc` and `target/debug/incremental`
 And case (3) returns `code == "host_oom_guard_kill"` naming the OOM-guard rule
 
-Scenario: [QGCCH-ST-03] [Tier C - Integration] verify_polyglot_registry keeps NOT_APPLICABLE out of capability cache, writes valid gate4_receipt.json on mixed PASS+NOT_APPLICABLE, and maps exit 75 and OOM SIGKILL to BLOCKED
-Given a polyglot git repository with capability cache enabled where `core:lint` exits 0 (`PASS`) and `core:diff_cov` exits 0 printing `"NOT_APPLICABLE: diff=n/a (0 measurable lines in scope)"`, plus separate runs where a capability exits 75 (`EX_TEMPFAIL`) or exits `-9` with a matching `rule_b_critical` `d3nexus-oom-guard.jsonl` entry
-When `verify_polyglot_registry.py --execute --profile epic --mark-gate4-complete --compact` runs on the mixed repo, and `--execute --compact` runs on the exit-75, OOM-SIGKILL, and all-`NOT_APPLICABLE` optional-provider repos
-Then the mixed run yields overall `"PASS"`, writes `gate4_receipt.json` with `"status": "PASS"`, prints `GATE_NOT_APPLICABLE: core:diff_cov`, stores `core__lint.json` in the capability cache while never creating `core__diff_cov.json`, and passes `validate_provider_result` (including `type="applicability"` evidence when all checks of a provider are `NOT_APPLICABLE`)
+Scenario: [QGCCH-ST-03] [Tier C - Integration] verify_polyglot_registry keeps NOT_APPLICABLE out of capability cache, writes and certifies gate4_receipt.json on mixed PASS+NOT_APPLICABLE, and maps exit 75 and OOM SIGKILL to BLOCKED
+Given a clean polyglot git repository with capability cache enabled and a valid negative-proof receipt fixture where `core:lint` exits 0 (`PASS`) and `core:diff_cov` exits 0 printing `"NOT_APPLICABLE: diff=n/a (0 measurable lines in scope)"`, plus separate runs where a capability exits 75 (`EX_TEMPFAIL`) or exits `-9` with a PID-matched `rule_b_critical` `d3nexus-oom-guard.jsonl` entry
+When `verify_polyglot_registry.py --execute --profile epic --compact` runs first on the mixed repo followed by a separate `verify_polyglot_registry.py --mark-gate4-complete` call, and `--execute --compact` runs on the exit-75, OOM-SIGKILL, and all-`NOT_APPLICABLE` optional-provider repos
+Then the mixed `--execute` run yields overall `"PASS"`, writes `gate4_receipt.json` with `"status": "PASS"`, prints `GATE_NOT_APPLICABLE: core:diff_cov`, stores `core__lint.json` in the capability cache while never creating `core__diff_cov.json`, passes `validate_provider_result` (including `type="applicability"` evidence when all checks of a provider are `NOT_APPLICABLE`), and the subsequent `--mark-gate4-complete` call exits 0 stamping `"gate4_complete": true`
 And both the exit-75 run (`code="host_busy"`) and the OOM-SIGKILL run (`code="host_low_swap_disk"`) yield overall `"BLOCKED"` (exit code 2) instead of `"FAIL"`
 
 Scenario: [QGCCH-ST-04] [Tier C - Integration] pytest spawns_full_suite marker deselects full-suite-spawning acceptance tests without editing test_token_throttling_acceptance.py and guards live OHK full-suite runs with a heavy slot
@@ -132,8 +132,8 @@ And every validator rejects `"../outside"` and `"pkg/*.wasm"` with `invalid_capa
 
 Scenario: [QGCCH-AR-02] [Tier C - Integration] scripts/host_tuning.py run_bench holds a host heavy capability slot across benchmark rounds and exports D3NEXUS_HEAVY_SLOT_HELD_DIR to children
 Given `D3NEXUS_LOCK_DIR` pointing to `tmp_path / "locks"` with `D3NEXUS_HEAVY_QUALITY_SLOTS=1` and a custom `runner` callback passed to `scripts/host_tuning.py:run_bench`
-When `host_tuning.run_bench(..., runner=probe_runner)` executes two benchmark candidates while `probe_runner` inspects active `.json` slot metadata in `D3NEXUS_LOCK_DIR` and `env.get("D3NEXUS_HEAVY_SLOT_HELD_DIR")`
-Then `heavy_quality_slot_1.json` exists with `provider_id == "host_tuning"` and `capability == "bench"` throughout every `probe_runner` call, `D3NEXUS_HEAVY_SLOT_HELD_DIR` equals `str((tmp_path / "locks").resolve())` in `env`, and the slot lock is released cleanly when `run_bench` returns
+When `host_tuning.run_bench(..., runner=probe_runner)` executes two benchmark candidates while `probe_runner` inspects the JSON lock metadata inside `heavy_quality_slot_1.lock` in `D3NEXUS_LOCK_DIR` and `env.get("D3NEXUS_HEAVY_SLOT_HELD_DIR")`
+Then `heavy_quality_slot_1.lock` holds valid JSON metadata with `provider_id == "host_tuning"` and `capability == "bench"` throughout every `probe_runner` call (and `run_bench` also works cleanly when `slot_count == 0` yields `slot_idx is None`), `D3NEXUS_HEAVY_SLOT_HELD_DIR` equals `str((tmp_path / "locks").resolve())` in `env`, and the slot lock is released cleanly when `run_bench` returns
 
 Scenario: [QGCCH-AR-03] [Tier C - Integration] Updated quality, coverage, verifier, designer, and parallel-dispatch skill/reference docs codify all C2b contracts and pass check_document.py
 Given `skills/quality_check/SKILL.md`, `skills/quality_check/references/gate4-speed-guide.md`, `skills/quality_check/references/executive-report-format.md`, `skills/python-quality-check/SKILL.md`, `skills/dev-implementation/references/gate4-semantic-integrity.md`, `skills/dev-designer/references/design-risk-sections.md`, and `skills/dispatching-parallel-agents/SKILL.md`
