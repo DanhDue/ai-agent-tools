@@ -120,7 +120,12 @@ def test_ghc_ec_01_busy_for_whole_budget_raises(
             _gate(sem, wait_seconds=30.0), sleep=fake.sleep, clock=fake.clock
         )
 
-    assert caught.value.reason == expected
+    if memory >= 2:
+        assert caught.value.kind == "memory_pressure"
+        assert caught.value.reason.startswith(expected)
+    else:
+        assert caught.value.kind == "load_ratio"
+        assert caught.value.reason == expected
     assert 30.0 <= caught.value.waited_seconds <= 35.0
 
 

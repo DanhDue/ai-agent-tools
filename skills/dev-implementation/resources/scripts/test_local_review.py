@@ -63,11 +63,13 @@ class FakeOllama:
                 started = time.monotonic()
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])) or b"{}")
                 if self.path == "/api/show":
+                    fake.requests.append((self.path, body, started, time.monotonic()))
                     self.reply(*fake.show)
                 else:
                     time.sleep(fake.delay)
                     status, text, reason = fake.chat_replies.pop(0) if fake.chat_replies else (200, "Verdict: PASS", "stop")
                     if status != 200:
+                        fake.requests.append((self.path, body, started, time.monotonic()))
                         self.reply(status, text)
                     elif body.get("stream"):
                         half = len(text) // 2
@@ -77,10 +79,11 @@ class FakeOllama:
                                      {"message": {"role": "assistant", "content": text[half:]}, "done": False},
                                      {"message": {"role": "assistant", "content": ""}, "done": True,
                                       "done_reason": reason}])
+                        fake.requests.append((self.path, body, started, time.monotonic()))
                     else:
+                        fake.requests.append((self.path, body, started, time.monotonic()))
                         self.reply(200, {"message": {"role": "assistant", "content": text},
                                          "done": True, "done_reason": reason})
-                fake.requests.append((self.path, body, started, time.monotonic()))
 
             def stream(self, chunks: list[dict[str, Any]]) -> None:
                 """NDJSON chunks as Ollama streams them; the connection close ends the body."""

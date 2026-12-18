@@ -425,25 +425,60 @@ def run_bench(
     runner: Callable[..., tuple[int | None, str]] = _run_command,
 ) -> dict[str, Any]:
     """Time `command` once per value per round, alternating the values within each round."""
+    import contextlib
+    import importlib
+
+    qc_scripts = (
+        _SCRIPTS_DIR.parent / "skills" / "quality_check" / "resources" / "scripts"
+    )
+    sem_mod: Any = None
+    if (qc_scripts / "_host_heavy_semaphore.py").is_file():
+        if str(qc_scripts) not in sys.path:
+            sys.path.insert(0, str(qc_scripts))
+        sem_mod = importlib.import_module("_host_heavy_semaphore")
+
+    lock_dir: Path | None = None
+    slot_cm: Any = contextlib.nullcontext(None)
+    if sem_mod is not None:
+        lock_dir = sem_mod.resolve_lock_dir()
+        slot_count = sem_mod.resolve_heavy_slot_count(lock_dir=lock_dir)
+        slot_cm = sem_mod.acquire_heavy_capability_slot(
+            slot_count=slot_count,
+            lock_dir=lock_dir,
+            provider_id="host_tuning",
+            capability="bench",
+            repo_root=cwd,
+        )
+
     records: dict[str, list[dict[str, Any]]] = {value: [] for value in values}
-    for _round in range(runs):
-        for value in values:
-            load, settled = _settle(max_load, settle_seconds, load_reader, sleep, clock)
-            argv = [part.replace("{value}", value) for part in command]
-            env = dict(os.environ)
-            if env_var:
-                env[env_var] = value
-            started = clock()
-            code, tail = runner(argv, env, cwd, timeout)
-            records[value].append(
-                {
-                    "wall": clock() - started,
-                    "exit_code": code,
-                    "load_before": round(load, 2),
-                    "noisy": not settled,
-                    "tail": tail,
-                }
-            )
+    with slot_cm as slot_idx:
+        held_dir = (
+            str(lock_dir.resolve())
+            if slot_idx is not None and lock_dir is not None
+            else None
+        )
+        for _round in range(runs):
+            for value in values:
+                load, settled = _settle(
+                    max_load, settle_seconds, load_reader, sleep, clock
+                )
+                argv = [part.replace("{value}", value) for part in command]
+                env = dict(os.environ)
+                if held_dir is not None:
+                    env["D3NEXUS_HEAVY_SLOT_HELD_DIR"] = held_dir
+                if env_var:
+                    env[env_var] = value
+                started = clock()
+                code, tail = runner(argv, env, cwd, timeout)
+                records[value].append(
+                    {
+                        "wall": clock() - started,
+                        "exit_code": code,
+                        "load_before": round(load, 2),
+                        "noisy": not settled,
+                        "tail": tail,
+                    }
+                )
     arms = [_arm(value, records[value]) for value in values]
     relative = None
     if len(arms) == 2 and arms[0]["median"]:

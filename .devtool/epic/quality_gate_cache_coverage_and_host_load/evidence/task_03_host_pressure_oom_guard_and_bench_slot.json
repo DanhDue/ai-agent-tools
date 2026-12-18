@@ -1,0 +1,183 @@
+{
+  "schema": 1,
+  "task": "task_03_host_pressure_oom_guard_and_bench_slot",
+  "runs": {
+    "red": {
+      "head": "f585b6ac883a0716e6d991e05b07dcc7d1352aff",
+      "tree": "3a5326209c5d21423ec3bddb748c0f37a29d10f4",
+      "patch_id": "632c2cdf120dc915bc7faa551c7b133f97c1eda9",
+      "started": "2026-12-18T05:38:08Z",
+      "finished": "2026-12-18T05:38:09Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_qgcch_host_pressure_bench_and_harnesses_integration.py::test_qgcch_hp_04_memory_pressure_host_busy_attaches_top_rss_diagnostics",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-18T05:38:08Z",
+          "finished": "2026-12-18T05:38:08Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "___ test_qgcch_hp_04_memory_pressure_host_busy_attaches_top_rss_diagnostics ____",
+            "tests/test_qgcch_host_pressure_bench_and_harnesses_integration.py:152: in test_qgcch_hp_04_memory_pressure_host_busy_attaches_top_rss_diagnostics",
+            "    assert getattr(mem_err, \"kind\", None) == \"memory_pressure\"",
+            "E   AssertionError: assert None == 'memory_pressure'",
+            "E    +  where None = getattr(HostBusyError('host busy: memory pressure level 2 at or above 2 (waited 0s)'), 'kind', None)",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_qgcch_host_pressure_bench_and_harnesses_integration.py::test_qgcch_hp_04_memory_pressure_host_busy_attaches_top_rss_diagnostics",
+            "1 failed in 0.05s"
+          ],
+          "output_sha256": "4355d8c0391d21da997c0003430beab20067577b4d7380d40709a698f9906a19",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "f585b6ac883a0716e6d991e05b07dcc7d1352aff",
+      "tree": "0d13b9433b45224fd0ee91f756a76fefcf356ecd",
+      "patch_id": "aca8ec328a3b57d586bb0a8498f79c7ad6a099d8",
+      "started": "2026-12-18T05:42:38Z",
+      "finished": "2026-12-18T05:44:09Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_qgcch_host_pressure_bench_and_harnesses_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-18T05:42:38Z",
+          "finished": "2026-12-18T05:43:23Z",
+          "output_tail": [
+            ".........................                                                [100%]",
+            "25 passed in 1.45s"
+          ],
+          "output_sha256": "a7455199f6d33a4aca4a035b23f040c2ce36fa5645abc10d132ec9a3d78caf6a",
+          "test_state_wait_seconds": 43.569,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_ghc_load_gate.py tests/test_hwt_wait_telemetry.py tests/test_htr_host_tuning.py skills/dev-implementation/resources/scripts/test_local_review.py tests/test_kfhm_charter_mobile_globs_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-18T05:43:23Z",
+          "finished": "2026-12-18T05:44:05Z",
+          "output_tail": [
+            "........................................................................ [ 58%]",
+            "....................................................                     [100%]",
+            "124 passed in 41.80s"
+          ],
+          "output_sha256": "18a5cb413c0e27629c3b612bedcf0b6aea9072ae14a76dd4440ed7b07e6f11d0",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check skills/quality_check/resources/scripts/_host_heavy_semaphore.py scripts/host_tuning.py skills/dev-implementation/resources/scripts/test_local_review.py tests/test_kfhm_charter_mobile_globs_integration.py tests/test_ghc_load_gate.py tests/test_qgcch_host_pressure_bench_and_harnesses_integration.py && ruff format --check tests/test_kfhm_charter_mobile_globs_integration.py tests/test_ghc_load_gate.py tests/test_qgcch_host_pressure_bench_and_harnesses_integration.py && mypy skills/quality_check/resources/scripts/_host_heavy_semaphore.py scripts/host_tuning.py skills/dev-implementation/resources/scripts/test_local_review.py tests/test_kfhm_charter_mobile_globs_integration.py tests/test_ghc_load_gate.py tests/test_qgcch_host_pressure_bench_and_harnesses_integration.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-18T05:44:05Z",
+          "finished": "2026-12-18T05:44:05Z",
+          "output_tail": [
+            "All checks passed!",
+            "3 files already formatted",
+            "Success: no issues found in 6 source files"
+          ],
+          "output_sha256": "fc7ee6becb14322a79c321fb76cbfc3043787417c7e5823337b0e028c974608c",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/qgcch-task-03.xml tests/test_qgcch_host_pressure_bench_and_harnesses_integration.py",
+          "expect": "exit 0; results build/test-results/qgcch-task-03.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-18T05:44:05Z",
+          "finished": "2026-12-18T05:44:08Z",
+          "output_tail": [
+            ".........................                                                [100%]",
+            "25 passed in 1.59s"
+          ],
+          "output_sha256": "86ff2d6f0733a72f18c3a3664a828694a4539cd53a97839eb3b697026a259ffc",
+          "test_state_wait_seconds": 1.525,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/qgcch-task-03.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 5,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_qgcch_hp_04_memory_pressure_host_busy_attaches_top_rss_diagnostics",
+                  "classname": "tests.test_qgcch_host_pressure_bench_and_harnesses_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qgcch_ec_04_two_tier_sigkill_classifier_ignores_rc1_tracebacks_and_unrelated_kills",
+                  "classname": "tests.test_qgcch_host_pressure_bench_and_harnesses_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qgcch_st_02_classify_host_pressure_sigkill_transitions_genuine_kills",
+                  "classname": "tests.test_qgcch_host_pressure_bench_and_harnesses_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qgcch_ar_02_run_bench_holds_heavy_slot_and_exports_held_dir",
+                  "classname": "tests.test_qgcch_host_pressure_bench_and_harnesses_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qgcch_fr_03_fake_ollama_happens_before_and_snapshot_directory_heartbeat_isolation",
+                  "classname": "tests.test_qgcch_host_pressure_bench_and_harnesses_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "scripts/host_tuning.py",
+            "skills/dev-implementation/resources/scripts/test_local_review.py",
+            "skills/quality_check/resources/scripts/_host_heavy_semaphore.py",
+            "tests/test_ghc_load_gate.py",
+            "tests/test_kfhm_charter_mobile_globs_integration.py",
+            "tests/test_qgcch_host_pressure_bench_and_harnesses_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

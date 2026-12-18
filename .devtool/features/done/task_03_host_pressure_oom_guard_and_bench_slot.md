@@ -1,13 +1,13 @@
 ---
 id: "task_03_host_pressure_oom_guard_and_bench_slot"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "quality_gate_cache_coverage_and_host_load"
 dueDate: null
 created: "2026-12-18T10:45:00+07:00"
-modified: "2026-12-18T04:38:00Z"
-completedAt: null
+modified: "2026-12-18T05:53:24Z"
+completedAt: "2026-12-18T05:53:24Z"
 labels: ["concurrency", "architecture", "feature"]
 order: "a03"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 03: Add Memory-Pressure Top-RSS Diagnostics, Two-Tier OOM-Guard SIGKILL Classifier, run_bench Heavy Slot, and Harness Race Fixes
 
-Epic: [quality_gate_cache_coverage_and_host_load](../epic/quality_gate_cache_coverage_and_host_load/quality_gate_cache_coverage_and_host_load.md)
+Epic: [quality_gate_cache_coverage_and_host_load](../../epic/quality_gate_cache_coverage_and_host_load/quality_gate_cache_coverage_and_host_load.md)
 
 ## Requirement Analysis
 
@@ -134,12 +134,12 @@ And `_snapshot_directory` produces identical pre- and post-snapshots while still
 
 ## Definition of Done
 
-- [ ] `HostBusyError` and `wait_for_host_capacity()` attach `kind="memory_pressure"` and top-5 RSS diagnostics on memory blocks while preserving `load_ratio` behaviour (V2, V3)
-- [ ] `classify_host_pressure_sigkill()` correlates signal-9 / Cargo `SIGKILL` terminations with `d3nexus-oom-guard.jsonl` and low swap disk (`host_low_swap_disk` / `host_oom_guard_kill`) without masking `rc=1` assertion failures containing `"SIGKILL"` (V2)
-- [ ] `scripts/host_tuning.py:run_bench` (`L412-L460`) holds a host heavy capability slot and passes `D3NEXUS_HEAVY_SLOT_HELD_DIR` to children (V2, V3)
-- [ ] `FakeOllama.Handler.do_POST` and `test_kfhm_charter_mobile_globs_integration._snapshot_directory` pass concurrency and heartbeat-race tests cleanly (V2, V3)
-- [ ] `ruff check`, `ruff format --check`, and `mypy` pass across Allowed files (V4)
-- [ ] Assigned BDD integration scenarios pass with a fresh JUnit XML report at `build/test-results/qgcch-task-03.xml` (V5)
+- [x] `HostBusyError` and `wait_for_host_capacity()` attach `kind="memory_pressure"` and top-5 RSS diagnostics on memory blocks while preserving `load_ratio` behaviour (V2, V3) — exit 0, 25 passed (V2), 124 passed (V3)
+- [x] `classify_host_pressure_sigkill()` correlates signal-9 / Cargo `SIGKILL` terminations with `d3nexus-oom-guard.jsonl` and low swap disk (`host_low_swap_disk` / `host_oom_guard_kill`) without masking `rc=1` assertion failures containing `"SIGKILL"` (V2) — exit 0, 25 passed
+- [x] `scripts/host_tuning.py:run_bench` (`L412-L460`) holds a host heavy capability slot and passes `D3NEXUS_HEAVY_SLOT_HELD_DIR` to children (V2, V3) — exit 0, 25 passed (V2), 124 passed (V3)
+- [x] `FakeOllama.Handler.do_POST` and `test_kfhm_charter_mobile_globs_integration._snapshot_directory` pass concurrency and heartbeat-race tests cleanly (V2, V3) — exit 0, 25 passed (V2), 124 passed (V3)
+- [x] `ruff check`, `ruff format --check`, and `mypy` pass across Allowed files (V4) — exit 0, 6 files clean
+- [x] Assigned BDD integration scenarios pass with a fresh JUnit XML report at `build/test-results/qgcch-task-03.xml` (V5) — exit 0, 25 passed, 5/5 BDD covered
 
 ## Dependencies & Blockers
 
@@ -147,5 +147,5 @@ And `_snapshot_directory` produces identical pre- and post-snapshots while still
 
 ## References & Rollback
 
-- Reference HLD: [quality_gate_cache_coverage_and_host_load.md](../epic/quality_gate_cache_coverage_and_host_load/quality_gate_cache_coverage_and_host_load.md)
+- Reference HLD: [quality_gate_cache_coverage_and_host_load.md](../../epic/quality_gate_cache_coverage_and_host_load/quality_gate_cache_coverage_and_host_load.md)
 - Rollback: Revert `_host_heavy_semaphore.py`, `scripts/host_tuning.py`, `test_local_review.py`, `tests/test_kfhm_charter_mobile_globs_integration.py`, and `tests/test_ghc_load_gate.py`; delete `tests/test_qgcch_host_pressure_bench_and_harnesses_integration.py`.
