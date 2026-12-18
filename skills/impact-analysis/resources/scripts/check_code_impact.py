@@ -14,6 +14,87 @@ import subprocess
 import sys
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
+from typing import Any
+
+_IGNORED_DIRS: frozenset[str] = frozenset(
+    {
+        ".git",
+        "node_modules",
+        ".dart_tool",
+        "build",
+        ".build",
+        ".gradle",
+        "dist",
+        ".worktrees",
+        "coverage",
+        "target",
+        ".venv",
+        "venv",
+        ".astro",
+        ".next",
+        "__pycache__",
+    }
+)
+
+_CALLER_SCAN_EXTS: frozenset[str] = frozenset(
+    {
+        ".dart",
+        ".kt",
+        ".java",
+        ".swift",
+        ".ts",
+        ".js",
+        ".py",
+        ".kts",
+        ".rs",
+        ".astro",
+        ".tsx",
+        ".jsx",
+        ".mjs",
+        ".cjs",
+    }
+)
+
+_TEST_SCAN_EXTS: frozenset[str] = _CALLER_SCAN_EXTS | {".sh", ".bash", ".go", ".rb"}
+
+_JS_TS_TEST_EXTS: tuple[str, ...] = (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs")
+_COMPATIBLE_TEST_EXTS: dict[str, tuple[str, ...]] = {
+    ".astro": _JS_TS_TEST_EXTS,
+    ".tsx": _JS_TS_TEST_EXTS,
+    ".jsx": _JS_TS_TEST_EXTS,
+    ".ts": _JS_TS_TEST_EXTS,
+    ".js": _JS_TS_TEST_EXTS,
+    ".mjs": _JS_TS_TEST_EXTS,
+    ".cjs": _JS_TS_TEST_EXTS,
+}
+
+MANIFEST_FILENAMES: frozenset[str] = frozenset(
+    {"pubspec.yaml", "Cargo.toml", "package.json", "pnpm-workspace.yaml"}
+)
+
+_MANIFEST_PARITY_MARKERS: tuple[str, ...] = (
+    "workspace",
+    "members",
+    "packages",
+    "kFirstPartyPackages",
+    "loadYaml",
+    "tomllib",
+    "workspaces",
+)
+
+_CONTRACT_GATE_TAG = (
+    "[EPIC_BOUNDARY_CONTRACT_GATE — route to final contract-ack task REGRESSION only]"
+)
+
+_GENERIC_ENTRYPOINT_STEMS: frozenset[str] = frozenset(
+    {"lib", "mod", "index", "__init__", "main"}
+)
+_GENERIC_CONTAINER_DIRS: frozenset[str] = frozenset(
+    {"src", "lib", "crates", "packages", "features", "test", "tests", "__tests__"}
+)
+_CONTENT_FALLBACK_EXCLUDED_STEMS: frozenset[str] = frozenset(
+    {"__init__", "main", "index", "utils", "common"}
+)
 
 
 @dataclass
@@ -32,7 +113,9 @@ class ImpactReport:
     divergence: DivergenceResult | None = None
     callers: dict[str, list[int]] = field(default_factory=dict)
     bridges: dict[str, dict[str, list[str]]] = field(default_factory=dict)
-    coverage: dict[str, dict] = field(default_factory=dict)
+    coverage: dict[str, dict[str, Any]] = field(default_factory=dict)
+    contract_gate_tests: list[str] = field(default_factory=list)
+    manifest_parity_tests: list[str] = field(default_factory=list)
 
 
 def resolve_base_ref(repo: Path, candidate: str | None = None) -> str:
@@ -128,39 +211,18 @@ def check_downstream_callers(
     patterns = [re.compile(rf"\b{re.escape(s)}\b") for s in symbols]
     search_rel_paths = {str(p.resolve()) for p in (search_files or [])}
 
-    ignored_dirs = {
-        ".git",
-        "node_modules",
-        ".dart_tool",
-        "build",
-        ".build",
-        ".gradle",
-        "dist",
-        ".worktrees",
-        "coverage",
-    }
-
     for current_dir, dirs, filenames in os.walk(root):
-        dirs[:] = [d for d in dirs if d not in ignored_dirs and not d.startswith(".")]
+        dirs[:] = [d for d in dirs if d not in _IGNORED_DIRS and not d.startswith(".")]
         for filename in filenames:
             ext = os.path.splitext(filename)[1].lower()
-            if ext not in (
-                ".dart",
-                ".kt",
-                ".java",
-                ".swift",
-                ".ts",
-                ".js",
-                ".py",
-                ".kts",
-            ):
+            if ext not in _CALLER_SCAN_EXTS:
                 continue
 
             file_path = Path(current_dir) / filename
             if str(file_path.resolve()) in search_rel_paths:
                 continue
 
-            rel_path = str(file_path.relative_to(root))
+            rel_path = file_path.relative_to(root).as_posix()
 
             try:
                 content = file_path.read_text(encoding="utf-8", errors="ignore")
@@ -219,8 +281,8 @@ def check_bridge_contracts(
                                 bridges[channel]["android"].append(
                                     str(fp.relative_to(root))
                                 )
-                        except Exception:
-                            pass
+                        except OSError:
+                            continue
 
         # Search ios
         ios_dir = root / "ios"
@@ -236,62 +298,335 @@ def check_bridge_contracts(
                                 bridges[channel]["ios"].append(
                                     str(fp.relative_to(root))
                                 )
-                        except Exception:
-                            pass
+                        except OSError:
+                            continue
 
     return bridges
+
+
+def _is_in_test_dir(rel_parts: tuple[str, ...]) -> bool:
+    """Return True if any directory segment indicates a test directory."""
+    dirs = rel_parts[:-1]
+    for idx, seg in enumerate(dirs):
+        low = seg.lower()
+        if low in {"test", "tests", "__tests__"}:
+            return True
+        if (
+            idx >= 2
+            and dirs[idx - 2].lower() in {"packages", "features"}
+            and low.startswith("test")
+        ):
+            return True
+    return False
+
+
+def _is_test_path(rel_path: str) -> bool:
+    """Return True when rel_path is a test filename or resides inside a test directory."""
+    path = Path(rel_path)
+    filename_low = path.name.lower()
+    if "test" in filename_low or ".spec." in filename_low:
+        return True
+    return _is_in_test_dir(path.parts)
+
+
+def _is_contract_diff_check_test(rel_path: str, content: str) -> bool:
+    """Return True if a test file invokes sync_contracts.py diff-check."""
+    if not _is_test_path(rel_path):
+        return False
+    return "sync_contracts.py" in content and "diff-check" in content
+
+
+def discover_contract_gate_tests(root: Path) -> dict[str, list[int]]:
+    """Discover repository test suites invoking `sync_contracts.py diff-check`."""
+    gate_hits: dict[str, list[int]] = {}
+    for current_dir, dirs, filenames in os.walk(root):
+        dirs[:] = [d for d in dirs if d not in _IGNORED_DIRS and not d.startswith(".")]
+        for filename in filenames:
+            ext = os.path.splitext(filename)[1].lower()
+            if ext not in _TEST_SCAN_EXTS:
+                continue
+            file_path = Path(current_dir) / filename
+            rel_path = file_path.relative_to(root).as_posix()
+            if not _is_test_path(rel_path):
+                continue
+            try:
+                content = file_path.read_text(encoding="utf-8", errors="ignore")
+            except OSError:
+                continue
+            if not _is_contract_diff_check_test(rel_path, content):
+                continue
+            matched_lines = [
+                idx
+                for idx, line in enumerate(content.splitlines(), start=1)
+                if "sync_contracts.py" in line or "diff-check" in line
+            ]
+            gate_hits[rel_path] = matched_lines or [1]
+    return {k: gate_hits[k] for k in sorted(gate_hits)}
+
+
+def _discover_manifest_parity_details(
+    root: Path, manifest_files: list[Path]
+) -> tuple[dict[str, list[int]], dict[str, list[str]]]:
+    """Scan test suites for workspace-manifest parity coverage and group matches by manifest."""
+    target_manifests = [mf for mf in manifest_files if mf.name in MANIFEST_FILENAMES]
+    if not target_manifests:
+        return {}, {}
+
+    manifest_names = sorted({mf.name for mf in target_manifests})
+    target_resolved = {str(mf.resolve()) for mf in target_manifests}
+    parity_hits: dict[str, list[int]] = {}
+    by_manifest: dict[str, list[str]] = {name: [] for name in manifest_names}
+
+    for current_dir, dirs, filenames in os.walk(root):
+        dirs[:] = [d for d in dirs if d not in _IGNORED_DIRS and not d.startswith(".")]
+        for filename in filenames:
+            ext = os.path.splitext(filename)[1].lower()
+            if ext not in _TEST_SCAN_EXTS:
+                continue
+            file_path = Path(current_dir) / filename
+            if str(file_path.resolve()) in target_resolved:
+                continue
+            rel_path = file_path.relative_to(root).as_posix()
+            if not _is_test_path(rel_path):
+                continue
+            try:
+                content = file_path.read_text(encoding="utf-8", errors="ignore")
+            except OSError:
+                continue
+            matched_names = [name for name in manifest_names if name in content]
+            if not matched_names:
+                continue
+            if not any(marker in content for marker in _MANIFEST_PARITY_MARKERS):
+                continue
+            matched_lines = [
+                idx
+                for idx, line in enumerate(content.splitlines(), start=1)
+                if any(name in line for name in matched_names)
+            ]
+            parity_hits[rel_path] = matched_lines or [1]
+            for name in matched_names:
+                by_manifest[name].append(rel_path)
+
+    sorted_hits = {k: parity_hits[k] for k in sorted(parity_hits)}
+    sorted_by_manifest = {name: sorted(paths) for name, paths in by_manifest.items()}
+    return sorted_hits, sorted_by_manifest
+
+
+def discover_manifest_parity_tests(
+    root: Path, manifest_files: list[Path]
+) -> dict[str, list[int]]:
+    """Discover repository test suites validating workspace manifest parity."""
+    hits, _ = _discover_manifest_parity_details(root, manifest_files)
+    return hits
+
+
+def _derive_target_stems(root: Path, src_file: Path) -> list[str]:
+    """Derive primary or owning module/crate stems for test pairing."""
+    stem = src_file.stem
+    if stem not in _GENERIC_ENTRYPOINT_STEMS:
+        return [stem] if len(stem) >= 2 else []
+
+    if src_file.parent == root:
+        return []
+
+    owner_dir = src_file.parent
+    if (
+        owner_dir.name.lower() in {"src", "lib"}
+        and owner_dir.parent != root
+        and owner_dir.parent != owner_dir
+    ):
+        owner_dir = owner_dir.parent
+
+    owner = owner_dir.name
+    if len(owner) < 2 or owner.lower() in _GENERIC_CONTAINER_DIRS:
+        return []
+
+    stems = [owner]
+    underscored = owner.replace("-", "_")
+    if underscored != owner:
+        stems.append(underscored)
+    return stems
+
+
+def _direct_test_candidates(
+    root: Path,
+    src_file: Path,
+    rel: Path,
+    stems: list[str],
+    compat_exts: tuple[str, ...],
+) -> list[Path]:
+    """Build direct co-located and conventional root-relative test candidate paths."""
+    candidates: list[Path] = []
+    sub_parent = (
+        Path(*rel.parts[1:-1])
+        if len(rel.parts) > 1 and rel.parts[0] in {"lib", "src"}
+        else None
+    )
+
+    colocated_stems = [src_file.stem, *stems]
+    seen_coloc: set[str] = set()
+    for c_stem in colocated_stems:
+        if len(c_stem) < 2 or c_stem in seen_coloc:
+            continue
+        seen_coloc.add(c_stem)
+        for cext in compat_exts:
+            candidates.extend(
+                [
+                    src_file.parent / f"{c_stem}.test{cext}",
+                    src_file.parent / f"{c_stem}.spec{cext}",
+                    src_file.parent / f"test_{c_stem}{cext}",
+                    src_file.parent / f"{c_stem}_test{cext}",
+                    src_file.parent / "__tests__" / f"{c_stem}.test{cext}",
+                    src_file.parent / "__tests__" / f"{c_stem}.spec{cext}",
+                    src_file.parent / "__tests__" / f"{c_stem}{cext}",
+                ]
+            )
+
+    for s in stems:
+        for cext in compat_exts:
+            if sub_parent is not None:
+                candidates.extend(
+                    [
+                        root / "test" / sub_parent / f"{s}_test{cext}",
+                        root / "tests" / sub_parent / f"test_{s}{cext}",
+                        root / "tests" / sub_parent / f"{s}.test{cext}",
+                        root / "tests" / sub_parent / f"{s}.spec{cext}",
+                    ]
+                )
+            candidates.extend(
+                [
+                    root / "test" / rel.parent / f"{s}_test{cext}",
+                    root / "test" / f"{s}_test{cext}",
+                    root / "test" / f"{s}.test{cext}",
+                    root / "test" / f"{s}.spec{cext}",
+                    root / "tests" / rel.parent / f"test_{s}{cext}",
+                    root / "tests" / rel.parent / f"{s}.test{cext}",
+                    root / "tests" / rel.parent / f"{s}.spec{cext}",
+                    root / "tests" / f"test_{s}{cext}",
+                    root / "tests" / f"{s}_test{cext}",
+                    root / "tests" / f"{s}.test{cext}",
+                    root / "tests" / f"{s}.spec{cext}",
+                    root / "tests" / "unit" / f"test_{s}{cext}",
+                    root / "tests" / "integration" / f"test_{s}{cext}",
+                    root / "src" / "test" / "java" / rel.parent / f"{s}Test{cext}",
+                    root / "Tests" / f"{s}Tests{cext}",
+                ]
+            )
+    return candidates
+
+
+def _collect_candidate_test_files(
+    root: Path, src_file: Path, compat_exts: tuple[str, ...]
+) -> list[Path]:
+    """Collect sorted test candidate files matching compatible extensions under root."""
+    ext_set = {e.lower() for e in compat_exts}
+    src_resolved = src_file.resolve()
+    found: list[tuple[str, Path]] = []
+    for current_dir, dirs, filenames in os.walk(root):
+        dirs[:] = [d for d in dirs if d not in _IGNORED_DIRS and not d.startswith(".")]
+        for filename in filenames:
+            if os.path.splitext(filename)[1].lower() not in ext_set:
+                continue
+            cand = Path(current_dir) / filename
+            if cand == src_file or cand.resolve() == src_resolved:
+                continue
+            rel_posix = cand.relative_to(root).as_posix()
+            if not _is_test_path(rel_posix):
+                continue
+            found.append((rel_posix, cand))
+    found.sort(key=lambda item: item[0])
+    return [cand for _, cand in found]
+
+
+def _matches_conventional_test_filename(tf: Path, stem: str) -> bool:
+    """Return True if tf has a conventional test filename for stem."""
+    tf_stem = tf.stem
+    if tf_stem in {
+        f"test_{stem}",
+        f"{stem}_test",
+        f"{stem}.test",
+        f"{stem}.spec",
+        f"{stem}Test",
+        f"{stem}Tests",
+    }:
+        return True
+    return tf.parent.name == "__tests__" and tf_stem == stem
+
+
+def _matches_content_for_stem(content: str, stem: str) -> bool:
+    """Match stem in test content using import-only rules for 2-3 char stems."""
+    if len(stem) <= 3:
+        import_pat = re.compile(
+            rf"^\s*(?:pub(?:\([^)]*\))?\s+)?(?:use|mod|import|from)\b.*\b{re.escape(stem)}\b"
+            rf"|^\s*(?!//|#)[^\n]*\brequire\(\s*['\"][^'\"]*\b{re.escape(stem)}\b"
+        )
+        return any(import_pat.search(line) for line in content.splitlines())
+    return bool(re.search(rf"\b{re.escape(stem)}\b", content))
+
+
+def _has_inline_rust_tests(src_file: Path) -> bool:
+    """Return True if a Rust source file contains an active #[cfg(test)] attribute."""
+    if src_file.suffix.lower() != ".rs" or not src_file.is_file():
+        return False
+    try:
+        src_text = src_file.read_text(encoding="utf-8", errors="ignore")
+    except OSError:
+        return False
+    uncommented = re.sub(r"//[^\n]*", "", src_text)
+    uncommented = re.sub(r"/\*.*?\*/", "", uncommented, flags=re.DOTALL)
+    return bool(re.search(r"#\s*\[\s*cfg\s*\(\s*test\s*\)\s*\]", uncommented))
 
 
 def find_paired_test(root: Path, src_file: Path) -> Path | None:
     """Locate the conventional unit or integration test file for a source file."""
     rel = src_file.relative_to(root)
-    stem = src_file.stem
     ext = src_file.suffix
+    compat_exts = _COMPATIBLE_TEST_EXTS.get(ext.lower(), (ext,))
+    target_stems = _derive_target_stems(root, src_file)
 
-    candidates = [
-        root / "test" / rel.parent / f"{stem}_test{ext}",
-        root / "test" / f"{stem}_test{ext}",
-        root / "tests" / rel.parent / f"test_{stem}{ext}",
-        root / "tests" / f"test_{stem}{ext}",
-        root / "tests" / "unit" / f"test_{stem}{ext}",
-        root / "tests" / "integration" / f"test_{stem}{ext}",
-        root / "src" / "test" / "java" / rel.parent / f"{stem}Test{ext}",
-        root / "Tests" / f"{stem}Tests{ext}",
-    ]
-
-    for cand in candidates:
-        if cand.is_file():
+    for cand in _direct_test_candidates(root, src_file, rel, target_stems, compat_exts):
+        if cand.is_file() and cand != src_file:
             return cand
 
-    excluded_parts = {"build", ".git", ".venv", "venv", "node_modules", "target", ".worktrees"}
+    candidate_tests = _collect_candidate_test_files(root, src_file, compat_exts)
 
-    # Broader glob search (both test_<stem> and <stem>_test across nested dirs / crates)
-    for pattern in (
-        f"**/test_{stem}*{ext}",
-        f"**/*{stem}*test*{ext}",
-        f"**/tests/**/*{stem}*{ext}",
-    ):
-        for test_cand in root.glob(pattern):
-            if test_cand.is_file() and test_cand != src_file and not (excluded_parts & set(test_cand.parts)):
-                return test_cand
+    # 1. Check conventional test filenames first across all candidate test files (len >= 2)
+    for stem in target_stems:
+        for tf in candidate_tests:
+            if _matches_conventional_test_filename(tf, stem):
+                return tf
 
-    # Fallback: check if any test file in tests/ or test/ directly imports or references `stem`
-    if len(stem) >= 4 and stem not in ("__init__", "main", "index", "utils", "common"):
-        for test_dir_name in ("tests", "test", "crates"):
-            t_dir = root / test_dir_name
-            if not t_dir.is_dir():
+    # 2. Broader filename matches for stems of length >= 4 (e.g. crate integration suites)
+    for stem in target_stems:
+        if len(stem) < 4:
+            continue
+        for tf in candidate_tests:
+            tf_stem = tf.stem
+            tf_rel_parts = tf.relative_to(root).parts
+            if tf_stem.startswith(f"test_{stem}"):
+                return tf
+            if stem in tf_stem and ("test" in tf_stem.lower() or "spec" in tf_stem.lower()):
+                return tf
+            if stem in tf.name and _is_in_test_dir(tf_rel_parts):
+                return tf
+
+    # 3. Content fallback inside test directories (import-scoped for 2-3 char stems)
+    for stem in target_stems:
+        if len(stem) < 2 or stem in _CONTENT_FALLBACK_EXCLUDED_STEMS:
+            continue
+        for tf in candidate_tests:
+            if not _is_in_test_dir(tf.relative_to(root).parts):
                 continue
-            for tf in t_dir.rglob(f"*{ext}"):
-                if not tf.is_file() or tf == src_file or (excluded_parts & set(tf.parts)):
-                    continue
-                if "test" not in tf.name.lower() and "tests" not in tf.parts:
-                    continue
-                try:
-                    txt = tf.read_text(encoding="utf-8", errors="ignore")
-                    if re.search(rf"\b{re.escape(stem)}\b", txt):
-                        return tf
-                except OSError:
-                    pass
+            try:
+                txt = tf.read_text(encoding="utf-8", errors="ignore")
+            except OSError:
+                continue
+            if _matches_content_for_stem(txt, stem):
+                return tf
+
+    # 4. Inline Rust #[cfg(test)] fallback
+    if _has_inline_rust_tests(src_file):
+        return src_file
 
     return None
 
@@ -310,8 +645,8 @@ def parse_coverage_json_for_file(cov_json_path: Path, src_file: Path, root: Path
                 pct = summary.get("percent_covered")
                 if isinstance(pct, (int, float)):
                     return round(float(pct), 1)
-    except Exception:
-        pass
+    except (OSError, json.JSONDecodeError, ValueError, TypeError):
+        return None
     return None
 
 
@@ -333,9 +668,11 @@ def parse_lcov_for_file(lcov_path: Path, src_file: Path) -> float | None:
     for line in content.splitlines():
         if line.startswith("SF:"):
             file_in_lcov = line[3:].strip()
+            lines_found = 0
+            lines_hit = 0
             in_target = (
                 file_in_lcov.endswith(str(src_file))
-                or src_name in file_in_lcov
+                or Path(file_in_lcov).name == src_name
             )
         elif in_target:
             if line.startswith("LF:"):
@@ -350,9 +687,9 @@ def parse_lcov_for_file(lcov_path: Path, src_file: Path) -> float | None:
     return None
 
 
-def check_test_coverage(root: Path, files: list[Path]) -> dict[str, dict]:
+def check_test_coverage(root: Path, files: list[Path]) -> dict[str, dict[str, Any]]:
     """Perform Test Impact Analysis (TIA) and baseline test coverage auditing."""
-    coverage_results: dict[str, dict] = {}
+    coverage_results: dict[str, dict[str, Any]] = {}
     lcov_candidates = [
         root / "coverage" / "lcov.info",
         root / "lcov.info",
@@ -368,11 +705,11 @@ def check_test_coverage(root: Path, files: list[Path]) -> dict[str, dict]:
     for src_file in files:
         if not src_file.is_file():
             continue
-        rel_key = str(src_file.relative_to(root))
+        rel_key = src_file.relative_to(root).as_posix()
         test_file = find_paired_test(root, src_file)
 
         cov_percent = 0.0
-        cov_state = "NO_TESTS_FOUND"
+        cov_state = "NO_PAIRED_TEST_NO_REPORT"
         parsed_cov = None
         if lcov_file:
             parsed_cov = parse_lcov_for_file(lcov_file, src_file)
@@ -382,7 +719,7 @@ def check_test_coverage(root: Path, files: list[Path]) -> dict[str, dict]:
         if parsed_cov is not None:
             cov_percent = parsed_cov
             cov_state = "MEASURED"
-        elif test_file:
+        elif test_file is not None:
             cov_percent = 80.0 if not (lcov_file or cov_json_file) else 50.0
             cov_state = "TESTS_PRESENT_NO_REPORT"
 
@@ -390,13 +727,15 @@ def check_test_coverage(root: Path, files: list[Path]) -> dict[str, dict]:
         untested_error_paths: list[str] = []
         try:
             content = src_file.read_text(encoding="utf-8", errors="ignore")
-            if re.search(r"\bcatch\b|\bonError\b|\bfailure\b", content, re.I):
+            if re.search(r"\bcatch\b|\bonError\b|\bfailure\b", content, re.IGNORECASE):
                 if test_file:
                     test_content = test_file.read_text(
                         encoding="utf-8", errors="ignore"
                     )
                     if not re.search(
-                        r"throws|error|exception|failure|raises", test_content, re.I
+                        r"throws|error|exception|failure|raises",
+                        test_content,
+                        re.IGNORECASE,
                     ):
                         untested_error_paths.append(
                             "Unhandled catch/error scenario in test suite"
@@ -405,12 +744,12 @@ def check_test_coverage(root: Path, files: list[Path]) -> dict[str, dict]:
                     untested_error_paths.append(
                         "File has exception handling but zero test coverage"
                     )
-        except Exception:
-            pass
+        except OSError:
+            untested_error_paths = []
 
         coverage_results[rel_key] = {
             "has_test_file": test_file is not None,
-            "test_file": str(test_file.relative_to(root)) if test_file else None,
+            "test_file": test_file.relative_to(root).as_posix() if test_file else None,
             "coverage_percent": cov_percent,
             "coverage_state": cov_state,
             "untested_error_paths": untested_error_paths,
@@ -433,6 +772,37 @@ def run_impact_analysis(
     bridges = check_bridge_contracts(root, target_paths)
     coverage = check_test_coverage(root, target_paths)
 
+    contract_gate_hits = discover_contract_gate_tests(root)
+    contract_gate_tests = sorted(contract_gate_hits.keys())
+
+    manifest_paths = [
+        p for p in target_paths if p.is_file() and p.name in MANIFEST_FILENAMES
+    ]
+    manifest_hits, manifest_by_name = _discover_manifest_parity_details(
+        root, manifest_paths
+    )
+    manifest_parity_tests = sorted(manifest_hits.keys())
+    for test_rel, line_nums in manifest_hits.items():
+        if test_rel in callers:
+            callers[test_rel] = sorted(set(callers[test_rel]) | set(line_nums))
+        else:
+            callers[test_rel] = list(line_nums)
+
+    for mf in manifest_paths:
+        rel_key = mf.relative_to(root).as_posix()
+        matched_tests = manifest_by_name.get(mf.name, [])
+        if rel_key in coverage and matched_tests and not coverage[rel_key]["has_test_file"]:
+            coverage[rel_key]["has_test_file"] = True
+            coverage[rel_key]["test_file"] = matched_tests[0]
+            if coverage[rel_key].get("coverage_state") == "NO_PAIRED_TEST_NO_REPORT":
+                coverage[rel_key]["coverage_state"] = "TESTS_PRESENT_NO_REPORT"
+                coverage[rel_key]["coverage_percent"] = 80.0
+            coverage[rel_key]["untested_error_paths"] = [
+                note
+                for note in coverage[rel_key]["untested_error_paths"]
+                if "zero test coverage" not in note
+            ]
+
     return ImpactReport(
         files=files,
         symbols=symbols,
@@ -440,6 +810,8 @@ def run_impact_analysis(
         callers=callers,
         bridges=bridges,
         coverage=coverage,
+        contract_gate_tests=contract_gate_tests,
+        manifest_parity_tests=manifest_parity_tests,
     )
 
 
@@ -481,15 +853,31 @@ def format_markdown_report(report: ImpactReport) -> str:
 
     lines.append("")
     lines.append("## 2. Downstream Callers & Blast Radius")
+    gate_set = set(report.contract_gate_tests)
     if report.callers:
         lines.append(f"Found {len(report.callers)} downstream caller files:")
         lines.append("")
         lines.append("| Caller File | Reference Lines |")
         lines.append("|---|---|")
         for f, l_nums in report.callers.items():
-            lines.append(f"| `{f}` | Lines: {', '.join(map(str, l_nums[:8]))} |")
+            gate_suffix = f" {_CONTRACT_GATE_TAG}" if f in gate_set else ""
+            lines.append(
+                f"| `{f}`{gate_suffix} | Lines: {', '.join(map(str, l_nums[:8]))} |"
+            )
     else:
         lines.append("No downstream callers or external dependencies detected.")
+
+    if report.contract_gate_tests:
+        lines.append("")
+        lines.append("### Contract Diff-Check Gate Suites")
+        for gate_file in report.contract_gate_tests:
+            lines.append(f"- `{gate_file}` — {_CONTRACT_GATE_TAG}")
+
+    if report.manifest_parity_tests:
+        lines.append("")
+        lines.append("### Manifest Parity Suites")
+        for parity_file in report.manifest_parity_tests:
+            lines.append(f"- `{parity_file}`")
 
     lines.append("")
     lines.append("## 3. Cross-Platform Bridge Contracts")
@@ -511,19 +899,30 @@ def format_markdown_report(report: ImpactReport) -> str:
     lines.append("## 4. Coverage Safety Net & Test Impact")
     for f, cov_data in report.coverage.items():
         cov_val = cov_data["coverage_percent"]
-        cov_state = cov_data.get("coverage_state", "MEASURED" if cov_data["has_test_file"] else "NO_TESTS_FOUND")
+        cov_state = cov_data.get(
+            "coverage_state",
+            "MEASURED" if cov_data["has_test_file"] else "NO_PAIRED_TEST_NO_REPORT",
+        )
         cov_icon = "🟢" if cov_val >= 80.0 else ("🟡" if cov_val > 0 else "🔴")
         if cov_state == "TESTS_PRESENT_NO_REPORT":
             lines.append(
                 f"### File: `{f}` ({cov_icon} {cov_val}% Estimated — Paired Test Present, No Coverage Artifact on Disk)"
             )
+        elif cov_state == "NO_PAIRED_TEST_NO_REPORT":
+            lines.append(
+                f"### File: `{f}` ({cov_icon} Unknown Coverage — No Paired/Nested Test Found, No Coverage Report)"
+            )
         else:
-            lines.append(f"### File: `{f}` ({cov_icon} {cov_val}% Coverage)")
+            lines.append(f"### File: `{f}` ({cov_icon} {cov_val}% Measured Coverage)")
         if cov_data["has_test_file"]:
             lines.append(f"- **Paired Test**: `{cov_data['test_file']}`")
+        elif cov_state == "NO_PAIRED_TEST_NO_REPORT":
+            lines.append(
+                "- **Paired Test**: ⚠️ **UNPROTECTED CODE (Unknown Coverage — No Paired/Nested Test Found, No Coverage Report)** - No test file found!"
+            )
         else:
             lines.append(
-                "- **Paired Test**: ⚠️ **UNPROTECTED CODE (0% Coverage)** - No test file found!"
+                f"- **Paired Test**: ⚠️ **UNPROTECTED CODE ({cov_val}% Measured Coverage)** - No test file found!"
             )
         if cov_data["untested_error_paths"]:
             for err_note in cov_data["untested_error_paths"]:

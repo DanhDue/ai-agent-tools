@@ -1,0 +1,17 @@
+# Manual Smoke Walkthrough Checklist: Account Safety Doc Linter And Shared Contracts
+
+> [!NOTE]
+> 2-minute manual sanity check extracted automatically from canonical BDD Happy Path scenarios.
+> Run through these 3–5 high-leverage user journeys before final sign-off.
+
+| Step | Target (URL / CLI) | Action | Observable Outcome |
+| :---: | :--- | :--- | :--- |
+| 1 | CLI / Workspace Root | "audit_account_block.collect_profile_local_conversations()", "audit_profile()", "remediate_single_profile()", and "print_audit_report()" execute against those isolated profiles | both "<uuid_pb>" and "<uuid_db>" are retained in "local_convs", the first profile reports "stale_conversation_count == 0" and "stale_proto_summaries == False" and retains both SQLite summary rows and "agyhub_summaries_proto.pb" after "--fix", the second profile prints "Stale proto cache (agyhub_summaries_proto.pb)" without printing "0 foreign trajectories", and the post-run ".devtool/state/" snapshot excluding heartbeat and lock files matches the pre-run snapshot byte-for-byte |
+| 2 | CLI / Workspace Root | "check_document.check_file(doc_path, require_toc=True)" and "check_document.heading_structure(doc_path)" execute | "check_file()" returns 0 findings (resolving the percent-encoded "file:///" URI, ignoring all fenced headings, and accepting unlisted prose "### Task Contract Additions"), while removing "### Task 1: Implement Parser" from the ToC produces a "plan task missing from Table of Contents: Task 1: Implement Parser" finding |
+| 3 | `sync_contracts.py check --json` | "sync_contracts.py check --json", "sync_contracts.py check --strict --json", and "sync_contracts.py brief" execute, and then "api_contract.md" is modified without "ack" and "sync_contracts.py check --strict --json" runs again | the watermark-matched "check --json" exits 0 with "status == 'PENDING_RFCS'", "files_in_sync == True", "has_drift == False", and "pending_rfc_count == 1", "check --strict --json" exits 1 with "strict_failure_reason == 'pending_rfcs'", "brief" renders "PENDING_RFCS", and modifying "api_contract.md" transitions "status" to "'DRIFT_DETECTED'" with "files_in_sync == False" and "strict_failure_reason == 'contract_drift'" |
+| 4 | CLI / Workspace Root | "check_code_impact.run_impact_analysis()" executes for those source files and their exported symbols | "report.callers" includes both "src/pages/Dashboard.tsx" and "crates/cli/src/main.rs", and "find_paired_test()" resolves "tests/QuotaCard.test.ts" for "QuotaCard.astro", "crates/token_meter/tests/token_meter_integration.rs" for "crates/token_meter/src/lib.rs", and "crates/inline_only/src/parser.rs" for the inline "#[cfg(test)]" module with "has_test_file == True" |
+| 5 | `sync_contracts.py diff-check` | "sync_contracts.py brief", committed-Hub "sync_contracts.py ack --domain nexus --epics EPIC-1", "sync_contracts.py diff-check", "check_code_impact.run_impact_analysis()", and "check_document.check_file(..., require_toc=True, check_tracked_links=True)" execute end-to-end | "brief", "ack", and "diff-check" exit 0 with zero "UNREPRODUCIBLE_HUB_PROOF" warnings, "check_code_impact" discovers "test/workspace_manifest_parity_test.dart" in "manifest_parity_tests" and flags "tests/test_contract_gate.py" in "contract_gate_tests", and "check_document.check_file()" returns 0 findings |
+
+## Sign-off
+- [ ] All steps completed manually with expected outcomes verified.
+- **Reviewer / Date:** __________________

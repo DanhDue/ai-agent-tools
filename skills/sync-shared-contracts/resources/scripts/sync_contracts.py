@@ -15,6 +15,7 @@ import re
 import subprocess
 import sys
 import tempfile
+from collections.abc import Iterator
 from datetime import datetime, timezone
 
 try:
@@ -62,7 +63,32 @@ EXCLUDED_DIRS = {
     "target",
     ".dart_tool",
     "__pycache__",
+    ".venv",
+    "venv",
+    "env",
+    "data",
+    "datasets",
+    "models",
+    "checkpoints",
+    "logs",
+    "coverage",
+    ".pytest_cache",
+    ".mypy_cache",
+    ".ruff_cache",
+    ".tox",
+    ".nox",
+    "Pods",
+    ".gradle",
+    ".idea",
+    "vendor",
 }
+
+_ROOT_ONLY_EXCLUDED_DIRS = frozenset(
+    {"env", "data", "datasets", "models", "checkpoints", "logs"}
+)
+_ALWAYS_EXCLUDED_DIRS = frozenset(EXCLUDED_DIRS - _ROOT_ONLY_EXCLUDED_DIRS)
+
+MAX_SCAN_FILE_BYTES = 2 * 1024 * 1024
 
 PENDING_STATUSES = {"OPEN", "PROPOSED", "DRAFT", "IN REVIEW", "IN_REVIEW"}
 ACTIVE_STATUSES = {"ACCEPTED", "APPROVED", "IMPLEMENTED"}
@@ -482,11 +508,14 @@ def parse_gaps_and_rfcs(content: str) -> dict[str, Any]:
     return {"rfcs": rfcs}
 
 
+def compute_bytes_hash(data: bytes) -> str:
+    """Compute sha256 checksum for raw bytes."""
+    return f"sha256:{hashlib.sha256(data).hexdigest()}"
+
+
 def compute_file_hash(path: Path) -> str:
     """Compute sha256 checksum for a file."""
-    h = hashlib.sha256()
-    h.update(path.read_bytes())
-    return f"sha256:{h.hexdigest()}"
+    return compute_bytes_hash(path.read_bytes())
 
 
 def compute_snapshot_id(file_hashes: dict[str, str]) -> str:
@@ -511,6 +540,152 @@ def get_git_commit_sha(contract_dir: Path) -> str | None:
     except (OSError, subprocess.SubprocessError):
         pass
     return None
+
+
+def _git_show_bytes(hub_toplevel: Path, rev_spec: str) -> bytes | None:
+    """Return raw committed blob bytes via `git show <rev_spec>`, or None on failure."""
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(hub_toplevel), "show", rev_spec],
+            capture_output=True,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if proc.returncode != 0:
+        return None
+    return proc.stdout
+
+
+def _run_git_text(cwd: Path, *args: str) -> subprocess.CompletedProcess[str] | None:
+    """Run a git command in `cwd` returning text CompletedProcess, or None on subprocess error."""
+    try:
+        return subprocess.run(
+            ["git", "-C", str(cwd), *args],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def inspect_hub_git_state(contract_dir: Path) -> dict[str, Any]:
+    """Inspect Hub git working-tree cleanliness and HEAD commit for canonical contract files."""
+    not_in_git: dict[str, Any] = {
+        "in_git": False,
+        "hub_toplevel": None,
+        "repo_rel_files": {},
+        "dirty_files": [],
+        "head_sha": None,
+    }
+    resolved_dir = contract_dir.resolve()
+    if not resolved_dir.is_dir():
+        return not_in_git
+
+    proc_inside = _run_git_text(resolved_dir, "rev-parse", "--is-inside-work-tree")
+    if (
+        proc_inside is None
+        or proc_inside.returncode != 0
+        or proc_inside.stdout.strip().lower() != "true"
+    ):
+        return not_in_git
+
+    proc_top = _run_git_text(resolved_dir, "rev-parse", "--show-toplevel")
+    if proc_top is None or proc_top.returncode != 0 or not proc_top.stdout.strip():
+        return not_in_git
+
+    hub_toplevel = Path(proc_top.stdout.strip()).resolve()
+    repo_rel_files: dict[str, str] = {}
+    for fn in CANONICAL_FILES:
+        fp = (resolved_dir / fn).resolve()
+        if fp.is_file():
+            try:
+                repo_rel_files[fn] = fp.relative_to(hub_toplevel).as_posix()
+            except ValueError:
+                pass
+
+    dirty_files: list[str] = []
+    if repo_rel_files:
+        proc_status = _run_git_text(
+            hub_toplevel,
+            "-c",
+            "core.quotepath=false",
+            "status",
+            "--porcelain",
+            "--untracked-files=all",
+            "--",
+            *repo_rel_files.values(),
+        )
+        if proc_status is not None and proc_status.returncode == 0:
+            dirty_files = _extract_porcelain_paths(proc_status.stdout)
+        else:
+            dirty_files = list(repo_rel_files.values())
+
+    proc_head = _run_git_text(hub_toplevel, "rev-parse", "--verify", "HEAD")
+    head_sha = (
+        proc_head.stdout.strip()
+        if proc_head is not None
+        and proc_head.returncode == 0
+        and proc_head.stdout.strip()
+        else None
+    )
+
+    return {
+        "in_git": True,
+        "hub_toplevel": hub_toplevel,
+        "repo_rel_files": repo_rel_files,
+        "dirty_files": dirty_files,
+        "head_sha": head_sha,
+    }
+
+
+def check_hub_commit_reproducibility(
+    contract_dir: Path,
+    dom_data: dict[str, Any],
+    live_hashes: dict[str, str],
+    *,
+    domain: str | None = None,
+) -> list[str]:
+    """Warn when acknowledged file_hashes match disk but are not reproducible from hub_commit_sha."""
+    recorded_hashes = dom_data.get("file_hashes")
+    if not isinstance(recorded_hashes, dict) or recorded_hashes != live_hashes:
+        return []
+
+    resolved_dir = contract_dir.resolve()
+    domain_label = domain or resolved_dir.name
+    recorded_sha_raw = dom_data.get("hub_commit_sha")
+    recorded_sha = str(recorded_sha_raw).strip() if recorded_sha_raw else ""
+
+    if not recorded_sha or recorded_sha == "uncommitted":
+        return [
+            f"WARNING: UNREPRODUCIBLE_HUB_PROOF: acknowledged hashes for '{domain_label}' "
+            f"match working tree but not recorded hub_commit_sha '{recorded_sha or 'uncommitted'}'"
+        ]
+
+    hub_git = inspect_hub_git_state(resolved_dir)
+    if not hub_git["in_git"] or hub_git["hub_toplevel"] is None:
+        return []
+
+    hub_toplevel: Path = hub_git["hub_toplevel"]
+    repo_rel_files: dict[str, str] = hub_git["repo_rel_files"]
+    mismatched: list[str] = []
+    for fn in CANONICAL_FILES:
+        rel_path = repo_rel_files.get(fn)
+        if not rel_path:
+            mismatched.append(fn)
+            continue
+        blob = _git_show_bytes(hub_toplevel, f"{recorded_sha}:{rel_path}")
+        if blob is None or compute_bytes_hash(blob) != recorded_hashes.get(fn):
+            mismatched.append(fn)
+
+    if mismatched:
+        return [
+            f"WARNING: UNREPRODUCIBLE_HUB_PROOF: acknowledged hashes for '{domain_label}' "
+            f"match working tree but not recorded hub_commit_sha '{recorded_sha}' "
+            f"(mismatched: {', '.join(mismatched)})"
+        ]
+    return []
 
 
 def find_primary_repo_root(worktree_root: Path) -> Path | None:
@@ -579,15 +754,16 @@ def resolve_topology(repo_root: Path, domain: str = "lyrics-sync") -> dict[str, 
                 break
 
         raw_target = os.readlink(shared_contracts)
+        target_dir: Path | None = None
         direct_target = (repo_root / raw_target).resolve()
         if direct_target.is_dir():
-            contract_dir = direct_target
+            target_dir = direct_target
         else:
             primary_root = find_primary_repo_root(repo_root)
             if primary_root:
                 fallback_target = (primary_root / raw_target).resolve()
                 if fallback_target.is_dir():
-                    contract_dir = fallback_target
+                    target_dir = fallback_target
                 else:
                     raise TopologyError(
                         f"Dangling symlink: {shared_contracts} -> {raw_target} does not resolve in {repo_root} or primary root {primary_root}"
@@ -596,6 +772,10 @@ def resolve_topology(repo_root: Path, domain: str = "lyrics-sync") -> dict[str, 
                 raise TopologyError(
                     f"Dangling symlink: {shared_contracts} -> {raw_target} does not resolve"
                 )
+        if (target_dir / domain).is_dir():
+            contract_dir = (target_dir / domain).resolve()
+        else:
+            contract_dir = target_dir.resolve()
     else:
         mode = "hub"
         if (shared_contracts / domain).is_dir():
@@ -662,12 +842,13 @@ def resolve_default_domain(repo_root: Path, explicit_domain: str | None = None) 
             except (json.JSONDecodeError, OSError):
                 pass
 
-    # 3. Satellite shared-contracts symlink target directory basename
+    # 3. Satellite shared-contracts symlink target directory or container subdirectories
     shared_contracts = repo_root / "shared-contracts"
     if shared_contracts.is_symlink():
+        resolved_dir: Path | None = None
+        raw_target = ""
         try:
             raw_target = os.readlink(shared_contracts)
-            resolved_dir: Path | None = None
             direct_target = (repo_root / raw_target).resolve()
             if direct_target.is_dir():
                 resolved_dir = direct_target
@@ -677,6 +858,26 @@ def resolve_default_domain(repo_root: Path, explicit_domain: str | None = None) 
                     fallback_target = (primary_root / raw_target).resolve()
                     if fallback_target.is_dir():
                         resolved_dir = fallback_target
+        except (OSError, RuntimeError):
+            resolved_dir = None
+
+        if resolved_dir is not None and not (resolved_dir / "api_contract.md").is_file():
+            try:
+                sub_domains = sorted(
+                    p.name
+                    for p in resolved_dir.iterdir()
+                    if p.is_dir() and (p / "api_contract.md").is_file()
+                )
+            except OSError:
+                sub_domains = []
+            if len(sub_domains) == 1:
+                return sub_domains[0]
+            if len(sub_domains) > 1:
+                raise TopologyError(
+                    f"Multiple contract domains found ({', '.join(sub_domains)}); pass --domain <domain> explicitly"
+                )
+
+        if resolved_dir is not None or raw_target:
             cand_name = (
                 resolved_dir.name
                 if resolved_dir is not None
@@ -684,8 +885,6 @@ def resolve_default_domain(repo_root: Path, explicit_domain: str | None = None) 
             )
             if cand_name and cand_name not in {"shared-contracts", ".", ".."}:
                 return cand_name
-        except (OSError, RuntimeError):
-            pass
 
     # 4. Physical Hub shared-contracts/<domain>/ subdirectories
     if shared_contracts.is_dir() and not shared_contracts.is_symlink():
@@ -927,6 +1126,84 @@ def _endpoint_matches_in_file(
     return False
 
 
+def _is_excluded_rel_parts(dir_parts: tuple[str, ...]) -> bool:
+    """Return True if any directory segment is excluded (respecting root-only data/model dirs)."""
+    if not dir_parts:
+        return False
+    if dir_parts[0] in _ROOT_ONLY_EXCLUDED_DIRS:
+        return True
+    return bool(_ALWAYS_EXCLUDED_DIRS & set(dir_parts))
+
+
+def _iter_scannable_source_files(repo_root: Path) -> Iterator[Path]:
+    """Yield scannable source files <= MAX_SCAN_FILE_BYTES via git ls-files -z (bounded os.walk fallback)."""
+    root_resolved = repo_root.resolve()
+    git_proc: subprocess.CompletedProcess[bytes] | None = None
+    try:
+        git_proc = subprocess.run(
+            [
+                "git",
+                "-C",
+                str(root_resolved),
+                "ls-files",
+                "-z",
+                "--cached",
+                "--others",
+                "--exclude-standard",
+            ],
+            capture_output=True,
+            check=False,
+            timeout=10,
+        )
+    except (OSError, subprocess.SubprocessError):
+        git_proc = None
+
+    if git_proc is not None and git_proc.returncode == 0:
+        seen: set[str] = set()
+        for raw_rel in git_proc.stdout.split(b"\0"):
+            if not raw_rel:
+                continue
+            rel_str = raw_rel.decode("utf-8", errors="surrogateescape")
+            if rel_str in seen:
+                continue
+            seen.add(rel_str)
+            rel_path = Path(rel_str)
+            if rel_path.suffix.lower() not in SOURCE_EXTENSIONS:
+                continue
+            if _is_excluded_rel_parts(rel_path.parts[:-1]):
+                continue
+            fp = root_resolved / rel_path
+            try:
+                st = fp.stat()
+            except OSError:
+                continue
+            if not fp.is_file() or st.st_size > MAX_SCAN_FILE_BYTES:
+                continue
+            yield fp
+        return
+
+    for walk_root, dirs, files in os.walk(root_resolved):
+        is_top = Path(walk_root) == root_resolved
+        dirs[:] = [
+            d
+            for d in dirs
+            if not d.startswith(".")
+            and d not in _ALWAYS_EXCLUDED_DIRS
+            and not (is_top and d in _ROOT_ONLY_EXCLUDED_DIRS)
+        ]
+        for file in files:
+            if Path(file).suffix.lower() not in SOURCE_EXTENSIONS:
+                continue
+            fp = Path(walk_root) / file
+            try:
+                st = fp.stat()
+            except OSError:
+                continue
+            if st.st_size > MAX_SCAN_FILE_BYTES:
+                continue
+            yield fp
+
+
 def scan_target_codebase(
     repo_root: Path,
     endpoints: list[str],
@@ -935,6 +1212,7 @@ def scan_target_codebase(
 ) -> dict[str, str]:
     """Scan target codebase source files to classify endpoints, headers, and keys as FOUND_IN_CODE or MISSING_IN_CODE."""
     compiled_endpoints = {ep: _compile_endpoint_matcher(ep) for ep in endpoints}
+    unique_headers = set(headers)
 
     key_variants: dict[str, set[str]] = {}
     for k in payload_keys:
@@ -945,21 +1223,14 @@ def scan_target_codebase(
     found_headers: set[str] = set()
     found_keys: set[str] = set()
 
-    for root, dirs, files in os.walk(repo_root):
-        dirs[:] = [d for d in dirs if d not in EXCLUDED_DIRS]
-
-        for file in files:
-            ext = Path(file).suffix.lower()
-            if ext not in SOURCE_EXTENSIONS:
-                continue
-
-            fp = Path(root) / file
+    if compiled_endpoints or unique_headers or key_variants:
+        for fp in _iter_scannable_source_files(repo_root):
             try:
                 content = fp.read_text(encoding="utf-8", errors="replace")
             except OSError:
                 continue
 
-            for h in headers:
+            for h in unique_headers:
                 if h not in found_headers and h in content:
                     found_headers.add(h)
 
@@ -970,7 +1241,9 @@ def scan_target_codebase(
                             found_keys.add(orig_key)
                             break
 
-            pending_eps = [ep for ep in endpoints if ep not in found_endpoints]
+            pending_eps = [
+                ep for ep in compiled_endpoints if ep not in found_endpoints
+            ]
             if pending_eps:
                 file_verbs = _extract_http_verbs(content)
                 for ep in pending_eps:
@@ -984,6 +1257,13 @@ def scan_target_codebase(
                     ):
                         found_endpoints.add(ep)
 
+            if (
+                len(found_endpoints) == len(compiled_endpoints)
+                and len(found_headers) == len(unique_headers)
+                and len(found_keys) == len(key_variants)
+            ):
+                break
+
     results: dict[str, str] = {}
     for ep in endpoints:
         results[ep] = "FOUND_IN_CODE" if ep in found_endpoints else "MISSING_IN_CODE"
@@ -995,6 +1275,210 @@ def scan_target_codebase(
         results[k] = "FOUND_IN_CODE" if k in found_keys else "MISSING_IN_CODE"
 
     return results
+
+
+_HEX40_RE = re.compile(r"\b[0-9a-fA-F]{40}\b")
+_SYNTHETIC_SHA_PREFIXES = (
+    "0123456789abcdef",
+    "deadbeef",
+    "cafebabe",
+    "a1b2c3d4e5f6",
+)
+_LIVE_WATERMARK_PATH_RE = re.compile(
+    r"""(?:\.agents[/\\]contract_sync\.json|['"]\.agents['"]\s*(?:/|,)\s*['"]contract_sync\.json['"])"""
+)
+_TMP_FIXTURE_MARKERS = (
+    "tmp_path",
+    "tempfile",
+    "TemporaryDirectory",
+    "mkdtemp",
+    "mkstemp",
+)
+
+
+def _is_synthetic_hex_sha(sha: str) -> bool:
+    """Return True if a 40-hex string is a synthetic/placeholder fixture SHA."""
+    s = sha.strip().lower()
+    if not re.fullmatch(r"[0-9a-f]{40}", s):
+        return True
+    if len(set(s)) <= 3:
+        return True
+    if s == s[:2] * 20 or s == s[:4] * 10 or s == s[:8] * 5:
+        return True
+    return any(s.startswith(prefix) for prefix in _SYNTHETIC_SHA_PREFIXES)
+
+
+def _find_first_line(
+    lines: list[str], needle: str, *, case_insensitive: bool = False
+) -> int:
+    """Return 1-based line number of first occurrence of needle, or 1 if not found."""
+    target = needle.lower() if case_insensitive else needle
+    for idx, line in enumerate(lines, start=1):
+        hay = line.lower() if case_insensitive else line
+        if target in hay:
+            return idx
+    return 1
+
+
+def detect_watermark_pinning_tests(
+    repo_root: Path,
+    *,
+    prev_hub_sha: str | None,
+    new_hub_sha: str,
+    prev_snapshot_id: str | None,
+    new_snapshot_id: str,
+) -> list[dict[str, Any]]:
+    """Statically detect test files pinning replaced or hardcoded contract watermark values."""
+    root_resolved = repo_root.resolve()
+    prev_sha_norm = prev_hub_sha.strip().lower() if prev_hub_sha else None
+    new_sha_norm = new_hub_sha.strip().lower() if new_hub_sha else ""
+
+    has_real_prev_sha = bool(
+        prev_sha_norm
+        and re.fullmatch(r"[0-9a-f]{40}", prev_sha_norm)
+        and not _is_synthetic_hex_sha(prev_sha_norm)
+        and prev_sha_norm != new_sha_norm
+    )
+    has_real_new_sha = bool(
+        new_sha_norm
+        and re.fullmatch(r"[0-9a-f]{40}", new_sha_norm)
+        and not _is_synthetic_hex_sha(new_sha_norm)
+    )
+    has_changed_snapshot = bool(
+        prev_snapshot_id
+        and prev_snapshot_id != new_snapshot_id
+        and prev_snapshot_id.startswith("sha256:")
+        and len(prev_snapshot_id) > 15
+    )
+    prev_prefix_re = (
+        re.compile(rf"\b{re.escape(prev_sha_norm[:8])}[0-9a-f]{{0,32}}\b")
+        if has_real_prev_sha and prev_sha_norm
+        else None
+    )
+
+    matches: list[dict[str, Any]] = []
+    for fp in _iter_scannable_source_files(root_resolved):
+        try:
+            rel = fp.relative_to(root_resolved).as_posix()
+        except ValueError:
+            continue
+        rel_parts_lower = {part.lower() for part in Path(rel).parts}
+        if "test" not in rel.lower() and not (
+            rel_parts_lower & {"test", "tests", "__tests__"}
+        ):
+            continue
+
+        try:
+            content = fp.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+
+        lines = content.splitlines()
+        content_lower = content.lower()
+        has_watermark_token = (
+            "contract_sync.json" in content or "hub_commit_sha" in content
+        )
+        has_live_watermark_path = bool(_LIVE_WATERMARK_PATH_RE.search(content))
+        uses_tmp_fixture = any(marker in content for marker in _TMP_FIXTURE_MARKERS)
+        has_new_sha = bool(has_real_new_sha and new_sha_norm in content_lower)
+        has_new_snapshot = bool(new_snapshot_id and new_snapshot_id in content)
+
+        non_synthetic_shas = [
+            sha.lower()
+            for sha in _HEX40_RE.findall(content)
+            if not _is_synthetic_hex_sha(sha)
+        ]
+
+        # Condition 1 (confidence="high"): Live-Repo Watermark Pin
+        if has_real_prev_sha and prev_sha_norm and not has_new_sha:
+            if prev_sha_norm in content_lower:
+                matches.append(
+                    {
+                        "path": rel,
+                        "line": _find_first_line(
+                            lines, prev_sha_norm, case_insensitive=True
+                        ),
+                        "confidence": "high",
+                        "reason": f"pins replaced hub_commit_sha '{prev_sha_norm}'",
+                    }
+                )
+                continue
+            if (
+                has_watermark_token
+                and prev_prefix_re is not None
+                and prev_prefix_re.search(content_lower)
+            ):
+                matches.append(
+                    {
+                        "path": rel,
+                        "line": _find_first_line(
+                            lines, prev_sha_norm[:8], case_insensitive=True
+                        ),
+                        "confidence": "high",
+                        "reason": f"pins replaced hub_commit_sha prefix '{prev_sha_norm[:8]}'",
+                    }
+                )
+                continue
+
+        if (
+            has_changed_snapshot
+            and prev_snapshot_id
+            and not has_new_snapshot
+            and prev_snapshot_id in content
+        ):
+            matches.append(
+                {
+                    "path": rel,
+                    "line": _find_first_line(lines, prev_snapshot_id),
+                    "confidence": "high",
+                    "reason": f"pins replaced snapshot_id '{prev_snapshot_id}'",
+                }
+            )
+            continue
+
+        if (
+            has_live_watermark_path
+            and non_synthetic_shas
+            and not has_new_sha
+            and not uses_tmp_fixture
+        ):
+            matches.append(
+                {
+                    "path": rel,
+                    "line": _find_first_line(
+                        lines, non_synthetic_shas[0], case_insensitive=True
+                    ),
+                    "confidence": "high",
+                    "reason": (
+                        "reads .agents/contract_sync.json with hardcoded 40-hex SHA "
+                        "allow-list omitting new hub_commit_sha"
+                    ),
+                }
+            )
+            continue
+
+        # Condition 2 (confidence="advisory"): Unbound Heuristic Allow-List Candidate
+        if (
+            has_watermark_token
+            and non_synthetic_shas
+            and not has_new_sha
+            and not uses_tmp_fixture
+        ):
+            matches.append(
+                {
+                    "path": rel,
+                    "line": _find_first_line(
+                        lines, non_synthetic_shas[0], case_insensitive=True
+                    ),
+                    "confidence": "advisory",
+                    "reason": (
+                        "references contract_sync.json/hub_commit_sha alongside "
+                        "hardcoded 40-hex SHA omitting new hub_commit_sha"
+                    ),
+                }
+            )
+
+    return sorted(matches, key=lambda m: (str(m["path"]), int(m["line"])))
 
 
 def compute_semantic_delta(
@@ -1237,23 +1721,24 @@ def evaluate_domain_sync(
     acknowledged_rfcs = set(dom_data.get("acknowledged_rfcs", []))
     pending_rfcs = sorted(contract_active_rfcs - acknowledged_rfcs)
 
-    has_drift = (
+    has_contract_drift = (
         snapshot_id != dom_data.get("snapshot_id")
         or files_changed
-        or bool(semantic_deltas["added_endpoints"])
-        or bool(semantic_deltas["removed_endpoints"])
-        or bool(semantic_deltas["added_keys"])
-        or bool(semantic_deltas["removed_keys"])
-        or bool(semantic_deltas["modified_field_types"])
-        or bool(semantic_deltas["modified_pipeline_steps"])
-        or bool(semantic_deltas["added_rfcs"])
-        or bool(semantic_deltas["removed_rfcs"])
-        or bool(semantic_deltas["modified_rfcs"])
-        or bool(pending_rfcs)
+        or any(bool(v) for v in semantic_deltas.values())
+    )
+    has_pending_rfcs = bool(pending_rfcs)
+    sync_status = (
+        "DRIFT_DETECTED"
+        if has_contract_drift
+        else ("PENDING_RFCS" if has_pending_rfcs else "IN_SYNC")
     )
 
     return {
-        "has_drift": has_drift,
+        "has_drift": has_contract_drift,
+        "has_pending_rfcs": has_pending_rfcs,
+        "files_in_sync": not has_contract_drift,
+        "pending_rfc_count": len(pending_rfcs),
+        "sync_status": sync_status,
         "changed_files": changed_files,
         "files_changed": files_changed,
         "semantic_deltas": semantic_deltas,
@@ -1368,6 +1853,16 @@ def cmd_check(args: argparse.Namespace) -> int:
     pending_rfcs = eval_res["pending_rfcs"]
     acknowledged_rfcs = eval_res["acknowledged_rfcs"]
     has_drift = eval_res["has_drift"]
+    has_pending_rfcs = eval_res["has_pending_rfcs"]
+    files_in_sync = eval_res["files_in_sync"]
+    pending_rfc_count = eval_res["pending_rfc_count"]
+    sync_status = eval_res["sync_status"]
+
+    repro_warnings = check_hub_commit_reproducibility(
+        contract_dir, dom_data, file_hashes, domain=domain
+    )
+    for warning_msg in repro_warnings:
+        print(warning_msg, file=sys.stderr)
 
     # Scoped RFC check
     if target_rfcs:
@@ -1420,6 +1915,7 @@ def cmd_check(args: argparse.Namespace) -> int:
                 "domain": domain,
                 "snapshot_id": snapshot_id,
                 "target_rfcs": target_rfcs,
+                "warnings": repro_warnings,
             }
             print(json.dumps(out_scoped, indent=2))
         else:
@@ -1428,18 +1924,37 @@ def cmd_check(args: argparse.Namespace) -> int:
         return 0 if scoped_in_sync else (1 if strict else 0)
 
     # Global check
+    strict_failure_reason: str | None = (
+        "contract_drift"
+        if has_drift
+        else ("pending_rfcs" if has_pending_rfcs else None)
+    )
     if as_json:
-        out = {
-            "status": "DRIFT_DETECTED" if has_drift else "IN_SYNC",
+        out: dict[str, Any] = {
+            "status": sync_status,
             "domain": domain,
             "snapshot_id": snapshot_id,
+            "has_drift": has_drift,
+            "files_in_sync": files_in_sync,
+            "pending_rfc_count": pending_rfc_count,
             "deltas": semantic_deltas,
             "pending_rfcs": pending_rfcs,
+            "warnings": repro_warnings,
         }
+        if strict:
+            out["strict_failure_reason"] = strict_failure_reason
         print(json.dumps(out, indent=2))
     else:
-        status_str = "DRIFT_DETECTED" if has_drift else "IN_SYNC"
-        print(f"Domain '{domain}' status: {status_str}")
+        if sync_status == "PENDING_RFCS":
+            entry_word = "entry" if pending_rfc_count == 1 else "entries"
+            print(
+                f"Domain '{domain}' status: PENDING_RFCS "
+                f"(files match watermark; {pending_rfc_count} pending {entry_word})"
+            )
+        else:
+            print(f"Domain '{domain}' status: {sync_status}")
+        if strict and strict_failure_reason:
+            print(f"Strict Failure Reason: {strict_failure_reason}")
         if pending_rfcs:
             print(f"Pending RFCs: {', '.join(pending_rfcs)}")
         if semantic_deltas["added_endpoints"]:
@@ -1467,7 +1982,7 @@ def cmd_check(args: argparse.Namespace) -> int:
         if semantic_deltas["modified_rfcs"]:
             print(f"Modified RFCs: {', '.join(semantic_deltas['modified_rfcs'])}")
 
-    return 1 if (strict and has_drift) else 0
+    return 1 if (strict and (has_drift or has_pending_rfcs)) else 0
 
 
 def cmd_brief(args: argparse.Namespace) -> int:
@@ -1513,7 +2028,7 @@ def cmd_brief(args: argparse.Namespace) -> int:
             arch_data=arch_data,
             gaps_data=gaps_data,
         )
-        sync_status = "DRIFT_DETECTED" if eval_res["has_drift"] else "IN_SYNC"
+        sync_status = eval_res["sync_status"]
         previous_version = dom_data.get("contract_version", "none")
         changed_files = eval_res["changed_files"]
         prev_commit = dom_data.get("hub_commit_sha", "HEAD")
@@ -1583,6 +2098,8 @@ def cmd_ack(args: argparse.Namespace) -> int:
     expected_snapshot = getattr(args, "snapshot", None)
     explicit_rfcs = set(getattr(args, "rfc", None) or [])
     all_rfcs = getattr(args, "all_rfcs", False)
+    allow_uncommitted_hub = bool(getattr(args, "allow_uncommitted_hub", False))
+    fail_on_pinned_tests = bool(getattr(args, "fail_on_pinned_tests", False))
 
     try:
         domain = resolve_default_domain(repo_root, args.domain)
@@ -1591,10 +2108,82 @@ def cmd_ack(args: argparse.Namespace) -> int:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1
 
-    contract_dir = topo["contract_dir"]
-    file_hashes: dict[str, str] = {}
-    for fn in CANONICAL_FILES:
-        file_hashes[fn] = compute_file_hash(contract_dir / fn)
+    contract_dir: Path = topo["contract_dir"]
+    resolved_dir = contract_dir.resolve()
+    hub_git = inspect_hub_git_state(contract_dir)
+
+    try:
+        disk_bytes: dict[str, bytes] = {
+            fn: (resolved_dir / fn).read_bytes() for fn in CANONICAL_FILES
+        }
+    except OSError as exc:
+        print(f"ERROR: Failed to read canonical contract file: {exc}", file=sys.stderr)
+        return 1
+
+    canonical_bytes: dict[str, bytes]
+    hub_commit: str
+    if hub_git["in_git"]:
+        hub_toplevel: Path | None = hub_git["hub_toplevel"]
+        head_sha: str | None = hub_git["head_sha"]
+        dirty_files: list[str] = hub_git["dirty_files"]
+        repo_rel_files: dict[str, str] = hub_git["repo_rel_files"]
+
+        committed_bytes: dict[str, bytes] = {}
+        mismatched_files: list[str] = []
+        is_clean_committed = False
+        if not dirty_files and head_sha is not None and hub_toplevel is not None:
+            for fn in CANONICAL_FILES:
+                rel_path = repo_rel_files.get(fn)
+                blob = (
+                    _git_show_bytes(hub_toplevel, f"{head_sha}:{rel_path}")
+                    if rel_path
+                    else None
+                )
+                if blob is not None and blob == disk_bytes[fn]:
+                    committed_bytes[fn] = blob
+                else:
+                    mismatched_files.append(fn)
+            is_clean_committed = len(committed_bytes) == len(CANONICAL_FILES)
+
+        if is_clean_committed and head_sha is not None:
+            canonical_bytes = committed_bytes
+            hub_commit = head_sha
+        elif not allow_uncommitted_hub:
+            if head_sha is None:
+                detail = (
+                    f"Hub repository at {hub_toplevel} has no commits (unborn HEAD)"
+                )
+            elif dirty_files:
+                detail = (
+                    "uncommitted canonical contract file(s) in Hub: "
+                    f"{', '.join(dirty_files)}"
+                )
+            else:
+                detail = (
+                    f"working-tree canonical contract file(s) differ from Hub HEAD {head_sha}: "
+                    f"{', '.join(mismatched_files)}"
+                )
+            print(
+                f"ERROR: UNCOMMITTED_HUB_CONTRACTS: {detail}. "
+                "Commit contract edits in Hub first or pass --allow-uncommitted-hub.",
+                file=sys.stderr,
+            )
+            return 1
+        else:
+            canonical_bytes = disk_bytes
+            hub_commit = "uncommitted"
+            print(
+                f"WARNING: UNCOMMITTED_HUB_CONTRACTS: Proceeding with --allow-uncommitted-hub "
+                f"for domain '{domain}'; recording hub_commit_sha='uncommitted'.",
+                file=sys.stderr,
+            )
+    else:
+        canonical_bytes = disk_bytes
+        hub_commit = "uncommitted"
+
+    file_hashes: dict[str, str] = {
+        fn: compute_bytes_hash(canonical_bytes[fn]) for fn in CANONICAL_FILES
+    }
     current_snapshot_id = compute_snapshot_id(file_hashes)
 
     # Snapshot Guard check
@@ -1607,19 +2196,17 @@ def cmd_ack(args: argparse.Namespace) -> int:
 
     try:
         api_data = parse_api_contract(
-            (contract_dir / "api_contract.md").read_text(encoding="utf-8")
+            canonical_bytes["api_contract.md"].decode("utf-8")
         )
         arch_data = parse_architecture_and_flow(
-            (contract_dir / "architecture_and_flow.md").read_text(encoding="utf-8")
+            canonical_bytes["architecture_and_flow.md"].decode("utf-8")
         )
         gaps_data = parse_gaps_and_rfcs(
-            (contract_dir / "gaps_and_rfcs.md").read_text(encoding="utf-8")
+            canonical_bytes["gaps_and_rfcs.md"].decode("utf-8")
         )
     except ContractFormatError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1
-
-    hub_commit = get_git_commit_sha(contract_dir) or "uncommitted"
 
     # Load existing sync state to preserve other domains and prior RFCs
     sync_state = load_sync_state(repo_root)
@@ -1628,6 +2215,10 @@ def cmd_ack(args: argparse.Namespace) -> int:
     domains: dict[str, Any] = sync_state.setdefault("domains", {})
 
     prev_domain_data = domains.get(domain, {})
+    prev_hub_sha_raw = prev_domain_data.get("hub_commit_sha")
+    prev_hub_sha = str(prev_hub_sha_raw) if prev_hub_sha_raw else None
+    prev_snapshot_raw = prev_domain_data.get("snapshot_id")
+    prev_snapshot_id = str(prev_snapshot_raw) if prev_snapshot_raw else None
     prev_ack_rfcs: set[str] = set(prev_domain_data.get("acknowledged_rfcs", []))
 
     # Identify all active RFC items in contract
@@ -1670,6 +2261,36 @@ def cmd_ack(args: argparse.Namespace) -> int:
 
     save_sync_state_atomic(repo_root, sync_state)
     print(f"Watermark acknowledged for domain '{domain}' -> {current_snapshot_id}")
+
+    pinned_matches = detect_watermark_pinning_tests(
+        repo_root,
+        prev_hub_sha=prev_hub_sha,
+        new_hub_sha=hub_commit,
+        prev_snapshot_id=prev_snapshot_id,
+        new_snapshot_id=current_snapshot_id,
+    )
+    if pinned_matches:
+        print(
+            "WARNING: WATERMARK_PINNING_TESTS_DETECTED: "
+            "Test file(s) may pin prior contract watermark values:",
+            file=sys.stderr,
+        )
+        for match in pinned_matches:
+            print(
+                f"  - {match['path']}:{match['line']} "
+                f"[confidence={match['confidence']}] {match['reason']}",
+                file=sys.stderr,
+            )
+        print(
+            "  Remediation: update pinned test assertions so they do not hardcode "
+            "transient hub_commit_sha or snapshot_id values.",
+            file=sys.stderr,
+        )
+        if fail_on_pinned_tests and any(
+            m["confidence"] == "high" for m in pinned_matches
+        ):
+            return 1
+
     return 0
 
 
@@ -1963,11 +2584,13 @@ def cmd_diff_check(args: argparse.Namespace) -> int:
         )
 
     mode = topo["mode"]
+    domain_contract_dirs: dict[str, Path] = {}
 
     if mode == "hub":
         for d in head_domains:
             try:
-                resolve_topology(repo_root, d)
+                d_topo = resolve_topology(repo_root, d)
+                domain_contract_dirs[d] = d_topo["contract_dir"]
             except (TopologyError, ContractFormatError) as exc:
                 return emit_blocked(
                     [str(exc)],
@@ -1977,10 +2600,20 @@ def cmd_diff_check(args: argparse.Namespace) -> int:
                     head_sha=head_sha,
                 )
     elif mode == "satellite":
-        contract_dir = topo.get("contract_dir")
-        linked_domain = contract_dir.name if contract_dir else ""
         for d in head_domains:
-            if d != linked_domain:
+            try:
+                d_topo = resolve_topology(repo_root, d)
+            except (TopologyError, ContractFormatError) as exc:
+                return emit_blocked(
+                    [str(exc)],
+                    mode=mode,
+                    base_ref=effective_base_ref,
+                    merge_base=merge_base,
+                    head_sha=head_sha,
+                )
+            d_contract_dir = d_topo.get("contract_dir")
+            linked_domain = d_contract_dir.name if d_contract_dir else ""
+            if d != linked_domain or d_contract_dir is None:
                 return emit_blocked(
                     [
                         f"Satellite contract_map.json domain '{d}' does not match linked shared-contracts domain '{linked_domain}'"
@@ -1990,12 +2623,51 @@ def cmd_diff_check(args: argparse.Namespace) -> int:
                     merge_base=merge_base,
                     head_sha=head_sha,
                 )
+            domain_contract_dirs[d] = d_contract_dir
+
+    def _collect_satellite_repro_warnings(target_domains: list[str]) -> list[str]:
+        if mode != "satellite":
+            return []
+        sync_file = repo_root / ".agents" / "contract_sync.json"
+        if not sync_file.is_file():
+            return []
+        try:
+            sync_data = json.loads(sync_file.read_text(encoding="utf-8"))
+        except (json.JSONDecodeError, OSError):
+            return []
+        if not isinstance(sync_data, dict):
+            return []
+        sync_domains = sync_data.get("domains")
+        if not isinstance(sync_domains, dict):
+            return []
+
+        collected: list[str] = []
+        for dom_name in target_domains:
+            dom_entry = sync_domains.get(dom_name)
+            cdir = domain_contract_dirs.get(dom_name)
+            if not isinstance(dom_entry, dict) or cdir is None:
+                continue
+            try:
+                live_hashes = {
+                    cname: compute_file_hash(cdir / cname) for cname in CANONICAL_FILES
+                }
+            except OSError:
+                continue
+            for warn in check_hub_commit_reproducibility(
+                cdir, dom_entry, live_hashes, domain=dom_name
+            ):
+                if warn not in collected:
+                    collected.append(warn)
+        return collected
 
     # 6. Short-circuit PASS if M == HEAD
     evaluated_domains = (
         sorted(set(args.domain)) if args.domain else sorted(head_domains.keys())
     )
     if merge_base == head_sha:
+        early_warnings = _collect_satellite_repro_warnings(evaluated_domains)
+        for warning_msg in early_warnings:
+            print(warning_msg, file=sys.stderr)
         early_report: list[dict[str, Any]] = [
             {"domain": d, "changed_files": [], "proof": "none"}
             for d in evaluated_domains
@@ -2011,6 +2683,7 @@ def cmd_diff_check(args: argparse.Namespace) -> int:
                 "violations": [],
                 "active_waivers": [],
                 "blockers": [],
+                "warnings": early_warnings,
             }
             print(json.dumps(payload, indent=2))
         else:
@@ -2134,7 +2807,9 @@ def cmd_diff_check(args: argparse.Namespace) -> int:
                     repo_root / "shared-contracts" / wdomain / "gaps_and_rfcs.md"
                 )
             else:
-                contract_dir_opt = topo.get("contract_dir")
+                contract_dir_opt = domain_contract_dirs.get(wdomain) or topo.get(
+                    "contract_dir"
+                )
                 gaps_file = (
                     (contract_dir_opt / "gaps_and_rfcs.md")
                     if contract_dir_opt
@@ -2351,7 +3026,9 @@ def cmd_diff_check(args: argparse.Namespace) -> int:
                         head_sha=head_sha,
                     )
 
-                contract_dir_opt = topo.get("contract_dir")
+                contract_dir_opt = domain_contract_dirs.get(d) or topo.get(
+                    "contract_dir"
+                )
                 if not contract_dir_opt:
                     return emit_blocked(
                         ["Missing contract_dir in topology"],
@@ -2445,6 +3122,12 @@ def cmd_diff_check(args: argparse.Namespace) -> int:
                         }
                     )
 
+    diff_warnings = _collect_satellite_repro_warnings(
+        [d for d in domains_to_evaluate if d in head_domains]
+    )
+    for warning_msg in diff_warnings:
+        print(warning_msg, file=sys.stderr)
+
     status = "FAIL" if violations else "PASS"
     exit_code = 1 if violations else 0
 
@@ -2459,6 +3142,7 @@ def cmd_diff_check(args: argparse.Namespace) -> int:
             "violations": violations,
             "active_waivers": active_waivers,
             "blockers": [],
+            "warnings": diff_warnings,
         }
         print(json.dumps(payload, indent=2))
     else:
@@ -2533,6 +3217,16 @@ def main(argv: list[str] | None = None) -> int:
     p_ack.add_argument("--snapshot", type=str, help="Expected snapshot ID")
     p_ack.add_argument("--rfc", action="append", help="RFC ID to acknowledge")
     p_ack.add_argument("--all-rfcs", action="store_true", help="Acknowledge all RFCs")
+    p_ack.add_argument(
+        "--allow-uncommitted-hub",
+        action="store_true",
+        help="Allow acknowledging uncommitted Hub contracts (records hub_commit_sha='uncommitted')",
+    )
+    p_ack.add_argument(
+        "--fail-on-pinned-tests",
+        action="store_true",
+        help="Exit 1 when high-confidence watermark-pinning tests are detected after ack",
+    )
 
     p_diff = subparsers.add_parser(
         "diff-check",

@@ -764,6 +764,13 @@ SUITES = [
     ("53", "pytest", "tests/test_erif_runner_isolation_and_preflight_integration.py", 25, False),
     ("53", "pytest", "tests/test_erif_scope_and_revision_integration.py", 20, False),
     ("53", "pytest", "tests/test_erif_e2e_acceptance_integration.py", 20, True),
+
+    # 56. Account Safety, Document Linter, Quota Hot-Reload, Shared Contracts, and Impact Analysis suites
+    ("56", "pytest", "tests/test_asdl_account_block_and_companion_integration.py", 20, False),
+    ("56", "pytest", "tests/test_asdl_check_document_and_quota_reload_integration.py", 20, False),
+    ("56", "pytest", "tests/test_asdl_sync_contracts_integration.py", 25, False),
+    ("56", "pytest", "tests/test_asdl_check_code_impact_integration.py", 20, False),
+    ("56", "pytest", "tests/test_asdl_e2e_acceptance_integration.py", 20, True),
 ]
 
 active_suites = [

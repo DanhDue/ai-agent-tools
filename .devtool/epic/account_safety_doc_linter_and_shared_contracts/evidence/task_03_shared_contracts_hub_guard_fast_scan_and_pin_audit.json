@@ -1,0 +1,181 @@
+{
+  "schema": 1,
+  "task": "task_03_shared_contracts_hub_guard_fast_scan_and_pin_audit",
+  "runs": {
+    "red": {
+      "head": "c5ec2378c7fdd5cf731e22c60de57b786f840078",
+      "tree": "07cc8c21b480abca48ddfe7e9c35a67bb3fa267f",
+      "patch_id": "c201797ebdaadb1cba68764dbc601eec24ddc8c7",
+      "started": "2026-12-18T05:42:25Z",
+      "finished": "2026-12-18T05:44:32Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_asdl_sync_contracts_integration.py::test_asdl_hp_03_pending_rfcs_separated_from_drift_detected",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-18T05:42:25Z",
+          "finished": "2026-12-18T05:44:31Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "__________ test_asdl_hp_03_pending_rfcs_separated_from_drift_detected __________",
+            "tests/test_asdl_sync_contracts_integration.py:215: in test_asdl_hp_03_pending_rfcs_separated_from_drift_detected",
+            "    assert payload_chk[\"status\"] == \"PENDING_RFCS\"",
+            "E   AssertionError: assert 'DRIFT_DETECTED' == 'PENDING_RFCS'",
+            "E     ",
+            "E     - PENDING_RFCS",
+            "E     + DRIFT_DETECTED",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_asdl_sync_contracts_integration.py::test_asdl_hp_03_pending_rfcs_separated_from_drift_detected",
+            "1 failed in 0.30s"
+          ],
+          "output_sha256": "4006c12f218fe4784343216a5894392a265a54d4b8ffdc478cbf729af882c2bf",
+          "test_state_wait_seconds": 125.406,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "c5ec2378c7fdd5cf731e22c60de57b786f840078",
+      "tree": "790e42fc77b2439abfa7468bff9fe065a0d0b215",
+      "patch_id": "1ca5d40ef2f14798ce4e943d6a8f32bd47dc12f8",
+      "started": "2026-12-18T05:50:34Z",
+      "finished": "2026-12-18T05:51:16Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_asdl_sync_contracts_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-18T05:50:34Z",
+          "finished": "2026-12-18T05:50:39Z",
+          "output_tail": [
+            ".....                                                                    [100%]",
+            "5 passed in 5.56s"
+          ],
+          "output_sha256": "1d4fd7cb13b27dc2c9118e1aaa1751cc14218d63697eec3ddc830af9bf026aab",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 skills/sync-shared-contracts/resources/scripts/test_sync_contracts.py tests/test_ohk_cmr_and_contracts.py tests/test_v142_review_contracts_and_title.py tests/test_phase3_watchdog_se12_and_c7.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-18T05:50:39Z",
+          "finished": "2026-12-18T05:51:09Z",
+          "output_tail": [
+            "...................................................................      [100%]",
+            "67 passed in 29.38s"
+          ],
+          "output_sha256": "8e6dda0c4649009139dea7af7c1f7d7dcfbb27ef2e008e6600735b25e04d57ce",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check skills/sync-shared-contracts/resources/scripts/sync_contracts.py skills/sync-shared-contracts/resources/scripts/test_sync_contracts.py tests/test_asdl_sync_contracts_integration.py && ruff format --check tests/test_asdl_sync_contracts_integration.py && mypy skills/sync-shared-contracts/resources/scripts/sync_contracts.py skills/sync-shared-contracts/resources/scripts/test_sync_contracts.py tests/test_asdl_sync_contracts_integration.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-18T05:51:09Z",
+          "finished": "2026-12-18T05:51:09Z",
+          "output_tail": [
+            "All checks passed!",
+            "1 file already formatted",
+            "Success: no issues found in 3 source files"
+          ],
+          "output_sha256": "5e2358fa63c1c68fad1a86b0c8b167c02a9d3c16bbcabee2a68886b2cf2b9cef",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/asdl-task-03.xml tests/test_asdl_sync_contracts_integration.py",
+          "expect": "exit 0; results build/test-results/asdl-task-03.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-18T05:51:09Z",
+          "finished": "2026-12-18T05:51:15Z",
+          "output_tail": [
+            ".....                                                                    [100%]",
+            "5 passed in 5.66s"
+          ],
+          "output_sha256": "ee12db4c46ec3b3a4153717d53e544a14af3bffadb13fa36a267d031e67ca75c",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/asdl-task-03.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 5,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_asdl_hp_03_pending_rfcs_separated_from_drift_detected",
+                  "classname": "tests.test_asdl_sync_contracts_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_asdl_ec_03_bounded_git_ls_files_scan_and_2437_unknown_to_concrete_parity",
+                  "classname": "tests.test_asdl_sync_contracts_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_asdl_st_03_symlink_topologies_committed_hub_ack_and_reproducibility_warnings",
+                  "classname": "tests.test_asdl_sync_contracts_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_asdl_ar_03_watermark_pinning_test_detection_and_fail_flag",
+                  "classname": "tests.test_asdl_sync_contracts_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_asdl_fr_03_nongit_bypass_and_unborn_head_fail_closed",
+                  "classname": "tests.test_asdl_sync_contracts_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/sync-shared-contracts/resources/scripts/sync_contracts.py",
+            "skills/sync-shared-contracts/resources/scripts/test_sync_contracts.py",
+            "tests/test_asdl_sync_contracts_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

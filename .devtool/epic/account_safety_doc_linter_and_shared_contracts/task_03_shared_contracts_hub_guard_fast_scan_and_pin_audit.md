@@ -1,13 +1,13 @@
 ---
 id: "task_03_shared_contracts_hub_guard_fast_scan_and_pin_audit"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "account_safety_doc_linter_and_shared_contracts"
 dueDate: null
 created: "2026-12-18T10:55:00+07:00"
-modified: "2026-12-18T05:07:24Z"
-completedAt: null
+modified: "2026-12-18T05:58:54Z"
+completedAt: "2026-12-18T05:58:54Z"
 labels: ["contract", "architecture", "feature"]
 order: "a03"
 review_tier: "full"
@@ -121,11 +121,11 @@ Then workspace A succeeds with exit 0 ("in_git == False"), workspace B without "
 
 ## Definition of Done
 
-- [ ] `resolve_topology` and `resolve_default_domain` resolve both container and domain Satellite `shared-contracts` symlinks across root and nested worktrees, `cmd_ack` binds hashes and parsed snapshots to single-read committed Hub bytes (failing closed on dirty or interleaved edits unless `--allow-uncommitted-hub`), and `cmd_check` / `cmd_diff_check` emit `WARNING: UNREPRODUCIBLE_HUB_PROOF` on non-reproducible commits (V2, V3)
-- [ ] `evaluate_domain_sync`, `cmd_check`, and `cmd_brief` separate `PENDING_RFCS` (`files_in_sync == True`, `strict_failure_reason == "pending_rfcs"`) from `DRIFT_DETECTED` (`strict_failure_reason == "contract_drift"`) while keeping `--strict` non-zero (V2, V3)
-- [ ] `_iter_scannable_source_files` and `scan_target_codebase` use `git ls-files -z` + `2 MiB` cap + lossless early exit, `detect_watermark_pinning_tests` separates `confidence="high"` from `confidence="advisory"` while filtering synthetic 40-hex fixtures, and `#2437` `unknown -> concrete` parity passes (V2, V3)
-- [ ] `ruff check`, `ruff format --check`, and `mypy` pass across all Allowed files (V4)
-- [ ] Assigned BDD integration scenarios pass with a fresh JUnit XML report at `build/test-results/asdl-task-03.xml` (V5)
+- [x] `resolve_topology` and `resolve_default_domain` resolve both container and domain Satellite `shared-contracts` symlinks across root and nested worktrees, `cmd_ack` binds hashes and parsed snapshots to single-read committed Hub bytes (failing closed on dirty or interleaved edits unless `--allow-uncommitted-hub`), and `cmd_check` / `cmd_diff_check` emit `WARNING: UNREPRODUCIBLE_HUB_PROOF` on non-reproducible commits (V2, V3) — verified PASS via `run_task_checks.py verify` (V2: 5 passed, V3: 67 passed)
+- [x] `evaluate_domain_sync`, `cmd_check`, and `cmd_brief` separate `PENDING_RFCS` (`files_in_sync == True`, `strict_failure_reason == "pending_rfcs"`) from `DRIFT_DETECTED` (`strict_failure_reason == "contract_drift"`) while keeping `--strict` non-zero (V2, V3) — verified PASS via V2 (`ASDL-HP-03`) and V3 regression
+- [x] `_iter_scannable_source_files` and `scan_target_codebase` use `git ls-files -z` + `2 MiB` cap + lossless early exit, `detect_watermark_pinning_tests` separates `confidence="high"` from `confidence="advisory"` while filtering synthetic 40-hex fixtures, and `#2437` `unknown -> concrete` parity passes (V2, V3) — verified PASS via V2 (`ASDL-EC-03`, `ASDL-AR-03`, `ASDL-FR-03`) and V3 regression
+- [x] `ruff check`, `ruff format --check`, and `mypy` pass across all Allowed files (V4) — verified PASS (`All checks passed`, `1 file already formatted`, `0 mypy issues`)
+- [x] Assigned BDD integration scenarios pass with a fresh JUnit XML report at `build/test-results/asdl-task-03.xml` (V5) — verified PASS (`5 passed`, JUnit XML written)
 
 ## Dependencies & Blockers
 

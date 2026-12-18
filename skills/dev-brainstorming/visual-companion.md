@@ -56,6 +56,18 @@ scripts/start-server.sh --project-dir /path/to/project
 
 The script backgrounds the server itself. If your environment reaps detached processes, use `--foreground` and launch the command with your platform's background execution mechanism.
 
+### Antigravity & Ephemeral-Shell Harnesses
+
+When `ANTIGRAVITY_AGENT` is set, `start-server.sh` automatically enables `--foreground` (unless `--background` is explicitly passed) and leaves `BRAINSTORM_OWNER_PID` empty unless explicitly provided by the caller so the 60-second `ownerAlive()` check does not terminate the server after an ephemeral wrapper shell exits.
+
+On Antigravity, launch the server with `run_command` using `IsDaemon: true` (`WaitMsBeforeAsync: 5000`) and `--foreground`:
+
+```bash
+scripts/start-server.sh --project-dir /path/to/project --foreground
+```
+
+If startup stdout was backgrounded before flushing, read `$STATE_DIR/server-info` under `<project>/.superpowers/brainstorm/<session>/state/server-info` to obtain the URL, port, `screen_dir`, and `state_dir`.
+
 If the URL is unreachable from your browser (common in remote/containerized setups), bind a non-loopback host:
 
 ```bash
