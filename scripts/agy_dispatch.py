@@ -2337,6 +2337,86 @@ def _dispatch_direct_agy_locked(
             os.close(lock_fd)
 
 
+# The line resume_context writes into an agy task-reviewer brief; run_on_pool attaches the delta below it.
+_REVIEW_DELTA_LINE_RE = re.compile(
+    r"^REVIEW DELTA \(epic `(?P<epic>[A-Za-z0-9._-]+)`, base "
+    r"`(?P<base>[0-9a-f]{4,64}|fork:epic/[A-Za-z0-9._/-]+)`\):[^\n]*$",
+    re.MULTILINE,
+)
+_WORKER_POOL_LOCK = threading.Lock()
+
+
+def _load_worker_pool() -> ModuleType:
+    with _WORKER_POOL_LOCK:
+        return _load_module_by_path(
+            "manage_worker_pool",
+            _KIT_ROOT
+            / "skills"
+            / "dev-implementation"
+            / "resources"
+            / "scripts"
+            / "manage_worker_pool.py",
+        )
+
+
+def _render_review_delta(delta: Mapping[str, Any]) -> str:
+    """The attached delta, bound to its base, the captured tree and HEAD, with the patch verbatim."""
+    files = "\n".join(f"  {line}" for line in delta["files"])
+    lines = [
+        f"- `git diff {delta['base']} {delta['head_tree']}` in `{delta['worktree']}`: "
+        f"`{delta['head_tree']}` is the slot tree at HEAD `{delta['head_sha']}`, captured at "
+        "dispatch (task evidence, review audit notes, `.devtool/state` and cache mounts left out); "
+        f"{delta['patch_bytes']} bytes, sha256 `{delta['patch_sha256']}`.",
+        f"- Changed files (git name-status):\n{files}"
+        if files
+        else "- No file differs between the base and the current tree.",
+    ]
+    patch = delta["patch"]
+    if patch is None:
+        lines.append(
+            f"- The patch is not attached: it is {delta['patch_bytes']} bytes, above the "
+            f"{delta['max_patch_bytes']}-byte limit. Read each changed file above in full."
+        )
+    elif patch:
+        longest = max((len(run) for run in re.findall(r"`+", patch)), default=0)
+        fence = "`" * max(3, longest + 1)
+        body = patch if patch.endswith("\n") else f"{patch}\n"
+        lines.append(f"{fence}diff\n{body}{fence}")
+    return "\n".join(lines)
+
+
+def _attach_review_delta(prompt_text: str, cwd_path: Path) -> str:
+    """Insert the delta a task-reviewer brief asks for directly below its `REVIEW DELTA` line.
+
+    The diff is computed here, at dispatch, in `cwd_path` (the slot under review), so the
+    Orchestrator that wrote the brief never reads source or test changes. A prompt without the
+    line is returned unchanged.
+    """
+    match = _REVIEW_DELTA_LINE_RE.search(prompt_text)
+    if match is None:
+        return prompt_text
+    try:
+        base = match["base"]
+        if base.startswith("fork:"):
+            base = subprocess.run(
+                ["git", "merge-base", "HEAD", base.removeprefix("fork:")],
+                cwd=cwd_path,
+                capture_output=True,
+                text=True,
+                check=True,
+            ).stdout.strip()
+        section = _render_review_delta(
+            _load_worker_pool().review_delta(cwd_path, match["epic"], base)
+        )
+    # git, the pool module or the slot may fail: tell the reviewer, never guess
+    except Exception as exc:
+        section = (
+            f"- No diff is attached: it could not be computed in `{cwd_path}` "
+            f"({type(exc).__name__}: {str(exc)[:200]})."
+        )
+    return f"{prompt_text[: match.end()]}\n{section}{prompt_text[match.end() :]}"
+
+
 def _ledgered(func: Callable[..., DispatchResult]) -> Callable[..., DispatchResult]:
     """Record every dispatch that returns through `func` in its epic's dispatch ledger."""
 
@@ -2381,6 +2461,8 @@ def run_on_pool(
     prompt_path = Path(prompt_file)
     prompt_text = prompt_path.read_text(encoding="utf-8")
     cwd_path = Path(cwd)
+    if mode == "read-only":
+        prompt_text = _attach_review_delta(prompt_text, cwd_path)
     log_path = Path(log)
 
     preflight_env = dict(os.environ)

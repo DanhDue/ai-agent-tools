@@ -3641,6 +3641,24 @@ _COLD_DIFF_RULE = (
     "Treat deviations_from_task as a claim to verify, not as a fact."
 )
 
+_REVIEW_DELTA_TOKEN_RE = re.compile(r"[0-9a-f]{4,64}|fork:epic/[A-Za-z0-9._/-]+")
+
+
+def _review_delta_line(epic_dir: str, base: str, fallback_files: str) -> str:
+    """The line below which `agy_dispatch.run_on_pool` attaches the review delta at dispatch."""
+    valid_epic = re.fullmatch(r"[A-Za-z0-9._-]+", epic_dir) is not None
+    if not valid_epic or _REVIEW_DELTA_TOKEN_RE.fullmatch(base) is None:
+        return (
+            "REVIEW DELTA: none can be attached to this brief (it names no usable base "
+            f"revision); read in full {fallback_files} instead."
+        )
+    return (
+        f"REVIEW DELTA (epic `{epic_dir}`, base `{base}`): the diff from this base to the slot's "
+        "current tree is attached right below this line when the brief is dispatched. If no diff "
+        f"follows, none was attached; read in full {fallback_files} instead."
+    )
+
+
 _BRIEF_ROLE_CONTRACTS: dict[str, tuple[str, str]] = {
     "task-implementer": (
         "Implement assigned Kanban task in isolated slot worktree using strict Red-Green-Refactor TDD, "
@@ -3936,6 +3954,7 @@ def emit_handoff_prompt(
     pass1_tree_sha: str | None = None,
     blockers_file: Path | str | None = None,
     task_id: str | None = None,
+    delta_base: str | None = None,
 ) -> None:
     if review_pass not in (1, 2):
         raise ValueError(f"review_pass must be 1 or 2, got {review_pass!r}")
@@ -4072,6 +4091,11 @@ MANDATORY TASKS & RULES:
                 '`NON_BLOCKING_OBSERVATION` under `Observations (Non-Blocking)` / `"observations"` '
                 'with `"verdict": "APPROVED"`. ' + _COLD_DIFF_RULE
             )
+            extra_block = "\n\n" + _review_delta_line(
+                target_dir,
+                (delta_base or "").strip() or f"fork:epic/{epic_slug}",
+                "the source and test files listed under `Allowed files` in the task spec",
+            )
         elif role_key == "task-reviewer" and review_pass == 2:
             sha_ref = (pass1_tree_sha or "").strip() or "<pass1_tree_sha>"
             loaded_blockers = _load_pass1_blockers(blockers_file, project_root)
@@ -4079,7 +4103,8 @@ MANDATORY TASKS & RULES:
                 objective = (
                     f"Run Pass 2 Delta-Only Verification using static read-only file inspection "
                     f"(zero shell commands — `agy --sandbox --mode plan` forbids shell execution) over "
-                    f"the pre-attached Fix Pass 1 delta (`git diff {sha_ref}`), Pass 1 blockers, "
+                    f"the Fix Pass 1 delta in this brief's `REVIEW DELTA` section (`git diff {sha_ref}` "
+                    f"against the slot's current tree), Pass 1 blockers, "
                     f"`{evidence_rel}`, `{bdd_rel}`, and task `## Definition of Done` `- [x]` "
                     "checkboxes as read-only Role 2.1 AI Architect & Reviewer; do NOT edit files, "
                     f"run shell commands, mark tasks done, or commit. {_COLD_DIFF_RULE}"
@@ -4101,10 +4126,11 @@ MANDATORY TASKS & RULES:
                 else ""
             )
             inspect_rule = (
-                f"- Inspect ONLY the pre-attached Fix Pass 1 delta (`git diff {sha_ref}` / "
-                f"`pass1_tree_sha`), Pass 1 blockers, `{evidence_rel}`, `{bdd_rel}`, and "
-                "task `## Definition of Done` `- [x]` checkboxes via read-only file tools "
-                "(zero shell commands — `agy --sandbox --mode plan` forbids shell execution).\n"
+                f"- Inspect ONLY the Fix Pass 1 delta in the `REVIEW DELTA` section below "
+                f"(`git diff {sha_ref}` / `pass1_tree_sha` against the slot's current tree), "
+                f"Pass 1 blockers, `{evidence_rel}`, `{bdd_rel}`, and task `## Definition of Done` "
+                "`- [x]` checkboxes via read-only file tools (zero shell commands — "
+                "`agy --sandbox --mode plan` forbids shell execution).\n"
                 if is_agy_plan_ro
                 else f"- Inspect ONLY `git diff {sha_ref}` (`pass1_tree_sha`), Pass 1 blockers, "
                 "`run_task_checks.py status`, and `check_bdd_traceability.py`.\n"
@@ -4118,6 +4144,12 @@ MANDATORY TASKS & RULES:
                 '(`category: "DIRECT_REGRESSION"`) or unresolved Pass 1 blockers may appear in `blockers`.'
                 f"{blockers_section}"
             )
+            if is_agy_plan_ro:
+                extra_block += "\n\n" + _review_delta_line(
+                    target_dir,
+                    (delta_base or pass1_tree_sha or "").strip(),
+                    "the files and lines each Pass 1 blocker names",
+                )
         elif role_key == "fix-planner":
             if is_agy_plan_ro:
                 objective = (

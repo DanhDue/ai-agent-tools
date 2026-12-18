@@ -13,6 +13,7 @@ from __future__ import annotations
 import ast
 from concurrent.futures import ThreadPoolExecutor
 import contextlib
+import hashlib
 import importlib.util
 import json
 import os
@@ -1225,6 +1226,41 @@ def _seed_runner_epic(
     return repo, epic_wt
 
 
+def _add_slot(repo: Path, epic: str, n: int = 1) -> Path:
+    slot = repo / ".worktrees" / f"{epic}-slot-{n}"
+    _git(
+        repo,
+        "worktree",
+        "add",
+        "-q",
+        "-b",
+        f"epic/{epic}-slot-{n}",
+        str(slot),
+        f"epic/{epic}",
+    )
+    return slot
+
+
+def _raw_diff(cwd: Path, base: str, head: str) -> str:
+    return subprocess.run(
+        [
+            "git",
+            "-c",
+            "core.quotePath=false",
+            "diff",
+            "--no-ext-diff",
+            "--no-color",
+            "--no-renames",
+            base,
+            head,
+        ],
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+
+
 def _new_runner(epic_wt: Path, epic: str) -> Any:
     runner = lifecycle_runner.LifecycleRunner(root=epic_wt, epic_slug=epic)
     runner.quota_gate = lambda *_a, **_kw: 0
@@ -2160,3 +2196,333 @@ def test_ctrl_c_while_workers_run_reaps_them_and_records_their_slots(
     finally:
         for pid in started_pids():
             _kill_group(pid)
+
+
+def test_runner_review_briefs_for_an_agy_reviewer_carry_a_review_delta_line(
+    tmp_path: Path,
+) -> None:
+    """An agy reviewer's runner brief marks where its delta is attached, for both passes, and writes nothing."""
+    epic = "demo_review_delta_brief"
+    _repo, epic_wt = _seed_runner_epic(tmp_path, epic, ["task_01_a"])
+    runner = _new_runner(epic_wt, epic)
+    head = _git(epic_wt, "rev-parse", "HEAD")
+    status_before = _git(epic_wt, "status", "--porcelain")
+    base = "0123abcd" * 5
+
+    pass2 = runner._build_task_reviewer_prompt(
+        "task_01_a",
+        None,
+        epic_wt,
+        head,
+        review_pass=2,
+        pass1_tree_sha=base,
+        pass1_blockers=[{"id": "B-1", "file": "src/task_01_a.py", "summary": "s"}],
+    )
+    assert f"REVIEW DELTA (epic `{epic}`, base `{base}`)" in pass2
+    scope = next(ln for ln in pass2.splitlines() if ln.startswith("- Scope:"))
+    assert "`REVIEW DELTA` section above" in scope
+    assert f"git diff {base}" in scope
+    assert "pre-attached" not in pass2
+
+    pass1 = runner._build_task_reviewer_prompt(
+        "task_01_a", None, epic_wt, head, review_pass=1, pre_task_sha=head
+    )
+    assert f"base `{head}`" in pass1
+    assert _git(epic_wt, "status", "--porcelain") == status_before
+
+
+def test_runner_dispatches_each_agy_review_pass_with_its_review_delta(
+    tmp_path: Path,
+) -> None:
+    """The runner's agy reviewer gets the real Pass 1 and Pass 2 diffs in the prompt it is sent."""
+    epic = "demo_review_delta_run"
+    _repo, epic_wt = _seed_runner_epic(tmp_path, epic, ["task_01_a"])
+    task_md = epic_wt / ".devtool" / "features" / "task_01_a.md"
+    task_md.write_text(
+        task_md.read_text(encoding="utf-8").replace(
+            'review_tier: "skip"', 'review_tier: "full"'
+        ),
+        encoding="utf-8",
+    )
+    _git(epic_wt, "commit", "-qam", "[DEMO] Require review")
+    fake_home = tmp_path / "_isolated_home"
+    (fake_home / ".d3nexus").mkdir(parents=True, exist_ok=True)
+    (fake_home / ".d3nexus" / "agy_profiles.json").write_text(
+        json.dumps({"schema_version": 1, "pool": []}), encoding="utf-8"
+    )
+    runner = _new_runner(epic_wt, epic)
+    reviewer_stdin: list[str] = []
+    implemented = [0]
+
+    def launch(
+        argv: list[str],
+        *,
+        cwd: Path,
+        env: dict[str, str],
+        stdin_text: str,
+        profile: str | None,
+        via_ag_run: bool,
+    ) -> tuple[int, str, str]:
+        _ = (env, profile, via_ag_run)
+        if "--sandbox" in argv:
+            reviewer_stdin.append(stdin_text)
+            first = len(reviewer_stdin) == 1
+            verdict = {
+                "task_id": "task_01_a",
+                "pass": 1 if first else 2,
+                "verdict": "CHANGES_REQUESTED" if first else "APPROVED",
+                "head_sha": _git(cwd, "rev-parse", "HEAD"),
+                "done_gate": "PASS",
+                "blockers": [
+                    {
+                        "id": "B-1",
+                        "category": "BDD_VIOLATION",
+                        "file": "src/task_01_a.py",
+                        "summary": "Raise BASE",
+                        "remediation": "Raise BASE",
+                    }
+                ]
+                if first
+                else [],
+                "observations": [],
+            }
+            return 0, f"```json\n{json.dumps(verdict)}\n```\n", ""
+        implemented[0] += 1
+        (Path(cwd) / "src" / "task_01_a.py").write_text(
+            f"BASE = {implemented[0]}\n", encoding="utf-8"
+        )
+        _git(cwd, "commit", "-qam", f"[DEMO] Implement pass {implemented[0]}")
+        summary = {
+            "task_id": "task_01_a",
+            "slot": 1,
+            "status": "DONE",
+            "head_sha": _git(cwd, "rev-parse", "HEAD"),
+            "verify": "PASS",
+            "changed_files": ["src/task_01_a.py"],
+            "non_test_modules_changed": 1,
+            "review_tier": "full",
+            "labels": [],
+            "finalized": False,
+        }
+        return 0, f"```json\n{json.dumps(summary)}\n```\n", ""
+
+    runner.dispatcher.pool_dispatcher = lambda binding, mode, **kw: (
+        agy_dispatch.run_on_pool(
+            binding, mode, launcher=launch, host_profile="p1", **kw
+        )
+    )
+    assert runner._execute_single_task("task_01_a"), runner.state.last_error
+    assert len(reviewer_stdin) == 2
+    first, second = reviewer_stdin
+    assert "REVIEW DELTA (epic `" in first
+    assert "-BASE = 0" in first and "+BASE = 1" in first
+    assert "REVIEW DELTA (epic `" in second
+    assert "-BASE = 1" in second and "+BASE = 2" in second
+    assert "-BASE = 0" not in second
+
+
+@pytest.mark.parametrize("review_pass", [1, 2])
+def test_emitted_agy_review_brief_gets_its_review_delta_only_when_dispatched(
+    tmp_path: Path, review_pass: int
+) -> None:
+    """`--emit-prompt brief` shows the Orchestrator no code; the dispatch attaches the slot's delta."""
+    epic = "demo_review_delta_cli"
+    repo, epic_wt = _seed_runner_epic(tmp_path, epic, ["task_01_a"])
+    fake_home = tmp_path / "_isolated_home"
+    slot = _add_slot(repo, epic)
+    (slot / "src" / "task_01_a.py").write_text("BASE = 1\n", encoding="utf-8")
+    _git(slot, "commit", "-qam", "[DEMO] Pass 1 work")
+    p1 = manage_worker_pool.capture_slot_tree_sha(slot, epic)
+    if review_pass == 2:
+        (slot / "src" / "task_01_a.py").write_text("BASE = 2\n", encoding="utf-8")
+        _git(slot, "commit", "-qam", "[DEMO] Fix pass")
+
+    emitted = _run_resume_cli(
+        epic_wt,
+        [
+            "--emit-prompt",
+            "brief",
+            "--brief-role",
+            "task-reviewer",
+            "--epic",
+            epic,
+            "--task",
+            "task_01_a",
+            "--review-pass",
+            str(review_pass),
+            *(["--pass1-tree-sha", p1] if review_pass == 2 else []),
+        ],
+        home_dir=fake_home,
+    )
+    assert emitted.returncode == 0, emitted.stderr
+    assert "BASE = " not in emitted.stdout
+    marker_base = p1 if review_pass == 2 else f"fork:epic/{epic}"
+    assert f"REVIEW DELTA (epic `{epic}`, base `{marker_base}`)" in emitted.stdout
+
+    prompt_file = tmp_path / "review_prompt.txt"
+    prompt_file.write_text(emitted.stdout, encoding="utf-8")
+    seen: list[str] = []
+
+    def capture(
+        argv: list[str],
+        *,
+        cwd: Path,
+        env: dict[str, str],
+        stdin_text: str,
+        profile: str | None,
+        via_ag_run: bool,
+    ) -> tuple[int, str, str]:
+        _ = (argv, cwd, env, profile, via_ag_run)
+        seen.append(stdin_text)
+        return 0, "```json\n{}\n```\n", ""
+
+    res = agy_dispatch.run_on_pool(
+        persona_config.resolve_persona(
+            "ai_architect_reviewer", slot, real_home=fake_home
+        ),
+        "read-only",
+        prompt_file=prompt_file,
+        cwd=slot,
+        log=tmp_path / "review.log",
+        owner={
+            "repo": slot.name,
+            "epic": epic,
+            "task": "task_01_a",
+            "slot": 1,
+            "role": "task-reviewer",
+            "pid": os.getpid(),
+            "host": "test",
+        },
+        real_home=fake_home,
+        host_profile="p1",
+        launcher=capture,
+    )
+    assert res.status == "ok", res
+    head_tree = manage_worker_pool.capture_slot_tree_sha(slot, epic)
+    base = p1 if review_pass == 2 else _git(slot, "merge-base", "HEAD", f"epic/{epic}")
+    raw = _raw_diff(slot, base, head_tree)
+    assert len(seen) == 1
+    assert f"`git diff {base} {head_tree}`" in seen[0]
+    assert raw in seen[0]
+    assert hashlib.sha256(raw.encode("utf-8")).hexdigest() in seen[0]
+    assert _git(slot, "status", "--porcelain") == ""
+    assert _git(epic_wt, "status", "--porcelain") == ""
+
+
+def test_review_delta_above_the_size_limit_lists_every_file_and_attaches_no_patch(
+    tmp_path: Path,
+) -> None:
+    """A delta over the size cap names every changed file and attaches no patch."""
+    epic = "demo_review_delta_big"
+    repo, _epic_wt = _seed_runner_epic(tmp_path, epic, ["task_01_a"])
+    slot = _add_slot(repo, epic)
+    base = _git(slot, "rev-parse", "HEAD")
+    (slot / "src" / "big.py").write_text(
+        "".join(f"LINE_{i:06d} = {i}\n" for i in range(8000)), encoding="utf-8"
+    )
+    _git(slot, "add", "-A")
+    _git(slot, "commit", "-qm", "[DEMO] Big file")
+    text = agy_dispatch._attach_review_delta(
+        f"REVIEW DELTA (epic `{epic}`, base `{base}`): x\n", slot
+    )
+    assert "A\tsrc/big.py" in text
+    assert "The patch is not attached" in text
+    assert "```diff" not in text
+    assert "+LINE_000001" not in text
+
+
+def test_review_delta_fence_outlasts_backticks_in_the_patch(tmp_path: Path) -> None:
+    """A patch that holds a code fence is wrapped in a longer fence, so it cannot end the block early."""
+    epic = "demo_review_delta_fence"
+    repo, _epic_wt = _seed_runner_epic(tmp_path, epic, ["task_01_a"])
+    slot = _add_slot(repo, epic)
+    base = _git(slot, "rev-parse", "HEAD")
+    (slot / "docs").mkdir()
+    (slot / "docs" / "x.md").write_text("```python\nx = 1\n```\n", encoding="utf-8")
+    _git(slot, "add", "-A")
+    _git(slot, "commit", "-qm", "[DEMO] Doc with a fence")
+    text = agy_dispatch._attach_review_delta(
+        f"REVIEW DELTA (epic `{epic}`, base `{base}`): x\n", slot
+    )
+    assert "````diff\n" in text
+    assert text.rstrip().endswith("````")
+
+
+def test_review_delta_that_cannot_be_computed_is_reported_and_needs_no_shell(
+    tmp_path: Path,
+) -> None:
+    """A brief without a base says so, and a dispatch that cannot compute the delta says why."""
+    epic = "demo_review_delta_missing"
+    repo, epic_wt = _seed_runner_epic(tmp_path, epic, ["task_01_a"])
+    slot = _add_slot(repo, epic)
+    emitted = _run_resume_cli(
+        epic_wt,
+        [
+            "--emit-prompt",
+            "brief",
+            "--brief-role",
+            "task-reviewer",
+            "--epic",
+            epic,
+            "--task",
+            "task_01_a",
+            "--review-pass",
+            "2",
+        ],
+        home_dir=tmp_path / "_isolated_home",
+    )
+    assert emitted.returncode == 0, emitted.stderr
+    assert "REVIEW DELTA: none can be attached" in emitted.stdout
+    assert "pre-attached" not in emitted.stdout
+    text = agy_dispatch._attach_review_delta(
+        f"REVIEW DELTA (epic `{epic}`, base `feedface`): x\n", slot
+    )
+    assert "No diff is attached: it could not be computed" in text
+
+
+def test_write_mode_dispatch_never_attaches_a_review_delta(tmp_path: Path) -> None:
+    """Only read-only dispatches are expanded; a write-mode prompt reaches the CLI as written."""
+    epic = "demo_review_delta_write"
+    repo, _epic_wt = _seed_runner_epic(tmp_path, epic, ["task_01_a"])
+    fake_home = tmp_path / "_isolated_home"
+    slot = _add_slot(repo, epic)
+    base = _git(slot, "rev-parse", "HEAD")
+    prompt_text = f"Implement.\nREVIEW DELTA (epic `{epic}`, base `{base}`): x\n"
+    prompt_file = tmp_path / "write_prompt.txt"
+    prompt_file.write_text(prompt_text, encoding="utf-8")
+    seen: list[str] = []
+
+    def capture(
+        argv: list[str],
+        *,
+        cwd: Path,
+        env: dict[str, str],
+        stdin_text: str,
+        profile: str | None,
+        via_ag_run: bool,
+    ) -> tuple[int, str, str]:
+        _ = (argv, cwd, env, profile, via_ag_run)
+        seen.append(stdin_text)
+        return 0, "done\n", ""
+
+    res = agy_dispatch.run_on_pool(
+        persona_config.resolve_persona("programmer", slot, real_home=fake_home),
+        "write",
+        prompt_file=prompt_file,
+        cwd=slot,
+        log=tmp_path / "write.log",
+        owner={
+            "repo": slot.name,
+            "epic": epic,
+            "task": "task_01_a",
+            "slot": 1,
+            "role": "task-implementer",
+            "pid": os.getpid(),
+            "host": "test",
+        },
+        real_home=fake_home,
+        host_profile="p1",
+        launcher=capture,
+    )
+    assert res.status == "ok", res
+    assert seen == [prompt_text]

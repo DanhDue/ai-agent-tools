@@ -15,6 +15,7 @@ from collections.abc import Iterator, Mapping, Sequence
 import contextlib
 from datetime import datetime, timezone
 import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -911,6 +912,84 @@ def capture_slot_tree_sha(
             check=True,
         )
         return tree_res.stdout.strip()
+
+
+# Largest patch attached to a reviewer prompt; agy keeps prompts of this size whole.
+REVIEW_DELTA_MAX_PATCH_BYTES = 100_000
+
+
+def _review_delta_pathspecs(main_wt: Path, slot_path: Path, epic_dir: str) -> list[str]:
+    """Pathspecs shared by triage-fix and review deltas: the tree minus mounts, evidence, notes, state."""
+    return [
+        ".",
+        *(f":(exclude){rel}" for rel in _get_excluded_mounts(main_wt, slot_path)),
+        f":(exclude).devtool/epic/{epic_dir}/evidence",
+        f":(exclude).devtool/epic/{epic_dir}/review_audit_notes*",
+        ":(exclude).devtool/state",
+    ]
+
+
+def review_delta(
+    slot_path: Path,
+    epic_dir: str,
+    base: str,
+    *,
+    main_wt: Path | None = None,
+    max_patch_bytes: int = REVIEW_DELTA_MAX_PATCH_BYTES,
+) -> dict[str, Any]:
+    """Return what changed in `slot_path` since `base`, as triage-fix measures it, read-only.
+
+    `head_tree` is the slot's current tree from `capture_slot_tree_sha`. `patch` is None when the
+    unified diff exceeds `max_patch_bytes`; `files` always lists every change. Raises
+    `subprocess.CalledProcessError` when git cannot read `base` or the slot.
+    """
+    registry_root = _resolve_main_wt_for_slot(slot_path, epic_dir, main_wt)
+    head_tree = capture_slot_tree_sha(slot_path, epic_dir, main_wt=registry_root)
+    diff = [
+        "git",
+        "-c",
+        "core.quotePath=false",
+        "diff",
+        "--no-ext-diff",
+        "--no-color",
+        "--no-renames",
+    ]
+    span = [
+        base,
+        head_tree,
+        "--",
+        *_review_delta_pathspecs(registry_root, slot_path, epic_dir),
+    ]
+    names = (
+        subprocess.run(
+            [*diff, "--name-status", "-z", *span],
+            cwd=slot_path,
+            capture_output=True,
+            check=True,
+        )
+        .stdout.decode("utf-8", "replace")
+        .split("\0")
+    )
+    patch = subprocess.run(
+        [*diff, *span], cwd=slot_path, capture_output=True, check=True
+    ).stdout
+    return {
+        "worktree": str(slot_path),
+        "base": base,
+        "head_sha": _git_head_sha(slot_path),
+        "head_tree": head_tree,
+        "files": [
+            f"{status}\t{path}"
+            for status, path in zip(names[0::2], names[1::2])
+            if status
+        ],
+        "patch_bytes": len(patch),
+        "patch_sha256": hashlib.sha256(patch).hexdigest(),
+        "max_patch_bytes": max_patch_bytes,
+        "patch": patch.decode("utf-8", "replace")
+        if len(patch) <= max_patch_bytes
+        else None,
+    }
 
 
 def _ref_exists(repo_root: Path, ref: str) -> bool:
@@ -1947,14 +2026,7 @@ def triage_fix_slot(
 
     registry_root = main_wt if main_wt.is_dir() else repo_root
     curr_tree_sha = capture_slot_tree_sha(slot_path, epic_dir, main_wt=registry_root)
-    excluded_mounts = _get_excluded_mounts(registry_root, slot_path)
-    diff_pathspecs = [
-        ".",
-        *(f":(exclude){rel}" for rel in excluded_mounts),
-        f":(exclude).devtool/epic/{epic_dir}/evidence",
-        f":(exclude).devtool/epic/{epic_dir}/review_audit_notes*",
-        ":(exclude).devtool/state",
-    ]
+    diff_pathspecs = _review_delta_pathspecs(registry_root, slot_path, epic_dir)
     numstat_res = subprocess.run(
         [
             "git",

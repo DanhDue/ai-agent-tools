@@ -22,6 +22,8 @@ import subprocess
 import sys
 
 _REAL_SUBPROCESS_POPEN = subprocess.Popen
+# Start of the line resume_context writes when an agy review brief will get its delta at dispatch.
+_REVIEW_DELTA_MARK = "REVIEW DELTA (epic `"
 import tempfile
 import threading
 import time
@@ -2846,6 +2848,7 @@ class LifecycleRunner:
         review_pass: int = 1,
         pass1_tree_sha: str | None = None,
         task_id: str | None = None,
+        delta_base: str | None = None,
     ) -> str:
         """Render canonical persona contract brief via resume_context.emit_handoff_prompt."""
         buf = io.StringIO()
@@ -2862,11 +2865,14 @@ class LifecycleRunner:
             }
             try:
                 sig = inspect.signature(rc_mod.emit_handoff_prompt)
-                if "task_id" in sig.parameters or any(
+                accepts_any = any(
                     p.kind == inspect.Parameter.VAR_KEYWORD
                     for p in sig.parameters.values()
-                ):
+                )
+                if "task_id" in sig.parameters or accepts_any:
                     call_kwargs["task_id"] = task_id
+                if "delta_base" in sig.parameters or accepts_any:
+                    call_kwargs["delta_base"] = delta_base
             except (TypeError, ValueError):
                 pass
             with contextlib.redirect_stdout(buf):
@@ -3071,6 +3077,7 @@ class LifecycleRunner:
         pass1_tree_sha: str | None = None,
         pass1_blockers: Sequence[Mapping[str, Any]] | None = None,
         deviations: Sequence[str] | None = None,
+        pre_task_sha: str | None = None,
     ) -> str:
         """Build read-only Role 2.1 task-reviewer brief for Pass 1 or Pass 2 Delta-Only audit."""
         task_rel = f".devtool/features/{task_slug}.md"
@@ -3087,6 +3094,7 @@ class LifecycleRunner:
             review_pass=review_pass,
             pass1_tree_sha=pass1_tree_sha,
             task_id=task_slug,
+            delta_base=(pass1_tree_sha if review_pass >= 2 else pre_task_sha) or None,
         )
         header_prefix = f"{role_header}\n\n" if role_header else ""
         deviations_line = (
@@ -3116,15 +3124,24 @@ class LifecycleRunner:
                 "cli",
                 "",
             )
-            scope_inputs = (
-                "Pass 1 blockers"
-                if reviewer_cli == "agy"
-                else "Pass 1 blockers, `run_task_checks.py status`, and `check_bdd_traceability.py`"
-            )
+            if reviewer_cli != "agy":
+                scope = (
+                    f"`git diff {sha_ref}`, Pass 1 blockers, `run_task_checks.py status`, "
+                    "and `check_bdd_traceability.py`"
+                )
+            elif _REVIEW_DELTA_MARK in role_header:
+                scope = (
+                    f"the `REVIEW DELTA` section above (`git diff {sha_ref}` against the "
+                    "slot's current tree) and Pass 1 blockers"
+                )
+            else:
+                scope = (
+                    "Pass 1 blockers, by reading the files they name (no delta is attached, "
+                    f"and `git diff {sha_ref}` cannot run in agy plan mode)"
+                )
             return (
                 f"{common}"
-                f"- Scope: Delta-Only Verification — inspect ONLY `git diff {sha_ref}`, "
-                f"{scope_inputs}.\n"
+                f"- Scope: Delta-Only Verification — inspect ONLY {scope}.\n"
                 f"- Strict Rule: Do NOT introduce new non-regression findings, new edge cases, "
                 f"or style nitpicks in Pass 2. Only unresolved Pass 1 blockers or direct regressions "
                 f"introduced by Fix Pass 1 (`DIRECT_REGRESSION`) may appear in `blockers`.\n"
@@ -3488,6 +3505,7 @@ class LifecycleRunner:
                 pass1_tree_sha=pass1_tree_sha,
                 pass1_blockers=pass1_blockers,
                 deviations=deviations or None,
+                pre_task_sha=pre_task_sha,
             )
             rev_code, rev_out, rev_err, rev_disp_ok = self._dispatch_persona(
                 "ai_architect_reviewer",
