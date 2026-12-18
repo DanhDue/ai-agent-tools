@@ -39,6 +39,7 @@ def _load_module(name: str, path: Path) -> ModuleType:
     spec = importlib.util.spec_from_file_location(name, str(path))
     if spec is None or spec.loader is None:
         pytest.fail(f"Failed to create module spec for {path}")
+    assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)
     sys.modules[name] = mod
     try:
@@ -422,7 +423,7 @@ class Test_Integration:
         assert res_argv.returncode == 0, res_argv.stderr
         assert (
             res_argv.stdout.strip()
-            == "agy --sandbox --mode plan --model gemini-4-hydrogen-xhigh --effort xhigh"
+            == "agy --sandbox --mode plan --model gemini-4-hydrogen-xhigh"
         )
 
         res_status = _run_cli(

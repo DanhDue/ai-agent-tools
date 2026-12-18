@@ -1,13 +1,13 @@
 ---
 id: "task_01_persona_argv_process_tree_and_dead_review_gc"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "dispatch_supervision_pool_and_full_auto_safety"
 dueDate: null
 created: "2026-12-18T10:30:00+07:00"
-modified: "2026-12-18T10:30:00+07:00"
-completedAt: null
+modified: "2026-12-18T05:46:12Z"
+completedAt: "2026-12-18T05:46:12Z"
 labels: ["architecture", "concurrency", "feature"]
 order: "a01"
 review_tier: "full"
@@ -150,11 +150,11 @@ Then "is_unrecognized_model_output" returns True only for the unrecognized-model
 
 ## Definition of Done
 
-- [ ] `agy_effort_args()` omits `--effort` exclusively on effort-suffixed `cli == "agy"` models while preserving `--effort` on non-suffixed `agy`, `claude`, and `codex` bindings, `is_unrecognized_model_output()` separates model-catalog rejections from `401`/`429` errors, and all 8 amended `build_dispatch_argv` test suites (including `tests/test_agy_effortless_models.py`) pass (V2, V3)
-- [ ] Single-fork `collect_descendant_tree_snapshot()`, `_parse_ps_cpu_seconds()`, and `terminate_process_tree()` parse BSD/Linux CPU formats, exclude `Z` zombies and protected PIDs, and reap `start_new_session=True` `SIG_IGN` `fcntl.flock` lock-holding grandchildren cleanly (V2, V3)
-- [ ] `prune_dead_review_worktrees()` and `worktree_gc.py` prune dirty/unmerged dead-PID `*-review-<dead_pid>` orphans while leaving live-PID review worktrees untouched (V2, V3)
-- [ ] `ruff check`, `ruff format --check`, and `mypy` pass across all Allowed files (V4)
-- [ ] Assigned BDD integration scenarios pass with a fresh JUnit XML report at `build/test-results/dspf-task-01.xml` (V5)
+- [x] `agy_effort_args()` omits `--effort` exclusively on effort-suffixed `cli == "agy"` models while preserving `--effort` on non-suffixed `agy`, `claude`, and `codex` bindings, `is_unrecognized_model_output()` separates model-catalog rejections from `401`/`429` errors, and all 8 amended `build_dispatch_argv` test suites (including `tests/test_agy_effortless_models.py`) pass (V2, V3) — `V2 exit 0, 7 passed; V3 exit 0, 237 passed`
+- [x] Single-fork `collect_descendant_tree_snapshot()`, `_parse_ps_cpu_seconds()`, and `terminate_process_tree()` parse BSD/Linux CPU formats, exclude `Z` zombies and protected PIDs, and reap `start_new_session=True` `SIG_IGN` `fcntl.flock` lock-holding grandchildren cleanly (V2, V3) — `V2 exit 0, 7 passed; V3 exit 0, 237 passed`
+- [x] `prune_dead_review_worktrees()` and `worktree_gc.py` prune dirty/unmerged dead-PID `*-review-<dead_pid>` orphans while leaving live-PID review worktrees untouched (V2, V3) — `V2 exit 0, 7 passed; V3 exit 0, 237 passed`
+- [x] `ruff check`, `ruff format --check`, and `mypy` pass across all Allowed files (V4) — `V4 exit 0, ruff check/format + mypy 13 files clean`
+- [x] Assigned BDD integration scenarios pass with a fresh JUnit XML report at `build/test-results/dspf-task-01.xml` (V5) — `V5 exit 0, 7 passed, fresh JUnit XML; BDD traceability 5/5 PASS`
 
 ## Dependencies & Blockers
 

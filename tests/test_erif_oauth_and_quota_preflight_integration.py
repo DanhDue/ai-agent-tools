@@ -279,7 +279,7 @@ def test_erif_ar_01_persona_config_oauth_failure_patterns_and_c1b_boundary(
         == expected_classification
     )
 
-    # Strict Sub-Epic C1b boundary: build_dispatch_argv signature and --effort behavior stay intact
+    # Obs 2039: build_dispatch_argv signature stays intact and matches run_external_review by omitting --effort on suffixed agy models
     sig = inspect.signature(persona_config.build_dispatch_argv)
     assert list(sig.parameters.keys()) == ["binding", "mode", "headless_flags"]
     binding = persona_config.PersonaBinding(
@@ -299,8 +299,6 @@ def test_erif_ar_01_persona_config_oauth_failure_patterns_and_c1b_boundary(
         "plan",
         "--model",
         "gemini-4-argon-high",
-        "--effort",
-        "high",
     ]
 
 

@@ -658,10 +658,7 @@ def test_tto_hp_08_end_to_end_pipeline() -> None:
             "--model" in agy_argv
             and agy_argv[agy_argv.index("--model") + 1] == "gemini-4-hydrogen-xhigh"
         )
-        assert (
-            "--effort" in agy_argv
-            and agy_argv[agy_argv.index("--effort") + 1] == "xhigh"
-        )
+        assert "--effort" not in agy_argv
 
         worker_prompt = (agy_dir / "prompt.txt").read_text(encoding="utf-8")
         assert "task_01_feature" in worker_prompt

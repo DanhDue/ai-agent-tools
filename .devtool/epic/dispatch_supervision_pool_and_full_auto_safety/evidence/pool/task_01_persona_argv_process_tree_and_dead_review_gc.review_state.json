@@ -1,0 +1,44 @@
+{
+  "slot": 1,
+  "task_id": "task_01_persona_argv_process_tree_and_dead_review_gc",
+  "pass1_tree_sha": "5e924223e71b67ca61c46e1f04c57eb8b105a530",
+  "pass1_head_sha": "dc72dfa03a7c111b8a2e25d5c570c05497e12dc0",
+  "pass1_blockers": [
+    {
+      "id": "BLK-1",
+      "category": "RUNTIME_SAFETY",
+      "file": "skills/dev-implementation/resources/scripts/proof_workspace.py",
+      "lines": "224-234",
+      "summary": "prune_dead_review_worktrees() leaks raw os.open() file descriptor lock_fd on BlockingIOError because the inner except BlockingIOError returns [] before closing lock_fd.",
+      "fix": "Remove the inner try/except BlockingIOError wrapper around fcntl.flock() so BlockingIOError falls into except OSError, which closes lock_fd before returning []."
+    },
+    {
+      "id": "BLK-2",
+      "category": "RUNTIME_SAFETY",
+      "file": "scripts/worktree_gc.py",
+      "lines": "96-131,334-348",
+      "summary": "_load_registered_worktrees() fails open to (None, None) (branch=None) when its git worktree list --porcelain call fails or misses a path in reg_paths, causing Step 3.5 (is_registered and branch is None) to misclassify branch-attached *-review-<dead_pid> worktrees as detached stale_dead_pid_review_worktree and force-remove them.",
+      "fix": "Return None from _load_registered_worktrees() when proc is None, proc.returncode != 0, or any reg_paths entry is missing from meta so classify_entry() fails closed to DIRTY_PROTECTED."
+    }
+  ],
+  "review_passes_used": 2,
+  "fix_passes_used": 1,
+  "triage_fix": {
+    "tier1_status": "HIGH_RISK",
+    "triggers": [
+      "NON_TEST_DIFF_OVER_30_LINES",
+      "CONCURRENCY_OR_LOCKING_CHANGED"
+    ],
+    "non_test_changed_lines": 76,
+    "test_changed_lines": 160,
+    "changed_files": [
+      ".devtool/epic/dispatch_supervision_pool_and_full_auto_safety/task_01_persona_argv_process_tree_and_dead_review_gc.md",
+      ".devtool/features/task_01_persona_argv_process_tree_and_dead_review_gc.md",
+      "scripts/worktree_gc.py",
+      "skills/dev-implementation/resources/scripts/proof_workspace.py",
+      "tests/test_dspf_argv_tree_and_worktree_gc_integration.py"
+    ],
+    "curr_tree_sha": "81ce0bea3d08545d4c139caf1e8de835b6f73f0f"
+  },
+  "updated_at": "2026-12-18T05:42:54+00:00"
+}
