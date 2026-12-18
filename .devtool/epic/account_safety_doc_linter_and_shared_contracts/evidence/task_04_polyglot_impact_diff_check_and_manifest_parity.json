@@ -1,0 +1,179 @@
+{
+  "schema": 1,
+  "task": "task_04_polyglot_impact_diff_check_and_manifest_parity",
+  "runs": {
+    "red": {
+      "head": "c5ec2378c7fdd5cf731e22c60de57b786f840078",
+      "tree": "1cee1460e1e221c077c76bda71e04c16c0c9ae39",
+      "patch_id": "66de6233deec9b86d9765df69a8fb8ddfe6975b6",
+      "started": "2026-12-18T05:41:17Z",
+      "finished": "2026-12-18T05:41:22Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_asdl_check_code_impact_integration.py::test_asdl_hp_04_polyglot_callers_cross_ext_crate_and_inline_rust_pairing",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-18T05:41:17Z",
+          "finished": "2026-12-18T05:41:21Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "___ test_asdl_hp_04_polyglot_callers_cross_ext_crate_and_inline_rust_pairing ___",
+            "tests/test_asdl_check_code_impact_integration.py:239: in test_asdl_hp_04_polyglot_callers_cross_ext_crate_and_inline_rust_pairing",
+            "    assert \"src/pages/Dashboard.tsx\" in report.callers",
+            "E   AssertionError: assert 'src/pages/Dashboard.tsx' in {'__pycache__/caller.py': [1], 'venv/lib/caller.py': [1]}",
+            "E    +  where {'__pycache__/caller.py': [1], 'venv/lib/caller.py': [1]} = ImpactReport(files=['src/components/QuotaCard.astro', 'crates/token_meter/src/lib.rs', 'crates/inline_only/src/parser....': False, 'test_file': None, 'coverage_percent': 0.0, 'coverage_state': 'NO_TESTS_FOUND', 'untested_error_paths': []}}).callers",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_asdl_check_code_impact_integration.py::test_asdl_hp_04_polyglot_callers_cross_ext_crate_and_inline_rust_pairing",
+            "1 failed in 0.34s"
+          ],
+          "output_sha256": "cf0acd7ca8719e1d4471d4fae2b5759243b2e67d13e1ec0f6bb8052aa7d32758",
+          "test_state_wait_seconds": 3.294,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "c5ec2378c7fdd5cf731e22c60de57b786f840078",
+      "tree": "8562b24791659395e71ad4c0658ea482a6a165be",
+      "patch_id": "61d7a9090cf73330829e531d4cb77e3a90fe60c7",
+      "started": "2026-12-18T05:46:19Z",
+      "finished": "2026-12-18T05:46:40Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_asdl_check_code_impact_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-18T05:46:19Z",
+          "finished": "2026-12-18T05:46:21Z",
+          "output_tail": [
+            ".....                                                                    [100%]",
+            "5 passed in 1.49s"
+          ],
+          "output_sha256": "bb0e8ca37d9f7078dc7abf603fdee6ef16920a1fcce69f9cbd8619744be0fac7",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 skills/impact-analysis/resources/scripts/test_check_code_impact.py tests/test_dtrp_design_risks_unit.py tests/test_dtrp_readiness_r9_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-18T05:46:21Z",
+          "finished": "2026-12-18T05:46:37Z",
+          "output_tail": [
+            "........................................................................ [ 78%]",
+            "....................                                                     [100%]",
+            "92 passed in 16.51s"
+          ],
+          "output_sha256": "83d1b0fd00ecc28cc42e5c27670b5c43889f7858683ee26a750a07632aeb3863",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check skills/impact-analysis/resources/scripts/check_code_impact.py tests/test_asdl_check_code_impact_integration.py && ruff format --check tests/test_asdl_check_code_impact_integration.py && mypy skills/impact-analysis/resources/scripts/check_code_impact.py tests/test_asdl_check_code_impact_integration.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-18T05:46:37Z",
+          "finished": "2026-12-18T05:46:38Z",
+          "output_tail": [
+            "All checks passed!",
+            "1 file already formatted",
+            "Success: no issues found in 2 source files"
+          ],
+          "output_sha256": "ac6d536e1dab7c2a33fc9a0a1c69c3192d2f37ddb459b78e53334861c3dccf91",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/asdl-task-04.xml tests/test_asdl_check_code_impact_integration.py",
+          "expect": "exit 0; results build/test-results/asdl-task-04.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-18T05:46:38Z",
+          "finished": "2026-12-18T05:46:39Z",
+          "output_tail": [
+            ".....                                                                    [100%]",
+            "5 passed in 1.26s"
+          ],
+          "output_sha256": "fe8023deeb9722390f1cc9ed9e155bedab60e5080e92d2cb29a04ae674999a15",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/asdl-task-04.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 5,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_asdl_hp_04_polyglot_callers_cross_ext_crate_and_inline_rust_pairing",
+                  "classname": "tests.test_asdl_check_code_impact_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_asdl_ec_04_short_stem_filename_first_and_import_scoped_fallback",
+                  "classname": "tests.test_asdl_check_code_impact_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_asdl_st_04_coverage_states_distinguish_measured_zero_and_no_paired_test",
+                  "classname": "tests.test_asdl_check_code_impact_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_asdl_ar_04_contract_diff_check_gate_suites_discovered_symbol_independently",
+                  "classname": "tests.test_asdl_check_code_impact_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_asdl_fr_04_workspace_manifest_parity_tests_skip_ignored_dirs",
+                  "classname": "tests.test_asdl_check_code_impact_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/impact-analysis/resources/scripts/check_code_impact.py",
+            "tests/test_asdl_check_code_impact_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

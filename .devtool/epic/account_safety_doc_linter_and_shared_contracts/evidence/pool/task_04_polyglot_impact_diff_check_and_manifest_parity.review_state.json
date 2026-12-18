@@ -1,0 +1,11 @@
+{
+  "slot": 2,
+  "task_id": "task_04_polyglot_impact_diff_check_and_manifest_parity",
+  "pass1_tree_sha": "7c1c0a94449ba6e2fa17dca9d162aba41d5cf79e",
+  "pass1_head_sha": "c5ec2378c7fdd5cf731e22c60de57b786f840078",
+  "pass1_blockers": [],
+  "review_passes_used": 1,
+  "fix_passes_used": 0,
+  "triage_fix": null,
+  "updated_at": "2026-12-18T05:52:32+00:00"
+}

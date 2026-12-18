@@ -1,13 +1,13 @@
 ---
 id: "task_04_polyglot_impact_diff_check_and_manifest_parity"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "account_safety_doc_linter_and_shared_contracts"
 dueDate: null
 created: "2026-12-18T10:55:00+07:00"
-modified: "2026-12-18T05:07:25Z"
-completedAt: null
+modified: "2026-12-18T05:58:58Z"
+completedAt: "2026-12-18T05:58:58Z"
 labels: ["architecture", "feature"]
 order: "a04"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 04: Extend check_code_impact.py with Polyglot and Short-Stem Pairing, NO_PAIRED_TEST_NO_REPORT, Contract Diff-Check Routing, and Workspace Manifest Parity
 
-Epic: [account_safety_doc_linter_and_shared_contracts](../epic/account_safety_doc_linter_and_shared_contracts/account_safety_doc_linter_and_shared_contracts.md)
+Epic: [account_safety_doc_linter_and_shared_contracts](../../epic/account_safety_doc_linter_and_shared_contracts/account_safety_doc_linter_and_shared_contracts.md)
 
 ## Requirement Analysis
 
@@ -122,17 +122,17 @@ Then "report.manifest_parity_tests" contains all three genuine parity test paths
 
 ## Definition of Done
 
-- [ ] `check_code_impact.py` scans `.rs`, `.astro`, `.tsx`, `.jsx`, `.mjs`, and `.cjs` callers and pairs cross-extension, crate-level, inline Rust `#[cfg(test)]`, and filename-first/import-scoped `2–3` char stem tests without false local-variable matches (V2, V3)
-- [ ] `check_test_coverage` and `format_markdown_report` distinguish `MEASURED` `0.0%`, `TESTS_PRESENT_NO_REPORT`, and `NO_PAIRED_TEST_NO_REPORT` while keeping `coverage_percent == 0.0` backward-compatible (V2, V3)
-- [ ] `discover_contract_gate_tests` populates `contract_gate_tests` for subprocess-only `sync_contracts.py diff-check` suites independently of `symbols` and pairing, and `manifest_parity_tests` discovers workspace-manifest parity suites across `pubspec.yaml`, `Cargo.toml`, `package.json`, and `pnpm-workspace.yaml` (V2, V3)
-- [ ] `ruff check`, `ruff format --check`, and `mypy` pass across all Allowed files (V4)
-- [ ] Assigned BDD integration scenarios pass with a fresh JUnit XML report at `build/test-results/asdl-task-04.xml` (V5)
+- [x] `check_code_impact.py` scans `.rs`, `.astro`, `.tsx`, `.jsx`, `.mjs`, and `.cjs` callers and pairs cross-extension, crate-level, inline Rust `#[cfg(test)]`, and filename-first/import-scoped `2–3` char stem tests without false local-variable matches (V2, V3) — verified via V2 (`5 passed`) and V3 regression PASS
+- [x] `check_test_coverage` and `format_markdown_report` distinguish `MEASURED` `0.0%`, `TESTS_PRESENT_NO_REPORT`, and `NO_PAIRED_TEST_NO_REPORT` while keeping `coverage_percent == 0.0` backward-compatible (V2, V3) — verified via V2 (`ASDL-ST-04`) and V3 regression PASS
+- [x] `discover_contract_gate_tests` populates `contract_gate_tests` for subprocess-only `sync_contracts.py diff-check` suites independently of `symbols` and pairing, and `manifest_parity_tests` discovers workspace-manifest parity suites across `pubspec.yaml`, `Cargo.toml`, `package.json`, and `pnpm-workspace.yaml` (V2, V3) — verified via V2 (`ASDL-AR-04`, `ASDL-FR-04`) and V3 regression PASS
+- [x] `ruff check`, `ruff format --check`, and `mypy` pass across all Allowed files (V4) — verified via V4 PASS (0 ruff/mypy issues)
+- [x] Assigned BDD integration scenarios pass with a fresh JUnit XML report at `build/test-results/asdl-task-04.xml` (V5) — verified via V5 PASS (`build/test-results/asdl-task-04.xml`)
 
 ## Dependencies & Blockers
 
-- Blocked by [Task 02](../epic/account_safety_doc_linter_and_shared_contracts/task_02_doc_linter_hardening_and_quota_hot_reload.md).
+- Blocked by [Task 02](../../epic/account_safety_doc_linter_and_shared_contracts/task_02_doc_linter_hardening_and_quota_hot_reload.md).
 
 ## References & Rollback
 
-- Reference HLD: [account_safety_doc_linter_and_shared_contracts.md](../epic/account_safety_doc_linter_and_shared_contracts/account_safety_doc_linter_and_shared_contracts.md)
+- Reference HLD: [account_safety_doc_linter_and_shared_contracts.md](../../epic/account_safety_doc_linter_and_shared_contracts/account_safety_doc_linter_and_shared_contracts.md)
 - Rollback: Revert `skills/impact-analysis/resources/scripts/check_code_impact.py`; delete `tests/test_asdl_check_code_impact_integration.py`.
