@@ -81,3 +81,40 @@ Position: concerns
 Strongest-Objection: The round-1 fix to `cmd_ack` hashes committed bytes as bare hex instead of the `sha256:`-prefixed form `compute_file_hash` produces, so every committed ack would immediately read as drift and break the `--snapshot` guard.
 Verdict: CHANGES REQUIRED
 ```
+
+## Round 3
+
+- **Date**: 2026-12-18T05:03:26Z
+- **SHA**: 50fbd21a48f7ce6cb17b00a8760860a226be433b
+- **Base**: main
+- **CLI**: claude
+- **Profile**: default
+- **Model**: opus
+- **Thinking**: high
+- **Status**: completed
+- **Verdict**: PASS
+- **Family**: anthropic
+- **Skipped**: codex/default: SKIPPED (quota: 5H=11.0%, 7D=31.0%, status=ACTIVE — below 5h_min_fraction 15.0%, resets=16:08:36 (4h 6m))
+- **Kind**: principal
+- **Scope**: convergence from round 2 (a4e5324)
+- **Position**: concerns
+- **Strongest-Objection**: The live-store branch of ASDL-ST-05 treats any status other than open or actioned as a failure, although the observation tooling defines parked, declined and superseded as valid, so routine triage of one tracked ID would permanently fail a smoke-eligible Section 56 suite.
+- **Raw log**: `build/reviews/account_safety_doc_linter_and_shared_contracts_principal_round3_50fbd21.raw.log`
+
+### Red-Team Top-3 Risks
+
+1. A tracked ID that Role 1.0 parks, declines or supersedes instead of closing as actioned makes `test_asdl_e2e_acceptance_integration.py` fail on the primary checkout.
+2. `D3NEXUS_OBS_LOG` still takes precedence over `cwd` when `allow_pinned_fallback=False` (`observation_log_tools.py:116-118`), so a developer shell that exports it points the live-store check at a different store.
+3. `task_05` skips the live-store check when any of the 20 IDs is absent, but ASDL-ST-05's Then clause checks each ID that is present; the implementer has to choose between the two.
+
+| # | Severity | Location | Problem | Decision |
+|---|----------|----------|---------|----------|
+| 1 | Minor | .devtool/epic/account_safety_doc_linter_and_shared_contracts/task_05_verify_section56_and_e2e_acceptance.md:125 (Decisions Already Made / New contract; bdd_scenarios.md ASDL-ST-05 Then) | The live-store branch accepts only `status: open` or archived `status: actioned`, but `observation_log_tools.VALID_STATUSES` (`scripts/observation_log_tools.py:22-25`) also allows `parked`, `declined` and `superseded`, so any other triage outcome for a tracked ID permanently fails a smoke-eligible registered suite; the task text also says skip when any ID is absent while the BDD checks each present ID. Proposed: accept any status in `ACTIVE_ROOT_STATUSES` for active entries and any status in `VALID_STATUSES` for `archive/` entries, require non-empty resolution metadata only for `actioned`, and state the same per-present-ID check in both `task_05` and ASDL-ST-05. |  |
+
+Raw output:
+
+```text
+Position: concerns
+Strongest-Objection: The live-store branch of ASDL-ST-05 treats any status other than open or actioned as a failure, although the observation tooling defines parked, declined and superseded as valid, so routine triage of one tracked ID would permanently fail a smoke-eligible Section 56 suite.
+Verdict: PASS
+```
