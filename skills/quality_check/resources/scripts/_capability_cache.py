@@ -7,8 +7,9 @@ not executed and its artifacts are restored. The store lives under the git commo
 every worktree and pool slot of one repository shares it, and nothing is read or written outside
 the repository and that directory. Each store writes its artifacts into a new generation directory
 that only its record names, and the record replaces the previous one in a single step, so a failed
-store leaves the previous record and its artifacts intact. Uses the Python 3 stdlib and the manifest
-path validator only.
+store leaves the previous record and its artifacts intact. The record also holds the content digest
+of every required output, so a PASS is reused only where those files are the ones it was earned with.
+Uses the Python 3 stdlib and the manifest path validator only.
 """
 
 from __future__ import annotations
@@ -91,6 +92,39 @@ def _output_exists(repo_root: Path, rel_path: str) -> bool:
     except OSError:
         return False
     return False
+
+
+def _output_digest(repo_root: Path, rel_path: str) -> str | None:
+    """Return the content digest of a file or directory tree, or None when any part is unreadable."""
+    target = repo_root / rel_path
+    digest = hashlib.sha256()
+    try:
+        files = [target]
+        if target.is_dir():
+            files = sorted(
+                p for p in target.rglob("*") if p.is_symlink() or not p.is_dir()
+            )
+        for path in files:
+            digest.update(os.fsencode(path.relative_to(target)) + b"\0")
+            digest.update(hashlib.sha256(path.read_bytes()).digest())
+    except OSError:
+        return None
+    return digest.hexdigest()
+
+
+def _required_output_problem(
+    repo_root: Path, record: Mapping[str, Any], outputs: Sequence[str]
+) -> str | None:
+    """Return why outputs cannot back the stored PASS, or None when they are unchanged."""
+    if any(not _output_exists(repo_root, req) for req in outputs):
+        return "required_output_missing"
+    digests = record.get("required_outputs")
+    recorded = digests if isinstance(digests, dict) else {}
+    for req in outputs:
+        digest = _output_digest(repo_root, req)
+        if digest is None or digest != recorded.get(req):
+            return "required_output_changed"
+    return None
 
 
 def cache_root(repo_root: Path) -> Path | None:
@@ -282,8 +316,9 @@ def _serve(
         return _miss("artifact_missing")
     artifact_set = set(artifacts)
     non_restored = [req for req in required_outputs if req not in artifact_set]
-    if any(not _output_exists(repo_root, req) for req in non_restored):
-        return _miss("required_output_missing")
+    problem = _required_output_problem(repo_root, record, non_restored)
+    if problem is not None:
+        return _miss(problem)
     try:
         for stored, target in copies:
             _write_atomically(target, functools.partial(_copy_file, stored))
@@ -326,8 +361,9 @@ def _peek_locked(
         return _peek_result(False, "artifact_missing")
     artifact_set = set(artifacts)
     non_restored = [req for req in required_outputs if req not in artifact_set]
-    if any(not _output_exists(repo_root, req) for req in non_restored):
-        return _peek_result(False, "required_output_missing")
+    problem = _required_output_problem(repo_root, record, non_restored)
+    if problem is not None:
+        return _peek_result(False, problem)
     if exact_key is None:
         return _peek_result(
             None,
@@ -507,6 +543,9 @@ def store(
         return {"stored": False, "reason": "artifact_missing"}
     if not all(_output_exists(repo_root, req) for req in required_outputs):
         return {"stored": False, "reason": "required_output_missing"}
+    digests = {req: _output_digest(repo_root, req) for req in required_outputs}
+    if None in digests.values():
+        return {"stored": False, "reason": "required_output_unreadable"}
     name = f"{provider_id}__{capability}"
     generation = uuid.uuid4().hex
     record = {
@@ -517,6 +556,7 @@ def store(
         "duration": duration,
         "command": list(command),
         "artifacts": artifacts,
+        "required_outputs": digests,
         "generation": generation,
     }
     stored_dir = root / "artifacts" / name
