@@ -1,13 +1,13 @@
 ---
 id: "task_05_adhoc_artifacts_prompts_parser_needs_env_and_section53"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "external_review_isolation_and_failover"
 dueDate: null
 created: "2026-12-17T11:35:00+07:00"
-modified: "2026-12-17T11:35:00+07:00"
-completedAt: null
+modified: "2026-12-17T08:42:44Z"
+completedAt: "2026-12-17T08:42:44Z"
 labels: ["architecture", "contract", "feature"]
 order: "a05"
 review_tier: "full"
@@ -111,7 +111,7 @@ Then "PreconditionFailedError" is raised with `gate == "Task Verification Needs"
 | V1 | RED | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_erif_e2e_acceptance_integration.py::test_erif_hp_06_doc_and_adhoc_reviews_persist_raw_log_and_triage_markdown` | exit 1; contains "FAILED" | — |
 | V2 | GREEN | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_erif_e2e_acceptance_integration.py` | exit 0; contains "passed" | — |
 | V3 | REGRESSION | `env VERIFY_SH_ACTIVE=1 python3 -m pytest -q --tb=short --maxfail=3 skills/dev-implementation/resources/scripts/test_run_external_review.py tests/test_phase2a_validator_parity.py tests/test_v142_review_contracts_and_title.py tests/test_rpe_lifecycle_and_docs.py tests/test_mrtr_docs_and_stage1_pointer_integration.py tests/test_gfhs_end_to_end_acceptance.py tests/test_fpg_governance_text.py tests/test_fpg_english_only_text.py` | exit 0; contains "passed" | — |
-| V4 | TIER-B | `ruff check skills/web-quality-check tests skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py skills/dev-implementation/resources/scripts/run_external_review.py tests/test_erif_e2e_acceptance_integration.py && ruff format --check skills/web-quality-check tests skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py tests/test_erif_e2e_acceptance_integration.py && mypy skills/web-quality-check/resources/scripts/validate_web_quality.py skills/web-quality-check/resources/scripts/run_playwright_harness.py skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/web-quality-check/resources/scripts/check_vanilla_js.py skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py skills/dev-implementation/resources/scripts/run_external_review.py tests/test_erif_e2e_acceptance_integration.py --ignore-missing-imports --follow-imports=silent && python3 skills/doc_quality_check/resources/scripts/check_document.py skills/dev-implementation/references/external-review-prompt.md skills/principal-review/references/principal-review-prompt.md skills/principal-review/SKILL.md skills/cross-model-review/SKILL.md skills/dev-implementation/SKILL.md && python3 skills/dev-implementation/resources/scripts/check_bdd_traceability.py plan --scenarios .devtool/epic/external_review_isolation_and_failover/bdd_scenarios.md --tasks .devtool/epic/external_review_isolation_and_failover/task_*.md && env VERIFY_SH_ACTIVE=1 bash scripts/verify.sh --static-only --quiet` | exit 0 | — |
+| V4 | TIER-B | `ruff check skills/web-quality-check tests skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py scripts/_process_safety.py scripts/safe_command_runner.py scripts/macos_oom_guard.py hooks/pre_tool_command_guard.py skills/dev-implementation/resources/scripts/run_external_review.py tests/test_erif_e2e_acceptance_integration.py && ruff format --check skills/web-quality-check tests skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py scripts/_process_safety.py scripts/safe_command_runner.py scripts/macos_oom_guard.py hooks/pre_tool_command_guard.py tests/test_erif_e2e_acceptance_integration.py && mypy skills/web-quality-check/resources/scripts/validate_web_quality.py skills/web-quality-check/resources/scripts/run_playwright_harness.py skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/web-quality-check/resources/scripts/check_vanilla_js.py skills/web-quality-check/resources/scripts/run_safe_node_test.py skills/web-quality-check/resources/scripts/check_test_memory_hygiene.py skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py scripts/_process_safety.py scripts/safe_command_runner.py scripts/macos_oom_guard.py hooks/pre_tool_command_guard.py skills/dev-implementation/resources/scripts/run_external_review.py tests/test_erif_e2e_acceptance_integration.py --ignore-missing-imports --follow-imports=silent && python3 skills/doc_quality_check/resources/scripts/check_document.py skills/dev-implementation/references/external-review-prompt.md skills/principal-review/references/principal-review-prompt.md skills/principal-review/SKILL.md skills/cross-model-review/SKILL.md skills/dev-implementation/SKILL.md && python3 skills/dev-implementation/resources/scripts/check_bdd_traceability.py plan --scenarios .devtool/epic/external_review_isolation_and_failover/bdd_scenarios.md --tasks .devtool/epic/external_review_isolation_and_failover/task_*.md && env VERIFY_SH_ACTIVE=1 bash scripts/verify.sh --static-only --quiet` | exit 0 | — |
 | V5 | TIER-C | `python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/external-review-isolation-and-failover.xml tests/test_erif_worktree_and_bookkeeping_integration.py tests/test_erif_oauth_and_quota_preflight_integration.py tests/test_erif_runner_isolation_and_preflight_integration.py tests/test_erif_scope_and_revision_integration.py tests/test_erif_e2e_acceptance_integration.py` | exit 0; results build/test-results/external-review-isolation-and-failover.xml | — |
 
 ## Stop and Report If
@@ -147,12 +147,12 @@ Then "PreconditionFailedError" is raised with `gate == "Task Verification Needs"
 
 ## Definition of Done
 
-- [ ] Standalone `--doc` and ad-hoc code reviews persist `.raw.log` and `.md` triage reports under `build/reviews/` without touching root or `.devtool/epic/` files (V2, V3)
-- [ ] `--developer-note` threads across all 5 review modes, `agy` prompts preserve `## Mandatory Dynamic Probing Rule` with plan-mode static guidance, and `agy` `--effort` respects effort-suffixed models and `none` (V2, V3)
-- [ ] `FINDING_UNBRACKETED` parses unbracketed `<path>:<locator> — <problem>` findings without false positives on prose bullets, `delta_round_context()` ends with the format reminder, and `collect_facts()` enforces `effective_env` (`kit_env`) + redacted DB/port disclosure + non-`C2` task `Needs:` preflight (V2, V3)
-- [ ] `principal-review/SKILL.md`, `cross-model-review/SKILL.md`, `dev-implementation/SKILL.md` (`<= 4500` words), and prompt templates pass `check_document.py` and governance/English-only suites, and Section `"53"` of `scripts/verify.sh` registers all 5 `tests/test_erif_*_integration.py` suites (V2, V3, V4)
-- [ ] `ruff check`, `ruff format --check`, `mypy`, `check_document.py`, `check_bdd_traceability.py plan`, and `verify.sh --static-only` pass across all Allowed files and manifest targets (V4)
-- [ ] All 25 epic BDD scenarios pass with a fresh JUnit XML report at `build/test-results/external-review-isolation-and-failover.xml` (V5)
+- [x] Standalone `--doc` and ad-hoc code reviews persist `.raw.log` and `.md` triage reports under `build/reviews/` without touching root or `.devtool/epic/` files (V2, V3) — exit 0, 16 passed (V2), 166 passed (V3)
+- [x] `--developer-note` threads across all 5 review modes, `agy` prompts preserve `## Mandatory Dynamic Probing Rule` with plan-mode static guidance, and `agy` `--effort` respects effort-suffixed models and `none` (V2, V3) — exit 0, 16 passed (V2), 166 passed (V3)
+- [x] `FINDING_UNBRACKETED` parses unbracketed `<path>:<locator> — <problem>` findings without false positives on prose bullets, `delta_round_context()` ends with the format reminder, and `collect_facts()` enforces `effective_env` (`kit_env`) + redacted DB/port disclosure + non-`C2` task `Needs:` preflight (V2, V3) — exit 0, 16 passed (V2), 166 passed (V3)
+- [x] `principal-review/SKILL.md`, `cross-model-review/SKILL.md`, `dev-implementation/SKILL.md` (`<= 4500` words), and prompt templates pass `check_document.py` and governance/English-only suites, and Section `"53"` of `scripts/verify.sh` registers all 5 `tests/test_erif_*_integration.py` suites (V2, V3, V4) — exit 0, 4439 words, 0 doc findings
+- [x] `ruff check`, `ruff format --check`, `mypy`, `check_document.py`, `check_bdd_traceability.py plan`, and `verify.sh --static-only` pass across all Allowed files and manifest targets (V4) — exit 0
+- [x] All 25 epic BDD scenarios pass with a fresh JUnit XML report at `build/test-results/external-review-isolation-and-failover.xml` (V5) — exit 0, 66 passed, 25/25 scenarios covered
 
 ## Dependencies & Blockers
 

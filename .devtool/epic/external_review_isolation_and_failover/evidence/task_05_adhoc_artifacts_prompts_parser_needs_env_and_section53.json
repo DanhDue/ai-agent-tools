@@ -1,0 +1,513 @@
+{
+  "schema": 1,
+  "task": "task_05_adhoc_artifacts_prompts_parser_needs_env_and_section53",
+  "runs": {
+    "red": {
+      "head": "4564d7ce383f97a7cc6862312ff884cdbaeff8d2",
+      "tree": "1032ee808a0fac1a2c922504a79dad50c4641642",
+      "patch_id": "175329c209c3566d3ed0c232bc9bcf715d8a822b",
+      "started": "2026-12-17T08:19:12Z",
+      "finished": "2026-12-17T08:19:15Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_erif_e2e_acceptance_integration.py::test_erif_hp_06_doc_and_adhoc_reviews_persist_raw_log_and_triage_markdown",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-17T08:19:12Z",
+          "finished": "2026-12-17T08:19:15Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "__ test_erif_hp_06_doc_and_adhoc_reviews_persist_raw_log_and_triage_markdown ___",
+            "tests/test_erif_e2e_acceptance_integration.py:530: in test_erif_hp_06_doc_and_adhoc_reviews_persist_raw_log_and_triage_markdown",
+            "    assert \"Position:\" in stdout_text, label",
+            "E   AssertionError: doc-1",
+            "E   assert 'Position:' in 'Principal Review Triage: docs/rfc_sample.md (Codex)\\n\\n• Candidate SHA: 288d28a4ee0a84391c0a2f72e9002b1b5df7abba\\n• R...s\\n\\nTo be written after verifying every finding: Fix commits, decisions, a confirmation round, then Gate 4 in full.\\n'",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_erif_e2e_acceptance_integration.py::test_erif_hp_06_doc_and_adhoc_reviews_persist_raw_log_and_triage_markdown",
+            "1 failed in 2.60s"
+          ],
+          "output_sha256": "f501eac0f1a082c2a57fa3a6047ccbd76834c06df918089af5fbf6a49cefd032",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "4564d7ce383f97a7cc6862312ff884cdbaeff8d2",
+      "tree": "257ff5bb5c736277fc9c553be8b22294082e7aab",
+      "patch_id": "c19eae88da85d0dd7967ec286541c8aa08963cce",
+      "started": "2026-12-17T08:30:01Z",
+      "finished": "2026-12-17T08:33:28Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_erif_e2e_acceptance_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-17T08:30:01Z",
+          "finished": "2026-12-17T08:30:17Z",
+          "output_tail": [
+            "................                                                         [100%]",
+            "16 passed in 15.98s"
+          ],
+          "output_sha256": "9d777da9980aff4cabf0bf3d40a9c7d7efa9664fda17872821b16afdc2f1fca6",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "env VERIFY_SH_ACTIVE=1 python3 -m pytest -q --tb=short --maxfail=3 skills/dev-implementation/resources/scripts/test_run_external_review.py tests/test_phase2a_validator_parity.py tests/test_v142_review_contracts_and_title.py tests/test_rpe_lifecycle_and_docs.py tests/test_mrtr_docs_and_stage1_pointer_integration.py tests/test_gfhs_end_to_end_acceptance.py tests/test_fpg_governance_text.py tests/test_fpg_english_only_text.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-17T08:30:17Z",
+          "finished": "2026-12-17T08:32:16Z",
+          "output_tail": [
+            "..................................................................... [ 41%]",
+            "........................................................................ [ 84%]",
+            ".........................                                                [100%]",
+            "166 passed, 3 subtests passed in 119.08s (0:01:59)"
+          ],
+          "output_sha256": "777e626d42f3e0787773d2c26c59f2aceb1d99ce38a4709b9b0e41ace44c64bc",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check skills/web-quality-check tests skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py scripts/_process_safety.py scripts/safe_command_runner.py scripts/macos_oom_guard.py hooks/pre_tool_command_guard.py skills/dev-implementation/resources/scripts/run_external_review.py tests/test_erif_e2e_acceptance_integration.py && ruff format --check skills/web-quality-check tests skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py scripts/_process_safety.py scripts/safe_command_runner.py scripts/macos_oom_guard.py hooks/pre_tool_command_guard.py tests/test_erif_e2e_acceptance_integration.py && mypy skills/web-quality-check/resources/scripts/validate_web_quality.py skills/web-quality-check/resources/scripts/run_playwright_harness.py skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/web-quality-check/resources/scripts/check_vanilla_js.py skills/web-quality-check/resources/scripts/run_safe_node_test.py skills/web-quality-check/resources/scripts/check_test_memory_hygiene.py skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py scripts/_process_safety.py scripts/safe_command_runner.py scripts/macos_oom_guard.py hooks/pre_tool_command_guard.py skills/dev-implementation/resources/scripts/run_external_review.py tests/test_erif_e2e_acceptance_integration.py --ignore-missing-imports --follow-imports=silent && python3 skills/doc_quality_check/resources/scripts/check_document.py skills/dev-implementation/references/external-review-prompt.md skills/principal-review/references/principal-review-prompt.md skills/principal-review/SKILL.md skills/cross-model-review/SKILL.md skills/dev-implementation/SKILL.md && python3 skills/dev-implementation/resources/scripts/check_bdd_traceability.py plan --scenarios .devtool/epic/external_review_isolation_and_failover/bdd_scenarios.md --tasks .devtool/epic/external_review_isolation_and_failover/task_*.md && env VERIFY_SH_ACTIVE=1 bash scripts/verify.sh --static-only --quiet",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-17T08:32:16Z",
+          "finished": "2026-12-17T08:32:21Z",
+          "output_tail": [
+            "ERIF-ST-02    task_03_detached_runner_signals_startup_timeout_and_preflight.md",
+            "ERIF-ST-03    task_04_principal_autobase_disclaimer_guard_and_new_revision.md",
+            "ERIF-ST-04    task_05_adhoc_artifacts_prompts_parser_needs_env_and_section53.md",
+            "ERIF-AR-01    task_02_oauth_401_quota_failover_and_failure_patterns.md",
+            "ERIF-AR-02    task_03_detached_runner_signals_startup_timeout_and_preflight.md",
+            "ERIF-AR-03    task_04_principal_autobase_disclaimer_guard_and_new_revision.md",
+            "ERIF-AR-04    task_05_adhoc_artifacts_prompts_parser_needs_env_and_section53.md",
+            "ERIF-FR-01    task_01_detached_review_workspace_and_ledger_bookkeeping.md",
+            "ERIF-FR-02    task_02_oauth_401_quota_failover_and_failure_patterns.md",
+            "ERIF-FR-03    task_03_detached_runner_signals_startup_timeout_and_preflight.md",
+            "ERIF-FR-04    task_05_adhoc_artifacts_prompts_parser_needs_env_and_section53.md",
+            "Result: 25/25 covered — PASS",
+            "  ok   == 1. JSON manifests parse & 1b. Runtime versions and Codex marketplace agree ==",
+            "  ok   == 2. Skill frontmatter is exactly name + description ==",
+            "  ok   == 3. Relative links resolve ==",
+            "  ok   == 4. ToC anchors match headings ==",
+            "  ok   == 5. No stale cross-namespace references ==",
+            "  ok   == 5b. Rule files start with frontmatter ==",
+            "  ok   == 6. Session-start hook emits valid JSON for both runtimes ==",
+            "  ok   == 7. Methodology skills stay faithful to their sources ==",
+            "  ok   == 8. Every supporting skill file is referenced by something ==",
+            "  ok   == 9. The dev-* rename is complete ==",
+            "  ok   == 10. Orchestrators route to a variant, never the router ==",
+            "  ok   == 10b. Observation log filenames and frontmatter conform to schema ==",
+            "PASS — safe to publish"
+          ],
+          "output_sha256": "7d2051c50915059716f4384e45ec4eb0634ff805b9a73dacfe545d0b2174fcd5",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/external-review-isolation-and-failover.xml tests/test_erif_worktree_and_bookkeeping_integration.py tests/test_erif_oauth_and_quota_preflight_integration.py tests/test_erif_runner_isolation_and_preflight_integration.py tests/test_erif_scope_and_revision_integration.py tests/test_erif_e2e_acceptance_integration.py",
+          "expect": "exit 0; results build/test-results/external-review-isolation-and-failover.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-17T08:32:21Z",
+          "finished": "2026-12-17T08:33:27Z",
+          "output_tail": [
+            "..................................................................       [100%]",
+            "66 passed in 66.43s (0:01:06)"
+          ],
+          "output_sha256": "144c8d8297c72e899ee1b1065bf96fdeb5ecba5e5a4b299bd1d85c4005f5f1bb",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/external-review-isolation-and-failover.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 66,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_erif_hp_01_review_worktree_lifecycle_reset_and_live_store_sentinel",
+                  "classname": "tests.test_erif_worktree_and_bookkeeping_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_hp_01_review_worktree_cold_linked_stale_and_exception_cleanup[fallback-default-name]",
+                  "classname": "tests.test_erif_worktree_and_bookkeeping_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_hp_01_review_worktree_cold_linked_stale_and_exception_cleanup[sanitized-slash-name]",
+                  "classname": "tests.test_erif_worktree_and_bookkeeping_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_hp_01_reset_detached_worktree_preserves_unignored_cache_mount_and_guards_failures",
+                  "classname": "tests.test_erif_worktree_and_bookkeeping_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_hp_02_monotonic_append_only_gate_ledger_passes_clean_tree_checks[unstaged-append]",
+                  "classname": "tests.test_erif_worktree_and_bookkeeping_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_hp_02_monotonic_append_only_gate_ledger_passes_clean_tree_checks[partially-staged-plus-worktree-append]",
+                  "classname": "tests.test_erif_worktree_and_bookkeeping_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_hp_02_monotonic_append_only_gate_ledger_passes_clean_tree_checks[fully-staged-append]",
+                  "classname": "tests.test_erif_worktree_and_bookkeeping_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_hp_02_monotonic_append_only_gate_ledger_passes_clean_tree_checks[new-untracked-ledger]",
+                  "classname": "tests.test_erif_worktree_and_bookkeeping_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_hp_02_monotonic_append_only_gate_ledger_passes_clean_tree_checks[no-trailing-newline-base]",
+                  "classname": "tests.test_erif_worktree_and_bookkeeping_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_ec_01_staged_mutation_or_deletion_of_gate_ledger_is_rejected[staged-edit-then-worktree-append]",
+                  "classname": "tests.test_erif_worktree_and_bookkeeping_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_ec_01_staged_mutation_or_deletion_of_gate_ledger_is_rejected[staged-row-delete-then-worktree-append]",
+                  "classname": "tests.test_erif_worktree_and_bookkeeping_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_ec_01_staged_mutation_or_deletion_of_gate_ledger_is_rejected[staged-rm-cached-then-recreate-with-append]",
+                  "classname": "tests.test_erif_worktree_and_bookkeeping_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_ec_01_staged_mutation_or_deletion_of_gate_ledger_is_rejected[staged-append-then-worktree-revert]",
+                  "classname": "tests.test_erif_worktree_and_bookkeeping_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_ec_01_staged_mutation_or_deletion_of_gate_ledger_is_rejected[worktree-prose-append]",
+                  "classname": "tests.test_erif_worktree_and_bookkeeping_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_ec_01_staged_mutation_or_deletion_of_gate_ledger_is_rejected[worktree-separator-row-append]",
+                  "classname": "tests.test_erif_worktree_and_bookkeeping_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_ec_01_staged_mutation_or_deletion_of_gate_ledger_is_rejected[worktree-blank-line-only-append]",
+                  "classname": "tests.test_erif_worktree_and_bookkeeping_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_ec_01_staged_mutation_or_deletion_of_gate_ledger_is_rejected[worktree-deleted-from-disk]",
+                  "classname": "tests.test_erif_worktree_and_bookkeeping_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_ec_01_staged_mutation_or_deletion_of_gate_ledger_is_rejected[worktree-invalid-utf8]",
+                  "classname": "tests.test_erif_worktree_and_bookkeeping_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_ec_01_staged_mutation_or_deletion_of_gate_ledger_is_rejected[new-ledger-prose-only]",
+                  "classname": "tests.test_erif_worktree_and_bookkeeping_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_ec_01_staged_mutation_or_deletion_of_gate_ledger_is_rejected[new-ledger-heading-only]",
+                  "classname": "tests.test_erif_worktree_and_bookkeeping_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_ec_01_staged_mutation_or_deletion_of_gate_ledger_is_rejected[new-ledger-separator-only]",
+                  "classname": "tests.test_erif_worktree_and_bookkeeping_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_ec_01_staged_mutation_or_deletion_of_gate_ledger_is_rejected[unchanged-committed-ledger]",
+                  "classname": "tests.test_erif_worktree_and_bookkeeping_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_ec_01_unmerged_conflict_on_gate_ledger_is_rejected",
+                  "classname": "tests.test_erif_worktree_and_bookkeeping_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_fr_01_review_worktree_fails_closed_on_disk_budget_block[disk-block-fails-closed]",
+                  "classname": "tests.test_erif_worktree_and_bookkeeping_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_fr_01_review_worktree_fails_closed_on_disk_budget_block[disk-warn-proceeds]",
+                  "classname": "tests.test_erif_worktree_and_bookkeeping_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_hp_03_claude_and_codex_http_401_403_return_need_login[401-Unauthorized]",
+                  "classname": "tests.test_erif_oauth_and_quota_preflight_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_hp_03_claude_and_codex_http_401_403_return_need_login[403-Forbidden]",
+                  "classname": "tests.test_erif_oauth_and_quota_preflight_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_ec_02_network_urlerror_and_http_503_preserve_offline_cache_fallback[url_error]",
+                  "classname": "tests.test_erif_oauth_and_quota_preflight_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_ec_02_network_urlerror_and_http_503_preserve_offline_cache_fallback[http_503]",
+                  "classname": "tests.test_erif_oauth_and_quota_preflight_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_ar_01_persona_config_oauth_failure_patterns_and_c1b_boundary[Error: Failed to authenticate: OAuth session expired and could not be refreshed-model_unavailable]",
+                  "classname": "tests.test_erif_oauth_and_quota_preflight_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_ar_01_persona_config_oauth_failure_patterns_and_c1b_boundary[OAuth token expired-model_unavailable]",
+                  "classname": "tests.test_erif_oauth_and_quota_preflight_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_ar_01_persona_config_oauth_failure_patterns_and_c1b_boundary[OAuth session has expired-model_unavailable]",
+                  "classname": "tests.test_erif_oauth_and_quota_preflight_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_ar_01_persona_config_oauth_failure_patterns_and_c1b_boundary[Session token could not be refreshed-model_unavailable]",
+                  "classname": "tests.test_erif_oauth_and_quota_preflight_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_ar_01_persona_config_oauth_failure_patterns_and_c1b_boundary[AssertionError: expected 1 == 2-task_failure]",
+                  "classname": "tests.test_erif_oauth_and_quota_preflight_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_fr_02_fetch_claude_quota_sets_vietnamese_oauth_expiry_countdown_on_401",
+                  "classname": "tests.test_erif_oauth_and_quota_preflight_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_hp_04_detached_worktree_survives_concurrent_source_commit_and_streams_live_log",
+                  "classname": "tests.test_erif_runner_isolation_and_preflight_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_ec_03_invocation_attributed_startup_idle_timeout",
+                  "classname": "tests.test_erif_runner_isolation_and_preflight_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_st_01_rogue_tree_modified_rotates_under_auto_quota_and_fails_single_cli",
+                  "classname": "tests.test_erif_runner_isolation_and_preflight_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_st_02_oauth_refresh_and_agy_error_rotate_while_prose_essay_fails_closed",
+                  "classname": "tests.test_erif_runner_isolation_and_preflight_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_ar_02_signal_guard_lease_release_and_pgid_sigkill_reaping",
+                  "classname": "tests.test_erif_runner_isolation_and_preflight_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_fr_03_dirty_file_list_and_zero_candidate_preflight_with_reset_hints",
+                  "classname": "tests.test_erif_runner_isolation_and_preflight_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_hp_05_principal_auto_derives_pre_epic_parent_base_when_base_equals_head",
+                  "classname": "tests.test_erif_scope_and_revision_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_hp_05_root_commit_fallback_and_code_mode_isolation",
+                  "classname": "tests.test_erif_scope_and_revision_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_ec_04_scope_disclaimer_empty_diff_pass_rejected_and_concise_pass_accepted[disclaimer_output0]",
+                  "classname": "tests.test_erif_scope_and_revision_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_ec_04_scope_disclaimer_empty_diff_pass_rejected_and_concise_pass_accepted[disclaimer_output1]",
+                  "classname": "tests.test_erif_scope_and_revision_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_ec_04_scope_disclaimer_empty_diff_pass_rejected_and_concise_pass_accepted[disclaimer_output2]",
+                  "classname": "tests.test_erif_scope_and_revision_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_ec_05_four_consumers_ignore_fenced_archive_rounds_and_preserve_embedded_headings",
+                  "classname": "tests.test_erif_scope_and_revision_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_st_03_new_revision_archives_monotonically_with_lock_serialization_and_resets_parsers",
+                  "classname": "tests.test_erif_scope_and_revision_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_ar_03_new_revision_on_fresh_epic_is_idempotent_noop[False]",
+                  "classname": "tests.test_erif_scope_and_revision_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_ar_03_new_revision_on_fresh_epic_is_idempotent_noop[True]",
+                  "classname": "tests.test_erif_scope_and_revision_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_hp_06_doc_and_adhoc_reviews_persist_raw_log_and_triage_markdown",
+                  "classname": "tests.test_erif_e2e_acceptance_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_hp_07_developer_note_all_5_modes_and_agy_plan_mode_effort_hygiene",
+                  "classname": "tests.test_erif_e2e_acceptance_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_hp_07_agy_cli_command_and_via_ag_run_effort_rules[gemini-4-argon-high-high-None]",
+                  "classname": "tests.test_erif_e2e_acceptance_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_hp_07_agy_cli_command_and_via_ag_run_effort_rules[gemini-4-hydrogen-xhigh-xhigh-None]",
+                  "classname": "tests.test_erif_e2e_acceptance_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_hp_07_agy_cli_command_and_via_ag_run_effort_rules[gemini-4-flash-medium-medium-None]",
+                  "classname": "tests.test_erif_e2e_acceptance_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_hp_07_agy_cli_command_and_via_ag_run_effort_rules[gemini-4-lite-low-low-None]",
+                  "classname": "tests.test_erif_e2e_acceptance_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_hp_07_agy_cli_command_and_via_ag_run_effort_rules[gemini-4-lite-light-light-None]",
+                  "classname": "tests.test_erif_e2e_acceptance_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_hp_07_agy_cli_command_and_via_ag_run_effort_rules[gemini-4-pro-extra-high-high-None]",
+                  "classname": "tests.test_erif_e2e_acceptance_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_hp_07_agy_cli_command_and_via_ag_run_effort_rules[gemini-3.1-pro-high-high]",
+                  "classname": "tests.test_erif_e2e_acceptance_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_hp_07_agy_cli_command_and_via_ag_run_effort_rules[gemini-3.1-pro-extra-high-xhigh]",
+                  "classname": "tests.test_erif_e2e_acceptance_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_hp_07_agy_cli_command_and_via_ag_run_effort_rules[gemini-3.1-pro-none-None]",
+                  "classname": "tests.test_erif_e2e_acceptance_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_hp_07_agy_cli_command_and_via_ag_run_effort_rules[gemini-3.1-pro-None-None]",
+                  "classname": "tests.test_erif_e2e_acceptance_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_ec_06_finding_unbracketed_and_delta_format_reminder",
+                  "classname": "tests.test_erif_e2e_acceptance_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_st_04_collect_facts_effective_env_disclosure_and_kit_env_needs",
+                  "classname": "tests.test_erif_e2e_acceptance_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_fr_04_collect_facts_raises_precondition_error_on_missing_task_needs",
+                  "classname": "tests.test_erif_e2e_acceptance_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_ar_04_verify_sh_section_53_and_skill_docs_hygiene",
+                  "classname": "tests.test_erif_e2e_acceptance_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "scripts/verify.sh",
+            "skills/cross-model-review/SKILL.md",
+            "skills/dev-implementation/SKILL.md",
+            "skills/dev-implementation/references/external-review-prompt.md",
+            "skills/dev-implementation/resources/scripts/run_external_review.py",
+            "skills/principal-review/SKILL.md",
+            "skills/principal-review/references/principal-review-prompt.md",
+            "tests/test_erif_e2e_acceptance_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

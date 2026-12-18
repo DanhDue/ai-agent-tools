@@ -439,7 +439,7 @@ class TestGfhsVscodeSettings_Integration:
             ["run", "--epic-dir", "demo", "--base", base_sha, "--cli", "codex"],
         )
         assert code == 2, f"{case_id}: expected discard exit 2, got {code}"
-        assert (repo / ".vscode" / "settings.json").read_bytes() == mutated_bytes
+        assert (repo / ".vscode" / "settings.json").read_bytes() == original_bytes
         assert not (repo / EPIC_REL / "review_results.md").exists()
         assert "tree modified (.vscode/settings.json)" in err
         raw_logs = list((repo / "build" / "reviews").glob("*.raw.log"))
@@ -447,7 +447,19 @@ class TestGfhsVscodeSettings_Integration:
         assert "discarded: tree modified (.vscode/settings.json)" in raw_logs[
             0
         ].read_text(encoding="utf-8")
-        assert ".vscode/settings.json" in _git_porcelain_uall(repo)
+        assert _git_porcelain_uall(repo) == ""
+
+        # Direct tree_changes check: restore_benign_vscode_window_title() must leave
+        # mutated_bytes un-overwritten when evaluated directly on a mutated tree.
+        sha_now = _git(repo, "rev-parse", "HEAD")
+        before_status = rer.status_lines(repo)
+        before_snap = rer.snapshot_vscode_settings(repo)
+        (repo / ".vscode" / "settings.json").write_bytes(mutated_bytes)
+        changed = rer.tree_changes(
+            repo, before_status, sha_now, before_vscode_settings=before_snap
+        )
+        assert (repo / ".vscode" / "settings.json").read_bytes() == mutated_bytes
+        assert changed == [" M .vscode/settings.json"]
 
     def test_all_five_review_execution_sites_restore_benign_window_title(
         self,

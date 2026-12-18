@@ -1,0 +1,280 @@
+{
+  "schema": 1,
+  "task": "task_01_detached_review_workspace_and_ledger_bookkeeping",
+  "runs": {
+    "red": {
+      "head": "d27f8f6b6be04df4eab829c43e064897c7a021d2",
+      "tree": "9d698a7095490193f71826956eff4fcee6bce0fd",
+      "patch_id": "a74287129f3c62288333fe3851bb14928293e3d7",
+      "started": "2026-12-17T06:13:05Z",
+      "finished": "2026-12-17T06:13:06Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_erif_worktree_and_bookkeeping_integration.py::test_erif_hp_01_review_worktree_lifecycle_reset_and_live_store_sentinel",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-17T06:13:05Z",
+          "finished": "2026-12-17T06:13:06Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "___ test_erif_hp_01_review_worktree_lifecycle_reset_and_live_store_sentinel ____",
+            "tests/test_erif_worktree_and_bookkeeping_integration.py:178: in test_erif_hp_01_review_worktree_lifecycle_reset_and_live_store_sentinel",
+            "    with pw.review_worktree(",
+            "         ^^^^^^^^^^^^^^^^^^",
+            "E   AttributeError: module 'proof_workspace' has no attribute 'review_worktree'",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_erif_worktree_and_bookkeeping_integration.py::test_erif_hp_01_review_worktree_lifecycle_reset_and_live_store_sentinel",
+            "1 failed in 0.31s"
+          ],
+          "output_sha256": "1ee9a046a64f82d9ee78594e7f68423dc96d18c569892d2a69b5a2beb7c00d46",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "d27f8f6b6be04df4eab829c43e064897c7a021d2",
+      "tree": "987542c567ad75dd7381d7b6a8ffb1cae9cfce49",
+      "patch_id": "d328c6a770e716fa4b3ff2919e7aa8b38ebceba5",
+      "started": "2026-12-17T06:16:17Z",
+      "finished": "2026-12-17T06:17:00Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_erif_worktree_and_bookkeeping_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-17T06:16:17Z",
+          "finished": "2026-12-17T06:16:28Z",
+          "output_tail": [
+            ".........................                                                [100%]",
+            "25 passed in 6.96s"
+          ],
+          "output_sha256": "423dd70790fb4e4124386a63a213f3a69d1959f5cc4695f4fbafdd121685a051",
+          "test_state_wait_seconds": 4.057,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_proof_workspace_integration.py tests/test_bookkeeping_paths.py tests/test_vlh_review_dirty_check_integration.py tests/test_gfhs_vscode_settings_guard.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-17T06:16:28Z",
+          "finished": "2026-12-17T06:16:52Z",
+          "output_tail": [
+            "..................................................................       [100%]",
+            "66 passed in 23.67s"
+          ],
+          "output_sha256": "24b9e0fc4920b29f17033a2d71ba5484b059370ab2141ff8a8b4cad6938e4480",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check skills/dev-implementation/resources/scripts/proof_workspace.py scripts/_bookkeeping_paths.py skills/quality_check/resources/scripts/verify_polyglot_registry.py tests/test_erif_worktree_and_bookkeeping_integration.py && ruff format --check skills/dev-implementation/resources/scripts/proof_workspace.py scripts/_bookkeeping_paths.py tests/test_erif_worktree_and_bookkeeping_integration.py && mypy skills/dev-implementation/resources/scripts/proof_workspace.py scripts/_bookkeeping_paths.py skills/quality_check/resources/scripts/verify_polyglot_registry.py tests/test_erif_worktree_and_bookkeeping_integration.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-17T06:16:52Z",
+          "finished": "2026-12-17T06:16:52Z",
+          "output_tail": [
+            "All checks passed!",
+            "3 files already formatted",
+            "Success: no issues found in 4 source files"
+          ],
+          "output_sha256": "da0368434d916272e2ddfe3344f33e905d7e7fe1f44c79b917f5a3154ee98b06",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/erif-task-01.xml tests/test_erif_worktree_and_bookkeeping_integration.py",
+          "expect": "exit 0; results build/test-results/erif-task-01.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-17T06:16:52Z",
+          "finished": "2026-12-17T06:16:59Z",
+          "output_tail": [
+            ".........................                                                [100%]",
+            "25 passed in 7.02s"
+          ],
+          "output_sha256": "e2bf7b887616ca2b675beacfd60737bd0763d03a9439241e07d053d42af142d8",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/erif-task-01.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 25,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_erif_hp_01_review_worktree_lifecycle_reset_and_live_store_sentinel",
+                  "classname": "tests.test_erif_worktree_and_bookkeeping_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_hp_01_review_worktree_cold_linked_stale_and_exception_cleanup[fallback-default-name]",
+                  "classname": "tests.test_erif_worktree_and_bookkeeping_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_hp_01_review_worktree_cold_linked_stale_and_exception_cleanup[sanitized-slash-name]",
+                  "classname": "tests.test_erif_worktree_and_bookkeeping_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_hp_01_reset_detached_worktree_preserves_unignored_cache_mount_and_guards_failures",
+                  "classname": "tests.test_erif_worktree_and_bookkeeping_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_hp_02_monotonic_append_only_gate_ledger_passes_clean_tree_checks[unstaged-append]",
+                  "classname": "tests.test_erif_worktree_and_bookkeeping_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_hp_02_monotonic_append_only_gate_ledger_passes_clean_tree_checks[partially-staged-plus-worktree-append]",
+                  "classname": "tests.test_erif_worktree_and_bookkeeping_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_hp_02_monotonic_append_only_gate_ledger_passes_clean_tree_checks[fully-staged-append]",
+                  "classname": "tests.test_erif_worktree_and_bookkeeping_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_hp_02_monotonic_append_only_gate_ledger_passes_clean_tree_checks[new-untracked-ledger]",
+                  "classname": "tests.test_erif_worktree_and_bookkeeping_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_hp_02_monotonic_append_only_gate_ledger_passes_clean_tree_checks[no-trailing-newline-base]",
+                  "classname": "tests.test_erif_worktree_and_bookkeeping_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_ec_01_staged_mutation_or_deletion_of_gate_ledger_is_rejected[staged-edit-then-worktree-append]",
+                  "classname": "tests.test_erif_worktree_and_bookkeeping_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_ec_01_staged_mutation_or_deletion_of_gate_ledger_is_rejected[staged-row-delete-then-worktree-append]",
+                  "classname": "tests.test_erif_worktree_and_bookkeeping_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_ec_01_staged_mutation_or_deletion_of_gate_ledger_is_rejected[staged-rm-cached-then-recreate-with-append]",
+                  "classname": "tests.test_erif_worktree_and_bookkeeping_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_ec_01_staged_mutation_or_deletion_of_gate_ledger_is_rejected[staged-append-then-worktree-revert]",
+                  "classname": "tests.test_erif_worktree_and_bookkeeping_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_ec_01_staged_mutation_or_deletion_of_gate_ledger_is_rejected[worktree-prose-append]",
+                  "classname": "tests.test_erif_worktree_and_bookkeeping_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_ec_01_staged_mutation_or_deletion_of_gate_ledger_is_rejected[worktree-separator-row-append]",
+                  "classname": "tests.test_erif_worktree_and_bookkeeping_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_ec_01_staged_mutation_or_deletion_of_gate_ledger_is_rejected[worktree-blank-line-only-append]",
+                  "classname": "tests.test_erif_worktree_and_bookkeeping_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_ec_01_staged_mutation_or_deletion_of_gate_ledger_is_rejected[worktree-deleted-from-disk]",
+                  "classname": "tests.test_erif_worktree_and_bookkeeping_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_ec_01_staged_mutation_or_deletion_of_gate_ledger_is_rejected[worktree-invalid-utf8]",
+                  "classname": "tests.test_erif_worktree_and_bookkeeping_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_ec_01_staged_mutation_or_deletion_of_gate_ledger_is_rejected[new-ledger-prose-only]",
+                  "classname": "tests.test_erif_worktree_and_bookkeeping_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_ec_01_staged_mutation_or_deletion_of_gate_ledger_is_rejected[new-ledger-heading-only]",
+                  "classname": "tests.test_erif_worktree_and_bookkeeping_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_ec_01_staged_mutation_or_deletion_of_gate_ledger_is_rejected[new-ledger-separator-only]",
+                  "classname": "tests.test_erif_worktree_and_bookkeeping_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_ec_01_staged_mutation_or_deletion_of_gate_ledger_is_rejected[unchanged-committed-ledger]",
+                  "classname": "tests.test_erif_worktree_and_bookkeeping_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_ec_01_unmerged_conflict_on_gate_ledger_is_rejected",
+                  "classname": "tests.test_erif_worktree_and_bookkeeping_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_fr_01_review_worktree_fails_closed_on_disk_budget_block[disk-block-fails-closed]",
+                  "classname": "tests.test_erif_worktree_and_bookkeeping_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_fr_01_review_worktree_fails_closed_on_disk_budget_block[disk-warn-proceeds]",
+                  "classname": "tests.test_erif_worktree_and_bookkeeping_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "scripts/_bookkeeping_paths.py",
+            "skills/dev-implementation/resources/scripts/proof_workspace.py",
+            "skills/quality_check/resources/scripts/verify_polyglot_registry.py",
+            "tests/test_erif_worktree_and_bookkeeping_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

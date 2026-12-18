@@ -1,0 +1,11 @@
+{
+  "slot": 1,
+  "task_id": "task_03_detached_runner_signals_startup_timeout_and_preflight",
+  "pass1_tree_sha": "50be77fc36b78d0f9fc2ad0b0e91e179f0108b83",
+  "pass1_head_sha": "566eedf32d46c2349619332d3d5d22fd53bb6b2e",
+  "pass1_blockers": [],
+  "review_passes_used": 1,
+  "fix_passes_used": 0,
+  "triage_fix": null,
+  "updated_at": "2026-12-17T07:24:03+00:00"
+}

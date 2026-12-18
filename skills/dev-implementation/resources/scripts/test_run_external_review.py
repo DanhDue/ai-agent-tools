@@ -413,7 +413,7 @@ class RunExternalReviewTest(ReviewCase):
         code, _, _ = self.run_review(mode="modify")
         self.assertEqual(code, 2)
         self.assertFalse(self.results.exists())
-        self.assertTrue((self.root / "DEMO-created.txt").exists())
+        self.assertFalse((self.root / "DEMO-created.txt").exists())
         raw_logs = list((self.root / "build" / "reviews").glob("*_attempt*.raw.log"))
         self.assertEqual(len(raw_logs), 1)
         raw_text = raw_logs[0].read_text(encoding="utf-8")

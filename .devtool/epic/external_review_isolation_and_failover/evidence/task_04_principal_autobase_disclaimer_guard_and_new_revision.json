@@ -1,0 +1,202 @@
+{
+  "schema": 1,
+  "task": "task_04_principal_autobase_disclaimer_guard_and_new_revision",
+  "runs": {
+    "red": {
+      "head": "235c7c067c5721d90e6aaf7038985be52e799afc",
+      "tree": "62dcaf7407dbdcb738287e9d3967139acbe807b7",
+      "patch_id": "e5c735b25b810d80d387eb70b7cb42c73b599f45",
+      "started": "2026-12-17T07:48:04Z",
+      "finished": "2026-12-17T07:48:08Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_erif_scope_and_revision_integration.py::test_erif_hp_05_principal_auto_derives_pre_epic_parent_base_when_base_equals_head",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-17T07:48:04Z",
+          "finished": "2026-12-17T07:48:07Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_ test_erif_hp_05_principal_auto_derives_pre_epic_parent_base_when_base_equals_head _",
+            "tests/test_erif_scope_and_revision_integration.py:425: in test_erif_hp_05_principal_auto_derives_pre_epic_parent_base_when_base_equals_head",
+            "    assert \"auto-derived pre-epic base\" in err",
+            "E   AssertionError: assert 'auto-derived pre-epic base' in '\\x1b[1;36m⏳ [Pre-check]\\x1b[0m check_epic_readiness.py ... \\x1b[1;32m✅ PASS\\x1b[0m\\n\\x1b[1;33mwarning:\\x1b[0m --base ...o candidate HEAD (3c37bbe); branch diff is empty — instructing reviewer to audit listed artefacts non-interactively.\\n'",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_erif_scope_and_revision_integration.py::test_erif_hp_05_principal_auto_derives_pre_epic_parent_base_when_base_equals_head",
+            "1 failed in 2.74s"
+          ],
+          "output_sha256": "938fdb3319a69c1cb0441af4358aa782fdf2d27a9b7587174e2f558af1f34916",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "235c7c067c5721d90e6aaf7038985be52e799afc",
+      "tree": "4c4540e6b7497c517e9fff017e55ceef478980ec",
+      "patch_id": "59eaa137f20d1045005fd51d4a2b3f43a169688a",
+      "started": "2026-12-17T07:56:12Z",
+      "finished": "2026-12-17T07:59:21Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_erif_scope_and_revision_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-17T07:56:12Z",
+          "finished": "2026-12-17T07:56:28Z",
+          "output_tail": [
+            ".........                                                                [100%]",
+            "9 passed in 16.23s"
+          ],
+          "output_sha256": "8042cd5dd604863402b6c9b9318e3e05cc4587ea30cdb0672b9320e75c6619bc",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 skills/dev-implementation/resources/scripts/test_run_external_review.py tests/test_phase1a_review_and_streaming.py tests/test_mrtr_prompts_and_symmetry_integration.py tests/test_check_tasks_kanban_and_telemetry_fixes.py tests/test_lifecycle_runner.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-17T07:56:28Z",
+          "finished": "2026-12-17T07:59:04Z",
+          "output_tail": [
+            "..................................................................... [ 47%]",
+            "........................................................................ [ 97%]",
+            "...                                                                      [100%]",
+            "144 passed, 3 subtests passed in 155.48s (0:02:35)"
+          ],
+          "output_sha256": "e2413a459ddcefaebc100be809523a252ab1969d1ad52fda535086a97f911d9e",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check skills/dev-implementation/resources/scripts/run_external_review.py skills/dev-implementation/resources/scripts/critic_review.py skills/dev-lifecycle/resources/scripts/lifecycle_runner.py skills/check-tasks/resources/scripts/check_tasks.py tests/test_erif_scope_and_revision_integration.py && ruff format --check tests/test_erif_scope_and_revision_integration.py && mypy skills/dev-implementation/resources/scripts/run_external_review.py skills/dev-implementation/resources/scripts/critic_review.py skills/dev-lifecycle/resources/scripts/lifecycle_runner.py skills/check-tasks/resources/scripts/check_tasks.py tests/test_erif_scope_and_revision_integration.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-17T07:59:04Z",
+          "finished": "2026-12-17T07:59:04Z",
+          "output_tail": [
+            "All checks passed!",
+            "1 file already formatted",
+            "Success: no issues found in 5 source files"
+          ],
+          "output_sha256": "812dd8caa462e52536ef8891cb00bb7a43270ca2ad5826561925f90f1663764f",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/erif-task-04.xml tests/test_erif_scope_and_revision_integration.py",
+          "expect": "exit 0; results build/test-results/erif-task-04.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-17T07:59:04Z",
+          "finished": "2026-12-17T07:59:21Z",
+          "output_tail": [
+            ".........                                                                [100%]",
+            "9 passed in 16.31s"
+          ],
+          "output_sha256": "fd07a17ff26f017af1821b4646df04e1449022543489349495d5f02173e5d50f",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/erif-task-04.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 9,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_erif_hp_05_principal_auto_derives_pre_epic_parent_base_when_base_equals_head",
+                  "classname": "tests.test_erif_scope_and_revision_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_hp_05_root_commit_fallback_and_code_mode_isolation",
+                  "classname": "tests.test_erif_scope_and_revision_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_ec_04_scope_disclaimer_empty_diff_pass_rejected_and_concise_pass_accepted[disclaimer_output0]",
+                  "classname": "tests.test_erif_scope_and_revision_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_ec_04_scope_disclaimer_empty_diff_pass_rejected_and_concise_pass_accepted[disclaimer_output1]",
+                  "classname": "tests.test_erif_scope_and_revision_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_ec_04_scope_disclaimer_empty_diff_pass_rejected_and_concise_pass_accepted[disclaimer_output2]",
+                  "classname": "tests.test_erif_scope_and_revision_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_ec_05_four_consumers_ignore_fenced_archive_rounds_and_preserve_embedded_headings",
+                  "classname": "tests.test_erif_scope_and_revision_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_st_03_new_revision_archives_monotonically_with_lock_serialization_and_resets_parsers",
+                  "classname": "tests.test_erif_scope_and_revision_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_ar_03_new_revision_on_fresh_epic_is_idempotent_noop[False]",
+                  "classname": "tests.test_erif_scope_and_revision_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_ar_03_new_revision_on_fresh_epic_is_idempotent_noop[True]",
+                  "classname": "tests.test_erif_scope_and_revision_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/check-tasks/resources/scripts/check_tasks.py",
+            "skills/dev-implementation/resources/scripts/critic_review.py",
+            "skills/dev-implementation/resources/scripts/run_external_review.py",
+            "skills/dev-lifecycle/resources/scripts/lifecycle_runner.py",
+            "tests/test_erif_scope_and_revision_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

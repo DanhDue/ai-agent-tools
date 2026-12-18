@@ -27,9 +27,12 @@ fail-fast stubs that exit 2 with migration guidance without calling any external
 from __future__ import annotations
 
 import argparse
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 import contextlib
 import copy
+import errno
+import fcntl
+import glob
 import importlib.util
 import inspect
 import json
@@ -39,11 +42,14 @@ import re
 import shlex
 import shutil
 import signal
+import socket
+import stat
 import subprocess
 import sys
 import tempfile
 import threading
 import time
+import uuid
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation, Overflow
@@ -70,12 +76,14 @@ from _epic_docs import (
 import local_review
 from check_bdd_traceability import load_scenarios
 import critic_review
+import proof_workspace
 from result_reports import reference_pattern
 from task_contract import (
     ContractError,
     git_run,
     parse_integration_results,
     parse_integration_result_specs,
+    parse_verification,
 )
 
 PROMPT = SCRIPTS.parent.parent / "references" / "external-review-prompt.md"
@@ -464,6 +472,65 @@ def _call_quota_fetcher(
     return dict(fetcher(cli))
 
 
+_PLACEHOLDER_COUNTDOWN_LOWER: frozenset[str] = frozenset(
+    {
+        "cần đăng nhập",
+        "không áp dụng",
+        "sẵn sàng",
+        "local cache",
+        "anthropic live api",
+        "phiên oauth hết hạn (401/403)",
+        "low / med / high",
+    }
+)
+
+
+def _format_quota_reset_hint(
+    q_data: Mapping[str, Any], bucket_keys: Sequence[str]
+) -> str:
+    """Format `, resets=<resetTimeLocal> (<countdown>)` for quota-exhausted skip details."""
+    reset_local = ""
+    countdown = ""
+
+    def _clean_countdown(raw_cd: str, local_str: str) -> str:
+        cleaned = raw_cd.strip().lstrip("⏱").strip()
+        if not cleaned or cleaned.lower() in _PLACEHOLDER_COUNTDOWN_LOWER:
+            return ""
+        if local_str and f"({local_str})" in cleaned:
+            cleaned = cleaned.replace(f"({local_str})", "").strip()
+        return cleaned
+
+    for key in bucket_keys:
+        bucket = q_data.get(key)
+        if not isinstance(bucket, Mapping):
+            continue
+        cand_local = str(
+            bucket.get("resetTimeLocal") or bucket.get("resetTime") or ""
+        ).strip()
+        cand_cd = _clean_countdown(str(bucket.get("countdown") or ""), cand_local)
+        if cand_local or cand_cd:
+            reset_local, countdown = cand_local, cand_cd
+            break
+
+    if not reset_local and not countdown:
+        cand_local = str(
+            q_data.get("resetTimeLocal") or q_data.get("resetTime") or ""
+        ).strip()
+        cand_cd = _clean_countdown(
+            str(q_data.get("remainingCountdown") or q_data.get("countdown") or ""),
+            cand_local,
+        )
+        reset_local, countdown = cand_local, cand_cd
+
+    if reset_local and countdown:
+        return f", resets={reset_local} ({countdown})"
+    if reset_local:
+        return f", resets={reset_local}"
+    if countdown:
+        return f", resets={countdown}"
+    return ""
+
+
 def evaluate_provider_quota(
     cli: str,
     quota_data: Mapping[str, Any],
@@ -497,16 +564,22 @@ def evaluate_provider_quota(
         detail = f"5H={frac_5h * 100:.1f}%, 7D={pct_7d}, status={status}"
         if not ok:
             if not status_ok:
-                detail += f" — status={status or 'UNKNOWN'}"
                 if status.upper().startswith("EXHAUSTED"):
-                    detail = f"quota: {detail}"
+                    hint = _format_quota_reset_hint(
+                        quota_data, ("gemini5h", "geminiWeekly")
+                    )
+                    detail = f"quota: {detail}{hint}"
+                else:
+                    detail = f"account status={status or 'UNKNOWN'}"
             elif not ok_5h:
+                hint = _format_quota_reset_hint(quota_data, ("gemini5h",))
                 detail = (
-                    f"quota: {detail} — below 5h_min_fraction {thresh_5h * 100:.1f}%"
+                    f"quota: {detail} — below 5h_min_fraction {thresh_5h * 100:.1f}%{hint}"
                 )
             else:
+                hint = _format_quota_reset_hint(quota_data, ("geminiWeekly",))
                 detail = (
-                    f"quota: {detail} — below 7d_min_fraction {thresh_7d * 100:.1f}%"
+                    f"quota: {detail} — below 7d_min_fraction {thresh_7d * 100:.1f}%{hint}"
                 )
         return ok, detail
 
@@ -526,21 +599,33 @@ def evaluate_provider_quota(
         if not ok:
             if not status_ok:
                 if status.upper().startswith("EXHAUSTED"):
-                    detail = f"quota: {detail}"
+                    hint = _format_quota_reset_hint(
+                        quota_data, ("creditsPool", "gemini5h")
+                    )
+                    detail = f"quota: {detail}{hint}"
+                else:
+                    detail = f"account status={status or 'UNKNOWN'}"
             elif frac < min_frac:
+                hint = _format_quota_reset_hint(quota_data, ("creditsPool", "gemini5h"))
                 detail = (
-                    f"quota: {detail} — below kiro_min_fraction {min_frac * 100:.1f}%"
+                    f"quota: {detail} — below kiro_min_fraction {min_frac * 100:.1f}%{hint}"
                 )
             else:
-                detail = f"quota: {detail} — below kiro_min_credits {min_credits:.1f}"
+                hint = _format_quota_reset_hint(quota_data, ("creditsPool", "gemini5h"))
+                detail = (
+                    f"quota: {detail} — below kiro_min_credits {min_credits:.1f}{hint}"
+                )
         return ok, detail
 
     # cli == "agy"
     status_ok = status == "ACTIVE" or (not status and bool(quota_data.get("success")))
     if not status_ok:
         if status.upper().startswith("EXHAUSTED"):
-            return False, f"quota: status={status}"
-        return False, f"status={status or 'UNKNOWN'}"
+            hint = _format_quota_reset_hint(
+                quota_data, ("gemini5h", "argonWeekly", "claude5h")
+            )
+            return False, f"quota: status={status}{hint}"
+        return False, f"account status={status or 'UNKNOWN'}"
     pool_mod = _pool_override if _pool_override is not None else _load_pool_module()
     eff_model = effective_model("agy", model_id)
     offered, offer_reason = pool_mod.agy_profile_offers_model(quota_data, eff_model)
@@ -559,7 +644,13 @@ def evaluate_provider_quota(
         ar_pct = (raw_argon if raw_argon is not None else 0.0) * 100
         detail = f"5H={f5_pct:.1f}%, Argon={ar_pct:.1f}%, pool={q_pool}, status={status or 'ACTIVE'}"
     if not verdict.sufficient:
-        detail = f"quota: {detail}"
+        bucket_keys = (
+            ("claude5h", "claudeWeekly")
+            if q_pool == "claude5h"
+            else (q_pool, "gemini5h", "argonWeekly")
+        )
+        hint = _format_quota_reset_hint(quota_data, bucket_keys)
+        detail = f"quota: {detail}{hint}"
     return verdict.sufficient, detail
 
 
@@ -841,6 +932,14 @@ FINDING = re.compile(
     r"(\S.*?)(?:\s+[—–-]|\s*:)\s+(\S.*)$",
     re.IGNORECASE,
 )
+# Strict unbracketed fallback requiring dotted file or known repo-rooted path with colon locator + Unicode dash.
+FINDING_UNBRACKETED = re.compile(
+    r"^\s*(?:[-*+]|\d+[.)])?\s*\*{0,2}(Critical|Important|Minor)\*{0,2}"
+    r"(?:\s+[—–-]\s+|\s+)"
+    r"((?:[A-Za-z0-9_./-]+\.[A-Za-z0-9_]+|(?:bin|scripts|skills|tests|rules|hooks)/[A-Za-z0-9_./-]+):[^\n—–]+?)"
+    r"\s+[—–]\s+(\S.*)$",
+    re.IGNORECASE,
+)
 # Only catch unparsed blocking tags when they appear on a list-like or tag-leading line to avoid prose false positives.
 UNPARSED_BLOCKING = re.compile(
     r"^\s*(?:[-*+]|\d+[.)])?\s*\*{0,2}\[\*{0,2}(Critical|Important)\*{0,2}\]",
@@ -856,6 +955,21 @@ NEXT_STEPS = (
 BLOCKING = ("Critical", "Important")
 FIX_LOOP_TAG_RE = re.compile(r"\[(?:INCOMPLETE_FIX|NEW_REGRESSION)\]")
 FENCE = re.compile(r"^(`{3,})")
+_FENCE_OPEN_RE = re.compile(r"^[ ]{0,3}(`{3,}|~{3,})(.*)$")
+_SYSTEM_LEVEL2_HEADING_RE = re.compile(r"^##\s+Superseded\s+Rounds(?:\b|$)")
+_ACTIVE_ROUND_HEADING_RE = re.compile(r"^##\s*Round\s+(\d+)\b")
+_SUPERSEDED_REV_HEADING_RE = re.compile(
+    r"^### Revision (\d+) — Round \d+$", re.MULTILINE
+)
+_ROUND_SHA_META_RE = re.compile(
+    r"^-\s+\*\*SHA\*\*:\s*`?([0-9a-fA-F]{7,40})`?(?:\s|$)", re.IGNORECASE
+)
+_SCOPE_DISCLAIMER_RE = re.compile(
+    r"(?:verdict|pass|sign[- ]off)\s+(?:covers|applies\s+to)\s+(?:only\s+)?(?:that|this|the)\s+empty\s+(?:delta|diff)"
+    r"|does\s+not\s+sign\s+off\s+(?:on\s+)?the\s+(?:architecture|design|epic|implementation)"
+    r"|nothing\s+to\s+review\s+in\s+(?:an?\s+)?empty\s+(?:delta|diff)",
+    re.IGNORECASE,
+)
 
 MAX_DIFF_LINES = 1500
 MAX_DIFF_BYTES = 60_000
@@ -1062,28 +1176,49 @@ def _is_benign_ide_title_settings_change(root: Path) -> bool:
 def blocking_changes(root: Path, active_epic: str | None = None) -> list[str]:
     """Uncommitted changes that must be committed or stashed before a review starts.
 
-    A `window.title` / IDE bar-color-only edit of `.vscode/settings.json` never blocks.
+    A `window.title` / IDE bar-color-only edit of `.vscode/settings.json` or a monotonic
+    append-only table-row edit of `.devtool/GATE_LEDGER.md` never blocks.
     """
     bookkeeping = _bookkeeping()
-    return [
-        line
-        for line in status_lines(root, active_epic)
-        if not (
-            line[3:].strip() == bookkeeping.VSCODE_SETTINGS
-            and (
-                bookkeeping.is_title_only_settings_change(root)
-                or _is_benign_ide_title_settings_change(root)
-            )
-        )
-    ]
+    gate_ledger_rel = str(
+        getattr(bookkeeping, "GATE_LEDGER_REL_PATH", ".devtool/GATE_LEDGER.md")
+    )
+    vscode_ok: bool | None = None
+    gate_ledger_ok: bool | None = None
+    result: list[str] = []
+    for line in status_lines(root, active_epic):
+        rel = line[3:].strip().strip('"').replace("\\", "/")
+        if rel == bookkeeping.VSCODE_SETTINGS:
+            if vscode_ok is None:
+                vscode_ok = bool(
+                    bookkeeping.is_title_only_settings_change(root)
+                    or _is_benign_ide_title_settings_change(root)
+                )
+            if vscode_ok:
+                continue
+        if rel == gate_ledger_rel and hasattr(
+            bookkeeping, "is_append_only_gate_ledger_change"
+        ):
+            if gate_ledger_ok is None:
+                gate_ledger_ok = bool(
+                    bookkeeping.is_append_only_gate_ledger_change(root)
+                )
+            if gate_ledger_ok:
+                continue
+        result.append(line)
+    return result
 
 
 def head_of(root: Path) -> str:
     return git_run(root, "rev-parse", "HEAD").decode().strip()
 
 
-def _build_child_env(command: list[str] | str) -> dict[str, str]:
-    env = dict(os.environ)
+def _build_child_env(
+    command: list[str] | str,
+    *,
+    base_env: Mapping[str, str] | None = None,
+) -> dict[str, str]:
+    env = dict(base_env if base_env is not None else os.environ)
     env["D3NEXUS_HEADLESS"] = "1"
     env["D3NEXUS_EXTERNAL_REVIEW"] = "1"
     if (
@@ -1274,7 +1409,28 @@ def _nested_agent_watchdog(
         watcher.join(timeout=1.0)
 
 
-def _terminate_process_group(process: subprocess.Popen[bytes]) -> None:
+def _pgid_is_alive(pgid: int) -> bool:
+    """Return True when process group `pgid` has at least one live member."""
+    if pgid <= 1:
+        return False
+    try:
+        os.killpg(pgid, 0)
+        return True
+    except PermissionError:
+        return True
+    except (ProcessLookupError, OSError):
+        return False
+
+
+def _terminate_process_group(
+    process: subprocess.Popen[Any], grace_sec: float = 1.0
+) -> None:
+    """Send SIGTERM to process group, poll until leader and all PG members exit, else SIGKILL."""
+    try:
+        pgid = os.getpgid(process.pid)
+    except (ProcessLookupError, OSError):
+        pgid = process.pid
+
     raw_args = getattr(process, "args", "")
     cmd_str = (
         " ".join(str(x) for x in raw_args)
@@ -1283,18 +1439,178 @@ def _terminate_process_group(process: subprocess.Popen[bytes]) -> None:
     )
     ps_mod = _load_process_safety_module()
     if _is_protected_cmd(cmd_str) or (
-        ps_mod is not None and ps_mod.is_protected_pid(process.pid)
+        ps_mod is not None
+        and (ps_mod.is_protected_pid(process.pid) or ps_mod.is_protected_pid(pgid))
     ):
         return
-    with contextlib.suppress(ProcessLookupError, OSError):
-        os.killpg(process.pid, signal.SIGTERM)
-    deadline = time.monotonic() + 1.0
+    if pgid <= 1 or pgid == os.getpgrp():
+        with contextlib.suppress(ProcessLookupError, PermissionError, OSError):
+            process.terminate()
+        with contextlib.suppress(subprocess.SubprocessError):
+            process.wait(timeout=max(0.05, float(grace_sec)))
+        if process.poll() is None:
+            with contextlib.suppress(ProcessLookupError, PermissionError, OSError):
+                process.kill()
+            with contextlib.suppress(subprocess.SubprocessError):
+                process.wait(timeout=1.0)
+        return
+
+    if process.poll() is not None and not _pgid_is_alive(pgid):
+        with contextlib.suppress(subprocess.SubprocessError):
+            process.wait(timeout=0.5)
+        return
+
+    with contextlib.suppress(ProcessLookupError, PermissionError, OSError):
+        os.killpg(pgid, signal.SIGTERM)
+    deadline = time.monotonic() + max(0.05, float(grace_sec))
     while time.monotonic() < deadline:
-        if process.poll() is not None:
+        if process.poll() is not None and not _pgid_is_alive(pgid):
+            break
+        time.sleep(0.02)
+
+    if process.poll() is None or _pgid_is_alive(pgid):
+        with contextlib.suppress(ProcessLookupError, PermissionError, OSError):
+            os.killpg(pgid, signal.SIGKILL)
+        if process.poll() is None:
+            with contextlib.suppress(ProcessLookupError, PermissionError, OSError):
+                process.kill()
+        kill_deadline = time.monotonic() + 1.0
+        while time.monotonic() < kill_deadline and _pgid_is_alive(pgid):
+            with contextlib.suppress(subprocess.SubprocessError):
+                process.poll()
+            time.sleep(0.02)
+    with contextlib.suppress(subprocess.SubprocessError):
+        process.wait(timeout=2.0)
+
+
+def _reap_child_process_group(process: subprocess.Popen[Any]) -> None:
+    """Terminate and reap a managed child and its process group if still alive."""
+    still_running = False
+    with contextlib.suppress(Exception):
+        still_running = process.poll() is None
+    pg_alive = False
+    pid = getattr(process, "pid", None)
+    if isinstance(pid, int) and pid > 1:
+        try:
+            pgid = os.getpgid(pid)
+        except (ProcessLookupError, OSError):
+            pgid = pid
+        if pgid > 1 and pgid != os.getpgrp():
+            pg_alive = _pgid_is_alive(pgid)
+    if still_running or pg_alive:
+        with contextlib.suppress(Exception):
+            _terminate_process_group(process)
+        with contextlib.suppress(Exception):
+            if process.poll() is None:
+                process.wait(timeout=1.0)
+        for stream_name in ("stdin", "stdout", "stderr"):
+            stream = getattr(process, stream_name, None)
+            if stream is not None and hasattr(stream, "close"):
+                with contextlib.suppress(OSError, ValueError):
+                    stream.close()
+
+
+@contextlib.contextmanager
+def _review_signal_teardown_guard(
+    active_proc_holder: list[subprocess.Popen[Any] | None],
+) -> Iterator[None]:
+    """Convert SIGTERM/SIGHUP into SystemExit(128 + signum) after killing active child PGID."""
+    if threading.current_thread() is not threading.main_thread():
+        yield
+        return
+    teardown_in_progress = False
+    signals_to_guard: list[int] = [int(signal.SIGTERM)]
+    sighup = getattr(signal, "SIGHUP", None)
+    if isinstance(sighup, int):
+        signals_to_guard.append(int(sighup))
+
+    def _handler(signum: int, _frame: FrameType | None) -> None:
+        nonlocal teardown_in_progress
+        if teardown_in_progress:
             return
-        time.sleep(0.05)
-    with contextlib.suppress(ProcessLookupError, OSError):
-        os.killpg(process.pid, signal.SIGKILL)
+        teardown_in_progress = True
+        proc_ref = active_proc_holder[0] if active_proc_holder else None
+        if proc_ref is not None:
+            with contextlib.suppress(Exception):
+                _terminate_process_group(proc_ref)
+        raise SystemExit(128 + signum)
+
+    previous: dict[int, Any] = {}
+    for sig in signals_to_guard:
+        previous[sig] = signal.getsignal(sig)
+        signal.signal(sig, _handler)
+    try:
+        yield
+    finally:
+        proc_ref = active_proc_holder[0] if active_proc_holder else None
+        if proc_ref is not None:
+            _reap_child_process_group(proc_ref)
+            active_proc_holder[0] = None
+        for sig, prev in previous.items():
+            with contextlib.suppress(OSError, ValueError):
+                signal.signal(sig, prev)
+
+
+class ReviewTargetLockError(RuntimeError):
+    """Raised when a per-target review lock cannot be acquired."""
+
+
+def review_target_lock_path(source_root: Path, target_key: str) -> Path:
+    """Canonical per-target lock file path shared by review runners and decision writers."""
+    safe_key = re.sub(r"[^A-Za-z0-9_.-]+", "_", target_key).strip("_") or "default"
+    if (source_root / ".devtool").is_dir():
+        _ensure_git_exclude(
+            source_root, ".devtool/state/locks", "/.devtool/state/locks/"
+        )
+        return source_root / ".devtool" / "state" / "locks" / f"review_{safe_key}.lock"
+    _ensure_build_reviews_ignored(source_root)
+    return source_root / "build" / "reviews" / f".lock_{safe_key}"
+
+
+@contextlib.contextmanager
+def review_target_lock(
+    source_root: Path,
+    target_key: str,
+    *,
+    blocking: bool = False,
+    timeout_s: float = 30.0,
+) -> Iterator[Path]:
+    """Acquire an exclusive flock for `target_key` (non-blocking for runs, blocking for writers)."""
+    lock_path = review_target_lock_path(source_root, target_key)
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    handle = lock_path.open("a+", encoding="utf-8")
+    acquired = False
+    try:
+        deadline = time.monotonic() + max(0.0, float(timeout_s))
+        while True:
+            try:
+                fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                acquired = True
+                break
+            except OSError as exc:
+                if exc.errno not in (errno.EACCES, errno.EAGAIN):
+                    raise
+                if not blocking:
+                    raise ReviewTargetLockError(
+                        f"another external review is already running for target '{target_key}'"
+                    ) from exc
+                if time.monotonic() >= deadline:
+                    raise ReviewTargetLockError(
+                        f"timed out after {timeout_s:.1f}s waiting for review target lock '{target_key}'"
+                    ) from exc
+                time.sleep(0.05)
+        with contextlib.suppress(OSError):
+            handle.seek(0)
+            handle.truncate()
+            handle.write(f"pid={os.getpid()}\ntarget={target_key}\n")
+            handle.flush()
+        yield lock_path
+    finally:
+        if acquired:
+            with contextlib.suppress(OSError):
+                fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+        with contextlib.suppress(OSError):
+            handle.close()
 
 
 def _has_real_pipes(proc: Any) -> bool:
@@ -1324,12 +1640,331 @@ def _resolve_review_idle_timeout(idle_timeout: float | None) -> float | None:
     return parsed if parsed > 0 else None
 
 
+def _resolve_startup_idle_timeout(
+    startup_idle_timeout: float | None,
+    idle_timeout: float | None,
+) -> float | None:
+    val: float | None
+    if startup_idle_timeout is not None:
+        parsed = float(startup_idle_timeout)
+        val = parsed if parsed > 0 else None
+    else:
+        raw_env = os.environ.get("D3NEXUS_STARTUP_IDLE_TIMEOUT_SECONDS", "").strip()
+        if not raw_env:
+            val = None
+        else:
+            try:
+                parsed_env = float(raw_env)
+                val = parsed_env if parsed_env > 0 else None
+            except ValueError:
+                val = None
+    if val is None:
+        return None
+    if idle_timeout is not None and idle_timeout > 0:
+        return min(float(idle_timeout), val)
+    return val
+
+
+def _parse_ps_cputime_seconds(raw: str) -> float | None:
+    """Parse BSD/POSIX ps cputime (`M:SS.xx`, `HH:MM:SS`, `D-HH:MM:SS`) into seconds."""
+    text = raw.strip()
+    if not text:
+        return None
+    days = 0
+    if "-" in text:
+        day_part, text = text.split("-", 1)
+        try:
+            days = int(day_part)
+        except ValueError:
+            return None
+        if days < 0:
+            return None
+    parts = text.split(":")
+    try:
+        if len(parts) == 2:
+            mins = int(parts[0])
+            secs = float(parts[1])
+            if mins < 0 or secs < 0:
+                return None
+            return days * 86400.0 + mins * 60.0 + secs
+        if len(parts) == 3:
+            hours = int(parts[0])
+            mins = int(parts[1])
+            secs = float(parts[2])
+            if hours < 0 or mins < 0 or secs < 0:
+                return None
+            return days * 86400.0 + hours * 3600.0 + mins * 60.0 + secs
+    except ValueError:
+        return None
+    return None
+
+
+def _probe_pgid_cputime(pgid: int) -> dict[int, float] | None:
+    """Return `{pid: cputime_seconds}` snapshot for `pgid`, or None on non-zero/empty/error."""
+    if pgid <= 1:
+        return None
+    try:
+        proc = subprocess.run(
+            ["ps", "-o", "pid=,cputime=", "-g", str(pgid)],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=2.0,
+        )
+        if proc.returncode == 0 and proc.stdout.strip():
+            rows: dict[int, float] = {}
+            for line in proc.stdout.splitlines():
+                parts = line.strip().split(None, 1)
+                if len(parts) == 2:
+                    cpu_sec = _parse_ps_cputime_seconds(parts[1])
+                    if cpu_sec is not None:
+                        rows[int(parts[0])] = cpu_sec
+            if rows:
+                return rows
+    except (OSError, subprocess.SubprocessError, ValueError):
+        pass
+    try:
+        proc = subprocess.run(
+            ["ps", "-axo", "pid=,pgid=,cputime="],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=2.0,
+        )
+        if proc.returncode != 0 or not proc.stdout.strip():
+            return None
+        fallback_rows: dict[int, float] = {}
+        for line in proc.stdout.splitlines():
+            parts = line.strip().split(None, 2)
+            if len(parts) == 3 and int(parts[1]) == pgid:
+                cpu_sec = _parse_ps_cputime_seconds(parts[2])
+                if cpu_sec is not None:
+                    fallback_rows[int(parts[0])] = cpu_sec
+        return fallback_rows if fallback_rows else None
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
+
+
+def _dir_activity_snapshot(
+    root_dir: Path, *, max_files: int = 128
+) -> tuple[int, int, int]:
+    """Return `(file_count, total_bytes, max_mtime_ns)` for `root_dir` up to depth 3."""
+    try:
+        max_ns = root_dir.stat().st_mtime_ns
+    except OSError:
+        return (0, 0, 0)
+    file_count = 0
+    total_bytes = 0
+    visited = 0
+    stack: list[tuple[Path, int]] = [(root_dir, 0)]
+    while stack and visited < max_files:
+        curr, depth = stack.pop()
+        try:
+            entries = list(curr.iterdir())
+        except OSError:
+            continue
+        for entry in entries:
+            if visited >= max_files:
+                break
+            try:
+                st = entry.stat()
+            except OSError:
+                continue
+            visited += 1
+            max_ns = max(max_ns, st.st_mtime_ns)
+            if stat.S_ISDIR(st.st_mode):
+                if depth < 3:
+                    stack.append((entry, depth + 1))
+            elif stat.S_ISREG(st.st_mode):
+                file_count += 1
+                total_bytes += st.st_size
+    return (file_count, total_bytes, max_ns)
+
+
+def _dir_max_mtime_ns(root_dir: Path, *, max_files: int = 32) -> int:
+    return _dir_activity_snapshot(root_dir, max_files=max_files)[2]
+
+
+def _dir_contains_cwd_token(
+    conv_dir: Path,
+    cwd_tokens: tuple[bytes, ...],
+    *,
+    max_files: int = 24,
+    max_bytes: int = 65536,
+) -> bool:
+    checked = 0
+    stack: list[tuple[Path, int]] = [(conv_dir, 0)]
+    while stack and checked < max_files:
+        curr, depth = stack.pop()
+        try:
+            entries = list(curr.iterdir())
+        except OSError:
+            continue
+        for entry in entries:
+            if checked >= max_files:
+                break
+            if entry.is_dir():
+                if depth < 3:
+                    stack.append((entry, depth + 1))
+                continue
+            if not entry.is_file():
+                continue
+            checked += 1
+            try:
+                with entry.open("rb") as fh:
+                    sample = fh.read(max_bytes)
+            except OSError:
+                continue
+            if any(tok in sample for tok in cwd_tokens):
+                return True
+    return False
+
+
+def _build_startup_liveness_probe(
+    provider: str,
+    profile: str,
+    exec_cwd: Path,
+    child_env: Mapping[str, str],
+    real_home: Path,
+) -> Callable[[subprocess.Popen[bytes]], Any] | None:
+    """Return an invocation-attributed startup liveness probe for buffered claude/agy CLIs."""
+    if provider not in ("claude", "agy"):
+        return None
+    resolved_cwd = exec_cwd.resolve()
+    child_home = Path(
+        child_env.get("HOME") or os.environ.get("HOME") or str(real_home)
+    )
+    spawn_ns = time.time_ns() - 1_000_000_000
+    ps_initialized = [False]
+    ps_max_cpu_by_pid: dict[int, float] = {}
+    cpu_ticks = [0]
+    attributed_convs: set[Path] = set()
+
+    claude_project_dirs: list[Path] = []
+    if provider == "claude":
+        for cwd_str in dict.fromkeys((str(resolved_cwd), str(exec_cwd))):
+            encoded = re.sub(r"[^A-Za-z0-9]", "-", cwd_str)
+            p_dir = child_home / ".claude" / "projects" / encoded
+            if p_dir not in claude_project_dirs:
+                claude_project_dirs.append(p_dir)
+
+    agy_brain_roots: list[Path] = []
+    cwd_tokens = tuple(
+        dict.fromkeys(
+            (str(resolved_cwd).encode("utf-8"), str(exec_cwd).encode("utf-8"))
+        )
+    )
+    pre_spawn_convs: dict[Path, tuple[int, int, int]] = {}
+    if provider == "agy":
+        homes = [child_home]
+        if profile and profile != "default":
+            homes.append(real_home / "antigravity_homes" / profile)
+        for h_dir in dict.fromkeys(homes):
+            for rel in (".gemini/antigravity/brain", ".gemini/antigravity-cli/brain"):
+                b_dir = h_dir / rel
+                if b_dir not in agy_brain_roots:
+                    agy_brain_roots.append(b_dir)
+        for b_root in agy_brain_roots:
+            if not b_root.is_dir():
+                continue
+            try:
+                existing_dirs = [p for p in b_root.iterdir() if p.is_dir()]
+            except OSError:
+                continue
+            for c_dir in existing_dirs:
+                snap = _dir_activity_snapshot(c_dir, max_files=32)
+                if snap[2] >= spawn_ns:
+                    pre_spawn_convs[c_dir] = snap
+
+    def _sample_claude_artifact() -> tuple[int, int, int]:
+        sum_files = 0
+        sum_bytes = 0
+        max_mtime = 0
+        for p_dir in claude_project_dirs:
+            if p_dir.is_dir():
+                f_cnt, b_cnt, m_ns = _dir_activity_snapshot(p_dir)
+                sum_files += f_cnt
+                sum_bytes += b_cnt
+                max_mtime = max(max_mtime, m_ns)
+        return (sum_files, sum_bytes, max_mtime)
+
+    baseline_artifact = (
+        _sample_claude_artifact() if provider == "claude" else (0, 0, 0)
+    )
+
+    def _probe(process: subprocess.Popen[bytes]) -> Any:
+        try:
+            pgid = os.getpgid(process.pid)
+        except (ProcessLookupError, OSError):
+            pgid = process.pid
+        ps_sample = _probe_pgid_cputime(pgid)
+        if ps_sample is not None:
+            if not ps_initialized[0]:
+                ps_max_cpu_by_pid.update(ps_sample)
+                ps_initialized[0] = True
+            else:
+                progressed = any(
+                    (pid in ps_max_cpu_by_pid and sec > ps_max_cpu_by_pid[pid])
+                    or (pid not in ps_max_cpu_by_pid and sec > 0.0)
+                    for pid, sec in ps_sample.items()
+                )
+                if progressed:
+                    cpu_ticks[0] += 1
+                for pid, sec in ps_sample.items():
+                    prev_sec = ps_max_cpu_by_pid.get(pid, 0.0)
+                    if sec > prev_sec or pid not in ps_max_cpu_by_pid:
+                        ps_max_cpu_by_pid[pid] = sec
+
+        if provider == "claude":
+            artifact_snap = _sample_claude_artifact()
+        else:
+            sum_files = 0
+            sum_bytes = 0
+            max_mtime = 0
+            for b_root in agy_brain_roots:
+                if not b_root.is_dir():
+                    continue
+                try:
+                    conv_dirs = [p for p in b_root.iterdir() if p.is_dir()]
+                except OSError:
+                    continue
+                for c_dir in conv_dirs:
+                    if c_dir not in attributed_convs:
+                        cur_snap = _dir_activity_snapshot(c_dir, max_files=32)
+                        pre_snap = pre_spawn_convs.get(c_dir)
+                        if pre_snap is not None:
+                            if cur_snap == pre_snap:
+                                continue
+                        elif cur_snap[2] < spawn_ns:
+                            continue
+                        if not _dir_contains_cwd_token(c_dir, cwd_tokens):
+                            continue
+                        attributed_convs.add(c_dir)
+                    f_cnt, b_cnt, m_ns = _dir_activity_snapshot(c_dir)
+                    sum_files += f_cnt
+                    sum_bytes += b_cnt
+                    max_mtime = max(max_mtime, m_ns)
+            artifact_snap = (sum_files, sum_bytes, max_mtime)
+        return (cpu_ticks[0], artifact_snap)
+
+    class _Probe:
+        initial_state: tuple[int, tuple[int, int, int]] = (0, baseline_artifact)
+
+        def __call__(self, process: subprocess.Popen[bytes]) -> Any:
+            return _probe(process)
+
+    return _Probe()
+
+
 def _execute_streaming(
     process: subprocess.Popen[bytes],
     timeout: int,
     prompt: str | None,
     idle_timeout: float | None,
     live_log_path: Path | None,
+    *,
+    startup_idle_timeout: float | None = None,
+    liveness_probe: Callable[[subprocess.Popen[bytes]], Any] | None = None,
 ) -> tuple[int | None, str, str]:
     out_chunks: list[bytes] = []
     err_chunks: list[bytes] = []
@@ -1390,23 +2025,89 @@ def _execute_streaming(
     err_reader.start()
 
     start_time = time.monotonic()
+    with state_lock:
+        if not out_chunks and not err_chunks:
+            last_activity[0] = start_time
+    active_limits = [
+        v for v in (idle_timeout, startup_idle_timeout) if v is not None and v > 0
+    ]
+    min_limit = min(active_limits) if active_limits else None
     poll_step = (
-        min(0.25, max(0.02, idle_timeout / 6.0))
-        if idle_timeout is not None and idle_timeout > 0
-        else 0.25
+        min(0.25, max(0.02, min_limit / 8.0)) if min_limit is not None else 0.25
     )
+    probe_interval = (
+        min(5.0, max(0.05, startup_idle_timeout / 3.0))
+        if startup_idle_timeout is not None and startup_idle_timeout > 0
+        else 5.0
+    )
+    last_probe_time = start_time
+    _unset = object()
+    prev_probe: Any = None
+    if (
+        liveness_probe is not None
+        and startup_idle_timeout is not None
+        and startup_idle_timeout > 0
+    ):
+        init_state = getattr(liveness_probe, "initial_state", _unset)
+        if init_state is not _unset:
+            prev_probe = init_state
+        else:
+            with contextlib.suppress(Exception):
+                prev_probe = liveness_probe(process)
+            after_init = time.monotonic()
+            with state_lock:
+                if not out_chunks and not err_chunks:
+                    last_activity[0] = after_init
+            last_probe_time = after_init
     timed_out_reason: str | None = None
+    completed_normally = False
 
     try:
         while process.poll() is None:
             now = time.monotonic()
             with state_lock:
+                has_output = bool(out_chunks or err_chunks)
                 idle_elapsed = now - last_activity[0]
             if timeout > 0 and (now - start_time) >= timeout:
                 timed_out_reason = "timeout"
                 _terminate_process_group(process)
                 break
             if (
+                not has_output
+                and startup_idle_timeout is not None
+                and startup_idle_timeout > 0
+            ):
+                if liveness_probe is not None and (
+                    (now - last_probe_time) >= probe_interval
+                    or idle_elapsed >= startup_idle_timeout
+                ):
+                    cur_probe = prev_probe
+                    with contextlib.suppress(Exception):
+                        cur_probe = liveness_probe(process)
+                    after_probe = time.monotonic()
+                    last_probe_time = after_probe
+                    if cur_probe != prev_probe:
+                        prev_probe = cur_probe
+                        with state_lock:
+                            last_activity[0] = max(last_activity[0], after_probe)
+                    with state_lock:
+                        has_output = bool(out_chunks or err_chunks)
+                        idle_elapsed = after_probe - last_activity[0]
+                    if has_output or process.poll() is not None:
+                        continue
+                if not has_output and idle_elapsed >= startup_idle_timeout:
+                    timed_out_reason = (
+                        f"startup_stall_timeout: no first output byte after {startup_idle_timeout:.1f}s"
+                    )
+                    if log_handle is not None:
+                        with contextlib.suppress(OSError):
+                            log_handle.write(
+                                f"[STDERR] {timed_out_reason}\n".encode()
+                            )
+                            log_handle.flush()
+                    _terminate_process_group(process)
+                    break
+            elif (
                 idle_timeout is not None
                 and idle_timeout > 0
                 and idle_elapsed >= idle_timeout
@@ -1422,12 +2123,18 @@ def _execute_streaming(
                         log_handle.flush()
                 _terminate_process_group(process)
                 break
-            time.sleep(poll_step)
+            try:
+                process.wait(timeout=poll_step)
+            except subprocess.TimeoutExpired:
+                pass
 
         writer.join(timeout=1.0)
         out_reader.join(timeout=2.0)
         err_reader.join(timeout=2.0)
+        completed_normally = True
     finally:
+        if not completed_normally:
+            _reap_child_process_group(process)
         if log_handle is not None:
             with contextlib.suppress(OSError):
                 log_handle.close()
@@ -1453,11 +2160,16 @@ def execute(
     watch_nested_agents: bool = False,
     idle_timeout: float | None = None,
     live_log_path: Path | None = None,
+    startup_idle_timeout: float | None = None,
+    liveness_probe: Callable[[subprocess.Popen[bytes]], Any] | None = None,
+    active_proc_holder: list[subprocess.Popen[Any] | None] | None = None,
+    env: Mapping[str, str] | None = None,
 ) -> tuple[int | None, str, str]:
     """Run to completion in its own process group, so a timeout also ends the CLI's children."""
-    env = _build_child_env(command)
+    child_env = _build_child_env(command, base_env=env)
     cmd_name = command[0] if isinstance(command, list) and command else str(command)
     eff_idle = _resolve_review_idle_timeout(idle_timeout)
+    eff_startup = _resolve_startup_idle_timeout(startup_idle_timeout, eff_idle)
     try:
         process = subprocess.Popen(
             command,
@@ -1467,37 +2179,64 @@ def execute(
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             start_new_session=True,
-            env=env,
+            env=child_env,
         )
     except FileNotFoundError:
         return 127, "", f"CLI binary '{cmd_name}' not found on PATH"
     except OSError as exc:
         return 1, "", f"Failed to spawn process '{cmd_name}': {exc}"
-    with _nested_agent_watchdog(process, enabled=watch_nested_agents):
-        if _has_real_pipes(process) and (
-            eff_idle is not None or live_log_path is not None
-        ):
-            return _execute_streaming(
-                process, timeout, prompt, eff_idle, live_log_path
-            )
-        try:
-            out, err = process.communicate((prompt or "").encode(), timeout=timeout)
-            code: int | None = process.returncode
-        except subprocess.TimeoutExpired:
-            _terminate_process_group(process)
-            out, err = process.communicate()
-            code = None
-    return code, out.decode("utf-8", "replace"), err.decode("utf-8", "replace")
+    if active_proc_holder is not None:
+        active_proc_holder[0] = process
+    try:
+        with _nested_agent_watchdog(process, enabled=watch_nested_agents):
+            if _has_real_pipes(process) and (
+                eff_idle is not None
+                or eff_startup is not None
+                or live_log_path is not None
+            ):
+                return _execute_streaming(
+                    process,
+                    timeout,
+                    prompt,
+                    eff_idle,
+                    live_log_path,
+                    startup_idle_timeout=eff_startup,
+                    liveness_probe=liveness_probe,
+                )
+            try:
+                out, err = process.communicate((prompt or "").encode(), timeout=timeout)
+                code: int | None = process.returncode
+            except subprocess.TimeoutExpired:
+                _terminate_process_group(process)
+                out, err = process.communicate()
+                code = None
+        return code, out.decode("utf-8", "replace"), err.decode("utf-8", "replace")
+    finally:
+        _reap_child_process_group(process)
+        if active_proc_holder is not None and active_proc_holder[0] is process:
+            active_proc_holder[0] = None
 
 
 def run_gate(
-    label: str, command: list[str] | str, root: Path, timeout: int, shell: bool = False
+    label: str,
+    command: list[str] | str,
+    root: Path,
+    timeout: int,
+    shell: bool = False,
+    *,
+    active_proc_holder: list[subprocess.Popen[Any] | None] | None = None,
+    env: Mapping[str, str] | None = None,
 ) -> tuple[int, str, str]:
     """Execute a pre-check gate with real-time terminal feedback."""
     print(
         f"{CYAN}⏳ [Pre-check]{RESET} {label} ... ", end="", file=sys.stderr, flush=True
     )
-    code, out, err = execute(command, root, timeout, shell=shell)
+    exec_kwargs: dict[str, Any] = {"shell": shell}
+    if active_proc_holder is not None:
+        exec_kwargs["active_proc_holder"] = active_proc_holder
+    if env is not None:
+        exec_kwargs["env"] = env
+    code, out, err = execute(command, root, timeout, **exec_kwargs)
     combined = (out + err).rstrip()
     if code is None:
         print(f"{RED}❌ TIMEOUT ({timeout}s){RESET}", file=sys.stderr, flush=True)
@@ -1668,8 +2407,482 @@ def _is_skipped_integration_test_file(
     return False
 
 
+_SOURCE_REPORT_COMMIT_SKEW_SECONDS: float = 5.0
+_REVIEW_METADATA_FILENAMES: frozenset[str] = frozenset(
+    {
+        "review_results.md",
+        "principal_review.md",
+        "critic_measurement.md",
+        "critic_review.json",
+        "critic_design.json",
+    }
+)
+_FIX_PLAN_FILENAME_RE = re.compile(r"^fix_plan_.*\.md$")
+_REPORT_OUTPUT_FLAG_RE = re.compile(
+    r"(?:^|\s)(?:--junitxml|--junit-xml|--junit|--xml|--test-reporter-destination|"
+    r"--report(?:-file|-path)?|--output(?:-file|-path)?|-o)(?:=|\s|$)",
+    re.IGNORECASE,
+)
+_SHELL_OUTPUT_REDIRECT_RE = re.compile(
+    r"(?:^|[\s;()&|])\d*>>?\s*(?!/dev/null(?:\s|$))(?!&\d)\S"
+)
+_REPORT_PRODUCING_RUNNERS: frozenset[str] = frozenset(
+    {
+        "pytest",
+        "cargo",
+        "flutter",
+        "dart",
+        "gradle",
+        "gradlew",
+        "xcodebuild",
+        "vitest",
+        "jest",
+        "mvn",
+        "mvnw",
+        "dotnet",
+    }
+)
+
+
+def _is_review_metadata_path(rel_path: str) -> bool:
+    """Return True only for review/ledger metadata paths that do not alter code or tests."""
+    norm = rel_path.strip().replace("\\", "/").lstrip("./")
+    if not norm:
+        return False
+    if norm in (".devtool/GATE_LEDGER.md", ".devtool/PROJECT_LEDGER.md"):
+        return True
+    parts = [p for p in norm.split("/") if p]
+    if len(parts) == 4 and parts[0] == ".devtool" and parts[1] == "epic":
+        fname = parts[3]
+        return fname in _REVIEW_METADATA_FILENAMES or bool(
+            _FIX_PLAN_FILENAME_RE.match(fname)
+        )
+    return False
+
+
+def _report_freshness_baseline_ts(root: Path) -> float | None:
+    """Return the committer timestamp of the latest non-review-metadata commit on HEAD."""
+    res = subprocess.run(
+        [
+            "git",
+            "-c",
+            "core.quotepath=false",
+            "log",
+            "-n",
+            "10",
+            "--format=%x1e%ct",
+            "--name-only",
+            "HEAD",
+        ],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if res.returncode != 0:
+        return None
+    fallback_head_ts: float | None = None
+    for block in res.stdout.split("\x1e"):
+        lines = [ln.strip() for ln in block.splitlines() if ln.strip()]
+        if not lines:
+            continue
+        try:
+            commit_ts = float(lines[0])
+        except ValueError:
+            continue
+        if fallback_head_ts is None:
+            fallback_head_ts = commit_ts
+        changed_files = lines[1:]
+        if not changed_files or any(
+            not _is_review_metadata_path(p) for p in changed_files
+        ):
+            return commit_ts
+    return fallback_head_ts
+
+
+def _command_explicitly_targets_report(
+    spec_command: str, report_tokens: Sequence[str]
+) -> bool:
+    """Return True when `spec_command` references a report path, output flag, redirect, or test runner."""
+    cmd = spec_command.strip()
+    if not cmd:
+        return False
+    if _REPORT_OUTPUT_FLAG_RE.search(cmd) or _SHELL_OUTPUT_REDIRECT_RE.search(cmd):
+        return True
+    try:
+        argv = shlex.split(cmd)
+    except ValueError:
+        argv = cmd.split()
+    for tok in argv:
+        if Path(tok).name.lower() in _REPORT_PRODUCING_RUNNERS:
+            return True
+    for raw_token in report_tokens:
+        cleaned = raw_token.strip("`").strip()
+        if not cleaned:
+            continue
+        if cleaned in cmd:
+            return True
+        name = Path(cleaned).name
+        if (
+            name
+            and "." in name
+            and not any(ch in name for ch in ("*", "?", "["))
+            and re.search(
+                rf"(?<![A-Za-z0-9_.-]){re.escape(name)}(?![A-Za-z0-9_.-])", cmd
+            )
+        ):
+            return True
+    return False
+
+
+def _resolve_report_path(
+    raw: str,
+    snap_root: Path,
+    source_root: Path | None = None,
+    *,
+    spec_command: str = "",
+    baseline_commit_ts: float | None = None,
+) -> str:
+    """Resolve a report path in `snap_root`, falling back read-only to fresh `source_root` artifacts only when allowed.
+
+    1. Reports present inside `snap_root` always take precedence over `source_root`.
+    2. Commands that explicitly target an output path, report flag, shell redirect, or real
+       test runner must produce their report inside `snap_root` (no `source_root` fallback).
+    3. Pre-seeded `source_root` artifacts for no-op/stub commands (e.g. `true`, `python3 tool.py int`)
+       are accepted read-only only when non-symlinked inside `source_root` and fresh relative to
+       the snapshot's latest non-review-metadata commit timestamp.
+    """
+    cleaned = raw.strip("`")
+    if not cleaned:
+        return cleaned
+    if _expand_snapshot_report_files(snap_root, cleaned):
+        return cleaned
+    if source_root is None or Path(cleaned).is_absolute():
+        return cleaned
+    try:
+        if source_root.resolve() == snap_root.resolve():
+            return cleaned
+    except OSError:
+        return cleaned
+    if spec_command and _command_explicitly_targets_report(spec_command, [cleaned]):
+        return cleaned
+    src_files = _expand_snapshot_report_files(source_root, cleaned)
+    if not src_files:
+        return cleaned
+    resolved_src_root = source_root.resolve()
+    if any(
+        not _is_strictly_inside_without_symlinks(p, source_root)
+        and not _is_strictly_inside_without_symlinks(p, resolved_src_root)
+        for p in src_files
+    ):
+        return cleaned
+    if baseline_commit_ts is None:
+        baseline_commit_ts = _report_freshness_baseline_ts(snap_root)
+    if baseline_commit_ts is None:
+        return cleaned
+    min_fresh_mtime = baseline_commit_ts - _SOURCE_REPORT_COMMIT_SKEW_SECONDS
+    for src_file in src_files:
+        try:
+            st = src_file.stat()
+        except OSError:
+            return cleaned
+        if st.st_mtime < min_fresh_mtime:
+            return cleaned
+    return str(source_root / cleaned)
+
+
+def _expand_snapshot_report_files(root: Path, report_token: str) -> list[Path]:
+    """Expand a report path or glob pattern strictly relative to `root`."""
+    cleaned = report_token.strip("`")
+    if not cleaned:
+        return []
+    target = Path(cleaned) if Path(cleaned).is_absolute() else (root / cleaned)
+    if target.is_file():
+        return [target]
+    return sorted(
+        Path(match)
+        for match in glob.glob(str(target), recursive=True)
+        if Path(match).is_file()
+    )
+
+
+def _is_git_tracked_file(root: Path, path: Path) -> bool:
+    """Return True if `path` is tracked in git inside `root`."""
+    try:
+        rel = path.relative_to(root).as_posix()
+    except ValueError:
+        return False
+    res = subprocess.run(
+        ["git", "ls-files", "--error-unmatch", "--", rel],
+        cwd=root,
+        capture_output=True,
+        check=False,
+    )
+    return res.returncode == 0
+
+
+def _is_strictly_inside_without_symlinks(path: Path, root: Path) -> bool:
+    """Return True if `path` lies inside `root` and no path component below `root` is a symlink."""
+    try:
+        rel_parts = path.relative_to(root).parts
+    except ValueError:
+        return False
+    cur = root
+    for part in rel_parts:
+        if part == "..":
+            return False
+        cur = cur / part
+        if cur.is_symlink():
+            return False
+    return True
+
+
+def _snapshot_untracked_report_files(
+    root: Path,
+    report_tokens: Sequence[str],
+    *,
+    detached: bool,
+) -> dict[Path, tuple[int, int, int, int]]:
+    """Prepare report targets before running an integration command to prevent stale untracked reuse.
+
+    Inside a detached snapshot, unlinks pre-existing untracked report files that are not under
+    symlinked cache mounts. For any remaining pre-existing untracked report files, records their
+    `(st_mtime_ns, st_ctime_ns, st_size, st_ino)` fingerprint so post-run validation can reject
+    unchanged stale artifacts. Tracked candidate-committed files are preserved read-only.
+    """
+    pre_untracked: dict[Path, tuple[int, int, int, int]] = {}
+    for token in report_tokens:
+        for file_path in _expand_snapshot_report_files(root, token):
+            if _is_git_tracked_file(root, file_path):
+                continue
+            if detached and _is_strictly_inside_without_symlinks(file_path, root):
+                with contextlib.suppress(OSError):
+                    file_path.unlink()
+                    continue
+            with contextlib.suppress(OSError):
+                st = file_path.stat()
+                pre_untracked[file_path] = (
+                    st.st_mtime_ns,
+                    st.st_ctime_ns,
+                    st.st_size,
+                    st.st_ino,
+                )
+    return pre_untracked
+
+
+def _verify_integration_report_freshness(
+    root: Path,
+    spec_command: str,
+    report_tokens: Sequence[str],
+    pre_untracked: Mapping[Path, tuple[int, int, int, int]],
+    *,
+    require_present: bool,
+    source_root: Path | None = None,
+    baseline_commit_ts: float | None = None,
+) -> None:
+    """Ensure declared integration reports are either tracked in HEAD or freshly created/updated."""
+    for token in report_tokens:
+        cleaned = token.strip("`")
+        if not cleaned:
+            continue
+        post_files = _expand_snapshot_report_files(root, cleaned)
+        if not post_files:
+            if require_present:
+                resolved = _resolve_report_path(
+                    cleaned,
+                    root,
+                    source_root,
+                    spec_command=spec_command,
+                    baseline_commit_ts=baseline_commit_ts,
+                )
+                if resolved != cleaned:
+                    continue
+                raise PreconditionFailedError(
+                    f"Integration report: {cleaned}",
+                    f"command `{spec_command}` exited 0 without producing `{cleaned}` in snapshot root",
+                    "",
+                )
+            continue
+        has_fresh_or_tracked = False
+        for file_path in post_files:
+            if file_path not in pre_untracked:
+                has_fresh_or_tracked = True
+                break
+            try:
+                st = file_path.stat()
+                cur_sig = (st.st_mtime_ns, st.st_ctime_ns, st.st_size, st.st_ino)
+            except OSError:
+                continue
+            if cur_sig != pre_untracked[file_path]:
+                has_fresh_or_tracked = True
+                break
+        if not has_fresh_or_tracked:
+            raise PreconditionFailedError(
+                f"Integration report: {cleaned}",
+                f"stale pre-existing untracked report `{cleaned}` was not created or updated by `{spec_command}`",
+                "",
+            )
+
+
+_TIER_C2_RE = re.compile(r"#\s*tier:\s*C2\b", re.IGNORECASE)
+_PRECHECK_ENV_KEY_RE = re.compile(
+    r"(?:^|_)(?:DB|DATABASE|POSTGRES|REDIS|PORT|HOST|URL|DSN)(?:_|$)",
+    re.IGNORECASE,
+)
+_PRECHECK_PLAINTEXT_KEYS: frozenset[str] = frozenset({"PORT", "HOST"})
+_PRECHECK_PLAINTEXT_SUFFIXES: tuple[str, ...] = ("_PORT", "_HOST")
+
+
+def _call_run_gate(
+    label: str,
+    command: list[str] | str,
+    root: Path,
+    timeout: int,
+    *,
+    shell: bool = False,
+    active_proc_holder: list[subprocess.Popen[Any] | None] | None = None,
+    env: Mapping[str, str] | None = None,
+) -> tuple[int, str, str]:
+    """Call run_gate while staying compatible with minimal test monkeypatches."""
+    kwargs: dict[str, Any] = {}
+    if shell:
+        kwargs["shell"] = True
+    params: Mapping[str, inspect.Parameter]
+    try:
+        params = inspect.signature(run_gate).parameters
+        has_var_kw = any(
+            p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values()
+        )
+    except (TypeError, ValueError):
+        params = {}
+        has_var_kw = True
+    if active_proc_holder is not None and (has_var_kw or "active_proc_holder" in params):
+        kwargs["active_proc_holder"] = active_proc_holder
+    if env is not None and (has_var_kw or "env" in params):
+        kwargs["env"] = env
+    return run_gate(label, command, root, timeout, **kwargs)
+
+
+def _call_collect_facts(
+    root: Path,
+    epic_dir: str,
+    base: str,
+    hld_text: str,
+    timeout: int,
+    *,
+    active_proc_holder: list[subprocess.Popen[Any] | None] | None = None,
+    source_root: Path | None = None,
+) -> tuple[str, str]:
+    """Call collect_facts while staying compatible with minimal test monkeypatches."""
+    kwargs: dict[str, Any] = {}
+    params: Mapping[str, inspect.Parameter]
+    try:
+        params = inspect.signature(collect_facts).parameters
+        has_var_kw = any(
+            p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values()
+        )
+    except (TypeError, ValueError):
+        params = {}
+        has_var_kw = True
+    if active_proc_holder is not None and (
+        has_var_kw or "active_proc_holder" in params
+    ):
+        kwargs["active_proc_holder"] = active_proc_holder
+    if source_root is not None and (has_var_kw or "source_root" in params):
+        kwargs["source_root"] = source_root
+    return collect_facts(root, epic_dir, base, hld_text, timeout, **kwargs)
+
+
+def _build_effective_precheck_env(
+    root: Path,
+    command: str | None = None,
+) -> dict[str, str]:
+    """Build effective pre-check env layering run_task_checks.kit_env with caller os.environ."""
+    caller_kit = (os.environ.get("D3NEXUS_KIT") or "").strip()
+    kit_root = Path(__file__).resolve().parents[4]
+    try:
+        import run_task_checks as _rtc
+
+        effective = dict(_rtc.kit_env(root, command))
+    except Exception:
+        effective = dict(os.environ)
+        effective["D3NEXUS_KIT"] = str(kit_root)
+        bin_dir = str(kit_root / "bin")
+        cur_path = effective.get("PATH", "")
+        effective["PATH"] = f"{bin_dir}{os.pathsep}{cur_path}" if cur_path else bin_dir
+    if caller_kit:
+        effective["D3NEXUS_KIT"] = caller_kit
+    elif not (effective.get("D3NEXUS_KIT") or "").strip():
+        effective["D3NEXUS_KIT"] = str(kit_root)
+    bin_dir = str(kit_root / "bin")
+    path_parts = [p for p in effective.get("PATH", "").split(os.pathsep) if p]
+    if bin_dir not in path_parts:
+        cur_path = effective.get("PATH", "")
+        effective["PATH"] = f"{bin_dir}{os.pathsep}{cur_path}" if cur_path else bin_dir
+    return effective
+
+
+def _format_effective_precheck_env(env: Mapping[str, str]) -> str:
+    """Format DB/port env vars for stderr disclosure, allowlisting only plain PORT/HOST values."""
+    items: list[str] = []
+    for key in sorted(env):
+        val = env.get(key, "")
+        if not val or not _PRECHECK_ENV_KEY_RE.search(key):
+            continue
+        upper = key.upper()
+        is_allowlisted = upper in _PRECHECK_PLAINTEXT_KEYS or upper.endswith(
+            _PRECHECK_PLAINTEXT_SUFFIXES
+        )
+        if is_allowlisted and "://" not in val and "@" not in val:
+            items.append(f"{key}={val}")
+        else:
+            items.append(f"{key}=<set>")
+    return ", ".join(items) if items else "(none)"
+
+
+def _collect_required_task_needs(
+    root: Path,
+    epic_dir: str,
+    specs: Sequence[Any],
+) -> list[str]:
+    """Return deduplicated non-C2, non-live-exclusive Verification Needs vars across epic tasks."""
+    epic_folder = root / ".devtool" / "epic" / epic_dir
+    task_files = iter_task_files(epic_folder)
+    if not task_files:
+        return []
+    live_needs = {var for s in specs if getattr(s, "live", False) for var in s.needs}
+    non_live_needs = {
+        var for s in specs if not getattr(s, "live", False) for var in s.needs
+    }
+    live_exclusive = live_needs - non_live_needs
+    required: list[str] = []
+    seen: set[str] = set()
+    for task_path in task_files:
+        try:
+            task_text = task_path.read_text(encoding="utf-8")
+            rows, _ = parse_verification(task_text)
+        except (OSError, UnicodeError, ContractError):
+            continue
+        for row in rows:
+            if not row.needs or _TIER_C2_RE.search(row.command):
+                continue
+            for var in row.needs:
+                if var in live_exclusive or var in seen:
+                    continue
+                seen.add(var)
+                required.append(var)
+    return required
+
+
 def collect_facts(
-    root: Path, epic_dir: str, base: str, hld_text: str, timeout: int
+    root: Path,
+    epic_dir: str,
+    base: str,
+    hld_text: str,
+    timeout: int,
+    *,
+    active_proc_holder: list[subprocess.Popen[Any] | None] | None = None,
+    source_root: Path | None = None,
 ) -> tuple[str, str]:
     audit = [
         sys.executable,
@@ -1680,15 +2893,49 @@ def collect_facts(
         base,
         "--critic-not-due",
     ]
-    audit_code, audit_out, audit_err = run_gate("audit_epic.py", audit, root, timeout)
+    audit_code, audit_out, audit_err = _call_run_gate(
+        "audit_epic.py",
+        audit,
+        root,
+        timeout,
+        active_proc_holder=active_proc_holder,
+    )
     audit_output = _format_audit_output(audit_code, audit_out, audit_err)
-    results, reports = [], []
+    results: list[str] = []
+    reports: list[tuple[str, str]] = []
     skipped_live_commands: list[str] = []
 
     specs = parse_integration_result_specs(hld_text)
+    if specs:
+        effective_env = _build_effective_precheck_env(root)
+        print(
+            f"info: [Pre-check env] effective: {_format_effective_precheck_env(effective_env)}",
+            file=sys.stderr,
+        )
+        required_task_needs = _collect_required_task_needs(root, epic_dir, specs)
+        missing_task_needs = [
+            v for v in required_task_needs if not effective_env.get(v)
+        ]
+        if missing_task_needs:
+            raise PreconditionFailedError(
+                "Task Verification Needs",
+                f"missing required task Needs env variable(s): {', '.join(missing_task_needs)}",
+            )
+    roots_match = re.search(r"^Integration test roots:\s*(.+)$", hld_text, re.MULTILINE)
+    is_detached_snapshot = (
+        source_root is not None and source_root.resolve() != root.resolve()
+    )
+    cached_baseline_ts: list[float | None] = []
+
+    def _get_baseline_commit_ts() -> float | None:
+        if not cached_baseline_ts:
+            cached_baseline_ts.append(_report_freshness_baseline_ts(root))
+        return cached_baseline_ts[0]
+
     for spec in specs:
+        spec_env = _build_effective_precheck_env(root, spec.command)
         if spec.needs:
-            missing = [v for v in spec.needs if not os.environ.get(v)]
+            missing = [v for v in spec.needs if not spec_env.get(v)]
             if missing:
                 if spec.live:
                     results.append(
@@ -1701,14 +2948,42 @@ def collect_facts(
                     f"missing required Needs env variable(s): {', '.join(missing)}",
                     "",
                 )
-        cmd_code, cmd_out, cmd_err = run_gate(
-            f"Integration: {spec.command}", spec.command, root, timeout, shell=True
+        spec_report_tokens = spec.report.split() if spec.report else []
+        pre_untracked = (
+            _snapshot_untracked_report_files(
+                root, spec_report_tokens, detached=is_detached_snapshot
+            )
+            if spec_report_tokens
+            else {}
         )
+        cmd_code, cmd_out, cmd_err = _call_run_gate(
+            f"Integration: {spec.command}",
+            spec.command,
+            root,
+            timeout,
+            shell=True,
+            active_proc_holder=active_proc_holder,
+            env=spec_env,
+        )
+        if spec_report_tokens:
+            _verify_integration_report_freshness(
+                root,
+                spec.command,
+                spec_report_tokens,
+                pre_untracked,
+                require_present=is_detached_snapshot and roots_match is None,
+                source_root=source_root,
+                baseline_commit_ts=(
+                    _get_baseline_commit_ts()
+                    if is_detached_snapshot and roots_match is None
+                    else None
+                ),
+            )
         results.append(fact(spec.command, cmd_code, cmd_out, cmd_err))
         if spec.report:
-            reports.extend(spec.report.split())
+            reports.extend((tok, spec.command) for tok in spec_report_tokens)
 
-    roots = re.search(r"^Integration test roots:\s*(.+)$", hld_text, re.MULTILINE)
+    roots = roots_match
     if roots:
         roots_list = [r.strip("`") for r in roots.group(1).strip().split()]
         scenarios_file = resolve_epic_doc(
@@ -1726,15 +3001,29 @@ def collect_facts(
                 "--roots",
                 *roots_list,
             ]
-            chk_code, chk_out, chk_err = run_gate(
-                "check_bdd_traceability.py tests (static)", check_static, root, timeout
+            chk_code, chk_out, chk_err = _call_run_gate(
+                "check_bdd_traceability.py tests (static)",
+                check_static,
+                root,
+                timeout,
+                active_proc_holder=active_proc_holder,
             )
             results.append(
                 fact(shlex.join(check_static[1:]), chk_code, chk_out, chk_err)
             )
 
             # 2. Results check across executed reports
-            results_paths = [r.strip("`") for r in reports]
+            baseline_ts = _get_baseline_commit_ts() if is_detached_snapshot else None
+            results_paths = [
+                _resolve_report_path(
+                    r,
+                    root,
+                    source_root,
+                    spec_command=cmd,
+                    baseline_commit_ts=baseline_ts,
+                )
+                for r, cmd in reports
+            ]
             if results_paths:
                 all_ids: list[str] = []
                 if scenarios_file.is_file():
@@ -1804,17 +3093,28 @@ def collect_facts(
                         "--results",
                         *results_paths,
                     ]
-                    res_code, res_out, res_err = run_gate(
+                    res_code, res_out, res_err = _call_run_gate(
                         "check_bdd_traceability.py tests (results)",
                         check_results,
                         root,
                         timeout,
+                        active_proc_holder=active_proc_holder,
                     )
                     results.append(
                         fact(shlex.join(check_results[1:]), res_code, res_out, res_err)
                     )
         elif reports:
-            results_paths = [r.strip("`") for r in reports]
+            baseline_ts = _get_baseline_commit_ts() if is_detached_snapshot else None
+            results_paths = [
+                _resolve_report_path(
+                    r,
+                    root,
+                    source_root,
+                    spec_command=cmd,
+                    baseline_commit_ts=baseline_ts,
+                )
+                for r, cmd in reports
+            ]
             check = [
                 sys.executable,
                 str(SCRIPTS / "check_bdd_traceability.py"),
@@ -1826,8 +3126,12 @@ def collect_facts(
                 "--results",
                 *results_paths,
             ]
-            chk_code, chk_out, chk_err = run_gate(
-                "check_bdd_traceability.py", check, root, timeout
+            chk_code, chk_out, chk_err = _call_run_gate(
+                "check_bdd_traceability.py",
+                check,
+                root,
+                timeout,
+                active_proc_holder=active_proc_holder,
             )
             results.append(fact(shlex.join(check[1:]), chk_code, chk_out, chk_err))
 
@@ -1844,12 +3148,13 @@ def collect_facts(
                     and cap["command"].strip()
                 ):
                     c_cmd = cap["command"].strip()
-                    c_code, c_out, c_err = run_gate(
+                    c_code, c_out, c_err = _call_run_gate(
                         f"Quality pre-check ({cap_name})",
                         c_cmd,
                         root,
                         timeout,
                         shell=True,
+                        active_proc_holder=active_proc_holder,
                     )
                     audit_output += "\n" + fact(c_cmd, c_code, c_out, c_err)
         except (json.JSONDecodeError, OSError):
@@ -1914,6 +3219,13 @@ def _extract_diff_hunk_headers(filtered_diff: str) -> list[str]:
     return [line for line in filtered_diff.splitlines() if line.startswith(prefixes)]
 
 
+_AGY_PLAN_MODE_STATIC_NOTE = (
+    "In plan-only / no-shell sandboxes (`agy --sandbox --mode plan`), "
+    "perform equivalent read-only static file reads and AST/control-flow trace checks "
+    "instead of running shell commands."
+)
+
+
 def _render_diff_payload(
     full_stat: str,
     filtered_diff: str,
@@ -1921,6 +3233,8 @@ def _render_diff_payload(
     empty_stat_label: str,
     max_lines: int = MAX_DIFF_LINES,
     max_bytes: int = MAX_DIFF_BYTES,
+    *,
+    provider: str | None = None,
 ) -> str:
     stat_fence = fence_for(full_stat)
     stat_block = (
@@ -1928,23 +3242,39 @@ def _render_diff_payload(
         f"{stat_fence}text\n{full_stat or empty_stat_label}\n{stat_fence}\n\n"
     )
     if not filtered_diff:
+        if provider == "agy":
+            return (
+                stat_block
+                + f"No non-excluded source code changes to inline. {_AGY_PLAN_MODE_STATIC_NOTE}"
+            )
         return stat_block + "No non-excluded source code changes to inline."
 
     line_count = len(filtered_diff.splitlines())
     byte_size = len(filtered_diff.encode("utf-8"))
     if line_count <= max_lines and byte_size <= max_bytes:
         diff_fence = fence_for(filtered_diff)
+        inline_guidance = (
+            _AGY_PLAN_MODE_STATIC_NOTE
+            if provider == "agy"
+            else "Do NOT run `git diff` again unless you need to inspect an excluded file"
+        )
         return (
             stat_block
             + f"The complete source diff ({line_count} lines, {byte_size // 1024} KB, lock, generated, and noisy metadata/asset files excluded) "
-            f"is inlined below. Do NOT run `git diff` again unless you need to inspect an excluded file:\n\n"
+            f"is inlined below. {inline_guidance}:\n\n"
             f"{diff_fence}diff\n{filtered_diff}\n{diff_fence}"
         )
 
-    note = (
-        f"The source diff is large ({line_count} lines, {byte_size // 1024} KB > inline budget). "
-        f"Showing `--stat` and file/`@@` hunk headers; inspect specific target files via `git diff {inspect_spec} -- <path>` as needed."
-    )
+    if provider == "agy":
+        note = (
+            f"The source diff is large ({line_count} lines, {byte_size // 1024} KB > inline budget). "
+            f"Showing `--stat` and file/`@@` hunk headers. {_AGY_PLAN_MODE_STATIC_NOTE}"
+        )
+    else:
+        note = (
+            f"The source diff is large ({line_count} lines, {byte_size // 1024} KB > inline budget). "
+            f"Showing `--stat` and file/`@@` hunk headers; inspect specific target files via `git diff {inspect_spec} -- <path>` as needed."
+        )
     headers = _extract_diff_hunk_headers(filtered_diff)
     if not headers:
         return stat_block + note
@@ -1996,6 +3326,8 @@ def build_diff_section(
     sha: str,
     max_lines: int = MAX_DIFF_LINES,
     max_bytes: int = MAX_DIFF_BYTES,
+    *,
+    provider: str | None = None,
 ) -> str:
     """Hybrid inlining: always show full --stat; inline filtered diff if within size budget."""
     full_stat = (
@@ -2024,10 +3356,17 @@ def build_diff_section(
         "(no changes outside .devtool/)",
         max_lines=max_lines,
         max_bytes=max_bytes,
+        provider=provider,
     )
 
 
-def diff_range(root: Path, base: str, commits: str | None = None) -> tuple[str, str]:
+def diff_range(
+    root: Path,
+    base: str,
+    commits: str | None = None,
+    *,
+    provider: str | None = None,
+) -> tuple[str, str]:
     """Extract commit log and diff section for an arbitrary base and commit range."""
     commit_spec = commits if commits else f"{base}...HEAD"
     log = (
@@ -2050,6 +3389,7 @@ def diff_range(root: Path, base: str, commits: str | None = None) -> tuple[str, 
         filtered_diff,
         commit_spec,
         "(no changes)",
+        provider=provider,
     )
     return log, diff_section
 
@@ -2072,6 +3412,23 @@ def resolve_cli_binary(cli: str) -> str | None:
     if cli == "kiro":
         return shutil.which("kiro-cli") or shutil.which("kiro")
     return shutil.which(cli)
+
+
+_AGY_EFFORT_SUFFIX_RE = re.compile(
+    r"-(?:light|low|medium|high|xhigh|extra-high)$",
+    re.IGNORECASE,
+)
+
+
+def _agy_effort_args(model_name: str, thinking_level: str | None) -> list[str]:
+    effort = (thinking_level or "").strip()
+    if not effort or effort.lower() == "none":
+        return []
+    if _AGY_EFFORT_SUFFIX_RE.search(model_name):
+        return []
+    if effort.lower() == "extra-high":
+        effort = "xhigh"
+    return ["--effort", effort]
 
 
 def cli_command(
@@ -2132,7 +3489,15 @@ def cli_command(
         return cmd
     if cli == "agy":
         model_name = effective_model(cli, model)
-        return ["agy", "--sandbox", "--mode", "plan", "--model", model_name]
+        return [
+            "agy",
+            "--sandbox",
+            "--mode",
+            "plan",
+            "--model",
+            model_name,
+            *_agy_effort_args(model_name, thinking_level),
+        ]
     # codex
     cmd = ["codex", "exec", "--sandbox", "read-only"]
     if thinking_level:
@@ -2221,22 +3586,149 @@ def fence_for(text: str) -> str:
     return "`" * max(3, longest + 1)
 
 
+def _advance_fence(
+    raw_line: str, fence: tuple[str, int] | None
+) -> tuple[tuple[str, int] | None, bool]:
+    """Track CommonMark backtick/tilde code fences; return `(next_fence, is_fence_or_inside)`."""
+    if fence is not None:
+        ch, length = fence
+        if re.match(rf"^[ ]{{0,3}}{re.escape(ch)}{{{length},}}[ \t]*$", raw_line):
+            return None, True
+        return fence, True
+    match = _FENCE_OPEN_RE.match(raw_line)
+    if match:
+        marker, rest = match.group(1), match.group(2)
+        if marker[0] != "`" or "`" not in rest:
+            return (marker[0], len(marker)), True
+    return None, False
+
+
+def _strip_fenced_code_blocks(text: str) -> str:
+    """Return text with all CommonMark fenced code block lines removed."""
+    out: list[str] = []
+    fence: tuple[str, int] | None = None
+    for line in text.splitlines():
+        fence, inside = _advance_fence(line, fence)
+        if not inside:
+            out.append(line)
+    return "\n".join(out)
+
+
 def rounds_in(text: str) -> list[tuple[int, list[str]]]:
     """Split review_results.md into (number, lines) rounds, ignoring headings inside fenced raw output."""
     rounds: list[tuple[int, list[str]]] = []
-    fence = ""
+    fence: tuple[str, int] | None = None
+    in_active_round = False
     for line in text.splitlines():
-        match = FENCE.match(line)
-        if fence:
-            fence = "" if line.rstrip() == fence else fence
-        elif match:
-            fence = match.group(1)
-        elif heading := re.fullmatch(r"## Round (\d+)", line):
-            rounds.append((int(heading.group(1)), []))
-            continue
-        if rounds:
+        fence, inside_fence = _advance_fence(line, fence)
+        if not inside_fence:
+            stripped = line.strip()
+            if heading := _ACTIVE_ROUND_HEADING_RE.match(stripped):
+                rounds.append((int(heading.group(1)), []))
+                in_active_round = True
+                continue
+            if _SYSTEM_LEVEL2_HEADING_RE.match(stripped):
+                in_active_round = False
+                continue
+        if in_active_round and rounds:
             rounds[-1][1].append(line)
     return rounds
+
+
+def archive_superseded_rounds(review_file: Path) -> int:
+    """Archive active `## Round <M>` sections into top-of-file `## Superseded Rounds` atomically.
+
+    Computes `K = max(existing_revs, default=0) + 1` after stripping fenced code blocks.
+    Returns the number of archived rounds (0 when file is absent or has zero active rounds).
+    """
+    if not review_file.exists():
+        return 0
+    text = review_file.read_text(encoding="utf-8")
+    if not rounds_in(text):
+        return 0
+
+    unfenced = _strip_fenced_code_blocks(text)
+    existing_revs = [
+        int(m.group(1)) for m in _SUPERSEDED_REV_HEADING_RE.finditer(unfenced)
+    ]
+    next_rev = max(existing_revs, default=0) + 1
+    archived_at = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    preamble_lines: list[str] = []
+    superseded_body_lines: list[str] = []
+    extracted_rounds: list[tuple[int, list[str]]] = []
+    section = "preamble"
+    fence: tuple[str, int] | None = None
+
+    for line in text.splitlines():
+        fence, inside_fence = _advance_fence(line, fence)
+        if not inside_fence:
+            stripped = line.strip()
+            if heading := _ACTIVE_ROUND_HEADING_RE.match(stripped):
+                extracted_rounds.append((int(heading.group(1)), []))
+                section = "round"
+                continue
+            if _SYSTEM_LEVEL2_HEADING_RE.match(stripped):
+                section = "superseded"
+                continue
+        if section == "preamble":
+            preamble_lines.append(line)
+        elif section == "superseded":
+            superseded_body_lines.append(line)
+        else:
+            extracted_rounds[-1][1].append(line)
+
+    if not extracted_rounds:
+        return 0
+
+    while preamble_lines and not preamble_lines[-1].strip():
+        preamble_lines.pop()
+    while superseded_body_lines and not superseded_body_lines[0].strip():
+        superseded_body_lines.pop(0)
+    while superseded_body_lines and not superseded_body_lines[-1].strip():
+        superseded_body_lines.pop()
+
+    archived_blocks: list[str] = []
+    for round_num, round_lines in extracted_rounds:
+        trimmed = list(round_lines)
+        while trimmed and not trimmed[0].strip():
+            trimmed.pop(0)
+        while trimmed and not trimmed[-1].strip():
+            trimmed.pop()
+        entry_lines = [
+            f"### Revision {next_rev} — Round {round_num}",
+            "",
+            f"- **Archived-At**: {archived_at} (superseded by --new-revision)",
+            *trimmed,
+        ]
+        archived_blocks.append("\n".join(entry_lines))
+
+    sections: list[str] = []
+    if preamble_lines:
+        sections.append("\n".join(preamble_lines))
+    superseded_parts: list[str] = ["## Superseded Rounds"]
+    if superseded_body_lines:
+        superseded_parts.append("\n".join(superseded_body_lines))
+    superseded_parts.extend(archived_blocks)
+    sections.append("\n\n".join(superseded_parts))
+    new_text = "\n\n".join(sections) + "\n"
+
+    fd, tmp_name = tempfile.mkstemp(
+        dir=str(review_file.parent),
+        prefix=f".{review_file.name}.",
+        suffix=".tmp",
+    )
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(new_text)
+            fh.flush()
+        os.replace(tmp_path, review_file)
+    except Exception:
+        with contextlib.suppress(OSError):
+            tmp_path.unlink()
+        raise
+    return len(extracted_rounds)
 
 
 def split_row(line: str) -> list[str]:
@@ -2381,12 +3873,17 @@ def parse_findings(out: str, verdict: str | None = None) -> list[tuple[str, str,
     """Each finding line/table row as deduplicated (severity, location, problem)."""
     table_items, consumed = _parse_markdown_table_findings(out)
     findings: list[tuple[str, str, str]] = list(table_items)
+    fence: tuple[str, int] | None = None
     for idx, line in enumerate(out.splitlines()):
+        fence, in_fence = _advance_fence(line, fence)
         if idx in consumed:
             continue
         if match := FINDING.match(line):
             sev, loc, problem = match.groups()
             findings.append((sev.capitalize(), loc, problem))
+        elif not in_fence and (umatch := FINDING_UNBRACKETED.match(line)):
+            sev, loc, problem = umatch.groups()
+            findings.append((sev.capitalize(), loc.strip(), problem.strip()))
         elif blocking := UNPARSED_BLOCKING.search(line):
             if verdict == "PASS" and not findings:
                 continue
@@ -2612,14 +4109,17 @@ def _condense_round_output(output: str) -> str:
 
     parts: list[str] = []
     for header, block_lines in blocks:
-        timeout_lines = [
-            ln for ln in block_lines if ln.startswith("--- timed out after ")
-        ]
+        timeout_prefixes = (
+            "--- timed out after ",
+            "--- startup_stall_timeout:",
+            "--- idle_stall_timeout:",
+        )
+        timeout_lines = [ln for ln in block_lines if ln.startswith(timeout_prefixes)]
         if "--- stderr ---" in block_lines:
             stdout_lines = block_lines[: block_lines.index("--- stderr ---")]
         else:
             stdout_lines = [
-                ln for ln in block_lines if not ln.startswith("--- timed out after ")
+                ln for ln in block_lines if not ln.startswith(timeout_prefixes)
             ]
 
         unmasked_stdout = _iter_unmasked_lines("\n".join(stdout_lines))
@@ -2711,6 +4211,8 @@ _QUOTA_PATTERNS: tuple[re.Pattern[str], ...] = tuple(
         r"Individual quota reached",
         r"Third-party quota reached",
         r"quota\s+(?:exceeded|exhausted|reached)",
+        r"rate\s*limit\s*/\s*quota",
+        r"AGY_ERROR:.*(?:rate\s*limit|quota|exhausted|429|capacity|limit)",
         r"You've hit your usage limit",
         r"\busage limit\b",
         r"\bhit your limit\b",
@@ -2733,12 +4235,18 @@ _DISABLED_PATTERNS: tuple[re.Pattern[str], ...] = tuple(
         r"account.*(?:disabled|suspended|deactivated)",
         r"eligibility check failed",
         r"not eligible for antigravity",
+        r"AGY_ERROR:.*(?:disabled|suspended|terms of service|not eligible|eligibility)",
     )
 )
 _AUTH_PATTERNS: tuple[re.Pattern[str], ...] = tuple(
     re.compile(pat, re.IGNORECASE)
     for pat in (
         r"\b401\b.*unauthori[sz]ed",
+        r"API Error:\s*40[13]\b",
+        r"failed to authenticate",
+        r"oauth\s+(?:token|session)\s+(?:has\s+)?expired",
+        r"(?:oauth|session|token|credential|auth)[^\n]*could not be refreshed",
+        r"AGY_ERROR:.*(?:auth|login|oauth|token|unauthori[sz]ed|sign\s*in)",
         r"not authenticated",
         r"not logged in",
         r"login required",
@@ -2746,7 +4254,6 @@ _AUTH_PATTERNS: tuple[re.Pattern[str], ...] = tuple(
         r"Please run /login",
         r"Run 'kiro-cli login'",
         r"Invalid API key",
-        r"OAuth token has expired",
         r"authentication[ _]failed",
         r"verify your account.*to continue",
     )
@@ -2757,9 +4264,14 @@ _MODEL_UNAVAILABLE_PATTERNS: tuple[re.Pattern[str], ...] = tuple(
         r"invalid model selection",
         r"is not recognized as a known model",
         r"model\s+.*?(?:not found|does not exist|is not supported|not available|is not available)",
+        r"AGY_ERROR:.*(?:invalid model|unknown model|model[^.\n]*(?:not found|does not exist|unsupported|not supported|unavailable|not available|not offered)|not offered)",
         r"issue with the selected model",
         r"unknown model",
     )
+)
+_STRUCTURED_ERROR_BANNER_RE = re.compile(
+    r"^\s*(?:AGY_ERROR:|Error:\s*Failed to authenticate|API Error:\s*40[13]\b)",
+    re.IGNORECASE,
 )
 _LAUNCHER_BINARY_NOT_FOUND_RE = re.compile(
     r"^CLI binary '[^']+' not found on PATH",
@@ -2852,7 +4364,13 @@ def classify_review_attempt(
             "tree_modified", None, None, [], f"tree modified ({paths})"
         )
     if code is None:
-        return AttemptClassification("timeout", None, None, [], "timed out")
+        stall_reason = "timed out"
+        for ln in err.splitlines():
+            clean_ln = ln.strip()
+            if clean_ln.startswith(("startup_stall_timeout:", "idle_stall_timeout:")):
+                stall_reason = clean_ln
+                break
+        return AttemptClassification("timeout", None, None, [], stall_reason)
 
     lines = out.splitlines()
     marks = [
@@ -2868,6 +4386,14 @@ def classify_review_attempt(
         and verdict is not None
         and not (verdict == "CHANGES REQUIRED" and not findings)
     ):
+        if verdict == "PASS" and not findings and _SCOPE_DISCLAIMER_RE.search(out):
+            return AttemptClassification(
+                "unparseable_verdict",
+                None,
+                "PASS",
+                [],
+                "scope-disclaiming PASS on empty delta",
+            )
         parsed_merged, merged_err = parse_merged_verdict(out, verdict, findings)
         if parsed_merged is None:
             return AttemptClassification(
@@ -2894,6 +4420,22 @@ def classify_review_attempt(
         cat, reason, hint = err_match
         return AttemptClassification("profile_unusable", cat, None, [], reason, hint)
 
+    if verdict is None and not findings:
+        banner_lines = [
+            ln.strip()
+            for ln in out.splitlines()
+            if _STRUCTURED_ERROR_BANNER_RE.match(ln)
+        ]
+        if banner_lines:
+            banner_match = _match_unusable_stream(
+                "\n".join(banner_lines), code, has_transcript=False
+            )
+            if banner_match is not None:
+                cat, reason, hint = banner_match
+                return AttemptClassification(
+                    "profile_unusable", cat, None, [], reason, hint
+                )
+
     non_empty_out = [ln for ln in out.splitlines() if ln.strip()]
     if (
         code != 0
@@ -2917,11 +4459,17 @@ def classify_review_attempt(
     return AttemptClassification("bad_review", None, None, [], fallback_reason)
 
 
-def _ensure_build_reviews_ignored(root: Path) -> None:
-    target = root / "build" / "reviews"
+def _ensure_git_exclude(root: Path, rel_path: str, rule: str) -> None:
+    target = root / rel_path
+    clean_env = {
+        k: v
+        for k, v in os.environ.items()
+        if k not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")
+    }
     chk = subprocess.run(
         ["git", "check-ignore", "-q", str(target)],
         cwd=root,
+        env=clean_env,
         capture_output=True,
         check=False,
     )
@@ -2936,12 +4484,15 @@ def _ensure_build_reviews_ignored(root: Path) -> None:
         excl_path = Path(excl_rel) if Path(excl_rel).is_absolute() else root / excl_rel
         excl_path.parent.mkdir(parents=True, exist_ok=True)
         existing = excl_path.read_text(encoding="utf-8") if excl_path.is_file() else ""
-        rule = "/build/reviews/"
         if rule not in existing.splitlines():
             sep = "" if (not existing or existing.endswith("\n")) else "\n"
             excl_path.write_text(f"{existing}{sep}{rule}\n", encoding="utf-8")
     except (ContractError, OSError):
         pass
+
+
+def _ensure_build_reviews_ignored(root: Path) -> None:
+    _ensure_git_exclude(root, "build/reviews", "/build/reviews/")
 
 
 def _write_attempt_raw_log(
@@ -2988,7 +4539,20 @@ def _write_attempt_raw_log(
     if err.strip():
         parts.append(f"--- stderr ---\n{err.rstrip()}")
     if code is None:
-        parts.append(f"--- timed out after {timeout} seconds ---")
+        stall_line = next(
+            (
+                ln.strip()
+                for ln in err.splitlines()
+                if ln.strip().startswith(
+                    ("startup_stall_timeout:", "idle_stall_timeout:")
+                )
+            ),
+            None,
+        )
+        if stall_line:
+            parts.append(f"--- {stall_line} ---")
+        else:
+            parts.append(f"--- timed out after {timeout} seconds ---")
     log_path.write_text("\n".join(parts).rstrip("\n") + "\n", encoding="utf-8")
     return log_path
 
@@ -3082,11 +4646,20 @@ def _spawn_managed_process(
     prompt: str,
     idle_timeout: float | None = None,
     live_log_path: Path | None = None,
+    startup_idle_timeout: float | None = None,
+    liveness_probe: Callable[[subprocess.Popen[bytes]], Any] | None = None,
+    active_proc_holder: list[subprocess.Popen[Any] | None] | None = None,
 ) -> tuple[int | None, str, str]:
-    holder: list[subprocess.Popen[bytes] | None] = [None]
-    installed, prev_handler = _install_sigterm_forwarder(holder)
+    local_holder: list[subprocess.Popen[Any] | None] = [None]
+    holder = active_proc_holder if active_proc_holder is not None else local_holder
     eff_idle = _resolve_review_idle_timeout(idle_timeout)
-    try:
+    eff_startup = _resolve_startup_idle_timeout(startup_idle_timeout, eff_idle)
+    guard_cm: contextlib.AbstractContextManager[Any] = (
+        contextlib.nullcontext()
+        if active_proc_holder is not None
+        else _review_signal_teardown_guard(holder)
+    )
+    with guard_cm:
         try:
             proc = subprocess.Popen(
                 cmd,
@@ -3102,26 +4675,36 @@ def _spawn_managed_process(
         except OSError as exc:
             return 1, "", f"Failed to spawn process '{cmd[0]}': {exc}"
         holder[0] = proc
-        with _nested_agent_watchdog(proc, enabled=True):
-            try:
+        try:
+            with _nested_agent_watchdog(proc, enabled=True):
                 if _has_real_pipes(proc) and (
-                    eff_idle is not None or live_log_path is not None
+                    eff_idle is not None
+                    or eff_startup is not None
+                    or live_log_path is not None
                 ):
                     return _execute_streaming(
-                        proc, timeout, prompt, eff_idle, live_log_path
+                        proc,
+                        timeout,
+                        prompt,
+                        eff_idle,
+                        live_log_path,
+                        startup_idle_timeout=eff_startup,
+                        liveness_probe=liveness_probe,
                     )
-                out, err = proc.communicate(prompt.encode("utf-8"), timeout=timeout)
-                code: int | None = proc.returncode
-            except subprocess.TimeoutExpired:
-                _terminate_process_group(proc)
-                out, err = proc.communicate()
-                code = None
-            finally:
+                try:
+                    out, err = proc.communicate(
+                        prompt.encode("utf-8"), timeout=timeout
+                    )
+                    code: int | None = proc.returncode
+                except subprocess.TimeoutExpired:
+                    _terminate_process_group(proc)
+                    out, err = proc.communicate()
+                    code = None
+            return code, out.decode("utf-8", "replace"), err.decode("utf-8", "replace")
+        finally:
+            _reap_child_process_group(proc)
+            if holder[0] is proc:
                 holder[0] = None
-        return code, out.decode("utf-8", "replace"), err.decode("utf-8", "replace")
-    finally:
-        if installed:
-            signal.signal(signal.SIGTERM, prev_handler)
 
 
 def _execute_candidate(
@@ -3140,6 +4723,8 @@ def _execute_candidate(
     prompt: str,
     idle_timeout: float | None = None,
     live_log_path: Path | None = None,
+    startup_idle_timeout: float | None = None,
+    active_proc_holder: list[subprocess.Popen[Any] | None] | None = None,
 ) -> tuple[int | None, str, str, str | None]:
     """Execute one candidate `(provider, profile)` attempt, returning `(code, out, err, skip_reason)`."""
     extra_args = list(pool_cfg.get("agy_extra_args", [])) if pool_cfg else []
@@ -3149,6 +4734,11 @@ def _execute_candidate(
         if via_ag_run:
             if not _run_ag_run_preflight(real_home):
                 return None, "", "", "ag_run shell helpers missing"
+            agy_effort = (
+                []
+                if "--effort" in extra_args
+                else _agy_effort_args(model_id, thinking_level)
+            )
             cmd = [
                 "zsh",
                 "-ic",
@@ -3159,6 +4749,7 @@ def _execute_candidate(
                 "plan",
                 "--model",
                 model_id,
+                *agy_effort,
                 *extra_args,
             ]
             child_env = dict(
@@ -3168,7 +4759,8 @@ def _execute_candidate(
                 D3NEXUS_EXTERNAL_REVIEW="1",
             )
         elif provider == "agy":
-            cmd = [*cli_command("agy", model_id, thinking_level), *extra_args]
+            eff_thinking = None if "--effort" in extra_args else thinking_level
+            cmd = [*cli_command("agy", model_id, eff_thinking), *extra_args]
             child_env = _build_child_env(cmd)
         else:
             cmd = cli_command(provider, model_id, thinking_level)
@@ -3194,6 +4786,10 @@ def _execute_candidate(
             )
             return code, out, err, None
 
+        liveness_probe = _build_startup_liveness_probe(
+            provider, profile, root, child_env, real_home
+        )
+
         if not via_ag_run and owner_id is None:
             code, out, err = execute(
                 cmd,
@@ -3203,6 +4799,9 @@ def _execute_candidate(
                 watch_nested_agents=True,
                 idle_timeout=idle_timeout,
                 live_log_path=live_log_path,
+                startup_idle_timeout=startup_idle_timeout,
+                liveness_probe=liveness_probe,
+                active_proc_holder=active_proc_holder,
             )
             return code, out, err, None
 
@@ -3219,10 +4818,16 @@ def _execute_candidate(
                 prompt=prompt,
                 idle_timeout=idle_timeout,
                 live_log_path=live_log_path,
+                startup_idle_timeout=startup_idle_timeout,
+                liveness_probe=liveness_probe,
+                active_proc_holder=active_proc_holder,
             ),
         )
         return code, out, err, None
     finally:
+        if live_log_path is not None:
+            with contextlib.suppress(OSError):
+                live_log_path.unlink(missing_ok=True)
         if owner_id is not None:
             with contextlib.suppress(Exception):
                 pool_mod.release(owner_id, real_home=real_home)
@@ -3648,6 +5253,38 @@ def _resolve_candidate_providers(
     return [(single_cli, resolved_model, t_lvl)], thresholds
 
 
+def _atomic_write_text(target: Path, content: str) -> None:
+    """Atomically write UTF-8 text via temp file in target.parent + os.replace()."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(
+        prefix=f".{target.name}.", suffix=".tmp", dir=str(target.parent)
+    )
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(content)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp_path, target)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            tmp_path.unlink()
+        raise
+
+
+def _append_developer_note(prompt: str, developer_note: str | None) -> str:
+    """Append a Developer Special Instructions block once when developer_note is non-empty."""
+    note = (developer_note or "").strip()
+    if not note:
+        return prompt
+    block = f"\n\n## Developer Special Instructions\n\n{note}\n"
+    if block in prompt or prompt.startswith(
+        f"## Developer Special Instructions\n\n{note}\n"
+    ):
+        return prompt
+    return f"{prompt}{block}"
+
+
 def _stream_adhoc_verdict(
     *,
     root: Path,
@@ -3659,6 +5296,14 @@ def _stream_adhoc_verdict(
     thinking_level: str,
     verdict: str,
     findings: list[tuple[str, str, str]],
+    target_slug: str = "adhoc",
+    kind: str = "code",
+    out: str = "",
+    err: str = "",
+    position: str | None = None,
+    strongest_objection: str | None = None,
+    top_risks: Sequence[str] | None = None,
+    skipped_ledger: Sequence[str] = (),
 ) -> int:
     cli_display = {
         "claude": "Claude",
@@ -3667,16 +5312,64 @@ def _stream_adhoc_verdict(
         "kiro": "Kiro",
         "ollama": "Ollama",
     }.get(provider, provider.capitalize())
+    parsed_fallback: dict[str, Any] | None = None
+    if (
+        position is None or strongest_objection is None or top_risks is None
+    ) and out:
+        parsed_fallback, _ = parse_merged_verdict(out, verdict, findings)
+    eff_position = (
+        position
+        or (str(parsed_fallback["position"]) if parsed_fallback is not None else None)
+        or ("concerns" if (findings or verdict != "PASS") else "approve")
+    )
+    raw_obj = (
+        strongest_objection
+        if strongest_objection is not None
+        else (
+            str(parsed_fallback["strongest_objection"])
+            if parsed_fallback is not None
+            else "none"
+        )
+    )
+    eff_objection = re.sub(r"\s+", " ", raw_obj.strip()) or "none"
+    eff_risks = (
+        list(top_risks)
+        if top_risks is not None
+        else (
+            list(parsed_fallback["top_risks"])
+            if parsed_fallback is not None
+            else ["none"]
+        )
+    ) or ["none"]
+
+    eff_model = effective_model(provider, model_id)
+    eff_thinking = effective_thinking_level(provider, thinking_level)
     triage_out = format_triage_header(
         f"{title_prefix} ({cli_display})",
         sha,
         provider,
-        effective_model(provider, model_id),
-        effective_thinking_level(provider, thinking_level),
+        eff_model,
+        eff_thinking,
         verdict,
         findings,
         profile=profile,
     )
+    triage_out += [
+        "",
+        "## Phase A — Red-Team Stance",
+        "",
+        f"- Position: {eff_position}",
+        f"- Strongest-Objection: {eff_objection}",
+        "- Top-3-Risks:",
+        *(f"  {i}. {risk}" for i, risk in enumerate(eff_risks, 1)),
+    ]
+    if skipped_ledger:
+        triage_out += [
+            "",
+            "## Skipped Candidates",
+            "",
+            *(f"- {entry}" for entry in skipped_ledger),
+        ]
     if findings:
         triage_out += [
             "",
@@ -3692,7 +5385,59 @@ def _stream_adhoc_verdict(
     else:
         triage_out += ["", "## Findings", "", "None."]
     triage_out += ["", "## Next Steps", "", NEXT_STEPS]
-    print("\n".join(triage_out))
+
+    _ensure_build_reviews_ignored(root)
+    safe_slug = re.sub(r"[^a-zA-Z0-9._-]+", "_", target_slug).strip("_") or "adhoc"
+    safe_kind = re.sub(r"[^a-zA-Z0-9._-]+", "_", kind).strip("_") or "code"
+    sha7 = (sha or "unknown")[:7]
+    utc_ts = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
+    base_stem = f"{safe_slug}_{safe_kind}_adhoc_{sha7}_{utc_ts}_p{os.getpid()}"
+    reviews_dir = root / "build" / "reviews"
+    stem = base_stem
+    seq = 2
+    while (reviews_dir / f"{stem}.raw.log").exists() or (
+        reviews_dir / f"{stem}.md"
+    ).exists():
+        stem = f"{base_stem}_{seq}"
+        seq += 1
+
+    raw_log_path = reviews_dir / f"{stem}.raw.log"
+    triage_md_path = reviews_dir / f"{stem}.md"
+    raw_parts: list[str] = [
+        "\n".join(
+            [
+                f"# Ad-Hoc Review ({title_prefix})",
+                f"cli: {provider}",
+                f"profile: {profile}",
+                f"model: {eff_model}",
+                f"thinking: {eff_thinking}",
+                f"sha: {sha}",
+                f"verdict: {verdict}",
+                f"position: {eff_position}",
+                f"strongest_objection: {eff_objection}",
+                "",
+            ]
+        )
+    ]
+    if out:
+        raw_parts.append(out.rstrip("\n"))
+    if err.strip():
+        raw_parts.append(f"--- stderr ---\n{err.rstrip()}")
+    _atomic_write_text(raw_log_path, "\n".join(raw_parts).rstrip("\n") + "\n")
+    _atomic_write_text(triage_md_path, "\n".join(triage_out) + "\n")
+
+    rel_raw = raw_log_path.relative_to(root).as_posix()
+    rel_md = triage_md_path.relative_to(root).as_posix()
+    print(
+        "\n".join(
+            [
+                *triage_out,
+                "",
+                f"Saved raw review log: {rel_raw}",
+                f"Saved triage report: {rel_md}",
+            ]
+        )
+    )
     update_sticky_review_config(root, provider, model_id, thinking_level)
     return 1 if any(sev in BLOCKING for sev, _, _ in findings) else 0
 
@@ -3732,10 +5477,16 @@ def _handle_stopping_defect(
     if cls.kind == "tree_modified":
         print(f"error: reviewer modified working tree ({cls.reason})", file=sys.stderr)
     elif cls.kind == "timeout":
-        print(
-            f"error: reviewer {provider}/{profile} timed out after {timeout} seconds",
-            file=sys.stderr,
-        )
+        if cls.reason and cls.reason != "timed out":
+            print(
+                f"error: reviewer {provider}/{profile} timed out ({cls.reason})",
+                file=sys.stderr,
+            )
+        else:
+            print(
+                f"error: reviewer {provider}/{profile} timed out after {timeout} seconds",
+                file=sys.stderr,
+            )
     elif cls.kind == "unparseable_verdict":
         print(
             f"error: reviewer {provider}/{profile} returned {cls.reason}",
@@ -3764,13 +5515,238 @@ def _format_runtime_ledger_line(
 def _make_agy_pool_fetcher(
     quota_fetcher: Callable[..., Mapping[str, Any]],
     cache: dict[str, dict[str, Any]],
+    preflight_quota_cache: dict[tuple[str, str | None], dict[str, Any]] | None = None,
 ) -> Callable[[str], Mapping[str, Any]]:
     def _fetch(profile_name: str) -> Mapping[str, Any]:
-        data = _call_quota_fetcher(quota_fetcher, "agy", profile_name)
+        if (
+            preflight_quota_cache is not None
+            and ("agy", profile_name) in preflight_quota_cache
+        ):
+            data = preflight_quota_cache.pop(("agy", profile_name))
+        else:
+            data = _call_quota_fetcher(quota_fetcher, "agy", profile_name)
         cache[profile_name] = data
         return data
 
     return _fetch
+
+
+def _preflight_has_eligible_candidate(
+    *,
+    root: Path,
+    args: argparse.Namespace,
+    kind: str,
+    real_home: Path,
+    quota_cache: dict[tuple[str, str | None], dict[str, Any]],
+    base_sha: str | None = None,
+) -> tuple[bool, list[str], bool]:
+    """Read-only fast preflight before prechecks/worktree creation; short-circuits on first eligible candidate."""
+    providers, thresholds = _resolve_candidate_providers(root, args, kind, real_home)
+    pool_mod = _pool_override if _pool_override is not None else _load_pool_module()
+    quota_fetcher = (
+        _quota_fetcher_override
+        if _quota_fetcher_override is not None
+        else _default_quota_fetcher
+    )
+    binary_resolver = (
+        _binary_resolver_override
+        if _binary_resolver_override is not None
+        else resolve_cli_binary
+    )
+    resident_probe = (
+        _resident_probe_override
+        if _resident_probe_override is not None
+        else getattr(pool_mod, "default_resident_probe", lambda _p: False)
+    )
+
+    active_epic = getattr(args, "epic_dir", None)
+    auto_quota = bool(getattr(args, "auto_quota", False))
+    cli_pinned_profile = (str(getattr(args, "profile", "") or "").strip()) or None
+    cfg_agy_profile: str | None = None
+    if cli_pinned_profile is None:
+        cfg_agy_entry = (
+            load_review_config(root, real_home=real_home)
+            .get("providers", {})
+            .get("agy", {})
+        )
+        raw_cfg_prof = cfg_agy_entry.get("profile")
+        if isinstance(raw_cfg_prof, str) and raw_cfg_prof.strip():
+            cfg_agy_profile = raw_cfg_prof.strip()
+
+    partition = getattr(args, "_candidate_partition", None)
+    if isinstance(partition, Mapping):
+        cross_entries: list[tuple[str, str, str, str]] = list(
+            partition.get("cross_entries") or []
+        )
+        same_entries: list[tuple[str, str, str, str]] = list(
+            partition.get("same_entries") or []
+        )
+        unknown_skips: list[str] = list(partition.get("unknown_skips") or [])
+        explicit_cli = bool(partition.get("explicit_cli", not auto_quota))
+    else:
+        cross_entries = [(p, m, t, "unknown") for p, m, t in providers]
+        same_entries = []
+        unknown_skips = []
+        explicit_cli = not auto_quota
+
+    ledger: list[str] = list(unknown_skips)
+
+    def _cached_fetch(provider: str, profile: str | None = None) -> dict[str, Any]:
+        key = (provider, profile)
+        if key not in quota_cache:
+            quota_cache[key] = _call_quota_fetcher(quota_fetcher, provider, profile)
+        return quota_cache[key]
+
+    def _entry_is_eligible(provider: str, model_id: str) -> bool:
+        if not binary_resolver(provider):
+            ledger.append(f"{provider}/default: SKIPPED (binary not found on PATH)")
+            return False
+
+        if provider != "agy":
+            try:
+                q_data = _cached_fetch(provider, None)
+            except Exception as exc:
+                ledger.append(f"{provider}/default: SKIPPED (quota check error: {exc})")
+                return False
+            ok, detail = evaluate_provider_quota(
+                provider, q_data, thresholds=thresholds, model_id=model_id
+            )
+            if ok:
+                return True
+            ledger.append(f"{provider}/default: SKIPPED ({detail})")
+            return False
+
+        pool_cfg = pool_mod.load_pool_config(real_home=real_home)
+        host_prof = pool_mod.detect_host_profile()
+        q_pool = pool_mod.agy_quota_pool_for_model(model_id)
+        pool_entries = pool_cfg.get("pool") or []
+        all_pool_names = {str(e["profile"]) for e in pool_entries}
+        use_pool = bool(pool_entries) and (
+            cli_pinned_profile is None or cli_pinned_profile in all_pool_names
+        )
+
+        if not use_pool:
+            explicit_prof = cli_pinned_profile or cfg_agy_profile
+            prof = explicit_prof or host_prof or "default"
+            try:
+                q_data = _cached_fetch("agy", prof)
+            except Exception as exc:
+                ledger.append(f"agy/{prof}: SKIPPED (quota check error: {exc})")
+                return False
+            ok, detail = evaluate_provider_quota(
+                "agy", q_data, thresholds=thresholds, model_id=model_id
+            )
+            if ok:
+                return True
+            ledger.append(f"agy/{prof}: SKIPPED ({detail})")
+            return False
+
+        snap_profiles: Mapping[str, Any] = {}
+        leases_path = pool_mod.leases_file_path(real_home)
+        if leases_path.is_file():
+            try:
+                raw_doc = json.loads(leases_path.read_text(encoding="utf-8"))
+                if isinstance(raw_doc, dict):
+                    purge_fn = getattr(pool_mod, "_purge_stale_leases", None)
+                    if callable(purge_fn):
+                        purge_fn(
+                            raw_doc,
+                            now=datetime.now(UTC),
+                            lease_ttl_seconds=float(
+                                pool_cfg.get("lease_ttl_seconds", 180)
+                            ),
+                            current_host=socket.gethostname(),
+                        )
+                    if isinstance(raw_doc.get("profiles"), Mapping):
+                        snap_profiles = raw_doc["profiles"]
+            except (OSError, json.JSONDecodeError, ValueError):
+                snap_profiles = {}
+
+        if cli_pinned_profile is not None:
+            ordered_entries = [
+                e for e in pool_entries if str(e["profile"]) == cli_pinned_profile
+            ]
+        elif cfg_agy_profile is not None and cfg_agy_profile in all_pool_names:
+            ordered_entries = [
+                *[e for e in pool_entries if str(e["profile"]) == cfg_agy_profile],
+                *[e for e in pool_entries if str(e["profile"]) != cfg_agy_profile],
+            ]
+        else:
+            ordered_entries = list(pool_entries)
+
+        now_utc = datetime.now(UTC)
+        recheck_sec = float(pool_cfg.get("exhausted_recheck_seconds", 600))
+        bucket_ex_fn = getattr(pool_mod, "_is_bucket_exhausted_skip", None)
+        has_cap_fn = getattr(pool_mod, "_has_capacity", None)
+        allow_shared_fn = getattr(pool_mod, "_entry_allows_concurrent_ag_run", None)
+
+        for entry in ordered_entries:
+            prof = str(entry["profile"])
+            max_conc = int(entry.get("max_concurrent", 1))
+            if max_conc <= 0:
+                ledger.append(f"agy/{prof}: SKIPPED (disabled)")
+                continue
+            allow_shared = (
+                bool(allow_shared_fn(entry, pool_cfg))
+                if callable(allow_shared_fn)
+                else False
+            )
+            is_host = host_prof is not None and prof == host_prof
+            rec = snap_profiles.get(prof)
+            rec_map: Mapping[str, Any] = rec if isinstance(rec, Mapping) else {}
+            if callable(bucket_ex_fn):
+                skip_ex, _ = bucket_ex_fn(
+                    rec_map, q_pool, now=now_utc, recheck_seconds=recheck_sec
+                )
+                if skip_ex:
+                    ledger.append(f"agy/{prof}: SKIPPED (exhausted)")
+                    continue
+            if callable(has_cap_fn):
+                if not has_cap_fn(
+                    rec_map.get("leases", []),
+                    is_host_profile=is_host,
+                    max_concurrent=max_conc,
+                    allow_concurrent_ag_run=allow_shared,
+                ):
+                    ledger.append(f"agy/{prof}: SKIPPED (leased)")
+                    continue
+            if not is_host and not allow_shared and resident_probe(prof):
+                ledger.append(f"agy/{prof}: SKIPPED (resident_process)")
+                continue
+            try:
+                q_data = _cached_fetch("agy", prof)
+            except Exception as exc:
+                ledger.append(f"agy/{prof}: SKIPPED (quota check error: {exc})")
+                continue
+            ok, detail = evaluate_provider_quota(
+                "agy", q_data, thresholds=thresholds, model_id=model_id
+            )
+            if ok:
+                return True
+            ledger.append(f"agy/{prof}: SKIPPED ({detail})")
+        return False
+
+    for provider, model_id, _t_lvl, _fam in cross_entries:
+        if _entry_is_eligible(provider, model_id):
+            return True, [], False
+
+    if auto_quota and not explicit_cli:
+        if is_load_bearing_epic(
+            root,
+            active_epic,
+            base_sha or str(getattr(args, "base", "") or ""),
+            getattr(args, "doc", None),
+        ):
+            for prov, _m_id, _t_lvl, fam in same_entries:
+                ledger.append(
+                    f"{prov}/default: SKIPPED (same-family '{fam}' fallback forbidden on load-bearing epic)"
+                )
+            return False, ledger, True
+        for provider, model_id, _t_lvl, _fam in same_entries:
+            if _entry_is_eligible(provider, model_id):
+                return True, [], False
+
+    return False, ledger, False
 
 
 def _run_with_candidate_exhaustion(
@@ -3790,6 +5766,11 @@ def _run_with_candidate_exhaustion(
     | None = None,
     finish: Callable[..., int] | None = None,
     continue_on_defect: bool = False,
+    exec_root: Path | None = None,
+    cache_mounts: tuple[str, ...] = (),
+    active_proc_holder: list[subprocess.Popen[Any] | None] | None = None,
+    preflight_quota_cache: dict[tuple[str, str | None], dict[str, Any]] | None = None,
+    base_sha: str | None = None,
 ) -> int:
     real_home = Path(_load_persona_config_module().get_real_home())
     providers, thresholds = _resolve_candidate_providers(root, args, kind, real_home)
@@ -3805,6 +5786,12 @@ def _run_with_candidate_exhaustion(
         else resolve_cli_binary
     )
 
+    exec_cwd = exec_root if exec_root is not None else root
+    is_detached = exec_cwd.resolve() != root.resolve()
+    local_proc_holder: list[subprocess.Popen[Any] | None] = [None]
+    proc_holder = (
+        active_proc_holder if active_proc_holder is not None else local_proc_holder
+    )
     active_epic = getattr(args, "epic_dir", None)
     auto_quota = bool(getattr(args, "auto_quota", False))
     cli_pinned_profile = (str(getattr(args, "profile", "") or "").strip()) or None
@@ -3849,6 +5836,62 @@ def _run_with_candidate_exhaustion(
     verdict_routing_meta: dict[str, str] = {}
     attempt_num = 0
 
+    def _fetch_quota_cached(
+        provider: str, profile: str | None = None
+    ) -> dict[str, Any]:
+        if (
+            preflight_quota_cache is not None
+            and (provider, profile) in preflight_quota_cache
+        ):
+            return preflight_quota_cache.pop((provider, profile))
+        return _call_quota_fetcher(quota_fetcher, provider, profile)
+
+    def _make_live_log_path(attempt_idx: int, provider: str, profile: str) -> Path:
+        _ensure_build_reviews_ignored(root)
+        safe_slug = re.sub(r"[^A-Za-z0-9_.-]+", "_", target_slug).strip("_") or "review"
+        safe_prof = re.sub(r"[^A-Za-z0-9_.-]+", "_", profile).strip("_") or "default"
+        live_dir = root / "build" / "reviews"
+        live_dir.mkdir(parents=True, exist_ok=True)
+        return (
+            live_dir
+            / f"{safe_slug}_{kind}_attempt{attempt_idx}_{provider}_{safe_prof}_{sha[:7]}_p{os.getpid()}.live.log"
+        )
+
+    def _timeout_detail(cls: AttemptClassification) -> str:
+        if cls.reason and cls.reason != "timed out":
+            return cls.reason
+        return f"timed out after {args.timeout}s"
+
+    def _handle_tree_modified_rotation(
+        provider: str,
+        prof_label: str,
+        out: str,
+        err: str,
+        code: int | None,
+        cls: AttemptClassification,
+    ) -> None:
+        _write_attempt_raw_log(
+            root,
+            target_slug,
+            kind,
+            attempt_num,
+            provider,
+            prof_label,
+            sha,
+            out,
+            err,
+            code,
+            args.timeout,
+            f"discarded: {cls.reason}",
+        )
+        if is_detached:
+            proof_workspace.reset_detached_worktree(exec_cwd, sha, cache_mounts)
+        tree_paths = cls.reason.removeprefix("tree modified").strip().strip("()")
+        tree_detail = (
+            f"tree modified: {tree_paths}" if tree_paths else "tree modified"
+        )
+        ledger.append(f"{provider}/{prof_label}: SKIPPED ({tree_detail})")
+
     def _finish_verdict(
         provider: str,
         profile: str,
@@ -3864,6 +5907,35 @@ def _run_with_candidate_exhaustion(
         args.model = model_id
         args.thinking_level = thinking_level
         if adhoc_title_prefix is not None:
+            parsed_merged, _ = parse_merged_verdict(
+                out, cls.verdict or "PASS", cls.findings
+            )
+            pos_val = (
+                str(parsed_merged["position"])
+                if parsed_merged is not None
+                else ("concerns" if cls.findings else "approve")
+            )
+            obj_val = (
+                re.sub(
+                    r"\s+",
+                    " ",
+                    str(parsed_merged["strongest_objection"]).strip(),
+                )
+                or "none"
+                if parsed_merged is not None
+                else "none"
+            )
+            risks_val = (
+                list(parsed_merged["top_risks"])
+                if parsed_merged is not None
+                else ["none"]
+            )
+            skipped_raw = verdict_routing_meta.get("Skipped", "")
+            skipped_items = (
+                [s.strip() for s in skipped_raw.split(";") if s.strip()]
+                if skipped_raw
+                else list(ledger)
+            )
             return _stream_adhoc_verdict(
                 root=root,
                 sha=sha,
@@ -3874,6 +5946,14 @@ def _run_with_candidate_exhaustion(
                 thinking_level=thinking_level,
                 verdict=cls.verdict or "PASS",
                 findings=cls.findings,
+                target_slug=target_slug,
+                kind=kind,
+                out=out,
+                err=err,
+                position=pos_val,
+                strongest_objection=obj_val,
+                top_risks=risks_val,
+                skipped_ledger=skipped_items,
             )
         merged_extra = {
             "Profile": profile,
@@ -3980,7 +6060,7 @@ def _run_with_candidate_exhaustion(
 
         if provider != "agy":
             try:
-                q_data = _call_quota_fetcher(quota_fetcher, provider)
+                q_data = _fetch_quota_cached(provider, None)
             except Exception as exc:
                 ledger.append(f"{provider}/default: SKIPPED (quota check error: {exc})")
                 return None
@@ -4014,8 +6094,9 @@ def _run_with_candidate_exhaustion(
                     model=effective_model(provider, model_id),
                 )
             prompt = build_prompt(provider, model_id)
-            before = status_lines(root, active_epic)
-            before_vscode = snapshot_vscode_settings(root)
+            before = status_lines(exec_cwd, active_epic)
+            before_vscode = snapshot_vscode_settings(exec_cwd)
+            live_log_path = _make_live_log_path(attempt_num, provider, "default")
             code, out, err, _skip = _execute_candidate(
                 provider=provider,
                 profile="default",
@@ -4026,13 +6107,16 @@ def _run_with_candidate_exhaustion(
                 pool_mod=pool_mod,
                 pool_cfg=None,
                 real_home=real_home,
-                root=root,
+                root=exec_cwd,
                 timeout=args.timeout,
                 prompt=prompt,
                 idle_timeout=getattr(args, "idle_timeout", None),
+                live_log_path=live_log_path,
+                startup_idle_timeout=getattr(args, "startup_idle_timeout", None),
+                active_proc_holder=proc_holder,
             )
             changed = tree_changes(
-                root,
+                exec_cwd,
                 before,
                 sha,
                 before_vscode_settings=before_vscode,
@@ -4054,6 +6138,9 @@ def _run_with_candidate_exhaustion(
                     prompt,
                     cls,
                 )
+            if cls.kind == "tree_modified" and auto_quota:
+                _handle_tree_modified_rotation(provider, "default", out, err, code, cls)
+                return None
             if cls.kind == "profile_unusable":
                 _write_attempt_raw_log(
                     root,
@@ -4072,6 +6159,7 @@ def _run_with_candidate_exhaustion(
                 ledger.append(_format_runtime_ledger_line(provider, "default", cls))
                 return None
             if cls.kind == "timeout" and auto_quota:
+                t_detail = _timeout_detail(cls)
                 _write_attempt_raw_log(
                     root,
                     target_slug,
@@ -4084,10 +6172,10 @@ def _run_with_candidate_exhaustion(
                     err,
                     code,
                     args.timeout,
-                    f"timeout: timed out after {args.timeout}s",
+                    f"timeout: {t_detail}",
                 )
                 ledger.append(
-                    f"{provider}/default: FAILED at runtime (timeout: timed out after {args.timeout}s)"
+                    f"{provider}/default: FAILED at runtime (timeout: {t_detail})"
                 )
                 return None
             return _stop_or_continue(
@@ -4114,10 +6202,14 @@ def _run_with_candidate_exhaustion(
             tried_agy_profiles: set[str] = set()
             recorded_agy_skips: set[str] = set()
             fetched_agy_quotas: dict[str, dict[str, Any]] = {}
-            agy_fetcher = _make_agy_pool_fetcher(quota_fetcher, fetched_agy_quotas)
+            agy_fetcher = _make_agy_pool_fetcher(
+                quota_fetcher, fetched_agy_quotas, preflight_quota_cache
+            )
             preferred_tried = False
             while True:
+                attempt_owner_id = f"review-{os.getpid()}-{uuid.uuid4().hex[:12]}"
                 owner = {
+                    "owner_id": attempt_owner_id,
                     "repo": root.name,
                     "epic": active_epic or target_slug,
                     "task": f"{kind}-review",
@@ -4141,92 +6233,108 @@ def _run_with_candidate_exhaustion(
                 else:
                     eff_excluded = set(tried_agy_profiles)
 
-                acq = pool_mod.acquire(
-                    owner,
-                    real_home=real_home,
-                    host_profile=host_prof,
-                    quota_pool=q_pool,
-                    thresholds=thresholds,
-                    fetcher=agy_fetcher,
-                    resident_probe=_resident_probe_override,
-                    wait_seconds=0,
-                    exclude_profiles=eff_excluded,
-                    required_model=model_id,
-                    selection_strategy="max_headroom",
-                )
-                for s_prof, s_why in acq.skipped.items():
-                    if s_why == "excluded" or s_prof in recorded_agy_skips:
-                        continue
-                    recorded_agy_skips.add(s_prof)
-                    if s_why == "model_not_offered":
-                        _, offer_msg = pool_mod.agy_profile_offers_model(
-                            fetched_agy_quotas.get(s_prof), model_id
-                        )
-                        skip_detail = offer_msg or f"model {model_id} not offered"
-                    elif s_why == "quota" and s_prof in fetched_agy_quotas:
-                        _, q_detail = evaluate_provider_quota(
-                            "agy",
-                            fetched_agy_quotas[s_prof],
-                            thresholds=thresholds,
-                            model_id=model_id,
-                        )
-                        skip_detail = (
-                            q_detail
-                            if q_detail.startswith("quota:")
-                            else f"quota: {q_detail}"
-                        )
-                    else:
-                        skip_detail = s_why
-                    ledger.append(f"agy/{s_prof}: SKIPPED ({skip_detail})")
+                need_release = True
+                try:
+                    acq = pool_mod.acquire(
+                        owner,
+                        real_home=real_home,
+                        host_profile=host_prof,
+                        quota_pool=q_pool,
+                        thresholds=thresholds,
+                        fetcher=agy_fetcher,
+                        resident_probe=_resident_probe_override,
+                        wait_seconds=0,
+                        exclude_profiles=eff_excluded,
+                        required_model=model_id,
+                        selection_strategy="max_headroom",
+                    )
+                    for s_prof, s_why in acq.skipped.items():
+                        if s_why == "excluded" or s_prof in recorded_agy_skips:
+                            continue
+                        recorded_agy_skips.add(s_prof)
+                        if s_why == "model_not_offered":
+                            _, offer_msg = pool_mod.agy_profile_offers_model(
+                                fetched_agy_quotas.get(s_prof), model_id
+                            )
+                            skip_detail = offer_msg or f"model {model_id} not offered"
+                        elif s_why == "quota" and s_prof in fetched_agy_quotas:
+                            _, q_detail = evaluate_provider_quota(
+                                "agy",
+                                fetched_agy_quotas[s_prof],
+                                thresholds=thresholds,
+                                model_id=model_id,
+                            )
+                            skip_detail = (
+                                q_detail
+                                if q_detail.startswith("quota:")
+                                else f"quota: {q_detail}"
+                            )
+                        else:
+                            skip_detail = s_why
+                        ledger.append(f"agy/{s_prof}: SKIPPED ({skip_detail})")
 
-                if acq.profile is None:
-                    if preferring_cfg_now and cfg_agy_profile is not None:
+                    if acq.profile is None:
+                        need_release = False
+                        if preferring_cfg_now and cfg_agy_profile is not None:
+                            preferred_tried = True
+                            tried_agy_profiles.add(cfg_agy_profile)
+                            continue
+                        break
+                    if preferring_cfg_now:
                         preferred_tried = True
-                        tried_agy_profiles.add(cfg_agy_profile)
-                        continue
-                    break
-                if preferring_cfg_now:
-                    preferred_tried = True
 
-                prof = str(acq.profile)
-                if is_same_family_fallback:
-                    print(
-                        f"warning: all cross-family review candidates exhausted; "
-                        f"falling back to same-family agy/{prof} ({family})",
-                        file=sys.stderr,
+                    prof = str(acq.profile)
+                    if is_same_family_fallback:
+                        print(
+                            f"warning: all cross-family review candidates exhausted; "
+                            f"falling back to same-family agy/{prof} ({family})",
+                            file=sys.stderr,
+                        )
+                    args.cli = "agy"
+                    args.model = model_id
+                    args.thinking_level = thinking_level
+                    if active_epic:
+                        _emit_review_heartbeat(
+                            root,
+                            active_epic,
+                            kind=kind,
+                            phase="reviewing",
+                            round_num=_completed_rounds_count(root, active_epic, kind)
+                            + 1,
+                            max_rounds=max_rounds,
+                            cli="agy",
+                            model=effective_model("agy", model_id),
+                        )
+                    prompt = build_prompt("agy", model_id)
+                    before = status_lines(exec_cwd, active_epic)
+                    before_vscode = snapshot_vscode_settings(exec_cwd)
+                    live_log_path = _make_live_log_path(attempt_num + 1, "agy", prof)
+                    code, out, err, preflight_skip = _execute_candidate(
+                        provider="agy",
+                        profile=prof,
+                        model_id=model_id,
+                        thinking_level=thinking_level,
+                        via_ag_run=bool(acq.via_ag_run),
+                        owner_id=acq.owner_id,
+                        pool_mod=pool_mod,
+                        pool_cfg=pool_cfg,
+                        real_home=real_home,
+                        root=exec_cwd,
+                        timeout=args.timeout,
+                        prompt=prompt,
+                        idle_timeout=getattr(args, "idle_timeout", None),
+                        live_log_path=live_log_path,
+                        startup_idle_timeout=getattr(
+                            args, "startup_idle_timeout", None
+                        ),
+                        active_proc_holder=proc_holder,
                     )
-                args.cli = "agy"
-                args.model = model_id
-                args.thinking_level = thinking_level
-                if active_epic:
-                    _emit_review_heartbeat(
-                        root,
-                        active_epic,
-                        kind=kind,
-                        phase="reviewing",
-                        round_num=_completed_rounds_count(root, active_epic, kind) + 1,
-                        max_rounds=max_rounds,
-                        cli="agy",
-                        model=effective_model("agy", model_id),
-                    )
-                prompt = build_prompt("agy", model_id)
-                before = status_lines(root, active_epic)
-                before_vscode = snapshot_vscode_settings(root)
-                code, out, err, preflight_skip = _execute_candidate(
-                    provider="agy",
-                    profile=prof,
-                    model_id=model_id,
-                    thinking_level=thinking_level,
-                    via_ag_run=bool(acq.via_ag_run),
-                    owner_id=acq.owner_id,
-                    pool_mod=pool_mod,
-                    pool_cfg=pool_cfg,
-                    real_home=real_home,
-                    root=root,
-                    timeout=args.timeout,
-                    prompt=prompt,
-                    idle_timeout=getattr(args, "idle_timeout", None),
-                )
+                    need_release = False
+                finally:
+                    if need_release:
+                        with contextlib.suppress(Exception):
+                            pool_mod.release(attempt_owner_id, real_home=real_home)
+
                 if preflight_skip is not None:
                     tried_agy_profiles.add(prof)
                     recorded_agy_skips.add(prof)
@@ -4235,7 +6343,7 @@ def _run_with_candidate_exhaustion(
 
                 attempt_num += 1
                 changed = tree_changes(
-                    root,
+                    exec_cwd,
                     before,
                     sha,
                     before_vscode_settings=before_vscode,
@@ -4257,6 +6365,11 @@ def _run_with_candidate_exhaustion(
                         prompt,
                         cls,
                     )
+                if cls.kind == "tree_modified" and auto_quota:
+                    tried_agy_profiles.add(prof)
+                    recorded_agy_skips.add(prof)
+                    _handle_tree_modified_rotation("agy", prof, out, err, code, cls)
+                    continue
                 if cls.kind == "profile_unusable":
                     tried_agy_profiles.add(prof)
                     recorded_agy_skips.add(prof)
@@ -4301,6 +6414,7 @@ def _run_with_candidate_exhaustion(
                 if cls.kind == "timeout" and auto_quota:
                     tried_agy_profiles.add(prof)
                     recorded_agy_skips.add(prof)
+                    t_detail = _timeout_detail(cls)
                     _write_attempt_raw_log(
                         root,
                         target_slug,
@@ -4313,10 +6427,10 @@ def _run_with_candidate_exhaustion(
                         err,
                         code,
                         args.timeout,
-                        f"timeout: timed out after {args.timeout}s",
+                        f"timeout: {t_detail}",
                     )
                     ledger.append(
-                        f"agy/{prof}: FAILED at runtime (timeout: timed out after {args.timeout}s)"
+                        f"agy/{prof}: FAILED at runtime (timeout: {t_detail})"
                     )
                     continue
                 return _stop_or_continue(
@@ -4333,7 +6447,7 @@ def _run_with_candidate_exhaustion(
         prof = explicit_prof or host_prof or "default"
         use_ag_run = bool(explicit_prof and prof not in (host_prof, "default"))
         try:
-            q_data = _call_quota_fetcher(quota_fetcher, "agy", prof)
+            q_data = _fetch_quota_cached("agy", prof)
         except Exception as exc:
             ledger.append(f"agy/{prof}: SKIPPED (quota check error: {exc})")
             return None
@@ -4367,8 +6481,9 @@ def _run_with_candidate_exhaustion(
                 model=effective_model("agy", model_id),
             )
         prompt = build_prompt("agy", model_id)
-        before = status_lines(root, active_epic)
-        before_vscode = snapshot_vscode_settings(root)
+        before = status_lines(exec_cwd, active_epic)
+        before_vscode = snapshot_vscode_settings(exec_cwd)
+        live_log_path = _make_live_log_path(attempt_num, "agy", prof)
         code, out, err, preflight_skip = _execute_candidate(
             provider="agy",
             profile=prof,
@@ -4379,16 +6494,19 @@ def _run_with_candidate_exhaustion(
             pool_mod=pool_mod,
             pool_cfg=pool_cfg,
             real_home=real_home,
-            root=root,
+            root=exec_cwd,
             timeout=args.timeout,
             prompt=prompt,
             idle_timeout=getattr(args, "idle_timeout", None),
+            live_log_path=live_log_path,
+            startup_idle_timeout=getattr(args, "startup_idle_timeout", None),
+            active_proc_holder=proc_holder,
         )
         if preflight_skip is not None:
             ledger.append(f"agy/{prof}: SKIPPED ({preflight_skip})")
             return None
         changed = tree_changes(
-            root,
+            exec_cwd,
             before,
             sha,
             before_vscode_settings=before_vscode,
@@ -4410,6 +6528,9 @@ def _run_with_candidate_exhaustion(
                 prompt,
                 cls,
             )
+        if cls.kind == "tree_modified" and auto_quota:
+            _handle_tree_modified_rotation("agy", prof, out, err, code, cls)
+            return None
         if cls.kind == "profile_unusable":
             _write_attempt_raw_log(
                 root,
@@ -4428,6 +6549,7 @@ def _run_with_candidate_exhaustion(
             ledger.append(_format_runtime_ledger_line("agy", prof, cls))
             return None
         if cls.kind == "timeout" and auto_quota:
+            t_detail = _timeout_detail(cls)
             _write_attempt_raw_log(
                 root,
                 target_slug,
@@ -4440,11 +6562,9 @@ def _run_with_candidate_exhaustion(
                 err,
                 code,
                 args.timeout,
-                f"timeout: timed out after {args.timeout}s",
+                f"timeout: {t_detail}",
             )
-            ledger.append(
-                f"agy/{prof}: FAILED at runtime (timeout: timed out after {args.timeout}s)"
-            )
+            ledger.append(f"agy/{prof}: FAILED at runtime (timeout: {t_detail})")
             return None
         return _stop_or_continue(
             cls,
@@ -4455,45 +6575,51 @@ def _run_with_candidate_exhaustion(
             code=code,
         )
 
-    for provider, model_id, thinking_level, family in cross_entries:
-        rc = _try_candidate_entry(
-            provider,
-            model_id,
-            thinking_level,
-            family,
-            is_same_family_fallback=False,
-        )
-        if rc is not None:
-            return rc
-
-    if auto_quota and not explicit_cli:
-        if is_load_bearing_epic(
-            root,
-            active_epic,
-            str(getattr(args, "base", "") or ""),
-            getattr(args, "doc", None),
-        ):
-            for prov, _m_id, _t_lvl, fam in same_entries:
-                ledger.append(
-                    f"{prov}/default: SKIPPED (same-family '{fam}' fallback forbidden on load-bearing epic)"
-                )
-            print(
-                "error: all cross-family review provider/profile candidates exhausted on load-bearing epic (same-family fallback forbidden):",
-                file=sys.stderr,
-            )
-            for item in ledger:
-                print(f"  - {item}", file=sys.stderr)
-            return EXIT_CANDIDATES_EXHAUSTED
-        for provider, model_id, thinking_level, family in same_entries:
+    guard_cm: contextlib.AbstractContextManager[Any] = (
+        contextlib.nullcontext()
+        if active_proc_holder is not None
+        else _review_signal_teardown_guard(proc_holder)
+    )
+    with guard_cm:
+        for provider, model_id, thinking_level, family in cross_entries:
             rc = _try_candidate_entry(
                 provider,
                 model_id,
                 thinking_level,
                 family,
-                is_same_family_fallback=True,
+                is_same_family_fallback=False,
             )
             if rc is not None:
                 return rc
+
+        if auto_quota and not explicit_cli:
+            if is_load_bearing_epic(
+                exec_cwd,
+                active_epic,
+                base_sha or str(getattr(args, "base", "") or ""),
+                getattr(args, "doc", None),
+            ):
+                for prov, _m_id, _t_lvl, fam in same_entries:
+                    ledger.append(
+                        f"{prov}/default: SKIPPED (same-family '{fam}' fallback forbidden on load-bearing epic)"
+                    )
+                print(
+                    "error: all cross-family review provider/profile candidates exhausted on load-bearing epic (same-family fallback forbidden):",
+                    file=sys.stderr,
+                )
+                for item in ledger:
+                    print(f"  - {item}", file=sys.stderr)
+                return EXIT_CANDIDATES_EXHAUSTED
+            for provider, model_id, thinking_level, family in same_entries:
+                rc = _try_candidate_entry(
+                    provider,
+                    model_id,
+                    thinking_level,
+                    family,
+                    is_same_family_fallback=True,
+                )
+                if rc is not None:
+                    return rc
 
     print(
         "notice: this critic candidate produced no record:"
@@ -4506,59 +6632,217 @@ def _run_with_candidate_exhaustion(
     return EXIT_CANDIDATES_EXHAUSTED
 
 
-def run_principal_doc(root: Path, args: argparse.Namespace, sha: str) -> int:
-    doc_path = root / args.doc if not Path(args.doc).is_absolute() else Path(args.doc)
-    if not doc_path.is_file():
-        print(f"error: document path not found: {args.doc}", file=sys.stderr)
-        return 2
+def _resolve_commit_ref(
+    root: Path,
+    ref: str,
+    *,
+    default_head_sha: str | None = None,
+) -> str:
+    """Resolve a git ref/rev expression to an immutable 40-char commit SHA."""
+    token = ref.strip()
+    if default_head_sha and token.startswith("HEAD"):
+        if len(token) == 4 or token[4] in ("^", "~", "@"):
+            token = f"{default_head_sha}{token[4:]}"
+    try:
+        return (
+            git_run(root, "rev-parse", "--verify", f"{token}^{{commit}}")
+            .decode("utf-8", "replace")
+            .strip()
+        )
+    except ContractError:
+        return (
+            git_run(root, "rev-parse", "--verify", token)
+            .decode("utf-8", "replace")
+            .strip()
+        )
 
+
+def _resolve_immutable_commit_spec(
+    root: Path,
+    base_sha: str,
+    sha: str,
+    commits: str | None = None,
+) -> str:
+    """Resolve a `--base` / `--commits` range into immutable 40-char SHA endpoints."""
+    if not commits:
+        return f"{base_sha}...{sha}"
+    raw = commits.strip()
+    if "..." in raw:
+        left, right = raw.split("...", 1)
+        left_sha = _resolve_commit_ref(
+            root, left.strip() or "HEAD", default_head_sha=sha
+        )
+        right_sha = _resolve_commit_ref(
+            root, right.strip() or "HEAD", default_head_sha=sha
+        )
+        return f"{left_sha}...{right_sha}"
+    if ".." in raw:
+        left, right = raw.split("..", 1)
+        left_sha = _resolve_commit_ref(
+            root, left.strip() or "HEAD", default_head_sha=sha
+        )
+        right_sha = _resolve_commit_ref(
+            root, right.strip() or "HEAD", default_head_sha=sha
+        )
+        return f"{left_sha}..{right_sha}"
+    return _resolve_commit_ref(root, raw, default_head_sha=sha)
+
+
+def _resolve_standalone_doc_path(
+    snap_root: Path,
+    doc_arg: str,
+    *,
+    source_root: Path | None = None,
+) -> tuple[Path, bool, str]:
+    """Map `--doc` into `snap_root` when repo-local; otherwise return the external path.
+
+    Returns `(target_path, is_repo_local, display_label)`.
+    """
+    resolved_src = (source_root if source_root is not None else snap_root).resolve()
+    raw_path = Path(doc_arg)
+    candidate_in_src = (
+        raw_path.resolve()
+        if raw_path.is_absolute()
+        else (resolved_src / raw_path).resolve()
+    )
+    try:
+        rel_doc = candidate_in_src.relative_to(resolved_src)
+    except ValueError:
+        return candidate_in_src, False, doc_arg
+    return snap_root / rel_doc, True, rel_doc.as_posix()
+
+
+def _validate_standalone_doc(
+    root: Path,
+    doc_arg: str,
+    *,
+    source_root: Path | None = None,
+) -> tuple[Path, str] | None:
+    doc_path, is_repo_local, _label = _resolve_standalone_doc_path(
+        root, doc_arg, source_root=source_root
+    )
+    if is_repo_local and not root.is_dir():
+        print(
+            f"error: document snapshot root does not exist: {doc_arg}",
+            file=sys.stderr,
+        )
+        return None
+    if not doc_path.is_file():
+        print(f"error: document path not found: {doc_arg}", file=sys.stderr)
+        return None
     content = doc_path.read_text(encoding="utf-8")
     if not content.strip() or not re.search(r"^#+\s+\S+", content, re.MULTILINE):
         print(
-            f"error: document has invalid structure or missing headings: {args.doc}",
+            f"error: document has invalid structure or missing headings: {doc_arg}",
             file=sys.stderr,
         )
-        return 2
+        return None
+    return doc_path, content
 
-    base_sha = git_run(root, "rev-parse", "--verify", args.base).decode().strip()
-    artefacts = f"- `{args.doc}`\n\nDocument content:\n\n```markdown\n{content}\n```"
+
+def run_principal_doc(
+    root: Path,
+    args: argparse.Namespace,
+    sha: str,
+    *,
+    snapshot_root: Path | None = None,
+    cache_mounts: tuple[str, ...] = (),
+    active_proc_holder: list[subprocess.Popen[Any] | None] | None = None,
+    preflight_quota_cache: dict[tuple[str, str | None], dict[str, Any]] | None = None,
+    base_sha: str | None = None,
+    doc_snapshot: tuple[Path, str] | None = None,
+) -> int:
+    snap_root = snapshot_root if snapshot_root is not None else root
+    _mapped_path, is_repo_local, display_label = _resolve_standalone_doc_path(
+        snap_root, args.doc, source_root=root
+    )
+    if is_repo_local:
+        validated = _validate_standalone_doc(snap_root, args.doc, source_root=root)
+        if validated is None:
+            return 2
+        _doc_path, content = validated
+    elif doc_snapshot is not None:
+        _doc_path, content = doc_snapshot
+    else:
+        validated = _validate_standalone_doc(snap_root, args.doc, source_root=root)
+        if validated is None:
+            return 2
+        _doc_path, content = validated
+
+    eff_base_sha = base_sha or _resolve_commit_ref(
+        snap_root, args.base, default_head_sha=sha
+    )
     readiness_output = "N/A (Ad-hoc review of standalone document)"
     template_text = principal_prompt_path().read_text(encoding="utf-8")
     rules_text = principal_rules_path().read_text(encoding="utf-8").strip()
+    dev_note = getattr(args, "developer_note", None)
 
-    def _build_prompt(_provider: str, _model_id: str) -> str:
-        return Template(template_text).safe_substitute(
-            rules=rules_text,
+    @contextlib.contextmanager
+    def _external_doc_snapshot_cm() -> Iterator[str]:
+        if is_repo_local:
+            yield f"- `{display_label}`\n\nDocument content:\n\n```markdown\n{content}\n```"
+            return
+        with tempfile.TemporaryDirectory(prefix="d3nexus-doc-snap-") as tmp_dir:
+            snap_file = Path(tmp_dir) / (_doc_path.name or "document.md")
+            snap_file.write_text(content, encoding="utf-8")
+            with contextlib.suppress(OSError):
+                os.chmod(snap_file, 0o444)
+            try:
+                yield (
+                    f"- `{snap_file}` (snapshot of `{args.doc}`)\n\n"
+                    f"Document content:\n\n```markdown\n{content}\n```"
+                )
+            finally:
+                with contextlib.suppress(OSError):
+                    os.chmod(snap_file, 0o600)
+
+    with _external_doc_snapshot_cm() as artefacts:
+
+        def _build_prompt(_provider: str, _model_id: str) -> str:
+            rendered = Template(template_text).safe_substitute(
+                rules=rules_text,
+                sha=sha,
+                base=args.base,
+                base_sha=eff_base_sha,
+                epic_dir=display_label if is_repo_local else args.doc,
+                artefacts=artefacts,
+                readiness_output=readiness_output,
+            )
+            return _append_developer_note(rendered, dev_note)
+
+        return _run_with_candidate_exhaustion(
+            root=root,
+            args=args,
             sha=sha,
-            base=args.base,
-            base_sha=base_sha,
-            epic_dir=args.doc,
-            artefacts=artefacts,
-            readiness_output=readiness_output,
+            kind="principal",
+            target_slug=Path(args.doc).stem or "doc",
+            build_prompt=_build_prompt,
+            pass_label="principal",
+            adhoc_title_prefix=f"Principal Review Triage: {args.doc}",
+            exec_root=snap_root,
+            cache_mounts=cache_mounts,
+            active_proc_holder=active_proc_holder,
+            preflight_quota_cache=preflight_quota_cache,
+            base_sha=eff_base_sha,
         )
-
-    return _run_with_candidate_exhaustion(
-        root=root,
-        args=args,
-        sha=sha,
-        kind="principal",
-        target_slug=Path(args.doc).stem or "doc",
-        build_prompt=_build_prompt,
-        pass_label="principal",
-        adhoc_title_prefix=f"Principal Review Triage: {args.doc}",
-    )
 
 
 _DELTA_UNSET: Any = object()
 
 
 def _precompute_delta_inputs(
-    root: Path, args: argparse.Namespace, sha: str, kind: str = "principal"
+    root: Path,
+    args: argparse.Namespace,
+    sha: str,
+    kind: str = "principal",
+    *,
+    history_root: Path | None = None,
 ) -> tuple[list[tuple[int, list[str]]], int, list[str], str, str, str] | None:
     if getattr(args, "full", False):
         return None
     name, _ = review_file(kind)
-    path = root / ".devtool" / "epic" / args.epic_dir / name
+    hist_root = history_root if history_root is not None else root
+    path = hist_root / ".devtool" / "epic" / args.epic_dir / name
     if not path.exists():
         return None
     all_rounds = rounds_in(path.read_text(encoding="utf-8"))
@@ -4657,6 +6941,7 @@ def delta_round_context(
     cli: str | None = None,
     model: str | None = None,
     _precomputed: Any = _DELTA_UNSET,
+    history_root: Path | None = None,
 ) -> tuple[str, dict[str, str]]:
     """Round >= 2 prompt block: the previous round's findings and decisions plus the revision diff since it.
 
@@ -4665,7 +6950,9 @@ def delta_round_context(
     Round 3+ enters Convergence Mode (Blocker-Only: incomplete fixes or new Critical/Important regressions in prev_sha..sha).
     """
     resolved_inputs = (
-        _precompute_delta_inputs(root, args, sha, kind=kind)
+        _precompute_delta_inputs(
+            root, args, sha, kind=kind, history_root=history_root
+        )
         if _precomputed is _DELTA_UNSET
         else _precomputed
     )
@@ -4798,7 +7085,10 @@ def delta_round_context(
         f"### Revision diff since round {number} (`{prev_sha[:12]}..{sha[:12]}`)\n\n"
         f"{fence}diff\n{diff}\n{fence}\n\n"
         f"Source files changed since round {number} (stat only):\n\n"
-        f"{stat_fence}text\n{source or '(none outside .devtool/)'}\n{stat_fence}\n"
+        f"{stat_fence}text\n{source or '(none outside .devtool/)'}\n{stat_fence}\n\n"
+        "Output format reminder (end your response with these exact lines):\n"
+        "Verdict: PASS | CHANGES REQUIRED\n"
+        "[Critical|Important|Minor] <file>:<line> — <problem>. Proposed: <fix>\n"
     )
     return block, scope_meta
 
@@ -4835,18 +7125,54 @@ def _has_passing_receipt(root: Path) -> bool:
     )
 
 
+def _derive_epic_parent_base(
+    root: Path, epic_dir: str, fallback_sha: str
+) -> tuple[str, bool]:
+    """Derive the pre-epic parent commit SHA for `.devtool/epic/<epic_dir>` safely via git_run."""
+    try:
+        log_out = git_run(
+            root,
+            "log",
+            "--reverse",
+            "--format=%H",
+            "--",
+            f".devtool/epic/{epic_dir}",
+        ).decode("utf-8", errors="replace")
+        first_commit = next(
+            (ln.strip() for ln in log_out.splitlines() if ln.strip()), ""
+        )
+        if not first_commit:
+            return (fallback_sha, False)
+        parent_sha = (
+            git_run(root, "rev-parse", "--verify", f"{first_commit}^")
+            .decode("utf-8", errors="replace")
+            .strip()
+        )
+        if parent_sha and parent_sha != fallback_sha:
+            return (parent_sha, True)
+        return (fallback_sha, False)
+    except ContractError:
+        return (fallback_sha, False)
+
+
 def _warn_if_base_equals_head(
-    root: Path, base: str, sha: str, commits: str | None = None
+    root: Path,
+    base: str,
+    sha: str,
+    commits: str | None = None,
+    *,
+    base_label: str | None = None,
 ) -> str:
     if commits:
         return ""
     try:
-        base_sha = git_run(root, "rev-parse", "--verify", base).decode().strip()
+        base_sha = _resolve_commit_ref(root, base, default_head_sha=sha)
     except ContractError:
         return ""
     if base_sha == sha:
+        label = base_label or base
         print(
-            f"{YELLOW}warning:{RESET} --base ({base}) resolves to candidate HEAD ({sha[:7]}); "
+            f"{YELLOW}warning:{RESET} --base ({label}) resolves to candidate HEAD ({sha[:7]}); "
             "branch diff is empty — instructing reviewer to audit listed artefacts non-interactively.",
             file=sys.stderr,
         )
@@ -4858,10 +7184,32 @@ def _warn_if_base_equals_head(
     return ""
 
 
-def run_principal(root: Path, args: argparse.Namespace, sha: str) -> int:
+def run_principal(
+    root: Path,
+    args: argparse.Namespace,
+    sha: str,
+    *,
+    snapshot_root: Path | None = None,
+    cache_mounts: tuple[str, ...] = (),
+    active_proc_holder: list[subprocess.Popen[Any] | None] | None = None,
+    preflight_quota_cache: dict[tuple[str, str | None], dict[str, Any]] | None = None,
+    base_sha: str | None = None,
+    doc_snapshot: tuple[Path, str] | None = None,
+) -> int:
     if getattr(args, "doc", None):
-        return run_principal_doc(root, args, sha)
+        return run_principal_doc(
+            root,
+            args,
+            sha,
+            snapshot_root=snapshot_root,
+            cache_mounts=cache_mounts,
+            active_proc_holder=active_proc_holder,
+            preflight_quota_cache=preflight_quota_cache,
+            base_sha=base_sha,
+            doc_snapshot=doc_snapshot,
+        )
 
+    snap_root = snapshot_root if snapshot_root is not None else root
     real_home = Path(_load_persona_config_module().get_real_home())
     providers, _ = _resolve_candidate_providers(root, args, "principal", real_home)
     banner_cli = (
@@ -4876,18 +7224,56 @@ def run_principal(root: Path, args: argparse.Namespace, sha: str) -> int:
     ]
     try:
         _code, out, _err = run_gate(
-            "check_epic_readiness.py", check_cmd, root, facts_timeout
+            "check_epic_readiness.py",
+            check_cmd,
+            snap_root,
+            facts_timeout,
+            active_proc_holder=active_proc_holder,
         )
     except PreconditionFailedError as error:
         print_gate_banner(error, banner_cli)
         return 2
 
-    base_sha = git_run(root, "rev-parse", "--verify", args.base).decode().strip()
-    empty_diff_note = _warn_if_base_equals_head(root, args.base, sha)
+    if getattr(args, "new_revision", False) and getattr(args, "epic_dir", None):
+        source_pr_file = (
+            root / ".devtool" / "epic" / args.epic_dir / "principal_review.md"
+        )
+        archive_superseded_rounds(source_pr_file)
+
+    eff_base_sha = base_sha or _resolve_commit_ref(
+        snap_root, args.base, default_head_sha=sha
+    )
+    effective_base = eff_base_sha
+    derived_base = False
+    if eff_base_sha == sha:
+        effective_base, derived_base = _derive_epic_parent_base(
+            snap_root, args.epic_dir, eff_base_sha
+        )
+        if derived_base:
+            print(
+                f"info: --base '{args.base}' resolves to HEAD ({sha[:7]}); "
+                f"auto-derived pre-epic base {effective_base[:7]} from earliest "
+                f".devtool/epic/{args.epic_dir}/ commit",
+                file=sys.stderr,
+            )
+    empty_diff_note = (
+        ""
+        if derived_base
+        else _warn_if_base_equals_head(
+            snap_root, eff_base_sha, sha, base_label=args.base
+        )
+    )
     readiness_output = out.rstrip()
-    delta_inputs = _precompute_delta_inputs(root, args, sha, kind="principal")
+    delta_inputs = _precompute_delta_inputs(
+        snap_root, args, sha, kind="principal", history_root=root
+    )
     _, scope = delta_round_context(
-        root, args, sha, kind="principal", _precomputed=delta_inputs
+        snap_root,
+        args,
+        sha,
+        kind="principal",
+        _precomputed=delta_inputs,
+        history_root=root,
     )
     if scope:
         print(
@@ -4897,34 +7283,93 @@ def run_principal(root: Path, args: argparse.Namespace, sha: str) -> int:
 
     template_text = principal_prompt_path().read_text(encoding="utf-8")
     rules_text = principal_rules_path().read_text(encoding="utf-8").strip()
-    artefacts_text = principal_artefact_lines(root, args.epic_dir)
+    artefacts_text = principal_artefact_lines(snap_root, args.epic_dir)
     dev_note = getattr(args, "developer_note", None)
+
+    epic_stat = ""
+    epic_diff = ""
+    diff_limit = getattr(args, "diff_limit", MAX_DIFF_LINES)
+    if derived_base:
+        epic_rel = f".devtool/epic/{args.epic_dir}"
+        records = [
+            f":(exclude){epic_rel}/{n}"
+            for n in ("principal_review.md", "review_results.md")
+        ]
+        outside = re.findall(r"`([^`]+)`", artefacts_text)
+        diff_paths = [
+            epic_rel,
+            *dict.fromkeys(p for p in outside if not p.startswith(epic_rel)),
+        ]
+        try:
+            epic_stat = (
+                git_run(
+                    snap_root,
+                    "diff",
+                    "--stat",
+                    f"{effective_base}..{sha}",
+                    "--",
+                    *diff_paths,
+                    *records,
+                    ":(exclude)*.vi.md",
+                )
+                .decode("utf-8", "replace")
+                .strip()
+            )
+            epic_diff = (
+                git_run(
+                    snap_root,
+                    "diff",
+                    "-U5",
+                    f"{effective_base}..{sha}",
+                    "--",
+                    *diff_paths,
+                    *records,
+                    ":(exclude)*.vi.md",
+                )
+                .decode("utf-8", "replace")
+                .strip()
+            )
+        except ContractError:
+            epic_stat = ""
+            epic_diff = ""
 
     def _build_prompt(provider: str, model_id: str) -> str:
         r_ctx, _ = delta_round_context(
-            root,
+            snap_root,
             args,
             sha,
             kind="principal",
             cli=provider,
             model=model_id,
             _precomputed=delta_inputs,
+            history_root=root,
         )
         rendered = Template(template_text).safe_substitute(
             rules=rules_text,
             sha=sha,
             base=args.base,
-            base_sha=base_sha,
+            base_sha=effective_base,
             epic_dir=f".devtool/epic/{args.epic_dir}",
             artefacts=artefacts_text,
             readiness_output=readiness_output,
             round_context=r_ctx,
         )
+        if derived_base and (epic_diff or epic_stat) and not r_ctx:
+            epic_diff_section = _render_diff_payload(
+                epic_stat,
+                epic_diff,
+                f"{effective_base}..{sha}",
+                "(no epic artefact changes)",
+                max_lines=diff_limit,
+                provider=provider,
+            )
+            rendered += (
+                f"\n\n## Epic Artefact Diff (`{effective_base[:12]}..{sha[:12]}`)\n\n"
+                f"{epic_diff_section}\n"
+            )
         if empty_diff_note:
             rendered += empty_diff_note
-        if dev_note:
-            rendered += f"\n\n## Developer Special Instructions\n\n{dev_note}\n"
-        return rendered
+        return _append_developer_note(rendered, dev_note)
 
     return _run_with_candidate_exhaustion(
         root=root,
@@ -4935,23 +7380,80 @@ def run_principal(root: Path, args: argparse.Namespace, sha: str) -> int:
         build_prompt=_build_prompt,
         extra_round_meta={"Kind": "principal", **scope},
         pass_label="principal",
+        exec_root=snap_root,
+        cache_mounts=cache_mounts,
+        active_proc_holder=active_proc_holder,
+        preflight_quota_cache=preflight_quota_cache,
+        base_sha=effective_base,
     )
 
 
-def run_adhoc_code(root: Path, args: argparse.Namespace, sha: str) -> int:
-    commit_spec = getattr(args, "commits", None) or f"{args.base}...HEAD"
+def run_adhoc_code(
+    root: Path,
+    args: argparse.Namespace,
+    sha: str,
+    *,
+    snapshot_root: Path | None = None,
+    cache_mounts: tuple[str, ...] = (),
+    active_proc_holder: list[subprocess.Popen[Any] | None] | None = None,
+    preflight_quota_cache: dict[tuple[str, str | None], dict[str, Any]] | None = None,
+    base_sha: str | None = None,
+    resolved_commits: str | None = None,
+) -> int:
+    snap_root = snapshot_root if snapshot_root is not None else root
+    raw_commits = getattr(args, "commits", None)
+    eff_base_sha = base_sha
+    if not eff_base_sha:
+        if raw_commits:
+            with contextlib.suppress(ContractError):
+                eff_base_sha = _resolve_commit_ref(
+                    snap_root, args.base, default_head_sha=sha
+                )
+        else:
+            eff_base_sha = _resolve_commit_ref(
+                snap_root, args.base, default_head_sha=sha
+            )
+    commit_spec = resolved_commits or _resolve_immutable_commit_spec(
+        snap_root, eff_base_sha or args.base, sha, raw_commits
+    )
     empty_diff_note = _warn_if_base_equals_head(
-        root, args.base, sha, getattr(args, "commits", None)
+        snap_root,
+        eff_base_sha or args.base,
+        sha,
+        raw_commits,
+        base_label=args.base,
     )
-    log, diff_section = diff_range(root, args.base, getattr(args, "commits", None))
+    log = (
+        git_run(snap_root, "log", "--oneline", commit_spec)
+        .decode("utf-8", "replace")
+        .strip()
+    )
+    adhoc_stat = (
+        git_run(snap_root, "diff", "--stat", commit_spec, "--", ".", ":(exclude)*.vi.md")
+        .decode("utf-8", "replace")
+        .strip()
+    )
+    adhoc_diff = (
+        git_run(snap_root, "diff", "-U5", commit_spec, "--", ".", *EXCLUDES)
+        .decode("utf-8", "replace")
+        .strip()
+    )
     template_text = PROMPT.read_text(encoding="utf-8")
     rules_text = RULES.read_text(encoding="utf-8").strip()
+    dev_note = getattr(args, "developer_note", None)
 
-    def _build_prompt(_provider: str, _model_id: str) -> str:
+    def _build_prompt(provider: str, _model_id: str) -> str:
+        diff_section = _render_diff_payload(
+            adhoc_stat,
+            adhoc_diff,
+            commit_spec,
+            "(no changes)",
+            provider=provider,
+        )
         rendered = Template(template_text).safe_substitute(
             rules=rules_text,
             sha=sha,
-            base=args.base,
+            base=eff_base_sha or args.base,
             epic_dir=f"Ad-hoc diff review ({commit_spec})",
             artefacts=f"- Commit range: `{commit_spec}`",
             audit_output=f"Commit log ({commit_spec}):\n{log or '(no commits)'}",
@@ -4959,7 +7461,9 @@ def run_adhoc_code(root: Path, args: argparse.Namespace, sha: str) -> int:
             round_context="",
             diff_section=diff_section,
         )
-        return rendered + empty_diff_note if empty_diff_note else rendered
+        if empty_diff_note:
+            rendered += empty_diff_note
+        return _append_developer_note(rendered, dev_note)
 
     return _run_with_candidate_exhaustion(
         root=root,
@@ -4970,12 +7474,20 @@ def run_adhoc_code(root: Path, args: argparse.Namespace, sha: str) -> int:
         build_prompt=_build_prompt,
         pass_label="review",
         adhoc_title_prefix=f"Cross-Model Review Triage: {commit_spec}",
+        exec_root=snap_root,
+        cache_mounts=cache_mounts,
+        active_proc_holder=active_proc_holder,
+        preflight_quota_cache=preflight_quota_cache,
+        base_sha=eff_base_sha,
     )
 
 
 def run(args: argparse.Namespace) -> int:
     kind = getattr(args, "kind", "code")
     auto_quota = bool(getattr(args, "auto_quota", False))
+    new_rev = bool(getattr(args, "new_revision", False))
+    if new_rev and not getattr(args, "epic_dir", None):
+        raise ContractError("--new-revision requires --epic-dir")
     raw_cli = getattr(args, "cli", None)
     raw_model = getattr(args, "model", None)
     raw_profile = getattr(args, "profile", None)
@@ -5065,148 +7577,414 @@ def run(args: argparse.Namespace) -> int:
 
     banner_cli = getattr(args, "cli", None) or "claude"
 
-    if blocking_changes(root, getattr(args, "epic_dir", None)):
-        print("commit or stash your changes before a review", file=sys.stderr)
-        return 2
-    if (
-        kind == "code"
-        and getattr(args, "epic_dir", None)
-        and not getattr(args, "no_receipt_check", False)
-        and (root / ".agents" / "quality" / "check_quality.json").is_file()
-        and _completed_rounds_count(root, args.epic_dir, kind) == 0
-        and not _has_passing_receipt(root)
-    ):
+    dirty = blocking_changes(root, getattr(args, "epic_dir", None))
+    if dirty:
         print(
-            "no passing quality receipt for HEAD (run the pr or epic profile first, "
-            "or pass --no-receipt-check)",
+            "commit or stash your changes before a review:\n"
+            + "\n".join(f"  - {entry}" for entry in dirty),
             file=sys.stderr,
         )
         return 2
-    max_rounds = resolve_effective_max_rounds(
-        root, kind, getattr(args, "max_rounds", None)
-    )
-    args.max_rounds = max_rounds
-    if getattr(args, "epic_dir", None) and not getattr(args, "force", False):
-        completed_count = _completed_rounds_count(root, args.epic_dir, kind)
-        if completed_count >= max_rounds:
-            print_gate_banner(
-                PreconditionFailedError(
-                    "Max review rounds",
-                    f"Max review rounds ({max_rounds}) reached; Circuit Breaker halted for human architect",
-                ),
-                banner_cli,
-            )
-            return 2
-    sha = head_of(root)
 
-    if kind == "principal":
-        return run_principal(root, args, sha)
-
-    if not args.epic_dir:
-        return run_adhoc_code(root, args, sha)
-
-    model_ctx = None
-    if getattr(args, "cli", None) == "ollama" and not auto_quota:
-        try:
-            model_ctx = local_review.probe(args.host, args.model)
-        except local_review.LocalReviewError as error:
-            print_gate_banner(
-                PreconditionFailedError("Ollama probe", str(error)), args.cli
-            )
-            return 2
-    epic_folder = root / ".devtool" / "epic" / args.epic_dir
-    hld_doc = resolve_epic_doc(epic_folder, args.epic_dir)
-    if hld_doc is None:
-        print_gate_banner(
-            PreconditionFailedError("HLD lookup", f"HLD not found under {epic_folder}"),
-            banner_cli,
+    external_doc_snapshot: tuple[Path, str] | None = None
+    if kind == "principal" and getattr(args, "doc", None):
+        _doc_target, _is_repo_local_doc, _doc_rel_label = _resolve_standalone_doc_path(
+            root, args.doc, source_root=root
         )
-        return 2
-    hld_text = hld_doc.read_text(encoding="utf-8")
+        validated_doc = _validate_standalone_doc(root, args.doc, source_root=root)
+        if validated_doc is None:
+            return 2
+        if _is_repo_local_doc:
+            cat_res = subprocess.run(
+                ["git", "cat-file", "-e", f"HEAD:{_doc_rel_label}"],
+                cwd=root,
+                capture_output=True,
+                check=False,
+            )
+            if cat_res.returncode != 0:
+                print(
+                    f"error: document path not committed at HEAD (not in snapshot): {args.doc}",
+                    file=sys.stderr,
+                )
+                return 2
+        else:
+            external_doc_snapshot = validated_doc
+
+    target_slug = (
+        str(args.epic_dir)
+        if getattr(args, "epic_dir", None)
+        else (
+            Path(args.doc).stem or "doc"
+            if getattr(args, "doc", None)
+            else "adhoc"
+        )
+    )
+    target_key = (
+        f"{args.epic_dir}:{kind}"
+        if getattr(args, "epic_dir", None)
+        else (
+            f"doc:{target_slug}:{kind}"
+            if getattr(args, "doc", None)
+            else f"adhoc:{kind}"
+        )
+    )
+
     try:
-        facts_timeout = getattr(args, "facts_timeout", 300)
-        audit_output, results_output = collect_facts(
-            root, args.epic_dir, args.base, hld_text, facts_timeout
-        )
-    except PreconditionFailedError as error:
-        print_gate_banner(error, banner_cli)
-        return 2
-    if getattr(args, "cli", None) == "ollama" and not auto_quota:
-        return run_local(root, args, sha, audit_output, results_output, model_ctx)
-
-    diff_limit = getattr(args, "diff_limit", MAX_DIFF_LINES)
-    empty_diff_note = _warn_if_base_equals_head(root, args.base, sha)
-    delta_inputs = _precompute_delta_inputs(root, args, sha, kind="code")
-    round_context_initial, scope = delta_round_context(
-        root, args, sha, kind="code", _precomputed=delta_inputs
-    )
-    if scope:
-        print(
-            f"{scope['Scope']}: reviewing the revision delta, not the full epic diff (--full to review everything)",
-            file=sys.stderr,
-        )
-    if round_context_initial and not getattr(args, "full", False):
-        stat_short = (
-            git_run(
-                root,
-                "diff",
-                "--shortstat",
-                f"{args.base}...{sha}",
-                "--",
-                ".",
-                ":(exclude).devtool/**",
-                ":(exclude)*.vi.md",
+        with review_target_lock(root, target_key, blocking=False):
+            if (
+                kind == "code"
+                and getattr(args, "epic_dir", None)
+                and not getattr(args, "no_receipt_check", False)
+                and (root / ".agents" / "quality" / "check_quality.json").is_file()
+                and (
+                    new_rev
+                    or _completed_rounds_count(root, args.epic_dir, kind) == 0
+                )
+                and not _has_passing_receipt(root)
+            ):
+                print(
+                    "no passing quality receipt for HEAD (run the pr or epic profile first, "
+                    "or pass --no-receipt-check)",
+                    file=sys.stderr,
+                )
+                return 2
+            max_rounds = resolve_effective_max_rounds(
+                root, kind, getattr(args, "max_rounds", None)
             )
-            .decode("utf-8", "replace")
-            .strip()
-        )
-        diff_section = (
-            f"Cumulative branch diff (`git diff --stat {args.base}...{sha}`): "
-            f"{stat_short or '0 files changed'} "
-            "(full base diff omitted in delta round; review `prev_sha..sha` above or pass `--full`)."
-        )
-    else:
-        diff_section = build_diff_section(root, args.base, sha, max_lines=diff_limit)
+            args.max_rounds = max_rounds
+            if (
+                getattr(args, "epic_dir", None)
+                and not getattr(args, "force", False)
+                and not new_rev
+            ):
+                completed_count = _completed_rounds_count(root, args.epic_dir, kind)
+                if completed_count >= max_rounds:
+                    print_gate_banner(
+                        PreconditionFailedError(
+                            "Max review rounds",
+                            f"Max review rounds ({max_rounds}) reached; Circuit Breaker halted for human architect",
+                        ),
+                        banner_cli,
+                    )
+                    return 2
+            sha = head_of(root)
+            raw_commits = getattr(args, "commits", None)
+            base_sha: str | None = None
+            if raw_commits:
+                with contextlib.suppress(ContractError):
+                    base_sha = _resolve_commit_ref(
+                        root, args.base, default_head_sha=sha
+                    )
+                resolved_commits: str | None = _resolve_immutable_commit_spec(
+                    root, base_sha or args.base, sha, raw_commits
+                )
+            else:
+                base_sha = _resolve_commit_ref(root, args.base, default_head_sha=sha)
+                resolved_commits = None
+            eff_base_sha = base_sha or args.base
 
-    template_text = PROMPT.read_text(encoding="utf-8")
-    rules_text = RULES.read_text(encoding="utf-8").strip()
-    artefacts_text = artefact_lines(root, args.epic_dir)
-    audit_clean = audit_output.rstrip()
-    results_clean = results_output.rstrip()
+            is_ollama_only = (
+                getattr(args, "cli", None) == "ollama" and not auto_quota
+            )
+            preflight_quota_cache: dict[tuple[str, str | None], dict[str, Any]] = {}
+            if not is_ollama_only:
+                has_eligible, preflight_ledger, lb_blocked = (
+                    _preflight_has_eligible_candidate(
+                        root=root,
+                        args=args,
+                        kind=kind,
+                        real_home=real_home,
+                        quota_cache=preflight_quota_cache,
+                        base_sha=base_sha,
+                    )
+                )
+                if not has_eligible:
+                    print(
+                        (
+                            "error: all cross-family review provider/profile candidates exhausted on load-bearing epic (same-family fallback forbidden):"
+                            if lb_blocked
+                            else "error: all review provider/profile candidates exhausted (0 verdicts produced):"
+                        ),
+                        file=sys.stderr,
+                    )
+                    for item in preflight_ledger:
+                        print(f"  - {item}", file=sys.stderr)
+                    return EXIT_CANDIDATES_EXHAUSTED
 
-    def _build_code_prompt(provider: str, model_id: str) -> str:
-        r_ctx, _ = delta_round_context(
-            root,
-            args,
-            sha,
-            kind="code",
-            cli=provider,
-            model=model_id,
-            _precomputed=delta_inputs,
-        )
-        rendered = Template(template_text).safe_substitute(
-            rules=rules_text,
-            sha=sha,
-            base=args.base,
-            epic_dir=f".devtool/epic/{args.epic_dir}",
-            artefacts=artefacts_text,
-            audit_output=audit_clean,
-            results_output=results_clean,
-            round_context=r_ctx,
-            diff_section=diff_section,
-        )
-        return rendered + empty_diff_note if empty_diff_note else rendered
+            if new_rev and getattr(args, "epic_dir", None):
+                rev_name, _ = review_file(kind)
+                source_review_file = (
+                    root / ".devtool" / "epic" / args.epic_dir / rev_name
+                )
+                archived = archive_superseded_rounds(source_review_file)
+                if archived > 0:
+                    print(
+                        f"info: --new-revision archived {archived} active round(s) "
+                        f"into '## Superseded Rounds' in {source_review_file.relative_to(root)}",
+                        file=sys.stderr,
+                    )
+                if not getattr(args, "force", False):
+                    completed_count = _completed_rounds_count(
+                        root, args.epic_dir, kind
+                    )
+                    if completed_count >= max_rounds:
+                        print_gate_banner(
+                            PreconditionFailedError(
+                                "Max review rounds",
+                                f"Max review rounds ({max_rounds}) reached; Circuit Breaker halted for human architect",
+                            ),
+                            banner_cli,
+                        )
+                        return 2
 
-    return _run_with_candidate_exhaustion(
-        root=root,
-        args=args,
-        sha=sha,
-        kind=kind,
-        target_slug=args.epic_dir,
-        build_prompt=_build_code_prompt,
-        extra_round_meta=scope,
-        pass_label="review",
-    )
+            active_proc_holder: list[subprocess.Popen[Any] | None] = [None]
+            seed_caches = bool(getattr(args, "epic_dir", None) and kind != "principal")
+            try:
+                with (
+                    _review_signal_teardown_guard(active_proc_holder),
+                    proof_workspace.review_worktree(
+                        root, target_slug, sha=sha, seed_caches=seed_caches
+                    ) as review_wt,
+                ):
+                    snap_root = review_wt.path
+                    if kind == "principal":
+                        return run_principal(
+                            root,
+                            args,
+                            sha,
+                            snapshot_root=snap_root,
+                            cache_mounts=review_wt.cache_mounts,
+                            active_proc_holder=active_proc_holder,
+                            preflight_quota_cache=preflight_quota_cache,
+                            base_sha=base_sha,
+                            doc_snapshot=external_doc_snapshot,
+                        )
+
+                    if not args.epic_dir:
+                        if is_ollama_only:
+                            try:
+                                model_ctx = local_review.probe(args.host, args.model)
+                            except local_review.LocalReviewError as error:
+                                print_gate_banner(
+                                    PreconditionFailedError("Ollama probe", str(error)),
+                                    args.cli,
+                                )
+                                return 2
+                            return run_local(
+                                root,
+                                args,
+                                sha,
+                                "",
+                                "",
+                                model_ctx,
+                                snapshot_root=snap_root,
+                                base_sha=base_sha,
+                                resolved_commits=resolved_commits,
+                            )
+                        return run_adhoc_code(
+                            root,
+                            args,
+                            sha,
+                            snapshot_root=snap_root,
+                            cache_mounts=review_wt.cache_mounts,
+                            active_proc_holder=active_proc_holder,
+                            preflight_quota_cache=preflight_quota_cache,
+                            base_sha=base_sha,
+                            resolved_commits=resolved_commits,
+                        )
+
+                    model_ctx = None
+                    if is_ollama_only:
+                        try:
+                            model_ctx = local_review.probe(args.host, args.model)
+                        except local_review.LocalReviewError as error:
+                            print_gate_banner(
+                                PreconditionFailedError("Ollama probe", str(error)),
+                                args.cli,
+                            )
+                            return 2
+                    epic_folder = snap_root / ".devtool" / "epic" / args.epic_dir
+                    hld_doc = resolve_epic_doc(epic_folder, args.epic_dir)
+                    if hld_doc is None:
+                        print_gate_banner(
+                            PreconditionFailedError(
+                                "HLD lookup", f"HLD not found under {epic_folder}"
+                            ),
+                            banner_cli,
+                        )
+                        return 2
+                    hld_text = hld_doc.read_text(encoding="utf-8")
+                    try:
+                        facts_timeout = getattr(args, "facts_timeout", 300)
+                        audit_output, results_output = _call_collect_facts(
+                            snap_root,
+                            args.epic_dir,
+                            eff_base_sha,
+                            hld_text,
+                            facts_timeout,
+                            active_proc_holder=active_proc_holder,
+                            source_root=root,
+                        )
+                    except PreconditionFailedError as error:
+                        print_gate_banner(error, banner_cli)
+                        return 2
+                    if is_ollama_only:
+                        return run_local(
+                            root,
+                            args,
+                            sha,
+                            audit_output,
+                            results_output,
+                            model_ctx,
+                            snapshot_root=snap_root,
+                            base_sha=eff_base_sha,
+                        )
+
+                    diff_limit = getattr(args, "diff_limit", MAX_DIFF_LINES)
+                    empty_diff_note = _warn_if_base_equals_head(
+                        snap_root, eff_base_sha, sha, base_label=args.base
+                    )
+                    delta_inputs = _precompute_delta_inputs(
+                        snap_root, args, sha, kind="code", history_root=root
+                    )
+                    round_context_initial, scope = delta_round_context(
+                        snap_root,
+                        args,
+                        sha,
+                        kind="code",
+                        _precomputed=delta_inputs,
+                        history_root=root,
+                    )
+                    if scope:
+                        print(
+                            f"{scope['Scope']}: reviewing the revision delta, not the full epic diff (--full to review everything)",
+                            file=sys.stderr,
+                        )
+                    code_stat = ""
+                    code_diff = ""
+                    is_delta_code = bool(
+                        round_context_initial and not getattr(args, "full", False)
+                    )
+                    immutable_diff_range = f"{eff_base_sha}...{sha}"
+                    if is_delta_code:
+                        stat_short = (
+                            git_run(
+                                snap_root,
+                                "diff",
+                                "--shortstat",
+                                immutable_diff_range,
+                                "--",
+                                ".",
+                                ":(exclude).devtool/**",
+                                ":(exclude)*.vi.md",
+                            )
+                            .decode("utf-8", "replace")
+                            .strip()
+                        )
+                        delta_diff_section = (
+                            f"Cumulative branch diff (`git diff --stat {immutable_diff_range}`): "
+                            f"{stat_short or '0 files changed'} "
+                            "(full base diff omitted in delta round; review `prev_sha..sha` above or pass `--full`)."
+                        )
+                    else:
+                        delta_diff_section = ""
+                        code_stat = (
+                            git_run(
+                                snap_root,
+                                "diff",
+                                "--stat",
+                                immutable_diff_range,
+                                "--",
+                                ".",
+                                ":(exclude).devtool/**",
+                                ":(exclude)*.vi.md",
+                            )
+                            .decode("utf-8", "replace")
+                            .strip()
+                        )
+                        code_diff = (
+                            git_run(
+                                snap_root,
+                                "diff",
+                                "-U5",
+                                immutable_diff_range,
+                                "--",
+                                ".",
+                                *EXCLUDES,
+                            )
+                            .decode("utf-8", "replace")
+                            .strip()
+                        )
+
+                    template_text = PROMPT.read_text(encoding="utf-8")
+                    rules_text = RULES.read_text(encoding="utf-8").strip()
+                    artefacts_text = artefact_lines(snap_root, args.epic_dir)
+                    audit_clean = audit_output.rstrip()
+                    results_clean = results_output.rstrip()
+                    dev_note = getattr(args, "developer_note", None)
+
+                    def _build_code_prompt(provider: str, model_id: str) -> str:
+                        r_ctx, _ = delta_round_context(
+                            snap_root,
+                            args,
+                            sha,
+                            kind="code",
+                            cli=provider,
+                            model=model_id,
+                            _precomputed=delta_inputs,
+                            history_root=root,
+                        )
+                        eff_diff_section = (
+                            delta_diff_section
+                            if is_delta_code
+                            else _render_diff_payload(
+                                code_stat,
+                                code_diff,
+                                immutable_diff_range,
+                                "(no changes outside .devtool/)",
+                                max_lines=diff_limit,
+                                provider=provider,
+                            )
+                        )
+                        rendered = Template(template_text).safe_substitute(
+                            rules=rules_text,
+                            sha=sha,
+                            base=eff_base_sha,
+                            epic_dir=f".devtool/epic/{args.epic_dir}",
+                            artefacts=artefacts_text,
+                            audit_output=audit_clean,
+                            results_output=results_clean,
+                            round_context=r_ctx,
+                            diff_section=eff_diff_section,
+                        )
+                        if empty_diff_note:
+                            rendered += empty_diff_note
+                        return _append_developer_note(rendered, dev_note)
+
+                    return _run_with_candidate_exhaustion(
+                        root=root,
+                        args=args,
+                        sha=sha,
+                        kind=kind,
+                        target_slug=args.epic_dir,
+                        build_prompt=_build_code_prompt,
+                        extra_round_meta=scope,
+                        pass_label="review",
+                        exec_root=snap_root,
+                        cache_mounts=review_wt.cache_mounts,
+                        active_proc_holder=active_proc_holder,
+                        preflight_quota_cache=preflight_quota_cache,
+                        base_sha=eff_base_sha,
+                    )
+            except proof_workspace.ProofBlocked as exc:
+                print(
+                    f"error: detached review worktree blocked: {exc.reason}",
+                    file=sys.stderr,
+                )
+                return 2
+    except ReviewTargetLockError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
 
 
 def _quota_accepts(
@@ -5692,18 +8470,205 @@ def run_local(
     audit_output: str,
     results_output: str,
     model_ctx: int | None,
+    *,
+    snapshot_root: Path | None = None,
+    base_sha: str | None = None,
+    resolved_commits: str | None = None,
 ) -> int:
     """Fit every slice before the first call, then review them one at a time; the first failed pass ends the run."""
+    snap_root = snapshot_root if snapshot_root is not None else root
     ctx = args.num_ctx or model_ctx or local_review.DEFAULT_NUM_CTX
+    dev_note = getattr(args, "developer_note", None)
+    note_suffix = _append_developer_note("", dev_note)
+    note_tokens = local_review.estimate_tokens(note_suffix) if note_suffix else 0
+    raw_commits = getattr(args, "commits", None)
+    eff_base_sha = base_sha
+    if not eff_base_sha:
+        if raw_commits:
+            with contextlib.suppress(ContractError):
+                eff_base_sha = _resolve_commit_ref(
+                    snap_root, args.base, default_head_sha=sha
+                )
+        else:
+            eff_base_sha = _resolve_commit_ref(
+                snap_root, args.base, default_head_sha=sha
+            )
+
+    if not getattr(args, "epic_dir", None):
+        commit_spec = resolved_commits or _resolve_immutable_commit_spec(
+            snap_root, eff_base_sha or args.base, sha, raw_commits
+        )
+        empty_diff_note = _warn_if_base_equals_head(
+            snap_root,
+            eff_base_sha or args.base,
+            sha,
+            raw_commits,
+            base_label=args.base,
+        )
+        log, diff_section = diff_range(
+            snap_root, eff_base_sha or args.base, commit_spec
+        )
+        template_text = PROMPT.read_text(encoding="utf-8")
+        rules_text = RULES.read_text(encoding="utf-8").strip()
+        user_prompt = Template(template_text).safe_substitute(
+            rules=rules_text,
+            sha=sha,
+            base=eff_base_sha or args.base,
+            epic_dir=f"Ad-hoc diff review ({commit_spec})",
+            artefacts=f"- Commit range: `{commit_spec}`",
+            audit_output=f"Commit log ({commit_spec}):\n{log or '(no commits)'}",
+            results_output="N/A (Ad-hoc review of branch diff)",
+            round_context="",
+            diff_section=diff_section,
+        )
+        if empty_diff_note:
+            user_prompt += empty_diff_note
+        user_prompt = _append_developer_note(user_prompt, dev_note)
+        system_prompt = (
+            "You are an independent read-only code reviewer. "
+            "End your response with Position:, Strongest-Objection:, Top-3-Risks:, "
+            "and Verdict: PASS | CHANGES REQUIRED."
+        )
+        prompt_tokens = local_review.estimate_tokens(
+            system_prompt
+        ) + local_review.estimate_tokens(user_prompt)
+        options = local_review.chat_options(model_ctx, args.num_ctx, prompt_tokens)
+        logs = live_log_dir(root, "adhoc")
+        logs.mkdir(parents=True, exist_ok=True)
+        print(f"{CYAN}Live logs:{RESET} {logs}", file=sys.stderr, flush=True)
+        before = status_lines(snap_root, None)
+        before_vscode = snapshot_vscode_settings(snap_root)
+        reply = local_review.chat(
+            args.host,
+            args.model,
+            system_prompt,
+            user_prompt,
+            options,
+            args.timeout,
+            logs / "1-adhoc.log",
+        )
+        changed = tree_changes(
+            snap_root,
+            before,
+            sha,
+            before_vscode_settings=before_vscode,
+            active_epic=None,
+        )
+        if changed:
+            print(
+                f"error: reviewer modified working tree ({', '.join(changed)})",
+                file=sys.stderr,
+            )
+            return 2
+        if reply.error is not None or reply.done_reason != "stop":
+            _write_attempt_raw_log(
+                root,
+                "adhoc",
+                getattr(args, "kind", "code"),
+                1,
+                "ollama",
+                "default",
+                sha,
+                reply.content,
+                reply.error or f"done_reason {reply.done_reason}",
+                1 if reply.error else None,
+                args.timeout,
+                reply.error or f"done_reason {reply.done_reason}",
+            )
+            return 2
+        cls = classify_review_attempt(0, reply.content, "", [])
+        if cls.kind != "verdict" or cls.verdict is None:
+            reason = f"{cls.kind}: {cls.reason}" if cls.reason else cls.kind
+            _write_attempt_raw_log(
+                root,
+                "adhoc",
+                getattr(args, "kind", "code"),
+                1,
+                "ollama",
+                "default",
+                sha,
+                reply.content,
+                "",
+                0,
+                args.timeout,
+                reason,
+            )
+            print(
+                f"error: local ad-hoc review rejected ({reason})",
+                file=sys.stderr,
+            )
+            return 2
+        verdict = cls.verdict
+        findings = _deduplicate_findings(cls.findings)
+        parsed_merged, merged_err = parse_merged_verdict(
+            reply.content, verdict, findings
+        )
+        if parsed_merged is None:
+            reason = f"unparseable_verdict: {merged_err or 'invalid merged verdict'}"
+            _write_attempt_raw_log(
+                root,
+                "adhoc",
+                getattr(args, "kind", "code"),
+                1,
+                "ollama",
+                "default",
+                sha,
+                reply.content,
+                "",
+                0,
+                args.timeout,
+                reason,
+            )
+            print(
+                f"error: local ad-hoc review rejected ({reason})",
+                file=sys.stderr,
+            )
+            return 2
+        pos_val = str(parsed_merged["position"])
+        obj_val = (
+            re.sub(
+                r"\s+", " ", str(parsed_merged["strongest_objection"]).strip()
+            )
+            or "none"
+        )
+        risks_val = list(parsed_merged["top_risks"])
+        return _stream_adhoc_verdict(
+            root=root,
+            sha=sha,
+            title_prefix=f"Cross-Model Review Triage: {commit_spec}",
+            provider="ollama",
+            profile="default",
+            model_id=str(args.model or ""),
+            thinking_level=str(getattr(args, "thinking_level", None) or "high"),
+            verdict=verdict,
+            findings=findings,
+            target_slug="adhoc",
+            kind=getattr(args, "kind", "code"),
+            out=reply.content,
+            err=reply.error or "",
+            position=pos_val,
+            strongest_objection=obj_val,
+            top_risks=risks_val,
+            skipped_ledger=(),
+        )
+
     planned: list[tuple[local_review.Slice, str]] = []
     try:
         for slice_ in local_review.build_slices(
-            root, args.epic_dir, args.base, sha, audit_output, results_output, EXCLUDES
+            snap_root,
+            args.epic_dir,
+            eff_base_sha or args.base,
+            sha,
+            audit_output,
+            results_output,
+            EXCLUDES,
         ):
             system = local_review.render_system(slice_)
-            budget = int(
-                ctx * local_review.PROMPT_SHARE
-            ) - local_review.estimate_tokens(system)
+            budget = (
+                int(ctx * local_review.PROMPT_SHARE)
+                - local_review.estimate_tokens(system)
+                - note_tokens
+            )
             planned.append((local_review.fit(slice_, budget), system))
     except local_review.LocalReviewError as error:
         print_gate_banner(
@@ -5713,11 +8678,11 @@ def run_local(
     logs = live_log_dir(root, args.epic_dir)
     logs.mkdir(parents=True, exist_ok=True)
     print(f"{CYAN}Live logs:{RESET} {logs}", file=sys.stderr, flush=True)
-    before = status_lines(root, args.epic_dir)
-    before_vscode = snapshot_vscode_settings(root)
+    before = status_lines(snap_root, args.epic_dir)
+    before_vscode = snapshot_vscode_settings(snap_root)
     passes: list[Pass] = []
     for number, (slice_, system) in enumerate(planned, 1):
-        user = local_review.render_user(slice_)
+        user = _append_developer_note(local_review.render_user(slice_), dev_note)
         prompt_tokens = local_review.estimate_tokens(
             system
         ) + local_review.estimate_tokens(user)
@@ -5769,7 +8734,7 @@ def run_local(
             flush=True,
         )
     changed = tree_changes(
-        root,
+        snap_root,
         before,
         sha,
         before_vscode_settings=before_vscode,
@@ -6244,7 +9209,7 @@ def _upsert_round_meta_line(
     value: str,
 ) -> list[str]:
     """Insert or replace `- **<key>**: <value>` inside Round <target_round>'s metadata header."""
-    fence = ""
+    fence: tuple[str, int] | None = None
     current_round: int | None = None
     in_header = False
     round_heading_idx: int | None = None
@@ -6253,19 +9218,19 @@ def _upsert_round_meta_line(
     prefix = f"- **{key}**:"
 
     for idx, line in enumerate(lines):
-        f_match = FENCE.match(line)
-        if fence:
-            if line.rstrip() == fence:
-                fence = ""
+        fence, inside_fence = _advance_fence(line, fence)
+        if inside_fence:
             continue
-        if f_match:
-            fence = f_match.group(1)
-            continue
-        if heading := re.fullmatch(r"## Round (\d+)", line):
+        stripped = line.strip()
+        if heading := _ACTIVE_ROUND_HEADING_RE.match(stripped):
             current_round = int(heading.group(1))
             in_header = current_round == target_round
             if in_header:
                 round_heading_idx = idx
+            continue
+        if _SYSTEM_LEVEL2_HEADING_RE.match(stripped):
+            current_round = None
+            in_header = False
             continue
         if not in_header:
             continue
@@ -6293,12 +9258,122 @@ def _upsert_round_meta_line(
     return result
 
 
+def _active_round_identity_in_text(
+    text: str, target_round: int
+) -> tuple[int, str | None]:
+    """Return `(superseded_revision_count, round_sha)` for active `## Round <target_round>`."""
+    fence: tuple[str, int] | None = None
+    in_superseded = False
+    in_target_header = False
+    max_rev = 0
+    round_sha: str | None = None
+    for line in text.splitlines():
+        fence, inside_fence = _advance_fence(line, fence)
+        if inside_fence:
+            continue
+        stripped = line.strip()
+        if heading := _ACTIVE_ROUND_HEADING_RE.match(stripped):
+            in_superseded = False
+            in_target_header = int(heading.group(1)) == target_round
+            continue
+        if _SYSTEM_LEVEL2_HEADING_RE.match(stripped):
+            in_superseded = True
+            in_target_header = False
+            continue
+        if in_superseded:
+            if rev_m := _SUPERSEDED_REV_HEADING_RE.match(stripped):
+                max_rev = max(max_rev, int(rev_m.group(1)))
+            continue
+        if in_target_header:
+            if stripped.startswith(("Raw output:", "## ", "### ", "|")):
+                in_target_header = False
+                continue
+            if round_sha is None and (sha_m := _ROUND_SHA_META_RE.match(stripped)):
+                round_sha = sha_m.group(1).strip().lower()
+    return max_rev, round_sha
+
+
+def _validate_round_identity_in_text(
+    text: str,
+    target_round: int,
+    expected_revision: int | None,
+    expected_round_sha: str | None,
+) -> None:
+    """Raise ContractError if active round identity does not match expected revision/SHA."""
+    if expected_revision is None and expected_round_sha is None:
+        return
+    if expected_revision is not None and (
+        isinstance(expected_revision, bool)
+        or not isinstance(expected_revision, int)
+        or expected_revision < 0
+    ):
+        raise ContractError(
+            f"invalid --expected-revision '{expected_revision}'; must be a non-negative integer"
+        )
+    norm_exp_sha: str | None = None
+    if expected_round_sha is not None:
+        cleaned = str(expected_round_sha).strip().strip("`").strip().lower()
+        if not re.fullmatch(r"[0-9a-f]{7,40}", cleaned):
+            raise ContractError(
+                f"invalid --expected-round-sha '{expected_round_sha}'; "
+                "expected 7-40 hex characters"
+            )
+        norm_exp_sha = cleaned
+
+    curr_rev, curr_sha = _active_round_identity_in_text(text, target_round)
+    if expected_revision is not None and curr_rev != expected_revision:
+        raise ContractError(
+            f"stale record-decision for Round {target_round}: "
+            f"superseded revision changed ({expected_revision} -> {curr_rev})"
+        )
+    if norm_exp_sha is not None:
+        if not curr_sha:
+            raise ContractError(
+                f"stale record-decision for Round {target_round}: "
+                f"active Round {target_round} SHA missing (expected {norm_exp_sha[:12]})"
+            )
+        if not (
+            curr_sha.startswith(norm_exp_sha) or norm_exp_sha.startswith(curr_sha)
+        ):
+            raise ContractError(
+                f"stale record-decision for Round {target_round}: "
+                f"active Round {target_round} SHA changed "
+                f"({norm_exp_sha[:12]} -> {curr_sha[:12]})"
+            )
+
+
 def record_decision_cmd(args: argparse.Namespace) -> int:
     """Structurally rewrite Decision cell(s) of Round N without breaking 5-column Markdown rows."""
     root = Path(git_run(Path.cwd(), "rev-parse", "--show-toplevel").decode().strip())
     kind = getattr(args, "kind", "code")
     name, _ = review_file(kind)
     path = root / ".devtool" / "epic" / args.epic_dir / name
+    expected_round_sha = getattr(args, "expected_round_sha", None)
+    expected_revision = getattr(args, "expected_revision", None)
+    try:
+        with review_target_lock(root, f"{args.epic_dir}:{kind}", blocking=True):
+            return _record_decision_locked(
+                root,
+                args,
+                kind,
+                path,
+                expected_round_sha=expected_round_sha,
+                expected_revision=expected_revision,
+            )
+    except ReviewTargetLockError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+
+
+def _record_decision_locked(
+    root: Path,
+    args: argparse.Namespace,
+    kind: str,
+    path: Path,
+    *,
+    expected_round_sha: str | None = None,
+    expected_revision: int | None = None,
+) -> int:
     if not path.is_file():
         print(f"error: review file not found: {path}", file=sys.stderr)
         return 2
@@ -6345,7 +9420,24 @@ def record_decision_cmd(args: argparse.Namespace) -> int:
     lines = original_text.splitlines()
     target_round = int(args.round)
 
-    fence = ""
+    eff_expected_round_sha = (
+        expected_round_sha
+        if expected_round_sha is not None
+        else getattr(args, "expected_round_sha", None)
+    )
+    eff_expected_revision = (
+        expected_revision
+        if expected_revision is not None
+        else getattr(args, "expected_revision", None)
+    )
+    _validate_round_identity_in_text(
+        original_text,
+        target_round,
+        eff_expected_revision,
+        eff_expected_round_sha,
+    )
+
+    fence: tuple[str, int] | None = None
     current_round: int | None = None
     in_raw_output = False
     round_found = False
@@ -6353,24 +9445,24 @@ def record_decision_cmd(args: argparse.Namespace) -> int:
     updated_lines: list[str] = []
 
     for line in lines:
-        f_match = FENCE.match(line)
-        if fence:
-            if line.rstrip() == fence:
-                fence = ""
+        fence, inside_fence = _advance_fence(line, fence)
+        if inside_fence:
             updated_lines.append(line)
             continue
-        if f_match:
-            fence = f_match.group(1)
-            updated_lines.append(line)
-            continue
-        if heading := re.fullmatch(r"## Round (\d+)", line):
+        stripped = line.strip()
+        if heading := _ACTIVE_ROUND_HEADING_RE.match(stripped):
             current_round = int(heading.group(1))
             in_raw_output = False
             if current_round == target_round:
                 round_found = True
             updated_lines.append(line)
             continue
-        if current_round == target_round and line == "Raw output:":
+        if _SYSTEM_LEVEL2_HEADING_RE.match(stripped):
+            current_round = None
+            in_raw_output = False
+            updated_lines.append(line)
+            continue
+        if current_round == target_round and stripped == "Raw output:":
             in_raw_output = True
             updated_lines.append(line)
             continue
@@ -7392,6 +10484,12 @@ def main(argv: list[str] | None = None) -> int:
         default=900.0,
         help="abort stalled review CLI after N seconds with zero output (0 disables; default: 900)",
     )
+    runner.add_argument(
+        "--startup-idle-timeout",
+        type=float,
+        default=180.0,
+        help="abort review CLI after N seconds with zero first-byte output or liveness delta (0 disables; default: 180)",
+    )
     runner.add_argument("--facts-timeout", type=int, default=300)
     runner.add_argument("--diff-limit", type=int, default=MAX_DIFF_LINES)
     runner.add_argument("--commits")
@@ -7435,6 +10533,11 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="review every artefact/diff even when an earlier round exists (default: delta)",
     )
+    runner.add_argument(
+        "--new-revision",
+        action="store_true",
+        help="archive existing review rounds under '## Superseded Rounds' and start a fresh Round 1",
+    )
     checker = modes.add_parser(
         "check", help="list undecided blocking findings of the latest completed round"
     )
@@ -7461,6 +10564,17 @@ def main(argv: list[str] | None = None) -> int:
         "--require-epic-head",
         action="store_true",
         help="verify HEAD touched code/epic artefacts (and matches fixed-in SHA) before writing",
+    )
+    decider.add_argument(
+        "--expected-round-sha",
+        default=None,
+        help="require active Round N's recorded SHA to match this hex prefix (>=7 chars) under the lock",
+    )
+    decider.add_argument(
+        "--expected-revision",
+        type=int,
+        default=None,
+        help="require the file's superseded revision count to match this integer under the lock",
     )
     eligibility_parser = modes.add_parser(
         "critic-eligibility",
@@ -7502,6 +10616,9 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     if args.mode == "run":
+        if getattr(args, "new_revision", False) and not args.epic_dir:
+            print("error: --new-revision requires --epic-dir", file=sys.stderr)
+            return 2
         if args.target == "design" and args.kind != CRITIC_KIND:
             print("error: --target design requires --kind critic", file=sys.stderr)
             return 2

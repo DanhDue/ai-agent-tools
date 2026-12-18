@@ -1,0 +1,222 @@
+{
+  "schema": 1,
+  "task": "task_02_oauth_401_quota_failover_and_failure_patterns",
+  "runs": {
+    "red": {
+      "head": "0ff7d28fa705fb4d6cbdabf823b76150b05734da",
+      "tree": "c413265abb2157c0ea091b3f93bea98a8521f2a3",
+      "patch_id": "6b01a2419d42a155cf86242942465679c55382f6",
+      "started": "2026-12-17T06:37:43Z",
+      "finished": "2026-12-17T06:37:44Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_erif_oauth_and_quota_preflight_integration.py::test_erif_hp_03_claude_and_codex_http_401_403_return_need_login",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-17T06:37:43Z",
+          "finished": "2026-12-17T06:37:43Z",
+          "output_tail": [
+            "tests/test_erif_oauth_and_quota_preflight_integration.py:195: in test_erif_hp_03_claude_and_codex_http_401_403_return_need_login",
+            "    assert payload[\"status\"] == \"NEED_LOGIN\", (",
+            "E   AssertionError: claude returned 'ACTIVE' instead of NEED_LOGIN on HTTP 401",
+            "E   assert 'ACTIVE' == 'NEED_LOGIN'",
+            "E     ",
+            "E     - NEED_LOGIN",
+            "E     + ACTIVE",
+            "----------------------------- Captured stderr call -----------------------------",
+            "Warning: Failed to fetch live Claude quota from Anthropic API: HTTP Error 401: Unauthorized",
+            "Warning: Failed to fetch online OpenAI Codex quota: HTTP Error 401: Unauthorized",
+            "_ test_erif_hp_03_claude_and_codex_http_401_403_return_need_login[403-Forbidden] _",
+            "tests/test_erif_oauth_and_quota_preflight_integration.py:195: in test_erif_hp_03_claude_and_codex_http_401_403_return_need_login",
+            "    assert payload[\"status\"] == \"NEED_LOGIN\", (",
+            "E   AssertionError: claude returned 'ACTIVE' instead of NEED_LOGIN on HTTP 403",
+            "E   assert 'ACTIVE' == 'NEED_LOGIN'",
+            "E     ",
+            "E     - NEED_LOGIN",
+            "E     + ACTIVE",
+            "----------------------------- Captured stderr call -----------------------------",
+            "Warning: Failed to fetch live Claude quota from Anthropic API: HTTP Error 403: Forbidden",
+            "Warning: Failed to fetch online OpenAI Codex quota: HTTP Error 403: Forbidden",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_erif_oauth_and_quota_preflight_integration.py::test_erif_hp_03_claude_and_codex_http_401_403_return_need_login[401-Unauthorized]",
+            "FAILED tests/test_erif_oauth_and_quota_preflight_integration.py::test_erif_hp_03_claude_and_codex_http_401_403_return_need_login[403-Forbidden]",
+            "2 failed in 0.11s"
+          ],
+          "output_sha256": "767134f04ebd91b39b4a61fee18c708be96cca08e952f17d565e6f8a40086443",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "0ff7d28fa705fb4d6cbdabf823b76150b05734da",
+      "tree": "30de7acd9c4af0513d027a7114ec9681c7a3257a",
+      "patch_id": "443eeb4c37558696dfadb0f3e6ca90b82d75f7b5",
+      "started": "2026-12-17T06:38:00Z",
+      "finished": "2026-12-17T06:38:23Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_erif_oauth_and_quota_preflight_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-17T06:38:00Z",
+          "finished": "2026-12-17T06:38:01Z",
+          "output_tail": [
+            "..........                                                               [100%]",
+            "10 passed in 0.25s"
+          ],
+          "output_sha256": "5099540f41d3691ed8a3269db234c2e8c66190398ee14c94a8d7d74710ce6bbf",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_claude_quota.py tests/test_lfwh_charter_init_and_quota_integration.py tests/test_rpe_review_exhaustion.py tests/test_fpg_persona_config.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-17T06:38:01Z",
+          "finished": "2026-12-17T06:38:22Z",
+          "output_tail": [
+            ".................................................................. [ 95%]",
+            "...                                                                      [100%]",
+            "69 passed, 6 subtests passed in 20.61s"
+          ],
+          "output_sha256": "58af7b8eea4e5d1eba31703f54c4e999c03214d932d3cccb0b46d2946d002328",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check skills/web-quality-check tests skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py scripts/_process_safety.py scripts/safe_command_runner.py scripts/macos_oom_guard.py hooks/pre_tool_command_guard.py scripts/persona_config.py tests/test_erif_oauth_and_quota_preflight_integration.py && ruff check --select E9,F63,F7,F82 scripts/agy_quota.py && ruff format --check tests/test_erif_oauth_and_quota_preflight_integration.py && mypy skills/web-quality-check/resources/scripts/validate_web_quality.py skills/web-quality-check/resources/scripts/run_playwright_harness.py skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/web-quality-check/resources/scripts/check_vanilla_js.py skills/web-quality-check/resources/scripts/run_safe_node_test.py skills/web-quality-check/resources/scripts/check_test_memory_hygiene.py skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py scripts/_process_safety.py scripts/safe_command_runner.py scripts/macos_oom_guard.py hooks/pre_tool_command_guard.py scripts/persona_config.py tests/test_erif_oauth_and_quota_preflight_integration.py --ignore-missing-imports --follow-imports=silent && mypy scripts/agy_quota.py --ignore-missing-imports --follow-imports=silent --disable-error-code=var-annotated --disable-error-code=arg-type --disable-error-code=assignment --disable-error-code=attr-defined --disable-error-code=index --disable-error-code=operator --disable-error-code=return-value --disable-error-code=call-overload --disable-error-code=union-attr --disable-error-code=misc --disable-error-code=valid-type --disable-error-code=no-redef --disable-error-code=call-arg --disable-error-code=dict-item --disable-error-code=list-item --disable-error-code=override",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-17T06:38:22Z",
+          "finished": "2026-12-17T06:38:23Z",
+          "output_tail": [
+            "All checks passed!",
+            "All checks passed!",
+            "1 file already formatted",
+            "Success: no issues found in 15 source files",
+            "Success: no issues found in 1 source file"
+          ],
+          "output_sha256": "3bdb1550e08cd314b21428a9913c3ea3f5fe0cd3cf8aec061a193519f564cca5",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/erif-task-02.xml tests/test_erif_oauth_and_quota_preflight_integration.py",
+          "expect": "exit 0; results build/test-results/erif-task-02.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-17T06:38:23Z",
+          "finished": "2026-12-17T06:38:23Z",
+          "output_tail": [
+            "..........                                                               [100%]",
+            "10 passed in 0.05s"
+          ],
+          "output_sha256": "e8b981c8b9010bb633ad4e4d591190d80aad92cbe20d00915232255ce3e7fd94",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/erif-task-02.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 10,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_erif_hp_03_claude_and_codex_http_401_403_return_need_login[401-Unauthorized]",
+                  "classname": "tests.test_erif_oauth_and_quota_preflight_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_hp_03_claude_and_codex_http_401_403_return_need_login[403-Forbidden]",
+                  "classname": "tests.test_erif_oauth_and_quota_preflight_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_ec_02_network_urlerror_and_http_503_preserve_offline_cache_fallback[url_error]",
+                  "classname": "tests.test_erif_oauth_and_quota_preflight_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_ec_02_network_urlerror_and_http_503_preserve_offline_cache_fallback[http_503]",
+                  "classname": "tests.test_erif_oauth_and_quota_preflight_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_ar_01_persona_config_oauth_failure_patterns_and_c1b_boundary[Error: Failed to authenticate: OAuth session expired and could not be refreshed-model_unavailable]",
+                  "classname": "tests.test_erif_oauth_and_quota_preflight_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_ar_01_persona_config_oauth_failure_patterns_and_c1b_boundary[OAuth token expired-model_unavailable]",
+                  "classname": "tests.test_erif_oauth_and_quota_preflight_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_ar_01_persona_config_oauth_failure_patterns_and_c1b_boundary[OAuth session has expired-model_unavailable]",
+                  "classname": "tests.test_erif_oauth_and_quota_preflight_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_ar_01_persona_config_oauth_failure_patterns_and_c1b_boundary[Session token could not be refreshed-model_unavailable]",
+                  "classname": "tests.test_erif_oauth_and_quota_preflight_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_ar_01_persona_config_oauth_failure_patterns_and_c1b_boundary[AssertionError: expected 1 == 2-task_failure]",
+                  "classname": "tests.test_erif_oauth_and_quota_preflight_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_fr_02_fetch_claude_quota_sets_vietnamese_oauth_expiry_countdown_on_401",
+                  "classname": "tests.test_erif_oauth_and_quota_preflight_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "scripts/agy_quota.py",
+            "scripts/persona_config.py",
+            "tests/test_erif_oauth_and_quota_preflight_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

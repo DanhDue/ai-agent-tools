@@ -47,6 +47,8 @@ Do not rely solely on static diff inspection. For any language processing logic,
 2. Edge-case lexical tokens and inflections are not deformed by tokenization or lemmatization.
 3. Database statement ordering in transaction flushes does not violate foreign keys or unique constraints.
 
+In plan-only / no-shell sandboxes (`agy --sandbox --mode plan`), where terminal execution is unavailable, perform equivalent read-only static file reads (via read-only file tools) and AST/control-flow trace checks instead of running shell commands.
+
 ## Rules
 
 $rules

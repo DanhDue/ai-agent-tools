@@ -8,7 +8,9 @@ and verify_polyglot_registry.py (Gate 4 receipt clean-tree check).
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
+import re
 import subprocess
 from typing import Any
 
@@ -18,6 +20,11 @@ ALWAYS_EXEMPT: tuple[str, ...] = (
 )
 EPIC_ROOT = ".devtool/epic/"
 VSCODE_SETTINGS = ".vscode/settings.json"
+GATE_LEDGER_REL_PATH = ".devtool/GATE_LEDGER.md"
+_AMBIENT_GIT_VARS: tuple[str, ...] = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")
+_GATE_LEDGER_HEADING_RE = re.compile(r"^#+\s+\S")
+_GATE_LEDGER_ROW_RE = re.compile(r"^\|[^|\n]+(?:\|[^|\n]*)+\|\s*$")
+_GATE_LEDGER_SEP_RE = re.compile(r"^\|[\s:\-|]*\|\s*$")
 MANAGED_VSCODE_COLOR_KEYS: frozenset[str] = frozenset(
     {
         "titleBar.activeBackground",
@@ -83,3 +90,70 @@ def is_title_only_settings_change(root: Path) -> bool:
     before = _json_without_title(head.stdout if head.returncode == 0 else "{}")
     after = _json_without_title(current)
     return before is not None and after is not None and before == after
+
+
+def _clean_git_env() -> dict[str, str]:
+    return {k: v for k, v in os.environ.items() if k not in _AMBIENT_GIT_VARS}
+
+
+def _run_git(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["git", "-C", str(root), *args],
+        env=_clean_git_env(),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=False,
+    )
+
+
+def _is_valid_ledger_append(base_text: str, next_text: str) -> tuple[bool, bool]:
+    if next_text == base_text:
+        return True, False
+    if not base_text:
+        lines = [ln for ln in next_text.splitlines() if ln.strip()]
+        has_table_row = False
+        for ln in lines:
+            if _GATE_LEDGER_HEADING_RE.match(ln):
+                continue
+            if _GATE_LEDGER_ROW_RE.match(ln):
+                if not _GATE_LEDGER_SEP_RE.match(ln):
+                    has_table_row = True
+                continue
+            return False, False
+        return (True, True) if has_table_row else (False, False)
+    norm_base = base_text if base_text.endswith("\n") else base_text + "\n"
+    if not next_text.startswith(norm_base):
+        return False, False
+    tail_lines = [ln for ln in next_text[len(norm_base) :].splitlines() if ln.strip()]
+    if not tail_lines:
+        return False, False
+    for ln in tail_lines:
+        if not _GATE_LEDGER_ROW_RE.match(ln) or _GATE_LEDGER_SEP_RE.match(ln):
+            return False, False
+    return True, True
+
+
+def is_append_only_gate_ledger_change(root: Path) -> bool:
+    """True when `.devtool/GATE_LEDGER.md` has monotonic table-row appends across HEAD -> INDEX -> WORKTREE."""
+    ledger_path = root / GATE_LEDGER_REL_PATH
+    if not ledger_path.is_file():
+        return False
+    try:
+        conflicts = _run_git(root, "ls-files", "-u", "--", GATE_LEDGER_REL_PATH)
+        if conflicts.returncode != 0 or conflicts.stdout.strip():
+            return False
+        head_res = _run_git(root, "show", f"HEAD:{GATE_LEDGER_REL_PATH}")
+        index_res = _run_git(root, "show", f":{GATE_LEDGER_REL_PATH}")
+        worktree_text = ledger_path.read_text(encoding="utf-8")
+    except (OSError, subprocess.SubprocessError, UnicodeError):
+        return False
+    head_exists = head_res.returncode == 0
+    index_exists = index_res.returncode == 0
+    if head_exists and not index_exists:
+        return False
+    head_text = head_res.stdout if head_exists else ""
+    index_text = index_res.stdout if index_exists else ""
+    ok1, app1 = _is_valid_ledger_append(head_text, index_text)
+    ok2, app2 = _is_valid_ledger_append(index_text, worktree_text)
+    return bool(ok1 and ok2 and (app1 or app2))

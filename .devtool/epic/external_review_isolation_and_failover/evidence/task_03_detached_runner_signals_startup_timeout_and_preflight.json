@@ -1,0 +1,190 @@
+{
+  "schema": 1,
+  "task": "task_03_detached_runner_signals_startup_timeout_and_preflight",
+  "runs": {
+    "red": {
+      "head": "566eedf32d46c2349619332d3d5d22fd53bb6b2e",
+      "tree": "33a1166030d95f39eb9cb22f0f80093931c4f78f",
+      "patch_id": "14d540e3d00a645648c5fdcaf77d75cd13d391df",
+      "started": "2026-12-17T07:17:17Z",
+      "finished": "2026-12-17T07:17:20Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_erif_runner_isolation_and_preflight_integration.py::test_erif_hp_04_detached_worktree_survives_concurrent_source_commit_and_streams_live_log",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-17T07:17:17Z",
+          "finished": "2026-12-17T07:17:19Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_ test_erif_hp_04_detached_worktree_survives_concurrent_source_commit_and_streams_live_log _",
+            "tests/test_erif_runner_isolation_and_preflight_integration.py:450: in test_erif_hp_04_detached_worktree_survives_concurrent_source_commit_and_streams_live_log",
+            "    assert Path(obs[\"cwd\"]).resolve() == expected_wt, (",
+            "E   AssertionError: expected detached review_worktree /private/tmp/ag_peter/pytest-of-danhdueexoictif/pytest-1880/test_erif_hp_04_detached_workt0/repo_hp04/.worktrees/demo_epic-review-88412, got /private/tmp/ag_peter/pytest-of-danhdueexoictif/pytest-1880/test_erif_hp_04_detached_workt0/repo_hp04",
+            "E   assert PosixPath('/private/tmp/ag_peter/pytest-of-danhdueexoictif/pytest-1880/test_erif_hp_04_detached_workt0/repo_hp04') == PosixPath('/private/tmp/ag_peter/pytest-of-danhdueexoictif/pytest-1880/test_erif_hp_04_detached_workt0/repo_hp04/.worktrees/demo_epic-review-88412')",
+            "E    +  where PosixPath('/private/tmp/ag_peter/pytest-of-danhdueexoictif/pytest-1880/test_erif_hp_04_detached_workt0/repo_hp04') = resolve()",
+            "E    +    where resolve = PosixPath('/private/tmp/ag_peter/pytest-of-danhdueexoictif/pytest-1880/test_erif_hp_04_detached_workt0/repo_hp04').resolve",
+            "E    +      where PosixPath('/private/tmp/ag_peter/pytest-of-danhdueexoictif/pytest-1880/test_erif_hp_04_detached_workt0/repo_hp04') = Path('/private/tmp/ag_peter/pytest-of-danhdueexoictif/pytest-1880/test_erif_hp_04_detached_workt0/repo_hp04')",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_erif_runner_isolation_and_preflight_integration.py::test_erif_hp_04_detached_worktree_survives_concurrent_source_commit_and_streams_live_log",
+            "1 failed in 2.06s"
+          ],
+          "output_sha256": "509bb8adc5e372ca6863d0ed175ccf40b1448b550f2771295630ae1be2c8560e",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "566eedf32d46c2349619332d3d5d22fd53bb6b2e",
+      "tree": "955b0bbc5d86028bee6203326dab08ff5a57221c",
+      "patch_id": "9c017d0999781013cbbd816819c9caf378460355",
+      "started": "2026-12-17T07:18:11Z",
+      "finished": "2026-12-17T07:22:44Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_erif_runner_isolation_and_preflight_integration.py skills/dev-implementation/resources/scripts/test_run_external_review.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-17T07:18:11Z",
+          "finished": "2026-12-17T07:20:42Z",
+          "output_tail": [
+            "..................................................................... [ 86%]",
+            "...........                                                              [100%]",
+            "80 passed, 3 subtests passed in 150.66s (0:02:30)"
+          ],
+          "output_sha256": "6fb85c2f81eeb90c881f83ab33ee7fec6ab19bbf5791c169d46df61f7024c6b0",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_rpe_review_exhaustion.py tests/test_rpe_lifecycle_and_docs.py tests/test_vlh_review_dirty_check_integration.py tests/test_phase1a_review_and_streaming.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-17T07:20:42Z",
+          "finished": "2026-12-17T07:21:49Z",
+          "output_tail": [
+            "........................................................................ [100%]",
+            "72 passed in 66.25s (0:01:06)"
+          ],
+          "output_sha256": "2ecaa01e5d28c1ca373d2d18c1270f42ab638fef29be63806343857123820c3e",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check skills/web-quality-check tests skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py scripts/_process_safety.py scripts/safe_command_runner.py scripts/macos_oom_guard.py hooks/pre_tool_command_guard.py skills/dev-implementation/resources/scripts/run_external_review.py tests/test_erif_runner_isolation_and_preflight_integration.py && ruff check --select E9,F63,F7,F82 skills/dev-implementation/resources/scripts/test_run_external_review.py && ruff format --check tests/test_erif_runner_isolation_and_preflight_integration.py && mypy skills/web-quality-check/resources/scripts/validate_web_quality.py skills/web-quality-check/resources/scripts/run_playwright_harness.py skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/web-quality-check/resources/scripts/check_vanilla_js.py skills/web-quality-check/resources/scripts/run_safe_node_test.py skills/web-quality-check/resources/scripts/check_test_memory_hygiene.py skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py scripts/_process_safety.py scripts/safe_command_runner.py scripts/macos_oom_guard.py hooks/pre_tool_command_guard.py skills/dev-implementation/resources/scripts/run_external_review.py tests/test_erif_runner_isolation_and_preflight_integration.py --ignore-missing-imports --follow-imports=silent && mypy skills/dev-implementation/resources/scripts/test_run_external_review.py --ignore-missing-imports --follow-imports=silent --disable-error-code=var-annotated --disable-error-code=arg-type --disable-error-code=assignment --disable-error-code=attr-defined --disable-error-code=union-attr --disable-error-code=return-value --disable-error-code=call-arg --disable-error-code=misc",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-17T07:21:49Z",
+          "finished": "2026-12-17T07:21:52Z",
+          "output_tail": [
+            "All checks passed!",
+            "All checks passed!",
+            "1 file already formatted",
+            "Success: no issues found in 15 source files",
+            "Success: no issues found in 1 source file"
+          ],
+          "output_sha256": "3bdb1550e08cd314b21428a9913c3ea3f5fe0cd3cf8aec061a193519f564cca5",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/erif-task-03.xml tests/test_erif_runner_isolation_and_preflight_integration.py",
+          "expect": "exit 0; results build/test-results/erif-task-03.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-17T07:21:52Z",
+          "finished": "2026-12-17T07:22:42Z",
+          "output_tail": [
+            "......                                                                   [100%]",
+            "6 passed in 49.70s"
+          ],
+          "output_sha256": "9878b8227338aa237cb3f182a732a2c029a8c8fbd4f8b92ae009be3554dc6083",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/erif-task-03.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 6,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_erif_hp_04_detached_worktree_survives_concurrent_source_commit_and_streams_live_log",
+                  "classname": "tests.test_erif_runner_isolation_and_preflight_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_ec_03_invocation_attributed_startup_idle_timeout",
+                  "classname": "tests.test_erif_runner_isolation_and_preflight_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_st_01_rogue_tree_modified_rotates_under_auto_quota_and_fails_single_cli",
+                  "classname": "tests.test_erif_runner_isolation_and_preflight_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_st_02_oauth_refresh_and_agy_error_rotate_while_prose_essay_fails_closed",
+                  "classname": "tests.test_erif_runner_isolation_and_preflight_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_ar_02_signal_guard_lease_release_and_pgid_sigkill_reaping",
+                  "classname": "tests.test_erif_runner_isolation_and_preflight_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_erif_fr_03_dirty_file_list_and_zero_candidate_preflight_with_reset_hints",
+                  "classname": "tests.test_erif_runner_isolation_and_preflight_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/dev-implementation/resources/scripts/run_external_review.py",
+            "skills/dev-implementation/resources/scripts/test_run_external_review.py",
+            "tests/test_erif_runner_isolation_and_preflight_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

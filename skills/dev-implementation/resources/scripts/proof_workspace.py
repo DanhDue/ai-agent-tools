@@ -130,3 +130,73 @@ def proof_worktree(source_wt: Path, name: str) -> Iterator[ProofWorkspace]:
         _git(primary, "worktree", "remove", "--force", str(path), check=False)
         shutil.rmtree(path, ignore_errors=True)
         _git(primary, "worktree", "prune", check=False)
+
+
+def _is_cache_mount_status_line(line: str, mounts: set[str]) -> bool:
+    if not mounts or not line.startswith("?? "):
+        return False
+    rel = line[3:].strip().strip('"').replace("\\", "/").rstrip("/")
+    return rel in mounts or any(rel.startswith(f"{mount}/") for mount in mounts)
+
+
+@contextmanager
+def review_worktree(
+    source_wt: Path,
+    name: str,
+    *,
+    sha: str | None = None,
+    seed_caches: bool = False,
+) -> Iterator[ProofWorkspace]:
+    """Yield a PID-salted detached worktree pinned to `sha` (or `source_wt` HEAD)."""
+    safe_name = re.sub(r"[^A-Za-z0-9_.-]+", "-", name).strip("-") or "review"
+    common_dir = _git(
+        source_wt, "rev-parse", "--path-format=absolute", "--git-common-dir"
+    )
+    primary = Path(common_dir).parent
+    target_sha = (sha or _git(source_wt, "rev-parse", "HEAD")).strip()
+    if _load_worktree_storage().check_disk_budget(primary).status == "BLOCK":
+        raise ProofBlocked("disk budget")
+    path = primary / ".worktrees" / f"{safe_name}-review-{os.getpid()}"
+    if path.exists():
+        _replace_stale(primary, path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        _git(primary, "worktree", "add", "--detach", str(path), target_sha)
+        if seed_caches:
+            cache_seed, cache_mounts = _seed_caches(source_wt, path)
+        else:
+            cache_seed, cache_mounts = "cold", ()
+        yield ProofWorkspace(path, target_sha, cache_seed, cache_mounts)
+    finally:
+        _git(primary, "worktree", "remove", "--force", str(path), check=False)
+        shutil.rmtree(path, ignore_errors=True)
+        _git(primary, "worktree", "prune", check=False)
+
+
+def reset_detached_worktree(
+    wt_path: Path, target_sha: str, cache_mounts: tuple[str, ...] = ()
+) -> None:
+    """Restore a detached worktree to `target_sha` and clean untracked files except `cache_mounts`."""
+    expected_sha = target_sha.strip()
+    _git(wt_path, "checkout", "--detach", "--force", expected_sha)
+    _git(wt_path, "reset", "--hard", expected_sha)
+    exclude_args = [arg for mount in cache_mounts for arg in ("-e", mount)]
+    _git(wt_path, "clean", "-ffd", *exclude_args)
+    actual_head = _git(wt_path, "rev-parse", "HEAD")
+    if actual_head != expected_sha:
+        raise RuntimeError(
+            f"detached worktree HEAD mismatch after reset: expected {expected_sha}, got {actual_head}"
+        )
+    mounts = {
+        m.strip().replace("\\", "/").strip("/") for m in cache_mounts if m.strip("/")
+    }
+    status = _git(wt_path, "status", "--porcelain", "-uall")
+    dirty_lines = [
+        line
+        for line in status.splitlines()
+        if line and not _is_cache_mount_status_line(line, mounts)
+    ]
+    if dirty_lines:
+        raise RuntimeError(
+            f"detached worktree still dirty after reset: {', '.join(dirty_lines)}"
+        )
