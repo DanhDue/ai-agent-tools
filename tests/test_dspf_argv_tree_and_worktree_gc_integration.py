@@ -1134,3 +1134,115 @@ def test_dspf_fr_01_unrecognized_model_classifier_protected_pids_and_ps_failure_
     assert (sig_ign_child, signal.SIGKILL) in mid_killpgs
     # Dead root (ESRCH during mid-grace os.kill(pid, 0) prune) should be pruned from last_good_pids.
     assert (72000, signal.SIGTERM) in mid_kills
+
+
+_SIGTERM_IGNORING_TREE = ["/bin/sh", "-c", 'trap "" TERM; echo ready; sleep 60']
+
+
+def _spawn_sigterm_ignoring_tree() -> subprocess.Popen[str]:
+    """Start a session leader that ignores SIGTERM and is running once this returns."""
+    child = subprocess.Popen(
+        _SIGTERM_IGNORING_TREE,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        text=True,
+        start_new_session=True,
+    )
+    assert child.stdout is not None
+    assert child.stdout.readline().strip() == "ready"
+    return child
+
+
+def _stop_tree(child: subprocess.Popen[str]) -> None:
+    try:
+        os.killpg(child.pid, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError):
+        pass
+    child.wait(timeout=10)
+    if child.stdout is not None:
+        child.stdout.close()
+
+
+def _ps_stat(pid: int) -> str:
+    return subprocess.run(
+        ["ps", "-o", "stat=", "-p", str(pid)],
+        capture_output=True,
+        text=True,
+        check=False,
+    ).stdout.strip()
+
+
+def test_terminate_process_tree_does_not_report_a_killed_unreaped_child_as_a_survivor() -> (
+    None
+):
+    """A child that the SIGKILL ended but nobody has waited for yet is dead, not a survivor."""
+    ps = _load_module("_process_safety", PROCESS_SAFETY_SCRIPT)
+    child = _spawn_sigterm_ignoring_tree()
+    try:
+        grace = 0.3
+        t0 = time.monotonic()
+        res = ps.terminate_process_tree(child.pid, grace_seconds=grace)
+        elapsed = time.monotonic() - t0
+        assert _ps_stat(child.pid).startswith("Z"), "the child must still be unreaped"
+        assert res.discovery_ok is True
+        assert res.surviving_pids == frozenset()
+        assert elapsed <= grace + 0.5 + 0.15
+    finally:
+        _stop_tree(child)
+
+
+def test_terminate_process_tree_still_reports_a_process_that_survives_the_kill(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A live process that the signals did not stop is reported, whatever else the check ignores."""
+    ps = _load_module("_process_safety", PROCESS_SAFETY_SCRIPT)
+    monkeypatch.setattr(ps, "_safe_signal_pgid", lambda _pgid, _sig: None)
+    monkeypatch.setattr(ps, "_safe_signal_pid", lambda _pid, _sig: None)
+    child = _spawn_sigterm_ignoring_tree()
+    try:
+        res = ps.terminate_process_tree(child.pid, grace_seconds=0.1)
+        assert not _ps_stat(child.pid).startswith("Z")
+        assert res.discovery_ok is True
+        assert child.pid in res.surviving_pids
+    finally:
+        _stop_tree(child)
+
+
+def test_failed_survivor_check_keeps_the_conservative_answer_within_the_teardown_budget(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """When `ps` hangs after the SIGKILL the unreaped child still counts, and the wait ends by the deadline."""
+    ps = _load_module("_process_safety", PROCESS_SAFETY_SCRIPT)
+    killed = [False]
+    ps_calls_after_kill: list[tuple[float, float]] = []
+    real_signal_pid = ps._safe_signal_pid
+    real_run = subprocess.run
+
+    def recording_signal_pid(pid: int, sig: int) -> None:
+        if sig == signal.SIGKILL:
+            killed[0] = True
+        real_signal_pid(pid, sig)
+
+    def hung_ps_after_the_kill(
+        cmd: list[str], *args: Any, **kwargs: Any
+    ) -> subprocess.CompletedProcess[str]:
+        if not killed[0]:
+            return real_run(cmd, *args, **kwargs)
+        timeout = float(kwargs["timeout"])
+        ps_calls_after_kill.append((time.monotonic(), timeout))
+        time.sleep(timeout)
+        raise subprocess.TimeoutExpired(cmd, timeout)
+
+    monkeypatch.setattr(ps, "_safe_signal_pid", recording_signal_pid)
+    monkeypatch.setattr(ps.subprocess, "run", hung_ps_after_the_kill)
+    child = _spawn_sigterm_ignoring_tree()
+    try:
+        grace = 0.3
+        t0 = time.monotonic()
+        res = ps.terminate_process_tree(child.pid, grace_seconds=grace)
+        assert child.pid in res.surviving_pids
+        for started, timeout in ps_calls_after_kill:
+            assert started + timeout <= t0 + grace + 0.5 + 0.05
+    finally:
+        _stop_tree(child)

@@ -325,6 +325,26 @@ def collect_descendant_pids_and_pgids(root_pid: int) -> tuple[set[int], set[int]
     return set(snap.live_pids), set(snap.live_pgids)
 
 
+def _without_unreaped_dead(
+    pids: frozenset[int],
+    root_pid: int,
+    *,
+    deadline: float,
+    ps_runner: Callable[[], str] | None,
+) -> frozenset[int]:
+    """Drop PIDs that are dead but not yet reaped: `os.kill(pid, 0)` succeeds on them, `ps` shows `Z`.
+
+    One `ps` call bounded by `deadline`; when it fails or no budget is left, `pids` stays as is.
+    """
+    remaining = deadline - time.monotonic()
+    if remaining < 0.05:
+        return pids
+    snap = collect_descendant_tree_snapshot(
+        root_pid, seed_pids=pids, timeout_seconds=remaining, ps_runner=ps_runner
+    )
+    return pids & snap.live_pids if snap.discovery_ok else pids
+
+
 def terminate_process_tree(
     root_pid: int,
     *,
@@ -460,6 +480,10 @@ def terminate_process_tree(
             time.sleep(0.01)
 
     surviving_pids = frozenset(p for p in last_good_pids if _is_pid_alive(p))
+    if surviving_pids and not any_discovery_failed:
+        surviving_pids = _without_unreaped_dead(
+            surviving_pids, root_pid, deadline=deadline, ps_runner=ps_runner
+        )
     return TreeTerminationResult(
         discovery_ok=not any_discovery_failed,
         used_pgid_fallback=used_pgid_fallback,

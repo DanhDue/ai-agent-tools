@@ -2081,6 +2081,38 @@ def test_unset_disk_floor_still_comes_from_the_environment_for_the_whole_run(
     assert "agy-low-disk-abort=1" in log.read_text(encoding="utf-8")
 
 
+_SIGTERM_IGNORING_WORKER = ["/bin/sh", "-c", 'trap "" TERM; sleep 60']
+
+
+def test_timed_out_worker_that_ignores_sigterm_is_killed_without_a_cleanup_warning(
+    tmp_path: Path,
+) -> None:
+    """The SIGKILL that ends a SIGTERM-ignoring worker leaves a dead child, which is not a survivor."""
+    _pc, _pool, _ps, dispatch, _dc, _ht, _tr = _mods()
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if k
+        not in ("D3NEXUS_IDLE_TIMEOUT_SECONDS", "D3NEXUS_DISPATCH_MIN_FREE_DISK_GB")
+    }
+    holder: list[subprocess.Popen[str] | None] = [None]
+    warnings: list[str] = []
+    rc, _out, err = dispatch._execute_launch(
+        _SIGTERM_IGNORING_WORKER,
+        cwd=tmp_path,
+        env=env,
+        stdin_text="",
+        profile=None,
+        via_ag_run=False,
+        launcher=None,
+        active_proc_holder=holder,
+        timeout_seconds=1.0,
+        teardown_warnings=warnings,
+    )
+    assert rc == 124, err
+    assert warnings == []
+
+
 PROMPT = "Review task_01 in slot one."
 
 
