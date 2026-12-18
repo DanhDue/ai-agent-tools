@@ -108,10 +108,13 @@ def _output_digest(repo_root: Path, rel_path: str) -> str | None:
         if target.is_dir():
             files = []
             for folder, subfolders, names in os.walk(target, onerror=_raise_scan_error):
-                # os.walk does not enter a linked folder, so reading the link below fails.
+                # os.walk does not enter a linked folder, so the link itself is refused below.
                 links = [name for name in subfolders if Path(folder, name).is_symlink()]
                 files += [Path(folder, name) for name in names + links]
         for path in sorted(files):
+            # Reading a named pipe would block for ever.
+            if not path.is_file():
+                return None
             digest.update(os.fsencode(path.relative_to(target)) + b"\0")
             digest.update(hashlib.sha256(path.read_bytes()).digest())
     except OSError:

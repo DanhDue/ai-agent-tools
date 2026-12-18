@@ -62,6 +62,8 @@ the 2026-12-01 telemetry of the `gate4_throughput` epic.
     the capability live. The record keeps a content digest of each path, so output left by an older
     build, or an extra file in a listed directory, misses with `required_output_changed`. A build
     that does not write the same bytes every time therefore hits only where that output was built.
+    A directory that holds a linked folder, or anything that cannot be read, is never cached
+    (`required_output_unreadable`), so do not list `node_modules` or similar dependency folders.
   - `key_commands`: argv lists whose output joins the key, for toolchain versions the runner cannot see.
   - **3-run verification protocol**: before adopting any new `capability_cache` entry, prove it in
     3 runs — (1) cold run populates cache and passes, (2) clean warm repeat hits cache (`cache_hit`)

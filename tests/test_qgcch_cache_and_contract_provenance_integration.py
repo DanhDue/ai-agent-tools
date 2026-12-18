@@ -673,7 +673,7 @@ def test_required_outputs_left_by_another_build_miss_the_cache(tmp_path: Path) -
     assert reasons() == changed
 
 
-@pytest.mark.parametrize("kind", ["unreadable", "linked"])
+@pytest.mark.parametrize("kind", ["unreadable", "linked", "pipe"])
 def test_output_folder_that_cannot_be_read_in_full_is_never_trusted(
     tmp_path: Path, kind: str
 ) -> None:
@@ -694,6 +694,8 @@ def test_output_folder_that_cannot_be_read_in_full_is_never_trusted(
         elsewhere = tmp_path / "elsewhere"
         elsewhere.mkdir()
         hidden.symlink_to(elsewhere, target_is_directory=True)
+    elif kind == "pipe":
+        os.mkfifo(hidden)
     else:
         hidden.mkdir()
         (hidden / "old.js").write_text("old", encoding="utf-8")
