@@ -1,0 +1,202 @@
+{
+  "schema": 1,
+  "task": "task_01_persona_argv_process_tree_and_dead_review_gc",
+  "runs": {
+    "red": {
+      "head": "dc72dfa03a7c111b8a2e25d5c570c05497e12dc0",
+      "tree": "d620ff7521f67c0731f4e751532eaf3bbc820b1e",
+      "patch_id": "5bdf7e93ab121e1376f63af2568659e86d1c277a",
+      "started": "2026-12-18T05:23:05Z",
+      "finished": "2026-12-18T05:23:06Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dspf_argv_tree_and_worktree_gc_integration.py::test_dspf_hp_01_agy_effort_args_cli_scope_and_live_store_sentinel",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-18T05:23:05Z",
+          "finished": "2026-12-18T05:23:05Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "______ test_dspf_hp_01_agy_effort_args_cli_scope_and_live_store_sentinel _______",
+            "tests/test_dspf_argv_tree_and_worktree_gc_integration.py:177: in test_dspf_hp_01_agy_effort_args_cli_scope_and_live_store_sentinel",
+            "    assert pc.agy_effort_args(\"gemini-4-neon-xhigh\", \"xhigh\") == []",
+            "           ^^^^^^^^^^^^^^^^^^",
+            "E   AttributeError: module 'persona_config' has no attribute 'agy_effort_args'",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_dspf_argv_tree_and_worktree_gc_integration.py::test_dspf_hp_01_agy_effort_args_cli_scope_and_live_store_sentinel",
+            "1 failed in 0.06s"
+          ],
+          "output_sha256": "e7d51a48e747cc12d5e387fa4ee0139e3dc7ea41acfcb4c1a302ac1bddb88144",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "dc72dfa03a7c111b8a2e25d5c570c05497e12dc0",
+      "tree": "74de60ad5f33de9ae0deaf5f4638678396b01c83",
+      "patch_id": "25bd81eaa3e777352165c755536d18878c10910b",
+      "started": "2026-12-18T05:38:25Z",
+      "finished": "2026-12-18T05:41:25Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dspf_argv_tree_and_worktree_gc_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-18T05:38:25Z",
+          "finished": "2026-12-18T05:38:28Z",
+          "output_tail": [
+            ".......                                                                  [100%]",
+            "7 passed in 2.82s"
+          ],
+          "output_sha256": "b3cfee4159780de5dbd1e2e74ea7384ae921fc9947b6e6ee79221049f9f15166",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "env VERIFY_SH_ACTIVE=1 python3 -m pytest -q --tb=short --maxfail=3 tests/test_fpg_persona_config.py tests/test_fpg_dispatch_and_quota.py tests/test_erif_oauth_and_quota_preflight_integration.py tests/test_fpg_agy_dispatch.py tests/test_assistant_orchestrator_handoff.py tests/test_fpg_checkpoint_and_briefs.py tests/test_token_throttling_acceptance.py tests/test_agy_effortless_models.py tests/test_phase3_watchdog_se12_and_c7.py tests/test_vint_proof_workspace_integration.py tests/test_awso_worktree_gc_and_disk_guard.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-18T05:38:28Z",
+          "finished": "2026-12-18T05:40:21Z",
+          "output_tail": [
+            "........................................................................ [ 30%]",
+            "........................................................................ [ 60%]",
+            "........................................................................ [ 91%]",
+            ".....................                                                    [100%]",
+            "237 passed in 113.46s (0:01:53)"
+          ],
+          "output_sha256": "62976ada7c16990b550c683240e272347cadf7a1344a917909fba102b77a1293",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check scripts/persona_config.py scripts/_process_safety.py skills/dev-implementation/resources/scripts/proof_workspace.py scripts/worktree_gc.py tests/test_fpg_persona_config.py tests/test_fpg_dispatch_and_quota.py tests/test_erif_oauth_and_quota_preflight_integration.py tests/test_fpg_agy_dispatch.py tests/test_assistant_orchestrator_handoff.py tests/test_fpg_checkpoint_and_briefs.py tests/test_token_throttling_acceptance.py tests/test_agy_effortless_models.py tests/test_dspf_argv_tree_and_worktree_gc_integration.py && ruff format --check scripts/_process_safety.py tests/test_fpg_persona_config.py tests/test_fpg_dispatch_and_quota.py tests/test_erif_oauth_and_quota_preflight_integration.py tests/test_fpg_agy_dispatch.py tests/test_assistant_orchestrator_handoff.py tests/test_fpg_checkpoint_and_briefs.py tests/test_token_throttling_acceptance.py tests/test_agy_effortless_models.py tests/test_dspf_argv_tree_and_worktree_gc_integration.py && mypy scripts/persona_config.py scripts/_process_safety.py skills/dev-implementation/resources/scripts/proof_workspace.py scripts/worktree_gc.py tests/test_fpg_persona_config.py tests/test_fpg_dispatch_and_quota.py tests/test_erif_oauth_and_quota_preflight_integration.py tests/test_fpg_agy_dispatch.py tests/test_assistant_orchestrator_handoff.py tests/test_fpg_checkpoint_and_briefs.py tests/test_token_throttling_acceptance.py tests/test_agy_effortless_models.py tests/test_dspf_argv_tree_and_worktree_gc_integration.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-18T05:40:21Z",
+          "finished": "2026-12-18T05:40:22Z",
+          "output_tail": [
+            "All checks passed!",
+            "10 files already formatted",
+            "Success: no issues found in 13 source files"
+          ],
+          "output_sha256": "a9535121a8dd63336ad0ce89500c49c22d06f9c59de96e3b6cf8a3c834029810",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/dspf-task-01.xml tests/test_dspf_argv_tree_and_worktree_gc_integration.py",
+          "expect": "exit 0; results build/test-results/dspf-task-01.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-18T05:40:22Z",
+          "finished": "2026-12-18T05:41:24Z",
+          "output_tail": [
+            ".......                                                                  [100%]",
+            "7 passed in 2.73s"
+          ],
+          "output_sha256": "b7a9e28c17a8913cf9a8554d854bb731e011ac945e720c72b0e6abdd1319fb13",
+          "test_state_wait_seconds": 59.242,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/dspf-task-01.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 7,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_dspf_hp_01_agy_effort_args_cli_scope_and_live_store_sentinel",
+                  "classname": "tests.test_dspf_argv_tree_and_worktree_gc_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dspf_ec_01_single_fork_ps_cpu_parser_zombie_skip_and_shared_budget",
+                  "classname": "tests.test_dspf_argv_tree_and_worktree_gc_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dspf_st_01_terminate_process_tree_reaps_sig_ign_flock_and_sigterm_forked_grandchild",
+                  "classname": "tests.test_dspf_argv_tree_and_worktree_gc_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dspf_ar_01_review_worktree_and_worktree_gc_prune_dead_pid_orphans_safely",
+                  "classname": "tests.test_dspf_argv_tree_and_worktree_gc_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dspf_ar_01_prune_dead_review_worktrees_closes_lock_fd_on_contention",
+                  "classname": "tests.test_dspf_argv_tree_and_worktree_gc_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dspf_ar_01_worktree_gc_fails_closed_when_porcelain_fails_or_omits_registered_entry",
+                  "classname": "tests.test_dspf_argv_tree_and_worktree_gc_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dspf_fr_01_unrecognized_model_classifier_protected_pids_and_ps_failure_fallbacks",
+                  "classname": "tests.test_dspf_argv_tree_and_worktree_gc_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "scripts/_process_safety.py",
+            "scripts/persona_config.py",
+            "scripts/worktree_gc.py",
+            "skills/dev-implementation/resources/scripts/proof_workspace.py",
+            "tests/test_agy_effortless_models.py",
+            "tests/test_assistant_orchestrator_handoff.py",
+            "tests/test_dspf_argv_tree_and_worktree_gc_integration.py",
+            "tests/test_erif_oauth_and_quota_preflight_integration.py",
+            "tests/test_fpg_agy_dispatch.py",
+            "tests/test_fpg_checkpoint_and_briefs.py",
+            "tests/test_fpg_dispatch_and_quota.py",
+            "tests/test_fpg_persona_config.py",
+            "tests/test_token_throttling_acceptance.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

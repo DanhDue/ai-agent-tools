@@ -39,8 +39,44 @@ DEFAULT_BASE_BRANCH = "develop"
 DEFAULT_TTL_HOURS = 12.0
 MIN_OPTIONS = 2
 MAX_OPTIONS = 3
+MAX_PIVOTS_PER_KEY = 1
+ALLOWED_DECISION_STAGES: tuple[str, ...] = (
+    "stage_1",
+    "design_critic",
+    "gate_1",
+    "stage_2",
+    "principal_review",
+    "gate_2",
+    "gate_3",
+    "implementation",
+    "task_review",
+    "cross_model_review",
+    "gate4",
+)
+TASK_SCOPED_DECISION_STAGES: frozenset[str] = frozenset(
+    {"implementation", "task_review"}
+)
+DECISION_SCHEMA_HINT = (
+    "Required keys: stage (one of: "
+    + ", ".join(ALLOWED_DECISION_STAGES)
+    + "), trigger, decided_by_persona ('ai_architect_reviewer'), "
+    "options (2-3 [{id, summary, tradeoffs}]), selected_option, rationale. "
+    "Optional: round, reported_location, symbol, category, pivot_key, "
+    "decided_by_model, contract_gap_note, applied_commit_sha."
+)
 
 _DECISION_ID_RE = re.compile(r"^FAD-(\d+)$")
+_EXPLICIT_PIVOT_ROUND_SUFFIX_RE = re.compile(
+    r"(?:[:/_-](?:round|r|attempt|pass)[-_]?\d+)$", re.IGNORECASE
+)
+_SYNTHETIC_COLON_ROUND_SUFFIX_RE = re.compile(
+    r"(?:[:/](?:round|r|attempt|pass)[-_]?\d+)$", re.IGNORECASE
+)
+_VALID_TASK_ID_RE = re.compile(r"^task_[a-z0-9_]+$")
+
+
+class PivotExhaustedError(ValueError):
+    """Raised when a structural `pivot_key` has exhausted its +1 Root-Cause Pivot cap."""
 _LINE_SPAN_LIST = r"L?\d+(?:\s*[-–:]\s*L?\d+)*(?:\s*,\s*L?\d+(?:\s*[-–:]\s*L?\d+)*)*"
 _LINE_ANCHOR_RE = re.compile(
     r"^L\d+(?:\s*[-–:]\s*L?\d+)*(?:\s*,\s*L?\d+(?:\s*[-–:]\s*L?\d+)*)*$",
@@ -747,6 +783,126 @@ def compute_pivot_key(
     return f"{norm_path}::{discriminator}"
 
 
+def _normalize_decision_stage(
+    raw_stage_obj: Any, *, include_hint: bool = False
+) -> str:
+    raw_stage = str(raw_stage_obj or "").strip().lower()
+    if raw_stage == "gate_4":
+        raw_stage = "gate4"
+    if raw_stage not in ALLOWED_DECISION_STAGES:
+        msg = (
+            f"stage must be one of {list(ALLOWED_DECISION_STAGES)}, "
+            f"got {raw_stage_obj!r}"
+        )
+        if include_hint:
+            msg = f"{msg} ({DECISION_SCHEMA_HINT})"
+        raise ValueError(msg)
+    return raw_stage
+
+
+def canonicalize_decision_pivot_key(
+    epic_slug: str,
+    stage: str,
+    *,
+    trigger: str,
+    reported_location: str = "",
+    symbol: str | None = None,
+    category: str | None = None,
+    explicit_pivot: Any = None,
+) -> str:
+    """Canonicalize and validate a decision `pivot_key` against round-suffix and scope bypasses."""
+    norm_slug = _require_epic_slug(epic_slug)
+    norm_stage = _normalize_decision_stage(stage)
+    trigger_upper = str(trigger or "").strip().upper()
+
+    loc = str(reported_location or "").strip()
+    symbol_val = (
+        symbol.strip() if isinstance(symbol, str) and symbol.strip() else None
+    )
+    category_val = (
+        category.strip() if isinstance(category, str) and category.strip() else None
+    )
+    norm_path, embedded_symbol = (
+        _split_location_and_anchor(loc) if loc else ("", None)
+    )
+
+    if explicit_pivot is not None and not isinstance(explicit_pivot, str):
+        raise ValueError(
+            f"pivot_key must be a string when provided, got {type(explicit_pivot).__name__}"
+        )
+    explicit_clean = explicit_pivot.strip() if isinstance(explicit_pivot, str) else ""
+
+    if trigger_upper == "FIX_LOOP":
+        loc_no_span = _strip_trailing_line_spans(loc) if loc else ""
+        for field_name, field_val in (
+            ("reported_location", loc_no_span),
+            ("reported_location", norm_path),
+            ("symbol", symbol_val.strip("`") if symbol_val else None),
+            ("reported_location#symbol", embedded_symbol),
+            ("category", category_val.strip("`") if category_val else None),
+        ):
+            if field_val and _SYNTHETIC_COLON_ROUND_SUFFIX_RE.search(field_val):
+                raise ValueError(
+                    f"{field_name} contains synthetic round/pass suffix {field_val!r}; "
+                    "use the canonical structural location/symbol without round suffixes"
+                )
+
+    if loc:
+        if trigger_upper == "FIX_LOOP" and not (
+            symbol_val or embedded_symbol or category_val
+        ):
+            raise ValueError(
+                "FIX_LOOP decisions require a non-empty 'symbol' (or #symbol anchor) or 'category'"
+            )
+        canonical_pkey = compute_pivot_key(
+            loc, symbol=symbol_val, category=category_val
+        )
+        if explicit_clean:
+            if explicit_clean == canonical_pkey:
+                return canonical_pkey
+            if _EXPLICIT_PIVOT_ROUND_SUFFIX_RE.search(explicit_clean):
+                raise ValueError(
+                    f"pivot_key {explicit_clean!r} contains a synthetic round/pass suffix "
+                    f"and does not match canonical pivot_key {canonical_pkey!r}"
+                )
+            raise ValueError(
+                f"pivot_key override {explicit_clean!r} does not match "
+                f"canonical pivot_key {canonical_pkey!r}"
+            )
+        return canonical_pkey
+
+    canonical_pkey = f"{norm_stage}:{norm_slug}"
+    if norm_stage not in TASK_SCOPED_DECISION_STAGES:
+        if explicit_clean and explicit_clean != canonical_pkey:
+            if _EXPLICIT_PIVOT_ROUND_SUFFIX_RE.search(explicit_clean):
+                raise ValueError(
+                    f"pivot_key {explicit_clean!r} contains a synthetic round/pass suffix; "
+                    f"expected canonical epic-stage key {canonical_pkey!r}"
+                )
+            raise ValueError(
+                f"pivot_key override {explicit_clean!r} is forbidden on empty-location "
+                f"epic-stage decision; expected {canonical_pkey!r}"
+            )
+        return canonical_pkey
+
+    if explicit_clean:
+        if explicit_clean == canonical_pkey:
+            return canonical_pkey
+        stage_prefix = f"{norm_stage}:"
+        if explicit_clean.startswith(stage_prefix):
+            target_id = explicit_clean[len(stage_prefix) :]
+            if _VALID_TASK_ID_RE.fullmatch(
+                target_id
+            ) and not _EXPLICIT_PIVOT_ROUND_SUFFIX_RE.search(target_id):
+                return explicit_clean
+        raise ValueError(
+            f"pivot_key {explicit_clean!r} is invalid for task-scoped stage "
+            f"{norm_stage!r}; expected {canonical_pkey!r} or '{norm_stage}:task_<id>' "
+            "without round/pass suffixes"
+        )
+    return canonical_pkey
+
+
 def _git_run(cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         ["git", "-C", str(cwd), *args],
@@ -890,16 +1046,16 @@ def record_pivot_attempt(root: Path, pivot_key: str) -> tuple[bool, int]:
             else {}
         )
         current = pivot_counts.get(key, 0)
-        if current >= 1:
+        if current >= MAX_PIVOTS_PER_KEY:
             return False, current
-        pivot_counts[key] = 1
+        pivot_counts[key] = current + 1
         state["pivot_counts"] = pivot_counts
         _write_json_atomic(_state_path(primary_root), state)
-        return True, 1
+        return True, current + 1
 
 
 def consume_arbiter_extra_round(root: Path, epic_slug: str) -> bool:
-    """Allow at most one post-Round-3 Arbiter Convergence Pass per epic under `.full_auto.lock`."""
+    """Allow at most one post-Round-2 Arbiter Convergence Pass per epic under `.full_auto.lock`."""
     norm_slug = _require_epic_slug(epic_slug)
     primary_root = resolve_primary_repo_root(root)
 
@@ -929,12 +1085,17 @@ def _validate_and_normalize_decision_payload(
     now_utc: datetime | None = None,
 ) -> dict[str, Any]:
     if not isinstance(payload, Mapping):
-        raise TypeError("Decision payload must be a JSON object")
+        raise TypeError(
+            f"Decision payload must be a JSON object ({DECISION_SCHEMA_HINT})"
+        )
+
+    stage = _normalize_decision_stage(payload.get("stage"), include_hint=True)
 
     persona = str(payload.get("decided_by_persona") or "").strip()
     if persona != REQUIRED_ARBITER_PERSONA:
         raise ValueError(
-            f"decided_by_persona must be {REQUIRED_ARBITER_PERSONA!r}, got {persona!r}"
+            f"decided_by_persona must be {REQUIRED_ARBITER_PERSONA!r}, "
+            f"got {persona!r} ({DECISION_SCHEMA_HINT})"
         )
 
     options_raw = payload.get("options")
@@ -947,19 +1108,25 @@ def _validate_and_normalize_decision_payload(
             else type(options_raw).__name__
         )
         raise ValueError(
-            f"options must contain between {MIN_OPTIONS} and {MAX_OPTIONS} entries (got {count})"
+            f"options must contain between {MIN_OPTIONS} and {MAX_OPTIONS} entries "
+            f"(got {count}) ({DECISION_SCHEMA_HINT})"
         )
 
     normalized_options: list[dict[str, str]] = []
     option_ids: set[str] = set()
     for idx, opt in enumerate(options_raw):
         if not isinstance(opt, Mapping):
-            raise TypeError(f"options[{idx}] must be an object")
+            raise TypeError(
+                f"options[{idx}] must be an object ({DECISION_SCHEMA_HINT})"
+            )
         opt_id = str(opt.get("id") or "").strip()
         summary = str(opt.get("summary") or "").strip()
         tradeoffs = str(opt.get("tradeoffs") or "").strip()
         if not opt_id or not summary:
-            raise ValueError(f"options[{idx}] requires non-empty 'id' and 'summary'")
+            raise ValueError(
+                f"options[{idx}] requires non-empty 'id' and 'summary' "
+                f"({DECISION_SCHEMA_HINT})"
+            )
         option_ids.add(opt_id)
         normalized_options.append(
             {"id": opt_id, "summary": summary, "tradeoffs": tradeoffs}
@@ -967,15 +1134,20 @@ def _validate_and_normalize_decision_payload(
 
     selected_option = str(payload.get("selected_option") or "").strip()
     if not selected_option:
-        raise ValueError("selected_option must be non-empty")
-    if option_ids and selected_option not in option_ids:
         raise ValueError(
-            f"selected_option {selected_option!r} must match one of {sorted(option_ids)}"
+            f"selected_option must be non-empty ({DECISION_SCHEMA_HINT})"
+        )
+    if selected_option not in option_ids:
+        raise ValueError(
+            f"selected_option {selected_option!r} must match one of "
+            f"{sorted(option_ids)} ({DECISION_SCHEMA_HINT})"
         )
 
     rationale_raw = payload.get("rationale")
     if not isinstance(rationale_raw, str) or not rationale_raw.strip():
-        raise ValueError("rationale must be a non-empty string")
+        raise ValueError(
+            f"rationale must be a non-empty string ({DECISION_SCHEMA_HINT})"
+        )
 
     trigger = (
         str(payload.get("trigger") or "ARBITER_DECISION").strip() or "ARBITER_DECISION"
@@ -999,27 +1171,35 @@ def _validate_and_normalize_decision_payload(
         symbol_val or embedded_symbol or category_val
     ):
         raise ValueError(
-            "FIX_LOOP decisions require a non-empty 'symbol' (or #symbol anchor) or 'category'"
+            "FIX_LOOP decisions require a non-empty 'symbol' (or #symbol anchor) or "
+            f"'category' ({DECISION_SCHEMA_HINT})"
         )
 
-    explicit_pivot = payload.get("pivot_key")
-    if symbol_val or embedded_symbol or category_val:
-        pivot_key = compute_pivot_key(
-            reported_location, symbol=symbol_val, category=category_val
+    try:
+        pivot_key = canonicalize_decision_pivot_key(
+            epic_slug,
+            stage,
+            trigger=trigger,
+            reported_location=reported_location,
+            symbol=symbol_val,
+            category=category_val,
+            explicit_pivot=payload.get("pivot_key"),
         )
-    elif isinstance(explicit_pivot, str) and explicit_pivot.strip():
-        pivot_key = explicit_pivot.strip()
-    elif reported_location:
-        pivot_key = compute_pivot_key(reported_location)
-    else:
-        pivot_key = "<unspecified>::<file-scope>"
+    except ValueError as exc:
+        raise ValueError(f"{exc} ({DECISION_SCHEMA_HINT})") from exc
 
     round_raw = payload.get("round", 1)
-    if isinstance(round_raw, bool) or not isinstance(round_raw, int):
+    if isinstance(round_raw, bool):
+        raise TypeError(
+            f"round must be an integer, got {round_raw!r} ({DECISION_SCHEMA_HINT})"
+        )
+    if not isinstance(round_raw, int):
         try:
             round_num = int(round_raw)
         except (TypeError, ValueError) as exc:
-            raise ValueError(f"round must be an integer, got {round_raw!r}") from exc
+            raise ValueError(
+                f"round must be an integer, got {round_raw!r} ({DECISION_SCHEMA_HINT})"
+            ) from exc
     else:
         round_num = round_raw
 
@@ -1044,8 +1224,7 @@ def _validate_and_normalize_decision_payload(
         "decision_id": "",
         "timestamp": _format_utc_iso(_utc_now(now_utc)),
         "epic_slug": epic_slug,
-        "stage": str(payload.get("stage") or "cross_model_review").strip()
-        or "cross_model_review",
+        "stage": stage,
         "round": round_num,
         "trigger": trigger,
         "reported_location": reported_location,
@@ -1067,6 +1246,7 @@ def log_decision(
     *,
     commit_sha: str | None = None,
     now_utc: datetime | None = None,
+    enforce_pivot_cap: bool = True,
 ) -> dict[str, Any]:
     """Validate and append a Role 2.1 decision with monotonic `FAD-<NN>` under `.full_auto.lock`."""
     norm_slug = _require_epic_slug(epic_slug)
@@ -1078,6 +1258,29 @@ def log_decision(
     ledger_path = _decision_ledger_path(primary_root, norm_slug)
 
     with _full_auto_lock(primary_root):
+        pending_state_update: dict[str, Any] | None = None
+        if enforce_pivot_cap and record["trigger"].upper() == "FIX_LOOP":
+            raw = _read_raw_state(primary_root)
+            state = _default_state()
+            state.update(raw)
+            pivot_counts_raw = state.get("pivot_counts")
+            pivot_counts: dict[str, int] = (
+                {str(k): int(v) for k, v in pivot_counts_raw.items()}
+                if isinstance(pivot_counts_raw, dict)
+                else {}
+            )
+            pkey = str(record["pivot_key"])
+            current = pivot_counts.get(pkey, 0)
+            if current >= MAX_PIVOTS_PER_KEY:
+                raise PivotExhaustedError(
+                    f"PIVOT_EXHAUSTED_FIX_LOOP: structural pivot_key '{pkey}' already "
+                    f"exhausted its +1 Root-Cause Pivot cap (count={current}); "
+                    "disarm or escalate to Role 1.0"
+                )
+            pivot_counts[pkey] = current + 1
+            state["pivot_counts"] = pivot_counts
+            pending_state_update = state
+
         existing = _read_ledger_records(ledger_path)
         max_num = 0
         for row in existing:
@@ -1085,6 +1288,8 @@ def log_decision(
             if match:
                 max_num = max(max_num, int(match.group(1)))
         record["decision_id"] = f"FAD-{max_num + 1:02d}"
+        if pending_state_update is not None:
+            _write_json_atomic(_state_path(primary_root), pending_state_update)
         _append_jsonl_synced(ledger_path, record)
 
     return record
@@ -1764,6 +1969,14 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     p_log.add_argument("--epic", required=True, help="Target epic slug.")
     p_log.add_argument(
+        "--stage",
+        default=None,
+        help=(
+            "Canonical lifecycle stage when omitted from JSON "
+            f"(one of: {', '.join(ALLOWED_DECISION_STAGES)})."
+        ),
+    )
+    p_log.add_argument(
         "--from-json",
         default="-",
         help="Path to JSON payload file, or '-' to read from stdin (default: '-').",
@@ -1826,12 +2039,32 @@ def _load_json_payload(source: str) -> dict[str, Any]:
         raw_text = Path(source).read_text(encoding="utf-8")
     data = json.loads(raw_text)
     if not isinstance(data, dict):
-        raise TypeError("Decision JSON payload must be a JSON object")
+        raise TypeError(
+            f"Decision JSON payload must be a JSON object ({DECISION_SCHEMA_HINT})"
+        )
     return data
 
 
 def _print_json(data: Mapping[str, Any]) -> None:
     print(json.dumps(data, indent=2, ensure_ascii=False))
+
+
+def cmd_log_decision(args: argparse.Namespace, root: Path) -> int:
+    """Execute the `log-decision` CLI subcommand with canonical stage & pivot cap enforcement."""
+    try:
+        payload = _load_json_payload(args.from_json)
+        cli_stage = getattr(args, "stage", None)
+        if cli_stage is not None and not str(payload.get("stage") or "").strip():
+            payload["stage"] = cli_stage
+        record = log_decision(root, args.epic, payload, commit_sha=args.commit_sha)
+    except PivotExhaustedError as exc:
+        sys.stderr.write(f"full-auto error: {exc}\n")
+        return 2
+    except (ValueError, TypeError, json.JSONDecodeError, OSError) as exc:
+        sys.stderr.write(f"full-auto error: {exc}\n")
+        return 2
+    _print_json(record)
+    return 0
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -1900,10 +2133,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 0
 
         if args.command == "log-decision":
-            payload = _load_json_payload(args.from_json)
-            record = log_decision(root, args.epic, payload, commit_sha=args.commit_sha)
-            _print_json(record)
-            return 0
+            return cmd_log_decision(args, root)
 
         if args.command == "bind-sha":
             record = bind_decision_sha(

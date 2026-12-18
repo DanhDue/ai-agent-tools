@@ -1,0 +1,182 @@
+{
+  "schema": 1,
+  "task": "task_04_worker_pool_slug_guard_and_observation_sweep",
+  "runs": {
+    "red": {
+      "head": "f3b9320a264e41c9f924591603766aac362736c4",
+      "tree": "86c0a8b227911155073c69e5c65c417c77028aac",
+      "patch_id": "cbaab3fcecc4ffa9fad7b95dde4ad287e963c36b",
+      "started": "2026-12-18T05:55:03Z",
+      "finished": "2026-12-18T05:55:08Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dspf_pool_slug_and_observations_integration.py::test_dspf_hp_04_pass1_observations_preserved_across_fix_pass1",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-18T05:55:03Z",
+          "finished": "2026-12-18T05:55:08Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "________ test_dspf_hp_04_pass1_observations_preserved_across_fix_pass1 _________",
+            "tests/test_dspf_pool_slug_and_observations_integration.py:481: in test_dspf_hp_04_pass1_observations_preserved_across_fix_pass1",
+            "    assert journal1.is_file(), f\"Missing Pass 1 observation journal at {journal1}\"",
+            "E   AssertionError: Missing Pass 1 observation journal at /private/tmp/ag_trananh/pytest-of-danhdueexoictif/pytest-1728/test_dspf_hp_04_pass1_observat0/repo/.devtool/state/pool_review_state/demo-epic/task_01.json",
+            "E   assert False",
+            "E    +  where False = is_file()",
+            "E    +    where is_file = PosixPath('/private/tmp/ag_trananh/pytest-of-danhdueexoictif/pytest-1728/test_dspf_hp_04_pass1_observat0/repo/.devtool/state/pool_review_state/demo-epic/task_01.json').is_file",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_dspf_pool_slug_and_observations_integration.py::test_dspf_hp_04_pass1_observations_preserved_across_fix_pass1",
+            "1 failed in 4.19s"
+          ],
+          "output_sha256": "18c3223159737f0196624eb34f1c8948bd1b9e1d43b07d8adea246574f0a2fbf",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "f3b9320a264e41c9f924591603766aac362736c4",
+      "tree": "5efc6c09232731c654cc13ae6ba897ab7c4844a6",
+      "patch_id": "fcf0abb95bf18edd754092182ad65e149ce11d28",
+      "started": "2026-12-18T06:10:33Z",
+      "finished": "2026-12-18T06:17:09Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dspf_pool_slug_and_observations_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-18T06:10:33Z",
+          "finished": "2026-12-18T06:13:04Z",
+          "output_tail": [
+            "......                                                                   [100%]",
+            "6 passed in 32.38s"
+          ],
+          "output_sha256": "6675cf674c8f8a9587a20c8e22b3548a44e073dd8171d8e1951bd1a48c1a3673",
+          "test_state_wait_seconds": 118.659,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 skills/dev-implementation/resources/scripts/test_manage_worker_pool.py skills/dev-implementation/resources/scripts/test_audit_epic.py tests/test_trc_worker_pool_triage.py tests/test_plq_worker_pool_polyglot.py tests/test_dtrp_audit_critic_integration.py tests/test_vint_audit_and_flag_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-18T06:13:04Z",
+          "finished": "2026-12-18T06:16:39Z",
+          "output_tail": [
+            ".............................................................. [ 55%]",
+            "..................................................                       [100%]",
+            "112 passed, 10 subtests passed in 215.30s (0:03:35)"
+          ],
+          "output_sha256": "09913dd4444598b9f835654511ec65676ad6d6e0f885626dbd3c8281530a0528",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check skills/dev-implementation/resources/scripts/manage_worker_pool.py skills/dev-implementation/resources/scripts/audit_epic.py tests/test_dspf_pool_slug_and_observations_integration.py && ruff format --check tests/test_dspf_pool_slug_and_observations_integration.py && mypy skills/dev-implementation/resources/scripts/manage_worker_pool.py skills/dev-implementation/resources/scripts/audit_epic.py tests/test_dspf_pool_slug_and_observations_integration.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-18T06:16:39Z",
+          "finished": "2026-12-18T06:16:39Z",
+          "output_tail": [
+            "All checks passed!",
+            "1 file already formatted",
+            "Success: no issues found in 3 source files"
+          ],
+          "output_sha256": "5e2358fa63c1c68fad1a86b0c8b167c02a9d3c16bbcabee2a68886b2cf2b9cef",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/dspf-task-04.xml tests/test_dspf_pool_slug_and_observations_integration.py",
+          "expect": "exit 0; results build/test-results/dspf-task-04.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-18T06:16:39Z",
+          "finished": "2026-12-18T06:17:09Z",
+          "output_tail": [
+            "......                                                                   [100%]",
+            "6 passed in 28.97s"
+          ],
+          "output_sha256": "48d9ea439b60290d528fda59d760efc3c3a78a21da6f6a8feba650d981c03e9d",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/dspf-task-04.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 5,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_dspf_hp_04_pass1_observations_preserved_across_fix_pass1",
+                  "classname": "tests.test_dspf_pool_slug_and_observations_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dspf_ec_04_resume_merge_recovers_pre_and_post_merge_crashes_idempotently",
+                  "classname": "tests.test_dspf_pool_slug_and_observations_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dspf_st_04_sweep_observations_transitions_audit_epic_human_read_flag",
+                  "classname": "tests.test_dspf_pool_slug_and_observations_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dspf_ar_04_sweep_observations_rejects_defer_on_fail_open_pattern",
+                  "classname": "tests.test_dspf_pool_slug_and_observations_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dspf_fr_04_slug_guard_failed_slot_guard_and_merge_failed_stderr",
+                  "classname": "tests.test_dspf_pool_slug_and_observations_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/dev-implementation/resources/scripts/audit_epic.py",
+            "skills/dev-implementation/resources/scripts/manage_worker_pool.py",
+            "tests/test_dspf_pool_slug_and_observations_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

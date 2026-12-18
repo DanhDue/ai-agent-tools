@@ -15,10 +15,15 @@ import io
 import json
 import os
 import re
+import shlex
 import shutil
 import signal
 import subprocess
 import sys
+
+_REAL_SUBPROCESS_POPEN = subprocess.Popen
+# Start of the line resume_context writes when an agy review brief will get its delta at dispatch.
+_REVIEW_DELTA_MARK = "REVIEW DELTA (epic `"
 import tempfile
 import threading
 import time
@@ -48,6 +53,8 @@ from _task_review_policy import HIGH_RISK_LABELS, needs_task_review  # noqa: E40
 from agy_dispatch import inject_worktree_kit_env  # noqa: E402
 
 REVIEW_MIN_IDLE_TIMEOUT_SECONDS: float = 1800.0
+# Longest wait for output still buffered after a dispatch's process tree was torn down.
+TEARDOWN_DRAIN_SECONDS: float = 2.0
 DEFAULT_PROGRAMMER_MODEL = "gemini-4-hydrogen-xhigh"
 DEFAULT_PROGRAMMER_EFFORT = "xhigh"
 LEGACY_PROGRAMMER_MODELS = frozenset({"gemini-3.8-flash", "gemini-3.8-flash-high"})
@@ -569,13 +576,13 @@ def normalize_agy_effort(raw: str) -> str:
 
 
 def build_agy_command(model: str, effort: str, mode: str = "auto") -> list[str]:
-    """Construct canonical agy CLI invocation args with normalized effort."""
+    """Construct canonical agy CLI invocation args with CLI-scoped effort handling."""
+    eff_args = _persona_config().agy_effort_args(model, normalize_agy_effort(effort))
     return [
         "agy",
         "--model",
         model,
-        "--effort",
-        normalize_agy_effort(effort),
+        *eff_args,
         "--mode",
         mode,
     ]
@@ -977,6 +984,26 @@ def _extract_attempt_output_from_log(log_path: Path) -> str:
     return "\n".join(collected)
 
 
+def _exception_detail(exc: BaseException) -> str:
+    """`Type: message`, or the bare type name when the message is empty."""
+    text = str(exc).strip()
+    return f"{type(exc).__name__}: {text}" if text else type(exc).__name__
+
+
+def _decode_stream(value: str | bytes | None) -> str:
+    """Captured output as text; `TimeoutExpired` carries bytes even for a text-mode process."""
+    if value is None:
+        return ""
+    if isinstance(value, bytes):
+        return value.decode("utf-8", errors="replace")
+    return str(value)
+
+
+def _append_line(text: str, line: str) -> str:
+    """`text` with `line` appended on its own line."""
+    return f"{text.rstrip()}\n{line}" if text.strip() else line
+
+
 class ModelDispatcher:
     """Supervises and dispatches headless model processes in isolated process groups."""
 
@@ -1031,12 +1058,22 @@ class ModelDispatcher:
         self, cli: str, args: list[str]
     ) -> tuple[Any, str, dict[str, Any], Path | None]:
         ctx = getattr(self._ctx_local, "context", None)
-        if isinstance(ctx, dict):
+        explicit_log: Path | None = (
+            Path(ctx["log_path"])
+            if isinstance(ctx, dict) and ctx.get("log_path") is not None
+            else None
+        )
+        if (
+            isinstance(ctx, dict)
+            and "binding" in ctx
+            and "mode" in ctx
+            and "owner" in ctx
+        ):
             return (
                 ctx["binding"],
                 str(ctx["mode"]),
                 dict(ctx["owner"]),
-                ctx.get("log_path"),
+                explicit_log,
             )
         pc = _persona_config()
         mode = (
@@ -1072,7 +1109,7 @@ class ModelDispatcher:
             "slot": None,
             "role": "runner",
         }
-        return binding, mode, owner, None
+        return binding, mode, owner, explicit_log
 
     def probe_model(self, cli: str, model: str) -> tuple[bool, str]:
         """Verify model capabilities via headless CLI before state initialization."""
@@ -1187,7 +1224,7 @@ class ModelDispatcher:
                     )
                 )
                 return (rc or 1), log_output, timeout_err
-            return (rc or 1), log_output, ""
+            return (rc or 1), log_output, ("\n".join(report) if report else "")
         if status == "quota_midrun":
             return (rc or 1), log_output, "quota_midrun"
         if status in ("model_unavailable", "preflight_failed"):
@@ -1202,24 +1239,82 @@ class ModelDispatcher:
     def _terminate_pgid_safely(proc: subprocess.Popen[str]) -> None:
         pgid = proc.pid
         is_mock = type(proc).__module__.startswith("unittest.mock")
-        if (
-            not is_mock
-            and isinstance(pgid, int)
-            and _process_safety().is_protected_pid(pgid)
-        ):
-            return
-        with contextlib.suppress(ProcessLookupError, PermissionError, OSError):
-            os.killpg(pgid, signal.SIGTERM)
-        alive = True
-        start_time = time.monotonic()
-        while time.monotonic() - start_time < 1.0:
-            if proc.poll() is not None:
-                alive = False
-                break
-            time.sleep(0.05)
-        if alive:
+        if is_mock:
             with contextlib.suppress(ProcessLookupError, PermissionError, OSError):
-                os.killpg(pgid, signal.SIGKILL)
+                os.killpg(pgid, signal.SIGTERM)
+            alive = True
+            start_time = time.monotonic()
+            while time.monotonic() - start_time < 1.0:
+                if proc.poll() is not None:
+                    alive = False
+                    break
+                time.sleep(0.05)
+            if alive:
+                with contextlib.suppress(ProcessLookupError, PermissionError, OSError):
+                    os.killpg(pgid, signal.SIGKILL)
+            return
+        if isinstance(pgid, int) and pgid > 1:
+            _process_safety().terminate_process_tree(pgid, grace_seconds=1.0)
+            with contextlib.suppress(OSError, subprocess.SubprocessError):
+                proc.wait(timeout=0.5)
+
+    @staticmethod
+    def _drain_after_teardown(
+        proc: subprocess.Popen[str],
+        first_timeout: subprocess.TimeoutExpired | None,
+    ) -> tuple[str, str]:
+        """Return what the torn-down tree wrote to both pipes, waiting at most `TEARDOWN_DRAIN_SECONDS`.
+
+        `communicate()` keeps what it already read, so this returns everything from the start. A
+        descendant that escaped the reaper can hold the pipes open; the second timeout then yields
+        the output read so far, and the pipes are closed.
+        """
+        out: str | bytes | None
+        err: str | bytes | None
+        try:
+            out, err = proc.communicate(timeout=TEARDOWN_DRAIN_SECONDS)
+        except subprocess.TimeoutExpired as exc:
+            out, err = exc.output, exc.stderr
+            for pipe in (proc.stdout, proc.stderr):
+                if pipe is not None:
+                    with contextlib.suppress(OSError, ValueError):
+                        pipe.close()
+        except Exception:
+            out, err = (
+                (first_timeout.output, first_timeout.stderr)
+                if first_timeout is not None
+                else (None, None)
+            )
+        return _decode_stream(out), _decode_stream(err)
+
+    @staticmethod
+    def _write_direct_dispatch_log(
+        log_path: Path | None,
+        *,
+        cli: str,
+        cmd: Sequence[str],
+        returncode: int,
+        stdout: str,
+        stderr: str,
+    ) -> None:
+        """Persist stdout, stderr, and exit metadata when ctx['log_path'] is set on direct CLI branches."""
+        if log_path is None:
+            return
+        try:
+            target = Path(log_path)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            lines = [
+                f"dispatch-cli: {cli}",
+                f"dispatch-argv: {shlex.join(cmd)}",
+                "=== STDOUT ===",
+                stdout.rstrip("\n"),
+                "=== STDERR ===",
+                stderr.rstrip("\n"),
+                f"exit_code={returncode}",
+            ]
+            target.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        except OSError:
+            pass
 
     def dispatch(self, cli: str, args: list[str], prompt: str) -> tuple[int, str, str]:
         """Dispatch headless process with pool routing, dispatch env, process group isolation, and timeout supervision."""
@@ -1230,28 +1325,72 @@ class ModelDispatcher:
         if cli == "agy":
             resolved_home = pc.get_real_home(self.real_home)
             pool_cfg = _agy_pool().load_pool_config(real_home=resolved_home)
-            if pool_cfg.get("pool"):
+            popen_is_mocked = (
+                subprocess.Popen is not _REAL_SUBPROCESS_POPEN
+                or type(subprocess.Popen).__module__.startswith("unittest.mock")
+            )
+            if pool_cfg.get("pool") or not popen_is_mocked:
                 return self._dispatch_via_pool(cli, args, prompt)
+
+        ctx = getattr(self._ctx_local, "context", None)
+        direct_log_path: Path | None = (
+            Path(ctx["log_path"])
+            if isinstance(ctx, dict) and ctx.get("log_path") is not None
+            else None
+        )
 
         cmd = [cli] + args
         launch_env = pc.build_dispatch_env(cmd, os.environ)
         if self.worktree_dir:
             launch_env = inject_worktree_kit_env(launch_env, Path(self.worktree_dir))
+        agy = _agy_dispatch()
         try:
-            proc = subprocess.Popen(
-                cmd,
-                cwd=self.worktree_dir,
-                env=launch_env,
-                stdin=subprocess.PIPE,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
-                start_new_session=True,
+            proc = agy.spawn_supervised(
+                lambda: subprocess.Popen(
+                    cmd,
+                    cwd=self.worktree_dir,
+                    env=launch_env,
+                    stdin=subprocess.PIPE,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                    start_new_session=True,
+                )
             )
+        except agy.WorkerSpawnRefused as exc:
+            # This process is stopping on a signal: a cancelled task, not an unavailable model.
+            err_msg = str(exc)
+            self._write_direct_dispatch_log(
+                direct_log_path,
+                cli=cli,
+                cmd=cmd,
+                returncode=130,
+                stdout="",
+                stderr=err_msg,
+            )
+            return 130, "", err_msg
         except FileNotFoundError:
-            return 1, "", f"CLI binary '{cli}' not found on PATH"
+            err_msg = f"CLI binary '{cli}' not found on PATH"
+            self._write_direct_dispatch_log(
+                direct_log_path,
+                cli=cli,
+                cmd=cmd,
+                returncode=1,
+                stdout="",
+                stderr=err_msg,
+            )
+            return 1, "", err_msg
         except Exception as exc:
-            return 1, "", f"Failed to spawn process: {exc}"
+            err_msg = f"Failed to spawn process: {exc}"
+            self._write_direct_dispatch_log(
+                direct_log_path,
+                cli=cli,
+                cmd=cmd,
+                returncode=1,
+                stdout="",
+                stderr=err_msg,
+            )
+            return 1, "", err_msg
 
         is_mock_proc = type(proc).__module__.startswith("unittest.mock")
         eff_idle = (
@@ -1264,17 +1403,55 @@ class ModelDispatcher:
                 stdout, stderr = proc.communicate(
                     input=prompt, timeout=self.timeout_seconds
                 )
-                return proc.returncode, stdout, stderr
-            except subprocess.TimeoutExpired:
+                rc = int(proc.returncode or 0)
+                self._write_direct_dispatch_log(
+                    direct_log_path,
+                    cli=cli,
+                    cmd=cmd,
+                    returncode=rc,
+                    stdout=stdout or "",
+                    stderr=stderr or "",
+                )
+                return rc, stdout, stderr
+            except subprocess.TimeoutExpired as exc:
                 self._terminate_pgid_safely(proc)
-                return (
-                    124,
-                    "",
+                out, err = self._drain_after_teardown(proc, exc)
+                err = _append_line(
+                    err,
                     f"Process timeout: execution timed out after {self.timeout_seconds}s",
                 )
-            except Exception as exc:
-                return 1, "", f"Process execution error: {exc}"
+                self._write_direct_dispatch_log(
+                    direct_log_path,
+                    cli=cli,
+                    cmd=cmd,
+                    returncode=124,
+                    stdout=out,
+                    stderr=err,
+                )
+                return 124, out, err
+            except BaseException as exc:
+                # An error, Ctrl-C or SystemExit while waiting: end the tree and keep what it wrote.
+                with contextlib.suppress(Exception):
+                    self._terminate_pgid_safely(proc)
+                out, err = self._drain_after_teardown(proc, None)
+                err = _append_line(
+                    err, f"Process execution error: {_exception_detail(exc)}"
+                )
+                self._write_direct_dispatch_log(
+                    direct_log_path,
+                    cli=cli,
+                    cmd=cmd,
+                    returncode=1,
+                    stdout=out,
+                    stderr=err,
+                )
+                if not isinstance(exc, Exception):
+                    raise
+                return 1, out, err
 
+        out_chunks: list[str] = []
+        err_chunks: list[str] = []
+        readers: list[threading.Thread] = []
         try:
             if proc.stdin is not None:
                 with contextlib.suppress(BrokenPipeError, OSError):
@@ -1283,8 +1460,6 @@ class ModelDispatcher:
                     proc.stdin.close()
 
             last_activity = [time.monotonic()]
-            out_chunks: list[str] = []
-            err_chunks: list[str] = []
 
             def _drain(pipe: Any, sink: list[str]) -> None:
                 if pipe is None:
@@ -1306,7 +1481,9 @@ class ModelDispatcher:
                 target=_drain, args=(proc.stderr, err_chunks), daemon=True
             )
             t_out.start()
+            readers.append(t_out)
             t_err.start()
+            readers.append(t_err)
 
             started = time.monotonic()
             poll_step = max(0.01, min(0.05, eff_idle / 4.0))
@@ -1325,19 +1502,69 @@ class ModelDispatcher:
                 self._terminate_pgid_safely(proc)
                 t_out.join(timeout=1.0)
                 t_err.join(timeout=1.0)
+                partial_out = "".join(out_chunks)
                 partial_err = "".join(err_chunks)
                 combined_err = (
                     f"{partial_err}\n{timed_out_reason}".strip()
                     if partial_err
                     else timed_out_reason
                 )
-                return 124, "".join(out_chunks), combined_err
+                self._write_direct_dispatch_log(
+                    direct_log_path,
+                    cli=cli,
+                    cmd=cmd,
+                    returncode=124,
+                    stdout=partial_out,
+                    stderr=combined_err,
+                )
+                return 124, partial_out, combined_err
 
             t_out.join(timeout=2.0)
             t_err.join(timeout=2.0)
-            return int(proc.returncode or 0), "".join(out_chunks), "".join(err_chunks)
-        except Exception as exc:
-            return 1, "", f"Process execution error: {exc}"
+            final_rc = int(proc.returncode or 0)
+            final_out = "".join(out_chunks)
+            final_err = "".join(err_chunks)
+            self._write_direct_dispatch_log(
+                direct_log_path,
+                cli=cli,
+                cmd=cmd,
+                returncode=final_rc,
+                stdout=final_out,
+                stderr=final_err,
+            )
+            return final_rc, final_out, final_err
+        except BaseException as exc:
+            # An error, Ctrl-C or SystemExit while waiting: end the tree and keep what it wrote.
+            with contextlib.suppress(Exception):
+                self._terminate_pgid_safely(proc)
+            for reader in readers:
+                reader.join(timeout=1.0)
+            partial_out = "".join(out_chunks)
+            partial_err = _append_line(
+                "".join(err_chunks),
+                f"Process execution error: {_exception_detail(exc)}",
+            )
+            self._write_direct_dispatch_log(
+                direct_log_path,
+                cli=cli,
+                cmd=cmd,
+                returncode=1,
+                stdout=partial_out,
+                stderr=partial_err,
+            )
+            if not isinstance(exc, Exception):
+                raise
+            return 1, partial_out, partial_err
+
+
+@dataclass(frozen=True)
+class _SlotOutcome:
+    """How one pool worker ended; `error` is re-raised after every slot is recorded."""
+
+    slot_idx: int
+    task_slug: str
+    ok: bool
+    error: BaseException | None = None
 
 
 class LifecycleRunner:
@@ -1363,6 +1590,7 @@ class LifecycleRunner:
         self.checkpoint_writer: Any = _state_envelope().update_epic_checkpoint
         self._turns_since_budget_checkpoint: int = 0
         self._checkpoint_lock = threading.Lock()
+        self._state_file_lock = threading.Lock()
         self._pending_audit_notes: dict[str, list[dict[str, Any]]] = {}
         self._audit_notes_lock = threading.Lock()
         self._halted_by_stop: bool = False
@@ -2129,17 +2357,19 @@ class LifecycleRunner:
         path.parent.mkdir(parents=True, exist_ok=True)
         tmp_path = path.with_name(f"{path.name}.tmp")
 
-        data_str = json.dumps(self.state.to_dict(), indent=2) + "\n"
-        with open(tmp_path, "w", encoding="utf-8") as f:
-            fcntl.flock(f.fileno(), fcntl.LOCK_EX)
-            try:
-                f.write(data_str)
-                f.flush()
-                os.fsync(f.fileno())
-            finally:
-                fcntl.flock(f.fileno(), fcntl.LOCK_UN)
+        # Worker threads and the scheduler thread both save; one shared tmp file allows one writer.
+        with self._state_file_lock:
+            data_str = json.dumps(self.state.to_dict(), indent=2) + "\n"
+            with open(tmp_path, "w", encoding="utf-8") as f:
+                fcntl.flock(f.fileno(), fcntl.LOCK_EX)
+                try:
+                    f.write(data_str)
+                    f.flush()
+                    os.fsync(f.fileno())
+                finally:
+                    fcntl.flock(f.fileno(), fcntl.LOCK_UN)
 
-        tmp_path.replace(path)
+            tmp_path.replace(path)
 
     def sync_gate_ledger(
         self,
@@ -2617,23 +2847,50 @@ class LifecycleRunner:
         *,
         review_pass: int = 1,
         pass1_tree_sha: str | None = None,
+        task_id: str | None = None,
+        delta_base: str | None = None,
     ) -> str:
         """Render canonical persona contract brief via resume_context.emit_handoff_prompt."""
         buf = io.StringIO()
         effective_pass = 2 if review_pass >= 2 else 1
         try:
+            rc_mod = _resume_context()
+            call_kwargs: dict[str, Any] = {
+                "epic_dir": self.epic_slug,
+                "root": exec_root,
+                "brief_role": brief_role,
+                "real_home": self.config.real_home,
+                "review_pass": effective_pass,
+                "pass1_tree_sha": pass1_tree_sha,
+            }
+            try:
+                sig = inspect.signature(rc_mod.emit_handoff_prompt)
+                accepts_any = any(
+                    p.kind == inspect.Parameter.VAR_KEYWORD
+                    for p in sig.parameters.values()
+                )
+                if "task_id" in sig.parameters or accepts_any:
+                    call_kwargs["task_id"] = task_id
+                if "delta_base" in sig.parameters or accepts_any:
+                    call_kwargs["delta_base"] = delta_base
+            except (TypeError, ValueError):
+                pass
             with contextlib.redirect_stdout(buf):
-                _resume_context().emit_handoff_prompt(
+                rc_mod.emit_handoff_prompt(
                     "brief",
                     self.epic_slug,
-                    epic_dir=self.epic_slug,
-                    root=exec_root,
-                    brief_role=brief_role,
-                    real_home=self.config.real_home,
-                    review_pass=effective_pass,
-                    pass1_tree_sha=pass1_tree_sha,
+                    **call_kwargs,
                 )
         except Exception:
+            if brief_role == "task-implementer":
+                return (
+                    "[PERSONA: Role 2.3 Programmer — Senior TDD Software Engineer]\n"
+                    f"Task contract (`task-implementer`, task `{task_id or '<task_id>'}`): "
+                    "Execute strict TDD (`run_task_checks.py red` -> `run_task_checks.py verify`), "
+                    "tick every non-`(Gate 5)` `- [x]` in `## Definition of Done` with brief "
+                    "mechanical result notes, confirm `run_task_checks.py status` prints "
+                    "`done gate: PASS`, and end with one fenced `json` summary block."
+                )
             return ""
         return buf.getvalue().strip()
 
@@ -2662,7 +2919,9 @@ class LifecycleRunner:
                 target_refs = []
 
         existing_anchors = self._resolve_epic_anchor_rels(exec_root)
-        role_header = self._render_role_contract_brief("task-implementer", exec_root)
+        role_header = self._render_role_contract_brief(
+            "task-implementer", exec_root, task_id=task_slug
+        )
 
         lines: list[str] = []
         if role_header:
@@ -2686,6 +2945,14 @@ class LifecycleRunner:
                 lines.append(f"  - `{ref}`")
         lines.extend(
             [
+                "- Task contract & verification: Follow Red-Green-Refactor TDD — run "
+                f"`run_task_checks.py red {task_rel}` before production edits and "
+                f"`run_task_checks.py verify {task_rel}` after final edits, tick every "
+                "non-`(Gate 5)` `- [ ]` in `## Definition of Done` to `- [x]` with a brief "
+                "mechanical result note, confirm `run_task_checks.py status` prints "
+                "`done gate: PASS`, and end your response with one fenced `json` summary "
+                "(`task_id`, `slot`, `status`, `head_sha`, `verify`, `changed_files`, "
+                "`non_test_modules_changed`, `review_tier`, `labels`, `deviations_from_task`, `finalized`).",
                 "- Constraints: Modify ONLY this task's Allowed files. Do not invoke d3nexus:task-observer.",
                 "- Output cap (Zero-Fluff): Reply ONLY with modified file paths, pass/fail test counts, and blocking errors (preserve required Gate/verdict/finding lines).",
             ]
@@ -2810,6 +3077,7 @@ class LifecycleRunner:
         pass1_tree_sha: str | None = None,
         pass1_blockers: Sequence[Mapping[str, Any]] | None = None,
         deviations: Sequence[str] | None = None,
+        pre_task_sha: str | None = None,
     ) -> str:
         """Build read-only Role 2.1 task-reviewer brief for Pass 1 or Pass 2 Delta-Only audit."""
         task_rel = f".devtool/features/{task_slug}.md"
@@ -2825,6 +3093,8 @@ class LifecycleRunner:
             exec_root,
             review_pass=review_pass,
             pass1_tree_sha=pass1_tree_sha,
+            task_id=task_slug,
+            delta_base=(pass1_tree_sha if review_pass >= 2 else pre_task_sha) or None,
         )
         header_prefix = f"{role_header}\n\n" if role_header else ""
         deviations_line = (
@@ -2849,10 +3119,29 @@ class LifecycleRunner:
                 [dict(item) for item in (pass1_blockers or ())],
                 ensure_ascii=False,
             )
+            reviewer_cli = getattr(
+                self.config.resolve_binding("ai_architect_reviewer", self.root),
+                "cli",
+                "",
+            )
+            if reviewer_cli != "agy":
+                scope = (
+                    f"`git diff {sha_ref}`, Pass 1 blockers, `run_task_checks.py status`, "
+                    "and `check_bdd_traceability.py`"
+                )
+            elif _REVIEW_DELTA_MARK in role_header:
+                scope = (
+                    f"the `REVIEW DELTA` section above (`git diff {sha_ref}` against the "
+                    "slot's current tree) and Pass 1 blockers"
+                )
+            else:
+                scope = (
+                    "Pass 1 blockers, by reading the files they name (no delta is attached, "
+                    f"and `git diff {sha_ref}` cannot run in agy plan mode)"
+                )
             return (
                 f"{common}"
-                f"- Scope: Delta-Only Verification — inspect ONLY `git diff {sha_ref}`, "
-                f"Pass 1 blockers, `run_task_checks.py status`, and `check_bdd_traceability.py`.\n"
+                f"- Scope: Delta-Only Verification — inspect ONLY {scope}.\n"
                 f"- Strict Rule: Do NOT introduce new non-regression findings, new edge cases, "
                 f"or style nitpicks in Pass 2. Only unresolved Pass 1 blockers or direct regressions "
                 f"introduced by Fix Pass 1 (`DIRECT_REGRESSION`) may appear in `blockers`.\n"
@@ -3128,6 +3417,7 @@ class LifecycleRunner:
         retry_note = ""
         pass1_tree_sha: str | None = None
         pass1_blockers: list[dict[str, Any]] = []
+        pass1_observations: list[Any] = []
 
         for attempt_idx in range(max_attempts):
             review_pass = attempt_idx + 1
@@ -3156,6 +3446,15 @@ class LifecycleRunner:
                 pass
 
             if not disp_ok or exit_code != 0:
+                if (
+                    disp_ok
+                    and exit_code != 0
+                    and not self._halted_by_stop
+                    and self.state.active_stage != StageName.HALTED.value
+                ):
+                    detail = _tail_lines(stderr or stdout, 10).strip()
+                    if detail:
+                        self.state.last_error = detail
                 return False
 
             impl_summary = _extract_last_fenced_json(stdout)
@@ -3206,6 +3505,7 @@ class LifecycleRunner:
                 pass1_tree_sha=pass1_tree_sha,
                 pass1_blockers=pass1_blockers,
                 deviations=deviations or None,
+                pre_task_sha=pre_task_sha,
             )
             rev_code, rev_out, rev_err, rev_disp_ok = self._dispatch_persona(
                 "ai_architect_reviewer",
@@ -3240,7 +3540,25 @@ class LifecycleRunner:
                     ),
                 ):
                     return False
-                if observations or coerced:
+                merged_observations: list[Any]
+                if review_pass >= 2 and pass1_observations:
+                    combine_fn = getattr(
+                        _manage_worker_pool(), "_combine_dedup_observations", None
+                    )
+                    if callable(combine_fn):
+                        merged_observations = list(
+                            combine_fn(
+                                task_slug,
+                                pass1_observations,
+                                observations,
+                                mode="pass2-complete",
+                            )
+                        )
+                    else:
+                        merged_observations = [*pass1_observations, *observations]
+                else:
+                    merged_observations = list(observations)
+                if merged_observations or coerced:
                     event_name = (
                         "coerced_non_blocking_approval"
                         if coerced
@@ -3256,7 +3574,7 @@ class LifecycleRunner:
                             "review_pass": review_pass,
                             "head_sha": impl_head_sha,
                             "coerced_from_non_blocking": coerced,
-                            "observations": observations,
+                            "observations": merged_observations,
                         },
                     )
                 return True
@@ -3271,14 +3589,32 @@ class LifecycleRunner:
                     ),
                 ):
                     return False
+                residual_obs: list[Any]
+                if pass1_observations:
+                    combine_fn = getattr(
+                        _manage_worker_pool(), "_combine_dedup_observations", None
+                    )
+                    if callable(combine_fn):
+                        residual_obs = list(
+                            combine_fn(
+                                task_slug,
+                                pass1_observations,
+                                observations,
+                                mode="pass2-complete",
+                            )
+                        )
+                    else:
+                        residual_obs = [*pass1_observations, *observations]
+                else:
+                    residual_obs = list(observations)
                 residual_entry: dict[str, Any] = {
                     "event": "pass2_residual_logged_on_cap",
                     "task_id": task_slug,
                     "head_sha": impl_head_sha,
                     "blockers": blockers,
                 }
-                if observations:
-                    residual_entry["observations"] = observations
+                if residual_obs:
+                    residual_entry["observations"] = residual_obs
                 self._record_or_queue_review_audit_note(
                     task_slug,
                     exec_root,
@@ -3294,6 +3630,8 @@ class LifecycleRunner:
                     )
                 if blockers:
                     pass1_blockers = blockers
+                if review_pass == 1 and observations:
+                    pass1_observations = list(observations)
             retry_note = str(eval_res["retry_note"])
 
         if not self._halted_by_stop:
@@ -4391,27 +4729,184 @@ class LifecycleRunner:
         epic_branch: str,
         *,
         reset_worktree: bool,
+        status: str = "idle",
+        task_id: str | None = None,
     ) -> None:
-        """Mark a pool slot idle, preserving dirty worktree state on failure when reset_worktree=False."""
+        """Mark a pool slot idle/failed, preserving dirty worktree state on failure when reset_worktree=False."""
         kwargs: dict[str, Any] = {
             "slot": slot_idx,
             "base_ref": epic_branch,
-            "status": "idle",
+            "status": status,
         }
         try:
             sig = inspect.signature(pool_mod.sync_slot)
-            if "reset_worktree" in sig.parameters or any(
+            has_varkw = any(
                 p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()
-            ):
+            )
+            if "reset_worktree" in sig.parameters or has_varkw:
                 kwargs["reset_worktree"] = reset_worktree
+            if task_id is not None and ("task_id" in sig.parameters or has_varkw):
+                kwargs["task_id"] = task_id
         except (TypeError, ValueError):
             kwargs["reset_worktree"] = reset_worktree
+            if task_id is not None:
+                kwargs["task_id"] = task_id
         pool_mod.sync_slot(
             repo_root,
             self.epic_slug,
             self.epic_slug,
             **kwargs,
         )
+
+    def _record_task_failure_error(
+        self,
+        task_slug: str,
+        slot_path: Path | None = None,
+        *,
+        detail: str | None = None,
+    ) -> None:
+        """Record task failure in self.state.last_error while preserving prior specific diagnostics and slot path."""
+        prior = (self.state.last_error or "").strip()
+        if detail and detail not in prior:
+            prior = f"{prior}; {detail}" if prior else detail
+        prefix = f"Task execution failed: {task_slug}"
+        if prior and not prior.startswith(prefix):
+            msg = f"{prefix} — {prior}"
+        elif prior:
+            msg = prior
+        else:
+            msg = prefix
+        if slot_path is not None and str(slot_path) not in msg:
+            msg = f"{msg}; slot preserved: {slot_path}"
+        self.state.last_error = msg
+        self.save_state()
+
+    def _find_preserved_failed_slot(
+        self,
+        pool_mod: Any,
+        repo_root: Path,
+        epic_branch: str,
+        pool_size: int,
+    ) -> tuple[int, Path, str | None, str | None] | None:
+        """Return `(slot_idx, slot_path, task_id, state_note)` for a slot `init_slots` must not reset.
+
+        A slot may be reset only when its heartbeat entry records a resettable status or it holds
+        no dirty or unmerged work. An unreadable heartbeat or a missing or invalid entry counts as
+        unknown; `state_note` says why the slot's state is unknown.
+        """
+        slots_reader = getattr(pool_mod, "_active_tasks_from_heartbeat", None)
+        if not callable(slots_reader):
+            return None
+        read_note: str | None = None
+        try:
+            existing_slots: Any = slots_reader(repo_root, self.epic_slug)
+        except Exception as exc:
+            existing_slots = {}
+            read_note = f"heartbeat unreadable: {exc}"
+        if not isinstance(existing_slots, Mapping):
+            existing_slots = {}
+        dirty_checker = getattr(pool_mod, "_slot_has_dirty_or_unmerged_work", None)
+        for slot_idx in range(1, pool_size + 1):
+            raw_entry = existing_slots.get(f"slot-{slot_idx}") or existing_slots.get(
+                str(slot_idx)
+            )
+            state_note: str | None = None
+            if isinstance(raw_entry, Mapping):
+                slot_status = str(raw_entry.get("status") or "").strip().lower()
+                preserved_flag = bool(raw_entry.get("preserved_failed", False))
+                if (
+                    slot_status in ("idle", "working", "review", "initializing")
+                    and not preserved_flag
+                ):
+                    continue
+                if slot_status != "failed" and not preserved_flag:
+                    state_note = f"invalid heartbeat status {slot_status!r}"
+            else:
+                state_note = read_note or "no heartbeat entry"
+            slot_path = pool_mod.get_slot_path(repo_root, self.epic_slug, slot_idx)
+            if not slot_path.is_dir():
+                continue
+            if (
+                state_note is not None
+                and _worktree_storage().ghost_reason(slot_path) is not None
+            ):
+                continue
+            if callable(dirty_checker):
+                has_work = bool(dirty_checker(slot_path, epic_branch))
+            else:
+                st = subprocess.run(
+                    ["git", "status", "--porcelain"],
+                    cwd=slot_path,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                has_work = st.returncode != 0 or bool(st.stdout.strip())
+            if has_work:
+                raw_tid = (
+                    raw_entry.get("task_id") if isinstance(raw_entry, Mapping) else None
+                )
+                tid = str(raw_tid).strip() if raw_tid else None
+                return slot_idx, slot_path, tid, state_note
+        return None
+
+    def _halt_on_preserved_failed_slot(
+        self,
+        slot_idx: int,
+        slot_path: Path,
+        failed_task_id: str | None,
+        state_note: str | None = None,
+    ) -> None:
+        """Preserve existing diagnostics and record SLOT_PRESERVED_FAILED before init_slots can wipe a dirty slot."""
+        prior = (self.state.last_error or "").strip()
+        slot_note = f"SLOT_PRESERVED_FAILED: slot {slot_idx} preserved: {slot_path}"
+        if state_note:
+            slot_note = f"{slot_note} ({state_note})"
+        if prior:
+            if str(slot_path) not in prior:
+                self.state.last_error = f"{prior}; {slot_note}"
+            elif "SLOT_PRESERVED_FAILED" not in prior:
+                self.state.last_error = f"{prior} ({slot_note})"
+        else:
+            label = failed_task_id or self.epic_slug
+            self.state.last_error = f"Task execution failed: {label} — {slot_note}"
+        self.save_state()
+
+    def _init_pool_slots(
+        self,
+        pool_mod: Any,
+        repo_root: Path,
+        epic_wt: Path,
+        epic_branch: str,
+        pool_size: int,
+    ) -> bool:
+        """Initialise pool slots unless one holds work to preserve; return False after recording why."""
+        preserved = self._find_preserved_failed_slot(
+            pool_mod, repo_root, epic_branch, pool_size
+        )
+        if preserved is not None:
+            self._halt_on_preserved_failed_slot(*preserved)
+            return False
+        try:
+            pool_mod.init_slots(
+                repo_root,
+                self.epic_slug,
+                self.epic_slug,
+                pool_size=pool_size,
+                base_ref=epic_branch,
+                epic_worktree_root=epic_wt,
+            )
+        except _worktree_storage().DiskBudgetError as exc:
+            self._halt_low_disk(exc.budget, context="during worker pool init")
+            return False
+        except RuntimeError as exc:
+            if getattr(exc, "code", None) != "SLOT_PRESERVED_FAILED":
+                raise
+            prior = (self.state.last_error or "").strip()
+            self.state.last_error = f"{prior}; {exc}" if prior else str(exc)
+            self.save_state()
+            return False
+        return True
 
     def _make_slot_dispatcher(self, slot_path: Path) -> ModelDispatcher:
         """Construct a slot-bound ModelDispatcher unless instance dispatcher was monkeypatched."""
@@ -4441,78 +4936,81 @@ class LifecycleRunner:
                 return ("orchestrator", "programmer", "ai_architect_reviewer")
         return ("orchestrator", "programmer")
 
-    def _run_pool_batch(
+    def _sync_slot_for_task(
+        self,
+        pool_mod: Any,
+        repo_root: Path,
+        slot_idx: int,
+        base_ref: str,
+        task_id: str,
+        wave: int | None,
+    ) -> bool:
+        """Reset a slot for `task_id` and stamp it with this runner's pid.
+
+        The pid marks the `working` status as one whose writer can die mid-task, so a later
+        reset or `init` judges the slot by its real git state instead of trusting the status.
+        """
+        kwargs: dict[str, Any] = {
+            "slot": slot_idx,
+            "base_ref": base_ref,
+            "task_id": task_id,
+            "active_wave": wave,
+            "status": "working",
+        }
+        try:
+            sig = inspect.signature(pool_mod.sync_slot)
+            accepts_pid = "runner_pid" in sig.parameters or any(
+                p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()
+            )
+        except (TypeError, ValueError):
+            accepts_pid = False
+        if accepts_pid:
+            kwargs["runner_pid"] = os.getpid()
+        return pool_mod.sync_slot(repo_root, self.epic_slug, self.epic_slug, **kwargs)
+
+    def _run_task_in_slot(
+        self,
+        pool_mod: Any,
+        repo_root: Path,
+        slot_idx: int,
+        task_slug: str,
+        wave: int | None,
+    ) -> _SlotOutcome:
+        """Run one task in its pool slot; any exception, even KeyboardInterrupt or SystemExit, becomes the outcome.
+
+        The scheduler records every slot first and re-raises the exception afterwards.
+        """
+        try:
+            slot_path = pool_mod.get_slot_path(repo_root, self.epic_slug, slot_idx)
+            ok = self._execute_single_task(
+                task_slug,
+                worktree_dir=slot_path,
+                dispatcher=self._make_slot_dispatcher(slot_path),
+                slot=slot_idx,
+                wave=wave,
+            )
+        except BaseException as exc:
+            return _SlotOutcome(slot_idx, task_slug, False, exc)
+        return _SlotOutcome(slot_idx, task_slug, bool(ok))
+
+    def _settle_slot_outcome(
         self,
         pool_mod: Any,
         repo_root: Path,
         epic_wt: Path,
         epic_branch: str,
-        pending_batch: list[str],
-        wave_num: int | None = None,
+        outcome: _SlotOutcome,
+        *,
+        wave: int | None,
+        merge_lock: threading.Lock,
     ) -> bool:
-        """Execute one DAG wave batch across isolated pool slots and serialize merges."""
-        for slot_idx, task_slug in enumerate(pending_batch, start=1):
-            if not pool_mod.sync_slot(
-                repo_root,
-                self.epic_slug,
-                self.epic_slug,
-                slot=slot_idx,
-                base_ref=epic_branch,
-                task_id=task_slug,
-                active_wave=wave_num,
-                status="working",
-            ):
-                self.state.last_error = (
-                    f"Failed to sync pool slot {slot_idx} to {epic_branch}"
-                )
-                self.save_state()
-                return False
+        """Record one finished slot: merge a success, or mark the slot failed and keep its work.
 
-        def run_in_slot(slot_idx: int, task_slug: str) -> tuple[int, str, bool]:
-            slot_path = pool_mod.get_slot_path(repo_root, self.epic_slug, slot_idx)
-            slot_dispatcher = self._make_slot_dispatcher(slot_path)
-            ok = self._execute_single_task(
-                task_slug,
-                worktree_dir=slot_path,
-                dispatcher=slot_dispatcher,
-                slot=slot_idx,
-                wave=wave_num,
-            )
-            return slot_idx, task_slug, ok
-
-        results: list[tuple[int, str, bool]] = []
-        if len(pending_batch) == 1:
-            results.append(run_in_slot(1, pending_batch[0]))
-        else:
-            with ThreadPoolExecutor(max_workers=len(pending_batch)) as executor:
-                futures = [
-                    executor.submit(run_in_slot, idx, task_slug)
-                    for idx, task_slug in enumerate(pending_batch, start=1)
-                ]
-                for future in futures:
-                    results.append(future.result())
-
-        # Serialize merges into epic_wt under explicit lock; rollback & fail on error
-        merge_lock = threading.Lock()
-        for slot_idx, task_slug, ok in sorted(results, key=lambda item: item[0]):
-            if not ok:
-                with self._audit_notes_lock:
-                    self._pending_audit_notes.pop(task_slug, None)
-                self._sync_slot_idle(
-                    pool_mod,
-                    repo_root,
-                    slot_idx,
-                    epic_branch,
-                    reset_worktree=False,
-                )
-                if (
-                    not self._halted_by_stop
-                    and self.state.active_stage != StageName.HALTED.value
-                ):
-                    self.state.last_error = f"Task execution failed: {task_slug}"
-                    self.save_state()
-                return False
-
+        Return True only when the task merged; every other path leaves the slot `failed`.
+        """
+        slot_idx, task_slug = outcome.slot_idx, outcome.task_slug
+        slot_path = pool_mod.get_slot_path(repo_root, self.epic_slug, slot_idx)
+        if outcome.ok:
             with merge_lock:
                 merged = pool_mod.merge_slot(
                     repo_root,
@@ -4521,7 +5019,7 @@ class LifecycleRunner:
                     slot=slot_idx,
                     task_id=task_slug,
                     epic_worktree_root=epic_wt,
-                    active_wave=wave_num,
+                    active_wave=wave,
                 )
                 with self._audit_notes_lock:
                     pending_notes = self._pending_audit_notes.pop(task_slug, [])
@@ -4540,25 +5038,152 @@ class LifecycleRunner:
                             audit_entry,
                             commit=True,
                         )
-            if not merged:
-                self._sync_slot_idle(
-                    pool_mod,
-                    repo_root,
-                    slot_idx,
-                    epic_branch,
-                    reset_worktree=False,
+            if merged:
+                if task_slug not in self.state.completed_tasks:
+                    self.state.completed_tasks.append(task_slug)
+                self.save_state()
+                return True
+            self._sync_slot_idle(
+                pool_mod,
+                repo_root,
+                slot_idx,
+                epic_branch,
+                reset_worktree=False,
+                status="failed",
+                task_id=task_slug,
+            )
+            self.state.last_error = (
+                f"Slot {slot_idx} merge failed for task {task_slug}; "
+                f"slot preserved: {slot_path}"
+            )
+            self.save_state()
+            return False
+        with self._audit_notes_lock:
+            self._pending_audit_notes.pop(task_slug, None)
+        self._sync_slot_idle(
+            pool_mod,
+            repo_root,
+            slot_idx,
+            epic_branch,
+            reset_worktree=False,
+            status="failed",
+            task_id=task_slug,
+        )
+        if (
+            not self._halted_by_stop
+            and self.state.active_stage != StageName.HALTED.value
+        ):
+            self._record_task_failure_error(
+                task_slug,
+                slot_path=slot_path,
+                detail=(
+                    f"{task_slug} raised {_exception_detail(outcome.error)}"
+                    if outcome.error is not None
+                    else None
+                ),
+            )
+        return False
+
+    def _run_pool_batch(
+        self,
+        pool_mod: Any,
+        repo_root: Path,
+        epic_wt: Path,
+        epic_branch: str,
+        pending_batch: list[str],
+        wave_num: int | None = None,
+    ) -> bool:
+        """Execute one DAG wave batch across isolated pool slots and serialize merges.
+
+        Every worker is awaited and recorded before this returns or re-raises: successes merge,
+        and failed, raising or interrupted workers leave their slot `failed` with its work kept.
+        """
+        for slot_idx, task_slug in enumerate(pending_batch, start=1):
+            try:
+                synced_ok = self._sync_slot_for_task(
+                    pool_mod, repo_root, slot_idx, epic_branch, task_slug, wave_num
                 )
+            except Exception as exc:
+                slot_path = pool_mod.get_slot_path(repo_root, self.epic_slug, slot_idx)
+                prior = (self.state.last_error or "").strip()
+                detail = str(exc)
+                if prior and prior not in detail:
+                    self.state.last_error = (
+                        f"{prior}; {detail}; slot preserved: {slot_path}"
+                    )
+                else:
+                    self.state.last_error = f"{detail}; slot preserved: {slot_path}"
+                self.save_state()
+                return False
+            if not synced_ok:
                 self.state.last_error = (
-                    f"Slot {slot_idx} merge failed for task {task_slug}"
+                    f"Failed to sync pool slot {slot_idx} to {epic_branch}"
                 )
                 self.save_state()
                 return False
 
-            if task_slug not in self.state.completed_tasks:
-                self.state.completed_tasks.append(task_slug)
-            self.save_state()
+        outcomes: list[_SlotOutcome] = []
+        interrupt: BaseException | None = None
+        if len(pending_batch) == 1:
+            outcomes.append(
+                self._run_task_in_slot(pool_mod, repo_root, 1, pending_batch[0], wave_num)
+            )
+        else:
+            executor = ThreadPoolExecutor(max_workers=len(pending_batch))
+            try:
+                futures = [
+                    executor.submit(
+                        self._run_task_in_slot,
+                        pool_mod,
+                        repo_root,
+                        idx,
+                        task_slug,
+                        wave_num,
+                    )
+                    for idx, task_slug in enumerate(pending_batch, start=1)
+                ]
+                try:
+                    wait_futures(futures)
+                except BaseException as exc:
+                    # Ctrl-C or SystemExit while waiting: await every worker so each slot is
+                    # recorded. Under main() the stop signal has already ended their trees.
+                    interrupt = exc
+                    wait_futures(futures)
+                outcomes = [future.result() for future in futures]
+            finally:
+                executor.shutdown(wait=True)
 
-        return True
+        merge_lock = threading.Lock()
+        all_merged = True
+        settle_error: Exception | None = None
+        # Failed slots are marked before any merge, so a crash during a merge cannot leave one resettable.
+        for outcome in sorted(outcomes, key=lambda item: (item.ok, item.slot_idx)):
+            try:
+                merged = self._settle_slot_outcome(
+                    pool_mod,
+                    repo_root,
+                    epic_wt,
+                    epic_branch,
+                    outcome,
+                    wave=wave_num,
+                    merge_lock=merge_lock,
+                )
+            except Exception as exc:
+                merged = False
+                settle_error = settle_error or exc
+            all_merged = all_merged and merged
+        worker_error = next(
+            (
+                item.error
+                for item in sorted(outcomes, key=lambda item: item.slot_idx)
+                if item.error is not None
+            ),
+            None,
+        )
+        raised = interrupt or worker_error or settle_error
+        if raised is not None:
+            raise raised
+        return all_merged
 
     def _run_dag_ready_queue_pool(
         self,
@@ -4584,29 +5209,17 @@ class LifecycleRunner:
 
         merge_lock = threading.Lock()
         in_flight: dict[
-            int, tuple[Future[tuple[int, str, bool]], str, list[str], int]
+            int, tuple[Future[_SlotOutcome], str, list[str], int]
         ] = {}
         wave_num = 0
         wave_expected: dict[int, set[str]] = {}
         wave_done: dict[int, list[str]] = {}
         stop_new_launches = False
         failed = False
+        first_error: BaseException | None = None
 
-        def run_in_slot(
-            slot_idx: int, task_slug: str, assigned_wave: int
-        ) -> tuple[int, str, bool]:
-            slot_path = pool_mod.get_slot_path(repo_root, self.epic_slug, slot_idx)
-            slot_dispatcher = self._make_slot_dispatcher(slot_path)
-            ok = self._execute_single_task(
-                task_slug,
-                worktree_dir=slot_path,
-                dispatcher=slot_dispatcher,
-                slot=slot_idx,
-                wave=assigned_wave,
-            )
-            return slot_idx, task_slug, ok
-
-        with ThreadPoolExecutor(max_workers=pool_size) as executor:
+        executor = ThreadPoolExecutor(max_workers=pool_size)
+        try:
             while remaining or in_flight:
                 if not stop_new_launches and remaining:
                     free_slots = [
@@ -4674,16 +5287,32 @@ class LifecycleRunner:
                             )
                             synced_batch: list[tuple[int, str]] = []
                             for slot_idx, tid in ready_batch:
-                                if not pool_mod.sync_slot(
-                                    repo_root,
-                                    self.epic_slug,
-                                    self.epic_slug,
-                                    slot=slot_idx,
-                                    base_ref=current_base_ref,
-                                    task_id=tid,
-                                    active_wave=wave_num,
-                                    status="working",
-                                ):
+                                try:
+                                    synced_ok = self._sync_slot_for_task(
+                                        pool_mod,
+                                        repo_root,
+                                        slot_idx,
+                                        current_base_ref,
+                                        tid,
+                                        wave_num,
+                                    )
+                                except Exception as exc:
+                                    slot_path = pool_mod.get_slot_path(
+                                        repo_root, self.epic_slug, slot_idx
+                                    )
+                                    prior = (self.state.last_error or "").strip()
+                                    detail = str(exc)
+                                    if prior and prior not in detail:
+                                        self.state.last_error = f"{prior}; {detail}; slot preserved: {slot_path}"
+                                    else:
+                                        self.state.last_error = (
+                                            f"{detail}; slot preserved: {slot_path}"
+                                        )
+                                    self.save_state()
+                                    failed = True
+                                    stop_new_launches = True
+                                    break
+                                if not synced_ok:
                                     self.state.last_error = f"Failed to sync pool slot {slot_idx} to {current_base_ref}"
                                     self.save_state()
                                     failed = True
@@ -4694,7 +5323,12 @@ class LifecycleRunner:
                                 for slot_idx, tid in synced_batch:
                                     remaining.remove(tid)
                                     fut = executor.submit(
-                                        run_in_slot, slot_idx, tid, wave_num
+                                        self._run_task_in_slot,
+                                        pool_mod,
+                                        repo_root,
+                                        slot_idx,
+                                        tid,
+                                        wave_num,
                                     )
                                     in_flight[slot_idx] = (
                                         fut,
@@ -4723,76 +5357,29 @@ class LifecycleRunner:
                 )
                 for slot_idx in finished_slots:
                     fut, task_slug, _, task_wave = in_flight.pop(slot_idx)
-                    _, _, ok = fut.result()
-                    if not ok:
-                        with self._audit_notes_lock:
-                            self._pending_audit_notes.pop(task_slug, None)
-                        self._sync_slot_idle(
+                    outcome = fut.result()
+                    if outcome.error is not None and first_error is None:
+                        first_error = outcome.error
+                    try:
+                        merged = self._settle_slot_outcome(
                             pool_mod,
                             repo_root,
-                            slot_idx,
+                            epic_wt,
                             epic_branch,
-                            reset_worktree=False,
+                            outcome,
+                            wave=task_wave,
+                            merge_lock=merge_lock,
                         )
-                        if (
-                            not self._halted_by_stop
-                            and self.state.active_stage != StageName.HALTED.value
-                        ):
-                            self.state.last_error = (
-                                f"Task execution failed: {task_slug}"
-                            )
-                            self.save_state()
-                        failed = True
-                        stop_new_launches = True
-                        continue
-
-                    with merge_lock:
-                        merged = pool_mod.merge_slot(
-                            repo_root,
-                            self.epic_slug,
-                            self.epic_slug,
-                            slot=slot_idx,
-                            task_id=task_slug,
-                            epic_worktree_root=epic_wt,
-                            active_wave=task_wave,
-                        )
-                        with self._audit_notes_lock:
-                            pending_notes = self._pending_audit_notes.pop(task_slug, [])
-                        if merged and pending_notes:
-                            append_fn = (
-                                getattr(pool_mod, "append_review_audit_note", None)
-                                or _manage_worker_pool().append_review_audit_note
-                            )
-                            for audit_entry in pending_notes:
-                                append_fn(
-                                    repo_root,
-                                    epic_wt,
-                                    self.epic_slug,
-                                    self.epic_slug,
-                                    task_slug,
-                                    audit_entry,
-                                    commit=True,
-                                )
+                    except Exception as exc:
+                        merged = False
+                        if first_error is None:
+                            first_error = exc
                     if not merged:
-                        self._sync_slot_idle(
-                            pool_mod,
-                            repo_root,
-                            slot_idx,
-                            epic_branch,
-                            reset_worktree=False,
-                        )
-                        self.state.last_error = (
-                            f"Slot {slot_idx} merge failed for task {task_slug}"
-                        )
-                        self.save_state()
                         failed = True
                         stop_new_launches = True
                         continue
 
                     completed.add(task_slug)
-                    if task_slug not in self.state.completed_tasks:
-                        self.state.completed_tasks.append(task_slug)
-                    self.save_state()
                     epic_branch = self._resolve_epic_base_ref(repo_root, epic_wt)
 
                     wave_done.setdefault(task_wave, []).append(task_slug)
@@ -4827,7 +5414,27 @@ class LifecycleRunner:
                 ):
                     failed = True
                     stop_new_launches = True
+        except BaseException:
+            # Ctrl-C, SystemExit or an error on this thread: record every in-flight worker before
+            # the exception leaves. Under main() a stop signal has already ended their trees.
+            for slot_idx in sorted(in_flight):
+                fut, _, _, task_wave = in_flight[slot_idx]
+                with contextlib.suppress(Exception):
+                    self._settle_slot_outcome(
+                        pool_mod,
+                        repo_root,
+                        epic_wt,
+                        epic_branch,
+                        fut.result(),
+                        wave=task_wave,
+                        merge_lock=merge_lock,
+                    )
+            raise
+        finally:
+            executor.shutdown(wait=True)
 
+        if first_error is not None:
+            raise first_error
         return not failed and not remaining
 
     def step_implementation(self) -> bool:
@@ -4873,8 +5480,7 @@ class LifecycleRunner:
                         not self._halted_by_stop
                         and self.state.active_stage != StageName.HALTED.value
                     ):
-                        self.state.last_error = f"Task execution failed: {task_slug}"
-                        self.save_state()
+                        self._record_task_failure_error(task_slug)
                     return False
 
                 if task_slug not in self.state.completed_tasks:
@@ -4916,17 +5522,9 @@ class LifecycleRunner:
             pool_size = 2
             if self._check_disk_budget_stop():
                 return False
-            try:
-                pool_mod.init_slots(
-                    repo_root,
-                    self.epic_slug,
-                    self.epic_slug,
-                    pool_size=pool_size,
-                    base_ref=epic_branch,
-                    epic_worktree_root=epic_wt,
-                )
-            except _worktree_storage().DiskBudgetError as exc:
-                self._halt_low_disk(exc.budget, context="during worker pool init")
+            if not self._init_pool_slots(
+                pool_mod, repo_root, epic_wt, epic_branch, pool_size
+            ):
                 return False
             try:
                 return self._run_dag_ready_queue_pool(
@@ -4968,17 +5566,9 @@ class LifecycleRunner:
         if self._check_disk_budget_stop():
             return False
 
-        try:
-            pool_mod.init_slots(
-                repo_root,
-                self.epic_slug,
-                self.epic_slug,
-                pool_size=pool_size,
-                base_ref=epic_branch,
-                epic_worktree_root=epic_wt,
-            )
-        except _worktree_storage().DiskBudgetError as exc:
-            self._halt_low_disk(exc.budget, context="during worker pool init")
+        if not self._init_pool_slots(
+            pool_mod, repo_root, epic_wt, epic_branch, pool_size
+        ):
             return False
         try:
             for wave_num, pending_batch in pending_batches:
@@ -5501,8 +6091,9 @@ class LifecycleRunner:
                 f"- Hard-Halt Safety Floor: TIER1_CRITICAL_CONFLICT (unresolvable Spec/HLD or read-only shared-contracts/ break), "
                 f"PIVOT_EXHAUSTED_FIX_LOOP, CYCLIC_OR_BROKEN_DAG.\n"
                 f"- Arbitration Rule: For soft Circuit Breakers (Debatable, Not shown, compliant SHARED_CONTRACT_CONFLICT adapter + GAP/RFC note, "
-                f"first-occurrence FIX_LOOP root-cause pivot, or post-Round-3 convergence), evaluate 2-3 concrete options, choose `selected_option`, "
+                f"first-occurrence FIX_LOOP root-cause pivot, or post-Round-2 convergence), evaluate 2-3 concrete options, choose `selected_option`, "
                 f"provide verbatim `rationale`, and supply structural `symbol` and/or `category` (mandatory for FIX_LOOP).\n"
+                f"- Mandatory Plan Sections: Every `plan_markdown` MUST include `## Same-Family Enumeration`, `## Before/After Trace`, and `## Convergence Options`.\n"
                 f"- Boundaries: Read-only. Do NOT edit files or commit.\n"
                 f"Triage Findings:\n\n{triage_stdout}\n\n"
                 f"End your response with one fenced `json` block:\n"
@@ -5517,6 +6108,7 @@ class LifecycleRunner:
                 f"You are Role 2.1 AI Architect & Reviewer (`fix-planner`, read-only) for Cross-Model Review Round {round_num}.\n"
                 f"- Epic docs (English SSOT): {anchor_text}\n"
                 f"- Halt criteria: {criteria_list}\n"
+                f"- Mandatory Plan Sections: Every `plan_markdown` MUST include `## Same-Family Enumeration`, `## Before/After Trace`, and `## Convergence Options`.\n"
                 f"- Boundaries: Read-only. Do NOT edit files or commit.\n"
                 f"Triage Findings:\n\n{triage_stdout}\n\n"
                 f"End your response with one fenced `json` block: "
@@ -5676,10 +6268,14 @@ class LifecycleRunner:
 
                 pkey: str | None = None
                 if dec_trigger == "FIX_LOOP":
-                    pkey = fam.compute_pivot_key(
-                        payload["reported_location"],
+                    pkey = fam.canonicalize_decision_pivot_key(
+                        norm_slug,
+                        payload["stage"],
+                        trigger=dec_trigger,
+                        reported_location=payload["reported_location"],
                         symbol=payload["symbol"],
                         category=payload["category"],
+                        explicit_pivot=payload.get("pivot_key"),
                     )
                 prepared.append((payload, pkey))
 
@@ -5708,9 +6304,21 @@ class LifecycleRunner:
                         self._hard_halt_full_auto("PIVOT_EXHAUSTED_FIX_LOOP", detail)
                         return "HALTED", ["PIVOT_EXHAUSTED_FIX_LOOP"], detail
 
+            try:
+                accepts_cap_flag = (
+                    "enforce_pivot_cap"
+                    in inspect.signature(fam.log_decision).parameters
+                )
+            except (TypeError, ValueError):
+                accepts_cap_flag = False
+            log_kwargs: dict[str, Any] = (
+                {"enforce_pivot_cap": False} if accepts_cap_flag else {}
+            )
             decision_ids: list[str] = []
             for payload, _ in prepared:
-                rec = fam.log_decision(self.root, self.epic_slug, payload)
+                rec = fam.log_decision(
+                    self.root, self.epic_slug, payload, **log_kwargs
+                )
                 dec_id = str(rec.get("decision_id") or "").strip()
                 if dec_id:
                     decision_ids.append(dec_id)
@@ -8501,29 +9109,32 @@ def main(argv: Sequence[str] | None = None) -> int:
         except (json.JSONDecodeError, OSError):
             pass
 
-    if args.epics:
-        epic_list = [part.strip() for part in args.epics.split(",") if part.strip()]
-        if not epic_list:
-            parser.error("--epics requires at least one non-empty epic slug")
-        return run_full_auto_queue(
-            root=args.root,
-            epics=epic_list,
-            config=cfg,
+    # Worker threads cannot install signal handlers. Own SIGTERM, SIGHUP and SIGINT here, on
+    # the main thread, so a stop ends every dispatched worker tree before the process exits.
+    with _agy_dispatch().supervise_worker_signals():
+        if args.epics:
+            epic_list = [part.strip() for part in args.epics.split(",") if part.strip()]
+            if not epic_list:
+                parser.error("--epics requires at least one non-empty epic slug")
+            return run_full_auto_queue(
+                root=args.root,
+                epics=epic_list,
+                config=cfg,
+                resume=args.resume,
+                confirm_fixes=args.confirm_fixes,
+                reject_fixes=args.reject_fixes,
+                reset_stage=args.reset_stage,
+                dry_run=args.dry_run,
+            )
+
+        runner = LifecycleRunner(root=args.root, epic_slug=args.epic, config=cfg)
+        return runner.run(
             resume=args.resume,
             confirm_fixes=args.confirm_fixes,
             reject_fixes=args.reject_fixes,
             reset_stage=args.reset_stage,
             dry_run=args.dry_run,
         )
-
-    runner = LifecycleRunner(root=args.root, epic_slug=args.epic, config=cfg)
-    return runner.run(
-        resume=args.resume,
-        confirm_fixes=args.confirm_fixes,
-        reject_fixes=args.reject_fixes,
-        reset_stage=args.reset_stage,
-        dry_run=args.dry_run,
-    )
 
 
 if __name__ == "__main__":

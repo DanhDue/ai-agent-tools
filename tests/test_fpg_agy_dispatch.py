@@ -36,6 +36,7 @@ def _load_module(name: str, path: Path) -> ModuleType:
     spec = importlib.util.spec_from_file_location(name, str(path))
     if spec is None or spec.loader is None:
         pytest.fail(f"Failed to create module spec for {path}")
+    assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)
     sys.modules[name] = mod
     spec.loader.exec_module(mod)
@@ -494,8 +495,9 @@ raise SystemExit(dc.main(sys.argv[1:]))
         )
         launch_argv = zsh_calls[1]["argv"]
         assert any("ag_run" in tok for tok in launch_argv)
-        for tok in ("p1", "--model", "gemini-4-hydrogen-xhigh", "--effort", "xhigh"):
+        for tok in ("p1", "--model", "gemini-4-hydrogen-xhigh"):
             assert tok in launch_argv
+        assert "--effort" not in launch_argv
 
         log1_text = log1.read_text(encoding="utf-8").strip()
         assert log1_text.startswith("dispatch-profile: p1")
@@ -907,7 +909,7 @@ def test_no_profile_report_distinguishes_resident_busy_from_exhausted(
         skipped=skipped,
         reason=reason,
     )
-    injected_status = {
+    injected_status: dict[str, Any] = {
         "state": pool_state,
         "profiles": [
             {

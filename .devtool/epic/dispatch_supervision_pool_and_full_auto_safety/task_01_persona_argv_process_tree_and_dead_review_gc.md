@@ -1,13 +1,13 @@
 ---
 id: "task_01_persona_argv_process_tree_and_dead_review_gc"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "dispatch_supervision_pool_and_full_auto_safety"
 dueDate: null
 created: "2026-12-18T10:30:00+07:00"
-modified: "2026-12-18T10:30:00+07:00"
-completedAt: null
+modified: "2026-12-18T05:46:12Z"
+completedAt: "2026-12-18T05:46:12Z"
 labels: ["architecture", "concurrency", "feature"]
 order: "a01"
 review_tier: "full"
@@ -21,7 +21,7 @@ Epic: [dispatch_supervision_pool_and_full_auto_safety](dispatch_supervision_pool
 
 Close three foundational dispatch and workspace hygiene gaps (`Obs 2039, 2056, 2428, 2442, 2443`; `LCD-1`):
 
-1. **CLI-scoped `agy_effort_args` & unrecognized-model classifier (`Obs 2039, 2056`)**: In `scripts/persona_config.py`, add `agy_effort_args(model_id: str, effort: str) -> list[str]` suppressing redundant `--effort` flags when `effort == "none"` or `model_id` already ends with `-(?:light|low|medium|high|xhigh|extra-high)$` (`re.IGNORECASE`), and invoke it **exclusively** inside the `if cli == "agy":` branch of `build_dispatch_argv()` (`cli == "claude"` and `cli == "codex"` retain `--effort` untouched; non-suffixed `agy` models like `gemini-3.8-flash` keep `--effort`). Add `is_unrecognized_model_output(text: str) -> bool` distinguishing model-entitlement rejections from `401`/`403` auth and `429` quota errors, and update the 7 direct `build_dispatch_argv` pinned test callers via authorized `(amend)` entries.
+1. **CLI-scoped `agy_effort_args` & unrecognized-model classifier (`Obs 2039, 2056`)**: In `scripts/persona_config.py`, add `agy_effort_args(model_id: str, effort: str) -> list[str]` suppressing redundant `--effort` flags when `effort == "none"` or `model_id` already ends with `-(?:light|low|medium|high|xhigh|extra-high)$` (`re.IGNORECASE`), and invoke it **exclusively** inside the `if cli == "agy":` branch of `build_dispatch_argv()` (`cli == "claude"` and `cli == "codex"` retain `--effort` untouched; non-suffixed `agy` models like `gemini-3.8-flash` keep `--effort`). Add `is_unrecognized_model_output(text: str) -> bool` distinguishing model-entitlement rejections from `401`/`403` auth and `429` quota errors, and update the 8 direct `build_dispatch_argv` pinned test callers via authorized `(amend)` entries.
 2. **Single-fork cross-platform `ps` snapshot, multi-root frontier, protected `os.killpg` fallback & zombie-excluding `terminate_process_tree` (`Obs 2428`, `LCD-1`)**: In `scripts/_process_safety.py`, add `_parse_ps_cpu_seconds(raw: str) -> float` (supporting macOS BSD `MM:SS.xx` / `H:MM:SS.xx` fractional centiseconds and Linux `procps` `[DD-]HH:MM:SS` / `MM:SS` formats), `collect_descendant_tree_snapshot(root_pid: int, *, seed_pids: Collection[int] = (), seed_pgids: Collection[int] = (), timeout_seconds: float = 0.5) -> ProcessTreeSnapshot` (`ps -axo pid=,ppid=,pgid=,stat=,time=,command=` with `split(None, 5)`, `timeout <= 0.5s`, table-backed `ps_lookup` with `0` extra per-PID `ps` forks, and `discovery_ok: bool`), `collect_descendant_pids_and_pgids(root_pid: int)`, and `terminate_process_tree(root_pid: int, *, grace_seconds: float = 1.0, root_command: str = "") -> TreeTerminationResult` (shared `<= grace_seconds + 0.5s` deadline, protected `os.killpg` fallback when `not discovery_ok`, cumulative multi-root `frontier_pids`/`frontier_pgids` across Step 3 re-snapshots for reparented/`SIGTERM`-handler-forked descendants, and `Z` zombie exclusion).
 3. **Detached/marker-owned dead-PID `*-review-<dead_pid>` auto-prune (`Obs 2443`)**: Stamp `.d3nexus_review_worktree` inside worktrees created by `proof_workspace.review_worktree()`; add `prune_dead_review_worktrees(primary: Path) -> list[Path]` in `skills/dev-implementation/resources/scripts/proof_workspace.py` (invoked on entry to `review_worktree()` before `check_disk_budget()`) and classify dead-PID `<primary>/.worktrees/*-review-<dead_pid>` (`ESRCH`) directories in `scripts/worktree_gc.py` into existing `bucket="MERGED_CLEAN", reason="stale_dead_pid_review_worktree"` **only** when (a) registered in `git worktree list --porcelain` as **detached** (`branch is None`) or (b) unregistered AND containing `.d3nexus_review_worktree` (preserving live-PID, branch-attached, and unknown unregistered directories).
 
@@ -39,6 +39,7 @@ Allowed files:
 - `tests/test_assistant_orchestrator_handoff.py` (amend) — Obs 2039 updates emitted agy handoff command expectation on suffixed model at L179-180
 - `tests/test_fpg_checkpoint_and_briefs.py` (amend) — Obs 2039 updates emitted agy brief command expectations on suffixed models at L231 and L246
 - `tests/test_token_throttling_acceptance.py` (amend) — Obs 2039 updates captured cli==agy worker argv expectation on gemini-4-hydrogen-xhigh at L661-664
+- `tests/test_agy_effortless_models.py` (amend) — Obs 2039 updates build_dispatch_argv expectation on effort-suffixed gemini-4-neon-high at L345-374
 - `tests/test_dspf_argv_tree_and_worktree_gc_integration.py` (new)
 
 Read-only context:
@@ -62,7 +63,7 @@ Read-only context:
   - `scripts/_process_safety.py` (`92` lines): `is_protected_pid` (`L85-L92`) and new `_parse_ps_cpu_seconds`, `ProcessTreeSnapshot`, `collect_descendant_tree_snapshot`, `collect_descendant_pids_and_pgids`, and `terminate_process_tree`.
   - `skills/dev-implementation/resources/scripts/proof_workspace.py` (`202` lines): `review_worktree` (`L142-L174`) and new `prune_dead_review_worktrees`.
   - `scripts/worktree_gc.py` (`1037` lines): `BUCKETS` (`L50-L70`), worktree classification (`L238-L385`), and `--apply` removal loop (`L665-L733`).
-- **Downstream Callers**: `tests/test_fpg_persona_config.py`, `tests/test_fpg_dispatch_and_quota.py`, `tests/test_erif_oauth_and_quota_preflight_integration.py`, `tests/test_fpg_agy_dispatch.py`, `tests/test_assistant_orchestrator_handoff.py`, `tests/test_fpg_checkpoint_and_briefs.py`, `tests/test_token_throttling_acceptance.py`, `tests/test_phase3_watchdog_se12_and_c7.py`, `tests/test_vint_proof_workspace_integration.py`, `tests/test_awso_worktree_gc_and_disk_guard.py`.
+- **Downstream Callers**: `tests/test_fpg_persona_config.py`, `tests/test_fpg_dispatch_and_quota.py`, `tests/test_erif_oauth_and_quota_preflight_integration.py`, `tests/test_fpg_agy_dispatch.py`, `tests/test_assistant_orchestrator_handoff.py`, `tests/test_fpg_checkpoint_and_briefs.py`, `tests/test_token_throttling_acceptance.py`, `tests/test_agy_effortless_models.py`, `tests/test_phase3_watchdog_se12_and_c7.py`, `tests/test_vint_proof_workspace_integration.py`, `tests/test_awso_worktree_gc_and_disk_guard.py`.
 - **Cross-Platform Bridges**: none.
 - **Target Coverage Threshold**: >= 95% line and branch coverage on `agy_effort_args`, `is_unrecognized_model_output`, `_parse_ps_cpu_seconds`, `collect_descendant_tree_snapshot`, `terminate_process_tree`, and `prune_dead_review_worktrees`.
 
@@ -106,8 +107,8 @@ Then "is_unrecognized_model_output" returns True only for the unrecognized-model
 |----|-------|---------|--------|-------|
 | V1 | RED | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_dspf_argv_tree_and_worktree_gc_integration.py::test_dspf_hp_01_agy_effort_args_cli_scope_and_live_store_sentinel` | exit 1; contains "FAILED" | — |
 | V2 | GREEN | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_dspf_argv_tree_and_worktree_gc_integration.py` | exit 0; contains "passed" | — |
-| V3 | REGRESSION | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_fpg_persona_config.py tests/test_fpg_dispatch_and_quota.py tests/test_erif_oauth_and_quota_preflight_integration.py tests/test_fpg_agy_dispatch.py tests/test_assistant_orchestrator_handoff.py tests/test_fpg_checkpoint_and_briefs.py tests/test_token_throttling_acceptance.py tests/test_phase3_watchdog_se12_and_c7.py tests/test_vint_proof_workspace_integration.py tests/test_awso_worktree_gc_and_disk_guard.py` | exit 0; contains "passed" | — |
-| V4 | TIER-B | `ruff check scripts/persona_config.py scripts/_process_safety.py skills/dev-implementation/resources/scripts/proof_workspace.py scripts/worktree_gc.py tests/test_fpg_persona_config.py tests/test_fpg_dispatch_and_quota.py tests/test_erif_oauth_and_quota_preflight_integration.py tests/test_fpg_agy_dispatch.py tests/test_assistant_orchestrator_handoff.py tests/test_fpg_checkpoint_and_briefs.py tests/test_token_throttling_acceptance.py tests/test_dspf_argv_tree_and_worktree_gc_integration.py && ruff format --check scripts/_process_safety.py tests/test_fpg_persona_config.py tests/test_fpg_dispatch_and_quota.py tests/test_erif_oauth_and_quota_preflight_integration.py tests/test_fpg_agy_dispatch.py tests/test_assistant_orchestrator_handoff.py tests/test_fpg_checkpoint_and_briefs.py tests/test_token_throttling_acceptance.py tests/test_dspf_argv_tree_and_worktree_gc_integration.py && mypy scripts/persona_config.py scripts/_process_safety.py skills/dev-implementation/resources/scripts/proof_workspace.py scripts/worktree_gc.py tests/test_fpg_persona_config.py tests/test_fpg_dispatch_and_quota.py tests/test_erif_oauth_and_quota_preflight_integration.py tests/test_fpg_agy_dispatch.py tests/test_assistant_orchestrator_handoff.py tests/test_fpg_checkpoint_and_briefs.py tests/test_token_throttling_acceptance.py tests/test_dspf_argv_tree_and_worktree_gc_integration.py --ignore-missing-imports --follow-imports=silent` | exit 0 | — |
+| V3 | REGRESSION | `env VERIFY_SH_ACTIVE=1 python3 -m pytest -q --tb=short --maxfail=3 tests/test_fpg_persona_config.py tests/test_fpg_dispatch_and_quota.py tests/test_erif_oauth_and_quota_preflight_integration.py tests/test_fpg_agy_dispatch.py tests/test_assistant_orchestrator_handoff.py tests/test_fpg_checkpoint_and_briefs.py tests/test_token_throttling_acceptance.py tests/test_agy_effortless_models.py tests/test_phase3_watchdog_se12_and_c7.py tests/test_vint_proof_workspace_integration.py tests/test_awso_worktree_gc_and_disk_guard.py` | exit 0; contains "passed" | — |
+| V4 | TIER-B | `ruff check scripts/persona_config.py scripts/_process_safety.py skills/dev-implementation/resources/scripts/proof_workspace.py scripts/worktree_gc.py tests/test_fpg_persona_config.py tests/test_fpg_dispatch_and_quota.py tests/test_erif_oauth_and_quota_preflight_integration.py tests/test_fpg_agy_dispatch.py tests/test_assistant_orchestrator_handoff.py tests/test_fpg_checkpoint_and_briefs.py tests/test_token_throttling_acceptance.py tests/test_agy_effortless_models.py tests/test_dspf_argv_tree_and_worktree_gc_integration.py && ruff format --check scripts/_process_safety.py tests/test_fpg_persona_config.py tests/test_fpg_dispatch_and_quota.py tests/test_erif_oauth_and_quota_preflight_integration.py tests/test_fpg_agy_dispatch.py tests/test_assistant_orchestrator_handoff.py tests/test_fpg_checkpoint_and_briefs.py tests/test_token_throttling_acceptance.py tests/test_agy_effortless_models.py tests/test_dspf_argv_tree_and_worktree_gc_integration.py && mypy scripts/persona_config.py scripts/_process_safety.py skills/dev-implementation/resources/scripts/proof_workspace.py scripts/worktree_gc.py tests/test_fpg_persona_config.py tests/test_fpg_dispatch_and_quota.py tests/test_erif_oauth_and_quota_preflight_integration.py tests/test_fpg_agy_dispatch.py tests/test_assistant_orchestrator_handoff.py tests/test_fpg_checkpoint_and_briefs.py tests/test_token_throttling_acceptance.py tests/test_agy_effortless_models.py tests/test_dspf_argv_tree_and_worktree_gc_integration.py --ignore-missing-imports --follow-imports=silent` | exit 0 | — |
 | V5 | TIER-C | `python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/dspf-task-01.xml tests/test_dspf_argv_tree_and_worktree_gc_integration.py` | exit 0; results build/test-results/dspf-task-01.xml | — |
 
 ## Stop and Report If
@@ -149,11 +150,11 @@ Then "is_unrecognized_model_output" returns True only for the unrecognized-model
 
 ## Definition of Done
 
-- [ ] `agy_effort_args()` omits `--effort` exclusively on effort-suffixed `cli == "agy"` models while preserving `--effort` on non-suffixed `agy`, `claude`, and `codex` bindings, `is_unrecognized_model_output()` separates model-catalog rejections from `401`/`429` errors, and all 7 amended `build_dispatch_argv` test suites pass (V2, V3)
-- [ ] Single-fork `collect_descendant_tree_snapshot()`, `_parse_ps_cpu_seconds()`, and `terminate_process_tree()` parse BSD/Linux CPU formats, exclude `Z` zombies and protected PIDs, and reap `start_new_session=True` `SIG_IGN` `fcntl.flock` lock-holding grandchildren cleanly (V2, V3)
-- [ ] `prune_dead_review_worktrees()` and `worktree_gc.py` prune dirty/unmerged dead-PID `*-review-<dead_pid>` orphans while leaving live-PID review worktrees untouched (V2, V3)
-- [ ] `ruff check`, `ruff format --check`, and `mypy` pass across all Allowed files (V4)
-- [ ] Assigned BDD integration scenarios pass with a fresh JUnit XML report at `build/test-results/dspf-task-01.xml` (V5)
+- [x] `agy_effort_args()` omits `--effort` exclusively on effort-suffixed `cli == "agy"` models while preserving `--effort` on non-suffixed `agy`, `claude`, and `codex` bindings, `is_unrecognized_model_output()` separates model-catalog rejections from `401`/`429` errors, and all 8 amended `build_dispatch_argv` test suites (including `tests/test_agy_effortless_models.py`) pass (V2, V3) — `V2 exit 0, 7 passed; V3 exit 0, 237 passed`
+- [x] Single-fork `collect_descendant_tree_snapshot()`, `_parse_ps_cpu_seconds()`, and `terminate_process_tree()` parse BSD/Linux CPU formats, exclude `Z` zombies and protected PIDs, and reap `start_new_session=True` `SIG_IGN` `fcntl.flock` lock-holding grandchildren cleanly (V2, V3) — `V2 exit 0, 7 passed; V3 exit 0, 237 passed`
+- [x] `prune_dead_review_worktrees()` and `worktree_gc.py` prune dirty/unmerged dead-PID `*-review-<dead_pid>` orphans while leaving live-PID review worktrees untouched (V2, V3) — `V2 exit 0, 7 passed; V3 exit 0, 237 passed`
+- [x] `ruff check`, `ruff format --check`, and `mypy` pass across all Allowed files (V4) — `V4 exit 0, ruff check/format + mypy 13 files clean`
+- [x] Assigned BDD integration scenarios pass with a fresh JUnit XML report at `build/test-results/dspf-task-01.xml` (V5) — `V5 exit 0, 7 passed, fresh JUnit XML; BDD traceability 5/5 PASS`
 
 ## Dependencies & Blockers
 
@@ -162,4 +163,4 @@ Then "is_unrecognized_model_output" returns True only for the unrecognized-model
 ## References & Rollback
 
 - Reference HLD: [dispatch_supervision_pool_and_full_auto_safety.md](dispatch_supervision_pool_and_full_auto_safety.md)
-- Rollback: Revert `scripts/persona_config.py`, `scripts/_process_safety.py`, `skills/dev-implementation/resources/scripts/proof_workspace.py`, `scripts/worktree_gc.py`, and the 7 amended test anchors; delete `tests/test_dspf_argv_tree_and_worktree_gc_integration.py`.
+- Rollback: Revert `scripts/persona_config.py`, `scripts/_process_safety.py`, `skills/dev-implementation/resources/scripts/proof_workspace.py`, `scripts/worktree_gc.py`, and the 8 amended test anchors (including `tests/test_agy_effortless_models.py`); delete `tests/test_dspf_argv_tree_and_worktree_gc_integration.py`.

@@ -1,13 +1,13 @@
 ---
 id: "task_03_pooled_entitlement_supervision_watchdog_and_telemetry"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "dispatch_supervision_pool_and_full_auto_safety"
 dueDate: null
 created: "2026-12-18T10:30:00+07:00"
-modified: "2026-12-18T10:30:00+07:00"
-completedAt: null
+modified: "2026-12-18T07:03:20Z"
+completedAt: "2026-12-18T07:03:20Z"
 labels: ["architecture", "concurrency", "feature"]
 order: "a03"
 review_tier: "full"
@@ -34,6 +34,7 @@ Allowed files:
 - `scripts/dev_config.py`
 - `scripts/token_report.py`
 - `scripts/host_tuning.py`
+- `tests/test_lte_token_report.py` (amend) — Obs 2234 adds dispatch_concurrency to REPORT_KEYS at L41-51/L819 and queued_seconds/ts_exec_start/exec_intervals to dispatch ledger keys at L417-430
 - `tests/test_dspf_dispatch_supervision_and_telemetry_integration.py` (new)
 
 Read-only context:
@@ -44,7 +45,6 @@ Read-only context:
 - `tests/test_fpg_agy_dispatch.py`
 - `tests/test_fpg_agy_profile_pool.py`
 - `tests/test_urc_dev_config_cli.py`
-- `tests/test_lte_token_report.py`
 - `tests/test_htr_host_tuning.py`
 - `tests/test_fpg_runner_personas.py`
 - `tests/test_lte_headless_flags.py`
@@ -107,7 +107,7 @@ Then (a) reaps the child tree, logs "agy-low-disk-abort=1", and returns "status 
 | V1 | RED | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_dspf_dispatch_supervision_and_telemetry_integration.py::test_dspf_hp_03_pooled_required_model_and_runtime_unrecognized_rotation` | exit 1; contains "FAILED" | — |
 | V2 | GREEN | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_dspf_dispatch_supervision_and_telemetry_integration.py` | exit 0; contains "passed" | — |
 | V3 | REGRESSION | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_fpg_agy_dispatch.py tests/test_fpg_agy_profile_pool.py tests/test_urc_dev_config_cli.py tests/test_lte_token_report.py tests/test_htr_host_tuning.py tests/test_fpg_runner_personas.py tests/test_lte_headless_flags.py` | exit 0; contains "passed" | — |
-| V4 | TIER-B | `ruff check scripts/agy_dispatch.py scripts/agy_profile_pool.py scripts/dev_config.py scripts/token_report.py scripts/host_tuning.py tests/test_dspf_dispatch_supervision_and_telemetry_integration.py && ruff format --check tests/test_dspf_dispatch_supervision_and_telemetry_integration.py && mypy scripts/agy_dispatch.py scripts/agy_profile_pool.py scripts/dev_config.py scripts/token_report.py scripts/host_tuning.py tests/test_dspf_dispatch_supervision_and_telemetry_integration.py --ignore-missing-imports --follow-imports=silent` | exit 0 | — |
+| V4 | TIER-B | `ruff check scripts/agy_dispatch.py scripts/agy_profile_pool.py scripts/dev_config.py scripts/token_report.py scripts/host_tuning.py tests/test_lte_token_report.py tests/test_dspf_dispatch_supervision_and_telemetry_integration.py && ruff format --check tests/test_lte_token_report.py tests/test_dspf_dispatch_supervision_and_telemetry_integration.py && mypy scripts/agy_dispatch.py scripts/agy_profile_pool.py scripts/dev_config.py scripts/token_report.py scripts/host_tuning.py tests/test_lte_token_report.py tests/test_dspf_dispatch_supervision_and_telemetry_integration.py --ignore-missing-imports --follow-imports=silent` | exit 0 | — |
 | V5 | TIER-C | `python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/dspf-task-03.xml tests/test_dspf_dispatch_supervision_and_telemetry_integration.py` | exit 0; results build/test-results/dspf-task-03.xml | — |
 
 ## Stop and Report If
@@ -140,12 +140,12 @@ Then (a) reaps the child tree, logs "agy-low-disk-abort=1", and returns "status 
 
 ## Definition of Done
 
-- [ ] `quota-check` and `run_on_pool` filter by `required_model`, rotate past runtime pre-work unrecognized-model errors without marking 5H quota exhausted, preserve single-attempt `401` handling, and document `--wait` vs `--timeout` in `--help` (V2, V3)
-- [ ] Empty-pool direct-`agy` launches serialize via `O_CLOEXEC` `agy-direct-<host>.lock` while nested direct-`agy` calls fail fast in `< 0.5s` even when `extra_env` is non-empty (V2, V3)
-- [ ] `setopt NO_MONITOR`, `SIGTERM`/`SIGHUP` tree reaping, bounded `liveness_probe` (PID-turnover CPU re-baselining + `4000`-file IDE-filtered `cwd` walk), `--min-free-disk` (`status="low_disk"` exit `1`), and `self_kill_suspected` all pass integration tests (V2, V3)
-- [ ] `queued_seconds` and `ts_exec_start` record in dispatch JSONL logs and drive `host_tuning.py` and `token_report.py` `dispatch_concurrency` accurately (V2, V3)
-- [ ] `ruff check`, `ruff format --check`, and `mypy` pass across all Allowed files (V4)
-- [ ] Assigned BDD integration scenarios pass with a fresh JUnit XML report at `build/test-results/dspf-task-03.xml` (V5)
+- [x] `quota-check` and `run_on_pool` filter by `required_model`, rotate past runtime pre-work unrecognized-model errors without marking 5H quota exhausted, preserve single-attempt `401` handling, and document `--wait` vs `--timeout` in `--help` (V2, V3) — exit 0, V2 8 passed, V3 207 passed
+- [x] Empty-pool direct-`agy` launches serialize via `O_CLOEXEC` `agy-direct-<host>.lock` while nested direct-`agy` calls fail fast in `< 0.5s` even when `extra_env` is non-empty (V2, V3) — exit 0, V2 8 passed, V3 207 passed
+- [x] `setopt NO_MONITOR`, `SIGTERM`/`SIGHUP` tree reaping, bounded `liveness_probe` (PID-turnover CPU re-baselining + `4000`-file IDE-filtered `cwd` walk), `--min-free-disk` (`status="low_disk"` exit `1`), and `self_kill_suspected` all pass integration tests (V2, V3) — exit 0, V2 8 passed, V3 207 passed
+- [x] `queued_seconds` and `ts_exec_start` record in dispatch JSONL logs and drive `host_tuning.py` and `token_report.py` `dispatch_concurrency` accurately (V2, V3) — exit 0, V2 8 passed, V3 207 passed
+- [x] `ruff check`, `ruff format --check`, and `mypy` pass across all Allowed files (V4) — exit 0, 0 ruff/format/mypy issues across 7 files
+- [x] Assigned BDD integration scenarios pass with a fresh JUnit XML report at `build/test-results/dspf-task-03.xml` (V5) — exit 0, 8 passed, fresh JUnit XML verified
 
 ## Dependencies & Blockers
 
@@ -154,4 +154,4 @@ Then (a) reaps the child tree, logs "agy-low-disk-abort=1", and returns "status 
 ## References & Rollback
 
 - Reference HLD: [dispatch_supervision_pool_and_full_auto_safety.md](dispatch_supervision_pool_and_full_auto_safety.md)
-- Rollback: Revert `scripts/agy_dispatch.py`, `scripts/agy_profile_pool.py`, `scripts/dev_config.py`, `scripts/token_report.py`, and `scripts/host_tuning.py`; delete `tests/test_dspf_dispatch_supervision_and_telemetry_integration.py`.
+- Rollback: Revert `scripts/agy_dispatch.py`, `scripts/agy_profile_pool.py`, `scripts/dev_config.py`, `scripts/token_report.py`, `scripts/host_tuning.py`, and `tests/test_lte_token_report.py`; delete `tests/test_dspf_dispatch_supervision_and_telemetry_integration.py`.

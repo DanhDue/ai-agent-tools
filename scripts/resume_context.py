@@ -3641,6 +3641,24 @@ _COLD_DIFF_RULE = (
     "Treat deviations_from_task as a claim to verify, not as a fact."
 )
 
+_REVIEW_DELTA_TOKEN_RE = re.compile(r"[0-9a-f]{4,64}|fork:epic/[A-Za-z0-9._/-]+")
+
+
+def _review_delta_line(epic_dir: str, base: str, fallback_files: str) -> str:
+    """The line below which `agy_dispatch.run_on_pool` attaches the review delta at dispatch."""
+    valid_epic = re.fullmatch(r"[A-Za-z0-9._-]+", epic_dir) is not None
+    if not valid_epic or _REVIEW_DELTA_TOKEN_RE.fullmatch(base) is None:
+        return (
+            "REVIEW DELTA: none can be attached to this brief (it names no usable base "
+            f"revision); read in full {fallback_files} instead."
+        )
+    return (
+        f"REVIEW DELTA (epic `{epic_dir}`, base `{base}`): the diff from this base to the slot's "
+        "current tree is attached right below this line when the brief is dispatched. If no diff "
+        f"follows, none was attached; read in full {fallback_files} instead."
+    )
+
+
 _BRIEF_ROLE_CONTRACTS: dict[str, tuple[str, str]] = {
     "task-implementer": (
         "Implement assigned Kanban task in isolated slot worktree using strict Red-Green-Refactor TDD, "
@@ -3669,7 +3687,11 @@ _BRIEF_ROLE_CONTRACTS: dict[str, tuple[str, str]] = {
     "fix-planner": (
         "Perform read-only root-cause analysis and draft the fix plan for high-risk findings "
         "or halt criteria; do NOT edit files or commit — return the plan body in JSON so the "
-        "Orchestrator writes `fix_plan_round<N>.md` and commits.",
+        "Orchestrator writes `fix_plan_round<N>.md` and commits. Every `plan_markdown` MUST "
+        "include `## Same-Family Enumeration` (every sibling reader, writer, caller, or handler "
+        "in the same family), `## Before/After Trace` (concrete execution/state trace before and "
+        "after the proposed fix), and `## Convergence Options` (ranked options with trade-offs "
+        "and selected path).",
         '{"round": 1, "status": "PLANNED|ESCALATE", "halt_criteria": [...], '
         '"plan_markdown": "..."}',
     ),
@@ -3737,6 +3759,92 @@ _PERSONA_DISPLAY: dict[str, tuple[str, str, str, str]] = {
         "Never edit task Verification tables, DoD, `Allowed files`, or `shared-contracts/`.",
     ),
 }
+
+
+def _extract_task_allowed_shared_contracts(
+    project_root: Path, target_dir: str, task_id: str | None
+) -> list[str]:
+    """Return `shared-contracts/...` paths explicitly listed under `Allowed files:` in `task_id`."""
+    tid = (task_id or "").strip()
+    if not tid or tid == "general":
+        return []
+    candidates = [
+        project_root / ".devtool" / "features" / f"{tid}.md",
+        project_root / ".devtool" / "epic" / target_dir / f"{tid}.md",
+        project_root / ".devtool" / "features" / "done" / f"{tid}.md",
+    ]
+    task_path = next((p for p in candidates if p.is_file()), None)
+    if task_path is None:
+        return []
+    try:
+        lines = task_path.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return []
+    in_allowed = False
+    found: list[str] = []
+    for raw in lines:
+        stripped = raw.strip()
+        if not in_allowed:
+            if stripped.lower().startswith("allowed files:"):
+                in_allowed = True
+            continue
+        if (
+            stripped.startswith("##")
+            or stripped.lower().startswith("read-only context:")
+            or (not stripped and found)
+        ):
+            break
+        if not stripped:
+            continue
+        item = stripped.lstrip("-* ").strip()
+        if item.startswith("`"):
+            end_bt = item.find("`", 1)
+            if end_bt > 1:
+                item = item[1:end_bt].strip()
+        else:
+            item = item.split()[0].strip("`") if item else ""
+        if item.startswith("shared-contracts/") and item not in found:
+            found.append(item)
+    return found
+
+
+def _resolve_programmer_boundaries(
+    project_root: Path, target_dir: str, task_id: str | None
+) -> str:
+    """Resolve Role 2.3 Programmer boundaries with Hub vs Satellite `shared-contracts/` rules."""
+    base = (
+        "Stay strictly within task `Allowed files`, `Decisions Already Made`, and approved HLD. "
+        "Never call `manage_worker_pool.py` (pool state is Orchestrator-only). "
+    )
+    sc_path = project_root / "shared-contracts"
+    if sc_path.is_symlink():
+        return (
+            base
+            + "Never edit task Verification tables, DoD, `Allowed files`, or `shared-contracts/` "
+            "(Satellite Mode: `shared-contracts/` is a symlink and strictly read-only — forbid all "
+            "`shared-contracts/` edits)."
+        )
+    if sc_path.is_dir() and not sc_path.is_symlink():
+        allowed_sc = _extract_task_allowed_shared_contracts(
+            project_root, target_dir, task_id
+        )
+        if allowed_sc:
+            listed = ", ".join(f"`{p}`" for p in allowed_sc)
+            return (
+                base
+                + "Never edit task Verification tables, DoD, or `Allowed files`. "
+                f"Hub Mode (physical `shared-contracts/` directory): editing paths under "
+                f"`shared-contracts/` is permitted ONLY when explicitly listed in this task's "
+                f"`Allowed files` ({listed}); all other `shared-contracts/` files remain read-only."
+            )
+        return (
+            base
+            + "Never edit task Verification tables, DoD, or `Allowed files`. "
+            "Hub Mode (physical `shared-contracts/` directory): editing paths under "
+            "`shared-contracts/` is permitted ONLY when explicitly listed in the active task's "
+            "`Allowed files` (otherwise strictly read-only)."
+        )
+    return _PERSONA_DISPLAY["programmer"][3]
 
 
 def _filter_english_doc_paths(paths: Sequence[str]) -> list[str]:
@@ -3845,6 +3953,8 @@ def emit_handoff_prompt(
     review_pass: int = 1,
     pass1_tree_sha: str | None = None,
     blockers_file: Path | str | None = None,
+    task_id: str | None = None,
+    delta_base: str | None = None,
 ) -> None:
     if review_pass not in (1, 2):
         raise ValueError(f"review_pass must be 1 or 2, got {review_pass!r}")
@@ -3940,65 +4050,6 @@ MANDATORY TASKS & RULES:
         if role_key not in _BRIEF_ROLE_CONTRACTS:
             print(f"Unknown brief role: {role_key}")
             return
-        objective, schema = _BRIEF_ROLE_CONTRACTS[role_key]
-        extra_block = ""
-        if role_key == "task-reviewer" and review_pass == 2:
-            sha_ref = (pass1_tree_sha or "").strip() or "<pass1_tree_sha>"
-            loaded_blockers = _load_pass1_blockers(blockers_file, project_root)
-            objective = (
-                f"Run Pass 2 Delta-Only Verification over the Fix Pass 1 diff (`git diff {sha_ref}`), "
-                "Pass 1 blockers, `run_task_checks.py status` (`done gate: PASS`), and "
-                "`check_bdd_traceability.py` as read-only Role 2.1 AI Architect & Reviewer; "
-                f"do NOT edit files, mark tasks done, or commit. {_COLD_DIFF_RULE}"
-            )
-            schema = (
-                '{"task_id": "...", "pass": 2, "verdict": "APPROVED|CHANGES_REQUESTED", '
-                '"head_sha": "...", "done_gate": "PASS|FAIL", "blockers": [...], "observations": [...]}'
-            )
-            blockers_section = (
-                f"\nPass 1 blockers: {json.dumps(loaded_blockers, ensure_ascii=False)}"
-                if loaded_blockers is not None
-                else ""
-            )
-            extra_block = (
-                "\n\nPASS 2 DELTA-ONLY VERIFICATION RULES:\n"
-                f"- Inspect ONLY `git diff {sha_ref}` (`pass1_tree_sha`), Pass 1 blockers, "
-                "`run_task_checks.py status`, and `check_bdd_traceability.py`.\n"
-                "- Strictly forbidden: introducing new non-regression findings, new edge cases, "
-                "or state-transition nitpicks in Pass 2.\n"
-                "- Only direct syntax or runtime regressions introduced by Fix Pass 1 "
-                '(`category: "DIRECT_REGRESSION"`) or unresolved Pass 1 blockers may appear in `blockers`.'
-                f"{blockers_section}"
-            )
-        elif role_key == "fix-planner" and _load_full_auto_mode().is_full_auto_armed(
-            project_root, epic_slug
-        ):
-            schema = (
-                '{"round": 1, "status": "PLANNED|HARD_HALT", "halt_criteria": [...], '
-                '"autonomous_decisions": [{"trigger": "...", "reported_location": "...", '
-                '"symbol": "...", "category": "...", '
-                '"options": [{"id": "A", "summary": "...", "tradeoffs": "..."}, '
-                '{"id": "B", "summary": "...", "tradeoffs": "..."}], '
-                '"selected_option": "A|B|C", "rationale": "...", '
-                '"contract_gap_note": null}], '
-                '"plan_markdown": "..."}'
-            )
-            extra_block = (
-                "\n\nFULL AUTO MODE — ROLE 2.1 CIRCUIT-BREAKER ARBITER CONTRACT:\n"
-                "- Full Auto Mode is ARMED for this epic. Act as the Role 2.1 "
-                "(`ai_architect_reviewer`) Circuit-Breaker Arbiter.\n"
-                '- Return `"status": "PLANNED"` for resolvable trade-offs (`Debatable`, '
-                "`Not shown`, compliant `SHARED_CONTRACT_CONFLICT` adapters + `GAP/RFC` "
-                "notes, first-occurrence `FIX_LOOP` root-cause pivots, or post-Round-3 "
-                'convergence), or `"status": "HARD_HALT"` ONLY on Safety Floor conflicts '
-                "(`TIER1_CRITICAL_CONFLICT`, `PIVOT_EXHAUSTED_FIX_LOOP`, "
-                "`CYCLIC_OR_BROKEN_DAG`).\n"
-                "- Every entry in `autonomous_decisions` MUST evaluate 2–3 concrete "
-                "`options` (`id`, `summary`, `tradeoffs`), set `selected_option`, "
-                "provide a non-empty verbatim `rationale`, and populate `symbol` and/or "
-                "`category` so Role 2.2 can compute structural `pivot_key` without reading "
-                "`src/` or `tests/`."
-            )
         persona_key, dispatch_mode = _BRIEF_ROLE_PERSONA[role_key]
         binding = pc.resolve_persona(persona_key, project_root, real_home=real_home)
         headless_flags = (
@@ -4011,18 +4062,174 @@ MANDATORY TASKS & RULES:
                 binding, dispatch_mode, headless_flags=headless_flags
             )
         )
-        persona_label, banner, startup_role, boundaries = _PERSONA_DISPLAY[persona_key]
-        startup_cmd = (
-            f"d3nexus resume-context --role {startup_role} --epic {epic_slug}  "
-            f'# or: python3 "$D3NEXUS_KIT/scripts/resume_context.py" --role {startup_role} --epic {epic_slug}'
-            if is_satellite
-            else f"python3 scripts/resume_context.py --role {startup_role} --epic {epic_slug}"
+        is_agy_plan_ro = binding.cli == "agy" and role_key in (
+            "task-reviewer",
+            "fix-planner",
         )
+        resolved_task_id = (
+            task_id.strip()
+            if isinstance(task_id, str)
+            and task_id.strip()
+            and task_id.strip() != "general"
+            else "<task_id>"
+        )
+        evidence_rel = f".devtool/epic/{target_dir}/evidence/{resolved_task_id}.json"
+
+        objective, schema = _BRIEF_ROLE_CONTRACTS[role_key]
+        extra_block = ""
+        if role_key == "task-reviewer" and review_pass == 1 and is_agy_plan_ro:
+            objective = (
+                "Perform a comprehensive Pass 1 static read-only audit by inspecting files directly "
+                "(zero shell commands — `agy --sandbox --mode plan` forbids shell execution): "
+                f"read `{evidence_rel}`, `{bdd_rel}`, task `## Definition of Done` `- [x]` checkboxes, "
+                "HLD/API contracts, `Allowed files`, and changed source/test files for AST and Zero "
+                "Fakery compliance as read-only Role 2.1 AI Architect & Reviewer; do NOT edit files, "
+                "run shell commands, mark tasks done, or commit (Orchestrator finalizes via "
+                "`finalize-slot`). Report all BLOCKER defects upfront (`category` in `BDD_VIOLATION`, "
+                "`CONTRACT_SCHEMA_VIOLATION`, `RUNTIME_SAFETY`, `OWNERSHIP_ARCHITECTURE_VIOLATION`) "
+                "to return `CHANGES_REQUESTED`; log minor refinements/style nits as "
+                '`NON_BLOCKING_OBSERVATION` under `Observations (Non-Blocking)` / `"observations"` '
+                'with `"verdict": "APPROVED"`. ' + _COLD_DIFF_RULE
+            )
+            extra_block = "\n\n" + _review_delta_line(
+                target_dir,
+                (delta_base or "").strip() or f"fork:epic/{epic_slug}",
+                "the source and test files listed under `Allowed files` in the task spec",
+            )
+        elif role_key == "task-reviewer" and review_pass == 2:
+            sha_ref = (pass1_tree_sha or "").strip() or "<pass1_tree_sha>"
+            loaded_blockers = _load_pass1_blockers(blockers_file, project_root)
+            if is_agy_plan_ro:
+                objective = (
+                    f"Run Pass 2 Delta-Only Verification using static read-only file inspection "
+                    f"(zero shell commands — `agy --sandbox --mode plan` forbids shell execution) over "
+                    f"the Fix Pass 1 delta in this brief's `REVIEW DELTA` section (`git diff {sha_ref}` "
+                    f"against the slot's current tree), Pass 1 blockers, "
+                    f"`{evidence_rel}`, `{bdd_rel}`, and task `## Definition of Done` `- [x]` "
+                    "checkboxes as read-only Role 2.1 AI Architect & Reviewer; do NOT edit files, "
+                    f"run shell commands, mark tasks done, or commit. {_COLD_DIFF_RULE}"
+                )
+            else:
+                objective = (
+                    f"Run Pass 2 Delta-Only Verification over the Fix Pass 1 diff (`git diff {sha_ref}`), "
+                    "Pass 1 blockers, `run_task_checks.py status` (`done gate: PASS`), and "
+                    "`check_bdd_traceability.py` as read-only Role 2.1 AI Architect & Reviewer; "
+                    f"do NOT edit files, mark tasks done, or commit. {_COLD_DIFF_RULE}"
+                )
+            schema = (
+                '{"task_id": "...", "pass": 2, "verdict": "APPROVED|CHANGES_REQUESTED", '
+                '"head_sha": "...", "done_gate": "PASS|FAIL", "blockers": [...], "observations": [...]}'
+            )
+            blockers_section = (
+                f"\nPass 1 blockers: {json.dumps(loaded_blockers, ensure_ascii=False)}"
+                if loaded_blockers is not None
+                else ""
+            )
+            inspect_rule = (
+                f"- Inspect ONLY the Fix Pass 1 delta in the `REVIEW DELTA` section below "
+                f"(`git diff {sha_ref}` / `pass1_tree_sha` against the slot's current tree), "
+                f"Pass 1 blockers, `{evidence_rel}`, `{bdd_rel}`, and task `## Definition of Done` "
+                "`- [x]` checkboxes via read-only file tools (zero shell commands — "
+                "`agy --sandbox --mode plan` forbids shell execution).\n"
+                if is_agy_plan_ro
+                else f"- Inspect ONLY `git diff {sha_ref}` (`pass1_tree_sha`), Pass 1 blockers, "
+                "`run_task_checks.py status`, and `check_bdd_traceability.py`.\n"
+            )
+            extra_block = (
+                "\n\nPASS 2 DELTA-ONLY VERIFICATION RULES:\n"
+                f"{inspect_rule}"
+                "- Strictly forbidden: introducing new non-regression findings, new edge cases, "
+                "or state-transition nitpicks in Pass 2.\n"
+                "- Only direct syntax or runtime regressions introduced by Fix Pass 1 "
+                '(`category: "DIRECT_REGRESSION"`) or unresolved Pass 1 blockers may appear in `blockers`.'
+                f"{blockers_section}"
+            )
+            if is_agy_plan_ro:
+                extra_block += "\n\n" + _review_delta_line(
+                    target_dir,
+                    (delta_base or pass1_tree_sha or "").strip(),
+                    "the files and lines each Pass 1 blocker names",
+                )
+        elif role_key == "fix-planner":
+            if is_agy_plan_ro:
+                objective = (
+                    "Perform static read-only root-cause analysis by inspecting files directly "
+                    "(zero shell commands — `agy --sandbox --mode plan` forbids shell execution): "
+                    f"read `{evidence_rel}`, `{bdd_rel}`, task `## Definition of Done` `- [x]` "
+                    "checkboxes, and changed source/test files directly to draft the fix plan for "
+                    "high-risk findings or halt criteria; do NOT edit files, run shell commands, or "
+                    "commit — return the plan body in JSON so the Orchestrator writes "
+                    "`fix_plan_round<N>.md` and commits. Every `plan_markdown` MUST include "
+                    "`## Same-Family Enumeration` (every sibling reader, writer, caller, or handler "
+                    "in the same family), `## Before/After Trace` (concrete execution/state trace "
+                    "before and after the proposed fix), and `## Convergence Options` (ranked options "
+                    "with trade-offs and selected path)."
+                )
+            if _load_full_auto_mode().is_full_auto_armed(project_root, epic_slug):
+                schema = (
+                    '{"round": 1, "status": "PLANNED|HARD_HALT", "halt_criteria": [...], '
+                    '"autonomous_decisions": [{"trigger": "...", "reported_location": "...", '
+                    '"symbol": "...", "category": "...", '
+                    '"options": [{"id": "A", "summary": "...", "tradeoffs": "..."}, '
+                    '{"id": "B", "summary": "...", "tradeoffs": "..."}], '
+                    '"selected_option": "A|B|C", "rationale": "...", '
+                    '"contract_gap_note": null}], '
+                    '"plan_markdown": "..."}'
+                )
+                extra_block = (
+                    "\n\nFULL AUTO MODE — ROLE 2.1 CIRCUIT-BREAKER ARBITER CONTRACT:\n"
+                    "- Full Auto Mode is ARMED for this epic. Act as the Role 2.1 "
+                    "(`ai_architect_reviewer`) Circuit-Breaker Arbiter.\n"
+                    '- Return `"status": "PLANNED"` for resolvable trade-offs (`Debatable`, '
+                    "`Not shown`, compliant `SHARED_CONTRACT_CONFLICT` adapters + `GAP/RFC` "
+                    "notes, first-occurrence `FIX_LOOP` root-cause pivots, or post-Round-2 "
+                    'convergence), or `"status": "HARD_HALT"` ONLY on Safety Floor conflicts '
+                    "(`TIER1_CRITICAL_CONFLICT`, `PIVOT_EXHAUSTED_FIX_LOOP`, "
+                    "`CYCLIC_OR_BROKEN_DAG`).\n"
+                    "- Every entry in `autonomous_decisions` MUST evaluate 2–3 concrete "
+                    "`options` (`id`, `summary`, `tradeoffs`), set `selected_option`, "
+                    "provide a non-empty verbatim `rationale`, and populate `symbol` and/or "
+                    "`category` so Role 2.2 can compute structural `pivot_key` without reading "
+                    "`src/` or `tests/`."
+                )
+
+        if dispatch_mode == "write":
+            extra_block += (
+                "\n\nWORKER HYGIENE RULES:\n"
+                "- NO PATTERN-KILL RULE: Bound subprocesses with `timeout <s> <cmd>` or kill "
+                "only an exact recorded `$!` PID; NEVER run `pkill`, `killall`, or `ps | grep | kill` "
+                "(avoids self-termination and sibling-slot kills).\n"
+                "- CLEAN-TREE HYGIENE (`.vscode/settings.json`): Before pre-gate/final verification "
+                "or returning completion, check `git status --porcelain`; if `.vscode/settings.json` "
+                "was modified as a side effect during the run, restore it via "
+                "`git checkout -- .vscode/settings.json`."
+            )
+
+        persona_label, banner, startup_role, boundaries = _PERSONA_DISPLAY[persona_key]
+        if persona_key == "programmer":
+            boundaries = _resolve_programmer_boundaries(
+                project_root, target_dir, task_id
+            )
+        if is_agy_plan_ro:
+            startup_section = (
+                f"Startup context (static read-only — zero shell commands; "
+                f"`agy --sandbox --mode plan` forbids shell execution; `--role {startup_role}`, "
+                f"epic `{epic_slug}`):\n"
+                f"Inspect `{evidence_rel}`, `{bdd_rel}`, task `## Definition of Done` `- [x]` "
+                "checkboxes, and changed source/test files directly using read-only file tools."
+            )
+        else:
+            startup_cmd = (
+                f"d3nexus resume-context --role {startup_role} --epic {epic_slug}  "
+                f'# or: python3 "$D3NEXUS_KIT/scripts/resume_context.py" --role {startup_role} --epic {epic_slug}'
+                if is_satellite
+                else f"python3 scripts/resume_context.py --role {startup_role} --epic {epic_slug}"
+            )
+            startup_section = f"{kit_env_header}Startup command:\n{startup_cmd}"
         print(f"""{banner}
 You are acting as {persona_label} (`{role_key}` | Model: {binding.model_id}, Thinking/Effort: {binding.effort}).
 Dispatch argv: {dispatch_argv}
-{kit_env_header}Startup command:
-{startup_cmd}
+{startup_section}
 
 SUBAGENT BRIEF & BOUNDARIES:
 1. Objective: {objective}
@@ -4457,7 +4664,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--log", action="store_true", help="Record programmer activity entry"
     )
-    parser.add_argument("--task", type=str, default="general", help="Task ID for --log")
+    parser.add_argument(
+        "--task",
+        type=str,
+        default="general",
+        help="Task ID for --log or --emit-prompt brief",
+    )
     parser.add_argument(
         "--request", type=str, default="", help="Request summary for --log"
     )
@@ -4767,6 +4979,13 @@ def main() -> None:
     if args.emit_prompt:
         if args.emit_prompt == "brief" and not args.brief_role:
             parser.error("--brief-role is required when --emit-prompt brief is used")
+        brief_task_id = (
+            args.task.strip()
+            if isinstance(args.task, str)
+            and args.task.strip()
+            and args.task.strip() != "general"
+            else None
+        )
         try:
             emit_handoff_prompt(
                 args.emit_prompt,
@@ -4779,6 +4998,7 @@ def main() -> None:
                 review_pass=args.review_pass,
                 pass1_tree_sha=args.pass1_tree_sha,
                 blockers_file=args.blockers_file,
+                task_id=brief_task_id,
             )
         except ValueError as exc:
             print(f"error: {exc}", file=sys.stderr)

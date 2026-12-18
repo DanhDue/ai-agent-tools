@@ -1007,6 +1007,11 @@ def _pool_failure_reason(
         return "pool_empty"
     if any(reason in ("leased", "resident_process") for reason in skipped.values()):
         return "pool_busy"
+    if any(reason == "model_not_offered" for reason in skipped.values()) and all(
+        reason in ("model_not_offered", "excluded", "disabled")
+        for reason in skipped.values()
+    ):
+        return "model_not_offered"
     return "pool_exhausted"
 
 
@@ -1904,7 +1909,11 @@ def acquire(
             return acq
 
         failure_reason = _pool_failure_reason(cfg["pool"], skipped)
-        if dry_run or failure_reason == "pool_exhausted" or wait_seconds <= 0:
+        if (
+            dry_run
+            or failure_reason in ("pool_exhausted", "model_not_offered")
+            or wait_seconds <= 0
+        ):
             return Acquisition(
                 profile=None,
                 via_ag_run=False,

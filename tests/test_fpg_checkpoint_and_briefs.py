@@ -228,7 +228,8 @@ def test_fpg_hp_05_briefs_and_implement_prompt_persona_binding_no_vi(
     assert rev_proc.returncode == 0, rev_proc.stderr
     assert "Role 2.1 AI Architect & Reviewer" in rev_proc.stdout
     assert expected_ro_argv in rev_proc.stdout
-    assert "--model gemini-4-argon-high --effort high" in rev_proc.stdout
+    assert "--model gemini-4-argon-high" in rev_proc.stdout
+    assert "--model gemini-4-argon-high --effort" not in rev_proc.stdout
     assert (
         "forbid" in rev_proc.stdout.lower() or "do not edit" in rev_proc.stdout.lower()
     )
@@ -243,7 +244,8 @@ def test_fpg_hp_05_briefs_and_implement_prompt_persona_binding_no_vi(
     assert plan_proc.returncode == 0, plan_proc.stderr
     assert "Role 2.1 AI Architect & Reviewer" in plan_proc.stdout
     assert expected_ro_argv in plan_proc.stdout
-    assert "--model gemini-4-argon-high --effort high" in plan_proc.stdout
+    assert "--model gemini-4-argon-high" in plan_proc.stdout
+    assert "--model gemini-4-argon-high --effort" not in plan_proc.stdout
     assert "PLANNED|ESCALATE" in plan_proc.stdout
     assert "halt_criteria" in plan_proc.stdout
     assert "plan_markdown" in plan_proc.stdout

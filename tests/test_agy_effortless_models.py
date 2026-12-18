@@ -353,8 +353,6 @@ def test_validate_model_entry_rejects_invalid_none_combinations(
                 "plan",
                 "--model",
                 "gemini-4-neon-high",
-                "--effort",
-                "high",
             ],
         ),
         (
@@ -366,8 +364,6 @@ def test_validate_model_entry_rejects_invalid_none_combinations(
                 "agy",
                 "--model",
                 "gemini-4-neon-high",
-                "--effort",
-                "high",
                 "--mode",
                 "auto",
             ],

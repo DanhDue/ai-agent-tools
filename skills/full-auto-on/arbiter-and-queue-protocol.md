@@ -69,27 +69,78 @@ When `d3nexus:full-auto-on` is armed, non-fatal Circuit Breakers (`Debatable`, `
 }
 ```
 
-- **Verbatim Ledger Persistence (Role 2.2 -> `.full_auto.lock`)**:
+- **Verbatim Ledger Persistence (Role 2.2 / Interactive Role 2.1 -> `.full_auto.lock`)**:
   - Role 2.2 never alters Role 2.1's rationale and never reads `src/`/`tests/`.
   - Persist under the shared exclusive `fcntl.flock` at `<primary_root>/.devtool/state/.full_auto.lock` (resolved via `git rev-parse --git-common-dir`):
     ```bash
-    d3nexus full-auto log-decision --epic <epic_slug> --from-json <decision_json>
+    d3nexus full-auto log-decision --epic <epic_slug> --stage <stage> --from-json <decision_json>
     ```
+  - Worked `d3nexus full-auto log-decision` JSON payload example (copy-pasteable via `--from-json -` or a JSON file; `--stage` populates `stage` when omitted from JSON):
+
+```json
+{
+  "stage": "principal_review",
+  "round": 1,
+  "trigger": "DEBATABLE_TRADEOFF",
+  "reported_location": "docs/epic/hld.md:48",
+  "symbol": "validate_decision_stage",
+  "category": "SCHEMA_CONTRACT",
+  "decided_by_persona": "ai_architect_reviewer",
+  "decided_by_model": "gemini-4-argon-high",
+  "options": [
+    {
+      "id": "A",
+      "summary": "Keep free-form stage strings with silent cross_model_review default",
+      "tradeoffs": "Zero migration effort; misattributes Principal Review rulings and permits stage-typo bypasses"
+    },
+    {
+      "id": "B",
+      "summary": "Enforce canonical ALLOWED_DECISION_STAGES with --stage and schema error hints",
+      "tradeoffs": "Requires explicit stage per call; guarantees deterministic stage attribution and pivot isolation"
+    }
+  ],
+  "selected_option": "B",
+  "rationale": "Option B enforces fail-closed stage attribution and canonical pivot-key tracking within the approved design.",
+  "contract_gap_note": null
+}
+```
+
+  - Decision payload schema (`log-decision` appends this required/optional key hint to every validation error):
+
+| Key | Requirement | Contract |
+| :--- | :--- | :--- |
+| `stage` | Required (JSON or `--stage`) | Canonical `ALLOWED_DECISION_STAGES`: `stage_1`, `design_critic`, `gate_1`, `stage_2`, `principal_review`, `gate_2`, `gate_3`, `implementation`, `task_review`, `cross_model_review`, `gate4` (`"gate_4"` normalizes to `"gate4"`). No silent fallback. |
+| `trigger` | Required (defaults to `"ARBITER_DECISION"`) | Circuit-breaker trigger label (e.g., `DEBATABLE_TRADEOFF`, `FIX_LOOP`, `SHARED_CONTRACT_CONFLICT`, `MAX_ROUNDS_CRITICAL_REMAINING`). `FIX_LOOP` requires non-empty `symbol`, `#symbol`, or `category`. |
+| `decided_by_persona` | Required | Must equal `"ai_architect_reviewer"` (never spoofed by Role 2.2). |
+| `options` | Required | JSON array of `2`–`3` objects, each with non-empty `id` and `summary` plus `tradeoffs`. |
+| `selected_option` | Required | Non-empty string matching one of `options[].id`. |
+| `rationale` | Required | Non-empty verbatim Role 2.1 rationale string. |
+| `round` | Optional (default `1`) | Integer review round number. |
+| `reported_location` | Optional | File path or `path:line` anchor (`""` for stage-scoped rulings). |
+| `symbol` / `category` | Optional (one required on `FIX_LOOP`) | Structural function/symbol or finding category used for `pivot_key` normalization. |
+| `pivot_key` | Optional | Must match canonical `canonicalize_decision_pivot_key(...)`; synthetic round suffixes and epic-stage overrides are rejected. |
+| `decided_by_model` | Optional | Role 2.1 model identifier. |
+| `contract_gap_note` | Optional | `GAP-XX` / `RFC-XXX` reference for compliant contract workarounds. |
+| `applied_commit_sha` | Optional | Commit SHA bound via `--commit-sha` or `bind-sha`. |
+
   - Write and commit `.devtool/epic/<epic_dir>/fix_plan_round<N>.md` from `plan_markdown`, dispatch Role 2.3 `review-fixer` (`apply-plan`), then stamp the resulting commit SHA:
     ```bash
     d3nexus full-auto bind-sha --epic <epic_slug> --decision-id FAD-01 --commit-sha <fix_sha>
     ```
-  - `log-decision` fails closed if `decided_by_persona != "ai_architect_reviewer"`, `len(options)` is not `2` or `3`, `rationale` is empty, or a `FIX_LOOP` record omits both `symbol` and `category`.
+  - `log-decision` fails closed (exit `2` with schema hints) if `stage` is missing or unknown, `decided_by_persona != "ai_architect_reviewer"`, `len(options)` is not `2` or `3`, `rationale` is empty, `pivot_key` violates canonicalization, or a `FIX_LOOP` record omits both `symbol` and `category`. On repeat `FIX_LOOP` for an exhausted `pivot_key`, `log-decision` exits `2` with `PIVOT_EXHAUSTED_FIX_LOOP` without appending to the ledger.
 - **Back-pressure stop (not Role 2.1's to decide)**: a `BACK_PRESSURE: status=stop` is Role 1.0's to release; Role 2.1 never runs `--release`. To recover from a runner halt `BACK_PRESSURE_STOP`: Role 1.0 finishes an epic of the queue or records the release (`d3nexus back-pressure --epic <epic_slug> --release --confirm-text "<words>"`), re-arms Full Auto Mode, and starts the runner again; the halt has disarmed Full Auto Mode, and no `--reset-stage` is needed because the gate leaves the stage at `implementation` ([project-charter.md](../dev-lifecycle/references/project-charter.md#the-queue-check)).
 
 ## 3. Structural pivot_key, +1 Pivot Cap and Post-Round-2 Convergence
 
-1. **Line-Shift-Resilient `pivot_key` (Zero Role 2.2 Source Reads)**:
+1. **Line-Shift-Resilient `pivot_key` & Anti-Bypass Canonicalization (Zero Role 2.2 Source Reads)**:
    - `compute_pivot_key(reported_location, *, symbol=None, category=None)` strips `:line`, `:start-end`, and `#L...` spans purely from strings without touching `src/` or `tests/`.
+   - `canonicalize_decision_pivot_key(...)` is shared across validation, interactive `log-decision`, and `lifecycle_runner.py`:
+     - With non-empty `reported_location`, it rejects colon/slash synthetic round suffixes (`:round2`, `:r2`, `/pass2`) on `FIX_LOOP` inputs, accepts exact matching canonical keys (preserving authentic `_pass1`, `_pass2`, and `_r1` Python symbols/paths), and rejects mismatched or round-suffixed explicit `pivot_key` overrides.
+     - With empty `reported_location`, epic-scoped stages derive strictly `<stage>:<epic_slug>` (ignoring varying `category` and blocking structural overrides), while task-scoped stages (`implementation`, `task_review`) permit `<stage>:task_<id>` only without synthetic round suffixes.
    - Resolution order for `(file_path, symbol_or_category)`: explicit Role 2.1 `symbol` (or `#symbol` anchor) -> normalized Role 2.1 `category` -> `"<file-scope>"` (non-`FIX_LOOP` only). Example: `src/playlist/queue_reducer.py:142` and shifted `:168` both normalize to `src/playlist/queue_reducer.py::reduce_shuffle_queue`.
 2. **`+1` Root-Cause Pivot Cap (`pivot_counts`)**:
-   - First `FIX_LOOP` on a `pivot_key` records `pivot_counts[pivot_key] = 1` and instructs Role 2.1 to pivot to a distinct root-cause fix.
-   - Any subsequent `FIX_LOOP` on the same `pivot_key` (regardless of line shifts) immediately overrides to `HARD_HALT` (`PIVOT_EXHAUSTED_FIX_LOOP`).
+   - First `FIX_LOOP` on a canonical `pivot_key` atomically sets `pivot_counts[pivot_key] = 1` under `.full_auto.lock` (both via interactive `log-decision` and `lifecycle_runner.py`) and instructs Role 2.1 to pivot to a distinct root-cause fix.
+   - Any subsequent `FIX_LOOP` on the same `pivot_key` (regardless of line shifts or varying `category` on empty-location epic-stage calls) immediately fails closed with `PIVOT_EXHAUSTED_FIX_LOOP` (`PivotExhaustedError` / CLI exit `2` without appending a duplicate ledger row, or `HARD_HALT` in runner mode).
 3. **`+1` Post-Round-2 Convergence Pass (`arbiter_extra_round_used`)**:
    - When Round 2 ends with unresolved `Critical` or `Important` blockers (`MAX_ROUNDS_CRITICAL_REMAINING` or `MAX_ROUNDS_BLOCKERS_REMAINING`) and `arbiter_extra_round_used[epic_slug]` is false, consume one extra pass: Role 2.1 Arbiter plan -> Role 2.3 `apply-plan` -> single `--force` Round 3 delta verification -> fresh `gate4-verifier` (`--profile epic`).
    - If any `Critical` or `Important` blocker survives Round 3, immediately trigger `HARD_HALT` (`PIVOT_EXHAUSTED_FIX_LOOP`) with zero Round 4 attempts.

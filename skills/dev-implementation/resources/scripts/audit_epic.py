@@ -531,6 +531,145 @@ def audit_critic(
     return items, (codes[0] if codes else None)
 
 
+_OBSERVATION_DISPOSITIONS = frozenset(("FIX_NOW", "DEFER", "DISMISS"))
+
+
+def _read_epic_file(root: Path, rel_path: str) -> str | None:
+    disk_path = root / rel_path
+    if disk_path.is_file():
+        try:
+            return disk_path.read_text(encoding="utf-8")
+        except OSError:
+            pass
+    return show(root, "HEAD", rel_path)
+
+
+def _extract_observation_text(item: Any) -> str:
+    if isinstance(item, dict):
+        for key in ("text", "summary", "message", "description", "detail"):
+            val = item.get(key)
+            if isinstance(val, str) and val.strip():
+                return val.strip()
+        return json.dumps(item, sort_keys=True, ensure_ascii=False)
+    return str(item).strip()
+
+
+def audit_task_review_observations(
+    root: Path, epic_dir: str
+) -> tuple[list[str], list[str]]:
+    """Summarize task review observations and flag unswept items for Gate 5 human review; never fails audit."""
+    epic_path = f".devtool/epic/{epic_dir}"
+    audit_raw = _read_epic_file(root, f"{epic_path}/review_audit_notes.jsonl")
+    if not audit_raw or not audit_raw.strip():
+        return [], []
+
+    observations: list[dict[str, Any]] = []
+    seen_ids: set[str] = set()
+    cap_lines: list[str] = []
+    for raw_line in audit_raw.splitlines():
+        stripped = raw_line.strip()
+        if not stripped:
+            continue
+        try:
+            row = json.loads(stripped)
+        except ValueError:
+            continue
+        if not isinstance(row, dict):
+            continue
+        task_id = str(row.get("task_id") or "unknown")
+        event = str(row.get("event") or "")
+        mode = str(row.get("mode") or "")
+        if event == "pass2_residual_logged_on_cap":
+            raw_blockers = row.get("blockers")
+            blocker_count = len(raw_blockers) if isinstance(raw_blockers, list) else 0
+            cap_lines.append(
+                f"pass2_cap_reached: {task_id} ({blocker_count} residual blocker(s))"
+            )
+        raw_obs = row.get("observations")
+        if isinstance(raw_obs, list):
+            default_pass = (
+                2 if mode == "pass2-complete" or "pass2" in event.lower() else 1
+            )
+            for idx, item in enumerate(raw_obs):
+                if isinstance(item, dict):
+                    origin_pass = int(item.get("origin_pass") or default_pass)
+                    note_id = str(
+                        item.get("note_id") or f"{task_id}:p{origin_pass}:{idx}"
+                    ).strip()
+                else:
+                    origin_pass = default_pass
+                    note_id = f"{task_id}:p{origin_pass}:{idx}"
+                if not note_id or note_id in seen_ids:
+                    continue
+                seen_ids.add(note_id)
+                observations.append(
+                    {
+                        "note_id": note_id,
+                        "task_id": task_id,
+                        "origin_pass": origin_pass,
+                        "text": _extract_observation_text(item),
+                    }
+                )
+        elif isinstance(row.get("note_id"), str) and row["note_id"].strip():
+            note_id = row["note_id"].strip()
+            if note_id in seen_ids:
+                continue
+            seen_ids.add(note_id)
+            observations.append(
+                {
+                    "note_id": note_id,
+                    "task_id": task_id,
+                    "origin_pass": int(row.get("origin_pass") or 1),
+                    "text": _extract_observation_text(row),
+                }
+            )
+
+    if not observations and not cap_lines:
+        return [], []
+
+    dispositions: dict[str, dict[str, Any]] = {}
+    disp_raw = _read_epic_file(root, f"{epic_path}/review_observation_dispositions.jsonl")
+    if disp_raw:
+        for raw_line in disp_raw.splitlines():
+            stripped = raw_line.strip()
+            if not stripped:
+                continue
+            try:
+                rec = json.loads(stripped)
+            except ValueError:
+                continue
+            if isinstance(rec, dict) and isinstance(rec.get("note_id"), str):
+                nid = rec["note_id"].strip()
+                if nid:
+                    dispositions[nid] = rec
+
+    counts = {"FIX_NOW": 0, "DEFER": 0, "DISMISS": 0}
+    unswept: list[dict[str, Any]] = []
+    for obs in observations:
+        rec = dispositions.get(obs["note_id"])
+        disp = str(rec.get("disposition") or "").strip().upper() if rec else ""
+        ref = str(rec.get("ref") or "").strip() if rec else ""
+        if disp in _OBSERVATION_DISPOSITIONS and (disp != "FIX_NOW" or bool(ref)):
+            counts[disp] += 1
+        else:
+            unswept.append(obs)
+
+    items: list[str] = []
+    if observations:
+        swept_total = sum(counts.values())
+        items.append(
+            f"total={len(observations)} swept={swept_total} unswept={len(unswept)} "
+            f"(FIX_NOW={counts['FIX_NOW']}, DEFER={counts['DEFER']}, DISMISS={counts['DISMISS']})"
+        )
+        for obs in unswept:
+            items.append(
+                f"unswept {obs['note_id']} ({obs['task_id']}, pass {obs['origin_pass']}): {obs['text']}"
+            )
+    items.extend(cap_lines)
+    codes = ["unswept-task-observations"] if unswept else []
+    return items, codes
+
+
 def write_audit_receipt(root: Path, epic_dir: str, failed: bool, reasons: list[str], require_proof: bool,
                         *, load_bearing: Sequence[str] = ()) -> None:
     receipt = {"schema": 1, "head_sha": git_run(root, "rev-parse", "HEAD").decode().strip(),
@@ -574,14 +713,24 @@ def main(argv: list[str] | None = None) -> int:
         review_items, review_codes = audit_red_team_review(
             root, args.epic_dir, base_sha, due=not args.critic_not_due
         )
+        obs_items, obs_codes = audit_task_review_observations(root, args.epic_dir)
     except ContractError as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
-    sections = [*sections, ("Load-bearing paths", lb_items), ("Red-Team Review", review_items)]
+    *audit_sections, gate5_section = sections
+    sections = [
+        *audit_sections,
+        ("Task review observations", obs_items),
+        gate5_section,
+        ("Load-bearing paths", lb_items),
+        ("Red-Team Review", review_items),
+    ]
     if lb_paths:
         reasons = [*reasons, "load-bearing-path"]
     if review_codes:
         reasons = [*reasons, *review_codes]
+    if obs_codes:
+        reasons = [*reasons, *obs_codes]
     for name, items in sections:
         print(f"### {name}")
         print("\n".join(f"- {item}" for item in items) if items else "None")

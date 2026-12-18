@@ -302,6 +302,7 @@ def test_dtrp_st_05_b_a_rule_entry_has_the_keys_of_a_logged_decision_and_renders
         repo,
         EPIC,
         {
+            "stage": "stage_1",
             "decided_by_persona": "ai_architect_reviewer",
             "options": [
                 {"id": "A", "summary": "Keep the order"},

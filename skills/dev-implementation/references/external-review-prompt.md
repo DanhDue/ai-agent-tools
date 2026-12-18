@@ -72,7 +72,8 @@ $rules
 - Whether each identifier's test genuinely exercises its Gherkin scenario, or merely passes superficially.
 - Each audit disclosure — grader amendments, protected path changes, commits outside tasks — and whether it is justified.
 - Whether the implementation respects the spec, the HLD, schema definitions, and each task's Decisions Already Made.
-- If `shared-contracts/` is impacted, inspect the `task_01` commit diff specifically: verify that contract and ledger changes match the HLD's `## Shared Contract Impact`, resolve symlinks properly, and strictly adhere to the Non-Breaking Schema Guarantee.
+- If `shared-contracts/` is impacted, inspect the `task_01` commit diff specifically: verify that Hub checkouts (physical non-symlink `shared-contracts/` directory) edit only paths listed in `Allowed files`, Satellite checkouts (symlinked `shared-contracts/`) never edit or stage `shared-contracts/`, and all contract and ledger changes match the HLD's `## Shared Contract Impact` and the Non-Breaking Schema Guarantee.
+- When reviewing high-risk or recurring remediation commits (or `fix_plan_round<N>.md`), verify the fix covers full Same-Family Enumeration (every sibling reader, writer, caller, and handler), a concrete Before/After Trace, and explicit Convergence Options rather than a narrow one-site patch.
 - The `(Gate 5)` items, restated clearly for the developer.
 
 ## Required output

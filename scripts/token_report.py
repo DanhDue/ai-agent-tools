@@ -179,6 +179,88 @@ def _not_measured(dispatches: Sequence[Mapping[str, Any]]) -> list[dict[str, Any
     ]
 
 
+def _safe_nonneg_float(value: object) -> float:
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return max(0.0, float(value))
+    return 0.0
+
+
+def _dispatch_concurrency(dispatches: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    """Compute per-attempt execution concurrency and queue-wait metrics from dispatch ledger rows."""
+    count = 0
+    queued: list[float] = []
+    intervals: list[tuple[float, float]] = []
+
+    for row in dispatches:
+        if "exec_intervals" in row and isinstance(row["exec_intervals"], list):
+            count += 1
+            queued.append(_safe_nonneg_float(row.get("queued_seconds")))
+            for item in row["exec_intervals"]:
+                if not isinstance(item, (list, tuple)) or len(item) != 2:
+                    continue
+                s_dt = _state_envelope._parse_iso_datetime(item[0])
+                e_dt = _state_envelope._parse_iso_datetime(item[1])
+                if s_dt is not None and e_dt is not None and e_dt >= s_dt:
+                    intervals.append((s_dt.timestamp(), e_dt.timestamp()))
+            continue
+        raw_start = row.get("ts_exec_start") or row.get("ts_start")
+        raw_end = row.get("ts_end")
+        s_dt = _state_envelope._parse_iso_datetime(raw_start)
+        e_dt = _state_envelope._parse_iso_datetime(raw_end)
+        if s_dt is None or e_dt is None or e_dt < s_dt:
+            continue
+        count += 1
+        queued.append(_safe_nonneg_float(row.get("queued_seconds")))
+        intervals.append((s_dt.timestamp(), e_dt.timestamp()))
+
+    q_total = round(sum(queued), 3)
+    q_max = round(max(queued), 3) if queued else 0.0
+    if not intervals:
+        return {
+            "dispatches": count,
+            "queued_seconds_total": q_total,
+            "queued_seconds_max": q_max,
+            "peak_concurrency": 0,
+            "time_weighted_concurrency": 0.0,
+            "share_with_two_or_more": 0.0,
+        }
+
+    positive = [(s, e) for s, e in intervals if e > s]
+    if not positive:
+        return {
+            "dispatches": count,
+            "queued_seconds_total": q_total,
+            "queued_seconds_max": q_max,
+            "peak_concurrency": 1,
+            "time_weighted_concurrency": 0.0,
+            "share_with_two_or_more": 0.0,
+        }
+
+    events = sorted(
+        [(s, 1) for s, _e in positive] + [(e, -1) for _s, e in positive],
+        key=lambda ev: (ev[0], ev[1]),
+    )
+    first, last = events[0][0], events[-1][0]
+    span = last - first
+    two_or_more = 0.0
+    peak = active = 0
+    for (when, delta), (next_when, _d) in zip(events, events[1:], strict=False):
+        active += delta
+        peak = max(peak, active)
+        length = next_when - when
+        if active >= 2:
+            two_or_more += length
+    worker_sec = sum(e - s for s, e in positive)
+    return {
+        "dispatches": count,
+        "queued_seconds_total": q_total,
+        "queued_seconds_max": q_max,
+        "peak_concurrency": peak,
+        "time_weighted_concurrency": round(worker_sec / span, 4) if span > 0 else 0.0,
+        "share_with_two_or_more": round(two_or_more / span, 4) if span > 0 else 0.0,
+    }
+
+
 def _strings(value: object) -> Iterator[str]:
     """Yield every string nested in a JSON value."""
     if isinstance(value, str):
@@ -355,6 +437,7 @@ def build_report(
         },
         "personas": {name: personas[name].as_dict() for name in sorted(personas)},
         "not_measured": _not_measured(dispatches),
+        "dispatch_concurrency": _dispatch_concurrency(dispatches),
         "skipped_lines": skipped_lines,
         "reason": None if totals.sessions else "no_transcripts",
     }

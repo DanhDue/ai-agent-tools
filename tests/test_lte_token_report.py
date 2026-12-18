@@ -46,6 +46,7 @@ REPORT_KEYS = [
     "roles",
     "personas",
     "not_measured",
+    "dispatch_concurrency",
     "skipped_lines",
     "reason",
 ]
@@ -417,6 +418,9 @@ class TestLteTokenReport_Integration:
         keys = {
             "ts_start",
             "ts_end",
+            "ts_exec_start",
+            "queued_seconds",
+            "exec_intervals",
             "epic",
             "task",
             "slot",

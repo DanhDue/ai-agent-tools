@@ -175,10 +175,8 @@ def test_brief_prompt_binds_architect_reviewer_subagent(
     assert "--role architect" in proc.stdout
     assert brief_role in proc.stdout
     assert summary_key in proc.stdout
-    assert (
-        "agy --sandbox --mode plan --model gemini-4-argon-high --effort high"
-        in proc.stdout
-    )
+    assert "agy --sandbox --mode plan --model gemini-4-argon-high" in proc.stdout
+    assert "--model gemini-4-argon-high --effort" not in proc.stdout
     assert "do NOT edit files" in proc.stdout
     assert PROGRAMMER_BANNER not in proc.stdout
 

@@ -829,6 +829,13 @@ SUITES = [
     ("53", "pytest", "tests/test_erif_scope_and_revision_integration.py", 20, False),
     ("53", "pytest", "tests/test_erif_e2e_acceptance_integration.py", 20, True),
 
+    # 54. Dispatch Supervision, Pool Entitlement, and Full Auto Safety suites
+    ("54", "pytest", "tests/test_dspf_argv_tree_and_worktree_gc_integration.py", 20, False),
+    ("54", "pytest", "tests/test_dspf_full_auto_safety_integration.py", 20, False),
+    ("54", "pytest", "tests/test_dspf_dispatch_supervision_and_telemetry_integration.py", 25, False),
+    ("54", "pytest", "tests/test_dspf_pool_slug_and_observations_integration.py", 25, False),
+    ("54", "pytest", "tests/test_dspf_runner_briefs_and_e2e_acceptance_integration.py", 20, True),
+
     # 55. Quality Gate Cache Closure, Diff Coverage Precision, and Host Load Resilience suites
     ("55", "pytest", "tests/test_qgcch_cache_and_contract_provenance_integration.py", 20, False),
     ("55", "pytest", "tests/test_qgcch_coverage_and_executive_report_integration.py", 20, False),

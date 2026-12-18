@@ -1,0 +1,184 @@
+{
+  "schema": 1,
+  "task": "task_02_full_auto_decision_schema_and_pivot_cap",
+  "runs": {
+    "red": {
+      "head": "54d2ef73672d7a3ec93f8b92369fb857a80c8817",
+      "tree": "d1ad7c65b0d46977b4ff92f61b9f06beae70d08f",
+      "patch_id": "3aa0a02887b46a3636631088390cafdb65b532ec",
+      "started": "2026-12-18T04:41:52Z",
+      "finished": "2026-12-18T04:41:53Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dspf_full_auto_safety_integration.py::test_dspf_hp_02_canonical_stages_cli_flag_and_protocol_example",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-18T04:41:52Z",
+          "finished": "2026-12-18T04:41:53Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "________ test_dspf_hp_02_canonical_stages_cli_flag_and_protocol_example ________",
+            "tests/test_dspf_full_auto_safety_integration.py:225: in test_dspf_hp_02_canonical_stages_cli_flag_and_protocol_example",
+            "    assert getattr(fam, \"ALLOWED_DECISION_STAGES\", None) == EXPECTED_CANONICAL_STAGES",
+            "E   AssertionError: assert None == ('stage_1', 'design_critic', 'gate_1', 'stage_2', 'principal_review', 'gate_2', ...)",
+            "E    +  where None = getattr(<module 'full_auto_mode' from '/Users/danhdueexoictif/AllProjects/ai-agent-tools/.worktrees/dispatch_supervision_pool_and_full_auto_safety-slot-2/scripts/full_auto_mode.py'>, 'ALLOWED_DECISION_STAGES', None)",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_dspf_full_auto_safety_integration.py::test_dspf_hp_02_canonical_stages_cli_flag_and_protocol_example",
+            "1 failed in 0.06s"
+          ],
+          "output_sha256": "4d4e0fd87f8d03905684721a7c50c059a292982ff836ae475f489b9384bf1c5e",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "54d2ef73672d7a3ec93f8b92369fb857a80c8817",
+      "tree": "4175055b53a8b776a23948ce5156e5e2681c9511",
+      "patch_id": "9e1290e426e65d15a1e4d1a47130dc2c0db8c77a",
+      "started": "2026-12-18T04:48:14Z",
+      "finished": "2026-12-18T05:06:41Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dspf_full_auto_safety_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-18T04:48:14Z",
+          "finished": "2026-12-18T04:48:19Z",
+          "output_tail": [
+            ".....                                                                    [100%]",
+            "5 passed in 5.05s"
+          ],
+          "output_sha256": "3e936d7e7a46545a9f1449f7f8a93cd80474d28f6163aa8e215998ce308b5099",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_fam_state_and_ledger.py tests/test_fam_runner_arbiter.py tests/test_fam_lifecycle_hooks.py tests/test_fam_end_to_end_acceptance.py tests/test_fam_skill_contracts.py tests/test_dtrp_full_auto_design_pass_integration.py tests/test_mrtr_prompts_and_symmetry_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-18T04:48:19Z",
+          "finished": "2026-12-18T04:50:50Z",
+          "output_tail": [
+            "........................................................................ [ 53%]",
+            "...............................................................          [100%]",
+            "135 passed in 151.19s (0:02:31)"
+          ],
+          "output_sha256": "ab251c89e402d3d9c1ba19699fd5ca0ce42d5a6e3e3df88271b43cc1030499ec",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check scripts/full_auto_mode.py skills/dev-lifecycle/resources/scripts/lifecycle_runner.py tests/test_dtrp_full_auto_design_pass_integration.py tests/test_dspf_full_auto_safety_integration.py && ruff format --check tests/test_dtrp_full_auto_design_pass_integration.py tests/test_dspf_full_auto_safety_integration.py && mypy scripts/full_auto_mode.py skills/dev-lifecycle/resources/scripts/lifecycle_runner.py tests/test_dtrp_full_auto_design_pass_integration.py tests/test_dspf_full_auto_safety_integration.py --ignore-missing-imports --follow-imports=silent && python3 skills/doc_quality_check/resources/scripts/check_document.py skills/full-auto-on/arbiter-and-queue-protocol.md skills/full-auto-on/SKILL.md",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-18T04:50:50Z",
+          "finished": "2026-12-18T04:50:50Z",
+          "output_tail": [
+            "All checks passed!",
+            "2 files already formatted",
+            "Success: no issues found in 4 source files",
+            "  checked 2 documents, 0 findings"
+          ],
+          "output_sha256": "7a6ceae76629a7cd135031f17af7c60bba22201f65bda1af38814f1c61447a66",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/dspf-task-02.xml tests/test_dspf_full_auto_safety_integration.py",
+          "expect": "exit 0; results build/test-results/dspf-task-02.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-18T04:50:50Z",
+          "finished": "2026-12-18T05:06:40Z",
+          "output_tail": [
+            ".....                                                                    [100%]",
+            "5 passed in 4.83s"
+          ],
+          "output_sha256": "8b74f29c1fc986a71108ed3a3de8c24422d903dd12c08cca5db277e8bea51d02",
+          "test_state_wait_seconds": 944.143,
+          "slot_wait_seconds": 0.253,
+          "results": {
+            "path": "build/test-results/dspf-task-02.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 5,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_dspf_hp_02_canonical_stages_cli_flag_and_protocol_example",
+                  "classname": "tests.test_dspf_full_auto_safety_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dspf_ec_02_canonicalize_pivot_key_authentic_symbols_vs_synthetic_and_overrides",
+                  "classname": "tests.test_dspf_full_auto_safety_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dspf_st_02_interactive_log_decision_atomic_pivot_cap_exit_2",
+                  "classname": "tests.test_dspf_full_auto_safety_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dspf_ar_02_runner_interactive_and_concurrent_single_pivot_cap",
+                  "classname": "tests.test_dspf_full_auto_safety_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dspf_fr_02_log_decision_fails_closed_with_schema_hints",
+                  "classname": "tests.test_dspf_full_auto_safety_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "scripts/full_auto_mode.py",
+            "skills/dev-lifecycle/resources/scripts/lifecycle_runner.py",
+            "skills/full-auto-on/SKILL.md",
+            "skills/full-auto-on/arbiter-and-queue-protocol.md",
+            "tests/test_dspf_full_auto_safety_integration.py",
+            "tests/test_dtrp_full_auto_design_pass_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

@@ -32,6 +32,7 @@ def _load_module(name: str, path: Path) -> ModuleType:
     spec = importlib.util.spec_from_file_location(name, str(path))
     if spec is None or spec.loader is None:
         pytest.fail(f"Failed to create module spec for {path}")
+    assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)
     sys.modules[name] = mod
     try:
@@ -81,8 +82,6 @@ def test_fpg_hp_03_dispatch_argv_per_cli_and_mode(
         "agy",
         "--model",
         "gemini-4-hydrogen-xhigh",
-        "--effort",
-        "xhigh",
         "--mode",
         "auto",
     ]
@@ -97,8 +96,6 @@ def test_fpg_hp_03_dispatch_argv_per_cli_and_mode(
         "plan",
         "--model",
         "gemini-4-argon-high",
-        "--effort",
-        "high",
     ]
 
     claude_custom = pc.resolve_persona(
@@ -408,8 +405,6 @@ def test_fpg_fr_02_dispatch_failure_classification(
                 "plan",
                 "--model",
                 "gemini-4-argon-high",
-                "--effort",
-                "high",
             ],
         ),
         (
@@ -422,8 +417,6 @@ def test_fpg_fr_02_dispatch_failure_classification(
                 "agy",
                 "--model",
                 "gemini-4-hydrogen-xhigh",
-                "--effort",
-                "xhigh",
                 "--mode",
                 "auto",
             ],

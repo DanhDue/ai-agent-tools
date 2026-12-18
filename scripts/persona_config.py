@@ -128,6 +128,33 @@ _CODEX_EFFORT_MAP: dict[str, str] = {
     "extra-high": "extra-high",
     "none": "none",
 }
+_AGY_EFFORT_SUFFIX_RE = re.compile(
+    r"-(?:light|low|medium|high|xhigh|extra-high)$", re.IGNORECASE
+)
+_UNRECOGNIZED_MODEL_AUTH_MARKERS: tuple[str, ...] = (
+    "401",
+    "403",
+    "unauthorized",
+    "need_login",
+    "please log in",
+    "failed to authenticate",
+    "oauth session expired",
+)
+_UNRECOGNIZED_MODEL_QUOTA_MARKERS: tuple[str, ...] = (
+    "429",
+    "resource_exhausted",
+    "quota exhausted",
+    "rate limit",
+    "too many requests",
+)
+_UNRECOGNIZED_MODEL_MARKERS: tuple[str, ...] = (
+    "not recognized as a known model",
+    "unknown model",
+    "invalid model selection",
+    "model is not available",
+    "not entitled to model",
+    "unsupported model",
+)
 _MODEL_FAILURE_PATTERNS: tuple[re.Pattern[str], ...] = tuple(
     re.compile(pat, re.IGNORECASE)
     for pat in (
@@ -1532,6 +1559,30 @@ def resolve_cli_binary(cli: str) -> str | None:
     return shutil.which(cli)
 
 
+def agy_effort_args(model_id: str, effort: str) -> list[str]:
+    """Return `--effort` CLI flags for `cli == 'agy'`, omitting redundant flags on suffixed IDs."""
+    raw_eff = (effort or "").strip().lower()
+    if raw_eff in ("extra-high", "extra_high"):
+        raw_eff = "xhigh"
+    if not raw_eff or raw_eff == "none":
+        return []
+    if _AGY_EFFORT_SUFFIX_RE.search((model_id or "").strip()) is not None:
+        return []
+    return ["--effort", raw_eff]
+
+
+def is_unrecognized_model_output(text: str) -> bool:
+    """Return True when `text` indicates a model-catalog/entitlement error rather than auth or quota."""
+    if not text:
+        return False
+    lowered = text.lower()
+    if any(marker in lowered for marker in _UNRECOGNIZED_MODEL_AUTH_MARKERS):
+        return False
+    if any(marker in lowered for marker in _UNRECOGNIZED_MODEL_QUOTA_MARKERS):
+        return False
+    return any(marker in lowered for marker in _UNRECOGNIZED_MODEL_MARKERS)
+
+
 def build_dispatch_argv(
     binding: PersonaBinding,
     mode: str,
@@ -1551,6 +1602,7 @@ def build_dispatch_argv(
     effort_args = [] if effort == "none" else ["--effort", effort]
 
     if cli == "agy":
+        agy_eff = agy_effort_args(model_id, effort)
         if mode == "read-only":
             return [
                 "agy",
@@ -1559,9 +1611,9 @@ def build_dispatch_argv(
                 "plan",
                 "--model",
                 model_id,
-                *effort_args,
+                *agy_eff,
             ]
-        return ["agy", "--model", model_id, *effort_args, "--mode", "auto"]
+        return ["agy", "--model", model_id, *agy_eff, "--mode", "auto"]
     if cli == "claude":
         perm_flags = (
             ["--permission-mode", "plan"]

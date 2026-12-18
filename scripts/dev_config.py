@@ -1635,6 +1635,7 @@ def _check_agy_pool_quota(
         resident_probe=resident_probe,
         wait_seconds=0,
         dry_run=True,
+        required_model=binding.model_id,
     )
     if acq.profile is not None:
         chosen = fetched_by_profile.get(acq.profile)
@@ -2326,6 +2327,7 @@ def cmd_dispatch(
     wait: float = 0.0,
     timeout_seconds: float | None = None,
     idle_timeout_seconds: float | None = None,
+    min_free_disk_gb: float | None = None,
     real_home: Path | None = None,
     fetcher: Callable[[str], Mapping[str, Any]] | None = None,
     resident_probe: Callable[[str], bool] | None = None,
@@ -2371,6 +2373,7 @@ def cmd_dispatch(
             wait=wait,
             timeout_seconds=timeout_seconds,
             idle_timeout_seconds=idle_timeout_seconds,
+            min_free_disk_gb=min_free_disk_gb,
             real_home=real_home,
             fetcher=fetcher,
             resident_probe=resident_probe,
@@ -2418,6 +2421,7 @@ def _run_dispatch(
     wait: float,
     timeout_seconds: float | None = None,
     idle_timeout_seconds: float | None = None,
+    min_free_disk_gb: float | None = None,
     real_home: Path | None = None,
     fetcher: Callable[[str], Mapping[str, Any]] | None,
     resident_probe: Callable[[str], bool] | None,
@@ -2446,6 +2450,7 @@ def _run_dispatch(
         wait_seconds=wait,
         timeout_seconds=timeout_seconds,
         idle_timeout_seconds=idle_timeout_seconds,
+        min_free_disk_gb=min_free_disk_gb,
         launcher=launcher,
         fetcher=fetcher,
         resident_probe=resident_probe,
@@ -2553,6 +2558,7 @@ def _wave_child_argv(
     wait: float,
     timeout_seconds: float | None = None,
     idle_timeout_seconds: float | None = None,
+    min_free_disk_gb: float | None = None,
 ) -> list[str]:
     """Build the argv of the existing `dispatch` subcommand for one job.
 
@@ -2591,6 +2597,8 @@ def _wave_child_argv(
         argv += ["--timeout", str(timeout_seconds)]
     if idle_timeout_seconds is not None:
         argv += ["--idle-timeout", str(idle_timeout_seconds)]
+    if min_free_disk_gb is not None:
+        argv += ["--min-free-disk", str(min_free_disk_gb)]
     return argv
 
 
@@ -2755,6 +2763,7 @@ def cmd_dispatch_wave(
     wait: float = 0.0,
     timeout_seconds: float | None = None,
     idle_timeout_seconds: float | None = None,
+    min_free_disk_gb: float | None = None,
     real_home: Path | None = None,
     spawn: Callable[[Sequence[str]], Any] | None = None,
 ) -> int:
@@ -2782,6 +2791,7 @@ def cmd_dispatch_wave(
             wait=wait,
             timeout_seconds=timeout_seconds,
             idle_timeout_seconds=idle_timeout_seconds,
+            min_free_disk_gb=min_free_disk_gb,
         ),
         parallel=concurrency == "parallel",
         spawn=spawn or _spawn_wave_child,
@@ -3083,7 +3093,16 @@ def _build_parser() -> _DevConfigParser:
     p_disp.add_argument("--task", default=None)
     p_disp.add_argument("--slot", type=int, default=None)
     p_disp.add_argument("--role", default="orchestrator")
-    p_disp.add_argument("--wait", type=float, default=0.0)
+    p_disp.add_argument(
+        "--wait",
+        type=float,
+        default=0.0,
+        help=(
+            "Maximum seconds to wait for an available agy pool profile lease or "
+            "direct-agy host lock (queue wait only; does NOT limit worker execution "
+            "runtime — use --timeout for execution time)."
+        ),
+    )
     p_disp.add_argument(
         "--timeout",
         dest="timeout_seconds",
@@ -3098,6 +3117,16 @@ def _build_parser() -> _DevConfigParser:
         default=None,
         help="Optional idle-stall timeout in seconds (0 disables; defaults to D3NEXUS_IDLE_TIMEOUT_SECONDS).",
     )
+    p_disp.add_argument(
+        "--min-free-disk",
+        dest="min_free_disk_gb",
+        type=float,
+        default=None,
+        help=(
+            "Minimum free disk space in GiB required before and during worker "
+            "execution (0 disables; defaults to D3NEXUS_DISPATCH_MIN_FREE_DISK_GB)."
+        ),
+    )
 
     p_wave = sub.add_parser(
         "dispatch-wave",
@@ -3109,7 +3138,16 @@ def _build_parser() -> _DevConfigParser:
     p_wave.add_argument("--epic", default=None)
     p_wave.add_argument("--wave", type=int, default=None)
     p_wave.add_argument("--role", default="orchestrator")
-    p_wave.add_argument("--wait", type=float, default=0.0)
+    p_wave.add_argument(
+        "--wait",
+        type=float,
+        default=0.0,
+        help=(
+            "Maximum seconds to wait for an available agy pool profile lease or "
+            "direct-agy host lock forwarded to each child dispatch (queue wait only; "
+            "does NOT limit worker execution runtime — use --timeout for execution time)."
+        ),
+    )
     p_wave.add_argument(
         "--timeout",
         dest="timeout_seconds",
@@ -3123,6 +3161,16 @@ def _build_parser() -> _DevConfigParser:
         type=float,
         default=None,
         help="Optional idle-stall timeout in seconds forwarded to each child dispatch.",
+    )
+    p_wave.add_argument(
+        "--min-free-disk",
+        dest="min_free_disk_gb",
+        type=float,
+        default=None,
+        help=(
+            "Minimum free disk space in GiB forwarded to each child dispatch "
+            "(0 disables; defaults to D3NEXUS_DISPATCH_MIN_FREE_DISK_GB)."
+        ),
     )
 
     return parser
@@ -3349,6 +3397,7 @@ def _dispatch_args(args: argparse.Namespace, project_root: Path) -> int:
             wait=args.wait,
             timeout_seconds=args.timeout_seconds,
             idle_timeout_seconds=args.idle_timeout_seconds,
+            min_free_disk_gb=args.min_free_disk_gb,
         )
     if cmd == "dispatch-wave":
         return cmd_dispatch_wave(
@@ -3362,6 +3411,7 @@ def _dispatch_args(args: argparse.Namespace, project_root: Path) -> int:
             wait=args.wait,
             timeout_seconds=args.timeout_seconds,
             idle_timeout_seconds=args.idle_timeout_seconds,
+            min_free_disk_gb=args.min_free_disk_gb,
         )
     raise PersonaConfigError(f"Unknown command '{cmd}'")
 
