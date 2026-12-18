@@ -1224,3 +1224,59 @@ def test_qgcch_fr_04_unresolved_base_ref_blocked_and_failure_attribution_hints(
     )
     assert sibling_hint.startswith("BRANCH_HISTORY_HINT:")
     assert "pkg/calc.py" in sibling_hint
+
+
+@pytest.mark.parametrize(
+    ("module_name", "module_path"),
+    [
+        ("verify_polyglot_registry", VERIFY_SCRIPT),
+        ("validate_web_quality", WEB_SCRIPT),
+    ],
+)
+def test_runner_not_applicable_codes_follow_the_provider_contract_set(
+    module_name: str, module_path: Path
+) -> None:
+    """Both runners pass through exactly the codes `validate_quality_contract` accepts."""
+    contract = _load_module(
+        "validate_quality_contract", QC_SCRIPTS / "validate_quality_contract.py"
+    )
+    runner = _load_module(module_name, module_path)
+
+    def _resolved_code(raw_code: str) -> str:
+        body = json.dumps(
+            {
+                "status": "NOT_APPLICABLE",
+                "not_applicable_reason": {"code": raw_code, "detail": "nothing to do"},
+            }
+        )
+        is_na, code, detail = runner._parse_not_applicable_output(body)
+        assert (is_na, detail) == (True, "nothing to do")
+        return str(code)
+
+    for accepted in sorted(contract.VALID_NOT_APPLICABLE_CODES):
+        assert _resolved_code(accepted) == accepted
+    for rejected in (
+        "platform_absent",
+        "feature_disabled",
+        "profile_excluded",
+        "made_up",
+    ):
+        assert rejected not in contract.VALID_NOT_APPLICABLE_CODES
+        assert _resolved_code(rejected) == "scope_unmodified"
+
+
+@pytest.mark.parametrize("script", [VERIFY_SCRIPT, WEB_SCRIPT], ids=lambda p: p.name)
+def test_runner_script_starts_from_a_foreign_working_directory(
+    script: Path, tmp_path: Path
+) -> None:
+    """Sibling-script imports resolve from the script's own directory, not the cwd."""
+    proc = subprocess.run(
+        [sys.executable, str(script), "--help"],
+        cwd=str(tmp_path),
+        capture_output=True,
+        text=True,
+        check=False,
+        env=_base_env(),
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert proc.stdout.startswith("usage:"), proc.stdout

@@ -38,6 +38,9 @@ from _provider_manifest_common import (  # type: ignore[import-not-found]  # noq
     validate_additive_provider_fields,
     validate_dual_floor_coverage,
 )
+from validate_quality_contract import (  # type: ignore[import-not-found]  # noqa: E402
+    VALID_NOT_APPLICABLE_CODES,
+)
 
 VALID_PROFILES = {"pr", "epic", "scheduled", "release"}
 MANDATORY_PR_CAPABILITIES = {"type_check", "lint", "test_unit"}
@@ -46,9 +49,6 @@ _HOST_GATE_ENV_KEYS: tuple[str, ...] = (
     "D3NEXUS_HOST_MEMORY_GATE",
     "D3NEXUS_HOST_LOAD_MAX",
     "D3NEXUS_HOST_LOAD_WAIT",
-)
-_VALID_NOT_APPLICABLE_CODES: frozenset[str] = frozenset(
-    {"scope_unmodified", "platform_absent", "feature_disabled", "profile_excluded"}
 )
 
 
@@ -100,7 +100,7 @@ def _parse_not_applicable_output(raw_output: str) -> tuple[bool, str, str]:
             detail = ""
             if isinstance(na_obj, dict):
                 raw_code = str(na_obj.get("code") or "").strip()
-                if raw_code in _VALID_NOT_APPLICABLE_CODES:
+                if raw_code in VALID_NOT_APPLICABLE_CODES:
                     code = raw_code
                 detail = str(na_obj.get("detail") or "").strip()
             if not detail:
