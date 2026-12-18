@@ -1,12 +1,12 @@
 ---
 id: "task_05_verify_section56_and_e2e_acceptance"
-status: "backlog"
+status: "todo"
 priority: "high"
 assignee: null
 epic: "account_safety_doc_linter_and_shared_contracts"
 dueDate: null
 created: "2026-12-18T10:55:00+07:00"
-modified: "2026-12-18T10:55:00+07:00"
+modified: "2026-12-18T05:07:25Z"
 completedAt: null
 labels: ["architecture", "contract", "feature"]
 order: "a05"

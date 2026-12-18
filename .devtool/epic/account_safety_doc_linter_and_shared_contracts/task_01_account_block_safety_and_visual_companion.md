@@ -1,12 +1,12 @@
 ---
 id: "task_01_account_block_safety_and_visual_companion"
-status: "backlog"
+status: "todo"
 priority: "high"
 assignee: null
 epic: "account_safety_doc_linter_and_shared_contracts"
 dueDate: null
 created: "2026-12-18T10:55:00+07:00"
-modified: "2026-12-18T10:55:00+07:00"
+modified: "2026-12-18T05:07:23Z"
 completedAt: null
 labels: ["security", "concurrency", "feature"]
 order: "a01"

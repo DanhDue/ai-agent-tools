@@ -1,12 +1,12 @@
 ---
 id: "task_03_shared_contracts_hub_guard_fast_scan_and_pin_audit"
-status: "backlog"
+status: "todo"
 priority: "high"
 assignee: null
 epic: "account_safety_doc_linter_and_shared_contracts"
 dueDate: null
 created: "2026-12-18T10:55:00+07:00"
-modified: "2026-12-18T10:55:00+07:00"
+modified: "2026-12-18T05:07:24Z"
 completedAt: null
 labels: ["contract", "architecture", "feature"]
 order: "a03"

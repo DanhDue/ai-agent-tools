@@ -1,12 +1,12 @@
 ---
 id: "task_04_polyglot_impact_diff_check_and_manifest_parity"
-status: "backlog"
+status: "todo"
 priority: "high"
 assignee: null
 epic: "account_safety_doc_linter_and_shared_contracts"
 dueDate: null
 created: "2026-12-18T10:55:00+07:00"
-modified: "2026-12-18T10:55:00+07:00"
+modified: "2026-12-18T05:07:25Z"
 completedAt: null
 labels: ["architecture", "feature"]
 order: "a04"
