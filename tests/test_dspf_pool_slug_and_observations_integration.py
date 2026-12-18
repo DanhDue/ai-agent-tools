@@ -183,7 +183,7 @@ def _seed_tasks_in_epic(
         encoding="utf-8",
     )
     scenarios_blocks = "\n".join(
-        f"Scenario: [DSPF-HP-0{idx}] [Tier C - Integration] Task {tid}\n"
+        f"Scenario: [DSPF-HP-{idx:02d}] [Tier C - Integration] Task {tid}\n"
         "Given a repo\nWhen it runs\nThen it passes\n"
         for idx, tid in enumerate(task_ids, start=1)
     )
@@ -193,7 +193,7 @@ def _seed_tasks_in_epic(
     )
 
     for idx, tid in enumerate(task_ids, start=1):
-        scen_id = f"DSPF-HP-0{idx}"
+        scen_id = f"DSPF-HP-{idx:02d}"
         task_md = (
             f'---\nid: "{tid}"\nstatus: "in-progress"\nepic: "{meta_slug}"\n'
             'completedAt: null\nmodified: "2026-12-18T00:00:00Z"\n---\n\n'
@@ -1768,3 +1768,113 @@ def test_dspf_edge_cases_crash_journal_resume_guards_and_audit_validation(
     assert edge_codes == ["unswept-task-observations"]
     assert any("unswept=1" in item for item in edge_items)
     assert any("pass2_cap_reached: task_01" in item for item in edge_items)
+
+
+def test_sync_slot_fresh_working_reset_drops_stale_pass1_journal(
+    tmp_path: Path,
+) -> None:
+    """A fresh reset `working` sync discards the Pass 1 journal of an aborted attempt."""
+    repo, main_wt, home = _init_pool_repo(tmp_path)
+    _seed_tasks_in_epic(
+        main_wt,
+        epic_dir="demo_epic",
+        epic_slug="demo-epic",
+        task_ids=["task_01"],
+        home=home,
+    )
+    sync_base = [
+        "sync",
+        "--epic-dir",
+        "demo_epic",
+        "--epic-slug",
+        "demo-epic",
+        "--slot",
+        "1",
+    ]
+    init_res = _run_pool_cli(
+        main_wt,
+        [
+            "init",
+            "--epic-dir",
+            "demo_epic",
+            "--epic-slug",
+            "demo-epic",
+            "--pool-size",
+            "1",
+        ],
+        home=home,
+    )
+    assert init_res.returncode == 0, init_res.stderr
+
+    slot1 = manage_worker_pool.get_slot_path(repo, "demo_epic", 1)
+    first = _run_pool_cli(
+        main_wt,
+        [*sync_base, "--task", "task_01", "--status", "working"],
+        home=home,
+    )
+    assert first.returncode == 0, first.stderr
+    (slot1 / "src" / "task_01.py").write_text(
+        "def _impl_task_01(x: int) -> int:\n    return x + 1\n", encoding="utf-8"
+    )
+    review = _run_pool_cli(
+        main_wt,
+        [*sync_base, "--task", "task_01", "--status", "review"],
+        home=home,
+    )
+    assert review.returncode == 0, review.stderr
+
+    p1_file = _write_json(
+        tmp_path / "pass1.json",
+        {
+            "task_id": "task_01",
+            "pass": 1,
+            "verdict": "CHANGES_REQUESTED",
+            "done_gate": "PASS",
+            "blockers": [
+                {
+                    "id": "BLK-1",
+                    "category": "BDD_VIOLATION",
+                    "file": "src/task_01.py",
+                    "summary": "Return x + 2 instead of x + 1",
+                }
+            ],
+            "observations": [
+                {
+                    "id": "OBS-1",
+                    "file": "src/task_01.py",
+                    "summary": "Add brief docstring",
+                }
+            ],
+        },
+    )
+    fix_pass = _run_pool_cli(
+        main_wt,
+        [
+            *sync_base,
+            "--status",
+            "working",
+            "--no-reset",
+            "--review-file",
+            str(p1_file),
+        ],
+        home=home,
+    )
+    assert fix_pass.returncode == 0, fix_pass.stderr
+    journal = (
+        repo / ".devtool" / "state" / "pool_review_state" / "demo-epic" / "task_01.json"
+    )
+    assert journal.is_file()
+
+    restart = _run_pool_cli(
+        main_wt,
+        [*sync_base, "--task", "task_01", "--status", "working"],
+        home=home,
+    )
+    assert restart.returncode == 0, restart.stderr
+    assert not journal.exists()
+    assert (
+        _read_heartbeat(repo, "demo-epic")["slots"]["slot-1"].get(
+            "pass1_observations", []
+        )
+        == []
+    )

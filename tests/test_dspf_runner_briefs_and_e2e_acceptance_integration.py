@@ -21,7 +21,7 @@ import shutil
 import subprocess
 import sys
 import time
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
 from typing import Any
 from unittest.mock import patch
 
@@ -1152,3 +1152,39 @@ def test_dspf_fr_05_failed_slot_status_preserves_last_error_and_dirty_worktree(
     assert (slot1 / "src" / "uncommitted.py").read_text(encoding="utf-8") == (
         "UNCOMMITTED_WORK = 42\n"
     )
+
+
+def test_task_reviewer_pass2_scope_omits_shell_checks_for_agy_reviewer(
+    tmp_path: Path,
+) -> None:
+    """Pass 2 Delta-Only scope names shell checks only when the reviewer is not agy plan mode."""
+    repo = tmp_path / "repo_p2_scope"
+    _init_git_repo(repo)
+    runner = lifecycle_runner.LifecycleRunner(root=repo, epic_slug="demo_p2_scope")
+
+    def _scope_line(cli: str) -> str:
+        with patch.object(
+            type(runner.config),
+            "resolve_binding",
+            return_value=SimpleNamespace(cli=cli),
+        ):
+            prompt = runner._build_task_reviewer_prompt(
+                "task_01_demo",
+                None,
+                repo,
+                "deadbeef",
+                review_pass=2,
+                pass1_tree_sha="abc123",
+                pass1_blockers=[],
+            )
+        return next(ln for ln in prompt.splitlines() if ln.startswith("- Scope:"))
+
+    agy_scope = _scope_line("agy")
+    assert "git diff abc123" in agy_scope
+    assert "Pass 1 blockers" in agy_scope
+    assert "run_task_checks.py" not in agy_scope
+    assert "check_bdd_traceability.py" not in agy_scope
+
+    claude_scope = _scope_line("claude")
+    assert "run_task_checks.py status" in claude_scope
+    assert "check_bdd_traceability.py" in claude_scope

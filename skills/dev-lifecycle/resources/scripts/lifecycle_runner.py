@@ -3006,10 +3006,20 @@ class LifecycleRunner:
                 [dict(item) for item in (pass1_blockers or ())],
                 ensure_ascii=False,
             )
+            reviewer_cli = getattr(
+                self.config.resolve_binding("ai_architect_reviewer", self.root),
+                "cli",
+                "",
+            )
+            scope_inputs = (
+                "Pass 1 blockers"
+                if reviewer_cli == "agy"
+                else "Pass 1 blockers, `run_task_checks.py status`, and `check_bdd_traceability.py`"
+            )
             return (
                 f"{common}"
                 f"- Scope: Delta-Only Verification — inspect ONLY `git diff {sha_ref}`, "
-                f"Pass 1 blockers, `run_task_checks.py status`, and `check_bdd_traceability.py`.\n"
+                f"{scope_inputs}.\n"
                 f"- Strict Rule: Do NOT introduce new non-regression findings, new edge cases, "
                 f"or style nitpicks in Pass 2. Only unresolved Pass 1 blockers or direct regressions "
                 f"introduced by Fix Pass 1 (`DIRECT_REGRESSION`) may appear in `blockers`.\n"

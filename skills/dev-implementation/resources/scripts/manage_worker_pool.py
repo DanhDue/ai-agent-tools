@@ -1359,6 +1359,10 @@ def sync_slot(
             normalized_status == "working" and reset_worktree
         ):
             counters = _default_slot_counters()
+            if normalized_status == "working" and effective_task_id:
+                _unlink_pool_review_state_journal(
+                    repo_root, epic_slug, [effective_task_id]
+                )
             if (
                 normalized_status == "idle"
                 and not reset_worktree
