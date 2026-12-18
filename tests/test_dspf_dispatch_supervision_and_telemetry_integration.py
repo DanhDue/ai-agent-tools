@@ -12,6 +12,7 @@ Covers BDD Scenarios:
 from __future__ import annotations
 
 from collections import namedtuple
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 import fcntl
@@ -1480,3 +1481,219 @@ def test_dspf_ar_03_live_dispatch_records_exec_intervals_and_queued_seconds(
     assert report["dispatch_concurrency"]["dispatches"] == 2
     assert report["dispatch_concurrency"]["peak_concurrency"] == 1
     assert ht.collect_report(repo)["dispatch"]["live-ep"]["dispatches"] == 2
+
+
+_SIGTERM_TEARDOWN_DEADLINE_SECONDS = 20.0
+
+
+def _run_child_with_deadline(
+    script: str,
+    *,
+    env: dict[str, str],
+    cwd: Path,
+    sigterm_when: Callable[[], bool] | None = None,
+) -> tuple[int, str]:
+    """Run `script` in a child interpreter and return `(returncode, output)`.
+
+    With `sigterm_when`, the child is sent SIGTERM once the callable returns true. The child is
+    bounded by `communicate(timeout=...)`, so a teardown hang fails the test instead of hanging
+    pytest; a leftover child is SIGKILLed.
+    """
+    proc = subprocess.Popen(
+        [sys.executable, "-c", script],
+        cwd=cwd,
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        start_new_session=True,
+    )
+    try:
+        if sigterm_when is not None:
+            deadline = time.monotonic() + _SIGTERM_TEARDOWN_DEADLINE_SECONDS
+            while not sigterm_when():
+                assert proc.poll() is None, (
+                    f"child exited early: {proc.communicate()[0]}"
+                )
+                assert time.monotonic() < deadline, "child never became ready"
+                time.sleep(0.05)
+            proc.send_signal(signal.SIGTERM)
+        try:
+            output, _ = proc.communicate(timeout=_SIGTERM_TEARDOWN_DEADLINE_SECONDS)
+        except subprocess.TimeoutExpired:
+            pytest.fail("dispatcher did not exit within the deadline after SIGTERM")
+        return proc.returncode, output
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.communicate()
+
+
+def _wait_pids_gone(pids: list[int], *, seconds: float = 10.0) -> list[int]:
+    deadline = time.monotonic() + seconds
+    alive = [p for p in pids if _pid_alive(p)]
+    while alive and time.monotonic() < deadline:
+        time.sleep(0.05)
+        alive = [p for p in alive if _pid_alive(p)]
+    return alive
+
+
+def test_sigterm_during_pooled_dispatch_reaps_the_worker_exits_143_and_releases_the_lease(
+    tmp_path: Path,
+) -> None:
+    """SIGTERM on a pooled dispatch reaps the worker tree, exits 143 and frees the profile lease."""
+    pc, pool, _ps, _dispatch, _dc, _ht, _tr = _mods()
+    real_home = tmp_path / "real_home"
+    repo = tmp_path / "repo"
+    _make_profile_dirs(real_home, ("p1",))
+    _write_json(
+        real_home / ".d3nexus" / "agy_profiles.json",
+        {
+            "schema_version": 1,
+            "pool": [{"profile": "p1", "priority": 1}],
+            "heartbeat_seconds": 30,
+        },
+    )
+    _init_git_repo(repo)
+    prompt_file = tmp_path / "prompt.txt"
+    prompt_file.write_text("work\n", encoding="utf-8")
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    child_pid_file = repo / "child.pid"
+    worker_pid_file = repo / "worker.pid"
+    agy_stub = bin_dir / "agy"
+    agy_stub.write_text(
+        "#!/bin/sh\n"
+        "cat > /dev/null\n"
+        "sleep 300 &\n"
+        f'echo $! > "{child_pid_file}"\n'
+        f'echo $$ > "{worker_pid_file}"\n'
+        "wait\n",
+        encoding="utf-8",
+    )
+    agy_stub.chmod(0o755)
+
+    script = f"""
+import sys
+from pathlib import Path
+sys.path.insert(0, {str(SCRIPTS_DIR)!r})
+import agy_dispatch
+import persona_config
+
+real_home = Path({str(real_home)!r})
+repo = Path({str(repo)!r})
+binding = persona_config.resolve_persona("programmer", repo, real_home=real_home)
+agy_dispatch.run_on_pool(
+    binding,
+    "write",
+    prompt_file=Path({str(prompt_file)!r}),
+    cwd=repo,
+    log=Path({str(tmp_path / "pooled_sigterm.log")!r}),
+    owner={{"repo": "repo", "epic": "sig-ep", "task": "t1", "slot": 1, "role": "runner"}},
+    real_home=real_home,
+    host_profile="p1",
+    fetcher=lambda _p: {{
+        "status": "ACTIVE",
+        "gemini5h": {{"fraction": 0.9}},
+        "geminiWeekly": {{"fraction": 0.85}},
+    }},
+    resident_probe=lambda _p: False,
+)
+"""
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if k
+        not in (
+            "D3NEXUS_AGY_DIRECT_LOCK_HELD",
+            "D3NEXUS_IDLE_TIMEOUT_SECONDS",
+            "D3NEXUS_DISPATCH_MIN_FREE_DISK_GB",
+        )
+    }
+    env.update(
+        {
+            "PATH": f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}",
+            "HOME": str(real_home),
+            "REAL_HOME": str(real_home),
+            "GIT_CONFIG_GLOBAL": "/dev/null",
+            "GIT_CONFIG_NOSYSTEM": "1",
+        }
+    )
+
+    def worker_pids() -> list[int]:
+        return [
+            int(f.read_text().strip())
+            for f in (child_pid_file, worker_pid_file)
+            if f.is_file() and f.read_text().strip()
+        ]
+
+    try:
+        returncode, output = _run_child_with_deadline(
+            script,
+            env=env,
+            cwd=repo,
+            sigterm_when=lambda: (
+                child_pid_file.is_file()
+                and worker_pid_file.is_file()
+                and bool(child_pid_file.read_text().strip())
+                and bool(worker_pid_file.read_text().strip())
+            ),
+        )
+        assert returncode == 143, output
+        assert _wait_pids_gone(worker_pids()) == [], (
+            f"worker tree survived SIGTERM: {worker_pids()}"
+        )
+        status = pool.pool_status(real_home=real_home)
+        leased = [p for p in status["profiles"] if p.get("leased_by")]
+        assert leased == [], status
+    finally:
+        for pid in worker_pids():
+            if _pid_alive(pid):
+                os.kill(pid, signal.SIGKILL)
+
+
+def test_sigterm_handler_logs_the_cleanup_warning_while_the_log_lock_is_held(
+    tmp_path: Path,
+) -> None:
+    """A SIGTERM that lands while the attempt-log lock is held still writes the cleanup warning and exits 143."""
+    log = tmp_path / "locked_sigterm.log"
+    script = f"""
+import os
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
+sys.path.insert(0, {str(SCRIPTS_DIR)!r})
+import agy_dispatch
+
+proc = subprocess.Popen(["sleep", "30"], start_new_session=True)
+
+
+def stub_terminate_tree(root_pid, *, grace_seconds=1.0, root_command=""):
+    os.killpg(root_pid, signal.SIGKILL)
+    return agy_dispatch._ps.TreeTerminationResult(
+        discovery_ok=False,
+        used_pgid_fallback=True,
+        surviving_pids=frozenset(),
+    )
+
+
+agy_dispatch._ps.terminate_process_tree = stub_terminate_tree
+with agy_dispatch._open_attempt_log(
+    Path({str(log)!r}), first_attempt=True, profile_label="p1", launch_mode="direct"
+) as stream:
+    agy_dispatch._install_worker_sigterm_handler(
+        [proc], log_stream=stream, warnings_sink=[]
+    )
+    with stream._lock:
+        os.kill(os.getpid(), signal.SIGTERM)
+        time.sleep(10)
+"""
+    returncode, output = _run_child_with_deadline(
+        script, env=dict(os.environ), cwd=tmp_path
+    )
+    assert returncode == 143, output
+    assert "process_tree_discovery_incomplete: fallback=True" in log.read_text(
+        encoding="utf-8"
+    )

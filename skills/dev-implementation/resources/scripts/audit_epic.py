@@ -717,11 +717,13 @@ def main(argv: list[str] | None = None) -> int:
     except ContractError as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
+    *audit_sections, gate5_section = sections
     sections = [
-        *sections,
+        *audit_sections,
+        ("Task review observations", obs_items),
+        gate5_section,
         ("Load-bearing paths", lb_items),
         ("Red-Team Review", review_items),
-        ("Task review observations", obs_items),
     ]
     if lb_paths:
         reasons = [*reasons, "load-bearing-path"]

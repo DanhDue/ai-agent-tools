@@ -313,7 +313,7 @@ class _AttemptLogStream:
         self._mode = "w" if first_attempt else "a"
         self._profile_label = profile_label
         self._launch_mode = launch_mode
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
         self._fh: Any = None
         self._at_line_start = True
         self._last_stream = ""
@@ -592,8 +592,12 @@ def _terminate_process_group(
             log_stream.write_chunk("stderr", f"{warning}\n")
         if warnings_sink is not None:
             warnings_sink.append(warning)
+    # poll() never blocks on the Popen wait lock, which an interrupted wait() holds when
+    # this runs from the SIGTERM/SIGHUP handler; wait(timeout) blocks on it from Python 3.15.
+    reap_deadline = time.monotonic() + 0.5
     with contextlib.suppress(Exception):
-        proc.wait(timeout=0.5)
+        while proc.poll() is None and time.monotonic() < reap_deadline:
+            time.sleep(0.02)
     return term_res
 
 
@@ -1468,7 +1472,7 @@ def _dispatch_direct_non_pool(
     )
 
 
-def _run_single_attempt(
+def _run_leased_attempt(
     *,
     profile: str,
     model_id: str,
@@ -1754,6 +1758,16 @@ def _run_single_attempt(
         return None, rc, preflight_passed, "quota", interval
     finally:
         _pool.release(owner_id, real_home=resolved_real_home, now=now)
+
+
+def _run_single_attempt(
+    *, model_id: str = "", **kwargs: Any
+) -> tuple[DispatchResult | None, int, bool]:
+    """Pre-rotation view of `_run_leased_attempt`: `(result_or_none_to_rotate, exit_code, preflight_ok)`."""
+    outcome, rc, preflight_ok, _rotate_kind, _interval = _run_leased_attempt(
+        model_id=model_id, **kwargs
+    )
+    return outcome, rc, preflight_ok
 
 
 def _record_dispatch(
@@ -2237,7 +2251,7 @@ def run_on_pool(
         attempts += 1
         tried_profiles.add(profile)
         outcome, rc, preflight_passed, rotate_kind, attempt_interval = (
-            _run_single_attempt(
+            _run_leased_attempt(
                 profile=profile,
                 model_id=binding.model_id,
                 via_ag_run=acq.via_ag_run,
