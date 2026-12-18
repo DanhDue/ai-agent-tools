@@ -783,6 +783,114 @@ def test_dspf_ar_01_prune_dead_review_worktrees_closes_lock_fd_on_contention(
             pass
 
 
+def _init_repo_without_gitignore(repo: Path) -> None:
+    repo.mkdir()
+    _git(repo, "init", "-q", "-b", "main")
+    _git(repo, "config", "user.name", "DSPF Test")
+    _git(repo, "config", "user.email", "dspf@example.invalid")
+    (repo / "app.py").write_text("VALUE = 1\n", encoding="utf-8")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "init")
+    assert not (repo / ".gitignore").exists()
+
+
+def _untracked(cwd: Path) -> list[str]:
+    return _git(cwd, "status", "--porcelain", "-uall").splitlines()
+
+
+def test_prune_dead_review_worktrees_leaves_gc_lock_ignored_without_gitignore(
+    tmp_path: Path,
+) -> None:
+    """The review GC lock stays at its frozen path but never shows up as an untracked file."""
+    pw = _load_module("proof_workspace", PROOF_WORKSPACE_SCRIPT)
+    repo = tmp_path / "repo"
+    _init_repo_without_gitignore(repo)
+    wt_root = repo / ".worktrees"
+    wt_root.mkdir()
+    (wt_root / "notes.txt").write_text("user file\n", encoding="utf-8")
+
+    assert pw.prune_dead_review_worktrees(repo) == []
+
+    assert (wt_root / ".review-gc.lock").is_file()
+    assert _untracked(repo) == ["?? .worktrees/notes.txt"]
+
+    exclude = repo / ".git" / "info" / "exclude"
+    before = exclude.read_text(encoding="utf-8")
+    assert before.splitlines().count(".worktrees/.review-gc.lock") == 1
+
+    assert pw.prune_dead_review_worktrees(repo) == []
+
+    assert exclude.read_text(encoding="utf-8") == before
+    assert _untracked(repo) == ["?? .worktrees/notes.txt"]
+
+
+def test_prune_dead_review_worktrees_ignores_gc_lock_when_primary_is_a_linked_worktree(
+    tmp_path: Path,
+) -> None:
+    """Addressing the repository through a linked worktree writes the shared exclude file."""
+    pw = _load_module("proof_workspace", PROOF_WORKSPACE_SCRIPT)
+    repo = tmp_path / "repo"
+    _init_repo_without_gitignore(repo)
+    linked = tmp_path / "linked"
+    _git(repo, "worktree", "add", "-q", "--detach", str(linked), "HEAD")
+    (linked / ".worktrees").mkdir()
+
+    assert pw.prune_dead_review_worktrees(linked) == []
+
+    assert (linked / ".worktrees" / ".review-gc.lock").is_file()
+    assert _untracked(linked) == []
+    exclude = repo / ".git" / "info" / "exclude"
+    assert (
+        ".worktrees/.review-gc.lock" in exclude.read_text(encoding="utf-8").splitlines()
+    )
+
+
+def test_prune_dead_review_worktrees_survives_unwritable_exclude_file(
+    tmp_path: Path,
+) -> None:
+    """A git exclude file that cannot be written must not stop the best-effort pruner."""
+    pw = _load_module("proof_workspace", PROOF_WORKSPACE_SCRIPT)
+    repo = tmp_path / "repo"
+    _init_repo_without_gitignore(repo)
+    (repo / ".worktrees").mkdir()
+    exclude = repo / ".git" / "info" / "exclude"
+    exclude.unlink(missing_ok=True)
+    exclude.mkdir(parents=True)
+
+    assert pw.prune_dead_review_worktrees(repo) == []
+
+    assert (repo / ".worktrees" / ".review-gc.lock").is_file()
+
+
+def test_review_worktree_leaves_primary_clean_without_gitignore(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """After a review worktree is torn down, a repository with no .gitignore has a clean tree."""
+    pw = _load_module("proof_workspace", PROOF_WORKSPACE_SCRIPT)
+    monkeypatch.setattr(
+        pw,
+        "_load_worktree_storage",
+        lambda: SimpleNamespace(
+            check_disk_budget=lambda _primary: SimpleNamespace(status="OK")
+        ),
+    )
+    repo = tmp_path / "repo"
+    _init_repo_without_gitignore(repo)
+    (repo / ".worktrees").mkdir()
+
+    with pw.review_worktree(repo, "gate") as ws:
+        assert ws.path.is_dir()
+
+    assert (repo / ".worktrees" / ".review-gc.lock").is_file()
+    assert _untracked(repo) == []
+    exclude_lines = (
+        (repo / ".git" / "info" / "exclude").read_text(encoding="utf-8").splitlines()
+    )
+    assert exclude_lines.count(pw.REVIEW_WORKTREE_MARKER) == 1
+    assert exclude_lines.count(".worktrees/.review-gc.lock") == 1
+
+
 def test_dspf_ar_01_worktree_gc_fails_closed_when_porcelain_fails_or_omits_registered_entry(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

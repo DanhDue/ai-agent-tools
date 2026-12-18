@@ -34,6 +34,7 @@ NAME_PATTERN = re.compile(r"[A-Za-z0-9_.-]+")
 AMBIENT_GIT = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")
 COLD_WARNING = "warning: proof cache seed is cold"
 REVIEW_WORKTREE_MARKER = ".d3nexus_review_worktree"
+REVIEW_GC_LOCK = ".worktrees/.review-gc.lock"
 _DEAD_REVIEW_WT_RE = re.compile(r"^.+?-review-(\d+)$")
 
 
@@ -194,21 +195,33 @@ def _is_pid_dead(pid: int) -> bool:
     return False
 
 
-def _ensure_review_marker_ignored(common_dir: Path) -> None:
-    """Idempotently ignore `REVIEW_WORKTREE_MARKER` in `<git-common-dir>/info/exclude`."""
+def _ensure_excluded(common_dir: Path, *patterns: str) -> None:
+    """Idempotently add `patterns` to `<git-common-dir>/info/exclude`; best-effort."""
     exclude_path = common_dir / "info" / "exclude"
     try:
         exclude_path.parent.mkdir(parents=True, exist_ok=True)
         existing = (
             exclude_path.read_text(encoding="utf-8") if exclude_path.is_file() else ""
         )
-        if REVIEW_WORKTREE_MARKER in existing.splitlines():
+        missing = [p for p in patterns if p not in existing.splitlines()]
+        if not missing:
             return
         prefix = "" if not existing or existing.endswith("\n") else "\n"
         with exclude_path.open("a", encoding="utf-8") as fh:
-            fh.write(f"{prefix}{REVIEW_WORKTREE_MARKER}\n")
+            fh.write(prefix + "".join(f"{p}\n" for p in missing))
     except OSError:
         pass
+
+
+def _git_common_dir(repo: Path) -> Path | None:
+    """Absolute git common dir of `repo` (primary or linked worktree), or None."""
+    try:
+        out = _git(
+            repo, "rev-parse", "--path-format=absolute", "--git-common-dir", check=False
+        )
+    except OSError:
+        return None
+    return Path(out) if out else None
 
 
 def prune_dead_review_worktrees(primary: Path) -> list[Path]:
@@ -217,7 +230,11 @@ def prune_dead_review_worktrees(primary: Path) -> list[Path]:
     if wt_dir.is_symlink() or not wt_dir.is_dir():
         return []
 
-    lock_path = wt_dir / ".review-gc.lock"
+    common_dir = _git_common_dir(primary)
+    if common_dir is not None:
+        _ensure_excluded(common_dir, REVIEW_GC_LOCK)
+
+    lock_path = primary / REVIEW_GC_LOCK
     lock_fd: int | None = None
     try:
         flags = os.O_CREAT | os.O_RDWR | getattr(os, "O_CLOEXEC", 0)
@@ -308,7 +325,7 @@ def review_worktree(
     path.parent.mkdir(parents=True, exist_ok=True)
     try:
         _git(primary, "worktree", "add", "--detach", str(path), target_sha)
-        _ensure_review_marker_ignored(Path(common_dir))
+        _ensure_excluded(Path(common_dir), REVIEW_WORKTREE_MARKER)
         (path / REVIEW_WORKTREE_MARKER).write_text(
             json.dumps({"owner_pid": os.getpid(), "kind": "review_worktree"}) + "\n",
             encoding="utf-8",
