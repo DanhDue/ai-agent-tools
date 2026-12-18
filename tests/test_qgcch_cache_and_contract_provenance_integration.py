@@ -673,6 +673,46 @@ def test_required_outputs_left_by_another_build_miss_the_cache(tmp_path: Path) -
     assert reasons() == changed
 
 
+@pytest.mark.parametrize("kind", ["unreadable", "linked"])
+def test_output_folder_that_cannot_be_read_in_full_is_never_trusted(
+    tmp_path: Path, kind: str
+) -> None:
+    """Content the digest cannot cover blocks both storing a PASS and reusing one."""
+    cache_mod = _load_qc_module("_capability_cache")
+    wt_a, worktrees, _head = _init_repo_with_worktree(tmp_path, ("wt_b",))
+    wt_b = worktrees["wt_b"]
+    entry: dict[str, Any] = {"closure": ["src/lib.rs"], "required_outputs": ["pkg"]}
+    run = ("rust-core", "wasm", entry, ["cargo", "wasm"], "main")
+    for tree in (wt_a, wt_b):
+        (tree / "pkg").mkdir()
+        (tree / "pkg" / "index.js").write_text("new", encoding="utf-8")
+    assert cache_mod.store(wt_a, *run, 1.0, uses_base_ref=False)["stored"] is True
+    assert cache_mod.lookup(wt_b, *run, "epic", uses_base_ref=False)["hit"] is True
+
+    hidden = wt_b / "pkg" / "sub"
+    if kind == "linked":
+        elsewhere = tmp_path / "elsewhere"
+        elsewhere.mkdir()
+        hidden.symlink_to(elsewhere, target_is_directory=True)
+    else:
+        hidden.mkdir()
+        (hidden / "old.js").write_text("old", encoding="utf-8")
+        hidden.chmod(0)
+        if os.access(hidden, os.R_OK):
+            pytest.skip("this user can read every folder")
+    try:
+        served = cache_mod.lookup(wt_b, *run, "epic", uses_base_ref=False)
+        peeked = cache_mod.peek(wt_b, *run, "epic", uses_base_ref=False)
+        stored = cache_mod.store(wt_b, *run, 1.0, uses_base_ref=False)
+    finally:
+        if kind == "unreadable":
+            hidden.chmod(0o700)
+
+    assert (served["hit"], served["reason"]) == (False, "required_output_changed")
+    assert (peeked["would_hit"], peeked["reason"]) == (False, "required_output_changed")
+    assert stored == {"stored": False, "reason": "required_output_unreadable"}
+
+
 def test_qgcch_ec_01_empty_dir_and_dangling_symlink_fail_required_outputs_on_store_and_lookup(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
