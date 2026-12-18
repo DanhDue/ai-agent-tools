@@ -1,12 +1,12 @@
 ---
 id: "task_02_diff_coverage_not_applicable_and_ratchet_truncation"
-status: "backlog"
+status: "todo"
 priority: "high"
 assignee: null
 epic: "quality_gate_cache_coverage_and_host_load"
 dueDate: null
 created: "2026-12-18T10:45:00+07:00"
-modified: "2026-12-18T10:45:00+07:00"
+modified: "2026-12-18T04:38:00Z"
 completedAt: null
 labels: ["architecture", "contract", "feature"]
 order: "a02"

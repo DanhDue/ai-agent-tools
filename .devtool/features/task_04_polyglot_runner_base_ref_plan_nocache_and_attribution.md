@@ -1,12 +1,12 @@
 ---
 id: "task_04_polyglot_runner_base_ref_plan_nocache_and_attribution"
-status: "backlog"
+status: "todo"
 priority: "high"
 assignee: null
 epic: "quality_gate_cache_coverage_and_host_load"
 dueDate: null
 created: "2026-12-18T10:45:00+07:00"
-modified: "2026-12-18T10:45:00+07:00"
+modified: "2026-12-18T04:38:01Z"
 completedAt: null
 labels: ["architecture", "contract", "concurrency", "feature"]
 order: "a04"
