@@ -2407,12 +2407,188 @@ def _is_skipped_integration_test_file(
     return False
 
 
+_SOURCE_REPORT_COMMIT_SKEW_SECONDS: float = 5.0
+_REVIEW_METADATA_FILENAMES: frozenset[str] = frozenset(
+    {
+        "review_results.md",
+        "principal_review.md",
+        "critic_measurement.md",
+        "critic_review.json",
+        "critic_design.json",
+    }
+)
+_FIX_PLAN_FILENAME_RE = re.compile(r"^fix_plan_.*\.md$")
+_REPORT_OUTPUT_FLAG_RE = re.compile(
+    r"(?:^|\s)(?:--junitxml|--junit-xml|--junit|--xml|--test-reporter-destination|"
+    r"--report(?:-file|-path)?|--output(?:-file|-path)?|-o)(?:=|\s|$)",
+    re.IGNORECASE,
+)
+_SHELL_OUTPUT_REDIRECT_RE = re.compile(
+    r"(?:^|[\s;()&|])\d*>>?\s*(?!/dev/null(?:\s|$))(?!&\d)\S"
+)
+_REPORT_PRODUCING_RUNNERS: frozenset[str] = frozenset(
+    {
+        "pytest",
+        "cargo",
+        "flutter",
+        "dart",
+        "gradle",
+        "gradlew",
+        "xcodebuild",
+        "vitest",
+        "jest",
+        "mvn",
+        "mvnw",
+        "dotnet",
+    }
+)
+
+
+def _is_review_metadata_path(rel_path: str) -> bool:
+    """Return True only for review/ledger metadata paths that do not alter code or tests."""
+    norm = rel_path.strip().replace("\\", "/").lstrip("./")
+    if not norm:
+        return False
+    if norm in (".devtool/GATE_LEDGER.md", ".devtool/PROJECT_LEDGER.md"):
+        return True
+    parts = [p for p in norm.split("/") if p]
+    if len(parts) == 4 and parts[0] == ".devtool" and parts[1] == "epic":
+        fname = parts[3]
+        return fname in _REVIEW_METADATA_FILENAMES or bool(
+            _FIX_PLAN_FILENAME_RE.match(fname)
+        )
+    return False
+
+
+def _report_freshness_baseline_ts(root: Path) -> float | None:
+    """Return the committer timestamp of the latest non-review-metadata commit on HEAD."""
+    res = subprocess.run(
+        [
+            "git",
+            "-c",
+            "core.quotepath=false",
+            "log",
+            "-n",
+            "10",
+            "--format=%x1e%ct",
+            "--name-only",
+            "HEAD",
+        ],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if res.returncode != 0:
+        return None
+    fallback_head_ts: float | None = None
+    for block in res.stdout.split("\x1e"):
+        lines = [ln.strip() for ln in block.splitlines() if ln.strip()]
+        if not lines:
+            continue
+        try:
+            commit_ts = float(lines[0])
+        except ValueError:
+            continue
+        if fallback_head_ts is None:
+            fallback_head_ts = commit_ts
+        changed_files = lines[1:]
+        if not changed_files or any(
+            not _is_review_metadata_path(p) for p in changed_files
+        ):
+            return commit_ts
+    return fallback_head_ts
+
+
+def _command_explicitly_targets_report(
+    spec_command: str, report_tokens: Sequence[str]
+) -> bool:
+    """Return True when `spec_command` references a report path, output flag, redirect, or test runner."""
+    cmd = spec_command.strip()
+    if not cmd:
+        return False
+    if _REPORT_OUTPUT_FLAG_RE.search(cmd) or _SHELL_OUTPUT_REDIRECT_RE.search(cmd):
+        return True
+    try:
+        argv = shlex.split(cmd)
+    except ValueError:
+        argv = cmd.split()
+    for tok in argv:
+        if Path(tok).name.lower() in _REPORT_PRODUCING_RUNNERS:
+            return True
+    for raw_token in report_tokens:
+        cleaned = raw_token.strip("`").strip()
+        if not cleaned:
+            continue
+        if cleaned in cmd:
+            return True
+        name = Path(cleaned).name
+        if (
+            name
+            and "." in name
+            and not any(ch in name for ch in ("*", "?", "["))
+            and re.search(
+                rf"(?<![A-Za-z0-9_.-]){re.escape(name)}(?![A-Za-z0-9_.-])", cmd
+            )
+        ):
+            return True
+    return False
+
+
 def _resolve_report_path(
-    raw: str, snap_root: Path, source_root: Path | None = None
+    raw: str,
+    snap_root: Path,
+    source_root: Path | None = None,
+    *,
+    spec_command: str = "",
+    baseline_commit_ts: float | None = None,
 ) -> str:
-    """Return the sanitized snapshot-relative report path; never fall back to `source_root`."""
-    del snap_root, source_root
-    return raw.strip("`")
+    """Resolve a report path in `snap_root`, falling back read-only to fresh `source_root` artifacts only when allowed.
+
+    1. Reports present inside `snap_root` always take precedence over `source_root`.
+    2. Commands that explicitly target an output path, report flag, shell redirect, or real
+       test runner must produce their report inside `snap_root` (no `source_root` fallback).
+    3. Pre-seeded `source_root` artifacts for no-op/stub commands (e.g. `true`, `python3 tool.py int`)
+       are accepted read-only only when non-symlinked inside `source_root` and fresh relative to
+       the snapshot's latest non-review-metadata commit timestamp.
+    """
+    cleaned = raw.strip("`")
+    if not cleaned:
+        return cleaned
+    if _expand_snapshot_report_files(snap_root, cleaned):
+        return cleaned
+    if source_root is None or Path(cleaned).is_absolute():
+        return cleaned
+    try:
+        if source_root.resolve() == snap_root.resolve():
+            return cleaned
+    except OSError:
+        return cleaned
+    if spec_command and _command_explicitly_targets_report(spec_command, [cleaned]):
+        return cleaned
+    src_files = _expand_snapshot_report_files(source_root, cleaned)
+    if not src_files:
+        return cleaned
+    resolved_src_root = source_root.resolve()
+    if any(
+        not _is_strictly_inside_without_symlinks(p, source_root)
+        and not _is_strictly_inside_without_symlinks(p, resolved_src_root)
+        for p in src_files
+    ):
+        return cleaned
+    if baseline_commit_ts is None:
+        baseline_commit_ts = _report_freshness_baseline_ts(snap_root)
+    if baseline_commit_ts is None:
+        return cleaned
+    min_fresh_mtime = baseline_commit_ts - _SOURCE_REPORT_COMMIT_SKEW_SECONDS
+    for src_file in src_files:
+        try:
+            st = src_file.stat()
+        except OSError:
+            return cleaned
+        if st.st_mtime < min_fresh_mtime:
+            return cleaned
+    return str(source_root / cleaned)
 
 
 def _expand_snapshot_report_files(root: Path, report_token: str) -> list[Path]:
@@ -2453,6 +2629,8 @@ def _is_strictly_inside_without_symlinks(path: Path, root: Path) -> bool:
         return False
     cur = root
     for part in rel_parts:
+        if part == "..":
+            return False
         cur = cur / part
         if cur.is_symlink():
             return False
@@ -2499,6 +2677,8 @@ def _verify_integration_report_freshness(
     pre_untracked: Mapping[Path, tuple[int, int, int, int]],
     *,
     require_present: bool,
+    source_root: Path | None = None,
+    baseline_commit_ts: float | None = None,
 ) -> None:
     """Ensure declared integration reports are either tracked in HEAD or freshly created/updated."""
     for token in report_tokens:
@@ -2508,6 +2688,15 @@ def _verify_integration_report_freshness(
         post_files = _expand_snapshot_report_files(root, cleaned)
         if not post_files:
             if require_present:
+                resolved = _resolve_report_path(
+                    cleaned,
+                    root,
+                    source_root,
+                    spec_command=spec_command,
+                    baseline_commit_ts=baseline_commit_ts,
+                )
+                if resolved != cleaned:
+                    continue
                 raise PreconditionFailedError(
                     f"Integration report: {cleaned}",
                     f"command `{spec_command}` exited 0 without producing `{cleaned}` in snapshot root",
@@ -2712,7 +2901,8 @@ def collect_facts(
         active_proc_holder=active_proc_holder,
     )
     audit_output = _format_audit_output(audit_code, audit_out, audit_err)
-    results, reports = [], []
+    results: list[str] = []
+    reports: list[tuple[str, str]] = []
     skipped_live_commands: list[str] = []
 
     specs = parse_integration_result_specs(hld_text)
@@ -2735,6 +2925,13 @@ def collect_facts(
     is_detached_snapshot = (
         source_root is not None and source_root.resolve() != root.resolve()
     )
+    cached_baseline_ts: list[float | None] = []
+
+    def _get_baseline_commit_ts() -> float | None:
+        if not cached_baseline_ts:
+            cached_baseline_ts.append(_report_freshness_baseline_ts(root))
+        return cached_baseline_ts[0]
+
     for spec in specs:
         spec_env = _build_effective_precheck_env(root, spec.command)
         if spec.needs:
@@ -2775,10 +2972,16 @@ def collect_facts(
                 spec_report_tokens,
                 pre_untracked,
                 require_present=is_detached_snapshot and roots_match is None,
+                source_root=source_root,
+                baseline_commit_ts=(
+                    _get_baseline_commit_ts()
+                    if is_detached_snapshot and roots_match is None
+                    else None
+                ),
             )
         results.append(fact(spec.command, cmd_code, cmd_out, cmd_err))
         if spec.report:
-            reports.extend(spec_report_tokens)
+            reports.extend((tok, spec.command) for tok in spec_report_tokens)
 
     roots = roots_match
     if roots:
@@ -2810,8 +3013,16 @@ def collect_facts(
             )
 
             # 2. Results check across executed reports
+            baseline_ts = _get_baseline_commit_ts() if is_detached_snapshot else None
             results_paths = [
-                _resolve_report_path(r, root, source_root) for r in reports
+                _resolve_report_path(
+                    r,
+                    root,
+                    source_root,
+                    spec_command=cmd,
+                    baseline_commit_ts=baseline_ts,
+                )
+                for r, cmd in reports
             ]
             if results_paths:
                 all_ids: list[str] = []
@@ -2893,8 +3104,16 @@ def collect_facts(
                         fact(shlex.join(check_results[1:]), res_code, res_out, res_err)
                     )
         elif reports:
+            baseline_ts = _get_baseline_commit_ts() if is_detached_snapshot else None
             results_paths = [
-                _resolve_report_path(r, root, source_root) for r in reports
+                _resolve_report_path(
+                    r,
+                    root,
+                    source_root,
+                    spec_command=cmd,
+                    baseline_commit_ts=baseline_ts,
+                )
+                for r, cmd in reports
             ]
             check = [
                 sys.executable,

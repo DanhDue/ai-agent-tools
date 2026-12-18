@@ -949,7 +949,7 @@ def test_erif_ec_03_invocation_attributed_startup_idle_timeout(
             assert "startup_stall_timeout" in agy_logs[-1].read_text(encoding="utf-8")
 
             # 4. Active buffered claude stub updating its own <encoded_exec_cwd> transcript every 0.15s
-            #    for ~1.05s (> 0.7s startup_idle_timeout) with `ps` failing non-zero -> survives and exits 0
+            #    over ~2.1s (> 1.5s startup_idle_timeout) with `ps` failing non-zero -> survives and exits 0
             bin_active = tmp_path / "bin_ec03_active"
             _install_bin(bin_active, "ps", "#!/bin/sh\nexit 1\n")
             _install_bin(
@@ -962,7 +962,7 @@ encoded=$(printf '%s' "$cwd" | sed 's/[^A-Za-z0-9]/-/g')
 session="$HOME/.claude/projects/$encoded/session.jsonl"
 mkdir -p "$(dirname "$session")"
 i=0
-while [ "$i" -lt 7 ]; do
+while [ "$i" -lt 14 ]; do
     printf '{"step": %d}\\n' "$i" >> "$session"
     sleep 0.15
     i=$((i + 1))
@@ -985,15 +985,15 @@ printf 'Verdict: PASS\\n'
                     "--cli",
                     "claude",
                     "--startup-idle-timeout",
-                    "0.7",
+                    "1.5",
                     "--idle-timeout",
                     "4.0",
                 ],
                 bin_dir=bin_active,
             )
             assert rc_claude_ok == 0, f"active buffered claude failed: {err_claude_ok}"
-            assert len(attempt_durations) == 1 and attempt_durations[0] > 0.7, (
-                f"expected active buffered claude to survive past 0.7s startup timeout, ran {attempt_durations}"
+            assert len(attempt_durations) == 1 and attempt_durations[0] > 1.5, (
+                f"expected active buffered claude to survive past 1.5s startup timeout, ran {attempt_durations}"
             )
             pr_file = repo / ".devtool" / "epic" / "demo_epic" / "principal_review.md"
             pr_file.unlink(missing_ok=True)

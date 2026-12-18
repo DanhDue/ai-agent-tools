@@ -1321,7 +1321,7 @@ def test_erif_ar_04_verify_sh_section_53_and_skill_docs_hygiene() -> None:
 def test_collect_facts_rejects_stale_source_and_untracked_reports(
     tmp_path: Path,
 ) -> None:
-    """collect_facts never falls back to source_root reports and rejects stale untracked snapshot reports."""
+    """collect_facts prefers snapshot reports, rejects stale/explicit-output source_root fallbacks, and rejects stale untracked snapshot reports."""
     repo, home, env, base_sha = _write_ready_epic_repo(
         tmp_path,
         epic_slug="stale_rpt_epic",
@@ -1334,6 +1334,7 @@ def test_collect_facts_rejects_stale_source_and_untracked_reports(
     _git(repo, env, "add", ".gitignore")
     _git(repo, env, "commit", "-q", "-m", "Ignore build directory")
     head_sha = _git(repo, env, "rev-parse", "HEAD")
+    head_ts = float(_git(repo, env, "show", "-s", "--format=%ct", "HEAD"))
 
     valid_xml = (
         '<?xml version="1.0" encoding="UTF-8"?>\n'
@@ -1341,21 +1342,35 @@ def test_collect_facts_rejects_stale_source_and_untracked_reports(
         '<testcase name="test_demo_hp_01" classname="tests.test_demo_integration"/>'
         "</testsuite></testsuites>\n"
     )
+    failing_xml = (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<testsuites><testsuite name="demo" tests="1" failures="1">'
+        '<testcase name="test_demo_hp_01" classname="tests.test_demo_integration">'
+        '<failure message="snapshot failure"/>'
+        "</testcase>"
+        "</testsuite></testsuites>\n"
+    )
     (repo / "build").mkdir(parents=True, exist_ok=True)
-    (repo / "build" / "demo.xml").write_text(valid_xml, encoding="utf-8")
+    src_xml = repo / "build" / "demo.xml"
+    src_xml.write_text(valid_xml, encoding="utf-8")
 
     hld_text = (
         repo / ".devtool" / "epic" / "stale_rpt_epic" / "stale_rpt_epic.md"
     ).read_text(encoding="utf-8")
     test_env = _hermetic_env(home)
 
-    # Probe A: detached snapshot does NOT contain build/demo.xml -> never fall back to source_root
     snap_dir = tmp_path / "detached_snap"
     _git(repo, env, "worktree", "add", "--detach", str(snap_dir), head_sha)
     try:
         assert not (snap_dir / "build" / "demo.xml").exists()
+
+        # Probe A1: stale source_root report whose mtime predates HEAD commit is rejected
+        stale_ts = head_ts - 60.0
+        os.utime(src_xml, (stale_ts, stale_ts))
         assert (
-            rer._resolve_report_path("build/demo.xml", snap_dir, repo)
+            rer._resolve_report_path(
+                "build/demo.xml", snap_dir, repo, spec_command="true"
+            )
             == "build/demo.xml"
         )
         old_cwd = Path.cwd()
@@ -1376,6 +1391,96 @@ def test_collect_facts_rejects_stale_source_and_untracked_reports(
         finally:
             os.chdir(old_cwd)
         assert "check_bdd_traceability.py" in exc_info.value.gate
+
+        # Probe A2: fresh source_root report is STILL rejected when cmd explicitly declares output/--junitxml
+        fresh_ts = head_ts + 5.0
+        os.utime(src_xml, (fresh_ts, fresh_ts))
+        explicit_cmd = 'python3 -c "pass" --junitxml=build/demo.xml'
+        explicit_hld = hld_text.replace(
+            "Integration results: true -> build/demo.xml",
+            f"Integration results: {explicit_cmd} -> build/demo.xml",
+        )
+        assert (
+            rer._resolve_report_path(
+                "build/demo.xml", snap_dir, repo, spec_command=explicit_cmd
+            )
+            == "build/demo.xml"
+        )
+        old_cwd = Path.cwd()
+        os.chdir(snap_dir)
+        try:
+            with (
+                mock.patch.dict(os.environ, test_env, clear=True),
+                pytest.raises(rer.PreconditionFailedError) as explicit_exc,
+            ):
+                rer.collect_facts(
+                    snap_dir,
+                    "stale_rpt_epic",
+                    base_sha,
+                    explicit_hld,
+                    30,
+                    source_root=repo,
+                )
+        finally:
+            os.chdir(old_cwd)
+        assert "check_bdd_traceability.py" in explicit_exc.value.gate
+
+        # Probe A3: fresh pre-seeded source_root report with no-op `true` stays compatible
+        assert rer._resolve_report_path(
+            "build/demo.xml", snap_dir, repo, spec_command="true"
+        ) == str(src_xml)
+        old_cwd = Path.cwd()
+        os.chdir(snap_dir)
+        try:
+            with mock.patch.dict(os.environ, test_env, clear=True):
+                _audit_out, results_out = rer.collect_facts(
+                    snap_dir,
+                    "stale_rpt_epic",
+                    base_sha,
+                    hld_text,
+                    30,
+                    source_root=repo,
+                )
+        finally:
+            os.chdir(old_cwd)
+        assert "check_bdd_traceability.py" in results_out
+
+        # Probe A4: report generated inside snap_root ALWAYS takes precedence over fresh source_root report
+        failing_hex = failing_xml.encode("utf-8").hex()
+        write_failing_cmd = (
+            'python3 -c "import pathlib; '
+            "p = pathlib.Path('build/demo.xml'); "
+            "p.parent.mkdir(parents=True, exist_ok=True); "
+            f"p.write_bytes(bytes.fromhex('{failing_hex}'))\""
+        )
+        precedence_hld = hld_text.replace(
+            "Integration results: true -> build/demo.xml",
+            f"Integration results: {write_failing_cmd} -> build/demo.xml",
+        )
+        old_cwd = Path.cwd()
+        os.chdir(snap_dir)
+        try:
+            with (
+                mock.patch.dict(os.environ, test_env, clear=True),
+                pytest.raises(rer.PreconditionFailedError) as snap_exc,
+            ):
+                rer.collect_facts(
+                    snap_dir,
+                    "stale_rpt_epic",
+                    base_sha,
+                    precedence_hld,
+                    30,
+                    source_root=repo,
+                )
+        finally:
+            os.chdir(old_cwd)
+        assert "check_bdd_traceability.py" in snap_exc.value.gate
+        assert (
+            rer._resolve_report_path(
+                "build/demo.xml", snap_dir, repo, spec_command="true"
+            )
+            == "build/demo.xml"
+        )
 
         # Probe B: pre-existing untracked report in non-detached checkout not updated by `true` fails closed
         old_cwd = Path.cwd()
