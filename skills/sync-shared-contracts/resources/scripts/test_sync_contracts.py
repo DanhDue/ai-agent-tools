@@ -1024,6 +1024,7 @@ X-Correlation-ID: uuid
 
         # Update hub contracts so live snapshot changes, then fresh ack in satellite satisfies gate
         (hub_domain / "api_contract.md").write_text((hub_domain / "api_contract.md").read_text(encoding="utf-8") + "\n<!-- satellite sync -->\n", encoding="utf-8")
+        self._commit_all(self.repo_root, "Hub satellite sync")
         main(["ack", "--repo-root", str(sat_dir), "--domain", "lyrics-sync", "--all-rfcs"])
         self._commit_all(sat_dir, "Sat fresh ack")
 
