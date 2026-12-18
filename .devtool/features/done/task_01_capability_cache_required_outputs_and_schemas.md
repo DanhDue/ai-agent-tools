@@ -1,13 +1,13 @@
 ---
 id: "task_01_capability_cache_required_outputs_and_schemas"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "quality_gate_cache_coverage_and_host_load"
 dueDate: null
 created: "2026-12-18T10:45:00+07:00"
-modified: "2026-12-18T04:38:00Z"
-completedAt: null
+modified: "2026-12-18T05:53:20Z"
+completedAt: "2026-12-18T05:53:20Z"
 labels: ["architecture", "contract", "feature"]
 order: "a01"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 01: Add Capability Cache required_outputs Closure, Read-Only peek, base_ref Schema, and Kit Provenance
 
-Epic: [quality_gate_cache_coverage_and_host_load](../epic/quality_gate_cache_coverage_and_host_load/quality_gate_cache_coverage_and_host_load.md)
+Epic: [quality_gate_cache_coverage_and_host_load](../../epic/quality_gate_cache_coverage_and_host_load/quality_gate_cache_coverage_and_host_load.md)
 
 ## Requirement Analysis
 
@@ -142,12 +142,12 @@ And text CLI output includes `[kit=d3nexus@<version>, schema=` on the non-`PASS`
 
 ## Definition of Done
 
-- [ ] `CAPABILITY_CACHE_KEYS`, `_validate_capability_cache()`, and all 6 `*-quality.schema.json` schemas accept safe `required_outputs` and reject path traversal/globs, while `check-quality.schema.json` and `validate_registry()` validate optional `base_ref` (V2)
-- [ ] `_capability_cache._output_exists()`, `lookup()`, `store()`, and read-only `peek()` enforce file and non-empty directory `required_outputs` across linked git worktrees with zero partial writes on miss and pass the `.devtool/state/` live-store sentinel (V2)
-- [ ] `read_kit_provenance()` surfaces `d3nexus@<version>` and relative schema path on non-`PASS` validator and contract CLI outputs without altering `PASS` outputs (V2)
-- [ ] Existing capability cache and contract validator regression suites pass without regressions (V3)
-- [ ] `ruff check`, `ruff format --check`, and `mypy` pass across Allowed files (V4)
-- [ ] Assigned BDD integration scenarios pass with a fresh JUnit XML report at `build/test-results/qgcch-task-01.xml` (V5)
+- [x] `CAPABILITY_CACHE_KEYS`, `_validate_capability_cache()`, and all 6 `*-quality.schema.json` schemas accept safe `required_outputs` and reject path traversal/globs, while `check-quality.schema.json` and `validate_registry()` validate optional `base_ref` (V2) — exit 0, 5 passed
+- [x] `_capability_cache._output_exists()`, `lookup()`, `store()`, and read-only `peek()` enforce file and non-empty directory `required_outputs` across linked git worktrees with zero partial writes on miss and pass the `.devtool/state/` live-store sentinel (V2) — exit 0, 5 passed
+- [x] `read_kit_provenance()` surfaces `d3nexus@<version>` and relative schema path on non-`PASS` validator and contract CLI outputs without altering `PASS` outputs (V2) — exit 0, 5 passed
+- [x] Existing capability cache and contract validator regression suites pass without regressions (V3) — exit 0, 116 passed, 10 subtests passed
+- [x] `ruff check`, `ruff format --check`, and `mypy` pass across Allowed files (V4) — exit 0, 0 issues in 5 source files
+- [x] Assigned BDD integration scenarios pass with a fresh JUnit XML report at `build/test-results/qgcch-task-01.xml` (V5) — exit 0, 5 passed, 5/5 BDD covered
 
 ## Dependencies & Blockers
 
@@ -155,5 +155,5 @@ And text CLI output includes `[kit=d3nexus@<version>, schema=` on the non-`PASS`
 
 ## References & Rollback
 
-- Reference HLD: [quality_gate_cache_coverage_and_host_load.md](../epic/quality_gate_cache_coverage_and_host_load/quality_gate_cache_coverage_and_host_load.md)
+- Reference HLD: [quality_gate_cache_coverage_and_host_load.md](../../epic/quality_gate_cache_coverage_and_host_load/quality_gate_cache_coverage_and_host_load.md)
 - Rollback: Revert `_capability_cache.py`, `_provider_manifest_common.py`, `validate_quality_contract.py`, `check-quality.schema.json`, the 6 `*-quality.schema.json` files, and `tests/test_g4t_capability_cache.py`; delete `tests/test_qgcch_cache_and_contract_provenance_integration.py`.

@@ -19,6 +19,7 @@ if str(_SCRIPTS_DIR) not in sys.path:
 
 from _provider_manifest_common import (  # noqa: E402
     format_validator_cli_output,
+    read_kit_provenance,
     validate_additive_provider_fields,
     validate_dual_floor_coverage,
     validate_pool_mounts,
@@ -34,6 +35,21 @@ VALID_NOT_APPLICABLE_CODES = {
     "platform_not_applicable",
 }
 SHA_PATTERN = re.compile(r"^[0-9a-f]{40}$")
+BASE_REF_PATTERN = re.compile(r"[^\s]+")
+_CHECK_QUALITY_SCHEMA = (
+    Path(__file__).resolve().parents[1] / "schemas" / "check-quality.schema.json"
+)
+_PROVIDER_RESULT_SCHEMA = (
+    Path(__file__).resolve().parents[1] / "schemas" / "provider-result.schema.json"
+)
+
+
+def _attach_kit_provenance(
+    result: dict[str, Any], schema_path: Path | str | None = None
+) -> dict[str, Any]:
+    if result.get("status") != "PASS":
+        result["kit_provenance"] = read_kit_provenance(schema_path)
+    return result
 
 
 def _finding(code: str, message: str, **extra: Any) -> dict[str, Any]:
@@ -77,6 +93,7 @@ def validate_registry(
     allowed_top = {
         "schema_version",
         "providers",
+        "base_ref",
         "pool_mounts",
         "host_heavy_concurrency",
         "test_state_isolation",
@@ -86,6 +103,20 @@ def validate_registry(
         if k not in allowed_top:
             findings.append(
                 _finding("unknown_field", f"Unknown top-level field '{k}'", field=k)
+            )
+
+    if "base_ref" in registry_data:
+        base_ref_val = registry_data["base_ref"]
+        if (
+            not isinstance(base_ref_val, str)
+            or BASE_REF_PATTERN.fullmatch(base_ref_val) is None
+        ):
+            findings.append(
+                _finding(
+                    "invalid_base_ref",
+                    "Optional 'base_ref' must be a non-empty string without whitespace",
+                    field="base_ref",
+                )
             )
 
     if "pool_mounts" in registry_data:
@@ -149,11 +180,14 @@ def validate_registry(
                     "empty_providers", "Registry providers must be a non-empty list"
                 )
             )
-        return {
-            "status": "BLOCKED",
-            "providers": [],
-            "findings": _sort_findings(findings),
-        }
+        return _attach_kit_provenance(
+            {
+                "status": "BLOCKED",
+                "providers": [],
+                "findings": _sort_findings(findings),
+            },
+            _CHECK_QUALITY_SCHEMA,
+        )
 
     if len(providers_raw) == 0:
         findings.append(_finding("empty_providers", "Registry providers list is empty"))
@@ -271,11 +305,14 @@ def validate_registry(
         )
 
     status = "BLOCKED" if findings else "PASS"
-    return {
-        "status": status,
-        "providers": selected_providers if status == "PASS" else [],
-        "findings": _sort_findings(findings),
-    }
+    return _attach_kit_provenance(
+        {
+            "status": status,
+            "providers": selected_providers if status == "PASS" else [],
+            "findings": _sort_findings(findings),
+        },
+        _CHECK_QUALITY_SCHEMA,
+    )
 
 
 def normalize_invocation(invocation_data: dict[str, Any]) -> dict[str, Any]:
@@ -322,11 +359,13 @@ def normalize_invocation(invocation_data: dict[str, Any]) -> dict[str, Any]:
     norm["profile"] = profile
 
     status = "BLOCKED" if findings else "PASS"
-    return {
-        "status": status,
-        "invocation": norm if status == "PASS" else None,
-        "findings": _sort_findings(findings),
-    }
+    return _attach_kit_provenance(
+        {
+            "status": status,
+            "invocation": norm if status == "PASS" else None,
+            "findings": _sort_findings(findings),
+        }
+    )
 
 
 def validate_provider_result(
@@ -582,10 +621,13 @@ def validate_provider_result(
         )
 
     out_status = "BLOCKED" if findings else "PASS"
-    return {
-        "status": out_status,
-        "findings": _sort_findings(findings),
-    }
+    return _attach_kit_provenance(
+        {
+            "status": out_status,
+            "findings": _sort_findings(findings),
+        },
+        _PROVIDER_RESULT_SCHEMA,
+    )
 
 
 def reconcile_results(
@@ -725,11 +767,13 @@ def reconcile_results(
     elif any(r.get("status") == "BLOCKED" for r in reconciled_results):
         status = "BLOCKED"
 
-    return {
-        "status": status,
-        "results": reconciled_results,
-        "findings": _sort_findings(findings),
-    }
+    return _attach_kit_provenance(
+        {
+            "status": status,
+            "results": reconciled_results,
+            "findings": _sort_findings(findings),
+        }
+    )
 
 
 def validate_capability_manifest(
@@ -754,7 +798,9 @@ def validate_capability_manifest(
         findings.append(
             _finding("missing_capabilities", "Missing or invalid 'capabilities' object")
         )
-        return {"status": "BLOCKED", "findings": _sort_findings(findings)}
+        return _attach_kit_provenance(
+            {"status": "BLOCKED", "findings": _sort_findings(findings)}
+        )
 
     if len(capabilities) == 0:
         findings.append(_finding("empty_capabilities", "Capabilities object is empty"))
@@ -829,7 +875,9 @@ def validate_capability_manifest(
         findings.append(
             _finding("missing_profiles", "Missing or invalid 'profiles' object")
         )
-        return {"status": "BLOCKED", "findings": _sort_findings(findings)}
+        return _attach_kit_provenance(
+            {"status": "BLOCKED", "findings": _sort_findings(findings)}
+        )
 
     profile_caps = profiles.get(requested_profile)
     if profile_caps is None:
@@ -868,10 +916,12 @@ def validate_capability_manifest(
                 )
 
     status = "BLOCKED" if findings else "PASS"
-    return {
-        "status": status,
-        "findings": _sort_findings(findings),
-    }
+    return _attach_kit_provenance(
+        {
+            "status": status,
+            "findings": _sort_findings(findings),
+        }
+    )
 
 
 def _load_json_arg(arg: str) -> Any:

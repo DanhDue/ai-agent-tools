@@ -686,6 +686,7 @@ class TestCapabilityCache_Integration:
         assert set(entry_schema["properties"]) == {
             "closure",
             "artifacts",
+            "required_outputs",
             "key_commands",
         }
 

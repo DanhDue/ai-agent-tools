@@ -65,6 +65,34 @@ def _miss(reason: str) -> dict[str, Any]:
     return {"hit": False, "reason": reason, "head_sha": "", "duration": 0.0}
 
 
+def _peek_result(
+    would_hit: bool | None,
+    reason: str,
+    *,
+    head_sha: str = "",
+    duration: float = 0.0,
+) -> dict[str, Any]:
+    return {
+        "would_hit": would_hit,
+        "reason": reason,
+        "head_sha": head_sha,
+        "duration": duration,
+    }
+
+
+def _output_exists(repo_root: Path, rel_path: str) -> bool:
+    """Return True when rel_path exists as a regular file or a non-empty directory."""
+    target = repo_root / rel_path
+    try:
+        if target.is_file():
+            return True
+        if target.is_dir():
+            return any(target.iterdir())
+    except OSError:
+        return False
+    return False
+
+
 def cache_root(repo_root: Path) -> Path | None:
     """Return <git common dir>/d3nexus/quality-cache for repo_root, or None when git fails."""
     common = _git(repo_root, "rev-parse", "--git-common-dir")
@@ -89,15 +117,15 @@ def _key_command_output(repo_root: Path, argv: Sequence[str]) -> str | None:
     return res.stdout if res.returncode == 0 else None
 
 
-def compute_key(
+def _static_key_parts(
     repo_root: Path,
     entry: Mapping[str, Any],
     command: Sequence[str],
     base_ref: str,
     *,
     uses_base_ref: bool,
-) -> str | None:
-    """Return the SHA-256 key of a capability run, or None when an input cannot be determined."""
+) -> list[Any] | None:
+    """Return deterministic key components before key_commands, or None if unavailable."""
     closure = _paths(entry, "closure")
     if not closure:
         return None
@@ -113,6 +141,23 @@ def compute_key(
         if base_sha is None:
             return None
         parts.append(base_sha)
+    return parts
+
+
+def compute_key(
+    repo_root: Path,
+    entry: Mapping[str, Any],
+    command: Sequence[str],
+    base_ref: str,
+    *,
+    uses_base_ref: bool,
+) -> str | None:
+    """Return the SHA-256 key of a capability run, or None when an input cannot be determined."""
+    parts = _static_key_parts(
+        repo_root, entry, command, base_ref, uses_base_ref=uses_base_ref
+    )
+    if parts is None:
+        return None
     for argv in _paths(entry, "key_commands"):
         output = _key_command_output(repo_root, argv)
         if output is None:
@@ -157,9 +202,11 @@ def _prepare(
     uses_base_ref: bool,
 ) -> tuple[Path, str] | str:
     """Run the checks lookup and store share; return (cache root, key) or the reason to refuse."""
-    if not (
-        _is_safe_name(provider_id) and _is_safe_name(capability)
-    ) or _has_unsafe_artifact(repo_root, _paths(entry, "artifacts")):
+    if (
+        not (_is_safe_name(provider_id) and _is_safe_name(capability))
+        or _has_unsafe_artifact(repo_root, _paths(entry, "artifacts"))
+        or _has_unsafe_artifact(repo_root, _paths(entry, "required_outputs"))
+    ):
         return "unsafe_artifact_path"
     root = cache_root(repo_root)
     if root is None:
@@ -212,7 +259,12 @@ def _read_record(path: Path) -> dict[str, Any] | None:
 
 
 def _serve(
-    repo_root: Path, root: Path, name: str, key: str, artifacts: Sequence[str]
+    repo_root: Path,
+    root: Path,
+    name: str,
+    key: str,
+    artifacts: Sequence[str],
+    required_outputs: Sequence[str] = (),
 ) -> dict[str, Any]:
     record_path = root / f"{name}.json"
     if not record_path.is_file():
@@ -228,17 +280,122 @@ def _serve(
     copies = [(generation / a, repo_root / a) for a in artifacts]
     if not all(stored.is_file() for stored, _ in copies):
         return _miss("artifact_missing")
+    artifact_set = set(artifacts)
+    non_restored = [req for req in required_outputs if req not in artifact_set]
+    if any(not _output_exists(repo_root, req) for req in non_restored):
+        return _miss("required_output_missing")
     try:
         for stored, target in copies:
             _write_atomically(target, functools.partial(_copy_file, stored))
     except OSError:
         return _miss("artifact_missing")
+    if any(not _output_exists(repo_root, req) for req in required_outputs):
+        return _miss("required_output_missing")
     return {
         "hit": True,
         "reason": "hit",
         "head_sha": record["head_sha"],
         "duration": float(record["duration"]),
     }
+
+
+def _peek_locked(
+    repo_root: Path,
+    root: Path,
+    name: str,
+    exact_key: str | None,
+    command: Sequence[str],
+    artifacts: Sequence[str],
+    required_outputs: Sequence[str],
+) -> dict[str, Any]:
+    record_path = root / f"{name}.json"
+    if not record_path.is_file():
+        return _peek_result(False, "no_record")
+    record = _read_record(record_path)
+    if record is None:
+        return _peek_result(False, "corrupt_record")
+    if exact_key is not None:
+        if record["key"] != exact_key:
+            return _peek_result(False, "key_mismatch")
+    elif isinstance(record.get("command"), list) and record["command"] != list(command):
+        return _peek_result(False, "key_mismatch")
+    if not set(artifacts) <= set(record["artifacts"]):
+        return _peek_result(False, "artifact_missing")
+    generation = root / "artifacts" / name / record["generation"]
+    if not all((generation / artifact).is_file() for artifact in artifacts):
+        return _peek_result(False, "artifact_missing")
+    artifact_set = set(artifacts)
+    non_restored = [req for req in required_outputs if req not in artifact_set]
+    if any(not _output_exists(repo_root, req) for req in non_restored):
+        return _peek_result(False, "required_output_missing")
+    if exact_key is None:
+        return _peek_result(
+            None,
+            "key_commands_unprobed",
+            head_sha=str(record.get("head_sha") or ""),
+            duration=float(record.get("duration") or 0.0),
+        )
+    return _peek_result(
+        True,
+        "hit",
+        head_sha=record["head_sha"],
+        duration=float(record["duration"]),
+    )
+
+
+def peek(
+    repo_root: Path,
+    provider_id: str,
+    capability: str,
+    entry: Mapping[str, Any],
+    command: Sequence[str],
+    base_ref: str,
+    profile: str,
+    *,
+    uses_base_ref: bool,
+) -> dict[str, Any]:
+    """Read-only dry-run cache probe without copying artifacts or spawning key_commands."""
+    if profile not in CACHE_READ_PROFILES:
+        return _peek_result(False, "profile_bypass")
+    artifacts = _paths(entry, "artifacts")
+    required_outputs = _paths(entry, "required_outputs")
+    if (
+        not (_is_safe_name(provider_id) and _is_safe_name(capability))
+        or _has_unsafe_artifact(repo_root, artifacts)
+        or _has_unsafe_artifact(repo_root, required_outputs)
+    ):
+        return _peek_result(False, "unsafe_artifact_path")
+    root = cache_root(repo_root)
+    if root is None:
+        return _peek_result(False, "no_git")
+    status = _closure_status(repo_root, entry)
+    if status is None:
+        return _peek_result(False, "no_git")
+    if status:
+        return _peek_result(False, "dirty_closure")
+    parts = _static_key_parts(
+        repo_root, entry, command, base_ref, uses_base_ref=uses_base_ref
+    )
+    if parts is None:
+        return _peek_result(False, "key_unavailable")
+    exact_key = (
+        None
+        if _paths(entry, "key_commands")
+        else hashlib.sha256(json.dumps(parts).encode("utf-8")).hexdigest()
+    )
+    try:
+        with _locked(root, exclusive=False):
+            return _peek_locked(
+                repo_root,
+                root,
+                f"{provider_id}__{capability}",
+                exact_key,
+                command,
+                artifacts,
+                required_outputs,
+            )
+    except OSError:
+        return _peek_result(False, "no_record")
 
 
 def lookup(
@@ -273,6 +430,7 @@ def lookup(
                 f"{provider_id}__{capability}",
                 key,
                 _paths(entry, "artifacts"),
+                _paths(entry, "required_outputs"),
             )
     except OSError:
         return _miss("no_record")
@@ -341,11 +499,14 @@ def store(
     if expected_key is not None and key != expected_key:
         return {"stored": False, "reason": "key_changed"}
     artifacts = _paths(entry, "artifacts")
+    required_outputs = _paths(entry, "required_outputs")
     head_sha = _git(repo_root, "rev-parse", "HEAD")
     if head_sha is None:
         return {"stored": False, "reason": "no_git"}
     if not all((repo_root / artifact).is_file() for artifact in artifacts):
         return {"stored": False, "reason": "artifact_missing"}
+    if not all(_output_exists(repo_root, req) for req in required_outputs):
+        return {"stored": False, "reason": "required_output_missing"}
     name = f"{provider_id}__{capability}"
     generation = uuid.uuid4().hex
     record = {

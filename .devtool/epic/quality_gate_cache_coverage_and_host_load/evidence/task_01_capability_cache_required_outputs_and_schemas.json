@@ -1,0 +1,195 @@
+{
+  "schema": 1,
+  "task": "task_01_capability_cache_required_outputs_and_schemas",
+  "runs": {
+    "red": {
+      "head": "f585b6ac883a0716e6d991e05b07dcc7d1352aff",
+      "tree": "f0f295bfb1e1db9286b01182a23d7297c38d82da",
+      "patch_id": "b3706d5c654697aaf8f13ec630672e267e35a9a1",
+      "started": "2026-12-18T05:38:10Z",
+      "finished": "2026-12-18T05:38:11Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_qgcch_cache_and_contract_provenance_integration.py::test_qgcch_hp_01_linked_worktree_required_outputs_and_live_store_sentinel",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-18T05:38:10Z",
+          "finished": "2026-12-18T05:38:11Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "__ test_qgcch_hp_01_linked_worktree_required_outputs_and_live_store_sentinel ___",
+            "tests/test_qgcch_cache_and_contract_provenance_integration.py:226: in test_qgcch_hp_01_linked_worktree_required_outputs_and_live_store_sentinel",
+            "    assert first_lookup == {",
+            "E   AssertionError: assert {'hit': True,...uration': 1.5} == {'hit': False...uration': 0.0}",
+            "E     ",
+            "E     Differing items:",
+            "E     {'hit': True} != {'hit': False}",
+            "E     {'head_sha': 'de4ab2a523e71b0467d7a29f8e8bb2f62c8f8607'} != {'head_sha': ''}",
+            "E     {'reason': 'hit'} != {'reason': 'required_output_missing'}",
+            "E     {'duration': 1.5} != {'duration': 0.0}",
+            "E     Use -v to get more diff",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_qgcch_cache_and_contract_provenance_integration.py::test_qgcch_hp_01_linked_worktree_required_outputs_and_live_store_sentinel",
+            "1 failed in 0.28s"
+          ],
+          "output_sha256": "724e1884ea1b9eea5898346060d66fdea60b97ebe87c4943ea414fa3392998fe",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "f585b6ac883a0716e6d991e05b07dcc7d1352aff",
+      "tree": "13bcc3092104246e351e4096b2cc8c99bb44ee30",
+      "patch_id": "b92463f76d33d77ff9096c6bc3ef5aca4f5483f5",
+      "started": "2026-12-18T05:42:23Z",
+      "finished": "2026-12-18T05:44:31Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_qgcch_cache_and_contract_provenance_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-18T05:42:23Z",
+          "finished": "2026-12-18T05:42:28Z",
+          "output_tail": [
+            ".....                                                                    [100%]",
+            "5 passed in 4.73s"
+          ],
+          "output_sha256": "8486e21daecd20fa521fdd005a43396d801931a4389c3f41a553e8259e3d2be9",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_g4t_capability_cache.py skills/quality_check/resources/scripts/test_validate_quality_contract.py skills/quality_check/resources/scripts/test_quality_provider_acceptance.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-18T05:42:28Z",
+          "finished": "2026-12-18T05:43:21Z",
+          "output_tail": [
+            "........................................................................ [ 62%]",
+            "............................................                   [100%]",
+            "116 passed, 10 subtests passed in 52.55s"
+          ],
+          "output_sha256": "6c640c6733d0b597a62aa381e7aa84550371eeeac23801fa29598ec5d6772245",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check skills/quality_check/resources/scripts/_capability_cache.py skills/quality_check/resources/scripts/_provider_manifest_common.py skills/quality_check/resources/scripts/validate_quality_contract.py tests/test_g4t_capability_cache.py tests/test_qgcch_cache_and_contract_provenance_integration.py && ruff format --check tests/test_g4t_capability_cache.py tests/test_qgcch_cache_and_contract_provenance_integration.py && mypy skills/quality_check/resources/scripts/_capability_cache.py skills/quality_check/resources/scripts/_provider_manifest_common.py skills/quality_check/resources/scripts/validate_quality_contract.py tests/test_g4t_capability_cache.py tests/test_qgcch_cache_and_contract_provenance_integration.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-18T05:43:21Z",
+          "finished": "2026-12-18T05:43:21Z",
+          "output_tail": [
+            "All checks passed!",
+            "2 files already formatted",
+            "Success: no issues found in 5 source files"
+          ],
+          "output_sha256": "8ed6fa28e81905e0e4eaf704e7541db5937f1e0c1119cfcd054683db98ead601",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/qgcch-task-01.xml tests/test_qgcch_cache_and_contract_provenance_integration.py",
+          "expect": "exit 0; results build/test-results/qgcch-task-01.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-18T05:43:21Z",
+          "finished": "2026-12-18T05:44:30Z",
+          "output_tail": [
+            ".....                                                                    [100%]",
+            "5 passed in 4.44s"
+          ],
+          "output_sha256": "48da2fd03ec991600f9066a3ee17b7703ff439c83f3cdc159abaeb30c56e4f39",
+          "test_state_wait_seconds": 63.82,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/qgcch-task-01.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 5,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_qgcch_hp_01_linked_worktree_required_outputs_and_live_store_sentinel",
+                  "classname": "tests.test_qgcch_cache_and_contract_provenance_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qgcch_hp_02_read_only_peek_reports_hit_missing_and_key_commands_unprobed",
+                  "classname": "tests.test_qgcch_cache_and_contract_provenance_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qgcch_ec_01_empty_dir_and_dangling_symlink_fail_required_outputs_on_store_and_lookup",
+                  "classname": "tests.test_qgcch_cache_and_contract_provenance_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qgcch_ar_01_all_six_schemas_validators_and_registry_base_ref",
+                  "classname": "tests.test_qgcch_cache_and_contract_provenance_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qgcch_fr_01_contract_validation_errors_surface_kit_provenance",
+                  "classname": "tests.test_qgcch_cache_and_contract_provenance_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/android-quality-check/resources/schemas/android-quality.schema.json",
+            "skills/flutter-quality-check/resources/schemas/flutter-quality.schema.json",
+            "skills/ios-quality-check/resources/schemas/ios-quality.schema.json",
+            "skills/python-quality-check/resources/schemas/python-quality.schema.json",
+            "skills/quality_check/resources/schemas/check-quality.schema.json",
+            "skills/quality_check/resources/scripts/_capability_cache.py",
+            "skills/quality_check/resources/scripts/_provider_manifest_common.py",
+            "skills/quality_check/resources/scripts/validate_quality_contract.py",
+            "skills/rust-quality-check/resources/schemas/rust-quality.schema.json",
+            "skills/web-quality-check/resources/schemas/web-quality.schema.json",
+            "tests/test_g4t_capability_cache.py",
+            "tests/test_qgcch_cache_and_contract_provenance_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

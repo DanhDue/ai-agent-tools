@@ -58,6 +58,13 @@
               "minLength": 1
             }
           },
+          "required_outputs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
           "key_commands": {
             "type": "array",
             "items": {
