@@ -282,6 +282,16 @@ def truncate_pct(
     return float(dec.quantize(quantum, rounding=decimal.ROUND_FLOOR))
 
 
+def _format_summary_pct(value: float, rounding: str = decimal.ROUND_FLOOR) -> str:
+    """Format a percentage with two decimals, dropping one trailing zero (90.00 -> 90.0).
+
+    Measured values keep ROUND_FLOOR; floors pass ROUND_CEILING so a missed floor never reads as met.
+    """
+    dec = _to_exact_decimal(value, label="coverage percentage")
+    text = f"{dec.quantize(Decimal('0.01'), rounding=rounding):f}"
+    return text[:-1] if text.endswith("0") else text
+
+
 def _normalize_threshold_decimal(
     value: float | str | Decimal,
     flag_name: str,
@@ -1751,13 +1761,14 @@ def format_output(
     parts: list[str] = []
     if result.coverage_checked or result.min_diff_coverage_pct is None:
         parts.append(
-            f"coverage={result.coverage_pct:.1f}% (floor>={result.min_coverage_pct:.1f}%)"
+            f"coverage={_format_summary_pct(result.coverage_pct)}% "
+            f"(floor>={_format_summary_pct(result.min_coverage_pct, decimal.ROUND_CEILING)}%)"
         )
     if result.min_diff_coverage_pct is not None:
         if result.diff_coverage_pct is not None:
             parts.append(
-                f"diff={result.diff_coverage_pct:.1f}% "
-                f"(floor>={result.min_diff_coverage_pct:.1f}%, "
+                f"diff={_format_summary_pct(result.diff_coverage_pct)}% "
+                f"(floor>={_format_summary_pct(result.min_diff_coverage_pct, decimal.ROUND_CEILING)}%, "
                 f"files={len(result.diff_files)}, lines={result.diff_lines})"
             )
         else:

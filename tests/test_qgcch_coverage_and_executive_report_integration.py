@@ -672,3 +672,50 @@ def test_qgcch_fr_02_to_exact_decimal_rejects_non_finite_and_malformed_floor_val
         assert "Traceback" not in proc.stderr
         assert "InvalidOperation" not in proc.stdout
         assert "InvalidOperation" not in proc.stderr
+
+
+def test_qgcch_summary_line_never_prints_a_truncated_percentage_equal_to_its_floor(
+    tmp_path: Path,
+) -> None:
+    """The headline summary prints coverage and diff values and floors with up to two decimals, so a truncated 89.99% never reads as the 90.0% floor it misses."""
+    repo = tmp_path / "summary_repo"
+    repo.mkdir()
+    _init_git_repo(repo, branch="main")
+    lcov_path = repo / "coverage" / "lcov.info"
+
+    def summary(covered: int, args: list[str]) -> tuple[int, str]:
+        _write_lcov_counts(lcov_path, [("lib/engine.dart", covered, 10000)])
+        proc = _run_diff_cov_cli(
+            [str(lcov_path), "--repo-root", str(repo), *args], cwd=repo
+        )
+        assert proc.stderr == "", proc.stderr
+        return proc.returncode, proc.stdout.splitlines()[0]
+
+    # 8999/10000 truncates to 89.99% and must not print as the 90.0% floor
+    code, line = summary(8999, ["--min-coverage", "90"])
+    assert code == 1, line
+    assert line == "FAIL: coverage=89.99% (floor>=90.0%)"
+
+    # Values with a trailing zero keep exactly one decimal
+    code, line = summary(9000, ["--min-coverage", "90"])
+    assert code == 0, line
+    assert line == "PASS: coverage=90.0% (floor>=90.0%)"
+    code, line = summary(10000, ["--min-coverage", "100"])
+    assert code == 0, line
+    assert line == "PASS: coverage=100.0% (floor>=100.0%)"
+    code, line = summary(8250, ["--min-coverage", "82.5"])
+    assert code == 0, line
+    assert line == "PASS: coverage=82.5% (floor>=82.5%)"
+
+    # A floor with more than two decimals rounds up, so a missed floor never reads as met
+    code, line = summary(9000, ["--min-coverage", "90.005"])
+    assert code == 1, line
+    assert line == "FAIL: coverage=90.0% (floor>=90.01%)"
+
+    # The diff headline follows the same formatting for its value and floor
+    code, line = summary(
+        8999,
+        ["--diff-files", "lib/engine.dart", "--min-diff-coverage", "90"],
+    )
+    assert code == 1, line
+    assert line.startswith("FAIL: diff=89.99% (floor>=90.0%, "), line
