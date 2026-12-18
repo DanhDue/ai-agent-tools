@@ -29,6 +29,14 @@ as of `e410deee`.
    enclosing checkout the same way gets the same guard.
 3. Backlog cards 02, 03 and 04 are not touched.
 
+Added by Role 1.0 on 2026-12-19, after the independent review:
+
+4. `lifecycle_runner.py` `_finalize_task_done()` refuses to stage or commit in a slot directory that is not
+   its own worktree (review finding 2).
+5. `triage_fix_slot()` refuses with the same guard instead of reporting on the enclosing checkout
+   (review finding 4).
+6. The branch is merged into `main` locally, without a push.
+
 ## Problem
 
 `sync_slot()` resets a slot with `git reset --hard <epic branch>` and `git clean -fd`, both run with `cwd=slot_path`.
@@ -76,13 +84,14 @@ Existing tests may use plain directories as slots. Correct those fixtures instea
 Allowed files:
 - `skills/dev-implementation/resources/scripts/manage_worker_pool.py`
 - `tests/test_dspf_pool_slug_and_observations_integration.py`
+- `skills/dev-lifecycle/resources/scripts/lifecycle_runner.py`
+- `tests/test_dspf_runner_briefs_and_e2e_acceptance_integration.py`
 - `.devtool/features/task_01_slot_reset_outside_own_worktree.md`
 - Any test file whose fixture uses a plain directory as a slot and fails only for that reason (fixture
   correction only)
 
 Read-only context:
 - `scripts/_worktree_storage.py`
-- `skills/dev-lifecycle/resources/scripts/lifecycle_runner.py`
 - `.devtool/epic/dispatch_supervision_pool_and_full_auto_safety/fix_plan_round2.md`
 
 ## Design Rationale & Applicable Skills
@@ -96,10 +105,10 @@ Read-only context:
 
 | ID | Phase | Command | Expect | Needs |
 |----|-------|---------|--------|-------|
-| V1 | RED | `python3 -m pytest -q --tb=short tests/test_dspf_pool_slug_and_observations_integration.py -k not_its_own_worktree` | exit 1; contains "FAILED" | — |
-| V2 | GREEN | `python3 -m pytest -q --tb=short tests/test_dspf_pool_slug_and_observations_integration.py -k not_its_own_worktree` | exit 0; contains "passed" | — |
+| V1 | RED | `python3 -m pytest -q --tb=short tests/test_dspf_pool_slug_and_observations_integration.py tests/test_dspf_runner_briefs_and_e2e_acceptance_integration.py -k not_its_own_worktree` | exit 1; contains "FAILED" | — |
+| V2 | GREEN | `python3 -m pytest -q --tb=short tests/test_dspf_pool_slug_and_observations_integration.py tests/test_dspf_runner_briefs_and_e2e_acceptance_integration.py -k not_its_own_worktree` | exit 0; contains "passed" | — |
 | V3 | REGRESSION | `set -e; for f in tests/test_dspf_pool_slug_and_observations_integration.py skills/dev-implementation/resources/scripts/test_manage_worker_pool.py tests/test_lifecycle_runner.py tests/test_phase3_watchdog_se12_and_c7.py tests/test_trc_worker_pool_triage.py tests/test_trc_runner_and_acceptance.py tests/test_dspf_runner_briefs_and_e2e_acceptance_integration.py tests/test_dspf_full_auto_safety_integration.py tests/test_plq_worker_pool_polyglot.py tests/test_v142_pool_and_rust_cache.py tests/test_dwpc_worker_pool_codegen_and_cleanup.py tests/test_awso_pool_mounts_and_bootstrap.py tests/test_awso_worktree_gc_and_disk_guard.py tests/test_ohk_worktree_and_pool.py tests/test_phase1b_pool_and_envelopes.py tests/test_fpg_runner_personas.py tests/test_rsdh_orchestration.py; do python3 -m pytest -q --tb=short "$f"; done` | exit 0; every file prints "passed" | — |
-| V4 | TIER-B | `ruff check skills/dev-implementation/resources/scripts/manage_worker_pool.py tests/test_dspf_pool_slug_and_observations_integration.py && ruff format --check tests/test_dspf_pool_slug_and_observations_integration.py && mypy skills/dev-implementation/resources/scripts/manage_worker_pool.py --ignore-missing-imports --follow-imports=silent` | exit 0 | — |
+| V4 | TIER-B | `ruff check skills/dev-implementation/resources/scripts/manage_worker_pool.py skills/dev-lifecycle/resources/scripts/lifecycle_runner.py tests/test_dspf_pool_slug_and_observations_integration.py tests/test_dspf_runner_briefs_and_e2e_acceptance_integration.py && ruff format --check tests/test_dspf_pool_slug_and_observations_integration.py tests/test_dspf_runner_briefs_and_e2e_acceptance_integration.py && mypy skills/dev-implementation/resources/scripts/manage_worker_pool.py skills/dev-lifecycle/resources/scripts/lifecycle_runner.py --ignore-missing-imports --follow-imports=silent` | exit 0 | — |
 | V5 | REGRESSION | `VERIFY_SH_WORKERS=3 scripts/verify.sh` | exit 0 | — |
 
 ## Stop and Report If
@@ -117,6 +126,8 @@ Read-only context:
 - [x] Every test file that calls `sync_slot`, including the lifecycle runner tests, passes (V3) — 17 files, 300 tests passed at `f66575a9`; all 284 suites passed at `5e5ffc0f` (V5)
 - [x] `ruff check`, `ruff format --check` and `mypy` pass (V4) — exit 0 at `5e5ffc0f`
 - [x] `d3nexus:quality_check` and `scripts/verify.sh` pass (V5) — `quality_check --profile pr --base-ref main` PASS at `5e5ffc0f` (284 suites, 3 workers); `verify.sh` PASS, its suite step served from that run's cache
+- [ ] `_finalize_task_done()` refuses with `SLOT_NOT_A_WORKTREE` in a slot directory that is not its own worktree; its test asserts `main` did not move and the uncommitted edit is kept (V1, V2)
+- [ ] `triage_fix_slot()` refuses with `SLOT_NOT_A_WORKTREE` and records no `last_triage` for a slot directory that is not its own worktree (V1, V2)
 - [ ] An independent review by a model of a different family than the author finds no open blocker — reviewed at `f66575a9` by `gemini-4-neon-xhigh`; finding 2 below is open and waits for Role 1.0
 
 ## Independent Review

@@ -2467,10 +2467,10 @@ def test_finalize_refuses_a_slot_directory_that_is_not_its_own_worktree(
     assert _main_checkout_state(repo, home) == before
 
 
-def test_triage_fix_and_cleanup_only_read_a_slot_directory_that_is_not_its_own_worktree(
+def test_triage_fix_refuses_a_slot_directory_that_is_not_its_own_worktree(
     tmp_path: Path,
 ) -> None:
-    """triage-fix and cleanup carry no worktree guard because neither writes to the main checkout."""
+    """triage-fix never rates the enclosing checkout's tree as the slot's fix."""
     repo, _main_wt, home, slot1 = _slot_that_lost_its_worktree(tmp_path)
     assert manage_worker_pool.sync_slot(
         repo, "demo_epic", "demo-epic", 1, task_id="task_01", status="review"
@@ -2498,12 +2498,32 @@ def test_triage_fix_and_cleanup_only_read_a_slot_directory_that_is_not_its_own_w
             ],
         },
     )
+    (slot1 / "src" / "task_01.py").write_text(
+        "def _impl_task_01(x: int) -> int:\n    return x + 2\n", encoding="utf-8"
+    )
+    (slot1 / ".git").unlink()
+    before = _dirty_the_main_checkout(repo, home)
+
+    refusal = ""
+    try:
+        manage_worker_pool.triage_fix_slot(repo, "demo_epic", "demo-epic", 1)
+    except manage_worker_pool.PoolError as exc:
+        assert exc.code == "SLOT_NOT_A_WORKTREE"
+        refusal = str(exc)
+
+    assert _read_heartbeat(repo, "demo-epic")["slots"]["slot-1"]["last_triage"] is None
+    assert "SLOT_NOT_A_WORKTREE" in refusal
+    assert _main_checkout_state(repo, home) == before
+
+
+def test_cleanup_only_reads_a_slot_directory_that_is_not_its_own_worktree(
+    tmp_path: Path,
+) -> None:
+    """cleanup carries no worktree guard because it does not write to the main checkout."""
+    repo, _main_wt, home, slot1 = _slot_that_lost_its_worktree(tmp_path)
     (slot1 / ".git").unlink()
     slot_entries = sorted(p.name for p in slot1.iterdir())
     before = _dirty_the_main_checkout(repo, home)
-
-    manage_worker_pool.triage_fix_slot(repo, "demo_epic", "demo-epic", 1)
-    assert _main_checkout_state(repo, home) == before
 
     for discard_unmerged in (False, True):
         manage_worker_pool.cleanup_slots(

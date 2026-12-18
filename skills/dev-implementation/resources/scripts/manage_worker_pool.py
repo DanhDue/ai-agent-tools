@@ -1999,6 +1999,7 @@ def triage_fix_slot(
     slot_path = get_slot_path(repo_root, epic_dir, slot)
     if not slot_path.is_dir():
         raise RuntimeError(f"Slot {slot} worktree does not exist at {slot_path}")
+    _require_own_worktree(slot_path)
 
     slot_key = f"slot-{slot}"
     with _pool_state_lock(repo_root):
