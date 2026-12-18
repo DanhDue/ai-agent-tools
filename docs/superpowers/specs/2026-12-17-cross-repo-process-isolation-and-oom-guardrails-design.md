@@ -58,7 +58,7 @@ flowchart TD
     Guard -->|"Unbounded timeout=0 or excessive workers"| Deny["Hard Deny with Remediation Command"]
     Guard -->|"Already wrapped (D3Nexus local runner or d3nexus safe-run)"| AllowIdem["Idempotent Fast Allow (Zero Double-Wrap)"]
     Guard -->|"Raw node --test / playwright / pytest / flutter test / xcodebuild test / gradlew test"| SafeRun["d3nexus safe-run (scripts/safe_command_runner.py)"]
-    SafeRun --> Preflight{"XNU Pre-Flight (memorystatus >= 10% and Active Swap Safe)?"}
+    SafeRun --> Preflight{"XNU Pre-Flight (memorystatus >= 10% and No Low Disk Under Pressure)?"}
     Preflight -->|"No"| Exit75["Fast-Fail Exit 75 (EX_TEMPFAIL)"]
     Preflight -->|"Yes"| Flock["Host-Wide flock Pool (/tmp/d3nexus-test-slots-UID, 8 Slots)"]
     Flock --> PGID["Isolated PGID (start_new_session=True + Adaptive RSS Cap + finally killpg SIGKILL)"]
@@ -119,9 +119,9 @@ d3nexus safe-run \
    - **Backward-Compatible Pool Unification with `D3Nexus`**: When `D3N_TEST_SLOT_DIR` is unset and `/tmp/d3nexus-node-test-slots-<uid>` does not yet exist, `safe_command_runner.py` creates a non-destructive symlink `/tmp/d3nexus-node-test-slots-<uid> -> /tmp/d3nexus-test-slots-<uid>` (never deleting an existing directory) and exports `D3N_TEST_SLOT_DIR=/tmp/d3nexus-test-slots-<uid>` to children. Consequently, `D3Nexus/scripts/quality/run_safe_node_test.py` and `d3nexus safe-run` across `lyrics-sync`, `nexus`, and mobile repos share one 8-slot workstation budget.
    - **Dynamic Memory-Pressure Slot Throttling**: Effective host memory headroom `min(memorystatus_level, reclaimable_ram_pct)` caps desired slots to `4` (`>= 25%`), `2` (`15..25%`), or `1` (`10..15%`). Single-file TDD runs and `--raw-cmd` default to `1` slot. If all 8 slots are occupied, the runner polls up to `D3N_SLOT_WAIT_TIMEOUT_SECS` (`60s` default) for `1` slot before exiting `75`.
    - **Re-Entrancy Guard**: Exports `D3N_SAFE_RUNNER_HELD_DIR=<resolved_slot_dir>` so a nested child invoking `safe-run` against the identical lock directory reuses `1` inherited slot instead of self-deadlocking, while hermetic unit tests supplying a fresh `D3N_TEST_SLOT_DIR` exercise full locking semantics.
-2. **Pre-Flight XNU Memory and Active-Swap Gate (`Exit 75`)**:
+2. **Pre-Flight XNU Memory and Low-Disk Gate (`Exit 75`)** (amended 2026-12-18):
    - Queries `sysctl -n kern.memorystatus_level` and `vm_stat` non-swap reclaimable RAM `(Pages free + Pages speculative + File-backed pages) * page_size / hw.memsize` (strictly excluding `Pages inactive`), `sysctl vm.swapusage` (`swap_used_gb`), and `os.statvfs('/System/Volumes/VM')` (`swap_free_gb`).
-   - Exits `75` (`EX_TEMPFAIL`) before spawning any child when `memorystatus_level < 10` or `reclaimable_ram_pct < 10.0`, **or** when `swap_free_gb < 10.0` under active swap pressure (`swap_used_gb >= 1.0` or `memorystatus_level <= 25`). Static low disk space (`swap_free_gb < 10.0` with `swap_used_gb == 0` and `memorystatus_level > 25`) is never blocked.
+   - Exits `75` (`EX_TEMPFAIL`) before spawning any child when `memorystatus_level < 10` or `reclaimable_ram_pct < 10.0`, **or** when `swap_free_gb < 10.0` under memory pressure (`memorystatus_level <= 25` or `reclaimable_ram_pct < 15.0`, the Rule B test). Low disk space without memory pressure is never blocked, and `swap_used_gb` is reported but is never a condition.
 3. **Stack Profile Normalization & Default Ceilings**:
 
 | `--profile` | Child Command Normalization | Default `--max-concurrency` | Default `--wall-timeout-secs` | Default `--max-pgid-rss-mb` |
@@ -208,7 +208,7 @@ A naive `comm.startswith("/Applications/") and ".app/" in comm` rule would miscl
 
 - **`scripts/run_python_tests.py` & `scripts/run_python_coverage.py`**:
   - Replace `--workers` default `"auto"` in `run_python_coverage.py` with `"4"` and clamp any requested `--workers` value (including `"8"` or `"auto"`) to `min(requested_or_4, leased_slots, 4)` while preserving Pass 2 `-n 0` serial execution for `wallclock`-marked tests.
-  - Execute an XNU pre-flight memory and active-swap check before Pass 1 (mapping `Exit 75` to `EXIT_BLOCKED = 2` with an explicit diagnostic on `stderr` so `@quality_check` reports `BLOCKED` rather than triggering a Jetsam event).
+  - Execute an XNU pre-flight memory and low-disk check before Pass 1 (mapping `Exit 75` to `EXIT_BLOCKED = 2` with an explicit diagnostic on `stderr` so `@quality_check` reports `BLOCKED` rather than triggering a Jetsam event).
   - Replace bare `subprocess.run(cmd, ...)` with a supervised `PGID` helper (`start_new_session=True`, per-pass wall-clock timeout `300s` / `600s` coverage, `SIGINT`/`SIGTERM` handler, and `finally: os.killpg(pgid, signal.SIGKILL)`).
 - **`scripts/run_web_unit_tests.py`**:
   - Resolve `$D3NEXUS_KIT/skills/web-quality-check/resources/scripts/run_safe_node_test.py` (falling back to an internal `start_new_session=True` + `--test-concurrency=4` + `--test-timeout=20000` + `os.killpg` supervisor when `$D3NEXUS_KIT` is absent) so `.test.mjs` suites share the host 8-slot `flock` pool and never orphan Node coverage workers.
@@ -219,7 +219,7 @@ A naive `comm.startswith("/Applications/") and ".app/" in comm` rule would miscl
 
 - **Strict Boundary Preservation**: Do **not** modify `pubspec.yaml`, `android/app/build.gradle*`, `ios/Runner/Info.plist`, `packages/native_security/**`, or `.agents/quality/flutter-quality.json`.
 - **`scripts/run_flutter_tests.py`**:
-  - Run the XNU pre-flight RAM/active-swap check at startup (returning `EXIT_BLOCKED` before launching worker threads when host memory `< 10%` or active swap disk `< 10 GB`).
+  - Run the XNU pre-flight RAM and low-disk check at startup (returning `EXIT_BLOCKED` before launching worker threads when host memory `< 10%`, or free disk `< 10 GB` under memory pressure).
   - Cap `_adaptive_concurrency()` at `4` (`4` for `>= 3` entrypoints, `2` for `< 3` entrypoints; never `8`) and lease target slots from `/tmp/d3nexus-test-slots-<uid>/` (`DEFAULT_ISOLATE_BUDGET` reduced from `12` to `8`, bounded by leased `flock` slots).
   - Harden `_ProcessSupervisor.spawn()` and unit execution with a mandatory per-target wall-clock timeout (`300s` default, configurable via `NEXUS_TARGET_TIMEOUT_SECS`) and unconditional `finally: os.killpg(pgid, signal.SIGKILL)` so timed-out or canceled `flutter_tester` and `dartvm` processes cannot leak to `PPID = 1`.
 
