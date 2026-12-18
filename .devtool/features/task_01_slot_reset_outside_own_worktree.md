@@ -1,13 +1,13 @@
 ---
 id: "task_01_slot_reset_outside_own_worktree"
-status: "in-progress"
+status: "done"
 priority: "high"
 assignee: null
 epic: "dispatch_supervision_pool_and_full_auto_safety_followups"
 dueDate: null
 created: "2026-12-19T01:15:00+07:00"
-modified: "2026-12-19T01:17:00+07:00"
-completedAt: null
+modified: "2026-12-19T03:28:52+07:00"
+completedAt: "2026-12-19T03:28:52+07:00"
 labels: ["worker_pool", "data_loss", "bug"]
 order: "a01"
 ---
@@ -125,24 +125,32 @@ Read-only context:
 - [x] `triage_fix_slot`, `finalize_slot` and `cleanup_slots` are checked, and each one that can write to the enclosing checkout carries the same guard with a test (V2) — `finalize_slot` committed the main checkout's edits to `main` and is guarded; `triage_fix_slot` and `cleanup_slots` left the main checkout unchanged and are not guarded
 - [x] Every test file that calls `sync_slot`, including the lifecycle runner tests, passes (V3) — 17 files, 300 tests passed at `f66575a9`; all 284 suites passed at `5e5ffc0f` (V5)
 - [x] `ruff check`, `ruff format --check` and `mypy` pass (V4) — exit 0 at `5e5ffc0f`
-- [x] `d3nexus:quality_check` and `scripts/verify.sh` pass (V5) — `quality_check --profile pr --base-ref main` PASS at `5e5ffc0f` (284 suites, 3 workers); `verify.sh` PASS, its suite step served from that run's cache
-- [ ] `_finalize_task_done()` refuses with `SLOT_NOT_A_WORKTREE` in a slot directory that is not its own worktree; its test asserts `main` did not move and the uncommitted edit is kept (V1, V2)
-- [ ] `triage_fix_slot()` refuses with `SLOT_NOT_A_WORKTREE` and records no `last_triage` for a slot directory that is not its own worktree (V1, V2)
-- [ ] An independent review by a model of a different family than the author finds no open blocker — reviewed at `f66575a9` by `gemini-4-neon-xhigh`; finding 2 below is open and waits for Role 1.0
+- [x] `d3nexus:quality_check` and `scripts/verify.sh` pass (V5) — `quality_check --profile pr --base-ref main` PASS at `5e5ffc0f` and again at `92cd2ab0` (284 suites, 3 workers); `verify.sh` PASS, its suite step served from that run's cache
+- [x] `_finalize_task_done()` refuses with `SLOT_NOT_A_WORKTREE` in a slot directory that is not its own worktree; its test asserts `main` did not move and the uncommitted edit is kept (V1, V2) — failed on unpatched code because `main` moved and the epic worktree was dirtied; passes at `92cd2ab0`
+- [x] `triage_fix_slot()` refuses with `SLOT_NOT_A_WORKTREE` and records no `last_triage` for a slot directory that is not its own worktree (V1, V2) — failed on unpatched code with `ELIGIBLE_FOR_SHORT_CIRCUIT` recorded; passes at `92cd2ab0`; V2 now 9 passed
+- [x] An independent review by a model of a different family than the author finds no open blocker — round 2 at `92cd2ab0` by `gemini-4-neon-xhigh`: PASS, 2 Minor findings deferred
 
 ## Independent Review
 
 Author: Claude (Anthropic). Reviewer: `gemini-4-neon-xhigh` through `agy`, on `6af8fde6...f66575a9`. Codex was
 skipped by the runner's quota gate (7-day quota at 2.0%). Verdict: changes required, position `concerns`.
-No second review round was run after the fix to finding 1.
+Round 1 findings:
 
 | # | Severity | Finding | Checked | Decision |
 |---|----------|---------|---------|----------|
 | 1 | Important | After a slot loses its `.git` file, the refusal's advice (delete the directory, run `init`) makes `init` fail with git exit 128: the deleted slot is still registered | Reproduced in a temporary repository; `git worktree prune` before `init` works | Fixed in `5e5ffc0f`: the message names the prune step and both tests follow it. `init` itself still raises `CalledProcessError` there; unchanged, outside the approved scope |
-| 2 | Important | `lifecycle_runner.py` `_finalize_task_done()` runs `git add -A` and `git commit` with `cwd` set to the slot path, guarded only by `git rev-parse --is-inside-work-tree` | Confirmed by reading `lifecycle_runner.py` L3341-L3367; not reproduced by a test. The runner resets the slot through the guarded `sync_slot()` first, so this needs the slot to lose its worktree while the task runs | Open. Outside the approved scope and Allowed files; waits for Role 1.0 |
+| 2 | Important | `lifecycle_runner.py` `_finalize_task_done()` runs `git add -A` and `git commit` with `cwd` set to the slot path, guarded only by `git rev-parse --is-inside-work-tree` | Confirmed by reading `lifecycle_runner.py` L3341-L3367; not reproduced by a test. The runner resets the slot through the guarded `sync_slot()` first, so this needs the slot to lose its worktree while the task runs | Fixed in `92cd2ab0` after Role 1.0 added scope item 4: reproduced by a test, then guarded when `exec_root` is not the runner root |
 | 3 | Minor | `_is_own_worktree()` follows a slot path that is itself a symlink | Not checked by a test | Not changed: the helper predates this card, and refusing symlinked slot paths could reject a legitimate slot |
-| 4 | Minor | On a plain slot directory `triage_fix_slot()` reports `ELIGIBLE_FOR_SHORT_CIRCUIT` with no changed files | Reproduced in a temporary repository. It does not write to the main checkout, and the short-circuit `finalize_slot` that would follow is now refused | Open. Not a write, so outside scope item 2; waits for Role 1.0 |
+| 4 | Minor | On a plain slot directory `triage_fix_slot()` reports `ELIGIBLE_FOR_SHORT_CIRCUIT` with no changed files | Reproduced in a temporary repository. It does not write to the main checkout, and the short-circuit `finalize_slot` that would follow is now refused | Fixed in `92cd2ab0` after Role 1.0 added scope item 5 |
+
+Round 2, same reviewer, on `6af8fde6...92cd2ab0`. Verdict: PASS, position `concerns`. It raised no objection to
+the fixes for findings 1, 2 and 4.
+
+| # | Severity | Finding | Checked | Decision |
+|---|----------|---------|---------|----------|
+| 5 | Minor | `sync_slot(status="review")` calls `capture_slot_tree_sha()` without the guard, so on a slot that lost its worktree it records the enclosing checkout's tree and HEAD as the Pass 1 baseline | Confirmed by reading `sync_slot`; the snapshot uses a temporary index, so nothing in the checkout changes | Deferred: not a write to the checkout and outside the approved scope; `triage_fix_slot`, `finalize_slot` and the runner's finalize now refuse such a slot |
+| 6 | Minor | `lifecycle_runner.py` `_execute_single_task()` calls `capture_slot_tree_sha(exec_root)` on a Pass 1 retry without the guard and spends a Pass 2 dispatch before `_finalize_task_done()` refuses | Confirmed by reading `lifecycle_runner.py` near L3635 | Deferred, for the same reason |
 
 ## References & Rollback
 
-- Rollback: revert `f66575a9` and `5e5ffc0f` on `fix/slot_reset_outside_own_worktree`.
+- Rollback: revert the merge commit of `fix/slot_reset_outside_own_worktree` on `main`.
