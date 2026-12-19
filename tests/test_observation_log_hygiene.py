@@ -712,10 +712,11 @@ class TestObservationSchemaCheck:
     def _log_with_a_schema_error_and_a_duplicate(tmp_path: Path) -> Path:
         log_dir = tmp_path / "skill-observations" / "observation-log"
         log_dir.mkdir(parents=True)
-        (log_dir / "2026-11-25-bad-date-prefix.md").write_text(
-            "---\ndate: 2026-11-25\nskill: dev-brainstorming\n---\n",
-            encoding="utf-8",
-        )
+        for day in (25, 26, 27, 28, 29):
+            (log_dir / f"2026-11-{day}-bad-date-prefix.md").write_text(
+                f"---\ndate: 2026-11-{day}\nskill: dev-brainstorming\n---\n",
+                encoding="utf-8",
+            )
         for name in ("0035-mine.md", "0035-other-session.md"):
             (log_dir / name).write_text(_make_valid_obs(35), encoding="utf-8")
         return log_dir
@@ -735,6 +736,46 @@ class TestObservationSchemaCheck:
         warnings = [line for line in lines if line.lstrip().startswith("WARN")]
         assert any("2026-11-25-bad-date-prefix.md" in line for line in warnings)
         assert any("duplicate observation id 0035" in line for line in warnings)
+        assert any("d3nexus obs-check" in line for line in warnings)
+        assert len(warnings) == 26, proc.stdout
+        assert "more warning lines" in warnings[-1]
+
+    def test_verify_sh_fails_when_the_named_log_is_missing(
+        self, tmp_path: Path
+    ) -> None:
+        proc = _run_cmd(
+            ["bash", str(VERIFY_SH), "--static-only", "--quiet"],
+            cwd=REPO_ROOT,
+            env_overrides={"D3NEXUS_OBS_LOG": str(tmp_path / "missing")},
+        )
+        assert proc.returncode != 0
+        assert any(
+            line.startswith("  FAIL == 10b.") for line in proc.stdout.splitlines()
+        ), proc.stdout
+
+    @pytest.mark.parametrize(
+        ("extra_args", "expected_rc", "marker"),
+        [([], 1, "FAIL"), (["--warn-only"], 0, "WARN")],
+    )
+    def test_check_reports_an_undecodable_file_as_a_schema_error(
+        self, tmp_path: Path, extra_args: list[str], expected_rc: int, marker: str
+    ) -> None:
+        log_dir = tmp_path / "observation-log"
+        log_dir.mkdir()
+        (log_dir / "0012-truncated.md").write_bytes(b"---\nid: 12\ntitle: \xc3")
+        proc = _run_cmd(
+            [
+                sys.executable,
+                str(OBS_TOOLS_SCRIPT),
+                "check",
+                *extra_args,
+                "--log-dir",
+                str(log_dir),
+            ]
+        )
+        assert proc.returncode == expected_rc, proc.stdout + proc.stderr
+        assert f"  {marker} 0012-truncated.md: unreadable file" in proc.stdout
+        assert "Traceback" not in proc.stderr
 
     def test_check_warn_only_reports_schema_errors_without_failing(
         self, tmp_path: Path
@@ -780,7 +821,11 @@ class TestObservationSchemaCheck:
         assert proc.returncode == 1, proc.stdout + proc.stderr
         assert "  FAIL 2026-11-25-bad-date-prefix.md" in proc.stdout
 
-        (log_dir / "2026-11-25-bad-date-prefix.md").unlink()
+        relaxed = _run_cmd([*cmd, "--warn-only"], cwd=tmp_path, env_overrides=pinned)
+        assert relaxed.returncode == 2, relaxed.stdout + relaxed.stderr
+
+        for bad in log_dir.glob("2026-11-*-bad-date-prefix.md"):
+            bad.unlink()
         proc = _run_cmd(cmd, cwd=tmp_path, env_overrides=pinned)
         assert proc.returncode == 0, proc.stdout + proc.stderr
         assert "WARN duplicate observation id 0035" in proc.stdout

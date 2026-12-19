@@ -838,7 +838,7 @@ def validate_observation_file(path: Path, *, active_root: bool = True) -> list[s
 
     try:
         text = path.read_text(encoding="utf-8")
-    except OSError as exc:
+    except (OSError, UnicodeDecodeError) as exc:
         errors.append(f"{name}: unreadable file: {exc}")
         return errors
 
@@ -935,7 +935,7 @@ def _extract_active_observation_id(path: Path) -> int | None:
     """Extract an active observation's integer ID from frontmatter or filename prefix."""
     try:
         text = path.read_text(encoding="utf-8")
-    except OSError:
+    except (OSError, UnicodeDecodeError):
         text = ""
     if text:
         fields, _body = parse_frontmatter_fields(text)
@@ -989,15 +989,14 @@ def check_observation_log(
             print(f"  FAIL {err}")
         return 1, all_errors
 
+    if all_errors:
+        print(
+            f"  WARN {len(all_errors)} schema errors in the observation log are "
+            "reported as warnings; strict check: d3nexus obs-check"
+        )
     for err in all_errors:
         print(f"  WARN {err}")
-    note = (
-        f" ({len(all_errors)} schema errors reported as warnings; "
-        "strict check: d3nexus obs-check)"
-        if all_errors
-        else ""
-    )
-    print(f"  ok   checked {len(active_files)} active observation files{note}")
+    print(f"  ok   checked {len(active_files)} active observation files")
     return 0, all_errors
 
 
@@ -1055,10 +1054,17 @@ def build_parser() -> argparse.ArgumentParser:
         "--log-dir", type=str, default=None, help="Explicit observation-log directory"
     )
 
+    obs_check_p = sub.add_parser(
+        "obs-check",
+        help="Strict schema check of the session's pinned observation log",
+    )
+    obs_check_p.add_argument(
+        "--log-dir", type=str, default=None, help="Explicit observation-log directory"
+    )
+
     check_p = sub.add_parser(
         "check",
-        aliases=["obs-check"],
-        help="Validate observation filenames and YAML frontmatter schema",
+        help="Validate the repo-local observation log (filenames and YAML frontmatter)",
     )
     check_p.add_argument(
         "--log-dir", type=str, default=None, help="Explicit observation-log directory"
@@ -1185,7 +1191,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             except FileNotFoundError as exc:
                 sys.stderr.write(f"{args.command}: {exc}\n")
                 return 2
-        rc, _errors = check_observation_log(log_dir, warn_only=args.warn_only)
+        rc, _errors = check_observation_log(
+            log_dir, warn_only=getattr(args, "warn_only", False)
+        )
         return rc
 
     return 2

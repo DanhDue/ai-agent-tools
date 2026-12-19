@@ -26,7 +26,8 @@ Stops the macOS OOM guard from killing build and test workers when the disk is l
 - **Section 10b of `scripts/verify.sh` reports observation-log schema errors as warnings**:
   - The log is outside git and every session of every project writes to it, so a malformed file left by another session failed the static checks of whatever change was being verified. Section 10b now runs `observation_log_tools.py check --warn-only`: each error is printed as `WARN` and the section passes. A log path set through `--log-dir` or `D3NEXUS_OBS_LOG` that does not exist still fails with exit `2`.
   - `observation_log_tools.py check` without the flag is unchanged and still exits `1`.
-- **`scripts/verify.sh --quiet` prints the `WARN` lines of a section that passed**: before, the output of a passing section was dropped, so a duplicate-id warning never reached the reader.
+  - A file that is not valid UTF-8 is now reported as an `unreadable file` schema error. Before, it stopped `check` with a traceback.
+- **`scripts/verify.sh --quiet` prints the `WARN` lines of a section that passed**: before, the output of a passing section was dropped, so a duplicate-id warning never reached the reader. At most `25` lines are printed for a section, followed by a count of the rest.
 
 ### Fixed
 

@@ -66,7 +66,12 @@ run_sec() {
   rc=$?
   if [ "$rc" -eq 0 ] && [ "$FAILED" -eq 0 ]; then
     printf '  ok   %s\n' "$label"
-    grep -E '^[[:space:]]*WARN ' "$tmp_log" || true
+    local warn_count
+    warn_count=$(grep -cE '^[[:space:]]*WARN ' "$tmp_log" || true)
+    grep -E '^[[:space:]]*WARN ' "$tmp_log" | head -n 25
+    if [ "$warn_count" -gt 25 ]; then
+      printf '  WARN (%s more warning lines; run without --quiet to see them)\n' "$((warn_count - 25))"
+    fi
     FAILED="$prev_failed"
   else
     FAILED=1
@@ -361,7 +366,7 @@ run_sec "== 8. Every supporting skill file is referenced by something ==" sec_8
 run_sec "== 9. The dev-* rename is complete ==" sec_9
 echo
 run_sec "== 10. Orchestrators route to a variant, never the router ==" sec_10
-run_sec "== 10b. Observation log filenames and frontmatter conform to schema ==" sec_10b
+run_sec "== 10b. Observation log schema (shared log: errors are warnings) ==" sec_10b
 fi
 
 # ==============================================================================

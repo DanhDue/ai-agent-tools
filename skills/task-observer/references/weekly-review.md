@@ -124,12 +124,16 @@ each file in `observation-log/` — not the bodies — to build the work queue;
 load a body only when you actually action that observation in Step 5. This
 frontmatter-first pass is what keeps the review cheap as the backlog grows.
 
-Run `d3nexus obs-check` first. It is the strict schema check of the log: it
-exits 1 on a bad filename or header and prints a warning for each duplicate
-id. `scripts/verify.sh` reports the same findings as warnings only, because a
-file that another session wrote must not fail a repository's gate, so this
-review is where they get repaired. Fix each reported file by its full name,
-and renumber all but one of the files that share an id.
+After that archival, run `d3nexus obs-check`. It is the strict schema check
+of the log: it exits 1 on a bad filename or header and prints a warning for
+each duplicate id. `scripts/verify.sh` reports the same findings as warnings
+only, because a file that another session wrote must not fail a repository's
+gate, so this review is where they get repaired. Fix each reported file by its
+full name, and renumber all but one of the files that share an id. Leave one
+finding alone: a file resolved today is reported as `must be moved to
+archive/`, and it stays until tomorrow under Archival on Write. Exit 2 means
+the log itself was not found; resolve that (`references/session-start.md`)
+before going on.
 
 Build the work queue from the files themselves, not from a status filter.
 The OPEN set is defined as: **`status` is literally `open`, OR the file has
