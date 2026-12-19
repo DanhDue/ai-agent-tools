@@ -87,7 +87,8 @@ the same id, two files share a number. `observation_log_tools.py check`
 reports the pair as a warning and does not fail, and the next review
 renumbers one and logs a meta-observation. Until then, edit each file by its
 full name, never by an `NNNN-*.md` glob, because the glob also rewrites the
-other session's file.
+other session's file. `d3nexus obs-close` refuses an id that two active files
+share, for the same reason.
 
 **Batch writes: resolve each id at its own write time.** When logging more
 than one observation in a session that may overlap a scheduled review or

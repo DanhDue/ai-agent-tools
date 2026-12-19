@@ -17,8 +17,8 @@ Stops the macOS OOM guard from killing build and test workers when the disk is l
 - **`d3nexus obs-new --slug <slug>` creates an observation file under the id lock (`scripts/observation_log_tools.py`, `bin/d3nexus`)**:
   - While it holds `.obs.lock`, it issues the next id, advances `archive/.id-floor` and creates `NNNN-<slug>.md` with a schema-valid header, then prints the path. It never overwrites an existing path; if the name is taken, it moves to the next id.
   - A slug that would fail `check` is refused with exit `2` before any id is issued.
+  - The file is written whole and then linked to its name, so a run that fails midway leaves no empty file for `check` to reject.
   - `d3nexus obs-next-id` is unchanged.
-
 
 ### Fixed
 
@@ -38,10 +38,13 @@ Stops the macOS OOM guard from killing build and test workers when the disk is l
 - **A duplicate observation id is a warning, not a failure (`scripts/observation_log_tools.py check`)**:
   - On 2026-12-19 two sessions wrote a file numbered `2473` into the shared log. One had run `d3nexus obs-next-id`; the other typed the number from a listing it had made an hour earlier. Section 10b of `scripts/verify.sh` then failed in every repository that reads that log, which failed Gate 4 of an unrelated epic.
   - `check` now prints `WARN duplicate observation id NNNN: <files>` and exits `0` when nothing else is wrong. A bad filename, a bad header, or an id that differs from the filename prefix still exits `1`.
+  - `d3nexus obs-close` refuses, with exit `2`, an id that two active files share. Before, it closed and archived both, including the other session's open observation.
 - **The task-observer references tell kit sessions to use `obs-new` (`skills/task-observer/references/how-to-log.md`, `observation-log.md`, `what-to-observe.md`)**:
-  - The shell fallback for machines without the kit is now in `observation-log.md` only. It takes the same `flock` on `.obs.lock` as the kit, stops when the log directory or `python3` is missing, and runs on macOS and Linux under bash, zsh and sh.
+  - The shell fallback for machines without the kit is now in `observation-log.md` only. It takes the same `flock` on `.obs.lock` as the kit and runs on macOS and Linux under bash, zsh, dash and sh. It stops when the log directory or `python3` is missing, or when the new number cannot be written to `.id-floor`.
+  - The fallback runs in a subshell and has no inline comments, so it can be pasted into an interactive zsh, and a failure does not close the terminal.
   - The old fallback had no lock, and bash read a zero-padded id such as `0019` as octal, so it printed `0000`.
   - The references no longer call a duplicate id harmless: files that share an id must be edited by full name, because an `NNNN-*.md` glob rewrites both.
+  - The reviews count the `TODO` placeholder that `obs-new` writes in `siblings_checked:` as a missing sibling check.
 
 ---
 

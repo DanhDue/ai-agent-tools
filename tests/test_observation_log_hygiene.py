@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import date
 import fcntl
+import importlib.util
 import os
 from pathlib import Path
 import shutil
@@ -446,6 +447,36 @@ class TestObsCloseAndResumeContext:
             encoding="utf-8"
         )
 
+    def test_obs_close_refuses_an_id_shared_by_two_active_files(
+        self, tmp_path: Path
+    ) -> None:
+        log_dir = tmp_path / "observation-log"
+        (log_dir / "archive").mkdir(parents=True)
+        names = ("0035-mine.md", "0035-other-session.md", "0036-unique.md")
+        for name in names:
+            (log_dir / name).write_text(
+                _make_valid_obs(int(name[:4])), encoding="utf-8"
+            )
+
+        proc = _run_cmd(
+            [
+                sys.executable,
+                str(D3NEXUS_BIN),
+                "obs-close",
+                "36,35",
+                "--resolution",
+                "Must not close the other session's file",
+                "--log-dir",
+                str(log_dir),
+            ]
+        )
+        assert proc.returncode == 2, proc.stdout + proc.stderr
+        assert "0035-mine.md" in proc.stderr
+        assert "0035-other-session.md" in proc.stderr
+        for name in names:
+            assert "status: open\n" in (log_dir / name).read_text(encoding="utf-8")
+        assert sorted(p.name for p in (log_dir / "archive").iterdir()) == []
+
     def test_resume_context_complete_with_close_obs_uses_milestone_summary(
         self, tmp_path: Path
     ) -> None:
@@ -789,6 +820,29 @@ class TestObsNew:
         assert created.is_file() and not created.is_symlink()
         assert not outside.exists()
         assert taken.is_symlink() or taken.is_dir()
+
+    def test_obs_new_that_fails_while_writing_leaves_no_file(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        spec = importlib.util.spec_from_file_location(
+            "obs_tools_failed_write", OBS_TOOLS_SCRIPT
+        )
+        assert spec is not None and spec.loader is not None
+        tools = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(tools)
+        log_dir = self._seeded_log(tmp_path)
+
+        def _fail(_obs_id: int, _slug: str) -> str:
+            raise OSError("disk full")
+
+        monkeypatch.setattr(tools, "_new_observation_text", _fail)
+        with pytest.raises(OSError, match="disk full"):
+            tools.create_observation(log_dir, "interrupted")
+
+        assert sorted(p.name for p in log_dir.iterdir() if p.is_file()) == [
+            ".obs.lock",
+            "0007-seed.md",
+        ]
 
     @pytest.mark.parametrize(
         "slug",

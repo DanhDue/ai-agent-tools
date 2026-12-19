@@ -202,32 +202,42 @@ On a machine without the kit, use the snippet below. It takes the same lock,
 so it also waits for kit sessions that write to the same log:
 
 ```bash
+(
 d=skill-observations/observation-log
 [ -d "$d" ] || { echo "ID COMMAND BROKEN — $d does not exist"; exit 1; }
 exec 9>>"$d/.obs.lock"
 python3 -c 'import fcntl; fcntl.flock(9, fcntl.LOCK_EX)' \
-  || { echo "ID COMMAND BROKEN — cannot lock $d/.obs.lock"; exit 1; }   # held until fd 9 closes
+  || { echo "ID COMMAND BROKEN — cannot lock $d/.obs.lock"; exit 1; }
 hi=$( { ls "$d" "$d/archive" 2>/dev/null | grep -vE '^[0-9]{4}-[0-9]{2}-[0-9]{2}-' | grep -oE '^[0-9]+'; \
        cat "$d/archive/.id-floor" 2>/dev/null; } \
      | sed 's/^0*//' | sort -n | tail -1); : "${hi:=0}"
 [ "$hi" -eq 0 ] && [ -n "$(find "$d" -maxdepth 1 -name "*.md" 2>/dev/null)" ] && { echo "ID COMMAND BROKEN — log is non-empty but no ids extracted"; exit 1; }
-next_id=$(( hi + 1 )); echo "$next_id" > "$d/archive/.id-floor"
-exec 9>&-                      # release the lock
-printf '%04d\n' "$next_id"     # filename prefix
+next_id=$(( hi + 1 ))
+mkdir -p "$d/archive" && echo "$next_id" > "$d/archive/.id-floor" \
+  || { echo "ID COMMAND BROKEN — cannot write $d/archive/.id-floor"; exit 1; }
+printf '%04d\n' "$next_id"
+)
 ```
 
-`exec 9>>` opens the lock file on descriptor 9, and the `python3` line takes
-the kit's `flock` on that descriptor; the shell holds the lock until
-`exec 9>&-` closes it. If `python3` is missing or the log directory does not
-exist, the snippet stops instead of issuing an unlocked number. The `grep -v`
+The last line prints the filename prefix. `exec 9>>` opens the lock file on
+descriptor 9, and the `python3` line takes the kit's `flock` on that
+descriptor; the subshell holds the lock until it ends. The parentheses keep
+`exit` and descriptor 9 inside that subshell, so a failure never closes the
+terminal the snippet was pasted into. The snippet carries no inline comments,
+because an interactive zsh reads `#` as an ordinary word. If `python3` is
+missing, the log directory does not exist, or the new number cannot be
+written to `.id-floor`, the snippet stops instead of printing a number that
+was never recorded: the floor is the only record that an id was issued, so an
+unrecorded id is handed to the next caller as well. The `grep -v`
 skips date-named files (`YYYY-MM-DD-slug.md`), whose year would otherwise be
 read as an id, and `sed` strips leading zeros, which bash arithmetic would
 read as octal. The guard line distinguishes "the log says zero" from "I could
 not read the log": a command that fails to empty rather than to error would
 otherwise propose id 1 in a populated log.
 
-`ls`, `grep -oE`, `sed`, `sort -n` and `printf` are POSIX; the snippet runs
-unchanged on macOS and Linux under bash, zsh and sh. A skill that hands
+`ls`, `sed`, `sort -n` and `printf` are POSIX, and GNU, BSD and busybox all
+provide `grep -o` and `find -maxdepth`; the snippet runs unchanged on macOS
+and Linux under bash, zsh, dash and sh. A skill that hands
 the agent a shell command owns that command's portability: lead with the
 portable form, never offer it as a footnote the agent reaches for after the
 primary has failed — and make any command that derives a number from a file
@@ -276,7 +286,8 @@ number: distinct files, nothing lost. `observation_log_tools.py check`
 reports the pair as a warning and still exits 0, so one session's collision
 cannot fail another repository's quality gate; the next review renumbers one
 and logs a meta-observation. Until then, edit each file by its full name,
-never by an `NNNN-*.md` glob, because the glob also rewrites the other file.
+never by an `NNNN-*.md` glob, because the glob also rewrites the other file;
+`d3nexus obs-close` refuses an id that two active files share.
 
 ## Editing an existing observation
 

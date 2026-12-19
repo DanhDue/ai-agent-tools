@@ -21,13 +21,14 @@ HOW_TO_LOG = SKILL_DIR / "references" / "how-to-log.md"
 OBSERVATION_LOG = SKILL_DIR / "references" / "observation-log.md"
 WHAT_TO_OBSERVE = SKILL_DIR / "references" / "what-to-observe.md"
 LOG_REL = "skill-observations/observation-log"
+SHELLS = ["bash", "zsh", "sh", "dash"]
 
 
 def _id_snippets(doc: Path) -> list[str]:
     blocks = re.findall(
         r"```bash\n(.*?)```", doc.read_text(encoding="utf-8"), re.DOTALL
     )
-    return [b for b in blocks if '> "$d/archive/.id-floor"' in b]
+    return [b for b in blocks if ".id-floor" in b and "next_id" in b]
 
 
 def _id_snippet() -> str:
@@ -48,9 +49,13 @@ def workspace(tmp_path: Path) -> Path:
 
 
 def test_id_snippet_is_kept_in_one_reference_only() -> None:
+    holders = [
+        doc.relative_to(REPO_ROOT).as_posix()
+        for doc in sorted((REPO_ROOT / "skills").rglob("*.md"))
+        if not doc.name.lower().endswith(".vi.md") and _id_snippets(doc)
+    ]
+    assert holders == [OBSERVATION_LOG.relative_to(REPO_ROOT).as_posix()]
     assert len(_id_snippets(OBSERVATION_LOG)) == 1
-    assert _id_snippets(HOW_TO_LOG) == []
-    assert _id_snippets(WHAT_TO_OBSERVE) == []
 
 
 @pytest.mark.parametrize("doc", [HOW_TO_LOG, OBSERVATION_LOG, WHAT_TO_OBSERVE])
@@ -58,7 +63,7 @@ def test_references_send_kit_sessions_to_obs_new(doc: Path) -> None:
     assert "d3nexus obs-new" in doc.read_text(encoding="utf-8")
 
 
-@pytest.mark.parametrize("shell", ["bash", "zsh", "sh"])
+@pytest.mark.parametrize("shell", SHELLS)
 def test_documented_id_snippet_skips_date_prefixed_files(
     workspace: Path, shell: str
 ) -> None:
@@ -77,7 +82,7 @@ def test_documented_id_snippet_skips_date_prefixed_files(
     assert floor.read_text(encoding="utf-8").strip() == "6"
 
 
-@pytest.mark.parametrize("shell", ["bash", "zsh", "sh"])
+@pytest.mark.parametrize("shell", SHELLS)
 def test_documented_id_snippet_stops_when_the_log_is_missing(
     tmp_path: Path, shell: str
 ) -> None:
@@ -93,6 +98,71 @@ def test_documented_id_snippet_stops_when_the_log_is_missing(
     assert proc.returncode != 0
     assert "ID COMMAND BROKEN" in proc.stdout
     assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize("shell", SHELLS)
+def test_documented_id_snippet_creates_a_missing_archive(
+    tmp_path: Path, shell: str
+) -> None:
+    if shutil.which(shell) is None:
+        pytest.skip(f"{shell} is not installed")
+    log = tmp_path / LOG_REL
+    log.mkdir(parents=True)
+    (log / "0005-real-entry.md").write_text("---\nid: 5\n---\n", encoding="utf-8")
+    runs = [
+        subprocess.run(
+            [shell, "-c", _id_snippet()],
+            cwd=tmp_path,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        for _ in range(2)
+    ]
+    assert [run.returncode for run in runs] == [0, 0], [run.stderr for run in runs]
+    assert [run.stdout.strip() for run in runs] == ["0006", "0007"]
+    floor = log / "archive" / ".id-floor"
+    assert floor.read_text(encoding="utf-8").strip() == "7"
+
+
+@pytest.mark.parametrize("shell", SHELLS)
+def test_documented_id_snippet_stops_when_the_floor_cannot_be_written(
+    workspace: Path, shell: str
+) -> None:
+    if shutil.which(shell) is None:
+        pytest.skip(f"{shell} is not installed")
+    floor = workspace / LOG_REL / "archive" / ".id-floor"
+    floor.unlink()
+    floor.mkdir()
+    proc = subprocess.run(
+        [shell, "-c", _id_snippet()],
+        cwd=workspace,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert proc.returncode != 0
+    assert "ID COMMAND BROKEN" in proc.stdout
+    assert re.search(r"^\d{4}$", proc.stdout, re.MULTILINE) is None
+
+
+def test_documented_id_snippet_survives_a_paste_into_interactive_zsh(
+    workspace: Path,
+) -> None:
+    """An interactive zsh keeps `#` as a literal word unless INTERACTIVE_COMMENTS is set."""
+    if shutil.which("zsh") is None:
+        pytest.skip("zsh is not installed")
+    proc = subprocess.run(
+        ["zsh", "-f", "-i"],
+        input=_id_snippet(),
+        cwd=workspace,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert proc.stdout.strip().splitlines()[-1:] == ["0006"], proc.stdout + proc.stderr
+    floor = workspace / LOG_REL / "archive" / ".id-floor"
+    assert floor.read_text(encoding="utf-8").strip() == "6"
 
 
 def test_documented_id_snippet_reads_zero_padded_ids_as_decimal(
@@ -112,13 +182,18 @@ def test_documented_id_snippet_reads_zero_padded_ids_as_decimal(
     assert proc.stdout.strip() == "0020"
 
 
-def test_documented_id_snippet_waits_for_the_kit_lock(workspace: Path) -> None:
+@pytest.mark.parametrize("shell", SHELLS)
+def test_documented_id_snippet_waits_for_the_kit_lock(
+    workspace: Path, shell: str
+) -> None:
+    if shutil.which(shell) is None:
+        pytest.skip(f"{shell} is not installed")
     proc: subprocess.Popen[str] | None = None
     try:
         with (workspace / LOG_REL / ".obs.lock").open("a+", encoding="utf-8") as fh:
             fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
             proc = subprocess.Popen(
-                ["bash", "-c", _id_snippet()],
+                [shell, "-c", _id_snippet()],
                 cwd=workspace,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,

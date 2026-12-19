@@ -714,16 +714,21 @@ def create_observation(log_dir: Path, slug: str, *, source: str | None = None) -
     (validated_dir / "archive").mkdir(exist_ok=True)
 
     with _obs_id_lock(validated_dir):
-        while True:
-            obs_id = _issue_next_id(validated_dir)
-            path = validated_dir / f"{obs_id:04d}-{slug}.md"
-            try:
-                with path.open("x", encoding="utf-8") as handle:
-                    handle.write(_new_observation_text(obs_id, slug))
-            except FileExistsError:
-                # A writer outside the lock, or a non-regular entry, holds this name.
-                continue
-            return path
+        # Written whole before it gets its name, so `check` never reads a partial file.
+        draft = validated_dir / f".obs-new-{os.getpid()}.tmp"
+        try:
+            while True:
+                obs_id = _issue_next_id(validated_dir)
+                path = validated_dir / f"{obs_id:04d}-{slug}.md"
+                draft.write_text(_new_observation_text(obs_id, slug), encoding="utf-8")
+                try:
+                    os.link(draft, path)
+                except FileExistsError:
+                    # A writer outside the lock, or a non-regular entry, holds this name.
+                    continue
+                return path
+        finally:
+            draft.unlink(missing_ok=True)
 
 
 def close_observations(
@@ -760,6 +765,12 @@ def close_observations(
             for p in log_dir.glob(prefix)
             if p.is_file() and not p.name.lower().endswith(".vi.md")
         )
+        if len(active_matches) > 1:
+            raise ValueError(
+                f"observation id {obs_id:04d} is shared by "
+                f"{', '.join(p.name for p in active_matches)}; "
+                "renumber all but one before closing"
+            )
         if active_matches:
             for src_path in active_matches:
                 if (
