@@ -4,7 +4,7 @@
 # Usage:
 #   bash scripts/verify.sh          # Fast parallel check + smart 2-tier content-hash cache
 #   bash scripts/verify.sh --full   # Force full re-run of all Python unit & pytest suites
-#   bash scripts/verify.sh --quiet  # Emit 1-line summaries on pass and <=25 trailing lines on fail
+#   bash scripts/verify.sh --quiet  # Emit 1-line summaries (plus WARN lines) on pass and <=25 trailing lines on fail
 #   bash scripts/verify.sh --static-only   # Run only the static sections 1-10, no test suite
 #   bash scripts/verify.sh --suites-only   # Run only the parallel suite scheduler, no static section
 #   bash scripts/verify.sh --host-load-gate # Wait or exit 75 if outer host load exceeds threshold
@@ -66,6 +66,7 @@ run_sec() {
   rc=$?
   if [ "$rc" -eq 0 ] && [ "$FAILED" -eq 0 ]; then
     printf '  ok   %s\n' "$label"
+    grep -E '^[[:space:]]*WARN ' "$tmp_log" || true
     FAILED="$prev_failed"
   else
     FAILED=1
@@ -339,7 +340,9 @@ fi
 
 sec_10b() {
 if [ -f scripts/observation_log_tools.py ]; then
-  python3 scripts/observation_log_tools.py check || FAILED=1
+  # The log is outside git and every session writes to it, so its schema errors are
+  # warnings here; `d3nexus obs-check` (weekly review) is the strict check.
+  python3 scripts/observation_log_tools.py check --warn-only || FAILED=1
 else
   note "  ok   observation-log not present (skipped)"
 fi

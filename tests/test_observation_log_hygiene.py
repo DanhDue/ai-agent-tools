@@ -21,6 +21,9 @@ VERIFY_SH = REPO_ROOT / "scripts" / "verify.sh"
 FINISHING_SKILL_MD = (
     REPO_ROOT / "skills" / "finishing-a-development-branch" / "SKILL.md"
 )
+WEEKLY_REVIEW_MD = (
+    REPO_ROOT / "skills" / "task-observer" / "references" / "weekly-review.md"
+)
 
 
 def _make_valid_obs(
@@ -705,28 +708,97 @@ class TestObservationSchemaCheck:
         assert "WARN duplicate observation id 2150:" in proc.stdout
         assert "FAIL 0036-no-frontmatter.md" in proc.stdout
 
-    def test_verify_sh_invokes_observation_log_schema_check(
-        self, tmp_path: Path
-    ) -> None:
-        assert OBS_TOOLS_SCRIPT.is_file()
-        verify_text = VERIFY_SH.read_text(encoding="utf-8")
-        assert "observation_log_tools.py" in verify_text
-
-        # Force verify.sh --static-only against a malformed observation log via D3NEXUS_OBS_LOG
-        bad_log = tmp_path / "bad-obs-log"
-        bad_log.mkdir()
-        (bad_log / "2026-11-25-bad-date-prefix.md").write_text(
+    @staticmethod
+    def _log_with_a_schema_error_and_a_duplicate(tmp_path: Path) -> Path:
+        log_dir = tmp_path / "skill-observations" / "observation-log"
+        log_dir.mkdir(parents=True)
+        (log_dir / "2026-11-25-bad-date-prefix.md").write_text(
             "---\ndate: 2026-11-25\nskill: dev-brainstorming\n---\n",
             encoding="utf-8",
         )
+        for name in ("0035-mine.md", "0035-other-session.md"):
+            (log_dir / name).write_text(_make_valid_obs(35), encoding="utf-8")
+        return log_dir
+
+    def test_verify_sh_reports_a_malformed_shared_log_as_warnings(
+        self, tmp_path: Path
+    ) -> None:
+        """The log is outside git and every session writes to it, so it cannot fail this gate."""
+        log_dir = self._log_with_a_schema_error_and_a_duplicate(tmp_path)
         proc = _run_cmd(
             ["bash", str(VERIFY_SH), "--static-only", "--quiet"],
             cwd=REPO_ROOT,
-            env_overrides={"D3NEXUS_OBS_LOG": str(bad_log)},
+            env_overrides={"D3NEXUS_OBS_LOG": str(log_dir)},
         )
-        assert proc.returncode != 0
-        assert "2026-11-25-bad-date-prefix.md" in (proc.stdout + proc.stderr)
-        shutil.rmtree(bad_log)
+        lines = proc.stdout.splitlines()
+        assert any(line.startswith("  ok   == 10b.") for line in lines), proc.stdout
+        warnings = [line for line in lines if line.lstrip().startswith("WARN")]
+        assert any("2026-11-25-bad-date-prefix.md" in line for line in warnings)
+        assert any("duplicate observation id 0035" in line for line in warnings)
+
+    def test_check_warn_only_reports_schema_errors_without_failing(
+        self, tmp_path: Path
+    ) -> None:
+        log_dir = self._log_with_a_schema_error_and_a_duplicate(tmp_path)
+        proc = _run_cmd(
+            [
+                sys.executable,
+                str(OBS_TOOLS_SCRIPT),
+                "check",
+                "--warn-only",
+                "--log-dir",
+                str(log_dir),
+            ]
+        )
+        assert proc.returncode == 0, proc.stdout + proc.stderr
+        assert "  WARN 2026-11-25-bad-date-prefix.md" in proc.stdout
+        assert "FAIL" not in proc.stdout
+        assert "d3nexus obs-check" in proc.stdout
+
+    def test_check_warn_only_still_fails_on_a_missing_explicit_log(
+        self, tmp_path: Path
+    ) -> None:
+        proc = _run_cmd(
+            [
+                sys.executable,
+                str(OBS_TOOLS_SCRIPT),
+                "check",
+                "--warn-only",
+                "--log-dir",
+                str(tmp_path / "missing"),
+            ]
+        )
+        assert proc.returncode == 2
+        assert "check:" in proc.stderr
+
+    def test_obs_check_is_strict_and_reads_the_pinned_log(self, tmp_path: Path) -> None:
+        log_dir = self._log_with_a_schema_error_and_a_duplicate(tmp_path)
+        cmd = [sys.executable, str(D3NEXUS_BIN), "obs-check"]
+        pinned = {"D3NEXUS_OBS_DIR": str(log_dir.parent)}
+
+        proc = _run_cmd(cmd, cwd=tmp_path, env_overrides=pinned)
+        assert proc.returncode == 1, proc.stdout + proc.stderr
+        assert "  FAIL 2026-11-25-bad-date-prefix.md" in proc.stdout
+
+        (log_dir / "2026-11-25-bad-date-prefix.md").unlink()
+        proc = _run_cmd(cmd, cwd=tmp_path, env_overrides=pinned)
+        assert proc.returncode == 0, proc.stdout + proc.stderr
+        assert "WARN duplicate observation id 0035" in proc.stdout
+
+    def test_obs_check_fails_when_the_pinned_log_is_missing(
+        self, tmp_path: Path
+    ) -> None:
+        proc = _run_cmd(
+            [sys.executable, str(D3NEXUS_BIN), "obs-check"],
+            cwd=tmp_path,
+            env_overrides={"D3NEXUS_OBS_DIR": str(tmp_path / "missing")},
+        )
+        assert proc.returncode == 2
+        assert "obs-check:" in proc.stderr
+
+    def test_weekly_review_runs_the_strict_check(self) -> None:
+        text = WEEKLY_REVIEW_MD.read_text(encoding="utf-8")
+        assert "d3nexus obs-check" in text
 
 
 class TestObsNew:

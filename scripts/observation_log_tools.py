@@ -950,8 +950,13 @@ def _extract_active_observation_id(path: Path) -> int | None:
     return None
 
 
-def check_observation_log(log_dir: Path | None) -> tuple[int, list[str]]:
-    """Validate all `.md` files in `log_dir` (excluding `archive/`)."""
+def check_observation_log(
+    log_dir: Path | None, *, warn_only: bool = False
+) -> tuple[int, list[str]]:
+    """Validate all `.md` files in `log_dir` (excluding `archive/`).
+
+    With `warn_only`, schema errors are printed as warnings and the result is 0.
+    """
     if log_dir is None or not log_dir.is_dir():
         print("  ok   observation-log not present (skipped)")
         return 0, []
@@ -979,13 +984,21 @@ def check_observation_log(log_dir: Path | None) -> tuple[int, list[str]]:
                 f"{', '.join(sorted(files))} (warning only; renumber all but one)"
             )
 
-    if all_errors:
+    if all_errors and not warn_only:
         for err in all_errors:
             print(f"  FAIL {err}")
         return 1, all_errors
 
-    print(f"  ok   checked {len(active_files)} active observation files")
-    return 0, []
+    for err in all_errors:
+        print(f"  WARN {err}")
+    note = (
+        f" ({len(all_errors)} schema errors reported as warnings; "
+        "strict check: d3nexus obs-check)"
+        if all_errors
+        else ""
+    )
+    print(f"  ok   checked {len(active_files)} active observation files{note}")
+    return 0, all_errors
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -1044,10 +1057,16 @@ def build_parser() -> argparse.ArgumentParser:
 
     check_p = sub.add_parser(
         "check",
+        aliases=["obs-check"],
         help="Validate observation filenames and YAML frontmatter schema",
     )
     check_p.add_argument(
         "--log-dir", type=str, default=None, help="Explicit observation-log directory"
+    )
+    check_p.add_argument(
+        "--warn-only",
+        action="store_true",
+        help="Print schema errors as warnings and exit 0 (for a gate that reads a shared log)",
     )
 
     next_id_p = sub.add_parser(
@@ -1151,19 +1170,22 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(created.absolute())
         return 0
 
-    if args.command == "check":
+    if args.command in ("check", "obs-check"):
+        # `obs-check` reads the session's pinned log; `check` stays repo-local so a
+        # shell environment error never breaks a repository's static checks.
+        pinned = args.command == "obs-check"
         log_dir, source = _resolve_log_dir_with_source(
-            args.log_dir, allow_pinned_fallback=False
+            args.log_dir, allow_pinned_fallback=pinned
         )
-        if source in {"explicit", "env_obs_log"} and (
+        if (pinned or source in {"explicit", "env_obs_log"}) and (
             log_dir is None or not log_dir.is_dir()
         ):
             try:
                 validate_resolved_log_dir(log_dir, source=source)
             except FileNotFoundError as exc:
-                sys.stderr.write(f"check: {exc}\n")
+                sys.stderr.write(f"{args.command}: {exc}\n")
                 return 2
-        rc, _errors = check_observation_log(log_dir)
+        rc, _errors = check_observation_log(log_dir, warn_only=args.warn_only)
         return rc
 
     return 2

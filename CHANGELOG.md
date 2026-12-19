@@ -10,7 +10,7 @@ every installed machine on the old cached copy.
 
 ## Unreleased
 
-Stops the macOS OOM guard from killing build and test workers when the disk is low but RAM is plentiful, and makes the quality gate and `d3nexus safe-run` use the same limits. Also gives every session a locked way to create an observation file, and stops a duplicate observation id from failing the static checks.
+Stops the macOS OOM guard from killing build and test workers when the disk is low but RAM is plentiful, and makes the quality gate and `d3nexus safe-run` use the same limits. Also gives every session a locked way to create an observation file, and stops the shared observation log from failing the static checks of an unrelated change.
 
 ### Added
 
@@ -19,6 +19,14 @@ Stops the macOS OOM guard from killing build and test workers when the disk is l
   - A slug that would fail `check` is refused with exit `2` before any id is issued.
   - The file is written whole and then linked to its name, so a run that fails midway leaves no empty file for `check` to reject.
   - `d3nexus obs-next-id` is unchanged.
+- **`d3nexus obs-check` is the strict schema check of the observation log (`scripts/observation_log_tools.py`, `bin/d3nexus`)**: it reads the session's pinned log from any project, exits `1` on a bad filename or header, and exits `2` when the log is missing. The weekly review now starts with it (`skills/task-observer/references/weekly-review.md`).
+
+### Changed
+
+- **Section 10b of `scripts/verify.sh` reports observation-log schema errors as warnings**:
+  - The log is outside git and every session of every project writes to it, so a malformed file left by another session failed the static checks of whatever change was being verified. Section 10b now runs `observation_log_tools.py check --warn-only`: each error is printed as `WARN` and the section passes. A log path set through `--log-dir` or `D3NEXUS_OBS_LOG` that does not exist still fails with exit `2`.
+  - `observation_log_tools.py check` without the flag is unchanged and still exits `1`.
+- **`scripts/verify.sh --quiet` prints the `WARN` lines of a section that passed**: before, the output of a passing section was dropped, so a duplicate-id warning never reached the reader.
 
 ### Fixed
 

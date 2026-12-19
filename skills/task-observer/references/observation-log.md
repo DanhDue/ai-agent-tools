@@ -289,6 +289,12 @@ and logs a meta-observation. Until then, edit each file by its full name,
 never by an `NNNN-*.md` glob, because the glob also rewrites the other file;
 `d3nexus obs-close` refuses an id that two active files share.
 
+The same holds for a malformed file. The log is outside git and every session
+writes to it, so `scripts/verify.sh` runs `check --warn-only`: a bad filename
+or header that another session left behind is printed as a warning and does
+not fail the gate. `d3nexus obs-check` is the strict form, which exits 1 on
+those errors; the weekly review runs it and repairs what it reports.
+
 ## Editing an existing observation
 
 Status changes and archival touch exactly one file. Re-read that file
