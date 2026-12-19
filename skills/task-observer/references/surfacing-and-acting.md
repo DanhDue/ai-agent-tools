@@ -34,7 +34,8 @@ whole session (including discussion phases); logged silently; each follows
 Issue → Improvement → Principle; each is typed; existing-skill items name
 the section; no open-source Principle contains client-identifying info;
 every observation file carries `status:` (`status: open` at write time) and
-a non-empty `siblings_checked:` — if any lacks one, do the sibling check
+a non-empty `siblings_checked:` (the `TODO` placeholder that `d3nexus obs-new`
+writes counts as empty) — if any lacks one, do the sibling check
 now and record it rather than back-filling the field with `none`.
 
 ## Acting on Observations

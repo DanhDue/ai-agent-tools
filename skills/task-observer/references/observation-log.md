@@ -12,7 +12,7 @@ and before changing how any other tool or skill reads the log.
 ```text
 skill-observations/
   observation-log/       # the log IS this directory: one file per observation
-    .obs.lock            # ephemeral fcntl.flock file for obs-next-id / obs-close (gitignored)
+    .obs.lock            # ephemeral fcntl.flock file for obs-new / obs-next-id / obs-close (gitignored)
     0001-short-slug.md
     0002-short-slug.md
     archive/             # resolved observations, moved here after the grace period
@@ -186,32 +186,65 @@ filename prefix in `observation-log/`, the highest in
 `observation-log/archive/.id-floor`. The floor file holds the highest id
 ever issued, so the counter cannot restart from 1 when the active directory
 is empty (every file archived) and nothing else remembers the range. Update
-it whenever you issue an id above it. When the `d3nexus` kit CLI is installed,
-run `d3nexus obs-next-id` (`scripts/observation_log_tools.py next-id`), which
-acquires an exclusive `fcntl.flock` on `.obs.lock`; use the POSIX shell
-snippet below as the standalone non-kit fallback:
+it whenever you issue an id above it. Never pick the number by hand or from
+an earlier listing: the log is shared by every session and project, so a
+number that was free a minute ago may be taken now.
+
+When the `d3nexus` kit CLI is installed, run `d3nexus obs-new --slug <slug>`
+(`scripts/observation_log_tools.py new`). Under an exclusive `fcntl.flock`
+on `.obs.lock` it issues the id, advances `.id-floor`, creates
+`NNNN-<slug>.md` with a schema-valid header and prints the path of the new
+file. It never overwrites an existing file. `d3nexus obs-next-id`
+(`scripts/observation_log_tools.py next-id`) issues only the number under
+the same lock, for a caller that creates the file itself.
+
+On a machine without the kit, use the snippet below. It takes the same lock,
+so it also waits for kit sessions that write to the same log:
 
 ```bash
+(
 d=skill-observations/observation-log
+[ -d "$d" ] || { echo "ID COMMAND BROKEN — $d does not exist"; exit 1; }
+exec 9>>"$d/.obs.lock"
+python3 -c 'import fcntl; fcntl.flock(9, fcntl.LOCK_EX)' \
+  || { echo "ID COMMAND BROKEN — cannot lock $d/.obs.lock"; exit 1; }
 hi=$( { ls "$d" "$d/archive" 2>/dev/null | grep -vE '^[0-9]{4}-[0-9]{2}-[0-9]{2}-' | grep -oE '^[0-9]+'; \
        cat "$d/archive/.id-floor" 2>/dev/null; } \
-     | sort -n | tail -1); : "${hi:=0}"
-[ "$hi" -eq 0 ] && [ -n "$(ls "$d"/*.md 2>/dev/null)" ] && { echo "ID COMMAND BROKEN — log is non-empty but no ids extracted"; exit 1; }
-next_id=$(( hi + 1 )); echo "$next_id" > "$d/archive/.id-floor"
-printf '%04d\n' "$next_id"     # filename prefix
+     | sed 's/^0*//' | sort -n | tail -1); : "${hi:=0}"
+[ "$hi" -eq 0 ] && [ -n "$(find "$d" -maxdepth 1 -name "*.md" 2>/dev/null)" ] && { echo "ID COMMAND BROKEN — log is non-empty but no ids extracted"; exit 1; }
+next_id=$(( hi + 1 ))
+mkdir -p "$d/archive" && echo "$next_id" > "$d/archive/.id-floor" \
+  || { echo "ID COMMAND BROKEN — cannot write $d/archive/.id-floor"; exit 1; }
+printf '%04d\n' "$next_id"
+)
 ```
 
-Inside the `d3nexus` kit, `d3nexus obs-next-id` is preferred because it
-serializes concurrent writers with `fcntl.flock` on `.obs.lock`. For the
-standalone POSIX fallback, `ls`, `grep -oE`, `sort -n` and `printf` are POSIX;
-the snippet runs unchanged on macOS, Linux and Git Bash. A skill that hands
+The last line prints the filename prefix. `exec 9>>` opens the lock file on
+descriptor 9, and the `python3` line takes the kit's `flock` on that
+descriptor; the subshell holds the lock until it ends. The parentheses keep
+`exit` and descriptor 9 inside that subshell, so a failure never closes the
+terminal the snippet was pasted into. The snippet carries no inline comments,
+because an interactive zsh reads `#` as an ordinary word. If `python3` is
+missing, the log directory does not exist, or the new number cannot be
+written to `.id-floor`, the snippet stops instead of printing a number that
+was never recorded: the floor is the only record that an id was issued, so an
+unrecorded id is handed to the next caller as well. The `grep -v`
+skips date-named files (`YYYY-MM-DD-slug.md`), whose year would otherwise be
+read as an id, and `sed` strips leading zeros, which bash arithmetic would
+read as octal. The guard line distinguishes "the log says zero" from "I could
+not read the log": a command that fails to empty rather than to error would
+otherwise propose id 1 in a populated log.
+
+`ls`, `sed`, `sort -n` and `printf` are POSIX, and GNU, BSD and busybox all
+provide `grep -o` and `find -maxdepth`; the snippet runs unchanged on macOS
+and Linux under bash, zsh, dash and sh. A skill that hands
 the agent a shell command owns that command's portability: lead with the
 portable form, never offer it as a footnote the agent reaches for after the
 primary has failed — and make any command that derives a number from a file
 fail loudly on an empty result, because a command that fails to empty rather
 than to error may never announce that it failed at all.
 
-**Run the snippet once per file when writing a batch.** Appending several
+**Run `obs-new` (or the snippet) once per file when writing a batch.** Appending several
 observations in one session that may overlap a scheduled review or another
 writer means N separate id races, not one. Pre-computing a base and
 hardcoding sequential numbers (e.g. into a multi-entry heredoc) collapses
@@ -249,8 +282,12 @@ entries from a Status line to end-of-file, and because a parallel session's
 write-back once silently erased entries appended minutes earlier. None of
 those failure modes exist when each file is isolated. In the rare case two
 parallel sessions pick the same id, the result is two files sharing a
-number — harmless, distinct files, nothing lost; the next review renumbers
-one and logs a meta-observation.
+number: distinct files, nothing lost. `observation_log_tools.py check`
+reports the pair as a warning and still exits 0, so one session's collision
+cannot fail another repository's quality gate; the next review renumbers one
+and logs a meta-observation. Until then, edit each file by its full name,
+never by an `NNNN-*.md` glob, because the glob also rewrites the other file;
+`d3nexus obs-close` refuses an id that two active files share.
 
 ## Editing an existing observation
 

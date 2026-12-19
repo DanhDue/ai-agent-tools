@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from datetime import date
+import fcntl
+import importlib.util
 import os
 from pathlib import Path
 import shutil
@@ -445,6 +447,36 @@ class TestObsCloseAndResumeContext:
             encoding="utf-8"
         )
 
+    def test_obs_close_refuses_an_id_shared_by_two_active_files(
+        self, tmp_path: Path
+    ) -> None:
+        log_dir = tmp_path / "observation-log"
+        (log_dir / "archive").mkdir(parents=True)
+        names = ("0035-mine.md", "0035-other-session.md", "0036-unique.md")
+        for name in names:
+            (log_dir / name).write_text(
+                _make_valid_obs(int(name[:4])), encoding="utf-8"
+            )
+
+        proc = _run_cmd(
+            [
+                sys.executable,
+                str(D3NEXUS_BIN),
+                "obs-close",
+                "36,35",
+                "--resolution",
+                "Must not close the other session's file",
+                "--log-dir",
+                str(log_dir),
+            ]
+        )
+        assert proc.returncode == 2, proc.stdout + proc.stderr
+        assert "0035-mine.md" in proc.stderr
+        assert "0035-other-session.md" in proc.stderr
+        for name in names:
+            assert "status: open\n" in (log_dir / name).read_text(encoding="utf-8")
+        assert sorted(p.name for p in (log_dir / "archive").iterdir()) == []
+
     def test_resume_context_complete_with_close_obs_uses_milestone_summary(
         self, tmp_path: Path
     ) -> None:
@@ -640,6 +672,39 @@ class TestObservationSchemaCheck:
         assert filename.lower() in combined
         assert expected_reason.lower() in combined
 
+    def test_duplicate_ids_warn_without_failing_the_check(self, tmp_path: Path) -> None:
+        log_dir = tmp_path / "observation-log"
+        log_dir.mkdir(parents=True)
+        for name in ("2150-first.md", "2150-second.md"):
+            (log_dir / name).write_text(_make_valid_obs(2150), encoding="utf-8")
+
+        proc = _run_cmd(
+            [sys.executable, str(OBS_TOOLS_SCRIPT), "check", "--log-dir", str(log_dir)]
+        )
+        assert proc.returncode == 0, proc.stdout + proc.stderr
+        assert (
+            "WARN duplicate observation id 2150: 2150-first.md, 2150-second.md"
+            in proc.stdout
+        )
+        assert "FAIL" not in proc.stdout
+        assert "checked 2" in proc.stdout
+
+    def test_duplicate_ids_do_not_hide_a_schema_error(self, tmp_path: Path) -> None:
+        log_dir = tmp_path / "observation-log"
+        log_dir.mkdir(parents=True)
+        for name in ("2150-first.md", "2150-second.md"):
+            (log_dir / name).write_text(_make_valid_obs(2150), encoding="utf-8")
+        (log_dir / "0036-no-frontmatter.md").write_text(
+            "# Heading without YAML frontmatter\n", encoding="utf-8"
+        )
+
+        proc = _run_cmd(
+            [sys.executable, str(OBS_TOOLS_SCRIPT), "check", "--log-dir", str(log_dir)]
+        )
+        assert proc.returncode == 1, proc.stdout + proc.stderr
+        assert "WARN duplicate observation id 2150:" in proc.stdout
+        assert "FAIL 0036-no-frontmatter.md" in proc.stdout
+
     def test_verify_sh_invokes_observation_log_schema_check(
         self, tmp_path: Path
     ) -> None:
@@ -662,3 +727,135 @@ class TestObservationSchemaCheck:
         assert proc.returncode != 0
         assert "2026-11-25-bad-date-prefix.md" in (proc.stdout + proc.stderr)
         shutil.rmtree(bad_log)
+
+
+class TestObsNew:
+    """Tests for `d3nexus obs-new` (`observation_log_tools.py new`)."""
+
+    @staticmethod
+    def _seeded_log(tmp_path: Path) -> Path:
+        log_dir = tmp_path / "observation-log"
+        (log_dir / "archive").mkdir(parents=True)
+        (log_dir / "0007-seed.md").write_text(_make_valid_obs(7), encoding="utf-8")
+        return log_dir
+
+    @staticmethod
+    def _obs_new(log_dir: Path, slug: str) -> list[str]:
+        return [str(D3NEXUS_BIN), "obs-new", "--slug", slug, "--log-dir", str(log_dir)]
+
+    def test_obs_new_creates_a_schema_valid_file_and_prints_its_path(
+        self, tmp_path: Path
+    ) -> None:
+        log_dir = self._seeded_log(tmp_path)
+
+        proc = _run_cmd(self._obs_new(log_dir, "first-entry"))
+        assert proc.returncode == 0, proc.stdout + proc.stderr
+        created = log_dir / "0008-first-entry.md"
+        assert Path(proc.stdout.strip()) == created
+        assert created.read_text(encoding="utf-8").startswith("---\nid: 8\n")
+        floor = log_dir / "archive" / ".id-floor"
+        assert floor.read_text(encoding="utf-8").strip() == "8"
+
+        check = _run_cmd(
+            [sys.executable, str(OBS_TOOLS_SCRIPT), "check", "--log-dir", str(log_dir)]
+        )
+        assert check.returncode == 0, check.stdout + check.stderr
+        assert "checked 2" in check.stdout
+
+    def test_concurrent_obs_new_issues_unique_ids_and_keeps_every_file(
+        self, tmp_path: Path
+    ) -> None:
+        log_dir = self._seeded_log(tmp_path)
+        writers = 12
+        procs: list[subprocess.Popen[str]] = []
+        try:
+            # Hold the kit lock so every writer is queued on it before the first one runs.
+            with (log_dir / ".obs.lock").open("a+", encoding="utf-8") as lock_fh:
+                fcntl.flock(lock_fh.fileno(), fcntl.LOCK_EX)
+                procs = [
+                    subprocess.Popen(
+                        self._obs_new(log_dir, "same-slug"),
+                        stdout=subprocess.PIPE,
+                        stderr=subprocess.PIPE,
+                        text=True,
+                    )
+                    for _ in range(writers)
+                ]
+                with pytest.raises(subprocess.TimeoutExpired):
+                    procs[0].wait(timeout=1.0)
+                assert all(proc.poll() is None for proc in procs)
+            results = [proc.communicate(timeout=60) for proc in procs]
+        finally:
+            for proc in procs:
+                if proc.poll() is None:
+                    proc.kill()
+
+        assert [proc.returncode for proc in procs] == [0] * writers, results
+        printed = sorted(Path(out.strip()).name for out, _err in results)
+        expected = [f"{n:04d}-same-slug.md" for n in range(8, 8 + writers)]
+        assert printed == expected
+        assert sorted(p.name for p in log_dir.glob("*-same-slug.md")) == expected
+        for name in expected:
+            text = (log_dir / name).read_text(encoding="utf-8")
+            assert text.startswith(f"---\nid: {int(name[:4])}\n")
+        floor = log_dir / "archive" / ".id-floor"
+        assert floor.read_text(encoding="utf-8").strip() == str(7 + writers)
+
+    @pytest.mark.parametrize("blocker", ["dangling_symlink", "directory"])
+    def test_obs_new_never_writes_through_an_existing_path(
+        self, tmp_path: Path, blocker: str
+    ) -> None:
+        log_dir = self._seeded_log(tmp_path)
+        taken = log_dir / "0008-taken.md"
+        outside = tmp_path / "outside.md"
+        if blocker == "dangling_symlink":
+            taken.symlink_to(outside)
+        else:
+            taken.mkdir()
+
+        proc = _run_cmd(self._obs_new(log_dir, "taken"))
+        assert proc.returncode == 0, proc.stdout + proc.stderr
+        created = log_dir / "0009-taken.md"
+        assert Path(proc.stdout.strip()) == created
+        assert created.is_file() and not created.is_symlink()
+        assert not outside.exists()
+        assert taken.is_symlink() or taken.is_dir()
+
+    def test_obs_new_that_fails_while_writing_leaves_no_file(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        spec = importlib.util.spec_from_file_location(
+            "obs_tools_failed_write", OBS_TOOLS_SCRIPT
+        )
+        assert spec is not None and spec.loader is not None
+        tools = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(tools)
+        log_dir = self._seeded_log(tmp_path)
+
+        def _fail(_obs_id: int, _slug: str) -> str:
+            raise OSError("disk full")
+
+        monkeypatch.setattr(tools, "_new_observation_text", _fail)
+        with pytest.raises(OSError, match="disk full"):
+            tools.create_observation(log_dir, "interrupted")
+
+        assert sorted(p.name for p in log_dir.iterdir() if p.is_file()) == [
+            ".obs.lock",
+            "0007-seed.md",
+        ]
+
+    @pytest.mark.parametrize(
+        "slug",
+        ["Bad Slug", "../escape", "under_score", "12-19-reads-as-a-date", "", "x.md"],
+    )
+    def test_obs_new_rejects_a_slug_that_would_fail_the_check(
+        self, tmp_path: Path, slug: str
+    ) -> None:
+        log_dir = self._seeded_log(tmp_path)
+
+        proc = _run_cmd(self._obs_new(log_dir, slug))
+        assert proc.returncode == 2, proc.stdout + proc.stderr
+        assert "obs-new:" in proc.stderr
+        assert sorted(p.name for p in log_dir.iterdir()) == ["0007-seed.md", "archive"]
+        assert list((log_dir / "archive").iterdir()) == []
+        assert list(tmp_path.iterdir()) == [log_dir]

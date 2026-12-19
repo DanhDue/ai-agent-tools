@@ -647,30 +647,88 @@ def _obs_id_lock(log_dir: Path) -> Iterator[None]:
             fcntl.flock(lock_fh.fileno(), fcntl.LOCK_UN)
 
 
+def _issue_next_id(log_dir: Path) -> int:
+    """Issue the next ID and advance `archive/.id-floor`; the caller holds `.obs.lock`."""
+    archive_dir = log_dir / "archive"
+    floor_path = archive_dir / ".id-floor"
+    found_ids: list[int] = []
+    for scan_dir in (log_dir, archive_dir):
+        for entry in scan_dir.iterdir():
+            if (
+                entry.is_file()
+                and not entry.name.lower().endswith(".vi.md")
+                and FILENAME_RE.match(entry.name)
+            ):
+                found_ids.append(int(entry.name.split("-", 1)[0]))
+    if floor_path.is_file():
+        floor_text = floor_path.read_text(encoding="utf-8").strip()
+        if floor_text.isdigit():
+            found_ids.append(int(floor_text))
+    next_id = max(found_ids, default=0) + 1
+    _atomic_write_text(floor_path, f"{next_id}\n")
+    return next_id
+
+
 def allocate_next_id(log_dir: Path, *, source: str | None = None) -> int:
     """Allocate the next sequential observation ID atomically under `.obs.lock`."""
     validated_dir = validate_resolved_log_dir(log_dir, source=source)
-    archive_dir = validated_dir / "archive"
-    archive_dir.mkdir(exist_ok=True)
-    floor_path = archive_dir / ".id-floor"
+    (validated_dir / "archive").mkdir(exist_ok=True)
 
     with _obs_id_lock(validated_dir):
-        found_ids: list[int] = []
-        for scan_dir in (validated_dir, archive_dir):
-            for entry in scan_dir.iterdir():
-                if (
-                    entry.is_file()
-                    and not entry.name.lower().endswith(".vi.md")
-                    and FILENAME_RE.match(entry.name)
-                ):
-                    found_ids.append(int(entry.name.split("-", 1)[0]))
-        if floor_path.is_file():
-            floor_text = floor_path.read_text(encoding="utf-8").strip()
-            if floor_text.isdigit():
-                found_ids.append(int(floor_text))
-        next_id = max(found_ids, default=0) + 1
-        _atomic_write_text(floor_path, f"{next_id}\n")
-        return next_id
+        return _issue_next_id(validated_dir)
+
+
+def _new_observation_text(obs_id: int, slug: str) -> str:
+    """Return a schema-valid observation for the author to fill in."""
+    return (
+        "---\n"
+        f"id: {obs_id}\n"
+        f"title: {json.dumps(slug.replace('-', ' '))}\n"
+        "status: open\n"
+        "type: internal\n"
+        "skill: []\n"
+        "proposes_skill: []\n"
+        'siblings_checked: "TODO: not checked yet"\n'
+        "area:\n"
+        f"date: {date.today().isoformat()}\n"
+        "session_context:\n"
+        "parked_until:\n"
+        "resolved:\n"
+        "resolution:\n"
+        "reference:\n"
+        "---\n\n"
+        "**Issue:**\n\n"
+        "**Suggested improvement:**\n\n"
+        "**Principle:**\n"
+    )
+
+
+def create_observation(log_dir: Path, slug: str, *, source: str | None = None) -> Path:
+    """Create `NNNN-<slug>.md` under `.obs.lock` with a fresh ID; never overwrites."""
+    if not FILENAME_RE.match(f"0000-{slug}.md"):
+        raise ValueError(
+            f"invalid slug {slug!r} (expected kebab-case [a-z0-9-] that does "
+            "not start with NN-NN-, which reads as a date)"
+        )
+    validated_dir = validate_resolved_log_dir(log_dir, source=source)
+    (validated_dir / "archive").mkdir(exist_ok=True)
+
+    with _obs_id_lock(validated_dir):
+        # Written whole before it gets its name, so `check` never reads a partial file.
+        draft = validated_dir / f".obs-new-{os.getpid()}.tmp"
+        try:
+            while True:
+                obs_id = _issue_next_id(validated_dir)
+                path = validated_dir / f"{obs_id:04d}-{slug}.md"
+                draft.write_text(_new_observation_text(obs_id, slug), encoding="utf-8")
+                try:
+                    os.link(draft, path)
+                except FileExistsError:
+                    # A writer outside the lock, or a non-regular entry, holds this name.
+                    continue
+                return path
+        finally:
+            draft.unlink(missing_ok=True)
 
 
 def close_observations(
@@ -707,6 +765,12 @@ def close_observations(
             for p in log_dir.glob(prefix)
             if p.is_file() and not p.name.lower().endswith(".vi.md")
         )
+        if len(active_matches) > 1:
+            raise ValueError(
+                f"observation id {obs_id:04d} is shared by "
+                f"{', '.join(p.name for p in active_matches)}; "
+                "renumber all but one before closing"
+            )
         if active_matches:
             for src_path in active_matches:
                 if (
@@ -905,11 +969,14 @@ def check_observation_log(log_dir: Path | None) -> tuple[int, list[str]]:
         if obs_id is not None:
             ids_to_files.setdefault(obs_id, []).append(md_file.name)
 
+    # A shared ID is a warning: sessions write to this log in parallel, and another
+    # session's collision must not fail this repository's gate.
     for obs_id in sorted(ids_to_files):
         files = ids_to_files[obs_id]
         if len(files) > 1:
-            all_errors.append(
-                f"duplicate observation id {obs_id:04d}: {', '.join(sorted(files))}"
+            print(
+                f"  WARN duplicate observation id {obs_id:04d}: "
+                f"{', '.join(sorted(files))} (warning only; renumber all but one)"
             )
 
     if all_errors:
@@ -992,6 +1059,18 @@ def build_parser() -> argparse.ArgumentParser:
         "--log-dir", type=str, default=None, help="Explicit observation-log directory"
     )
 
+    new_p = sub.add_parser(
+        "new",
+        aliases=["obs-new"],
+        help="Create NNNN-<slug>.md with a fresh ID under an exclusive file lock",
+    )
+    new_p.add_argument(
+        "--slug", type=str, required=True, help="Kebab-case slug for the filename"
+    )
+    new_p.add_argument(
+        "--log-dir", type=str, default=None, help="Explicit observation-log directory"
+    )
+
     return parser
 
 
@@ -1057,6 +1136,19 @@ def main(argv: Sequence[str] | None = None) -> int:
             sys.stderr.write(f"obs-next-id: {exc}\n")
             return 2
         print(f"{next_id:04d}")
+        return 0
+
+    if args.command in ("new", "obs-new"):
+        log_dir, source = _resolve_log_dir_with_source(
+            args.log_dir, allow_pinned_fallback=True
+        )
+        try:
+            validated_dir = validate_resolved_log_dir(log_dir, source=source)
+            created = create_observation(validated_dir, args.slug, source=source)
+        except (FileNotFoundError, RuntimeError, ValueError, OSError) as exc:
+            sys.stderr.write(f"obs-new: {exc}\n")
+            return 2
+        print(created.absolute())
         return 0
 
     if args.command == "check":

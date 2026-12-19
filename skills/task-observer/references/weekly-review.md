@@ -207,7 +207,8 @@ observation may appear in both. Then, before anything is presented:
   strength of the first skill it touched. Record the per-skill disposition
   in `resolution:` and carry it into the Family coherence block of the
   summary. Also check `siblings_checked:` while the frontmatter is in
-  hand: an entry with the field missing or blank was logged without the
+  hand: an entry with the field missing, blank or still holding the `TODO`
+  placeholder that `d3nexus obs-new` writes was logged without the
   check, so before actioning it, do the check now (registry, tests and
   fallback in `observation-log.md`) and widen `skill:` if it was
   under-scoped. Count these — "N observations logged without a sibling
