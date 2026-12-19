@@ -838,7 +838,7 @@ def validate_observation_file(path: Path, *, active_root: bool = True) -> list[s
 
     try:
         text = path.read_text(encoding="utf-8")
-    except OSError as exc:
+    except (OSError, UnicodeDecodeError) as exc:
         errors.append(f"{name}: unreadable file: {exc}")
         return errors
 
@@ -935,7 +935,7 @@ def _extract_active_observation_id(path: Path) -> int | None:
     """Extract an active observation's integer ID from frontmatter or filename prefix."""
     try:
         text = path.read_text(encoding="utf-8")
-    except OSError:
+    except (OSError, UnicodeDecodeError):
         text = ""
     if text:
         fields, _body = parse_frontmatter_fields(text)
@@ -950,8 +950,13 @@ def _extract_active_observation_id(path: Path) -> int | None:
     return None
 
 
-def check_observation_log(log_dir: Path | None) -> tuple[int, list[str]]:
-    """Validate all `.md` files in `log_dir` (excluding `archive/`)."""
+def check_observation_log(
+    log_dir: Path | None, *, warn_only: bool = False
+) -> tuple[int, list[str]]:
+    """Validate all `.md` files in `log_dir` (excluding `archive/`).
+
+    With `warn_only`, schema errors are printed as warnings and the result is 0.
+    """
     if log_dir is None or not log_dir.is_dir():
         print("  ok   observation-log not present (skipped)")
         return 0, []
@@ -979,13 +984,20 @@ def check_observation_log(log_dir: Path | None) -> tuple[int, list[str]]:
                 f"{', '.join(sorted(files))} (warning only; renumber all but one)"
             )
 
-    if all_errors:
+    if all_errors and not warn_only:
         for err in all_errors:
             print(f"  FAIL {err}")
         return 1, all_errors
 
+    if all_errors:
+        print(
+            f"  WARN {len(all_errors)} schema errors in the observation log are "
+            "reported as warnings; strict check: d3nexus obs-check"
+        )
+    for err in all_errors:
+        print(f"  WARN {err}")
     print(f"  ok   checked {len(active_files)} active observation files")
-    return 0, []
+    return 0, all_errors
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -1042,12 +1054,25 @@ def build_parser() -> argparse.ArgumentParser:
         "--log-dir", type=str, default=None, help="Explicit observation-log directory"
     )
 
+    obs_check_p = sub.add_parser(
+        "obs-check",
+        help="Strict schema check of the session's pinned observation log",
+    )
+    obs_check_p.add_argument(
+        "--log-dir", type=str, default=None, help="Explicit observation-log directory"
+    )
+
     check_p = sub.add_parser(
         "check",
-        help="Validate observation filenames and YAML frontmatter schema",
+        help="Validate the repo-local observation log (filenames and YAML frontmatter)",
     )
     check_p.add_argument(
         "--log-dir", type=str, default=None, help="Explicit observation-log directory"
+    )
+    check_p.add_argument(
+        "--warn-only",
+        action="store_true",
+        help="Print schema errors as warnings and exit 0 (for a gate that reads a shared log)",
     )
 
     next_id_p = sub.add_parser(
@@ -1151,19 +1176,24 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(created.absolute())
         return 0
 
-    if args.command == "check":
+    if args.command in ("check", "obs-check"):
+        # `obs-check` reads the session's pinned log; `check` stays repo-local so a
+        # shell environment error never breaks a repository's static checks.
+        pinned = args.command == "obs-check"
         log_dir, source = _resolve_log_dir_with_source(
-            args.log_dir, allow_pinned_fallback=False
+            args.log_dir, allow_pinned_fallback=pinned
         )
-        if source in {"explicit", "env_obs_log"} and (
+        if (pinned or source in {"explicit", "env_obs_log"}) and (
             log_dir is None or not log_dir.is_dir()
         ):
             try:
                 validate_resolved_log_dir(log_dir, source=source)
             except FileNotFoundError as exc:
-                sys.stderr.write(f"check: {exc}\n")
+                sys.stderr.write(f"{args.command}: {exc}\n")
                 return 2
-        rc, _errors = check_observation_log(log_dir)
+        rc, _errors = check_observation_log(
+            log_dir, warn_only=getattr(args, "warn_only", False)
+        )
         return rc
 
     return 2

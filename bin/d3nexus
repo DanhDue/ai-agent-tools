@@ -29,6 +29,7 @@ SUBCOMMANDS: dict[str, str] = {
     "full-auto": "scripts/full_auto_mode.py",
     "integrate": "skills/finishing-a-development-branch/resources/scripts/integrate_branch.py",
     "lifecycle-runner": "skills/dev-lifecycle/resources/scripts/lifecycle_runner.py",
+    "obs-check": "scripts/observation_log_tools.py",
     "obs-close": "scripts/observation_log_tools.py",
     "obs-new": "scripts/observation_log_tools.py",
     "obs-next-id": "scripts/observation_log_tools.py",
@@ -50,6 +51,7 @@ SUBCOMMANDS: dict[str, str] = {
 
 SUBCOMMAND_PREFIX_ARGS: dict[str, list[str]] = {
     "check-spec-path": ["--check-git-ignore"],
+    "obs-check": ["obs-check"],
     "obs-close": ["close"],
     "obs-new": ["new"],
     "obs-next-id": ["next-id"],
