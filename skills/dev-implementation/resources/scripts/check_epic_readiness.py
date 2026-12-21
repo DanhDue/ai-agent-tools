@@ -4,14 +4,18 @@
 Usage:
     check_epic_readiness.py <epic_dir> [--baseline] [--row-timeout 600] [--strict-bilingual]
 """
+
 from __future__ import annotations
 
 import argparse
+import contextlib
+import importlib.util
+import os
 import re
 import shlex
 import subprocess
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -33,18 +37,25 @@ from task_contract import (
     find_malformed_integration_results_lines,
     is_line_anchor_token,
 )
+
 try:
     from replay_task_text import replay_epic_in_worktree, verify_task_edit_anchors
 except ImportError:
     replay_epic_in_worktree = None  # type: ignore[assignment]
     verify_task_edit_anchors = None  # type: ignore[assignment]
 
-LINTER_PATH = SCRIPTS_DIR.parents[2] / "doc_quality_check" / "resources" / "scripts" / "check_document.py"
+LINTER_PATH = (
+    SCRIPTS_DIR.parents[2]
+    / "doc_quality_check"
+    / "resources"
+    / "scripts"
+    / "check_document.py"
+)
 
 
 @dataclass(frozen=True)
 class Finding:
-    check: str     # "R1" ... "R8", "R5b", "R7b"
+    check: str  # "R1" ... "R8", "R5b", "R7b"
     severity: str  # "FAIL", "WARN", "SKIP", or "NOTE"
     message: str
 
@@ -64,14 +75,6 @@ class Context:
     strict_bilingual: bool = False
     post_design: bool = False
     reanchoring: bool = False
-
-
-def parse_integration_test_roots(hld_text: str) -> list[str]:
-    for line in hld_text.splitlines():
-        if line.startswith("Integration test roots:"):
-            _, rest = line.split(":", 1)
-            return [part.strip() for part in rest.split(",") if part.strip()]
-    return []
 
 
 def load_context(
@@ -101,7 +104,7 @@ def load_context(
             break
 
     results = tc.parse_integration_results(hld_text)
-    roots = parse_integration_test_roots(hld_text)
+    roots = tc.parse_integration_test_roots(hld_text)
 
     return Context(
         root=root,
@@ -125,17 +128,38 @@ def get_last_non_empty_line(*outputs: str) -> str:
     return lines[-1] if lines else ""
 
 
+def get_document_failure(*outputs: str) -> str:
+    """The check_document.py summary line, led by its first FAIL finding when it printed one."""
+    summary = get_last_non_empty_line(*outputs)
+    findings = (ln.strip() for out in outputs for ln in out.splitlines())
+    first = next((ln for ln in findings if ln.startswith("FAIL ")), "")
+    return f"{first} ({summary})" if first else summary
+
+
 def check_preflight(ctx: Context) -> list[Finding]:
     findings: list[Finding] = []
     task_paths_str = [str(p) for p in ctx.tasks]
     epic_path = ctx.root / ".devtool" / "epic" / ctx.epic_dir
 
     # 1. compute_execution_order.py <epic_slug>
-    cmd1 = [sys.executable, str(SCRIPTS_DIR / "compute_execution_order.py"), ctx.epic_slug]
-    res1 = subprocess.run(cmd1, check=False, cwd=ctx.root, capture_output=True, text=True, env=rtc.kit_env())
+    cmd1 = [
+        sys.executable,
+        str(SCRIPTS_DIR / "compute_execution_order.py"),
+        ctx.epic_slug,
+    ]
+    res1 = subprocess.run(
+        cmd1,
+        check=False,
+        cwd=ctx.root,
+        capture_output=True,
+        text=True,
+        env=rtc.kit_env(),
+    )
     if res1.returncode != 0:
         last_line = get_last_non_empty_line(res1.stdout, res1.stderr)
-        findings.append(Finding("R1", "FAIL", f"compute_execution_order.py: {last_line}"))
+        findings.append(
+            Finding("R1", "FAIL", f"compute_execution_order.py: {last_line}")
+        )
     else:
         m_match = re.search(r"(\d+)\s+matched", res1.stdout)
         if m_match:
@@ -150,7 +174,9 @@ def check_preflight(ctx: Context) -> list[Finding]:
                 )
 
     # 2. check_bdd_traceability.py plan
-    bdd_path = resolve_epic_doc(epic_path, "bdd_scenarios") or (epic_path / "bdd_scenarios.md")
+    bdd_path = resolve_epic_doc(epic_path, "bdd_scenarios") or (
+        epic_path / "bdd_scenarios.md"
+    )
     cmd2 = [
         sys.executable,
         str(SCRIPTS_DIR / "check_bdd_traceability.py"),
@@ -160,13 +186,24 @@ def check_preflight(ctx: Context) -> list[Finding]:
         "--tasks",
         *task_paths_str,
     ]
-    res2 = subprocess.run(cmd2, check=False, cwd=ctx.root, capture_output=True, text=True, env=rtc.kit_env())
+    res2 = subprocess.run(
+        cmd2,
+        check=False,
+        cwd=ctx.root,
+        capture_output=True,
+        text=True,
+        env=rtc.kit_env(),
+    )
     if res2.returncode != 0:
         last_line = get_last_non_empty_line(res2.stdout, res2.stderr)
-        findings.append(Finding("R1", "FAIL", f"check_bdd_traceability.py plan: {last_line}"))
+        findings.append(
+            Finding("R1", "FAIL", f"check_bdd_traceability.py plan: {last_line}")
+        )
 
     # 3. check_task_contract.py --design
-    hld_path = resolve_epic_doc(epic_path, ctx.epic_dir) or (epic_path / f"{ctx.epic_dir}.md")
+    hld_path = resolve_epic_doc(epic_path, ctx.epic_dir) or (
+        epic_path / f"{ctx.epic_dir}.md"
+    )
     cmd3 = [
         sys.executable,
         str(SCRIPTS_DIR / "check_task_contract.py"),
@@ -182,10 +219,19 @@ def check_preflight(ctx: Context) -> list[Finding]:
             *task_paths_str,
         ]
     )
-    res3 = subprocess.run(cmd3, check=False, cwd=ctx.root, capture_output=True, text=True, env=rtc.kit_env())
+    res3 = subprocess.run(
+        cmd3,
+        check=False,
+        cwd=ctx.root,
+        capture_output=True,
+        text=True,
+        env=rtc.kit_env(),
+    )
     if res3.returncode != 0:
         last_line = get_last_non_empty_line(res3.stdout, res3.stderr)
-        findings.append(Finding("R1", "FAIL", f"check_task_contract.py --design: {last_line}"))
+        findings.append(
+            Finding("R1", "FAIL", f"check_task_contract.py --design: {last_line}")
+        )
     for raw_line in res3.stderr.splitlines():
         line = raw_line.strip()
         if line.startswith("warning: ") and "scripts/verify.sh" in line:
@@ -203,7 +249,7 @@ def check_preflight(ctx: Context) -> list[Finding]:
         if candidate is not None and candidate not in doc_candidates:
             doc_candidates.append(candidate)
     doc_files = sorted(doc_candidates)
-    doc_flags = ["--require-toc"]
+    doc_flags = ["--require-toc", "--check-tracked-links"]
     if doc_files:
         cmd_doc1 = [
             sys.executable,
@@ -211,9 +257,16 @@ def check_preflight(ctx: Context) -> list[Finding]:
             *doc_flags,
             *[str(f) for f in doc_files],
         ]
-        res_doc1 = subprocess.run(cmd_doc1, check=False, cwd=ctx.root, capture_output=True, text=True, env=rtc.kit_env())
+        res_doc1 = subprocess.run(
+            cmd_doc1,
+            check=False,
+            cwd=ctx.root,
+            capture_output=True,
+            text=True,
+            env=rtc.kit_env(),
+        )
         if res_doc1.returncode != 0:
-            last_line = get_last_non_empty_line(res_doc1.stdout, res_doc1.stderr)
+            last_line = get_document_failure(res_doc1.stdout, res_doc1.stderr)
             findings.append(Finding("R1", "FAIL", f"check_document.py: {last_line}"))
 
     handoff_file = epic_path / "handoff.md"
@@ -222,22 +275,38 @@ def check_preflight(ctx: Context) -> list[Finding]:
             sys.executable,
             str(LINTER_PATH),
             "--require-toc",
+            "--check-tracked-links",
             str(handoff_file),
         ]
-        res_handoff = subprocess.run(cmd_handoff, check=False, cwd=ctx.root, capture_output=True, text=True, env=rtc.kit_env())
+        res_handoff = subprocess.run(
+            cmd_handoff,
+            check=False,
+            cwd=ctx.root,
+            capture_output=True,
+            text=True,
+            env=rtc.kit_env(),
+        )
         if res_handoff.returncode != 0:
-            last_line = get_last_non_empty_line(res_handoff.stdout, res_handoff.stderr)
+            last_line = get_document_failure(res_handoff.stdout, res_handoff.stderr)
             findings.append(Finding("R1", "FAIL", f"check_document.py: {last_line}"))
 
     if task_paths_str:
         cmd_tasks = [
             sys.executable,
             str(LINTER_PATH),
+            "--check-tracked-links",
             *task_paths_str,
         ]
-        res_tasks = subprocess.run(cmd_tasks, check=False, cwd=ctx.root, capture_output=True, text=True, env=rtc.kit_env())
+        res_tasks = subprocess.run(
+            cmd_tasks,
+            check=False,
+            cwd=ctx.root,
+            capture_output=True,
+            text=True,
+            env=rtc.kit_env(),
+        )
         if res_tasks.returncode != 0:
-            last_line = get_last_non_empty_line(res_tasks.stdout, res_tasks.stderr)
+            last_line = get_document_failure(res_tasks.stdout, res_tasks.stderr)
             findings.append(Finding("R1", "FAIL", f"check_document.py: {last_line}"))
 
     return findings
@@ -254,11 +323,17 @@ def check_task_mirrors(ctx: Context) -> list[Finding]:
         if not mirror_path.is_file():
             mirror_path = done_dir / name
         if not mirror_path.is_file():
-            findings.append(Finding("R2", "FAIL", f"{name}: no mirror in .devtool/features/"))
+            findings.append(
+                Finding("R2", "FAIL", f"{name}: no mirror in .devtool/features/")
+            )
             continue
 
         mirror_text = mirror_path.read_text(encoding="utf-8")
-        prefix = f"](../../epic/{ctx.epic_dir}/" if mirror_path.parent == done_dir else f"](../epic/{ctx.epic_dir}/"
+        prefix = (
+            f"](../../epic/{ctx.epic_dir}/"
+            if mirror_path.parent == done_dir
+            else f"](../epic/{ctx.epic_dir}/"
+        )
         norm_mirror = mirror_text.replace(prefix, "](")
 
         if norm_mirror != epic_text:
@@ -365,7 +440,11 @@ def check_bdd_scenarios(ctx: Context) -> list[Finding]:
         for sc_id, t_lines in task_blocks.items():
             if sc_id in canonical_blocks and t_lines != canonical_blocks[sc_id]:
                 findings.append(
-                    Finding("R3", "FAIL", f"{task_path.name}: {sc_id} differs from {bdd_path.name}")
+                    Finding(
+                        "R3",
+                        "FAIL",
+                        f"{task_path.name}: {sc_id} differs from {bdd_path.name}",
+                    )
                 )
 
     return findings
@@ -373,7 +452,9 @@ def check_bdd_scenarios(ctx: Context) -> list[Finding]:
 
 def check_tier_tags(ctx: Context) -> list[Finding]:
     findings: list[Finding] = []
-    bdd_path = resolve_epic_doc(ctx.root / ".devtool" / "epic" / ctx.epic_dir, "bdd_scenarios")
+    bdd_path = resolve_epic_doc(
+        ctx.root / ".devtool" / "epic" / ctx.epic_dir, "bdd_scenarios"
+    )
     if bdd_path is None or not bdd_path.is_file():
         return findings
 
@@ -416,7 +497,9 @@ def check_tier_tags(ctx: Context) -> list[Finding]:
     return findings
 
 
-ROUTE_TEMPLATE_TOKEN_RE = re.compile(r"\{[a-zA-Z0-9_]+\}|<[a-zA-Z0-9_]+>|:[a-zA-Z0-9_]+")
+ROUTE_TEMPLATE_TOKEN_RE = re.compile(
+    r"\{[a-zA-Z0-9_]+\}|<[a-zA-Z0-9_]+>|:[a-zA-Z0-9_]+"
+)
 ROUTE_IN_CONTENT_RE = re.compile(r"(?:https?://[^\s\"'`]+)?/api/[\w\-/{}.:<>=]+")
 
 
@@ -437,14 +520,16 @@ def route_matches_codebase(route: str, tracked_contents: list[str]) -> bool:
         for m in ROUTE_IN_CONTENT_RE.finditer(content):
             candidate = m.group(0).rstrip("/")
             cand_api_idx = candidate.find("/api/")
-            candidate_path = candidate[cand_api_idx:] if cand_api_idx != -1 else candidate
+            candidate_path = (
+                candidate[cand_api_idx:] if cand_api_idx != -1 else candidate
+            )
 
             for cand in (candidate, candidate_path):
                 if ROUTE_TEMPLATE_TOKEN_RE.search(candidate_path):
                     parts: list[str] = []
                     last = 0
                     for pm in ROUTE_TEMPLATE_TOKEN_RE.finditer(cand):
-                        parts.append(re.escape(cand[last:pm.start()]))
+                        parts.append(re.escape(cand[last : pm.start()]))
                         parts.append(r"[^/\s\"'`]+")
                         last = pm.end()
                     parts.append(re.escape(cand[last:]))
@@ -481,7 +566,11 @@ def check_grounding(ctx: Context) -> list[Finding]:
     prior_modified: set[str] = set()
     if verify_task_edit_anchors is None:
         findings.append(
-            Finding("R5", "FAIL", "replay_task_text.verify_task_edit_anchors could not be imported")
+            Finding(
+                "R5",
+                "FAIL",
+                "replay_task_text.verify_task_edit_anchors could not be imported",
+            )
         )
     else:
         for task_path, task_text in ordered_tasks:
@@ -589,7 +678,7 @@ def check_grounding(ctx: Context) -> list[Finding]:
                     continue
                 if not ident_re.match(token_raw):
                     continue
-                prefix = rest[:span_m.start()]
+                prefix = rest[: span_m.start()]
                 if re.search(r"\bnew\s+$", prefix):
                     continue
 
@@ -608,7 +697,11 @@ def check_grounding(ctx: Context) -> list[Finding]:
                     if name not in file_text:
                         if name not in prereq_symbols.get(path_str, set()):
                             findings.append(
-                                Finding("R5", "FAIL", f"{task_path.name}: {name} not in {path_str}")
+                                Finding(
+                                    "R5",
+                                    "FAIL",
+                                    f"{task_path.name}: {name} not in {path_str}",
+                                )
                             )
 
     # --- R5: Cross-Wave Ancestor (new) Test & Interface/Constructor Check (#2281) ---
@@ -652,14 +745,235 @@ def check_grounding(ctx: Context) -> list[Finding]:
         for f in files_list:
             if f.is_file():
                 try:
-                    tracked_contents.append(f.read_text(encoding="utf-8", errors="ignore"))
+                    tracked_contents.append(
+                        f.read_text(encoding="utf-8", errors="ignore")
+                    )
                 except OSError:
                     pass
 
         for route in routes_to_check:
             if not route_matches_codebase(route, tracked_contents):
-                findings.append(Finding("R5b", "WARN", f"{route}: not found in tracked source"))
+                findings.append(
+                    Finding("R5b", "WARN", f"{route}: not found in tracked source")
+                )
 
+    return findings
+
+
+SPEC_ID_RE = re.compile(r"\b(?:REQ|AC)-\d+\b")
+SPEC_TABLE_UNMAPPED = {"", "—", "-"}
+QUIET_SCRIPT_RE = re.compile(
+    r"prints nothing|silent on success|no stdout on success", re.IGNORECASE
+)
+NEW_SYMBOL_RE = re.compile(r"\bnew\s+`([A-Za-z_][\w.]*)(?:\(\))?`")
+MIN_SYMBOL_LENGTH = 5
+
+
+def _unmapped_spec_requirements(hld_text: str) -> list[str]:
+    """Requirement cells of `## Spec Requirements` rows whose scenario/task cell is empty."""
+    body = tc.section(hld_text, "Spec Requirements")
+    if body is None:
+        return []
+    table = [ln for ln in body.splitlines() if ln.lstrip().startswith("|")]
+    if len(table) < 3:
+        return []
+    header = [cell.lower() for cell in tc.split_cells(table[0])]
+    mapped = [
+        i for i, cell in enumerate(header) if "scenario" in cell or "task" in cell
+    ]
+    column = mapped[-1] if mapped and mapped[-1] > 0 else len(header) - 1
+    unmapped: list[str] = []
+    for line in table[2:]:
+        cells = tc.split_cells(line)
+        name = cells[0].strip("`* ")
+        if (
+            len(cells) < 2
+            or cells[min(column, len(cells) - 1)].strip("`* ") in SPEC_TABLE_UNMAPPED
+        ):
+            unmapped.append(name)
+    return unmapped
+
+
+def _check_spec_clause_traceability(ctx: Context) -> list[Finding]:
+    """R6: explicit spec IDs no task references (WARN) and HLD requirement rows naming no task (FAIL)."""
+    findings: list[Finding] = []
+    epic_path = ctx.root / ".devtool" / "epic" / ctx.epic_dir
+    for spec in resolve_design_specs(epic_path):
+        spec_ids = dict.fromkeys(SPEC_ID_RE.findall(spec.read_text(encoding="utf-8")))
+        for spec_id in spec_ids:
+            pattern = re.compile(rf"\b{re.escape(spec_id)}\b")
+            if not any(pattern.search(text) for text in ctx.tasks.values()):
+                findings.append(
+                    Finding(
+                        "R6", "WARN", f"{spec.name}: {spec_id} is referenced by no task"
+                    )
+                )
+    for name in _unmapped_spec_requirements(ctx.hld_text):
+        findings.append(
+            Finding(
+                "R6",
+                "FAIL",
+                f"HLD Spec Requirements row {name} names no scenario or task",
+            )
+        )
+    return findings
+
+
+def _new_paths_by_task(ctx: Context) -> dict[str, list[str]]:
+    return {
+        path.stem: [ap.pattern for ap in tc.parse_allowed_files(text) if ap.new]
+        for path, text in ctx.tasks.items()
+    }
+
+
+def _new_symbols_by_task(ctx: Context) -> dict[str, set[str]]:
+    """Symbols a task's Impact Analysis marks with the word `new` before a code span."""
+    symbols: dict[str, set[str]] = {}
+    for path, text in ctx.tasks.items():
+        impact = tc.section(text, "Impact Analysis & Blast Radius") or ""
+        symbols[path.stem] = {
+            name
+            for name in NEW_SYMBOL_RE.findall(impact)
+            if len(name.split(".")[-1]) >= MIN_SYMBOL_LENGTH
+        }
+    return symbols
+
+
+def _covered_scenario_text(ctx: Context, task_path: Path, task_text: str) -> str:
+    """The gherkin of a task's embedded scenarios plus the canonical blocks of its Covers IDs."""
+    blocks = extract_scenario_blocks(task_text)
+    bdd_path = resolve_epic_doc(
+        ctx.root / ".devtool" / "epic" / ctx.epic_dir, "bdd_scenarios"
+    )
+    if bdd_path is not None:
+        canonical = extract_scenario_blocks(bdd_path.read_text(encoding="utf-8"))
+        for sc_id in cb.covers_of(task_path):
+            blocks.setdefault(sc_id, canonical.get(sc_id, []))
+    return "\n".join(line for lines in blocks.values() for line in lines)
+
+
+def _scenario_paths(text: str) -> list[str]:
+    tokens = re.split(r"[\s\"'`,;()<>\[\]]+", text)
+    paths = [tok.rstrip(".:") for tok in tokens if "/" in tok]
+    return [p for p in paths if p and not p.endswith("/") and "://" not in p]
+
+
+def _later_owner(path: str, own: list[str], later: dict[str, list[str]]) -> str | None:
+    """The task in `later` that owns `path` as (new), unless the checked task owns it too."""
+    if path.endswith("/") or any(tc.path_matches(pat, path) for pat in own):
+        return None
+    return next(
+        (
+            owner
+            for owner, patterns in later.items()
+            if any(tc.path_matches(pat, path) for pat in patterns)
+        ),
+        None,
+    )
+
+
+def _check_wave_order_inversion(ctx: Context) -> list[Finding]:
+    """R6: a task's rows or covered scenarios use a (new) path of a task that is not its ancestor."""
+    findings: list[Finding] = []
+    ancestors = ctc._blocked_ancestors(
+        ctx.tasks, sorted(ctx.tasks, key=lambda p: p.stem)
+    )
+    new_paths = _new_paths_by_task(ctx)
+    new_symbols = _new_symbols_by_task(ctx)
+    names = {p.stem: p.name for p in ctx.tasks}
+    done = {p.stem for p, text in ctx.tasks.items() if _is_task_done(text)}
+
+    for task_path, task_text in ctx.tasks.items():
+        stem = task_path.stem
+        if stem in done:
+            continue
+        reachable = ancestors.get(stem, set()) | {stem}
+        later = {
+            owner: patterns
+            for owner, patterns in new_paths.items()
+            if owner not in reachable and owner not in done
+        }
+        try:
+            rows, _ = tc.parse_verification(task_text)
+        except tc.ContractError:
+            rows = []
+        scenarios = _covered_scenario_text(ctx, task_path, task_text)
+        references = [
+            (f"{names[stem]}:{row.id}", path)
+            for row in rows
+            for path in ctc.command_paths(row.command)[0]
+        ]
+        references += [
+            (f"{names[stem]}: covered scenario", path)
+            for path in _scenario_paths(scenarios)
+        ]
+        for where, path in dict.fromkeys(references):
+            owner = _later_owner(path, new_paths.get(stem, []), later)
+            if owner is not None:
+                findings.append(
+                    Finding(
+                        "R6",
+                        "FAIL",
+                        f"{where}: {path} is (new) in {names[owner]}, which is not an ancestor of {names[stem]} (wave-order inversion)",
+                    )
+                )
+
+        for owner, symbols in new_symbols.items():
+            if stem not in ancestors.get(owner, set()) or owner in done:
+                continue
+            for symbol in sorted(symbols - new_symbols.get(stem, set())):
+                if re.search(rf"\b{re.escape(symbol.split('.')[-1])}\b", scenarios):
+                    findings.append(
+                        Finding(
+                            "R6",
+                            "WARN",
+                            f"{names[stem]}: covered scenario references {symbol}, which is new in downstream task {names[owner]}",
+                        )
+                    )
+    return findings
+
+
+def _check_quiet_script_stdout(ctx: Context) -> list[Finding]:
+    """R6: a row expects stdout from a (new) script whose producer task says it prints nothing."""
+    findings: list[Finding] = []
+    new_paths = _new_paths_by_task(ctx)
+    quiet = {
+        path.stem: scripts
+        for path, text in ctx.tasks.items()
+        if QUIET_SCRIPT_RE.search(text)
+        and (scripts := [p for p in new_paths[path.stem] if not ctc._is_test_path(p)])
+    }
+    names = {p.stem: p.name for p in ctx.tasks}
+    for task_path, task_text in ctx.tasks.items():
+        try:
+            rows, _ = tc.parse_verification(task_text)
+        except tc.ContractError:
+            continue
+        for row in rows:
+            if row.expect.exit_code != 0 or not row.expect.contains:
+                continue
+            row_paths = ctc.command_paths(row.command)[0]
+            for producer, patterns in quiet.items():
+                if producer == task_path.stem:
+                    continue
+                script = next(
+                    (
+                        pat
+                        for pat in patterns
+                        if pat in row.command
+                        or any(tc.path_matches(pat, p) for p in row_paths)
+                    ),
+                    None,
+                )
+                if script is not None:
+                    contains = ", ".join(f'"{c}"' for c in row.expect.contains)
+                    findings.append(
+                        Finding(
+                            "R6",
+                            "WARN",
+                            f"{task_path.name}:{row.id}: stdout mismatch, {script} (new in {names[producer]}) prints nothing on success but Expect needs {contains}",
+                        )
+                    )
     return findings
 
 
@@ -686,7 +1000,9 @@ def check_gate4_coverage(ctx: Context) -> list[Finding]:
 
         tier_c_rows = [r for r in rows if r.phase == "TIER-C"]
         if covers and not tier_c_rows:
-            findings.append(Finding("R6", "FAIL", f"{task_path.name}: Covers without a TIER-C row"))
+            findings.append(
+                Finding("R6", "FAIL", f"{task_path.name}: Covers without a TIER-C row")
+            )
             continue
 
         for r in tier_c_rows:
@@ -717,6 +1033,9 @@ def check_gate4_coverage(ctx: Context) -> list[Finding]:
                         )
                     )
 
+    findings.extend(_check_spec_clause_traceability(ctx))
+    findings.extend(_check_wave_order_inversion(ctx))
+    findings.extend(_check_quiet_script_stdout(ctx))
     return findings
 
 
@@ -743,7 +1062,11 @@ def check_metadata(ctx: Context) -> list[Finding]:
     normalized_hld_status = re.sub(r"[*_`]+", "", hld_status).strip()
 
     if hld_status.startswith("Packaged") and not has_handoff:
-        findings.append(Finding("R7", "FAIL", "Status starts with Packaged but handoff.md is missing"))
+        findings.append(
+            Finding(
+                "R7", "FAIL", "Status starts with Packaged but handoff.md is missing"
+            )
+        )
     elif not has_handoff and not ctx.baseline:
         valid_initial_prefixes = (
             "Draft",
@@ -762,10 +1085,14 @@ def check_metadata(ctx: Context) -> list[Finding]:
             "Completed",
         )
         initial_pattern = re.compile(
-            r"^(?:" + "|".join(re.escape(p) for p in valid_initial_prefixes) + r")(?:\b|$)",
+            r"^(?:"
+            + "|".join(re.escape(p) for p in valid_initial_prefixes)
+            + r")(?:\b|$)",
             re.IGNORECASE,
         )
-        if not normalized_hld_status or not initial_pattern.match(normalized_hld_status):
+        if not normalized_hld_status or not initial_pattern.match(
+            normalized_hld_status
+        ):
             findings.append(
                 Finding(
                     "R7",
@@ -780,7 +1107,9 @@ def check_metadata(ctx: Context) -> list[Finding]:
     if has_handoff:
         valid_prefixes = ("Packaged", "In Progress", "Done")
         if not any(hld_status.startswith(prefix) for prefix in valid_prefixes):
-            findings.append(Finding("R7", "FAIL", f"handoff.md exists but Status is '{hld_status}'"))
+            findings.append(
+                Finding("R7", "FAIL", f"handoff.md exists but Status is '{hld_status}'")
+            )
 
         handoff_text = handoff_file.read_text(encoding="utf-8")
         design_commit_match = re.search(
@@ -804,34 +1133,99 @@ def check_metadata(ctx: Context) -> list[Finding]:
                         )
                     )
         else:
-            findings.append(Finding("R7", "FAIL", "handoff.md is missing 'Design commit' line"))
+            findings.append(
+                Finding("R7", "FAIL", "handoff.md is missing 'Design commit' line")
+            )
 
     for task_path, task_text in ctx.tasks.items():
         epic_m = re.search(r'^epic:\s*"?([^"\n]+)"?', task_text, re.MULTILINE)
         t_epic = epic_m.group(1).strip() if epic_m else ""
         if t_epic != ctx.epic_slug:
             findings.append(
-                Finding("R7", "FAIL", f"{task_path.name}: epic '{t_epic}' differs from '{ctx.epic_slug}'")
+                Finding(
+                    "R7",
+                    "FAIL",
+                    f"{task_path.name}: epic '{t_epic}' differs from '{ctx.epic_slug}'",
+                )
             )
 
         status_m = re.search(r'^status:\s*"?([^"\n]+)"?', task_text, re.MULTILINE)
         t_status = status_m.group(1).strip() if status_m else ""
         if t_status not in sts.TASK_STATUSES:
             findings.append(
-                Finding("R7", "FAIL", f"{task_path.name}: status '{t_status}' not in TASK_STATUSES")
+                Finding(
+                    "R7",
+                    "FAIL",
+                    f"{task_path.name}: status '{t_status}' not in TASK_STATUSES",
+                )
             )
 
     spec_files = resolve_design_specs(epic_path)
     if spec_files:
         spec_text = spec_files[0].read_text(encoding="utf-8")
-        spec_status_m = re.search(r"^- \*\*Status\*\*:\s*(.*)$", spec_text, re.MULTILINE)
+        spec_status_m = re.search(
+            r"^- \*\*Status\*\*:\s*(.*)$", spec_text, re.MULTILINE
+        )
         if spec_status_m:
             spec_status = spec_status_m.group(1).strip()
-            draft_pattern = re.compile(r"draft|awaiting|under .*review|bản nháp|chờ duyệt", re.IGNORECASE)
+            draft_pattern = re.compile(
+                r"draft|awaiting|under .*review|bản nháp|chờ duyệt", re.IGNORECASE
+            )
             if draft_pattern.search(spec_status):
                 findings.append(Finding("R7b", "WARN", f"spec status: {spec_status}"))
 
     return findings
+
+
+def _dirty_paths_outside_devtool(porcelain: str) -> list[str]:
+    """Dirty paths of `git status --porcelain` outside `.devtool/`; a rename counts both ends."""
+    outside: list[str] = []
+    for line in porcelain.splitlines():
+        if not line.strip():
+            continue
+        for path in line[3:].split(" -> "):
+            clean = path.strip().strip('"')
+            if not clean.startswith(".devtool/"):
+                outside.append(clean)
+    return outside
+
+
+def _baseline_worker_env(root: Path) -> dict[str, str]:
+    """The environment a dispatched worker gets (agy_dispatch launch isolation), else the kit env."""
+    module = sys.modules.get("agy_dispatch")
+    try:
+        if module is None:
+            module_path = rtc.KIT_ROOT / "scripts" / "agy_dispatch.py"
+            spec = importlib.util.spec_from_file_location("agy_dispatch", module_path)
+            if spec is None or spec.loader is None:
+                raise ImportError(f"cannot load {module_path}")
+            module = importlib.util.module_from_spec(spec)
+            sys.modules["agy_dispatch"] = module
+            try:
+                spec.loader.exec_module(module)
+            except Exception:
+                sys.modules.pop("agy_dispatch", None)
+                raise
+        isolated: dict[str, str] = module._isolate_launch_env(root, dict(os.environ))
+        return isolated
+    except Exception:
+        return rtc.kit_env()
+
+
+@contextlib.contextmanager
+def _worker_environ(root: Path) -> Iterator[None]:
+    """Merge the worker env into `os.environ` for one baseline row, then restore the prior one.
+
+    `rtc.run_command` builds its child env from `os.environ`, so its command-specific isolation,
+    state lock, heavy slot and timeout cleanup stay untouched.
+    """
+    prior = dict(os.environ)
+    os.environ.update(_baseline_worker_env(root))
+    try:
+        yield
+    finally:
+        os.environ.clear()
+        os.environ.update(prior)
 
 
 def check_baseline(ctx: Context) -> list[Finding]:
@@ -839,10 +1233,16 @@ def check_baseline(ctx: Context) -> list[Finding]:
     if ctx.replay:
         if replay_epic_in_worktree is None:
             findings.append(
-                Finding("R8", "FAIL", "replay_task_text.replay_epic_in_worktree could not be imported")
+                Finding(
+                    "R8",
+                    "FAIL",
+                    "replay_task_text.replay_epic_in_worktree could not be imported",
+                )
             )
         else:
-            replay_code, msgs = replay_epic_in_worktree(ctx.root, ctx.epic_dir, timeout=ctx.row_timeout)
+            replay_code, msgs = replay_epic_in_worktree(
+                ctx.root, ctx.epic_dir, timeout=ctx.row_timeout
+            )
             if replay_code != 0:
                 for msg in msgs:
                     findings.append(Finding("R8", "FAIL", msg))
@@ -851,16 +1251,16 @@ def check_baseline(ctx: Context) -> list[Finding]:
                     "SKIP: no literal test-creation directives for (new) test files",
                     "SKIP: no literal patch directives in epic tasks",
                 }
-                all_skipped = (
-                    any(msg in all_skipped_sentinels for msg in msgs)
-                    or len(msgs) >= len(ctx.tasks)
-                )
+                all_skipped = any(msg in all_skipped_sentinels for msg in msgs) or len(
+                    msgs
+                ) >= len(ctx.tasks)
                 for msg in msgs:
                     if all_skipped:
-                        reason = msg[len("SKIP:"):].strip()
+                        reason = msg[len("SKIP:") :].strip()
                         formatted = (
                             f"({reason})"
-                            if msg in all_skipped_sentinels or not reason.startswith("task_")
+                            if msg in all_skipped_sentinels
+                            or not reason.startswith("task_")
                             else reason
                         )
                         findings.append(Finding("R8", "SKIP", formatted))
@@ -877,7 +1277,7 @@ def check_baseline(ctx: Context) -> list[Finding]:
         capture_output=True,
         text=True,
     )
-    if status_proc.stdout.strip():
+    if _dirty_paths_outside_devtool(status_proc.stdout):
         findings.append(Finding("R8", "WARN", "baseline skipped: dirty tree"))
         return findings
 
@@ -897,10 +1297,17 @@ def check_baseline(ctx: Context) -> list[Finding]:
             if row.phase not in ("GREEN", "REGRESSION", "TIER-B"):
                 continue
 
-            if any(np in row.command for np in new_paths):
+            command_paths = ctc.command_paths(row.command)[0]
+            if any(
+                np in row.command or any(tc.path_matches(np, p) for p in command_paths)
+                for np in new_paths
+            ):
                 continue
 
-            code, raw_output = rtc.run_command(row.command, ctx.root, ctx.row_timeout)
+            with _worker_environ(ctx.root):
+                code, raw_output = rtc.run_command(
+                    row.command, ctx.root, ctx.row_timeout
+                )
             if code is None:
                 findings.append(
                     Finding(
@@ -913,7 +1320,9 @@ def check_baseline(ctx: Context) -> list[Finding]:
                 out_text = raw_output.decode("utf-8", errors="replace")
                 mis = rtc.mismatch(row, code, out_text)
                 if mis is not None:
-                    findings.append(Finding("R8", "WARN", f"{task_path.stem}:{row.id} {mis}"))
+                    findings.append(
+                        Finding("R8", "WARN", f"{task_path.stem}:{row.id} {mis}")
+                    )
 
     return findings
 
@@ -956,10 +1365,14 @@ def check_charter(ctx: Context) -> list[Finding]:
             findings.append(
                 Finding("R10", "WARN", f"charter: glob matches no tracked file: {glob}")
             )
-    for task_path, task_text in sorted(ctx.tasks.items(), key=lambda item: item[0].stem):
+    for task_path, task_text in sorted(
+        ctx.tasks.items(), key=lambda item: item[0].stem
+    ):
         if _is_task_done(task_text):
             continue
-        entries = [(entry.pattern, entry.new) for entry in tc.parse_allowed_files(task_text)]
+        entries = [
+            (entry.pattern, entry.new) for entry in tc.parse_allowed_files(task_text)
+        ]
         load_bearing_path = charter_mod.first_load_bearing(entries, tracked, charter)
         if load_bearing_path is None:
             continue
@@ -1010,7 +1423,9 @@ def run_checks(
         baseline=baseline,
         row_timeout=row_timeout,
         replay=replay or ctx.replay,
-        strict_bilingual=ctx.strict_bilingual if strict_bilingual is None else strict_bilingual,
+        strict_bilingual=ctx.strict_bilingual
+        if strict_bilingual is None
+        else strict_bilingual,
         post_design=ctx.post_design if post_design is None else post_design,
         reanchoring=ctx.reanchoring if reanchoring is None else reanchoring,
     )
@@ -1021,7 +1436,9 @@ def run_checks(
 
 
 def render_report(ctx: Context, findings: list[Finding]) -> str:
-    lines: list[str] = [f"Epic: {ctx.epic_dir} ({ctx.epic_slug}), {len(ctx.tasks)} tasks"]
+    lines: list[str] = [
+        f"Epic: {ctx.epic_dir} ({ctx.epic_slug}), {len(ctx.tasks)} tasks"
+    ]
 
     by_check: dict[str, list[Finding]] = {}
     for f in findings:
@@ -1112,7 +1529,11 @@ def replay_with_prerequisites(
 ) -> list[str]:
     """Replay unfinished prerequisite epics in topological order before replaying epic_dir."""
     hld_file = resolve_epic_doc(root / ".devtool" / "epic" / epic_dir, epic_dir)
-    hld_text = hld_file.read_text(encoding="utf-8") if hld_file is not None and hld_file.is_file() else ""
+    hld_text = (
+        hld_file.read_text(encoding="utf-8")
+        if hld_file is not None and hld_file.is_file()
+        else ""
+    )
     prereq_dirs, errors = tc.resolve_prerequisite_epic_dirs(root, hld_text, epic_dir)
     if errors:
         return errors
@@ -1135,7 +1556,9 @@ def replay_with_prerequisites(
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Check epic readiness before implementation or review.")
+    parser = argparse.ArgumentParser(
+        description="Check epic readiness before implementation or review."
+    )
     parser.add_argument("epic_dir", help="Epic directory name under .devtool/epic/")
     parser.add_argument(
         "--baseline",
