@@ -1,13 +1,13 @@
 ---
 id: "task_05_dashboard_ui_cdp_and_verify_section59"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "tasks_dashboard_parallel_telemetry_and_timing"
 dueDate: null
 created: "2026-12-21T13:30:00+07:00"
-modified: "2026-12-21T13:30:00+07:00"
-completedAt: null
+modified: "2026-12-21T08:36:44Z"
+completedAt: "2026-12-21T08:36:44Z"
 labels: ["architecture", "ui", "e2e"]
 order: "a5"
 review_tier: "full"
@@ -133,11 +133,11 @@ And resolveEpicTimingMeta returns hasValidStart=false and durationText="—"
 
 ## Definition of Done
 
-- [ ] `tasks_dashboard.html` renders concurrent `running_checks`, `completed/total` progress bar, cached/worktree badges, and legacy fallback without NaN or errors (V2, V5)
-- [ ] `resolveEpicTimingMeta` uses `!= null` so `null` timing falls back cleanly to `repo.active_epic_timing` (V2, V5)
-- [ ] Headless Chrome CDP browser E2E verifies zero console errors and positive DOM bounding-box geometry (V6)
-- [ ] `scripts/verify.sh` Section `"59"` registers all three Batch 2C integration suites and passes static checks (V4, V5)
-- [ ] Dashboard regression suites (`test_rsdh_tasks_dashboard_ui.py`, `test_teet_dashboard_timing_ui.py`) pass cleanly (V3)
+- [x] `tasks_dashboard.html` renders concurrent `running_checks`, `completed/total` progress bar, cached/worktree badges, and legacy fallback without NaN or errors (V2, V5) — V2 exit 0, 15 passed; V5 exit 0, 53 passed, build/test-results/tdpt_integration.xml
+- [x] `resolveEpicTimingMeta` uses `!= null` so `null` timing falls back cleanly to `repo.active_epic_timing` (V2, V5) — V2 exit 0, 15 passed; V5 exit 0, 53 passed; reverting to `!== undefined` fails both the VM and CDP tests
+- [x] Headless Chrome CDP browser E2E verifies zero console errors and positive DOM bounding-box geometry (V6) — V6 exit 0, 1 passed, build/test-results/task_05_cdp.xml
+- [x] `scripts/verify.sh` Section `"59"` registers all three Batch 2C integration suites and passes static checks (V4, V5) — V4 exit 0 (ruff format/check clean, mypy no issues in 1 file, verify.sh --static-only PASS); V5 exit 0, 53 passed
+- [x] Dashboard regression suites (`test_rsdh_tasks_dashboard_ui.py`, `test_teet_dashboard_timing_ui.py`) pass cleanly (V3) — V3 exit 0, 36 passed (rsdh, teet, cehm modal)
 
 ## Dependencies & Blockers
 

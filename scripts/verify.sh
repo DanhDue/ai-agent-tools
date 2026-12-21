@@ -857,6 +857,11 @@ SUITES = [
     ("56", "pytest", "tests/test_asdl_sync_contracts_integration.py", 25, False),
     ("56", "pytest", "tests/test_asdl_check_code_impact_integration.py", 20, False),
     ("56", "pytest", "tests/test_asdl_e2e_acceptance_integration.py", 20, True),
+
+    # 59. Tasks Dashboard Parallel Telemetry, Side-Worktree Reviews, SDD Plans, and Stage 1 Timing suites
+    ("59", "pytest", "tests/test_tdpt_parallel_quality_and_estimator_integration.py", 20, False),
+    ("59", "pytest", "tests/test_tdpt_review_worktree_and_sdd_plans_integration.py", 20, False),
+    ("59", "pytest", "tests/test_tdpt_stage1_timing_and_dashboard_ui_integration.py", 25, False),
 ]
 
 active_suites = [

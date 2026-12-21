@@ -1,0 +1,351 @@
+{
+  "schema": 1,
+  "task": "task_05_dashboard_ui_cdp_and_verify_section59",
+  "runs": {
+    "red": {
+      "head": "8f04fd7850f27233fbd41706a63d7c80888638ae",
+      "tree": "fd900b795b82c009fd44506dbdd99cce5c224a2a",
+      "patch_id": "ac2426c6a83b4ac86614fdbcffd1b8e2a48c9291",
+      "started": "2026-12-21T08:30:11Z",
+      "finished": "2026-12-21T08:30:12Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "pytest -q --tb=short tests/test_tdpt_stage1_timing_and_dashboard_ui_integration.py::test_tdpt_hp_06_node_vm_parallel_banner_and_null_timing_fallback",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-21T08:30:11Z",
+          "finished": "2026-12-21T08:30:11Z",
+          "output_tail": [
+            "E     + []",
+            "E     - [",
+            "E     -   'rust-core:coverage',",
+            "E     -   'web-quality:e2e'",
+            "E     - ]",
+            "E     ",
+            "E         at file:///private/tmp/ag_lixitet/pytest-of-danhdueexoictif/pytest-195/test_tdpt_hp_06_node_vm_parall0/ui_script.mjs:79:8",
+            "E         at ModuleJob.run (node:internal/modules/esm/module_job:430:25)",
+            "E         at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:655:26)",
+            "E         at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:101:5) {",
+            "E       generatedMessage: true,",
+            "E       code: 'ERR_ASSERTION',",
+            "E       actual: [],",
+            "E       expected: [ 'rust-core:coverage', 'web-quality:e2e' ],",
+            "E       operator: 'deepStrictEqual',",
+            "E       diff: 'simple'",
+            "E     }",
+            "E     ",
+            "E     Node.js v25.6.0",
+            "E     ",
+            "E   assert 1 == 0",
+            "E    +  where 1 = CompletedProcess(args=['/opt/homebrew/bin/node', '/private/tmp/ag_lixitet/pytest-of-danhdueexoictif/pytest-195/test_td... 'rust-core:coverage', 'web-quality:e2e' ],\\n  operator: 'deepStrictEqual',\\n  diff: 'simple'\\n}\\n\\nNode.js v25.6.0\\n\").returncode",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_tdpt_stage1_timing_and_dashboard_ui_integration.py::test_tdpt_hp_06_node_vm_parallel_banner_and_null_timing_fallback",
+            "1 failed in 0.16s"
+          ],
+          "output_sha256": "bf027a51a8aa28050d828a6ef8f35b01006a6f4e949b97f85a02ed099b180e49",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "8f04fd7850f27233fbd41706a63d7c80888638ae",
+      "tree": "3813486b901a06dbe4ab88436d7cd00c1579da30",
+      "patch_id": "e0cfba4a52efe8f7af55d12b49b7d8fdead1a389",
+      "started": "2026-12-21T08:33:27Z",
+      "finished": "2026-12-21T08:33:56Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "pytest -q --tb=short tests/test_tdpt_stage1_timing_and_dashboard_ui_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-21T08:33:27Z",
+          "finished": "2026-12-21T08:33:31Z",
+          "output_tail": [
+            "...............                                                          [100%]",
+            "15 passed in 4.40s"
+          ],
+          "output_sha256": "e6483015044e1a3f405b0adcf5652b2d9f4a3a951980f0595c03c2e8f442abaf",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short tests/test_rsdh_tasks_dashboard_ui.py tests/test_teet_dashboard_timing_ui.py tests/test_cehm_dashboard_modal_ui.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-21T08:33:31Z",
+          "finished": "2026-12-21T08:33:38Z",
+          "output_tail": [
+            "....................................                                     [100%]",
+            "36 passed in 6.77s"
+          ],
+          "output_sha256": "77f52895f504cbf150de4b71269ecc1ca856c6b0ee90e5e0228b59c9ba59c7f1",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff format --check tests/test_tdpt_stage1_timing_and_dashboard_ui_integration.py && ruff check tests/test_tdpt_stage1_timing_and_dashboard_ui_integration.py && mypy tests/test_tdpt_stage1_timing_and_dashboard_ui_integration.py && bash scripts/verify.sh --static-only --quiet",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-21T08:33:38Z",
+          "finished": "2026-12-21T08:33:42Z",
+          "output_tail": [
+            "1 file already formatted",
+            "All checks passed!",
+            "Success: no issues found in 1 source file",
+            "  ok   == 1. JSON manifests parse & 1b. Runtime versions and Codex marketplace agree ==",
+            "  ok   == 2. Skill frontmatter is exactly name + description ==",
+            "  ok   == 3. Relative links resolve ==",
+            "  ok   == 4. ToC anchors match headings ==",
+            "  ok   == 5. No stale cross-namespace references ==",
+            "  ok   == 5b. Rule files start with frontmatter ==",
+            "  ok   == 6. Session-start hook emits valid JSON for both runtimes ==",
+            "  ok   == 7. Methodology skills stay faithful to their sources ==",
+            "  ok   == 8. Every supporting skill file is referenced by something ==",
+            "  ok   == 9. The dev-* rename is complete ==",
+            "  ok   == 10. Orchestrators route to a variant, never the router ==",
+            "  ok   == 10b. Observation log schema (shared log: errors are warnings) ==",
+            "PASS — safe to publish"
+          ],
+          "output_sha256": "56a91548b5534005787f7837556a8fcd3a6b6ae6211002e7a5dc1795c252b02e",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "pytest -q --tb=short tests/test_tdpt_parallel_quality_and_estimator_integration.py tests/test_tdpt_review_worktree_and_sdd_plans_integration.py tests/test_tdpt_stage1_timing_and_dashboard_ui_integration.py --junitxml=build/test-results/tdpt_integration.xml",
+          "expect": "exit 0; results build/test-results/tdpt_integration.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-21T08:33:42Z",
+          "finished": "2026-12-21T08:33:53Z",
+          "output_tail": [
+            ".....................................................                    [100%]",
+            "53 passed in 11.59s"
+          ],
+          "output_sha256": "311d1fe49e7bf31d45646cc92ca3d7785ba5df22270635bd8ac6a23825d9bcce",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/tdpt_integration.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 26,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_tdpt_hp_01_parallel_coordinator_mirrors_concurrent_progress",
+                  "classname": "tests.test_tdpt_parallel_quality_and_estimator_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tdpt_hp_01_uncached_completion_leaves_cached_checks_zero",
+                  "classname": "tests.test_tdpt_parallel_quality_and_estimator_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tdpt_hp_01_cache_hit_run_reports_cached_checks_end_to_end",
+                  "classname": "tests.test_tdpt_parallel_quality_and_estimator_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tdpt_hp_02_scheduled_profile_matches_release_baseline",
+                  "classname": "tests.test_tdpt_parallel_quality_and_estimator_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tdpt_hp_02_scheduled_lease_ttl_matches_release",
+                  "classname": "tests.test_tdpt_parallel_quality_and_estimator_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tdpt_st_01_out_of_order_writes_keep_counters_monotonic_through_finalize",
+                  "classname": "tests.test_tdpt_parallel_quality_and_estimator_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tdpt_st_01_stale_running_write_after_finalize_keeps_terminal_summary",
+                  "classname": "tests.test_tdpt_parallel_quality_and_estimator_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tdpt_hp_03_side_worktree_review_discovery_and_latest_verdict",
+                  "classname": "tests.test_tdpt_review_worktree_and_sdd_plans_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tdpt_ec_01_unverdicted_skip_stale_copy_and_side_worktree_cache",
+                  "classname": "tests.test_tdpt_review_worktree_and_sdd_plans_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tdpt_hp_04_all_complete_sdd_and_legacy_en_plans_marked_done",
+                  "classname": "tests.test_tdpt_review_worktree_and_sdd_plans_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tdpt_ec_02_checkbox_only_plan_done_only_when_fully_checked",
+                  "classname": "tests.test_tdpt_review_worktree_and_sdd_plans_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tdpt_hp_05_stage1_spec_harvest_and_git_add_inception",
+                  "classname": "tests.test_tdpt_stage1_timing_and_dashboard_ui_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tdpt_hp_05_gate_ledger_timestamp_skips_git_add_lookup",
+                  "classname": "tests.test_tdpt_stage1_timing_and_dashboard_ui_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tdpt_ec_03_stage0_placeholders_are_excluded_from_start_candidates",
+                  "classname": "tests.test_tdpt_stage1_timing_and_dashboard_ui_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tdpt_ec_03_stage0_placeholder_match_is_start_anchored[Stage 0: Ready for Stage 1-True]",
+                  "classname": "tests.test_tdpt_stage1_timing_and_dashboard_ui_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tdpt_ec_03_stage0_placeholder_match_is_start_anchored[  stage0 handoff-True]",
+                  "classname": "tests.test_tdpt_stage1_timing_and_dashboard_ui_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tdpt_ec_03_stage0_placeholder_match_is_start_anchored[Ready for Stage 1-True]",
+                  "classname": "tests.test_tdpt_stage1_timing_and_dashboard_ui_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tdpt_ec_03_stage0_placeholder_match_is_start_anchored[Stage 2: revised after Stage 0 handoff-False]",
+                  "classname": "tests.test_tdpt_stage1_timing_and_dashboard_ui_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tdpt_ec_03_stage0_placeholder_match_is_start_anchored[Stage 01: not a placeholder-False]",
+                  "classname": "tests.test_tdpt_stage1_timing_and_dashboard_ui_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tdpt_ec_03_stage0_placeholder_match_is_start_anchored[Stage 1: Brainstorming design spec-False]",
+                  "classname": "tests.test_tdpt_stage1_timing_and_dashboard_ui_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tdpt_ec_03_stage0_placeholder_match_is_start_anchored[None-False]",
+                  "classname": "tests.test_tdpt_stage1_timing_and_dashboard_ui_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tdpt_ec_03_stage0_only_state_file_is_not_harvested",
+                  "classname": "tests.test_tdpt_stage1_timing_and_dashboard_ui_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tdpt_ar_01_done_epic_skips_archive_excludes_vi_and_memoizes_git_add",
+                  "classname": "tests.test_tdpt_stage1_timing_and_dashboard_ui_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tdpt_hp_06_node_vm_parallel_banner_and_null_timing_fallback",
+                  "classname": "tests.test_tdpt_stage1_timing_and_dashboard_ui_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tdpt_fr_01_node_vm_legacy_quality_and_null_timing_degrade_cleanly",
+                  "classname": "tests.test_tdpt_stage1_timing_and_dashboard_ui_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tdpt_hp_06_headless_chrome_cdp_parallel_banner_and_timing",
+                  "classname": "tests.test_tdpt_stage1_timing_and_dashboard_ui_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "V6",
+          "phase": "TIER-C",
+          "command": "pytest -q --tb=short tests/test_tdpt_stage1_timing_and_dashboard_ui_integration.py::test_tdpt_hp_06_headless_chrome_cdp_parallel_banner_and_timing --junitxml=build/test-results/task_05_cdp.xml # tier: C2",
+          "expect": "exit 0; results build/test-results/task_05_cdp.xml",
+          "needs": [
+            "CHROME_BIN"
+          ],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-21T08:33:53Z",
+          "finished": "2026-12-21T08:33:55Z",
+          "output_tail": [
+            ".                                                                        [100%]",
+            "1 passed in 1.11s"
+          ],
+          "output_sha256": "d40f86cec22ce9eff8b5bcb1061ca911ae5ea7854fd90fa8be313cf1e0e05292",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/task_05_cdp.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 1,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_tdpt_hp_06_headless_chrome_cdp_parallel_banner_and_timing",
+                  "classname": "tests.test_tdpt_stage1_timing_and_dashboard_ui_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "scripts/verify.sh",
+            "skills/check-tasks/resources/dashboard/tasks_dashboard.html",
+            "tests/test_tdpt_stage1_timing_and_dashboard_ui_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}
