@@ -123,7 +123,7 @@ And "partial-plan" has status == "unstarted"
 - **Source** (`check_tasks.py:L2136-L2145`): `harvest_epics_overview` classifies standalone plans as `in_progress` whenever `has_sdd_progress` is True without checking whether all tasks are `done`.
 - **New contract**:
   - Add `_iter_sdd_progress_paths(roots, plan_stem)` probing both `plan_stem` and `f"{plan_stem}.en"` (if not already ending with `.en`), deduplicated by resolved path.
-  - Parse markdown `- [x]` / `- [ ]` checkboxes per plan file in `_discover_standalone_plans`; set `all_checkboxes_done = (checked_count > 0 and unchecked_count == 0)`.
+  - Parse markdown `- [x]` / `- [ ]` checkboxes per parsed task section in `_discover_standalone_plans`; set `all_checkboxes_done = True` only when `raw_tasks` is non-empty and **every** parsed task section contains at least one `- [x]` checkbox and zero `- [ ]` checkboxes.
   - Add `_is_standalone_plan_all_done(plan, *, has_active_wt)` returning True when `plan["tasks"]` is non-empty and either all tasks have `status == "done"` or (`not has_active_wt` and `plan.get("all_checkboxes_done") is True`).
   - When `_is_standalone_plan_all_done` is True, set `status = "done"` in `harvest_epics_overview` and mark all plan tasks `done` / route them to `completed_tasks` in `extract_task_progress`.
 

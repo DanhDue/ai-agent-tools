@@ -77,7 +77,7 @@ sequenceDiagram
 
 | Capability | Canonical Entry Point | Supporting Tests |
 |---|---|---|
-| Parallel quality telemetry (`#2339`) | `skills/quality_check/resources/scripts/verify_polyglot_registry.py` (`_QualityRunCoordinator`, `L510-L850`, `L2848`) | `tests/test_tdpt_parallel_quality_and_estimator_integration.py` |
+| Parallel quality telemetry (`#2339`) | `skills/quality_check/resources/scripts/verify_polyglot_registry.py` (`_estimate_ttl_sec` `L185-L195`, `_QualityRunCoordinator` `L510-L850`, `L2848`) | `tests/test_tdpt_parallel_quality_and_estimator_integration.py` |
 | `scheduled` estimator profile (`#2454`) | `scripts/estimate_heartbeat.py` (`PROFILE_BASELINES`, `build_parser`, `L23-L29`, `L409-L410`) | `tests/test_tdpt_parallel_quality_and_estimator_integration.py` |
 | Side-worktree reviews & default verdicted round (`#2265`) | `skills/check-tasks/resources/scripts/tasks_server.py` (`_build_epic_review_roots`, `parse_review_results`, `L726-L830`, `L1212-L1375`) and `check_tasks.py` (`L3438-L3444`, `L4045-L4085`) | `tests/test_tdpt_review_worktree_and_sdd_plans_integration.py`, `tests/test_cehm_history_aggregator.py` |
 | Standalone SDD completion & `.en` lookup (`#2059`, `#2063`) | `skills/check-tasks/resources/scripts/check_tasks.py` (`_parse_sdd_progress`, `_discover_standalone_plans`, `harvest_epics_overview`, `extract_task_progress`, `L1681-L2400`) | `tests/test_tdpt_review_worktree_and_sdd_plans_integration.py` |
@@ -110,22 +110,22 @@ Integration results (live, needs: CHROME_BIN): pytest -q --tb=short tests/test_t
 
 ## Least-Confident Decisions
 
-### LCD-1: Parallel capability snapshot and cache accounting inside `_QualityRunCoordinator`
+### LCD-1: Parallel capability snapshot ordering and cache accounting inside `_QualityRunCoordinator`
 
-- **Assumption**: Every provider execution path in `verify_polyglot_registry.py` calls `coordinator.start_step` before `coordinator.complete_step` with matching `(provider, capability)` pairs, so computing `running_checks`, `completed_checks`, `cached_checks`, and `failed_checks` from `self._steps` under `self._lock` stays exact across parallel `ThreadPoolExecutor` threads without missing cache hits.
-- **If wrong**: `running_checks` could leak stale running entries or `cached_checks` could undercount on cache hits, surfacing first in `tests/test_tdpt_parallel_quality_and_estimator_integration.py` and `tests/test_rsdh_heartbeat_quality.py`.
+- **Assumption**: Stamping each `_QualityRunCoordinator` snapshot with a monotonic `snapshot_seq` under `self._lock` and ignoring incoming entries with `incoming.snapshot_seq <= existing.snapshot_seq` inside `_mutate` prevents out-of-order writes across parallel `ThreadPoolExecutor` threads from regressing `completed_checks` or resurrecting finished capabilities into `running_checks`.
+- **If wrong**: `running_checks` could leak stale running entries or `completed_checks` could move backwards under thread contention, surfacing first in `tests/test_tdpt_parallel_quality_and_estimator_integration.py` and `tests/test_rsdh_heartbeat_quality.py`.
 - **Tasks**: `task_01_parallel_quality_telemetry_and_scheduled_estimator.md`
 
-### LCD-2: Side-worktree review file precedence and default verdicted round across mixed single/per-round files
+### LCD-2: Side-worktree review file precedence and cache invalidation across linked worktrees
 
-- **Assumption**: Selecting the freshest review file by `mtime` across all linked git worktrees holding `.devtool/epic/<variant>/` and choosing the highest round with a non-empty completed verdict across both inline `## Round N` headings and sibling `*_round_N.md` files never masks explicit `target_round` requests or breaks `_REVIEW_PARSE_CACHE` invalidation.
-- **If wrong**: Stale worktree copies could shadow main-checkout updates or sibling round files could fail to invalidate the cache, surfacing first in `tests/test_tdpt_review_worktree_and_sdd_plans_integration.py` and `tests/test_cehm_history_aggregator.py`.
+- **Assumption**: Restricting extra review roots to worktrees matching `_worktree_matches_slug` or holding untracked/modified review files against `HEAD`, ranking candidate review files by content first (highest verdicted round, then highest available round, `mtime` tie-break), and watching all candidate paths plus `<git-common-dir>/worktrees` and `.worktrees/` in `_REVIEW_PARSE_CACHE` prevents freshly checked-out stale copies from shadowing active reviews and guarantees immediate cache invalidation.
+- **If wrong**: Stale tracked copies in unrelated worktrees could shadow newer rounds or cross-worktree writes could hide behind stale cache entries, surfacing first in `tests/test_tdpt_review_worktree_and_sdd_plans_integration.py` and `tests/test_cehm_history_aggregator.py`.
 - **Tasks**: `task_02_side_worktree_review_discovery_and_verdict_round.md`
 
-### LCD-3: Bounded `git log --follow --diff-filter=A` inception lookup and Headless Chrome CDP UI rendering
+### LCD-3: Process-cached `git log --follow --diff-filter=A --format=%aI` inception lookup and Headless Chrome CDP UI rendering
 
-- **Assumption**: Bounding `git log --follow --diff-filter=A --format=%cI` to `<= 2` spec files per epic with `_SCAN_CTX.cache` and a `2.0s` timeout preserves `scan_repo` latency and `TEET-AR-01` while surviving spec relocation, and `tasks_dashboard.html` renders concurrent progress bars and `null` timing fallbacks cleanly in Headless Chrome CDP.
-- **If wrong**: Relocated specs could regress to post-move `mtime`, `scan_repo` could slow down on large histories, or DOM layout/console errors could appear in `tasks_dashboard.html`, surfacing first in `tests/test_tdpt_stage1_timing_and_dashboard_ui_integration.py` and `tests/test_teet_harvester_timing.py`.
+- **Assumption**: Memoizing per-file `git log --follow --diff-filter=A --format=%aI` lookups in a process-level cache keyed by `(repo, rel_path, blob_sha)` (skipping when an earlier Gate Ledger timestamp already exists) survives Stage 4 rebases with near-zero repeat poll latency while preserving `TEET-AR-01`, and `tasks_dashboard.html` renders concurrent progress bars and `null` timing fallbacks cleanly in Headless Chrome CDP.
+- **If wrong**: Rebased `done` epics could lose original inception dates, repeat dashboard polls could stall on subprocess overhead, or DOM layout/console errors could appear in `tasks_dashboard.html`, surfacing first in `tests/test_tdpt_stage1_timing_and_dashboard_ui_integration.py` and `tests/test_teet_harvester_timing.py`.
 - **Tasks**: `task_04_stage1_epic_timing_anchoring.md`, `task_05_dashboard_ui_cdp_and_verify_section59.md`
 
 ## Rollout Strategy
@@ -149,4 +149,5 @@ Integration results (live, needs: CHROME_BIN): pytest -q --tb=short tests/test_t
 
 ## Spec Errata
 
-None recorded.
+- **[SE-01] Wave Serialization for Shared `check_tasks.py`**: Stage 1 spec listed Tasks 03 and 04 in parallel Wave 2; because both tasks modify `skills/check-tasks/resources/scripts/check_tasks.py`, Stage 2 serialized them into Wave 2 (Task 03), Wave 3 (Task 04), and Wave 4 (Task 05) to guarantee zero 2-slot merge conflicts.
+- **[SE-02] Per-File `git log --follow --format=%aI` and Process-Level Memoization**: Stage 1 spec described a batched `git log --follow --format=%cI` over multiple paths. Because Git rejects `--follow` with more than one pathspec and Stage 4 rebases overwrite committer date `%cI`, Task 04 invokes per-file `git log --follow --diff-filter=A --format=%aI`, skips the lookup when an earlier Gate Ledger timestamp already exists, and memoizes results in a process-level cache keyed by `(repo, rel_path, blob_sha)`.

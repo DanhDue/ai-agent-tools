@@ -63,10 +63,12 @@ Scenario: [TDPT-HP-06] [Tier C - Integration] Dashboard renders concurrent quali
   Given tasks_dashboard.html loaded in Headless Chrome CDP against a mocked repo payload
   And the payload contains a running quality_active entry with total_checks=4, completed_checks=2, cached_checks=1, worktree=".worktrees/alpha_epic", and 2 concurrent running_checks ("rust-core:coverage", "web-quality:e2e")
   And the active epic entry has started_at=null, ended_at=null while repo.active_epic_timing has started_at="2026-12-10T08:00:00+00:00"
-  When the dashboard renders the telemetry banner and epic timing row
+  And the epic history review payload reports principal available_rounds=[1, 2] and default round=2
+  When the dashboard renders the telemetry banner, epic timing row, and review tab
   Then zero browser console errors or uncaught page errors occur
-  And the quality banner displays "2/4" progress, "50%" bar width, both concurrent running_checks labels, the cached badge, and the worktree badge with positive bounding-box dimensions
+  And the quality banner displays "2/4" progress, "50%" bar width, both concurrent running_checks labels, the cached badge, and the non-root worktree badge with positive bounding-box dimensions
   And the epic timing element resolves and displays the fallback start time from repo.active_epic_timing instead of "—"
+  And the review round tab for Round 2 carries the "active" class by default
 
 Scenario: [TDPT-FR-01] [Tier C - Integration] Dashboard degrades cleanly on legacy quality_active payloads and null epic timing without NaN or console errors
   Given tasks_dashboard.html evaluating a legacy quality_active payload with only step_index=1, step_total=3, provider="python-quality", capability="lint", and no running_checks or total_checks fields
@@ -82,10 +84,12 @@ Scenario: [TDPT-FR-01] [Tier C - Integration] Dashboard degrades cleanly on lega
 Given tasks_dashboard.html loaded in Headless Chrome CDP against a mocked repo payload
 And the payload contains a running quality_active entry with total_checks=4, completed_checks=2, cached_checks=1, worktree=".worktrees/alpha_epic", and 2 concurrent running_checks ("rust-core:coverage", "web-quality:e2e")
 And the active epic entry has started_at=null, ended_at=null while repo.active_epic_timing has started_at="2026-12-10T08:00:00+00:00"
-When the dashboard renders the telemetry banner and epic timing row
+And the epic history review payload reports principal available_rounds=[1, 2] and default round=2
+When the dashboard renders the telemetry banner, epic timing row, and review tab
 Then zero browser console errors or uncaught page errors occur
-And the quality banner displays "2/4" progress, "50%" bar width, both concurrent running_checks labels, the cached badge, and the worktree badge with positive bounding-box dimensions
+And the quality banner displays "2/4" progress, "50%" bar width, both concurrent running_checks labels, the cached badge, and the non-root worktree badge with positive bounding-box dimensions
 And the epic timing element resolves and displays the fallback start time from repo.active_epic_timing instead of "—"
+And the review round tab for Round 2 carries the "active" class by default
 ```
 
 #### Scenario: [TDPT-FR-01] [Tier C - Integration] Dashboard degrades cleanly on legacy quality_active payloads and null epic timing without NaN or console errors
@@ -102,7 +106,7 @@ And resolveEpicTimingMeta returns hasValidStart=false and durationText="—"
 
 | ID | Phase | Command | Expect | Needs |
 |----|-------|---------|--------|-------|
-| V1 | RED | `pytest -q --tb=short tests/test_tdpt_stage1_timing_and_dashboard_ui_integration.py::test_tdpt_fr_01_dashboard_legacy_quality_and_null_timing_fallback` | exit 1; contains "FAILED" | — |
+| V1 | RED | `pytest -q --tb=short tests/test_tdpt_stage1_timing_and_dashboard_ui_integration.py::test_tdpt_hp_06_node_vm_parallel_banner_and_null_timing_fallback` | exit 1; contains "FAILED" | — |
 | V2 | GREEN | `pytest -q --tb=short tests/test_tdpt_stage1_timing_and_dashboard_ui_integration.py` | exit 0; contains "passed" | — |
 | V3 | REGRESSION | `pytest -q --tb=short tests/test_rsdh_tasks_dashboard_ui.py tests/test_teet_dashboard_timing_ui.py tests/test_cehm_dashboard_modal_ui.py` | exit 0; contains "passed" | — |
 | V4 | TIER-B | `ruff format --check tests/test_tdpt_stage1_timing_and_dashboard_ui_integration.py && ruff check tests/test_tdpt_stage1_timing_and_dashboard_ui_integration.py && mypy tests/test_tdpt_stage1_timing_and_dashboard_ui_integration.py && bash scripts/verify.sh --static-only --quiet` | exit 0 | — |
@@ -123,7 +127,7 @@ And resolveEpicTimingMeta returns hasValidStart=false and durationText="—"
 - **Source** (`tasks_dashboard.html:L4682-L4716`): `renderLiveTelemetryBanner` currently reads `step_index / step_total` and renders one `provider · capability` line.
 - **Source** (`tasks_dashboard.html:L5434-L5440`): `resolveEpicTimingMeta` currently checks `epicMeta.started_at !== undefined || epicMeta.ended_at !== undefined`, which treats `null` as present and blocks fallback to `repo.active_epic_timing`.
 - **New contract (`LCD-3`)**:
-  - In `renderLiveTelemetryBanner`: when `run.total_checks != null` or `Array.isArray(run.running_checks)`, compute `completedChecks = Number(run.completed_checks || 0)`, `totalChecks = Number(run.total_checks || run.step_total || 0)`, `pct = totalChecks > 0 ? Math.min(100, Math.round((completedChecks / totalChecks) * 100)) : 0`; render each entry in `running_checks` with `data-running-check="<provider>:<capability>"`, cached/failed badges when `> 0`, and a `data-quality-worktree` badge when `run.worktree` is a non-empty worktree path. When legacy payload omits `total_checks` and `running_checks`, fall back to `step_index / step_total` (`Math.round((stepIndex / stepTotal) * 100)`).
+  - In `renderLiveTelemetryBanner`: when `run.total_checks != null` or `Array.isArray(run.running_checks)`, compute `completedChecks = Number(run.completed_checks || 0)`, `totalChecks = Number(run.total_checks || run.step_total || 0)`, `pct = totalChecks > 0 ? Math.min(100, Math.round((completedChecks / totalChecks) * 100)) : 0`; render each entry in `running_checks` with `data-running-check="<provider>:<capability>"`, cached/failed badges when `> 0`, and a `data-quality-worktree` badge only when normalized `run.worktree` is non-empty and differs from normalized `repo.path` (omitted for main-checkout runs). When legacy payload omits `total_checks` and `running_checks`, fall back to `step_index / step_total` (`Math.round((stepIndex / stepTotal) * 100)`).
   - In `resolveEpicTimingMeta`: use `epicMeta.started_at != null || epicMeta.ended_at != null`.
   - In `scripts/verify.sh`: append Section `"59"` with the three `tests/test_tdpt_*_integration.py` suites.
 

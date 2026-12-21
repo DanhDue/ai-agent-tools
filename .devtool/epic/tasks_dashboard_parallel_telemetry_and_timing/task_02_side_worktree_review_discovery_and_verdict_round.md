@@ -21,7 +21,7 @@ Epic: [tasks_dashboard_parallel_telemetry_and_timing](tasks_dashboard_parallel_t
 
 Close observation `#2265` (`LCD-2`):
 
-1. Expand review checkout-root discovery in `skills/check-tasks/resources/scripts/tasks_server.py` (`_build_epic_review_roots`) and `skills/check-tasks/resources/scripts/check_tasks.py` (`build_epic_pipeline_telemetry` / `principal_review.md` & `review_results.md` lookup) to scan **all** linked git worktrees (including detached or suffixed side worktrees such as `.worktrees/<epic>-review`) holding `.devtool/epic/<variant>/`, choosing the freshest matching review file by `mtime`.
+1. Expand review checkout-root discovery in `skills/check-tasks/resources/scripts/tasks_server.py` (`_build_epic_review_roots`) and `skills/check-tasks/resources/scripts/check_tasks.py` (`build_epic_pipeline_telemetry` / `principal_review.md` & `review_results.md` lookup) to include linked worktrees matching `_worktree_matches_slug` or holding untracked/modified review files against `HEAD`, ranking candidate files by content first (highest verdicted round, then highest available round, `mtime` tie-break) so stale tracked copies in freshly checked-out unrelated worktrees never shadow newer rounds.
 2. Update `parse_review_results` in `tasks_server.py` so that when `target_round is None` and the filename does not pin a round, it defaults to the **highest round number holding a completed verdict** across both inline `## Round N` headings and sibling `*_round_N.md` files (falling back to the highest available round when no round holds a verdict).
 3. Update pinned test `tests/test_cehm_history_aggregator.py:L412` (`mixed_epic`) where default round shifts from `1` (`🔴 REVISE`) to `2` (`🟢 LGTM`).
 
@@ -70,13 +70,15 @@ Scenario: [TDPT-HP-03] [Tier C - Integration] Side-worktree review files are dis
   And "LGTM" is in result["verdict"]
   And check_tasks.build_epic_pipeline_telemetry locates the same side-worktree review file
 
-Scenario: [TDPT-EC-01] [Tier C - Integration] Unverdicted Round 1 is skipped in favor of verdicted Round 2, and all-unverdicted files fall back to highest round
+Scenario: [TDPT-EC-01] [Tier C - Integration] Unverdicted Round 1 is skipped, stale checked-out worktree copies do not shadow higher rounds, and side-worktree writes invalidate the parse cache
   Given a repository with ".devtool/epic/ec_rev/principal_review.md" containing "## Round 1" with no verdict line and "## Round 2" with "- **Overall Verdict**: 🟢 LGTM"
+  And a freshly created unrelated worktree holding a stale tracked Round 1 copy with a newer filesystem mtime
   And a second epic "ec_empty" with "## Round 1" and "## Round 2" both having no verdict line
   When tasks_server.parse_review_results runs without target_round on both epics
-  Then "ec_rev" returns round == 2 and verdict containing "LGTM"
+  Then "ec_rev" returns round == 2 and verdict containing "LGTM" despite the unrelated worktree's newer mtime
   And "ec_empty" returns round == 2 and verdict == "UNKNOWN"
   And passing target_round=1 on "ec_rev" still returns round == 1 explicitly
+  And after priming the cache from root, writing a new Round 3 verdict in a side worktree is returned on the very next parse_review_results call
 ```
 
 #### Scenario: [TDPT-HP-03] [Tier C - Integration] Side-worktree review files are discovered and parse_review_results defaults to the latest verdicted round
@@ -93,15 +95,17 @@ And "LGTM" is in result["verdict"]
 And check_tasks.build_epic_pipeline_telemetry locates the same side-worktree review file
 ```
 
-#### Scenario: [TDPT-EC-01] [Tier C - Integration] Unverdicted Round 1 is skipped in favor of verdicted Round 2, and all-unverdicted files fall back to highest round
+#### Scenario: [TDPT-EC-01] [Tier C - Integration] Unverdicted Round 1 is skipped, stale checked-out worktree copies do not shadow higher rounds, and side-worktree writes invalidate the parse cache
 
 ```gherkin
 Given a repository with ".devtool/epic/ec_rev/principal_review.md" containing "## Round 1" with no verdict line and "## Round 2" with "- **Overall Verdict**: 🟢 LGTM"
+And a freshly created unrelated worktree holding a stale tracked Round 1 copy with a newer filesystem mtime
 And a second epic "ec_empty" with "## Round 1" and "## Round 2" both having no verdict line
 When tasks_server.parse_review_results runs without target_round on both epics
-Then "ec_rev" returns round == 2 and verdict containing "LGTM"
+Then "ec_rev" returns round == 2 and verdict containing "LGTM" despite the unrelated worktree's newer mtime
 And "ec_empty" returns round == 2 and verdict == "UNKNOWN"
 And passing target_round=1 on "ec_rev" still returns round == 1 explicitly
+And after priming the cache from root, writing a new Round 3 verdict in a side worktree is returned on the very next parse_review_results call
 ```
 
 ## Verification
@@ -128,11 +132,11 @@ And passing target_round=1 on "ec_rev" still returns round == 1 explicitly
 - **Source** (`tasks_server.py:L726-L742`): `_build_epic_review_roots` currently checks only `repo_dir / ".worktrees" / v` for exact `_epic_slug_variants(active_epic)` and `repo_dir`.
 - **Source** (`tasks_server.py:L1318-L1326`): `parse_review_results` currently picks `result["available_rounds"][0]` when `target_round is None`.
 - **New contract (`LCD-2`)**:
-  - `_build_epic_review_roots` also scans all linked worktrees from `check_tasks.scan_worktrees(repo_dir)` and subdirectories of `repo_dir / ".worktrees"` that contain `.devtool/epic/<variant>/` for any slug variant of `active_epic`.
-  - When multiple candidate review files exist across roots for the same requested file name/kind, pick the existing file with the highest `stat().st_mtime` (ties broken by worktree-before-root order).
+  - `_build_epic_review_roots` includes exact slug-variant worktrees, linked worktrees from `check_tasks.scan_worktrees(repo_dir)` matching `_worktree_matches_slug`, and any other linked worktree where the epic's review file is untracked or modified relative to `HEAD` (checked via `git -C <wt> status --porcelain -- <rel_epic_dir>`), plus `repo_dir`.
+  - Across all existing candidate review files (in both `tasks_server.py` and `check_tasks.py:L4045-L4085`), rank candidates by content first: `(max_verdicted_round, max_available_round, stat().st_mtime)` so freshly checked-out stale tracked copies in unrelated worktrees never beat higher verdicted rounds.
   - Add `_has_completed_verdict(text: str) -> bool` checking the existing verdict regex and rejecting empty or placeholder values (`unknown`, `pending`, `none`, `tbd`, `n/a`, `-`, `—`).
   - When `target_round is None` and `m_file_round is None`, evaluate every round across `parsed_rounds` and sibling `*_round_N.md` files; select `max(verdicted_rounds)` if non-empty, else `max(available_rounds)`. If the selected round resides in a sibling `*_round_N.md` file, load `round_content` from that sibling file.
-  - Record all probed sibling round files in `_REVIEW_PARSE_CACHE` `watch_sigs`.
+  - In `_REVIEW_PARSE_CACHE` `watch_sigs`, watch **every** path returned by `_collect_review_candidates` (existing or not), all discovered sibling round files, plus `<git-common-dir>/worktrees` and `repo_dir / ".worktrees"` directory signatures so new side-worktree reviews immediately invalidate the cache.
 
 ## Definition of Done
 

@@ -46,7 +46,7 @@ Read-only context:
 ## Impact Analysis & Blast Radius
 
 - **Target Files & Symbols**:
-  - `skills/quality_check/resources/scripts/verify_polyglot_registry.py`: `_QualityRunCoordinator` (`L510-L850`), `execute_provider` `complete_step` call (`L2790-L2860`), `--profile` CLI help (`L3695-L3705`)
+  - `skills/quality_check/resources/scripts/verify_polyglot_registry.py`: `_estimate_ttl_sec` (`L185-L195`), `_QualityRunCoordinator` (`L510-L850`), `execute_provider` `complete_step` call (`L2790-L2860`), `--profile` CLI help (`L3695-L3705`)
   - `scripts/estimate_heartbeat.py`: `PROFILE_BASELINES` (`L23-L29`), `build_parser` `--quality-profile` choices (`L405-L415`)
 - **Downstream Callers**: `tests/test_rsdh_heartbeat_quality.py`, `tests/test_hwt_wait_telemetry.py`, `tests/test_gfhs_semaphore_and_estimator.py`
 - **Cross-Platform Bridges**: None
@@ -76,10 +76,10 @@ Scenario: [TDPT-HP-02] [Tier C - Integration] Heartbeat estimator accepts schedu
   And invoking estimate_heartbeat.py for every profile in ("pr", "epic", "scheduled", "release") exits with code 0
   And "verify_polyglot_registry.py --help" mentions "scheduled" in the "--profile" help text
 
-Scenario: [TDPT-ST-01] [Tier C - Integration] Multi-threaded capability lifecycle transitions keep parallel telemetry counters exact through finalize
+Scenario: [TDPT-ST-01] [Tier C - Integration] Multi-threaded capability lifecycle transitions and out-of-order writes keep parallel telemetry counters monotonic through finalize
   Given a _QualityRunCoordinator with 4 planned steps
-  When 2 steps start concurrently, 1 completes as passed (cached=False), 1 completes as passed (cached=True), 1 completes as failed, and 1 remains running when finalize("failed") is called
-  Then after each transition total_checks == 4 and len(running_checks) matches the exact active step count
+  When 2 steps start concurrently, 1 completes as passed (cached=False), 1 completes as passed (cached=True), 1 completes as failed, and an older snapshot_seq write arrives after a newer snapshot_seq write before finalize("failed") is called
+  Then the stale lower snapshot_seq write is ignored without regressing completed_checks or resurrecting finished checks into running_checks
   And after finalize("failed") running_checks is empty, completed_checks == 4, cached_checks == 1, failed_checks == 2, and status == "failed"
 ```
 
@@ -107,12 +107,12 @@ And invoking estimate_heartbeat.py for every profile in ("pr", "epic", "schedule
 And "verify_polyglot_registry.py --help" mentions "scheduled" in the "--profile" help text
 ```
 
-#### Scenario: [TDPT-ST-01] [Tier C - Integration] Multi-threaded capability lifecycle transitions keep parallel telemetry counters exact through finalize
+#### Scenario: [TDPT-ST-01] [Tier C - Integration] Multi-threaded capability lifecycle transitions and out-of-order writes keep parallel telemetry counters monotonic through finalize
 
 ```gherkin
 Given a _QualityRunCoordinator with 4 planned steps
-When 2 steps start concurrently, 1 completes as passed (cached=False), 1 completes as passed (cached=True), 1 completes as failed, and 1 remains running when finalize("failed") is called
-Then after each transition total_checks == 4 and len(running_checks) matches the exact active step count
+When 2 steps start concurrently, 1 completes as passed (cached=False), 1 completes as passed (cached=True), 1 completes as failed, and an older snapshot_seq write arrives after a newer snapshot_seq write before finalize("failed") is called
+Then the stale lower snapshot_seq write is ignored without regressing completed_checks or resurrecting finished checks into running_checks
 And after finalize("failed") running_checks is empty, completed_checks == 4, cached_checks == 1, failed_checks == 2, and status == "failed"
 ```
 
@@ -142,8 +142,9 @@ And after finalize("failed") running_checks is empty, completed_checks == 4, cac
 - **New contract (`LCD-1`)**:
   - `start_step` sets `item["started_at"] = _utc_now_iso()` on the running step dict.
   - `complete_step(..., cached: bool = False)` sets `item["cached"] = bool(cached)` and `execute_provider` (`L2848`) passes `cached=bool(cache_outcome and cache_outcome.get("hit"))`.
+  - `_write_run_state` increments a per-coordinator monotonic `self._snapshot_seq` under `self._lock`, attaches `"snapshot_seq": seq` to `entry`, and inside `_mutate` preserves the existing `runs[self.run_id]` entry whenever `existing.get("snapshot_seq", 0) >= seq` (preventing out-of-order thread writes from regressing `completed_checks` or resurrecting finished checks into `running_checks`).
   - `_write_run_state` computes inside `with self._lock:` and writes into `entry`: `worktree` (`str(self.repo_root)`), `total_checks` (`max(self.step_total, len(steps_copy))`), `completed_checks` (steps with `status in ("passed", "failed", "aborted")`), `cached_checks` (steps with `status == "passed"` and `bool(s.get("cached"))`), `failed_checks` (steps with `status in ("failed", "aborted")`), and `running_checks` (list of `{"provider", "capability", "label", "started_at"}` for steps with `status == "running"`).
-- **Source** (`scripts/estimate_heartbeat.py:L23-L29`, `L409-L410`): `PROFILE_BASELINES` has `fast: 15, pr: 120, epic: 210, release: 245, full: 245`. Add `"scheduled": 245` and include `"scheduled"` in `--quality-profile` choices. Update `verify_polyglot_registry.py:L3699` help text to `"Quality profile (pr, epic, scheduled, release)"`.
+- **Source** (`scripts/estimate_heartbeat.py:L23-L29`, `L409-L410`, `verify_polyglot_registry.py:L185-L195`): `PROFILE_BASELINES` has `fast: 15, pr: 120, epic: 210, release: 245, full: 245`. Add `"scheduled": 245` and include `"scheduled"` in `--quality-profile` choices; add `"scheduled"` to `_estimate_ttl_sec`'s `valid_profiles` (`verify_polyglot_registry.py:L185-L195`); update `verify_polyglot_registry.py:L3699` help text to `"Quality profile (pr, epic, scheduled, release)"`.
 
 ## Definition of Done
 

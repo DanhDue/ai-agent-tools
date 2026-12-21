@@ -67,12 +67,14 @@ Scenario: [TDPT-HP-04] [Tier C - Integration] 100%-complete standalone SDD plans
 ### [TDPT-HP-05] Stage 1 Spec Harvesting and Relocated Spec Git-Add Inception
 
 ```gherkin
-Scenario: [TDPT-HP-05] [Tier C - Integration] Stage 1 spec-only epic is harvested and relocated spec retains original git-add inception timestamp
-  Given a git repository with a Stage 1 spec "docs/superpowers/specs/2026-12-10-gamma-epic-design.md" committed at "2026-12-10T08:00:00+00:00"
-  And a second epic "delta_epic" whose design spec was initially committed at "2026-12-01T09:30:00+00:00" and later moved into ".devtool/epic/delta_epic/2026-12-01-delta-epic-design.md" with a newer filesystem mtime "2026-12-15T14:00:00+00:00"
+Scenario: [TDPT-HP-05] [Tier C - Integration] Stage 1 spec-only epic is harvested and relocated spec retains original git-add author timestamp after rebase
+  Given a git repository with an active Stage 1 spec "docs/superpowers/specs/2026-12-10-gamma-epic-design.md" plus ".devtool/state/gamma_epic.md" committed with author date "2026-12-10T08:00:00+00:00"
+  And an orphan historical spec "docs/superpowers/specs/2026-09-16-orphan-spec-design.md" with no Stage 1+ event, heartbeat, or state file
+  And a second epic "delta_epic" whose design spec was initially committed with author date "2026-12-01T09:30:00+00:00" and committer date "2026-12-15T14:00:00+00:00" (simulating Stage 4 rebase) and moved into ".devtool/epic/delta_epic/2026-12-01-delta-epic-design.md"
   When check_tasks.harvest_epics_overview(repo) and check_tasks.compute_epic_timing run
   Then "gamma_epic" appears in epics_summary.epics with source_kind == "spec", status == "in_progress", and started_at == "2026-12-10T08:00:00+00:00"
-  And "delta_epic" resolves started_at == "2026-12-01T09:30:00+00:00" via git log --follow --diff-filter=A
+  And "orphan-spec" appears with source_kind == "spec" and status == "unstarted"
+  And "delta_epic" resolves started_at == "2026-12-01T09:30:00+00:00" via git log --follow --diff-filter=A --format=%aI
 ```
 
 ### [TDPT-HP-06] Headless Chrome CDP Dashboard Telemetry and Timing Rendering
@@ -82,24 +84,28 @@ Scenario: [TDPT-HP-06] [Tier C - Integration] Dashboard renders concurrent quali
   Given tasks_dashboard.html loaded in Headless Chrome CDP against a mocked repo payload
   And the payload contains a running quality_active entry with total_checks=4, completed_checks=2, cached_checks=1, worktree=".worktrees/alpha_epic", and 2 concurrent running_checks ("rust-core:coverage", "web-quality:e2e")
   And the active epic entry has started_at=null, ended_at=null while repo.active_epic_timing has started_at="2026-12-10T08:00:00+00:00"
-  When the dashboard renders the telemetry banner and epic timing row
+  And the epic history review payload reports principal available_rounds=[1, 2] and default round=2
+  When the dashboard renders the telemetry banner, epic timing row, and review tab
   Then zero browser console errors or uncaught page errors occur
-  And the quality banner displays "2/4" progress, "50%" bar width, both concurrent running_checks labels, the cached badge, and the worktree badge with positive bounding-box dimensions
+  And the quality banner displays "2/4" progress, "50%" bar width, both concurrent running_checks labels, the cached badge, and the non-root worktree badge with positive bounding-box dimensions
   And the epic timing element resolves and displays the fallback start time from repo.active_epic_timing instead of "—"
+  And the review round tab for Round 2 carries the "active" class by default
 ```
 
 ## Edge Cases (EC)
 
-### [TDPT-EC-01] Unverdicted Round 1 Skip and All-Unverdicted Fallback
+### [TDPT-EC-01] Unverdicted Round 1 Skip, Stale Worktree Copy, and Cache Invalidation
 
 ```gherkin
-Scenario: [TDPT-EC-01] [Tier C - Integration] Unverdicted Round 1 is skipped in favor of verdicted Round 2, and all-unverdicted files fall back to highest round
+Scenario: [TDPT-EC-01] [Tier C - Integration] Unverdicted Round 1 is skipped, stale checked-out worktree copies do not shadow higher rounds, and side-worktree writes invalidate the parse cache
   Given a repository with ".devtool/epic/ec_rev/principal_review.md" containing "## Round 1" with no verdict line and "## Round 2" with "- **Overall Verdict**: 🟢 LGTM"
+  And a freshly created unrelated worktree holding a stale tracked Round 1 copy with a newer filesystem mtime
   And a second epic "ec_empty" with "## Round 1" and "## Round 2" both having no verdict line
   When tasks_server.parse_review_results runs without target_round on both epics
-  Then "ec_rev" returns round == 2 and verdict containing "LGTM"
+  Then "ec_rev" returns round == 2 and verdict containing "LGTM" despite the unrelated worktree's newer mtime
   And "ec_empty" returns round == 2 and verdict == "UNKNOWN"
   And passing target_round=1 on "ec_rev" still returns round == 1 explicitly
+  And after priming the cache from root, writing a new Round 3 verdict in a side worktree is returned on the very next parse_review_results call
 ```
 
 ### [TDPT-EC-02] Checkbox-Only Standalone Plan Completion
@@ -129,24 +135,24 @@ Scenario: [TDPT-EC-03] [Tier C - Integration] Stage 0 handoff placeholder events
 ### [TDPT-ST-01] Multi-Threaded Capability Telemetry Transitions
 
 ```gherkin
-Scenario: [TDPT-ST-01] [Tier C - Integration] Multi-threaded capability lifecycle transitions keep parallel telemetry counters exact through finalize
+Scenario: [TDPT-ST-01] [Tier C - Integration] Multi-threaded capability lifecycle transitions and out-of-order writes keep parallel telemetry counters monotonic through finalize
   Given a _QualityRunCoordinator with 4 planned steps
-  When 2 steps start concurrently, 1 completes as passed (cached=False), 1 completes as passed (cached=True), 1 completes as failed, and 1 remains running when finalize("failed") is called
-  Then after each transition total_checks == 4 and len(running_checks) matches the exact active step count
+  When 2 steps start concurrently, 1 completes as passed (cached=False), 1 completes as passed (cached=True), 1 completes as failed, and an older snapshot_seq write arrives after a newer snapshot_seq write before finalize("failed") is called
+  Then the stale lower snapshot_seq write is ignored without regressing completed_checks or resurrecting finished checks into running_checks
   And after finalize("failed") running_checks is empty, completed_checks == 4, cached_checks == 1, failed_checks == 2, and status == "failed"
 ```
 
 ## Access and Architecture Rules (AR)
 
-### [TDPT-AR-01] Archive Skip, Mirror Exclusion, and Git-Add Cache
+### [TDPT-AR-01] Archive Skip, Mirror Exclusion, and Process-Level Git-Add Cache
 
 ```gherkin
-Scenario: [TDPT-AR-01] [Tier C - Integration] Done epic timing preserves TEET-AR-01 archive skip, excludes .vi.md mirrors, and caches git-add lookups
+Scenario: [TDPT-AR-01] [Tier C - Integration] Done epic timing preserves TEET-AR-01 archive skip, excludes .vi.md mirrors, and memoizes git-add lookups across scans
   Given a repository with a "done" epic having ".devtool/archive/events_done_epic_20261101.jsonl", a ".vi.md" mirror in "docs/superpowers/specs/", and a committed English spec
-  When check_tasks.scan_repo(repo) executes with spies on _read_stream_events and subprocess.run
+  When check_tasks.scan_repo(repo) executes twice sequentially with spies on _read_stream_events and subprocess.run
   Then _read_stream_events is never called on ".devtool/archive/events_done_epic_20261101.jsonl"
   And no ".vi.md" file is harvested as a Stage 1 epic
-  And repeated calls within the same scan context reuse the cached git-add timestamp without duplicate subprocess calls
+  And the second scan_repo call makes zero git log subprocess calls due to process-level (repo, rel_path, blob_sha) memoization
 ```
 
 ## Failure and Recovery (FR)

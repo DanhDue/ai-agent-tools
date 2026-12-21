@@ -21,9 +21,9 @@ Epic: [tasks_dashboard_parallel_telemetry_and_timing](tasks_dashboard_parallel_t
 
 Close observation `#2340` (backend + doc note, `LCD-3`):
 
-1. Extend `harvest_epics_overview` in `skills/check-tasks/resources/scripts/check_tasks.py` to discover Stage 1 spec-only epics under `docs/superpowers/specs/*-design.md` (excluding `*.vi.md` and dotfiles) and non-Stage-0 `.devtool/state/<slug>.md` epics, deduplicating against already-discovered epics/plans and attaching `started_at`.
-2. Update `compute_epic_timing` to exclude `Stage 0` (`^Stage\s*0\b` / `Ready for Stage 1`) placeholder events and heartbeats from `start_candidates`, and include Stage 1+ events from active non-archived `.devtool/logs/events_<slug>.jsonl` while keeping `.devtool/archive/events_*.jsonl` unread for `done` epics (`TEET-AR-01`).
-3. Extend `_collect_epic_timing_file_candidates` with a bounded, `_SCAN_CTX.cache`-backed `git log --follow --diff-filter=A --format=%cI` lookup (`<= 2` spec files per epic, `2.0s` subprocess timeout) so specs relocated into `.devtool/epic/<slug>/` preserve their original Stage 1 inception timestamp (`LCD-3`).
+1. Extend `harvest_epics_overview` in `skills/check-tasks/resources/scripts/check_tasks.py` to discover Stage 1 spec-only epics under `docs/superpowers/specs/*-design.md` (excluding `*.vi.md` and dotfiles) and non-Stage-0 `.devtool/state/<slug>.md` epics, marking spec-only entries `in_progress` only when a Stage 1+ event, heartbeat, or `.devtool/state/<slug>.md` exists (otherwise `unstarted`), deduplicating against already-discovered epics/plans and attaching `started_at`.
+2. Update `compute_epic_timing` to exclude `Stage 0` (`^\s*Stage\s*0\b` / `^\s*Ready\s+for\s+Stage\s*1\b`) placeholder events and heartbeats from `start_candidates`, and include Stage 1+ events from active non-archived `.devtool/logs/events_<slug>.jsonl` while keeping `.devtool/archive/events_*.jsonl` unread for `done` epics (`TEET-AR-01`).
+3. Extend `_collect_epic_timing_file_candidates` with a process-level memoized `git log --follow --diff-filter=A --format=%aI` lookup keyed by `(repo, rel_path, blob_sha)` (`<= 2` spec files per epic, `2.0s` subprocess timeout, skipped when an earlier Gate Ledger timestamp already exists) so specs relocated into `.devtool/epic/<slug>/` preserve their original Stage 1 author inception timestamp even after Stage 4 rebases (`LCD-3`).
 4. Add a 1-line Stage 1 inception state-stamp instruction to `skills/dev-brainstorming/SKILL.md` (Checklist step 1).
 
 ## Files
@@ -58,12 +58,14 @@ Covers: TDPT-HP-05, TDPT-EC-03, TDPT-AR-01
 
 
 ```gherkin
-Scenario: [TDPT-HP-05] [Tier C - Integration] Stage 1 spec-only epic is harvested and relocated spec retains original git-add inception timestamp
-  Given a git repository with a Stage 1 spec "docs/superpowers/specs/2026-12-10-gamma-epic-design.md" committed at "2026-12-10T08:00:00+00:00"
-  And a second epic "delta_epic" whose design spec was initially committed at "2026-12-01T09:30:00+00:00" and later moved into ".devtool/epic/delta_epic/2026-12-01-delta-epic-design.md" with a newer filesystem mtime "2026-12-15T14:00:00+00:00"
+Scenario: [TDPT-HP-05] [Tier C - Integration] Stage 1 spec-only epic is harvested and relocated spec retains original git-add author timestamp after rebase
+  Given a git repository with an active Stage 1 spec "docs/superpowers/specs/2026-12-10-gamma-epic-design.md" plus ".devtool/state/gamma_epic.md" committed with author date "2026-12-10T08:00:00+00:00"
+  And an orphan historical spec "docs/superpowers/specs/2026-09-16-orphan-spec-design.md" with no Stage 1+ event, heartbeat, or state file
+  And a second epic "delta_epic" whose design spec was initially committed with author date "2026-12-01T09:30:00+00:00" and committer date "2026-12-15T14:00:00+00:00" (simulating Stage 4 rebase) and moved into ".devtool/epic/delta_epic/2026-12-01-delta-epic-design.md"
   When check_tasks.harvest_epics_overview(repo) and check_tasks.compute_epic_timing run
   Then "gamma_epic" appears in epics_summary.epics with source_kind == "spec", status == "in_progress", and started_at == "2026-12-10T08:00:00+00:00"
-  And "delta_epic" resolves started_at == "2026-12-01T09:30:00+00:00" via git log --follow --diff-filter=A
+  And "orphan-spec" appears with source_kind == "spec" and status == "unstarted"
+  And "delta_epic" resolves started_at == "2026-12-01T09:30:00+00:00" via git log --follow --diff-filter=A --format=%aI
 
 Scenario: [TDPT-EC-03] [Tier C - Integration] Stage 0 handoff placeholder events are excluded from compute_epic_timing start_candidates
   Given a repository with ".devtool/logs/events_staged_epic.jsonl" containing a Stage 0 event at "2026-12-01T06:00:00Z" ("Stage 0: Ready for Stage 1") and a Stage 1 event at "2026-12-02T10:00:00Z" ("Stage 1: Brainstorming design spec")
@@ -72,22 +74,24 @@ Scenario: [TDPT-EC-03] [Tier C - Integration] Stage 0 handoff placeholder events
   Then "staged_epic" resolves started_at == "2026-12-02T10:00:00+00:00"
   And "stage0_only" resolves started_at == None
 
-Scenario: [TDPT-AR-01] [Tier C - Integration] Done epic timing preserves TEET-AR-01 archive skip, excludes .vi.md mirrors, and caches git-add lookups
+Scenario: [TDPT-AR-01] [Tier C - Integration] Done epic timing preserves TEET-AR-01 archive skip, excludes .vi.md mirrors, and memoizes git-add lookups across scans
   Given a repository with a "done" epic having ".devtool/archive/events_done_epic_20261101.jsonl", a ".vi.md" mirror in "docs/superpowers/specs/", and a committed English spec
-  When check_tasks.scan_repo(repo) executes with spies on _read_stream_events and subprocess.run
+  When check_tasks.scan_repo(repo) executes twice sequentially with spies on _read_stream_events and subprocess.run
   Then _read_stream_events is never called on ".devtool/archive/events_done_epic_20261101.jsonl"
   And no ".vi.md" file is harvested as a Stage 1 epic
-  And repeated calls within the same scan context reuse the cached git-add timestamp without duplicate subprocess calls
+  And the second scan_repo call makes zero git log subprocess calls due to process-level (repo, rel_path, blob_sha) memoization
 ```
 
-#### Scenario: [TDPT-HP-05] [Tier C - Integration] Stage 1 spec-only epic is harvested and relocated spec retains original git-add inception timestamp
+#### Scenario: [TDPT-HP-05] [Tier C - Integration] Stage 1 spec-only epic is harvested and relocated spec retains original git-add author timestamp after rebase
 
 ```gherkin
-Given a git repository with a Stage 1 spec "docs/superpowers/specs/2026-12-10-gamma-epic-design.md" committed at "2026-12-10T08:00:00+00:00"
-And a second epic "delta_epic" whose design spec was initially committed at "2026-12-01T09:30:00+00:00" and later moved into ".devtool/epic/delta_epic/2026-12-01-delta-epic-design.md" with a newer filesystem mtime "2026-12-15T14:00:00+00:00"
+Given a git repository with an active Stage 1 spec "docs/superpowers/specs/2026-12-10-gamma-epic-design.md" plus ".devtool/state/gamma_epic.md" committed with author date "2026-12-10T08:00:00+00:00"
+And an orphan historical spec "docs/superpowers/specs/2026-09-16-orphan-spec-design.md" with no Stage 1+ event, heartbeat, or state file
+And a second epic "delta_epic" whose design spec was initially committed with author date "2026-12-01T09:30:00+00:00" and committer date "2026-12-15T14:00:00+00:00" (simulating Stage 4 rebase) and moved into ".devtool/epic/delta_epic/2026-12-01-delta-epic-design.md"
 When check_tasks.harvest_epics_overview(repo) and check_tasks.compute_epic_timing run
 Then "gamma_epic" appears in epics_summary.epics with source_kind == "spec", status == "in_progress", and started_at == "2026-12-10T08:00:00+00:00"
-And "delta_epic" resolves started_at == "2026-12-01T09:30:00+00:00" via git log --follow --diff-filter=A
+And "orphan-spec" appears with source_kind == "spec" and status == "unstarted"
+And "delta_epic" resolves started_at == "2026-12-01T09:30:00+00:00" via git log --follow --diff-filter=A --format=%aI
 ```
 
 #### Scenario: [TDPT-EC-03] [Tier C - Integration] Stage 0 handoff placeholder events are excluded from compute_epic_timing start_candidates
@@ -100,14 +104,14 @@ Then "staged_epic" resolves started_at == "2026-12-02T10:00:00+00:00"
 And "stage0_only" resolves started_at == None
 ```
 
-#### Scenario: [TDPT-AR-01] [Tier C - Integration] Done epic timing preserves TEET-AR-01 archive skip, excludes .vi.md mirrors, and caches git-add lookups
+#### Scenario: [TDPT-AR-01] [Tier C - Integration] Done epic timing preserves TEET-AR-01 archive skip, excludes .vi.md mirrors, and memoizes git-add lookups across scans
 
 ```gherkin
 Given a repository with a "done" epic having ".devtool/archive/events_done_epic_20261101.jsonl", a ".vi.md" mirror in "docs/superpowers/specs/", and a committed English spec
-When check_tasks.scan_repo(repo) executes with spies on _read_stream_events and subprocess.run
+When check_tasks.scan_repo(repo) executes twice sequentially with spies on _read_stream_events and subprocess.run
 Then _read_stream_events is never called on ".devtool/archive/events_done_epic_20261101.jsonl"
 And no ".vi.md" file is harvested as a Stage 1 epic
-And repeated calls within the same scan context reuse the cached git-add timestamp without duplicate subprocess calls
+And the second scan_repo call makes zero git log subprocess calls due to process-level (repo, rel_path, blob_sha) memoization
 ```
 
 ## Verification
@@ -134,9 +138,9 @@ And repeated calls within the same scan context reuse the cached git-add timesta
 - **Source** (`check_tasks.py:L5077-L5095`): `compute_epic_timing` currently reads `_merge_epic_heartbeats` only when `norm_status not in ("done", "completed")` and includes all event timestamps without filtering Stage 0 placeholders.
 - **Source** (`tests/test_teet_harvester_timing.py:L364-L437`): `TEET-AR-01` explicitly asserts `_read_stream_events` is never called on `.devtool/archive/events_<slug>_*.jsonl` for `done` epics.
 - **New contract (`LCD-3`)**:
-  - `_is_stage0_placeholder_text(text)` matches `(?i)(?:^|\b)stage\s*0\b|ready\s+for\s+stage\s*1\b`. Skip matching stream events and Stage-0-only heartbeat `updated_at` in `compute_epic_timing`.
-  - Add `_git_first_added_utc(repo_path, file_path)` running `git -C <repo> log --follow --diff-filter=A --format=%cI -n 1 -- <rel_path>` with `timeout=2.0`, cached in `_SCAN_CTX.cache` under `("git_first_added", str(repo_path), rel_path)`, called on at most 2 spec/design files per epic inside `_collect_epic_timing_file_candidates`.
-  - Discover Stage 1 `docs/superpowers/specs/*-design.md` (excluding `*.vi.md` and dotfiles) in `harvest_epics_overview` with `source_kind: "spec"` and computed `started_at`.
+  - `_is_stage0_placeholder_text(text)` uses start-anchored regex `(?i)^\s*(?:stage\s*0\b|ready\s+for\s+stage\s*1\b)` so Stage 2+ messages mentioning "Stage 0" mid-sentence are never dropped. Skip matching stream events and Stage-0-only heartbeat `updated_at` in `compute_epic_timing`.
+  - Add `_git_first_added_utc(repo_path, file_path)` running per-file `git -C <repo> log --follow --diff-filter=A --format=%aI -n 1 -- <rel_path>` (author date `%aI` survives Stage 4 rebases) with `timeout=2.0`, memoized in a process-level cache `_GIT_FIRST_ADDED_CACHE` keyed by `(str(repo_path.resolve()), rel_path, blob_sha)` (where `blob_sha` comes from a single cached `git ls-tree -r HEAD -- .devtool/epic docs/superpowers/specs` per scan), skipped when `start_candidates` already contains an earlier Gate Ledger timestamp, and called on at most 2 spec/design files per epic inside `_collect_epic_timing_file_candidates`.
+  - Discover Stage 1 `docs/superpowers/specs/*-design.md` (excluding `*.vi.md` and dotfiles) in `harvest_epics_overview` with `source_kind: "spec"`, setting `status: "in_progress"` only when a Stage 1+ event, heartbeat, or `.devtool/state/<slug>.md` exists (otherwise `status: "unstarted"`), and attaching computed `started_at`.
 
 ## Definition of Done
 
