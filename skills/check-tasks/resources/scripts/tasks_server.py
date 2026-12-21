@@ -45,7 +45,17 @@ if str(SCRIPT_DIR) not in sys.path:
 
 try:
     from check_tasks import (
+        _REVIEW_FILE_NAME_RE,
+        _REVIEW_FILE_ROUND_RE,
+        _REVIEW_VERDICT_RE,
         DashboardGraph,
+        _best_review_file,
+        _collect_review_worktrees,
+        _discover_round_files,
+        _has_completed_verdict,
+        _review_own_round_sections,
+        _scan_cache_scope,
+        _scan_round_headings,
         add_tracked_project,
         build_initial_tracked_projects,
         design_spec_paths,
@@ -59,6 +69,7 @@ try:
         resolve_projects_config_path,
         resolve_tracked_repo_dir,
         scan_repo,
+        scan_worktrees,
     )
 except ImportError:
     pass
@@ -114,7 +125,9 @@ def _load_agy_profile_pool() -> Any:
         sig = (str(candidate.resolve()), st.st_mtime_ns, st.st_size)
         if _AGY_PROFILE_POOL_MOD is not None and _AGY_PROFILE_POOL_SIG == sig:
             return _AGY_PROFILE_POOL_MOD
-        spec = importlib.util.spec_from_file_location("agy_profile_pool", str(candidate))
+        spec = importlib.util.spec_from_file_location(
+            "agy_profile_pool", str(candidate)
+        )
         if spec is None or spec.loader is None:
             continue
         module = importlib.util.module_from_spec(spec)
@@ -207,7 +220,7 @@ def update_agy_profile_settings(
         raise ValueError(str(exc)) from exc
 
     pool_list = updated_cfg.get("pool", [])
-    updated_entry = next(
+    updated_entry: dict[str, Any] = next(
         (entry for entry in pool_list if entry.get("profile") == clean_profile),
         {},
     )
@@ -302,7 +315,9 @@ def discover_agy_pool_candidates(
 ) -> dict[str, Any]:
     """Scan antigravity_homes profiles and annotate pool membership and cached quota."""
     r_home = Path(real_home) if real_home is not None else Path(get_real_home())
-    discovered = discover_antigravity_profiles(r_home if real_home is not None else None)
+    discovered = discover_antigravity_profiles(
+        r_home if real_home is not None else None
+    )
     pool_mod = _load_agy_profile_pool()
     cfg = pool_mod.load_pool_config(real_home=r_home)
     in_pool_set = {str(entry.get("profile") or "") for entry in cfg.get("pool", [])}
@@ -371,9 +386,7 @@ def add_agy_pool_profile(
     cached_entry = cached_map.get(clean_profile)
     if isinstance(cached_entry, dict) and hasattr(pool_mod, "sync_cached_quota"):
         with contextlib.suppress(Exception):
-            pool_mod.sync_cached_quota(
-                clean_profile, cached_entry, real_home=real_home
-            )
+            pool_mod.sync_cached_quota(clean_profile, cached_entry, real_home=real_home)
 
     return {
         "status": "ok",
@@ -700,36 +713,14 @@ def _epic_slug_variants(active_epic: str) -> list[str]:
     )
 
 
-def _discover_round_files(
-    review_dir: Path, detected_kind: str
-) -> list[tuple[int, Path]]:
-    """Discover per-round review files inside `review_dir` sorted by round number."""
-    if not review_dir.is_dir():
-        return []
-    pattern = (
-        re.compile(r"^principal_review_round_(\d+)\.md$", re.IGNORECASE)
-        if detected_kind == "principal"
-        else re.compile(r"^(?:review_results|review)_round_(\d+)\.md$", re.IGNORECASE)
-    )
-    found: list[tuple[int, Path]] = []
-    with contextlib.suppress(OSError):
-        for entry in sorted(review_dir.iterdir()):
-            if not entry.is_file():
-                continue
-            m = pattern.match(entry.name)
-            if m:
-                found.append((int(m.group(1)), entry))
-    found.sort(key=lambda item: (item[0], item[1].name))
-    return found
-
-
 def _build_epic_review_roots(repo_dir: Path, active_epic: str | None) -> list[Path]:
-    """Build ordered candidate checkout roots (matching worktrees before root repo)."""
+    """Build ordered candidate checkout roots (matching and review-bearing worktrees before root repo)."""
     roots: list[Path] = []
     if active_epic:
         roots.extend(
             repo_dir / ".worktrees" / v for v in _epic_slug_variants(active_epic)
         )
+        roots.extend(_collect_review_worktrees(repo_dir, active_epic))
     roots.append(repo_dir)
     seen: set[Path] = set()
     ordered: list[Path] = []
@@ -795,9 +786,11 @@ def _collect_review_candidates(
     target_round: int | None,
     kind: str | None,
     strict_epic: bool,
+    roots: list[Path] | None = None,
 ) -> list[Path]:
     """Collect ordered review markdown paths honoring `strict_epic` scoping."""
-    roots = _build_epic_review_roots(repo_dir, active_epic)
+    if roots is None:
+        roots = _build_epic_review_roots(repo_dir, active_epic)
     candidates: list[Path] = []
     if active_epic:
         variants = _epic_slug_variants(active_epic)
@@ -830,28 +823,92 @@ def _collect_review_candidates(
     return candidates
 
 
-def _discover_round_file_numbers(review_dir: Path, detected_kind: str) -> list[int]:
-    """Discover sibling per-round review files so multi-file rounds list accurately."""
-    return [r for r, _ in _discover_round_files(review_dir, detected_kind)]
+def _review_round_texts(
+    review_file: Path, content: str, detected_kind: str
+) -> dict[int, str]:
+    """Map every round reachable from `review_file` to its text.
+
+    Covers the file's own `## Round N` sections, sibling `*_round_N.md` files, and, when
+    `review_file` is itself a pinned round file, the rounds of the unnumbered review file.
+    """
+    texts = _review_own_round_sections(review_file, content) or {1: content}
+    for round_no, sibling in _discover_round_files(review_file.parent, detected_kind):
+        if round_no not in texts:
+            with contextlib.suppress(OSError, UnicodeDecodeError):
+                texts[round_no] = sibling.read_text(encoding="utf-8")
+    if _REVIEW_FILE_ROUND_RE.search(review_file.name):
+        unnumbered = review_file.parent / (
+            "principal_review.md"
+            if detected_kind == "principal"
+            else "review_results.md"
+        )
+        if unnumbered.is_file():
+            with contextlib.suppress(OSError, UnicodeDecodeError):
+                unnumbered_text = unnumbered.read_text(encoding="utf-8")
+                own = _review_own_round_sections(unnumbered, unnumbered_text)
+                for round_no, body in (own or {1: unnumbered_text}).items():
+                    texts.setdefault(round_no, body)
+    return texts
 
 
-def _scan_round_headings(content: str) -> list[tuple[int, list[str]]]:
-    """Scan `## Round N` sections using a fence-aware parser."""
-    fence_pattern = re.compile(r"^(`{3,}|~{3,})")
-    parsed_rounds: list[tuple[int, list[str]]] = []
-    current_fence = ""
-    for line in content.splitlines():
-        fence_match = fence_pattern.match(line)
-        if current_fence:
-            if line.rstrip() == current_fence:
-                current_fence = ""
-        elif fence_match:
-            current_fence = fence_match.group(1)
-        elif heading_match := re.fullmatch(r"##\s+Round\s+(\d+)", line.strip()):
-            parsed_rounds.append((int(heading_match.group(1)), []))
-        elif parsed_rounds:
-            parsed_rounds[-1][1].append(line)
-    return parsed_rounds
+def _default_review_round(round_texts: dict[int, str]) -> int:
+    """Pick the highest round holding a completed verdict, else the highest available round."""
+    verdicted = [n for n, body in round_texts.items() if _has_completed_verdict(body)]
+    return max(verdicted, default=max(round_texts, default=1))
+
+
+def _git_worktrees_admin_dir(repo_dir: Path) -> Path | None:
+    """Return `<git-common-dir>/worktrees`, whose signature changes when a linked worktree is added or removed."""
+    with contextlib.suppress(subprocess.SubprocessError, OSError):
+        proc = subprocess.run(
+            ["git", "-C", str(repo_dir), "rev-parse", "--git-common-dir"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=True,
+        )
+        common_dir = Path(proc.stdout.strip())
+        return (common_dir if common_dir.is_absolute() else repo_dir / common_dir) / (
+            "worktrees"
+        )
+    return None
+
+
+def _review_worktree_watch_paths(
+    repo_dir: Path, active_epic: str | None, roots: list[Path]
+) -> list[Path]:
+    """Stat-only paths whose change must invalidate a cached review parse.
+
+    The worktree set itself, plus the epic directory and review files of every checkout
+    (selected roots and every linked worktree), clean or not, so an in-place review write
+    in a worktree that was excluded at cache-prime time is still noticed.
+    """
+    watch: list[Path] = [repo_dir / ".worktrees"]
+    admin_dir = _git_worktrees_admin_dir(repo_dir)
+    if admin_dir is not None:
+        watch.append(admin_dir)
+    if not active_epic:
+        return watch
+    checkouts = dict.fromkeys(
+        [*roots, *(Path(wt.path) for wt in scan_worktrees(repo_dir))]
+    )
+    for checkout in checkouts:
+        epic_base = checkout / ".devtool" / "epic"
+        watch.append(epic_base)
+        for variant in _epic_slug_variants(active_epic):
+            epic_dir = epic_base / variant
+            if not epic_dir.is_dir():
+                continue
+            watch.append(epic_dir)
+            with contextlib.suppress(OSError):
+                watch.extend(
+                    sorted(
+                        p
+                        for p in epic_dir.iterdir()
+                        if _REVIEW_FILE_NAME_RE.match(p.name)
+                    )
+                )
+    return watch
 
 
 _REVIEW_PARSE_CACHE_LOCK = threading.Lock()
@@ -937,7 +994,14 @@ def _map_review_table_columns(header_cells: list[str]) -> dict[str, int]:
     col_map: dict[str, int] = {}
     for idx, raw_col in enumerate(header_cells):
         norm = _norm_header_cell(raw_col)
-        if "id" not in col_map and norm in {"#", "id", "no", "no.", "finding", "finding #"}:
+        if "id" not in col_map and norm in {
+            "#",
+            "id",
+            "no",
+            "no.",
+            "finding",
+            "finding #",
+        }:
             col_map["id"] = idx
         elif "severity" not in col_map and norm in {"severity", "mức độ", "sev"}:
             col_map["severity"] = idx
@@ -989,8 +1053,17 @@ def _map_review_table_columns(header_cells: list[str]) -> dict[str, int]:
             col_map["decision"] = idx
 
     claimed = set(col_map.values())
-    for key, default_idx in (("id", 0), ("severity", 1), ("location", 2), ("problem", 3)):
-        if key not in col_map and default_idx not in claimed and default_idx < len(header_cells):
+    for key, default_idx in (
+        ("id", 0),
+        ("severity", 1),
+        ("location", 2),
+        ("problem", 3),
+    ):
+        if (
+            key not in col_map
+            and default_idx not in claimed
+            and default_idx < len(header_cells)
+        ):
             col_map[key] = default_idx
             claimed.add(default_idx)
     if "decision" not in col_map:
@@ -1017,9 +1090,7 @@ def _format_action_parts(first_val: str, cont: list[str]) -> str:
     return "\n".join(parts).strip()
 
 
-def _collect_action_continuation(
-    lines: list[str], key_indent: int | None
-) -> list[str]:
+def _collect_action_continuation(lines: list[str], key_indent: int | None) -> list[str]:
     """Collect multi-line continuation bullets/prose until next sibling key or table."""
     cont: list[str] = []
     base_indent = 0 if key_indent is None else key_indent
@@ -1039,9 +1110,7 @@ def _collect_action_continuation(
     return cont
 
 
-def _extract_block_action(
-    block_lines: list[str], numbered_head: str | None
-) -> str:
+def _extract_block_action(block_lines: list[str], numbered_head: str | None) -> str:
     """Extract proposed action prose from a per-finding heading or numbered block."""
     for idx, b_line in enumerate(block_lines):
         m_act = _FIX_PLAN_ACTION_KEY_RE.match(b_line)
@@ -1166,9 +1235,7 @@ def _parse_fix_plan_actions(
                 line,
                 re.IGNORECASE,
             )
-            m_fix_h = re.match(
-                r"^\s*#{2,4}\s+Fix\s+(\d+)\b(.*)$", line, re.IGNORECASE
-            )
+            m_fix_h = re.match(r"^\s*#{2,4}\s+Fix\s+(\d+)\b(.*)$", line, re.IGNORECASE)
             m_num_item = re.match(
                 r"^\s*\d+\.\s+\*\*(?:Finding\s*)?#(\d+)(?:\b[^*\n]*)?(?::\*\*\s*|\*\*:\s*|\*\*\s*[—–-]\s*)(.*)$",
                 line,
@@ -1180,16 +1247,20 @@ def _parse_fix_plan_actions(
                 ids = list(dict.fromkeys([primary_id, *extra]))
                 blocks.append((ids, [], None))
             elif m_fix_h:
-                hash_ids = [str(int(x)) for x in re.findall(r"#(\d+)", m_fix_h.group(2))]
+                hash_ids = [
+                    str(int(x)) for x in re.findall(r"#(\d+)", m_fix_h.group(2))
+                ]
                 ids = list(dict.fromkeys(hash_ids)) or [str(int(m_fix_h.group(1)))]
                 blocks.append((ids, [], None))
             elif m_num_item:
                 blocks.append(
                     ([str(int(m_num_item.group(1)))], [], m_num_item.group(2).strip())
                 )
-            elif re.match(r"^\s*#{1,6}\s+", line) or re.match(
-                r"^\d+\.\s+", line
-            ) or re.match(r"^\s*(?:---+|\*\*\*+|___+)\s*$", stripped):
+            elif (
+                re.match(r"^\s*#{1,6}\s+", line)
+                or re.match(r"^\d+\.\s+", line)
+                or re.match(r"^\s*(?:---+|\*\*\*+|___+)\s*$", stripped)
+            ):
                 blocks.append(([], [], None))
             elif blocks and blocks[-1][0]:
                 blocks[-1][1].append(line)
@@ -1265,11 +1336,17 @@ def parse_review_results(
                 "titleBar.activeBackground"
             ) or color_customizations.get("statusBar.background")
 
-    candidates = _collect_review_candidates(
-        repo_dir, active_epic, target_round, kind, strict_epic
-    )
-
-    review_file: Path | None = next((c for c in candidates if c and c.is_file()), None)
+    with _scan_cache_scope():
+        roots = _build_epic_review_roots(repo_dir, active_epic)
+        candidates = _collect_review_candidates(
+            repo_dir, active_epic, target_round, kind, strict_epic, roots
+        )
+        review_file = _best_review_file(candidates)
+        discovery_watch = (
+            _review_worktree_watch_paths(repo_dir, active_epic, roots)
+            if review_file
+            else []
+        )
     if not review_file:
         return result
 
@@ -1290,45 +1367,19 @@ def parse_review_results(
         result["kind"] = "cross-model"
 
     # Check if filename specifies round
-    m_file_round = re.search(r"round_(\d+)", review_file.name, re.IGNORECASE)
+    m_file_round = _REVIEW_FILE_ROUND_RE.search(review_file.name)
 
     parsed_rounds = _scan_round_headings(content)
-    sibling_rounds = _discover_round_file_numbers(
-        review_file.parent, str(result["kind"])
-    )
-    unnumbered_rounds: set[int] = set()
-    if m_file_round is not None:
-        sibling_name = (
-            "principal_review.md"
-            if result["kind"] == "principal"
-            else "review_results.md"
-        )
-        unnumbered_path = review_file.parent / sibling_name
-        if unnumbered_path.is_file():
-            with contextlib.suppress(OSError, UnicodeDecodeError):
-                sib_parsed = _scan_round_headings(
-                    unnumbered_path.read_text(encoding="utf-8")
-                )
-                if sib_parsed:
-                    unnumbered_rounds.update(r[0] for r in sib_parsed)
-                else:
-                    unnumbered_rounds.add(1)
-
-    unique_rounds = sorted(
-        {r[0] for r in parsed_rounds} | set(sibling_rounds) | unnumbered_rounds
-    )
-    if unique_rounds:
-        result["available_rounds"] = unique_rounds
-    elif m_file_round:
-        result["available_rounds"] = [int(m_file_round.group(1))]
-    else:
-        result["available_rounds"] = [1]
+    round_texts = _review_round_texts(review_file, content, str(result["kind"]))
+    result["available_rounds"] = sorted(round_texts) or [1]
 
     # Select round section
     if m_file_round:
         round_to_extract = int(m_file_round.group(1))
     elif target_round and target_round in result["available_rounds"]:
         round_to_extract = target_round
+    elif target_round is None:
+        round_to_extract = _default_review_round(round_texts)
     else:
         round_to_extract = (
             result["available_rounds"][0] if result["available_rounds"] else 1
@@ -1337,24 +1388,16 @@ def parse_review_results(
     result["round"] = round_to_extract
 
     # Extract round content
-    round_content = content
-    if parsed_rounds:
-        for r_num, r_lines in parsed_rounds:
-            if r_num == round_to_extract:
-                round_content = f"## Round {r_num}\n" + "\n".join(r_lines)
-                break
-    elif not m_file_round:
+    round_content = round_texts.get(round_to_extract, content)
+    if not parsed_rounds and not m_file_round:
         m_r = re.search(r"(?:Round\s+(\d+)|Round\*\*:\s*(\d+))", content, re.IGNORECASE)
         if m_r:
             with contextlib.suppress(ValueError):
                 result["round"] = int(m_r.group(1) or m_r.group(2))
 
     # Parse metadata from round_content
-    m_verdict = re.search(
-        r"(?:Overall Verdict|\*\*Overall Verdict\*\*|- \*\*Overall Verdict\*\*|\*\*Verdict\*\*|- \*\*Verdict\*\*):\s*([^\n\r]+)",
-        round_content,
-    )
-    if m_verdict:
+    m_verdict = _REVIEW_VERDICT_RE.search(round_content)
+    if m_verdict and m_verdict.group(1).strip():
         result["verdict"] = m_verdict.group(1).strip()
 
     m_sha = re.search(
@@ -1472,7 +1515,7 @@ def parse_review_results(
                 continue
             fid = _extract_numeric_id(finding["id"]) or finding["id"].strip()
             for fb_map in fallback_maps:
-                if fid in fb_map and fb_map[fid]:
+                if fb_map.get(fid):
                     finding["proposed_action"] = fb_map[fid]
                     break
 
@@ -1492,7 +1535,12 @@ def parse_review_results(
         result["raw_output_bytes"] = len(raw_text.encode("utf-8"))
         result["raw_output"] = raw_text if include_raw else ""
 
-    watch_paths: list[Path] = [vscode_settings, review_file]
+    watch_paths: list[Path] = [vscode_settings, review_file, *candidates]
+    watch_paths.extend(
+        sibling
+        for _, sibling in _discover_round_files(review_file.parent, str(result["kind"]))
+    )
+    watch_paths.extend(discovery_watch)
     if m_file_round is not None:
         sibling_name = (
             "principal_review.md"
@@ -1836,7 +1884,9 @@ def _cleanup_epic_worktrees_if_clean(
         if rm_proc.returncode == 0:
             result["removed"].append(str(wt_path))
         else:
-            err_msg = (rm_proc.stderr or rm_proc.stdout or "git worktree remove failed").strip()
+            err_msg = (
+                rm_proc.stderr or rm_proc.stdout or "git worktree remove failed"
+            ).strip()
             result["errors"].append({"path": str(wt_path), "error": err_msg})
 
     if result["removed"]:
@@ -2049,7 +2099,9 @@ def set_epic_execution_state_for_repo(
         )
     clean_reason = str(reason or "").strip()
     if norm_state in ("pending", "cancelled") and not clean_reason:
-        raise ValueError(f"Reason is required when setting epic state to '{norm_state}'")
+        raise ValueError(
+            f"Reason is required when setting epic state to '{norm_state}'"
+        )
 
     candidate_path, boundary_root = resolve_tracked_repo_dir(
         workspace_root, repo_name, config_path=projects_config_path
@@ -2059,7 +2111,9 @@ def set_epic_execution_state_for_repo(
     try:
         repo_path.relative_to(bound_resolved)
     except ValueError as exc:
-        raise ValueError(f"Repository path escapes workspace root: {repo_name!r}") from exc
+        raise ValueError(
+            f"Repository path escapes workspace root: {repo_name!r}"
+        ) from exc
     if not repo_path.is_dir():
         raise ValueError(f"Repository not found: {repo_name!r}")
 
@@ -2469,7 +2523,10 @@ class TasksHandler(http.server.BaseHTTPRequestHandler):
             resolved_repo = _assert_contained(candidate, boundary, "repo")
         except ValueError as exc:
             return None, (400, str(exc))
-        if boundary.resolve() == ws_root.resolve() and resolved_repo == ws_root.resolve():
+        if (
+            boundary.resolve() == ws_root.resolve()
+            and resolved_repo == ws_root.resolve()
+        ):
             return None, (400, f"Invalid repository name: {repo_name}")
         return resolved_repo, None
 
@@ -3513,9 +3570,13 @@ def _terminate_pid(pid: int) -> bool:
     ps_file = Path(__file__).resolve().parents[4] / "scripts" / "_process_safety.py"
     if ps_file.is_file():
         with contextlib.suppress(Exception):
-            spec = importlib.util.spec_from_file_location("_process_safety", str(ps_file))
+            spec = importlib.util.spec_from_file_location(
+                "_process_safety", str(ps_file)
+            )
             if spec and spec.loader:
-                ps_mod = sys.modules.get("_process_safety") or importlib.util.module_from_spec(spec)
+                ps_mod = sys.modules.get(
+                    "_process_safety"
+                ) or importlib.util.module_from_spec(spec)
                 if "_process_safety" not in sys.modules:
                     sys.modules["_process_safety"] = ps_mod
                     spec.loader.exec_module(ps_mod)
@@ -3603,9 +3664,7 @@ def stop_server_on_port(port: int) -> bool:
     return _terminate_pid(remote_pid)
 
 
-def stop_server(
-    pid_file: Path = DEFAULT_PID_FILE, port: int | None = None
-) -> bool:
+def stop_server(pid_file: Path = DEFAULT_PID_FILE, port: int | None = None) -> bool:
     """Stop the running background server by PID file and optionally reclaim an orphan on port."""
     stopped = False
     pid = get_running_pid(pid_file)

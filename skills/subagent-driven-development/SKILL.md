@@ -253,6 +253,8 @@ Role 2.2 Tier 1 and Tier 2 routing, and the standalone fix round.
 
 When the review returns `APPROVED` — or after Pass 2 / Tier 2 `LOW` short-circuit finalizes at the cap — in 2-slot pool mode `manage_worker_pool.py finalize-slot` commits, syncs `done`, reconciles `.devtool/` mirrors, merges into `epic/<epic_slug>`, and returns the slot to `idle` (or in standalone mode run `sync_task_status.py task <id> done`, commit, and `manage_worker_pool.py merge --slot <1|2> --task <id>`). Append to the ledger (`Task <N>: complete (...)`) and mark the todo complete.
 
+The `check-tasks` dashboard shows a plan as done only once every task has its own `Task <N>: complete` ledger line. A `<stem>.en.md` plan's workspace is `<stem>.en/` (`basename … .md`); the dashboard reads both `<stem>/` and `<stem>.en/`.
+
 ## Final Review
 
 The final whole-branch review gets a package too: run

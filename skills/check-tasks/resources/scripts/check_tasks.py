@@ -759,7 +759,9 @@ def get_completed_epic_slugs(repo_path: Path) -> set[str]:
                 if extract_epic_hld_status(d, d.name) == "done":
                     completed.add(d.name)
 
-    for wt_path, wt_branch in _collect_matching_worktrees_with_branches(repo_path, None):
+    for wt_path, wt_branch in _collect_matching_worktrees_with_branches(
+        repo_path, None
+    ):
         wt_epic_root = wt_path / ".devtool" / "epic"
         if not wt_epic_root.is_dir():
             continue
@@ -767,9 +769,10 @@ def get_completed_epic_slugs(repo_path: Path) -> set[str]:
             for d in wt_epic_root.iterdir():
                 if not d.is_dir() or d.name.startswith("."):
                     continue
-                if _worktree_matches_slug(
-                    wt_path, _normalize_slug(d.name), wt_branch
-                ) and extract_epic_hld_status(d, d.name) == "done":
+                if (
+                    _worktree_matches_slug(wt_path, _normalize_slug(d.name), wt_branch)
+                    and extract_epic_hld_status(d, d.name) == "done"
+                ):
                     completed.add(d.name)
 
     # 4. Check Gate 5 PASS entries in gate_ledger.jsonl / GATE_LEDGER.md
@@ -886,7 +889,9 @@ def _is_completed_epic(slug: str, completed_slugs: set[str]) -> bool:
     if slug in completed_slugs:
         return True
     norm = _normalize_slug(slug)
-    candidates = (norm, norm[5:]) if norm.startswith("task-") and len(norm) > 5 else (norm,)
+    candidates = (
+        (norm, norm[5:]) if norm.startswith("task-") and len(norm) > 5 else (norm,)
+    )
     if isinstance(completed_slugs, _NormalizedSlugSet):
         return any(cand in completed_slugs._norm for cand in candidates)
     return any(_normalize_slug(c) in candidates for c in completed_slugs)
@@ -894,7 +899,11 @@ def _is_completed_epic(slug: str, completed_slugs: set[str]) -> bool:
 
 def _extract_valid_state_md_epic(sf: Path) -> str | None:
     """Return the active epic slug if `sf` is a valid per-epic state markdown file (`# Active Epic: <slug>` matching `sf.stem`)."""
-    if not sf.is_file() or sf.name.startswith(".") or sf.name.lower().endswith(".vi.md"):
+    if (
+        not sf.is_file()
+        or sf.name.startswith(".")
+        or sf.name.lower().endswith(".vi.md")
+    ):
         return None
     with contextlib.suppress(OSError, UnicodeDecodeError):
         head = sf.read_text(encoding="utf-8")[:4096]
@@ -958,10 +967,12 @@ def _has_backing_epic_artifact(repo_path: Path, slug: str) -> bool:
             for tf in features_dir.glob("task_*.md"):
                 with contextlib.suppress(OSError, UnicodeDecodeError):
                     fm = parse_frontmatter(tf.read_text(encoding="utf-8"))
-                    if (
-                        _normalize_slug(str(fm.get("epic") or "")) == norm_target
-                        and normalize_task_status(fm.get("status"))
-                        in ("todo", "in-progress", "review")
+                    if _normalize_slug(
+                        str(fm.get("epic") or "")
+                    ) == norm_target and normalize_task_status(fm.get("status")) in (
+                        "todo",
+                        "in-progress",
+                        "review",
                     ):
                         return True
     return False
@@ -1087,6 +1098,148 @@ def _collect_matching_worktrees(
             repo_path, epic_slug
         )
     ]
+
+
+_REVIEW_FILE_NAME_RE = re.compile(
+    r"^(?:principal_review|review_results|review)(?:_round_\d+)?\.md$", re.IGNORECASE
+)
+_REVIEW_FILE_ROUND_RE = re.compile(r"round_(\d+)", re.IGNORECASE)
+_REVIEW_VERDICT_RE = re.compile(
+    r"(?:Overall Verdict|\*\*Overall Verdict\*\*|- \*\*Overall Verdict\*\*|\*\*Verdict\*\*|- \*\*Verdict\*\*):[ \t]*([^\n\r]*)"
+)
+_PLACEHOLDER_VERDICTS = frozenset(
+    {"", "unknown", "pending", "none", "tbd", "n/a", "-", "—"}
+)
+
+
+def _is_completed_verdict_value(value: str) -> bool:
+    """Return True when a verdict value is neither empty nor a placeholder such as PENDING."""
+    return re.sub(r"[`*_]+", "", value).strip().lower() not in _PLACEHOLDER_VERDICTS
+
+
+def _has_completed_verdict(text: str) -> bool:
+    """Return True when `text` has a verdict line whose value is not empty or a placeholder."""
+    match = _REVIEW_VERDICT_RE.search(text)
+    return match is not None and _is_completed_verdict_value(match.group(1))
+
+
+def _scan_round_headings(content: str) -> list[tuple[int, list[str]]]:
+    """Scan `## Round N` sections using a fence-aware parser."""
+    fence_pattern = re.compile(r"^(`{3,}|~{3,})")
+    parsed_rounds: list[tuple[int, list[str]]] = []
+    current_fence = ""
+    for line in content.splitlines():
+        fence_match = fence_pattern.match(line)
+        if current_fence:
+            if line.rstrip() == current_fence:
+                current_fence = ""
+        elif fence_match:
+            current_fence = fence_match.group(1)
+        elif heading_match := re.fullmatch(r"##\s+Round\s+(\d+)", line.strip()):
+            parsed_rounds.append((int(heading_match.group(1)), []))
+        elif parsed_rounds:
+            parsed_rounds[-1][1].append(line)
+    return parsed_rounds
+
+
+def _review_own_round_sections(path: Path, content: str) -> dict[int, str]:
+    """Map each round a review file holds itself (inline headings or its filename round) to its text."""
+    sections: dict[int, str] = {}
+    for round_no, lines in _scan_round_headings(content):
+        sections.setdefault(round_no, f"## Round {round_no}\n" + "\n".join(lines))
+    pinned = _REVIEW_FILE_ROUND_RE.search(path.name)
+    if pinned:
+        sections.setdefault(int(pinned.group(1)), content)
+    return sections
+
+
+def _review_file_rank(path: Path) -> tuple[int, int, float]:
+    """Rank a review file by content: (highest verdicted round, highest round, mtime)."""
+    try:
+        content = path.read_text(encoding="utf-8")
+        mtime = path.stat().st_mtime
+    except (OSError, UnicodeDecodeError):
+        return (0, 0, 0.0)
+    sections = _review_own_round_sections(path, content) or {1: content}
+    verdicted = [n for n, body in sections.items() if _has_completed_verdict(body)]
+    return (max(verdicted, default=0), max(sections), mtime)
+
+
+def _discover_round_files(
+    review_dir: Path, detected_kind: str
+) -> list[tuple[int, Path]]:
+    """Discover per-round review files inside `review_dir` sorted by round number."""
+    if not review_dir.is_dir():
+        return []
+    pattern = (
+        re.compile(r"^principal_review_round_(\d+)\.md$", re.IGNORECASE)
+        if detected_kind == "principal"
+        else re.compile(r"^(?:review_results|review)_round_(\d+)\.md$", re.IGNORECASE)
+    )
+    found: list[tuple[int, Path]] = []
+    with contextlib.suppress(OSError):
+        for entry in sorted(review_dir.iterdir()):
+            if not entry.is_file():
+                continue
+            m = pattern.match(entry.name)
+            if m:
+                found.append((int(m.group(1)), entry))
+    found.sort(key=lambda item: (item[0], item[1].name))
+    return found
+
+
+def _best_review_file(paths: Sequence[Path]) -> Path | None:
+    """Pick the existing review file with the richest content; the earliest wins a full tie."""
+    existing = [p for p in dict.fromkeys(paths) if p.is_file()]
+    return max(existing, key=_review_file_rank, default=None)
+
+
+def _review_files_changed_in_worktree(wt_path: Path, epic_slug: str) -> bool:
+    """Return True when an epic review file is untracked or modified against HEAD inside `wt_path`."""
+    for epic_dir in _find_epic_dirs_for_checkout(wt_path, epic_slug):
+        with contextlib.suppress(subprocess.SubprocessError, OSError, ValueError):
+            proc = subprocess.run(
+                [
+                    "git",
+                    "-C",
+                    str(wt_path),
+                    "status",
+                    "--porcelain",
+                    "--untracked-files=all",
+                    "--",
+                    str(epic_dir.relative_to(wt_path)),
+                ],
+                capture_output=True,
+                text=True,
+                timeout=10,
+                check=True,
+            )
+            for line in proc.stdout.splitlines():
+                changed = line[3:].rsplit(" -> ", 1)[-1].strip('"')
+                if _REVIEW_FILE_NAME_RE.match(Path(changed).name):
+                    return True
+    return False
+
+
+def _collect_review_worktrees(repo_path: Path, epic_slug: str) -> list[Path]:
+    """Discover linked worktrees that may hold the epic's reviews.
+
+    Slug-matching worktrees come first, then any other linked worktree whose epic review file
+    is untracked or modified against its HEAD (e.g. a detached side worktree running a review).
+    Clean worktrees outside the slug are skipped so their stale tracked copies never compete.
+    """
+    with _scan_cache_scope():
+        found = list(_collect_matching_worktrees(repo_path, epic_slug))
+        seen = {p.resolve() for p in found}
+        seen.add(repo_path.resolve())
+        for wt in scan_worktrees(repo_path):
+            wt_path = Path(wt.path)
+            if not wt.is_dirty or wt_path.resolve() in seen:
+                continue
+            if _review_files_changed_in_worktree(wt_path, epic_slug):
+                seen.add(wt_path.resolve())
+                found.append(wt_path)
+    return found
 
 
 def _collect_devtool_dirs(
@@ -1635,6 +1788,8 @@ _PLAN_DATE_PREFIX_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})-(.+)$")
 _PLAN_TASK_HEADING_RE = re.compile(r"^###\s+Task\s+(\d+)\s*:\s*(.+?)\s*$")
 _SDD_TASK_COMPLETE_RE = re.compile(r"^Task\s+(\d+)\s*:\s*complete\b", re.IGNORECASE)
 _SDD_TASK_FIX_RE = re.compile(r"^Task\s+(\d+)\s*:\s*fix\s+round\b", re.IGNORECASE)
+_PLAN_CHECKBOX_RE = re.compile(r"^[-*]\s+\[([ xX])\]")
+_PLAN_SECTION_END_RE = re.compile(r"^#{1,3}\s")
 
 
 def _parse_project_ledger_milestones(repo_path: Path) -> dict[str, dict[str, Any]]:
@@ -1678,21 +1833,32 @@ def _parse_project_ledger_milestones(repo_path: Path) -> dict[str, dict[str, Any
     return milestones
 
 
-def _parse_sdd_progress(
-    repo_path: Path, plan_stem: str, extra_roots: list[Path]
-) -> tuple[bool, dict[int, str]]:
-    """Parse `.superpowers/sdd/<plan_stem>/progress.md` across worktrees and root repo."""
-    candidates: list[tuple[float, Path]] = []
+def _iter_sdd_progress_paths(roots: Sequence[Path], plan_stem: str) -> list[Path]:
+    """List existing `.superpowers/sdd/<plan_stem>[.en]/progress.md` files across `roots`, deduplicated by resolved path."""
+    stems = [plan_stem] if plan_stem.endswith(".en") else [plan_stem, f"{plan_stem}.en"]
+    found: list[Path] = []
     seen_paths: set[Path] = set()
-    for root in [*extra_roots, repo_path]:
-        p = root / ".superpowers" / "sdd" / plan_stem / "progress.md"
-        if p.is_file():
+    for root in roots:
+        for stem in stems:
+            p = root / ".superpowers" / "sdd" / stem / "progress.md"
+            if not p.is_file():
+                continue
             with contextlib.suppress(OSError):
                 resolved = p.resolve()
                 if resolved not in seen_paths:
-                    mtime = p.stat().st_mtime
                     seen_paths.add(resolved)
-                    candidates.append((mtime, p))
+                    found.append(p)
+    return found
+
+
+def _parse_sdd_progress(
+    repo_path: Path, plan_stem: str, extra_roots: list[Path]
+) -> tuple[bool, dict[int, str]]:
+    """Parse the newest `.superpowers/sdd/<plan_stem>[.en]/progress.md` across worktrees and root repo."""
+    candidates: list[tuple[float, Path]] = []
+    for p in _iter_sdd_progress_paths([*extra_roots, repo_path], plan_stem):
+        with contextlib.suppress(OSError):
+            candidates.append((p.stat().st_mtime, p))
     if not candidates:
         return False, {}
 
@@ -1837,9 +2003,11 @@ def _discover_standalone_plans(repo_path: Path) -> list[dict[str, Any]]:
 
         title = slug
         raw_tasks: list[tuple[int, str]] = []
+        task_checkboxes: list[list[str]] = []
+        in_task_section = False
         found_title = False
         has_impl_plan_h1 = False
-        for line in content.splitlines():
+        for line in _strip_fenced_code_blocks(content).splitlines():
             stripped = line.strip()
             if not found_title and stripped.startswith("# "):
                 raw_title = stripped.lstrip("#").strip()
@@ -1854,20 +2022,31 @@ def _discover_standalone_plans(repo_path: Path) -> list[dict[str, Any]]:
             m_task = _PLAN_TASK_HEADING_RE.match(stripped)
             if m_task:
                 raw_tasks.append((int(m_task.group(1)), m_task.group(2).strip()))
+                task_checkboxes.append([])
+                in_task_section = True
+                continue
+            if _PLAN_SECTION_END_RE.match(stripped):
+                in_task_section = False
+                continue
+            m_box = _PLAN_CHECKBOX_RE.match(stripped) if in_task_section else None
+            if m_box:
+                task_checkboxes[-1].append(m_box.group(1).lower())
 
         if not raw_tasks and not has_impl_plan_h1:
             continue
+
+        all_checkboxes_done = bool(raw_tasks) and all(
+            boxes and " " not in boxes for boxes in task_checkboxes
+        )
 
         has_sdd_progress, sdd_statuses = _parse_sdd_progress(
             repo_path, plan_stem, worktrees
         )
 
         effective_mtime = chosen_mtime
-        for root in [*worktrees, repo_path]:
-            prog_file = root / ".superpowers" / "sdd" / plan_stem / "progress.md"
-            if prog_file.is_file():
-                with contextlib.suppress(OSError):
-                    effective_mtime = max(effective_mtime, prog_file.stat().st_mtime)
+        for prog_file in _iter_sdd_progress_paths([*worktrees, repo_path], plan_stem):
+            with contextlib.suppress(OSError):
+                effective_mtime = max(effective_mtime, prog_file.stat().st_mtime)
 
         ledger_entry = ledger_milestones.get(norm_slug)
         if ledger_entry is not None:
@@ -1903,6 +2082,7 @@ def _discover_standalone_plans(repo_path: Path) -> list[dict[str, Any]]:
             "last_updated": last_updated_iso,
             "last_updated_human": last_updated_human,
             "has_sdd_progress": has_sdd_progress,
+            "all_checkboxes_done": all_checkboxes_done,
             "from_worktree": from_worktree,
         }
 
@@ -1919,6 +2099,23 @@ def _discover_standalone_plans(repo_path: Path) -> list[dict[str, Any]]:
     return plans_result
 
 
+def _standalone_plan_has_worktree(repo_path: Path, plan: dict[str, Any]) -> bool:
+    """Return True when the plan was read from a worktree or a worktree matches its slug."""
+    return bool(plan["from_worktree"]) or bool(
+        _collect_matching_worktrees(repo_path, str(plan["slug"]))
+    )
+
+
+def _is_standalone_plan_all_done(plan: dict[str, Any], *, has_active_wt: bool) -> bool:
+    """Return True when every plan task is SDD-`done`, or every checkbox is checked and no worktree is active."""
+    tasks = plan["tasks"]
+    if not tasks:
+        return False
+    if all(t["status"] == "done" for t in tasks):
+        return True
+    return not has_active_wt and plan.get("all_checkboxes_done") is True
+
+
 def _clone_epics_summary(summary: EpicsSummary) -> EpicsSummary:
     """Fast shallow copy of EpicsSummary and its flat per-epic dicts."""
     return EpicsSummary(
@@ -1931,6 +2128,98 @@ def _clone_epics_summary(summary: EpicsSummary) -> EpicsSummary:
         doing_count=summary.doing_count,
         pending_count=summary.pending_count,
         cancelled_count=summary.cancelled_count,
+    )
+
+
+_SPEC_DESIGN_FILE_RE = re.compile(
+    r"^(?:\d{4}-\d{2}-\d{2}-)?(?P<slug>.+)-design(?P<en>\.en)?\.md$", re.IGNORECASE
+)
+_STATE_STATUS_RE = re.compile(
+    r"^##\s*Repo/Task Status:[ \t]*\n[ \t]*-?[ \t]*(.+)$", re.MULTILINE
+)
+_STATE_TERMINAL_RE = re.compile(
+    r"^(?:done|completed?|abandon(?:ed)?|cancel(?:l)?ed)\b", re.IGNORECASE
+)
+
+
+def _read_stage1_state_epic(state_file: Path) -> str | None:
+    """Return the epic slug of a per-epic state file that is neither a Stage 0 placeholder nor terminal."""
+    slug = _extract_valid_state_md_epic(state_file)
+    if slug is None:
+        return None
+    with contextlib.suppress(OSError, UnicodeDecodeError):
+        match = _STATE_STATUS_RE.search(state_file.read_text(encoding="utf-8")[:4096])
+        status_text = match.group(1).strip() if match else ""
+        if _is_stage0_placeholder_text(status_text) or _STATE_TERMINAL_RE.match(
+            status_text
+        ):
+            return None
+        return slug
+    return None
+
+
+def _discover_stage1_epics(repo_path: Path) -> list[dict[str, Any]]:
+    """Discover Stage 1 epics from `docs/superpowers/specs/*-design.md` and live `.devtool/state/<slug>.md`.
+
+    Strictly excludes dotfiles and `*.vi.md` mirrors (Rule 11); a state file names the epic when both exist.
+    """
+    specs: dict[str, tuple[str, Path, bool]] = {}
+    with contextlib.suppress(OSError):
+        for f in sorted((repo_path / "docs" / "superpowers" / "specs").glob("*.md")):
+            m_spec = _SPEC_DESIGN_FILE_RE.match(f.name)
+            if (
+                m_spec is None
+                or f.name.startswith(".")
+                or f.name.lower().endswith(".vi.md")
+                or not f.is_file()
+            ):
+                continue
+            norm = _normalize_slug(m_spec.group("slug"))
+            is_legacy_en = m_spec.group("en") is not None
+            prev = specs.get(norm)
+            if prev is None or (prev[2] and not is_legacy_en):
+                specs[norm] = (m_spec.group("slug"), f, is_legacy_en)
+
+    states: dict[str, tuple[str, Path]] = {}
+    with contextlib.suppress(OSError):
+        for sf in sorted((repo_path / ".devtool" / "state").glob("*.md")):
+            state_slug = _read_stage1_state_epic(sf)
+            if state_slug:
+                states[_normalize_slug(state_slug)] = (state_slug, sf)
+
+    found: list[dict[str, Any]] = []
+    for norm in sorted(specs.keys() | states.keys()):
+        spec = specs.get(norm)
+        state = states.get(norm)
+        mtimes: list[float] = []
+        for entry in (spec, state):
+            if entry is not None:
+                with contextlib.suppress(OSError):
+                    mtimes.append(entry[1].stat().st_mtime)
+        if not mtimes:
+            continue
+        found.append(
+            {
+                "slug": next(e[0] for e in (state, spec) if e is not None),
+                "spec_path": (
+                    spec[1].relative_to(repo_path).as_posix() if spec else ""
+                ),
+                "has_state": state is not None,
+                "mtime": max(mtimes),
+            }
+        )
+    return found
+
+
+def _has_stage1_plus_activity(repo_path: Path, slug: str) -> bool:
+    """True when `slug` has a non-Stage-0 heartbeat or event stream entry."""
+    hb = _read_epic_heartbeat(repo_path, slug)
+    if hb is not None and not _is_stage0_record(hb, ("stage", "status", "last_event")):
+        return True
+    merged = _merge_epic_heartbeats(repo_path, slug)
+    return any(
+        isinstance(ev, Mapping) and not _is_stage0_record(ev, ("stage", "message"))
+        for ev in merged.get("step_events") or []
     )
 
 
@@ -1956,7 +2245,9 @@ def harvest_epics_overview(repo_path: Path) -> EpicsSummary:
                 if d.is_dir() and not d.name.startswith("."):
                     epic_dirs_to_scan.append(d)
 
-    for wt_path, wt_branch in _collect_matching_worktrees_with_branches(repo_path, None):
+    for wt_path, wt_branch in _collect_matching_worktrees_with_branches(
+        repo_path, None
+    ):
         wt_epic_root = wt_path / ".devtool" / "epic"
         if not wt_epic_root.is_dir():
             continue
@@ -1999,9 +2290,7 @@ def harvest_epics_overview(repo_path: Path) -> EpicsSummary:
             )
             is not None
         )
-        has_active_telemetry = has_active_hb or _has_epic_stream_events(
-            repo_path, slug
-        )
+        has_active_telemetry = has_active_hb or _has_epic_stream_events(repo_path, slug)
 
         # Status determination (HLD status is SSOT for Done/Abandon)
         if hld_status == "done" or _is_completed_epic(slug, completed_slugs):
@@ -2010,9 +2299,7 @@ def harvest_epics_overview(repo_path: Path) -> EpicsSummary:
             slug, abandoned_slugs
         ):
             status = (
-                hld_status
-                if hld_status in ("abandon", "abandoned")
-                else "abandoned"
+                hld_status if hld_status in ("abandon", "abandoned") else "abandoned"
             )
         elif hld_status == "packaged":
             if _is_packaged_epic_promoted(
@@ -2117,11 +2404,11 @@ def harvest_epics_overview(repo_path: Path) -> EpicsSummary:
         seen_norm_slugs.add(canon_slug)
 
         ledger_entry = ledger_milestones.get(norm_slug)
-        has_wt = bool(plan["from_worktree"]) or bool(
-            _collect_matching_worktrees(repo_path, slug)
-        )
+        has_wt = _standalone_plan_has_worktree(repo_path, plan)
         has_state_md = (
-            _extract_valid_state_md_epic(repo_path / ".devtool" / "state" / f"{slug}.md")
+            _extract_valid_state_md_epic(
+                repo_path / ".devtool" / "state" / f"{slug}.md"
+            )
             is not None
         )
         has_sdd_progress = bool(plan["has_sdd_progress"])
@@ -2130,6 +2417,8 @@ def harvest_epics_overview(repo_path: Path) -> EpicsSummary:
             status = "done"
         elif _is_completed_epic(slug, abandoned_slugs):
             status = "abandoned"
+        elif _is_standalone_plan_all_done(plan, has_active_wt=has_wt):
+            status = "done"
         elif has_wt or has_sdd_progress or has_state_md:
             status = "in_progress"
         else:
@@ -2181,6 +2470,62 @@ def harvest_epics_overview(repo_path: Path) -> EpicsSummary:
                 "mtime": float(lm["mtime"]),
                 "last_updated": str(lm["last_updated"]),
                 "last_updated_human": str(lm["last_updated_human"]),
+            }
+        )
+
+    # Stage 1 epics (specs and live state files) not represented by an epic dir, plan, or ledger milestone
+    for stage1 in _discover_stage1_epics(repo_path):
+        slug = str(stage1["slug"])
+        norm_slug = _normalize_slug(slug)
+        canon_slug = _canonicalize_slug_for_match(slug)
+        if norm_slug in seen_norm_slugs or canon_slug in seen_norm_slugs:
+            continue
+        seen_norm_slugs.add(norm_slug)
+        seen_norm_slugs.add(canon_slug)
+
+        if _is_completed_epic(slug, completed_slugs):
+            status = "done"
+        elif _is_completed_epic(slug, abandoned_slugs):
+            status = "abandoned"
+        elif stage1["has_state"] or _has_stage1_plus_activity(repo_path, slug):
+            status = "in_progress"
+        else:
+            status = "unstarted"
+
+        spec_iso = datetime.fromtimestamp(
+            float(stage1["mtime"]), tz=timezone.utc
+        ).isoformat()
+        title = slug
+        if stage1["spec_path"]:
+            with contextlib.suppress(OSError, UnicodeDecodeError):
+                for line in (
+                    (repo_path / str(stage1["spec_path"]))
+                    .read_text(encoding="utf-8")
+                    .splitlines()
+                ):
+                    if line.startswith("# "):
+                        title = line.lstrip("#").strip() or slug
+                        break
+        epics.append(
+            {
+                "slug": slug,
+                "title": title,
+                "status": status,
+                "source_kind": "spec",
+                "spec_path": str(stage1["spec_path"]),
+                "has_worktree": bool(_collect_matching_worktrees(repo_path, slug)),
+                "task_count": 0,
+                "pic": extract_epic_pic(repo_path, slug),
+                "mtime": float(stage1["mtime"]),
+                "last_updated": spec_iso,
+                "last_updated_human": format_relative_time(spec_iso),
+                "started_at": compute_epic_timing(
+                    repo_path,
+                    slug,
+                    status=status,
+                    last_updated_iso=spec_iso,
+                    gate_entries=all_gates,
+                )["started_at"],
             }
         )
 
@@ -2578,6 +2923,10 @@ def extract_task_progress(
             norm_plan_slug in epic_dir_norm_slugs
             or _is_completed_epic(plan_slug, completed_slugs)
             or _is_completed_epic(plan_slug, abandoned_slugs)
+            or _is_standalone_plan_all_done(
+                plan,
+                has_active_wt=_standalone_plan_has_worktree(repo_path, plan),
+            )
         ):
             continue
         plan_source = "worktree" if plan["from_worktree"] else "plan"
@@ -3512,8 +3861,7 @@ def _is_packaged_handoff_or_queued_mode(
             continue
         combined = f"{g.get('approved', '')} {g.get('deviations', '')}".lower()
         if any(
-            marker in combined
-            for marker in ("handoff mode", "dừng lại", "option 2")
+            marker in combined for marker in ("handoff mode", "dừng lại", "option 2")
         ):
             return True
 
@@ -3758,6 +4106,10 @@ def _parse_review_rounds_summary(
                     continue
                 if in_active_round and parsed_rounds:
                     parsed_rounds[-1][1].append(raw_line)
+            if not parsed_rounds and (
+                pinned := _REVIEW_FILE_ROUND_RE.search(review_path.name)
+            ):
+                parsed_rounds.append((int(pinned.group(1)), text.splitlines()))
             for r_num, body_lines in parsed_rounds:
                 body = "\n".join(body_lines)
                 meta: dict[str, str] = {}
@@ -3803,7 +4155,8 @@ def _parse_review_rounds_summary(
                         "sha": meta.get("SHA", ""),
                         "cli": meta.get("CLI", ""),
                         "model": meta.get("Model", ""),
-                        "verdict": meta.get("Verdict", ""),
+                        "verdict": meta.get("Verdict")
+                        or meta.get("Overall Verdict", ""),
                         "crit": crit,
                         "imp": imp,
                         "minor": minor,
@@ -3831,9 +4184,10 @@ def _parse_review_rounds_summary(
         summary["has_fix_commit"] = has_fix_commit
         verdict_upper = str(last["verdict"] or "").strip().upper()
         verdict_requires_changes = any(
-            k in verdict_upper for k in ("CHANGES REQUIRED", "BLOCKED", "FAIL")
+            k in verdict_upper
+            for k in ("CHANGES REQUIRED", "BLOCKED", "FAIL", "REVISE")
         )
-        if (
+        if _is_completed_verdict_value(verdict_upper) and (
             verdict_upper == "PASS"
             or (
                 not verdict_requires_changes
@@ -4041,7 +4395,7 @@ def build_epic_pipeline_telemetry(
     epic_dirs: list[Path] = []
     for checkout in [
         wt_path,
-        *_collect_matching_worktrees(repo_path, epic_slug),
+        *_collect_review_worktrees(repo_path, epic_slug),
         repo_path,
     ]:
         for ed_candidate in _find_epic_dirs_for_checkout(checkout, epic_slug):
@@ -4051,8 +4405,8 @@ def build_epic_pipeline_telemetry(
     has_hld = False
     has_bdd = False
     has_handoff = False
-    principal_file: Path | None = None
-    code_review_file: Path | None = None
+    principal_files: list[Path] = []
+    code_review_files: list[Path] = []
     dir_task_count = 0
 
     for ed in epic_dirs:
@@ -4071,12 +4425,18 @@ def build_epic_pipeline_telemetry(
                     has_bdd = True
                 if f.name == "handoff.md":
                     has_handoff = True
-                if f.name == "principal_review.md" and principal_file is None:
-                    principal_file = f
-                if f.name == "review_results.md" and code_review_file is None:
-                    code_review_file = f
+                if f.name == "principal_review.md":
+                    principal_files.append(f)
+                if f.name == "review_results.md":
+                    code_review_files.append(f)
+            principal_files.extend(p for _, p in _discover_round_files(ed, "principal"))
+            code_review_files.extend(
+                p for _, p in _discover_round_files(ed, "cross-model")
+            )
             dir_task_count = max(dir_task_count, len(list(ed.glob("task_*.md"))))
 
+    principal_file = _best_review_file(principal_files)
+    code_review_file = _best_review_file(code_review_files)
     total_tasks = max(total_tasks, dir_task_count)
 
     has_wt = (repo_path / ".worktrees" / epic_slug).is_dir() or bool(
@@ -4823,29 +5183,48 @@ def _collect_matching_epic_files(
     return found
 
 
-def _merge_epic_heartbeats(repo_path: Path, epic_slug: str) -> dict[str, Any]:
-    """Stitch active and archived heartbeats plus append-only event streams."""
+def _merge_epic_heartbeats(
+    repo_path: Path, epic_slug: str, *, active_only: bool = False
+) -> dict[str, Any]:
+    """Stitch active and archived heartbeats plus append-only event streams.
+
+    `active_only` reads just the live `.devtool/logs/events_<slug>.jsonl` streams
+    (no archive, no heartbeat snapshots), so historical `done` epics stay cheap (`TEET-AR-01`).
+    """
     variants = _collect_slug_variants(epic_slug)
     variants_set = set(variants)
     norm_target = _normalize_slug(epic_slug)
     devtool_dirs = _collect_devtool_dirs(repo_path, active_epic=epic_slug)
 
     stream_files = [
-        *_collect_matching_epic_files(
-            devtool_dirs, "archive", "events_", ".jsonl", variants_set, norm_target
+        *(
+            []
+            if active_only
+            else _collect_matching_epic_files(
+                devtool_dirs, "archive", "events_", ".jsonl", variants_set, norm_target
+            )
         ),
         *_collect_matching_epic_files(
             devtool_dirs, "logs", "events_", ".jsonl", variants_set, norm_target
         ),
     ]
-    hb_files = [
-        *_collect_matching_epic_files(
-            devtool_dirs, "archive", "heartbeat_", ".json", variants_set, norm_target
-        ),
-        *_collect_matching_epic_files(
-            devtool_dirs, "state", "", ".heartbeat.json", variants_set, norm_target
-        ),
-    ]
+    hb_files = (
+        []
+        if active_only
+        else [
+            *_collect_matching_epic_files(
+                devtool_dirs,
+                "archive",
+                "heartbeat_",
+                ".json",
+                variants_set,
+                norm_target,
+            ),
+            *_collect_matching_epic_files(
+                devtool_dirs, "state", "", ".heartbeat.json", variants_set, norm_target
+            ),
+        ]
+    )
 
     step_events: list[dict[str, Any]] = []
     seen_exact: set[tuple[str, str, str, str, str]] = set()
@@ -4971,14 +5350,122 @@ def _format_utc_iso_seconds(dt: datetime) -> str:
     return dt.astimezone(timezone.utc).replace(microsecond=0).isoformat()
 
 
+_STAGE0_PLACEHOLDER_RE = re.compile(
+    r"^\s*(?:stage\s*0\b|ready\s+for\s+stage\s*1\b)", re.IGNORECASE
+)
+_DESIGN_SPEC_NAME_RE = re.compile(r".+-design(?:\.[a-z]{2})?\.md", re.IGNORECASE)
+_GIT_FIRST_ADDED_TIMEOUT_SECONDS = 2.0
+_GIT_FIRST_ADDED_MAX_FILES_PER_EPIC = 2
+# Process-level memo of `git log --follow --diff-filter=A` keyed by (repo, rel_path, blob_sha).
+_GIT_FIRST_ADDED_CACHE: dict[tuple[str, str, str], datetime | None] = {}
+
+
+def _is_stage0_placeholder_text(text: Any) -> bool:
+    """True when `text` starts with a Stage 0 handoff placeholder (mid-sentence mentions never match)."""
+    return bool(_STAGE0_PLACEHOLDER_RE.match(str(text or "")))
+
+
+def _is_stage0_record(record: Mapping[str, Any], keys: Sequence[str]) -> bool:
+    """True when any of `keys` in an event or heartbeat record is a Stage 0 placeholder."""
+    return any(_is_stage0_placeholder_text(record.get(k)) for k in keys)
+
+
+def _git_head_blob_index(checkout: Path) -> dict[str, str]:
+    """Map HEAD-tracked epic docs and specs to blob SHAs with one `git ls-tree` per scan."""
+    cache = getattr(_SCAN_CTX, "cache", None)
+    cache_key = ("spec_blob_index", str(checkout))
+    if isinstance(cache, dict) and cache_key in cache:
+        return dict(cache[cache_key])
+    index: dict[str, str] = {}
+    with contextlib.suppress(subprocess.SubprocessError, OSError, UnicodeDecodeError):
+        proc = subprocess.run(
+            [
+                "git",
+                "-C",
+                str(checkout),
+                "ls-tree",
+                "-r",
+                "-z",
+                "HEAD",
+                "--",
+                ".devtool/epic",
+                "docs/superpowers/specs",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=_GIT_FIRST_ADDED_TIMEOUT_SECONDS,
+            check=True,
+        )
+        for record in proc.stdout.split("\0"):
+            meta, _, rel_path = record.partition("\t")
+            fields = meta.split()
+            if rel_path and len(fields) == 3:
+                index[rel_path] = fields[2]
+    if isinstance(cache, dict):
+        cache[cache_key] = dict(index)
+    return index
+
+
+def _git_first_added_utc(repo_path: Path, file_path: Path) -> datetime | None:
+    """Return the author-date inception of a HEAD-tracked file via `git log --follow --diff-filter=A`.
+
+    Author date `%aI` survives Stage 4 rebases and `--follow` crosses the relocation into
+    `.devtool/epic/<slug>/`; results are memoized per `(repo, rel_path, blob_sha)`.
+    """
+    try:
+        rel_path = file_path.relative_to(repo_path).as_posix()
+    except ValueError:
+        return None
+    blob_sha = _git_head_blob_index(repo_path).get(rel_path)
+    if not blob_sha:
+        return None
+    key = (str(repo_path.resolve()), rel_path, blob_sha)
+    if key in _GIT_FIRST_ADDED_CACHE:
+        return _GIT_FIRST_ADDED_CACHE[key]
+    added: datetime | None = None
+    with contextlib.suppress(subprocess.SubprocessError, OSError, UnicodeDecodeError):
+        proc = subprocess.run(
+            [
+                "git",
+                "-C",
+                str(repo_path),
+                "log",
+                "--follow",
+                "--diff-filter=A",
+                "--format=%aI",
+                "-n",
+                "1",
+                "--",
+                rel_path,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=_GIT_FIRST_ADDED_TIMEOUT_SECONDS,
+            check=True,
+        )
+        added = _parse_strict_tz_datetime(proc.stdout.strip())
+    _GIT_FIRST_ADDED_CACHE[key] = added
+    return added
+
+
 def _collect_epic_timing_file_candidates(
-    repo_path: Path, epic_slug: str, plan_path: str | None
+    repo_path: Path,
+    epic_slug: str,
+    plan_path: str | None,
 ) -> list[datetime]:
-    """Collect UTC file creation/mtime candidates across epic docs, specs, and plans."""
+    """Collect UTC file creation/mtime candidates across epic docs, specs, and plans.
+
+    Design specs (`*-design.md`, at most `_GIT_FIRST_ADDED_MAX_FILES_PER_EPIC` per epic) also
+    contribute their git-add inception so relocated specs keep their original timestamp. The
+    lookup is never skipped on a Gate Ledger comparison: a relocated spec's filesystem time says
+    nothing about its inception, which routinely precedes Gate 1.
+    """
     candidates: list[datetime] = []
     seen_paths: set[Path] = set()
+    git_lookups = 0
 
-    def _add_file(path: Path) -> None:
+    def _add_file(path: Path, checkout: Path | None = None) -> None:
+        nonlocal git_lookups
         if not path.is_file():
             return
         with contextlib.suppress(OSError):
@@ -4989,6 +5476,16 @@ def _collect_epic_timing_file_candidates(
         ts = _file_creation_utc(path)
         if ts is not None:
             candidates.append(ts)
+        if (
+            checkout is None
+            or git_lookups >= _GIT_FIRST_ADDED_MAX_FILES_PER_EPIC
+            or not _DESIGN_SPEC_NAME_RE.fullmatch(path.name)
+        ):
+            return
+        git_lookups += 1
+        added = _git_first_added_utc(checkout, path)
+        if added is not None:
+            candidates.append(added)
 
     if plan_path:
         p = Path(plan_path)
@@ -5005,7 +5502,7 @@ def _collect_epic_timing_file_candidates(
                         and not entry.name.startswith(".")
                         and not entry.name.endswith(".vi.md")
                     ):
-                        _add_file(entry)
+                        _add_file(entry, checkout)
 
         specs_dir = checkout / "docs" / "superpowers" / "specs"
         if specs_dir.is_dir() and variants:
@@ -5026,7 +5523,7 @@ def _collect_epic_timing_file_candidates(
                         )
                         for v in variants
                     ):
-                        _add_file(entry)
+                        _add_file(entry, checkout)
 
     return candidates
 
@@ -5076,20 +5573,23 @@ def compute_epic_timing(
             gate5_dts.append(ts)
 
     stream_and_hb_dts: list[datetime] = []
-    if norm_status not in ("done", "completed"):
-        merged_hb = _merge_epic_heartbeats(repo_path, epic_slug)
-        for ev in merged_hb.get("step_events") or []:
-            if isinstance(ev, Mapping):
-                ev_dt = _parse_strict_tz_datetime(ev.get("ts"))
-                if ev_dt is not None:
+    merged_hb = _merge_epic_heartbeats(
+        repo_path, epic_slug, active_only=norm_status in ("done", "completed")
+    )
+    for ev in merged_hb.get("step_events") or []:
+        if isinstance(ev, Mapping):
+            ev_dt = _parse_strict_tz_datetime(ev.get("ts"))
+            if ev_dt is not None:
+                stream_and_hb_dts.append(ev_dt)
+                if not _is_stage0_record(ev, ("stage", "message")):
                     start_candidates.append(ev_dt)
-                    stream_and_hb_dts.append(ev_dt)
-        hb_snap = merged_hb.get("heartbeat")
-        if isinstance(hb_snap, Mapping):
-            hb_dt = _parse_strict_tz_datetime(hb_snap.get("updated_at"))
-            if hb_dt is not None:
+    hb_snap = merged_hb.get("heartbeat")
+    if isinstance(hb_snap, Mapping):
+        hb_dt = _parse_strict_tz_datetime(hb_snap.get("updated_at"))
+        if hb_dt is not None:
+            stream_and_hb_dts.append(hb_dt)
+            if not _is_stage0_record(hb_snap, ("stage", "status", "last_event")):
                 start_candidates.append(hb_dt)
-                stream_and_hb_dts.append(hb_dt)
 
     start_candidates.extend(
         _collect_epic_timing_file_candidates(repo_path, epic_slug, plan_path)
@@ -6239,9 +6739,9 @@ def _scan_repo_impl(
                 continue
             existing_ep_norms.add(norm_s)
             existing_ep_norms.add(canon_s)
-            upd_iso = exec_info.get("updated_at") or datetime.now(
-                timezone.utc
-            ).isoformat()
+            upd_iso = (
+                exec_info.get("updated_at") or datetime.now(timezone.utc).isoformat()
+            )
             parsed_upd = _parse_utc_iso(upd_iso)
             upd_ts = (
                 parsed_upd.timestamp()
@@ -6254,7 +6754,9 @@ def _scan_repo_impl(
                     "title": raw_slug,
                     "status": "in_progress",
                     "source_kind": "epic",
-                    "has_worktree": bool(_collect_matching_worktrees(repo_path, raw_slug)),
+                    "has_worktree": bool(
+                        _collect_matching_worktrees(repo_path, raw_slug)
+                    ),
                     "task_count": 0,
                     "pic": extract_epic_pic(repo_path, raw_slug),
                     "mtime": upd_ts,

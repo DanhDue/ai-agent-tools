@@ -864,6 +864,11 @@ SUITES = [
     ("58", "pytest", "tests/test_qpbs_storage_bootstrap_and_rfc_cli_integration.py", 25, False),
     ("58", "pytest", "tests/test_qpbs_stage4_conflicts_and_sdd_integration.py", 25, False),
     ("58", "pytest", "tests/test_qpbs_e2e_acceptance_integration.py", 20, True),
+
+    # 59. Tasks Dashboard Parallel Telemetry, Side-Worktree Reviews, SDD Plans, and Stage 1 Timing suites
+    ("59", "pytest", "tests/test_tdpt_parallel_quality_and_estimator_integration.py", 20, False),
+    ("59", "pytest", "tests/test_tdpt_review_worktree_and_sdd_plans_integration.py", 20, False),
+    ("59", "pytest", "tests/test_tdpt_stage1_timing_and_dashboard_ui_integration.py", 25, False),
 ]
 
 active_suites = [

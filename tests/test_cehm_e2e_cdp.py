@@ -551,20 +551,20 @@ try {{
   const expandedTaskText = await cdp.evaluate(`document.getElementById('epic-history-body').textContent`);
   assert(expandedTaskText.includes('PASS'), 'Expanded verification must show PASS status');
 
-  // 4. Switch directly between Principal Review and Cross-Model Review, toggling Round 1 <-> Round 2 in-place
+  // 4. Switch directly between Principal Review and Cross-Model Review, toggling Round 2 <-> Round 1 in-place (default is the latest verdicted round)
   await clickSelector(cdp, '#epic-history-tabs button[data-history-tab="principal"]', 'principal tab');
-  await waitFor(cdp, `document.getElementById('epic-history-body').textContent.includes('Round 1 Principal important finding')`, 'principal round 1 initially visible');
-  await clickSelector(cdp, '#epic-history-body button[data-review-round="2"]', 'principal round 2');
-  await waitFor(cdp, `document.getElementById('epic-history-body').textContent.includes('Round 2 Principal minor check')`, 'principal round 2 findings visible');
+  await waitFor(cdp, `document.getElementById('epic-history-body').textContent.includes('Round 2 Principal minor check')`, 'principal round 2 initially visible');
   await clickSelector(cdp, '#epic-history-body button[data-review-round="1"]', 'principal round 1');
-  await waitFor(cdp, `document.getElementById('epic-history-body').textContent.includes('Round 1 Principal important finding')`, 'principal round 1 restored');
+  await waitFor(cdp, `document.getElementById('epic-history-body').textContent.includes('Round 1 Principal important finding')`, 'principal round 1 findings visible');
+  await clickSelector(cdp, '#epic-history-body button[data-review-round="2"]', 'principal round 2');
+  await waitFor(cdp, `document.getElementById('epic-history-body').textContent.includes('Round 2 Principal minor check')`, 'principal round 2 restored');
 
   await clickSelector(cdp, '#epic-history-tabs button[data-history-tab="cross_model"]', 'cross_model tab');
-  await waitFor(cdp, `document.getElementById('epic-history-body').textContent.includes('Round 1 Cross-Model important finding')`, 'cross-model round 1 initially visible');
-  await clickSelector(cdp, '#epic-history-body button[data-review-round="2"]', 'cross_model round 2');
-  await waitFor(cdp, `document.getElementById('epic-history-body').textContent.includes('Round 2 Cross-Model minor polish')`, 'cross-model round 2 findings visible');
+  await waitFor(cdp, `document.getElementById('epic-history-body').textContent.includes('Round 2 Cross-Model minor polish')`, 'cross-model round 2 initially visible');
   await clickSelector(cdp, '#epic-history-body button[data-review-round="1"]', 'cross_model round 1');
-  await waitFor(cdp, `document.getElementById('epic-history-body').textContent.includes('Round 1 Cross-Model important finding')`, 'cross-model round 1 restored');
+  await waitFor(cdp, `document.getElementById('epic-history-body').textContent.includes('Round 1 Cross-Model important finding')`, 'cross-model round 1 findings visible');
+  await clickSelector(cdp, '#epic-history-body button[data-review-round="2"]', 'cross_model round 2');
+  await waitFor(cdp, `document.getElementById('epic-history-body').textContent.includes('Round 2 Cross-Model minor polish')`, 'cross-model round 2 restored');
 
   const crossModalDisplay = await cdp.evaluate(`getComputedStyle(document.getElementById('modal-cross-review')).display`);
   assert(crossModalDisplay === 'none', '#modal-cross-review must remain hidden during in-place review switching');
