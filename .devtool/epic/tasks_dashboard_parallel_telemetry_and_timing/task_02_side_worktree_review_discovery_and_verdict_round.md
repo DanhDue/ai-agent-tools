@@ -1,13 +1,13 @@
 ---
 id: "task_02_side_worktree_review_discovery_and_verdict_round"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "tasks_dashboard_parallel_telemetry_and_timing"
 dueDate: null
 created: "2026-12-21T13:30:00+07:00"
-modified: "2026-12-21T13:30:00+07:00"
-completedAt: null
+modified: "2026-12-21T07:28:00Z"
+completedAt: "2026-12-21T07:28:00Z"
 labels: ["architecture", "telemetry"]
 order: "a2"
 review_tier: "full"
@@ -142,10 +142,10 @@ And after priming the cache from root while a clean non-slug-matching detached w
 
 ## Definition of Done
 
-- [ ] Linked and suffixed side-worktree review files are discovered by `tasks_server.py` and `check_tasks.py` (V2, V5)
-- [ ] `parse_review_results` defaults to the latest round with a completed verdict and falls back cleanly when all rounds are unverdicted (V2, V5)
-- [ ] Pinned assertion in `tests/test_cehm_history_aggregator.py` updated and all regression suites pass (V3)
-- [ ] `ruff format --check`, `ruff check`, and `mypy` pass across all Allowed files (V4)
+- [x] Linked and suffixed side-worktree review files are discovered by `tasks_server.py` and `check_tasks.py` (V2, V5) — V2 exit 0, 17 passed; V5 exit 0, junit written
+- [x] `parse_review_results` defaults to the latest round with a completed verdict and falls back cleanly when all rounds are unverdicted (V2, V5) — V2 exit 0, 17 passed; V5 exit 0
+- [x] Pinned assertion in `tests/test_cehm_history_aggregator.py` updated and all regression suites pass (V3) — V3 exit 0, 65 passed, 15 subtests passed; `test_cqra_review_action_e2e.py` 13 passed, `test_cehm_e2e_cdp.py` 1 passed
+- [x] `ruff format --check`, `ruff check`, and `mypy` pass across all Allowed files (V4) — exit 0; 6 files formatted, ruff clean, mypy no issues in 6 source files
 
 ## Dependencies & Blockers
 

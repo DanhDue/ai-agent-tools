@@ -409,7 +409,8 @@ class TestCehm_Integration:
         assert len(pl_pr["reviews"]["cross_model"]["findings"]) == 1
 
         assert st_mx1 == 200
-        assert pl_mx1["reviews"]["principal"]["round"] == 1
+        assert pl_mx1["reviews"]["principal"]["round"] == 2
+        assert "LGTM" in pl_mx1["reviews"]["principal"]["verdict"]
         assert pl_mx1["reviews"]["principal"]["available_rounds"] == [1, 2]
         assert st_mx2 == 200
         assert pl_mx2["reviews"]["principal"]["round"] == 2

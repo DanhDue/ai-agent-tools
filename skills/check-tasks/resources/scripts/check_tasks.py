@@ -759,7 +759,9 @@ def get_completed_epic_slugs(repo_path: Path) -> set[str]:
                 if extract_epic_hld_status(d, d.name) == "done":
                     completed.add(d.name)
 
-    for wt_path, wt_branch in _collect_matching_worktrees_with_branches(repo_path, None):
+    for wt_path, wt_branch in _collect_matching_worktrees_with_branches(
+        repo_path, None
+    ):
         wt_epic_root = wt_path / ".devtool" / "epic"
         if not wt_epic_root.is_dir():
             continue
@@ -767,9 +769,10 @@ def get_completed_epic_slugs(repo_path: Path) -> set[str]:
             for d in wt_epic_root.iterdir():
                 if not d.is_dir() or d.name.startswith("."):
                     continue
-                if _worktree_matches_slug(
-                    wt_path, _normalize_slug(d.name), wt_branch
-                ) and extract_epic_hld_status(d, d.name) == "done":
+                if (
+                    _worktree_matches_slug(wt_path, _normalize_slug(d.name), wt_branch)
+                    and extract_epic_hld_status(d, d.name) == "done"
+                ):
                     completed.add(d.name)
 
     # 4. Check Gate 5 PASS entries in gate_ledger.jsonl / GATE_LEDGER.md
@@ -886,7 +889,9 @@ def _is_completed_epic(slug: str, completed_slugs: set[str]) -> bool:
     if slug in completed_slugs:
         return True
     norm = _normalize_slug(slug)
-    candidates = (norm, norm[5:]) if norm.startswith("task-") and len(norm) > 5 else (norm,)
+    candidates = (
+        (norm, norm[5:]) if norm.startswith("task-") and len(norm) > 5 else (norm,)
+    )
     if isinstance(completed_slugs, _NormalizedSlugSet):
         return any(cand in completed_slugs._norm for cand in candidates)
     return any(_normalize_slug(c) in candidates for c in completed_slugs)
@@ -894,7 +899,11 @@ def _is_completed_epic(slug: str, completed_slugs: set[str]) -> bool:
 
 def _extract_valid_state_md_epic(sf: Path) -> str | None:
     """Return the active epic slug if `sf` is a valid per-epic state markdown file (`# Active Epic: <slug>` matching `sf.stem`)."""
-    if not sf.is_file() or sf.name.startswith(".") or sf.name.lower().endswith(".vi.md"):
+    if (
+        not sf.is_file()
+        or sf.name.startswith(".")
+        or sf.name.lower().endswith(".vi.md")
+    ):
         return None
     with contextlib.suppress(OSError, UnicodeDecodeError):
         head = sf.read_text(encoding="utf-8")[:4096]
@@ -958,10 +967,12 @@ def _has_backing_epic_artifact(repo_path: Path, slug: str) -> bool:
             for tf in features_dir.glob("task_*.md"):
                 with contextlib.suppress(OSError, UnicodeDecodeError):
                     fm = parse_frontmatter(tf.read_text(encoding="utf-8"))
-                    if (
-                        _normalize_slug(str(fm.get("epic") or "")) == norm_target
-                        and normalize_task_status(fm.get("status"))
-                        in ("todo", "in-progress", "review")
+                    if _normalize_slug(
+                        str(fm.get("epic") or "")
+                    ) == norm_target and normalize_task_status(fm.get("status")) in (
+                        "todo",
+                        "in-progress",
+                        "review",
                     ):
                         return True
     return False
@@ -1087,6 +1098,124 @@ def _collect_matching_worktrees(
             repo_path, epic_slug
         )
     ]
+
+
+_REVIEW_FILE_NAME_RE = re.compile(
+    r"^(?:principal_review|review_results|review)(?:_round_\d+)?\.md$", re.IGNORECASE
+)
+_REVIEW_FILE_ROUND_RE = re.compile(r"round_(\d+)", re.IGNORECASE)
+_REVIEW_VERDICT_RE = re.compile(
+    r"(?:Overall Verdict|\*\*Overall Verdict\*\*|- \*\*Overall Verdict\*\*|\*\*Verdict\*\*|- \*\*Verdict\*\*):[ \t]*([^\n\r]*)"
+)
+_PLACEHOLDER_VERDICTS = frozenset(
+    {"", "unknown", "pending", "none", "tbd", "n/a", "-", "—"}
+)
+
+
+def _has_completed_verdict(text: str) -> bool:
+    """Return True when `text` has a verdict line whose value is not empty or a placeholder."""
+    match = _REVIEW_VERDICT_RE.search(text)
+    if match is None:
+        return False
+    return re.sub(r"[`*_]+", "", match.group(1)).strip().lower() not in (
+        _PLACEHOLDER_VERDICTS
+    )
+
+
+def _scan_round_headings(content: str) -> list[tuple[int, list[str]]]:
+    """Scan `## Round N` sections using a fence-aware parser."""
+    fence_pattern = re.compile(r"^(`{3,}|~{3,})")
+    parsed_rounds: list[tuple[int, list[str]]] = []
+    current_fence = ""
+    for line in content.splitlines():
+        fence_match = fence_pattern.match(line)
+        if current_fence:
+            if line.rstrip() == current_fence:
+                current_fence = ""
+        elif fence_match:
+            current_fence = fence_match.group(1)
+        elif heading_match := re.fullmatch(r"##\s+Round\s+(\d+)", line.strip()):
+            parsed_rounds.append((int(heading_match.group(1)), []))
+        elif parsed_rounds:
+            parsed_rounds[-1][1].append(line)
+    return parsed_rounds
+
+
+def _review_own_round_sections(path: Path, content: str) -> dict[int, str]:
+    """Map each round a review file holds itself (inline headings or its filename round) to its text."""
+    sections: dict[int, str] = {}
+    for round_no, lines in _scan_round_headings(content):
+        sections.setdefault(round_no, f"## Round {round_no}\n" + "\n".join(lines))
+    pinned = _REVIEW_FILE_ROUND_RE.search(path.name)
+    if pinned:
+        sections.setdefault(int(pinned.group(1)), content)
+    return sections
+
+
+def _review_file_rank(path: Path) -> tuple[int, int, float]:
+    """Rank a review file by content: (highest verdicted round, highest round, mtime)."""
+    try:
+        content = path.read_text(encoding="utf-8")
+        mtime = path.stat().st_mtime
+    except (OSError, UnicodeDecodeError):
+        return (0, 0, 0.0)
+    sections = _review_own_round_sections(path, content) or {1: content}
+    verdicted = [n for n, body in sections.items() if _has_completed_verdict(body)]
+    return (max(verdicted, default=0), max(sections), mtime)
+
+
+def _best_review_file(paths: Sequence[Path]) -> Path | None:
+    """Pick the existing review file with the richest content; the earliest wins a full tie."""
+    existing = [p for p in dict.fromkeys(paths) if p.is_file()]
+    return max(existing, key=_review_file_rank, default=None)
+
+
+def _review_files_changed_in_worktree(wt_path: Path, epic_slug: str) -> bool:
+    """Return True when an epic review file is untracked or modified against HEAD inside `wt_path`."""
+    for epic_dir in _find_epic_dirs_for_checkout(wt_path, epic_slug):
+        with contextlib.suppress(subprocess.SubprocessError, OSError, ValueError):
+            proc = subprocess.run(
+                [
+                    "git",
+                    "-C",
+                    str(wt_path),
+                    "status",
+                    "--porcelain",
+                    "--untracked-files=all",
+                    "--",
+                    str(epic_dir.relative_to(wt_path)),
+                ],
+                capture_output=True,
+                text=True,
+                timeout=10,
+                check=True,
+            )
+            for line in proc.stdout.splitlines():
+                changed = line[3:].rsplit(" -> ", 1)[-1].strip('"')
+                if _REVIEW_FILE_NAME_RE.match(Path(changed).name):
+                    return True
+    return False
+
+
+def _collect_review_worktrees(repo_path: Path, epic_slug: str) -> list[Path]:
+    """Discover linked worktrees that may hold the epic's reviews.
+
+    Slug-matching worktrees come first, then any other linked worktree whose epic review file
+    is untracked or modified against its HEAD (e.g. a detached side worktree running a review).
+    Clean worktrees outside the slug are skipped so their stale tracked copies never compete.
+    """
+    with _scan_cache_scope():
+        found = list(_collect_matching_worktrees(repo_path, epic_slug))
+        seen = {p.resolve() for p in found}
+        seen.add(repo_path.resolve())
+        for wt in scan_worktrees(repo_path):
+            wt_path = Path(wt.path)
+            if not wt.is_dirty or wt_path.resolve() in seen:
+                continue
+            if _review_files_changed_in_worktree(wt_path, epic_slug):
+                seen.add(wt_path.resolve())
+                found.append(wt_path)
+    return found
 
 
 def _collect_devtool_dirs(
@@ -1956,7 +2085,9 @@ def harvest_epics_overview(repo_path: Path) -> EpicsSummary:
                 if d.is_dir() and not d.name.startswith("."):
                     epic_dirs_to_scan.append(d)
 
-    for wt_path, wt_branch in _collect_matching_worktrees_with_branches(repo_path, None):
+    for wt_path, wt_branch in _collect_matching_worktrees_with_branches(
+        repo_path, None
+    ):
         wt_epic_root = wt_path / ".devtool" / "epic"
         if not wt_epic_root.is_dir():
             continue
@@ -1999,9 +2130,7 @@ def harvest_epics_overview(repo_path: Path) -> EpicsSummary:
             )
             is not None
         )
-        has_active_telemetry = has_active_hb or _has_epic_stream_events(
-            repo_path, slug
-        )
+        has_active_telemetry = has_active_hb or _has_epic_stream_events(repo_path, slug)
 
         # Status determination (HLD status is SSOT for Done/Abandon)
         if hld_status == "done" or _is_completed_epic(slug, completed_slugs):
@@ -2010,9 +2139,7 @@ def harvest_epics_overview(repo_path: Path) -> EpicsSummary:
             slug, abandoned_slugs
         ):
             status = (
-                hld_status
-                if hld_status in ("abandon", "abandoned")
-                else "abandoned"
+                hld_status if hld_status in ("abandon", "abandoned") else "abandoned"
             )
         elif hld_status == "packaged":
             if _is_packaged_epic_promoted(
@@ -2121,7 +2248,9 @@ def harvest_epics_overview(repo_path: Path) -> EpicsSummary:
             _collect_matching_worktrees(repo_path, slug)
         )
         has_state_md = (
-            _extract_valid_state_md_epic(repo_path / ".devtool" / "state" / f"{slug}.md")
+            _extract_valid_state_md_epic(
+                repo_path / ".devtool" / "state" / f"{slug}.md"
+            )
             is not None
         )
         has_sdd_progress = bool(plan["has_sdd_progress"])
@@ -3512,8 +3641,7 @@ def _is_packaged_handoff_or_queued_mode(
             continue
         combined = f"{g.get('approved', '')} {g.get('deviations', '')}".lower()
         if any(
-            marker in combined
-            for marker in ("handoff mode", "dừng lại", "option 2")
+            marker in combined for marker in ("handoff mode", "dừng lại", "option 2")
         ):
             return True
 
@@ -4041,7 +4169,7 @@ def build_epic_pipeline_telemetry(
     epic_dirs: list[Path] = []
     for checkout in [
         wt_path,
-        *_collect_matching_worktrees(repo_path, epic_slug),
+        *_collect_review_worktrees(repo_path, epic_slug),
         repo_path,
     ]:
         for ed_candidate in _find_epic_dirs_for_checkout(checkout, epic_slug):
@@ -4051,8 +4179,8 @@ def build_epic_pipeline_telemetry(
     has_hld = False
     has_bdd = False
     has_handoff = False
-    principal_file: Path | None = None
-    code_review_file: Path | None = None
+    principal_files: list[Path] = []
+    code_review_files: list[Path] = []
     dir_task_count = 0
 
     for ed in epic_dirs:
@@ -4071,12 +4199,14 @@ def build_epic_pipeline_telemetry(
                     has_bdd = True
                 if f.name == "handoff.md":
                     has_handoff = True
-                if f.name == "principal_review.md" and principal_file is None:
-                    principal_file = f
-                if f.name == "review_results.md" and code_review_file is None:
-                    code_review_file = f
+                if f.name == "principal_review.md":
+                    principal_files.append(f)
+                if f.name == "review_results.md":
+                    code_review_files.append(f)
             dir_task_count = max(dir_task_count, len(list(ed.glob("task_*.md"))))
 
+    principal_file = _best_review_file(principal_files)
+    code_review_file = _best_review_file(code_review_files)
     total_tasks = max(total_tasks, dir_task_count)
 
     has_wt = (repo_path / ".worktrees" / epic_slug).is_dir() or bool(
@@ -6239,9 +6369,9 @@ def _scan_repo_impl(
                 continue
             existing_ep_norms.add(norm_s)
             existing_ep_norms.add(canon_s)
-            upd_iso = exec_info.get("updated_at") or datetime.now(
-                timezone.utc
-            ).isoformat()
+            upd_iso = (
+                exec_info.get("updated_at") or datetime.now(timezone.utc).isoformat()
+            )
             parsed_upd = _parse_utc_iso(upd_iso)
             upd_ts = (
                 parsed_upd.timestamp()
@@ -6254,7 +6384,9 @@ def _scan_repo_impl(
                     "title": raw_slug,
                     "status": "in_progress",
                     "source_kind": "epic",
-                    "has_worktree": bool(_collect_matching_worktrees(repo_path, raw_slug)),
+                    "has_worktree": bool(
+                        _collect_matching_worktrees(repo_path, raw_slug)
+                    ),
                     "task_count": 0,
                     "pic": extract_epic_pic(repo_path, raw_slug),
                     "mtime": upd_ts,
