@@ -35,6 +35,7 @@ Allowed files:
 - `skills/flutter-quality-check/resources/scripts/validate_flutter_quality.py`
 - `skills/setup_quality_check/resources/scripts/scaffold_quality_manifest.py`
 - `tests/test_qpbs_pool_mounts_and_mobile_providers_integration.py` (new)
+- `skills/quality_check/resources/scripts/test_validate_quality_contract.py` (amend) — #2337 forbids symlink pool_mounts on mutable target directory; update pre-existing valid fixture to cow_copy
 
 Read-only context:
 - `.devtool/epic/quality_providers_bootstrap_and_stage4_integration/quality_providers_bootstrap_and_stage4_integration.md`
