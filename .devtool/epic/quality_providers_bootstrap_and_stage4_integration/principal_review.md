@@ -51,3 +51,45 @@ Position: concerns
 Strongest-Objection: The #2338 disk/profraw preflight and the validator half of #2444 are wired into validate_flutter_quality.run_capabilities() and a new run_preflight(), but no production path calls either (Gate 4 only calls validate_<platform>_config), so the tests pass while Gate 4 behaviour stays the same.
 Verdict: CHANGES REQUIRED
 ```
+
+## Round 2
+
+- **Date**: 2026-12-21T06:46:35Z
+- **SHA**: 0fb30102de9aa25167c1550f9a005a514e072c27
+- **Base**: main
+- **CLI**: claude
+- **Profile**: default
+- **Model**: opus
+- **Thinking**: high
+- **Status**: completed
+- **Verdict**: CHANGES REQUIRED
+- **Family**: anthropic
+- **Skipped**: agy: deferred (shares excluded family 'google')
+- **Kind**: principal
+- **Scope**: delta from round 1 (6aff10e)
+- **Position**: concerns
+- **Strongest-Objection**: The round-1 fix #12 put `vendor` and `public` into the global `EXCLUDED_DIRS`, which drops real stylesheets and whole page trees from every audit, so the web audit now raises false `orphaned_class` FAILs or passes without auditing anything, and no Verification row would notice.
+- **Raw log**: `build/reviews/quality_providers_bootstrap_and_stage4_integration_principal_round2_0fb3010.raw.log`
+
+### Red-Team Top-3 Risks
+
+1. Global `public`/`vendor` exclusion removes linked stylesheets and Firebase-style `public/` sites from the UI audit.
+2. Full-document page scoping still scopes pages that load extra sheets via interpolated `<link>` hrefs, `{% include %}` or Astro frontmatter imports, and spec L100 still says to skip interpolations.
+3. The #2338 Gate-4 preflight stays unwired with no tracked follow-up while the epic claims all 14 observations resolved.
+
+| # | Severity | Location | Problem | Decision |
+|---|----------|----------|---------|----------|
+| 1 | Important | task_01_web_harness_and_ui_audit.md:Decisions Already Made (and HLD §1 L126) | [NEW_REGRESSION] adding `"vendor"`/`"public"` to the shared `EXCLUDED_DIRS` (used by `_is_excluded` L247-255 for stylesheet, component and base-ref class collection) drops `public/**.css`/`vendor/**.css` classes from `defined_classes` and skips `public/*.html` pages entirely, giving false orphaned_class FAILs or a silent PASS. Proposed: leave `EXCLUDED_DIRS` unchanged except `.next`/`.svelte-kit`/`.nuxt`; apply the `vendor`/`public`/`*.min.js` exclusion only to the new `*.js`/`*.ts` candidate discovery; add an EC-01 fixture where `public/styles.css` defines a class referenced by `src/page.html` and assert 0 findings. | fixed in 9b8de70e |
+| 2 | Important | 2026-12-21-quality-providers-bootstrap-and-stage4-integration-design.md:§2.1 L100 and HLD Least-Confident Decisions LCD-1 (task_01 Decisions Already Made) | [INCOMPLETE_FIX #3] the spec still says to ignore template-interpolated hrefs with no full-document restriction, LCD-1's Assumption/If-wrong are unchanged, and a full Jinja page with one literal `<link>` plus a `{{ url_for(...) }}` `<link>` (or `{% include %}` head / Astro frontmatter CSS import) is still page-scoped and flags inherited classes. Proposed: fall back to repo-wide whenever any stylesheet `<link>` href is interpolated or unresolvable, or the document contains `{% include`/`{% import` or an ESM `.css` import; sync spec L100 and LCD-1 (Assumption, If-wrong, Stop condition) to this rule; add an ST-01 fixture for the mixed literal + `url_for` case. | fixed in 9b8de70e |
+| 3 | Minor | task_03_rust_sweep_ffi_bootstrap_and_rfc_cli.md:Decisions Already Made (maybe_trigger_warm_base) | [INCOMPLETE_FIX #6] below the threshold every `bootstrap-seed` still walks all of `target/` synchronously, and the `target_bytes` written into the stamp is never read. Proposed: when `stamp.sha == head_sha`, compare `stamp.target_bytes` to the threshold instead of walking, and define `D3NEXUS_WARM_TARGET_MAX_GB=0` as "size trigger disabled". | fixed in 9b8de70e |
+| 4 | Minor | task_04_stage4_integration_conflicts_and_sdd.md:Decisions Already Made (analyze_epic_conflicts) | scanning all direct `.devtool/state/` text files includes append-only `full_auto_decisions.*.jsonl`, `gate_ledger.jsonl`, `*.pipeline.json`, `*.heartbeat.json` and the target's own `<epic_dir>.md`, giving permanent off-board noise and self-overlap. Proposed: also exclude `*.jsonl`, `*.heartbeat.json`, `*.pipeline.json`, `pending_decision.json`, `full_auto_mode.json`, and `<epic_dir>.md` / on-board epics' state files, and add that negative case to EC-05. | fixed in 9b8de70e |
+| 5 | Minor | quality_providers_bootstrap_and_stage4_integration.md:Background L35 | still claims all 14 observations resolved although the #2338 Gate-4 preflight and the #2444 `run_capabilities` hook stay unreachable, the deferred wiring has no tracked owner, and `--preflight` does not say which repo root it checks given the required positional `config_file`. Proposed: mark #2338 as partially resolved, record a follow-up card owned after Batch 2C for wiring in `verify_polyglot_registry.py`, and specify `--preflight --repo-root <path>` (default: the config file's repo). | fixed in 9b8de70e |
+| 6 | Minor | bdd_scenarios.md:QPBS-AR-03 | the title promises `D3NEXUS_WARM_SWEEP=0` handling but no Given/Then exercises it (the gate lives in `_warm_locked` L2406). Proposed: add a QPBS-ST-03 step running `warm_base()` with `D3NEXUS_WARM_SWEEP=0` and assert the stale profile survives with `sweep_status == 'disabled'`, or drop the phrase from the AR-03 title. | fixed in 9b8de70e |
+
+Raw output:
+
+```text
+Position: concerns
+Strongest-Objection: The round-1 fix #12 put `vendor` and `public` into the global `EXCLUDED_DIRS`, which drops real stylesheets and whole page trees from every audit, so the web audit now raises false `orphaned_class` FAILs or passes without auditing anything, and no Verification row would notice.
+Verdict: CHANGES REQUIRED
+```
