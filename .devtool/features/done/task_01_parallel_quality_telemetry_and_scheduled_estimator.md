@@ -1,13 +1,13 @@
 ---
 id: "task_01_parallel_quality_telemetry_and_scheduled_estimator"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "tasks_dashboard_parallel_telemetry_and_timing"
 dueDate: null
 created: "2026-12-21T13:30:00+07:00"
-modified: "2026-12-21T13:30:00+07:00"
-completedAt: null
+modified: "2026-12-21T07:17:44Z"
+completedAt: "2026-12-21T07:17:44Z"
 labels: ["concurrency", "telemetry", "contract"]
 order: "a1"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 1: Parallel `quality_check` Telemetry Mirroring and `scheduled` Estimator Profile
 
-Epic: [tasks_dashboard_parallel_telemetry_and_timing](../epic/tasks_dashboard_parallel_telemetry_and_timing/tasks_dashboard_parallel_telemetry_and_timing.md)
+Epic: [tasks_dashboard_parallel_telemetry_and_timing](../../epic/tasks_dashboard_parallel_telemetry_and_timing/tasks_dashboard_parallel_telemetry_and_timing.md)
 
 ## Requirement Analysis
 
@@ -148,10 +148,10 @@ And after finalize("failed") running_checks is empty, completed_checks == 4, cac
 
 ## Definition of Done
 
-- [ ] `_QualityRunCoordinator` emits `worktree`, `total_checks`, `completed_checks`, `cached_checks`, `failed_checks`, and `running_checks` mirrored to primary `quality_active.json` while preserving legacy fields (V2, V5)
-- [ ] `estimate_heartbeat.py` accepts `--quality-profile scheduled` (`245s`) and `verify_polyglot_registry.py --help` lists `scheduled` (V2, V5)
-- [ ] Regression suites (`test_rsdh_heartbeat_quality.py`, `test_hwt_wait_telemetry.py`, `test_gfhs_semaphore_and_estimator.py`) pass cleanly (V3)
-- [ ] `ruff format --check`, `ruff check`, and `mypy` pass across all Allowed files (V4)
+- [x] `_QualityRunCoordinator` emits `worktree`, `total_checks`, `completed_checks`, `cached_checks`, `failed_checks`, and `running_checks` mirrored to primary `quality_active.json` while preserving legacy fields (V2, V5) — V2 exit 0, 7 passed; V5 exit 0, 7 passed, 0 failed (build/test-results/task_01.xml)
+- [x] `estimate_heartbeat.py` accepts `--quality-profile scheduled` (`245s`) and `verify_polyglot_registry.py --help` lists `scheduled` (V2, V5) — V2 exit 0, 7 passed; scheduled estimated_sec 250 == release
+- [x] Regression suites (`test_rsdh_heartbeat_quality.py`, `test_hwt_wait_telemetry.py`, `test_gfhs_semaphore_and_estimator.py`) pass cleanly (V3) — V3 exit 0, 42 passed
+- [x] `ruff format --check`, `ruff check`, and `mypy` pass across all Allowed files (V4) — V4 exit 0 (ruff format also applied to pre-existing drift in verify_polyglot_registry.py; mypy clean on both source files)
 
 ## Dependencies & Blockers
 
