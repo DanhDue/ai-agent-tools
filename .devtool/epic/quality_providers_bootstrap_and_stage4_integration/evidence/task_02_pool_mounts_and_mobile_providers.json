@@ -1,0 +1,186 @@
+{
+  "schema": 1,
+  "task": "task_02_pool_mounts_and_mobile_providers",
+  "runs": {
+    "red": {
+      "head": "a145416be4ce8185dab085abcdb925c97996545a",
+      "tree": "cf03de77ef7ea7361b842c320f00ac14d79a9282",
+      "patch_id": "5258030ce96c2080ad7facccd1ee9df47405b24e",
+      "started": "2026-12-21T07:10:41Z",
+      "finished": "2026-12-21T07:10:42Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_qpbs_pool_mounts_and_mobile_providers_integration.py::test_qpbs_ar_02_forbids_symlink_on_mutable_build_dirs",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-21T07:10:41Z",
+          "finished": "2026-12-21T07:10:41Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "____________ test_qpbs_ar_02_forbids_symlink_on_mutable_build_dirs _____________",
+            "tests/test_qpbs_pool_mounts_and_mobile_providers_integration.py:164: in test_qpbs_ar_02_forbids_symlink_on_mutable_build_dirs",
+            "    assert len(findings) == len(mutable_paths), findings",
+            "E   AssertionError: []",
+            "E   assert 0 == 6",
+            "E    +  where 0 = len([])",
+            "E    +  and   6 = len(['.gradle', '.build', 'ArchTests/.build', 'build', 'packages/*/.dart_tool', 'target'])",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_qpbs_pool_mounts_and_mobile_providers_integration.py::test_qpbs_ar_02_forbids_symlink_on_mutable_build_dirs",
+            "1 failed in 0.05s"
+          ],
+          "output_sha256": "e2a814198428d6e42fe62be2c3ea3977ba883194f6038a2c3af3074e8296e25e",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "a145416be4ce8185dab085abcdb925c97996545a",
+      "tree": "115ba4b217310af793170ecca797fa30667162c9",
+      "patch_id": "c7471505370160aa7216cc5fc2b2598152a34e71",
+      "started": "2026-12-21T07:14:38Z",
+      "finished": "2026-12-21T07:15:09Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_qpbs_pool_mounts_and_mobile_providers_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-21T07:14:38Z",
+          "finished": "2026-12-21T07:14:39Z",
+          "output_tail": [
+            ".....                                                                    [100%]",
+            "5 passed in 0.42s"
+          ],
+          "output_sha256": "af42015c47bffad22c7f344145fe6e9967621a5e9f1ef59bce3019317884ce82",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_awso_pool_mounts_and_bootstrap.py tests/test_plq_quality_contracts_and_scaffolder.py tests/test_v142_quality_providers.py skills/android-quality-check/resources/scripts/test_validate_android_quality.py skills/ios-quality-check/resources/scripts/test_validate_ios_quality.py skills/flutter-quality-check/resources/scripts/test_validate_flutter_quality.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-21T07:14:39Z",
+          "finished": "2026-12-21T07:15:08Z",
+          "output_tail": [
+            "..........................................................               [100%]",
+            "58 passed in 28.57s"
+          ],
+          "output_sha256": "cec597b2e18f9e13e17de4425a285f64670e0f5f07575aaa9627bdd365b85e47",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check skills/quality_check/resources/scripts/_provider_manifest_common.py skills/android-quality-check/resources/scripts/validate_android_quality.py skills/ios-quality-check/resources/scripts/validate_ios_quality.py skills/flutter-quality-check/resources/scripts/validate_flutter_quality.py skills/setup_quality_check/resources/scripts/scaffold_quality_manifest.py tests/test_qpbs_pool_mounts_and_mobile_providers_integration.py && ruff format --check skills/quality_check/resources/scripts/_provider_manifest_common.py skills/android-quality-check/resources/scripts/validate_android_quality.py skills/ios-quality-check/resources/scripts/validate_ios_quality.py skills/flutter-quality-check/resources/scripts/validate_flutter_quality.py skills/setup_quality_check/resources/scripts/scaffold_quality_manifest.py tests/test_qpbs_pool_mounts_and_mobile_providers_integration.py && mypy skills/quality_check/resources/scripts/_provider_manifest_common.py skills/android-quality-check/resources/scripts/validate_android_quality.py skills/ios-quality-check/resources/scripts/validate_ios_quality.py skills/flutter-quality-check/resources/scripts/validate_flutter_quality.py skills/setup_quality_check/resources/scripts/scaffold_quality_manifest.py tests/test_qpbs_pool_mounts_and_mobile_providers_integration.py --ignore-missing-imports --follow-imports=silent && d3nexus check-doc skills/quality_check/references/provider-registry-contract.md",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-21T07:15:08Z",
+          "finished": "2026-12-21T07:15:08Z",
+          "output_tail": [
+            "All checks passed!",
+            "6 files already formatted",
+            "Success: no issues found in 6 source files",
+            "  checked 1 documents, 0 findings"
+          ],
+          "output_sha256": "4f2413b2c677d782a691e447efa9d7a9e1e67aba479bb4eaf2724b61f494807a",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/qpbs-task-02.xml tests/test_qpbs_pool_mounts_and_mobile_providers_integration.py",
+          "expect": "exit 0; results build/test-results/qpbs-task-02.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-21T07:15:08Z",
+          "finished": "2026-12-21T07:15:09Z",
+          "output_tail": [
+            ".....                                                                    [100%]",
+            "5 passed in 0.42s"
+          ],
+          "output_sha256": "af42015c47bffad22c7f344145fe6e9967621a5e9f1ef59bce3019317884ce82",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/qpbs-task-02.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 5,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_qpbs_ar_02_forbids_symlink_on_mutable_build_dirs",
+                  "classname": "tests.test_qpbs_pool_mounts_and_mobile_providers_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qpbs_hp_02_cow_copy_and_mobile_scaffolder_parity",
+                  "classname": "tests.test_qpbs_pool_mounts_and_mobile_providers_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qpbs_ec_02_non_hermetic_test_closure_and_profraw_sweep",
+                  "classname": "tests.test_qpbs_pool_mounts_and_mobile_providers_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qpbs_st_02_flutter_run_capabilities_disk_headroom_transition",
+                  "classname": "tests.test_qpbs_pool_mounts_and_mobile_providers_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qpbs_fr_02_mobile_preflight_low_disk_and_profraw_oserror",
+                  "classname": "tests.test_qpbs_pool_mounts_and_mobile_providers_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/android-quality-check/resources/scripts/validate_android_quality.py",
+            "skills/flutter-quality-check/resources/scripts/validate_flutter_quality.py",
+            "skills/ios-quality-check/resources/scripts/validate_ios_quality.py",
+            "skills/quality_check/references/provider-registry-contract.md",
+            "skills/quality_check/resources/scripts/_provider_manifest_common.py",
+            "skills/setup_quality_check/resources/scripts/scaffold_quality_manifest.py",
+            "tests/test_qpbs_pool_mounts_and_mobile_providers_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

@@ -71,7 +71,7 @@ DEFAULT_STANDARDS_CATALOG: dict[str, Any] = {
     "rules": [],
 }
 
-_STACK_POOL_MOUNTS: dict[str, list[dict[str, str]]] = {
+_STACK_POOL_MOUNTS: dict[str, list[dict[str, Any]]] = {
     "flutter": [
         {"path": ".dart_tool", "mode": "cow_copy"},
         {"path": "packages/*/.dart_tool", "mode": "cow_copy"},
@@ -106,6 +106,12 @@ PLATFORM_CONFIGS: dict[str, dict[str, Any]] = {
         "manifest": {
             "schema_version": 1,
             "standards_catalog": STANDARDS_CATALOG_REL_PATH,
+            "heavy_capabilities": [
+                "test",
+                "coverage",
+                "diff_coverage",
+                "acceptance",
+            ],
             "capabilities": {
                 "format": [
                     "./scripts/dartfmt.sh",
@@ -238,6 +244,16 @@ PLATFORM_CONFIGS: dict[str, dict[str, Any]] = {
         "manifest": {
             "schema_version": 1,
             "standards_catalog": STANDARDS_CATALOG_REL_PATH,
+            "heavy_capabilities": [
+                "format",
+                "lint",
+                "bcv",
+                "architecture",
+                "test",
+                "coverage",
+                "diff_coverage",
+                "acceptance",
+            ],
             "capabilities": {
                 "format": ["./gradlew", "spotlessCheck"],
                 "lint": ["./gradlew", "detekt"],
@@ -369,6 +385,13 @@ PLATFORM_CONFIGS: dict[str, dict[str, Any]] = {
         "manifest": {
             "schema_version": 1,
             "standards_catalog": STANDARDS_CATALOG_REL_PATH,
+            "heavy_capabilities": [
+                "architecture",
+                "test",
+                "coverage",
+                "diff_coverage",
+                "acceptance",
+            ],
             "capabilities": {
                 "format": [
                     "swiftformat",
@@ -1011,17 +1034,28 @@ def detect_platforms(repo_root: Path) -> list[str]:
 def build_pool_mounts(
     platforms: list[str],
     repo_root: Path | None = None,
-) -> list[dict[str, str]]:
+) -> list[dict[str, Any]]:
     """Build deterministic stack-appropriate pool_mounts entries for check_quality.json."""
-    mounts: list[dict[str, str]] = []
+    mounts: list[dict[str, Any]] = []
     seen_paths: set[str] = set()
 
     for platform in platforms:
         for entry in _STACK_POOL_MOUNTS.get(platform, []):
-            path = entry["path"]
+            path = str(entry["path"])
             if path not in seen_paths:
                 seen_paths.add(path)
                 mounts.append(dict(entry))
+
+    if (
+        "ios" in platforms
+        and repo_root is not None
+        and (repo_root / "ArchTests").is_dir()
+        and "ArchTests/.build" not in seen_paths
+    ):
+        seen_paths.add("ArchTests/.build")
+        mounts.append(
+            {"path": "ArchTests/.build", "mode": "cow_copy", "optional": True}
+        )
 
     if (
         repo_root is not None
