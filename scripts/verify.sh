@@ -858,6 +858,13 @@ SUITES = [
     ("56", "pytest", "tests/test_asdl_check_code_impact_integration.py", 20, False),
     ("56", "pytest", "tests/test_asdl_e2e_acceptance_integration.py", 20, True),
 
+    # 57. Readiness, Packaging, and Contract Parser Hardening suites
+    ("57", "pytest", "tests/test_rpcph_parser_and_cli_flags_integration.py", 20, False),
+    ("57", "pytest", "tests/test_rpcph_packaging_gate1_and_dispatch_env_integration.py", 20, False),
+    ("57", "pytest", "tests/test_rpcph_design_gates_and_rust_grammar_integration.py", 25, False),
+    ("57", "pytest", "tests/test_rpcph_readiness_traceability_and_baseline_integration.py", 25, False),
+    ("57", "pytest", "tests/test_rpcph_e2e_acceptance_integration.py", 20, True),
+
     # 58. Quality Providers, Worktree Bootstrap, and Stage 4 Integration suites
     ("58", "pytest", "tests/test_qpbs_web_harness_and_ui_audit_integration.py", 20, False),
     ("58", "pytest", "tests/test_qpbs_pool_mounts_and_mobile_providers_integration.py", 20, False),

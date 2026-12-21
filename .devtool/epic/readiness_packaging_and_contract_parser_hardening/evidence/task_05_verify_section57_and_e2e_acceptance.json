@@ -1,0 +1,202 @@
+{
+  "schema": 1,
+  "task": "task_05_verify_section57_and_e2e_acceptance",
+  "runs": {
+    "red": {
+      "head": "1b4c308e267260ff030c96e54e458dcb7183f5fd",
+      "tree": "40b0f46cad226f0a92922a1d1bda7dd7abbb006d",
+      "patch_id": "24abcfa79adfbe1d0c3027997727eb6bc8ca4be0",
+      "started": "2026-12-21T16:34:31Z",
+      "finished": "2026-12-21T16:34:32Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_rpcph_e2e_acceptance_integration.py::test_rpcph_hp_05_verify_section57_and_e2e_pipeline",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-21T16:34:31Z",
+          "finished": "2026-12-21T16:34:31Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "______________ test_rpcph_hp_05_verify_section57_and_e2e_pipeline ______________",
+            "tests/test_rpcph_e2e_acceptance_integration.py:273: in test_rpcph_hp_05_verify_section57_and_e2e_pipeline",
+            "    assert tuple(section_57) == EXPECTED_SECTION_57_SUITES",
+            "E   AssertionError: assert () == (('57', 'pyte...y', 20, True))",
+            "E     ",
+            "E     Right contains 5 more items, first extra item: ('57', 'pytest', 'tests/test_rpcph_parser_and_cli_flags_integration.py', 20, False)",
+            "E     Use -v to get more diff",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_rpcph_e2e_acceptance_integration.py::test_rpcph_hp_05_verify_section57_and_e2e_pipeline",
+            "1 failed in 0.07s"
+          ],
+          "output_sha256": "628243731396df387b5a2decf3b01205837f957153366beee959aef40a55f8b6",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "1b4c308e267260ff030c96e54e458dcb7183f5fd",
+      "tree": "b26342ebc828e05246e64d2186a785d9b9a5d81f",
+      "patch_id": "6bdb73d80a4efc5c4d3263862bdffd6bd55bacdc",
+      "started": "2026-12-21T16:34:48Z",
+      "finished": "2026-12-21T16:35:20Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_rpcph_e2e_acceptance_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-21T16:34:48Z",
+          "finished": "2026-12-21T16:34:54Z",
+          "output_tail": [
+            ".....                                                                    [100%]",
+            "5 passed in 6.28s"
+          ],
+          "output_sha256": "3a3b875e63e369b8e46c4252ea6b503bacc2a39a85ae9dd8831da044b48a4de7",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_rpcph_parser_and_cli_flags_integration.py tests/test_rpcph_packaging_gate1_and_dispatch_env_integration.py tests/test_rpcph_design_gates_and_rust_grammar_integration.py tests/test_rpcph_readiness_traceability_and_baseline_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-21T16:34:54Z",
+          "finished": "2026-12-21T16:35:13Z",
+          "output_tail": [
+            "...................................................................      [100%]",
+            "67 passed in 18.49s"
+          ],
+          "output_sha256": "60ecbacaf9e920fd589995de297c2aed97966f064027ea37502fe6e63a6f6a4e",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "bash -n scripts/verify.sh && ruff check tests/test_rpcph_e2e_acceptance_integration.py && ruff format --check tests/test_rpcph_e2e_acceptance_integration.py && mypy tests/test_rpcph_e2e_acceptance_integration.py --ignore-missing-imports --follow-imports=silent && python3 skills/dev-implementation/resources/scripts/check_bdd_traceability.py plan --scenarios .devtool/epic/readiness_packaging_and_contract_parser_hardening/bdd_scenarios.md --tasks .devtool/epic/readiness_packaging_and_contract_parser_hardening/task_01_parser_builtin_and_kit_cli_flags.md .devtool/epic/readiness_packaging_and_contract_parser_hardening/task_02_packaging_gate1_and_dispatch_env.md .devtool/epic/readiness_packaging_and_contract_parser_hardening/task_03_design_gates_manifests_and_rust_grammar.md .devtool/epic/readiness_packaging_and_contract_parser_hardening/task_04_readiness_links_baseline_and_traceability.md .devtool/epic/readiness_packaging_and_contract_parser_hardening/task_05_verify_section57_and_e2e_acceptance.md",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-21T16:35:13Z",
+          "finished": "2026-12-21T16:35:13Z",
+          "output_tail": [
+            "RPCPH-HP-02    task_02_packaging_gate1_and_dispatch_env.md",
+            "RPCPH-HP-03    task_03_design_gates_manifests_and_rust_grammar.md",
+            "RPCPH-HP-04    task_04_readiness_links_baseline_and_traceability.md",
+            "RPCPH-HP-05    task_05_verify_section57_and_e2e_acceptance.md",
+            "RPCPH-EC-01    task_01_parser_builtin_and_kit_cli_flags.md",
+            "RPCPH-EC-02    task_02_packaging_gate1_and_dispatch_env.md",
+            "RPCPH-EC-03    task_03_design_gates_manifests_and_rust_grammar.md",
+            "RPCPH-EC-04    task_04_readiness_links_baseline_and_traceability.md",
+            "RPCPH-EC-05    task_05_verify_section57_and_e2e_acceptance.md",
+            "RPCPH-ST-01    task_01_parser_builtin_and_kit_cli_flags.md",
+            "RPCPH-ST-02    task_02_packaging_gate1_and_dispatch_env.md",
+            "RPCPH-ST-03    task_03_design_gates_manifests_and_rust_grammar.md",
+            "RPCPH-ST-04    task_04_readiness_links_baseline_and_traceability.md",
+            "RPCPH-ST-05    task_05_verify_section57_and_e2e_acceptance.md",
+            "RPCPH-AR-01    task_01_parser_builtin_and_kit_cli_flags.md",
+            "RPCPH-AR-02    task_02_packaging_gate1_and_dispatch_env.md",
+            "RPCPH-AR-03    task_03_design_gates_manifests_and_rust_grammar.md",
+            "RPCPH-AR-04    task_04_readiness_links_baseline_and_traceability.md",
+            "RPCPH-AR-05    task_05_verify_section57_and_e2e_acceptance.md",
+            "RPCPH-FR-01    task_01_parser_builtin_and_kit_cli_flags.md",
+            "RPCPH-FR-02    task_02_packaging_gate1_and_dispatch_env.md",
+            "RPCPH-FR-03    task_03_design_gates_manifests_and_rust_grammar.md",
+            "RPCPH-FR-04    task_04_readiness_links_baseline_and_traceability.md",
+            "RPCPH-FR-05    task_05_verify_section57_and_e2e_acceptance.md",
+            "Result: 25/25 covered — PASS"
+          ],
+          "output_sha256": "395d12c196726276bf724aa53b955c3b49779464978f7a826422dc802e5fb197",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/rpcph-task-05.xml tests/test_rpcph_e2e_acceptance_integration.py",
+          "expect": "exit 0; results build/test-results/rpcph-task-05.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-21T16:35:13Z",
+          "finished": "2026-12-21T16:35:19Z",
+          "output_tail": [
+            ".....                                                                    [100%]",
+            "5 passed in 6.36s"
+          ],
+          "output_sha256": "e408100d1351bcfe34ae2e87aaa61f8e8cbaecda591e1230da5053d917e14ae6",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/rpcph-task-05.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 5,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_rpcph_hp_05_verify_section57_and_e2e_pipeline",
+                  "classname": "tests.test_rpcph_e2e_acceptance_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rpcph_ec_05_pinned_rust_red_fixtures_and_clean_epic_validators",
+                  "classname": "tests.test_rpcph_e2e_acceptance_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rpcph_st_05_gate1_rejects_compound_filler_then_records_explicit_approval",
+                  "classname": "tests.test_rpcph_e2e_acceptance_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rpcph_ar_05_task_allowed_files_never_touch_batch_2b_2c_modules",
+                  "classname": "tests.test_rpcph_e2e_acceptance_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rpcph_fr_05_failed_packaging_restores_state_and_retry_succeeds",
+                  "classname": "tests.test_rpcph_e2e_acceptance_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "scripts/verify.sh",
+            "tests/test_rpcph_e2e_acceptance_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}
