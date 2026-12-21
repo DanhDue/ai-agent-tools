@@ -1,13 +1,13 @@
 ---
 id: "task_04_stage4_integration_conflicts_and_sdd"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "quality_providers_bootstrap_and_stage4_integration"
 dueDate: null
 created: "2026-12-21T13:25:00+07:00"
-modified: "2026-12-21T13:25:00+07:00"
-completedAt: null
+modified: "2026-12-21T07:59:01Z"
+completedAt: "2026-12-21T07:59:01Z"
 labels: ["feature", "architecture"]
 order: "a04"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 04: Stage 4 Integration Safety, Multi-Surface Conflict Audit & SDD Anchoring
 
-Epic: [quality_providers_bootstrap_and_stage4_integration](../epic/quality_providers_bootstrap_and_stage4_integration/quality_providers_bootstrap_and_stage4_integration.md)
+Epic: [quality_providers_bootstrap_and_stage4_integration](../../epic/quality_providers_bootstrap_and_stage4_integration/quality_providers_bootstrap_and_stage4_integration.md)
 
 ## Requirement Analysis
 
@@ -128,11 +128,11 @@ Then the merge command exits 2 reporting "'src/conflict.py'" in "conflicts", "ve
 
 ## Definition of Done
 
-- [ ] `integrate_branch.py` accepts hyphenated `[SCOPE]` titles, warns on SHA-pinned `GATE_LEDGER.md`/`handoff.md` refs, supports `rebase --strategy merge` (with `--abort`/`--continue`), and emits `changed_test_files` in `verify-tier` (V2, V3)
-- [ ] `sync_task_status.py` preserves `check_epic_file_conflicts()` and adds `analyze_epic_conflicts()` / `check-conflicts --json` covering off-board plans, `.devtool/state/` (excluding sentinels), sibling HLD ordering notes, skipped `backlog` epics, and runtime-surface warnings (V2, V3)
-- [ ] `sdd-workspace` honors `SDD_WORKSPACE` and `--git-common-dir` anchoring across main and linked worktrees, and `SKILL.md` passes `d3nexus check-doc` (V2, V4)
-- [ ] `ruff check`, `ruff format --check`, `mypy`, and `bash -n` pass across all Allowed files (V4)
-- [ ] Assigned BDD integration scenarios pass with a fresh JUnit XML report at `build/test-results/qpbs-task-04.xml` (V5)
+- [x] `integrate_branch.py` accepts hyphenated `[SCOPE]` titles, warns on SHA-pinned `GATE_LEDGER.md`/`handoff.md` refs, supports `rebase --strategy merge` (with `--abort`/`--continue`), and emits `changed_test_files` in `verify-tier` (V2, V3) — exit 0, 9 passed (V2) & 107 passed (V3)
+- [x] `sync_task_status.py` preserves `check_epic_file_conflicts()` and adds `analyze_epic_conflicts()` / `check-conflicts --json` covering off-board plans, `.devtool/state/` (excluding sentinels), sibling HLD ordering notes, skipped `backlog` epics, and runtime-surface warnings (V2, V3) — exit 0, 9 passed (V2) & 107 passed (V3)
+- [x] `sdd-workspace` honors `SDD_WORKSPACE` and `--git-common-dir` anchoring across main and linked worktrees, and `SKILL.md` passes `d3nexus check-doc` (V2, V4) — exit 0, 9 passed (V2) & 2 documents checked, 0 findings (V4)
+- [x] `ruff check`, `ruff format --check`, `mypy`, and `bash -n` pass across all Allowed files (V4) — exit 0, ruff check/format/mypy/bash -n/check-doc 0 findings
+- [x] Assigned BDD integration scenarios pass with a fresh JUnit XML report at `build/test-results/qpbs-task-04.xml` (V5) — exit 0, 9 passed (5 BDD scenarios matched), fresh XML at build/test-results/qpbs-task-04.xml
 
 ## Dependencies & Blockers
 
@@ -140,4 +140,4 @@ Then the merge command exits 2 reporting "'src/conflict.py'" in "conflicts", "ve
 
 ## References & Rollback
 
-- Reference HLD: [quality_providers_bootstrap_and_stage4_integration.md](../epic/quality_providers_bootstrap_and_stage4_integration/quality_providers_bootstrap_and_stage4_integration.md)
+- Reference HLD: [quality_providers_bootstrap_and_stage4_integration.md](../../epic/quality_providers_bootstrap_and_stage4_integration/quality_providers_bootstrap_and_stage4_integration.md)

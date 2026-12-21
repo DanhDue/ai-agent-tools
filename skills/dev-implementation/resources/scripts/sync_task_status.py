@@ -1985,6 +1985,402 @@ def check_epic_file_conflicts(root: Path, epic_dir: str) -> dict[str, list[str]]
     return {ep: sorted(pats) for ep, pats in sorted(conflicts.items())}
 
 
+_OFF_BOARD_STATE_EXCLUDED_NAMES = frozenset(
+    {
+        "quality_active.json",
+        "review_runtime.json",
+        "pending_decision.json",
+        "full_auto_mode.json",
+    }
+)
+_OFF_BOARD_STATE_EXCLUDED_SUFFIXES = (
+    ".vi.md",
+    ".jsonl",
+    ".heartbeat.json",
+    ".pipeline.json",
+    ".lock",
+    ".tmp",
+)
+_ORDERING_KEYWORD_RE = re.compile(
+    r"\b(?:queued|rebase|rebased|rebasing|ahead|behind|blocked|blocks|after|before|"
+    r"depends|dependency|order|ordering|sequenced|precedes|follows|first|wave)\b",
+    re.IGNORECASE,
+)
+_RUNTIME_SURFACE_RE = re.compile(
+    r"(?:(?<![a-z])|(?<=[a-z])(?=[A-Z]))"
+    r"(bottom_?sheet|event_?channel|navigator|modal|sheet|dialog|overlay|drawer|routes|router)"
+    r"(?![a-z])",
+    re.IGNORECASE,
+)
+_SINGULAR_OWNERSHIP_RE = re.compile(
+    r"\b(the\s+open|the\s+current|the\s+first|top-of-stack|top\s+of\s+stack)\b",
+    re.IGNORECASE,
+)
+_GENERIC_DIR_ROOTS = frozenset(
+    {
+        "",
+        ".",
+        "src",
+        "lib",
+        "tests",
+        "test",
+        "docs",
+        "scripts",
+        "skills",
+        ".devtool",
+        "packages",
+        "apps",
+        "features",
+    }
+)
+_GENERIC_CONTAINER_NAMES = frozenset(
+    {
+        "src",
+        "lib",
+        "app",
+        "apps",
+        "packages",
+        "features",
+        "screens",
+        "pages",
+        "views",
+        "components",
+        "widgets",
+        "modules",
+        "common",
+        "shared",
+        "core",
+        "utils",
+    }
+)
+_BACKTICK_SPAN_RE = re.compile(r"`([^`\n]+)`")
+_INLINE_PATH_RE = re.compile(
+    r"(?<![A-Za-z0-9_./:-])(?:[A-Za-z0-9_.-]+/)+[A-Za-z0-9_.*?-]+"
+)
+_BULLET_PATH_RE = re.compile(
+    r"^\s*[-*]\s+(?:(?:Modify|Create|Edit|Update|Touch|File|Allow|Path):\s*)?([^\s`]+)",
+    re.IGNORECASE | re.MULTILINE,
+)
+_LINE_ANCHOR_SUFFIX_RE = re.compile(
+    r"(?::\d+(?:-\d+)?|#L\d+(?:-L?\d+)?|\s*\(L\d+(?:\s*[-–:]\s*L?\d+)?\))$"
+)
+
+
+def _normalize_candidate_path(raw: str) -> str | None:
+    cleaned = raw.strip().strip("\"'()[]{}<>,;")
+    cleaned = _LINE_ANCHOR_SUFFIX_RE.sub("", cleaned).strip()
+    cleaned = cleaned.rstrip(".,:;)]}\"'")
+    if cleaned.startswith("./"):
+        cleaned = cleaned[2:]
+    if (
+        not cleaned
+        or any(ch.isspace() for ch in cleaned)
+        or cleaned.startswith(("/", "http://", "https://", "file://", "#"))
+        or not any(ch.isalnum() for ch in cleaned)
+    ):
+        return None
+    if "/" not in cleaned and "." not in cleaned:
+        return None
+    return cleaned
+
+
+def _extract_candidate_paths(text: str) -> list[str]:
+    found: list[str] = []
+    seen: set[str] = set()
+
+    def _add(raw: str) -> None:
+        norm = _normalize_candidate_path(raw)
+        if norm and norm not in seen:
+            seen.add(norm)
+            found.append(norm)
+
+    for span in _BACKTICK_SPAN_RE.findall(text):
+        stripped = span.strip()
+        if stripped:
+            _add(stripped.split()[0] if " " in stripped else stripped)
+    for token in _INLINE_PATH_RE.findall(text):
+        _add(token)
+    for token in _BULLET_PATH_RE.findall(text):
+        _add(token)
+    return found
+
+
+def _collect_epic_allowed_patterns(root: Path, epic_dir: str) -> list[str]:
+    patterns: list[str] = []
+    for task_file in task_files_in(root / ".devtool" / "epic" / epic_dir):
+        t_text = task_file.read_text(encoding="utf-8")
+        for entry in tc.parse_allowed_files(t_text):
+            if entry.pattern not in patterns:
+                patterns.append(entry.pattern)
+    return patterns
+
+
+def _is_excluded_state_file(path: Path, onboard_stems: set[str]) -> bool:
+    name = path.name
+    if (
+        name.startswith(".")
+        or name in _OFF_BOARD_STATE_EXCLUDED_NAMES
+        or name.endswith(_OFF_BOARD_STATE_EXCLUDED_SUFFIXES)
+    ):
+        return True
+    stem = path.stem.removesuffix(".en")
+    return stem in onboard_stems
+
+
+def _collect_off_board_overlaps(
+    root: Path,
+    target_patterns: list[str],
+    onboard_stems: set[str],
+) -> dict[str, list[str]]:
+    if not target_patterns:
+        return {}
+    scan_files: list[Path] = []
+    plans_dir = root / "docs" / "superpowers" / "plans"
+    if plans_dir.is_dir():
+        for plan in sorted(plans_dir.glob("*.md")):
+            if (
+                plan.is_file()
+                and not plan.is_symlink()
+                and not plan.name.endswith(".vi.md")
+            ):
+                scan_files.append(plan)
+    state_dir = root / ".devtool" / "state"
+    if state_dir.is_dir():
+        for state_file in sorted(state_dir.iterdir()):
+            if (
+                state_file.is_file()
+                and not state_file.is_symlink()
+                and not _is_excluded_state_file(state_file, onboard_stems)
+            ):
+                scan_files.append(state_file)
+
+    overlaps: dict[str, list[str]] = {}
+    for path in scan_files:
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        matched: set[str] = set()
+        for cand in _extract_candidate_paths(text):
+            for t_pat in target_patterns:
+                if tc.path_matches(t_pat, cand) or (
+                    ("/" in cand or cand == t_pat) and tc.path_matches(cand, t_pat)
+                ):
+                    matched.add(t_pat)
+        if matched:
+            overlaps[path.relative_to(root).as_posix()] = sorted(matched)
+    return {rel: overlaps[rel] for rel in sorted(overlaps)}
+
+
+def _read_hld_status_and_text(
+    epic_path: Path, epic_dir_name: str
+) -> tuple[str, Path | None, str]:
+    hld_path = resolve_epic_doc(epic_path, epic_dir_name)
+    if hld_path is None or not hld_path.is_file():
+        return "", None, ""
+    try:
+        text = hld_path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return "", hld_path, ""
+    match = re.search(r"^-\s*\*\*Status\*\*:\s*(.+)$", text, re.MULTILINE)
+    status = match.group(1).strip().strip("`").strip('"') if match else ""
+    return status, hld_path, text
+
+
+def _collect_epic_surface_profile(
+    root: Path, epic_dir_name: str, hld_text: str
+) -> tuple[set[str], set[str], set[str]]:
+    epic_path = root / ".devtool" / "epic" / epic_dir_name
+    feature_dirs: set[str] = set()
+    texts: list[str] = [hld_text] if hld_text else []
+
+    for task_file in task_files_in(epic_path):
+        try:
+            t_text = task_file.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        texts.append(t_text)
+        for entry in tc.parse_allowed_files(t_text):
+            cur = Path(entry.pattern.replace("\\", "/")).parent
+            while len(cur.parts) > 1 and cur.name.lower() in _GENERIC_CONTAINER_NAMES:
+                cur = cur.parent
+            dir_str = cur.as_posix()
+            if (
+                cur.parts
+                and dir_str not in _GENERIC_DIR_ROOTS
+                and cur.parts[0] not in {".devtool", "docs", "tests", "test"}
+                and cur.name.lower() not in _GENERIC_CONTAINER_NAMES
+            ):
+                feature_dirs.add(dir_str)
+
+    bdd_path = resolve_epic_doc(epic_path, "bdd_scenarios")
+    if bdd_path is not None and bdd_path.is_file():
+        try:
+            texts.append(bdd_path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError):
+            pass
+
+    combined_text = "\n".join(texts)
+    surfaces = {
+        m.group(1)
+        .lower()
+        .replace("bottom_sheet", "bottomsheet")
+        .replace("eventchannel", "event_channel")
+        for m in _RUNTIME_SURFACE_RE.finditer(combined_text)
+    }
+    ownership = {
+        " ".join(m.group(1).lower().split())
+        for m in _SINGULAR_OWNERSHIP_RE.finditer(combined_text)
+    }
+    return feature_dirs, surfaces, ownership
+
+
+def analyze_epic_conflicts(root: Path, epic_dir: str) -> dict[str, Any]:
+    """Run multi-surface conflict analysis across active tasks, off-board plans/state, sibling ordering, and runtime surfaces."""
+    active_conflicts = check_epic_file_conflicts(root, epic_dir)
+    target_patterns = _collect_epic_allowed_patterns(root, epic_dir)
+    target_slug = find_epic_slug(root, epic_dir) or sanitize_slug(epic_dir) or epic_dir
+    target_refs = {
+        ref
+        for ref in (
+            epic_dir,
+            target_slug,
+            epic_dir.replace("_", "-"),
+            epic_dir.replace("-", "_"),
+            target_slug.replace("_", "-"),
+            target_slug.replace("-", "_"),
+        )
+        if ref
+    }
+
+    onboard_stems: set[str] = set(target_refs)
+    epics_root = root / ".devtool" / "epic"
+    sibling_dirs: list[Path] = []
+    if epics_root.is_dir():
+        for cand in sorted(epics_root.iterdir()):
+            if cand.is_symlink() or not cand.is_dir():
+                continue
+            cand_slug = find_epic_slug(root, cand.name) or sanitize_slug(cand.name)
+            for ident in (cand.name, cand_slug):
+                if ident:
+                    onboard_stems.add(ident)
+                    onboard_stems.add(ident.replace("_", "-"))
+                    onboard_stems.add(ident.replace("-", "_"))
+            if cand.name == epic_dir or cand_slug == target_slug:
+                continue
+            sibling_dirs.append(cand)
+
+    off_board_overlaps = _collect_off_board_overlaps(
+        root, target_patterns, onboard_stems
+    )
+
+    target_mention_re = re.compile(
+        r"(?<![A-Za-z0-9_-])(?:"
+        + "|".join(re.escape(ref) for ref in sorted(target_refs, key=len, reverse=True))
+        + r")(?![A-Za-z0-9_-])",
+        re.IGNORECASE,
+    )
+
+    _t_status, _t_hld, target_hld_text = _read_hld_status_and_text(
+        epics_root / epic_dir, epic_dir
+    )
+    target_dirs, target_surfaces, target_ownership = _collect_epic_surface_profile(
+        root, epic_dir, target_hld_text
+    )
+
+    skipped_backlog: set[str] = set()
+    sibling_ordering_notes: list[dict[str, str]] = []
+    runtime_surface_warnings: list[dict[str, Any]] = []
+
+    for sib_dir in sibling_dirs:
+        sib_status, sib_hld_path, sib_hld_text = _read_hld_status_and_text(
+            sib_dir, sib_dir.name
+        )
+        sib_tasks = task_files_in(sib_dir)
+        sib_statuses: list[str] = []
+        for t_file in sib_tasks:
+            try:
+                fm = parse_frontmatter(t_file.read_text(encoding="utf-8"))
+            except (OSError, UnicodeDecodeError):
+                continue
+            st = str(fm.get("status") or "").strip().lower()
+            if st:
+                sib_statuses.append(st)
+
+        sib_is_done = sib_status.lower().startswith("done") or (
+            bool(sib_statuses) and all(st == "done" for st in sib_statuses)
+        )
+        if sib_is_done:
+            continue
+
+        has_active = any(
+            st in ("todo", "in-progress", "in_progress", "review")
+            for st in sib_statuses
+        )
+        has_backlog = any(st == "backlog" for st in sib_statuses)
+        if (has_backlog and not has_active) or (
+            not sib_statuses
+            and ("backlog" in sib_status.lower() or "queued" in sib_status.lower())
+        ):
+            skipped_backlog.add(sib_dir.name)
+
+        if sib_hld_path is not None and sib_hld_text:
+            rel_hld = sib_hld_path.relative_to(root).as_posix()
+            for _line_no, raw_line in tc.iter_unfenced_lines(sib_hld_text):
+                if target_mention_re.search(raw_line) and _ORDERING_KEYWORD_RE.search(
+                    raw_line
+                ):
+                    sibling_ordering_notes.append(
+                        {
+                            "epic": sib_dir.name,
+                            "status": sib_status or "unknown",
+                            "file": rel_hld,
+                            "note": raw_line.strip(),
+                        }
+                    )
+
+        sib_dirs, sib_surfaces, sib_ownership = _collect_epic_surface_profile(
+            root, sib_dir.name, sib_hld_text
+        )
+        shared_dirs = sorted(target_dirs & sib_dirs)
+        shared_surfaces = sorted(target_surfaces & sib_surfaces)
+        combined_surfaces = sorted(target_surfaces | sib_surfaces)
+        combined_ownership = sorted(target_ownership | sib_ownership)
+        if combined_ownership and (
+            (shared_dirs and target_surfaces and sib_surfaces)
+            or (shared_surfaces and target_ownership and sib_ownership)
+            or (shared_dirs and target_ownership and sib_ownership)
+        ):
+            detail = (
+                f"shared runtime surface with {sib_dir.name}"
+                + (f" under {', '.join(shared_dirs)}" if shared_dirs else "")
+                + (
+                    f" (surfaces: {', '.join(combined_surfaces)})"
+                    if combined_surfaces
+                    else ""
+                )
+                + f" with singular-ownership contract ({', '.join(combined_ownership)})"
+            )
+            runtime_surface_warnings.append(
+                {
+                    "epic": sib_dir.name,
+                    "shared_dirs": shared_dirs,
+                    "surfaces": combined_surfaces,
+                    "ownership_phrases": combined_ownership,
+                    "detail": detail,
+                }
+            )
+
+    return {
+        "epic_dir": epic_dir,
+        "active_conflicts": active_conflicts,
+        "off_board_overlaps": off_board_overlaps,
+        "skipped_backlog_epics": sorted(skipped_backlog),
+        "sibling_ordering_notes": sibling_ordering_notes,
+        "runtime_surface_warnings": runtime_surface_warnings,
+    }
+
+
 def promote_epic_tasks(
     roots: list[Path], epic_dir: str, *, force: bool = False
 ) -> tuple[list[Path], list[str]]:
@@ -2172,6 +2568,12 @@ def main() -> None:
         "check-conflicts", help="Check file pattern conflicts with active epics"
     )
     conflicts_parser.add_argument("epic_dir", help="Epic directory name")
+    conflicts_parser.add_argument(
+        "--json",
+        action="store_true",
+        dest="json_output",
+        help="Emit full multi-surface conflict analysis as JSON",
+    )
 
     promote_parser = subparsers.add_parser(
         "promote", help="Promote backlog tasks of an epic to todo"
@@ -2316,13 +2718,31 @@ def main() -> None:
             text=True,
         )
         root = Path(top.stdout.strip()) if top.returncode == 0 else Path.cwd()
-        conflicts = check_epic_file_conflicts(root, args.epic_dir)
-        if conflicts:
+        analysis = analyze_epic_conflicts(root, args.epic_dir)
+        conflicts = analysis["active_conflicts"]
+        if args.json_output:
+            print(json.dumps(analysis, indent=2, ensure_ascii=False))
+            if conflicts:
+                sys.exit(1)
+        elif conflicts:
             for ep, pats in conflicts.items():
                 sys.stderr.write(f"conflict with {ep}: {', '.join(pats)}\n")
             sys.exit(1)
         else:
             print("0 conflicts — safe for concurrent execution")
+            for rel_path, pats in analysis["off_board_overlaps"].items():
+                print(f"note: off-board overlap in {rel_path}: {', '.join(pats)}")
+            if analysis["skipped_backlog_epics"]:
+                print(
+                    "note: skipped backlog epics: "
+                    + ", ".join(analysis["skipped_backlog_epics"])
+                )
+            for item in analysis["sibling_ordering_notes"]:
+                print(
+                    f"note: sibling ordering ({item['epic']} [{item['status']}]): {item['note']}"
+                )
+            for warn in analysis["runtime_surface_warnings"]:
+                print(f"warning: {warn['detail']}")
 
     elif args.command == "promote":
         roots = epic_checkout_roots(args.epic_dir)

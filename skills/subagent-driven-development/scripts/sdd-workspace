@@ -32,8 +32,17 @@ slug=$(basename "$plan" .md)
 [ -n "$slug" ] && [ "$slug" != "." ] && [ "$slug" != ".." ] \
   || { echo "cannot derive a workspace name from: $plan" >&2; exit 2; }
 
-root=$(git rev-parse --show-toplevel)
-base="$root/.superpowers/sdd"
+if [ -n "${SDD_WORKSPACE:-}" ]; then
+  base="${SDD_WORKSPACE%/}"
+else
+  git_common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)
+  if [ -n "$git_common" ] && [ "$(basename "$git_common")" = ".git" ]; then
+    root=$(dirname "$git_common")
+  else
+    root=$(git rev-parse --show-toplevel)
+  fi
+  base="$root/.superpowers/sdd"
+fi
 dir="$base/$slug"
 mkdir -p "$dir"
 printf '*\n' > "$base/.gitignore"

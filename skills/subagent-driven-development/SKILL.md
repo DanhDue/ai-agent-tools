@@ -122,6 +122,15 @@ digraph process {
 Read [references/setup.md](references/setup.md) before dispatching Task 1: the isolated
 workspace, the plan's ledger, and the pre-flight conflict scan.
 
+- **Single anchored workspace across worktrees (`SDD_WORKSPACE`)**: `scripts/sdd-workspace PLAN_FILE`
+  anchors the plan workspace to the primary checkout via `git rev-parse --path-format=absolute --git-common-dir`
+  (falling back to `--show-toplevel`), so main checkouts and linked worktrees share one
+  `<primary-root>/.superpowers/sdd/<plan-slug>/` ledger and brief directory. Export
+  `SDD_WORKSPACE=<base-dir>` at skill start to override the base directory — `sdd-workspace` still
+  appends `/<plan-slug>` so per-plan ledger isolation is preserved. Note that when running inside a
+  linked worktree, ledger, brief, and report writes anchored in the primary checkout fall outside
+  the linked worktree's `cwd`.
+
 ## Model Selection
 
 Read [references/model-selection.md](references/model-selection.md) before every dispatch: in an
@@ -286,9 +295,10 @@ whatever you got wrong. A ruling that dies with the workspace was a decision
 made in secret.
 
 When the final whole-branch review is clean and its fixes are merged,
-delete this plan's workspace (`rm -rf <workspace>`) — the git history is
-the record now. Sibling directories belong to other plans; leave them
-alone.
+delete this plan's anchored workspace (`rm -rf <workspace>`) and remove any
+stray legacy copy under `.worktrees/*/.superpowers/sdd/<plan-slug>` — the git
+history is the record now. Sibling directories belong to other plans; leave
+them alone.
 
 Use d3nexus:finishing-a-development-branch.
 
