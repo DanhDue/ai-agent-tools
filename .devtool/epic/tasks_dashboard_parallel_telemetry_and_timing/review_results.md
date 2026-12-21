@@ -25,9 +25,9 @@
 
 | # | Severity | Location | Problem | Decision |
 |---|----------|----------|---------|----------|
-| 1 | Important | skills/check-tasks/resources/scripts/tasks_server.py:856 | An unnumbered review without round headings contributes no round text. Probed completed Round 1 plus pending sibling Round 2: both default and explicit Round 1 requests returned Round 2/PENDING. Proposed: initialize unnumbered content as Round 1 and add regression coverage. |  |
-| 2 | Important | skills/check-tasks/resources/scripts/check_tasks.py:4398 | Pipeline candidates include only unnumbered review files, unlike the review API. Probed root Round 2 versus side-worktree sibling Round 3: pipeline selected root while the API selected Round 3. Proposed: share numbered-file discovery and ranking across both readers. |  |
-| 3 | Important | skills/check-tasks/resources/scripts/check_tasks.py:5450 | Comparing Gate timestamps against filesystem creation time incorrectly suppresses Git inception lookup after relocation. Probed December 1 inception, December 10 Gate 1, and December 21 filesystem timestamp: adding Gate 1 changed started_at from December 1 to December 10. Proposed: retain the cached Git lookup unless an earlier inception bound is proven; test this ordering. |  |
+| 1 | Important | skills/check-tasks/resources/scripts/tasks_server.py:856 | An unnumbered review without round headings contributes no round text. Probed completed Round 1 plus pending sibling Round 2: both default and explicit Round 1 requests returned Round 2/PENDING. Proposed: initialize unnumbered content as Round 1 and add regression coverage. | fixed in 38d7db8f |
+| 2 | Important | skills/check-tasks/resources/scripts/check_tasks.py:4398 | Pipeline candidates include only unnumbered review files, unlike the review API. Probed root Round 2 versus side-worktree sibling Round 3: pipeline selected root while the API selected Round 3. Proposed: share numbered-file discovery and ranking across both readers. | fixed in 38d7db8f |
+| 3 | Important | skills/check-tasks/resources/scripts/check_tasks.py:5450 | Comparing Gate timestamps against filesystem creation time incorrectly suppresses Git inception lookup after relocation. Probed December 1 inception, December 10 Gate 1, and December 21 filesystem timestamp: adding Gate 1 changed started_at from December 1 to December 10. Proposed: retain the cached Git lookup unless an earlier inception bound is proven; test this ordering. | fixed in 38d7db8f |
 
 Raw output:
 
