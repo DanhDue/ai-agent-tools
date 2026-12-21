@@ -17,7 +17,7 @@
 ## Meta Data
 
 - **Epic name**: `tasks_dashboard_parallel_telemetry_and_timing`
-- **Status**: In Progress
+- **Status**: Done
 - **PIC**: lixitet
 - **Change kind**: feature
 - **Design model**: gemini-4-neon-medium
