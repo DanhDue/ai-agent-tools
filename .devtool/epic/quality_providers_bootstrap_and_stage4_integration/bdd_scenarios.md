@@ -40,10 +40,10 @@ Then Section "58" registers all 5 "tests/test_qpbs_*_integration.py" suites with
 ## 2. Edge Case and Boundary Scenarios (EC)
 
 ```gherkin
-Scenario: [QPBS-EC-01] [Tier C - Integration] audit_ui_state_and_styles excludes .next, .svelte-kit, and .nuxt build outputs and catches spaced className assignments while keeping true duplicate prose flagged on the same line
-Given a temporary web project with unreferenced classes inside ".next/out.html", ".svelte-kit/generated.html", and ".nuxt/app.html", a DOM script "src/view.js" containing "el.className = 'ghost-badge'" and "const subclass = 'ignored'", and "src/page.html" containing allowed Vietnamese reduplicatives followed by a real duplicate on one line "luôn luôn và mãi mãi hello hello"
+Scenario: [QPBS-EC-01] [Tier C - Integration] audit_ui_state_and_styles excludes .next, .svelte-kit, and .nuxt build outputs, preserves public stylesheets, and catches spaced className assignments while keeping true duplicate prose flagged on the same line
+Given a temporary web project with unreferenced classes inside ".next/out.html", ".svelte-kit/generated.html", and ".nuxt/app.html", a public stylesheet "public/styles.css" defining ".pub-btn", a DOM script "src/view.js" containing "el.className = 'ghost-badge'" and "const subclass = 'ignored'", and "src/page.html" referencing ".pub-btn" and containing allowed Vietnamese reduplicatives followed by a real duplicate on one line "luôn luôn và mãi mãi hello hello"
 When "audit_ui_state_and_styles.run_all_ui_reviews()" executes
-Then 0 findings originate from ".next/", ".svelte-kit/", or ".nuxt/", "src/view.js" produces an "orphaned_class" finding for "'ghost-badge'" (ignoring "'subclass'"), and "src/page.html" flags "'hello'" as "duplicate_text" while emitting 0 findings for "luôn luôn" and "mãi mãi"
+Then 0 findings originate from ".next/", ".svelte-kit/", or ".nuxt/", ".pub-btn" in "src/page.html" produces 0 "orphaned_class" findings, "src/view.js" produces an "orphaned_class" finding for "'ghost-badge'" (ignoring "'subclass'"), and "src/page.html" flags "'hello'" as "duplicate_text" while emitting 0 findings for "luôn luôn" and "mãi mãi"
 
 Scenario: [QPBS-EC-02] [Tier C - Integration] Mobile validators reject docs and .devtool paths inside capability_cache.test.closure while sweeping only aged non-symlink *.profraw files
 Given a mobile manifest whose "capability_cache.test.closure" includes "docs" and ".devtool/epic", and a temporary directory containing an old regular "stale.profraw" (mtime 120s ago), a fresh "fresh.profraw" (mtime 2s ago), and a symlink "link.profraw" pointing to an outside file
@@ -60,29 +60,29 @@ Given a temporary git repository on an epic branch ahead of "main" by 2 commits 
 When "integrate_branch.py preflight --base main --format json" executes
 Then "sha_pinned_refs" lists the matched SHAs from ".devtool/GATE_LEDGER.md" and ".devtool/epic/demo/handoff.md" (and excludes "handoff.vi.md"), and "warnings" includes a recommendation to use "--strategy merge"
 
-Scenario: [QPBS-EC-05] [Tier C - Integration] Cross-subsystem edge check confirms SDD_WORKSPACE per-slug override, leading -- stripping in Playwright harness, and off-board plan/state overlap excluding sentinel files
-Given "SDD_WORKSPACE" set to a custom temporary base directory, "run_playwright_harness.main()" called with "--test-cmd -- <python> -c ... --flag", and a temporary repo with an off-board plan in "docs/superpowers/plans/p1.md" touching "src/shared.py" alongside ".devtool/state/quality_active.json" (containing "src/shared.py") and ".devtool/state/run.lock" (containing "src/shared.py")
+Scenario: [QPBS-EC-05] [Tier C - Integration] Cross-subsystem edge check confirms SDD_WORKSPACE per-slug override, leading -- stripping in Playwright harness, and off-board plan/state overlap excluding sentinel and ledger files
+Given "SDD_WORKSPACE" set to a custom temporary base directory, "run_playwright_harness.main()" called with "--test-cmd -- <python> -c ... --flag", and a temporary repo with an off-board plan in "docs/superpowers/plans/p1.md" touching "src/shared.py" alongside ".devtool/state/quality_active.json", ".devtool/state/run.lock", ".devtool/state/gate_ledger.jsonl", and ".devtool/state/<epic_dir>.md" (each mentioning "src/shared.py")
 When "sdd-workspace", "run_playwright_harness.main()", and "sync_task_status.analyze_epic_conflicts()" execute
-Then "sdd-workspace" prints "<SDD_WORKSPACE>/<slug>" (preserving per-plan isolation), "run_playwright_harness.main()" strips the leading "--" and exits 0, and "analyze_epic_conflicts()" reports "docs/superpowers/plans/p1.md" in "off_board_overlaps" while ignoring "quality_active.json" and "run.lock"
+Then "sdd-workspace" prints "<SDD_WORKSPACE>/<slug>" (preserving per-plan isolation), "run_playwright_harness.main()" strips the leading "--" and exits 0, and "analyze_epic_conflicts()" reports "docs/superpowers/plans/p1.md" in "off_board_overlaps" while ignoring "quality_active.json", "run.lock", "gate_ledger.jsonl", and "<epic_dir>.md"
 ```
 
 ## 3. State Transition Scenarios (ST)
 
 ```gherkin
-Scenario: [QPBS-ST-01] [Tier C - Integration] audit_ui_state_and_styles scopes orphaned_class checks to page-linked local stylesheets only on full standalone documents and falls back to repo-wide sheets on extends children and fragments
-Given a temporary web project with "src/a.css" defining ".only-in-a", "src/b.css" defining ".only-in-b", a standalone full document "src/page.html" ("<!DOCTYPE html><html>...") linking only "<link rel='stylesheet' href='a.css'>" while referencing both ".only-in-a" and ".only-in-b", a Jinja child "src/child.jinja2" starting with "{% extends 'base.jinja2' %}" linking "a.css" while referencing ".only-in-b", and a partial "src/fragment.jsx" with no "<link>" tags referencing ".only-in-b" and ".nowhere"
+Scenario: [QPBS-ST-01] [Tier C - Integration] audit_ui_state_and_styles scopes orphaned_class checks to page-linked local stylesheets only on full standalone documents with fully resolvable literal links and falls back to repo-wide sheets otherwise
+Given a temporary web project with "src/a.css" defining ".only-in-a", "src/b.css" defining ".only-in-b", a standalone full document "src/page.html" ("<!DOCTYPE html><html>...") linking only "<link rel='stylesheet' href='a.css'>" while referencing both ".only-in-a" and ".only-in-b", a full Jinja page "src/mixed.jinja2" ("<!DOCTYPE html><html>...") linking both "a.css" and "{{ url_for('static', filename='b.css') }}" while referencing ".only-in-b", a Jinja child "src/child.jinja2" starting with "{% extends 'base.jinja2' %}" linking "a.css" while referencing ".only-in-b", and a partial "src/fragment.jsx" with no "<link>" tags referencing ".only-in-b" and ".nowhere"
 When "audit_ui_state_and_styles.audit_orphaned_classes_and_styles()" runs
-Then "src/page.html" flags ".only-in-b" with message containing "'not defined in any stylesheet linked by this page.'" while passing ".only-in-a", "src/child.jinja2" falls back to repo-wide sheets and passes ".only-in-b", and "src/fragment.jsx" passes ".only-in-b" while flagging ".nowhere" with message containing "'not defined in any stylesheet of the repository.'"
+Then "src/page.html" flags ".only-in-b" with message containing "'not defined in any stylesheet linked by this page.'" while passing ".only-in-a", both "src/mixed.jinja2" and "src/child.jinja2" fall back to repo-wide sheets and pass ".only-in-b", and "src/fragment.jsx" passes ".only-in-b" while flagging ".nowhere" with message containing "'not defined in any stylesheet of the repository.'"
 
 Scenario: [QPBS-ST-02] [Tier C - Integration] validate_flutter_quality run_capabilities transitions from PASS to BLOCKED when explicit 12 GiB disk headroom guard is enabled and free space drops below 12 GiB
 Given a temporary Flutter repository with a valid manifest and mocked "shutil.disk_usage()" returning 20 GiB free on the first run and 8 GiB free on the second run
 When "validate_flutter_quality.run_capabilities(..., min_free_gb=12.0)" executes for both runs
 Then the 20 GiB run executes the test capability and returns "status == 'PASS'", while the 8 GiB run halts before executing the test command and returns "status == 'BLOCKED'" with a "'low_disk_space'" blocker
 
-Scenario: [QPBS-ST-03] [Tier C - Integration] warm_base sweeps succeeded step hashes even when an optional Cargo step fails and surfaces skipped sweep warnings via bootstrap-seed
-Given a temporary Rust repository running "warm_base()" where required "cargo check" succeeds with captured artifact JSON while optional "cargo clippy" exits 1, followed by a second run whose sweep is skipped due to missing lock
+Scenario: [QPBS-ST-03] [Tier C - Integration] warm_base sweeps succeeded step hashes even when an optional Cargo step fails, honors D3NEXUS_WARM_SWEEP=0, and surfaces skipped sweep warnings via bootstrap-seed
+Given a temporary Rust repository running "warm_base()" where (1) required "cargo check" succeeds with captured artifact JSON while optional "cargo clippy" exits 1, (2) "D3NEXUS_WARM_SWEEP=0" is set with an old "target/custom-prof" dir present, and (3) a warm stamp records "sweep_status == 'skipped'"
 When "_worktree_storage.warm_base()" and "bootstrap-seed" execute
-Then the first run writes "sweep_status == 'swept'" in "target/.d3nexus-warm.json" evicting stale hashes not in the succeeded required step, and when "sweep_status == 'skipped'" is recorded in the warm stamp, "bootstrap-seed" prints a "WARM_SWEEP_WARNING=" line
+Then run (1) writes "sweep_status == 'swept'" in "target/.d3nexus-warm.json" evicting stale hashes not in the succeeded required step, run (2) preserves "target/custom-prof" with "sweep_status == 'disabled'", and for run (3) "bootstrap-seed" prints a "WARM_SWEEP_WARNING=" line
 
 Scenario: [QPBS-ST-04] [Tier C - Integration] integrate_branch rebase --strategy merge preserves branch commit SHAs across merge, verify-tier, and land
 Given a temporary git repository where "main" advances by 1 non-conflicting commit after an epic branch records commit SHA "<orig_sha>" and pins "<orig_sha>" in ".devtool/epic/demo/handoff.md"
@@ -108,7 +108,7 @@ Given registry "pool_mounts" entries testing "mode: 'symlink'" on ".gradle", ".b
 When "_provider_manifest_common.validate_pool_mounts()" runs
 Then all 6 mutable build/lock/coverage entries produce finding code "'forbidden_symlink_pool_mount'" recommending "'cow_copy'", while "node_modules" and "Pods" produce 0 findings
 
-Scenario: [QPBS-AR-03] [Tier C - Integration] sweep_stale_rust_profiles respects symlinks, nested .cargo-lock holders, criterion baselines, D3NEXUS_WARM_SWEEP=0, and running Rust processes without touching target/debug
+Scenario: [QPBS-AR-03] [Tier C - Integration] sweep_stale_rust_profiles respects symlinks, nested .cargo-lock holders, criterion baselines, and running Rust processes without touching target/debug
 Given a temporary Rust "target/" directory containing "target/debug" (old mtime), a symlinked "target/release" pointing outside, a locked "target/aarch64-apple-darwin/debug" holding an exclusive flock on a nested ".cargo-lock", an old "target/criterion" baseline dir, and an unlocked stale "target/custom-prof" (containing ".fingerprint" with mtime 20 days ago)
 When "_worktree_storage.sweep_stale_rust_profiles()" executes
 Then "target/debug", symlinked "target/release" (and its external target), nested-locked "target/aarch64-apple-darwin", and "target/criterion" are all untouched, while only unlocked stale "target/custom-prof" is removed
