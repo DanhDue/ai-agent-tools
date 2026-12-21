@@ -1,6 +1,6 @@
 # Readiness, Packaging, and Contract Parser Hardening — Design Spec
 
-- **Status**: Draft (Awaiting Gate 1 Approval)
+- **Status**: Approved (Gate 1)
 - **Date**: 2026-12-21
 - **PIC**: lixitet
 - **Epic Slug**: `readiness_packaging_and_contract_parser_hardening`
