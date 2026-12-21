@@ -48,7 +48,7 @@ Read-only context:
 
 - **Target Files & Symbols**:
   - `skills/web-quality-check/resources/scripts/run_playwright_harness.py` (`359` lines): `main` (`L319-L355`).
-  - `skills/web-quality-check/resources/scripts/audit_ui_state_and_styles.py` (`1215` lines): `EXCLUDED_DIRS` (`L29-L42`), `CLASS_REF_PATTERN` (`L53`), `_duplicate_phrase_counts` (`L495-L505`), `audit_orphaned_classes_and_styles` (`L745-L830`), `audit_text_truncation_and_overflow` (`L833-L910`), plus new `REDUPLICATIVE_ALLOWLIST` and `_resolve_page_stylesheets`.
+  - `skills/web-quality-check/resources/scripts/audit_ui_state_and_styles.py` (`1215` lines): `EXCLUDED_DIRS` (`L32-L45`), `CLASS_REF_PATTERN` (`L56`), `_duplicate_phrase_counts` (`L526-L538`), `_filter_preexisting_base_findings` (`L655-L740`), `audit_orphaned_classes_and_styles` (`L745-L830`), `audit_text_truncation_and_overflow` (`L833-L910`), plus new `REDUPLICATIVE_ALLOWLIST` and `_resolve_page_stylesheets`.
 - **Downstream Callers**: `tests/test_ohk_web_ui_audit.py`, `tests/test_v142_quality_providers.py`.
 - **Cross-Platform Bridges**: none.
 
@@ -62,20 +62,20 @@ Given a temporary web project containing "src/styles.css" defining ".hero-card",
 When "run_playwright_harness.main()" and "audit_ui_state_and_styles.run_all_ui_reviews()" execute against the temporary project
 Then "run_playwright_harness.main()" exits 0 forwarding "--no-install" and "--project chromium" intact to the child command, "audit_ui_state_and_styles.run_all_ui_reviews()" returns "status == 'PASS'" with 0 findings (exempting "song song" and "từ từ"), and the post-run ".devtool/state/" snapshot matches the pre-run snapshot byte-for-byte
 
-Scenario: [QPBS-EC-01] [Tier C - Integration] audit_ui_state_and_styles excludes .next, .svelte-kit, and .nuxt build outputs and catches spaced className assignments while keeping true duplicate prose flagged
-Given a temporary web project with unreferenced classes inside ".next/out.html", ".svelte-kit/generated.html", and ".nuxt/app.html", a DOM script "src/view.js" containing "el.className = 'ghost-badge'", and "src/page.html" containing genuine duplicate prose "hello hello" alongside allowed Vietnamese "luôn luôn" and "mãi mãi"
+Scenario: [QPBS-EC-01] [Tier C - Integration] audit_ui_state_and_styles excludes .next, .svelte-kit, and .nuxt build outputs and catches spaced className assignments while keeping true duplicate prose flagged on the same line
+Given a temporary web project with unreferenced classes inside ".next/out.html", ".svelte-kit/generated.html", and ".nuxt/app.html", a DOM script "src/view.js" containing "el.className = 'ghost-badge'" and "const subclass = 'ignored'", and "src/page.html" containing allowed Vietnamese reduplicatives followed by a real duplicate on one line "luôn luôn và mãi mãi hello hello"
 When "audit_ui_state_and_styles.run_all_ui_reviews()" executes
-Then 0 findings originate from ".next/", ".svelte-kit/", or ".nuxt/", "src/view.js" produces an "orphaned_class" finding for "'ghost-badge'", and "src/page.html" flags "'hello'" as "duplicate_text" while emitting 0 findings for "luôn luôn" and "mãi mãi"
+Then 0 findings originate from ".next/", ".svelte-kit/", or ".nuxt/", "src/view.js" produces an "orphaned_class" finding for "'ghost-badge'" (ignoring "'subclass'"), and "src/page.html" flags "'hello'" as "duplicate_text" while emitting 0 findings for "luôn luôn" and "mãi mãi"
 
-Scenario: [QPBS-ST-01] [Tier C - Integration] audit_ui_state_and_styles scopes orphaned_class checks to page-linked local stylesheets when resolvable and falls back to repo-wide sheets otherwise
-Given a temporary web project with "src/a.css" defining ".only-in-a", "src/b.css" defining ".only-in-b", "src/page.html" linking only "<link rel='stylesheet' href='a.css'>" while referencing both ".only-in-a" and ".only-in-b", and a partial "src/fragment.jsx" with no "<link>" tags referencing ".only-in-b" and ".nowhere"
+Scenario: [QPBS-ST-01] [Tier C - Integration] audit_ui_state_and_styles scopes orphaned_class checks to page-linked local stylesheets only on full standalone documents and falls back to repo-wide sheets on extends children and fragments
+Given a temporary web project with "src/a.css" defining ".only-in-a", "src/b.css" defining ".only-in-b", a standalone full document "src/page.html" ("<!DOCTYPE html><html>...") linking only "<link rel='stylesheet' href='a.css'>" while referencing both ".only-in-a" and ".only-in-b", a Jinja child "src/child.jinja2" starting with "{% extends 'base.jinja2' %}" linking "a.css" while referencing ".only-in-b", and a partial "src/fragment.jsx" with no "<link>" tags referencing ".only-in-b" and ".nowhere"
 When "audit_ui_state_and_styles.audit_orphaned_classes_and_styles()" runs
-Then "src/page.html" flags ".only-in-b" with message containing "'not defined in any stylesheet linked by this page.'" while passing ".only-in-a", and "src/fragment.jsx" passes ".only-in-b" while flagging ".nowhere" with message containing "'not defined in any stylesheet of the repository.'"
+Then "src/page.html" flags ".only-in-b" with message containing "'not defined in any stylesheet linked by this page.'" while passing ".only-in-a", "src/child.jinja2" falls back to repo-wide sheets and passes ".only-in-b", and "src/fragment.jsx" passes ".only-in-b" while flagging ".nowhere" with message containing "'not defined in any stylesheet of the repository.'"
 
-Scenario: [QPBS-AR-01] [Tier C - Integration] audit_ui_state_and_styles base-ref filtering shares REDUPLICATIVE_ALLOWLIST and spaced CLASS_REF_PATTERN so pre-existing findings are suppressed consistently
-Given a temporary git repository whose "main" branch already has "src/view.js" with "el.className = 'old-orphan'" and "src/page.html" with "song song"
-When a feature branch edits an unrelated line in "src/view.js" and adds "el.className = 'new-orphan'" and "audit_ui_state_and_styles.run_all_ui_reviews(base_ref='main')" runs
-Then "'old-orphan'" is suppressed by base-ref filtering, "'new-orphan'" is reported as "orphaned_class", and "song song" emits 0 findings
+Scenario: [QPBS-AR-01] [Tier C - Integration] audit_ui_state_and_styles base-ref filtering shares REDUPLICATIVE_ALLOWLIST, spaced CLASS_REF_PATTERN, and page-linked stylesheet scope so pre-existing findings are suppressed consistently
+Given a temporary git repository whose "main" branch already has "src/view.js" with "el.className = 'old-orphan'", "src/a.css" defining ".in-a", "src/b.css" defining ".in-b", and full document "src/page.html" linking only "a.css" while referencing ".in-b" (pre-existing page-scoped orphan) and "song song"
+When a feature branch edits an unrelated line in "src/view.js" and "src/page.html" and adds "el.className = 'new-orphan'" and "audit_ui_state_and_styles.run_all_ui_reviews(base_ref='main')" runs
+Then "'old-orphan'" and pre-existing page-scoped "'.in-b'" are both suppressed by base-ref filtering, "'new-orphan'" is reported as "orphaned_class", and "song song" emits 0 findings
 
 Scenario: [QPBS-FR-01] [Tier C - Integration] run_playwright_harness rejects empty --test-cmd and bare -- separator cleanly with exit code 2
 Given CLI invocations "['--cwd', '<tmp>', '--test-cmd']" and "['--cwd', '<tmp>', '--test-cmd', '--']"
@@ -105,11 +105,11 @@ Then both invocations fail fast with SystemExit code 2 and stderr containing "'-
 
 - **Source (`skills/web-quality-check/resources/scripts/run_playwright_harness.py:319-355`)**:
   - Change `--test-cmd` to `nargs=argparse.REMAINDER, required=True`; normalize `test_cmd = list(args.test_cmd)`, strip leading `"--"` if `test_cmd and test_cmd[0] == "--"`, and call `parser.error("--test-cmd requires at least one command token")` when `not test_cmd`.
-- **Source (`skills/web-quality-check/resources/scripts/audit_ui_state_and_styles.py:29-55, 495-505, 745-910`, `LCD-1`)**:
-  - Add `".next"`, `".svelte-kit"`, `".nuxt"` to `EXCLUDED_DIRS`.
-  - Add `REDUPLICATIVE_ALLOWLIST = frozenset({"song", "từ", "luôn", "mãi", "nhanh", "chậm", "nhẹ", "nhỏ", "dần", "lần", "ngày", "mỗi"})` and skip matched phrases where `phrase.lower() in REDUPLICATIVE_ALLOWLIST` in both `_duplicate_phrase_counts` and `audit_text_truncation_and_overflow`.
-  - Update `CLASS_REF_PATTERN` to `re.compile(r"""(?:class|className)\s*=\s*['"]([^'"]+)['"]""")` and include `*.js` / `*.ts` in `audit_orphaned_classes_and_styles` candidate discovery when `target_files is None` (or when passed in `target_files`) so DOM-builder scripts (`src/view.js`) are audited.
-  - Implement `_resolve_page_stylesheets(cf: Path, content: str, repo_root: Path) -> set[str] | None` for `.html`/`.astro`/`.jinja`/`.jinja2` files with local `<link ... rel="stylesheet" ... href="...">` tags: resolve each local href (skipping external/interpolated URLs and stripping `?query`/`#hash`) against `cf.parent` or `repo_root`; only when `>= 1` local sheet exists and all resolve to readable files inside `repo_root` return `linked_classes | _extract_defined_classes_from_component(content)` and emit `"not defined in any stylesheet linked by this page."`; otherwise use repo-wide `defined_classes` and emit `"not defined in any stylesheet of the repository."`
+- **Source (`skills/web-quality-check/resources/scripts/audit_ui_state_and_styles.py:32-60, 526-538, 655-910`, `LCD-1`)**:
+  - Add `".next"`, `".svelte-kit"`, `".nuxt"`, `"vendor"`, `"public"` to `EXCLUDED_DIRS`, and skip `*.min.js` files.
+  - Add `REDUPLICATIVE_ALLOWLIST = frozenset({"song", "từ", "luôn", "mãi", "nhanh", "chậm", "nhẹ", "nhỏ", "dần", "lần", "ngày", "mỗi"})` and iterate `DUPLICATE_PHRASE_PATTERN.finditer(line)` (never `.search(line)`) so allowlisted reduplicatives never mask a real duplicate later on the same line, in both `_duplicate_phrase_counts` and `audit_text_truncation_and_overflow`.
+  - Update `CLASS_REF_PATTERN` (`L56`) to `re.compile(r"""\b(?:class|className)\s*=\s*['"]([^'"]+)['"]""")` (word-boundary prefix prevents matching `subclass = 'x'`) and include non-minified `*.js` / `*.ts` in `audit_orphaned_classes_and_styles` candidate discovery so DOM-builder scripts (`src/view.js`) are audited.
+  - Implement `_resolve_page_stylesheets(cf: Path, content: str, repo_root: Path) -> set[str] | None` restricted to full standalone documents (containing `<!doctype` or `<html` case-insensitively and NOT containing `{% extends`, `<slot`, or `<Layout`) with `>= 1` local `<link ... rel="stylesheet" ... href="...">` tags all resolving to readable files inside `repo_root`; emit `"not defined in any stylesheet linked by this page."` when page-scoped and `"not defined in any stylesheet of the repository."` on repo-wide fallback. Update `_filter_preexisting_base_findings` (`L695-L705`) to suppress pre-existing page-scoped orphans using the page's linked-sheet scope at `base_ref` (via `_get_base_file_content` for linked sheets).
 
 ## Definition of Done
 

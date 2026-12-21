@@ -37,6 +37,7 @@ Resolve six Stage 4 integration, conflict-checker, and SDD worktree-anchoring de
 
 Allowed files:
 - `skills/finishing-a-development-branch/resources/scripts/integrate_branch.py`
+- `skills/finishing-a-development-branch/SKILL.md`
 - `skills/dev-implementation/resources/scripts/sync_task_status.py`
 - `skills/subagent-driven-development/scripts/sdd-workspace`
 - `skills/subagent-driven-development/SKILL.md`
@@ -89,10 +90,10 @@ Given a temporary repository with active overlapping tasks in "epic_other" and a
 When "sync_task_status.check_epic_file_conflicts()" and "sync_task_status.analyze_epic_conflicts()" execute
 Then "check_epic_file_conflicts()" returns strictly "{'epic_other': ['src/app.py']}" (matching pinned regression suites), while "analyze_epic_conflicts()" wraps it under "'active_conflicts'" alongside "'off_board_overlaps'", "'skipped_backlog_epics'", "'sibling_ordering_notes'", and "'runtime_surface_warnings'"
 
-Scenario: [QPBS-FR-04] [Tier C - Integration] integrate_branch rebase --strategy merge stops with exit 2 on merge conflicts and restores backup cleanly on --abort
+Scenario: [QPBS-FR-04] [Tier C - Integration] integrate_branch rebase --strategy merge stops with exit 2 on merge conflicts, refuses verify-tier mid-merge, and restores backup cleanly on --abort
 Given a temporary git repository where both "main" and the epic branch modify the same line of "src/conflict.py"
-When "integrate_branch.py rebase --base main --strategy merge" runs and then "integrate_branch.py rebase --base main --abort" runs
-Then the merge command exits 2 reporting "'src/conflict.py'" in "conflicts", and "--abort" exits 0 restoring "HEAD" to "backup/<branch>" with a clean working tree
+When "integrate_branch.py rebase --base main --strategy merge" runs, then "integrate_branch.py verify-tier --base main" runs mid-merge, and then "integrate_branch.py rebase --base main --abort" runs
+Then the merge command exits 2 reporting "'src/conflict.py'" in "conflicts", "verify-tier" refuses with exit 3 while the merge is unresolved, and "--abort" exits 0 restoring "HEAD" to "backup/<branch>" with a clean working tree
 ```
 
 ## Verification
@@ -102,7 +103,7 @@ Then the merge command exits 2 reporting "'src/conflict.py'" in "conflicts", and
 | V1 | RED | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_qpbs_stage4_conflicts_and_sdd_integration.py::test_qpbs_hp_04_hyphen_title_changed_tests_and_sdd_anchoring` | exit 1; contains "FAILED" | — |
 | V2 | GREEN | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_qpbs_stage4_conflicts_and_sdd_integration.py` | exit 0; contains "passed" | — |
 | V3 | REGRESSION | `python3 -m pytest -q --tb=short --maxfail=3 skills/finishing-a-development-branch/resources/scripts/test_integrate_branch.py tests/test_phase3_watchdog_se12_and_c7.py tests/test_multi_epic_governance_acceptance.py tests/test_slqr_receipt_coverage_and_scaffolder.py tests/test_rsdh_orchestration.py` | exit 0; contains "passed" | — |
-| V4 | TIER-B | `ruff check skills/finishing-a-development-branch/resources/scripts/integrate_branch.py skills/dev-implementation/resources/scripts/sync_task_status.py tests/test_qpbs_stage4_conflicts_and_sdd_integration.py && ruff format --check skills/finishing-a-development-branch/resources/scripts/integrate_branch.py skills/dev-implementation/resources/scripts/sync_task_status.py tests/test_qpbs_stage4_conflicts_and_sdd_integration.py && mypy skills/finishing-a-development-branch/resources/scripts/integrate_branch.py skills/dev-implementation/resources/scripts/sync_task_status.py tests/test_qpbs_stage4_conflicts_and_sdd_integration.py --ignore-missing-imports --follow-imports=silent && bash -n skills/subagent-driven-development/scripts/sdd-workspace && d3nexus check-doc skills/subagent-driven-development/SKILL.md` | exit 0 | — |
+| V4 | TIER-B | `ruff check skills/finishing-a-development-branch/resources/scripts/integrate_branch.py skills/dev-implementation/resources/scripts/sync_task_status.py tests/test_qpbs_stage4_conflicts_and_sdd_integration.py && ruff format --check skills/finishing-a-development-branch/resources/scripts/integrate_branch.py skills/dev-implementation/resources/scripts/sync_task_status.py tests/test_qpbs_stage4_conflicts_and_sdd_integration.py && mypy skills/finishing-a-development-branch/resources/scripts/integrate_branch.py skills/dev-implementation/resources/scripts/sync_task_status.py tests/test_qpbs_stage4_conflicts_and_sdd_integration.py --ignore-missing-imports --follow-imports=silent && bash -n skills/subagent-driven-development/scripts/sdd-workspace && d3nexus check-doc skills/subagent-driven-development/SKILL.md skills/finishing-a-development-branch/SKILL.md` | exit 0 | — |
 | V5 | TIER-C | `python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/qpbs-task-04.xml tests/test_qpbs_stage4_conflicts_and_sdd_integration.py` | exit 0; results build/test-results/qpbs-task-04.xml | — |
 
 ## Stop and Report If
@@ -115,15 +116,15 @@ Then the merge command exits 2 reporting "'src/conflict.py'" in "conflicts", and
 
 ## Decisions Already Made
 
-- **Source (`skills/finishing-a-development-branch/resources/scripts/integrate_branch.py:55, 319-485`, `LCD-3`)**:
+- **Source (`skills/finishing-a-development-branch/resources/scripts/integrate_branch.py:55, 319-485` & `SKILL.md`, `LCD-3`)**:
   - `TITLE_RE = re.compile(r"^\[[A-Z0-9_-]+\] \S(.*[^.\s])?$")`.
   - `_find_sha_pinned_refs(since, head)`: collect commit SHAs via `git rev-list <since>..<head>`, scan `.devtool/GATE_LEDGER.md` and `.devtool/epic/*/handoff.md` (skipping `*.vi.md`) for `\b[0-9a-f]{7,40}\b` tokens where any branch SHA starts with the token.
-  - `rebase --strategy merge`: uses `git merge --no-ff --no-edit <base>` after recording `backup/<branch>`; `--abort` checks `merge_in_progress()` (`git merge --abort`) and `rebase_in_progress()` (`git rebase --abort`); `--continue` runs `git commit --no-edit` when `merge_in_progress()`.
+  - `rebase --strategy merge`: uses `git merge --no-ff --no-edit <base>` after recording `backup/<branch>`; `--abort` checks `merge_in_progress()` (`git merge --abort`) and `rebase_in_progress()` (`git rebase --abort`); `--continue` runs `git commit --no-edit` when `merge_in_progress()`. Guard `cmd_verify_tier` and `cmd_land` with `if merge_in_progress(): raise Refusal("a merge is in progress; finish or abort it first")`, report `"merge-in-progress"` in `cmd_preflight`, and document `--strategy merge` in `skills/finishing-a-development-branch/SKILL.md`.
   - `_changed_test_files(since, head)`: filters `git diff --name-only --no-renames --diff-filter=ACMR <since> <head>` for canonical test paths.
 - **Source (`skills/dev-implementation/resources/scripts/sync_task_status.py:1921-1990, 2311-2324`, `LCD-3`)**:
-  - `analyze_epic_conflicts(root, epic_dir)` excludes `*.vi.md`, `quality_active.json`, `review_runtime.json`, and `*.lock` when scanning `.devtool/state/` and `docs/superpowers/plans/`.
+  - `analyze_epic_conflicts(root, epic_dir)` scans `docs/superpowers/plans/*.md` and all direct text files under `.devtool/state/`, explicitly excluding `*.vi.md`, `quality_active.json`, `review_runtime.json`, `*.lock`, `*.tmp`, and `.tmp-*`.
 - **Source (`skills/subagent-driven-development/scripts/sdd-workspace:30-40` & `SKILL.md`)**:
-  - Check `[ -n "${SDD_WORKSPACE:-}" ]` first; else resolve `git_common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)` and `root=$(dirname "$git_common")` (fallback `git rev-parse --show-toplevel`).
+  - When `[ -n "${SDD_WORKSPACE:-}" ]`, treat `SDD_WORKSPACE` as the base directory and append `/$slug` (`base="$SDD_WORKSPACE"; dir="$base/$slug"`) so per-plan ledger isolation is preserved; else resolve `git_common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)` and `root=$(dirname "$git_common")` (fallback `git rev-parse --show-toplevel`). Note in `SKILL.md` that writes anchored in the primary checkout fall outside a linked worktree's cwd.
 
 ## Definition of Done
 
