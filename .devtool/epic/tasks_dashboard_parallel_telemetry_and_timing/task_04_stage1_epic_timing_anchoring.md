@@ -120,7 +120,7 @@ And the second scan_repo call makes zero git log subprocess calls due to process
 |----|-------|---------|--------|-------|
 | V1 | RED | `pytest -q --tb=short tests/test_tdpt_stage1_timing_and_dashboard_ui_integration.py::test_tdpt_hp_05_stage1_spec_harvest_and_git_add_inception` | exit 1; contains "FAILED" | — |
 | V2 | GREEN | `pytest -q --tb=short tests/test_tdpt_stage1_timing_and_dashboard_ui_integration.py` | exit 0; contains "passed" | — |
-| V3 | REGRESSION | `pytest -q --tb=short tests/test_teet_harvester_timing.py tests/test_check_tasks_harvester.py tests/test_ltsp_harvester_pipeline.py` | exit 0; contains "passed" | — |
+| V3 | REGRESSION | `python3 -m pytest -q --tb=short tests/test_teet_harvester_timing.py tests/test_check_tasks_harvester.py tests/test_ltsp_harvester_pipeline.py` | exit 0; contains "passed" | — |
 | V4 | TIER-B | `ruff format --check skills/check-tasks/resources/scripts/check_tasks.py tests/test_tdpt_stage1_timing_and_dashboard_ui_integration.py && ruff check skills/check-tasks/resources/scripts/check_tasks.py tests/test_tdpt_stage1_timing_and_dashboard_ui_integration.py && mypy skills/check-tasks/resources/scripts/check_tasks.py tests/test_tdpt_stage1_timing_and_dashboard_ui_integration.py && bash scripts/verify.sh --static-only --quiet` | exit 0 | — |
 | V5 | TIER-C | `pytest -q --tb=short tests/test_tdpt_stage1_timing_and_dashboard_ui_integration.py --junitxml=build/test-results/task_04.xml` | exit 0; results build/test-results/task_04.xml | — |
 

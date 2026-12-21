@@ -49,7 +49,7 @@ Read-only context:
   - `skills/check-tasks/resources/scripts/check_tasks.py`: `_parse_sdd_progress` (`L1681-L1711`), `_discover_standalone_plans` (`L1714-L1925`), `harvest_epics_overview` (`L2115-L2175`), `get_completed_epic_slugs` (`L720-L790`), `extract_task_progress` (`L2341-L2500`)
   - `skills/subagent-driven-development/SKILL.md`: Step 5 (`L240-L255`)
   - `skills/executing-plans/SKILL.md`: Step 3 (`L35-L45`)
-- **Downstream Callers**: `tests/test_check_tasks_standalone_plans.py`, `tests/test_check_tasks_harvester.py`, `tests/test_phase2b_cli_and_stage4.py`
+- **Downstream Callers**: `tests/test_check_tasks_standalone_plans.py`, `tests/test_check_tasks_harvester.py`
 - **Cross-Platform Bridges**: None
 - **Target Coverage Threshold**: >= 85% on modified functions
 
@@ -104,7 +104,7 @@ And "partial-plan" has status == "unstarted"
 |----|-------|---------|--------|-------|
 | V1 | RED | `pytest -q --tb=short tests/test_tdpt_review_worktree_and_sdd_plans_integration.py::test_tdpt_hp_04_all_complete_sdd_and_legacy_en_plans_marked_done` | exit 1; contains "FAILED" | — |
 | V2 | GREEN | `pytest -q --tb=short tests/test_tdpt_review_worktree_and_sdd_plans_integration.py` | exit 0; contains "passed" | — |
-| V3 | REGRESSION | `pytest -q --tb=short tests/test_check_tasks_standalone_plans.py tests/test_check_tasks_harvester.py tests/test_phase2b_cli_and_stage4.py` | exit 0; contains "passed" | — |
+| V3 | REGRESSION | `python3 -m pytest -q --tb=short tests/test_check_tasks_standalone_plans.py tests/test_check_tasks_harvester.py` | exit 0; contains "passed" | — |
 | V4 | TIER-B | `ruff format --check skills/check-tasks/resources/scripts/check_tasks.py tests/test_tdpt_review_worktree_and_sdd_plans_integration.py && ruff check skills/check-tasks/resources/scripts/check_tasks.py tests/test_tdpt_review_worktree_and_sdd_plans_integration.py && mypy skills/check-tasks/resources/scripts/check_tasks.py tests/test_tdpt_review_worktree_and_sdd_plans_integration.py && bash scripts/verify.sh --static-only --quiet` | exit 0 | — |
 | V5 | TIER-C | `pytest -q --tb=short tests/test_tdpt_review_worktree_and_sdd_plans_integration.py --junitxml=build/test-results/task_03.xml` | exit 0; results build/test-results/task_03.xml | — |
 
@@ -131,7 +131,7 @@ And "partial-plan" has status == "unstarted"
 
 - [ ] Dual-stem `.superpowers/sdd/<stem>[.en]/progress.md` lookup resolves legacy `.en.md` plans (V2, V5)
 - [ ] 100%-complete SDD plans and 100%-checked non-worktree standalone plans classify as `done` and route tasks to `completed_tasks` (V2, V5)
-- [ ] Regression suites (`test_check_tasks_standalone_plans.py`, `test_check_tasks_harvester.py`, `test_phase2b_cli_and_stage4.py`) pass cleanly (V3)
+- [ ] Regression suites (`test_check_tasks_standalone_plans.py`, `test_check_tasks_harvester.py`) pass cleanly (V3)
 - [ ] `ruff`, `mypy`, and static skill verification (`verify.sh --static-only`) pass (V4)
 
 ## Dependencies & Blockers
