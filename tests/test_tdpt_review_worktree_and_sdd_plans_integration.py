@@ -261,6 +261,91 @@ def test_tdpt_target_round_loads_content_from_sibling_round_file(
 
 
 @pytest.mark.parametrize(
+    ("kind", "unnumbered", "sibling"),
+    [
+        ("principal", "principal_review.md", "principal_review_round_2.md"),
+        ("cross-model", "review_results.md", "review_results_round_2.md"),
+    ],
+)
+def test_tdpt_headingless_unnumbered_review_is_round_one_beside_pending_sibling(
+    tmp_path: Path, kind: str, unnumbered: str, sibling: str
+) -> None:
+    """[TDPT-HP-03] A headingless unnumbered review counts as Round 1, so a pending sibling Round 2 never hides its verdict."""
+    repo = tmp_path / "plain_repo"
+    _write_text(_review(repo, "hl_epic", unnumbered), f"# Review\n\n{_LGTM}\n")
+    _write_text(
+        _review(repo, "hl_epic", sibling),
+        "## Round 2\n- **Overall Verdict**: PENDING\n",
+    )
+
+    default = tasks_server.parse_review_results(repo, active_epic="hl_epic", kind=kind)
+    pinned = tasks_server.parse_review_results(
+        repo, active_epic="hl_epic", target_round=1, kind=kind
+    )
+
+    for result in (default, pinned):
+        assert result["round"] == 1
+        assert result["available_rounds"] == [1, 2]
+        assert "LGTM" in result["verdict"]
+
+
+@pytest.mark.parametrize(
+    ("kind", "seen_key", "unnumbered", "numbered"),
+    [
+        (
+            "principal",
+            "principal",
+            "principal_review.md",
+            "principal_review_round_3.md",
+        ),
+        ("cross-model", "code", "review_results.md", "review_results_round_3.md"),
+    ],
+)
+def test_tdpt_pipeline_telemetry_ranks_numbered_review_files_like_the_review_api(
+    tmp_path: Path,
+    monkeypatch: Any,
+    kind: str,
+    seen_key: str,
+    unnumbered: str,
+    numbered: str,
+) -> None:
+    """[TDPT-HP-03] Pipeline telemetry and the review API both pick a side worktree's numbered Round 3 file over a root Round 2 review."""
+    repo = _init_repo(tmp_path)
+    _write_text(
+        _review(repo, "np_epic", unnumbered),
+        f"# Review\n\n## Round 1\n{_REVISE}\n\n## Round 2\n{_LGTM}\n",
+    )
+    _commit_all(repo, "round 2")
+    side = _add_worktree(repo, "np_side")
+    side_round = _review(side, "np_epic", numbered)
+    _write_text(side_round, f"# Review\n\n## Round 3\n{_LGTM}\n")
+
+    api = tasks_server.parse_review_results(repo, active_epic="np_epic", kind=kind)
+    seen = _telemetry_review_paths(monkeypatch, repo, "np_epic")
+
+    assert api["round"] == 3
+    chosen = seen[seen_key]
+    assert chosen is not None
+    assert chosen.resolve() == side_round.resolve()
+
+
+def test_tdpt_review_rounds_summary_reads_headingless_numbered_file_as_its_round(
+    tmp_path: Path,
+) -> None:
+    """[TDPT-HP-03] A numbered review file without `## Round N` headings is summarized as its filename round."""
+    path = _review(tmp_path, "hn_epic", "principal_review_round_3.md")
+    _write_text(path, "# Principal Review\n\n- **Verdict**: PASS\n- **SHA**: abc1234\n")
+
+    summary = check_tasks._parse_review_rounds_summary(
+        path, "abc1234", None, None, "principal"
+    )
+
+    assert summary["active"] is True
+    assert summary["round"] == 3
+    assert summary["verdict"] == "PASS"
+
+
+@pytest.mark.parametrize(
     ("text", "expected"),
     [
         ("- **Overall Verdict**: 🟢 LGTM\n", True),

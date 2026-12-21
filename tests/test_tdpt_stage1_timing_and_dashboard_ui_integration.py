@@ -205,11 +205,21 @@ def test_tdpt_hp_05_stage1_spec_harvest_and_git_add_inception(tmp_path: Path) ->
     )
 
 
-def test_tdpt_hp_05_gate_ledger_timestamp_skips_git_add_lookup(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(
+    ("gate_ts", "expected_start"),
+    [
+        ("2026-12-10T08:00:00+00:00", "2026-12-01T09:30:00+00:00"),
+        ("2026-11-15T00:00:00+00:00", "2026-11-15T00:00:00+00:00"),
+    ],
+)
+def test_tdpt_hp_05_gate_ledger_timestamp_never_suppresses_git_add_lookup(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, gate_ts: str, expected_start: str
 ) -> None:
-    """[TDPT-HP-05] An earlier Gate Ledger timestamp makes the git-add lookup unnecessary."""
+    """[TDPT-HP-05] Dec 1 git-add < Dec 10 Gate 1 < Dec 21 relocation: the relocated spec's later filesystem time never hides the git-add inception."""
     repo = _build_stage1_repo(tmp_path)
+    relocated_spec = repo / ".devtool/epic/delta_epic/2026-12-01-delta-epic-design.md"
+    relocation = datetime(2026, 12, 21, 12, 0, 0, tzinfo=UTC).timestamp()
+    os.utime(relocated_spec, (relocation, relocation))
     git_log_calls: list[list[str]] = []
     real_run = subprocess.run
 
@@ -219,13 +229,13 @@ def test_tdpt_hp_05_gate_ledger_timestamp_skips_git_add_lookup(
         return real_run(cmd, *args, **kwargs)
 
     monkeypatch.setattr(check_tasks.subprocess, "run", _spy_run)
-    gate = {"gate": 1, "epic": "delta_epic", "timestamp": "2000-01-01T00:00:00+00:00"}
+    gate = {"gate": 1, "epic": "delta_epic", "timestamp": gate_ts}
     timing = check_tasks.compute_epic_timing(
         repo, "delta_epic", status="in_progress", gate_entries=[gate]
     )
 
-    assert timing["started_at"] == "2000-01-01T00:00:00+00:00"
-    assert git_log_calls == []
+    assert timing["started_at"] == expected_start
+    assert len(git_log_calls) == 1
 
 
 def test_tdpt_ec_03_stage0_placeholders_are_excluded_from_start_candidates(

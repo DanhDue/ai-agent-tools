@@ -1164,6 +1164,29 @@ def _review_file_rank(path: Path) -> tuple[int, int, float]:
     return (max(verdicted, default=0), max(sections), mtime)
 
 
+def _discover_round_files(
+    review_dir: Path, detected_kind: str
+) -> list[tuple[int, Path]]:
+    """Discover per-round review files inside `review_dir` sorted by round number."""
+    if not review_dir.is_dir():
+        return []
+    pattern = (
+        re.compile(r"^principal_review_round_(\d+)\.md$", re.IGNORECASE)
+        if detected_kind == "principal"
+        else re.compile(r"^(?:review_results|review)_round_(\d+)\.md$", re.IGNORECASE)
+    )
+    found: list[tuple[int, Path]] = []
+    with contextlib.suppress(OSError):
+        for entry in sorted(review_dir.iterdir()):
+            if not entry.is_file():
+                continue
+            m = pattern.match(entry.name)
+            if m:
+                found.append((int(m.group(1)), entry))
+    found.sort(key=lambda item: (item[0], item[1].name))
+    return found
+
+
 def _best_review_file(paths: Sequence[Path]) -> Path | None:
     """Pick the existing review file with the richest content; the earliest wins a full tie."""
     existing = [p for p in dict.fromkeys(paths) if p.is_file()]
@@ -4082,6 +4105,10 @@ def _parse_review_rounds_summary(
                     continue
                 if in_active_round and parsed_rounds:
                     parsed_rounds[-1][1].append(raw_line)
+            if not parsed_rounds and (
+                pinned := _REVIEW_FILE_ROUND_RE.search(review_path.name)
+            ):
+                parsed_rounds.append((int(pinned.group(1)), text.splitlines()))
             for r_num, body_lines in parsed_rounds:
                 body = "\n".join(body_lines)
                 meta: dict[str, str] = {}
@@ -4399,6 +4426,10 @@ def build_epic_pipeline_telemetry(
                     principal_files.append(f)
                 if f.name == "review_results.md":
                     code_review_files.append(f)
+            principal_files.extend(p for _, p in _discover_round_files(ed, "principal"))
+            code_review_files.extend(
+                p for _, p in _discover_round_files(ed, "cross-model")
+            )
             dir_task_count = max(dir_task_count, len(list(ed.glob("task_*.md"))))
 
     principal_file = _best_review_file(principal_files)
@@ -5418,14 +5449,13 @@ def _collect_epic_timing_file_candidates(
     repo_path: Path,
     epic_slug: str,
     plan_path: str | None,
-    *,
-    gate_floor: datetime | None = None,
 ) -> list[datetime]:
     """Collect UTC file creation/mtime candidates across epic docs, specs, and plans.
 
     Design specs (`*-design.md`, at most `_GIT_FIRST_ADDED_MAX_FILES_PER_EPIC` per epic) also
-    contribute their git-add inception so relocated specs keep their original timestamp;
-    the lookup is skipped when a Gate Ledger timestamp (`gate_floor`) already precedes the file's.
+    contribute their git-add inception so relocated specs keep their original timestamp. The
+    lookup is never skipped on a Gate Ledger comparison: a relocated spec's filesystem time says
+    nothing about its inception, which routinely precedes Gate 1.
     """
     candidates: list[datetime] = []
     seen_paths: set[Path] = set()
@@ -5447,7 +5477,6 @@ def _collect_epic_timing_file_candidates(
             checkout is None
             or git_lookups >= _GIT_FIRST_ADDED_MAX_FILES_PER_EPIC
             or not _DESIGN_SPEC_NAME_RE.fullmatch(path.name)
-            or (gate_floor is not None and ts is not None and gate_floor <= ts)
         ):
             return
         git_lookups += 1
@@ -5560,12 +5589,7 @@ def compute_epic_timing(
                 start_candidates.append(hb_dt)
 
     start_candidates.extend(
-        _collect_epic_timing_file_candidates(
-            repo_path,
-            epic_slug,
-            plan_path,
-            gate_floor=min(all_gate_dts) if all_gate_dts else None,
-        )
+        _collect_epic_timing_file_candidates(repo_path, epic_slug, plan_path)
     )
 
     if not start_candidates:

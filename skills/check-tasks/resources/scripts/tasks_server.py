@@ -51,6 +51,7 @@ try:
         DashboardGraph,
         _best_review_file,
         _collect_review_worktrees,
+        _discover_round_files,
         _has_completed_verdict,
         _review_own_round_sections,
         _scan_cache_scope,
@@ -712,29 +713,6 @@ def _epic_slug_variants(active_epic: str) -> list[str]:
     )
 
 
-def _discover_round_files(
-    review_dir: Path, detected_kind: str
-) -> list[tuple[int, Path]]:
-    """Discover per-round review files inside `review_dir` sorted by round number."""
-    if not review_dir.is_dir():
-        return []
-    pattern = (
-        re.compile(r"^principal_review_round_(\d+)\.md$", re.IGNORECASE)
-        if detected_kind == "principal"
-        else re.compile(r"^(?:review_results|review)_round_(\d+)\.md$", re.IGNORECASE)
-    )
-    found: list[tuple[int, Path]] = []
-    with contextlib.suppress(OSError):
-        for entry in sorted(review_dir.iterdir()):
-            if not entry.is_file():
-                continue
-            m = pattern.match(entry.name)
-            if m:
-                found.append((int(m.group(1)), entry))
-    found.sort(key=lambda item: (item[0], item[1].name))
-    return found
-
-
 def _build_epic_review_roots(repo_dir: Path, active_epic: str | None) -> list[Path]:
     """Build ordered candidate checkout roots (matching and review-bearing worktrees before root repo)."""
     roots: list[Path] = []
@@ -853,7 +831,7 @@ def _review_round_texts(
     Covers the file's own `## Round N` sections, sibling `*_round_N.md` files, and, when
     `review_file` is itself a pinned round file, the rounds of the unnumbered review file.
     """
-    texts = _review_own_round_sections(review_file, content)
+    texts = _review_own_round_sections(review_file, content) or {1: content}
     for round_no, sibling in _discover_round_files(review_file.parent, detected_kind):
         if round_no not in texts:
             with contextlib.suppress(OSError, UnicodeDecodeError):
