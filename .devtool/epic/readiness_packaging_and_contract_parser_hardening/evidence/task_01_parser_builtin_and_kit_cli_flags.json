@@ -1,0 +1,251 @@
+{
+  "schema": 1,
+  "task": "task_01_parser_builtin_and_kit_cli_flags",
+  "runs": {
+    "red": {
+      "head": "ef72527e8e6998ffbfa3e5d642ef043e7ebe6536",
+      "tree": "5ea0e04efaa40bb3f75edf226bf086849b4f8ca6",
+      "patch_id": "e11058ce67c9009e1212c92136c144fd4daa11d0",
+      "started": "2026-12-21T15:43:07Z",
+      "finished": "2026-12-21T15:43:08Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_rpcph_parser_and_cli_flags_integration.py::test_rpcph_hp_01_program_of_builtin_and_wrapper_strip",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-21T15:43:07Z",
+          "finished": "2026-12-21T15:43:07Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "____________ test_rpcph_hp_01_program_of_builtin_and_wrapper_strip _____________",
+            "tests/test_rpcph_parser_and_cli_flags_integration.py:144: in test_rpcph_hp_01_program_of_builtin_and_wrapper_strip",
+            "    assert tc.program_of('test -z \"$(git status --porcelain)\"', repo) is None",
+            "E   assert 'test' is None",
+            "E    +  where 'test' = <function program_of at 0x10b62cf60>('test -z \"$(git status --porcelain)\"', PosixPath('/private/tmp/ag_lixitet/pytest-of-danhdueexoictif/pytest-2667/test_rpcph_hp_01_program_of_bu0'))",
+            "E    +    where <function program_of at 0x10b62cf60> = tc.program_of",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_rpcph_parser_and_cli_flags_integration.py::test_rpcph_hp_01_program_of_builtin_and_wrapper_strip",
+            "1 failed in 0.21s"
+          ],
+          "output_sha256": "1d1d1078dcb72f532314dc699a70e29f2bf46f74a3143637312becf169e2cfe2",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "ef72527e8e6998ffbfa3e5d642ef043e7ebe6536",
+      "tree": "542d7075cecb2c0e2bea34a9a505e4e9946ab8f6",
+      "patch_id": "1e78d6ad373fb0be598b291bca755f2825cbe9b2",
+      "started": "2026-12-21T15:53:19Z",
+      "finished": "2026-12-21T15:53:44Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_rpcph_parser_and_cli_flags_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-21T15:53:19Z",
+          "finished": "2026-12-21T15:53:23Z",
+          "output_tail": [
+            "...................                                                      [100%]",
+            "19 passed in 3.28s"
+          ],
+          "output_sha256": "37cc32055a13d666ba30d08b0538ef838be3119d1b48b2714dbe12fcf4fbab7c",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 skills/dev-implementation/resources/scripts/test_check_task_contract.py tests/test_phase2a_validator_parity.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-21T15:53:23Z",
+          "finished": "2026-12-21T15:53:39Z",
+          "output_tail": [
+            "........................................................................ [ 92%]",
+            "......                                                                   [100%]",
+            "78 passed in 16.51s"
+          ],
+          "output_sha256": "466d98cc78613a7242bb364a07d9423ccdd3943d98d1661b4fb829fb11a2abe2",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check skills/dev-implementation/resources/scripts/task_contract.py skills/dev-implementation/resources/scripts/check_task_contract.py tests/test_rpcph_parser_and_cli_flags_integration.py && ruff format --check skills/dev-implementation/resources/scripts/task_contract.py skills/dev-implementation/resources/scripts/check_task_contract.py tests/test_rpcph_parser_and_cli_flags_integration.py && mypy skills/dev-implementation/resources/scripts/task_contract.py skills/dev-implementation/resources/scripts/check_task_contract.py tests/test_rpcph_parser_and_cli_flags_integration.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-21T15:53:39Z",
+          "finished": "2026-12-21T15:53:40Z",
+          "output_tail": [
+            "All checks passed!",
+            "3 files already formatted",
+            "Success: no issues found in 3 source files"
+          ],
+          "output_sha256": "c5c6c08982e5f414e59975e25c54efb6a40f89b31dc568fac65ec8b686aedfd3",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/rpcph-task-01.xml tests/test_rpcph_parser_and_cli_flags_integration.py",
+          "expect": "exit 0; results build/test-results/rpcph-task-01.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-21T15:53:40Z",
+          "finished": "2026-12-21T15:53:43Z",
+          "output_tail": [
+            "...................                                                      [100%]",
+            "19 passed in 3.30s"
+          ],
+          "output_sha256": "be31a1fb3be0846b6d2687afb6bf3cb6e41a84d51a6c130fb1a0db28eb6c9a2c",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/rpcph-task-01.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 19,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_rpcph_hp_01_program_of_builtin_and_wrapper_strip",
+                  "classname": "tests.test_rpcph_parser_and_cli_flags_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rpcph_hp_01_strip_command_wrappers_normalises_launchers",
+                  "classname": "tests.test_rpcph_parser_and_cli_flags_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rpcph_hp_01_python_cap_does_not_match_a_different_directory",
+                  "classname": "tests.test_rpcph_parser_and_cli_flags_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rpcph_hp_01_bare_path_resolved_tool_is_still_a_wrong_runner",
+                  "classname": "tests.test_rpcph_parser_and_cli_flags_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rpcph_ec_01_inline_code_new_dirs_and_task_evidence",
+                  "classname": "tests.test_rpcph_parser_and_cli_flags_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rpcph_ec_01_task_evidence_is_claimed_like_any_other_evidence",
+                  "classname": "tests.test_rpcph_parser_and_cli_flags_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rpcph_ec_01_ungrounded_sibling_new_dirs_do_not_witness_each_other",
+                  "classname": "tests.test_rpcph_parser_and_cli_flags_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rpcph_ec_01_grounded_new_dir_does_not_ground_a_distant_sibling",
+                  "classname": "tests.test_rpcph_parser_and_cli_flags_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rpcph_st_01_kit_flags_in_rows_and_decisions_prose",
+                  "classname": "tests.test_rpcph_parser_and_cli_flags_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rpcph_st_01_cross_subcommand_and_root_flags_are_rejected[decisions0---tasks]",
+                  "classname": "tests.test_rpcph_parser_and_cli_flags_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rpcph_st_01_cross_subcommand_and_root_flags_are_rejected[- Run `python3 $D3NEXUS_KIT/scripts/dev_config.py --no-such-root dispatch --persona p`.\\n---no-such-root]",
+                  "classname": "tests.test_rpcph_parser_and_cli_flags_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rpcph_st_01_help_placeholders_and_option_terminator_pass",
+                  "classname": "tests.test_rpcph_parser_and_cli_flags_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rpcph_st_01_argparse_model_follows_parents_helpers_and_levels",
+                  "classname": "tests.test_rpcph_parser_and_cli_flags_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rpcph_st_01_argparse_model_skips_what_it_cannot_judge",
+                  "classname": "tests.test_rpcph_parser_and_cli_flags_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rpcph_ar_01_program_of_never_resolves_directory_or_builtin",
+                  "classname": "tests.test_rpcph_parser_and_cli_flags_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rpcph_ar_01_deleted_tracked_program_still_resolves",
+                  "classname": "tests.test_rpcph_parser_and_cli_flags_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rpcph_fr_01_rejects_unparseable_allowed_bullet",
+                  "classname": "tests.test_rpcph_parser_and_cli_flags_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rpcph_fr_01_rejects_bdd_traceability_tests_without_required_flags",
+                  "classname": "tests.test_rpcph_parser_and_cli_flags_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rpcph_fr_01_rejects_invented_kit_flag_in_decisions",
+                  "classname": "tests.test_rpcph_parser_and_cli_flags_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/dev-implementation/resources/scripts/check_task_contract.py",
+            "skills/dev-implementation/resources/scripts/task_contract.py",
+            "tests/test_rpcph_parser_and_cli_flags_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

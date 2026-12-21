@@ -1,0 +1,183 @@
+{
+  "schema": 1,
+  "task": "task_02_packaging_gate1_and_dispatch_env",
+  "runs": {
+    "red": {
+      "head": "ef72527e8e6998ffbfa3e5d642ef043e7ebe6536",
+      "tree": "f703cf603fc804f6fa1c9b0818d8b701b2f4790f",
+      "patch_id": "f39aa04ea71e14df5a349f71991460f64c374404",
+      "started": "2026-12-21T15:41:12Z",
+      "finished": "2026-12-21T15:41:15Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_rpcph_packaging_gate1_and_dispatch_env_integration.py::test_rpcph_hp_02_queued_packaging_and_promote_guidance",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-21T15:41:12Z",
+          "finished": "2026-12-21T15:41:14Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "____________ test_rpcph_hp_02_queued_packaging_and_promote_guidance ____________",
+            "tests/test_rpcph_packaging_gate1_and_dispatch_env_integration.py:189: in test_rpcph_hp_02_queued_packaging_and_promote_guidance",
+            "    assert re.fullmatch(",
+            "E   AssertionError: Queued (backlog) — behind alpha_epic",
+            "E   assert None",
+            "E    +  where None = <function fullmatch at 0x105da1590>('Packaged \\\\(\\\\d{4}-\\\\d{2}-\\\\d{2}\\\\) — queued behind alpha_epic', 'Queued (backlog) — behind alpha_epic')",
+            "E    +    where <function fullmatch at 0x105da1590> = re.fullmatch",
+            "E    +    and   'Queued (backlog) — behind alpha_epic' = _hld_status(PosixPath('/private/tmp/ag_lixitet/pytest-of-danhdueexoictif/pytest-2663/test_rpcph_hp_02_queued_packag0/repo'))",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_rpcph_packaging_gate1_and_dispatch_env_integration.py::test_rpcph_hp_02_queued_packaging_and_promote_guidance",
+            "1 failed in 1.47s"
+          ],
+          "output_sha256": "af35a32ee5d5e26f50139f8c1e614c9bf696b9ea635511baa721757ace821fdc",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "ef72527e8e6998ffbfa3e5d642ef043e7ebe6536",
+      "tree": "023a0f6228dd15160b8a627f9fa8d8b4cbebe33f",
+      "patch_id": "522fd0aab0f9b4ec23d557013d8d1bcc69684499",
+      "started": "2026-12-21T15:49:12Z",
+      "finished": "2026-12-21T15:49:58Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_rpcph_packaging_gate1_and_dispatch_env_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-21T15:49:12Z",
+          "finished": "2026-12-21T15:49:18Z",
+          "output_tail": [
+            "..........................                                               [100%]",
+            "26 passed in 5.76s"
+          ],
+          "output_sha256": "822043484f2e9aefba9de59073ead09280f75603767a78ac99dcc3f3ff67c18c",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_phase3_watchdog_se12_and_c7.py scripts/test_resume_context.py tests/test_urc_dev_config_cli.py tests/test_fpg_acceptance.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-21T15:49:18Z",
+          "finished": "2026-12-21T15:49:52Z",
+          "output_tail": [
+            ".........................................................            [100%]",
+            "57 passed, 4 subtests passed in 33.41s"
+          ],
+          "output_sha256": "bebff0c1a2c29fd5622713ad15268d8836b478e66bf96deafc3eed604a35d023",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check skills/dev-implementation/resources/scripts/package_epic.py scripts/resume_context.py scripts/dev_config.py tests/test_rpcph_packaging_gate1_and_dispatch_env_integration.py && ruff format --check skills/dev-implementation/resources/scripts/package_epic.py scripts/resume_context.py scripts/dev_config.py tests/test_rpcph_packaging_gate1_and_dispatch_env_integration.py && mypy skills/dev-implementation/resources/scripts/package_epic.py scripts/resume_context.py scripts/dev_config.py tests/test_rpcph_packaging_gate1_and_dispatch_env_integration.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-21T15:49:52Z",
+          "finished": "2026-12-21T15:49:52Z",
+          "output_tail": [
+            "All checks passed!",
+            "4 files already formatted",
+            "Success: no issues found in 4 source files"
+          ],
+          "output_sha256": "ca22f238bb26b683368f63c3d679af0d21dfb839ea49d44654d17f5c36e93e69",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/rpcph-task-02.xml tests/test_rpcph_packaging_gate1_and_dispatch_env_integration.py",
+          "expect": "exit 0; results build/test-results/rpcph-task-02.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-21T15:49:52Z",
+          "finished": "2026-12-21T15:49:57Z",
+          "output_tail": [
+            "..........................                                               [100%]",
+            "26 passed in 5.48s"
+          ],
+          "output_sha256": "5fff4fea0ec808f7741f02c188e24412831d74bc1c595644fd5876779fe04e2e",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/rpcph-task-02.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 5,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_rpcph_hp_02_queued_packaging_and_promote_guidance",
+                  "classname": "tests.test_rpcph_packaging_gate1_and_dispatch_env_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rpcph_ec_02_dispatch_role_choices_and_print_env_formats",
+                  "classname": "tests.test_rpcph_packaging_gate1_and_dispatch_env_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rpcph_st_02_revise_drops_promote_guidance_after_promotion",
+                  "classname": "tests.test_rpcph_packaging_gate1_and_dispatch_env_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rpcph_ar_02_print_env_matches_isolate_launch_env",
+                  "classname": "tests.test_rpcph_packaging_gate1_and_dispatch_env_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rpcph_fr_02_compound_filler_and_invalid_role_rejected",
+                  "classname": "tests.test_rpcph_packaging_gate1_and_dispatch_env_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "scripts/dev_config.py",
+            "scripts/resume_context.py",
+            "skills/dev-implementation/resources/scripts/package_epic.py",
+            "tests/test_rpcph_packaging_gate1_and_dispatch_env_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

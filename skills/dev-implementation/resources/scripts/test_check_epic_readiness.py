@@ -37,7 +37,7 @@ def git_cmd(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
 def build_ready_epic(root: Path) -> None:
     """Writes the PRV-HP-01 epic demo_epic (slug demo-epic, 2 tasks) into root.
 
-    Commits nothing related to the epic.
+    Commits nothing related to the epic; stages its English docs so R1 link targets are tracked.
     """
     # Ensure baseline repo tracked files exist and are committed
     tracked = subprocess.run(
@@ -462,6 +462,17 @@ Scenario: [DEMO-HP-02] [Tier C - Integration] Integration scenario description
     )
     (features_dir / "task_1.md").write_text(task_1_feature, encoding="utf-8")
     (features_dir / "task_2.md").write_text(task_2_feature, encoding="utf-8")
+
+    # 6. R1 passes --check-tracked-links, so the English docs the epic links to must be staged
+    git_cmd(
+        root,
+        "add",
+        ".devtool/epic/demo_epic/2026-10-22-demo-epic-design.en.md",
+        ".devtool/epic/demo_epic/demo_epic.en.md",
+        ".devtool/epic/demo_epic/bdd_scenarios.en.md",
+        ".devtool/epic/demo_epic/task_1.md",
+        ".devtool/epic/demo_epic/task_2.md",
+    )
 
 
 class ReadinessCoreTest(unittest.TestCase):
@@ -1191,14 +1202,22 @@ class ReadinessGroundingTest(unittest.TestCase):
         ):
             with self.subTest(valid_status=valid_status):
                 hld_path.write_text(
-                    original.replace("- **Status**: Planned", f"- **Status**: {valid_status}"),
+                    original.replace(
+                        "- **Status**: Planned", f"- **Status**: {valid_status}"
+                    ),
                     encoding="utf-8",
                 )
                 code, stdout, _ = self.run_check("demo_epic")
-                self.assertEqual(code, 0, f"Expected valid Status '{valid_status}' to pass:\n{stdout}")
+                self.assertEqual(
+                    code,
+                    0,
+                    f"Expected valid Status '{valid_status}' to pass:\n{stdout}",
+                )
 
         hld_path.write_text(
-            original.replace("- **Status**: Planned", "- **Status**: Arbitrary Review Label"),
+            original.replace(
+                "- **Status**: Planned", "- **Status**: Arbitrary Review Label"
+            ),
             encoding="utf-8",
         )
         code_bad, stdout_bad, _ = self.run_check("demo_epic")

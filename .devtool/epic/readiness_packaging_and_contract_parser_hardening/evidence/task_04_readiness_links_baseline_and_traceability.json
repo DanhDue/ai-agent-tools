@@ -1,0 +1,186 @@
+{
+  "schema": 1,
+  "task": "task_04_readiness_links_baseline_and_traceability",
+  "runs": {
+    "red": {
+      "head": "39b5c49fea03ad65c03537acfd5d9125e1090a8c",
+      "tree": "99c44c96a37ba69a731d71314876045bd5e0df60",
+      "patch_id": "b75770478422b8ea2c52319030107b9030103b46",
+      "started": "2026-12-21T16:08:06Z",
+      "finished": "2026-12-21T16:08:08Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_rpcph_readiness_traceability_and_baseline_integration.py::test_rpcph_hp_04_backtick_roots_and_baseline_worker_env",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-21T16:08:06Z",
+          "finished": "2026-12-21T16:08:07Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "___________ test_rpcph_hp_04_backtick_roots_and_baseline_worker_env ____________",
+            "tests/test_rpcph_readiness_traceability_and_baseline_integration.py:135: in test_rpcph_hp_04_backtick_roots_and_baseline_worker_env",
+            "    assert cer.load_context(repo, EPIC).roots == [\"tests/integration/\"]",
+            "E   AssertionError: assert ['`tests/integration/`'] == ['tests/integration/']",
+            "E     ",
+            "E     At index 0 diff: '`tests/integration/`' != 'tests/integration/'",
+            "E     Use -v to get more diff",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_rpcph_readiness_traceability_and_baseline_integration.py::test_rpcph_hp_04_backtick_roots_and_baseline_worker_env",
+            "1 failed in 0.72s"
+          ],
+          "output_sha256": "38e0ba7cb6d1033bdd5f8a13a86de52aa91ce366f513ad9bec87fad8825050d1",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "39b5c49fea03ad65c03537acfd5d9125e1090a8c",
+      "tree": "a00574aadfe81a912c98228ece344503dd0e40ab",
+      "patch_id": "4b17c19271bd44a747ca2d3abf709d3e9afaa286",
+      "started": "2026-12-21T16:08:11Z",
+      "finished": "2026-12-21T16:08:46Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_rpcph_readiness_traceability_and_baseline_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-21T16:08:11Z",
+          "finished": "2026-12-21T16:08:18Z",
+          "output_tail": [
+            "......                                                                   [100%]",
+            "6 passed in 6.11s"
+          ],
+          "output_sha256": "3ef65c1ff9acdacf89ab83374fdd72b1884f63329d26d8492bfb804461072387",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 skills/dev-implementation/resources/scripts/test_check_epic_readiness.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-21T16:08:18Z",
+          "finished": "2026-12-21T16:08:38Z",
+          "output_tail": [
+            ".................                                                    [100%]",
+            "17 passed, 4 subtests passed in 20.56s"
+          ],
+          "output_sha256": "3ecbd3e16d205803914bbc3b7c7d48fe901283b65b72ba6ac7a57bd79868addd",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check skills/dev-implementation/resources/scripts/check_epic_readiness.py skills/dev-implementation/resources/scripts/test_check_epic_readiness.py tests/test_rpcph_readiness_traceability_and_baseline_integration.py && ruff format --check skills/dev-implementation/resources/scripts/check_epic_readiness.py skills/dev-implementation/resources/scripts/test_check_epic_readiness.py tests/test_rpcph_readiness_traceability_and_baseline_integration.py && mypy skills/dev-implementation/resources/scripts/check_epic_readiness.py skills/dev-implementation/resources/scripts/test_check_epic_readiness.py tests/test_rpcph_readiness_traceability_and_baseline_integration.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-21T16:08:38Z",
+          "finished": "2026-12-21T16:08:38Z",
+          "output_tail": [
+            "All checks passed!",
+            "3 files already formatted",
+            "Success: no issues found in 3 source files"
+          ],
+          "output_sha256": "c5c6c08982e5f414e59975e25c54efb6a40f89b31dc568fac65ec8b686aedfd3",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/rpcph-task-04.xml tests/test_rpcph_readiness_traceability_and_baseline_integration.py",
+          "expect": "exit 0; results build/test-results/rpcph-task-04.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-21T16:08:38Z",
+          "finished": "2026-12-21T16:08:45Z",
+          "output_tail": [
+            "......                                                                   [100%]",
+            "6 passed in 6.41s"
+          ],
+          "output_sha256": "76b2bce8a916d0968eb2465e640b058f566e28315a25008fe42218f374815877",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/rpcph-task-04.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 6,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_rpcph_hp_04_backtick_roots_and_baseline_worker_env",
+                  "classname": "tests.test_rpcph_readiness_traceability_and_baseline_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rpcph_ec_04_baseline_skips_new_globs_and_dirty_trees",
+                  "classname": "tests.test_rpcph_readiness_traceability_and_baseline_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rpcph_st_04_untraced_clauses_wave_inversion_and_quiet_script",
+                  "classname": "tests.test_rpcph_readiness_traceability_and_baseline_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rpcph_st_04_covered_scenario_names_later_wave_path_and_symbol",
+                  "classname": "tests.test_rpcph_readiness_traceability_and_baseline_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rpcph_ar_04_shared_roots_parser_and_tracked_links_in_r1",
+                  "classname": "tests.test_rpcph_readiness_traceability_and_baseline_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rpcph_fr_04_backticked_root_does_not_hide_uncovered_tier_c_file",
+                  "classname": "tests.test_rpcph_readiness_traceability_and_baseline_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/dev-implementation/resources/scripts/check_epic_readiness.py",
+            "skills/dev-implementation/resources/scripts/test_check_epic_readiness.py",
+            "tests/test_rpcph_readiness_traceability_and_baseline_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

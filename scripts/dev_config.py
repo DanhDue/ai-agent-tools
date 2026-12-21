@@ -392,9 +392,7 @@ def _evaluate_binding_quota(
         g7d = payload.get("geminiWeekly")
         raw_5h = g5h.get("fraction") if isinstance(g5h, Mapping) else None
         frac_5h = (
-            float(raw_5h)
-            if raw_5h is not None
-            else (1.0 if status == "IDLE" else 0.0)
+            float(raw_5h) if raw_5h is not None else (1.0 if status == "IDLE" else 0.0)
         )
         unavail_5h = bool(isinstance(g5h, Mapping) and g5h.get("unavailable"))
         ok_5h = (not unavail_5h) and frac_5h >= thresholds["5h_min_fraction"]
@@ -1695,9 +1693,7 @@ def _format_relative_seconds(seconds: float) -> str | None:
     return f"{whole}s"
 
 
-def _format_reset_value(
-    raw: Any, *, is_relative_seconds: bool = False
-) -> str | None:
+def _format_reset_value(raw: Any, *, is_relative_seconds: bool = False) -> str | None:
     if raw is None or isinstance(raw, bool):
         return None
     if isinstance(raw, str):
@@ -2298,13 +2294,16 @@ def cmd_profiles_probe(
     return 0
 
 
+_DISPATCH_ROLES: tuple[str, ...] = ("orchestrator", "runner")
+
+
 def _validate_dispatch_options(persona: str, mode: str, role: str, wait: float) -> None:
     _validate_persona_name(persona)
     if mode not in ("write", "read-only"):
         raise PersonaConfigError(
             f"Invalid mode '{mode}'; expected 'write' or 'read-only'"
         )
-    if role not in ("orchestrator", "runner"):
+    if role not in _DISPATCH_ROLES:
         raise AgyPoolError(
             f"Invalid role '{role}'; expected 'orchestrator' or 'runner'"
         )
@@ -2384,6 +2383,19 @@ def cmd_dispatch(
     finally:
         if write_lock is not None:
             write_lock.close()
+
+
+def cmd_dispatch_print_env(cwd: Path, env_format: str = "json") -> int:
+    """Print the worker env `dispatch` would launch with, as sorted JSON or `export` lines (#2100)."""
+    if not cwd.is_dir():
+        raise AgyPoolError(f"Working directory does not exist: {cwd}")
+    env = _dispatch._isolate_launch_env(cwd, dict(os.environ))
+    if env_format == "shell":
+        for key in sorted(k for k in env if k.isidentifier()):
+            print(f"export {key}={shlex.quote(env[key])}")
+    else:
+        print(json.dumps(env, indent=2, sort_keys=True))
+    return 0
 
 
 def _acquire_cwd_write_lock(cwd: Path, real_home: Path | None) -> Any | None:
@@ -3084,15 +3096,35 @@ def _build_parser() -> _DevConfigParser:
     p_disp = sub.add_parser(
         "dispatch", help="Dispatch a persona task through the agy pool."
     )
-    p_disp.add_argument("--persona", required=True)
+    p_disp.add_argument("--persona")
     p_disp.add_argument("--mode", default="write")
-    p_disp.add_argument("--prompt-file", type=Path, required=True)
-    p_disp.add_argument("--cwd", type=Path, required=True)
-    p_disp.add_argument("--log", type=Path, required=True)
+    p_disp.add_argument("--prompt-file", type=Path)
+    p_disp.add_argument("--cwd", type=Path)
+    p_disp.add_argument("--log", type=Path)
     p_disp.add_argument("--epic", default=None)
     p_disp.add_argument("--task", default=None)
     p_disp.add_argument("--slot", type=int, default=None)
-    p_disp.add_argument("--role", default="orchestrator")
+    p_disp.add_argument(
+        "--role",
+        default="orchestrator",
+        choices=_DISPATCH_ROLES,
+        help="Caller governance role (default: orchestrator)",
+    )
+    p_disp.add_argument(
+        "--print-env",
+        action="store_true",
+        help=(
+            "Print the isolated worker environment a dispatch would launch with "
+            "and exit; --persona, --prompt-file and --log become optional and "
+            "--cwd defaults to the current directory."
+        ),
+    )
+    p_disp.add_argument(
+        "--env-format",
+        choices=("json", "shell"),
+        default="json",
+        help="Output format for --print-env (default: json).",
+    )
     p_disp.add_argument(
         "--wait",
         type=float,
@@ -3137,7 +3169,12 @@ def _build_parser() -> _DevConfigParser:
     p_wave.add_argument("--jobs-file", type=Path, required=True)
     p_wave.add_argument("--epic", default=None)
     p_wave.add_argument("--wave", type=int, default=None)
-    p_wave.add_argument("--role", default="orchestrator")
+    p_wave.add_argument(
+        "--role",
+        default="orchestrator",
+        choices=_DISPATCH_ROLES,
+        help="Caller governance role (default: orchestrator)",
+    )
     p_wave.add_argument(
         "--wait",
         type=float,
@@ -3383,6 +3420,8 @@ def _dispatch_args(args: argparse.Namespace, project_root: Path) -> int:
             return cmd_profiles_discover(project_root, json_output=bool(args.json))
         raise AgyPoolError(f"Unknown profiles action '{action}'")
     if cmd == "dispatch":
+        if args.print_env:
+            return cmd_dispatch_print_env(args.cwd or Path.cwd(), args.env_format)
         return cmd_dispatch(
             project_root,
             persona=args.persona,
@@ -3471,6 +3510,21 @@ def main(argv: Sequence[str] | None = None) -> int:
         args = parser.parse_args(normalized)
         if args.provider is None and args.command is None:
             parser.error("a subcommand or --provider is required")
+        if args.command == "dispatch" and not args.print_env:
+            missing = [
+                flag
+                for flag, value in (
+                    ("--persona", args.persona),
+                    ("--prompt-file", args.prompt_file),
+                    ("--cwd", args.cwd),
+                    ("--log", args.log),
+                )
+                if value is None
+            ]
+            if missing:
+                parser.error(
+                    "the following arguments are required: " + ", ".join(missing)
+                )
         if args.project_root is not None:
             project_root = args.project_root.resolve()
         elif args.command == "dispatch" and getattr(args, "cwd", None) is not None:

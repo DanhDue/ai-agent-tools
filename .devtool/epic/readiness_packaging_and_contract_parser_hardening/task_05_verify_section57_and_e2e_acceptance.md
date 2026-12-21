@@ -1,13 +1,13 @@
 ---
 id: "task_05_verify_section57_and_e2e_acceptance"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "readiness_packaging_and_contract_parser_hardening"
 dueDate: null
 created: "2026-12-21T20:45:00+07:00"
-modified: "2026-12-21T20:45:00+07:00"
-completedAt: null
+modified: "2026-12-21T16:37:48Z"
+completedAt: "2026-12-21T16:37:48Z"
 labels: ["feature", "integration", "verify"]
 order: "a05"
 review_tier: "full"
@@ -109,10 +109,10 @@ Then the failed run restores the prior HLD content, deletes the newly written "h
 
 ## Definition of Done
 
-- [ ] `scripts/verify.sh` registers all five `tests/test_rpcph_*_integration.py` suites under Section `"57"` and passes `bash -n` (V2, V4)
-- [ ] All five Section `"57"` integration suites and `check_bdd_traceability.py plan` pass cleanly (V2, V3, V4)
-- [ ] `ruff check`, `ruff format --check`, and `mypy` pass across all Allowed files (V4)
-- [ ] Assigned BDD integration scenarios pass with a fresh JUnit XML report at `build/test-results/rpcph-task-05.xml` (V5)
+- [x] `scripts/verify.sh` registers all five `tests/test_rpcph_*_integration.py` suites under Section `"57"` and passes `bash -n` (V2, V4) — V2 exit 0, 5 passed; V4 `bash -n` exit 0
+- [x] All five Section `"57"` integration suites and `check_bdd_traceability.py plan` pass cleanly (V2, V3, V4) — V2 exit 0, 5 passed; V3 exit 0, 67 passed; V4 plan exit 0
+- [x] `ruff check`, `ruff format --check`, and `mypy` pass across all Allowed files (V4) — exit 0, ruff clean, mypy 0 issues
+- [x] Assigned BDD integration scenarios pass with a fresh JUnit XML report at `build/test-results/rpcph-task-05.xml` (V5) — exit 0, 5 tests, 0 failures
 
 ## Dependencies & Blockers
 
