@@ -10,7 +10,12 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 import json
+import math
+import os
 import re
+import shutil
+import stat
+import time
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -18,6 +23,25 @@ ALLOWED_PROFILES: tuple[str, ...] = ("pr", "epic", "scheduled", "release")
 FAIL_FAST_PROFILES: frozenset[str] = frozenset({"pr", "epic"})
 POOL_MOUNT_MODES: tuple[str, ...] = ("symlink", "cow_copy")
 POOL_MOUNT_ENTRY_KEYS: frozenset[str] = frozenset({"path", "mode", "optional"})
+FORBIDDEN_SYMLINK_POOL_MOUNT_SEGMENTS: frozenset[str] = frozenset(
+    {".gradle", ".build", "build", ".dart_tool", "target"}
+)
+DEFAULT_MIN_FREE_DISK_GB: float = 12.0
+DEFAULT_PROFRAW_MIN_AGE_SECONDS: float = 30.0
+_BYTES_PER_GIB: int = 1024**3
+_PROFRAW_PRUNE_DIRS: frozenset[str] = frozenset(
+    {
+        ".git",
+        ".worktrees",
+        "node_modules",
+        "target",
+        "build",
+        ".dart_tool",
+        "Pods",
+        "DerivedData",
+    }
+)
+_NON_HERMETIC_TEST_CLOSURE_PREFIXES: frozenset[str] = frozenset({"docs", ".devtool"})
 TRIAGE_SURFACE_CATEGORIES: tuple[str, ...] = (
     "signature",
     "api_wire",
@@ -180,6 +204,27 @@ def validate_pool_mounts(pool_mounts: Any) -> list[dict[str, Any]]:
                     field=f"pool_mounts[{idx}].mode",
                 )
             )
+        elif (
+            mount_mode == "symlink"
+            and isinstance(mount_path, str)
+            and is_safe_relative_path(mount_path)
+        ):
+            segments = [seg for seg in re.split(r"[/\\]+", mount_path.strip()) if seg]
+            forbidden = [
+                seg for seg in segments if seg in FORBIDDEN_SYMLINK_POOL_MOUNT_SEGMENTS
+            ]
+            if forbidden:
+                findings.append(
+                    _finding(
+                        "forbidden_symlink_pool_mount",
+                        (
+                            f"pool_mounts[{idx}] cannot use mode 'symlink' on mutable "
+                            f"build/lock/coverage directory '{mount_path}' "
+                            f"(matched segment '{forbidden[0]}'); use mode 'cow_copy' instead"
+                        ),
+                        field=f"pool_mounts[{idx}].mode",
+                    )
+                )
 
         if "optional" in entry and not isinstance(entry["optional"], bool):
             findings.append(
@@ -190,6 +235,160 @@ def validate_pool_mounts(pool_mounts: Any) -> list[dict[str, Any]]:
                 )
             )
 
+    return findings
+
+
+def _is_symlink_safe(path: Path) -> bool:
+    try:
+        return path.is_symlink()
+    except OSError:
+        return True
+
+
+def check_free_disk_headroom(
+    path: Path | str,
+    *,
+    min_free_gb: float = DEFAULT_MIN_FREE_DISK_GB,
+) -> dict[str, Any] | None:
+    """Return a 'low_disk_space' finding when free disk space at path is below min_free_gb."""
+    if (
+        isinstance(min_free_gb, bool)
+        or not isinstance(min_free_gb, (int, float))
+        or not math.isfinite(min_free_gb)
+        or min_free_gb <= 0.0
+    ):
+        return None
+
+    probe = Path(os.path.abspath(str(path)))
+    while not probe.exists():
+        parent = probe.parent
+        if parent == probe:
+            break
+        probe = parent
+
+    try:
+        usage = shutil.disk_usage(probe)
+    except OSError:
+        return None
+
+    free_bytes = int(usage.free)
+    if free_bytes >= min_free_gb * _BYTES_PER_GIB:
+        return None
+
+    free_gb = free_bytes / float(_BYTES_PER_GIB)
+    return _finding(
+        "low_disk_space",
+        (
+            f"Free disk space at '{probe}' is {free_gb:.2f} GiB, "
+            f"below required {min_free_gb:g} GiB minimum headroom; "
+            "reclaim space before running mobile quality checks"
+        ),
+        free_gb=round(free_gb, 3),
+        min_free_gb=float(min_free_gb),
+        location=str(probe),
+    )
+
+
+def _unlink_if_stale_profraw(
+    entry: Path,
+    now: float,
+    min_age_seconds: float,
+) -> bool:
+    try:
+        if entry.is_symlink():
+            return False
+        st = entry.lstat()
+    except OSError:
+        return False
+    if not stat.S_ISREG(st.st_mode) or now - st.st_mtime < min_age_seconds:
+        return False
+    try:
+        entry.unlink()
+    except OSError:
+        return False
+    return True
+
+
+def sweep_stale_profraw(
+    root: Path | str,
+    *,
+    min_age_seconds: float = DEFAULT_PROFRAW_MIN_AGE_SECONDS,
+    search_dirs: Sequence[Path] | None = None,
+) -> list[Path]:
+    """Delete aged non-symlink regular *.profraw files while skipping pruned build trees."""
+    root_path = Path(root)
+    effective_min_age = max(0.0, float(min_age_seconds))
+    now = time.time()
+    candidates = (
+        [Path(d) if Path(d).is_absolute() else root_path / d for d in search_dirs]
+        if search_dirs is not None
+        else [root_path]
+    )
+    removed: list[Path] = []
+
+    for base_dir in candidates:
+        try:
+            if base_dir.is_symlink() or not base_dir.is_dir():
+                continue
+        except OSError:
+            continue
+
+        for dirpath, dirnames, filenames in os.walk(
+            base_dir,
+            topdown=True,
+            onerror=lambda _err: None,
+            followlinks=False,
+        ):
+            current = Path(dirpath)
+            dirnames[:] = sorted(
+                d
+                for d in dirnames
+                if d not in _PROFRAW_PRUNE_DIRS and not _is_symlink_safe(current / d)
+            )
+            for filename in sorted(filenames):
+                if not filename.endswith(".profraw"):
+                    continue
+                entry = current / filename
+                if _unlink_if_stale_profraw(entry, now, effective_min_age):
+                    removed.append(entry)
+
+    return removed
+
+
+def validate_mobile_test_closure_hygiene(
+    config: dict[str, Any],
+) -> list[dict[str, Any]]:
+    """Reject non-hermetic 'docs' or '.devtool' prefixes inside capability_cache.test.closure."""
+    cache = config.get("capability_cache")
+    if not isinstance(cache, dict):
+        return []
+    test_entry = cache.get("test")
+    if not isinstance(test_entry, dict):
+        return []
+    closure = test_entry.get("closure")
+    if not isinstance(closure, list):
+        return []
+
+    findings: list[dict[str, Any]] = []
+    for idx, raw_path in enumerate(closure):
+        if not isinstance(raw_path, str) or not is_safe_relative_path(raw_path):
+            continue
+        segments = [
+            seg for seg in re.split(r"[/\\]+", raw_path.strip()) if seg and seg != "."
+        ]
+        if segments and segments[0] in _NON_HERMETIC_TEST_CLOSURE_PREFIXES:
+            findings.append(
+                _finding(
+                    "non_hermetic_test_closure",
+                    (
+                        f"capability_cache.test.closure[{idx}] '{raw_path}' includes "
+                        f"non-hermetic documentation/ledger prefix '{segments[0]}'; "
+                        "exclude 'docs' and '.devtool' from test cache closures"
+                    ),
+                    capability="test",
+                    field=f"capability_cache.test.closure[{idx}]",
+                )
+            )
     return findings
 
 

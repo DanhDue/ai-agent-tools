@@ -1,13 +1,13 @@
 ---
 id: "task_02_pool_mounts_and_mobile_providers"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "quality_providers_bootstrap_and_stage4_integration"
 dueDate: null
 created: "2026-12-21T13:25:00+07:00"
-modified: "2026-12-21T13:25:00+07:00"
-completedAt: null
+modified: "2026-12-21T07:25:14Z"
+completedAt: "2026-12-21T07:25:14Z"
 labels: ["feature", "architecture"]
 order: "a02"
 review_tier: "full"
@@ -120,10 +120,10 @@ Then both return "status == 'BLOCKED'" with finding code "'low_disk_space'" and 
 
 ## Definition of Done
 
-- [ ] `validate_pool_mounts` rejects `"mode": "symlink"` on `.gradle`, `.build`, `build`, `.dart_tool`, and `target` (`forbidden_symlink_pool_mount`) while permitting `node_modules` and `Pods` (V2, V3)
-- [ ] Shared `< 12 GiB` disk headroom, symlink-safe `*.profraw` sweep, and `non_hermetic_test_closure` guards work across Android, iOS, and Flutter validators, and `scaffold_quality_manifest.py` emits `heavy_capabilities` and iOS `ArchTests/.build` `cow_copy` mounts (V2, V3)
-- [ ] `ruff check`, `ruff format --check`, and `mypy` pass across all Allowed files (V4)
-- [ ] Assigned BDD integration scenarios pass with a fresh JUnit XML report at `build/test-results/qpbs-task-02.xml` (V5)
+- [x] `validate_pool_mounts` rejects `"mode": "symlink"` on `.gradle`, `.build`, `build`, `.dart_tool`, and `target` (`forbidden_symlink_pool_mount`) while permitting `node_modules` and `Pods` (V2, V3) — exit 0, 5 passed (V2) & 58 passed (V3)
+- [x] Shared `< 12 GiB` disk headroom, symlink-safe `*.profraw` sweep, and `non_hermetic_test_closure` guards work across Android, iOS, and Flutter validators, and `scaffold_quality_manifest.py` emits `heavy_capabilities` and iOS `ArchTests/.build` `cow_copy` mounts (V2, V3) — exit 0, 5 passed (V2) & 58 passed (V3)
+- [x] `ruff check`, `ruff format --check`, and `mypy` pass across all Allowed files (V4) — exit 0, ruff check/format/mypy/check-doc 0 findings
+- [x] Assigned BDD integration scenarios pass with a fresh JUnit XML report at `build/test-results/qpbs-task-02.xml` (V5) — exit 0, 5 passed, fresh XML at build/test-results/qpbs-task-02.xml
 
 ## Dependencies & Blockers
 
