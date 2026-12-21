@@ -31,7 +31,7 @@ import shutil
 import subprocess
 import sys
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import cache
 from pathlib import Path
 from typing import Any
@@ -470,6 +470,75 @@ def check_amend(
             check.problem(f"{stem}:Files", f"(amend) path is not a test: {path}")
 
 
+def _new_dir_base(norm: str) -> str | None:
+    """Base directory of a `(new)` directory, package or glob claim; None for a file claim."""
+    if norm.endswith(("/**", "/*")) or not Path(norm).suffix:
+        return norm.removesuffix("/**").removesuffix("/*").rstrip("/")
+    return None
+
+
+def _grounded_new_claims(
+    check: Checker, entries: Sequence[Any], ancestor_new_files: set[str]
+) -> set[str]:
+    """`(new)` Allowed claims with a parent, grandparent or planned ancestor directory.
+
+    Claims are settled bottom-up by path depth, and only an already grounded directory claim
+    grounds its descendants, so no claim witnesses itself and ungrounded siblings never
+    witness each other.
+    """
+    ancestors = {_normalize_rel_claim(claim) for claim in ancestor_new_files}
+    grounded_dirs: set[str] = set()
+    for claim in ancestors:
+        base = _new_dir_base(claim)
+        if base:
+            grounded_dirs.add(base)
+        grounded_dirs.update(
+            parent.as_posix() for parent in Path(claim).parents if parent.parts
+        )
+    grounded: set[str] = set()
+    patterns = {entry.pattern for entry in entries if entry.new}
+    for pattern in sorted(
+        patterns, key=lambda p: len(Path(_normalize_rel_claim(p)).parts)
+    ):
+        norm = _normalize_rel_claim(pattern)
+        parent = (check.root / pattern).parent
+        rel_parent = Path(norm).parent.as_posix()
+        rel_grand = Path(rel_parent).parent.as_posix()
+        planned_ancestor_dir = any(
+            (
+                rel_parent not in ("", ".")
+                and (
+                    p.startswith(rel_parent + "/")
+                    or tc.path_matches(p, f"{rel_parent}/_probe")
+                )
+            )
+            or (
+                rel_grand not in ("", ".")
+                and (
+                    p.startswith(rel_grand + "/")
+                    or tc.path_matches(p, f"{rel_grand}/_probe")
+                )
+            )
+            for p in ancestor_new_files
+        )
+        if (
+            parent.exists()
+            or parent.parent.exists()
+            or planned_ancestor_dir
+            or rel_parent in ancestors
+            or rel_grand in ancestors
+            or any(
+                norm == d or norm.startswith(d + "/") or tc.path_matches(d, norm)
+                for d in grounded_dirs
+            )
+        ):
+            grounded.add(pattern)
+            base = _new_dir_base(norm)
+            if base:
+                grounded_dirs.add(base)
+    return grounded
+
+
 def check_allowed(
     check: Checker,
     stem: str,
@@ -486,43 +555,25 @@ def check_allowed(
         allow_existing_done_new and task_status in EXISTING_NEW_EXEMPT_STATUSES
     )
     known_planned = (prereq_files or set()) | (ancestor_new_files or set())
-    planned_dirs_pool = ancestor_new_files or set()
     entries = tc.parse_allowed_files(text)
+    if not skip_existing:
+        for line in tc.find_unparseable_allowed_bullets(text):
+            check.problem(f"{stem}:Files", f"unparseable Allowed files bullet: {line}")
+    grounded_new: set[str] = set()
     if design:
         check_amend(check, stem, entries, created or set())
+        grounded_new = _grounded_new_claims(check, entries, ancestor_new_files or set())
     for entry in entries:
         pattern = entry.pattern
         if entry.new:
             if design:
-                parent = (check.root / pattern).parent
-                rel_parent = Path(_normalize_rel_claim(pattern)).parent.as_posix()
-                rel_grand = Path(rel_parent).parent.as_posix()
-                planned_ancestor_dir = any(
-                    (
-                        rel_parent not in ("", ".")
-                        and (
-                            p.startswith(rel_parent + "/")
-                            or tc.path_matches(p, f"{rel_parent}/_probe")
-                        )
-                    )
-                    or (
-                        rel_grand not in ("", ".")
-                        and (
-                            p.startswith(rel_grand + "/")
-                            or tc.path_matches(p, f"{rel_grand}/_probe")
-                        )
-                    )
-                    for p in planned_dirs_pool
-                )
                 if (check.root / pattern).exists():
                     if not skip_existing:
                         check.problem(
                             f"{stem}:Files",
                             f"{pattern} is marked (new) but already exists",
                         )
-                elif not (
-                    parent.exists() or parent.parent.exists() or planned_ancestor_dir
-                ):
+                elif pattern not in grounded_new:
                     check.problem(
                         f"{stem}:Files",
                         f"{pattern} (new) has no parent or grandparent directory",
@@ -834,7 +885,7 @@ def check_duplicate_new_claims(check: Checker, tasks: dict[Path, str]) -> None:
                 if stem not in owners:
                     owners.append(stem)
         for entry in tc.parse_evidence_files(text):
-            if entry.new and not Path(entry.pattern).name.startswith("task_"):
+            if entry.new:
                 norm = _normalize_rel_claim(entry.pattern)
                 owners = new_owners.setdefault(norm, [])
                 if stem not in owners:
@@ -863,6 +914,23 @@ def _split_subcommands(tokens: list[str]) -> list[list[str]]:
     if current:
         subcommands.append(current)
     return subcommands
+
+
+def _drop_inline_code(tokens: Sequence[str]) -> list[str]:
+    """Remove each `-c`/`-e` inline-code payload: it is program text, not a path (nothing after `-m` is checked)."""
+    kept: list[str] = []
+    skip_payload = False
+    for idx, token in enumerate(tokens):
+        if skip_payload:
+            skip_payload = False
+        elif token == "-m":
+            kept.extend(tokens[idx:])
+            break
+        elif token in ("-c", "-e"):
+            skip_payload = True
+        elif not token.startswith(("-c=", "-e=")):
+            kept.append(token)
+    return kept
 
 
 def command_paths(command: str) -> tuple[list[str], str | None]:
@@ -905,6 +973,8 @@ def command_paths(command: str) -> tuple[list[str], str | None]:
                 tokens_to_scan = [
                     t for i, t in enumerate(sub_tokens) if i != pattern_idx
                 ]
+        if prog in tc.INTERPRETERS:
+            tokens_to_scan = _drop_inline_code(tokens_to_scan)
 
         for token in tokens_to_scan:
             value = (
@@ -972,7 +1042,10 @@ def check_grounding(
             if (
                 not (check.root / path).exists()
                 and not check.ignored(path)
-                and path not in created
+                and not any(
+                    tc.path_matches(p, path) or tc.path_matches(path, p)
+                    for p in created
+                )
             ):
                 check.problem(
                     f"{stem}:{row.id}",
@@ -987,6 +1060,419 @@ def check_grounding(
             check.warnings.append(
                 f"warning: {stem}:{row.id}: executable {executable} not found on PATH"
             )
+
+
+@dataclass
+class _ParserModel:
+    """The options and subcommands one argparse parser accepts, as its `add_*` calls declare them."""
+
+    options: set[str] = field(default_factory=set)
+    children: dict[str, _ParserModel] = field(default_factory=dict)
+    opaque: bool = (
+        False  # filled in dynamically: no option of this parser can be judged
+    )
+
+
+@dataclass
+class _Subparsers:
+    parent: _ParserModel
+
+
+_PARSER_BUILDER_METHODS = frozenset({"add_argument", "add_subparsers", "add_parser"})
+_PARSE_KNOWN_METHODS = frozenset(
+    {"parse_known_args", "parse_intermixed_args", "parse_known_intermixed_args"}
+)
+
+
+def _trailing_name(node: ast.AST) -> str:
+    """`argparse.ArgumentParser` -> `ArgumentParser`; the call target's last identifier."""
+    if isinstance(node, ast.Call):
+        node = node.func
+    if isinstance(node, ast.Attribute):
+        return node.attr
+    return node.id if isinstance(node, ast.Name) else ""
+
+
+def _str_constant(node: ast.AST) -> str | None:
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value
+    return None
+
+
+class _ArgparseModeler:
+    """Runs a script's top-level code abstractly, following the calls that build its parsers."""
+
+    MAX_INLINE_CALLS = 400
+
+    def __init__(self, tree: ast.Module) -> None:
+        self.tree = tree
+        self.functions = {
+            node.name: node
+            for node in ast.walk(tree)
+            if isinstance(node, ast.FunctionDef)
+        }
+        self.parser_classes = {"ArgumentParser"}
+        grew = True
+        while grew:
+            grew = False
+            for node in ast.walk(tree):
+                if (
+                    isinstance(node, ast.ClassDef)
+                    and node.name not in self.parser_classes
+                    and any(
+                        _trailing_name(base) in self.parser_classes
+                        for base in node.bases
+                    )
+                ):
+                    self.parser_classes.add(node.name)
+                    grew = True
+        self.relevant = self._parser_building_functions()
+        self.constructed: list[_ParserModel] = []
+        self.derived: set[int] = (
+            set()
+        )  # ids of subcommand parsers and `parents=` parsers
+        self.returned: Any = None
+        self.budget = self.MAX_INLINE_CALLS
+        self.stack: list[str] = []
+
+    def _parser_building_functions(self) -> set[str]:
+        def calls(func: ast.FunctionDef) -> set[str]:
+            return {
+                _trailing_name(node)
+                for node in ast.walk(func)
+                if isinstance(node, ast.Call)
+            }
+
+        names = {
+            name
+            for name, func in self.functions.items()
+            if calls(func) & (_PARSER_BUILDER_METHODS | self.parser_classes)
+        }
+        grew = True
+        while grew:
+            grew = False
+            for name, func in self.functions.items():
+                if name not in names and calls(func) & names:
+                    names.add(name)
+                    grew = True
+        return names
+
+    def model(self) -> _ParserModel | None:
+        """The one root parser the script builds, or None when it cannot be told."""
+        env: dict[str, Any] = {}
+        for stmt in self.tree.body:
+            self._exec(stmt, env)
+        roots = [m for m in self.constructed if id(m) not in self.derived]
+        if self.budget < 0:
+            return None
+        if len(roots) > 1:
+            roots = [m for m in roots if m.children]
+        return roots[0] if len(roots) == 1 else None
+
+    def _exec(self, node: ast.stmt, env: dict[str, Any]) -> None:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            return
+        if isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value is not None:
+            value = self._evaluate(node.value, env)
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            for target in targets:
+                if isinstance(target, ast.Name) and value is not None:
+                    env[target.id] = value
+        elif isinstance(node, ast.Return) and node.value is not None:
+            self.returned = self._evaluate(node.value, env)
+        elif isinstance(node, ast.Expr):
+            self._evaluate(node.value, env)
+        elif isinstance(node, ast.Raise) and node.exc is not None:
+            self._evaluate(node.exc, env)
+        else:
+            for name in ("body", "orelse", "finalbody"):
+                for child in getattr(node, name, []):
+                    self._exec(child, env)
+            for handler in getattr(node, "handlers", []):
+                for child in handler.body:
+                    self._exec(child, env)
+
+    def _evaluate(self, node: ast.AST, env: dict[str, Any]) -> Any:
+        if isinstance(node, ast.Name):
+            return env.get(node.id)
+        if not isinstance(node, ast.Call):
+            return None
+        func = node.func
+        receiver = (
+            self._evaluate(func.value, env) if isinstance(func, ast.Attribute) else None
+        )
+        args = [self._evaluate(arg, env) for arg in node.args]
+        kwargs = {
+            kw.arg: self._evaluate(kw.value, env)
+            for kw in node.keywords
+            if kw.arg and kw.arg != "parents"
+        }
+        name = _trailing_name(func)
+        if isinstance(receiver, _ParserModel):
+            return self._parser_method(receiver, name, node)
+        if isinstance(receiver, _Subparsers):
+            return (
+                self._add_parser(receiver, node, env) if name == "add_parser" else None
+            )
+        if name in self.parser_classes:
+            model = _ParserModel()
+            self.constructed.append(model)
+            self._inherit(model, node, env)
+            return model
+        if isinstance(func, ast.Name) and func.id in self.relevant:
+            return self._inline(func.id, node, args, kwargs, env)
+        for value in (
+            *args,
+            *kwargs.values(),
+        ):  # a callee we cannot read may add options
+            if isinstance(value, _ParserModel):
+                value.opaque = True
+            elif isinstance(value, _Subparsers):
+                value.parent.opaque = True
+        return None
+
+    def _parser_method(self, model: _ParserModel, name: str, node: ast.Call) -> Any:
+        if name == "add_argument":
+            self._add_argument(model, node)
+        elif name == "add_subparsers":
+            return _Subparsers(model)
+        elif name in ("add_argument_group", "add_mutually_exclusive_group"):
+            return model
+        elif name in _PARSE_KNOWN_METHODS:
+            model.opaque = True  # unknown options are tolerated at runtime
+        return None
+
+    @staticmethod
+    def _add_argument(model: _ParserModel, node: ast.Call) -> None:
+        names = [_str_constant(arg) for arg in node.args]
+        if any(name is None for name in names):
+            model.opaque = True
+            return
+        flags = [name for name in names if name and name.startswith("-")]
+        model.options.update(flags)
+        for kw in node.keywords:
+            if kw.arg == "nargs" and (
+                _trailing_name(kw.value) == "REMAINDER"
+                or _str_constant(kw.value) == "..."
+            ):
+                model.opaque = True
+            elif (
+                kw.arg == "action"
+                and _trailing_name(kw.value) == "BooleanOptionalAction"
+            ):
+                model.options.update(
+                    f"--no-{f[2:]}" for f in flags if f.startswith("--")
+                )
+
+    def _add_parser(
+        self, subparsers: _Subparsers, node: ast.Call, env: dict[str, Any]
+    ) -> _ParserModel:
+        child = _ParserModel()
+        self.derived.add(id(child))
+        name = _str_constant(node.args[0]) if node.args else None
+        if name is None:
+            subparsers.parent.opaque = True
+        else:
+            subparsers.parent.children[name] = child
+        for kw in node.keywords:
+            if kw.arg != "aliases":
+                continue
+            aliases = (
+                kw.value.elts if isinstance(kw.value, (ast.List, ast.Tuple)) else []
+            )
+            for alias in map(_str_constant, aliases):
+                if alias is None:
+                    subparsers.parent.opaque = True
+                else:
+                    subparsers.parent.children[alias] = child
+        self._inherit(child, node, env)
+        return child
+
+    def _inherit(
+        self, model: _ParserModel, node: ast.Call, env: dict[str, Any]
+    ) -> None:
+        for kw in node.keywords:
+            if kw.arg != "parents":
+                continue
+            elements = (
+                kw.value.elts
+                if isinstance(kw.value, (ast.List, ast.Tuple))
+                else [kw.value]
+            )
+            for element in elements:
+                parent = self._evaluate(element, env)
+                if isinstance(parent, _ParserModel):
+                    model.options |= parent.options
+                    model.opaque = model.opaque or parent.opaque
+                    self.derived.add(id(parent))
+                else:
+                    model.opaque = True
+
+    def _inline(
+        self,
+        name: str,
+        node: ast.Call,
+        args: list[Any],
+        kwargs: dict[str, Any],
+        env: dict[str, Any],
+    ) -> Any:
+        self.budget -= 1
+        if name in self.stack or self.budget < 0:
+            return None
+        func = self.functions[name]
+        params = [arg.arg for arg in func.args.posonlyargs + func.args.args]
+        local = {
+            param: value for param, value in zip(params, args) if value is not None
+        }
+        local.update({k: v for k, v in kwargs.items() if k in params and v is not None})
+        self.stack.append(name)
+        self.returned = None
+        for stmt in func.body:
+            self._exec(stmt, local)
+        result, self.returned = self.returned, None
+        self.stack.pop()
+        return result
+
+
+@cache
+def _argparse_model(script: str) -> _ParserModel | None:
+    """Static argparse model of a script; None when it cannot be read or its parser cannot be told."""
+    try:
+        tree = ast.parse(Path(script).read_text(encoding="utf-8"))
+    except (OSError, SyntaxError, ValueError):
+        return None
+    return _ArgparseModeler(tree).model()
+
+
+_SCRIPT_TOKEN_RE = re.compile(r"[\w$./{}-]+\.py")
+_KIT_VAR_PREFIXES = ("${D3NEXUS_KIT}/", "$D3NEXUS_KIT/")
+_OPTION_RE = re.compile(r"--[A-Za-z][\w-]*")
+
+
+def _resolve_kit_script(check: Checker, token: str) -> Path | None:
+    """The kit-owned script a command token names, or None for a project script or an unknown name."""
+    kit_prefix = next((p for p in _KIT_VAR_PREFIXES if token.startswith(p)), None)
+    in_kit = check.root.resolve() == KIT_ROOT
+    if kit_prefix:
+        candidates = [KIT_ROOT / token[len(kit_prefix) :]]
+    elif "$" in token:
+        return None
+    elif "/" not in token:
+        if not in_kit and any(
+            tracked == token or tracked.endswith("/" + token)
+            for tracked in check.tracked
+        ):
+            return None
+        candidates = sorted(
+            {
+                *KIT_ROOT.glob(f"skills/*/resources/scripts/{token}"),
+                *KIT_ROOT.glob(f"scripts/{token}"),
+            }
+        )
+        candidates = candidates if len(candidates) == 1 else []
+    else:
+        rel = token.removeprefix("./")
+        if (
+            not rel.startswith(("scripts/", "skills/"))
+            or Path(rel).parent.name != "scripts"
+        ):
+            return None
+        if not in_kit and (check.root / rel).is_file():
+            return None
+        candidates = [KIT_ROOT / rel]
+    for path in candidates:
+        resolved = path.resolve()
+        if resolved.is_file() and resolved.is_relative_to(KIT_ROOT):
+            return resolved
+    return None
+
+
+def _script_invocations(command: str) -> list[tuple[str, list[str]]]:
+    """`(script token, arguments after it)` for each subcommand whose program is a `*.py` script, run directly or by an interpreter."""
+    try:
+        lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
+        lexer.whitespace_split = True
+        tokens = list(lexer)
+    except ValueError:
+        tokens = command.split()
+    invocations: list[tuple[str, list[str]]] = []
+    for sub in _split_subcommands(tokens):
+        program = tc.strip_wrappers(list(sub))
+        if not program:
+            continue
+        rest = program[1:]
+        if Path(program[0]).name in tc.INTERPRETERS:
+            idx = next(
+                (i for i, tok in enumerate(rest) if not tok.startswith("-")), None
+            )
+            if idx is None:
+                continue
+            program, rest = rest[idx:], rest[idx + 1 :]
+        if _SCRIPT_TOKEN_RE.fullmatch(program[0]):
+            invocations.append((program[0], rest))
+    return invocations
+
+
+def _decisions_code(text: str) -> list[str]:
+    """Inline code spans and fenced lines (backslash continuations joined) of `## Decisions Already Made`."""
+    commands: list[str] = []
+    fence: str | None = None
+    pending = ""
+    for line in (tc.section(text, "Decisions Already Made") or "").splitlines():
+        marker = tc.FENCE.match(line)
+        if marker:
+            closes = fence is not None and marker.group(1)[0] == fence[0]
+            fence = None if closes else (fence or marker.group(1))
+        elif fence is None:
+            commands.extend(tc.CODE_SPAN.findall(line))
+        elif line.rstrip().endswith("\\"):
+            pending += line.rstrip()[:-1] + " "
+        else:
+            commands.append(pending + line.strip())
+            pending = ""
+    return commands
+
+
+def _unknown_options(model: _ParserModel, args: Sequence[str]) -> list[tuple[str, str]]:
+    """`(option, subcommand path)` for each `--option` the parser level it appears under does not define."""
+    node = model
+    path: list[str] = []
+    unknown: list[tuple[str, str]] = []
+    for token in args:
+        if token in ("--", "...", "…") or node.opaque:
+            break
+        if token in node.children:
+            node = node.children[token]
+            path.append(token)
+        elif token.startswith("--") and "<" not in token and ">" not in token:
+            option = token.split("=", 1)[0]
+            if (
+                _OPTION_RE.fullmatch(option)
+                and option != "--help"
+                and option not in node.options
+            ):
+                unknown.append((option, " ".join(path)))
+    return unknown
+
+
+def check_kit_script_cli_flags(
+    check: Checker, stem: str, text: str, rows: Sequence[Any]
+) -> None:
+    """Fail `--option`s a kit script's argparse parser does not define, in Verification rows and Decisions code."""
+    sources = [(f"{stem}:{row.id}", row.command) for row in rows]
+    sources += [(f"{stem}:Decisions", code) for code in _decisions_code(text)]
+    reported: set[tuple[str, str]] = set()
+    for where, command in sources:
+        for token, args in _script_invocations(command):
+            script = _resolve_kit_script(check, token)
+            model = _argparse_model(str(script)) if script else None
+            if script is None or model is None:
+                continue
+            for option, path in _unknown_options(model, args):
+                problem = f"{script.name} {path} does not define option {option}"
+                if (where, problem) not in reported:
+                    reported.add((where, problem))
+                    check.problem(where, " ".join(problem.split()))
 
 
 def check_portable_command(check: Checker, stem: str, row: Any) -> None:
@@ -1567,6 +2053,46 @@ def _target_matches_allowed_py_root(target_tok: str, entry: _AllowedPyEntry) -> 
     return "**" in entry.pattern and _target_covers_path(entry.root, clean_tok)
 
 
+_PY_INTERPRETER_RE = re.compile(r"python(?:3(?:\.\d+)?)?")
+_ENV_ASSIGNMENT_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=.*")
+
+
+def _strip_command_wrappers(tokens: Sequence[str]) -> list[str]:
+    """Reduce a Python tool invocation to its canonical `<tool> <subcommand> <flags>` tokens.
+
+    Drops `uv run` / `poetry run` (with their options), `env VAR=val` and a leading
+    `python -m`, and turns a path-qualified tool (`$VENV/bin/ruff`) into its bare name.
+    """
+    toks = list(tokens)
+    while toks:
+        head = Path(toks[0]).name
+        if head == "env":
+            toks = toks[1:]
+            while toks and _ENV_ASSIGNMENT_RE.fullmatch(toks[0]):
+                toks = toks[1:]
+        elif head in ("uv", "poetry"):
+            idx, seen_run = 1, False
+            while idx < len(toks):
+                tok = toks[idx]
+                if not seen_run and tok == "run":
+                    seen_run = True
+                elif not tok.startswith("-"):
+                    break
+                elif tok in _PY_WRAPPER_VALUE_FLAGS and idx + 1 < len(toks):
+                    idx += 1
+                idx += 1
+            if not seen_run:
+                break
+            toks = toks[idx:]
+        elif _PY_INTERPRETER_RE.fullmatch(head) and toks[1:2] == ["-m"]:
+            toks = toks[2:]
+        else:
+            break
+    if toks and Path(toks[0]).name in _PY_TOOL_NAMES:
+        toks[0] = Path(toks[0]).name
+    return toks
+
+
 def _matches_python_cap(
     cap: list[str],
     command: str,
@@ -1575,59 +2101,91 @@ def _matches_python_cap(
     allowed_py_roots: Sequence[_AllowedPyEntry] = (),
     allow_historical_prefix: bool,
 ) -> bool:
-    """Match a Python static capability against sequential subcommands, supporting scoped Allowed files."""
+    """Match a Python static capability against sequential subcommands, whatever launcher spells them.
+
+    A subcommand that carries a launcher or qualifier (`uv run`, `env`, `python -m`, a tool path)
+    also matches by its canonical form; a bare tool resolved from PATH never does.
+    """
+    canonical_cap = _strip_command_wrappers(cap)
+    cap_dir = registry._extract_monorepo_dir_wrapper(cap)
+    for sub in _split_sequential_subcommands(command):
+        wrapper_dir = registry._extract_monorepo_dir_wrapper(sub)
+        if _matches_python_cap_sub(
+            cap,
+            sub,
+            wrapper_dir,
+            allowed_py=allowed_py,
+            allowed_py_roots=allowed_py_roots,
+            allow_historical_prefix=allow_historical_prefix,
+        ):
+            return True
+        canonical_sub = _strip_command_wrappers(sub)
+        if (
+            canonical_sub != sub
+            and wrapper_dir == cap_dir
+            and _matches_python_cap_sub(
+                canonical_cap,
+                canonical_sub,
+                wrapper_dir,
+                allowed_py=allowed_py,
+                allowed_py_roots=allowed_py_roots,
+                allow_historical_prefix=allow_historical_prefix,
+            )
+        ):
+            return True
+    return False
+
+
+def _matches_python_cap_sub(
+    cap: list[str],
+    sub: list[str],
+    wrapper_dir: str | None,
+    *,
+    allowed_py: Sequence[str],
+    allowed_py_roots: Sequence[_AllowedPyEntry],
+    allow_historical_prefix: bool,
+) -> bool:
+    """One subcommand against one capability, supporting scoped Allowed files."""
+    if sub == cap or (len(sub) >= len(cap) and sub[: len(cap)] == cap):
+        return True
     prefix = _cap_tool_prefix(cap)
-    cap_tail = cap[len(prefix) :] if prefix else []
+    if not (prefix and len(sub) > len(prefix) and sub[: len(prefix)] == prefix):
+        return False
+    if allow_historical_prefix:
+        return True
+    if not allowed_py and not allowed_py_roots:
+        return False
+    pos_targets = _extract_py_positional_targets(sub[len(prefix) :])
+    if not pos_targets:
+        return False
+    resolved_targets = [
+        _resolve_target_with_wrapper_dir(t, wrapper_dir) for t in pos_targets
+    ]
+    if not all(
+        any(_target_covers_path(rt, p) for rt in resolved_targets) for p in allowed_py
+    ):
+        return False
+    if not all(
+        any(_target_matches_allowed_py_root(rt, entry) for rt in resolved_targets)
+        for entry in allowed_py_roots
+    ):
+        return False
+    cap_tail = cap[len(prefix) :]
     cap_tail_norm = {
         tok.strip().replace("\\", "/").removeprefix("./").rstrip("/") or "."
         for tok in _extract_py_positional_targets(cap_tail)
     }
     cap_tail_raw = set(cap_tail)
-    for sub in _split_sequential_subcommands(command):
-        if sub == cap:
-            return True
-        if len(sub) >= len(cap) and sub[: len(cap)] == cap:
-            return True
-        if prefix and len(sub) > len(prefix) and sub[: len(prefix)] == prefix:
-            if allow_historical_prefix:
-                return True
-            if not allowed_py and not allowed_py_roots:
-                continue
-            wrapper_dir = registry._extract_monorepo_dir_wrapper(sub)
-            pos_targets = _extract_py_positional_targets(sub[len(prefix) :])
-            if not pos_targets:
-                continue
-            resolved_targets = [
-                _resolve_target_with_wrapper_dir(t, wrapper_dir) for t in pos_targets
-            ]
-            if not all(
-                any(_target_covers_path(rt, p) for rt in resolved_targets)
-                for p in allowed_py
-            ):
-                continue
-            if not all(
-                any(
-                    _target_matches_allowed_py_root(rt, entry)
-                    for rt in resolved_targets
-                )
-                for entry in allowed_py_roots
-            ):
-                continue
-            if all(
-                any(_target_covers_path(rt, p) for p in allowed_py)
-                or any(
-                    _target_matches_allowed_py_root(rt, entry)
-                    for entry in allowed_py_roots
-                )
-                or (
-                    (t.strip().replace("\\", "/").removeprefix("./").rstrip("/") or ".")
-                    in cap_tail_norm
-                )
-                or t in cap_tail_raw
-                for t, rt in zip(pos_targets, resolved_targets)
-            ):
-                return True
-    return False
+    return all(
+        any(_target_covers_path(rt, p) for p in allowed_py)
+        or any(_target_matches_allowed_py_root(rt, entry) for entry in allowed_py_roots)
+        or (
+            (t.strip().replace("\\", "/").removeprefix("./").rstrip("/") or ".")
+            in cap_tail_norm
+        )
+        or t in cap_tail_raw
+        for t, rt in zip(pos_targets, resolved_targets)
+    )
 
 
 def check_python_tier_b(
@@ -3642,6 +4200,7 @@ def check_task(
             )
             if cargo_err:
                 check.problem(f"{stem}:Files", cargo_err)
+            check_kit_script_cli_flags(check, stem, text, rows)
         if is_python_task(text, rows):
             check_python_tier_b(
                 check, stem, rows, text=text, allow_historical_prefix=allow_hist
@@ -3906,7 +4465,7 @@ def main(argv: list[str] | None = None) -> int:
                 entry.pattern
                 for text in all_epic_tasks.values()
                 for entry in tc.parse_evidence_files(text)
-                if entry.new and not Path(entry.pattern).name.startswith("task_")
+                if entry.new
             }
             check_duplicate_new_claims(check, tasks)
             final_task_path = (

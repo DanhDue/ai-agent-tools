@@ -1,13 +1,13 @@
 ---
 id: "task_01_parser_builtin_and_kit_cli_flags"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "readiness_packaging_and_contract_parser_hardening"
 dueDate: null
 created: "2026-12-21T20:45:00+07:00"
-modified: "2026-12-21T20:45:00+07:00"
-completedAt: null
+modified: "2026-12-21T15:58:52Z"
+completedAt: "2026-12-21T15:58:52Z"
 labels: ["feature", "contract-parser"]
 order: "a01"
 review_tier: "full"
@@ -126,12 +126,12 @@ Then every task fails with exit 1 naming the unparseable Allowed bullet, the mis
 
 ## Definition of Done
 
-- [ ] `program_of` excludes POSIX shell builtins and directories while preserving tracked file resolution (V2, V3)
-- [ ] `_matches_python_cap` unwraps `uv run`, interpreter paths, and `python -m` cleanly (V2, V3)
-- [ ] `command_paths`, `check_allowed`, `check_grounding`, and evidence parsing skip `-c`/`-e` inline code, accept `task_*` evidence, include same-task `(new)` dirs, match `(new)` globs, and fail unparseable `Allowed files` bullets (V2, V3)
-- [ ] `check_bdd_traceability.py plan|tests` required flags and kit-script `--flag` options in Verification and Decisions prose are validated against real AST `argparse` definitions (V2, V3)
-- [ ] `ruff check`, `ruff format --check`, and `mypy` pass across all Allowed files (V4)
-- [ ] Assigned BDD integration scenarios pass with a fresh JUnit XML report at `build/test-results/rpcph-task-01.xml` (V5)
+- [x] `program_of` excludes POSIX shell builtins and directories while preserving tracked file resolution (V2, V3) — V2 exit 0, 19 passed; V3 exit 0, 78 passed
+- [x] `_matches_python_cap` unwraps `uv run`, interpreter paths, and `python -m` cleanly (V2, V3) — V2 exit 0, 19 passed; V3 exit 0, 78 passed
+- [x] `command_paths`, `check_allowed`, `check_grounding`, and evidence parsing skip `-c`/`-e` inline code, accept `task_*` evidence, include same-task `(new)` dirs, match `(new)` globs, and fail unparseable `Allowed files` bullets (V2, V3) — V2 exit 0, 19 passed; V3 exit 0, 78 passed
+- [x] `check_bdd_traceability.py plan|tests` required flags and kit-script `--flag` options in Verification and Decisions prose are validated against real AST `argparse` definitions (V2, V3) — V2 exit 0, 19 passed; V3 exit 0, 78 passed
+- [x] `ruff check`, `ruff format --check`, and `mypy` pass across all Allowed files (V4) — V4 exit 0, ruff/format/mypy clean on 3 files
+- [x] Assigned BDD integration scenarios pass with a fresh JUnit XML report at `build/test-results/rpcph-task-01.xml` (V5) — V5 exit 0, 19 passed, 0 failures in build/test-results/rpcph-task-01.xml
 
 ## Dependencies & Blockers
 

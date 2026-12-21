@@ -260,6 +260,22 @@ def parse_allowed_files(task_text: str) -> list[AllowedPath]:
     return allowed
 
 
+def find_unparseable_allowed_bullets(task_text: str) -> list[str]:
+    """`- ` lines of the `Allowed files:` list that `parse_allowed_files` would silently drop."""
+    body = section(task_text, "Files") or ""
+    unparseable: list[str] = []
+    listing = False
+    for line in body.splitlines():
+        if not listing:
+            listing = line.strip() == "Allowed files:"
+            continue
+        if not line.startswith("- "):
+            break
+        if not ALLOWED_BULLET.match(line):
+            unparseable.append(line)
+    return unparseable
+
+
 def parse_evidence_files(task_text: str) -> list[AllowedPath]:
     body = section(task_text, "Files") or ""
     evidence: list[AllowedPath] = []
@@ -771,8 +787,28 @@ def check_sync_contracts_diff_check_conflict(
     return None
 
 
+BDD_TRACEABILITY_REQUIRED_FLAGS = {
+    "plan": (
+        ("--scenarios", "<bdd_scenarios.md>"),
+        ("--tasks", "<task_*.md ...>"),
+    ),
+    "tests": (
+        ("--scenarios", "<bdd_scenarios.md>"),
+        ("--roots", "<test_dir ...>"),
+    ),
+}
+
+
+def _has_flag_value(tail: Sequence[str], flag: str) -> bool:
+    return any(
+        (tok == flag and idx + 1 < len(tail) and not tail[idx + 1].startswith("-"))
+        or (tok.startswith(flag + "=") and bool(tok.split("=", 1)[1]))
+        for idx, tok in enumerate(tail[1:], start=1)
+    )
+
+
 def check_bdd_traceability_plan_flags(command: str) -> str | None:
-    """Require both `--scenarios` and `--tasks` whenever a Verification row calls `check_bdd_traceability.py plan`."""
+    """Require each mode's mandatory flags whenever a Verification row calls `check_bdd_traceability.py plan|tests`."""
     for sub in _iter_subcommands(command):
         script_idx = next(
             (
@@ -785,30 +821,14 @@ def check_bdd_traceability_plan_flags(command: str) -> str | None:
         if script_idx is None:
             continue
         tail = sub[script_idx + 1 :]
-        if not tail or tail[0] != "plan":
+        if not tail or tail[0] not in BDD_TRACEABILITY_REQUIRED_FLAGS:
             continue
-        has_scenarios = any(
-            (
-                tok == "--scenarios"
-                and idx + 1 < len(tail)
-                and not tail[idx + 1].startswith("-")
-            )
-            or (tok.startswith("--scenarios=") and bool(tok.split("=", 1)[1]))
-            for idx, tok in enumerate(tail[1:], start=1)
-        )
-        has_tasks = any(
-            (
-                tok == "--tasks"
-                and idx + 1 < len(tail)
-                and not tail[idx + 1].startswith("-")
-            )
-            or (tok.startswith("--tasks=") and bool(tok.split("=", 1)[1]))
-            for idx, tok in enumerate(tail[1:], start=1)
-        )
-        if not (has_scenarios and has_tasks):
+        required = BDD_TRACEABILITY_REQUIRED_FLAGS[tail[0]]
+        if not all(_has_flag_value(tail, flag) for flag, _ in required):
+            first, second = required
             return (
-                "check_bdd_traceability.py plan requires both --scenarios <bdd_scenarios.md> "
-                "and --tasks <task_*.md ...> flags"
+                f"check_bdd_traceability.py {tail[0]} requires both {first[0]} {first[1]} "
+                f"and {second[0]} {second[1]} flags"
             )
     return None
 
@@ -1080,6 +1100,25 @@ D3NEXUS_SUBCOMMANDS: dict[str, str] = {
 }
 
 
+SHELL_BUILTINS = frozenset(
+    {
+        "test",
+        "[",
+        "true",
+        "false",
+        "cd",
+        "set",
+        "echo",
+        "printf",
+        "export",
+        "unset",
+        "command",
+        "builtin",
+        "exec",
+    }
+)
+
+
 def program_of(command: str, root: Path) -> str | None:
     """The tracked file a command runs, or None when it runs something else."""
     try:
@@ -1120,9 +1159,11 @@ def program_of(command: str, root: Path) -> str | None:
                 break
     else:
         candidate = tokens[0]
-    if not candidate:
+    if not candidate or candidate in SHELL_BUILTINS:
         return None
     candidate = candidate[2:] if candidate.startswith("./") else candidate
+    if (root / candidate).is_dir():  # a deleted tracked program must still resolve
+        return None
     tracked = (
         subprocess.run(
             ["git", "ls-files", "--error-unmatch", "--", candidate],
