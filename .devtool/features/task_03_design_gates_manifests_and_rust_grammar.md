@@ -76,9 +76,9 @@ When "check_task_contract.py --design --hld <hld> --tasks <task>" executes
 Then the validator exits 0 with "Result: 0 problems — PASS" and reports 0 missing downstream caller errors
 
 Scenario: [RPCPH-EC-03] [Tier C - Integration] check_task_contract warns on missing monorepo root lockfile, parallel lockfile collision, cross-package manifest omission, and unlisted return-shape test callers
-Given a temporary monorepo with tracked root "pubspec.lock", "packages/a/pubspec.yaml", "packages/b/pubspec.yaml", and two tasks where Task 1 edits "packages/a/pubspec.yaml" without "pubspec.lock", references "packages/b/lib/port.dart" in Read-only context without depending on "b", and changes return shape of existing symbol "compute_score_matrix" referenced by unlisted "tests/test_score_caller.py"
-When "check_task_contract.py --design" executes
-Then stderr emits non-blocking warnings naming "pubspec.lock", "packages/a/pubspec.yaml" missing dependency on "b", and "tests/test_score_caller.py" referencing "compute_score_matrix"
+Given a temporary monorepo with tracked root "pubspec.lock", "packages/a/pubspec.yaml", "packages/b/pubspec.yaml", and four tasks where Task 1 edits "packages/a/pubspec.yaml" without "pubspec.lock", references "packages/b/lib/port.dart" in Read-only context without depending on "b", and changes return shape of existing symbol "compute_score_matrix" referenced by unlisted "tests/test_score_caller.py", Task 2 and independent parallel Task 3 both claim "pubspec.lock" in Allowed files, and Task 4 (blocked by Task 2) also claims "pubspec.lock"
+When "check_task_contract.py --design" executes across all four tasks
+Then stderr emits non-blocking warnings naming "pubspec.lock" omitted in Task 1, a parallel lockfile collision between Task 2 and Task 3 (and zero collision warning between Task 2 and its dependent Task 4), "packages/a/pubspec.yaml" missing dependency on "b", and "tests/test_score_caller.py" referencing "compute_score_matrix"
 
 Scenario: [RPCPH-ST-03] [Tier C - Integration] check_task_contract --design surfaces R6 Integration results coverage defects per task when --hld is provided
 Given a temporary git repository whose HLD sets "Integration test roots: tests/integration/" and "Integration results: pytest tests/integration/test_a.py -> build/out.xml" and a task whose TIER-C row runs "tests/integration/test_b.py"
@@ -90,10 +90,10 @@ Given "skills/dev-designer/references/verification-rows.md" on disk
 When its Rust and Python sections are inspected
 Then the Rust RED row uses 'exit 101; contains "test result: FAILED"', the document explains Cargo "--test <stem>" caller matching and per-symbol "new" prefix grammar, and every "check_bdd_traceability.py" example includes required flags
 
-Scenario: [RPCPH-FR-03] [Tier C - Integration] check_task_contract --design fails cargo test RED rows expecting exit 1 and suggests exit 101
-Given a temporary Rust repository and a task whose RED row runs "cargo test -p api --lib parse_ok" with Expect 'exit 1; contains "FAILED"'
-When "check_task_contract.py --design" executes
-Then the validator exits 1 and outputs a problem message mentioning "exit 101" and 'test result: FAILED'
+Scenario: [RPCPH-FR-03] [Tier C - Integration] check_task_contract --design fails cargo test and cargo nextest RED rows expecting exit 1 with accurate exit code guidance
+Given a temporary Rust repository and two tasks where Task A's RED row runs "cargo test -p api --lib parse_ok" with Expect 'exit 1; contains "FAILED"' and Task B's RED row runs "cargo nextest run -p api --test api_flow" with Expect 'exit 1; contains "FAIL"'
+When "check_task_contract.py --design" executes on each task
+Then Task A fails with exit 1 suggesting "exit 101" and 'test result: FAILED', and Task B fails with exit 1 suggesting "exit 100" for nextest test failures (noting 101 is build failure)
 ```
 
 ## Verification
@@ -116,9 +116,9 @@ Then the validator exits 1 and outputs a problem message mentioning "exit 101" a
 
 ## Decisions Already Made
 
-- **Source (`skills/dev-implementation/resources/scripts/check_task_contract.py:1274-1330`, `LCD-2`)**:
-  - In `_extract_command_target_tokens`, when a subcommand runs `cargo test` or `cargo nextest run` with `--test <stem>` (or `--test=<stem>`), emit synthetic token `f"__cargo_test__:{pkg}:{stem}"` (where `pkg` is the `-p`/`--package` value or `""`). In `_token_covers_caller_test`, match `__cargo_test__:<pkg>:<stem>` against any `caller_test` ending in `f"tests/{stem}.rs"` (and containing `pkg` as a path segment when `pkg` is non-empty).
-  - In `check_cargo_red_exit_code`, fail any `RED` row whose unwrapped subcommand starts with `["cargo", "test"]` or `["cargo", "nextest", "run"]` and has `row.expect.exit_code == 1`, outputting `cargo test exits 101 on test failure (not exit 1); use 'exit 101; contains "test result: FAILED"'`.
+- **Source (`skills/dev-implementation/resources/scripts/check_task_contract.py:1274-1330, 2645-2665`, `LCD-2`)**:
+  - Resolve Cargo workspace crate directories and `[[test]]` target paths from `Cargo.toml` manifests (using `_parse_cargo_package_name` at `L2652` plus parsing `[[test]]` `name`/`path` entries) so `cargo test -p <pkg> --test <stem>` and `cargo nextest run -p <pkg> --test <stem>` map `<pkg>` to its true crate directory (supporting renamed directories like `crates/cart-core` with `name = "cart"` and custom `[[test]] path`) and disambiguate duplicate test stems across sibling crates. In `_extract_command_target_tokens`, emit synthetic token `f"__cargo_test__:{pkg}:{stem}"` and match in `_token_covers_caller_test` via manifest-resolved targets (falling back to `tests/<stem>.rs` when no `Cargo.toml` defines `<pkg>`).
+  - In `check_cargo_red_exit_code`, distinguish `cargo test` vs `cargo nextest run` when a `RED` row has `row.expect.exit_code == 1`: for `cargo test`, fail with `cargo test exits 101 on test failure (not exit 1); use 'exit 101; contains "test result: FAILED"'`; for `cargo nextest run`, fail with `cargo nextest run exits 100 on test failure and 101 on build failure (not exit 1); use 'exit 100; contains "FAIL"'`.
 - **Source (`skills/dev-implementation/resources/scripts/check_task_contract.py:3571-3660`)**:
   - `check_monorepo_manifest_and_lockfile`: map `pubspec.yaml -> ("pubspec.lock",)`, `package.json -> ("pnpm-lock.yaml", "package-lock.json", "yarn.lock")`; warn if member manifest is in `Allowed files` while tracked root lockfile is absent. Across tasks in `main()`, warn if two non-ancestor tasks both include the same tracked root lockfile. Also warn when subpackage `P` (`packages/<P>/...` or `crates/<P>/...`) in `Allowed files` pairs with sibling `Q` in `Allowed files` or `Read-only context` while `P`'s manifest exists on disk, lacks `Q`, and is absent from `Allowed files`.
   - `check_hld_r6_coverage`: when `design and hld_text`, parse `roots = tc.parse_integration_test_roots(hld_text)` and `results = tc.parse_integration_results(hld_text)` and report any `TIER-C` command token under `roots` not covered by any `results` command.

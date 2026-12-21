@@ -29,8 +29,8 @@ Resolve six core parser and CLI-flag validation defects (`#2164`, `#2181`, `#226
    - In `check_allowed()` (`L473-L545`), include the current task's own `(new)` entries in `planned_dirs_pool`, and call `tc.find_unparseable_allowed_bullets(text)` to emit an explicit `FAIL` problem for any `- ` bullet under `Allowed files:` that fails `ALLOWED_BULLET`.
    - In `check_grounding()` (`L936-L995`), match row path tokens against `created` via `any(tc.path_matches(p, path) or tc.path_matches(path, p) for p in created)` instead of exact `path not in created`.
 4. **Kit-script CLI flag validation (`#2057`, `#2351`, `LCD-1`)**:
-   - Extend `task_contract.py:check_bdd_traceability_plan_flags` (`L774-L814`) to validate both `plan` (`--scenarios`, `--tasks`) and `tests` (`--scenarios`, and `--roots` or `--results`).
-   - Add `check_kit_script_cli_flags` in `check_task_contract.py` (`--design`) to scan Verification rows and inline/fenced code in `## Decisions Already Made` for kit-owned Python scripts (`$D3NEXUS_KIT/.../*.py`, `scripts/*.py`, `skills/.../scripts/*.py`), extract valid `--flag` options via static AST inspection of `add_argument(...)` calls, and fail on unknown `--flag` options.
+   - Extend `task_contract.py:check_bdd_traceability_plan_flags` (`L774-L814`) to validate both `plan` (`--scenarios`, `--tasks`) and `tests` (`--scenarios`, `--roots` — matching `check_bdd_traceability.py:L263-L264` where both are required).
+   - Add `check_kit_script_cli_flags` in `check_task_contract.py` (`--design`) to scan Verification rows and inline/fenced code in `## Decisions Already Made` for kit-owned Python scripts (`$D3NEXUS_KIT/.../*.py`, `scripts/*.py`, `skills/.../scripts/*.py`), model the parser/subparser hierarchy (root options, per-subparser options, `parents=[...]`, automatic `-h`/`--help`, stopping at `--`) via static AST inspection of `add_argument(...)` calls, and fail on unknown `--flag` options for the selected parser/subcommand.
 
 ## Files
 
@@ -115,14 +115,14 @@ Then every task fails with exit 1 naming the unparseable Allowed bullet, the mis
   - In `program_of(command, root)`, return `None` when `candidate` is in `SHELL_BUILTINS` or `not (root / candidate).is_file()`.
 - **Source (`skills/dev-implementation/resources/scripts/task_contract.py:238-260, 774-814`)**:
   - Add `find_unparseable_allowed_bullets(task_text: str) -> list[str]` scanning lines after `Allowed files:` until a blank line or next non-bullet heading (`Read-only context:`, `Evidence files:`, `## `), returning any line starting with `"- "` that fails `ALLOWED_BULLET.match(line)`.
-  - Extend `check_bdd_traceability_plan_flags(command: str)` so `tests` subcommand also requires `--scenarios` and at least one of `--roots` or `--results`.
+  - Extend `check_bdd_traceability_plan_flags(command: str)` so `tests` subcommand requires both `--scenarios` and `--roots` (matching `check_bdd_traceability.py:L263-L264`).
 - **Source (`skills/dev-implementation/resources/scripts/check_task_contract.py:473-545, 825-995, 1100-1140, 1570-1626, 3895-3925`, `LCD-1`)**:
   - Add `_strip_command_wrappers(tokens: Sequence[str]) -> list[str]` removing `uv run`, `poetry run`, `env VAR=val`, leading Python interpreter paths + `-m`, and normalizing tool executable paths (`$VENV/bin/ruff` -> `ruff`, `/path/to/mypy` -> `mypy`). Use it in `_matches_python_cap` so canonical tool + subcommand + required flags match regardless of launcher.
   - In `command_paths()`, when `prog in tc.INTERPRETERS`, drop the argument immediately after `-c` or `-e` (and tokens starting with `-c=`/`-e=`).
   - Remove `and not Path(entry.pattern).name.startswith("task_")` at `L837` and `L3909`.
-  - In `check_allowed()`, set `planned_dirs_pool = (ancestor_new_files or set()) | {e.pattern for e in entries if e.new}` and report each line from `tc.find_unparseable_allowed_bullets(text)` as a `FAIL` problem.
+  - In `check_allowed()`, evaluate `planned_dirs_pool` per entry excluding `entry.pattern` itself as its own witness: include `ancestor_new_files` plus independently declared sibling `(new)` directory/glob entries (entries without a file extension or ending in `/**` or `/*`, or shallower ancestor directories whose own parent/grandparent exists) so `deep/er/est/x.py` continues to fail (`test_check_task_contract.py:234`), while `packages/new_pkg` (new) + `packages/new_pkg/lib/src/core.py` (new) passes; report each line from `tc.find_unparseable_allowed_bullets(text)` as a `FAIL` problem.
   - In `check_grounding()`, accept `path` when `any(tc.path_matches(p, path) or tc.path_matches(path, p) for p in created)`.
-  - Implement `check_kit_script_cli_flags(check, stem, text, rows)` using `ast.parse` on resolved kit Python scripts to collect literal `--flag` strings passed to `add_argument(...)` (including `add_parser` subparsers), validating every `--flag` on kit-script commands found in Verification rows and in `## Decisions Already Made` inline/fenced code spans (ignoring placeholder tokens containing `<` or `>`).
+  - Implement `check_kit_script_cli_flags(check, stem, text, rows)` using `ast.parse` on resolved kit Python scripts to model the parser hierarchy (`root_opts`, `subparser_map[subcmd]`, `parents=[...]`, and automatic `{"-h", "--help"}`), checking options before the subcommand against `root_opts`, options after the subcommand against `subparser_map[subcmd] | {"-h", "--help"}` (stopping option scanning at `--` and ignoring placeholder tokens containing `<` or `>`), so cross-subcommand mistakes like `check_bdd_traceability.py tests ... --tasks foo.md` fail while `--help` passes.
 
 ## Definition of Done
 

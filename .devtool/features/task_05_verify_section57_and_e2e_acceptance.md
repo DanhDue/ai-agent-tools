@@ -73,10 +73,10 @@ Given the epic's five task contracts in ".devtool/epic/readiness_packaging_and_c
 When all "Allowed files" entries across the five tasks are unioned
 Then none of "sync_task_status.py", "bootstrap_worktree.sh", "verify_polyglot_registry.py", ".vscode/settings.json", or "quota_dashboard.html" appears in any task's Allowed files
 
-Scenario: [RPCPH-FR-05] [Tier C - Integration] package_epic refuses to leave an R7-failing HLD status and fails closed if post-packaging R7 validation fails
-Given a temporary git repository with a task epic where HLD Status is mutated or invalid after initial check
-When "package_epic.package_epic()" runs and post-packaging R7 validation detects a non-Packaged status
-Then "package_epic()" raises RuntimeError instead of reporting packaging success with a broken R7 state
+Scenario: [RPCPH-FR-05] [Tier C - Integration] package_epic restores prior HLD and handoff state on post-packaging R7 validation failure so a subsequent retry succeeds
+Given a temporary git repository with a task epic where post-packaging R7 validation fails during "package_epic.package_epic()"
+When "package_epic.package_epic()" raises RuntimeError on the failed run and is then retried after fixing the injected failure
+Then the failed run restores the prior HLD content, deletes the newly written "handoff.md" (or restores prior "handoff.md" on revise), skips heartbeat/pending-decision mutation, and the subsequent retry of "package_epic.package_epic()" succeeds cleanly without hitting an existing-handoff error
 ```
 
 ## Verification

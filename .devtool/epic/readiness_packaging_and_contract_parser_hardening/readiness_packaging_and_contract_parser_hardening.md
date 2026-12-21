@@ -111,12 +111,12 @@ flowchart TD
 1. **`task_contract.py`**:
    - `SHELL_BUILTINS: frozenset[str]` excludes `test`, `[`, `true`, `false`, `cd`, `set`, `echo`, `printf`, `export`, `unset`, `command`, `builtin`, `exec` in `program_of()`. `program_of()` also verifies `(root / candidate).is_file()`.
    - `find_unparseable_allowed_bullets(task_text: str) -> list[str]` returns raw `- ` bullets under `Allowed files:` that fail `ALLOWED_BULLET` before stopping.
-   - `check_bdd_traceability_plan_flags(command: str) -> str | None` validates both `plan` (`--scenarios`, `--tasks`) and `tests` (`--scenarios`, `--roots` or `--results`).
+   - `check_bdd_traceability_plan_flags(command: str) -> str | None` validates both `plan` (`--scenarios`, `--tasks`) and `tests` (`--scenarios`, `--roots`).
 2. **`check_task_contract.py`**:
    - `_strip_command_wrappers(tokens: Sequence[str]) -> list[str]` normalizes `uv run`, `poetry run`, `env VAR=val`, interpreter paths, and `-m` for `_matches_python_cap`.
    - `command_paths()` skips `-c`/`-e` inline code arguments of interpreters in `tc.INTERPRETERS`.
    - `check_kit_script_cli_flags(check, stem, text, rows)` extracts kit script invocations from Verification rows and `## Decisions Already Made` and validates `--flag` options against AST-parsed `add_argument(...)` definitions.
-   - `check_cargo_red_exit_code(check, stem, rows)` fails `RED` rows running `cargo test` / `cargo nextest run` with `Expect` `exit 1`.
+   - `check_cargo_red_exit_code(check, stem, rows)` fails `RED` rows running `cargo test` (suggesting `exit 101`) or `cargo nextest run` (suggesting `exit 100`) with `Expect` `exit 1`.
    - `check_monorepo_manifest_and_lockfile`, `check_hld_r6_coverage`, and `check_return_shape_callers` emit targeted warnings/problems in `--design`.
 3. **`package_epic.py` & `scripts/resume_context.py` & `scripts/dev_config.py`**:
    - `update_epic_status_to_packaged` transitions `Queued ...` to `Packaged (<date>) — queued ...`; `package_epic` verifies R7 post-write and includes `promote` guidance when any task is `backlog` (dropping it on `--revise` when tasks are `todo`).

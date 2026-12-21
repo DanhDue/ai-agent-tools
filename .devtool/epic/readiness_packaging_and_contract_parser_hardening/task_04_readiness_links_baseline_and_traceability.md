@@ -37,13 +37,14 @@ Resolve eight readiness, baseline, and traceability defects (`#2163`, `#2364`, `
 
 Allowed files:
 - `skills/dev-implementation/resources/scripts/check_epic_readiness.py`
+- `skills/dev-implementation/resources/scripts/test_check_epic_readiness.py` (amend) — `#2364` stages English epic link targets in `build_ready_epic` fixture while preserving untracked-link rejection coverage
 - `tests/test_rpcph_readiness_traceability_and_baseline_integration.py` (new)
 
 Read-only context:
 - `.devtool/epic/readiness_packaging_and_contract_parser_hardening/readiness_packaging_and_contract_parser_hardening.md`
 - `.devtool/epic/readiness_packaging_and_contract_parser_hardening/bdd_scenarios.md`
 - `skills/dev-implementation/resources/scripts/task_contract.py`
-- `skills/dev-implementation/resources/scripts/test_check_epic_readiness.py`
+- `skills/dev-implementation/resources/scripts/run_task_checks.py`
 - `scripts/agy_dispatch.py`
 - `scripts/dev_config.py`
 
@@ -98,7 +99,7 @@ Then readiness exits 1 with "R6 FAIL" naming "tests/integration/test_missing.py 
 | V1 | RED | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_rpcph_readiness_traceability_and_baseline_integration.py::test_rpcph_hp_04_backtick_roots_and_baseline_worker_env` | exit 1; contains "FAILED" | — |
 | V2 | GREEN | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_rpcph_readiness_traceability_and_baseline_integration.py` | exit 0; contains "passed" | — |
 | V3 | REGRESSION | `python3 -m pytest -q --tb=short --maxfail=3 skills/dev-implementation/resources/scripts/test_check_epic_readiness.py` | exit 0; contains "passed" | — |
-| V4 | TIER-B | `ruff check skills/dev-implementation/resources/scripts/check_epic_readiness.py tests/test_rpcph_readiness_traceability_and_baseline_integration.py && ruff format --check skills/dev-implementation/resources/scripts/check_epic_readiness.py tests/test_rpcph_readiness_traceability_and_baseline_integration.py && mypy skills/dev-implementation/resources/scripts/check_epic_readiness.py tests/test_rpcph_readiness_traceability_and_baseline_integration.py --ignore-missing-imports --follow-imports=silent` | exit 0 | — |
+| V4 | TIER-B | `ruff check skills/dev-implementation/resources/scripts/check_epic_readiness.py skills/dev-implementation/resources/scripts/test_check_epic_readiness.py tests/test_rpcph_readiness_traceability_and_baseline_integration.py && ruff format --check skills/dev-implementation/resources/scripts/check_epic_readiness.py skills/dev-implementation/resources/scripts/test_check_epic_readiness.py tests/test_rpcph_readiness_traceability_and_baseline_integration.py && mypy skills/dev-implementation/resources/scripts/check_epic_readiness.py skills/dev-implementation/resources/scripts/test_check_epic_readiness.py tests/test_rpcph_readiness_traceability_and_baseline_integration.py --ignore-missing-imports --follow-imports=silent` | exit 0 | — |
 | V5 | TIER-C | `python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/rpcph-task-04.xml tests/test_rpcph_readiness_traceability_and_baseline_integration.py` | exit 0; results build/test-results/rpcph-task-04.xml | — |
 
 ## Stop and Report If
@@ -117,7 +118,8 @@ Then readiness exits 1 with "R6 FAIL" naming "tests/integration/test_missing.py 
 - **Source (`skills/dev-implementation/resources/scripts/check_epic_readiness.py:810-855`)**:
   - In `check_baseline()`, parse each non-empty line of `git status --porcelain` (taking path after the 3-char status prefix, handling `old -> new` renames); only emit `R8 WARN baseline skipped: dirty tree` when at least one dirty path does not start with `".devtool/"`.
   - Skip a row when any `(new)` pattern `np` matches a token in `ctc.command_paths(row.command)[0]` via `tc.path_matches(np, p)` or `np in row.command`.
-  - Add `_baseline_worker_env(root: Path) -> dict[str, str]` loading `scripts/agy_dispatch.py` and calling `_isolate_launch_env(root, dict(os.environ))` (falling back to `rtc.kit_env()`), passing `env=_baseline_worker_env(ctx.root)` to `subprocess.run` (or `rtc.run_command` via env parameter / `subprocess.run` with `shell=True` + timeout matching `rtc.run_command`).
+  - Add `_baseline_worker_env(root: Path) -> dict[str, str]` loading `scripts/agy_dispatch.py` and calling `_isolate_launch_env(root, dict(os.environ))` (falling back to `rtc.kit_env()`). Wrap `rtc.run_command(row.command, ctx.root, ctx.row_timeout)` inside a `try/finally` context manager that temporarily merges `_baseline_worker_env(ctx.root)` into `os.environ` and restores prior `os.environ` keys on exit — preserving 100% of `rtc.run_command`'s `kit_env(root, command)` command-specific isolation, `state_lock`, `heavy_slot`, `bash -o pipefail`, and `os.killpg` timeout cleanup without modifying `run_task_checks.py`.
+  - In `skills/dev-implementation/resources/scripts/test_check_epic_readiness.py:37-195` (`build_ready_epic`), stage (`git add`) the generated English epic docs so R1 `--check-tracked-links` passes on committed/staged fixture links while keeping baseline `.devtool/` dirty tests and separate untracked-link rejection tests intact.
 - **Source (`skills/dev-implementation/resources/scripts/check_epic_readiness.py:666-717`, `LCD-3`)**:
   - `_check_spec_clause_traceability(ctx)`: if a design spec exists, extract explicit `\b(?:REQ|AC)-\d+\b` IDs and warn (`R6 WARN`) for any ID absent from all task texts; if HLD has `## Spec Requirements` table rows where the scenario/task cell is empty or `"—"`/`"-"`, emit `R6 FAIL`.
   - `_check_wave_order_inversion(ctx)`: parse `Blocked by` links across tasks to compute transitive ancestors; if task A's Verification row or covered scenario references a `(new)` script path owned by task B where B is neither A nor an ancestor of A, emit `R6 FAIL`.

@@ -51,9 +51,9 @@ When each command executes
 Then both "--help" outputs show "{orchestrator,runner}" and "Caller governance role", "--print-env" JSON output decodes to a dict containing "CARGO_BUILD_JOBS" and "RUST_TEST_THREADS", and "--env-format shell" emits shell-escaped "export KEY=VALUE" lines
 
 Scenario: [RPCPH-EC-03] [Tier C - Integration] check_task_contract warns on missing monorepo root lockfile, parallel lockfile collision, cross-package manifest omission, and unlisted return-shape test callers
-Given a temporary monorepo with tracked root "pubspec.lock", "packages/a/pubspec.yaml", "packages/b/pubspec.yaml", and two tasks where Task 1 edits "packages/a/pubspec.yaml" without "pubspec.lock", references "packages/b/lib/port.dart" in Read-only context without depending on "b", and changes return shape of existing symbol "compute_score_matrix" referenced by unlisted "tests/test_score_caller.py"
-When "check_task_contract.py --design" executes
-Then stderr emits non-blocking warnings naming "pubspec.lock", "packages/a/pubspec.yaml" missing dependency on "b", and "tests/test_score_caller.py" referencing "compute_score_matrix"
+Given a temporary monorepo with tracked root "pubspec.lock", "packages/a/pubspec.yaml", "packages/b/pubspec.yaml", and four tasks where Task 1 edits "packages/a/pubspec.yaml" without "pubspec.lock", references "packages/b/lib/port.dart" in Read-only context without depending on "b", and changes return shape of existing symbol "compute_score_matrix" referenced by unlisted "tests/test_score_caller.py", Task 2 and independent parallel Task 3 both claim "pubspec.lock" in Allowed files, and Task 4 (blocked by Task 2) also claims "pubspec.lock"
+When "check_task_contract.py --design" executes across all four tasks
+Then stderr emits non-blocking warnings naming "pubspec.lock" omitted in Task 1, a parallel lockfile collision between Task 2 and Task 3 (and zero collision warning between Task 2 and its dependent Task 4), "packages/a/pubspec.yaml" missing dependency on "b", and "tests/test_score_caller.py" referencing "compute_score_matrix"
 
 Scenario: [RPCPH-EC-04] [Tier C - Integration] check_epic_readiness --baseline skips (new) glob targets cleanly and still skips dirty trees when non-.devtool files are modified
 Given a temporary git repository with a task declaring "- `src/new_mod/**` (new)" and a TIER-B row referencing "src/new_mod/a.py"
@@ -137,18 +137,18 @@ Given compound filler inputs "okay, continue", "ok, go ahead", "yes, proceed", a
 When "resume_context.validate_gate1_confirmation()" and "dev_config.py" argparse evaluate them
 Then every compound filler returns "(False, 'AMBIGUOUS_GATE1_CONFIRMATION...')" and "dev_config.py dispatch --role stage4-verifier" exits 2 citing invalid choice from "('orchestrator', 'runner')"
 
-Scenario: [RPCPH-FR-03] [Tier C - Integration] check_task_contract --design fails cargo test RED rows expecting exit 1 and suggests exit 101
-Given a temporary Rust repository and a task whose RED row runs "cargo test -p api --lib parse_ok" with Expect 'exit 1; contains "FAILED"'
-When "check_task_contract.py --design" executes
-Then the validator exits 1 and outputs a problem message mentioning "exit 101" and 'test result: FAILED'
+Scenario: [RPCPH-FR-03] [Tier C - Integration] check_task_contract --design fails cargo test and cargo nextest RED rows expecting exit 1 with accurate exit code guidance
+Given a temporary Rust repository and two tasks where Task A's RED row runs "cargo test -p api --lib parse_ok" with Expect 'exit 1; contains "FAILED"' and Task B's RED row runs "cargo nextest run -p api --test api_flow" with Expect 'exit 1; contains "FAIL"'
+When "check_task_contract.py --design" executes on each task
+Then Task A fails with exit 1 suggesting "exit 101" and 'test result: FAILED', and Task B fails with exit 1 suggesting "exit 100" for nextest test failures (noting 101 is build failure)
 
 Scenario: [RPCPH-FR-04] [Tier C - Integration] check_epic_readiness R6 fails when a backticked Integration test roots entry hides an uncovered TIER-C test file
 Given a temporary git repository whose HLD declares "Integration test roots: `tests/integration/`" and "Integration results: pytest tests/integration/test_covered.py -> build/out.xml", and a task whose TIER-C row runs "tests/integration/test_missing.py"
 When "check_epic_readiness.py demo" executes
 Then readiness exits 1 with "R6 FAIL" naming "tests/integration/test_missing.py is in no Integration results command"
 
-Scenario: [RPCPH-FR-05] [Tier C - Integration] package_epic refuses to leave an R7-failing HLD status and fails closed if post-packaging R7 validation fails
-Given a temporary git repository with a task epic where HLD Status is mutated or invalid after initial check
-When "package_epic.package_epic()" runs and post-packaging R7 validation detects a non-Packaged status
-Then "package_epic()" raises RuntimeError instead of reporting packaging success with a broken R7 state
+Scenario: [RPCPH-FR-05] [Tier C - Integration] package_epic restores prior HLD and handoff state on post-packaging R7 validation failure so a subsequent retry succeeds
+Given a temporary git repository with a task epic where post-packaging R7 validation fails during "package_epic.package_epic()"
+When "package_epic.package_epic()" raises RuntimeError on the failed run and is then retried after fixing the injected failure
+Then the failed run restores the prior HLD content, deletes the newly written "handoff.md" (or restores prior "handoff.md" on revise), skips heartbeat/pending-decision mutation, and the subsequent retry of "package_epic.package_epic()" succeeds cleanly without hitting an existing-handoff error
 ```
