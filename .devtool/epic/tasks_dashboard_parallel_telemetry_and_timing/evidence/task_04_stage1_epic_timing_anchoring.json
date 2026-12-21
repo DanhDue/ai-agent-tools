@@ -1,0 +1,233 @@
+{
+  "schema": 1,
+  "task": "task_04_stage1_epic_timing_anchoring",
+  "runs": {
+    "red": {
+      "head": "45fc3f70eb86204b11962a7e13c2c1703e27f2b6",
+      "tree": "701b9f4c77d988353938f1bf894b2e0a2e24f95a",
+      "patch_id": "cc12cca5950448badc5ab377193ec56ef449766f",
+      "started": "2026-12-21T08:15:26Z",
+      "finished": "2026-12-21T08:15:30Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "pytest -q --tb=short tests/test_tdpt_stage1_timing_and_dashboard_ui_integration.py::test_tdpt_hp_05_stage1_spec_harvest_and_git_add_inception",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-21T08:15:26Z",
+          "finished": "2026-12-21T08:15:30Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "__________ test_tdpt_hp_05_stage1_spec_harvest_and_git_add_inception ___________",
+            "tests/test_tdpt_stage1_timing_and_dashboard_ui_integration.py:162: in test_tdpt_hp_05_stage1_spec_harvest_and_git_add_inception",
+            "    repo = _build_stage1_repo(tmp_path)",
+            "           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+            "tests/test_tdpt_stage1_timing_and_dashboard_ui_integration.py:121: in _build_stage1_repo",
+            "    repo = _init_repo(tmp_path)",
+            "           ^^^^^^^^^^^^^^^^^^^^",
+            "tests/test_tdpt_stage1_timing_and_dashboard_ui_integration.py:91: in _init_repo",
+            "    check_tasks._GIT_FIRST_ADDED_CACHE.clear()",
+            "    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+            "E   AttributeError: module 'check_tasks' has no attribute '_GIT_FIRST_ADDED_CACHE'",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_tdpt_stage1_timing_and_dashboard_ui_integration.py::test_tdpt_hp_05_stage1_spec_harvest_and_git_add_inception",
+            "1 failed in 0.04s"
+          ],
+          "output_sha256": "de5a29d5faeb275f19d00da6f5119f2b6de054a98100ea2b479ee5e5d3c90786",
+          "test_state_wait_seconds": 3.561,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "45fc3f70eb86204b11962a7e13c2c1703e27f2b6",
+      "tree": "689e9cef28e3d872b910cad2b3a5a1d946a7ee90",
+      "patch_id": "e89e544f1976313e186e95e23f9c55add48dc093",
+      "started": "2026-12-21T08:20:03Z",
+      "finished": "2026-12-21T08:20:38Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "pytest -q --tb=short tests/test_tdpt_stage1_timing_and_dashboard_ui_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-21T08:20:03Z",
+          "finished": "2026-12-21T08:20:07Z",
+          "output_tail": [
+            "............                                                             [100%]",
+            "12 passed in 3.86s"
+          ],
+          "output_sha256": "0e1610ec686fb3fe2beb8c16df57ec6a2f4869a3777a1ad00173a4883ca3fc8b",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short tests/test_teet_harvester_timing.py tests/test_check_tasks_harvester.py tests/test_ltsp_harvester_pipeline.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-21T08:20:07Z",
+          "finished": "2026-12-21T08:20:28Z",
+          "output_tail": [
+            "...........................................               [100%]",
+            "43 passed, 15 subtests passed in 20.95s"
+          ],
+          "output_sha256": "36d33755792ab315a01b0b7fb445e848b6a45a65937583d7a66b96f6b4daa3a2",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff format --check skills/check-tasks/resources/scripts/check_tasks.py tests/test_tdpt_stage1_timing_and_dashboard_ui_integration.py && ruff check skills/check-tasks/resources/scripts/check_tasks.py tests/test_tdpt_stage1_timing_and_dashboard_ui_integration.py && mypy skills/check-tasks/resources/scripts/check_tasks.py tests/test_tdpt_stage1_timing_and_dashboard_ui_integration.py && bash scripts/verify.sh --static-only --quiet",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-21T08:20:28Z",
+          "finished": "2026-12-21T08:20:33Z",
+          "output_tail": [
+            "2 files already formatted",
+            "All checks passed!",
+            "Success: no issues found in 2 source files",
+            "  ok   == 1. JSON manifests parse & 1b. Runtime versions and Codex marketplace agree ==",
+            "  ok   == 2. Skill frontmatter is exactly name + description ==",
+            "  ok   == 3. Relative links resolve ==",
+            "  ok   == 4. ToC anchors match headings ==",
+            "  ok   == 5. No stale cross-namespace references ==",
+            "  ok   == 5b. Rule files start with frontmatter ==",
+            "  ok   == 6. Session-start hook emits valid JSON for both runtimes ==",
+            "  ok   == 7. Methodology skills stay faithful to their sources ==",
+            "  ok   == 8. Every supporting skill file is referenced by something ==",
+            "  ok   == 9. The dev-* rename is complete ==",
+            "  ok   == 10. Orchestrators route to a variant, never the router ==",
+            "  ok   == 10b. Observation log schema (shared log: errors are warnings) ==",
+            "PASS — safe to publish"
+          ],
+          "output_sha256": "639073eb2be7c76a949db422784072602d97253e380d4566ffc3d0b7d69336e2",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "pytest -q --tb=short tests/test_tdpt_stage1_timing_and_dashboard_ui_integration.py --junitxml=build/test-results/task_04.xml",
+          "expect": "exit 0; results build/test-results/task_04.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-21T08:20:33Z",
+          "finished": "2026-12-21T08:20:37Z",
+          "output_tail": [
+            "............                                                             [100%]",
+            "12 passed in 4.31s"
+          ],
+          "output_sha256": "87020adf053bdf90cec64ad3011e3ee2fdd9cda0f9556f138591c524383f93a8",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/task_04.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 12,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_tdpt_hp_05_stage1_spec_harvest_and_git_add_inception",
+                  "classname": "tests.test_tdpt_stage1_timing_and_dashboard_ui_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tdpt_hp_05_gate_ledger_timestamp_skips_git_add_lookup",
+                  "classname": "tests.test_tdpt_stage1_timing_and_dashboard_ui_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tdpt_ec_03_stage0_placeholders_are_excluded_from_start_candidates",
+                  "classname": "tests.test_tdpt_stage1_timing_and_dashboard_ui_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tdpt_ec_03_stage0_placeholder_match_is_start_anchored[Stage 0: Ready for Stage 1-True]",
+                  "classname": "tests.test_tdpt_stage1_timing_and_dashboard_ui_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tdpt_ec_03_stage0_placeholder_match_is_start_anchored[  stage0 handoff-True]",
+                  "classname": "tests.test_tdpt_stage1_timing_and_dashboard_ui_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tdpt_ec_03_stage0_placeholder_match_is_start_anchored[Ready for Stage 1-True]",
+                  "classname": "tests.test_tdpt_stage1_timing_and_dashboard_ui_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tdpt_ec_03_stage0_placeholder_match_is_start_anchored[Stage 2: revised after Stage 0 handoff-False]",
+                  "classname": "tests.test_tdpt_stage1_timing_and_dashboard_ui_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tdpt_ec_03_stage0_placeholder_match_is_start_anchored[Stage 01: not a placeholder-False]",
+                  "classname": "tests.test_tdpt_stage1_timing_and_dashboard_ui_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tdpt_ec_03_stage0_placeholder_match_is_start_anchored[Stage 1: Brainstorming design spec-False]",
+                  "classname": "tests.test_tdpt_stage1_timing_and_dashboard_ui_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tdpt_ec_03_stage0_placeholder_match_is_start_anchored[None-False]",
+                  "classname": "tests.test_tdpt_stage1_timing_and_dashboard_ui_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tdpt_ec_03_stage0_only_state_file_is_not_harvested",
+                  "classname": "tests.test_tdpt_stage1_timing_and_dashboard_ui_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tdpt_ar_01_done_epic_skips_archive_excludes_vi_and_memoizes_git_add",
+                  "classname": "tests.test_tdpt_stage1_timing_and_dashboard_ui_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/check-tasks/resources/scripts/check_tasks.py",
+            "skills/dev-brainstorming/SKILL.md",
+            "tests/test_tdpt_stage1_timing_and_dashboard_ui_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

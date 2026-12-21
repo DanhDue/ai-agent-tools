@@ -2107,6 +2107,98 @@ def _clone_epics_summary(summary: EpicsSummary) -> EpicsSummary:
     )
 
 
+_SPEC_DESIGN_FILE_RE = re.compile(
+    r"^(?:\d{4}-\d{2}-\d{2}-)?(?P<slug>.+)-design(?P<en>\.en)?\.md$", re.IGNORECASE
+)
+_STATE_STATUS_RE = re.compile(
+    r"^##\s*Repo/Task Status:[ \t]*\n[ \t]*-?[ \t]*(.+)$", re.MULTILINE
+)
+_STATE_TERMINAL_RE = re.compile(
+    r"^(?:done|completed?|abandon(?:ed)?|cancel(?:l)?ed)\b", re.IGNORECASE
+)
+
+
+def _read_stage1_state_epic(state_file: Path) -> str | None:
+    """Return the epic slug of a per-epic state file that is neither a Stage 0 placeholder nor terminal."""
+    slug = _extract_valid_state_md_epic(state_file)
+    if slug is None:
+        return None
+    with contextlib.suppress(OSError, UnicodeDecodeError):
+        match = _STATE_STATUS_RE.search(state_file.read_text(encoding="utf-8")[:4096])
+        status_text = match.group(1).strip() if match else ""
+        if _is_stage0_placeholder_text(status_text) or _STATE_TERMINAL_RE.match(
+            status_text
+        ):
+            return None
+        return slug
+    return None
+
+
+def _discover_stage1_epics(repo_path: Path) -> list[dict[str, Any]]:
+    """Discover Stage 1 epics from `docs/superpowers/specs/*-design.md` and live `.devtool/state/<slug>.md`.
+
+    Strictly excludes dotfiles and `*.vi.md` mirrors (Rule 11); a state file names the epic when both exist.
+    """
+    specs: dict[str, tuple[str, Path, bool]] = {}
+    with contextlib.suppress(OSError):
+        for f in sorted((repo_path / "docs" / "superpowers" / "specs").glob("*.md")):
+            m_spec = _SPEC_DESIGN_FILE_RE.match(f.name)
+            if (
+                m_spec is None
+                or f.name.startswith(".")
+                or f.name.lower().endswith(".vi.md")
+                or not f.is_file()
+            ):
+                continue
+            norm = _normalize_slug(m_spec.group("slug"))
+            is_legacy_en = m_spec.group("en") is not None
+            prev = specs.get(norm)
+            if prev is None or (prev[2] and not is_legacy_en):
+                specs[norm] = (m_spec.group("slug"), f, is_legacy_en)
+
+    states: dict[str, tuple[str, Path]] = {}
+    with contextlib.suppress(OSError):
+        for sf in sorted((repo_path / ".devtool" / "state").glob("*.md")):
+            state_slug = _read_stage1_state_epic(sf)
+            if state_slug:
+                states[_normalize_slug(state_slug)] = (state_slug, sf)
+
+    found: list[dict[str, Any]] = []
+    for norm in sorted(specs.keys() | states.keys()):
+        spec = specs.get(norm)
+        state = states.get(norm)
+        mtimes: list[float] = []
+        for entry in (spec, state):
+            if entry is not None:
+                with contextlib.suppress(OSError):
+                    mtimes.append(entry[1].stat().st_mtime)
+        if not mtimes:
+            continue
+        found.append(
+            {
+                "slug": next(e[0] for e in (state, spec) if e is not None),
+                "spec_path": (
+                    spec[1].relative_to(repo_path).as_posix() if spec else ""
+                ),
+                "has_state": state is not None,
+                "mtime": max(mtimes),
+            }
+        )
+    return found
+
+
+def _has_stage1_plus_activity(repo_path: Path, slug: str) -> bool:
+    """True when `slug` has a non-Stage-0 heartbeat or event stream entry."""
+    hb = _read_epic_heartbeat(repo_path, slug)
+    if hb is not None and not _is_stage0_record(hb, ("stage", "status", "last_event")):
+        return True
+    merged = _merge_epic_heartbeats(repo_path, slug)
+    return any(
+        isinstance(ev, Mapping) and not _is_stage0_record(ev, ("stage", "message"))
+        for ev in merged.get("step_events") or []
+    )
+
+
 def harvest_epics_overview(repo_path: Path) -> EpicsSummary:
     """Harvest high-level project epics summary and status breakdown from the root repository."""
     cache = getattr(_SCAN_CTX, "cache", None)
@@ -2354,6 +2446,62 @@ def harvest_epics_overview(repo_path: Path) -> EpicsSummary:
                 "mtime": float(lm["mtime"]),
                 "last_updated": str(lm["last_updated"]),
                 "last_updated_human": str(lm["last_updated_human"]),
+            }
+        )
+
+    # Stage 1 epics (specs and live state files) not represented by an epic dir, plan, or ledger milestone
+    for stage1 in _discover_stage1_epics(repo_path):
+        slug = str(stage1["slug"])
+        norm_slug = _normalize_slug(slug)
+        canon_slug = _canonicalize_slug_for_match(slug)
+        if norm_slug in seen_norm_slugs or canon_slug in seen_norm_slugs:
+            continue
+        seen_norm_slugs.add(norm_slug)
+        seen_norm_slugs.add(canon_slug)
+
+        if _is_completed_epic(slug, completed_slugs):
+            status = "done"
+        elif _is_completed_epic(slug, abandoned_slugs):
+            status = "abandoned"
+        elif stage1["has_state"] or _has_stage1_plus_activity(repo_path, slug):
+            status = "in_progress"
+        else:
+            status = "unstarted"
+
+        spec_iso = datetime.fromtimestamp(
+            float(stage1["mtime"]), tz=timezone.utc
+        ).isoformat()
+        title = slug
+        if stage1["spec_path"]:
+            with contextlib.suppress(OSError, UnicodeDecodeError):
+                for line in (
+                    (repo_path / str(stage1["spec_path"]))
+                    .read_text(encoding="utf-8")
+                    .splitlines()
+                ):
+                    if line.startswith("# "):
+                        title = line.lstrip("#").strip() or slug
+                        break
+        epics.append(
+            {
+                "slug": slug,
+                "title": title,
+                "status": status,
+                "source_kind": "spec",
+                "spec_path": str(stage1["spec_path"]),
+                "has_worktree": bool(_collect_matching_worktrees(repo_path, slug)),
+                "task_count": 0,
+                "pic": extract_epic_pic(repo_path, slug),
+                "mtime": float(stage1["mtime"]),
+                "last_updated": spec_iso,
+                "last_updated_human": format_relative_time(spec_iso),
+                "started_at": compute_epic_timing(
+                    repo_path,
+                    slug,
+                    status=status,
+                    last_updated_iso=spec_iso,
+                    gate_entries=all_gates,
+                )["started_at"],
             }
         )
 
@@ -5001,29 +5149,48 @@ def _collect_matching_epic_files(
     return found
 
 
-def _merge_epic_heartbeats(repo_path: Path, epic_slug: str) -> dict[str, Any]:
-    """Stitch active and archived heartbeats plus append-only event streams."""
+def _merge_epic_heartbeats(
+    repo_path: Path, epic_slug: str, *, active_only: bool = False
+) -> dict[str, Any]:
+    """Stitch active and archived heartbeats plus append-only event streams.
+
+    `active_only` reads just the live `.devtool/logs/events_<slug>.jsonl` streams
+    (no archive, no heartbeat snapshots), so historical `done` epics stay cheap (`TEET-AR-01`).
+    """
     variants = _collect_slug_variants(epic_slug)
     variants_set = set(variants)
     norm_target = _normalize_slug(epic_slug)
     devtool_dirs = _collect_devtool_dirs(repo_path, active_epic=epic_slug)
 
     stream_files = [
-        *_collect_matching_epic_files(
-            devtool_dirs, "archive", "events_", ".jsonl", variants_set, norm_target
+        *(
+            []
+            if active_only
+            else _collect_matching_epic_files(
+                devtool_dirs, "archive", "events_", ".jsonl", variants_set, norm_target
+            )
         ),
         *_collect_matching_epic_files(
             devtool_dirs, "logs", "events_", ".jsonl", variants_set, norm_target
         ),
     ]
-    hb_files = [
-        *_collect_matching_epic_files(
-            devtool_dirs, "archive", "heartbeat_", ".json", variants_set, norm_target
-        ),
-        *_collect_matching_epic_files(
-            devtool_dirs, "state", "", ".heartbeat.json", variants_set, norm_target
-        ),
-    ]
+    hb_files = (
+        []
+        if active_only
+        else [
+            *_collect_matching_epic_files(
+                devtool_dirs,
+                "archive",
+                "heartbeat_",
+                ".json",
+                variants_set,
+                norm_target,
+            ),
+            *_collect_matching_epic_files(
+                devtool_dirs, "state", "", ".heartbeat.json", variants_set, norm_target
+            ),
+        ]
+    )
 
     step_events: list[dict[str, Any]] = []
     seen_exact: set[tuple[str, str, str, str, str]] = set()
@@ -5149,14 +5316,123 @@ def _format_utc_iso_seconds(dt: datetime) -> str:
     return dt.astimezone(timezone.utc).replace(microsecond=0).isoformat()
 
 
+_STAGE0_PLACEHOLDER_RE = re.compile(
+    r"^\s*(?:stage\s*0\b|ready\s+for\s+stage\s*1\b)", re.IGNORECASE
+)
+_DESIGN_SPEC_NAME_RE = re.compile(r".+-design(?:\.[a-z]{2})?\.md", re.IGNORECASE)
+_GIT_FIRST_ADDED_TIMEOUT_SECONDS = 2.0
+_GIT_FIRST_ADDED_MAX_FILES_PER_EPIC = 2
+# Process-level memo of `git log --follow --diff-filter=A` keyed by (repo, rel_path, blob_sha).
+_GIT_FIRST_ADDED_CACHE: dict[tuple[str, str, str], datetime | None] = {}
+
+
+def _is_stage0_placeholder_text(text: Any) -> bool:
+    """True when `text` starts with a Stage 0 handoff placeholder (mid-sentence mentions never match)."""
+    return bool(_STAGE0_PLACEHOLDER_RE.match(str(text or "")))
+
+
+def _is_stage0_record(record: Mapping[str, Any], keys: Sequence[str]) -> bool:
+    """True when any of `keys` in an event or heartbeat record is a Stage 0 placeholder."""
+    return any(_is_stage0_placeholder_text(record.get(k)) for k in keys)
+
+
+def _git_head_blob_index(checkout: Path) -> dict[str, str]:
+    """Map HEAD-tracked epic docs and specs to blob SHAs with one `git ls-tree` per scan."""
+    cache = getattr(_SCAN_CTX, "cache", None)
+    cache_key = ("spec_blob_index", str(checkout))
+    if isinstance(cache, dict) and cache_key in cache:
+        return dict(cache[cache_key])
+    index: dict[str, str] = {}
+    with contextlib.suppress(subprocess.SubprocessError, OSError, UnicodeDecodeError):
+        proc = subprocess.run(
+            [
+                "git",
+                "-C",
+                str(checkout),
+                "ls-tree",
+                "-r",
+                "-z",
+                "HEAD",
+                "--",
+                ".devtool/epic",
+                "docs/superpowers/specs",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=_GIT_FIRST_ADDED_TIMEOUT_SECONDS,
+            check=True,
+        )
+        for record in proc.stdout.split("\0"):
+            meta, _, rel_path = record.partition("\t")
+            fields = meta.split()
+            if rel_path and len(fields) == 3:
+                index[rel_path] = fields[2]
+    if isinstance(cache, dict):
+        cache[cache_key] = dict(index)
+    return index
+
+
+def _git_first_added_utc(repo_path: Path, file_path: Path) -> datetime | None:
+    """Return the author-date inception of a HEAD-tracked file via `git log --follow --diff-filter=A`.
+
+    Author date `%aI` survives Stage 4 rebases and `--follow` crosses the relocation into
+    `.devtool/epic/<slug>/`; results are memoized per `(repo, rel_path, blob_sha)`.
+    """
+    try:
+        rel_path = file_path.relative_to(repo_path).as_posix()
+    except ValueError:
+        return None
+    blob_sha = _git_head_blob_index(repo_path).get(rel_path)
+    if not blob_sha:
+        return None
+    key = (str(repo_path.resolve()), rel_path, blob_sha)
+    if key in _GIT_FIRST_ADDED_CACHE:
+        return _GIT_FIRST_ADDED_CACHE[key]
+    added: datetime | None = None
+    with contextlib.suppress(subprocess.SubprocessError, OSError, UnicodeDecodeError):
+        proc = subprocess.run(
+            [
+                "git",
+                "-C",
+                str(repo_path),
+                "log",
+                "--follow",
+                "--diff-filter=A",
+                "--format=%aI",
+                "-n",
+                "1",
+                "--",
+                rel_path,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=_GIT_FIRST_ADDED_TIMEOUT_SECONDS,
+            check=True,
+        )
+        added = _parse_strict_tz_datetime(proc.stdout.strip())
+    _GIT_FIRST_ADDED_CACHE[key] = added
+    return added
+
+
 def _collect_epic_timing_file_candidates(
-    repo_path: Path, epic_slug: str, plan_path: str | None
+    repo_path: Path,
+    epic_slug: str,
+    plan_path: str | None,
+    *,
+    gate_floor: datetime | None = None,
 ) -> list[datetime]:
-    """Collect UTC file creation/mtime candidates across epic docs, specs, and plans."""
+    """Collect UTC file creation/mtime candidates across epic docs, specs, and plans.
+
+    Design specs (`*-design.md`, at most `_GIT_FIRST_ADDED_MAX_FILES_PER_EPIC` per epic) also
+    contribute their git-add inception so relocated specs keep their original timestamp;
+    the lookup is skipped when a Gate Ledger timestamp (`gate_floor`) already precedes the file's.
+    """
     candidates: list[datetime] = []
     seen_paths: set[Path] = set()
+    git_lookups = 0
 
-    def _add_file(path: Path) -> None:
+    def _add_file(path: Path, checkout: Path | None = None) -> None:
+        nonlocal git_lookups
         if not path.is_file():
             return
         with contextlib.suppress(OSError):
@@ -5167,6 +5443,17 @@ def _collect_epic_timing_file_candidates(
         ts = _file_creation_utc(path)
         if ts is not None:
             candidates.append(ts)
+        if (
+            checkout is None
+            or git_lookups >= _GIT_FIRST_ADDED_MAX_FILES_PER_EPIC
+            or not _DESIGN_SPEC_NAME_RE.fullmatch(path.name)
+            or (gate_floor is not None and ts is not None and gate_floor <= ts)
+        ):
+            return
+        git_lookups += 1
+        added = _git_first_added_utc(checkout, path)
+        if added is not None:
+            candidates.append(added)
 
     if plan_path:
         p = Path(plan_path)
@@ -5183,7 +5470,7 @@ def _collect_epic_timing_file_candidates(
                         and not entry.name.startswith(".")
                         and not entry.name.endswith(".vi.md")
                     ):
-                        _add_file(entry)
+                        _add_file(entry, checkout)
 
         specs_dir = checkout / "docs" / "superpowers" / "specs"
         if specs_dir.is_dir() and variants:
@@ -5204,7 +5491,7 @@ def _collect_epic_timing_file_candidates(
                         )
                         for v in variants
                     ):
-                        _add_file(entry)
+                        _add_file(entry, checkout)
 
     return candidates
 
@@ -5254,23 +5541,31 @@ def compute_epic_timing(
             gate5_dts.append(ts)
 
     stream_and_hb_dts: list[datetime] = []
-    if norm_status not in ("done", "completed"):
-        merged_hb = _merge_epic_heartbeats(repo_path, epic_slug)
-        for ev in merged_hb.get("step_events") or []:
-            if isinstance(ev, Mapping):
-                ev_dt = _parse_strict_tz_datetime(ev.get("ts"))
-                if ev_dt is not None:
+    merged_hb = _merge_epic_heartbeats(
+        repo_path, epic_slug, active_only=norm_status in ("done", "completed")
+    )
+    for ev in merged_hb.get("step_events") or []:
+        if isinstance(ev, Mapping):
+            ev_dt = _parse_strict_tz_datetime(ev.get("ts"))
+            if ev_dt is not None:
+                stream_and_hb_dts.append(ev_dt)
+                if not _is_stage0_record(ev, ("stage", "message")):
                     start_candidates.append(ev_dt)
-                    stream_and_hb_dts.append(ev_dt)
-        hb_snap = merged_hb.get("heartbeat")
-        if isinstance(hb_snap, Mapping):
-            hb_dt = _parse_strict_tz_datetime(hb_snap.get("updated_at"))
-            if hb_dt is not None:
+    hb_snap = merged_hb.get("heartbeat")
+    if isinstance(hb_snap, Mapping):
+        hb_dt = _parse_strict_tz_datetime(hb_snap.get("updated_at"))
+        if hb_dt is not None:
+            stream_and_hb_dts.append(hb_dt)
+            if not _is_stage0_record(hb_snap, ("stage", "status", "last_event")):
                 start_candidates.append(hb_dt)
-                stream_and_hb_dts.append(hb_dt)
 
     start_candidates.extend(
-        _collect_epic_timing_file_candidates(repo_path, epic_slug, plan_path)
+        _collect_epic_timing_file_candidates(
+            repo_path,
+            epic_slug,
+            plan_path,
+            gate_floor=min(all_gate_dts) if all_gate_dts else None,
+        )
     )
 
     if not start_candidates:

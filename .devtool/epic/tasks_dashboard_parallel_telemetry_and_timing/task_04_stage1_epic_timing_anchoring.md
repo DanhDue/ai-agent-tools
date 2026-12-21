@@ -1,13 +1,13 @@
 ---
 id: "task_04_stage1_epic_timing_anchoring"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "tasks_dashboard_parallel_telemetry_and_timing"
 dueDate: null
 created: "2026-12-21T13:30:00+07:00"
-modified: "2026-12-21T13:30:00+07:00"
-completedAt: null
+modified: "2026-12-21T08:24:58Z"
+completedAt: "2026-12-21T08:24:58Z"
 labels: ["architecture", "telemetry"]
 order: "a4"
 review_tier: "full"
@@ -144,10 +144,10 @@ And the second scan_repo call makes zero git log subprocess calls due to process
 
 ## Definition of Done
 
-- [ ] Stage 1 spec-only epics are harvested with `source_kind == "spec"` and `started_at` (V2, V5)
-- [ ] `Stage 0` placeholders are excluded and relocated specs retain original `git log --follow --diff-filter=A` inception timestamps (V2, V5)
-- [ ] `TEET-AR-01` archive-skip and `*.vi.md` exclusion invariants pass all regression suites (V3)
-- [ ] `ruff`, `mypy`, and static skill verification (`verify.sh --static-only`) pass (V4)
+- [x] Stage 1 spec-only epics are harvested with `source_kind == "spec"` and `started_at` (V2, V5) — V2 exit 0, 12 passed; V5 exit 0, build/test-results/task_04.xml
+- [x] `Stage 0` placeholders are excluded and relocated specs retain original `git log --follow --diff-filter=A` inception timestamps (V2, V5) — V2 exit 0, 12 passed; V5 exit 0, build/test-results/task_04.xml
+- [x] `TEET-AR-01` archive-skip and `*.vi.md` exclusion invariants pass all regression suites (V3) — V3 exit 0, 43 passed (teet 23, harvester 12, ltsp 8)
+- [x] `ruff`, `mypy`, and static skill verification (`verify.sh --static-only`) pass (V4) — V4 exit 0; ruff format/check clean, mypy no issues in 2 files
 
 ## Dependencies & Blockers
 
