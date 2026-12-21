@@ -136,6 +136,7 @@ BATCH_2B_SHIPPED_FILES: frozenset[str] = frozenset(
         "skills/ios-quality-check/resources/scripts/validate_ios_quality.py",
         "skills/quality_check/references/provider-registry-contract.md",
         "skills/quality_check/resources/scripts/_provider_manifest_common.py",
+        "skills/quality_check/resources/scripts/test_validate_quality_contract.py",
         "skills/setup_quality_check/resources/scripts/scaffold_quality_manifest.py",
         "skills/subagent-driven-development/SKILL.md",
         "skills/subagent-driven-development/scripts/sdd-workspace",
