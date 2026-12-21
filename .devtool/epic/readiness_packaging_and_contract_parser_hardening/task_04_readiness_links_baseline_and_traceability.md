@@ -1,13 +1,13 @@
 ---
 id: "task_04_readiness_links_baseline_and_traceability"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "readiness_packaging_and_contract_parser_hardening"
 dueDate: null
 created: "2026-12-21T20:45:00+07:00"
-modified: "2026-12-21T20:45:00+07:00"
-completedAt: null
+modified: "2026-12-21T16:31:04Z"
+completedAt: "2026-12-21T16:31:04Z"
 labels: ["feature", "readiness"]
 order: "a04"
 review_tier: "full"
@@ -127,11 +127,11 @@ Then readiness exits 1 with "R6 FAIL" naming "tests/integration/test_missing.py 
 
 ## Definition of Done
 
-- [ ] `check_epic_readiness.py` delegates `parse_integration_test_roots` to `task_contract.py` and wires `--check-tracked-links` into R1 (V2, V3)
-- [ ] `--baseline` runs when only `.devtool/` is dirty, skips `(new)` glob targets cleanly, and executes commands under worker env parity (`CARGO_BUILD_JOBS`, etc.) (V2, V3)
-- [ ] Spec-clause traceability, wave-order inversion, and quiet-on-success script stdout checks report accurate findings while keeping legacy fixtures at `0 FAIL, 0 WARN` (V2, V3)
-- [ ] `ruff check`, `ruff format --check`, and `mypy` pass across all Allowed files (V4)
-- [ ] Assigned BDD integration scenarios pass with a fresh JUnit XML report at `build/test-results/rpcph-task-04.xml` (V5)
+- [x] `check_epic_readiness.py` delegates `parse_integration_test_roots` to `task_contract.py` and wires `--check-tracked-links` into R1 (V2, V3) — exit 0, V2 6 passed, V3 17 passed
+- [x] `--baseline` runs when only `.devtool/` is dirty, skips `(new)` glob targets cleanly, and executes commands under worker env parity (`CARGO_BUILD_JOBS`, etc.) (V2, V3) — exit 0, V2 6 passed, V3 17 passed
+- [x] Spec-clause traceability, wave-order inversion, and quiet-on-success script stdout checks report accurate findings while keeping legacy fixtures at `0 FAIL, 0 WARN` (V2, V3) — exit 0, V2 6 passed, V3 17 passed
+- [x] `ruff check`, `ruff format --check`, and `mypy` pass across all Allowed files (V4) — exit 0, ruff check clean, 3 files formatted, mypy no issues
+- [x] Assigned BDD integration scenarios pass with a fresh JUnit XML report at `build/test-results/rpcph-task-04.xml` (V5) — exit 0, 6 passed, build/test-results/rpcph-task-04.xml
 
 ## Dependencies & Blockers
 
