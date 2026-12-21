@@ -1,13 +1,13 @@
 ---
 id: "task_03_design_gates_manifests_and_rust_grammar"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "readiness_packaging_and_contract_parser_hardening"
 dueDate: null
 created: "2026-12-21T20:45:00+07:00"
-modified: "2026-12-21T20:45:00+07:00"
-completedAt: null
+modified: "2026-12-21T16:31:02Z"
+completedAt: "2026-12-21T16:31:02Z"
 labels: ["feature", "design-gates", "rust"]
 order: "a03"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 03: Design Gates, Multi-Stack Manifests, Rust Grammar, and Verification Reference
 
-Epic: [readiness_packaging_and_contract_parser_hardening](../epic/readiness_packaging_and_contract_parser_hardening/readiness_packaging_and_contract_parser_hardening.md)
+Epic: [readiness_packaging_and_contract_parser_hardening](../../epic/readiness_packaging_and_contract_parser_hardening/readiness_packaging_and_contract_parser_hardening.md)
 
 ## Requirement Analysis
 
@@ -128,16 +128,16 @@ Then Task A fails with exit 1 suggesting "exit 101" and 'test result: FAILED', a
 
 ## Definition of Done
 
-- [ ] `--design` emits non-blocking warnings for missing monorepo root lockfiles, parallel lockfile collisions, missing cross-package manifests, and unlisted return-shape test callers (V2, V3)
-- [ ] Rust `--test <stem>` matches `**/tests/<stem>.rs` downstream callers, `cargo test` `RED` rows expecting `exit 1` fail with `exit 101` guidance, and `verification-rows.md` plus the 4 pinned fixtures are updated (V2, V3)
-- [ ] `--design` with `--hld` reports missing R6 `Integration results:` coverage per task (V2, V3)
-- [ ] `ruff check`, `ruff format --check`, `mypy`, and `check_document.py` pass across all Allowed files (V4)
-- [ ] Assigned BDD integration scenarios pass with a fresh JUnit XML report at `build/test-results/rpcph-task-03.xml` (V5)
+- [x] `--design` emits non-blocking warnings for missing monorepo root lockfiles, parallel lockfile collisions, missing cross-package manifests, and unlisted return-shape test callers (V2, V3) — exit 0, 16 passed (V2); 87 passed (V3)
+- [x] Rust `--test <stem>` matches `**/tests/<stem>.rs` downstream callers, `cargo test` `RED` rows expecting `exit 1` fail with `exit 101` guidance, and `verification-rows.md` plus the 4 pinned fixtures are updated (V2, V3) — exit 0, 16 passed (V2); 87 passed (V3)
+- [x] `--design` with `--hld` reports missing R6 `Integration results:` coverage per task (V2, V3) — exit 0, 16 passed (V2); 87 passed (V3)
+- [x] `ruff check`, `ruff format --check`, `mypy`, and `check_document.py` pass across all Allowed files (V4) — exit 0, ruff check/format --check/mypy clean, check_document.py 0 findings
+- [x] Assigned BDD integration scenarios pass with a fresh JUnit XML report at `build/test-results/rpcph-task-03.xml` (V5) — exit 0, 16 passed, build/test-results/rpcph-task-03.xml tests=16 failures=0
 
 ## Dependencies & Blockers
 
-- Blocked by: [Task 01](../epic/readiness_packaging_and_contract_parser_hardening/task_01_parser_builtin_and_kit_cli_flags.md)
+- Blocked by: [Task 01](../../epic/readiness_packaging_and_contract_parser_hardening/task_01_parser_builtin_and_kit_cli_flags.md)
 
 ## References & Rollback
 
-- Reference HLD: [readiness_packaging_and_contract_parser_hardening.md](../epic/readiness_packaging_and_contract_parser_hardening/readiness_packaging_and_contract_parser_hardening.md)
+- Reference HLD: [readiness_packaging_and_contract_parser_hardening.md](../../epic/readiness_packaging_and_contract_parser_hardening/readiness_packaging_and_contract_parser_hardening.md)

@@ -1757,7 +1757,93 @@ def _caller_test_exists(check: Checker, caller_test: str) -> bool:
     return False
 
 
-def _token_covers_caller_test(tok: str, caller_test: str) -> bool:
+_CARGO_TEST_TOKEN = "__cargo_test__:"
+_CARGO_TEST_TABLE_RE = re.compile(r"^\[\[\s*test\s*\]\]$")
+_CARGO_PATH_FIELD_RE = re.compile(r'^path\s*=\s*["\']([^"\']+)["\']')
+
+
+@dataclass(frozen=True)
+class _CargoCrate:
+    directory: str
+    name: str
+    tests: Mapping[str, str]
+
+
+def _parse_cargo_test_targets(cargo_toml: Path) -> dict[str, str]:
+    """Map each `[[test]]` `name` of one manifest to its `path` (default `tests/<name>.rs`)."""
+    content = _read_text_if_not_binary(cargo_toml)
+    if content is None:
+        return {}
+    targets: dict[str, str] = {}
+    in_test = False
+    name: str | None = None
+    path: str | None = None
+    for raw_line in content.splitlines():
+        line = raw_line.split("#", 1)[0].strip()
+        if line.startswith("["):
+            if in_test and name:
+                targets[name] = path or f"tests/{name}.rs"
+            in_test = bool(_CARGO_TEST_TABLE_RE.match(line))
+            name = path = None
+        elif in_test:
+            name_m = _CARGO_NAME_FIELD_RE.match(line)
+            path_m = _CARGO_PATH_FIELD_RE.match(line)
+            name = name_m.group(1) if name_m else name
+            path = path_m.group(1) if path_m else path
+    if in_test and name:
+        targets[name] = path or f"tests/{name}.rs"
+    return targets
+
+
+def _cargo_crates(check: Checker) -> list[_CargoCrate]:
+    """Every tracked Cargo package with its repo-relative directory and `[[test]]` targets."""
+    crates: list[_CargoCrate] = []
+    for rel in sorted(check.tracked):
+        if Path(rel).name != "Cargo.toml":
+            continue
+        name = _parse_cargo_package_name(check.root / rel)
+        if name:
+            directory = Path(rel).parent.as_posix()
+            crates.append(
+                _CargoCrate(
+                    "" if directory == "." else directory,
+                    name,
+                    _parse_cargo_test_targets(check.root / rel),
+                )
+            )
+    return crates
+
+
+def _cargo_test_token_covers(
+    tok: str, caller_test: str, crates: Sequence[_CargoCrate]
+) -> bool:
+    """Match `__cargo_test__:<pkg>:<stem>` to a test file via the manifest-resolved crate directory."""
+    pkg, _, stem = tok.removeprefix(_CARGO_TEST_TOKEN).partition(":")
+    named = [crate for crate in crates if crate.name == pkg] if pkg else []
+    patterns: list[str] = []
+    for crate in named or crates:
+        prefix = f"{crate.directory}/" if crate.directory else ""
+        patterns.extend(
+            f"{prefix}{rel}"
+            for name, rel in crate.tests.items()
+            if fnmatch.fnmatchcase(name, stem)
+        )
+        if named:
+            patterns.extend(
+                (f"{prefix}tests/{stem}.rs", f"{prefix}tests/{stem}/main.rs")
+            )
+    if not named:
+        patterns.extend((f"**/tests/{stem}.rs", f"**/tests/{stem}/main.rs"))
+    if "/" not in caller_test:
+        return any(fnmatch.fnmatchcase(caller_test, Path(p).name) for p in patterns)
+    return any(_glob_matches(p, caller_test) for p in patterns)
+
+
+def _token_covers_caller_test(
+    tok: str, caller_test: str, crates: Sequence[_CargoCrate] = ()
+) -> bool:
+    if tok.startswith(_CARGO_TEST_TOKEN):
+        return _cargo_test_token_covers(tok, caller_test, crates)
     if _target_covers_path(tok, caller_test):
         return True
     if "/" not in caller_test:
@@ -1783,6 +1869,55 @@ _TEST_SUBCOMMAND_RUNNERS = frozenset(
 )
 
 
+def _cargo_test_invocation(sub: Sequence[str]) -> tuple[str, list[str]] | None:
+    """`(runner, args)` when `sub` runs `cargo test` (`test`) or `cargo nextest run` (`nextest`)."""
+    unwrapped = registry._strip_command_wrappers(sub)
+    while unwrapped and _ENV_ASSIGNMENT_RE.fullmatch(unwrapped[0]):
+        unwrapped = unwrapped[1:]
+    if not unwrapped or Path(unwrapped[0]).name != "cargo":
+        return None
+    rest = list(unwrapped[1:])
+    if rest and rest[0].startswith("+"):
+        rest = rest[1:]
+    if rest[:1] == ["test"]:
+        return "test", rest[1:]
+    if rest[:1] == ["nextest"] and "run" in rest[1:]:
+        return "nextest", [tok for tok in rest[1:] if tok != "run"]
+    return None
+
+
+def _cargo_flag_values(
+    args: Sequence[str], long_flag: str, short_flag: str = ""
+) -> list[str]:
+    """Values of `--flag v`, `--flag=v` (and `-f v`) before a `--` separator."""
+    values: list[str] = []
+    pre_dash = list(args[: args.index("--")] if "--" in args else args)
+    for idx, tok in enumerate(pre_dash):
+        if tok in (long_flag, short_flag) and idx + 1 < len(pre_dash):
+            values.append(pre_dash[idx + 1])
+        elif tok.startswith(f"{long_flag}=") or (
+            short_flag and tok.startswith(f"{short_flag}=")
+        ):
+            values.append(tok.split("=", 1)[1])
+    return values
+
+
+def _cargo_test_stem_tokens(sub: Sequence[str]) -> list[str]:
+    """One `__cargo_test__:<pkg>:<stem>` token per `--test <stem>` and `-p <pkg>` pair."""
+    invocation = _cargo_test_invocation(sub)
+    if invocation is None:
+        return []
+    args = invocation[1]
+    packages = [
+        pkg.split("@", 1)[0] for pkg in _cargo_flag_values(args, "--package", "-p")
+    ]
+    return [
+        f"{_CARGO_TEST_TOKEN}{pkg}:{stem}"
+        for stem in _cargo_flag_values(args, "--test")
+        for pkg in packages or [""]
+    ]
+
+
 def _extract_command_target_tokens(command: str) -> list[str]:
     tokens: list[str] = []
     for sub in _split_sequential_subcommands(command):
@@ -1805,6 +1940,7 @@ def _extract_command_target_tokens(command: str) -> list[str]:
                     continue
             val = tok.split("=", 1)[1] if tok.startswith("-") and "=" in tok else tok
             tokens.append(val)
+        tokens.extend(_cargo_test_stem_tokens(sub))
     return tokens
 
 
@@ -1820,12 +1956,14 @@ def _live_hld_command_tokens(hld_text: str) -> list[str]:
 
 
 def _is_exempt_device_or_live_caller_test(
-    caller_test: str, live_hld_tokens: Sequence[str]
+    caller_test: str,
+    live_hld_tokens: Sequence[str],
+    crates: Sequence[_CargoCrate] = (),
 ) -> bool:
     norm = caller_test.strip().replace("\\", "/").removeprefix("./")
     if "integration_test" in Path(norm).parts:
         return True
-    return any(_token_covers_caller_test(tok, norm) for tok in live_hld_tokens)
+    return any(_token_covers_caller_test(tok, norm, crates) for tok in live_hld_tokens)
 
 
 def check_regression_coverage(
@@ -1846,14 +1984,22 @@ def check_regression_coverage(
         row_tokens.extend(_extract_command_target_tokens(r.command))
 
     live_hld_tokens = _live_hld_command_tokens(hld_text)
+    crates = (
+        _cargo_crates(check)
+        if any(t.startswith(_CARGO_TEST_TOKEN) for t in (*row_tokens, *live_hld_tokens))
+        else []
+    )
 
     # 1. Every host test file explicitly listed under Downstream Callers must be executed
     for caller_test in _extract_downstream_caller_tests(text):
         if _caller_test_exists(check, caller_test):
-            if _is_exempt_device_or_live_caller_test(caller_test, live_hld_tokens):
+            if _is_exempt_device_or_live_caller_test(
+                caller_test, live_hld_tokens, crates
+            ):
                 continue
             if not any(
-                _token_covers_caller_test(tok, caller_test) for tok in row_tokens
+                _token_covers_caller_test(tok, caller_test, crates)
+                for tok in row_tokens
             ):
                 check.problem(
                     f"{stem}:Verification",
@@ -4109,6 +4255,291 @@ def check_full_verify_sh_rows(
             check.warnings.append(warning)
 
 
+_CARGO_RED_EXIT_ONE_ADVICE = {
+    "test": (
+        "cargo test exits 101 on test failure (not exit 1); "
+        "use 'exit 101; contains \"test result: FAILED\"'"
+    ),
+    "nextest": (
+        "cargo nextest run exits 100 on test failure and 101 on build failure "
+        "(not exit 1); use 'exit 100; contains \"FAIL\"'"
+    ),
+}
+
+
+def check_cargo_red_exit_code(check: Checker, stem: str, rows: Sequence[Any]) -> None:
+    """Fail a RED row that runs `cargo test` or `cargo nextest run` yet expects `exit 1` (#2460)."""
+    for row in rows:
+        if row.phase != "RED" or row.expect.exit_code != 1:
+            continue
+        for sub in _split_sequential_subcommands(row.command):
+            invocation = _cargo_test_invocation(sub)
+            if invocation is not None:
+                check.problem(
+                    f"{stem}:{row.id}", _CARGO_RED_EXIT_ONE_ADVICE[invocation[0]]
+                )
+                break
+
+
+_MEMBER_MANIFEST_RE = re.compile(
+    r"(?:packages|crates)/[^/]+/(?:pubspec\.yaml|package\.json|Cargo\.toml)"
+)
+_SUBPACKAGE_RE = re.compile(r"((?:packages|crates)/[^/*?\[]+)/")
+_MANIFEST_NAMES = ("pubspec.yaml", "Cargo.toml", "package.json")
+_MANIFEST_ROOT_LOCKFILES = {
+    "pubspec.yaml": ("pubspec.lock",),
+    "package.json": ("pnpm-lock.yaml", "package-lock.json", "yarn.lock"),
+}
+_SHARED_ROOT_LOCKFILES = tuple(
+    dict.fromkeys(lock for locks in _MANIFEST_ROOT_LOCKFILES.values() for lock in locks)
+)
+
+
+def _listed_covers(patterns: Sequence[str], path: str) -> bool:
+    """Whether a listed path, glob or directory entry names `path`."""
+    return any(
+        pat.removeprefix("./") == path
+        or tc.path_matches(pat.removeprefix("./"), path)
+        or (pat.endswith("/") and path.startswith(pat.removeprefix("./")))
+        for pat in patterns
+    )
+
+
+def _subpackage_dir(path: str) -> str | None:
+    match = _SUBPACKAGE_RE.match(path.removeprefix("./"))
+    return match.group(1) if match else None
+
+
+def _package_aliases(check: Checker, package_dir: str) -> set[str]:
+    aliases = {Path(package_dir).name}
+    cargo_name = _parse_cargo_package_name(check.root / package_dir / "Cargo.toml")
+    if cargo_name:
+        aliases.add(cargo_name)
+    return aliases
+
+
+def _warn_missing_root_lockfile(
+    check: Checker, stem: str, patterns: Sequence[str]
+) -> None:
+    candidates = {p for p in check.tracked if _MEMBER_MANIFEST_RE.fullmatch(p)}
+    candidates |= {p for p in patterns if _MEMBER_MANIFEST_RE.fullmatch(p)}
+    touched = sorted(m for m in candidates if _listed_covers(patterns, m))
+    for manifest_name, lockfiles in _MANIFEST_ROOT_LOCKFILES.items():
+        manifests = [m for m in touched if Path(m).name == manifest_name]
+        for lockfile in lockfiles if manifests else ():
+            if check.is_tracked(lockfile) and not _listed_covers(patterns, lockfile):
+                check.warnings.append(
+                    f"warning: {stem}: Allowed files touches workspace member manifest "
+                    f"{', '.join(manifests)} but tracked root lockfile {lockfile} is absent "
+                    f"from Allowed files; add {lockfile} or the worker halts when dependency "
+                    "resolution rewrites it"
+                )
+
+
+def _warn_missing_cross_package_manifest(
+    check: Checker, stem: str, text: str, patterns: Sequence[str]
+) -> None:
+    packages = {d for pat in patterns if (d := _subpackage_dir(pat))}
+    siblings = packages | {
+        d for path in tc.parse_read_only_context(text) if (d := _subpackage_dir(path))
+    }
+    for package in sorted(packages):
+        manifest = next(
+            (
+                f"{package}/{name}"
+                for name in _MANIFEST_NAMES
+                if check.is_tracked(f"{package}/{name}")
+            ),
+            None,
+        )
+        if manifest is None or _listed_covers(patterns, manifest):
+            continue
+        manifest_text = _read_text_if_not_binary(check.root / manifest) or ""
+        for sibling in sorted(siblings - {package}):
+            names = _package_aliases(check, sibling)
+            if not any(
+                re.search(rf"(?<![\w-]){re.escape(name)}(?![\w-])", manifest_text)
+                for name in names
+            ):
+                check.warnings.append(
+                    f"warning: {stem}: Allowed files under {package} pair with sibling "
+                    f"package {sibling}, but {manifest} is missing a dependency on "
+                    f"{Path(sibling).name} and is absent from Allowed files; add {manifest} "
+                    "so the dependency can be declared"
+                )
+
+
+def check_monorepo_manifest_and_lockfile(
+    check: Checker, stem: str, text: str, allowed_patterns: Sequence[str]
+) -> None:
+    """Warn on workspace member manifests that omit their root lockfile or a sibling manifest (#2048, #2051)."""
+    _warn_missing_root_lockfile(check, stem, allowed_patterns)
+    _warn_missing_cross_package_manifest(check, stem, text, allowed_patterns)
+
+
+def check_parallel_lockfile_collisions(check: Checker, tasks: dict[Path, str]) -> None:
+    """Warn when two tasks with no Blocked by path both claim the same tracked root lockfile (#2048)."""
+    ordered = sorted(tasks, key=lambda p: p.stem)
+    ancestors = _blocked_ancestors(tasks, ordered)
+    allowed = {p.stem: _allowed_ownership_paths(tasks[p]) for p in ordered}
+    stems = [p.stem for p in ordered]
+    for lockfile in _SHARED_ROOT_LOCKFILES:
+        if not check.is_tracked(lockfile):
+            continue
+        owners = [s for s in stems if _listed_covers(allowed[s], lockfile)]
+        for idx, task_a in enumerate(owners):
+            for task_b in owners[idx + 1 :]:
+                if task_b not in ancestors[task_a] and task_a not in ancestors[task_b]:
+                    check.warnings.append(
+                        f"warning: {task_a} and {task_b} both claim shared root lockfile "
+                        f"{lockfile} with no Blocked by path between them; one task must "
+                        "own it or depend on the other"
+                    )
+
+
+def _command_tokens(command: str) -> list[str]:
+    try:
+        return shlex.split(command)
+    except ValueError:
+        return command.split()
+
+
+def check_hld_r6_coverage(
+    check: Checker, stem: str, rows: Sequence[Any], hld_text: str
+) -> None:
+    """Fail a TIER-C test file under `Integration test roots` that no `Integration results` command runs (#2168).
+
+    A results token covers the file when it names it, a glob matching it, or a directory holding it.
+    Coverage is judged only once some `Integration results` command names a path under a root;
+    a placeholder or wrapper command (`true`, `python3 tool.py all`) names none, so it cannot be
+    matched token by token.
+    """
+    roots = tc.parse_integration_test_roots(hld_text)
+    results = [_command_tokens(cmd) for cmd in tc.parse_integration_results(hld_text)]
+    if not any(
+        tok.startswith(root) for res in results for tok in res for root in roots
+    ):
+        return
+    for row in rows:
+        if row.phase != "TIER-C":
+            continue
+        for tok in dict.fromkeys(_command_tokens(row.command)):
+            if not any(tok.startswith(root) for root in roots):
+                continue
+            if not any(_target_covers_path(r, tok) for res in results for r in res):
+                check.problem(
+                    f"{stem}:{row.id}", f"{tok} is in no Integration results command"
+                )
+
+
+_RETURN_SHAPE_CUE_RE = re.compile(
+    r"\b(?:return shape|returns|signature|emits warning|output format)\b",
+    re.IGNORECASE,
+)
+_TARGET_SYMBOLS_HEADER_RE = re.compile(
+    r"^\s*(?:(?:[-*]|\d+[.)])\s*)?\*{0,2}Target Files (?:&|and) Symbols\*{0,2}\s*:?",
+    re.IGNORECASE,
+)
+_SYMBOL_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_.]*")
+MIN_RETURN_SHAPE_SYMBOL_LEN = 5
+MAX_RETURN_SHAPE_TEST_FILES = 25
+
+
+def _target_symbol_chunks(text: str) -> list[str]:
+    impact = ""
+    for heading in (
+        "Impact Analysis & Blast Radius",
+        "Impact Analysis and Blast Radius",
+        "Impact analysis & blast radius",
+        "Impact Analysis",
+    ):
+        impact = tc.section(text, heading) or ""
+        if impact:
+            break
+    chunks: list[str] = []
+    in_targets = False
+    for line in impact.splitlines():
+        if _TARGET_SYMBOLS_HEADER_RE.match(line):
+            in_targets = True
+        elif in_targets and (re.match(r"^(?:[-*]\s|\s*#{2,6}\s)", line)):
+            in_targets = False
+        if in_targets:
+            chunks.append(line)
+    return chunks
+
+
+def _existing_target_symbols(check: Checker, text: str) -> list[str]:
+    """Symbols under `Target Files & Symbols` that exist in their tracked file and carry no `new` prefix."""
+    symbols: dict[str, None] = {}
+    content_cache: dict[str, tuple[str | None, set[str]]] = {}
+    current_file: str | None = None
+    for line in _target_symbol_chunks(text):
+        for span in tc.CODE_SPAN.finditer(line):
+            raw = span.group(1).strip().removeprefix("./")
+            file_part, _, symbol_part = raw.partition("::")
+            if check.is_tracked(file_part):
+                current_file = file_part
+                raw = symbol_part
+            if current_file is None or not raw:
+                continue
+            symbol = raw.removesuffix("()")
+            if (
+                not _SYMBOL_RE.fullmatch(symbol)
+                or re.fullmatch(r"L\d+", symbol)
+                or re.search(r"\bnew\s*$", line[: span.start()], re.IGNORECASE)
+                or len(symbol.split(".")[-1]) < MIN_RETURN_SHAPE_SYMBOL_LEN
+            ):
+                continue
+            if current_file not in content_cache:
+                content = _read_text_if_not_binary(check.root / current_file)
+                is_py = current_file.endswith(".py")
+                content_cache[current_file] = (
+                    content,
+                    _python_symbols(content) if content and is_py else set(),
+                )
+            content, py_symbols = content_cache[current_file]
+            if content is not None and _symbol_present_in_file(
+                symbol, current_file.endswith(".py"), py_symbols, content
+            ):
+                symbols[symbol] = None
+    return list(symbols)
+
+
+def _tracked_test_files_naming(check: Checker, symbol: str) -> list[str]:
+    done = subprocess.run(
+        ["git", "grep", "-lwFIz", "-e", symbol.split(".")[-1]],
+        check=False,
+        cwd=check.root,
+        capture_output=True,
+        text=True,
+    )
+    return sorted(p for p in done.stdout.split("\0") if p and _is_test_path(p))
+
+
+def check_return_shape_callers(
+    check: Checker, stem: str, text: str, allowed_patterns: Sequence[str]
+) -> None:
+    """Warn when an existing symbol with a return-shape/output cue has test callers the task does not list (#2400)."""
+    if not check.in_git_repo or not _RETURN_SHAPE_CUE_RE.search(text):
+        return
+    listed = [
+        *allowed_patterns,
+        *tc.parse_read_only_context(text),
+        *_extract_downstream_caller_tests(text),
+    ]
+    for symbol in _existing_target_symbols(check, text):
+        matches = _tracked_test_files_naming(check, symbol)
+        if not 1 <= len(matches) <= MAX_RETURN_SHAPE_TEST_FILES:
+            continue
+        unlisted = [path for path in matches if not _listed_covers(listed, path)]
+        if unlisted:
+            check.warnings.append(
+                f"warning: {stem}: {symbol} may change its return shape or output and is "
+                f"referenced by {', '.join(unlisted)}, which the task lists in none of "
+                "Allowed files, Read-only context, or Downstream Callers"
+            )
+
+
 def check_red_row_without_production_file(
     check: Checker,
     stem: str,
@@ -4201,6 +4632,11 @@ def check_task(
             if cargo_err:
                 check.problem(f"{stem}:Files", cargo_err)
             check_kit_script_cli_flags(check, stem, text, rows)
+            check_cargo_red_exit_code(check, stem, rows)
+            check_monorepo_manifest_and_lockfile(check, stem, text, allowed_patterns)
+            check_return_shape_callers(check, stem, text, allowed_patterns)
+            if hld_text:
+                check_hld_r6_coverage(check, stem, rows, hld_text)
         if is_python_task(text, rows):
             check_python_tier_b(
                 check, stem, rows, text=text, allow_historical_prefix=allow_hist
@@ -4496,6 +4932,7 @@ def main(argv: list[str] | None = None) -> int:
             check_hld(check, args.hld, hld_text, tasks, created)
             if args.design:
                 check_exclusive_ownership(check, tasks)
+                check_parallel_lockfile_collisions(check, tasks)
                 check_r2_r3_parity(check, args.hld, tasks)
                 if not check.problems:
                     for path, text in tasks.items():

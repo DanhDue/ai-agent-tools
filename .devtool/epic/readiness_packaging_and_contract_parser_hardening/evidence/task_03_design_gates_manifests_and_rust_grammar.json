@@ -1,0 +1,242 @@
+{
+  "schema": 1,
+  "task": "task_03_design_gates_manifests_and_rust_grammar",
+  "runs": {
+    "red": {
+      "head": "39b5c49fea03ad65c03537acfd5d9125e1090a8c",
+      "tree": "1d2881b42e78d4875786addc2e8c08fc0fdcf0aa",
+      "patch_id": "e76de62c420e1362ade1c3417dcd4f02a77030fa",
+      "started": "2026-12-21T16:06:14Z",
+      "finished": "2026-12-21T16:06:15Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_rpcph_design_gates_and_rust_grammar_integration.py::test_rpcph_hp_03_rust_test_stem_and_exit_101",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-21T16:06:14Z",
+          "finished": "2026-12-21T16:06:14Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_________________ test_rpcph_hp_03_rust_test_stem_and_exit_101 _________________",
+            "tests/test_rpcph_design_gates_and_rust_grammar_integration.py:204: in test_rpcph_hp_03_rust_test_stem_and_exit_101",
+            "    assert done.returncode == 0, _output(done)",
+            "E   AssertionError: task_1_hp:Verification: Downstream caller test crates/api/tests/api_flow.rs listed in Impact Analysis is not executed in any REGRESSION, GREEN, or TIER-C row",
+            "E     Implicit protected paths: none",
+            "E     Result: 1 problems — FAIL",
+            "E     ",
+            "E   assert 1 == 0",
+            "E    +  where 1 = CompletedProcess(args=['/opt/homebrew/opt/python@3.15/bin/python3.15', '/Users/danhdueexoictif/AllProjects/ai-agent-to...cuted in any REGRESSION, GREEN, or TIER-C row\\nImplicit protected paths: none\\nResult: 1 problems — FAIL\\n', stderr='').returncode",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_rpcph_design_gates_and_rust_grammar_integration.py::test_rpcph_hp_03_rust_test_stem_and_exit_101",
+            "1 failed in 0.32s"
+          ],
+          "output_sha256": "b409b9b288725810c103fa20cfb5ba5f0e97c8df1b177d0d9e920da69e875d4f",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "39b5c49fea03ad65c03537acfd5d9125e1090a8c",
+      "tree": "e3a359e59b9e292cf493e7bcc94558bdfc403e8e",
+      "patch_id": "6c7b38fffb1f39275a97d038acfbf0c4813bd826",
+      "started": "2026-12-21T16:16:47Z",
+      "finished": "2026-12-21T16:17:34Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_rpcph_design_gates_and_rust_grammar_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-21T16:16:47Z",
+          "finished": "2026-12-21T16:16:56Z",
+          "output_tail": [
+            "................                                                         [100%]",
+            "16 passed in 8.82s"
+          ],
+          "output_sha256": "ca0db9a46d9554bab2036be5c3df21a7af564d488db629e7cf01b57824de3911",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 skills/dev-implementation/resources/scripts/test_check_task_contract.py tests/test_phase2a_validator_parity.py tests/test_v142_task_contract_and_dispatch.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-21T16:16:56Z",
+          "finished": "2026-12-21T16:17:24Z",
+          "output_tail": [
+            "........................................................................ [ 82%]",
+            "...............                                                          [100%]",
+            "87 passed in 27.78s"
+          ],
+          "output_sha256": "8e3e10fd97c4e608536bd0444c78218304abc198c0b1edf3c5e2fe0e72e2a679",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check skills/dev-implementation/resources/scripts/check_task_contract.py tests/test_phase2a_validator_parity.py tests/test_v142_task_contract_and_dispatch.py tests/test_rpcph_design_gates_and_rust_grammar_integration.py && ruff format --check skills/dev-implementation/resources/scripts/check_task_contract.py tests/test_phase2a_validator_parity.py tests/test_v142_task_contract_and_dispatch.py tests/test_rpcph_design_gates_and_rust_grammar_integration.py && mypy skills/dev-implementation/resources/scripts/check_task_contract.py tests/test_phase2a_validator_parity.py tests/test_v142_task_contract_and_dispatch.py tests/test_rpcph_design_gates_and_rust_grammar_integration.py --ignore-missing-imports --follow-imports=silent && python3 skills/doc_quality_check/resources/scripts/check_document.py --require-toc skills/dev-designer/references/verification-rows.md",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-21T16:17:24Z",
+          "finished": "2026-12-21T16:17:24Z",
+          "output_tail": [
+            "All checks passed!",
+            "4 files already formatted",
+            "Success: no issues found in 4 source files",
+            "  checked 1 documents, 0 findings"
+          ],
+          "output_sha256": "000e6ce3cd65b54a2eb3d9c636d4f68de478450ffd9e07d7a49e48e0916e156f",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/rpcph-task-03.xml tests/test_rpcph_design_gates_and_rust_grammar_integration.py",
+          "expect": "exit 0; results build/test-results/rpcph-task-03.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-21T16:17:24Z",
+          "finished": "2026-12-21T16:17:33Z",
+          "output_tail": [
+            "................                                                         [100%]",
+            "16 passed in 8.53s"
+          ],
+          "output_sha256": "be87d69bc1ef2a103f2e654004c171a55a641bf5670741f4ed57f2a9e5ae602e",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/rpcph-task-03.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 16,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_rpcph_hp_03_rust_test_stem_and_exit_101",
+                  "classname": "tests.test_rpcph_design_gates_and_rust_grammar_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rpcph_hp_03_stem_tokens_for_cargo_test_and_nextest",
+                  "classname": "tests.test_rpcph_design_gates_and_rust_grammar_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rpcph_hp_03_renamed_crate_dir_and_custom_test_path",
+                  "classname": "tests.test_rpcph_design_gates_and_rust_grammar_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rpcph_hp_03_duplicate_stem_in_sibling_crate_is_disambiguated",
+                  "classname": "tests.test_rpcph_design_gates_and_rust_grammar_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rpcph_hp_03_stem_without_a_manifest_falls_back_to_tests_dir",
+                  "classname": "tests.test_rpcph_design_gates_and_rust_grammar_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rpcph_ec_03_monorepo_lockfile_manifest_and_return_shape_warnings",
+                  "classname": "tests.test_rpcph_design_gates_and_rust_grammar_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rpcph_ec_03_warnings_never_become_problems",
+                  "classname": "tests.test_rpcph_design_gates_and_rust_grammar_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rpcph_ec_03_manifest_or_lockfile_in_allowed_silences_the_warning",
+                  "classname": "tests.test_rpcph_design_gates_and_rust_grammar_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rpcph_ec_03_new_symbol_and_short_names_never_scan_callers",
+                  "classname": "tests.test_rpcph_design_gates_and_rust_grammar_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rpcph_st_03_r6_integration_results_coverage_per_task",
+                  "classname": "tests.test_rpcph_design_gates_and_rust_grammar_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rpcph_st_03_r6_passes_once_results_name_the_file_or_its_directory",
+                  "classname": "tests.test_rpcph_design_gates_and_rust_grammar_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rpcph_ar_03_verification_rows_document_rust_grammar_and_bdd_flags",
+                  "classname": "tests.test_rpcph_design_gates_and_rust_grammar_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rpcph_fr_03_cargo_test_red_exit_1_is_rejected_with_exit_101_guidance",
+                  "classname": "tests.test_rpcph_design_gates_and_rust_grammar_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rpcph_fr_03_nextest_red_exit_1_is_rejected_with_exit_100_guidance",
+                  "classname": "tests.test_rpcph_design_gates_and_rust_grammar_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rpcph_fr_03_other_cargo_and_non_exact_expects_stay_valid",
+                  "classname": "tests.test_rpcph_design_gates_and_rust_grammar_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rpcph_st_03_r6_skips_results_that_name_no_path_under_the_roots",
+                  "classname": "tests.test_rpcph_design_gates_and_rust_grammar_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/dev-designer/references/verification-rows.md",
+            "skills/dev-implementation/resources/scripts/check_task_contract.py",
+            "tests/test_phase2a_validator_parity.py",
+            "tests/test_rpcph_design_gates_and_rust_grammar_integration.py",
+            "tests/test_v142_task_contract_and_dispatch.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

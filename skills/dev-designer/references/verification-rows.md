@@ -96,6 +96,8 @@ Report: `pytest --junitxml=<path>`.
 
 > **Chained vs. split `TIER-B` rows:** `check_task_contract.py` splits unconditional sequential shell chains (`&&` and `;`) when matching registered `lint` and `type_check` capabilities (tails after `||` or `|` are excluded). Both a single chained `V4 | TIER-B` row and separate `V4`/`V5` `TIER-B` rows are valid.
 
+> **`check_bdd_traceability.py` flags:** `plan` requires both `--scenarios <bdd_scenarios.md>` and `--tasks <task_*.md ...>`, and `tests` requires both `--scenarios <bdd_scenarios.md>` and `--roots <test_dir ...>`, for example `python3 "$D3NEXUS_KIT/skills/dev-implementation/resources/scripts/check_bdd_traceability.py" tests --scenarios .devtool/epic/<epic_dir>/bdd_scenarios.md --roots tests/integration`; `check_task_contract.py --design` fails a row that omits either flag.
+
 ## Android
 
 | ID | Phase | Command | Expect | Needs |
@@ -155,7 +157,7 @@ row's command; this kit does not read `.xcresult`.
 
 | ID | Phase | Command | Expect | Needs |
 |----|-------|---------|--------|-------|
-| V1 | RED | `cargo test -p cart --lib discount_guard` | exit non-zero; contains "error" | — |
+| V1 | RED | `cargo test -p cart --lib discount_guard` | exit 101; contains "test result: FAILED" | — |
 | V2 | GREEN | `cargo test -p cart --lib discount_guard` | exit 0; contains "test result: ok" | — |
 | V3 | REGRESSION | `cargo test -p cart --lib && cargo test -p checkout --lib` | exit 0; contains "test result: ok" | — |
 | V4 | TIER-B | `cargo fmt --check && cargo clippy --all-targets -- -D warnings` | exit 0 | — |
@@ -174,6 +176,23 @@ nextest writes the file to `target/nextest/<profile>/junit.xml`. Any task editin
 crate/package that has in-source unit tests (`#[cfg(test)]` / `#[test]`) MUST include that
 crate/package's whole unit-test target (e.g. `cargo test -p <crate> --lib`) in `REGRESSION` rather
 than naming only `--test <integration_bin>` integration binaries.
+
+`cargo test` exits `101` on a test failure, so a Cargo `RED` row never expects `exit 1`; write
+`exit 101; contains "test result: FAILED"`, which also tells a failed assertion from a build that
+never ran the test. `cargo nextest run` exits `100` on a test failure and `101` on a build failure,
+so its `RED` row expects `exit 100; contains "FAIL"`. `check_task_contract.py --design` fails a
+`cargo test` or `cargo nextest run` `RED` row that expects `exit 1`.
+
+A `cargo test -p <crate> --test <stem>` or `cargo nextest run -p <crate> --test <stem>` row runs the
+integration binary `tests/<stem>.rs` of that crate (or the `path` of its matching `[[test]]` table
+in `Cargo.toml`). List the caller under `Downstream Callers` by its repository path
+(`crates/<crate>/tests/<stem>.rs`); `check_task_contract.py` resolves `<crate>` through its
+manifest, so a renamed crate directory and a sibling crate's identically named test stay distinct,
+and without `-p` any `**/tests/<stem>.rs` matches.
+
+Under `Target Files & Symbols`, `check_epic_readiness.py` R5 requires every identifier code span to
+exist in its file unless the word `new` immediately precedes that span. Write `new` before each new
+symbol (new `A`, new `B`), because a list written as new `A`, `B` fails on `B`.
 
 Keep a source file's inline tests in one trailing `#[cfg(test)]` module: the proof keeps that module
 at HEAD while it reverts the rest of the file. A file with `#[cfg(test)]` or `#[test]` items

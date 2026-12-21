@@ -458,7 +458,7 @@ def test_obs2249_rust_task_with_insource_unit_tests_rejects_integration_only_row
     hld = _write(repo, ".devtool/epic/demo/demo.md", _base_hld())
 
     only_integration_rows = (
-        "| V1 | RED | `cargo test -p cart --test api_flow` | exit 1 | — |\n"
+        "| V1 | RED | `cargo test -p cart --test api_flow` | exit 101 | — |\n"
         "| V2 | GREEN | `cargo test -p cart --test api_flow` | exit 0 | — |\n"
         "| V3 | REGRESSION | `cargo nextest run -p cart --test api_flow` | exit 0 | — |\n"
         "| V4 | TIER-B | `cargo fmt --check && cargo clippy --all-targets -- -D warnings` | exit 0 | — |\n"
@@ -499,7 +499,7 @@ def test_obs2249_rust_task_with_insource_unit_tests_rejects_integration_only_row
 
     # Crate without in-source #[cfg(test)] / #[test] is unaffected even with --test <bin>
     plain_rows = (
-        "| V1 | RED | `cargo test -p plain --test plain_flow` | exit 1 | — |\n"
+        "| V1 | RED | `cargo test -p plain --test plain_flow` | exit 101 | — |\n"
         "| V2 | GREEN | `cargo test -p plain --test plain_flow` | exit 0 | — |\n"
         "| V3 | TIER-B | `cargo fmt --check && cargo clippy --all-targets -- -D warnings` | exit 0 | — |\n"
     )

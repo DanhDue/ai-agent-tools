@@ -614,7 +614,7 @@ def test_cargo_toml_requires_tracked_cargo_lock_unless_locked_flag(
     _git(repo, "commit", "-q", "-m", "seed rust workspace")
 
     rust_rows = (
-        "| V1 | RED | `cargo test -p api` | exit 1 | — |\n"
+        "| V1 | RED | `cargo test -p api` | exit 101 | — |\n"
         "| V2 | GREEN | `cargo test -p api` | exit 0 | — |\n"
         "| V3 | TIER-B | `cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo check --workspace` | exit 0 | — |\n"
         "| V4 | TIER-C | `cargo test -p api` | exit 0; results build/out.xml | — |\n"
@@ -648,7 +648,7 @@ def test_cargo_toml_requires_tracked_cargo_lock_unless_locked_flag(
 
     # Or using --locked on every non-fmt cargo subcommand passes without Cargo.lock
     locked_rows = (
-        "| V1 | RED | `cargo test --locked -p api` | exit 1 | — |\n"
+        "| V1 | RED | `cargo test --locked -p api` | exit 101 | — |\n"
         "| V2 | GREEN | `cargo test --locked -p api` | exit 0 | — |\n"
         "| V3 | TIER-B | `cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo check --locked --workspace` | exit 0 | — |\n"
         "| V4 | TIER-C | `cargo test --locked -p api` | exit 0; results build/out.xml | — |\n"
