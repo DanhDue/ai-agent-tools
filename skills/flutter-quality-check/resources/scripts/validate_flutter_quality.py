@@ -314,17 +314,55 @@ def validate_flutter_config(
     }
 
 
+def _run_ffi_bindings_preflight(
+    root_path: Path,
+    env: Mapping[str, str] | None = None,
+) -> dict[str, Any] | None:
+    """Invoke `scripts/ensure_bindings_flutter.sh` when present; return a blocker finding on failure."""
+    root_path = root_path.resolve()
+    script_path = root_path / "scripts" / "ensure_bindings_flutter.sh"
+    if not script_path.is_file():
+        return None
+    try:
+        proc = subprocess.run(
+            ["bash", str(script_path)],
+            cwd=str(root_path),
+            capture_output=True,
+            text=True,
+            env=dict(env) if env is not None else None,
+            check=False,
+        )
+    except OSError as exc:
+        return _finding(
+            "ffi_bindings_preflight_failed",
+            f"Failed to execute scripts/ensure_bindings_flutter.sh: {exc}",
+        )
+    if proc.returncode != 0:
+        detail = proc.stderr.strip() or proc.stdout.strip()
+        msg = (
+            f"scripts/ensure_bindings_flutter.sh failed with exit code {proc.returncode}"
+            + (f": {detail}" if detail else "")
+        )
+        return _finding("ffi_bindings_preflight_failed", msg)
+    return None
+
+
 def run_preflight(
     repo_root: Path | str,
     *,
     min_free_gb: float = DEFAULT_MIN_FREE_DISK_GB,
     sweep_profraw: bool = True,
 ) -> dict[str, Any]:
-    """Run Flutter disk-headroom and stale *.profraw preflight checks."""
-    root_path = Path(repo_root)
+    """Run Flutter disk-headroom, stale *.profraw, and FFI bindings preflight checks."""
+    root_path = Path(repo_root).resolve()
     swept = [str(p) for p in sweep_stale_profraw(root_path)] if sweep_profraw else []
+    findings: list[dict[str, Any]] = []
     disk_finding = check_free_disk_headroom(root_path, min_free_gb=min_free_gb)
-    findings = [disk_finding] if disk_finding is not None else []
+    if disk_finding is not None:
+        findings.append(disk_finding)
+    ffi_finding = _run_ffi_bindings_preflight(root_path)
+    if ffi_finding is not None:
+        findings.append(ffi_finding)
     return {
         "status": "BLOCKED" if findings else "PASS",
         "findings": findings,
@@ -334,7 +372,7 @@ def run_preflight(
 
 def _resolve_repo_root(config_path: Path, explicit_root: str | None) -> Path:
     if explicit_root:
-        return Path(explicit_root)
+        return Path(explicit_root).resolve()
     resolved = config_path.resolve()
     if resolved.parent.name == "quality" and resolved.parent.parent.name == ".agents":
         return resolved.parents[2]
@@ -429,6 +467,7 @@ def run_capabilities(
     raw_tmp = child_env.get("TMPDIR", "").strip()
     effective_tmp: Path | None = Path(raw_tmp) if raw_tmp else None
     effective_min_free_gb = _resolve_min_free_gb(min_free_gb, child_env)
+    ffi_preflight_done = False
 
     for cap_name in caps_to_run:
         cap_val = capabilities.get(cap_name)
@@ -441,6 +480,7 @@ def run_capabilities(
         ]
 
         is_test_cap = _is_flutter_test_capability(cap_name, substituted_cmd)
+        needs_ffi_preflight = is_test_cap or cap_name == "coverage"
         if is_test_cap:
             reap_orphaned_flutter_test_tmpdir(
                 effective_tmp, min_age_seconds=min_reap_age_seconds
@@ -455,6 +495,7 @@ def run_capabilities(
         summary = f"Capability '{cap_name}' passed"
         check_duration = 0.0
         disk_blocked = False
+        ffi_blocked = False
 
         if is_test_cap and effective_min_free_gb is not None:
             disk_finding = check_free_disk_headroom(
@@ -471,7 +512,21 @@ def run_capabilities(
                 )
                 blockers.append({**disk_finding, "capability": cap_name})
 
-        if not disk_blocked:
+        if not disk_blocked and needs_ffi_preflight and not ffi_preflight_done:
+            ffi_preflight_done = True
+            ffi_finding = _run_ffi_bindings_preflight(root_path, env=child_env)
+            if ffi_finding is not None:
+                ffi_blocked = True
+                check_duration = round(time.time() - check_start, 3)
+                check_status = "BLOCKED"
+                summary = str(ffi_finding["message"])
+                log_file.write_text(
+                    f"$ bash {root_path / 'scripts' / 'ensure_bindings_flutter.sh'}\nBLOCKED: {summary}\n",
+                    encoding="utf-8",
+                )
+                blockers.append({**ffi_finding, "capability": cap_name})
+
+        if not disk_blocked and not ffi_blocked:
             try:
                 try:
                     res = subprocess.run(
@@ -560,7 +615,7 @@ def run_capabilities(
         elif check_status == "BLOCKED" and overall_status != "FAIL":
             overall_status = "BLOCKED"
 
-        if disk_blocked:
+        if disk_blocked or ffi_blocked:
             break
 
     actual_finished_head = _get_git_head(root_path)
