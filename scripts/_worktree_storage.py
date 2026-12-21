@@ -1791,6 +1791,12 @@ def prune_duplicate_rust_test_binaries(deps_dir: Path) -> list[str]:
 # ---------------------------------------------------------------------------
 
 WARM_SWEEP_ENV = "D3NEXUS_WARM_SWEEP"
+DEFAULT_RUST_PROFILE_MAX_AGE_DAYS = 14.0
+DEFAULT_WARM_TARGET_MAX_GB = 25.0
+DEFAULT_WARM_MAX_AGE_DAYS = 7.0
+WARM_TARGET_MAX_GB_ENV = "D3NEXUS_WARM_TARGET_MAX_GB"
+WARM_MAX_AGE_DAYS_ENV = "D3NEXUS_WARM_MAX_AGE_DAYS"
+_RUST_PROFILE_SKIP_NAMES = frozenset({"debug", "criterion"})
 CARGO_ARTIFACT_FLAG = "--message-format=json-render-diagnostics"
 _CARGO_ARTIFACT_SUBCOMMANDS = frozenset({"build", "check", "clippy", "test"})
 _RUST_UNIT_HASH_RE = re.compile(r"-([0-9a-f]{16})(?=\.|$)")
@@ -2050,6 +2056,231 @@ def _list_process_commands() -> list[str] | None:
     return proc.stdout.splitlines() if proc.returncode == 0 else None
 
 
+def _active_rust_tool_in_target(
+    target_dir: Path,
+    list_processes: Callable[[], Sequence[str] | None] | None,
+) -> str | None:
+    """Return skip detail if process scan fails or a Rust build tool references `target_dir`."""
+    commands = (list_processes or _list_process_commands)()
+    if commands is None:
+        return "process scan failed"
+    needles = {
+        f"{root}{os.sep}" for root in (str(target_dir), os.path.realpath(target_dir))
+    }
+    for command in commands:
+        if _RUST_BUILD_TOOL_RE.search(command) and any(n in command for n in needles):
+            return f"Rust tool running in target: {command[:160]}"
+    return None
+
+
+def _rust_profile_markers_and_locks(cand: Path) -> tuple[bool, list[Path]]:
+    """Inspect `cand` up to depth 2 (no symlinks) for Cargo `.cargo-lock`/`.fingerprint` markers."""
+    has_marker = False
+    locks: list[Path] = []
+    for entry in _scan_real_dir(cand):
+        if entry.is_symlink():
+            continue
+        if entry.name == ".cargo-lock" and entry.is_file(follow_symlinks=False):
+            has_marker = True
+            locks.append(Path(entry.path))
+        elif entry.name == ".fingerprint" and entry.is_dir(follow_symlinks=False):
+            has_marker = True
+        elif entry.is_dir(follow_symlinks=False):
+            for sub in _scan_real_dir(entry.path):
+                if sub.is_symlink():
+                    continue
+                if sub.name == ".cargo-lock" and sub.is_file(follow_symlinks=False):
+                    has_marker = True
+                    locks.append(Path(sub.path))
+                elif sub.name == ".fingerprint" and sub.is_dir(follow_symlinks=False):
+                    has_marker = True
+    return has_marker, locks
+
+
+def _newest_profile_mtime(cand: Path) -> float | None:
+    """Return newest mtime among non-symlink files under `cand`, falling back to dir mtimes."""
+    newest_file: float | None = None
+    newest_dir: float | None = None
+    for dirpath, _dirnames, filenames in os.walk(cand, followlinks=False):
+        try:
+            dst = os.lstat(dirpath)
+        except OSError:
+            continue
+        if not stat.S_ISLNK(dst.st_mode):
+            if newest_dir is None or dst.st_mtime > newest_dir:
+                newest_dir = dst.st_mtime
+        for name in filenames:
+            try:
+                fst = os.lstat(os.path.join(dirpath, name))
+            except OSError:
+                continue
+            if stat.S_ISREG(fst.st_mode):
+                if newest_file is None or fst.st_mtime > newest_file:
+                    newest_file = fst.st_mtime
+    return newest_file if newest_file is not None else newest_dir
+
+
+def sweep_stale_rust_profiles(
+    target_dir: Path,
+    *,
+    max_age_days: float = DEFAULT_RUST_PROFILE_MAX_AGE_DAYS,
+    dry_run: bool = False,
+    list_processes: Callable[[], Sequence[str] | None] | None = None,
+) -> SweepResult:
+    """Evict unlocked, non-symlink, non-`debug` Cargo profile subdirs older than `max_age_days`."""
+    if target_dir.is_symlink() or not target_dir.is_dir():
+        return SweepResult("skipped", "no target directory")
+    if not math.isfinite(max_age_days) or max_age_days < 0:
+        return SweepResult("skipped", "invalid max_age_days")
+    busy = _active_rust_tool_in_target(target_dir, list_processes)
+    if busy is not None:
+        return SweepResult("skipped", busy)
+
+    now = time.time()
+    max_age_sec = max_age_days * 86400.0
+    entries = 0
+    failed = 0
+    links: dict[_FileId, list[int]] = {}
+
+    for entry in _scan_real_dir(target_dir):
+        if entry.name in _RUST_PROFILE_SKIP_NAMES or entry.name.startswith("."):
+            continue
+        if entry.is_symlink() or not entry.is_dir(follow_symlinks=False):
+            continue
+        cand = Path(entry.path)
+        has_marker, lock_paths = _rust_profile_markers_and_locks(cand)
+        if not has_marker:
+            continue
+
+        held_fhs: list[Any] = []
+        locked_ok = True
+        try:
+            for lock_path in lock_paths:
+                try:
+                    fh = lock_path.open("r+", encoding="utf-8")
+                    held_fhs.append(fh)
+                    fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except OSError:
+                    locked_ok = False
+                    break
+            if not locked_ok:
+                continue
+
+            newest = _newest_profile_mtime(cand)
+            if newest is None or now - newest <= max_age_sec:
+                continue
+
+            inventory = _file_stats_under(cand)
+            if not dry_run:
+                _remove_path(cand)
+                if os.path.lexists(cand):
+                    failed += 1
+                    continue
+            entries += 1
+            for st in inventory:
+                record = links.setdefault(
+                    (st.st_dev, st.st_ino), [st.st_nlink, 0, st.st_blocks * 512]
+                )
+                record[1] += 1
+        finally:
+            for fh in held_fhs:
+                with contextlib.suppress(OSError):
+                    fcntl.flock(fh, fcntl.LOCK_UN)
+                with contextlib.suppress(OSError):
+                    fh.close()
+
+    freed = sum(size for nlink, removed, size in links.values() if removed >= nlink)
+    detail = f"{failed} entries could not be removed" if failed else ""
+    return SweepResult("dry_run" if dry_run else "swept", detail, entries, freed)
+
+
+def _combine_rust_sweeps(
+    unit_sweep: SweepResult, profile_sweep: SweepResult
+) -> SweepResult:
+    """Merge `target/debug` unit sweep and non-`debug` profile sweep outcomes."""
+    details = list(
+        dict.fromkeys(d for d in (unit_sweep.detail, profile_sweep.detail) if d)
+    )
+    detail = "; ".join(details)
+    if unit_sweep.status == "skipped" or profile_sweep.status == "skipped":
+        entries = (0 if unit_sweep.status == "skipped" else unit_sweep.entries) + (
+            0 if profile_sweep.status == "skipped" else profile_sweep.entries
+        )
+        freed = (0 if unit_sweep.status == "skipped" else unit_sweep.bytes_freed) + (
+            0 if profile_sweep.status == "skipped" else profile_sweep.bytes_freed
+        )
+        return SweepResult("skipped", detail, entries, freed)
+    return SweepResult(
+        unit_sweep.status,
+        detail,
+        unit_sweep.entries + profile_sweep.entries,
+        unit_sweep.bytes_freed + profile_sweep.bytes_freed,
+    )
+
+
+def _parse_float_env(env: Mapping[str, str], key: str, default: float) -> float:
+    raw = (env.get(key) or "").strip()
+    if not raw:
+        return default
+    try:
+        parsed = float(raw)
+    except ValueError:
+        return default
+    return parsed if math.isfinite(parsed) else default
+
+
+def _tree_size_exceeds_no_follow(root: Path, limit_bytes: float) -> bool:
+    """Return True as soon as non-symlink regular-file bytes under `root` exceed `limit_bytes`."""
+    if limit_bytes < 0 or root.is_symlink() or not root.is_dir():
+        return False
+    total = 0
+    for dirpath, _dirnames, filenames in os.walk(root, followlinks=False):
+        for filename in filenames:
+            try:
+                st = os.lstat(os.path.join(dirpath, filename))
+            except OSError:
+                continue
+            if stat.S_ISREG(st.st_mode):
+                total += st.st_size
+                if total > limit_bytes:
+                    return True
+    return False
+
+
+def _rust_warm_stamp_needs_rewarm(
+    repo_root: Path,
+    stamp: Mapping[str, Any],
+    head_sha: str | None,
+    *,
+    max_age_days: float,
+    max_target_gb: float,
+) -> bool:
+    """Return True when a HEAD-matching Rust warm stamp is stale by age or target size."""
+    finished_at = stamp.get("finished_at")
+    if (
+        max_age_days > 0
+        and not isinstance(finished_at, bool)
+        and isinstance(finished_at, (int, float))
+        and math.isfinite(finished_at)
+        and time.time() - finished_at > max_age_days * 86400.0
+    ):
+        return True
+
+    if max_target_gb > 0 and stamp.get("size_triggered_sha") != head_sha:
+        limit_bytes = max_target_gb * (1024**3)
+        stamped_bytes = stamp.get("target_bytes")
+        if (
+            not isinstance(stamped_bytes, bool)
+            and isinstance(stamped_bytes, (int, float))
+            and math.isfinite(stamped_bytes)
+        ):
+            if stamped_bytes > limit_bytes:
+                return True
+        elif _tree_size_exceeds_no_follow(repo_root / "target", limit_bytes):
+            return True
+    return False
+
+
 def sweep_stale_rust_units(
     target_dir: Path,
     artifact_logs: Sequence[str],
@@ -2085,20 +2316,9 @@ def sweep_stale_rust_units(
             fcntl.flock(lock_fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
             return SweepResult("skipped", "Cargo holds the build lock")
-        commands = (list_processes or _list_process_commands)()
-        if commands is None:
-            return SweepResult("skipped", "process scan failed")
-        needles = {
-            f"{root}{os.sep}"
-            for root in (str(target_dir), os.path.realpath(target_dir))
-        }
-        for command in commands:
-            if _RUST_BUILD_TOOL_RE.search(command) and any(
-                n in command for n in needles
-            ):
-                return SweepResult(
-                    "skipped", f"Rust tool running in target: {command[:160]}"
-                )
+        busy = _active_rust_tool_in_target(target_dir, list_processes)
+        if busy is not None:
+            return SweepResult("skipped", busy)
 
         names: dict[Path, list[str]] = {}
         for paths in uplifted:
@@ -2363,6 +2583,7 @@ def _warm_locked(
     runner: Callable[[tuple[str, ...], Path], int],
     capture: WarmCapture | None,
     sweep_mode: str | None,
+    max_target_gb: float = DEFAULT_WARM_TARGET_MAX_GB,
 ) -> WarmResult:
     if _git_stdout(repo_root, "rev-parse", "--abbrev-ref", "HEAD") != branch:
         return WarmResult("skipped_branch", f"repo is not on {branch}")
@@ -2377,7 +2598,7 @@ def _warm_locked(
         (repo_root / stamp_rel).unlink()
     started_at = time.time()
     optional_failures: list[str] = []
-    artifact_logs: list[str] = []
+    succeeded_artifact_logs: list[str] = []
     for argv, required in steps:
         if (
             capture is not None
@@ -2386,7 +2607,8 @@ def _warm_locked(
             and argv[1] in _CARGO_ARTIFACT_SUBCOMMANDS
         ):
             rc, stdout = capture((*argv[:2], CARGO_ARTIFACT_FLAG, *argv[2:]), repo_root)
-            artifact_logs.append(stdout)
+            if rc == 0:
+                succeeded_artifact_logs.append(stdout)
         else:
             rc = runner(argv, repo_root)
         if rc == 0:
@@ -2406,20 +2628,32 @@ def _warm_locked(
     if sweep_mode == "0":
         sweep = SweepResult("disabled", f"{WARM_SWEEP_ENV}=0")
     elif sweep_mode is not None:
-        sweep = sweep_stale_rust_units(
-            repo_root / "target", artifact_logs, dry_run=sweep_mode == "dry-run"
+        dry_run = sweep_mode == "dry-run"
+        unit_sweep = sweep_stale_rust_units(
+            repo_root / "target", succeeded_artifact_logs, dry_run=dry_run
         )
+        profile_sweep = sweep_stale_rust_profiles(repo_root / "target", dry_run=dry_run)
+        sweep = _combine_rust_sweeps(unit_sweep, profile_sweep)
+    stamp_payload: dict[str, Any] = {
+        "schema_version": WARM_STAMP_SCHEMA,
+        "stack": stack,
+        "branch": branch,
+        "sha": sha,
+        "started_at": started_at,
+        "finished_at": time.time(),
+        "optional_failures": optional_failures,
+    }
+    if stack == "rust":
+        target_bytes = _tree_size_no_follow(repo_root / "target")
+        stamp_payload["target_bytes"] = target_bytes
+        if sweep is not None:
+            stamp_payload["sweep_status"] = sweep.status
+            stamp_payload["sweep_detail"] = sweep.detail
+        if max_target_gb > 0 and target_bytes > max_target_gb * (1024**3):
+            stamp_payload["size_triggered_sha"] = sha
     _write_warm_stamp(
         repo_root,
-        {
-            "schema_version": WARM_STAMP_SCHEMA,
-            "stack": stack,
-            "branch": branch,
-            "sha": sha,
-            "started_at": started_at,
-            "finished_at": time.time(),
-            "optional_failures": optional_failures,
-        },
+        stamp_payload,
         stamp_rel,
     )
     return WarmResult("warmed", sha, sweep)
@@ -2481,6 +2715,9 @@ def warm_base(
             runner or _default_warm_runner,
             capture,
             sweep_mode,
+            max_target_gb=_parse_float_env(
+                active, WARM_TARGET_MAX_GB_ENV, DEFAULT_WARM_TARGET_MAX_GB
+            ),
         )
 
 
@@ -2525,10 +2762,29 @@ def maybe_trigger_warm_base(
         return "skipped_branch"
 
     head_sha = _git_stdout(repo_root, "rev-parse", "HEAD")
+    max_target_gb = _parse_float_env(
+        active, WARM_TARGET_MAX_GB_ENV, DEFAULT_WARM_TARGET_MAX_GB
+    )
+    max_age_days = _parse_float_env(
+        active, WARM_MAX_AGE_DAYS_ENV, DEFAULT_WARM_MAX_AGE_DAYS
+    )
     lagging: list[str] = []
     for stack in eligible:
         stamp = read_warm_stamp(repo_root, stack)
-        if stamp is None or stamp.get("sha") != head_sha:
+        if (
+            stamp is None
+            or stamp.get("sha") != head_sha
+            or (
+                stack == "rust"
+                and _rust_warm_stamp_needs_rewarm(
+                    repo_root,
+                    stamp,
+                    head_sha,
+                    max_age_days=max_age_days,
+                    max_target_gb=max_target_gb,
+                )
+            )
+        ):
             lagging.append(stack)
     if not lagging:
         return "fresh"
@@ -4337,6 +4593,13 @@ def _cmd_bootstrap_seed(ns: argparse.Namespace) -> int:
             base_head = _git_stdout(repo_root, "rev-parse", "HEAD")
             fresh = stamp is not None and stamp.get("sha") == base_head
             print(f"CODEGEN_BASE_FRESH={1 if fresh else 0}")
+    rust_stamp = read_warm_stamp(repo_root, "rust")
+    if rust_stamp is not None and rust_stamp.get("sweep_status") == "skipped":
+        sweep_detail = (
+            str(rust_stamp.get("sweep_detail") or "").replace("\n", " ").strip()
+            or "rust warm sweep was skipped"
+        )
+        print(f"WARM_SWEEP_WARNING={sweep_detail}")
     print(f"WARM_BASE_TRIGGER={maybe_trigger_warm_base(repo_root)}")
     return 0
 

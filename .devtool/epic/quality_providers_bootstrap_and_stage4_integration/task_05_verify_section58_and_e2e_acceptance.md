@@ -1,13 +1,13 @@
 ---
 id: "task_05_verify_section58_and_e2e_acceptance"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "quality_providers_bootstrap_and_stage4_integration"
 dueDate: null
 created: "2026-12-21T13:25:00+07:00"
-modified: "2026-12-21T13:25:00+07:00"
-completedAt: null
+modified: "2026-12-21T09:02:24Z"
+completedAt: "2026-12-21T09:02:24Z"
 labels: ["feature", "integration"]
 order: "a05"
 review_tier: "full"
@@ -60,10 +60,10 @@ Given the live repository "scripts/verify.sh" and isolated "tmp_path" fixtures e
 When "scripts/verify.sh" Section "58" registration is audited, "env VERIFY_SH_ACTIVE=1 bash scripts/verify.sh --static-only --quiet" runs, and the cross-subsystem workflow executes
 Then Section "58" registers all 5 "tests/test_qpbs_*_integration.py" suites with "test_qpbs_e2e_acceptance_integration.py" smoke-eligible, "--static-only --quiet" exits 0, and every cross-subsystem check exits 0
 
-Scenario: [QPBS-EC-05] [Tier C - Integration] Cross-subsystem edge check confirms SDD_WORKSPACE override, leading -- stripping in Playwright harness, and off-board plan overlap excluding sentinel files
-Given "SDD_WORKSPACE" set to a custom temporary directory, "run_playwright_harness.main()" called with "--test-cmd -- <python> -c ... --flag", and a temporary repo with an off-board plan in "docs/superpowers/plans/p1.md" touching "src/shared.py" alongside ".devtool/state/quality_active.json" and ".devtool/state/run.lock"
+Scenario: [QPBS-EC-05] [Tier C - Integration] Cross-subsystem edge check confirms SDD_WORKSPACE per-slug override, leading -- stripping in Playwright harness, and off-board plan/state overlap excluding sentinel and ledger files
+Given "SDD_WORKSPACE" set to a custom temporary base directory, "run_playwright_harness.main()" called with "--test-cmd -- <python> -c ... --flag", and a temporary repo with an off-board plan in "docs/superpowers/plans/p1.md" touching "src/shared.py" alongside ".devtool/state/quality_active.json", ".devtool/state/run.lock", ".devtool/state/gate_ledger.jsonl", and ".devtool/state/<epic_dir>.md" (each mentioning "src/shared.py")
 When "sdd-workspace", "run_playwright_harness.main()", and "sync_task_status.analyze_epic_conflicts()" execute
-Then "sdd-workspace" prints the resolved "SDD_WORKSPACE" directory, "run_playwright_harness.main()" strips the leading "--" and exits 0, and "analyze_epic_conflicts()" reports "docs/superpowers/plans/p1.md" in "off_board_overlaps" while ignoring "quality_active.json" and "run.lock"
+Then "sdd-workspace" prints "<SDD_WORKSPACE>/<slug>" (preserving per-plan isolation), "run_playwright_harness.main()" strips the leading "--" and exits 0, and "analyze_epic_conflicts()" reports "docs/superpowers/plans/p1.md" in "off_board_overlaps" while ignoring "quality_active.json", "run.lock", "gate_ledger.jsonl", and "<epic_dir>.md"
 
 Scenario: [QPBS-ST-05] [Tier C - Integration] check-conflicts transitions from clean active status to reporting sibling HLD ordering notes, skipped backlog epics, and shared runtime-surface warnings
 Given a temporary repository with target "epic_a" (touching "lib/features/player/player_sheet.dart" with contract "dismiss the open sheet"), a sibling "epic_b" in "backlog" whose HLD Status is "Packaged (queued)" and contains "epic_a must rebase on epic_b", and a sibling "epic_c" touching "lib/features/player/player_header.dart" referencing "navigator" and "the current modal"
@@ -106,9 +106,9 @@ Then the missing plan path exits 2 with "'no such plan file'" on stderr, and the
 
 ## Definition of Done
 
-- [ ] Section `"58"` in `scripts/verify.sh` registers all five `tests/test_qpbs_*_integration.py` suites and passes `bash -n` and `--static-only --quiet` (V2, V4)
-- [ ] All 25 BDD integration scenarios across the 5 Batch 2B suites pass with a fresh JUnit XML report at `build/test-results/qpbs-integration.xml` (V3, V5)
-- [ ] `ruff check`, `ruff format --check`, and `mypy` pass on `tests/test_qpbs_e2e_acceptance_integration.py` (V4)
+- [x] Section `"58"` in `scripts/verify.sh` registers all five `tests/test_qpbs_*_integration.py` suites and passes `bash -n` and `--static-only --quiet` (V2, V4) — exit 0, 5 passed (V2) & bash -n + verify.sh --static-only --quiet PASS (V4)
+- [x] All 25 BDD integration scenarios across the 5 Batch 2B suites pass with a fresh JUnit XML report at `build/test-results/qpbs-integration.xml` (V3, V5) — exit 0, 30 passed (25/25 BDD scenarios covered), fresh XML at build/test-results/qpbs-integration.xml
+- [x] `ruff check`, `ruff format --check`, and `mypy` pass on `tests/test_qpbs_e2e_acceptance_integration.py` (V4) — exit 0, 0 findings across ruff check, ruff format --check, and mypy
 
 ## Dependencies & Blockers
 

@@ -271,6 +271,10 @@ if [ -f "$STORAGE_ENGINE" ]; then
       echo "codegen files may be stale. Refresh it with:" >&2
       echo "  python3 $KIT_ROOT/scripts/_worktree_storage.py warm-base --repo-root $REPO_ROOT --stack dart" >&2
     fi
+    _warm_sweep_warning="$(printf '%s\n' "$SEED_OUTPUT" | sed -n 's/^WARM_SWEEP_WARNING=//p' | tail -n 1)"
+    if [ -n "$_warm_sweep_warning" ]; then
+      echo "Warning: Rust base warm sweep was skipped ($_warm_sweep_warning)." >&2
+    fi
   fi
 else
   _ensure_worktree_hub_bridges_fallback
@@ -552,6 +556,17 @@ else
   else
     echo "Running flutter pub get (fast: ~/.pub-cache is global and already warm)..."
     (cd "$WORKTREE_PATH" && flutter pub get)
+  fi
+fi
+
+if [ -f "$WORKTREE_PATH/scripts/ensure_bindings_flutter.sh" ]; then
+  echo "Ensuring Flutter host FFI bindings via scripts/ensure_bindings_flutter.sh..."
+  FFI_BINDINGS_STATUS=0
+  (cd "$WORKTREE_PATH" && bash ./scripts/ensure_bindings_flutter.sh) || FFI_BINDINGS_STATUS=$?
+  if [ "$FFI_BINDINGS_STATUS" -ne 0 ]; then
+    echo "Error: scripts/ensure_bindings_flutter.sh failed (exit $FFI_BINDINGS_STATUS)." >&2
+    _restore_ide_title_before_exit
+    exit "$FFI_BINDINGS_STATUS"
   fi
 fi
 

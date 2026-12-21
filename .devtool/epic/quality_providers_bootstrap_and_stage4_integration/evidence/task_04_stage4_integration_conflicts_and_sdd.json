@@ -1,0 +1,184 @@
+{
+  "schema": 1,
+  "task": "task_04_stage4_integration_conflicts_and_sdd",
+  "runs": {
+    "red": {
+      "head": "82eb7fc852222b5320e919c906959e368a1e9e25",
+      "tree": "16a64736f4e4ca486c1788751688026265786176",
+      "patch_id": "103251c69ad3b472489623b3a3e698d2791d0f9f",
+      "started": "2026-12-21T07:32:29Z",
+      "finished": "2026-12-21T07:32:30Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_qpbs_stage4_conflicts_and_sdd_integration.py::test_qpbs_hp_04_hyphen_title_changed_tests_and_sdd_anchoring",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-21T07:32:29Z",
+          "finished": "2026-12-21T07:32:29Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_________ test_qpbs_hp_04_hyphen_title_changed_tests_and_sdd_anchoring _________",
+            "tests/test_qpbs_stage4_conflicts_and_sdd_integration.py:161: in test_qpbs_hp_04_hyphen_title_changed_tests_and_sdd_anchoring",
+            "    assert vt_data[\"changed_test_files\"] == [\"tests/test_new_feature.py\"]",
+            "           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+            "E   KeyError: 'changed_test_files'",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_qpbs_stage4_conflicts_and_sdd_integration.py::test_qpbs_hp_04_hyphen_title_changed_tests_and_sdd_anchoring",
+            "1 failed in 0.58s"
+          ],
+          "output_sha256": "f0686ac19e3bcc5f3c74770dc2d9a1ee72677fc4dc07c3249711f724c17f1cab",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "82eb7fc852222b5320e919c906959e368a1e9e25",
+      "tree": "13642816b30d975e269201b65af751ee4ca6516c",
+      "patch_id": "0579743307203c4bef2e473c2d580d67ac70aa2e",
+      "started": "2026-12-21T07:37:52Z",
+      "finished": "2026-12-21T07:40:05Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_qpbs_stage4_conflicts_and_sdd_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-21T07:37:52Z",
+          "finished": "2026-12-21T07:37:58Z",
+          "output_tail": [
+            ".........                                                                [100%]",
+            "9 passed in 5.90s"
+          ],
+          "output_sha256": "bebeb1b329f4754347dcd7250f6f921f1cf5ae8fa1907b797107dab9ff31d482",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 skills/finishing-a-development-branch/resources/scripts/test_integrate_branch.py tests/test_phase3_watchdog_se12_and_c7.py tests/test_multi_epic_governance_acceptance.py tests/test_slqr_receipt_coverage_and_scaffolder.py tests/test_rsdh_orchestration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-21T07:37:58Z",
+          "finished": "2026-12-21T07:39:59Z",
+          "output_tail": [
+            "........................................................................ [ 67%]",
+            "...................................                                      [100%]",
+            "107 passed in 119.83s (0:01:59)"
+          ],
+          "output_sha256": "51f57a6c83d7e3517e250257570f751340a75279bd709e7ec86f9a3131233097",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check skills/finishing-a-development-branch/resources/scripts/integrate_branch.py skills/dev-implementation/resources/scripts/sync_task_status.py tests/test_qpbs_stage4_conflicts_and_sdd_integration.py && ruff format --check skills/finishing-a-development-branch/resources/scripts/integrate_branch.py skills/dev-implementation/resources/scripts/sync_task_status.py tests/test_qpbs_stage4_conflicts_and_sdd_integration.py && mypy skills/finishing-a-development-branch/resources/scripts/integrate_branch.py skills/dev-implementation/resources/scripts/sync_task_status.py tests/test_qpbs_stage4_conflicts_and_sdd_integration.py --ignore-missing-imports --follow-imports=silent && bash -n skills/subagent-driven-development/scripts/sdd-workspace && d3nexus check-doc skills/subagent-driven-development/SKILL.md skills/finishing-a-development-branch/SKILL.md",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-21T07:39:59Z",
+          "finished": "2026-12-21T07:39:59Z",
+          "output_tail": [
+            "All checks passed!",
+            "3 files already formatted",
+            "Success: no issues found in 3 source files",
+            "  checked 2 documents, 0 findings"
+          ],
+          "output_sha256": "49a1d96080dc8e69bb46657b36beb02dad8d1cd4d97942342ad2a701de7d8206",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/qpbs-task-04.xml tests/test_qpbs_stage4_conflicts_and_sdd_integration.py",
+          "expect": "exit 0; results build/test-results/qpbs-task-04.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-21T07:39:59Z",
+          "finished": "2026-12-21T07:40:05Z",
+          "output_tail": [
+            ".........                                                                [100%]",
+            "9 passed in 5.49s"
+          ],
+          "output_sha256": "f2f1d7366684bf31557092a677250f0de631376728df0b77f1805d0cb36564e6",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/qpbs-task-04.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 5,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_qpbs_hp_04_hyphen_title_changed_tests_and_sdd_anchoring",
+                  "classname": "tests.test_qpbs_stage4_conflicts_and_sdd_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qpbs_ec_04_preflight_warns_sha_pinned_refs_ignoring_vi_mirrors",
+                  "classname": "tests.test_qpbs_stage4_conflicts_and_sdd_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qpbs_st_04_rebase_strategy_merge_preserves_shas_across_verify_and_land",
+                  "classname": "tests.test_qpbs_stage4_conflicts_and_sdd_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qpbs_ar_04_check_epic_file_conflicts_contract_and_analyze_isolation",
+                  "classname": "tests.test_qpbs_stage4_conflicts_and_sdd_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qpbs_fr_04_rebase_strategy_merge_conflict_refuses_verify_and_aborts_cleanly",
+                  "classname": "tests.test_qpbs_stage4_conflicts_and_sdd_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/dev-implementation/resources/scripts/sync_task_status.py",
+            "skills/finishing-a-development-branch/SKILL.md",
+            "skills/finishing-a-development-branch/resources/scripts/integrate_branch.py",
+            "skills/subagent-driven-development/SKILL.md",
+            "skills/subagent-driven-development/scripts/sdd-workspace",
+            "tests/test_qpbs_stage4_conflicts_and_sdd_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

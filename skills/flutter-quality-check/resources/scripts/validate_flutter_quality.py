@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 from collections.abc import Mapping, Sequence
 import json
+import math
 import os
 from pathlib import Path
 import shutil
@@ -21,9 +22,14 @@ if str(_QC_SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(_QC_SCRIPTS_DIR))
 
 from _provider_manifest_common import (  # type: ignore[import-not-found]  # noqa: E402
+    DEFAULT_MIN_FREE_DISK_GB,
+    DEFAULT_PROFRAW_MIN_AGE_SECONDS,
+    check_free_disk_headroom,
     format_validator_cli_output,
+    sweep_stale_profraw,
     validate_additive_provider_fields,
     validate_dual_floor_coverage,
+    validate_mobile_test_closure_hygiene,
 )
 
 DEFAULT_STALE_WITHOUT_LSOF_SECONDS = 3600.0
@@ -163,6 +169,7 @@ def validate_flutter_config(
         )
 
     findings.extend(validate_additive_provider_fields(config))
+    findings.extend(validate_mobile_test_closure_hygiene(config))
 
     capabilities = config.get("capabilities", {})
     if not isinstance(capabilities, dict):
@@ -307,6 +314,89 @@ def validate_flutter_config(
     }
 
 
+def _run_ffi_bindings_preflight(
+    root_path: Path,
+    env: Mapping[str, str] | None = None,
+) -> dict[str, Any] | None:
+    """Invoke `scripts/ensure_bindings_flutter.sh` when present; return a blocker finding on failure."""
+    root_path = root_path.resolve()
+    script_path = root_path / "scripts" / "ensure_bindings_flutter.sh"
+    if not script_path.is_file():
+        return None
+    try:
+        proc = subprocess.run(
+            ["bash", str(script_path)],
+            cwd=str(root_path),
+            capture_output=True,
+            text=True,
+            env=dict(env) if env is not None else None,
+            check=False,
+        )
+    except OSError as exc:
+        return _finding(
+            "ffi_bindings_preflight_failed",
+            f"Failed to execute scripts/ensure_bindings_flutter.sh: {exc}",
+        )
+    if proc.returncode != 0:
+        detail = proc.stderr.strip() or proc.stdout.strip()
+        msg = (
+            f"scripts/ensure_bindings_flutter.sh failed with exit code {proc.returncode}"
+            + (f": {detail}" if detail else "")
+        )
+        return _finding("ffi_bindings_preflight_failed", msg)
+    return None
+
+
+def run_preflight(
+    repo_root: Path | str,
+    *,
+    min_free_gb: float = DEFAULT_MIN_FREE_DISK_GB,
+    sweep_profraw: bool = True,
+) -> dict[str, Any]:
+    """Run Flutter disk-headroom, stale *.profraw, and FFI bindings preflight checks."""
+    root_path = Path(repo_root).resolve()
+    swept = [str(p) for p in sweep_stale_profraw(root_path)] if sweep_profraw else []
+    findings: list[dict[str, Any]] = []
+    disk_finding = check_free_disk_headroom(root_path, min_free_gb=min_free_gb)
+    if disk_finding is not None:
+        findings.append(disk_finding)
+    ffi_finding = _run_ffi_bindings_preflight(root_path)
+    if ffi_finding is not None:
+        findings.append(ffi_finding)
+    return {
+        "status": "BLOCKED" if findings else "PASS",
+        "findings": findings,
+        "swept_profraw": swept,
+    }
+
+
+def _resolve_repo_root(config_path: Path, explicit_root: str | None) -> Path:
+    if explicit_root:
+        return Path(explicit_root).resolve()
+    resolved = config_path.resolve()
+    if resolved.parent.name == "quality" and resolved.parent.parent.name == ".agents":
+        return resolved.parents[2]
+    return resolved.parent
+
+
+def _resolve_min_free_gb(
+    min_free_gb: float | None,
+    env: Mapping[str, str],
+) -> float | None:
+    if min_free_gb is not None:
+        return min_free_gb
+    raw = (env.get("D3NEXUS_DISK_MIN_GB") or "").strip()
+    if not raw:
+        return None
+    try:
+        parsed = float(raw)
+    except ValueError:
+        return None
+    if not math.isfinite(parsed) or parsed <= 0.0:
+        return None
+    return parsed
+
+
 def run_capabilities(
     config: dict[str, Any],
     profile: str,
@@ -318,6 +408,7 @@ def run_capabilities(
     log_dir: Path | str | None = None,
     env: Mapping[str, str] | None = None,
     min_reap_age_seconds: float = 30.0,
+    min_free_gb: float | None = None,
 ) -> dict[str, Any]:
     """Execute Flutter capabilities for the requested profile and return a Provider Result Contract v1 document."""
     start_time = time.time()
@@ -375,6 +466,8 @@ def run_capabilities(
     child_env = dict(os.environ if env is None else env)
     raw_tmp = child_env.get("TMPDIR", "").strip()
     effective_tmp: Path | None = Path(raw_tmp) if raw_tmp else None
+    effective_min_free_gb = _resolve_min_free_gb(min_free_gb, child_env)
+    ffi_preflight_done = False
 
     for cap_name in caps_to_run:
         cap_val = capabilities.get(cap_name)
@@ -387,69 +480,109 @@ def run_capabilities(
         ]
 
         is_test_cap = _is_flutter_test_capability(cap_name, substituted_cmd)
+        needs_ffi_preflight = is_test_cap or cap_name == "coverage"
         if is_test_cap:
             reap_orphaned_flutter_test_tmpdir(
                 effective_tmp, min_age_seconds=min_reap_age_seconds
+            )
+            sweep_stale_profraw(
+                root_path, min_age_seconds=DEFAULT_PROFRAW_MIN_AGE_SECONDS
             )
 
         check_start = time.time()
         log_file = resolved_log_dir / f"{cap_name}.log"
         check_status = "PASS"
         summary = f"Capability '{cap_name}' passed"
+        check_duration = 0.0
+        disk_blocked = False
+        ffi_blocked = False
 
-        try:
-            try:
-                res = subprocess.run(
-                    substituted_cmd,
-                    cwd=str(root_path),
-                    capture_output=True,
-                    text=True,
-                    env=child_env,
-                    check=False,
-                )
-                check_duration = round(time.time() - check_start, 3)
-                log_file.write_text(
-                    f"$ {' '.join(substituted_cmd)}\n"
-                    f"[exit_code: {res.returncode}]\n"
-                    f"--- STDOUT ---\n{res.stdout}\n"
-                    f"--- STDERR ---\n{res.stderr}\n",
-                    encoding="utf-8",
-                )
-                if "contract" in cap_name:
-                    if res.returncode == 0:
-                        check_status = "PASS"
-                    elif res.returncode == 2:
-                        check_status = "BLOCKED"
-                        summary = f"Capability '{cap_name}' blocked: {res.stderr.strip() or res.stdout.strip()}"
-                    else:
-                        check_status = "FAIL"
-                        summary = f"Capability '{cap_name}' failed: {res.stderr.strip() or res.stdout.strip()}"
-                elif res.returncode != 0:
-                    check_status = "FAIL"
-                    summary = (
-                        f"Capability '{cap_name}' failed with exit code {res.returncode}: "
-                        f"{res.stderr.strip() or res.stdout.strip()}"
-                    )
-            except (FileNotFoundError, PermissionError) as exc:
+        if is_test_cap and effective_min_free_gb is not None:
+            disk_finding = check_free_disk_headroom(
+                root_path, min_free_gb=effective_min_free_gb
+            )
+            if disk_finding is not None:
+                disk_blocked = True
                 check_duration = round(time.time() - check_start, 3)
                 check_status = "BLOCKED"
-                summary = f"Binary execution blocker for '{cap_name}': {exc}"
+                summary = str(disk_finding["message"])
                 log_file.write_text(
-                    f"$ {' '.join(substituted_cmd)}\nERROR: {summary}\n",
+                    f"$ {' '.join(substituted_cmd)}\nBLOCKED: {summary}\n",
                     encoding="utf-8",
                 )
-                blockers.append(
-                    _finding(
-                        "binary_execution_blocker",
-                        summary,
-                        capability=cap_name,
+                blockers.append({**disk_finding, "capability": cap_name})
+
+        if not disk_blocked and needs_ffi_preflight and not ffi_preflight_done:
+            ffi_preflight_done = True
+            ffi_finding = _run_ffi_bindings_preflight(root_path, env=child_env)
+            if ffi_finding is not None:
+                ffi_blocked = True
+                check_duration = round(time.time() - check_start, 3)
+                check_status = "BLOCKED"
+                summary = str(ffi_finding["message"])
+                log_file.write_text(
+                    f"$ bash {root_path / 'scripts' / 'ensure_bindings_flutter.sh'}\nBLOCKED: {summary}\n",
+                    encoding="utf-8",
+                )
+                blockers.append({**ffi_finding, "capability": cap_name})
+
+        if not disk_blocked and not ffi_blocked:
+            try:
+                try:
+                    res = subprocess.run(
+                        substituted_cmd,
+                        cwd=str(root_path),
+                        capture_output=True,
+                        text=True,
+                        env=child_env,
+                        check=False,
                     )
-                )
-        finally:
-            if is_test_cap:
-                reap_orphaned_flutter_test_tmpdir(
-                    effective_tmp, min_age_seconds=min_reap_age_seconds
-                )
+                    check_duration = round(time.time() - check_start, 3)
+                    log_file.write_text(
+                        f"$ {' '.join(substituted_cmd)}\n"
+                        f"[exit_code: {res.returncode}]\n"
+                        f"--- STDOUT ---\n{res.stdout}\n"
+                        f"--- STDERR ---\n{res.stderr}\n",
+                        encoding="utf-8",
+                    )
+                    if "contract" in cap_name:
+                        if res.returncode == 0:
+                            check_status = "PASS"
+                        elif res.returncode == 2:
+                            check_status = "BLOCKED"
+                            summary = f"Capability '{cap_name}' blocked: {res.stderr.strip() or res.stdout.strip()}"
+                        else:
+                            check_status = "FAIL"
+                            summary = f"Capability '{cap_name}' failed: {res.stderr.strip() or res.stdout.strip()}"
+                    elif res.returncode != 0:
+                        check_status = "FAIL"
+                        summary = (
+                            f"Capability '{cap_name}' failed with exit code {res.returncode}: "
+                            f"{res.stderr.strip() or res.stdout.strip()}"
+                        )
+                except (FileNotFoundError, PermissionError) as exc:
+                    check_duration = round(time.time() - check_start, 3)
+                    check_status = "BLOCKED"
+                    summary = f"Binary execution blocker for '{cap_name}': {exc}"
+                    log_file.write_text(
+                        f"$ {' '.join(substituted_cmd)}\nERROR: {summary}\n",
+                        encoding="utf-8",
+                    )
+                    blockers.append(
+                        _finding(
+                            "binary_execution_blocker",
+                            summary,
+                            capability=cap_name,
+                        )
+                    )
+            finally:
+                if is_test_cap:
+                    reap_orphaned_flutter_test_tmpdir(
+                        effective_tmp, min_age_seconds=min_reap_age_seconds
+                    )
+                    sweep_stale_profraw(
+                        root_path, min_age_seconds=DEFAULT_PROFRAW_MIN_AGE_SECONDS
+                    )
 
         evidence_id = f"{cap_name}-evidence"
         try:
@@ -481,6 +614,9 @@ def run_capabilities(
             overall_status = "FAIL"
         elif check_status == "BLOCKED" and overall_status != "FAIL":
             overall_status = "BLOCKED"
+
+        if disk_blocked or ffi_blocked:
+            break
 
     actual_finished_head = _get_git_head(root_path)
     if (
@@ -526,6 +662,16 @@ def main() -> int:
         help="Requested profile (pr, epic, scheduled, release)",
     )
     parser.add_argument(
+        "--preflight",
+        action="store_true",
+        help="Run disk-headroom and stale *.profraw preflight checks",
+    )
+    parser.add_argument(
+        "--repo-root",
+        default=None,
+        help="Repository root for --preflight (defaults to config file repository root)",
+    )
+    parser.add_argument(
         "--verbose", action="store_true", help="Expand capability breakdown on PASS"
     )
     parser.add_argument(
@@ -554,6 +700,27 @@ def main() -> int:
                 "status": "BLOCKED",
                 "findings": [_finding("invalid_json", f"JSON parsing failed: {err}")],
             }
+
+    if args.preflight:
+        preflight_res = run_preflight(_resolve_repo_root(config_path, args.repo_root))
+        merged_findings = sorted(
+            [*res["findings"], *preflight_res["findings"]],
+            key=lambda f: (
+                f.get("code", ""),
+                f.get("capability", ""),
+                f.get("field", ""),
+                f.get("message", ""),
+            ),
+        )
+        res = {
+            "status": (
+                "BLOCKED"
+                if res["status"] == "BLOCKED" or preflight_res["status"] == "BLOCKED"
+                else "PASS"
+            ),
+            "findings": merged_findings,
+            "swept_profraw": preflight_res["swept_profraw"],
+        }
 
     profiles_obj = data.get("profiles") if isinstance(data, dict) else None
     profile_caps = (

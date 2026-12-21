@@ -15,9 +15,13 @@ if str(_QC_SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(_QC_SCRIPTS_DIR))
 
 from _provider_manifest_common import (  # type: ignore[import-not-found]  # noqa: E402
+    DEFAULT_MIN_FREE_DISK_GB,
+    check_free_disk_headroom,
     format_validator_cli_output,
+    sweep_stale_profraw,
     validate_additive_provider_fields,
     validate_dual_floor_coverage,
+    validate_mobile_test_closure_hygiene,
 )
 
 
@@ -43,6 +47,7 @@ def validate_ios_config(
         )
 
     findings.extend(validate_additive_provider_fields(config))
+    findings.extend(validate_mobile_test_closure_hygiene(config))
 
     capabilities = config.get("capabilities", {})
     if not isinstance(capabilities, dict):
@@ -187,6 +192,33 @@ def validate_ios_config(
     }
 
 
+def run_preflight(
+    repo_root: Path | str,
+    *,
+    min_free_gb: float = DEFAULT_MIN_FREE_DISK_GB,
+    sweep_profraw: bool = True,
+) -> dict[str, Any]:
+    """Run iOS disk-headroom and stale *.profraw preflight checks."""
+    root_path = Path(repo_root)
+    swept = [str(p) for p in sweep_stale_profraw(root_path)] if sweep_profraw else []
+    disk_finding = check_free_disk_headroom(root_path, min_free_gb=min_free_gb)
+    findings = [disk_finding] if disk_finding is not None else []
+    return {
+        "status": "BLOCKED" if findings else "PASS",
+        "findings": findings,
+        "swept_profraw": swept,
+    }
+
+
+def _resolve_repo_root(config_path: Path, explicit_root: str | None) -> Path:
+    if explicit_root:
+        return Path(explicit_root)
+    resolved = config_path.resolve()
+    if resolved.parent.name == "quality" and resolved.parent.parent.name == ".agents":
+        return resolved.parents[2]
+    return resolved.parent
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description="Validate iOS quality capability manifest."
@@ -196,6 +228,16 @@ def main() -> int:
         "--profile",
         default="pr",
         help="Requested profile (pr, epic, scheduled, release)",
+    )
+    parser.add_argument(
+        "--preflight",
+        action="store_true",
+        help="Run disk-headroom and stale *.profraw preflight checks",
+    )
+    parser.add_argument(
+        "--repo-root",
+        default=None,
+        help="Repository root for --preflight (defaults to config file repository root)",
     )
     parser.add_argument(
         "--verbose", action="store_true", help="Expand capability breakdown on PASS"
@@ -226,6 +268,27 @@ def main() -> int:
                 "status": "BLOCKED",
                 "findings": [_finding("invalid_json", f"JSON parsing failed: {err}")],
             }
+
+    if args.preflight:
+        preflight_res = run_preflight(_resolve_repo_root(config_path, args.repo_root))
+        merged_findings = sorted(
+            [*res["findings"], *preflight_res["findings"]],
+            key=lambda f: (
+                f.get("code", ""),
+                f.get("capability", ""),
+                f.get("field", ""),
+                f.get("message", ""),
+            ),
+        )
+        res = {
+            "status": (
+                "BLOCKED"
+                if res["status"] == "BLOCKED" or preflight_res["status"] == "BLOCKED"
+                else "PASS"
+            ),
+            "findings": merged_findings,
+            "swept_profraw": preflight_res["swept_profraw"],
+        }
 
     profiles_obj = data.get("profiles") if isinstance(data, dict) else None
     profile_caps = (

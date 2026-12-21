@@ -122,6 +122,13 @@ digraph process {
 Read [references/setup.md](references/setup.md) before dispatching Task 1: the isolated
 workspace, the plan's ledger, and the pre-flight conflict scan.
 
+- **Single anchored workspace (`SDD_WORKSPACE`)**: `scripts/sdd-workspace PLAN_FILE` anchors the
+  workspace to the primary checkout via `git rev-parse --path-format=absolute --git-common-dir`
+  (fallback `--show-toplevel`), so checkouts and linked worktrees share one
+  `<primary-root>/.superpowers/sdd/<plan-slug>/` ledger and brief directory. Export
+  `SDD_WORKSPACE=<base-dir>` to override the base; `/<plan-slug>` is still appended, keeping per-plan
+  isolation. From a linked worktree, ledger, brief, and report writes land outside its `cwd`.
+
 ## Model Selection
 
 Read [references/model-selection.md](references/model-selection.md) before every dispatch: in an
@@ -194,15 +201,12 @@ A task without a Verification table keeps the commit flow described here.
   returns only status, commits, a one-line test summary, and concerns.
 - A dispatch prompt describes one task, not the session's history. Do not
   paste accumulated prior-task summaries ("state after Tasks 1-3") into
-  later dispatches — a real session's dispatch hit 42k chars of which 99%
-  was pasted history. A fresh subagent needs its task, the interfaces it
+  later dispatches. A fresh subagent needs its task, the interfaces it
   touches, and the global constraints. Nothing else.
 - The dispatch carries the no-subagents contract (it is in the
   implementer template): the implementer never dispatches subagents —
   not helpers, and never a reviewer. Review arrives from you, after the
-  report. In real sessions, every reviewer a worker spawned duplicated
-  the task review the controller dispatched anyway — a full extra
-  review seat per task.
+  report.
 - If an earlier task parked a finding in the area this task touches, carry
   a pointer to that ledger entry in the dispatch.
 - Record the implementer's agent identity from the dispatch result —
@@ -230,9 +234,8 @@ Implementer subagents report one of four statuses. Handle each appropriately:
 
 **Never** ignore an escalation or force the same model to retry without changes. If the implementer said it's stuck, something needs to change.
 
-If the implementer asks questions — before starting or mid-task — answer
-clearly and completely, provide additional context if needed, and don't
-rush it into implementation.
+If the implementer asks questions, before starting or mid-task, answer
+them completely and don't rush it into implementation.
 
 ### 3. Review the task
 
@@ -265,9 +268,7 @@ fixed before merge.
 
 If the final whole-branch review returns findings, dispatch ONE fix subagent
 with the complete findings list — not one fixer per finding.
-Per-finding fixers each rebuild context and re-run suites; a real
-session's final-review fix wave cost more than all its tasks combined.
-Then run exactly one scoped re-review of the fix wave
+Per-finding fixers each rebuild context and re-run suites. Then run exactly one scoped re-review of the fix wave
 (`scripts/review-package PLAN_FILE FIX_BASE HEAD` over the fix range,
 [re-review-prompt.md](re-review-prompt.md)).
 Adjudicate any residual findings as in the task loop's breaker: park with
@@ -288,9 +289,10 @@ whatever you got wrong. A ruling that dies with the workspace was a decision
 made in secret.
 
 When the final whole-branch review is clean and its fixes are merged,
-delete this plan's workspace (`rm -rf <workspace>`) — the git history is
-the record now. Sibling directories belong to other plans; leave them
-alone.
+delete this plan's anchored workspace (`rm -rf <workspace>`) and remove any
+stray legacy copy under `.worktrees/*/.superpowers/sdd/<plan-slug>` — the git
+history is the record now. Sibling directories belong to other plans; leave
+them alone.
 
 Use d3nexus:finishing-a-development-branch.
 

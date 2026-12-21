@@ -160,7 +160,7 @@ class RegistryContractTests(unittest.TestCase):
         valid = registry(provider("alpha"))
         valid["pool_mounts"] = [
             {"path": ".dart_tool", "mode": "cow_copy"},
-            {"path": "target", "mode": "symlink"},
+            {"path": "target", "mode": "cow_copy"},
         ]
         ok = validate_registry(valid, "epic", available_skills={"d3nexus:alpha"})
         self.assertEqual("PASS", ok["status"])

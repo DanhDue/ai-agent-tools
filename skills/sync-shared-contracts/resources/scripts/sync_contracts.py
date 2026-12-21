@@ -861,7 +861,10 @@ def resolve_default_domain(repo_root: Path, explicit_domain: str | None = None) 
         except (OSError, RuntimeError):
             resolved_dir = None
 
-        if resolved_dir is not None and not (resolved_dir / "api_contract.md").is_file():
+        if (
+            resolved_dir is not None
+            and not (resolved_dir / "api_contract.md").is_file()
+        ):
             try:
                 sub_domains = sorted(
                     p.name
@@ -1241,9 +1244,7 @@ def scan_target_codebase(
                             found_keys.add(orig_key)
                             break
 
-            pending_eps = [
-                ep for ep in compiled_endpoints if ep not in found_endpoints
-            ]
+            pending_eps = [ep for ep in compiled_endpoints if ep not in found_endpoints]
             if pending_eps:
                 file_verbs = _extract_http_verbs(content)
                 for ep in pending_eps:
@@ -3186,7 +3187,10 @@ def main(argv: list[str] | None = None) -> int:
         "--strict", action="store_true", help="Exit 1 if drift detected"
     )
     p_check.add_argument(
-        "--rfc", action="append", help="Target RFC ID for scoped check"
+        "--rfc",
+        action="extend",
+        nargs="+",
+        help="Target RFC ID(s) for scoped check (multi-value or repeatable)",
     )
     p_check.add_argument(
         "--ignore-unacked-out-of-scope",
@@ -3215,7 +3219,12 @@ def main(argv: list[str] | None = None) -> int:
         help="Contract domain name (auto-detected when omitted)",
     )
     p_ack.add_argument("--snapshot", type=str, help="Expected snapshot ID")
-    p_ack.add_argument("--rfc", action="append", help="RFC ID to acknowledge")
+    p_ack.add_argument(
+        "--rfc",
+        action="extend",
+        nargs="+",
+        help="RFC ID(s) to acknowledge (multi-value or repeatable)",
+    )
     p_ack.add_argument("--all-rfcs", action="store_true", help="Acknowledge all RFCs")
     p_ack.add_argument(
         "--allow-uncommitted-hub",

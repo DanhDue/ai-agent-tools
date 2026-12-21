@@ -1,13 +1,13 @@
 ---
 id: "task_03_rust_sweep_ffi_bootstrap_and_rfc_cli"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "quality_providers_bootstrap_and_stage4_integration"
 dueDate: null
 created: "2026-12-21T13:25:00+07:00"
-modified: "2026-12-21T13:25:00+07:00"
-completedAt: null
+modified: "2026-12-21T08:17:48Z"
+completedAt: "2026-12-21T08:17:48Z"
 labels: ["feature", "concurrency"]
 order: "a03"
 review_tier: "full"
@@ -77,20 +77,20 @@ Given a temporary Rust repository with a stale "target/llvm-cov-target" profile 
 When "sweep_stale_rust_profiles()" runs, "bootstrap_worktree.sh" runs on the Flutter worktree, and "sync_contracts.py ack --rfc RFC-001 RFC-002" followed by "sync_contracts.py check --rfc RFC-001 RFC-002 --strict" execute
 Then "target/llvm-cov-target" is removed while "target/release" is preserved, "scripts/ensure_bindings_flutter.sh" executes idempotently creating its marker file, and both "sync_contracts.py" commands exit 0 acknowledging and verifying both "RFC-001" and "RFC-002"
 
-Scenario: [QPBS-EC-03] [Tier C - Integration] maybe_trigger_warm_base triggers on target size or stamp age while preserving fresh for legacy stamps without finished_at, and sync_contracts accepts mixed repeated and multi-value --rfc flags
-Given a temporary Rust repository whose warm stamp matches "HEAD" under three cases: (A) stamp lacks "finished_at" and "target/" is small, (B) stamp "finished_at" is 10 days old, and (C) stamp is fresh but "target/" exceeds "D3NEXUS_WARM_TARGET_MAX_GB=0.0001", plus a Satellite workspace with "RFC-001", "RFC-002", and "RFC-003"
-When "maybe_trigger_warm_base()" runs for cases A, B, and C, and "sync_contracts.py ack --rfc RFC-001 RFC-002 --rfc RFC-003" executes
-Then case A returns "'fresh'" with 0 spawns, cases B and C each return "'spawned'", and "sync_contracts.py ack" records all 3 RFCs ("['RFC-001', 'RFC-002', 'RFC-003']") in ".agents/contract_sync.json"
+Scenario: [QPBS-EC-03] [Tier C - Integration] maybe_trigger_warm_base triggers on target size (with single-fire hysteresis per SHA) or stamp age while preserving fresh for legacy stamps without finished_at, and sync_contracts accepts mixed repeated and multi-value --rfc flags
+Given a temporary Rust repository whose warm stamp matches "HEAD" under four cases: (A) stamp lacks "finished_at" and "target/" is small, (B) stamp "finished_at" is 10 days old, (C) stamp is fresh and "target/" exceeds "D3NEXUS_WARM_TARGET_MAX_GB=0.0001" with no "size_triggered_sha", and (D) same oversized "target/" after stamp records "size_triggered_sha == HEAD", plus a Satellite workspace with "RFC-001", "RFC-002", and "RFC-003"
+When "maybe_trigger_warm_base()" runs for cases A, B, C, and D, and "sync_contracts.py ack --rfc RFC-001 RFC-002 --rfc RFC-003" executes
+Then cases A and D return "'fresh'" with 0 spawns, cases B and C each return "'spawned'", and "sync_contracts.py ack" records all 3 RFCs ("['RFC-001', 'RFC-002', 'RFC-003']") in ".agents/contract_sync.json"
 
-Scenario: [QPBS-ST-03] [Tier C - Integration] warm_base sweeps succeeded step hashes even when an optional Cargo step fails and surfaces skipped sweep warnings via bootstrap-seed
-Given a temporary Rust repository running "warm_base()" where required "cargo check" succeeds with captured artifact JSON while optional "cargo clippy" exits 1, followed by a second run whose sweep is skipped due to missing lock
+Scenario: [QPBS-ST-03] [Tier C - Integration] warm_base sweeps succeeded step hashes even when an optional Cargo step fails, honors D3NEXUS_WARM_SWEEP=0, and surfaces skipped sweep warnings via bootstrap-seed
+Given a temporary Rust repository running "warm_base()" where (1) required "cargo check" succeeds with captured artifact JSON while optional "cargo clippy" exits 1, (2) "D3NEXUS_WARM_SWEEP=0" is set with an old "target/custom-prof" dir present, and (3) a warm stamp records "sweep_status == 'skipped'"
 When "_worktree_storage.warm_base()" and "bootstrap-seed" execute
-Then the first run writes "sweep_status == 'swept'" in "target/.d3nexus-warm.json" evicting stale hashes not in the succeeded required step, and when "sweep_status == 'skipped'" is recorded in the warm stamp, "bootstrap-seed" prints a "WARM_SWEEP_WARNING=" line
+Then run (1) writes "sweep_status == 'swept'" in "target/.d3nexus-warm.json" evicting stale hashes not in the succeeded required step, run (2) preserves "target/custom-prof" with "sweep_status == 'disabled'", and for run (3) "bootstrap-seed" prints a "WARM_SWEEP_WARNING=" line
 
-Scenario: [QPBS-AR-03] [Tier C - Integration] sweep_stale_rust_profiles respects symlinks, active .cargo-lock holders, and running Rust processes without touching target/debug
-Given a temporary Rust "target/" directory containing "target/debug" (old mtime), a symlinked "target/release" pointing outside, a locked "target/nextest" holding an exclusive flock on ".cargo-lock", and an unlocked stale "target/custom-prof" (mtime 20 days ago)
+Scenario: [QPBS-AR-03] [Tier C - Integration] sweep_stale_rust_profiles respects symlinks, nested .cargo-lock holders, criterion baselines, and running Rust processes without touching target/debug
+Given a temporary Rust "target/" directory containing "target/debug" (old mtime), a symlinked "target/release" pointing outside, a locked "target/aarch64-apple-darwin/debug" holding an exclusive flock on a nested ".cargo-lock", an old "target/criterion" baseline dir, and an unlocked stale "target/custom-prof" (containing ".fingerprint" with mtime 20 days ago)
 When "_worktree_storage.sweep_stale_rust_profiles()" executes
-Then "target/debug", symlinked "target/release" (and its external target), and locked "target/nextest" are all untouched, while only unlocked stale "target/custom-prof" is removed
+Then "target/debug", symlinked "target/release" (and its external target), nested-locked "target/aarch64-apple-darwin", and "target/criterion" are all untouched, while only unlocked stale "target/custom-prof" is removed
 
 Scenario: [QPBS-FR-03] [Tier C - Integration] validate_flutter_quality run_capabilities fails closed with BLOCKED when scripts/ensure_bindings_flutter.sh exits non-zero
 Given a temporary Flutter repository with an executable "scripts/ensure_bindings_flutter.sh" that prints an error to stderr and exits 1, and a test capability that would otherwise pass
@@ -119,21 +119,21 @@ Then it aborts before running the test capability and returns "status == 'BLOCKE
 ## Decisions Already Made
 
 - **Source (`scripts/_worktree_storage.py:2053-2120, 2380-2556`, `LCD-2`)**:
-  - `sweep_stale_rust_profiles(target_dir, *, max_age_days=14.0, dry_run=False, list_processes=None) -> SweepResult` checks live Rust processes referencing `target_dir` first, then iterates direct child entries of `target_dir` skipping `debug`, hidden entries (`name.startswith(".")`), symlinks, and non-directories; for each candidate, tests non-blocking `flock` on `.cargo-lock` when present, computes max mtime across non-symlink files, and removes (or counts in `dry_run`) when `now - newest_mtime > max_age_days * 86400`.
-  - In `_warm_locked`, append `stdout` to `succeeded_artifact_logs` only when `rc == 0`; if all required steps passed, run `sweep_stale_rust_units(repo_root / "target", succeeded_artifact_logs, ...)` and `sweep_stale_rust_profiles(repo_root / "target", ...)`, recording `"sweep_status"` and `"sweep_detail"` in the warm stamp JSON.
-  - In `maybe_trigger_warm_base`, read `D3NEXUS_WARM_TARGET_MAX_GB` (default `25.0`) and `D3NEXUS_WARM_MAX_AGE_DAYS` (default `7.0`); only trigger age re-warm when `isinstance(stamp.get("finished_at"), (int, float))` and `time.time() - finished_at > max_age_days * 86400`; short-circuit size walk once `total_bytes > max_target_gb * 1024**3`.
+  - `sweep_stale_rust_profiles(target_dir, *, max_age_days=14.0, dry_run=False, list_processes=None) -> SweepResult` checks live Rust processes referencing `target_dir` first, then iterates direct child entries of `target_dir` skipping `debug`, `criterion`, hidden entries (`name.startswith(".")`), symlinks, non-directories, and any directory containing neither `.cargo-lock` nor `.fingerprint` (at depth <= 2); for each candidate, tests non-blocking `flock` on every `.cargo-lock` up to depth 2 (`<cand>/.cargo-lock` and `<cand>/*/.cargo-lock`), computes max mtime across non-symlink files, and removes (or counts in `dry_run`) when `now - newest_mtime > max_age_days * 86400`.
+  - In `_warm_locked`, append `stdout` to `succeeded_artifact_logs` only when `rc == 0`; if all required steps passed and `sweep_mode != "0"` (honoring `D3NEXUS_WARM_SWEEP=0` / `dry-run`), run `sweep_stale_rust_units(repo_root / "target", succeeded_artifact_logs, dry_run=sweep_mode == "dry-run")` and `sweep_stale_rust_profiles(repo_root / "target", dry_run=sweep_mode == "dry-run")`, recording `"sweep_status"`, `"sweep_detail"`, `"size_triggered_sha"` (when `target_bytes > max_target_gb * 1024**3`), and `"target_bytes"` in the warm stamp JSON.
+  - In `maybe_trigger_warm_base`, read `D3NEXUS_WARM_TARGET_MAX_GB` (default `25.0`; `<= 0` disables the size trigger) and `D3NEXUS_WARM_MAX_AGE_DAYS` (default `7.0`); only trigger age re-warm when `isinstance(stamp.get("finished_at"), (int, float))` and `time.time() - finished_at > max_age_days * 86400`; when `max_target_gb > 0` and `stamp.get("size_triggered_sha") != head_sha` (single-fire hysteresis per SHA), compare `stamp.get("target_bytes")` against `max_target_gb * 1024**3` when present (avoiding synchronous full `target/` walks below threshold), falling back to a short-circuiting size walk only when `target_bytes` is absent from the stamp.
 - **Source (`bootstrap_worktree.sh:530-561` & `validate_flutter_quality.py`)**:
-  - Run `bash ./scripts/ensure_bindings_flutter.sh` idempotently when present in Flutter worktrees; fail closed in `validate_flutter_quality.run_capabilities()` with `"ffi_bindings_preflight_failed"` (`BLOCKED`) if it exits non-zero.
+  - Place the `scripts/ensure_bindings_flutter.sh` hook **after** the entire Dart/Melos `if/elif/else/fi` bootstrap block (so the CoW-seeded `.dart_tool` branch runs it too) and invoke `_restore_ide_title_before_exit` before exiting non-zero on failure; in `validate_flutter_quality.run_capabilities()` (and `--preflight`), fail closed with `"ffi_bindings_preflight_failed"` (`BLOCKED`) if it exits non-zero.
 - **Source (`sync_contracts.py:3189, 3218` & `skills/sync-shared-contracts/SKILL.md:68-100`)**:
   - Change `--rfc` on `p_check` and `p_ack` to `action="extend", nargs="+"` so both `--rfc A B` and `--rfc A --rfc B` flatten to `["A", "B"]`.
 
 ## Definition of Done
 
-- [ ] `sweep_stale_rust_profiles`, partial-step sweep on optional failures, size/age triggers in `maybe_trigger_warm_base`, and `WARM_SWEEP_WARNING` in `bootstrap-seed`/`bootstrap_worktree.sh` pass all tests (V2, V3)
-- [ ] `bootstrap_worktree.sh` and `validate_flutter_quality.py` invoke `scripts/ensure_bindings_flutter.sh` idempotently and fail closed on non-zero exit (V2, V3)
-- [ ] `sync_contracts.py --rfc` accepts both multi-value and repeated flags and `SKILL.md` passes `d3nexus check-doc` (V2, V3, V4)
-- [ ] `ruff check`, `ruff format --check`, `mypy`, and `bash -n` pass across all Allowed files (V4)
-- [ ] Assigned BDD integration scenarios pass with a fresh JUnit XML report at `build/test-results/qpbs-task-03.xml` (V5)
+- [x] `sweep_stale_rust_profiles`, partial-step sweep on optional failures, size/age triggers in `maybe_trigger_warm_base`, and `WARM_SWEEP_WARNING` in `bootstrap-seed`/`bootstrap_worktree.sh` pass all tests (V2, V3) — V2 exit 0 (5 passed), V3 exit 0 (75 passed)
+- [x] `bootstrap_worktree.sh` and `validate_flutter_quality.py` invoke `scripts/ensure_bindings_flutter.sh` idempotently and fail closed on non-zero exit (V2, V3) — V2 exit 0 (5 passed), V3 exit 0 (75 passed), plus 16 downstream tests passed
+- [x] `sync_contracts.py --rfc` accepts both multi-value and repeated flags and `SKILL.md` passes `d3nexus check-doc` (V2, V3, V4) — V2/V3 exit 0, V4 `d3nexus check-doc` exit 0 (0 findings)
+- [x] `ruff check`, `ruff format --check`, `mypy`, and `bash -n` pass across all Allowed files (V4) — V4 exit 0 (0 ruff/mypy/bash findings)
+- [x] Assigned BDD integration scenarios pass with a fresh JUnit XML report at `build/test-results/qpbs-task-03.xml` (V5) — V5 exit 0 (5 passed), `check_bdd_traceability.py tests` 5/5 PASS
 
 ## Dependencies & Blockers
 

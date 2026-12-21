@@ -173,20 +173,26 @@ force-push. Step 4 still runs and gives the candidate sha.
    ```
 
    Show your human partner the upstream commits, the upstream epics and the predicted tier. If the
-   warnings say the base has diverged from its upstream, stop and ask. If a rebase is already in
-   progress (`predicted tier: rebase-in-progress`), continue or abort it; never start another. If the fetch failed, ask before landing.
+   warnings say the base has diverged from its upstream, stop and ask. If a rebase or merge is
+   already in progress (`predicted tier: rebase-in-progress` or `merge-in-progress`), continue or
+   abort it; never start another. If preflight reports `sha_pinned_refs` (branch commit SHAs pinned
+   in `.devtool/GATE_LEDGER.md` or `.devtool/epic/*/handoff.md`), prefer `--strategy merge` in step
+   2 so pinned SHAs are preserved. If the fetch failed, ask before landing.
 
-2. **Rebase:**
+2. **Rebase (or merge-base-into-branch):**
 
    ```bash
    python3 "$INTEGRATE" rebase --base <base-branch>
+   # When preflight warns on SHA-pinned handoff/ledger refs (or history must not be rewritten):
+   python3 "$INTEGRATE" rebase --base <base-branch> --strategy merge
    ```
 
    On exit 2, resolve the listed conflicts with the
    [conflict playbook](references/conflict-playbook.md), then run
    `python3 "$INTEGRATE" rebase --continue --base <base-branch>` and repeat until it exits 0. Your
    human partner may ask for `rebase --abort` at any point; it restores the branch to
-   `backup/<feature-branch>`. Any other non-zero exit — stop and report the output.
+   `backup/<feature-branch>` (handling both rebase and `--strategy merge` runs cleanly). Any other
+   non-zero exit — stop and report the output.
 
 3. **Re-bootstrap** the worktree when preflight reported `bootstrap required: True` (for d3nexus
    mobile projects, the platform bootstrap in `dev-implementation` Phase 1 step 5), and regenerate
@@ -197,6 +203,9 @@ force-push. Step 4 still runs and gives the candidate sha.
    ```bash
    python3 "$INTEGRATE" verify-tier --base <base-branch>
    ```
+
+   `verify-tier` also emits `changed_test_files` (`ACMR` test files changed relative to the base
+   merge-base) so post-rebase and post-merge runs can confirm every branch test file was collected.
 
    | Tier | Verification before integrating |
    |------|---------------------------------|
