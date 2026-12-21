@@ -396,7 +396,7 @@ def test_rpcph_st_01_argparse_model_follows_parents_helpers_and_levels(
     assert set(model.children) == {"run", "go"}
     assert model.children["run"].options >= {"--shared", "--fast", "-f", "--grouped"}
     unknown = ctc._unknown_options
-    assert unknown(model, ["--common", "run", "--shared", "--fast", "x"]) == []
+    assert unknown(model, ["--common", "c", "run", "--shared", "--fast", "x"]) == []
     assert unknown(model, ["run", "--help", "--grouped=1"]) == []
     assert unknown(model, ["run", "--shared", "--nope"]) == [("--nope", "run")]
     assert unknown(model, ["go", "--common"]) == [("--common", "go")]
@@ -485,3 +485,104 @@ def test_rpcph_fr_01_rejects_invented_kit_flag_in_decisions(repo: Path) -> None:
     assert done.returncode == 1, _output(done)
     assert "sync_contracts.py" in done.stdout
     assert "--notes" in done.stdout
+
+
+def _command_paths(command: str) -> list[str]:
+    return ctc.command_paths(command)[0]
+
+
+def test_rpcph_ec_01_inline_code_is_dropped_only_before_the_script_filename() -> None:
+    """`-c`/`-e` payloads are program text only in the interpreter-option prefix; script arguments keep their paths."""
+    for command in (
+        "python3 scripts/runner.py -c configs/later.yaml",
+        "env A=1 python3 scripts/runner.py -e configs/later.yaml",
+        "uv run python3 scripts/runner.py --mode x -c configs/later.yaml",
+        "python3 -m pytest -c configs/later.yaml",
+    ):
+        assert "configs/later.yaml" in _command_paths(command), command
+
+    assert "a/b/c" not in _command_paths("python3 -c \"print('a/b/c')\"")
+    assert "a/b/c" not in _command_paths("env A=1 python3 -c \"print('a/b/c')\"")
+    after = _command_paths("python3 -c \"print('a/b/c')\" tests/after.py")
+    assert "a/b/c" not in after and "tests/after.py" in after
+
+
+def test_rpcph_ec_01_script_argument_after_dash_c_is_still_grounded(
+    repo: Path,
+) -> None:
+    """A `-c <path>` that follows the script filename is a real path argument, so a missing file fails grounding."""
+    rows = (
+        RED
+        + "| V2 | GREEN | `python3 tool.py -c configs/missing.yaml` | exit 0 | — |\n"
+        + TIER_B
+        + TIER_C
+    )
+    done = _design(repo, _task(repo, "1_dc", rows=rows))
+
+    assert done.returncode == 1, _output(done)
+    assert "configs/missing.yaml does not exist" in done.stdout
+
+
+ARITY_SCRIPT = """\
+import argparse
+
+parser = argparse.ArgumentParser()
+parser.add_argument("--root", "-r")
+parser.add_argument("--verbose", action="store_true")
+parser.add_argument("--level", action="count")
+parser.add_argument("--pair", nargs=2)
+parser.add_argument("--maybe", nargs="?")
+parser.add_argument("--cache", action=argparse.BooleanOptionalAction)
+subs = parser.add_subparsers(dest="cmd")
+run = subs.add_parser("run")
+run.add_argument("--fast", action="store_true")
+subs.add_parser("status").add_argument("--json", action="store_true")
+parser.parse_args()
+"""
+
+
+def test_rpcph_st_01_option_values_are_consumed_before_subcommands(
+    tmp_path: Path,
+) -> None:
+    """A value-taking option swallows the next token, so a subcommand name given as its value is not entered."""
+    model = ctc._argparse_model(str(_write(tmp_path, "cli.py", ARITY_SCRIPT)))
+    assert model is not None
+    unknown = ctc._unknown_options
+
+    assert unknown(model, ["--root", "run", "status", "--json"]) == []
+    assert unknown(model, ["-r", "run", "status", "--json"]) == []
+    assert unknown(model, ["--root=run", "status", "--json"]) == []
+    assert unknown(model, ["--pair", "run", "status", "status", "--json"]) == []
+    assert unknown(model, ["--root", "run", "run", "--json"]) == [("--json", "run")]
+
+
+def test_rpcph_st_01_flag_options_do_not_swallow_the_subcommand(
+    tmp_path: Path,
+) -> None:
+    """`store_true`, `count` and `BooleanOptionalAction` options take no value, so the next token still selects the subcommand."""
+    model = ctc._argparse_model(str(_write(tmp_path, "cli.py", ARITY_SCRIPT)))
+    assert model is not None
+    unknown = ctc._unknown_options
+
+    for flag in ("--verbose", "--level", "--cache", "--no-cache", "--maybe"):
+        assert unknown(model, [flag, "run", "--nope"]) == [("--nope", "run")], flag
+        assert unknown(model, [flag, "status", "--json"]) == [], flag
+
+
+def test_rpcph_st_01_project_root_value_is_not_the_dispatch_subcommand(
+    repo: Path,
+) -> None:
+    """`dev_config.py --project-root dispatch status --json` enters `status`, as argparse does."""
+    decisions = (
+        "- Status: `python3 $D3NEXUS_KIT/scripts/dev_config.py --project-root dispatch status --json`.\n"
+        "- Bound: `python3 $D3NEXUS_KIT/scripts/dev_config.py --project-root=dispatch status --json`.\n"
+    )
+    done = _design(repo, _task(repo, "1_pr", decisions=decisions))
+
+    assert done.returncode == 0, _output(done)
+    assert "does not define option" not in _output(done)
+
+    wrong = "- Status: `python3 $D3NEXUS_KIT/scripts/dev_config.py --project-root /tmp dispatch status --json`.\n"
+    rejected = _design(repo, _task(repo, "2_pr", decisions=wrong))
+    assert rejected.returncode == 1, _output(rejected)
+    assert "--json" in rejected.stdout

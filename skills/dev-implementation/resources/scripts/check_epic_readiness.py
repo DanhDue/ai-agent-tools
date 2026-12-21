@@ -778,17 +778,18 @@ def _unmapped_spec_requirements(hld_text: str) -> list[str]:
     if len(table) < 3:
         return []
     header = [cell.lower() for cell in tc.split_cells(table[0])]
-    mapped = [
-        i for i, cell in enumerate(header) if "scenario" in cell or "task" in cell
-    ]
-    column = mapped[-1] if mapped and mapped[-1] > 0 else len(header) - 1
+    columns = [
+        i
+        for i, cell in enumerate(header)
+        if i > 0 and ("scenario" in cell or "task" in cell)
+    ] or [len(header) - 1]
     unmapped: list[str] = []
     for line in table[2:]:
         cells = tc.split_cells(line)
         name = cells[0].strip("`* ")
-        if (
-            len(cells) < 2
-            or cells[min(column, len(cells) - 1)].strip("`* ") in SPEC_TABLE_UNMAPPED
+        if len(cells) < 2 or all(
+            cells[min(column, len(cells) - 1)].strip("`* ") in SPEC_TABLE_UNMAPPED
+            for column in columns
         ):
             unmapped.append(name)
     return unmapped

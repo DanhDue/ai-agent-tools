@@ -916,14 +916,20 @@ def _split_subcommands(tokens: list[str]) -> list[list[str]]:
     return subcommands
 
 
-def _drop_inline_code(tokens: Sequence[str]) -> list[str]:
-    """Remove each `-c`/`-e` inline-code payload: it is program text, not a path (nothing after `-m` is checked)."""
-    kept: list[str] = []
+def _drop_inline_code(tokens: Sequence[str], interpreter_idx: int = 0) -> list[str]:
+    """Remove each `-c`/`-e` inline-code payload: it is program text, not a path.
+
+    Only the interpreter's own option prefix is filtered. The script filename, `-m`, or any
+    other first positional token ends it: what follows is that program's arguments, whose
+    `-c <config>` is a real path.
+    """
+    kept = list(tokens[: interpreter_idx + 1])
     skip_payload = False
-    for idx, token in enumerate(tokens):
+    for idx in range(interpreter_idx + 1, len(tokens)):
+        token = tokens[idx]
         if skip_payload:
             skip_payload = False
-        elif token == "-m":
+        elif token == "-m" or not token.startswith("-"):
             kept.extend(tokens[idx:])
             break
         elif token in ("-c", "-e"):
@@ -974,7 +980,9 @@ def command_paths(command: str) -> tuple[list[str], str | None]:
                     t for i, t in enumerate(sub_tokens) if i != pattern_idx
                 ]
         if prog in tc.INTERPRETERS:
-            tokens_to_scan = _drop_inline_code(tokens_to_scan)
+            tokens_to_scan = _drop_inline_code(
+                tokens_to_scan, len(sub_tokens) - len(unwrapped)
+            )
 
         for token in tokens_to_scan:
             value = (
@@ -1067,6 +1075,9 @@ class _ParserModel:
     """The options and subcommands one argparse parser accepts, as its `add_*` calls declare them."""
 
     options: set[str] = field(default_factory=set)
+    arity: dict[str, int] = field(
+        default_factory=dict
+    )  # option -> values it consumes; absent: none known
     children: dict[str, _ParserModel] = field(default_factory=dict)
     opaque: bool = (
         False  # filled in dynamically: no option of this parser can be judged
@@ -1079,6 +1090,18 @@ class _Subparsers:
 
 
 _PARSER_BUILDER_METHODS = frozenset({"add_argument", "add_subparsers", "add_parser"})
+_VALUELESS_ACTIONS = frozenset(
+    {
+        "store_true",
+        "store_false",
+        "store_const",
+        "append_const",
+        "count",
+        "help",
+        "version",
+        "BooleanOptionalAction",
+    }
+)
 _PARSE_KNOWN_METHODS = frozenset(
     {"parse_known_args", "parse_intermixed_args", "parse_known_intermixed_args"}
 )
@@ -1097,6 +1120,20 @@ def _str_constant(node: ast.AST) -> str | None:
     if isinstance(node, ast.Constant) and isinstance(node.value, str):
         return node.value
     return None
+
+
+def _option_arity(node: ast.Call) -> int:
+    """Values one occurrence of an `add_argument` option consumes: 1 by default, 0 for flag actions or a variable `nargs`."""
+    arity = 1
+    for kw in node.keywords:
+        if kw.arg == "action" and (
+            (_str_constant(kw.value) or _trailing_name(kw.value)) in _VALUELESS_ACTIONS
+        ):
+            return 0
+        if kw.arg == "nargs":
+            count = kw.value.value if isinstance(kw.value, ast.Constant) else None
+            arity = count if isinstance(count, int) else 0
+    return arity
 
 
 class _ArgparseModeler:
@@ -1250,6 +1287,8 @@ class _ArgparseModeler:
             return
         flags = [name for name in names if name and name.startswith("-")]
         model.options.update(flags)
+        if (arity := _option_arity(node)) > 0:
+            model.arity.update(dict.fromkeys(flags, arity))
         for kw in node.keywords:
             if kw.arg == "nargs" and (
                 _trailing_name(kw.value) == "REMAINDER"
@@ -1303,6 +1342,7 @@ class _ArgparseModeler:
                 parent = self._evaluate(element, env)
                 if isinstance(parent, _ParserModel):
                     model.options |= parent.options
+                    model.arity.update(parent.arity)
                     model.opaque = model.opaque or parent.opaque
                     self.derived.add(id(parent))
                 else:
@@ -1438,14 +1478,22 @@ def _unknown_options(model: _ParserModel, args: Sequence[str]) -> list[tuple[str
     node = model
     path: list[str] = []
     unknown: list[tuple[str, str]] = []
+    values_left = 0
     for token in args:
+        if values_left:  # an option's value: never a subcommand or an option itself
+            values_left -= 1
+            continue
         if token in ("--", "...", "…") or node.opaque:
             break
         if token in node.children:
             node = node.children[token]
             path.append(token)
+        elif token.startswith("-") and not token.startswith("--"):
+            values_left = node.arity.get(token, 0)
         elif token.startswith("--") and "<" not in token and ">" not in token:
             option = token.split("=", 1)[0]
+            if "=" not in token:
+                values_left = node.arity.get(option, 0)
             if (
                 _OPTION_RE.fullmatch(option)
                 and option != "--help"
@@ -1767,6 +1815,7 @@ class _CargoCrate:
     directory: str
     name: str
     tests: Mapping[str, str]
+    autotests: bool = True
 
 
 def _parse_cargo_test_targets(cargo_toml: Path) -> dict[str, str]:
@@ -1795,6 +1844,19 @@ def _parse_cargo_test_targets(cargo_toml: Path) -> dict[str, str]:
     return targets
 
 
+def _parse_cargo_autotests(cargo_toml: Path) -> bool:
+    """`False` when the `[package]` table sets `autotests = false`: only `[[test]]` targets then exist."""
+    content = _read_text_if_not_binary(cargo_toml)
+    in_package = False
+    for raw_line in (content or "").splitlines():
+        line = raw_line.split("#", 1)[0].strip()
+        if line.startswith("["):
+            in_package = line == "[package]"
+        elif in_package and re.fullmatch(r"autotests\s*=\s*false", line):
+            return False
+    return True
+
+
 def _cargo_crates(check: Checker) -> list[_CargoCrate]:
     """Every tracked Cargo package with its repo-relative directory and `[[test]]` targets."""
     crates: list[_CargoCrate] = []
@@ -1809,6 +1871,7 @@ def _cargo_crates(check: Checker) -> list[_CargoCrate]:
                     "" if directory == "." else directory,
                     name,
                     _parse_cargo_test_targets(check.root / rel),
+                    _parse_cargo_autotests(check.root / rel),
                 )
             )
     return crates
@@ -1828,7 +1891,8 @@ def _cargo_test_token_covers(
             for name, rel in crate.tests.items()
             if fnmatch.fnmatchcase(name, stem)
         )
-        if named:
+        # An explicit `[[test]]` replaces the inferred target of its name; `autotests = false` infers none.
+        if named and crate.autotests and stem not in crate.tests:
             patterns.extend(
                 (f"{prefix}tests/{stem}.rs", f"{prefix}tests/{stem}/main.rs")
             )
@@ -4404,21 +4468,41 @@ def _command_tokens(command: str) -> list[str]:
         return command.split()
 
 
+def _results_path_operands(tokens: Sequence[str]) -> list[str]:
+    """Path operands of an `Integration results` command: not the `-> <path>` output, nor the program or script each part launches."""
+    command = tokens[: tokens.index("->")] if "->" in tokens else tokens
+    operands: list[str] = []
+    for sub_tokens in _split_subcommands(list(command)):
+        program = tc.strip_wrappers(sub_tokens)
+        launched = program[:1]
+        if program and Path(program[0]).name in tc.INTERPRETERS:
+            launched += next(
+                ([tok] for tok in program[1:] if not tok.startswith("-")), []
+            )
+        operands.extend(
+            tok
+            for tok in program
+            if "/" in tok and not tok.startswith("-") and tok not in launched
+        )
+    return operands
+
+
 def check_hld_r6_coverage(
     check: Checker, stem: str, rows: Sequence[Any], hld_text: str
 ) -> None:
     """Fail a TIER-C test file under `Integration test roots` that no `Integration results` command runs (#2168).
 
     A results token covers the file when it names it, a glob matching it, or a directory holding it.
-    Coverage is judged only once some `Integration results` command names a path under a root;
-    a placeholder or wrapper command (`true`, `python3 tool.py all`) names none, so it cannot be
-    matched token by token.
+    Coverage is judged once some `Integration results` command names a path, under a root or not;
+    a placeholder or wrapper command (`true`, `python3 tool.py all`, `python3 scripts/run_all.py`)
+    names none, so it cannot be matched token by token.
     """
     roots = tc.parse_integration_test_roots(hld_text)
     results = [_command_tokens(cmd) for cmd in tc.parse_integration_results(hld_text)]
-    if not any(
+    names_a_path = any(
         tok.startswith(root) for res in results for tok in res for root in roots
-    ):
+    ) or any(_results_path_operands(res) for res in results)
+    if not names_a_path:
         return
     for row in rows:
         if row.phase != "TIER-C":

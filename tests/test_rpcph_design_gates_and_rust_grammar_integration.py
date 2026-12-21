@@ -638,3 +638,114 @@ def test_rpcph_st_03_r6_skips_results_that_name_no_path_under_the_roots(
     done = _design(repo, opaque, task_1_st=_r6_task())
 
     assert done.returncode == 0, _output(done)
+
+
+CART_EXPLICIT_FLOW = '[[test]]\nname = "flow"\npath = "it/flow.rs"\n'
+
+
+@pytest.mark.parametrize(
+    ("package_extra", "targets", "caller", "covered"),
+    [
+        ("autotests = false\n", CART_EXPLICIT_FLOW, "tests/flow.rs", False),
+        ("", CART_EXPLICIT_FLOW, "tests/flow.rs", False),
+        ("autotests = false\n", CART_EXPLICIT_FLOW, "it/flow.rs", True),
+        ("autotests = false\n", '[[test]]\nname = "flow"\n', "tests/flow.rs", True),
+        ("", "", "tests/flow.rs", True),
+    ],
+)
+def test_rpcph_hp_03_cargo_test_stem_respects_autotests_and_explicit_targets(
+    repo: Path, package_extra: str, targets: str, caller: str, covered: bool
+) -> None:
+    """`--test <stem>` credits the conventional `tests/<stem>.rs` only while it is a real target of the crate."""
+    _write(repo, "Cargo.toml", '[workspace]\nmembers = ["crates/*"]\n')
+    _write(repo, "Cargo.lock", "# lockfile\n")
+    _write(
+        repo,
+        "crates/cart-core/Cargo.toml",
+        f'[package]\nname = "cart"\nversion = "0.1.0"\n{package_extra}\n{targets}',
+    )
+    _write(repo, "crates/cart-core/src/lib.rs", "pub fn total() -> u32 { 42 }\n")
+    _write(repo, "crates/cart-core/tests/flow.rs", "#[test]\nfn flow() {}\n")
+    _write(repo, "crates/cart-core/it/flow.rs", "#[test]\nfn flow() {}\n")
+    task = _task(
+        "task_1_at",
+        allowed="- `crates/cart-core/src/lib.rs`",
+        rows=_rows(
+            ("RED", "cargo test -p cart --test flow", RUST_RED_101, "—"),
+            ("GREEN", "cargo test -p cart --lib", "exit 0", "—"),
+            ("REGRESSION", "cargo test -p cart --test flow", "exit 0", "—"),
+            ("TIER-B", RUST_TIER_B, "exit 0", "—"),
+            (
+                "TIER-C",
+                "cargo nextest run -p cart --test flow --profile ci",
+                "exit 0; results build/out.xml",
+                "—",
+            ),
+        ),
+        impact=_impact(
+            symbols="new `total` in `crates/cart-core/src/lib.rs`",
+            callers=f"`crates/cart-core/{caller}`",
+        ),
+    )
+    done = _design(repo, task_1_at=task)
+
+    needle = f"Downstream caller test crates/cart-core/{caller} listed in Impact"
+    if covered:
+        assert done.returncode == 0, _output(done)
+        assert needle not in _output(done)
+    else:
+        assert done.returncode == 1, _output(done)
+        assert needle in done.stdout
+
+
+def test_rpcph_st_03_r6_judges_results_that_run_paths_outside_the_roots(
+    repo: Path,
+) -> None:
+    """A results command that runs test paths outside the declared roots no longer hides an uncovered TIER-C file."""
+    _write(repo, "tests/integration/test_b.py", "def test_b() -> None: ...\n")
+    _write(repo, "tests/unit/test_a.py", "def test_a() -> None: ...\n")
+    outside = R6_HLD.replace(
+        "tests/integration/test_a.py -> build/out.xml",
+        "tests/unit/test_a.py -> build/out.xml",
+    )
+    done = _design(repo, outside, task_1_st=_r6_task())
+
+    assert done.returncode == 1, _output(done)
+    assert (
+        "task_1_st:V5: tests/integration/test_b.py is in no Integration results command"
+        in done.stdout
+    )
+
+
+def test_rpcph_st_03_r6_outside_root_results_naming_the_file_still_pass(
+    repo: Path,
+) -> None:
+    """Running the TIER-C file alongside an outside-root path covers it, so only uncovered files fail."""
+    _write(repo, "tests/integration/test_b.py", "def test_b() -> None: ...\n")
+    _write(repo, "tests/unit/test_a.py", "def test_a() -> None: ...\n")
+    both = R6_HLD.replace(
+        "tests/integration/test_a.py -> build/out.xml",
+        "tests/unit/test_a.py tests/integration/test_b.py -> build/out.xml",
+    )
+    done = _design(repo, both, task_1_st=_r6_task())
+
+    assert done.returncode == 0, _output(done)
+
+
+def test_rpcph_st_03_r6_wrapper_script_path_and_output_are_not_test_paths(
+    repo: Path,
+) -> None:
+    """A wrapper script path, or the `->` result path, is no test path, so a placeholder command is still skipped."""
+    _write(repo, "tests/integration/test_b.py", "def test_b() -> None: ...\n")
+    for command in (
+        "python3 scripts/run_all.py -> build/test-results/out.xml",
+        "bash ./scripts/run_all.sh --all -> build/test-results/out.xml",
+        "env CI=1 python3 -u scripts/run_all.py -> build/test-results/out.xml",
+    ):
+        opaque = R6_HLD.replace(
+            "python3 -m pytest -q tests/integration/test_a.py -> build/out.xml",
+            command,
+        )
+        done = _design(repo, opaque, task_1_st=_r6_task())
+
+        assert done.returncode == 0, (command, _output(done))

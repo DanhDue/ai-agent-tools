@@ -340,3 +340,106 @@ def test_rpcph_fr_04_backticked_root_does_not_hide_uncovered_tier_c_file(
         "tests/integration/test_missing.py is in no Integration results command" in line
         for line in _lines(done, "R6 FAIL")
     ), done.stdout
+
+
+def test_rpcph_st_04_wave_inversion_sees_paths_after_the_script_filename(
+    repo: Path,
+) -> None:
+    """A `-c <path>` after the script filename is a real argument, so a later wave's `(new)` file is still an inversion."""
+    _update_task(
+        repo,
+        "task_1.md",
+        lambda text: text.replace(
+            "`python3 tool.py green`", "`python3 tool.py -c configs/later.yaml`"
+        ),
+    )
+    _update_task(
+        repo,
+        "task_2.md",
+        lambda text: text.replace(
+            "Allowed files:\n- `tool.py`",
+            "Allowed files:\n- `tool.py`\n- `configs/later.yaml` (new)",
+        ),
+    )
+
+    done = _readiness(repo)
+
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert any(
+        "task_1.md:V2" in line and "configs/later.yaml" in line
+        for line in _lines(done, "R6 FAIL")
+    ), done.stdout
+
+
+SPEC_ROWS = (
+    "| AC-01 | DEMO-HP-01 | |\n"
+    "| AC-02 | | task_1 |\n"
+    "| AC-03 | | |\n"
+    "| AC-04 | — | - |\n"
+    "| AC-05 | `DEMO-HP-01` | task_1 |\n"
+)
+
+
+@pytest.mark.parametrize(
+    "header",
+    ["Requirement | Scenario | Task", "Requirement | Task | Scenario"],
+)
+def test_rpcph_st_04_spec_requirement_mapped_in_any_scenario_or_task_column(
+    header: str,
+) -> None:
+    """A requirement row is mapped once any scenario/task column is populated, whichever order they come in."""
+    hld = f"## Spec Requirements\n\n| {header} |\n|---|---|---|\n{SPEC_ROWS}\n## Next\n\nx\n"
+
+    assert cer._unmapped_spec_requirements(hld) == ["AC-03", "AC-04"]
+
+
+def test_rpcph_st_04_spec_requirement_with_one_mapping_column_is_unchanged() -> None:
+    """The single `Scenario / Task` column, and a header naming neither, keep judging the last column."""
+    single = "## Spec Requirements\n\n| Requirement | Scenario / Task |\n|---|---|\n| AC-01 | X-01 |\n| AC-02 |  |\n\n## Next\n\nx\n"
+    assert cer._unmapped_spec_requirements(single) == ["AC-02"]
+
+    plain = "## Spec Requirements\n\n| Requirement | Covered by |\n|---|---|\n| AC-01 | X-01 |\n| AC-02 | |\n\n## Next\n\nx\n"
+    assert cer._unmapped_spec_requirements(plain) == ["AC-02"]
+
+
+def test_rpcph_st_04_readiness_accepts_a_scenario_only_requirement_row(
+    repo: Path,
+) -> None:
+    """`Requirement | Scenario | Task` with `AC-01 | DEMO-HP-01 |` passes R6, and a row mapped nowhere still fails."""
+    _rewrite(
+        _epic_file(repo, "2026-10-22-demo-epic-design.en.md"),
+        lambda text: (
+            text
+            + "\n- **AC-01**: The first criterion.\n- **AC-02**: The second criterion.\n"
+        ),
+    )
+    _rewrite(
+        _epic_file(repo, "demo_epic.en.md"),
+        lambda text: text.replace(
+            "- [Verification Environment](#verification-environment)\n",
+            "- [Spec Requirements](#spec-requirements)\n"
+            "- [Verification Environment](#verification-environment)\n",
+            1,
+        ).replace(
+            "## Verification Environment\n",
+            "## Spec Requirements\n\n"
+            "| Requirement | Scenario | Task |\n|---|---|---|\n"
+            "| AC-01 | DEMO-HP-01 | |\n| AC-02 | | |\n\n"
+            "## Verification Environment\n",
+            1,
+        ),
+    )
+    _update_task(
+        repo,
+        "task_1.md",
+        lambda text: text.replace(
+            "Requirement text for task 1.",
+            "Requirement text for task 1 covering AC-01 and AC-02.",
+        ),
+    )
+
+    done = _readiness(repo)
+
+    fails = _lines(done, "R6 FAIL")
+    assert any("AC-02" in line for line in fails), done.stdout
+    assert not any("AC-01" in line for line in fails), done.stdout
