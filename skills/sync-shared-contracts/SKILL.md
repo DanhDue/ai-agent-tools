@@ -66,7 +66,7 @@ Run `sync_contracts.py check` and `sync_contracts.py brief --domain <domain>`.
 ### Step 2: Scope Confirmation
 Present the generated **Contract Requirements Brief** to the developer:
 - Record the target `snapshot_id`.
-- Confirm the implementation scope: either a selected subset of RFCs (`--rfc <ID> ...`) or all active RFCs (`--all-rfcs`).
+- Confirm the implementation scope: either a selected subset of RFCs (`--rfc <ID1> [<ID2> ...]` or repeated `--rfc <ID>`) or all active RFCs (`--all-rfcs`).
 
 ### Step 3: Inception (Stage 1 & Stage 2)
 Enter `d3nexus:dev-lifecycle` using the brief as grounding context:
@@ -74,7 +74,7 @@ Enter `d3nexus:dev-lifecycle` using the brief as grounding context:
 - **Stage 2 (`dev-designer`)**:
   - **Hub Mode**: Enforce `task_01` as the contract update task. At the end of `task_01`, run `sync_contracts.py brief` to record the refreshed `snapshot_id`. The final Hub task binds `ack --snapshot <refreshed_id>` to that refreshed snapshot.
   - **Satellite Mode**: Enforce `task_01` as consumer DTO/client update. The tracked symlink `shared-contracts` remains strictly read-only (never added to `Allowed files`). When the Hub producing epic is already `Done`, verify the live producer handler/DTO code against `api_contract.md` and `architecture_and_flow.md` (recording `Code-Verified Contract Facts` in the HLD/task) before freezing consumer fixtures.
-  - **Both Modes**: Intermediate tasks between Wave 0 contract freeze and final-wave `ack` verify earlier scoped RFCs via `sync_contracts.py check --strict --rfc <ID> --ignore-unacked-out-of-scope`. Assert only this epic's own RFC/GAP delta (never hardcoding unrelated global backlog counts), verify per-item code/test evidence before marking any `GAP`/`RFC` `IMPLEMENTED` or running `ack`, and in the final task include `.agents/contract_sync.json` in `Allowed files` to run `sync_contracts.py ack --snapshot <id> [--rfc <ID> ... | --all-rfcs]` followed by `sync_contracts.py check --strict` (or `--rfc <ID>`).
+  - **Both Modes**: Intermediate tasks between Wave 0 contract freeze and final-wave `ack` verify earlier scoped RFCs via `sync_contracts.py check --strict --rfc <ID1> [<ID2> ...] --ignore-unacked-out-of-scope`. Assert only this epic's own RFC/GAP delta (never hardcoding unrelated global backlog counts), verify per-item code/test evidence before marking any `GAP`/`RFC` `IMPLEMENTED` or running `ack`, and in the final task include `.agents/contract_sync.json` in `Allowed files` to run `sync_contracts.py ack --snapshot <id> [--rfc <ID1> [<ID2> ...] | --all-rfcs]` followed by `sync_contracts.py check --strict` (or `--rfc <ID1> [<ID2> ...]`).
 
 ### Step 4: Implementation (Stage 3)
 Execute tasks inside an isolated worktree (`.worktrees/<epic_dir>`) through `d3nexus:dev-implementation`:
@@ -89,13 +89,14 @@ Invoke `d3nexus:finishing-a-development-branch` to merge the branch and archive 
 
 ```bash
 # Audit contract drift (exits 0 on IN_SYNC or informational, exits 1 on drift with --strict)
-python3 sync_contracts.py check [--repo-root <path>] [--domain <name>] [--json] [--strict] [--rfc <ID> ...] [--ignore-unacked-out-of-scope]
+# --rfc accepts both multi-value (--rfc RFC-001 RFC-002) and repeatable (--rfc RFC-001 --rfc RFC-002) forms
+python3 sync_contracts.py check [--repo-root <path>] [--domain <name>] [--json] [--strict] [--rfc <ID1> [<ID2> ...]] [--ignore-unacked-out-of-scope]
 
 # Generate Contract Requirements Brief
 python3 sync_contracts.py brief [--repo-root <path>] [--domain <name>] [--output <path>]
 
 # Acknowledge watermark state and update baseline snapshot atomically
-python3 sync_contracts.py ack [--repo-root <path>] [--domain <name>] [--snapshot <id>] [--rfc <ID> ...] [--all-rfcs]
+python3 sync_contracts.py ack [--repo-root <path>] [--domain <name>] [--snapshot <id>] [--rfc <ID1> [<ID2> ...]] [--all-rfcs]
 
 # Verify branch diff against shared contract mappings and waivers
 python3 sync_contracts.py diff-check [--repo-root <path>] [--base-ref <ref>] [--domain <name>] [--allow-dirty] [--json]

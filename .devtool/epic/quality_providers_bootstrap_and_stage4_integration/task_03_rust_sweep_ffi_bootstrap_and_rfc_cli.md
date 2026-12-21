@@ -1,13 +1,13 @@
 ---
 id: "task_03_rust_sweep_ffi_bootstrap_and_rfc_cli"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "quality_providers_bootstrap_and_stage4_integration"
 dueDate: null
 created: "2026-12-21T13:25:00+07:00"
-modified: "2026-12-21T13:25:00+07:00"
-completedAt: null
+modified: "2026-12-21T08:17:48Z"
+completedAt: "2026-12-21T08:17:48Z"
 labels: ["feature", "concurrency"]
 order: "a03"
 review_tier: "full"
@@ -129,11 +129,11 @@ Then it aborts before running the test capability and returns "status == 'BLOCKE
 
 ## Definition of Done
 
-- [ ] `sweep_stale_rust_profiles`, partial-step sweep on optional failures, size/age triggers in `maybe_trigger_warm_base`, and `WARM_SWEEP_WARNING` in `bootstrap-seed`/`bootstrap_worktree.sh` pass all tests (V2, V3)
-- [ ] `bootstrap_worktree.sh` and `validate_flutter_quality.py` invoke `scripts/ensure_bindings_flutter.sh` idempotently and fail closed on non-zero exit (V2, V3)
-- [ ] `sync_contracts.py --rfc` accepts both multi-value and repeated flags and `SKILL.md` passes `d3nexus check-doc` (V2, V3, V4)
-- [ ] `ruff check`, `ruff format --check`, `mypy`, and `bash -n` pass across all Allowed files (V4)
-- [ ] Assigned BDD integration scenarios pass with a fresh JUnit XML report at `build/test-results/qpbs-task-03.xml` (V5)
+- [x] `sweep_stale_rust_profiles`, partial-step sweep on optional failures, size/age triggers in `maybe_trigger_warm_base`, and `WARM_SWEEP_WARNING` in `bootstrap-seed`/`bootstrap_worktree.sh` pass all tests (V2, V3) — V2 exit 0 (5 passed), V3 exit 0 (75 passed)
+- [x] `bootstrap_worktree.sh` and `validate_flutter_quality.py` invoke `scripts/ensure_bindings_flutter.sh` idempotently and fail closed on non-zero exit (V2, V3) — V2 exit 0 (5 passed), V3 exit 0 (75 passed), plus 16 downstream tests passed
+- [x] `sync_contracts.py --rfc` accepts both multi-value and repeated flags and `SKILL.md` passes `d3nexus check-doc` (V2, V3, V4) — V2/V3 exit 0, V4 `d3nexus check-doc` exit 0 (0 findings)
+- [x] `ruff check`, `ruff format --check`, `mypy`, and `bash -n` pass across all Allowed files (V4) — V4 exit 0 (0 ruff/mypy/bash findings)
+- [x] Assigned BDD integration scenarios pass with a fresh JUnit XML report at `build/test-results/qpbs-task-03.xml` (V5) — V5 exit 0 (5 passed), `check_bdd_traceability.py tests` 5/5 PASS
 
 ## Dependencies & Blockers
 

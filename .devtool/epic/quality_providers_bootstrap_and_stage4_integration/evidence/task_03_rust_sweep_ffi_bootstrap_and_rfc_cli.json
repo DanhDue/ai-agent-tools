@@ -1,0 +1,184 @@
+{
+  "schema": 1,
+  "task": "task_03_rust_sweep_ffi_bootstrap_and_rfc_cli",
+  "runs": {
+    "red": {
+      "head": "82eb7fc852222b5320e919c906959e368a1e9e25",
+      "tree": "a6cea5ef82e7e7bfd5bb559c13435ef67ec4066e",
+      "patch_id": "b4580ebb019bbbb2bedb08f6a563c2c4fd3008f2",
+      "started": "2026-12-21T07:51:21Z",
+      "finished": "2026-12-21T07:51:22Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_qpbs_storage_bootstrap_and_rfc_cli_integration.py::test_qpbs_hp_03_rust_profiles_ffi_bootstrap_and_multivalue_rfc",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-21T07:51:21Z",
+          "finished": "2026-12-21T07:51:21Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "________ test_qpbs_hp_03_rust_profiles_ffi_bootstrap_and_multivalue_rfc ________",
+            "tests/test_qpbs_storage_bootstrap_and_rfc_cli_integration.py:309: in test_qpbs_hp_03_rust_profiles_ffi_bootstrap_and_multivalue_rfc",
+            "    dry_res = ws.sweep_stale_rust_profiles(",
+            "              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+            "E   AttributeError: module '_qpbs_worktree_storage' has no attribute 'sweep_stale_rust_profiles'. Did you mean '.sweep_stale_rust_units' instead of '.sweep_stale_rust_profiles'?",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_qpbs_storage_bootstrap_and_rfc_cli_integration.py::test_qpbs_hp_03_rust_profiles_ffi_bootstrap_and_multivalue_rfc",
+            "1 failed in 0.16s"
+          ],
+          "output_sha256": "7041f8e726c2193e11bbc6a1a634d1123db4232e62a044c71039100e93971df6",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "82eb7fc852222b5320e919c906959e368a1e9e25",
+      "tree": "b8ca49acaf467183c4294feb1593e4cb21e0f7e2",
+      "patch_id": "c641ad73ae016162234395b74204c3a503ef502f",
+      "started": "2026-12-21T08:15:08Z",
+      "finished": "2026-12-21T08:15:34Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_qpbs_storage_bootstrap_and_rfc_cli_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-21T08:15:08Z",
+          "finished": "2026-12-21T08:15:11Z",
+          "output_tail": [
+            ".....                                                                    [100%]",
+            "5 passed in 3.41s"
+          ],
+          "output_sha256": "16ce5b82b66c8e7366f9b83a6562fb5153da7cf255559906b8f5a586aef96f6a",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_rwc_rust_warm_sweep.py tests/test_rwc_rust_warm_cache.py tests/test_dwpc_dart_storage_and_bootstrap.py tests/test_asdl_sync_contracts_integration.py tests/test_v142_quality_providers.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-21T08:15:11Z",
+          "finished": "2026-12-21T08:15:29Z",
+          "output_tail": [
+            "........................................................................ [ 96%]",
+            "...                                                                      [100%]",
+            "75 passed in 17.96s"
+          ],
+          "output_sha256": "b2d1c6c529c2dc0806ed2b24835881534c4163d235f4951084644b5e7d6b3c08",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check scripts/_worktree_storage.py skills/flutter-quality-check/resources/scripts/validate_flutter_quality.py skills/sync-shared-contracts/resources/scripts/sync_contracts.py tests/test_qpbs_storage_bootstrap_and_rfc_cli_integration.py && ruff format --check scripts/_worktree_storage.py skills/flutter-quality-check/resources/scripts/validate_flutter_quality.py skills/sync-shared-contracts/resources/scripts/sync_contracts.py tests/test_qpbs_storage_bootstrap_and_rfc_cli_integration.py && mypy scripts/_worktree_storage.py skills/flutter-quality-check/resources/scripts/validate_flutter_quality.py skills/sync-shared-contracts/resources/scripts/sync_contracts.py tests/test_qpbs_storage_bootstrap_and_rfc_cli_integration.py --ignore-missing-imports --follow-imports=silent && bash -n skills/dev-implementation/resources/scripts/bootstrap_worktree.sh && d3nexus check-doc skills/sync-shared-contracts/SKILL.md",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-21T08:15:29Z",
+          "finished": "2026-12-21T08:15:30Z",
+          "output_tail": [
+            "All checks passed!",
+            "4 files already formatted",
+            "Success: no issues found in 4 source files",
+            "  checked 1 documents, 0 findings"
+          ],
+          "output_sha256": "000e6ce3cd65b54a2eb3d9c636d4f68de478450ffd9e07d7a49e48e0916e156f",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/qpbs-task-03.xml tests/test_qpbs_storage_bootstrap_and_rfc_cli_integration.py",
+          "expect": "exit 0; results build/test-results/qpbs-task-03.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-21T08:15:30Z",
+          "finished": "2026-12-21T08:15:34Z",
+          "output_tail": [
+            ".....                                                                    [100%]",
+            "5 passed in 3.54s"
+          ],
+          "output_sha256": "20f375bae1e5bacc570c2d673f6b8a69894806baebfecfbbb4ec030f9f45a341",
+          "test_state_wait_seconds": 0.255,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/qpbs-task-03.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 5,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_qpbs_hp_03_rust_profiles_ffi_bootstrap_and_multivalue_rfc",
+                  "classname": "tests.test_qpbs_storage_bootstrap_and_rfc_cli_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qpbs_ec_03_warm_trigger_size_age_hysteresis_and_mixed_rfc_flags",
+                  "classname": "tests.test_qpbs_storage_bootstrap_and_rfc_cli_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qpbs_st_03_warm_base_partial_sweep_disable_and_bootstrap_seed_warning",
+                  "classname": "tests.test_qpbs_storage_bootstrap_and_rfc_cli_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qpbs_ar_03_sweep_stale_rust_profiles_safety_guards",
+                  "classname": "tests.test_qpbs_storage_bootstrap_and_rfc_cli_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qpbs_fr_03_flutter_quality_ffi_bindings_preflight_blocks_fail_closed",
+                  "classname": "tests.test_qpbs_storage_bootstrap_and_rfc_cli_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "scripts/_worktree_storage.py",
+            "skills/dev-implementation/resources/scripts/bootstrap_worktree.sh",
+            "skills/flutter-quality-check/resources/scripts/validate_flutter_quality.py",
+            "skills/sync-shared-contracts/SKILL.md",
+            "skills/sync-shared-contracts/resources/scripts/sync_contracts.py",
+            "tests/test_qpbs_storage_bootstrap_and_rfc_cli_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}
