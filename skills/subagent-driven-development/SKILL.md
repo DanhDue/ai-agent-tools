@@ -122,14 +122,12 @@ digraph process {
 Read [references/setup.md](references/setup.md) before dispatching Task 1: the isolated
 workspace, the plan's ledger, and the pre-flight conflict scan.
 
-- **Single anchored workspace across worktrees (`SDD_WORKSPACE`)**: `scripts/sdd-workspace PLAN_FILE`
-  anchors the plan workspace to the primary checkout via `git rev-parse --path-format=absolute --git-common-dir`
-  (falling back to `--show-toplevel`), so main checkouts and linked worktrees share one
+- **Single anchored workspace (`SDD_WORKSPACE`)**: `scripts/sdd-workspace PLAN_FILE` anchors the
+  workspace to the primary checkout via `git rev-parse --path-format=absolute --git-common-dir`
+  (fallback `--show-toplevel`), so checkouts and linked worktrees share one
   `<primary-root>/.superpowers/sdd/<plan-slug>/` ledger and brief directory. Export
-  `SDD_WORKSPACE=<base-dir>` at skill start to override the base directory — `sdd-workspace` still
-  appends `/<plan-slug>` so per-plan ledger isolation is preserved. Note that when running inside a
-  linked worktree, ledger, brief, and report writes anchored in the primary checkout fall outside
-  the linked worktree's `cwd`.
+  `SDD_WORKSPACE=<base-dir>` to override the base; `/<plan-slug>` is still appended, keeping per-plan
+  isolation. From a linked worktree, ledger, brief, and report writes land outside its `cwd`.
 
 ## Model Selection
 
