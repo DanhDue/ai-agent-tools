@@ -31,6 +31,8 @@ Allowed files:
 - `skills/check-tasks/resources/scripts/tasks_server.py`
 - `skills/check-tasks/resources/scripts/check_tasks.py`
 - `tests/test_cehm_history_aggregator.py` (amend) — TDPT-HP-03 changes default round on mixed_epic from Round 1 to latest verdicted Round 2
+- `tests/test_cqra_review_action_e2e.py` (amend) — TDPT-HP-03 changes default review round in test_cqra_hp_05 from Round 1 to latest verdicted round
+- `tests/test_cehm_e2e_cdp.py` (amend) — TDPT-HP-03 changes default review round in multi-round history fixture from Round 1 to latest verdicted round
 - `tests/test_tdpt_review_worktree_and_sdd_plans_integration.py` (new)
 
 Read-only context:
@@ -115,7 +117,7 @@ And after priming the cache from root while a clean non-slug-matching detached w
 | V1 | RED | `pytest -q --tb=short tests/test_tdpt_review_worktree_and_sdd_plans_integration.py::test_tdpt_hp_03_side_worktree_review_discovery_and_latest_verdict` | exit 1; contains "FAILED" | — |
 | V2 | GREEN | `pytest -q --tb=short tests/test_tdpt_review_worktree_and_sdd_plans_integration.py` | exit 0; contains "passed" | — |
 | V3 | REGRESSION | `pytest -q --tb=short tests/test_check_tasks_server.py tests/test_cehm_history_aggregator.py tests/test_cqra_review_action_e2e.py tests/test_check_tasks_harvester.py` | exit 0; contains "passed" | — |
-| V4 | TIER-B | `ruff format --check skills/check-tasks/resources/scripts/tasks_server.py skills/check-tasks/resources/scripts/check_tasks.py tests/test_cehm_history_aggregator.py tests/test_tdpt_review_worktree_and_sdd_plans_integration.py && ruff check skills/check-tasks/resources/scripts/tasks_server.py skills/check-tasks/resources/scripts/check_tasks.py tests/test_cehm_history_aggregator.py tests/test_tdpt_review_worktree_and_sdd_plans_integration.py && mypy skills/check-tasks/resources/scripts/tasks_server.py skills/check-tasks/resources/scripts/check_tasks.py tests/test_cehm_history_aggregator.py tests/test_tdpt_review_worktree_and_sdd_plans_integration.py` | exit 0 | — |
+| V4 | TIER-B | `ruff format --check skills/check-tasks/resources/scripts/tasks_server.py skills/check-tasks/resources/scripts/check_tasks.py tests/test_cehm_history_aggregator.py tests/test_cqra_review_action_e2e.py tests/test_cehm_e2e_cdp.py tests/test_tdpt_review_worktree_and_sdd_plans_integration.py && ruff check skills/check-tasks/resources/scripts/tasks_server.py skills/check-tasks/resources/scripts/check_tasks.py tests/test_cehm_history_aggregator.py tests/test_cqra_review_action_e2e.py tests/test_cehm_e2e_cdp.py tests/test_tdpt_review_worktree_and_sdd_plans_integration.py && mypy skills/check-tasks/resources/scripts/tasks_server.py skills/check-tasks/resources/scripts/check_tasks.py tests/test_cehm_history_aggregator.py tests/test_cqra_review_action_e2e.py tests/test_cehm_e2e_cdp.py tests/test_tdpt_review_worktree_and_sdd_plans_integration.py` | exit 0 | — |
 | V5 | TIER-C | `pytest -q --tb=short tests/test_tdpt_review_worktree_and_sdd_plans_integration.py --junitxml=build/test-results/task_02.xml` | exit 0; results build/test-results/task_02.xml | — |
 
 ## Stop and Report If
