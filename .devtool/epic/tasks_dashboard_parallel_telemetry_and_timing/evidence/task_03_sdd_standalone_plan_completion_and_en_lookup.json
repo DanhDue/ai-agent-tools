@@ -1,0 +1,190 @@
+{
+  "schema": 1,
+  "task": "task_03_sdd_standalone_plan_completion_and_en_lookup",
+  "runs": {
+    "red": {
+      "head": "446b2e410ef3ecd713465b5f00c4c56f9b982380",
+      "tree": "b45751e23ce58d7a945f9dbca471faf0cc833912",
+      "patch_id": "61816733d873c08a9efc0701c17c1f471a628d97",
+      "started": "2026-12-21T08:03:54Z",
+      "finished": "2026-12-21T08:03:56Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "pytest -q --tb=short tests/test_tdpt_review_worktree_and_sdd_plans_integration.py::test_tdpt_hp_04_all_complete_sdd_and_legacy_en_plans_marked_done",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-21T08:03:54Z",
+          "finished": "2026-12-21T08:03:55Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_______ test_tdpt_hp_04_all_complete_sdd_and_legacy_en_plans_marked_done _______",
+            "tests/test_tdpt_review_worktree_and_sdd_plans_integration.py:337: in test_tdpt_hp_04_all_complete_sdd_and_legacy_en_plans_marked_done",
+            "    assert by_slug[slug][\"status\"] == \"done\"",
+            "E   AssertionError: assert 'in_progress' == 'done'",
+            "E     ",
+            "E     - done",
+            "E     + in_progress",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_tdpt_review_worktree_and_sdd_plans_integration.py::test_tdpt_hp_04_all_complete_sdd_and_legacy_en_plans_marked_done",
+            "1 failed in 0.62s"
+          ],
+          "output_sha256": "2d30a68fce13102c5a72cddddb3dc42df927deae2a4b5e0688b2e67831cfd7d1",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "446b2e410ef3ecd713465b5f00c4c56f9b982380",
+      "tree": "f27083af6c6c632550919ba5e3251f22807c7583",
+      "patch_id": "daf5fe5325a9801a50a9b573c0be40bf5a7fe757",
+      "started": "2026-12-21T08:08:07Z",
+      "finished": "2026-12-21T08:08:23Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "pytest -q --tb=short tests/test_tdpt_review_worktree_and_sdd_plans_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-21T08:08:07Z",
+          "finished": "2026-12-21T08:08:11Z",
+          "output_tail": [
+            "...............................                                          [100%]",
+            "31 passed in 3.50s"
+          ],
+          "output_sha256": "c8bcc6959bc9081a06c33f8c3bffd54aa531364382ca0303df8ed0411182b219",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short tests/test_check_tasks_standalone_plans.py tests/test_check_tasks_harvester.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-21T08:08:11Z",
+          "finished": "2026-12-21T08:08:16Z",
+          "output_tail": [
+            ".................                                         [100%]",
+            "17 passed, 15 subtests passed in 4.90s"
+          ],
+          "output_sha256": "133daf35554c807126826f9a6d36b51d1dfc57e96ee7c7aec07780ed409f7981",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff format --check skills/check-tasks/resources/scripts/check_tasks.py tests/test_tdpt_review_worktree_and_sdd_plans_integration.py && ruff check skills/check-tasks/resources/scripts/check_tasks.py tests/test_tdpt_review_worktree_and_sdd_plans_integration.py && mypy skills/check-tasks/resources/scripts/check_tasks.py tests/test_tdpt_review_worktree_and_sdd_plans_integration.py && bash scripts/verify.sh --static-only --quiet",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-21T08:08:16Z",
+          "finished": "2026-12-21T08:08:20Z",
+          "output_tail": [
+            "2 files already formatted",
+            "All checks passed!",
+            "Success: no issues found in 2 source files",
+            "  ok   == 1. JSON manifests parse & 1b. Runtime versions and Codex marketplace agree ==",
+            "  ok   == 2. Skill frontmatter is exactly name + description ==",
+            "  ok   == 3. Relative links resolve ==",
+            "  ok   == 4. ToC anchors match headings ==",
+            "  ok   == 5. No stale cross-namespace references ==",
+            "  ok   == 5b. Rule files start with frontmatter ==",
+            "  ok   == 6. Session-start hook emits valid JSON for both runtimes ==",
+            "  ok   == 7. Methodology skills stay faithful to their sources ==",
+            "  ok   == 8. Every supporting skill file is referenced by something ==",
+            "  ok   == 9. The dev-* rename is complete ==",
+            "  ok   == 10. Orchestrators route to a variant, never the router ==",
+            "  ok   == 10b. Observation log schema (shared log: errors are warnings) ==",
+            "PASS — safe to publish"
+          ],
+          "output_sha256": "639073eb2be7c76a949db422784072602d97253e380d4566ffc3d0b7d69336e2",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "pytest -q --tb=short tests/test_tdpt_review_worktree_and_sdd_plans_integration.py --junitxml=build/test-results/task_03.xml",
+          "expect": "exit 0; results build/test-results/task_03.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-21T08:08:20Z",
+          "finished": "2026-12-21T08:08:23Z",
+          "output_tail": [
+            "...............................                                          [100%]",
+            "31 passed in 2.97s"
+          ],
+          "output_sha256": "ec3270f0b568c0bc117365773c4698901991d55777b2521e244f997f9304cea7",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/task_03.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 4,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_tdpt_hp_03_side_worktree_review_discovery_and_latest_verdict",
+                  "classname": "tests.test_tdpt_review_worktree_and_sdd_plans_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tdpt_ec_01_unverdicted_skip_stale_copy_and_side_worktree_cache",
+                  "classname": "tests.test_tdpt_review_worktree_and_sdd_plans_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tdpt_hp_04_all_complete_sdd_and_legacy_en_plans_marked_done",
+                  "classname": "tests.test_tdpt_review_worktree_and_sdd_plans_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tdpt_ec_02_checkbox_only_plan_done_only_when_fully_checked",
+                  "classname": "tests.test_tdpt_review_worktree_and_sdd_plans_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/check-tasks/resources/scripts/check_tasks.py",
+            "skills/executing-plans/SKILL.md",
+            "skills/subagent-driven-development/SKILL.md",
+            "tests/test_tdpt_review_worktree_and_sdd_plans_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

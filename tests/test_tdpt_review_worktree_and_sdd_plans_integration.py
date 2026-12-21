@@ -3,6 +3,8 @@
 BDD scenarios covered:
 - TDPT-HP-03: Side-worktree review files are discovered and parse_review_results defaults to the latest verdicted round
 - TDPT-EC-01: Unverdicted Round 1 is skipped, stale worktree copies do not shadow higher rounds, and side-worktree writes invalidate the parse cache
+- TDPT-HP-04: 100%-complete standalone SDD plans, including legacy .en progress directories, are classified as done
+- TDPT-EC-02: Checkbox-only standalone plans are done only when 100% checked with no active worktree
 """
 
 from __future__ import annotations
@@ -280,3 +282,245 @@ def test_tdpt_has_completed_verdict_rejects_empty_and_placeholders(
 ) -> None:
     """[TDPT-EC-01] Only a real verdict value counts as a completed verdict."""
     assert tasks_server._has_completed_verdict(text) is expected
+
+
+_COMPLETE_TWO = "Task 1: complete (commits abc1234..def5678)\nTask 2: complete (commits 1111111..2222222)\n"
+
+
+def _plan_file(root: Path, name: str) -> Path:
+    return root / "docs" / "superpowers" / "plans" / name
+
+
+def _sdd_progress(root: Path, stem: str) -> Path:
+    return root / ".superpowers" / "sdd" / stem / "progress.md"
+
+
+def _two_task_plan(title: str, first_box: str = "x", second_box: str = "x") -> str:
+    return (
+        f"# {title} Implementation Plan\n\n"
+        f"### Task 1: First step\n\n- [{first_box}] **Step 1: Do it**\n\n"
+        f"### Task 2: Second step\n\n- [{second_box}] **Step 1: Do it too**\n"
+    )
+
+
+def _plain_repo(tmp_path: Path) -> Path:
+    repo = tmp_path / "plain_repo"
+    repo.mkdir()
+    return repo
+
+
+def _epics_by_slug(repo: Path) -> dict[str, dict[str, Any]]:
+    summary = check_tasks.harvest_epics_overview(repo)
+    return {str(ep["slug"]): ep for ep in summary.epics}
+
+
+def test_tdpt_hp_04_all_complete_sdd_and_legacy_en_plans_marked_done(
+    tmp_path: Path,
+) -> None:
+    """[TDPT-HP-04] 100%-complete SDD plans, including legacy .en progress directories, are done and not active."""
+    repo = _plain_repo(tmp_path)
+    _write_text(
+        _plan_file(repo, "2026-10-02-voca-catalog.md"),
+        _two_task_plan("Voca Catalog", " ", " "),
+    )
+    _write_text(_sdd_progress(repo, "2026-10-02-voca-catalog"), _COMPLETE_TWO)
+    _write_text(
+        _plan_file(repo, "2026-10-05-legacy-flow.en.md"),
+        _two_task_plan("Legacy Flow", " ", " "),
+    )
+    _write_text(_sdd_progress(repo, "2026-10-05-legacy-flow.en"), _COMPLETE_TWO)
+
+    by_slug = _epics_by_slug(repo)
+    progress = check_tasks.extract_task_progress(repo, None)
+
+    for slug in ("voca-catalog", "legacy-flow"):
+        assert by_slug[slug]["status"] == "done"
+        assert by_slug[slug]["source_kind"] == "plan"
+        assert not [t for t in progress.tasks if t["epic"] == slug]
+        completed = [t for t in progress.completed_tasks if t["epic"] == slug]
+        assert len(completed) == 2
+        assert all(t["status"] == "done" for t in completed)
+    assert progress.total_tasks == 0
+
+
+def test_tdpt_partial_sdd_progress_stays_in_progress_and_active(
+    tmp_path: Path,
+) -> None:
+    """[TDPT-HP-04] A plan with only some SDD tasks complete is not classified as done."""
+    repo = _plain_repo(tmp_path)
+    _write_text(
+        _plan_file(repo, "2026-10-06-half-done.en.md"),
+        _two_task_plan("Half Done", " ", " "),
+    )
+    _write_text(
+        _sdd_progress(repo, "2026-10-06-half-done.en"),
+        "Task 1: complete (commits abc1234..def5678)\n",
+    )
+
+    by_slug = _epics_by_slug(repo)
+    progress = check_tasks.extract_task_progress(repo, None)
+
+    assert by_slug["half-done"]["status"] == "in_progress"
+    assert [t["status"] for t in progress.tasks if t["epic"] == "half-done"] == [
+        "done",
+        "todo",
+    ]
+    assert not [t for t in progress.completed_tasks if t["epic"] == "half-done"]
+
+
+def test_tdpt_ec_02_checkbox_only_plan_done_only_when_fully_checked(
+    tmp_path: Path,
+) -> None:
+    """[TDPT-EC-02] A fully checked plan with no SDD progress and no worktree is done; a partly checked one is not."""
+    repo = _plain_repo(tmp_path)
+    _write_text(
+        _plan_file(repo, "2026-11-28-checked-plan.md"), _two_task_plan("Checked Plan")
+    )
+    _write_text(
+        _plan_file(repo, "2026-11-28-partial-plan.md"),
+        _two_task_plan("Partial Plan", "x", " "),
+    )
+    _write_text(
+        _plan_file(repo, "2026-11-28-unchecklisted-plan.md"),
+        "# Unchecklisted Implementation Plan\n\n### Task 1: Only\n\nNo boxes here.\n",
+    )
+
+    by_slug = _epics_by_slug(repo)
+    progress = check_tasks.extract_task_progress(repo, None)
+
+    assert by_slug["checked-plan"]["status"] == "done"
+    assert by_slug["partial-plan"]["status"] == "unstarted"
+    assert by_slug["unchecklisted-plan"]["status"] == "unstarted"
+    assert not [t for t in progress.tasks if t["epic"] == "checked-plan"]
+    assert (
+        len([t for t in progress.completed_tasks if t["epic"] == "checked-plan"]) == 2
+    )
+    assert len([t for t in progress.tasks if t["epic"] == "partial-plan"]) == 2
+
+
+def test_tdpt_checkbox_plan_with_active_worktree_is_not_done(tmp_path: Path) -> None:
+    """[TDPT-EC-02] An all-checked plan that still has a matching worktree stays in progress."""
+    repo = _init_repo(tmp_path)
+    _write_text(
+        _plan_file(repo, "2026-11-29-guarded-plan.md"), _two_task_plan("Guarded Plan")
+    )
+    _add_worktree(repo, "guarded-plan-slot-1")
+
+    by_slug = _epics_by_slug(repo)
+    progress = check_tasks.extract_task_progress(repo, None)
+
+    assert by_slug["guarded-plan"]["status"] == "in_progress"
+    assert len([t for t in progress.tasks if t["epic"] == "guarded-plan"]) == 2
+    assert not [t for t in progress.completed_tasks if t["epic"] == "guarded-plan"]
+
+
+def test_tdpt_checkbox_flag_requires_every_task_section_fully_checked(
+    tmp_path: Path,
+) -> None:
+    """[TDPT-EC-02] all_checkboxes_done needs a checked box and no open box in every task section."""
+    repo = _plain_repo(tmp_path)
+    _write_text(_plan_file(repo, "2026-11-30-all-checked.md"), _two_task_plan("All"))
+    _write_text(
+        _plan_file(repo, "2026-11-30-one-open.md"),
+        _two_task_plan("One Open", "x", " "),
+    )
+    _write_text(
+        _plan_file(repo, "2026-11-30-no-boxes-in-one.md"),
+        "# No Boxes Implementation Plan\n\n### Task 1: A\n\n- [x] done\n\n"
+        "### Task 2: B\n\nprose only\n",
+    )
+    _write_text(
+        _plan_file(repo, "2026-11-30-trailing-open.md"),
+        "# Trailing Implementation Plan\n\n### Task 1: A\n\n* [X] done\n\n"
+        "## Follow-ups\n\n- [ ] unrelated trailing checklist\n",
+    )
+    _write_text(
+        _plan_file(repo, "2026-11-30-fenced-comment.md"),
+        "# Fenced Implementation Plan\n\n### Task 1: A\n\n- [x] **Step 1: Write**\n\n"
+        "```python\n# Arrange\nvalue = 1\n```\n\n- [ ] **Step 2: Run**\n",
+    )
+
+    flags = {
+        str(p["slug"]): p["all_checkboxes_done"]
+        for p in check_tasks._discover_standalone_plans(repo)
+    }
+
+    assert flags == {
+        "all-checked": True,
+        "one-open": False,
+        "no-boxes-in-one": False,
+        "trailing-open": True,
+        "fenced-comment": False,
+    }
+
+
+def test_tdpt_iter_sdd_progress_paths_probes_both_stems_and_dedupes(
+    tmp_path: Path,
+) -> None:
+    """[TDPT-HP-04] Both <stem> and <stem>.en are probed once per resolved path, never <stem>.en.en."""
+    repo = _plain_repo(tmp_path)
+    plain = _sdd_progress(repo, "2026-10-07-dual")
+    legacy = _sdd_progress(repo, "2026-10-07-dual.en")
+    _write_text(plain, _COMPLETE_TWO)
+    _write_text(legacy, _COMPLETE_TWO)
+    alias = tmp_path / "alias_repo"
+    alias.symlink_to(repo, target_is_directory=True)
+
+    found = check_tasks._iter_sdd_progress_paths([repo, alias, repo], "2026-10-07-dual")
+    only_en = check_tasks._iter_sdd_progress_paths([repo], "2026-10-07-dual.en")
+    missing = check_tasks._iter_sdd_progress_paths([repo], "2026-10-07-absent")
+
+    assert [p.resolve() for p in found] == [plain.resolve(), legacy.resolve()]
+    assert [p.resolve() for p in only_en] == [legacy.resolve()]
+    assert missing == []
+
+
+def test_tdpt_parse_sdd_progress_picks_newest_of_dual_stems(tmp_path: Path) -> None:
+    """[TDPT-HP-04] The newest progress.md across <stem> and <stem>.en wins, and bumps the plan mtime."""
+    repo = _plain_repo(tmp_path)
+    stem = "2026-10-08-dual-newest"
+    _write_text(_plan_file(repo, f"{stem}.md"), _two_task_plan("Dual Newest"))
+    stale = _sdd_progress(repo, stem)
+    fresh = _sdd_progress(repo, f"{stem}.en")
+    _write_text(stale, "Task 1: complete (commits a..b)\n")
+    _write_text(fresh, _COMPLETE_TWO)
+    now = time.time()
+    os.utime(stale, (now - 500, now - 500))
+    os.utime(fresh, (now + 100, now + 100))
+
+    has_progress, statuses = check_tasks._parse_sdd_progress(repo, stem, [])
+    (plan,) = check_tasks._discover_standalone_plans(repo)
+
+    assert has_progress is True
+    assert statuses == {1: "done", 2: "done"}
+    assert plan["mtime"] == pytest.approx(now + 100, abs=1)
+
+
+@pytest.mark.parametrize(
+    ("statuses", "all_checkboxes_done", "has_active_wt", "expected"),
+    [
+        (["done", "done"], False, True, True),
+        (["done", "todo"], False, False, False),
+        (["todo", "todo"], True, False, True),
+        (["todo", "todo"], True, True, False),
+        (["todo", "todo"], False, False, False),
+        (["todo"], None, False, False),
+        ([], True, False, False),
+    ],
+)
+def test_tdpt_is_standalone_plan_all_done_truth_table(
+    statuses: list[str],
+    all_checkboxes_done: bool | None,
+    has_active_wt: bool,
+    expected: bool,
+) -> None:
+    """[TDPT-HP-04] SDD completion wins regardless of worktrees; checkbox completion requires no active worktree."""
+    plan: dict[str, Any] = {
+        "tasks": [{"status": s} for s in statuses],
+        "all_checkboxes_done": all_checkboxes_done,
+    }
+
+    assert (
+        check_tasks._is_standalone_plan_all_done(plan, has_active_wt=has_active_wt)
+        is expected
+    )

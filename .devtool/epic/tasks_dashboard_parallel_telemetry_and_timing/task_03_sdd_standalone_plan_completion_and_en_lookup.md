@@ -1,13 +1,13 @@
 ---
 id: "task_03_sdd_standalone_plan_completion_and_en_lookup"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "tasks_dashboard_parallel_telemetry_and_timing"
 dueDate: null
 created: "2026-12-21T13:30:00+07:00"
-modified: "2026-12-21T13:30:00+07:00"
-completedAt: null
+modified: "2026-12-21T08:09:19Z"
+completedAt: "2026-12-21T08:09:19Z"
 labels: ["feature", "telemetry"]
 order: "a3"
 review_tier: "standard"
@@ -129,10 +129,10 @@ And "partial-plan" has status == "unstarted"
 
 ## Definition of Done
 
-- [ ] Dual-stem `.superpowers/sdd/<stem>[.en]/progress.md` lookup resolves legacy `.en.md` plans (V2, V5)
-- [ ] 100%-complete SDD plans and 100%-checked non-worktree standalone plans classify as `done` and route tasks to `completed_tasks` (V2, V5)
-- [ ] Regression suites (`test_check_tasks_standalone_plans.py`, `test_check_tasks_harvester.py`) pass cleanly (V3)
-- [ ] `ruff`, `mypy`, and static skill verification (`verify.sh --static-only`) pass (V4)
+- [x] Dual-stem `.superpowers/sdd/<stem>[.en]/progress.md` lookup resolves legacy `.en.md` plans (V2, V5) — V2 exit 0, 31 passed; V5 exit 0, 31 passed
+- [x] 100%-complete SDD plans and 100%-checked non-worktree standalone plans classify as `done` and route tasks to `completed_tasks` (V2, V5) — V2 exit 0, 31 passed; V5 exit 0, 31 passed; V1 RED exit 1 (1 failed) on pre-implementation source
+- [x] Regression suites (`test_check_tasks_standalone_plans.py`, `test_check_tasks_harvester.py`) pass cleanly (V3) — V3 exit 0, 17 passed, 15 subtests passed
+- [x] `ruff`, `mypy`, and static skill verification (`verify.sh --static-only`) pass (V4) — V4 exit 0, verify.sh "PASS — safe to publish"
 
 ## Dependencies & Blockers
 

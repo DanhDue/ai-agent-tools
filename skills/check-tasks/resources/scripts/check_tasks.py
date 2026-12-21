@@ -1764,6 +1764,8 @@ _PLAN_DATE_PREFIX_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})-(.+)$")
 _PLAN_TASK_HEADING_RE = re.compile(r"^###\s+Task\s+(\d+)\s*:\s*(.+?)\s*$")
 _SDD_TASK_COMPLETE_RE = re.compile(r"^Task\s+(\d+)\s*:\s*complete\b", re.IGNORECASE)
 _SDD_TASK_FIX_RE = re.compile(r"^Task\s+(\d+)\s*:\s*fix\s+round\b", re.IGNORECASE)
+_PLAN_CHECKBOX_RE = re.compile(r"^[-*]\s+\[([ xX])\]")
+_PLAN_SECTION_END_RE = re.compile(r"^#{1,3}\s")
 
 
 def _parse_project_ledger_milestones(repo_path: Path) -> dict[str, dict[str, Any]]:
@@ -1807,21 +1809,32 @@ def _parse_project_ledger_milestones(repo_path: Path) -> dict[str, dict[str, Any
     return milestones
 
 
-def _parse_sdd_progress(
-    repo_path: Path, plan_stem: str, extra_roots: list[Path]
-) -> tuple[bool, dict[int, str]]:
-    """Parse `.superpowers/sdd/<plan_stem>/progress.md` across worktrees and root repo."""
-    candidates: list[tuple[float, Path]] = []
+def _iter_sdd_progress_paths(roots: Sequence[Path], plan_stem: str) -> list[Path]:
+    """List existing `.superpowers/sdd/<plan_stem>[.en]/progress.md` files across `roots`, deduplicated by resolved path."""
+    stems = [plan_stem] if plan_stem.endswith(".en") else [plan_stem, f"{plan_stem}.en"]
+    found: list[Path] = []
     seen_paths: set[Path] = set()
-    for root in [*extra_roots, repo_path]:
-        p = root / ".superpowers" / "sdd" / plan_stem / "progress.md"
-        if p.is_file():
+    for root in roots:
+        for stem in stems:
+            p = root / ".superpowers" / "sdd" / stem / "progress.md"
+            if not p.is_file():
+                continue
             with contextlib.suppress(OSError):
                 resolved = p.resolve()
                 if resolved not in seen_paths:
-                    mtime = p.stat().st_mtime
                     seen_paths.add(resolved)
-                    candidates.append((mtime, p))
+                    found.append(p)
+    return found
+
+
+def _parse_sdd_progress(
+    repo_path: Path, plan_stem: str, extra_roots: list[Path]
+) -> tuple[bool, dict[int, str]]:
+    """Parse the newest `.superpowers/sdd/<plan_stem>[.en]/progress.md` across worktrees and root repo."""
+    candidates: list[tuple[float, Path]] = []
+    for p in _iter_sdd_progress_paths([*extra_roots, repo_path], plan_stem):
+        with contextlib.suppress(OSError):
+            candidates.append((p.stat().st_mtime, p))
     if not candidates:
         return False, {}
 
@@ -1966,9 +1979,11 @@ def _discover_standalone_plans(repo_path: Path) -> list[dict[str, Any]]:
 
         title = slug
         raw_tasks: list[tuple[int, str]] = []
+        task_checkboxes: list[list[str]] = []
+        in_task_section = False
         found_title = False
         has_impl_plan_h1 = False
-        for line in content.splitlines():
+        for line in _strip_fenced_code_blocks(content).splitlines():
             stripped = line.strip()
             if not found_title and stripped.startswith("# "):
                 raw_title = stripped.lstrip("#").strip()
@@ -1983,20 +1998,31 @@ def _discover_standalone_plans(repo_path: Path) -> list[dict[str, Any]]:
             m_task = _PLAN_TASK_HEADING_RE.match(stripped)
             if m_task:
                 raw_tasks.append((int(m_task.group(1)), m_task.group(2).strip()))
+                task_checkboxes.append([])
+                in_task_section = True
+                continue
+            if _PLAN_SECTION_END_RE.match(stripped):
+                in_task_section = False
+                continue
+            m_box = _PLAN_CHECKBOX_RE.match(stripped) if in_task_section else None
+            if m_box:
+                task_checkboxes[-1].append(m_box.group(1).lower())
 
         if not raw_tasks and not has_impl_plan_h1:
             continue
+
+        all_checkboxes_done = bool(raw_tasks) and all(
+            boxes and " " not in boxes for boxes in task_checkboxes
+        )
 
         has_sdd_progress, sdd_statuses = _parse_sdd_progress(
             repo_path, plan_stem, worktrees
         )
 
         effective_mtime = chosen_mtime
-        for root in [*worktrees, repo_path]:
-            prog_file = root / ".superpowers" / "sdd" / plan_stem / "progress.md"
-            if prog_file.is_file():
-                with contextlib.suppress(OSError):
-                    effective_mtime = max(effective_mtime, prog_file.stat().st_mtime)
+        for prog_file in _iter_sdd_progress_paths([*worktrees, repo_path], plan_stem):
+            with contextlib.suppress(OSError):
+                effective_mtime = max(effective_mtime, prog_file.stat().st_mtime)
 
         ledger_entry = ledger_milestones.get(norm_slug)
         if ledger_entry is not None:
@@ -2032,6 +2058,7 @@ def _discover_standalone_plans(repo_path: Path) -> list[dict[str, Any]]:
             "last_updated": last_updated_iso,
             "last_updated_human": last_updated_human,
             "has_sdd_progress": has_sdd_progress,
+            "all_checkboxes_done": all_checkboxes_done,
             "from_worktree": from_worktree,
         }
 
@@ -2046,6 +2073,23 @@ def _discover_standalone_plans(repo_path: Path) -> list[dict[str, Any]]:
     if isinstance(cache, dict):
         cache[cache_key] = [dict(p) for p in plans_result]
     return plans_result
+
+
+def _standalone_plan_has_worktree(repo_path: Path, plan: dict[str, Any]) -> bool:
+    """Return True when the plan was read from a worktree or a worktree matches its slug."""
+    return bool(plan["from_worktree"]) or bool(
+        _collect_matching_worktrees(repo_path, str(plan["slug"]))
+    )
+
+
+def _is_standalone_plan_all_done(plan: dict[str, Any], *, has_active_wt: bool) -> bool:
+    """Return True when every plan task is SDD-`done`, or every checkbox is checked and no worktree is active."""
+    tasks = plan["tasks"]
+    if not tasks:
+        return False
+    if all(t["status"] == "done" for t in tasks):
+        return True
+    return not has_active_wt and plan.get("all_checkboxes_done") is True
 
 
 def _clone_epics_summary(summary: EpicsSummary) -> EpicsSummary:
@@ -2244,9 +2288,7 @@ def harvest_epics_overview(repo_path: Path) -> EpicsSummary:
         seen_norm_slugs.add(canon_slug)
 
         ledger_entry = ledger_milestones.get(norm_slug)
-        has_wt = bool(plan["from_worktree"]) or bool(
-            _collect_matching_worktrees(repo_path, slug)
-        )
+        has_wt = _standalone_plan_has_worktree(repo_path, plan)
         has_state_md = (
             _extract_valid_state_md_epic(
                 repo_path / ".devtool" / "state" / f"{slug}.md"
@@ -2259,6 +2301,8 @@ def harvest_epics_overview(repo_path: Path) -> EpicsSummary:
             status = "done"
         elif _is_completed_epic(slug, abandoned_slugs):
             status = "abandoned"
+        elif _is_standalone_plan_all_done(plan, has_active_wt=has_wt):
+            status = "done"
         elif has_wt or has_sdd_progress or has_state_md:
             status = "in_progress"
         else:
@@ -2707,6 +2751,10 @@ def extract_task_progress(
             norm_plan_slug in epic_dir_norm_slugs
             or _is_completed_epic(plan_slug, completed_slugs)
             or _is_completed_epic(plan_slug, abandoned_slugs)
+            or _is_standalone_plan_all_done(
+                plan,
+                has_active_wt=_standalone_plan_has_worktree(repo_path, plan),
+            )
         ):
             continue
         plan_source = "worktree" if plan["from_worktree"] else "plan"
